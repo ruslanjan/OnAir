@@ -31,6 +31,12 @@ struct QualifyParams {
     int steadyLooks = 24;            // an unchanging narrow signal seen this often is a spur
     double steadyStdDb = 0.7;        // ... if its peak level wobbles less than this
     double steadyMinPresence = 0.97; // ... and it was present on at least this share of the looks
+    // ... and it is as narrow as a carrier: at most this many bins wide (a tone stays within about 3 bins up to 50 dB over the floor; a 25 kHz
+    // TETRA or DMR control channel, which is just as steady, is wider) ...
+    double steadyMaxBins = 3;
+    // ... on bins fine enough to tell the two apart. Wider bins (the RTL-SDR's automatic 25 kHz step gives 18 kHz bins) show a steady TETRA
+    // main carrier as narrow as a tone: it was hidden as a spur, so on those bins nothing is called a spur.
+    double steadyMaxBinHz = 12500;
     double imageRejectDb = 18;       // a mirrored signal this much weaker than its twin is the image
     double imageTolBins = 1.6;       // mirror position tolerance in bins
     double dcWidthHz = 0;            // narrow hits this close to a hop centre are the radio's DC/IF spike (0: 2 bins)
