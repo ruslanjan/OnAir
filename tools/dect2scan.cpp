@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
             auto& x = r[shown];
             printf("%7.1f MHz  level %6.1f dBFS  occ %+5.1f dB  %-9s", x.freqMHz, x.levelDbfs, x.occupancyDb, x.t2 ? x.standard.c_str() : x.occupied ? "signal" : "empty");
             if (x.t2) printf("  %s  SNR %.1f dB  %s  net 0x%04X \"%s\"", x.mode.c_str(), x.snrDb, x.plpInfo.c_str(), x.networkId, x.networkName.c_str());
-            else if (x.occupied) printf("  %s", x.note.c_str());
+            else if (x.occupied || x.note.rfind("could not tune", 0) == 0) printf("  %s", x.note.c_str());   // a channel the radio could not tune to says so (its level is no measurement)
             printf("\n");
             for (auto& sv : x.services) printf("            %s\n", sv.c_str());
             if (x.t2 && x.standard == "ATSC 3.0" && c.identifyServices) {
