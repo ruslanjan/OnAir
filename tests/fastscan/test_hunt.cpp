@@ -219,6 +219,21 @@ int main() {
         std::string e; s.retune(0, e); s.capture(x.data(), x.size());
         CHECK(!proveTarget(*huntTarget("pocsag"), x.data(), x.size(), R, 0).ok);
         CHECK(proveTarget(*huntTarget("dmr"), x.data(), (size_t)(0.12 * R), R, 0).ok);
+        // a strong carrier 31 kHz beside the DMR channel (the radio's DC spike, a neighbour): the CIC of the proof lets it through 26 dB down
+        // only, and a real DMR base station at 22 dB SNR on an RTL-SDR Blog V4 was never proven. The channel low-pass keeps it out.
+        int nearOk = 0;
+        for (int i = 0; i < 4; i++) {
+            Sig spur = mk(Sig::Spur, -31000, 1);
+            spur.amp = 12;
+            std::vector<Sig> v2 = {mk(Sig::Dmr, 0, 20 + i), spur};
+            SimSource s2(v2, R, 40 + i);
+            std::vector<cf32> x2((size_t)(0.12 * R));
+            std::string e2; s2.retune(0, e2); s2.capture(x2.data(), x2.size());
+            const Proof p = proveTarget(*huntTarget("dmr"), x2.data(), x2.size(), R, 0);
+            if (i == 0) printf("dmr beside a carrier 20 dB stronger: %s\n", p.what.c_str());
+            nearOk += p.ok;
+        }
+        CHECK(nearOk == 4);
     }
 
     // ---- APRS (AFSK) and AIS (GMSK): HuntAprsProof, HuntAisProof, HuntNoiseNoProof ----

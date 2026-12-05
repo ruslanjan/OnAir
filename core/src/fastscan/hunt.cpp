@@ -127,6 +127,29 @@ std::vector<cd> channel(const cf32* x, size_t n, double rate, double offHz, int 
     return out;
 }
 
+// A 31-tap windowed-sinc (Hamming) low-pass at cutHz on a channel from channel(). The CIC of channel() lets through too much beside the channel
+// (its first sidelobe is only 26 dB down): a strong carrier or the radio's DC spike 20 - 40 kHz away then went into the discriminator, and a DMR
+// base station with an SNR of 22 dB (RTL-SDR Blog V4, 2.4 Msps) reached only r = 0.87 - 0.91 on its sync and was never proven.
+void lowpass(std::vector<cd>& z, double cutHz, double rate) {
+    const double fc = cutHz / rate;
+    if (fc >= 0.45 || z.size() < 64) return;
+    constexpr int L = 31;
+    double h[L], sum = 0;
+    for (int i = 0; i < L; i++) {
+        const double m = i - (L - 1) / 2.0;
+        const double sn = m == 0 ? 2 * fc : std::sin(2 * M_PI * fc * m) / (M_PI * m);
+        h[i] = sn * (0.54 - 0.46 * std::cos(2 * M_PI * i / (L - 1)));
+        sum += h[i];
+    }
+    std::vector<cd> o(z.size());
+    for (size_t i = 0; i < z.size(); i++) {
+        cd a(0, 0);
+        for (int k = 0; k < L && k <= (int)i; k++) a += z[i - (size_t)k] * h[k];
+        o[i] = a / sum;
+    }
+    z.swap(o);
+}
+
 std::vector<double> discriminator(const std::vector<cd>& z) {
     std::vector<double> d;
     if (z.size() < 2) return d;
@@ -205,7 +228,8 @@ Proof proveSync(const HuntTarget& t, const cf32* iq, size_t n, double rate, doub
     const SyncSpec sp = syncSpec(t.id);
     const int d = std::max(1, (int)(rate / (t.symRate * 8)));
     const double rOut = rate / d, sps = rOut / t.symRate;
-    const auto z = channel(iq, n, rate, offHz, d);
+    auto z = channel(iq, n, rate, offHz, d);
+    lowpass(z, 0.55 * t.bwHz, rOut);   // a little wider than half the channel: the outer symbols of a 4FSK signal keep their deviation
     const auto fm = discriminator(z);
     if (fm.size() < (size_t)(sps * 40)) { pr.what = "too few samples"; return pr; }
     // the shortest sync pattern decides how much a proof needs: noise through the discriminator correlates with short sync words far too
