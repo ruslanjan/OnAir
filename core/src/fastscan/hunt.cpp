@@ -981,6 +981,23 @@ std::vector<HuntCandidate> huntLookPower(const std::vector<double>& sp, double r
         const double meanDb = 10 * std::log10(std::max(cpi, 1e-30) / (2 * half + 1));
         return meanDb > ll->L->learn.thresholdDb(ll->binBase + i) + ll->raiseDb;
     };
+    // The noise model must learn the floor, never a carrier. Every peak over the look's own threshold (need) is masked in specDb over the width it
+    // really has, whether or not the learned gate lets it through: before, only the peaks that cleared the learned threshold were masked, and
+    // only +-half bins. A steady TETRA main carrier that missed the gate once was learned at its real level, which raised its threshold, which
+    // made it miss again: on an RTL-SDR Blog V4 a TETRA main carrier ended up 8 dB under its own learned threshold and the hunt never
+    // looked at it again.
+    if (lookOut && lookOut->specDb.size() == N) {
+        const double edgeOver = std::pow(10.0, 3.0 / 10.0) * floorBin;   // a carrier's bins: 3 dB over the look's floor
+        for (size_t i = lo + half; i + half < hi; i++) {
+            if (cp[i] < need) continue;
+            size_t a = i, b = i;
+            while (a > lo && sp[a - 1] >= edgeOver) a--;
+            while (b + 1 < hi && sp[b + 1] >= edgeOver) b++;
+            const size_t a2 = std::min(a, i - (size_t)half), b2 = std::max(b, i + (size_t)half);
+            for (size_t k = a2; k <= b2; k++) lookOut->specDb[k] = (float)lookOut->floorDb;
+            i = std::max(i, b2);
+        }
+    }
     for (size_t i = lo + half; i + half < hi; i++) {
         if (!cleared(i, cp[i])) continue;
         bool pk = true;
