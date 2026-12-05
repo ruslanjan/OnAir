@@ -39,7 +39,7 @@ const std::vector<HuntTarget>& huntTargets() {
         {"ysf",    "YSF (C4FM)",        12500,  12500,  4800,  0.12},
         {"dstar",  "D-STAR",            12500,  12500,  4800,  0.45},   // its data sync comes every 420 ms
         {"flex",   "FLEX",              12500,  12500,  1600,  0.12},
-        {"tetra",  "TETRA",             25000,  25000,  18000, 0.12},
+        {"tetra",  "TETRA",             25000,  25000,  18000, 0.30},   // a training sequence in 3 slots (proveTetra)
         {"dpmr",   "dPMR",              6250,   6250,   2400,  0.12},
         {"ble",    "Bluetooth LE",      2000000, 2000000, 1000000, 0.30},   // advertising: 1 Mbit/s GFSK, one access address per event
         {"adsb",   "ADS-B",             2000000, 2000000, 2000000, 0.20},   // 1090 MHz pulse position: one 0.5 us chip per sample at 2 Msps
@@ -802,10 +802,81 @@ Proof proveFm(const HuntTarget& t, const cf32* iq, size_t n, double rate, double
     return pr;
 }
 
+// TETRA: pi/4-DQPSK at 18 ksym/s. Its envelope is not constant (about 0.45 spread after the root raised cosine filter, as much as noise), so
+// the FM-style proof (an envelope gate, then the discriminator at the symbol centres) never saw a real TETRA carrier: a hunt for TETRA or
+// "Any signal" listed the main carrier as unknown. Here the phase step over one symbol, arg(z[i] conj(z[i - sps])), is matched against the
+// training sequences of each burst (n and p: 11 symbols; y of the synchronisation burst: 19), sign-free, so a radio that delivers the
+// spectrum mirrored also matches. Hits at the same place in 3 slots (255 symbols) prove it.
+Proof proveTetra(const HuntTarget& t, const cf32* iq, size_t n, double rate, double offHz) {
+    Proof pr;
+    const int d = std::max(1, (int)std::lround(rate / (t.symRate * 8)));
+    const double rOut = rate / d, sps = rOut / t.symRate;
+    const int lag = std::max(1, (int)std::lround(sps));
+    const auto z = channel(iq, n, rate, offHz, d);
+    if (z.size() < (size_t)(sps * 600)) { pr.what = t.name + ": too few samples"; return pr; }
+    std::vector<double> step(z.size(), 0.0);   // phase step over one symbol, ending at sample i
+    for (size_t i = (size_t)lag; i < z.size(); i++) step[i] = std::arg(z[i] * std::conj(z[i - (size_t)lag]));
+    std::vector<std::vector<double>> pats;
+    auto add = [&](const uint8_t* b, int nb) {
+        std::vector<double> p;
+        for (int i = 0; i + 1 < nb; i += 2) p.push_back(tetra::dibitPhase(b[i], b[i + 1]));
+        pats.push_back(p);
+    };
+    add(tetra::kTrainN, 22); add(tetra::kTrainP, 22); add(tetra::kTrainY, 38);
+    const double kMinR = 0.9;
+    const int kTetraMinHits = 3;   // a burst in 3 slots: none in noise or in DMR / FM captures, 16 of 23 TETRA captures of 0.3 s at ADC +-4
+    double best = 0;
+    int bestHits = 0;
+    for (int k = 0; k < lag; k++) {
+        std::vector<double> s;   // one phase step per symbol at this timing
+        for (double pos = (double)lag + k; pos < (double)step.size(); pos += sps) s.push_back(step[(size_t)pos] / (M_PI / 4));
+        std::vector<size_t> hits;
+        for (const auto& p : pats) {
+            const size_t L = p.size();
+            double pm = 0, pp = 0;
+            for (double v : p) pm += v;
+            pm /= (double)L;
+            for (double v : p) pp += (v - pm) * (v - pm);
+            for (size_t i = 0; i + L <= s.size(); i++) {
+                double sm = 0, ss = 0, sc = 0;
+                for (size_t j = 0; j < L; j++) sm += s[i + j];
+                sm /= (double)L;
+                for (size_t j = 0; j < L; j++) { const double a = s[i + j] - sm; ss += a * a; sc += a * (p[j] - pm); }
+                if (ss < 1e-9 || pp < 1e-9) continue;
+                const double r = std::fabs(sc) / std::sqrt(ss * pp);
+                best = std::max(best, r);
+                if (r >= kMinR) hits.push_back(i);
+            }
+        }
+        // the most hits at one place in the slot (within a symbol): a burst's training sequence comes back every 255 symbols
+        // (counted once a slot: the n and p patterns, or two timings next to each other, can hit the same burst)
+        int h = 0;
+        for (size_t a = 0; a < hits.size(); a++) {
+            std::vector<long> slots;
+            for (size_t b = 0; b < hits.size(); b++) {
+                const long dist = (long)hits[b] - (long)hits[a];
+                const long m = ((dist % 255) + 255) % 255;
+                if (std::min(m, 255 - m) > 1) continue;
+                const long slot = (long)std::floor(((double)dist + 1.5) / 255.0);
+                if (std::find(slots.begin(), slots.end(), slot) == slots.end()) slots.push_back(slot);
+            }
+            h = std::max(h, (int)slots.size());
+        }
+        bestHits = std::max(bestHits, h);
+    }
+    pr.score = best;
+    pr.hits = bestHits;
+    pr.ok = bestHits >= kTetraMinHits;
+    char b[96];
+    snprintf(b, sizeof b, "%s training r=%.2f hits=%d", t.name.c_str(), best, bestHits);
+    pr.what = b;
+    return pr;
+}
+
 static Proof proveAny(const cf32* iq, size_t n, double rate, double offHz) {
     Proof best;
     for (const auto& u : huntTargets()) {
-        if (u.id == kHuntAnyId || u.id == kHuntSweepId || u.id == "tetra" || u.id == "hfdl" || u.id == "ble" || u.id == "aprs" || u.id == "ais") continue;   // not proven reliable yet
+        if (u.id == kHuntAnyId || u.id == kHuntSweepId || u.id == "hfdl" || u.id == "ble" || u.id == "aprs" || u.id == "ais") continue;   // not proven reliable yet
         Proof p = proveTarget(u, iq, n, rate, offHz);
         if (p.ok) return p;
         if (best.what.empty() || p.score > best.score) best = p;
@@ -822,6 +893,7 @@ Proof proveTarget(const HuntTarget& t, const cf32* iq, size_t n, double rate, do
     else if (t.id == "nfm" || t.id == "wfm") pr = proveFm(t, iq, n, rate, offHz, t.id == "wfm");
     else if (t.id == "aprs" || t.id == "ais") pr = proveHdlc(t, iq, n, rate, offHz);
     else if (t.id == "ble") pr = proveBle(t, iq, n, rate, offHz);
+    else if (t.id == "tetra") pr = proveTetra(t, iq, n, rate, offHz);
     else if (t.id == "adsb") pr = proveAdsb(t, iq, n, rate, offHz);
     else if (t.id == "acars") pr = proveAcars(t, iq, n, rate, offHz);
     else if (t.id == "vdl2") pr = proveVdl2(t, iq, n, rate, offHz);
