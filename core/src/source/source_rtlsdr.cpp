@@ -188,8 +188,11 @@ std::vector<RadioSetting> rtlSettings(int tuner, RtlModel m) {
         v.push_back(boolSetting("offset", "Offset tuning", "Tunes the E4000/FC00xx tuner off the centre and shifts back digitally: no DC spike in the middle\n(not with direct sampling)."));
     // #233: the RTL2832U's own digital AGC (rtlsdr_set_agc_mode). Off by default: OnAir sets the tuner gain itself. On, it lifts weak HF
     // signals in direct sampling (V3 Q branch), where the tuner gain does nothing.
-    v.push_back(boolSetting("rtlagc", "RTL AGC (chip gain)", "The RTL2832U chip's own automatic gain, after the tuner. Mostly for HF with direct sampling (RTL-SDR Blog V3 Q branch),\n"
-                            "where the tuner gain has no effect and weak signals stay low. On VHF/UHF leave it off: it can overload on strong signals."));
+    // Not on the RTL-SDR Blog V4 / V4L: its users guide (rtl-sdr.com/V4) says the RTL AGC ("IF AGC") does not work correctly on the V4, and the V4 has no
+    // direct sampling for it to help (HF goes through the upconverter and the tuner gain)
+    if (m != kBlogV4)
+        v.push_back(boolSetting("rtlagc", "RTL AGC (chip gain)", "The RTL2832U chip's own automatic gain, after the tuner. Mostly for HF with direct sampling (RTL-SDR Blog V3 Q branch),\n"
+                                "where the tuner gain has no effect and weak signals stay low. On VHF/UHF leave it off: it can overload on strong signals."));
     // #233: the E4000's six IF gain stages by hand (librtlsdr rtlsdr_set_tuner_if_gain; the R820T family has no such stages). -1: left as the library sets them.
     if (tuner == kE4000 && rtl().set_tuner_if_gain) {
         struct If { int n; double lo, hi, step; const char* what; };
@@ -375,7 +378,7 @@ protected:
         }
         lastTuneHz_ = tuneHz;
         {   // the chip's digital AGC (#233)
-            const bool agc = radioFlag(s, "rtlagc");
+            const bool agc = radioFlag(s, "rtlagc") && !v4_;   // never on a V4 (rtlSettings): a setting saved before, or sent over the remote API, is not taken
             if (agc != agc_ && rtl().set_agc_mode(dev_, agc ? 1 : 0) == 0) agc_ = agc;
         }
         if (rtl().set_bias_tee && (!live || s.biasTee != bias_)) {   // at open the state is always written, a dongle can power up with the bias-tee on

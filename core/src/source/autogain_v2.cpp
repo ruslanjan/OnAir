@@ -425,7 +425,7 @@ bool AutoGainController::evaluateTrial(const AgInput& in, AgCommand& out) {
     const double dg = radio_.calibrated() ? radio_.realDelta(basePlan_.totalDb, cur_.totalDb) : dgNom * (radio_.driverSplits && radio_.singleControl() ? unitScale_ : 1.0);
     double eff = effHeadroom(in);
     // the gain-slope test, free on every step the loop makes: the spectrum before and after against the real gain change
-    bool imd = false, comp = false;
+    bool imd = false, comp = false, sceneChg = false;
     std::string slopeWhy;
     slope_ = 1;
     const bool slopeKnown = !radio_.stepsUncertain || radio_.calibrated() || unitLearned_;   // an index of an unknown radio: its real dB per step first
@@ -437,15 +437,26 @@ bool AutoGainController::evaluateTrial(const AgInput& in, AgCommand& out) {
             const std::vector<float>& b = dg > 0 ? hi : specBase_;
             const int nHere = specCounted_ && specBaseN_ > 0 ? specCnt_ : 0;
             const ImdReport r = imdCompare(a, b, std::fabs(dg), dg > 0 ? specBaseN_ : nHere, dg > 0 ? nHere : specBaseN_);
-            if (r.valid) {
+            if (r.valid && r.sceneChanged) sceneChg = true;
+            else if (r.valid) {
                 slope_ = r.slopeDbPerDb;
                 if (r.spurs > 0) { imd = true; slopeWhy = f2("%.0f spurs rose %.1f dB more than the gain", r.spurs, r.worstExcessDb); }
                 if (r.compressed) { comp = true; slopeWhy = f2("the wideband power rose only %.2f dB per dB (compression)", r.slopeDbPerDb); }
             }
             const FloorEstimate fh = estimateFloor(hi, in.rateHz, in.chanBwHz, in.offsetHz, radio_.adcBits);
             const FloorEstimate fb = estimateFloor(specBase_, in.rateHz, in.chanBwHz, in.offsetHz, radio_.adcBits);
-            if (dg > 0 && fh.valid && fb.valid && !(in.adc.clipFraction > clipLimitNow()) && fh.floorDbfs - fb.floorDbfs > 1.3 * dg + 0.8) { imd = true; slopeWhy = f2("the noise floor rose %.1f dB for %.1f dB of gain", fh.floorDbfs - fb.floorDbfs, dg); }
+            if (!sceneChg && dg > 0 && fh.valid && fb.valid && !(in.adc.clipFraction > clipLimitNow()) && fh.floorDbfs - fb.floorDbfs > 1.3 * dg + 0.8) { imd = true; slopeWhy = f2("the noise floor rose %.1f dB for %.1f dB of gain", fh.floorDbfs - fb.floorDbfs, dg); }
         }
+    }
+    // A signal elsewhere in the span keyed up or went away between the two spectra (a TETRA traffic carrier, a handheld, a burst): the slope test read
+    // that as compression or products and kept steps down one after the other, each holding the gain above it off for minutes (simulated TETRA span:
+    // from 37 dB to 0 dB, where it stayed for 14 minutes). This look says nothing about the gain: back to the baseline, as when the channel changes.
+    if (sceneChg) {
+        out.plan = basePlan_; out.why = "a signal in the span keyed up or went away during the look: gain put back";
+        logEvent(now, cur_.totalDb, basePlan_.totalDb, out.why);
+        cur_ = basePlan_; pol_ = basePol_; changedAt_ = now; nAvg_ = 0; changes_++; clTrial_ = false; cand_ = 0; clMark_ = -1;
+        lastDecision_ = out.why;
+        return true;
     }
     met_.slopeDbPerDb = slope_;
     const bool clip = in.adc.clipFraction > clipLimitNow();

@@ -23,6 +23,7 @@
 #include <mutex>
 #include <thread>
 #include "dect2/common/timecompat.h"
+#include <deque>
 
 namespace dect2 {
 
@@ -880,6 +881,9 @@ struct TetraReceiver::Impl {
     static constexpr double kSharedFromHz = 4e6;      // from this input rate (and this many carriers) the carriers are cut out with one shared FFT
     static constexpr size_t kSharedMinCarriers = 3;
     std::vector<std::pair<double, long>> carrierNames;
+    // the signalling block counts of each decoded carrier of each capture, for the error rate over the last kTetraRecentSec (mu held)
+    struct RecentBlocks { double sec, freqHz; uint64_t ok, bad; };
+    std::deque<RecentBlocks> recentBlocks;
     long nextName = 1;
     long callKey(double center, double off) {
         const double f = (center > 0 ? center : 0.0) + off;
@@ -1032,7 +1036,7 @@ struct TetraReceiver::Impl {
         identifyOthers(x, center, fs, car, seen, seenRise, g);
         std::lock_guard<std::mutex> lk(mu);
         if (gen.load() != g) return;
-        if (clearReq.exchange(false)) { tel.cells.clear(); tel.events.clear(); tel.sds.clear(); tel.positions.clear(); tel.blocksOk = tel.blocksBad = 0; }
+        if (clearReq.exchange(false)) { tel.cells.clear(); tel.events.clear(); tel.sds.clear(); tel.positions.clear(); tel.blocksOk = tel.blocksBad = 0; recentBlocks.clear(); }
         tel.blocks++;
         tel.carriers = seen;
         for (auto& fr : found) merge(fr.c, fr.d, fr.freq, center, sec);
@@ -1093,6 +1097,19 @@ struct TetraReceiver::Impl {
         tel.dataValid = recent;
         tel.state = (tel.timeSec > 0 || tel.blocks) ? (recent ? 2 : 1) : 0;
         if (best) { tel.cfoHz = best->cfoHz; tel.snrDb = best->snrDb; }
+        refreshRecentBlocks(sec);
+    }
+    // the error-rate window (mu held): what is older than kTetraRecentSec leaves it; the listened carrier is the one whose voice is played, else the
+    // one at the dial frequency
+    void refreshRecentBlocks(double sec) {
+        while (!recentBlocks.empty() && (recentBlocks.front().sec < sec - kTetraRecentSec || recentBlocks.front().sec > sec + 5)) recentBlocks.pop_front();   // (a clock that went back: a new run)
+        const double play = playCarrierHz.load();
+        const double dial = play > 0 ? play : (centerHz > 0 ? centerHz : 0.0) + sigOff;
+        tel.recentOk = tel.recentBad = tel.listenedOk = tel.listenedBad = 0;
+        for (const RecentBlocks& r : recentBlocks) {
+            tel.recentOk += r.ok; tel.recentBad += r.bad;
+            if (std::fabs(r.freqHz - dial) < 12.5e3) { tel.listenedOk += r.ok; tel.listenedBad += r.bad; }
+        }
     }
 
     static std::string freqText(double hz) { char b[32]; snprintf(b, sizeof b, "%.4f MHz", hz / 1e6); return b; }
@@ -1121,6 +1138,7 @@ struct TetraReceiver::Impl {
         t->blocksOk += (uint64_t)d.blocksOk; t->blocksBad += (uint64_t)d.blocksBad;
         t->p8Slots += (uint64_t)d.p8Slots; t->p8BlocksOk += (uint64_t)d.p8BlocksOk;
         tel.blocksOk += (uint64_t)d.blocksOk; tel.blocksBad += (uint64_t)d.blocksBad;
+        recentBlocks.push_back({sec, freq, (uint64_t)d.blocksOk, (uint64_t)d.blocksBad});
         for (int i = 0; i < 4; i++) if (d.tsUsage[i] >= 0) t->tsUsage[i] = d.tsUsage[i];
         for (int i = 0; i < 4; i++) {
             tetra::updateSlot(t->slots[i], d.slot[i], (double)wallNow());
@@ -1289,7 +1307,7 @@ void TetraReceiver::setVoiceSlot(const SlotSelect& s) {
     p_->slotSel.store((uint32_t)s.mode | ((uint32_t)(s.slot & 0xff) << 8));
 }
 void TetraReceiver::reset() { p_->gen++; }
-void TetraReceiver::clearCells() { std::lock_guard<std::mutex> lk(p_->mu); p_->tel.cells.clear(); p_->tel.events.clear(); p_->tel.blocksOk = p_->tel.blocksBad = 0; p_->publish(); }
+void TetraReceiver::clearCells() { std::lock_guard<std::mutex> lk(p_->mu); p_->tel.cells.clear(); p_->tel.events.clear(); p_->tel.blocksOk = p_->tel.blocksBad = 0; p_->recentBlocks.clear(); p_->refreshRecentBlocks(p_->tel.timeSec); p_->publish(); }
 void TetraReceiver::setLogCallback(std::function<void(const std::string&)> cb) { std::lock_guard<std::mutex> lk(p_->mu); p_->log = std::move(cb); }
 
 bool TetraReceiver::busy() const { std::lock_guard<std::mutex> lk(p_->mu); return !p_->idle.load() || p_->jobReady; }

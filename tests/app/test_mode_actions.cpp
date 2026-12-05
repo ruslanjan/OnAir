@@ -28,6 +28,21 @@ int main() {
     { auto d = frame(n, fs, 100, -40); CHECK(refineOffsetHz(d, fs, 0, 5e3, &out) && std::fabs(out - 100) < 250, "already near: stays near"); }
     { std::vector<float> d(8); CHECK(!refineOffsetHz(d, fs, 0, 20e3, &out), "tiny frame"); }
     { auto d = frame(n, fs, 0, -40); CHECK(!refineOffsetHz(d, fs, 0, 100, &out), "window of under 3 bins"); }
+    {   // a digital signal (TETRA-like, flat over 18 kHz) centred 3 kHz off, with its strongest bin near its upper edge: the centre, not that bin
+        auto d = frame(n, fs, 0, -300);
+        const double bin = fs / (double)n;
+        for (long k = -74; k <= 74; k++) d[(size_t)((long)(n / 2) + (long)(3000 / bin) + k)] = -50.f + (float)((k * 37) % 5) * 0.3f;
+        d[(size_t)((long)(n / 2) + (long)(3000 / bin) + 66)] = -46.f;
+        CHECK(refineOffsetHz(d, fs, 0, 20e3, &out) && std::fabs(out - 3000) < 400, "flat digital signal: its centre (got %.0f)", out);
+    }
+    {   // a two-humped FSK spectrum (the outer tones of a 4FSK signal at +-1.9 kHz, a dip between them) centred 1 kHz off: the middle of the humps
+        auto d = frame(n, fs, 0, -300);
+        const double bin = fs / (double)n;
+        const long c = (long)(n / 2) + (long)(1000 / bin);
+        for (long k = -20; k <= 20; k++) d[(size_t)(c + k)] = -60.f;
+        for (long k = -2; k <= 2; k++) { d[(size_t)(c - 16 + k)] = -52.f; d[(size_t)(c + 16 + k)] = -51.f; }
+        CHECK(refineOffsetHz(d, fs, 0, 5e3, &out) && std::fabs(out - 1000) < 300, "two-humped FSK: the middle (got %.0f)", out);
+    }
     CHECK(snapWindowHz(0.25) == 25e3 || snapWindowHz(0.25) <= 25e3, "narrow window capped");
     CHECK(snapWindowHz(8.0) == 0 && snapWindowHz(2.4) == 0, "a wide capture gets no snap");
     CHECK(snapWindowHz(0.012) >= 2e3, "a very narrow capture still gets a usable window");

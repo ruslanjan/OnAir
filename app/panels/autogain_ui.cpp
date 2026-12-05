@@ -138,7 +138,7 @@ ag::AgInput input(App& a) {
         in.rateHz = a.engine.sampleRate() > 0 ? a.engine.sampleRate() : a.tune.sampleRate;
     }
     if (in.rateHz <= 0) in.rateHz = a.tune.sampleRate;
-    in.chanBwHz = a.tune.signalBwMhz() * 1e6;
+    in.chanBwHz = s.c.target().chanBwHz > 0 ? s.c.target().chanBwHz : a.tune.signalBwMhz() * 1e6;   // TETRA: the carrier at the dial, not its 1.8 MHz span
     in.offsetHz = (a.freqMhz - radioCenterMhz(a)) * 1e6;   // a mode tuned beside the DC spike listens off the centre
     in.q = ag::qualityFrom(a.rx);
     return in;
@@ -499,6 +499,10 @@ bool autogainStep(App& a) {
     // what should run: Auto follows a.agcOn (turned off by a manual gain change); a one-shot until it ends
     ag::AgMode want = s.oneShot != ag::AgMode::Off ? s.oneShot : a.agcOn ? ag::AgMode::Auto : ag::AgMode::Off;
     if (a.dir.state() == DirectionFinder::State::Measuring || a.sweep.active() || s.calRun) want = ag::AgMode::Off;   // the gain must stay put
+    // The scanner listens a few seconds on each channel. Auto started a new gain search at every hop (a retune of more than 5 % of the rate), so the
+    // gain moved in steps while the scanner judged the channel; on an RTL-SDR every step also takes an I2C write. The gain stays where it is while
+    // the scanner steps; Auto starts again when it stops on activity or the scan ends.
+    if (const ScanLive sl = scannerLive(); sl.running && sl.state == 1) want = ag::AgMode::Off;
     syncContext(a);
     if (want != s.run) {
         if (want == ag::AgMode::Off) { s.run = ag::AgMode::Off; s.c.stop(); }
@@ -538,6 +542,13 @@ bool autogainStep(App& a) {
         return false;
     }
     if (std::fabs(a.freqMhz - s.ctxFreq) > 1e-9) s.ctxFreq = a.freqMhz;   // the small step inside the span (above): noted, no search
+    // A signal identification ("Identify", Digital voice (auto), TV (auto)) collects a few seconds of samples: a gain step inside them is a level
+    // step that the symbol levels, the sync search and the measured width read as part of the signal. Auto holds the gain until the capture is
+    // complete (it does not stop: its state and its search go on after it); a hard overload still acts.
+    if (s.run == ag::AgMode::Auto && (a.engine.sigid().armed() || a.engine.autodet().armed())) {
+        const ag::AgInput in = input(a);
+        if (!(in.adc.clipFraction > 0.01)) return false;
+    }
     ag::AgCommand cmd;
     const bool ch = s.c.tick(input(a), cmd);
     if (ch) applyCmd(a, cmd);

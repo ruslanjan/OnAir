@@ -14,8 +14,11 @@ constexpr double kNarrowMaxMhz = 0.6;     // a capture this narrow or narrower h
 constexpr double kProminenceDb = 8.0;     // the peak must stand this far over the median of the window, or it is noise and the frequency stays
 constexpr double kMaxWindowHz = 25e3;     // never move further than this (a crystal that is 25 kHz off is a different station)
 
-// Where is the signal that sits near offsetHz (from the centre of the spectrum frame)? Looks in +-windowHz around it, smooths over 3 bins and returns
-// the offset of the strongest bin when it stands kProminenceDb over the median of the window; false (nothing found) leaves the frequency alone.
+// Where is the signal that sits near offsetHz (from the centre of the spectrum frame)? Looks in +-windowHz around it, smooths over 3 bins and finds
+// the strongest bin; when it stands kProminenceDb over the median of the window, returns the centre of the signal: the middle between the two edges
+// where the level falls to half way (in dB) between the peak and the median. The strongest bin alone is the centre only of a carrier: a digital
+// signal (TETRA, DMR, P25, NXDN) has a flat or two-humped spectrum whose strongest bin is anywhere in it, and Auto setup moved the frequency off the
+// signal by up to half its width. false (nothing found) leaves the frequency alone.
 inline bool refineOffsetHz(const std::vector<float>& dbfs, double sampleRate, double offsetHz, double windowHz, double* outHz) {
     const size_t n = dbfs.size();
     if (n < 16 || !(sampleRate > 0) || !std::isfinite(offsetHz)) return false;
@@ -33,7 +36,11 @@ inline bool refineOffsetHz(const std::vector<float>& dbfs, double sampleRate, do
     const float med = sorted[sorted.size() / 2];
     const long best = std::max_element(sm.begin(), sm.end()) - sm.begin();
     if (!(sm[(size_t)best] - med >= (float)kProminenceDb)) return false;
-    if (outHz) *outHz = ((double)(lo + best) - (double)n / 2.0) * binHz;
+    const float halfDb = med + 0.5f * (sm[(size_t)best] - med);
+    long l = best, r = best;
+    while (l > 0 && sm[(size_t)(l - 1)] >= halfDb) l--;
+    while (r + 1 < (long)sm.size() && sm[(size_t)(r + 1)] >= halfDb) r++;
+    if (outHz) *outHz = ((double)lo + 0.5 * (double)(l + r) - (double)n / 2.0) * binHz;
     return true;
 }
 
