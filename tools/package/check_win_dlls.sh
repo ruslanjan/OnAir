@@ -14,6 +14,7 @@ set -e
 export LC_ALL=C   # one sort order for sort and comm
 DIR=${1:?usage: check_win_dlls.sh <folder>}
 [ -d "$DIR" ] || { echo "not a folder: $DIR"; exit 2; }
+DIR=${DIR%/}
 OBJDUMP=${OBJDUMP:-x86_64-w64-mingw32-objdump}
 command -v "$OBJDUMP" >/dev/null 2>&1 || OBJDUMP=objdump
 command -v "$OBJDUMP" >/dev/null 2>&1 || { echo "no objdump found (install mingw-w64 binutils)"; exit 2; }
@@ -32,46 +33,48 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 FILES=$T/files; find "$DIR" -type f \( -iname '*.exe' -o -iname '*.dll' \) | sort > "$FILES"
 [ -s "$FILES" ] || { echo "no .exe or .dll in $DIR"; exit 2; }
 
+# objdump -p of every file once, in parallel on all cores (Windows forks are slow: a 130-file package took about 15 minutes in a row)
+JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
+mkdir -p "$T/dump" "$T/exp"
+export OBJDUMP T
+awk '{ printf "%d%c%s%c", NR, 0, $0, 0 }' "$FILES" | xargs -0 -n 2 -P "$JOBS" sh -c '"$OBJDUMP" -p "$2" > "$T/dump/$1"' sh
+
 # imports of one file: "dll function" per line (dll lowercase); exports of one file: one name per line
 imports() {
-    "$OBJDUMP" -p "$1" | awk '
+    awk '
         /^[A-Za-z]/ { cur = "" }
         /DLL Name:/ { cur = tolower($NF); next }
         cur != "" && /^[ \t]*[0-9a-fA-F]+[ \t]+/ {
             if ($2 == "<none>") name = $4; else name = $3
             if (name ~ /^[A-Za-z_?@][^ ]*$/) print cur, name
-        }'
+        }' "$T/dump/$1"
 }
 exports() {
-    "$OBJDUMP" -p "$1" | awk '
-        /\+base\[/ && NF >= 2 && $(NF-1) ~ /^[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]$/ { print $NF }' | sort -u
+    awk '
+        /\+base\[/ && NF >= 2 && $(NF-1) ~ /^[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]$/ { print $NF }' "$T/dump/$1" | sort -u
 }
 
-# exports of every DLL in the folder, by lowercase name
-mkdir -p "$T/exp" "$T/imp-cache"
-while read -r f; do
-    b=$(basename "$f" | tr 'A-Z' 'a-z')
-    case "$b" in *.dll) exports "$f" > "$T/exp/$b";; esac
-done < "$FILES"
+# exports of every DLL in the folder, by lowercase name; where each file is, as "folder|lowercase name" (bash 3 too: macOS cross builds)
+awk '{ n = split($0, p, "/"); d = substr($0, 1, length($0) - length(p[n]) - 1); print d "|" tolower(p[n]) }' "$FILES" > "$T/have"
+i=0
+while read -r key; do
+    i=$((i + 1))
+    b=${key##*|}
+    case "$b" in *.dll) exports "$i" > "$T/exp/$b";; esac
+done < "$T/have"
 
 bad=0
 problem() { echo "PROBLEM $*"; bad=$((bad + 1)); }
 # the copy of a DLL that the file would load: next to it, else in the top folder (Windows looks in the program's own folder)
-locate() {
-    local dir=$1 want=$2 f
-    for f in "$dir"/* "$DIR"/*; do
-        [ -f "$f" ] && [ "$(basename "$f" | tr 'A-Z' 'a-z')" = "$want" ] && { echo "$f"; return 0; }
-    done
-    return 1
-}
+locate() { grep -qxF -e "$1|$2" -e "$DIR|$2" "$T/have"; }
 
 n=0
 while read -r f; do
     n=$((n + 1)); rel=${f#$DIR/}
     if [ $((n % 10)) -eq 0 ]; then echo "DLL check: $n files checked ($rel)" >&2; fi
-    imports "$f" | sort -u > "$T/imp"
+    imports "$n" | sort -u > "$T/imp"
     for d in $(awk '{print $1}' "$T/imp" | sort -u); do
-        if [ -f "$T/exp/$d" ] && locate "$(dirname "$f")" "$d" >/dev/null; then
+        if [ -f "$T/exp/$d" ] && locate "${f%/*}" "$d"; then
             # in the folder: every function taken from it must be exported by it
             missing=$(awk -v d="$d" '$1 == d {print $2}' "$T/imp" | sort -u | comm -23 - "$T/exp/$d")
             if [ -n "$missing" ]; then
