@@ -380,7 +380,7 @@ protected:
         }
         lastTuneHz_ = tuneHz;
         {   // the chip's digital AGC (#233)
-            const bool agc = radioFlag(s, "rtlagc") && !v4_;   // never on a V4 (rtlSettings): a setting saved before, or sent over the remote API, is not taken
+            const bool agc = radioFlag(s, "rtlagc");
             if (agc != agc_ && again([&] { return rtl().set_agc_mode(dev_, agc ? 1 : 0); }) == 0) agc_ = agc;
         }
         if (rtl().set_bias_tee && (!live || s.biasTee != bias_)) {   // at open the state is always written, a dongle can power up with the bias-tee on
