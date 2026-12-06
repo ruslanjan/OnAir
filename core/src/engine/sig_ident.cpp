@@ -1795,6 +1795,10 @@ static std::vector<Region> detectRegions(const cf32* x, size_t n, double fs, dou
         Region g;
         g.loHz = v.freq((double)r.lo); g.hiHz = v.freq((double)r.hi); g.centreHz = m.obwHz > 0 ? m.obwCentreHz : m.centreHz;
         g.bwHz = m.obwHz > 0 ? m.obwHz : m.bw3Hz; g.snrDb = m.snrDb; g.powerDb = m.powerDb;
+        // the radio's own DC spike (the offset of a zero-IF or 8-bit converter, the LO leaking in: an RTL-SDR, a HackRF): a line one or two bins wide
+        // exactly on the centre. It was listed as a signal, and as the strongest one in a quiet span it was what "identify the strongest" measured
+        // (an unmodulated carrier). A real carrier tuned onto the very centre is still identified when it is clicked (regionAt falls back to the click).
+        if (std::fabs(g.centreHz) <= 2 * v.binHz && g.bwHz <= 3 * v.binHz) continue;
         out.push_back(g);
     }
     return out;

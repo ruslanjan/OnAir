@@ -79,6 +79,21 @@ int main() {
         check(nb.events() == 1 && nb.blanked() == 30 + 48, "a second click inside a blank stretches it");
         check(x[5000 + 77] == cf32(0, 0) && x[5000 + 78] == cf32(0.05f, 0), "the blank ends width samples after the last click");
     }
+    {   // a step of the level by 30 dB (the gain raised from 0 to 33 dB): the blank must end and the samples come back. Before, every sample
+        // stayed over the threshold of the old average, which learns only outside blanks: the output was zero for good.
+        std::vector<cf32> x(N);
+        for (size_t i = 0; i < N; i++) x[i] = clean[i] * (i < N / 4 ? 1.f : 31.6f);
+        NoiseBlanker nb; nb.set(8.f, 20e-6, rate);
+        for (size_t p = 0; p < N; p += 4096) nb.process(x.data() + p, std::min<size_t>(4096, N - p));
+        size_t zeroTail = 0;
+        for (size_t i = N - N / 4; i < N; i++) if (x[i] == cf32(0, 0)) zeroTail++;
+        printf("level step +30 dB: %llu samples blanked, %llu restarts of the average, %zu zeros in the last 25 ms\n",
+               (unsigned long long)nb.blanked(), (unsigned long long)nb.levelSteps(), zeroTail);
+        check(zeroTail == 0, "after a level step the samples come back");
+        check(nb.levelSteps() == 1, "one restart of the average");
+        check(nb.blanked() <= (uint64_t)(0.021 * rate) + 48, "the step is blanked for about 20 ms at most");
+        check(nb.mean() > 2.5 && nb.mean() < 4.5, "the average follows the new level");
+    }
     if (fails) { printf("%d failed\n", fails); return 1; }
     printf("noise blanker: all passed\n");
     return 0;

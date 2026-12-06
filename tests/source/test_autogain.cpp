@@ -162,7 +162,26 @@ static void testMeasure() {
         }
         const std::vector<float> a1 = noisy(-52, 1), b1 = noisy(-50, 1);
         const ImdReport r0 = imdCompare(a1, b1, 2);   // the same pair without counts: what the app used to judge by
-        CHECK(r0.overload, "single transforms without counts read as an overload (%d spurs, slope %.2f): the reason for the counts", r0.spurs, r0.slopeDbPerDb);
+        // (without counts the scatter of single transforms is no front-end verdict either way: it reads as an overload or, bins 10 dB apart, as a
+        // changed scene, which gives no verdict at all)
+        CHECK(r0.overload || r0.sceneChanged, "single transforms without counts read as an overload or a changed scene (%d spurs, slope %.2f): the reason for the counts", r0.spurs, r0.slopeDbPerDb);
+        {   // a signal elsewhere in the span keyed up between the two spectra (a TETRA traffic carrier): a changed scene, not products or compression
+            std::vector<float> lo3(1024, -90.f), hi3(1024, -87.f);
+            lo3[300] = -40; hi3[300] = -37; lo3[600] = -60; hi3[600] = -57;
+            lo3[800] = -88; hi3[800] = -30;   // came out of the floor by 58 dB for a 3 dB step
+            const ImdReport rs = imdCompare(lo3, hi3, 3, 30, 30);
+            CHECK(rs.valid && rs.sceneChanged && !rs.overload && rs.spurs == 0 && !rs.compressed, "a carrier that keyed up: a changed scene (%d spurs, compressed %d)", rs.spurs, (int)rs.compressed);
+            // ... and one that went away while the gain rose: the wideband power fell, which read as compression
+            std::vector<float> lo4(1024, -90.f), hi4(1024, -87.f);
+            lo4[300] = -60; hi4[300] = -57; lo4[800] = -30; hi4[800] = -87;
+            const ImdReport rg = imdCompare(lo4, hi4, 3, 30, 30);
+            CHECK(rg.valid && rg.sceneChanged && !rg.compressed && !rg.overload, "a carrier that went away: a changed scene, not compression (slope %.2f)", rg.slopeDbPerDb);
+            // real compression (every line 1 dB for 3 dB) is still compression
+            std::vector<float> lo5(1024, -90.f), hi5(1024, -87.f);
+            lo5[300] = -30; hi5[300] = -29; lo5[600] = -35; hi5[600] = -34;
+            const ImdReport rc = imdCompare(lo5, hi5, 3, 30, 30);
+            CHECK(rc.compressed && !rc.sceneChanged, "compression is still found (slope %.2f)", rc.slopeDbPerDb);
+        }
         std::vector<float> l2(1024, -90.f), h2(1024, -87.f);
         l2[300] = -40; h2[300] = -37; l2[700] = -75; h2[700] = -66;
         const ImdReport rp = imdCompare(l2, h2, 3, 30, 30);
@@ -190,6 +209,64 @@ static void testTargets() {
     CHECK(modeTargetFor(44, 10e6, 10e6).metric == Metric::Sensitivity && modeTargetFor(44, 10e6, 10e6).minHeadroomDb >= 8, "analyser: the floor over the ADC with a headroom floor");
     CHECK(modeTargetFor(7, 200e3, 2.4e6).policy == Policy::Linearity, "FM broadcast: linearity");
     CHECK(dmr.headroomDb > modeTargetFor(1, 8e6, 9.14e6).headroomDb, "narrow in a wide span keeps more headroom than TV");
+}
+
+// TETRA (user report 2026-12-05, an RTL-SDR Blog V4): after a long session the error rate rose and the voice broke up until a restart; the IQ recording
+// showed the ADC at +-4 of 127. The loop measured TETRA's 1.8 MHz span as one channel, read the decoder's lock from a cell that stays "found" 30 s, and
+// the slope test took a traffic carrier that keyed up during a look for compression and kept the step down, again and again.
+static void testTetra() {
+    const ModeTarget t = modeTargetFor(48, 1.8e6, 2e6);
+    CHECK(t.kind == ModeKind::NarrowVoice && std::fabs(t.chanBwHz - 25e3) < 1, "TETRA: the gain loop measures one 25 kHz carrier (%.0f Hz)", t.chanBwHz);
+    // a 2 MHz span, 2048 bins: the carrier at the dial (the centre) 30 dB over the floor, two other carriers
+    std::vector<float> sp(2048, -80.f);
+    const double bin = 2e6 / 2048;
+    for (int k = -12; k <= 12; k++) { sp[(size_t)(1024 + k + 30)] = -50.f; sp[(size_t)(1024 + k - 300)] = -45.f; sp[(size_t)(1024 + k + 400)] = -60.f; }
+    const FloorEstimate wide = estimateFloor(sp, 2e6, 1.8e6, 30 * bin, 8), one = estimateFloor(sp, 2e6, t.chanBwHz, 30 * bin, 8);
+    CHECK(!(wide.oobDbfs > -199), "the 1.8 MHz span as one channel fills the capture: nothing beside it to compare with");
+    CHECK(one.valid && one.oobDbfs > -199 && std::fabs(one.snrDb - 30) < 3, "one carrier: a floor beside it and its own SNR (%.1f dB)", one.snrDb);
+    // the decoder as it is now: a cell found 25 s ago with no block decoded in the last 20 s is not a lock
+    RxTelemetry rx;
+    rx.standard = 47; rx.dataValid = true; rx.dataSnrDb = 18;
+    rx.tetra.recentOk = 0; rx.tetra.recentBad = 0;
+    CHECK(!qualityFrom(rx).locked, "TETRA: no blocks in the last 20 s, not locked");
+    rx.tetra.recentOk = 90; rx.tetra.recentBad = 10;
+    const Quality q = qualityFrom(rx);
+    CHECK(q.locked && q.snrValid && std::fabs(q.fecOk - 0.9) < 1e-9, "TETRA: locked on the recent blocks, their share good (%.2f)", q.fecOk);
+    // the error-rate display: the listened carrier first, then the whole window, never the counts from the start
+    TetraTelemetry tt;
+    tt.blocksOk = 100; tt.blocksBad = 900000;   // a bad hour long ago
+    tt.recentOk = 95; tt.recentBad = 5;
+    CHECK(std::fabs(tetraRecentErrorRate(tt) - 0.05f) < 1e-6, "error rate over the window, not since the start (%.3f)", tetraRecentErrorRate(tt));
+    tt.listenedOk = 40; tt.listenedBad = 0;
+    CHECK(tetraRecentErrorRate(tt) == 0.f, "error rate of the listened carrier when it has enough blocks");
+    tt.listenedOk = tt.listenedBad = tt.recentOk = tt.recentBad = 0;
+    CHECK(tetraRecentErrorRate(tt) < 0, "too few blocks: no rate");
+    // the session: an RTL-SDR Blog V4 on a TETRA span, the wanted carrier at -95 dBm, two steady neighbours, a traffic carrier that keys up 40 s of
+    // every 150 s and a loud burst 4 s of every 10 minutes. The gain must not sit near the minimum (it did: 0 dB, in-channel SNR about 11 dB)
+    const RadioProfile rp = *radioProfileById("rtl-blog-v4");
+    SimRadio sim(rp, 40);
+    sim.rateHz = 2e6; sim.chanBw = 25e3; sim.chanOff = 0; sim.sigDbm = -95; sim.lockAt = 10;
+    AutoGainController c;
+    AgSettings st; st.mode = AgMode::Auto;
+    c.configure(rp, t, st);
+    double now = 0, snrSum = 0, n = 0, low = 0;
+    c.start(now, sim.live.totalDb, false, &sim.live);
+    std::vector<float> spec;
+    for (; now < 3600; now += 0.05) {
+        sim.blockers.clear();
+        sim.blockers.push_back({-300e3, -70}); sim.blockers.push_back({450e3, -78});
+        if (std::fmod(now, 150) < 40 && now > 60) sim.blockers.push_back({200e3, -50});
+        if (std::fmod(now + 37, 600) < 4 && now > 60) sim.blockers.push_back({-650e3, -38});
+        sim.advance(now);
+        AgInput in; in.now = now; in.adc = sim.adc(); spec = sim.spectrum(); in.spectrum = &spec;
+        in.rateHz = sim.rateHz; in.chanBwHz = t.chanBwHz; in.offsetHz = 0; in.q = sim.quality();
+        AgCommand out;
+        if (c.tick(in, out)) sim.apply(out.plan, now);
+        if (now > 600) { snrSum += sim.snrDb(); n++; if (c.current().totalDb < 10) low++; }
+    }
+    if (verbose) for (const auto& e : c.log()) printf("TETRA %.1f %.1f -> %.1f %s\n", e.t, e.fromDb, e.toDb, e.why.c_str());
+    CHECK(snrSum / n > 18, "TETRA session: mean in-channel SNR %.1f dB (was about 11 dB)", snrSum / n);
+    CHECK(low / n < 0.25, "TETRA session: %.0f %% of the time under 10 dB of gain", 100 * low / n);
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------ Auto
@@ -650,6 +727,7 @@ int main(int argc, char** argv) {
     testSingleControl();
     testHackrfSweep();
     testManualStages();
+    testTetra();
     if (fails) { printf("%d FAILED\n", fails); return 1; }
     printf("autogain: all tests passed\n");
     return 0;

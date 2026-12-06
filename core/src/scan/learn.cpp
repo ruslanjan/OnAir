@@ -13,7 +13,7 @@ namespace dect2 {
 namespace scan {
 
 static const int kBuckets = 168;
-static const int kVersion = 1;
+static const int kVersion = 2;   // 2: files of 1 could hold a steady carrier learned as floor (hunt.cpp huntLookPower), so they are not read
 
 // ---------------------------------------------------------------- noise model
 

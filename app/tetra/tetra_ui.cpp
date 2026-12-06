@@ -155,8 +155,9 @@ void voiceStrip(App& a) {
         voiceui::Link l;
         l.live = a.rx.standard == 47; l.locked = l.live && t.dataValid; l.codecName = "TETRA ACELP"; l.codecId = "tetra";
         l.codecReady = gVoice.hasCodec();   // standard 47: TETRA (live() is below)
-        const double tot = (double)t.blocksOk + (double)t.blocksBad;
-        l.errorRate = l.locked && tot > 20 ? (float)(t.blocksBad / tot) : -1.f;   // signalling blocks that failed their CRC
+        // signalling blocks that failed their CRC, over the last 20 s of the carrier listened to (the counts since the start stayed high after a bad
+        // minute until a restart, and held every weak far cell of the span)
+        l.errorRate = l.locked ? dect2::tetraRecentErrorRate(t) : -1.f;
         voiceui::strip(a, "tetra", "TETRA", l);
     }
     {   // what is listened to (issue #267): the whole span or one 25 kHz channel, the timeslot, the carrier

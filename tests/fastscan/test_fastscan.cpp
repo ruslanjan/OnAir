@@ -764,6 +764,7 @@ static void testQualifyScan() {
     src.sigs.push_back({at(2, -250e3), 0.05, 0, 0, 0, 0, 0, false});
     src.sigs.push_back({at(3, 200e3), 0.05, 40000, 7300, 0, 0, 0, false});
     src.sigs.push_back({at(0, 150e3), 0.1, 3000, 1000, H * 20 + 0, H * 100, 1, false});
+    src.sigs.push_back({at(0, -300e3), 0.05, 8000, 4000, 0, 0, 0, false});   // a TETRA main carrier: as steady as a spur, but 25 kHz wide
     RunHooks hk;
     hk.maxPasses = 36;
     hk.clock = [&] { return src.caps.load() * 0.05; };
@@ -780,6 +781,8 @@ static void testQualifyScan() {
     CHECK(w && w->confirmed);
     const ChannelInfo* sp = find(all, carrier);
     CHECK(sp && sp->spur && !find(good, carrier));                             // steady narrow signal: flagged and hidden
+    const ChannelInfo* tc = find(good, at(0, -300e3), 20e3);
+    CHECK(tc && !tc->spur);                                                    // a steady 25 kHz control channel is a channel, not a spur
     const ChannelInfo* im = find(all, 2 * pl.hops[1].centerHz - voice, 15e3);
     CHECK(im && im->image && !find(good, 2 * pl.hops[1].centerHz - voice, 15e3));   // the mirror of the voice signal
     const ChannelInfo* fl = find(all, flash);

@@ -79,6 +79,7 @@ int main() {
     tones.push_back({101.20e6, 0.05, false});
     tones.push_back({100.20e6, 0.03, true});                                           // AM carriers
     tones.push_back({101.50e6, 0.03, true});
+    for (int k = 0; k <= 8; k++) tones.push_back({101.30e6 + k * 5e3, 0.02, false});   // a steady 40 kHz wide signal: wider than a DMR channel
 
     HuntConfig cfg;
     cfg.range = r;
@@ -132,6 +133,38 @@ int main() {
     const size_t quietBin = 0 * kLookBins + kLookBins / 2;
     const size_t loudBin = (size_t)(hops - 1) * kLookBins + kLookBins / 2;
     CHECK(L.learn.thresholdDb(loudBin) > L.learn.thresholdDb(quietBin) + 10.0f, "the learned threshold did not adapt to the louder noise");
+
+    // a steady signal that never becomes a candidate (too wide) is not learned as floor: its bins keep the floor's threshold. Before, its
+    // real level went into the noise model, the way a TETRA main carrier on an RTL-SDR Blog V4 ended up under its own learned threshold
+    {
+        {   // the median moves by small steps: a carrier needs many sweeps to climb into it
+            Band src(tones, 150 * hops, hops);
+            HuntLock lock;
+            std::string err;
+            Hunter h(cfg, rp);
+            h.run(src, nullptr, lock, err);
+        }
+        RadioProfile rr = rp;
+        rr.rateHz = 2.4e6;   // the Band's rate: the hunter plans with the source's rate
+        const HuntSetup su = huntSetup(r, *huntTarget("dmr"), 0, rr);
+        const double span = rr.rateHz * rr.usableFrac, f = 101.32e6;
+        int hh = -1;
+        double cen = 0;
+        for (int h = 0; h < su.hops; h++) {
+            const double c = std::min(r.loHz + span / 2 + h * su.stepHz, std::max(r.loHz + span / 2, r.hiHz - span / 2));
+            if (std::fabs(f - c) < rr.rateHz * 0.375 - 250e3) { hh = h; cen = c; break; }   // the look uses the middle 75 % of the rate
+        }
+        CHECK(hh >= 0, "no hop holds 101.32 MHz");
+        if (hh >= 0) {
+            const double binHz = rr.rateHz / (double)kLookBins;
+            const size_t b = (size_t)hh * kLookBins + (size_t)std::lround((f - cen) / binHz) + kLookBins / 2;
+            const size_t q = (size_t)hh * kLookBins + (size_t)std::lround((100.70e6 - cen) / binHz) + kLookBins / 2;
+            float worst = -1e9f;   // all the signal's bins, the edges too: the old code kept the middle out but learned the edges
+            for (size_t k = b - 24; k <= b + 24; k++) worst = std::max(worst, L.learn.thresholdDb(k));
+            std::printf("  wide steady signal: highest learned threshold %.1f dB, floor nearby %.1f dB\n", worst, L.learn.thresholdDb(q));
+            CHECK(worst < L.learn.thresholdDb(q) + 6.0f, "a steady wide signal was learned as floor");
+        }
+    }
 
     if (failures == 0) std::printf("test_scan_learnwire: all checks passed\n");
     return failures == 0 ? 0 : 1;

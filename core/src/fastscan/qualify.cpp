@@ -90,7 +90,7 @@ std::vector<ChannelInfo> Qualifier::channels(const std::vector<Hit>& hits, bool 
             c.peakStdDb = s.seen > 1 ? (float)std::sqrt(s.m2 / (s.seen - 1)) : 0.f;
             c.confirmed = s.sweeps >= p_.confirmSweeps;
             c.image = s.image; c.dc = s.dc;
-            c.spur = s.looks >= p_.steadyLooks && c.presence >= p_.steadyMinPresence && c.peakStdDb < p_.steadyStdDb && h.bwHz < 12 * binHz_;
+            c.spur = s.looks >= p_.steadyLooks && c.presence >= p_.steadyMinPresence && c.peakStdDb < p_.steadyStdDb && h.bwHz <= p_.steadyMaxBins * binHz_ + 1 && binHz_ <= p_.steadyMaxBinHz;
         }
         c.cls = classify(h.freqHz, h.bwHz, c.presence > 0 ? c.presence : 1.f);
         c.hint = classHint(h.freqHz, h.bwHz, c.presence > 0 ? c.presence : 1.f);

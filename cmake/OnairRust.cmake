@@ -65,6 +65,16 @@ endif()
 
 set(_want "")
 set(_arch "${CMAKE_SYSTEM_PROCESSOR}")
+# A shell that does not pass PROCESSOR_ARCHITECTURE (some MSYS2 installs, for example the scoop copy) leaves CMAKE_SYSTEM_PROCESSOR
+# empty on Windows: take the host processor, else the pointer size of the compiler
+if(_arch STREQUAL "" AND WIN32)
+  set(_arch "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+  if(_arch STREQUAL "" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(_arch "x86_64")
+  elseif(_arch STREQUAL "" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(_arch "X86")
+  endif()
+endif()
 if(EMSCRIPTEN)
   set(_want "wasm32-unknown-emscripten")   # the 5.0 web build (install it: rustup target add wasm32-unknown-emscripten)
 elseif(APPLE)

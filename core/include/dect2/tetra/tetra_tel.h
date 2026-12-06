@@ -111,6 +111,11 @@ struct TetraTelemetry {
     bool dataValid = false;       // a cell was found in the last 30 s
     uint64_t blocksOk = 0;        // signalling blocks decoded (CRC good)
     uint64_t blocksBad = 0;       // signalling blocks that failed their CRC
+    // The same counts over the last kTetraRecentSec of the air only (blocksOk / blocksBad above count from the start and over every carrier: a rate
+    // from them stayed high long after a bad minute, until a restart, and the weak far cells of the span were part of it). "Listened": the carrier
+    // whose voice is played, else the carrier at the dial frequency.
+    uint64_t recentOk = 0, recentBad = 0;
+    uint64_t listenedOk = 0, listenedBad = 0;
     double timeSec = 0;
     double inputRate = 0;
     double centerHz = 0;          // the radio's centre (0: unknown)
@@ -123,6 +128,14 @@ struct TetraTelemetry {
 };
 
 constexpr size_t kTetraLogMax = 300;
+constexpr double kTetraRecentSec = 20;   // the window of recentOk / recentBad and listenedOk / listenedBad
+// The share of bad signalling blocks for the error-rate display: the listened carrier when it has enough blocks in the window, else every carrier
+// of the window; -1 when there are too few blocks to say (20)
+inline float tetraRecentErrorRate(const TetraTelemetry& t) {
+    if (t.listenedOk + t.listenedBad >= 20) return (float)((double)t.listenedBad / (double)(t.listenedOk + t.listenedBad));
+    if (t.recentOk + t.recentBad >= 20) return (float)((double)t.recentBad / (double)(t.recentOk + t.recentBad));
+    return -1.f;
+}
 constexpr size_t kTetraMax = 200;
 constexpr size_t kTetraPosMax = 2000;
 

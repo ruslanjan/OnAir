@@ -283,6 +283,11 @@ protected:
         rtl().set_tuner_gain_mode(dev_, 1);   // manual gain: OnAir runs its own AGC
         return configure(s, err, false);
     }
+    // A control call once more when it fails. On Windows (WinUSB) the first control transfer after a few hundred ms without one fails with
+    // LIBUSB_ERROR_PIPE (-9) and the next one goes through: measured on an RTL-SDR Blog V4 with a plain librtlsdr program as well, streaming
+    // or not (every retune 1 s apart failed, 400 ms apart too, 200 ms apart none). The scan lost every second channel to it, and a gain step
+    // or the bias-tee switching off after a pause went nowhere without a word.
+    template <class F> static int again(F f) { const int r = f(); return r < 0 ? f() : r; }
     double lastTuneHz_ = -1;
     bool scan_ = false;   // opened in scan mode (TuneSettings::scanMode): small USB transfers
     bool configure(const TuneSettings& s, std::string& err, bool live) override {
@@ -342,7 +347,7 @@ protected:
         if (ds && model_ != kBlogV3 && model_ != kBlogV4 && model_ != kDxPatrol)
             addNote(err, "below 24 MHz this dongle samples its Q input directly; a stock RTL-SDR has no HF input, so the signal may be weak or absent unless it is modified (the radio settings can pick the I input)");
         if (ds != ds_) {
-            rtl().set_direct_sampling(dev_, ds);
+            again([&] { return rtl().set_direct_sampling(dev_, ds); });
             ds_ = ds;
             if (!ds) offset_ = false;   // offset tuning is refused while direct sampling is on: set again below
             fprintf(stderr, "RTL-SDR: direct sampling%s %s at %s MHz\n", ds == 1 ? " (I branch)" : " (Q branch)", ds ? "on" : "off", mhz(f).c_str());
@@ -354,7 +359,7 @@ protected:
         if (rtl().set_freq_correction) {
             const int p = (int)std::lround(ppm);
             if (p != ppm_) {
-                const int r = rtl().set_freq_correction(dev_, p);   // -2: already set
+                const int r = again([&] { return rtl().set_freq_correction(dev_, p); });   // -2: already set
                 if (r == 0 || r == -2) ppm_ = p;
                 else { DIAG(541376, "The RTL-SDR driver refused a frequency correction of %d ppm with code %d, so the old correction stays.", p, r); fprintf(stderr, "RTL-SDR: the frequency correction of %d ppm was refused (%d)\n", p, r); fflush(stderr); }
             }
@@ -362,12 +367,12 @@ protected:
         // offset tuning (E4000 / FC00xx only, TuneSettings "offset")
         if (offsetCapable(tuner_) && !ds_) {
             const bool off = radioFlag(s, "offset");
-            if (off != offset_ && rtl().set_offset_tuning(dev_, off ? 1 : 0) == 0) offset_ = off;
+            if (off != offset_ && again([&] { return rtl().set_offset_tuning(dev_, off ? 1 : 0); }) == 0) offset_ = off;
         }
         // the library takes the frequency as a 32-bit Hz value: 4.29 GHz is all the wire format holds
         if (tuneHz > 4.29e9) addNote(err, "the RTL-SDR library takes at most 4.29 GHz (32-bit Hz): " + mhz(f) + " MHz was cut to that");
         // a retune that only changes the gain leaves the tuner alone (the same frequency set again glitches the stream)
-        if ((!live || tuneHz != lastTuneHz_) && rtl().set_center_freq(dev_, (uint32_t)std::llround(std::min(tuneHz, 4.29e9))) < 0) {
+        if ((!live || tuneHz != lastTuneHz_) && again([&] { return rtl().set_center_freq(dev_, (uint32_t)std::llround(std::min(tuneHz, 4.29e9))); }) < 0) {
             DIAG_ERROR(211091, "The RTL-SDR driver refused a centre frequency of %.6f MHz, so the tune fails.", f / 1e6);
             err = "RTL-SDR: the driver refused " + mhz(f) + " MHz" + (hi_ > 0 ? " (this radio is specified for " + mhz(specLo) + " to " + mhz(hi_) + " MHz)" : std::string());
             openFailure_ = OpenFailure::Final;
@@ -376,10 +381,10 @@ protected:
         lastTuneHz_ = tuneHz;
         {   // the chip's digital AGC (#233)
             const bool agc = radioFlag(s, "rtlagc");
-            if (agc != agc_ && rtl().set_agc_mode(dev_, agc ? 1 : 0) == 0) agc_ = agc;
+            if (agc != agc_ && again([&] { return rtl().set_agc_mode(dev_, agc ? 1 : 0); }) == 0) agc_ = agc;
         }
         if (rtl().set_bias_tee && (!live || s.biasTee != bias_)) {   // at open the state is always written, a dongle can power up with the bias-tee on
-            if (rtl().set_bias_tee(dev_, s.biasTee ? 1 : 0) == 0) bias_ = s.biasTee;
+            if (again([&] { return rtl().set_bias_tee(dev_, s.biasTee ? 1 : 0); }) == 0) bias_ = s.biasTee;
             else if (s.biasTee) { DIAG(821014, "The RTL-SDR refused to switch the antenna bias-tee on, so the antenna gets no power."); fprintf(stderr, "RTL-SDR: the radio refused the bias-tee\n"); fflush(stderr); }
         }
         // the tuner offers a fixed list of gains (tenths of a dB): take the closest
@@ -389,17 +394,17 @@ protected:
             rtl().get_tuner_gains(dev_, g.data());
             int best = g[0];
             for (int v : g) if (std::abs(v - (int)std::lround(s.gainDb * 10)) < std::abs(best - (int)std::lround(s.gainDb * 10))) best = v;
-            rtl().set_tuner_gain(dev_, best);
+            again([&] { return rtl().set_tuner_gain(dev_, best); });
         }
         if (tuner_ == kE4000 && rtl().set_tuner_if_gain)   // the IF stages set by hand (#233), after the tuner gain; -1 = not touched
             for (int st = 1; st <= 6; st++) {
                 const double v = radioNumber(s, "gain.if" + std::to_string(st), -1);
-                if (v != -1) rtl().set_tuner_if_gain(dev_, st, (int)std::lround(v * 10));
+                if (v != -1) again([&] { return rtl().set_tuner_if_gain(dev_, st, (int)std::lround(v * 10)); });
             }
         return true;
     }
     void closeDevice() override {
-        if (dev_ && bias_ && rtl().set_bias_tee) rtl().set_bias_tee(dev_, 0);   // antenna power never stays on after OnAir lets go of the radio
+        if (dev_ && bias_ && rtl().set_bias_tee) again([&] { return rtl().set_bias_tee(dev_, 0); });   // antenna power never stays on after OnAir lets go of the radio
         bias_ = false;
         if (dev_) rtl().close(dev_);
         dev_ = nullptr;
