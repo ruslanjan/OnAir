@@ -188,11 +188,8 @@ std::vector<RadioSetting> rtlSettings(int tuner, RtlModel m) {
         v.push_back(boolSetting("offset", "Offset tuning", "Tunes the E4000/FC00xx tuner off the centre and shifts back digitally: no DC spike in the middle\n(not with direct sampling)."));
     // #233: the RTL2832U's own digital AGC (rtlsdr_set_agc_mode). Off by default: OnAir sets the tuner gain itself. On, it lifts weak HF
     // signals in direct sampling (V3 Q branch), where the tuner gain does nothing.
-    // Not on the RTL-SDR Blog V4 / V4L: its users guide (rtl-sdr.com/V4) says the RTL AGC ("IF AGC") does not work correctly on the V4, and the V4 has no
-    // direct sampling for it to help (HF goes through the upconverter and the tuner gain)
-    if (m != kBlogV4)
-        v.push_back(boolSetting("rtlagc", "RTL AGC (chip gain)", "The RTL2832U chip's own automatic gain, after the tuner. Mostly for HF with direct sampling (RTL-SDR Blog V3 Q branch),\n"
-                                "where the tuner gain has no effect and weak signals stay low. On VHF/UHF leave it off: it can overload on strong signals."));
+    v.push_back(boolSetting("rtlagc", "RTL AGC (chip gain)", "The RTL2832U chip's own automatic gain, after the tuner. Mostly for HF with direct sampling (RTL-SDR Blog V3 Q branch),\n"
+                            "where the tuner gain has no effect and weak signals stay low. On VHF/UHF leave it off: it can overload on strong signals."));
     // #233: the E4000's six IF gain stages by hand (librtlsdr rtlsdr_set_tuner_if_gain; the R820T family has no such stages). -1: left as the library sets them.
     if (tuner == kE4000 && rtl().set_tuner_if_gain) {
         struct If { int n; double lo, hi, step; const char* what; };
