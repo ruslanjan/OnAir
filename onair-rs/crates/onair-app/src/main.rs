@@ -1,1 +1,110 @@
-fn main() {}
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+//
+// Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
+
+//! `onair`: the graphical app of the OnAir Rust port (egui / eframe).
+
+mod app;
+mod colormap;
+mod engine_slot;
+mod format;
+mod settings;
+mod shot;
+mod widgets;
+
+use app::{OnAirApp, Options};
+use std::process::ExitCode;
+
+/// Parse the command line. `--screenshot <path.png>` and
+/// `--screenshot-frames <n>` are for testing and are not in the help text.
+fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
+    let mut o = Options {
+        screenshot_frames: 30,
+        ..Options::default()
+    };
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--screenshot" => {
+                o.screenshot = Some(it.next().ok_or("--screenshot needs a path")?.into())
+            }
+            "--screenshot-frames" => {
+                o.screenshot_frames = it
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .ok_or("--screenshot-frames needs a number")?;
+            }
+            "--start" => o.autostart = true,
+            "-h" | "--help" => {
+                return Err("usage: onair [--start]\n  --start  start receiving at once".to_owned());
+            }
+            other => return Err(format!("unknown argument: {other} (try --help)")),
+        }
+    }
+    Ok(o)
+}
+
+fn main() -> ExitCode {
+    env_logger::init();
+    let opts = match parse_args(std::env::args().skip(1)) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
+    let shot = opts.screenshot.is_some();
+    let native = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("OnAir (Rust)")
+            .with_inner_size([1400.0, 840.0])
+            .with_min_inner_size([800.0, 500.0]),
+        persist_window: !shot,
+        ..Default::default()
+    };
+    let result = eframe::run_native(
+        "onair",
+        native,
+        Box::new(move |cc| Ok(Box::new(OnAirApp::new(cc, opts)))),
+    );
+    if let Err(e) = result {
+        eprintln!("onair: {e}");
+        return ExitCode::FAILURE;
+    }
+    if shot::FAILED.load(std::sync::atomic::Ordering::Relaxed) {
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn cli() {
+        let o = parse_args(args(&[])).unwrap();
+        assert!(o.screenshot.is_none() && !o.autostart);
+        let o = parse_args(args(&[
+            "--screenshot",
+            "/tmp/a.png",
+            "--screenshot-frames",
+            "5",
+            "--start",
+        ]))
+        .unwrap();
+        assert_eq!(
+            o.screenshot.as_deref(),
+            Some(std::path::Path::new("/tmp/a.png"))
+        );
+        assert_eq!(o.screenshot_frames, 5);
+        assert!(o.autostart);
+        assert!(parse_args(args(&["--screenshot"])).is_err());
+        assert!(parse_args(args(&["--bogus"])).is_err());
+    }
+}

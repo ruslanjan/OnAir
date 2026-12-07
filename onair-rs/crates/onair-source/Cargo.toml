@@ -9,5 +9,5 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
-onair-modes.workspace = true
 log.workspace = true
+serde_json.workspace = true

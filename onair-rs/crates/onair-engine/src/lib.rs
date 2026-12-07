@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
 //! The engine: one analysis thread that reads the source, makes the spectrum,
 //! moves the wanted channel to baseband, resamples it to the receiver rate,
 //! runs the receiver and plays the audio.
@@ -16,6 +19,23 @@
 
 use onair_core::{Decode, Hz, ModeId, RxStatus, SourceKind};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+mod audio;
+mod deps;
+mod fallback;
+#[cfg(test)]
+mod tests;
+mod worker;
+
+use worker::{Factories, Shared};
+
+/// Most decodes waiting for `take_decodes`; older ones are dropped and counted.
+pub const DECODE_QUEUE: usize = 10_000;
+/// Most commands waiting for the engine thread.
+pub const COMMAND_QUEUE: usize = 256;
 
 /// Commands to the engine thread.
 #[derive(Debug, Clone)]
@@ -91,36 +111,99 @@ pub struct Snapshot {
 
 /// Handle to the engine thread. Dropping it stops the thread.
 pub struct Engine {
-    _private: (),
+    cmd_tx: Option<crossbeam_channel::Sender<Command>>,
+    dec_rx: crossbeam_channel::Receiver<Decode>,
+    shared: Arc<Shared>,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl Engine {
     /// Start the engine thread. It runs when `Command::Start` comes, or at once
     /// if `start_now`.
     pub fn spawn(cfg: EngineConfig, start_now: bool) -> Engine {
-        let _ = (cfg, start_now);
-        todo!()
+        Engine::spawn_with(cfg, start_now, Factories::default())
+    }
+
+    pub(crate) fn spawn_with(cfg: EngineConfig, start_now: bool, f: Factories) -> Engine {
+        let (cmd_tx, cmd_rx) = crossbeam_channel::bounded(COMMAND_QUEUE);
+        let (dec_tx, dec_rx) = crossbeam_channel::bounded(DECODE_QUEUE);
+        let shared = Arc::new(Shared::new(&cfg, start_now));
+        let w = worker::Worker::new(
+            cfg,
+            start_now,
+            f,
+            cmd_rx,
+            dec_tx,
+            dec_rx.clone(),
+            shared.clone(),
+        );
+        let thread = std::thread::Builder::new()
+            .name("onair-engine".into())
+            .spawn(move || w.run());
+        let thread = match thread {
+            Ok(t) => Some(t),
+            Err(e) => {
+                shared.fail(format!("cannot start the engine thread: {e}"));
+                None
+            }
+        };
+        Engine {
+            cmd_tx: Some(cmd_tx),
+            dec_rx,
+            shared,
+            thread,
+        }
     }
 
     /// Send a command. Never blocks; returns false if the queue is full.
     pub fn send(&self, cmd: Command) -> bool {
-        let _ = cmd;
-        todo!()
+        self.cmd_tx
+            .as_ref()
+            .is_some_and(|t| t.try_send(cmd).is_ok())
     }
 
     /// The latest snapshot. Cheap (Arc clone).
     pub fn snapshot(&self) -> Arc<Snapshot> {
-        todo!()
+        self.shared.snapshot()
     }
 
     /// Take the decodes that arrived since the last call (at most `max`).
     pub fn take_decodes(&self, max: usize) -> Vec<Decode> {
-        let _ = max;
-        todo!()
+        self.dec_rx.try_iter().take(max).collect()
     }
 
-    /// Block until the thread stops (CLI use after a file ends).
+    /// True when the engine is not running and not waiting to retry: it was
+    /// stopped, a file ended, a source could not be opened, or the thread ended.
+    /// The snapshot is final then (until a new command).
+    pub fn is_idle(&self) -> bool {
+        self.thread.as_ref().is_none_or(|t| t.is_finished())
+            || self.shared.idle.load(Ordering::Acquire)
+    }
+
+    /// Seconds of signal read from the source since the engine started
+    /// (sample time, not wall time; useful for unpaced runs).
+    pub fn stream_seconds(&self) -> f64 {
+        f64::from_bits(self.shared.seconds.load(Ordering::Relaxed))
+    }
+
+    /// Block until the engine is idle (a file ended, the source failed for
+    /// good, or `Stop`), then stop the thread. CLI use after a file ends.
     pub fn join(self) {
-        todo!()
+        while !self.is_idle() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Drop sends Shutdown and joins the thread.
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        if let Some(tx) = self.cmd_tx.take() {
+            let _ = tx.try_send(Command::Shutdown);
+            // dropping the sender also wakes the thread if the queue was full
+        }
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
     }
 }

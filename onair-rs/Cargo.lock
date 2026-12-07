@@ -1977,8 +1977,10 @@ dependencies = [
  "log",
  "onair-core",
  "onair-engine",
+ "png",
  "rfd",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1989,10 +1991,7 @@ dependencies = [
  "clap",
  "env_logger",
  "onair-core",
- "onair-dsp",
  "onair-engine",
- "onair-modes",
- "onair-source",
  "serde_json",
 ]
 
@@ -2022,9 +2021,7 @@ dependencies = [
  "crossbeam-channel",
  "log",
  "onair-core",
- "onair-dsp",
- "onair-modes",
- "onair-source",
+ "rustfft",
 ]
 
 [[package]]
@@ -2048,7 +2045,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "onair-core",
- "onair-modes",
+ "serde_json",
 ]
 
 [[package]]

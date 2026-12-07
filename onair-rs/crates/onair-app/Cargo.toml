@@ -15,8 +15,10 @@ egui.workspace = true
 egui_plot.workspace = true
 rfd.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 log.workspace = true
 env_logger.workspace = true
+png = "0.18.1"
 
 [[bin]]
 name = "onair"

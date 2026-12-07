@@ -1,1 +1,51 @@
-//! onair-dsp (to be written)
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! DSP blocks of the OnAir Rust port.
+//!
+//! One module per area. Every block is streaming (keeps its state across
+//! blocks), never panics on any input (empty, NaN, huge blocks) and resets
+//! its state when a non-finite value would poison it.
+//!
+//! Conventions:
+//! * Normalised frequencies are in cycles per sample (0 ..= 0.5).
+//! * `process(&mut self, input, out: &mut Vec<_>)` **clears** `out` and fills it.
+//!   Reuse the same `Vec` from block to block: no allocation in steady state.
+//! * `process_in_place(&mut self, buf)` exists where the output has the
+//!   same length as the input.
+//! * Generic blocks take any [`util::Sample`]: `f32` or [`Complex32`].
+//!
+//! | Module | Contents |
+//! |---|---|
+//! | [`spectrum`] | windowed FFT power spectrum (dBFS, DC in the middle) |
+//! | [`fir`] | low-pass / band-pass design, FIR filters, FIR decimator |
+//! | [`resample`] | arbitrary-ratio resampler (complex and audio) |
+//! | [`nco`] | oscillator and frequency shifter |
+//! | [`demod`] | FM, AM, SSB demodulators, de-emphasis, DC blocker, AGC, squelch |
+//! | [`pll`] | phase-locked loop (pilot, carrier) |
+//! | [`goertzel`] | single-tone detector |
+//! | [`clock`] | Gardner symbol timing recovery |
+//! | [`biquad`] | RBJ cookbook biquads |
+//! | [`util`] | power / dB helpers, the `Sample` trait |
+
+pub mod biquad;
+pub mod clock;
+pub mod demod;
+pub mod fir;
+pub mod goertzel;
+pub mod nco;
+pub mod pll;
+pub mod resample;
+pub mod spectrum;
+pub mod util;
+
+pub use onair_core::Complex32;
+
+pub use biquad::Biquad;
+pub use clock::ClockRecovery;
+pub use demod::{AmDemod, Agc, DcBlocker, Deemphasis, FmDemod, Sideband, SsbDemod, Squelch};
+pub use fir::{ComplexFir, ComplexTapFir, Fir, FirDecimator, RealFir, Window};
+pub use goertzel::Goertzel;
+pub use nco::{Mixer, Nco};
+pub use pll::Pll;
+pub use resample::{AudioResampler, Resampler};
+pub use spectrum::Spectrum;
+pub use util::Sample;
