@@ -1,0 +1,19 @@
+[package]
+name = "onair-modes"
+description = "Receivers and test-signal generators"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true
+onair-dsp.workspace = true
+onair_proto.workspace = true
+onair_adsb.workspace = true
+onair_pager.workspace = true
+onair_acars.workspace = true
+onair_ax25.workspace = true
+onair_common.workspace = true
+log.workspace = true

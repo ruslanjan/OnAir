@@ -1,0 +1,13 @@
+[package]
+name = "onair-source"
+description = "Sample sources: IQ files, SigMF, rtl_tcp, test signals"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true
+onair-modes.workspace = true
+log.workspace = true

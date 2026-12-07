@@ -1,0 +1,21 @@
+[package]
+name = "onair-engine"
+description = "Engine thread: source, resampling, spectrum, receiver, audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true
+onair-dsp.workspace = true
+onair-source.workspace = true
+onair-modes.workspace = true
+crossbeam-channel.workspace = true
+cpal = { workspace = true, optional = true }
+log.workspace = true
+
+[features]
+default = ["audio"]
+audio = ["dep:cpal"]

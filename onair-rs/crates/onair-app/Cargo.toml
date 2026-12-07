@@ -1,0 +1,23 @@
+[package]
+name = "onair-app"
+description = "Graphical app (egui)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true
+onair-engine.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui_plot.workspace = true
+rfd.workspace = true
+serde.workspace = true
+log.workspace = true
+env_logger.workspace = true
+
+[[bin]]
+name = "onair"
+path = "src/main.rs"

@@ -1,0 +1,97 @@
+# OnAir Rust port: plan
+
+Status: first slice. This folder is self-contained. It does not change the C++ app or the `rust/` FFI workspace.
+
+## 1. Scope
+
+The C++ app is about 760,000 lines in `core/`, 215,000 lines in `app/` and 409 modes. One session cannot port all of it.
+This port is a **vertical slice**: a complete, working Rust app from the radio to the screen, with a small set of modes.
+The architecture lets you add more modes one at a time, with the same `Receiver` and `Generator` traits.
+
+In the slice:
+
+| Area | In the slice |
+|---|---|
+| Sources | IQ files (cu8, cs8, ci16, cf32, two-channel WAV, SigMF), rtl_tcp client, built-in test signal of each mode |
+| Engine | one analysis thread, channel mixer, resampler, spectrum, receiver, audio output |
+| Modes | FM broadcast (mono, stereo, RDS name), NFM, AM, USB, LSB, AIS, ADS-B, POCSAG, ACARS, APRS |
+| UI | egui app: source and mode controls, spectrum, waterfall (click to tune), decode table, status bar, About screen |
+| CLI | `onair-cli`: decode an IQ file or a test signal, print JSON lines |
+
+Not in the slice (later work): TV (DVB-T/T2, ATSC, ISDB-T, DAB), the other ~395 modes, USB radio drivers (HackRF, Airspy, SDRplay, ...),
+transmit, map tiles, scanner, transcripts, Android and iOS.
+
+## 2. Port as-is or replace
+
+| Part | Decision | Why |
+|---|---|---|
+| Protocol layers in `rust/onair_*` (AIS, ADS-B, POCSAG/FLEX, ACARS, AX.25) | **Reuse as path dependencies** | Already safe Rust with golden tests. No FFI needed. |
+| Dear ImGui UI (`app/`) | **Replace** with `egui` / `eframe` 0.38 | Same immediate-mode model, so the screens map one to one. Pure Rust, typed widget IDs (ImGui ID collisions were a repeated bug). |
+| ImGui plots (`app/plot.cpp`) | **Replace** with `egui_plot` 0.39 and an egui texture for the waterfall | Kept own code only for the waterfall. |
+| Metal / OpenGL backend (`gfx.h`) | **Replace** with eframe `glow` backend | One backend on all desktops. |
+| FFT, vDSP, own SIMD kernels | **Replace** with `rustfft` 6.4 | Auto SIMD (AVX, NEON), no per-platform code. |
+| Filters, resamplers, demodulators (`core/src/dsp`) | **Port** to `onair-dsp`, simplified | Small, well-known algorithms. |
+| Receivers (`core/src/<mode>/*_rx.cpp`) | **Port** the algorithms, rewrite the code | The C++ mixes state, locks and UI hooks. |
+| Generators (`*_gen.cpp`) | **Port** | The tests need them. |
+| miniaudio | **Replace** with `cpal` 0.18 | Rust-native audio output. |
+| Engine threads, ring buffer, locks | **Replace** with `crossbeam-channel` 0.5 and an `Arc<Snapshot>` | No shared locks between UI and engine. |
+| Settings storage (`platform.h`) | **Replace** with eframe persistence (`serde`) | |
+| File dialogs | **Replace** with `rfd` 0.18 | |
+| CLI argument parsing | **Replace** with `clap` 4.6 | |
+| librtlsdr / USB drivers | **Later**; use rtl_tcp now | Cannot test hardware here. |
+
+Crate versions were checked on crates.io on 2026-12-07. Edition 2024, Rust 1.95 or later (eframe 0.38 needs 1.95).
+
+## 3. Crates
+
+```
+onair-rs/
+  crates/onair-core    types and traits: ModeId, Decode, Receiver, Generator, Source, RxStatus, ATTRIBUTION
+  crates/onair-dsp     FFT spectrum, FIR design, decimator, resampler, NCO/mixer, FM/AM/SSB demod, AGC, PLL, clock recovery
+  crates/onair-source  IQ file reader, SigMF, rtl_tcp client, test-signal source
+  crates/onair-modes   one module per mode: receiver + generator + tests
+  crates/onair-engine  engine thread, audio output
+  crates/onair-app     egui app (binary `onair`)
+  crates/onair-cli     headless receiver (binary `onair-cli`)
+```
+
+Mapping of the C++ files:
+
+| C++ | Rust |
+|---|---|
+| `core/src/engine/engine*.cpp` | `onair-engine/src/` |
+| `core/src/source/iq_file.cpp`, `sigmf`, `rtl_tcp` | `onair-source/src/` |
+| `core/src/dsp/*` | `onair-dsp/src/` |
+| `core/src/fm/fm_rx.cpp`, `fm_gen.cpp` | `onair-modes/src/fm.rs` |
+| `core/src/ais/ais_rx.cpp`, `ais_phy.cpp`, `ais_gen.cpp` | `onair-modes/src/ais.rs` |
+| `core/src/adsb/adsb_demod.cpp`, `adsb_rx.cpp`, `adsb_gen.cpp` | `onair-modes/src/adsb.rs` |
+| `core/src/pager/pager_rx.cpp`, `pager_gen.cpp` | `onair-modes/src/pocsag.rs` |
+| `core/src/acars/acars_rx.cpp`, `acars_gen.cpp` | `onair-modes/src/acars.rs` |
+| `core/src/packet/packet_demod.cpp`, `packet_rx.cpp`, `packet_gen.cpp` | `onair-modes/src/aprs.rs` |
+| `app/main.cpp`, `ui/*`, `toolbar*.cpp`, `plots.cpp` | `onair-app/src/` |
+
+## 4. Bugs to fix by design
+
+From the git history of `main` (fix commits of the 5.0 cycle):
+
+1. **The UI and the receiver wait on each other** (for example "the Cospas-Sarsat telemetry poll no longer waits for the receiver").
+   Fix: the engine publishes an immutable `Arc<Snapshot>`; channels are bounded and drop the oldest item. No lock is shared.
+2. **ImGui ID collisions** ("CC1101 widgets get their own ImGui IDs", "language-independent ID"). Fix: egui IDs from typed `Id::new((mode, field))`, never from translated text.
+3. **Unbounded queues and schedulers** ("bound the FT8 slot scheduler"). Fix: every queue has a fixed limit and a drop counter.
+4. **Radio control calls that fail once lose the channel** ("try a failed control call once more"). Fix: the `Source` returns `Result`; the engine retries with back-off and shows the error.
+5. **Decoders that accept impossible data** (VDL2 positions that need an impossible speed). Fix: `Decode::at` refuses out-of-range positions; receivers check CRC before output.
+6. **Crashes on bad input**. Fix: no `unwrap` on input data, no panics; every receiver has a test with random, NaN and empty input.
+7. **Drawing while the window is hidden or locked**. Fix: eframe repaints only on request; the app asks for a repaint only when a new snapshot exists.
+8. **Pre-existing test failure** in `rust/onair_mesh` (`cargo test` does not compile). Not used by this port; reported only.
+
+## 5. Work split (parallel agents)
+
+Phase 1: `onair-dsp`; `onair-source`; `onair-engine` + `onair-cli`; `onair-app`.
+Phase 2: modes in three groups: (FM, NFM, AM, SSB), (AIS, APRS), (ADS-B, POCSAG, ACARS).
+Phase 3: integration, `cargo clippy`, `cargo test`, run the app headless for a screenshot.
+
+Each mode must have: a generator, a receiver, and a test that sends the generator output with noise through the receiver and checks the decodes.
+
+## 6. Licence
+
+GPL-3.0-or-later with the attribution term of `ADDITIONAL-TERMS.md`. The About screen shows `onair_core::ATTRIBUTION`.

@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "GPL-3.0-or-later"
+authors = ["OnAir contributors"]
+
+[workspace.dependencies]
+onair-core = { path = "crates/onair-core" }
+onair-dsp = { path = "crates/onair-dsp" }
+onair-source = { path = "crates/onair-source" }
+onair-modes = { path = "crates/onair-modes" }
+onair-engine = { path = "crates/onair-engine" }
+# Protocol layers that already exist in Rust (safe code, no FFI needed).
+onair_proto = { path = "../rust/onair_proto" }
+onair_adsb = { path = "../rust/onair_adsb" }
+onair_pager = { path = "../rust/onair_pager" }
+onair_acars = { path = "../rust/onair_acars" }
+onair_ax25 = { path = "../rust/onair_ax25" }
+onair_common = { path = "../rust/onair_common" }
+# External crates (versions checked on crates.io, 2026-12-07).
+num-complex = "0.4.6"
+rustfft = "6.4.1"
+crossbeam-channel = "0.5.17"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+anyhow = "1.0.105"
+thiserror = "2.0.21"
+clap = { version = "4.6.10", features = ["derive"] }
+cpal = "0.18.2"
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
+egui = "0.38.0"
+egui_plot = "0.39.0"
+rfd = "0.18.0"
+directories = "6.0.0"
+log = "0.4"
+env_logger = "0.11"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+[profile.dev.package."*"]
+opt-level = 2
