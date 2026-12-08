@@ -207,6 +207,12 @@ fn mode_default_signal() {
     );
     assert!(has_services(&d));
     assert!(summaries(&d)[0].starts_with("Signal: DVB-SH 2K QPSK GI 1/8 rate 1/3"));
+    let t = rx.signal_table();
+    assert!(
+        t.rows
+            .iter()
+            .any(|r| r[0] == "code words" && r[1].contains(" good, 0 bad"))
+    );
 }
 
 #[test]
@@ -241,6 +247,174 @@ fn mode_block_sizes_agree() {
             Some(f) => assert_eq!(f, &s, "block {block}"),
         }
     }
+}
+
+#[test]
+fn mode_auto_width_8k_16qam() {
+    // 8 MHz, 8K, 16-QAM rate 1/2: found after the 5 MHz try (everything automatic)
+    let c = GenConfig {
+        ofdm: Params {
+            mode: MODE_8K,
+            modulation: QAM16,
+            pat_hp: 8,
+            guard: 3,
+            bw_mhz: 8.0,
+            cell_id: 0x0A0B,
+            ..Default::default()
+        },
+        snr_db: 9.0,
+        cfo_hz: -40e3,
+        sro_ppm: -20.0,
+        ..Default::default()
+    };
+    let t = std::time::Instant::now();
+    let (d, rx) = mode_run(c, 1.3, 4096, &[]);
+    eprintln!(
+        "{:?}\n{}\n{:?}",
+        summaries(&d),
+        rx.status().text,
+        t.elapsed()
+    );
+    assert!(has_services(&d));
+    assert!(summaries(&d)[0].starts_with("Signal: DVB-SH 8K 16-QAM GI 1/4 rate 1/2, 8 MHz"));
+    assert!(
+        d[0].fields
+            .iter()
+            .any(|(k, v)| k == "cell_id" && v == "2571")
+    );
+}
+
+#[test]
+fn mode_tdm_automatic_rate() {
+    // SH-B QPSK in a 5 MHz channel, roll-off 0.25, the symbol rate of OFDM GI 1/8; the symbol rate found automatically
+    let c = GenConfig {
+        tdm: Some(crate::tdm::TdmParams {
+            roll: 1,
+            ofdm_guard: 2,
+            ..Default::default()
+        }),
+        snr_db: 3.0,
+        cfo_hz: 15e3,
+        sro_ppm: 40.0,
+        ..Default::default()
+    };
+    let t = std::time::Instant::now();
+    let (d, rx) = mode_run(
+        c,
+        3.0,
+        4096,
+        &[("waveform", "TDM (SH-B)"), ("bandwidth", "5 MHz")],
+    );
+    eprintln!(
+        "{:?}\n{}\n{:?}",
+        summaries(&d),
+        rx.status().text,
+        t.elapsed()
+    );
+    assert!(has_services(&d));
+    assert!(summaries(&d)[0].starts_with("Signal: DVB-SH TDM QPSK"));
+}
+
+#[test]
+fn ofdm_hierarchical_lp_4k() {
+    let p = Params {
+        mode: MODE_4K,
+        modulation: QAM16,
+        hier: 2,
+        pat_hp: 4,
+        pat_lp: 8,
+        guard: 1,
+        ti: TiConfig {
+            common_multiplier: 1,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let (pk, st) = ofdm_run(p, 14.0, -7000.0, 68 * 12, true);
+    eprintln!("LP {} packets {:?}", pk.len(), st.stats);
+    assert!(pk.len() > 200);
+    check_counter(&pk);
+    let (pk, _) = ofdm_run(p, 14.0, -7000.0, 68 * 12, false);
+    eprintln!("HP {} packets", pk.len());
+    assert!(pk.len() > 200);
+    check_counter(&pk);
+}
+
+#[test]
+fn ofdm_1k_narrow_channel() {
+    let p = Params {
+        mode: MODE_1K,
+        guard: 0,
+        pat_hp: 10,
+        bw_mhz: 1.7,
+        ti: TiConfig {
+            common_multiplier: 1,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let (pk, st) = ofdm_run(p, 7.0, 1200.0, 68 * 40, false);
+    eprintln!("{} packets {:?}", pk.len(), st.stats);
+    assert!(pk.len() > 200);
+    check_counter(&pk);
+}
+
+#[test]
+fn tdm_8psk_and_16apsk() {
+    for (m, snr) in [(crate::tdm::TDM_8PSK, 7.0), (crate::tdm::TDM_16APSK, 9.0)] {
+        let p = crate::tdm::TdmParams {
+            modulation: m,
+            roll: 2,
+            ofdm_guard: 3,
+            bw_mhz: 6.0,
+            ti: TiConfig {
+                common_multiplier: 1,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let t = std::time::Instant::now();
+        let (pk, st) = tdm_run(p, 64e6 / 7.0, snr, -9000.0, -30.0, 1.0, true);
+        eprintln!(
+            "mod {m}: {} packets {:?} {:?}",
+            pk.len(),
+            st.stats,
+            t.elapsed()
+        );
+        assert!(pk.len() > 300, "mod {m}");
+        check_counter(&pk);
+    }
+}
+
+#[test]
+fn junk_input_and_settings() {
+    let mut rx = DvbshReceiver::new();
+    let mut out = RxOutput::default();
+    rx.process(&[], &mut out);
+    let mut junk = vec![Complex32::new(f32::NAN, f32::INFINITY); 5000];
+    junk[7] = Complex32::new(1e30, -1e30);
+    rx.process(&junk, &mut out);
+    let mut n = Noise::new(99);
+    let rnd: Vec<Complex32> = (0..300_000)
+        .map(|_| Complex32::new(n.gauss(), n.gauss()))
+        .collect();
+    for w in ["OFDM (SH-A)", "TDM (SH-B)", "auto"] {
+        rx.set_param("waveform", w).unwrap();
+        rx.process(&rnd, &mut out);
+        rx.process(&vec![Complex32::new(1.0, 0.0); 100_000], &mut out);
+    }
+    assert!(out.decodes.is_empty());
+    assert!(!rx.status().locked);
+    assert!(rx.set_param("bandwidth", "9 MHz").is_err());
+    assert!(rx.set_param("tdm_symbol_rate", "NaN").is_err());
+    assert!(rx.set_param("low_priority", "maybe").is_err());
+    assert!(rx.set_param("no-such-key", "x").is_err());
+    rx.set_param("tdm_symbol_rate", "4000000").unwrap();
+    rx.set_param("bandwidth", "1.7 MHz").unwrap();
+    rx.set_tuning(2177.5e6, 1e5);
+    rx.process(&rnd, &mut out);
+    rx.reset();
+    let _ = rx.params();
 }
 
 #[test]

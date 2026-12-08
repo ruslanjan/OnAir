@@ -13,6 +13,7 @@ use crate::rx::{OfdmReceiver, TsEvent};
 use crate::tdm::{TdmParams, TdmReceiver, TdmSignal, tdm_mod_name};
 use onair_core::{
     Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+    TableOut,
 };
 use onair_dsp::nco::Mixer;
 use onair_dsp::resample::Resampler;
@@ -66,6 +67,7 @@ pub struct DvbshReceiver {
     level: f32,
     announced: String,
     own_decodes: u64,
+    table_secs: f64,
 }
 
 impl Default for DvbshReceiver {
@@ -98,6 +100,7 @@ impl DvbshReceiver {
             level: -120.0,
             announced: String::new(),
             own_decodes: 0,
+            table_secs: 0.0,
         };
         r.setup();
         r
@@ -270,6 +273,131 @@ impl DvbshReceiver {
     }
 }
 
+impl DvbshReceiver {
+    /// The signal screen of the C++ app as a table.
+    pub fn signal_table(&self) -> TableOut {
+        let mut rows: Vec<(String, String)> =
+            vec![("channel width".into(), format!("{} MHz", self.bw()))];
+        let ti = |t: &TiConfig, secs: f64, big: bool| {
+            format!(
+                "common multiplier {}, late taps {}, slices {}, slice distance {}, non-late increment {}: {:.2} s{}",
+                t.common_multiplier,
+                t.late_taps,
+                t.slices,
+                t.slice_distance,
+                t.non_late_increment,
+                secs,
+                if big {
+                    " (more memory than allowed)"
+                } else {
+                    ""
+                }
+            )
+        };
+        let stats;
+        if self.use_tdm {
+            let s = self.tdm.status();
+            stats = s.stats;
+            rows.push(("waveform".into(), "TDM (SH-B)".into()));
+            rows.push(("carrier offset".into(), format!("{:+.1} Hz", s.cfo_hz)));
+            rows.push(("Es/N0".into(), format!("{:.1} dB", s.snr_db)));
+            if let Some(m) = s.modulation {
+                rows.push((
+                    "TDM".into(),
+                    format!(
+                        "{}, {:.4} Msym/s, clock {:+.1} ppm, {} frames",
+                        tdm_mod_name(m),
+                        s.symbol_rate / 1e6,
+                        s.clock_ppm,
+                        s.frames
+                    ),
+                ));
+            }
+            if let Some(sf) = s.sf.filter(|_| s.level >= 3) {
+                rows.push((
+                    "code rate".into(),
+                    format!(
+                        "{} (pattern {}), frame width {} CU",
+                        rate_name(sf.pat),
+                        sf.pat,
+                        sf.frame_width_cu
+                    ),
+                ));
+                rows.push((
+                    "time interleaver".into(),
+                    ti(&sf.ti, self.ti_seconds(), s.ti_too_large),
+                ));
+                if sf.ll_present {
+                    rows.push((
+                        "low latency".into(),
+                        "signalled; the low latency bursts (annex B) are not separated".into(),
+                    ));
+                }
+            }
+        } else {
+            let s = self.ofdm.status();
+            stats = s.stats;
+            rows.push(("waveform".into(), "OFDM (SH-A)".into()));
+            rows.push(("carrier offset".into(), format!("{:+.1} Hz", s.cfo_hz)));
+            rows.push(("SNR".into(), format!("{:.1} dB", s.snr_db)));
+            if let Some(p) = s.params {
+                rows.push((
+                    "OFDM".into(),
+                    format!(
+                        "{}, guard {}, {}{}",
+                        mode_name(p.mode),
+                        guard_name(p.guard),
+                        if p.modulation == QAM16 {
+                            "16-QAM"
+                        } else {
+                            "QPSK"
+                        },
+                        [
+                            "",
+                            ", hierarchical alpha 1",
+                            ", hierarchical alpha 2",
+                            ", hierarchical alpha 4"
+                        ][p.hier as usize & 3]
+                    ),
+                ));
+                let mut cr = format!("HP {} (pattern {})", rate_name(p.pat_hp), p.pat_hp);
+                if p.hier != 0 {
+                    cr += &format!(", LP {}", rate_name(p.pat_lp));
+                }
+                rows.push(("code rate".into(), cr));
+                rows.push((
+                    "time interleaver".into(),
+                    ti(&p.ti, self.ti_seconds(), s.ti_too_large),
+                ));
+                rows.push(("cell id".into(), format!("0x{:04X}", p.cell_id)));
+            }
+            rows.push(("TPS frames".into(), s.tps_frames.to_string()));
+        }
+        rows.push((
+            "code words".into(),
+            format!(
+                "{} good, {} bad, {:.2} turbo iterations",
+                stats.codewords_ok,
+                stats.codewords_bad,
+                stats.avg_iterations()
+            ),
+        ));
+        rows.push((
+            "packets".into(),
+            format!(
+                "{} good, {} with CRC errors",
+                stats.packets_ok, stats.packets_bad
+            ),
+        ));
+        TableOut {
+            key: "dvbsh".into(),
+            title: "DVB-SH signal".into(),
+            columns: vec!["parameter".into(), "value".into()],
+            rows: rows.into_iter().map(|(a, b)| vec![a, b]).collect(),
+        }
+    }
+}
+
 impl Receiver for DvbshReceiver {
     fn mode(&self) -> ModeId {
         ID
@@ -334,6 +462,11 @@ impl Receiver for DvbshReceiver {
             self.announced = d.clone();
             out.decodes.push(self.signal_decode(&d));
             self.own_decodes += 1;
+        }
+        self.table_secs += secs;
+        if self.table_secs >= 1.0 {
+            self.table_secs = 0.0;
+            out.tables.push(self.signal_table());
         }
         self.fe.advance(secs);
         self.fe.output(out);
