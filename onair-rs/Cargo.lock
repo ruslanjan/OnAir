@@ -2478,6 +2478,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair_nxdn",
  "rustfft",
 ]
 
@@ -3289,6 +3290,13 @@ dependencies = [
 
 [[package]]
 name = "onair_mesh"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_nxdn"
 version = "0.1.0"
 dependencies = [
  "onair_common",

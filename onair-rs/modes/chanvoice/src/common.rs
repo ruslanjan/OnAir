@@ -143,3 +143,8 @@ pub fn clean(x: Complex32) -> Complex32 {
         Complex32::new(0.0, 0.0)
     }
 }
+
+/// A NUL-terminated static name of the protocol crates as a plain `&str`.
+pub fn cstr(s: &'static str) -> &'static str {
+    s.trim_end_matches('\0')
+}

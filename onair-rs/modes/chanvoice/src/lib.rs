@@ -8,6 +8,8 @@
 
 pub mod analog;
 pub mod common;
+pub mod fsk;
+pub mod nxdn;
 
 use analog::plan::Service;
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
@@ -104,4 +106,21 @@ pub const MODES: &[ModeDef] = &[
         "hfgcs hf global communications system skyking eam emergency action message volmet shannon gander new york raf military one aviation weather hf usb 4724 8992 11175 15016 mars",
         80000.0
     ),
+    ModeDef {
+        info: ModeInfo {
+            id: nxdn::ID,
+            name: "NXDN",
+            group: "Two-way Radio",
+            blurb: "NXDN digital two-way radio: NXDN48 (6.25 kHz) and NXDN96 (12.5 kHz), conventional and trunked: unit IDs, talkgroups, status, short data and site information (voice frames counted, not decoded)",
+            default_frequency: 446.106_25e6,
+            sample_rate: 48_000.0,
+            source_rate: 2_000_000.0,
+            bandwidth: 12_500.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "nxdn nxdn48 nxdn96 kenwood nexedge icom idas digital voice two-way radio trunking ambe",
+        },
+        receiver: nxdn::receiver,
+        generator: Some(nxdn::generator),
+    },
 ];
