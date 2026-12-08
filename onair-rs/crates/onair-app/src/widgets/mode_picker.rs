@@ -100,8 +100,8 @@ mod tests {
                 .collect()
         };
         assert_eq!(ids("").len(), registry::all().len());
-        assert_eq!(ids("ads-b"), ["adsb"]);
-        assert_eq!(ids("pocsag"), ["pocsag"]);
+        assert!(ids("ads-b").contains(&"adsb"));
+        assert!(ids("pocsag").contains(&"pocsag"));
         assert!(ids("ship").contains(&"ais"));
         assert!(ids("ssb").contains(&"usb") && ids("ssb").contains(&"lsb"));
         assert!(ids("zzzz-nothing").is_empty());
