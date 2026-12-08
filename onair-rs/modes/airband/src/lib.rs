@@ -13,6 +13,7 @@ pub mod dme;
 pub mod eloran;
 pub mod ident;
 pub mod ndb;
+pub mod tones;
 pub mod vor;
 
 use onair_core::{ModeDef, ModeInfo};
@@ -103,5 +104,39 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(eloran::LoranRx::new()),
         generator: Some(|| Box::new(eloran::test_gen())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: tones::SELCAL_ID,
+            name: "SELCAL (aircraft tone call)",
+            group: "Navaids & Radar",
+            blurb: "SELCAL: which aircraft is being called on the channel",
+            default_frequency: 8.891e6,
+            sample_rate: tones::RATE,
+            source_rate: 240_000.0,
+            bandwidth: 6_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "selcal aircraft tone call arinc 714 hf volmet oceanic airband aviation code crew alert",
+        },
+        receiver: || Box::new(tones::TonesRx::new(true)),
+        generator: Some(|| Box::new(tones::selcal_test_gen())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: tones::TONES_ID,
+            name: "Tone decoders (CTCSS, DCS, DTMF, selcall)",
+            group: "Two-way Radio",
+            blurb: "Tone decoders: CTCSS, DCS, DTMF, ZVEI / CCIR / EEA selcall, SELCAL and two-tone pages from FM audio or a sound card",
+            default_frequency: 145.5e6,
+            sample_rate: tones::RATE,
+            source_rate: 240_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "tone tones ctcss pl tone dcs dpl digital coded squelch dtmf touch tone zvei zvei1 zvei2 ccir eea eia dzvei five tone 5 tone selcall selective calling selcal aviation two tone paging quick call squelch sub audible subaudible golay",
+        },
+        receiver: || Box::new(tones::TonesRx::new(false)),
+        generator: Some(|| Box::new(tones::tones_test_gen())),
     },
 ];
