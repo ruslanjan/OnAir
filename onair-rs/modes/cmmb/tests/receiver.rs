@@ -114,6 +114,8 @@ fn qpsk_3db_carrier_and_clock_offset_auto() {
         .filter(|d| d.summary.starts_with("CMMB QPSK"))
         .collect();
     assert_eq!(d.len(), 1);
+    assert!(r.out.iter().flat_map(|o| &o.tables).any(|t| t.key == "cmmb_signal"));
+    assert!(r.out.iter().flat_map(|o| &o.images).any(|i| i.key == "constellation" && i.is_valid()));
 }
 
 #[test]

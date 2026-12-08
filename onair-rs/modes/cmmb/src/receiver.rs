@@ -528,6 +528,32 @@ impl CmmbReceiver {
         })
     }
 
+    /// The signal and decoder statistics.
+    fn signal_table(&self) -> TableOut {
+        let st = &self.chain.stats;
+        let c = self.chain.cfg;
+        let row = |k: &str, v: String| vec![k.to_owned(), v];
+        TableOut {
+            key: "cmmb_signal".into(),
+            title: "CMMB signal".into(),
+            columns: vec!["".into(), "value".into()],
+            rows: vec![
+                row("lock", if self.locked { "decoding".into() } else { "no lock".into() }),
+                row("configuration", c.describe()),
+                row("net rate", format!("{:.3} Mbit/s", c.net_bitrate() / 1e6)),
+                row("slot", self.slot_number.map_or("-".into(), |n| n.to_string())),
+                row("MER", format!("{:.1} dB", self.mer)),
+                row("carrier offset", format!("{:.0} Hz", self.cfo)),
+                row("clock offset", format!("{:.1} ppm", self.drift / SLOT_SAMPLES as f64 * 1e6)),
+                row("LDPC codewords ok / failed", format!("{} / {}", st.codewords_ok, st.codewords_bad)),
+                row("LDPC iterations (last)", st.iterations.to_string()),
+                row("RS codewords ok / failed", format!("{} / {}", st.rs_ok, st.rs_bad)),
+                row("RS bytes corrected", st.rs_corrected.to_string()),
+                row("TS packets", self.ts_packets.to_string()),
+            ],
+        }
+    }
+
     fn constellation(&self) -> ImageOut {
         const W: usize = 160;
         let mut rgba = vec![0u8; W * W * 4];
@@ -602,6 +628,7 @@ impl Receiver for CmmbReceiver {
         if self.since_image >= 0.5 && !self.cells.is_empty() {
             self.since_image = 0.0;
             out.images.push(self.constellation());
+            out.tables.push(self.signal_table());
         }
         self.tv.advance(dt);
         self.tv.output(out);
