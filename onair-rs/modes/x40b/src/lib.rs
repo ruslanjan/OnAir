@@ -13,6 +13,7 @@ pub mod common;
 pub mod freqacc;
 pub mod inputhealth;
 pub mod ookpulse;
+pub mod passband;
 pub mod phasenoise;
 pub mod pttlog;
 pub mod rcppm;
@@ -172,5 +173,18 @@ pub const MODES: &[ModeDef] = &[
         "ssb transmitter test imd intermodulation two tone carrier suppression opposite sideband harmonics pep linearity ham",
         ssbtest::receiver,
         ssbtest::generator,
+    ),
+    def(
+        passband::ID,
+        "Passband signal classifier",
+        "Amateur - Text Modes",
+        "Passband: what each signal in 48 kHz is",
+        145.9e6,
+        passband::RATE,
+        96_000.0,
+        48_000.0,
+        "passband signal classifier transponder linear cw ssb carrier rtty psk activity band scan spotter qo-100 satellite transponder",
+        passband::receiver,
+        passband::generator,
     ),
 ];
