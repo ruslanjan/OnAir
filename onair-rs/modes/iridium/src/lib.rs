@@ -11,6 +11,7 @@ use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
 pub mod acarspos;
 pub mod aero;
+pub mod inmc;
 pub mod iridium;
 pub mod util;
 
@@ -22,6 +23,16 @@ fn gen_aero() -> Box<dyn Generator> {
         aero::ID,
         aero::RATE,
         aero::synth::GenConfig::default(),
+    ))
+}
+fn rx_inmc() -> Box<dyn Receiver> {
+    Box::new(inmc::InmcRx::new())
+}
+fn gen_inmc() -> Box<dyn Generator> {
+    Box::new(inmc::synth::InmcGen::new(
+        inmc::ID,
+        inmc::RATE,
+        inmc::synth::GenConfig::default(),
     ))
 }
 fn rx_iridium() -> Box<dyn Receiver> {
@@ -53,6 +64,23 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: rx_aero,
         generator: Some(gen_aero),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: inmc::ID,
+            name: "Inmarsat-C",
+            group: "Mobile & Data Satellites",
+            blurb: "Inmarsat-C satellite messages (EGC safety and news broadcasts) near 1537.7 MHz",
+            default_frequency: inmc::DEFAULT_HZ,
+            sample_rate: inmc::RATE,
+            source_rate: 2.4e6,
+            bandwidth: 5000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "inmarsat-c inmarsat c egc safetynet fleetnet navarea metarea maritime safety information msi ncs l-band",
+        },
+        receiver: rx_inmc,
+        generator: Some(gen_inmc),
     },
     ModeDef {
         info: ModeInfo {
