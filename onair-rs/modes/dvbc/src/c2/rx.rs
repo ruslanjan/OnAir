@@ -621,6 +621,13 @@ impl C2Demod {
     }
 
     fn set_k_base(&mut self, kb: i64) {
+        if !self.have_k_base {
+            // the symbol just taken went without the common phase step of clause 10.1 (the window's carrier index
+            // was not known yet): the next one needs it (fixed from the C++, where the first data symbols then
+            // pulled the frequency loop off by up to a few hundred Hz and the first FEC block failed)
+            let r = ((kb + (FFT / 2) as i64) as i128 * self.ns as i128).rem_euclid(FFT as i128);
+            self.nco_phase += 2.0 * PI * r as f64 / FFT as f64;
+        }
         self.k_base = kb;
         self.have_k_base = true;
         self.wk = vec![0; FFT];
