@@ -11,6 +11,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod darc;
 pub mod ammon;
 pub mod fmmon;
 pub mod marker;
@@ -90,5 +91,19 @@ pub const MODES: &[ModeDef] = &[
         "ils marker beacon outer middle inner 75 mhz 400 1300 3000 hz localizer glide path approach",
         marker::receiver,
         marker::generator,
+    ),
+
+    def(
+        darc::ID,
+        "DARC",
+        "Broadcast Radio",
+        "FM 76 kHz data subcarrier",
+        100.0e6,
+        darc::RATE,
+        1_000_000.0,
+        200_000.0,
+        "darc data radio channel fm 76 khz subcarrier msk 16 kbit/s multiplex japan broadcast vics traffic",
+        darc::receiver,
+        darc::generator,
     ),
 ];
