@@ -32,7 +32,14 @@ const CALL_HANG_S: f64 = 1.0;
 #[derive(Clone, Debug)]
 pub enum ChanEvent {
     /// A finished transmission.
-    Call { start_s: f64, dur_s: f64, peak_db: f64, mean_db: f64, demod: Demod, tone: SubTone },
+    Call {
+        start_s: f64,
+        dur_s: f64,
+        peak_db: f64,
+        mean_db: f64,
+        demod: Demod,
+        tone: SubTone,
+    },
     Mdc(MdcPacket),
     Fsync(FsyncMessage),
 }
@@ -121,7 +128,14 @@ fn demod_idx(d: Demod) -> usize {
         Demod::Auto => 5,
     }
 }
-const DEMODS: [Demod; 6] = [Demod::Nfm, Demod::Am, Demod::Usb, Demod::Lsb, Demod::Wfm, Demod::Auto];
+const DEMODS: [Demod; 6] = [
+    Demod::Nfm,
+    Demod::Am,
+    Demod::Usb,
+    Demod::Lsb,
+    Demod::Wfm,
+    Demod::Auto,
+];
 
 impl ChannelRx {
     pub fn new(svc: Service, chan_bw_hz: f64, plan: Demod) -> ChannelRx {
@@ -140,13 +154,17 @@ impl ChannelRx {
         ChannelRx {
             svc,
             plan,
-            cur: if plan == Demod::Auto { Demod::Nfm } else { plan },
+            cur: if plan == Demod::Auto {
+                Demod::Nfm
+            } else {
+                plan
+            },
             auto_demod: Demod::Nfm,
-            hp300: Bq::new(true, 300.0, RATE, 0.7071),
-            lp3k: Bq::new(false, 3000.0, RATE, 0.7071),
-            hp55: Bq::new(true, 5500.0, RATE, 0.7071),
-            ehp: Bq::new(true, 300.0, RATE, 0.7071),
-            elp: Bq::new(false, 3000.0, RATE, 0.7071),
+            hp300: Bq::new(true, 300.0, RATE, std::f64::consts::FRAC_1_SQRT_2),
+            lp3k: Bq::new(false, 3000.0, RATE, std::f64::consts::FRAC_1_SQRT_2),
+            hp55: Bq::new(true, 5500.0, RATE, std::f64::consts::FRAC_1_SQRT_2),
+            ehp: Bq::new(true, 300.0, RATE, std::f64::consts::FRAC_1_SQRT_2),
+            elp: Bq::new(false, 3000.0, RATE, std::f64::consts::FRAC_1_SQRT_2),
             sp: CLp::new(chan_bw_hz.max(3000.0), RATE),
             ssb_u: CLp::new(1350.0, RATE),
             ssb_l: CLp::new(1350.0, RATE),
@@ -235,10 +253,18 @@ impl ChannelRx {
             self.plo += lo * lo;
             self.phi += hi * hi;
             self.de += self.a_de * (lo - self.de);
-            let fm = (if self.deemph { self.de * DEEMPH_GAIN } else { lo }) * 0.5;
+            let fm = (if self.deemph {
+                self.de * DEEMPH_GAIN
+            } else {
+                lo
+            }) * 0.5;
             // AM
             self.env_mean += (mag - self.env_mean) * 0.0005;
-            let e = if self.env_mean > 1e-9 { mag / self.env_mean - 1.0 } else { 0.0 };
+            let e = if self.env_mean > 1e-9 {
+                mag / self.env_mean - 1.0
+            } else {
+                0.0
+            };
             let am = self.elp.run(self.ehp.run(e)) * 0.5;
             // SSB around the channel frequency
             let (rc, rs) = self.sin_tab[self.rot_n];
@@ -314,7 +340,11 @@ impl ChannelRx {
             self.qhi += 0.4 * (hi - self.qhi);
         }
         let dead = self.pw / nb < 1e-12;
-        let q_smooth = if dead { -30.0 } else { 10.0 * ((self.qlo + 1e-12) / (self.qhi + 1e-12)).log10() };
+        let q_smooth = if dead {
+            -30.0
+        } else {
+            10.0 * ((self.qlo + 1e-12) / (self.qhi + 1e-12)).log10()
+        };
         let q_inst = 10.0 * ((lo + 1e-12) / (hi + 1e-12)).log10();
         let q_fast = q_inst.min(self.q_inst_prev) - 3.0;
         self.q_inst_prev = q_inst;
@@ -322,9 +352,14 @@ impl ChannelRx {
         let thr = 1.0 + 0.08 * self.squelch.clamp(0, 100) as f64;
         let m1 = self.sum_abs / nb;
         let m2 = self.pw / nb;
-        let cv = if m1 > 1e-9 { (m2 - m1 * m1).max(0.0).sqrt() / m1 } else { 0.0 };
+        let cv = if m1 > 1e-9 {
+            (m2 - m1 * m1).max(0.0).sqrt() / m1
+        } else {
+            0.0
+        };
         self.cv_s += 0.1 * (cv - self.cv_s);
-        let auto_on = self.plan == Demod::Auto && matches!(self.demod_override, None | Some(Demod::Auto));
+        let auto_on =
+            self.plan == Demod::Auto && matches!(self.demod_override, None | Some(Demod::Auto));
         if self.open && self.plan == Demod::Auto {
             self.carrier_s += 0.2 * (self.carrier_share() - self.carrier_s);
         }
@@ -332,8 +367,14 @@ impl ChannelRx {
         let env_allowed = auto_on || matches!(want, Demod::Am | Demod::Usb | Demod::Lsb);
         let fm_open = !self.env_only && quiet > thr;
         let mut rose = false;
-        let env_sig = env_allowed && self.finder_active && (self.env_only || self.plan == Demod::Auto || want != Demod::Nfm);
-        let sig = if self.open && self.cur == Demod::Nfm && !self.env_only { fm_open } else { fm_open || env_sig };
+        let env_sig = env_allowed
+            && self.finder_active
+            && (self.env_only || self.plan == Demod::Auto || want != Demod::Nfm);
+        let sig = if self.open && self.cur == Demod::Nfm && !self.env_only {
+            fm_open
+        } else {
+            fm_open || env_sig
+        };
         if !self.open {
             if sig {
                 self.above += 1;
@@ -365,11 +406,19 @@ impl ChannelRx {
             let vote = if quiet > 6.0 && self.cv_s < 0.35 {
                 Demod::Nfm
             } else if self.carrier_s < 0.45 {
-                if self.centroid_acc >= 0 { Demod::Usb } else { Demod::Lsb }
+                if self.centroid_acc >= 0 {
+                    Demod::Usb
+                } else {
+                    Demod::Lsb
+                }
             } else {
                 Demod::Am
             };
-            self.centroid_acc += if self.centroid / self.pw.max(1e-12) > 0.0 { 1 } else { -1 };
+            self.centroid_acc += if self.centroid / self.pw.max(1e-12) > 0.0 {
+                1
+            } else {
+                -1
+            };
             self.centroid_acc = self.centroid_acc.clamp(-1000, 1000);
             let ssb = |d: Demod| matches!(d, Demod::Usb | Demod::Lsb);
             if vote == self.auto_demod || (ssb(vote) && ssb(self.auto_demod)) {
@@ -416,10 +465,10 @@ impl ChannelRx {
             if tn.any() {
                 self.call_tone = tn;
             }
-        } else if let Some(c) = self.call {
-            if now - c.1 >= CALL_HANG_S {
-                self.finish_call();
-            }
+        } else if let Some(c) = self.call
+            && now - c.1 >= CALL_HANG_S
+        {
+            self.finish_call();
         }
         // the audio of the block
         let src = match self.cur {
@@ -433,11 +482,16 @@ impl ChannelRx {
             if pk * self.agc_gain > 0.5 {
                 self.agc_gain = 0.5 / pk.max(1e-9);
             } else {
-                self.agc_gain = (self.agc_gain * 1.003).min(if self.cur == Demod::Am { 3.0 } else { 4000.0 });
+                self.agc_gain =
+                    (self.agc_gain * 1.003).min(if self.cur == Demod::Am { 3.0 } else { 4000.0 });
             }
             g = self.agc_gain;
         }
-        let mut b = Blk { a: [0.0; BLOCK], raw: self.raw_b, gate: self.open };
+        let mut b = Blk {
+            a: [0.0; BLOCK],
+            raw: self.raw_b,
+            gate: self.open,
+        };
         for (o, &v) in b.a.iter_mut().zip(src.iter()) {
             *o = (v as f64 * g).clamp(-1.0, 1.0) as f32;
         }
@@ -447,10 +501,10 @@ impl ChannelRx {
             }
         }
         self.q.push_back(b);
-        if self.q.len() > LOOK_BLOCKS {
-            if let Some(b) = self.q.pop_front() {
-                self.emit(&b);
-            }
+        if self.q.len() > LOOK_BLOCKS
+            && let Some(b) = self.q.pop_front()
+        {
+            self.emit(&b);
         }
     }
 
@@ -469,14 +523,18 @@ impl ChannelRx {
     }
 
     fn emit(&mut self, b: &Blk) {
+        // the data bursts are read whether the squelch is open or not (their CRC rejects noise): a burst at the very
+        // start of a transmission comes before the squelch opens
+        if let Some(m) = &mut self.mdc {
+            self.events
+                .extend(m.feed(&b.raw).into_iter().map(ChanEvent::Mdc));
+        }
+        if let Some(f) = &mut self.fsync {
+            self.events
+                .extend(f.feed(&b.raw).into_iter().map(ChanEvent::Fsync));
+        }
         if b.gate {
             self.audio.extend_from_slice(&b.a);
-            if let Some(m) = &mut self.mdc {
-                self.events.extend(m.feed(&b.raw).into_iter().map(ChanEvent::Mdc));
-            }
-            if let Some(f) = &mut self.fsync {
-                self.events.extend(f.feed(&b.raw).into_iter().map(ChanEvent::Fsync));
-            }
         } else {
             self.audio.extend_from_slice(&[0.0; BLOCK]);
         }
@@ -519,10 +577,10 @@ pub struct MicRx {
 
 impl MicRx {
     pub fn new(narrow: bool) -> MicRx {
-        let n = Bq::new(false, 24000.0, MIC_RATE, 0.7071);
+        let n = Bq::new(false, 24000.0, MIC_RATE, std::f64::consts::FRAC_1_SQRT_2);
         MicRx {
-            lp: Bq::new(false, 15000.0, MIC_RATE, 0.7071),
-            lp2: Bq::new(false, 15000.0, MIC_RATE, 0.7071),
+            lp: Bq::new(false, 15000.0, MIC_RATE, std::f64::consts::FRAC_1_SQRT_2),
+            lp2: Bq::new(false, 15000.0, MIC_RATE, std::f64::consts::FRAC_1_SQRT_2),
             narrow: narrow.then_some([n; 4]),
             prev: (1.0, 0.0),
             sum_m: 0.0,
@@ -570,14 +628,23 @@ impl MicRx {
             if self.cnt == 19200 {
                 let m1 = self.sum_m / self.cnt as f64;
                 let m2 = self.sum_m2 / self.cnt as f64;
-                let cv = if m1 > 1e-9 { (m2 - m1 * m1).max(0.0).sqrt() / m1 } else { 1.0 };
+                let cv = if m1 > 1e-9 {
+                    (m2 - m1 * m1).max(0.0).sqrt() / m1
+                } else {
+                    1.0
+                };
                 self.max_pw = m2.max(self.max_pw * 0.97);
                 self.win += 1;
-                let sig = self.active && self.snr_db > 6.0 && self.win > 2 && m2 > 0.7 * self.max_pw;
+                let sig =
+                    self.active && self.snr_db > 6.0 && self.win > 2 && m2 > 0.7 * self.max_pw;
                 if sig {
                     self.fm_like = cv < 0.35 && self.dev_acc > 3000.0;
                     let d = self.dev_acc / 1000.0;
-                    self.dev_khz = if self.dev_khz == 0.0 { d } else { 0.7 * self.dev_khz + 0.3 * d };
+                    self.dev_khz = if self.dev_khz == 0.0 {
+                        d
+                    } else {
+                        0.7 * self.dev_khz + 0.3 * d
+                    };
                 }
                 self.sum_m = 0.0;
                 self.sum_m2 = 0.0;

@@ -69,8 +69,20 @@ impl Bq {
         let al = w.sin() / (2.0 * q);
         let c = w.cos();
         let a0 = 1.0 + al;
-        let (b0, b1) = if high { ((1.0 + c) / 2.0 / a0, -(1.0 + c) / a0) } else { ((1.0 - c) / 2.0 / a0, (1.0 - c) / a0) };
-        Bq { b0, b1, b2: b0, a1: -2.0 * c / a0, a2: (1.0 - al) / a0, z1: 0.0, z2: 0.0 }
+        let (b0, b1) = if high {
+            ((1.0 + c) / 2.0 / a0, -(1.0 + c) / a0)
+        } else {
+            ((1.0 - c) / 2.0 / a0, (1.0 - c) / a0)
+        };
+        Bq {
+            b0,
+            b1,
+            b2: b0,
+            a1: -2.0 * c / a0,
+            a2: (1.0 - al) / a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
     }
     #[inline]
     pub fn run(&mut self, x: f64) -> f64 {
@@ -97,7 +109,10 @@ impl CLp {
     pub fn new(fc: f64, fs: f64) -> CLp {
         let a = Bq::new(false, fc, fs, 0.5412);
         let b = Bq::new(false, fc, fs, 1.3066);
-        CLp { i: [a, b], q: [a, b] }
+        CLp {
+            i: [a, b],
+            q: [a, b],
+        }
     }
     #[inline]
     pub fn run(&mut self, re: f64, im: f64) -> (f64, f64) {
@@ -112,7 +127,11 @@ impl CLp {
 
 /// Power in dB of a mean power value (floor -200).
 pub fn db(p: f64) -> f64 {
-    if p > 1e-20 && p.is_finite() { 10.0 * p.log10() } else { -200.0 }
+    if p > 1e-20 && p.is_finite() {
+        10.0 * p.log10()
+    } else {
+        -200.0
+    }
 }
 
 /// Replaces non-finite samples by 0 and clamps huge ones.

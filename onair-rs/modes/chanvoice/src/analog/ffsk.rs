@@ -72,7 +72,11 @@ impl Slicer {
     }
     /// Push a sample; calls `f(phase, high_tone_wins)` for each phase whose bit ends here.
     fn push(&mut self, x: f32, mut f: impl FnMut(usize, bool, u64)) {
-        self.ring[self.wr] = if x.is_finite() { x.clamp(-4.0, 4.0) } else { 0.0 };
+        self.ring[self.wr] = if x.is_finite() {
+            x.clamp(-4.0, 4.0)
+        } else {
+            0.0
+        };
         self.wr = (self.wr + 1) % self.len;
         self.n += 1;
         let now = self.n as f64;
@@ -160,7 +164,11 @@ pub fn mdc_crc(d: &[u8]) -> u16 {
     for &b in d {
         crc ^= b as u16;
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0x8408 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0x8408
+            } else {
+                crc >> 1
+            };
         }
     }
     crc ^ 0xFFFF
@@ -211,7 +219,12 @@ pub fn mdc_encode(p: &MdcPacket, amp: f32, lead_bytes: usize) -> Vec<f32> {
     for s in MDC_SYNC {
         bits.extend((0..8).rev().map(|k| (s >> k) & 1));
     }
-    bits.extend(mdc_block_bits(&mdc_data([p.op, p.arg, (p.unit >> 8) as u8, p.unit as u8])));
+    bits.extend(mdc_block_bits(&mdc_data([
+        p.op,
+        p.arg,
+        (p.unit >> 8) as u8,
+        p.unit as u8,
+    ])));
     if p.dbl {
         bits.extend(mdc_block_bits(&mdc_data(p.extra)));
     }
@@ -239,7 +252,14 @@ struct MdcPhase {
 
 impl Default for MdcPhase {
     fn default() -> Self {
-        MdcPhase { reg: 0, state: 0, got: 0, blk: [0; 112], first: MdcPacket::default(), carry: 1 }
+        MdcPhase {
+            reg: 0,
+            state: 0,
+            got: 0,
+            blk: [0; 112],
+            first: MdcPacket::default(),
+            carry: 1,
+        }
     }
 }
 
@@ -287,10 +307,11 @@ impl MdcDecoder {
     }
 
     fn emit(out: &mut Vec<MdcPacket>, last: &mut Option<(MdcPacket, u64)>, p: MdcPacket, t: u64) {
-        if let Some((lp, lt)) = last {
-            if *lp == p && t.saturating_sub(*lt) < 2400 {
-                return;
-            }
+        if let Some((lp, lt)) = last
+            && *lp == p
+            && t.saturating_sub(*lt) < 2400
+        {
+            return;
         }
         *last = Some((p, t));
         out.push(p);
@@ -299,7 +320,13 @@ impl MdcDecoder {
     /// Feed audio; the packets found are returned (each burst once).
     pub fn feed(&mut self, x: &[f32]) -> Vec<MdcPacket> {
         for &v in x {
-            let (ph, pat, last, out, bad) = (&mut self.ph, self.pat, &mut self.last, &mut self.out, &mut self.crc_bad);
+            let (ph, pat, last, out, bad) = (
+                &mut self.ph,
+                self.pat,
+                &mut self.last,
+                &mut self.out,
+                &mut self.crc_bad,
+            );
             self.sl.push(v, |p, xbit, t| {
                 let s = &mut ph[p];
                 let xbit = u8::from(xbit);
@@ -373,8 +400,12 @@ const FS_LEAD: usize = 4;
 const FS1_BITS: usize = FS_LEAD + 64;
 const FS2_BITS: usize = FS_LEAD + 4 * 64;
 const FS_POLY: u16 = 0x6815;
-const FS_PARITY: [u16; 8] = [0x4045, 0x2067, 0x1076, 0x083b, 0x0458, 0x022c, 0x0116, 0x008b];
-const FS_REPAIR: [u16; 15] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x17, 0x2e, 0x5c, 0xb8, 0x67, 0xce, 0x8b];
+const FS_PARITY: [u16; 8] = [
+    0x4045, 0x2067, 0x1076, 0x083b, 0x0458, 0x022c, 0x0116, 0x008b,
+];
+const FS_REPAIR: [u16; 15] = [
+    0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x17, 0x2e, 0x5c, 0xb8, 0x67, 0xce, 0x8b,
+];
 
 /// One FleetSync burst.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -390,7 +421,11 @@ impl FsyncMessage {
     pub fn text(&self) -> String {
         format!(
             "{} fleet {} unit {}",
-            if self.fs2 { "FleetSync II" } else { "FleetSync" },
+            if self.fs2 {
+                "FleetSync II"
+            } else {
+                "FleetSync"
+            },
             self.fleet,
             self.unit
         )
@@ -401,7 +436,11 @@ impl FsyncMessage {
 pub fn fsync_crc(w1: u32, w2: u32) -> u16 {
     let (mut parity, mut sr) = (0u16, 0u16);
     for bit in 0..48 {
-        let cur = if bit < 32 { (w1 >> (31 - bit)) & 1 } else { (w2 >> (31 - (bit - 32))) & 1 } as u16;
+        let cur = if bit < 32 {
+            (w1 >> (31 - bit)) & 1
+        } else {
+            (w2 >> (31 - (bit - 32))) & 1
+        } as u16;
         parity ^= cur;
         if cur ^ ((sr >> 15) & 1) != 0 {
             sr ^= FS_POLY;
@@ -427,7 +466,10 @@ fn repair15(v: u16) -> Option<u16> {
     if s == 0 {
         return Some(v);
     }
-    FS_REPAIR.iter().position(|&r| r == s).map(|i| v ^ (1 << (14 - i)))
+    FS_REPAIR
+        .iter()
+        .position(|&r| r == s)
+        .map(|i| v ^ (1 << (14 - i)))
 }
 
 fn encode15(nib: u16) -> Option<u16> {
@@ -473,7 +515,10 @@ pub fn fsync_decode_bits(b: &[u8]) -> Option<FsyncMessage> {
     if b.len() < FS1_BITS {
         return None;
     }
-    let (w1, w2) = (pack(&b[FS_LEAD..FS_LEAD + 32]), pack(&b[FS_LEAD + 32..FS_LEAD + 64]));
+    let (w1, w2) = (
+        pack(&b[FS_LEAD..FS_LEAD + 32]),
+        pack(&b[FS_LEAD + 32..FS_LEAD + 64]),
+    );
     if fsync_crc(w1, w2) == (w2 & 0xFFFF) as u16 {
         return Some(fields(w1, w2, false));
     }
@@ -484,7 +529,12 @@ pub fn fsync_decode_bits(b: &[u8]) -> Option<FsyncMessage> {
     for blk in 0..4 {
         let p = &b[FS_LEAD + blk * 64..];
         let (bw1, bw2) = (pack(&p[..32]), pack(&p[32..64]));
-        let h = [bw1 as u16, (bw1 >> 16) as u16, bw2 as u16, (bw2 >> 16) as u16];
+        let h = [
+            bw1 as u16,
+            (bw1 >> 16) as u16,
+            bw2 as u16,
+            (bw2 >> 16) as u16,
+        ];
         for k in 0..4 {
             let c = repair15(h[k])?;
             nib[blk / 2][(blk % 2) * 4 + k] = ((c >> 8) & 0xF) as u32;
@@ -507,7 +557,9 @@ pub fn fsync_payload_bits(fleet: u32, unit: u32, fs2: bool) -> Vec<u8> {
     let u = unit.saturating_sub(999).min(4095);
     let w1 = (f << 8) | (u >> 4);
     let mut w2 = (u & 0xF) << 28;
-    let chk = (0u32..65536).find(|&c| fsync_crc(w1, w2 | c) == c as u16).unwrap_or(0);
+    let chk = (0u32..65536)
+        .find(|&c| fsync_crc(w1, w2 | c) == c as u16)
+        .unwrap_or(0);
     w2 |= chk;
     let mut v = Vec::new();
     put(&mut v, 0, FS_LEAD);
@@ -531,11 +583,17 @@ pub fn fsync_payload_bits(fleet: u32, unit: u32, fs2: bool) -> Vec<u8> {
 
 /// The burst as 48 kHz audio: `lead_bits` alternating bits, the sync, the payload and 4 bits of mark.
 pub fn fsync_encode(fleet: u32, unit: u32, fs2: bool, amp: f32, lead_bits: usize) -> Vec<f32> {
-    let mut bits: Vec<u8> = (0..lead_bits).map(|i| ((lead_bits - 1 - i) & 1) as u8).collect();
+    let mut bits: Vec<u8> = (0..lead_bits)
+        .map(|i| ((lead_bits - 1 - i) & 1) as u8)
+        .collect();
     put(&mut bits, FS_SYNC as u32, 16);
     bits.extend(fsync_payload_bits(fleet, unit, fs2));
     bits.extend([1, 1, 1, 1]);
-    tones(bits.into_iter().map(|b| if b != 0 { 1200.0 } else { 1800.0 }), amp)
+    tones(
+        bits.into_iter()
+            .map(|b| if b != 0 { 1200.0 } else { 1800.0 }),
+        amp,
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -549,7 +607,13 @@ struct FsPhase {
 
 impl Default for FsPhase {
     fn default() -> Self {
-        FsPhase { reg: 0, capture: false, inverted: false, got: 0, buf: [0; FS2_BITS] }
+        FsPhase {
+            reg: 0,
+            capture: false,
+            inverted: false,
+            got: 0,
+            buf: [0; FS2_BITS],
+        }
     }
 }
 
@@ -570,7 +634,13 @@ impl Default for FsyncDecoder {
 
 impl FsyncDecoder {
     pub fn new() -> Self {
-        FsyncDecoder { sl: Slicer::new(), ph: [FsPhase::default(); PHASES], last: None, crc_bad: 0, out: Vec::new() }
+        FsyncDecoder {
+            sl: Slicer::new(),
+            ph: [FsPhase::default(); PHASES],
+            last: None,
+            crc_bad: 0,
+            out: Vec::new(),
+        }
     }
     pub fn reset(&mut self) {
         self.sl.reset();
@@ -581,14 +651,21 @@ impl FsyncDecoder {
     pub fn feed(&mut self, x: &[f32]) -> Vec<FsyncMessage> {
         const PRE: u64 = (1 << 24) - 1;
         for &v in x {
-            let (ph, last, out, bad) = (&mut self.ph, &mut self.last, &mut self.out, &mut self.crc_bad);
+            let (ph, last, out, bad) = (
+                &mut self.ph,
+                &mut self.last,
+                &mut self.out,
+                &mut self.crc_bad,
+            );
             self.sl.push(v, |p, hi, t| {
                 let s = &mut ph[p];
                 let bit = u8::from(!hi);
                 if !s.capture {
                     s.reg = ((s.reg << 1) | bit as u64) & MASK40;
                     let pre = (s.reg >> 16) & PRE;
-                    let dpre = (pre ^ 0xAAAAAA).count_ones().min((pre ^ (!0xAAAAAAu64 & PRE)).count_ones());
+                    let dpre = (pre ^ 0xAAAAAA)
+                        .count_ones()
+                        .min((pre ^ (!0xAAAAAAu64 & PRE)).count_ones());
                     if dpre > 3 {
                         return;
                     }
@@ -612,10 +689,12 @@ impl FsyncDecoder {
                 if let Some(m) = fsync_decode_bits(&s.buf[..s.got]) {
                     s.capture = false;
                     s.reg = 0;
-                    if let Some((lm, lt)) = last {
-                        if lm.word1 == m.word1 && lm.word2 == m.word2 && t.saturating_sub(*lt) < 1440 {
-                            return;
-                        }
+                    if let Some((lm, lt)) = last
+                        && lm.word1 == m.word1
+                        && lm.word2 == m.word2
+                        && t.saturating_sub(*lt) < 1440
+                    {
+                        return;
                     }
                     *last = Some((m, t));
                     out.push(m);
@@ -636,13 +715,24 @@ mod tests {
 
     #[test]
     fn mdc_roundtrip() {
-        let p = MdcPacket { op: 1, arg: 0x80, unit: 0x1A2B, ..Default::default() };
+        let p = MdcPacket {
+            op: 1,
+            arg: 0x80,
+            unit: 0x1A2B,
+            ..Default::default()
+        };
         let mut a = vec![0f32; 1000];
         a.extend(mdc_encode(&p, 0.3, 7));
         a.extend(vec![0f32; 1000]);
         let mut d = MdcDecoder::new();
         assert_eq!(d.feed(&a), vec![p]);
-        let q = MdcPacket { op: 0x35, arg: 0x89, unit: 0xBEEF, dbl: true, extra: [1, 2, 3, 4] };
+        let q = MdcPacket {
+            op: 0x35,
+            arg: 0x89,
+            unit: 0xBEEF,
+            dbl: true,
+            extra: [1, 2, 3, 4],
+        };
         let mut a = vec![0f32; 500];
         a.extend(mdc_encode(&q, 0.3, 7));
         a.extend(vec![0f32; 1000]);

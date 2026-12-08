@@ -124,9 +124,10 @@ pub fn regions(s: Service) -> &'static [&'static str] {
 
 fn cb_mhz(n: i32, cept: bool) -> f64 {
     const US: [f64; 40] = [
-        26.965, 26.975, 26.985, 27.005, 27.015, 27.025, 27.035, 27.055, 27.065, 27.075, 27.085, 27.105, 27.115, 27.125,
-        27.135, 27.155, 27.165, 27.175, 27.185, 27.205, 27.215, 27.225, 27.255, 27.235, 27.245, 27.265, 27.275, 27.285,
-        27.295, 27.305, 27.315, 27.325, 27.335, 27.345, 27.355, 27.365, 27.375, 27.385, 27.395, 27.405,
+        26.965, 26.975, 26.985, 27.005, 27.015, 27.025, 27.035, 27.055, 27.065, 27.075, 27.085,
+        27.105, 27.115, 27.125, 27.135, 27.155, 27.165, 27.175, 27.185, 27.205, 27.215, 27.225,
+        27.255, 27.235, 27.245, 27.265, 27.275, 27.285, 27.295, 27.305, 27.315, 27.325, 27.335,
+        27.345, 27.355, 27.365, 27.375, 27.385, 27.395, 27.405,
     ];
     if cept && (23..=25).contains(&n) {
         return 27.235 + 0.010 * (n - 23) as f64;
@@ -136,14 +137,15 @@ fn cb_mhz(n: i32, cept: bool) -> f64 {
 
 fn build_au_uhf() -> Vec<Channel> {
     const F: [f64; 80] = [
-        476.4250, 476.4500, 476.4750, 476.5000, 476.5250, 476.5500, 476.5750, 476.6000, 476.6250, 476.6500, 476.6750,
-        476.7000, 476.7250, 476.7500, 476.7750, 476.8000, 476.8250, 476.8500, 476.8750, 476.9000, 476.9250, 476.9500,
-        476.9750, 477.0000, 477.0250, 477.0500, 477.0750, 477.1000, 477.1250, 477.1500, 477.1750, 477.2000, 477.2250,
-        477.2500, 477.2750, 477.3000, 477.3250, 477.3500, 477.3750, 477.4000, 476.4375, 476.4625, 476.4875, 476.5125,
-        476.5375, 476.5625, 476.5875, 476.6125, 476.6375, 476.6625, 476.6875, 476.7125, 476.7375, 476.7625, 476.7875,
-        476.8125, 476.8375, 476.8625, 476.8875, 476.9125, 0.0, 0.0, 0.0, 477.0125, 477.0375, 477.0625, 477.0875,
-        477.1125, 477.1375, 477.1625, 477.1875, 477.2125, 477.2375, 477.2625, 477.2875, 477.3125, 477.3375, 477.3625,
-        477.3875, 477.4125,
+        476.4250, 476.4500, 476.4750, 476.5000, 476.5250, 476.5500, 476.5750, 476.6000, 476.6250,
+        476.6500, 476.6750, 476.7000, 476.7250, 476.7500, 476.7750, 476.8000, 476.8250, 476.8500,
+        476.8750, 476.9000, 476.9250, 476.9500, 476.9750, 477.0000, 477.0250, 477.0500, 477.0750,
+        477.1000, 477.1250, 477.1500, 477.1750, 477.2000, 477.2250, 477.2500, 477.2750, 477.3000,
+        477.3250, 477.3500, 477.3750, 477.4000, 476.4375, 476.4625, 476.4875, 476.5125, 476.5375,
+        476.5625, 476.5875, 476.6125, 476.6375, 476.6625, 476.6875, 476.7125, 476.7375, 476.7625,
+        476.7875, 476.8125, 476.8375, 476.8625, 476.8875, 476.9125, 0.0, 0.0, 0.0, 477.0125,
+        477.0375, 477.0625, 477.0875, 477.1125, 477.1375, 477.1625, 477.1875, 477.2125, 477.2375,
+        477.2625, 477.2875, 477.3125, 477.3375, 477.3625, 477.3875, 477.4125,
     ];
     let mut v = Vec::new();
     for n in 1..=80i32 {
@@ -152,7 +154,14 @@ fn build_au_uhf() -> Vec<Channel> {
             continue;
         }
         let out = n <= 8 || (41..=48).contains(&n);
-        let mut c = mk(n, &n.to_string(), f, Demod::Nfm, 12500.0, &format!("Ch {n}"));
+        let mut c = mk(
+            n,
+            &n.to_string(),
+            f,
+            Demod::Nfm,
+            12500.0,
+            &format!("Ch {n}"),
+        );
         if out {
             c.tx_mhz = F[(n + 29) as usize];
             c.name += " repeater";
@@ -184,7 +193,14 @@ fn build_cb(region: usize) -> Vec<Channel> {
     let cept = region != 3;
     let mut v = Vec::new();
     for n in 1..=40 {
-        let mut c = mk(n, &n.to_string(), cb_mhz(n, cept), Demod::Auto, 10000.0, &format!("Channel {n}"));
+        let mut c = mk(
+            n,
+            &n.to_string(),
+            cb_mhz(n, cept),
+            Demod::Auto,
+            10000.0,
+            &format!("Channel {n}"),
+        );
         if n == 9 {
             c.emergency = true;
             c.name = "9 Emergency".into();
@@ -232,7 +248,14 @@ fn build_frs() -> Vec<Channel> {
         } else {
             462.550 + 0.025 * (n - 15) as f64
         };
-        let mut c = mk(n, &n.to_string(), mhz, Demod::Nfm, 12500.0, &format!("Channel {n}"));
+        let mut c = mk(
+            n,
+            &n.to_string(),
+            mhz,
+            Demod::Nfm,
+            12500.0,
+            &format!("Channel {n}"),
+        );
         if n >= 15 {
             c.tx_mhz = 467.550 + 0.025 * (n - 15) as f64;
         }
@@ -243,7 +266,16 @@ fn build_frs() -> Vec<Channel> {
 
 fn build_pmr() -> Vec<Channel> {
     (1..=16)
-        .map(|n| mk(n, &n.to_string(), 446.00625 + 0.0125 * (n - 1) as f64, Demod::Nfm, 12500.0, &format!("Channel {n}")))
+        .map(|n| {
+            mk(
+                n,
+                &n.to_string(),
+                446.00625 + 0.0125 * (n - 1) as f64,
+                Demod::Nfm,
+                12500.0,
+                &format!("Channel {n}"),
+            )
+        })
         .collect()
 }
 
@@ -265,7 +297,13 @@ fn build_ham(region: usize) -> Vec<Channel> {
         0 => {
             v.push(calling("V40", 145.500, 12500.0, "2 m calling 145.500"));
             for i in 0..16 {
-                rpt(&mut v, 145.600 + 0.0125 * i as f64, -0.6, &format!("RV{}", 48 + i), 12500.0);
+                rpt(
+                    &mut v,
+                    145.600 + 0.0125 * i as f64,
+                    -0.6,
+                    &format!("RV{}", 48 + i),
+                    12500.0,
+                );
             }
             v.push(calling("U272", 433.500, 12500.0, "70 cm calling 433.500"));
             for i in 0..32 {
@@ -274,7 +312,12 @@ fn build_ham(region: usize) -> Vec<Channel> {
             }
         }
         1 => {
-            v.push(calling("146.520", 146.520, 15000.0, "2 m national calling 146.520"));
+            v.push(calling(
+                "146.520",
+                146.520,
+                15000.0,
+                "2 m national calling 146.520",
+            ));
             for i in 0..25 {
                 let f = 146.610 + 0.015 * i as f64;
                 rpt(&mut v, f, -0.6, &format!("{f:.3}"), 15000.0);
@@ -283,7 +326,12 @@ fn build_ham(region: usize) -> Vec<Channel> {
                 let f = 147.000 + 0.015 * i as f64;
                 rpt(&mut v, f, 0.6, &format!("{f:.3}"), 15000.0);
             }
-            v.push(calling("446.000", 446.000, 25000.0, "70 cm national calling 446.000"));
+            v.push(calling(
+                "446.000",
+                446.000,
+                25000.0,
+                "70 cm national calling 446.000",
+            ));
             for i in 0..120 {
                 let f = 442.000 + 0.025 * i as f64;
                 rpt(&mut v, f, 5.0, &format!("{f:.3}"), 25000.0);
@@ -295,7 +343,12 @@ fn build_ham(region: usize) -> Vec<Channel> {
                 let f = 146.625 + 0.025 * i as f64;
                 rpt(&mut v, f, -0.6, &format!("{f:.3}"), 12500.0);
             }
-            v.push(calling("438.500", 438.500, 25000.0, "70 cm calling 438.500"));
+            v.push(calling(
+                "438.500",
+                438.500,
+                25000.0,
+                "70 cm calling 438.500",
+            ));
             for i in 0..79 {
                 let f = 438.025 + 0.025 * i as f64;
                 rpt(&mut v, f, -5.0, &format!("{f:.3}"), 25000.0);
@@ -321,18 +374,43 @@ fn build_hf() -> Vec<Channel> {
         hf("HFGCS 8992", 8992.0, "HFGCS 8992 kHz", &[]),
         hf("HFGCS 11175", 11175.0, "HFGCS 11175 kHz", &[]),
         hf("HFGCS 15016", 15016.0, "HFGCS 15016 kHz", &[]),
-        hf("MARS 13927", 13927.0, "Military Auxiliary Radio System 13927 kHz", &[]),
+        hf(
+            "MARS 13927",
+            13927.0,
+            "Military Auxiliary Radio System 13927 kHz",
+            &[],
+        ),
         hf("CFHF 11232", 11232.0, "Canadian Forces HF 11232 kHz", &[]),
     ];
     for k in [3413.0, 5505.0, 8957.0, 13264.0] {
-        v.push(hf(&format!("Shannon {k}"), k, &format!("Shannon VOLMET {k} kHz"), &[]));
+        v.push(hf(
+            &format!("Shannon {k}"),
+            k,
+            &format!("Shannon VOLMET {k} kHz"),
+            &[],
+        ));
     }
     for k in [5450.0, 11253.0] {
-        v.push(hf(&format!("RAF {k}"), k, &format!("RAF Volmet (Military One) {k} kHz"), &[]));
+        v.push(hf(
+            &format!("RAF {k}"),
+            k,
+            &format!("RAF Volmet (Military One) {k} kHz"),
+            &[],
+        ));
     }
     for k in [3485.0, 6604.0, 10051.0, 13270.0] {
-        v.push(hf(&format!("Gander {k}"), k, &format!("Gander VOLMET {k} kHz"), &[20, 50]));
-        v.push(hf(&format!("New York {k}"), k, &format!("New York VOLMET {k} kHz"), &[0, 30]));
+        v.push(hf(
+            &format!("Gander {k}"),
+            k,
+            &format!("Gander VOLMET {k} kHz"),
+            &[20, 50],
+        ));
+        v.push(hf(
+            &format!("New York {k}"),
+            k,
+            &format!("New York VOLMET {k} kHz"),
+            &[0, 30],
+        ));
     }
     v.sort_by(|a, b| a.mhz.total_cmp(&b.mhz).then(a.label.cmp(&b.label)));
     for (i, c) in v.iter_mut().enumerate() {
@@ -355,7 +433,11 @@ pub fn channels(s: Service, region: usize) -> Vec<Channel> {
 
 /// The channel with this label ("19", "ch 19", "U3"), case blind.
 pub fn find_label<'a>(chs: &'a [Channel], text: &str) -> Option<&'a Channel> {
-    let mut t: String = text.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+    let mut t: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_lowercase();
     for p in ["channel", "ch.", "ch"] {
         if let Some(r) = t.strip_prefix(p) {
             t = r.to_owned();
@@ -365,7 +447,14 @@ pub fn find_label<'a>(chs: &'a [Channel], text: &str) -> Option<&'a Channel> {
     if t.is_empty() {
         return None;
     }
-    chs.iter().find(|c| c.label.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase() == t)
+    chs.iter().find(|c| {
+        c.label
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_lowercase()
+            == t
+    })
 }
 
 /// The carrier raster of a service (Hz).
@@ -394,7 +483,7 @@ pub fn raster_hz(s: Service, region: usize) -> f64 {
 }
 
 /// Default centre of the plan (MHz).
-pub fn plan_centre_mhz(s: Service, region: usize) -> f64 {
+pub const fn plan_centre_mhz(s: Service, region: usize) -> f64 {
     match s {
         Service::Cb => match region {
             4 => 476.9125,
@@ -414,6 +503,11 @@ pub fn plan_centre_mhz(s: Service, region: usize) -> f64 {
     }
 }
 
+/// The default centre of a service (Hz), region 0.
+pub const fn plan_centre_mhz_const(s: Service) -> f64 {
+    plan_centre_mhz(s, 0) * 1e6
+}
+
 /// A wireless microphone band.
 #[derive(Clone, Copy, Debug)]
 pub struct MicBand {
@@ -426,21 +520,86 @@ pub struct MicBand {
 /// The microphone bands of a region (0 Europe, 1 USA / Canada), UHF first, then VHF.
 pub fn mic_bands(region: usize) -> &'static [MicBand] {
     const EU: &[MicBand] = &[
-        MicBand { lo_mhz: 470.0, hi_mhz: 694.0, name: "UHF 470 - 694 MHz", step_khz: 100.0 },
-        MicBand { lo_mhz: 823.0, hi_mhz: 832.0, name: "823 - 832 MHz", step_khz: 100.0 },
-        MicBand { lo_mhz: 863.0, hi_mhz: 865.0, name: "863 - 865 MHz", step_khz: 100.0 },
-        MicBand { lo_mhz: 169.0, hi_mhz: 171.0, name: "VHF 169 - 171 MHz", step_khz: 25.0 },
-        MicBand { lo_mhz: 173.8, hi_mhz: 175.0, name: "VHF 173.8 - 175.0 MHz", step_khz: 25.0 },
-        MicBand { lo_mhz: 174.0, hi_mhz: 216.0, name: "VHF 174 - 216 MHz", step_khz: 25.0 },
+        MicBand {
+            lo_mhz: 470.0,
+            hi_mhz: 694.0,
+            name: "UHF 470 - 694 MHz",
+            step_khz: 100.0,
+        },
+        MicBand {
+            lo_mhz: 823.0,
+            hi_mhz: 832.0,
+            name: "823 - 832 MHz",
+            step_khz: 100.0,
+        },
+        MicBand {
+            lo_mhz: 863.0,
+            hi_mhz: 865.0,
+            name: "863 - 865 MHz",
+            step_khz: 100.0,
+        },
+        MicBand {
+            lo_mhz: 169.0,
+            hi_mhz: 171.0,
+            name: "VHF 169 - 171 MHz",
+            step_khz: 25.0,
+        },
+        MicBand {
+            lo_mhz: 173.8,
+            hi_mhz: 175.0,
+            name: "VHF 173.8 - 175.0 MHz",
+            step_khz: 25.0,
+        },
+        MicBand {
+            lo_mhz: 174.0,
+            hi_mhz: 216.0,
+            name: "VHF 174 - 216 MHz",
+            step_khz: 25.0,
+        },
     ];
     const US: &[MicBand] = &[
-        MicBand { lo_mhz: 470.0, hi_mhz: 608.0, name: "UHF 470 - 608 MHz", step_khz: 100.0 },
-        MicBand { lo_mhz: 614.0, hi_mhz: 698.0, name: "UHF 614 - 698 MHz", step_khz: 100.0 },
-        MicBand { lo_mhz: 902.0, hi_mhz: 928.0, name: "902 - 928 MHz", step_khz: 100.0 },
-        MicBand { lo_mhz: 944.0, hi_mhz: 952.0, name: "944 - 952 MHz", step_khz: 100.0 },
-        MicBand { lo_mhz: 169.0, hi_mhz: 171.0, name: "VHF 169 - 171 MHz", step_khz: 25.0 },
-        MicBand { lo_mhz: 173.8, hi_mhz: 175.0, name: "VHF 173.8 - 175.0 MHz", step_khz: 25.0 },
-        MicBand { lo_mhz: 174.0, hi_mhz: 216.0, name: "VHF 174 - 216 MHz", step_khz: 25.0 },
+        MicBand {
+            lo_mhz: 470.0,
+            hi_mhz: 608.0,
+            name: "UHF 470 - 608 MHz",
+            step_khz: 100.0,
+        },
+        MicBand {
+            lo_mhz: 614.0,
+            hi_mhz: 698.0,
+            name: "UHF 614 - 698 MHz",
+            step_khz: 100.0,
+        },
+        MicBand {
+            lo_mhz: 902.0,
+            hi_mhz: 928.0,
+            name: "902 - 928 MHz",
+            step_khz: 100.0,
+        },
+        MicBand {
+            lo_mhz: 944.0,
+            hi_mhz: 952.0,
+            name: "944 - 952 MHz",
+            step_khz: 100.0,
+        },
+        MicBand {
+            lo_mhz: 169.0,
+            hi_mhz: 171.0,
+            name: "VHF 169 - 171 MHz",
+            step_khz: 25.0,
+        },
+        MicBand {
+            lo_mhz: 173.8,
+            hi_mhz: 175.0,
+            name: "VHF 173.8 - 175.0 MHz",
+            step_khz: 25.0,
+        },
+        MicBand {
+            lo_mhz: 174.0,
+            hi_mhz: 216.0,
+            name: "VHF 174 - 216 MHz",
+            step_khz: 25.0,
+        },
     ];
     if region == 1 { US } else { EU }
 }
@@ -483,7 +642,10 @@ mod tests {
         assert_eq!(channels(Service::Ham, 0).len(), 50);
         assert_eq!(channels(Service::HfVoice, 0).len(), 20);
         assert!(mic_band_at(174.5, 0).unwrap().name.contains("173.8"));
-        let g = channels(Service::HfVoice, 0).into_iter().find(|c| c.label == "Gander 6604").unwrap();
+        let g = channels(Service::HfVoice, 0)
+            .into_iter()
+            .find(|c| c.label == "Gander 6604")
+            .unwrap();
         assert!(on_air_at_minute(&g, 22) && !on_air_at_minute(&g, 26) && on_air_at_minute(&g, 54));
     }
 }

@@ -78,7 +78,18 @@ impl Speech {
     fn new(seed: u64, rate: f64) -> Speech {
         let mut rng = Rng::new(seed);
         let f0 = 110.0 + 60.0 * rng.uni();
-        Speech { rng, rate, t: 0.0, f0, ph: [0.0; 24], syl_left: 0.0, gap_left: 0.05, syl_len: 0.2, f1: 500.0, f2: 1500.0 }
+        Speech {
+            rng,
+            rate,
+            t: 0.0,
+            f0,
+            ph: [0.0; 24],
+            syl_left: 0.0,
+            gap_left: 0.05,
+            syl_len: 0.2,
+            f1: 500.0,
+            f2: 1500.0,
+        }
     }
     fn next(&mut self) -> (f64, f64) {
         let dt = 1.0 / self.rate;
@@ -108,7 +119,9 @@ impl Speech {
             if !(300.0..=2800.0).contains(&f) {
                 continue;
             }
-            let a = (-((f - self.f1) / 180.0).powi(2)).exp() + 0.7 * (-((f - self.f2) / 260.0).powi(2)).exp() + 0.08;
+            let a = (-((f - self.f1) / 180.0).powi(2)).exp()
+                + 0.7 * (-((f - self.f2) / 260.0).powi(2)).exp()
+                + 0.08;
             let (s, c) = self.ph[k - 1].sin_cos();
             re += a * c;
             im += a * s;
@@ -139,7 +152,11 @@ struct TxState {
 
 impl TxState {
     fn new(tx: Tx, span_rate: f64, centre_mhz: f64) -> TxState {
-        let base_rate = if tx.demod == Demod::Wfm { 192_000.0 } else { 48_000.0 };
+        let base_rate = if tx.demod == Demod::Wfm {
+            192_000.0
+        } else {
+            48_000.0
+        };
         let total = (tx.dur_s * base_rate) as u64;
         let mut burst = Vec::new();
         if let Some(p) = &tx.mdc {
@@ -148,9 +165,19 @@ impl TxState {
         if let Some((f, u, fs2)) = tx.fsync {
             burst = fsync_encode(f, u, fs2, 0.2, 48);
         }
-        let voice_start = if burst.is_empty() { 0 } else { burst.len() as u64 + (0.15 * base_rate) as u64 };
+        let voice_start = if burst.is_empty() {
+            0
+        } else {
+            burst.len() as u64 + (0.15 * base_rate) as u64
+        };
         let dcs = match tx.dcs {
-            Some((c, inv)) => dcs_audio(c, inv, base_rate, (23.0 * base_rate / 134.4).round() as usize * 4, 0.1),
+            Some((c, inv)) => dcs_audio(
+                c,
+                inv,
+                base_rate,
+                (23.0 * base_rate / 134.4).round() as usize * 4,
+                0.1,
+            ),
             None => Vec::new(),
         };
         let off = (tx.mhz - centre_mhz) * 1e6 + tx.cfo_hz;
@@ -211,14 +238,19 @@ impl TxState {
         let amp = self.tx.amp as f64;
         let v = match self.tx.demod {
             Demod::Nfm | Demod::Auto => {
-                self.phase = (self.phase + 2.0 * PI * a * 5000.0 * self.tx.dev_scale / r) % (2.0 * PI);
+                self.phase =
+                    (self.phase + 2.0 * PI * a * 5000.0 * self.tx.dev_scale / r) % (2.0 * PI);
                 (amp * self.phase.cos(), amp * self.phase.sin())
             }
             Demod::Wfm => {
-                self.phase = (self.phase + 2.0 * PI * a * 2.0 * 40000.0 * self.tx.dev_scale / r) % (2.0 * PI);
+                self.phase = (self.phase + 2.0 * PI * a * 2.0 * 40000.0 * self.tx.dev_scale / r)
+                    % (2.0 * PI);
                 (amp * self.phase.cos(), amp * self.phase.sin())
             }
-            Demod::Am => (amp * (1.0 + self.tx.depth * (a / 0.4).clamp(-1.0, 1.0)), 0.0),
+            Demod::Am => (
+                amp * (1.0 + self.tx.depth * (a / 0.4).clamp(-1.0, 1.0)),
+                0.0,
+            ),
             Demod::Usb => (amp * voice.0 * 2.5, amp * voice.1 * 2.5),
             Demod::Lsb => (amp * voice.0 * 2.5, -amp * voice.1 * 2.5),
         };
@@ -273,7 +305,14 @@ pub struct ChvGen {
 impl ChvGen {
     pub fn new(id: ModeId, scene: Scene) -> ChvGen {
         let len = (scene.dur_s * scene.rate).max(1.0) as u64;
-        let mut g = ChvGen { id, scene, states: Vec::new(), pos: 0, len, rng: Rng::new(77) };
+        let mut g = ChvGen {
+            id,
+            scene,
+            states: Vec::new(),
+            pos: 0,
+            len,
+            rng: Rng::new(77),
+        };
         g.restart();
         g
     }
@@ -298,7 +337,11 @@ impl Generator for ChvGen {
                 let s0 = (tx.start_s * self.scene.rate) as u64;
                 if s0 == self.pos {
                     let _ = t;
-                    self.states.push(TxState::new(tx.clone(), self.scene.rate, self.scene.centre_mhz));
+                    self.states.push(TxState::new(
+                        tx.clone(),
+                        self.scene.rate,
+                        self.scene.centre_mhz,
+                    ));
                 }
             }
             let mut v = Complex32::new(0.0, 0.0);
@@ -307,7 +350,7 @@ impl Generator for ChvGen {
             }
             *o = v;
             self.pos += 1;
-            if self.pos % 4096 == 0 {
+            if self.pos.is_multiple_of(4096) {
                 self.states.retain(|s| s.n_base < s.total + 4096);
             }
         }
@@ -320,7 +363,13 @@ pub fn demo_scene(svc: Service, region: usize, rate: f64, snr_db: f64) -> Scene 
     let centre = plan_centre_mhz(svc, region);
     let chs = channels(svc, region);
     let ch = |l: &str| find_label(&chs, l).map(|c| c.mhz).unwrap_or(centre);
-    let mut sc = Scene { rate, centre_mhz: centre, dur_s: 6.0, noise_var: 0.0, tx: Vec::new() };
+    let mut sc = Scene {
+        rate,
+        centre_mhz: centre,
+        dur_s: 6.0,
+        noise_var: 0.0,
+        tx: Vec::new(),
+    };
     match svc {
         Service::Cb => {
             let mut a = Tx::new(ch("19"), Demod::Am, 0.3, 2.2);
@@ -373,8 +422,18 @@ pub fn demo_scene(svc: Service, region: usize, rate: f64, snr_db: f64) -> Scene 
             let mut b = Tx::new(centre + 0.0625, Demod::Nfm, 2.0, 2.4);
             a.dev_scale = 0.7;
             b.dev_scale = 0.7;
-            a.mdc = Some(MdcPacket { op: 0x01, arg: 0x80, unit: 0x1A2B, ..Default::default() });
-            b.mdc = Some(MdcPacket { op: 0x01, arg: 0x00, unit: 0xC0DE, ..Default::default() });
+            a.mdc = Some(MdcPacket {
+                op: 0x01,
+                arg: 0x80,
+                unit: 0x1A2B,
+                ..Default::default()
+            });
+            b.mdc = Some(MdcPacket {
+                op: 0x01,
+                arg: 0x00,
+                unit: 0xC0DE,
+                ..Default::default()
+            });
             sc.tx = vec![a, b];
             sc.dur_s = 5.0;
         }
