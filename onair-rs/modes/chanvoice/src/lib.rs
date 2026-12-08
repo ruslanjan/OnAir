@@ -13,6 +13,7 @@ pub mod edacs;
 pub mod fsk;
 pub mod nxdn;
 pub mod smartnet;
+pub mod tetrapol;
 
 use analog::plan::Service;
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
@@ -176,5 +177,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: smartnet::receiver,
         generator: Some(smartnet::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: tetrapol::ID,
+            name: "TETRAPOL",
+            group: "Two-way Radio",
+            blurb: "TETRAPOL (PAS 0001) GMSK 8 kbit/s: frame sync with automatic polarity, scrambling constant and UHF / VHF coding, data blocks, HDLC and signalling (D_SYSTEM_INFO, group activations, neighbouring cells, paging, call start and end, the talking party); voice frames counted and calls marked clear or encrypted, never decoded",
+            default_frequency: 392.0e6,
+            sample_rate: 64_000.0,
+            source_rate: 2_000_000.0,
+            bandwidth: 12_500.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "tetrapol pas 0001 gmsk 8 kbit police gendarmerie matra eads airbus public safety trunking",
+        },
+        receiver: tetrapol::receiver,
+        generator: Some(tetrapol::generator),
     },
 ];
