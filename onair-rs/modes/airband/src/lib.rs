@@ -10,6 +10,7 @@
 
 pub mod common;
 pub mod dme;
+pub mod eloran;
 pub mod ident;
 pub mod ndb;
 pub mod vor;
@@ -85,5 +86,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(dme::DmeRx::default()),
         generator: Some(|| Box::new(dme::test_gen())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: eloran::ID,
+            name: "eLoran / Loran-C",
+            group: "Navaids & Radar",
+            blurb: "eLoran / Loran-C: 100 kHz hyperbolic navigation pulses, GRI and station arrival times",
+            default_frequency: 100.0e3,
+            sample_rate: eloran::RATE,
+            source_rate: 500_000.0,
+            bandwidth: 30_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "eloran loran loran-c lorac chayka rsdn gri 100 khz navigation hyperbolic pulse chain master secondary",
+        },
+        receiver: || Box::new(eloran::LoranRx::new()),
+        generator: Some(|| Box::new(eloran::test_gen())),
     },
 ];
