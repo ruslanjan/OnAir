@@ -12,6 +12,7 @@
 
 use onair_core::{ModeDef, ModeInfo};
 
+pub mod dji;
 pub mod flarm;
 pub mod p3i;
 pub mod rid;
