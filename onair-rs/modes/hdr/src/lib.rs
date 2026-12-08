@@ -5,6 +5,7 @@
 //! and `core/src/cquam`. See README.md for what is ported and what is not.
 
 pub mod cquam;
+pub mod hd;
 pub mod util;
 
 #[cfg(test)]
