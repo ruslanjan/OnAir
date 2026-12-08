@@ -64,3 +64,4 @@ Code translated from other projects keeps its notices in the file headers:
 * `modes/fldigi/src/freedv/`: codec2 / FreeDV tables (LGPL-2.1-only), David Rowe.
 * `../rust/onair_usb`: librtlsdr (GPL-2.0-or-later), see its README.
 * Code of the C++ app that came from other projects: see `../THIRD_PARTY.md` and `../REUSE.toml`; each ported crate names its sources in its README.
+* `modes/dvbt/src/t2/tables.rs`: DVB-T2 tables from gr-dvbt2 (GPL-3.0-only).

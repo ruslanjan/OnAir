@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+// Copyright (C) gr-dvbt2 authors (tables)
 //! DVB-T2 tables (EN 302 755): the P1 carriers and S1 / S2 sequences, the pilot reference sequence, the continual pilot,
 //! P2 and tone-reservation carrier lists, the LDPC address tables, the bit-interleaver twists and demultiplexer orders and
 //! the constellations. The values were dumped from the open-source gr-dvbt2 transmitter (GPL-3.0, gr-dvbt2 authors), as
