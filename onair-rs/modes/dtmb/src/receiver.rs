@@ -5,11 +5,12 @@
 //! (constellation, channel impulse response, signal table) and the test signal.
 
 use crate::defs::*;
-use crate::signal::{Signal, SignalConfig};
 use crate::rx::{DtmbCore, TsEvent, WidthMeter};
+use crate::signal::{Signal, SignalConfig};
 use crate::tx::TxConfig;
 use onair_core::{
-    Complex32, Decode, Error, Generator, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut, TextOut,
+    Complex32, Decode, Error, Generator, ImageOut, ModeId, Param, Receiver, Result, RxOutput,
+    RxStatus, TableOut, TextOut,
 };
 use onair_mode_tvcore::TsSink;
 use onair_mode_tvcore::frontend::TvFrontEnd;
@@ -93,46 +94,108 @@ impl DtmbReceiver {
     fn displays(&self, out: &mut RxOutput) {
         let t = self.core.telemetry();
         if t.state > 0 {
-            out.images.push(constellation(&self.core.cells, t.profile.map(|p| p.map)));
+            out.images
+                .push(constellation(&self.core.cells, t.profile.map(|p| p.map)));
             out.images.push(cir_image(&self.core.cir));
         }
         let mut rows = vec![
-            vec!["state".into(), ["searching", "frames tracked", "decoding"][t.state.min(2) as usize].into()],
-            vec!["channel".into(), format!("{} MHz, {:.2} Msym/s", self.bw_mhz, self.core.sym_rate / 1e6)],
+            vec![
+                "state".into(),
+                ["searching", "frames tracked", "decoding"][t.state.min(2) as usize].into(),
+            ],
+            vec![
+                "channel".into(),
+                format!(
+                    "{} MHz, {:.2} Msym/s",
+                    self.bw_mhz,
+                    self.core.sym_rate / 1e6
+                ),
+            ],
         ];
         if let Some(h) = t.header {
-            rows.push(vec!["frame header".into(), format!("{} ({})", h.name(), if t.rotates { "phase rotating" } else { "phase fixed" })]);
+            rows.push(vec![
+                "frame header".into(),
+                format!(
+                    "{} ({})",
+                    h.name(),
+                    if t.rotates {
+                        "phase rotating"
+                    } else {
+                        "phase fixed"
+                    }
+                ),
+            ]);
         }
         if let Some(p) = t.profile {
-            rows.push(vec!["carriers".into(), if t.carriers == 1 { "C=1 (single carrier)".into() } else { "C=3780 (multi-carrier)".into() }]);
+            rows.push(vec![
+                "carriers".into(),
+                if t.carriers == 1 {
+                    "C=1 (single carrier)".into()
+                } else {
+                    "C=3780 (multi-carrier)".into()
+                },
+            ]);
             rows.push(vec!["modulation".into(), mapping_name(p.map).into()]);
             rows.push(vec!["code rate".into(), rate_name(p.rate).into()]);
             rows.push(vec![
                 "time interleaver".into(),
-                if p.mode2 { "mode 2 (M = 720, about 253 ms)".into() } else { "mode 1 (M = 240, about 84 ms)".into() },
+                if p.mode2 {
+                    "mode 2 (M = 720, about 253 ms)".into()
+                } else {
+                    "mode 1 (M = 240, about 84 ms)".into()
+                },
             ]);
-            rows.push(vec!["system information".into(), format!("index {} (score {:.2})", t.si_index, t.si_score)]);
-            rows.push(vec!["net bit rate".into(), format!("{:.3} Mbit/s", t.net_mbps)]);
+            rows.push(vec![
+                "system information".into(),
+                format!("index {} (score {:.2})", t.si_index, t.si_score),
+            ]);
+            rows.push(vec![
+                "net bit rate".into(),
+                format!("{:.3} Mbit/s", t.net_mbps),
+            ]);
             rows.push(vec!["MER".into(), format!("{:.1} dB", t.mer_db)]);
         }
         if t.state > 0 {
-            rows.push(vec!["C/N (PN header)".into(), format!("{:.1} dB", t.snr_pn_db)]);
+            rows.push(vec![
+                "C/N (PN header)".into(),
+                format!("{:.1} dB", t.snr_pn_db),
+            ]);
             rows.push(vec!["carrier offset".into(), format!("{:.0} Hz", t.cfo_hz)]);
-            rows.push(vec!["clock offset".into(), format!("{:.1} ppm", t.clock_ppm)]);
-            rows.push(vec!["echo span".into(), format!("{:.2} us", t.echo_span_us)]);
-            rows.push(vec!["frames lost".into(), format!("{:.1} %", t.frame_loss_pct)]);
+            rows.push(vec![
+                "clock offset".into(),
+                format!("{:.1} ppm", t.clock_ppm),
+            ]);
+            rows.push(vec![
+                "echo span".into(),
+                format!("{:.2} us", t.echo_span_us),
+            ]);
+            rows.push(vec![
+                "frames lost".into(),
+                format!("{:.1} %", t.frame_loss_pct),
+            ]);
         }
         let s = t.stats;
         if s.cw_ok + s.cw_bad > 0 {
-            rows.push(vec!["LDPC ok / bad / skipped".into(), format!("{} / {} / {}", s.cw_ok, s.cw_bad, s.cw_skipped)]);
-            rows.push(vec!["LDPC iterations".into(), format!("{:.1}", s.last_iter_avg)]);
+            rows.push(vec![
+                "LDPC ok / bad / skipped".into(),
+                format!("{} / {} / {}", s.cw_ok, s.cw_bad, s.cw_skipped),
+            ]);
+            rows.push(vec![
+                "LDPC iterations".into(),
+                format!("{:.1}", s.last_iter_avg),
+            ]);
             rows.push(vec!["BCH corrected".into(), s.bch_corrected.to_string()]);
             rows.push(vec!["packets".into(), s.packets.to_string()]);
         }
         if t.mirrored {
             rows.push(vec!["spectrum".into(), "I and Q swapped".into()]);
         }
-        out.tables.push(TableOut { key: "dtmb".into(), title: "DTMB signal".into(), columns: vec!["".into(), "".into()], rows });
+        out.tables.push(TableOut {
+            key: "dtmb".into(),
+            title: "DTMB signal".into(),
+            columns: vec!["".into(), "".into()],
+            rows,
+        });
     }
 }
 
@@ -147,18 +210,29 @@ impl Receiver for DtmbReceiver {
         }
         self.clean.clear();
         self.clean.extend(iq.iter().map(|v| {
-            if v.re.is_finite() && v.im.is_finite() && v.re.abs() < 1e6 && v.im.abs() < 1e6 { *v } else { Complex32::new(0.0, 0.0) }
+            if v.re.is_finite() && v.im.is_finite() && v.re.abs() < 1e6 && v.im.abs() < 1e6 {
+                *v
+            } else {
+                Complex32::new(0.0, 0.0)
+            }
         }));
-        let p = self.clean.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / self.clean.len() as f64;
+        let p =
+            self.clean.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / self.clean.len() as f64;
         let db = (10.0 * p.max(1e-12).log10()) as f32;
-        self.level = if self.level <= -119.0 { db } else { self.level + 0.05 * (db - self.level) };
+        self.level = if self.level <= -119.0 {
+            db
+        } else {
+            self.level + 0.05 * (db - self.level)
+        };
         let x = std::mem::take(&mut self.clean);
         for chunk in x.chunks(CHUNK) {
             if self.width == 2 && self.core.telemetry().state == 0 {
                 self.meter.feed(chunk);
                 let f = self.meter.found;
                 if f != 0 && f as f64 != self.bw_mhz {
-                    self.core.log.push(format!("channel width measured: {f} MHz"));
+                    self.core
+                        .log
+                        .push(format!("channel width measured: {f} MHz"));
                     self.set_width(f as f64);
                 }
             }
@@ -172,7 +246,10 @@ impl Receiver for DtmbReceiver {
         }
         self.clean = x;
         for l in self.core.log.drain(..) {
-            out.text.push(TextOut { channel: "dtmb".into(), text: l + "\n" });
+            out.text.push(TextOut {
+                channel: "dtmb".into(),
+                text: l + "\n",
+            });
         }
         let d = self.describe();
         if !d.is_empty() && d != self.announced {
@@ -240,7 +317,13 @@ impl Receiver for DtmbReceiver {
         } else {
             Some(t.snr_pn_db)
         };
-        RxStatus { locked: t.ts_lock && fe.locked, level_db: self.level, snr_db: snr, text, decodes: fe.decodes + self.own_decodes }
+        RxStatus {
+            locked: t.ts_lock && fe.locked,
+            level_db: self.level,
+            snr_db: snr,
+            text,
+            decodes: fe.decodes + self.own_decodes,
+        }
     }
 
     fn reset(&mut self) {
@@ -253,7 +336,12 @@ impl Receiver for DtmbReceiver {
     }
 
     fn params(&self) -> Vec<Param> {
-        let mut p = vec![Param::choice("bandwidth", "Channel", WIDTHS[self.width], &WIDTHS)];
+        let mut p = vec![Param::choice(
+            "bandwidth",
+            "Channel",
+            WIDTHS[self.width],
+            &WIDTHS,
+        )];
         p.extend(self.fe.params());
         p
     }
@@ -322,7 +410,14 @@ fn constellation(cells: &[Complex32], map: Option<Mapping>) -> ImageOut {
             }
         }
     }
-    ImageOut { key: "constellation".into(), title: "Constellation (data cells)".into(), width: N as u32, height: N as u32, rgba: img, partial: false }
+    ImageOut {
+        key: "constellation".into(),
+        title: "Constellation (data cells)".into(),
+        width: N as u32,
+        height: N as u32,
+        rgba: img,
+        partial: false,
+    }
 }
 
 /// The channel impulse response (dB below the strongest path).
@@ -349,7 +444,14 @@ fn cir_image(cir: &[f32]) -> ImageOut {
             }
         }
     }
-    ImageOut { key: "cir".into(), title: "Channel impulse response (0 to -80 dB)".into(), width: W as u32, height: H as u32, rgba: img, partial: false }
+    ImageOut {
+        key: "cir".into(),
+        title: "Channel impulse response (0 to -80 dB)".into(),
+        width: W as u32,
+        height: H as u32,
+        rgba: img,
+        partial: false,
+    }
 }
 
 // ---------------------------------------------------------------------- generator
@@ -361,14 +463,27 @@ pub struct DtmbGen {
 impl DtmbGen {
     pub fn new(cfg: SignalConfig) -> Self {
         let rate = net_bitrate(cfg.tx.header, &cfg.tx.profile, cfg.symbol_rate);
-        let mut g = TsGen::new(TsGenConfig { mux_rate: rate, ..TsGenConfig::default() });
-        DtmbGen { sig: Signal::new(&cfg, Box::new(move |p: &mut [u8; 188]| *p = g.next_packet())) }
+        let mut g = TsGen::new(TsGenConfig {
+            mux_rate: rate,
+            ..TsGenConfig::default()
+        });
+        DtmbGen {
+            sig: Signal::new(
+                &cfg,
+                Box::new(move |p: &mut [u8; 188]| *p = g.next_packet()),
+            ),
+        }
     }
 }
 
 impl Default for DtmbGen {
     fn default() -> Self {
-        DtmbGen::new(SignalConfig { tx: TxConfig::default(), rate: RATE, snr_db: 30.0, ..SignalConfig::default() })
+        DtmbGen::new(SignalConfig {
+            tx: TxConfig::default(),
+            rate: RATE,
+            snr_db: 30.0,
+            ..SignalConfig::default()
+        })
     }
 }
 

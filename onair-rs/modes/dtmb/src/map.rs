@@ -38,7 +38,11 @@ fn axis_of(m: Mapping) -> &'static Axis {
         [
             mk(0, &[-4.5, 4.5], 40.5f64.sqrt()),
             mk(1, &[-6.0, -2.0, 2.0, 6.0], 40f64.sqrt()),
-            mk(2, &[-7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0], 42f64.sqrt()),
+            mk(
+                2,
+                &[-7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0],
+                42f64.sqrt(),
+            ),
         ]
     });
     match m {
@@ -119,7 +123,10 @@ pub fn decision_error(m: Mapping, x: &[Complex32], stride: usize) -> f64 {
     if m == Mapping::Qam32 {
         let pts = qam_points(m);
         for s in x.iter().step_by(stride * 4) {
-            let best = pts.iter().map(|p| (s - p).norm_sqr()).fold(f32::MAX, f32::min);
+            let best = pts
+                .iter()
+                .map(|p| (s - p).norm_sqr())
+                .fold(f32::MAX, f32::min);
             e += best as f64;
             cnt += 1;
         }
@@ -147,10 +154,17 @@ mod tests {
 
     #[test]
     fn map_demap() {
-        for m in [Mapping::Qam4, Mapping::Qam16, Mapping::Qam32, Mapping::Qam64] {
+        for m in [
+            Mapping::Qam4,
+            Mapping::Qam16,
+            Mapping::Qam32,
+            Mapping::Qam64,
+        ] {
             let bps = bits_per_symbol(m);
             let n = 1usize << bps;
-            let bits: Vec<u8> = (0..n).flat_map(|l| (0..bps).map(move |b| ((l >> b) & 1) as u8)).collect();
+            let bits: Vec<u8> = (0..n)
+                .flat_map(|l| (0..bps).map(move |b| ((l >> b) & 1) as u8))
+                .collect();
             let mut s = vec![Complex32::new(0.0, 0.0); n];
             map_symbols(m, &bits, &mut s);
             let var = vec![0.01f32; n];

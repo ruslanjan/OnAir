@@ -11,7 +11,7 @@ use crate::demod::{BodyEqualizer, HeaderEstimator, SingleCarrierEqualizer, Taps,
 use crate::fft::Fft;
 use crate::front::{HISTORY, SrrcResampler};
 use crate::map::decision_error;
-use crate::sync::{ACQ_BLOCK, Acquirer, AcqResult};
+use crate::sync::{ACQ_BLOCK, AcqResult, Acquirer};
 use onair_core::Complex32;
 
 type C64 = num_complex::Complex<f64>;
@@ -42,7 +42,10 @@ struct SiTracker {
 
 impl SiTracker {
     fn reset(&mut self) {
-        *self = SiTracker { cand: -1, ..Default::default() };
+        *self = SiTracker {
+            cand: -1,
+            ..Default::default()
+        };
     }
 
     /// The index (3 .. 24) once it has led clearly in three frames in a row.
@@ -425,7 +428,10 @@ impl DtmbCore {
             let st = c.stats();
             if st.cw_ok > 0 {
                 self.flips = 0;
-            } else if st.cw_bad + st.cw_skipped >= if self.relocks > 0 { 2000 } else { 60 } && self.flips < 4 && self.snr_pn >= 10.0 {
+            } else if st.cw_bad + st.cw_skipped >= if self.relocks > 0 { 2000 } else { 60 }
+                && self.flips < 4
+                && self.snr_pn >= 10.0
+            {
                 self.flip_req = true;
             }
         }
@@ -433,7 +439,11 @@ impl DtmbCore {
             self.flip_req = false;
             self.mirror = !self.mirror;
             self.flips += 1;
-            self.log.push(if self.mirror { "trying I and Q swapped".into() } else { "trying I and Q as they come".into() });
+            self.log.push(if self.mirror {
+                "trying I and Q swapped".into()
+            } else {
+                "trying I and Q as they come".into()
+            });
             let (m, f) = (self.mirror, self.flips);
             self.do_reset();
             self.mirror = m;
@@ -460,7 +470,13 @@ impl DtmbCore {
     // ------------------------------------------------------------------ search
     fn search(&mut self) {
         loop {
-            let got = self.pull_more(65536);
+            // attempts at fixed symbol positions, whatever the size of the input blocks
+            let want = if self.buf.len() < ACQ_BLOCK {
+                ACQ_BLOCK - self.buf.len()
+            } else {
+                (262144 - self.since_attempt).clamp(1, 65536) as usize
+            };
+            let got = self.pull_more(want);
             if got == 0 {
                 break;
             }
@@ -492,7 +508,10 @@ impl DtmbCore {
 
     fn attempt(&mut self) -> bool {
         // the correlation with the core tolerates about +-5 kHz: offsets 8 kHz apart, out to +-40 kHz
-        const HYPS: [f64; 11] = [0.0, 8000.0, -8000.0, 16000.0, -16000.0, 24000.0, -24000.0, 32000.0, -32000.0, 40000.0, -40000.0];
+        const HYPS: [f64; 11] = [
+            0.0, 8000.0, -8000.0, 16000.0, -16000.0, 24000.0, -24000.0, 32000.0, -32000.0, 40000.0,
+            -40000.0,
+        ];
         let h = HYPS[self.hyp];
         self.hyp = (self.hyp + 1) % HYPS.len();
         let first = self.produced() - ACQ_BLOCK as i64;
@@ -568,7 +587,11 @@ impl DtmbCore {
         self.log.push(format!(
             "{} frames found ({}), carrier offset {:.0} Hz",
             hi.name,
-            if self.rotates { "PN phase rotating" } else { "PN phase fixed" },
+            if self.rotates {
+                "PN phase rotating"
+            } else {
+                "PN phase fixed"
+            },
             self.cfo_hz
         ));
         self.drop_before(self.s - 2048);
@@ -604,7 +627,10 @@ impl DtmbCore {
     // ------------------------------------------------------------------ one signal frame
     fn phase_of(&self, f: i64) -> usize {
         if self.rotates {
-            pn_phase(self.hdr, f.rem_euclid(self.hdr.info().frames_per_super as i64) as usize)
+            pn_phase(
+                self.hdr,
+                f.rem_euclid(self.hdr.info().frames_per_super as i64) as usize,
+            )
         } else {
             0
         }
@@ -612,7 +638,11 @@ impl DtmbCore {
 
     fn estimate_at(&mut self, s: i64, phase: usize, which_b: bool) {
         let k = (s - self.base).max(0) as usize;
-        let (raw, clean) = if which_b { (&mut self.raw_b, &mut self.clean_b) } else { (&mut self.raw_a, &mut self.clean_a) };
+        let (raw, clean) = if which_b {
+            (&mut self.raw_b, &mut self.clean_b)
+        } else {
+            (&mut self.raw_a, &mut self.clean_a)
+        };
         self.est.estimate(&self.buf[k..], phase, raw);
         *clean = raw.clone();
         clean.clean(raw.tap_var, 12.0);
@@ -620,7 +650,8 @@ impl DtmbCore {
 
     fn adapt_window(&mut self, s: i64, phase: usize) {
         let k = (s - self.base).max(0) as usize;
-        self.est_wide.estimate(&self.buf[k..], phase, &mut self.raw_w);
+        self.est_wide
+            .estimate(&self.buf[k..], phase, &mut self.raw_w);
         self.clean_w = self.raw_w.clone();
         self.clean_w.clean(self.raw_w.tap_var, 12.0);
         self.have_wide = true;
@@ -641,7 +672,11 @@ impl DtmbCore {
         }
         let pre = ((-first + 8 + 7).max(0) / 8 * 8).clamp(8, self.wide_max_pre as i32) as usize;
         let post = ((last + 24 + 15).max(0) / 16 * 16).clamp(32, self.wide_post as i32) as usize;
-        if pre > self.window_pre || post > self.window_post || self.window_pre >= pre + 8 || self.window_post >= post + 16 {
+        if pre > self.window_pre
+            || post > self.window_post
+            || self.window_pre >= pre + 8
+            || self.window_post >= post + 16
+        {
             self.window_pre = pre;
             self.window_post = post;
             self.est.set_window(pre, post);
@@ -743,14 +778,28 @@ impl DtmbCore {
         let mut chips_b = [0i8; 945];
         pn_header(self.hdr, ph_a, &mut chips_a);
         pn_header(self.hdr, ph_b, &mut chips_b);
-        let ha = if good_a { self.clean_a.clone() } else { self.clean_b.clone() };
+        let ha = if good_a {
+            self.clean_a.clone()
+        } else {
+            self.clean_b.clone()
+        };
         let h_amp = (hi.power_ratio / 2.0).sqrt();
         let try_ofdm = !self.si_ok || self.carriers == 3780;
         let try_single = !self.si_ok || self.carriers == 1;
         let body_at = self.s + lh as i64 - ha.pre as i64;
         let k = (body_at - self.base).max(0) as usize;
         if try_ofdm {
-            self.eq.run(&self.buf[k..], &ha, &chips_a[..lh], &self.clean_b, &chips_b[..lh], lh, h_amp, &mut self.bins, &mut self.var);
+            self.eq.run(
+                &self.buf[k..],
+                &ha,
+                &chips_a[..lh],
+                &self.clean_b,
+                &chips_b[..lh],
+                lh,
+                h_amp,
+                &mut self.bins,
+                &mut self.var,
+            );
             let bb = body_bins();
             let b = &mut self.body[0];
             for i in 0..SI_SYMBOLS {
@@ -764,7 +813,17 @@ impl DtmbCore {
             normalise(b);
         }
         if try_single {
-            self.eq1.run(&self.buf[k..], &ha, &chips_a[..lh], &self.clean_b, &chips_b[..lh], lh, h_amp, &mut self.sym1, &mut self.var1);
+            self.eq1.run(
+                &self.buf[k..],
+                &ha,
+                &chips_a[..lh],
+                &self.clean_b,
+                &chips_b[..lh],
+                lh,
+                h_amp,
+                &mut self.sym1,
+                &mut self.var1,
+            );
             let b = &mut self.body[1];
             b.si.copy_from_slice(&self.sym1[..SI_SYMBOLS]);
             b.sivar.copy_from_slice(&self.var1[..SI_SYMBOLS]);
@@ -772,7 +831,11 @@ impl DtmbCore {
             b.dvar.copy_from_slice(&self.var1[SI_SYMBOLS..]);
             normalise(b);
         }
-        let act = if self.si_ok && self.carriers == 1 { 1 } else { 0 };
+        let act = if self.si_ok && self.carriers == 1 {
+            1
+        } else {
+            0
+        };
         // a frame whose decisions are clearly worse than the header noise says gets the larger variance
         if self.si_ok {
             let b = &mut self.body[act];
@@ -787,7 +850,11 @@ impl DtmbCore {
         {
             let noise = 0.5 * (self.raw_a.noise + self.raw_b.noise) as f64;
             let chan = 0.5 * (self.clean_a.energy + self.clean_b.energy) as f64;
-            let cn = if noise > 0.0 { 10.0 * (chan / noise).max(1e-6).log10() } else { 99.0 };
+            let cn = if noise > 0.0 {
+                10.0 * (chan / noise).max(1e-6).log10()
+            } else {
+                99.0
+            };
             if cn.is_finite() {
                 if !self.snr_init {
                     self.snr_pn = cn;
@@ -807,7 +874,11 @@ impl DtmbCore {
             self.lose_lock("no system information");
             return true;
         }
-        if !self.si_ok && self.snr_pn >= 6.0 && self.flips < 4 && self.frames as f64 > 0.4 * frames_per_sec {
+        if !self.si_ok
+            && self.snr_pn >= 6.0
+            && self.flips < 4
+            && self.frames as f64 > 0.4 * frames_per_sec
+        {
             self.flip_req = true;
             return false;
         }
@@ -840,7 +911,10 @@ impl DtmbCore {
             let mut z = C64::new(0.0, 0.0);
             let (mut ea, mut eb) = (0f64, 0f64);
             for (a, b) in self.clean_a.v.iter().zip(self.clean_b.v.iter()) {
-                let (a, b) = (C64::new(a.re as f64, a.im as f64), C64::new(b.re as f64, b.im as f64));
+                let (a, b) = (
+                    C64::new(a.re as f64, a.im as f64),
+                    C64::new(b.re as f64, b.im as f64),
+                );
                 z += b * a.conj();
                 ea += a.norm_sqr();
                 eb += b.norm_sqr();
@@ -873,9 +947,17 @@ impl DtmbCore {
             if i == 0 || i + 1 >= lt {
                 return 0.0;
             }
-            let (a, b, c) = (cb.v[i - 1].norm() as f64, cb.v[i].norm() as f64, cb.v[i + 1].norm() as f64);
+            let (a, b, c) = (
+                cb.v[i - 1].norm() as f64,
+                cb.v[i].norm() as f64,
+                cb.v[i + 1].norm() as f64,
+            );
             let den = a - 2.0 * b + c;
-            if den.abs() > 1e-12 { (0.5 * (a - c) / den).clamp(-0.5, 0.5) } else { 0.0 }
+            if den.abs() > 1e-12 {
+                (0.5 * (a - c) / den).clamp(-0.5, 0.5)
+            } else {
+                0.0
+            }
         };
         let peak_ref = (cb.peak_index + cb.pre as i32).max(0) as usize;
         let mut r = peak_ref;
@@ -900,7 +982,12 @@ impl DtmbCore {
                 self.takeover_run = 0;
             }
         }
-        let e = (r as f64 - cb.pre as f64) + if r == peak_ref { cb.peak_frac as f64 } else { frac(r) };
+        let e = (r as f64 - cb.pre as f64)
+            + if r == peak_ref {
+                cb.peak_frac as f64
+            } else {
+                frac(r)
+            };
         let mut j = 0i64;
         if e.abs() >= 1.5 {
             self.time_jump_run += 1;
@@ -910,7 +997,11 @@ impl DtmbCore {
         } else {
             self.time_jump_run = 0;
         }
-        let ef = if e.abs() >= 1.5 && j == 0 { 0.0 } else { e - j as f64 };
+        let ef = if e.abs() >= 1.5 && j == 0 {
+            0.0
+        } else {
+            e - j as f64
+        };
         self.front.shift(0.20 * ef);
         let sp = self.front.spacing() + 0.015 * ef / lf as f64;
         self.front.set_spacing(sp.clamp(-3e-4, 3e-4));
@@ -941,7 +1032,11 @@ impl DtmbCore {
         let hi = self.hdr.info();
         let lh = hi.length as i64;
         let lf = lh + BODY as i64;
-        let lo = if self.lost_run > 0 { s2 - lf - 16 } else { s2 - lf + lh };
+        let lo = if self.lost_run > 0 {
+            s2 - lf - 16
+        } else {
+            s2 - lf + lh
+        };
         let hi_pos = s2 + 8;
         if lo - 512 < self.base {
             return false;
@@ -1088,13 +1183,17 @@ impl DtmbCore {
         if idx0.is_some() {
             k = Some(0);
         }
-        if idx1.is_some() && (k.is_none() || self.body[1].tracker.score > self.body[0].tracker.score) {
+        if idx1.is_some()
+            && (k.is_none() || self.body[1].tracker.score > self.body[0].tracker.score)
+        {
             k = Some(1);
         }
         if let Some(k) = k {
             let idx = if k == 0 { idx0 } else { idx1 }.unwrap_or(3);
             let mode = if k == 0 { 3780 } else { 1 };
-            let change = !self.si_ok || ((self.si_index != idx || self.carriers != mode) && self.body[k].tracker.run >= 40);
+            let change = !self.si_ok
+                || ((self.si_index != idx || self.carriers != mode)
+                    && self.body[k].tracker.run >= 40);
             if change && let Some(p) = profile_from_si(idx) {
                 self.si_ok = true;
                 self.si_index = idx;
@@ -1108,7 +1207,11 @@ impl DtmbCore {
                     rate_name(p.rate),
                     if p.mode2 { 2 } else { 1 },
                     idx,
-                    if mode == 1 { "single carrier" } else { "multi-carrier" }
+                    if mode == 1 {
+                        "single carrier"
+                    } else {
+                        "multi-carrier"
+                    }
                 ));
             }
         }
@@ -1134,20 +1237,29 @@ impl DtmbCore {
 
     // ------------------------------------------------------------------ displays
     fn update_cells(&mut self) {
-        let b = &self.body[if self.si_ok && self.carriers == 1 { 1 } else { 0 }];
+        let b = &self.body[if self.si_ok && self.carriers == 1 {
+            1
+        } else {
+            0
+        }];
         self.cells.clear();
         self.cells.extend(b.data.iter().step_by(2).copied());
     }
 
     fn update_cir(&mut self) {
-        let wide = self.have_wide && self.clean_w.peak_power > PEAK_NOISE_RATIO * self.raw_w.tap_var;
+        let wide =
+            self.have_wide && self.clean_w.peak_power > PEAK_NOISE_RATIO * self.raw_w.tap_var;
         let t = if wide { &self.clean_w } else { &self.clean_b };
         let l = t.v.len();
         let pk = t.peak_power.max(1e-20);
         self.cir.clear();
         self.cir.extend(t.v.iter().take(512).map(|v| {
             let p = v.norm_sqr();
-            if p > 0.0 { (10.0 * (p / pk).log10()).max(-80.0) } else { -80.0 }
+            if p > 0.0 {
+                (10.0 * (p / pk).log10()).max(-80.0)
+            } else {
+                -80.0
+            }
         }));
         self.cir_first = -(t.pre as i32);
         let (mut lo, mut hi) = (l, None);
@@ -1184,7 +1296,8 @@ impl DtmbCore {
     }
 
     pub fn telemetry(&self) -> Telemetry {
-        let ts_lock = self.chain.is_some() && self.produced() - self.last_good_at < (self.sym_rate * 0.7) as i64;
+        let ts_lock = self.chain.is_some()
+            && self.produced() - self.last_good_at < (self.sym_rate * 0.7) as i64;
         Telemetry {
             state: if self.state == 0 {
                 0
@@ -1199,19 +1312,29 @@ impl DtmbCore {
             profile: self.si_ok.then_some(self.profile),
             si_index: if self.si_ok { self.si_index } else { 0 },
             si_score: if self.si_ok {
-                self.body[if self.carriers == 1 { 1 } else { 0 }].tracker.score
+                self.body[if self.carriers == 1 { 1 } else { 0 }]
+                    .tracker
+                    .score
             } else {
                 self.body[0].tracker.score.max(self.body[1].tracker.score)
             },
             cfo_hz: self.cfo_hz,
-            snr_pn_db: if self.state == 0 { 0.0 } else { self.snr_pn as f32 },
+            snr_pn_db: if self.state == 0 {
+                0.0
+            } else {
+                self.snr_pn as f32
+            },
             mer_db: if self.si_ok { self.mer_avg as f32 } else { 0.0 },
             clock_ppm: self.front.spacing() * 1e6,
             echo_span_us: self.echo_span_us,
             peak_offset_us: self.peak_off_us,
             frames: self.frames,
             frame_loss_pct: (100.0 * self.loss_avg) as f32,
-            net_mbps: if self.si_ok { (net_bitrate(self.hdr, &self.profile, self.sym_rate) / 1e6) as f32 } else { 0.0 },
+            net_mbps: if self.si_ok {
+                (net_bitrate(self.hdr, &self.profile, self.sym_rate) / 1e6) as f32
+            } else {
+                0.0
+            },
             stats: self.stats_keep,
             ts_lock,
             mirrored: self.mirror,
@@ -1255,7 +1378,12 @@ fn shape_offset(a: &Taps, b: &Taps, shift: i32, r: i32) -> (f64, f64) {
     let smooth = |t: &Taps| -> Vec<f64> {
         let l = t.v.len() as i64;
         (0..l)
-            .map(|k| (-1..=1).filter(|d| k + d >= 0 && k + d < l).map(|d| t.v[(k + d) as usize].norm_sqr() as f64).sum())
+            .map(|k| {
+                (-1..=1)
+                    .filter(|d| k + d >= 0 && k + d < l)
+                    .map(|d| t.v[(k + d) as usize].norm_sqr() as f64)
+                    .sum()
+            })
             .collect()
     };
     let pa = smooth(a);
@@ -1307,7 +1435,16 @@ const WN: usize = 4096;
 
 impl WidthMeter {
     pub fn new(rate: f64) -> Self {
-        WidthMeter { rate, fft: Fft::new(WN), buf: Vec::with_capacity(WN), pow: vec![0.0; WN], frames: 0, voted: 0, votes: 0, found: 0 }
+        WidthMeter {
+            rate,
+            fft: Fft::new(WN),
+            buf: Vec::with_capacity(WN),
+            pow: vec![0.0; WN],
+            frames: 0,
+            voted: 0,
+            votes: 0,
+            found: 0,
+        }
     }
 
     pub fn reset(&mut self) {
@@ -1328,7 +1465,8 @@ impl WidthMeter {
                 continue;
             }
             for (k, b) in self.buf.iter_mut().enumerate() {
-                *b *= (0.5 - 0.5 * (2.0 * std::f64::consts::PI * k as f64 / WN as f64).cos()) as f32;
+                *b *=
+                    (0.5 - 0.5 * (2.0 * std::f64::consts::PI * k as f64 / WN as f64).cos()) as f32;
             }
             self.fft.forward(&mut self.buf);
             for (p, b) in self.pow.iter_mut().zip(self.buf.iter()) {
@@ -1354,7 +1492,9 @@ impl WidthMeter {
             let thr = (fl * top).sqrt();
             let lo = s.iter().position(|&v| v > thr);
             let hi = s.iter().rposition(|&v| v > thr);
-            let (Some(lo), Some(hi)) = (lo, hi) else { continue };
+            let (Some(lo), Some(hi)) = (lo, hi) else {
+                continue;
+            };
             let w_mhz = (hi - lo + 1) as f64 * self.rate / WN as f64 / 1e6;
             let v = if w_mhz > 6.8 { 8 } else { 6 };
             if v == self.voted {

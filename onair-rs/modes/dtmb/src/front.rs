@@ -33,7 +33,11 @@ pub fn dot_ri(re: &[f32], im: &[f32], h: &[f32]) -> (f32, f32) {
     let mut ar = [0f32; 8];
     let mut ai = [0f32; 8];
     let full = n / 8 * 8;
-    for ((r, m), w) in re[..full].chunks_exact(8).zip(im[..full].chunks_exact(8)).zip(h[..full].chunks_exact(8)) {
+    for ((r, m), w) in re[..full]
+        .chunks_exact(8)
+        .zip(im[..full].chunks_exact(8))
+        .zip(h[..full].chunks_exact(8))
+    {
         for k in 0..8 {
             ar[k] += r[k] * w[k];
             ai[k] += m[k] * w[k];
@@ -71,7 +75,10 @@ pub const HISTORY: i64 = 32768;
 impl SrrcResampler {
     /// False when the input rate is too low (the roll-off of 0.05 has to fit).
     pub fn configure(&mut self, in_rate: f64, sym_rate: f64) -> bool {
-        if !(in_rate.is_finite() && sym_rate > 0.0) || in_rate < sym_rate * 1.0516 || in_rate > sym_rate * 20.0 {
+        if !(in_rate.is_finite() && sym_rate > 0.0)
+            || in_rate < sym_rate * 1.0516
+            || in_rate > sym_rate * 20.0
+        {
             self.taps = 0;
             return false;
         }
@@ -87,7 +94,11 @@ impl SrrcResampler {
                 let d = (k as f64 - self.half as f64 + 1.0) - f;
                 let t = d / self.ratio;
                 let u = t / SPAN;
-                let w = if u.abs() < 1.0 { bessel_i0(BETA * (1.0 - u * u).sqrt()) / i0b } else { 0.0 };
+                let w = if u.abs() < 1.0 {
+                    bessel_i0(BETA * (1.0 - u * u).sqrt()) / i0b
+                } else {
+                    0.0
+                };
                 self.bank[p * self.taps + k] = (srrc_pulse(t) * w / self.ratio) as f32;
             }
         }
@@ -145,7 +156,9 @@ impl SrrcResampler {
             sr += v.re as f64;
             si += v.im as f64;
         }
-        let alpha = (n as f64 / (self.in_rate * 0.025)).max(n as f64 / (self.dc_count as f64 + n as f64)).min(1.0);
+        let alpha = (n as f64 / (self.in_rate * 0.025))
+            .max(n as f64 / (self.dc_count as f64 + n as f64))
+            .min(1.0);
         self.dc_re += alpha * (sr / n as f64 - self.dc_re);
         self.dc_im += alpha * (si / n as f64 - self.dc_im);
         self.dc_count += n as u64;

@@ -31,7 +31,11 @@ pub struct Taps {
 impl Taps {
     pub fn at(&self, m: i32) -> Complex32 {
         let i = m + self.pre as i32;
-        if i >= 0 && (i as usize) < self.v.len() { self.v[i as usize] } else { Complex32::new(0.0, 0.0) }
+        if i >= 0 && (i as usize) < self.v.len() {
+            self.v[i as usize]
+        } else {
+            Complex32::new(0.0, 0.0)
+        }
     }
 
     /// Zero the taps that do not stand out of the estimation noise and fill in the peak data.
@@ -108,7 +112,11 @@ impl HeaderEstimator {
 
     pub fn set_window(&mut self, pre: usize, post: usize) {
         let hi = self.h.info();
-        let max_total = if hi.cyclic() { hi.prefix + hi.suffix } else { (hi.length + 1) * 10 / 26 };
+        let max_total = if hi.cyclic() {
+            hi.prefix + hi.suffix
+        } else {
+            (hi.length + 1) * 10 / 26
+        };
         let mut pre = pre;
         let mut post = post.max(1);
         if pre + post > max_total {
@@ -225,7 +233,11 @@ impl HeaderEstimator {
                 g[i] = row.iter().zip(b.iter()).map(|(&m, &bv)| bv * m).sum();
             }
         }
-        let fit: f64 = g.iter().zip(b.iter()).map(|(gi, bi)| (gi.conj() * bi).re).sum();
+        let fit: f64 = g
+            .iter()
+            .zip(b.iter())
+            .map(|(gi, bi)| (gi.conj() * bi).re)
+            .sum();
         let resid = (energy - fit).max(0.0);
         out.pre = self.pre;
         out.post = self.post;
@@ -254,7 +266,17 @@ impl HeaderEstimator {
 
 /// z[t' + pre] for t' = -pre .. n + post - 1: the received samples of the body (r[pre] is t' = 0) with the leakage of the
 /// header before it and of the header after it taken out.
-fn remove_leakage(r: &[Complex32], ha: &Taps, chips_a: &[i8], hb: &Taps, chips_b: &[i8], lh: usize, amp: f64, n: usize, z: &mut Vec<Complex32>) {
+fn remove_leakage(
+    r: &[Complex32],
+    ha: &Taps,
+    chips_a: &[i8],
+    hb: &Taps,
+    chips_b: &[i8],
+    lh: usize,
+    amp: f64,
+    n: usize,
+    z: &mut Vec<Complex32>,
+) {
     let pre = ha.pre as i64;
     let post = ha.post as i64;
     let span = n + ha.post + ha.pre;
@@ -327,7 +349,18 @@ impl BodyEqualizer {
     /// r: starts `ha.pre` symbols before the first symbol of the body and holds at least BODY + pre + post symbols. ha / hb:
     /// cleaned taps of the header before / after (the same window), chips_a / chips_b their chips. bins: the 3780 equalised
     /// carriers (FFT bin order), var: noise variance of each.
-    pub fn run(&mut self, r: &[Complex32], ha: &Taps, chips_a: &[i8], hb: &Taps, chips_b: &[i8], lh: usize, amp: f64, bins: &mut [Complex32], var: &mut [f32]) {
+    pub fn run(
+        &mut self,
+        r: &[Complex32],
+        ha: &Taps,
+        chips_a: &[i8],
+        hb: &Taps,
+        chips_b: &[i8],
+        lh: usize,
+        amp: f64,
+        bins: &mut [Complex32],
+        var: &mut [f32],
+    ) {
         let n = BODY;
         let pre = ha.pre;
         let post = ha.post;
@@ -343,7 +376,9 @@ impl BodyEqualizer {
         }
         self.fft.forward(&mut self.y);
         let norm = 1.0 / (n as f32).sqrt();
-        self.hh.iter_mut().for_each(|v| *v = Complex32::new(0.0, 0.0));
+        self.hh
+            .iter_mut()
+            .for_each(|v| *v = Complex32::new(0.0, 0.0));
         for (mi, &v) in ha.v.iter().enumerate() {
             let m = (mi as i64 - ha.pre as i64).rem_euclid(n as i64) as usize;
             self.hh[m] += v * 0.5;
@@ -387,19 +422,34 @@ impl Default for SingleCarrierEqualizer {
 }
 
 impl SingleCarrierEqualizer {
-    pub fn run(&mut self, r: &[Complex32], ha: &Taps, chips_a: &[i8], hb: &Taps, chips_b: &[i8], lh: usize, amp: f64, sym: &mut [Complex32], var: &mut [f32]) {
+    pub fn run(
+        &mut self,
+        r: &[Complex32],
+        ha: &Taps,
+        chips_a: &[i8],
+        hb: &Taps,
+        chips_b: &[i8],
+        lh: usize,
+        amp: f64,
+        sym: &mut [Complex32],
+        var: &mut [f32],
+    ) {
         let n = BODY;
         let p = SC_FFT;
         let pre = ha.pre;
         let post = ha.post;
         remove_leakage(r, ha, chips_a, hb, chips_b, lh, amp, n, &mut self.z);
         let span = (n + pre + post - 1).min(self.z.len());
-        self.y.iter_mut().for_each(|v| *v = Complex32::new(0.0, 0.0));
+        self.y
+            .iter_mut()
+            .for_each(|v| *v = Complex32::new(0.0, 0.0));
         for i in 0..span {
             self.y[(i as i64 - pre as i64).rem_euclid(p as i64) as usize] = self.z[i];
         }
         self.fft.forward(&mut self.y);
-        self.hh.iter_mut().for_each(|v| *v = Complex32::new(0.0, 0.0));
+        self.hh
+            .iter_mut()
+            .for_each(|v| *v = Complex32::new(0.0, 0.0));
         for (mi, &v) in ha.v.iter().enumerate() {
             self.hh[(mi as i64 - ha.pre as i64).rem_euclid(p as i64) as usize] += v * 0.5;
         }
@@ -436,8 +486,14 @@ pub fn si_scores(si: &[Complex32], w: &[f32]) -> [f32; 22] {
     let mut out = [0f32; 22];
     for (i, o) in out.iter_mut().enumerate() {
         let chips = si_chips(i + 3);
-        let acc: f32 = (0..SI_SYMBOLS).map(|s| w[s] * v[s] * if chips[s] != 0 { 1.0 } else { -1.0 }).sum();
-        *o = if sw > 0.0 && acc.is_finite() { acc / sw } else { 0.0 };
+        let acc: f32 = (0..SI_SYMBOLS)
+            .map(|s| w[s] * v[s] * if chips[s] != 0 { 1.0 } else { -1.0 })
+            .sum();
+        *o = if sw > 0.0 && acc.is_finite() {
+            acc / sw
+        } else {
+            0.0
+        };
     }
     out
 }

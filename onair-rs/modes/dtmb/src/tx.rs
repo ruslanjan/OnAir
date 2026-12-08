@@ -116,13 +116,14 @@ impl FrameTx {
         let mut pkt = [0u8; 188];
         for k in 0..n_pk {
             (self.ts)(&mut pkt);
-            if self.pk_count % per_frame == 0 {
+            if self.pk_count.is_multiple_of(per_frame) {
                 self.scr.reset();
             }
             self.pk_count += 1;
             for i in 0..188 {
                 for b in 0..8 {
-                    payload[k * TS_BITS + i * 8 + b] = ((pkt[i] >> (7 - b)) & 1) ^ self.scr.next_bit();
+                    payload[k * TS_BITS + i * 8 + b] =
+                        ((pkt[i] >> (7 - b)) & 1) ^ self.scr.next_bit();
                 }
             }
         }
@@ -177,7 +178,13 @@ impl FrameTx {
         let hi = self.cfg.header.info();
         out.clear();
         out.resize(hi.length + BODY, Complex32::new(0.0, 0.0));
-        let si_sym = |c: u8| if c != 0 { Complex32::new(r, r) } else { Complex32::new(-r, -r) };
+        let si_sym = |c: u8| {
+            if c != 0 {
+                Complex32::new(r, r)
+            } else {
+                Complex32::new(-r, -r)
+            }
+        };
         {
             let body = &mut out[hi.length..];
             if self.cfg.carriers == 1 {
@@ -211,7 +218,11 @@ impl FrameTx {
                 body.iter_mut().for_each(|v| *v *= g);
             }
         }
-        let phase = if self.cfg.phase_rotate { pn_phase(self.cfg.header, self.super_index()) } else { 0 };
+        let phase = if self.cfg.phase_rotate {
+            pn_phase(self.cfg.header, self.super_index())
+        } else {
+            0
+        };
         let mut chips = [0i8; 945];
         pn_header(self.cfg.header, phase, &mut chips);
         let a = (hi.power_ratio / 2.0).sqrt() as f32;

@@ -16,7 +16,11 @@ const Z: usize = LDPC_Z;
 /// Result bit i = v bit (i + s) mod 127.
 #[inline]
 fn rotr(v: Bits, s: usize) -> Bits {
-    if s == 0 { v } else { ((v >> s) | (v << (127 - s))) & MASK }
+    if s == 0 {
+        v
+    } else {
+        ((v >> s) | (v << (127 - s))) & MASK
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -41,7 +45,13 @@ pub struct LdpcCode {
 /// The shared code of a rate (built on first use).
 pub fn ldpc_code(r: Rate) -> &'static LdpcCode {
     static C: OnceLock<[LdpcCode; 3]> = OnceLock::new();
-    let c = C.get_or_init(|| [LdpcCode::new(Rate::R04), LdpcCode::new(Rate::R06), LdpcCode::new(Rate::R08)]);
+    let c = C.get_or_init(|| {
+        [
+            LdpcCode::new(Rate::R04),
+            LdpcCode::new(Rate::R06),
+            LdpcCode::new(Rate::R08),
+        ]
+    });
     &c[r as usize]
 }
 
@@ -54,7 +64,10 @@ impl LdpcCode {
         };
         let mut rows = vec![Vec::new(); c];
         for &(row, col, shift) in tab {
-            rows[row as usize].push(Edge { col: col as usize, shift: shift as usize });
+            rows[row as usize].push(Edge {
+                col: col as usize,
+                shift: shift as usize,
+            });
         }
         let mut edge_base = vec![0usize; c + 1];
         for i in 0..c {
@@ -137,7 +150,10 @@ impl LdpcCode {
         }
         self.left = (0..c).filter(|&r| !used[r]).collect();
         let g = self.gap.len();
-        assert!(self.left.len() == g && g * Z <= 384, "DTMB LDPC: encoder plan failed");
+        assert!(
+            self.left.len() == g && g * Z <= 384,
+            "DTMB LDPC: encoder plan failed"
+        );
         let bits_n = g * Z;
         let mut aug = vec![[0u64; 12]; bits_n];
         let zero_s = vec![0 as Bits; c];
@@ -172,7 +188,10 @@ impl LdpcCode {
                 }
             }
         }
-        self.ainv = aug.iter().map(|r| [r[6], r[7], r[8], r[9], r[10], r[11]]).collect();
+        self.ainv = aug
+            .iter()
+            .map(|r| [r[6], r[7], r[8], r[9], r[10], r[11]])
+            .collect();
     }
 
     fn run(&self, s: &[Bits], g: &[Bits], p: &mut Vec<Bits>, resid: &mut Vec<Bits>) {
@@ -387,7 +406,13 @@ impl LdpcDecoder {
 
     /// llr[0 .. 7488]: log-likelihood ratios of the transmitted bits, positive favours zero. `info` receives info_bits() bits.
     /// Stops at the first iteration whose parity checks all hold; plainly hopeless words are given up early.
-    pub fn decode(&mut self, llr: &[f32], info: &mut [u8], max_iter: u32, alpha: f32) -> LdpcResult {
+    pub fn decode(
+        &mut self,
+        llr: &[f32],
+        info: &mut [u8],
+        max_iter: u32,
+        alpha: f32,
+    ) -> LdpcResult {
         let code = self.code;
         let (c, _e) = (code.c, code.e);
         let mut res = LdpcResult::default();
@@ -399,11 +424,18 @@ impl LdpcDecoder {
             for i in 0..Z {
                 let v = col * Z + i;
                 let x = if v < 5 { 0.0 } else { llr[v - 5] };
-                lv[i] = if x.is_finite() { x.clamp(-CLIP, CLIP) } else { 0.0 };
+                lv[i] = if x.is_finite() {
+                    x.clamp(-CLIP, CLIP)
+                } else {
+                    0.0
+                };
             }
             lv[Z] = 0.0;
         }
-        let zeros = llr[..LDPC_SENT].iter().filter(|&&x| x == 0.0 || !x.is_finite()).count();
+        let zeros = llr[..LDPC_SENT]
+            .iter()
+            .filter(|&&x| x == 0.0 || !x.is_finite())
+            .count();
         if zeros > LDPC_SENT / 3 {
             self.emit(info);
             res.iterations = 1;
@@ -605,7 +637,11 @@ pub fn nr_soft_decode(l: &[f32], out: &mut [f32]) {
         }
     }
     for bit in 0..8 {
-        let (src, sh) = if bit < 4 { (&row_min, bit) } else { (&col_min, bit - 4) };
+        let (src, sh) = if bit < 4 {
+            (&row_min, bit)
+        } else {
+            (&col_min, bit - 4)
+        };
         let mut m0 = f32::MAX;
         let mut m1 = f32::MAX;
         for (v, &c) in src.iter().enumerate() {
@@ -640,7 +676,14 @@ impl<T: Copy + Default> ConvInterleaver<T> {
             base[b] = total;
             total += len[b];
         }
-        ConvInterleaver { m, base, len, pos: vec![0; BRANCHES], buf: vec![T::default(); total], branch: 0 }
+        ConvInterleaver {
+            m,
+            base,
+            len,
+            pos: vec![0; BRANCHES],
+            buf: vec![T::default(); total],
+            branch: 0,
+        }
     }
 
     pub fn reset(&mut self, fill: T) {
@@ -693,7 +736,9 @@ mod tests {
         let mut s = 7u32;
         for r in [Rate::R04, Rate::R06, Rate::R08] {
             let code = ldpc_code(r);
-            let info: Vec<u8> = (0..code.info_bits()).map(|_| (prng(&mut s) & 1) as u8).collect();
+            let info: Vec<u8> = (0..code.info_bits())
+                .map(|_| (prng(&mut s) & 1) as u8)
+                .collect();
             let w = code.encode_full(&info);
             assert_eq!(w.len(), LDPC_VARS);
             assert_eq!(code.syndrome_weight(&w), 0, "{r:?}");
@@ -703,7 +748,11 @@ mod tests {
                 .iter()
                 .map(|&b| {
                     let v = if b == 0 { 2.0 } else { -2.0 };
-                    if prng(&mut s) % 50 == 0 { -v * 0.5 } else { v }
+                    if prng(&mut s).is_multiple_of(50) {
+                        -v * 0.5
+                    } else {
+                        v
+                    }
                 })
                 .collect();
             let mut dec = LdpcDecoder::new(code);

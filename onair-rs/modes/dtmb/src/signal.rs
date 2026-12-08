@@ -98,16 +98,32 @@ impl Signal {
                 table[p * 2 * HALF + k] = srrc_pulse((HALF as f64 - 1.0 - k as f64) + f) as f32;
             }
         }
-        let rate = if cfg.rate.is_finite() && cfg.rate > 0.0 { cfg.rate } else { 10e6 };
+        let rate = if cfg.rate.is_finite() && cfg.rate > 0.0 {
+            cfg.rate
+        } else {
+            10e6
+        };
         let step = cfg.symbol_rate / rate * (1.0 + cfg.sro_ppm * 1e-6);
         let dph = 2.0 * std::f64::consts::PI * cfg.cfo_hz / rate;
-        let main_delay = cfg.echoes.iter().map(|e| (-e.delay.round()) as i64).max().unwrap_or(0).max(0);
-        let mut paths = vec![Path { gain: 1.0, delay: main_delay as usize }];
+        let main_delay = cfg
+            .echoes
+            .iter()
+            .map(|e| (-e.delay.round()) as i64)
+            .max()
+            .unwrap_or(0)
+            .max(0);
+        let mut paths = vec![Path {
+            gain: 1.0,
+            delay: main_delay as usize,
+        }];
         let mut power = 1.0;
         for e in &cfg.echoes {
             let g = 10f64.powf(-e.attenuation_db / 20.0);
             let d = (main_delay + e.delay.round() as i64).clamp(0, HIST as i64 - 1) as usize;
-            paths.push(Path { gain: g as f32, delay: d });
+            paths.push(Path {
+                gain: g as f32,
+                delay: d,
+            });
             power += g * g;
         }
         let n_pow = if cfg.snr_db > 150.0 {
@@ -115,7 +131,10 @@ impl Signal {
         } else {
             power * 10f64.powf(-cfg.snr_db / 10.0) * (rate / cfg.symbol_rate)
         };
-        let mut rnd = cfg.seed.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
+        let mut rnd = cfg
+            .seed
+            .wrapping_mul(747_796_405)
+            .wrapping_add(2_891_336_453);
         if rnd == 0 {
             rnd = 1;
         }
@@ -140,7 +159,11 @@ impl Signal {
             step,
             table,
             pool,
-            hist: if cfg.echoes.is_empty() { Vec::new() } else { vec![Complex32::new(0.0, 0.0); HIST] },
+            hist: if cfg.echoes.is_empty() {
+                Vec::new()
+            } else {
+                vec![Complex32::new(0.0, 0.0); HIST]
+            },
             hist_pos: 0,
             paths,
             rot: Complex32::new(dph.cos() as f32, dph.sin() as f32),
@@ -212,7 +235,11 @@ impl Signal {
                 let len = 512.min(out.len() - i);
                 let r = xorshift(&mut self.rnd);
                 let start = r as usize & (POOL - 1);
-                let sgn = if r >> 31 != 0 { -self.noise_sigma } else { self.noise_sigma };
+                let sgn = if r >> 31 != 0 {
+                    -self.noise_sigma
+                } else {
+                    self.noise_sigma
+                };
                 for k in 0..len {
                     out[i + k] += self.pool[(start + k) & (POOL - 1)] * sgn;
                 }
@@ -220,7 +247,10 @@ impl Signal {
             }
         }
         for o in out.iter_mut() {
-            *o = Complex32::new((o.re * self.gain).clamp(-0.98, 0.98), (o.im * self.gain).clamp(-0.98, 0.98));
+            *o = Complex32::new(
+                (o.re * self.gain).clamp(-0.98, 0.98),
+                (o.im * self.gain).clamp(-0.98, 0.98),
+            );
         }
         let keep = self.tau.floor() as i64 - HALF as i64 - 2;
         if keep - self.base > 65536 {

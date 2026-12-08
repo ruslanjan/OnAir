@@ -5,18 +5,20 @@
 
 // signal processing indexes several arrays in step
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+// `!(x > y)` is meant: it is also true for NaN
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod chain;
 pub mod defs;
 pub mod demod;
 pub mod fft;
 pub mod front;
-pub mod signal;
 pub mod ldpc;
 pub mod ldpc_tables;
 pub mod map;
 pub mod receiver;
 pub mod rx;
+pub mod signal;
 pub mod sync;
 pub mod tx;
 

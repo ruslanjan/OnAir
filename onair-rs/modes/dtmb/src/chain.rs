@@ -6,7 +6,9 @@
 //! descrambler. The codewords waiting are decoded in parallel (rayon) and come out in order.
 
 use crate::defs::*;
-use crate::ldpc::{ConvInterleaver, LdpcCode, LdpcDecoder, Scrambler, bch_decode, ldpc_code, nr_soft_decode};
+use crate::ldpc::{
+    ConvInterleaver, LdpcCode, LdpcDecoder, Scrambler, bch_decode, ldpc_code, nr_soft_decode,
+};
 use crate::map::demap_block;
 use onair_core::Complex32;
 use rayon::prelude::*;
@@ -94,7 +96,8 @@ impl FecChain {
             per_frame,
             pk_cw: payload_bits(p.rate) / TS_BITS,
             cw_per_group: codewords_per_group(p.map),
-            secs_per_cw: frame_seconds(h, sym_rate) * frames_per_group(p.map) as f64 / codewords_per_group(p.map) as f64,
+            secs_per_cw: frame_seconds(h, sym_rate) * frames_per_group(p.map) as f64
+                / codewords_per_group(p.map) as f64,
             descr,
             frames: 0,
             primed,
@@ -138,7 +141,10 @@ impl FecChain {
     pub fn reset(&mut self) {
         self.jobs.clear();
         self.pending_secs = 0.0;
-        self.sym_de.reset(SymVar { s: Complex32::new(0.0, 0.0), v: 1e30 });
+        self.sym_de.reset(SymVar {
+            s: Complex32::new(0.0, 0.0),
+            v: 1e30,
+        });
         self.bit_de.reset(0.0);
         self.frames = 0;
         self.aligned = false;
@@ -163,7 +169,8 @@ impl FecChain {
             return out;
         }
         self.scratch_in.clear();
-        self.scratch_in.extend(sym.iter().zip(var.iter()).map(|(&s, &v)| SymVar { s, v }));
+        self.scratch_in
+            .extend(sym.iter().zip(var.iter()).map(|(&s, &v)| SymVar { s, v }));
         self.scratch_de.resize(DATA_SYMBOLS, SymVar::default());
         self.sym_de.process(&self.scratch_in, &mut self.scratch_de);
         let xs: Vec<Complex32> = self.scratch_de.iter().map(|x| x.s).collect();
@@ -218,7 +225,11 @@ impl FecChain {
     /// 4QAM, 16QAM, 64QAM: a codeword boundary is a frame boundary. 4QAM-NR and 32QAM: a group of two frames holds whole
     /// codewords, and which frame starts a group is found by decoding at both positions.
     fn try_search(&mut self) {
-        let frame_bits = if self.prof.map == Mapping::Qam4Nr { DATA_SYMBOLS } else { DATA_SYMBOLS * bits_per_symbol(self.prof.map) };
+        let frame_bits = if self.prof.map == Mapping::Qam4Nr {
+            DATA_SYMBOLS
+        } else {
+            DATA_SYMBOLS * bits_per_symbol(self.prof.map)
+        };
         if frames_per_group(self.prof.map) == 1 {
             self.aligned = true;
             return;
@@ -239,7 +250,12 @@ impl FecChain {
             if self.llr.len() < off + LDPC_SENT {
                 continue;
             }
-            let r = self.sync_dec.decode(&self.llr[off..off + LDPC_SENT], &mut info, SEARCH_ITER, ALPHA);
+            let r = self.sync_dec.decode(
+                &self.llr[off..off + LDPC_SENT],
+                &mut info,
+                SEARCH_ITER,
+                ALPHA,
+            );
             if r.ok {
                 self.llr0 = off;
                 self.aligned = true;
@@ -254,10 +270,18 @@ impl FecChain {
         while self.llr.len() - self.llr0 >= LDPC_SENT {
             let idx = self.cw_index;
             self.cw_index += 1;
-            let skipped = self.fail_run >= THROTTLE_AFTER && idx % PROBE_EVERY != 0;
-            let llr = if skipped { Vec::new() } else { self.llr[self.llr0..self.llr0 + LDPC_SENT].to_vec() };
+            let skipped = self.fail_run >= THROTTLE_AFTER && !idx.is_multiple_of(PROBE_EVERY);
+            let llr = if skipped {
+                Vec::new()
+            } else {
+                self.llr[self.llr0..self.llr0 + LDPC_SENT].to_vec()
+            };
             self.llr0 += LDPC_SENT;
-            self.jobs.push(Job { llr, group_index: (idx % self.cw_per_group as u64) as usize, skipped });
+            self.jobs.push(Job {
+                llr,
+                group_index: (idx % self.cw_per_group as u64) as usize,
+                skipped,
+            });
         }
     }
 
@@ -299,7 +323,10 @@ impl FecChain {
     }
 
     fn decode_job(&self, j: &Job, dec: &mut LdpcDecoder) -> Outcome {
-        let mut r = Outcome { skipped: j.skipped, ..Default::default() };
+        let mut r = Outcome {
+            skipped: j.skipped,
+            ..Default::default()
+        };
         if j.skipped {
             return r;
         }
@@ -323,7 +350,9 @@ impl FecChain {
         let code = self.code;
         let this = &*self;
         let res: Vec<Outcome> = if jobs.len() >= 4 {
-            jobs.par_iter().map_init(|| LdpcDecoder::new(code), |dec, j| this.decode_job(j, dec)).collect()
+            jobs.par_iter()
+                .map_init(|| LdpcDecoder::new(code), |dec, j| this.decode_job(j, dec))
+                .collect()
         } else {
             let mut dec = LdpcDecoder::new(code);
             jobs.iter().map(|j| this.decode_job(j, &mut dec)).collect()

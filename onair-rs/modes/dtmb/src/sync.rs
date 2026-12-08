@@ -95,7 +95,11 @@ impl Acquirer {
         let mut mx = 0f32;
         for u in 0..valid {
             let e = self.energy[u + len] - self.energy[u];
-            let v = if e > 1e-12 { self.work[u].norm_sqr() * inv2 / (e * len as f32) } else { 0.0 };
+            let v = if e > 1e-12 {
+                self.work[u].norm_sqr() * inv2 / (e * len as f32)
+            } else {
+                0.0
+            };
             let v = if v.is_finite() { v } else { 0.0 };
             self.rho[u] = v;
             mx = mx.max(v);
@@ -119,8 +123,16 @@ impl Acquirer {
             if s + l > ACQ_BLOCK {
                 continue;
             }
-            let frame = if res.rotates { (res.frame + f * 4 - (n - 1 - i) % f) % f } else { 0 };
-            pn_header(h, if res.rotates { pn_phase(h, frame) } else { 0 }, &mut chips);
+            let frame = if res.rotates {
+                (res.frame + f * 4 - (n - 1 - i) % f) % f
+            } else {
+                0
+            };
+            pn_header(
+                h,
+                if res.rotates { pn_phase(h, frame) } else { 0 },
+                &mut chips,
+            );
             let v: Vec<Complex32> = (0..l)
                 .map(|k| {
                     energy += r[s + k].norm_sqr() as f64;
@@ -181,7 +193,11 @@ impl Acquirer {
         self.energy[0] = 0.0;
         for i in 0..ACQ_BLOCK {
             let v = r[i];
-            self.x[i] = if v.re.is_finite() && v.im.is_finite() { v } else { Complex32::new(0.0, 0.0) };
+            self.x[i] = if v.re.is_finite() && v.im.is_finite() {
+                v
+            } else {
+                Complex32::new(0.0, 0.0)
+            };
             self.energy[i + 1] = self.energy[i] + self.x[i].norm_sqr();
         }
         self.fft.forward(&mut self.x);
@@ -202,7 +218,8 @@ impl Acquirer {
             for u in 0..valid as usize {
                 let lo = u.saturating_sub(1);
                 let hi2 = (u + 1).min(valid as usize - 1);
-                self.rmax.push(self.rho[lo..=hi2].iter().cloned().fold(0.0, f32::max));
+                self.rmax
+                    .push(self.rho[lo..=hi2].iter().cloned().fold(0.0, f32::max));
             }
             let rho = &self.rho;
             let local_max = |u: i64| {
@@ -231,10 +248,15 @@ impl Acquirer {
                         return 0;
                     }
                     let p = pn_phase(h, fr) as i64;
-                    if p > hi.core as i64 / 2 { p - hi.core as i64 } else { p }
+                    if p > hi.core as i64 / 2 {
+                        p - hi.core as i64
+                    } else {
+                        p
+                    }
                 })
                 .collect();
-            let (mut hyp_score, mut hyp_u0, mut hyp_j0, mut hyp_n, mut hyp_rot) = (0f64, 0i64, 0usize, 0usize, false);
+            let (mut hyp_score, mut hyp_u0, mut hyp_j0, mut hyp_n, mut hyp_rot) =
+                (0f64, 0i64, 0usize, 0usize, false);
             for &(au, _) in &anchors {
                 for rot in 0..(if hi.cyclic() { 2 } else { 1 }) {
                     for j0 in 0..(if rot == 1 { f } else { 1 }) {
@@ -242,7 +264,8 @@ impl Acquirer {
                         let (mut score, mut n, mut good) = (0f64, 0usize, 0usize);
                         let mut dev = 0i64;
                         for i in 0.. {
-                            let u = s0 + i as i64 * lf - if rot == 1 { sph[(j0 + i) % f] } else { 0 };
+                            let u =
+                                s0 + i as i64 * lf - if rot == 1 { sph[(j0 + i) % f] } else { 0 };
                             if u < 0 || u >= valid {
                                 break;
                             }
@@ -275,7 +298,8 @@ impl Acquirer {
                             continue;
                         }
                         if score > hyp_score {
-                            (hyp_score, hyp_u0, hyp_j0, hyp_n, hyp_rot) = (score, au, j0, n, rot == 1);
+                            (hyp_score, hyp_u0, hyp_j0, hyp_n, hyp_rot) =
+                                (score, au, j0, n, rot == 1);
                         }
                     }
                 }

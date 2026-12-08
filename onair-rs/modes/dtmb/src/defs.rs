@@ -101,9 +101,33 @@ impl HeaderInfo {
 }
 
 static HEADERS: [HeaderInfo; 3] = [
-    HeaderInfo { length: 420, core: 255, prefix: 82, suffix: 83, frames_per_super: 225, power_ratio: 2.0, name: "PN420" },
-    HeaderInfo { length: 595, core: 595, prefix: 0, suffix: 0, frames_per_super: 216, power_ratio: 1.0, name: "PN595" },
-    HeaderInfo { length: 945, core: 511, prefix: 217, suffix: 217, frames_per_super: 200, power_ratio: 2.0, name: "PN945" },
+    HeaderInfo {
+        length: 420,
+        core: 255,
+        prefix: 82,
+        suffix: 83,
+        frames_per_super: 225,
+        power_ratio: 2.0,
+        name: "PN420",
+    },
+    HeaderInfo {
+        length: 595,
+        core: 595,
+        prefix: 0,
+        suffix: 0,
+        frames_per_super: 216,
+        power_ratio: 1.0,
+        name: "PN595",
+    },
+    HeaderInfo {
+        length: 945,
+        core: 511,
+        prefix: 217,
+        suffix: 217,
+        frames_per_super: 200,
+        power_ratio: 2.0,
+        name: "PN945",
+    },
 ];
 
 pub fn frame_length(h: Header) -> usize {
@@ -122,12 +146,24 @@ struct PnGen {
 
 const PN_GEN: [PnGen; 3] = [
     // PN420: 8-stage m-sequence, period 255
-    PnGen { len: 8, seed: "10110000", taps: &[0, 2, 3, 7] },
+    PnGen {
+        len: 8,
+        seed: "10110000",
+        taps: &[0, 2, 3, 7],
+    },
     // PN595: x^10 + x^3 + 1 truncated to 595 chips, the register 0000000001 read from its far end: the header starts with the 1,
     // then the nine zeros (dtmb-sdr starts one chip later, at the zeros; on the air the chip before them is a 1).
-    PnGen { len: 10, seed: "1000000000", taps: &[0, 7] },
+    PnGen {
+        len: 10,
+        seed: "1000000000",
+        taps: &[0, 7],
+    },
     // PN945: 9-stage m-sequence, period 511
-    PnGen { len: 9, seed: "111110111", taps: &[0, 1, 2, 7] },
+    PnGen {
+        len: 9,
+        seed: "111110111",
+        taps: &[0, 1, 2, 7],
+    },
 ];
 
 /// PN chips (+1 / -1) of the header of the first frame of a super-frame, length = header length. For PN420 and PN945 the
@@ -149,7 +185,9 @@ pub fn pn_chips(h: Header) -> &'static [i8] {
                 }
                 b[i] = v;
             }
-            b.iter().map(|&v| if v != 0 { -1 } else { 1 }).collect::<Vec<i8>>()
+            b.iter()
+                .map(|&v| if v != 0 { -1 } else { 1 })
+                .collect::<Vec<i8>>()
         };
         [mk(0), mk(1), mk(2)]
     });
@@ -170,7 +208,11 @@ pub fn pn_phase(h: Header, frame: usize) -> usize {
     if i == 0 {
         return 0;
     }
-    if i % 2 == 1 { i.div_ceil(2) } else { hi.core - i / 2 }
+    if i % 2 == 1 {
+        i.div_ceil(2)
+    } else {
+        hi.core - i / 2
+    }
 }
 
 /// Chips of the header of a frame with this phase: out[n] = core[(n + phase) mod core]. `out` holds `length` values.
@@ -197,7 +239,11 @@ pub struct Profile {
 
 impl Default for Profile {
     fn default() -> Self {
-        Profile { map: Mapping::Qam64, rate: Rate::R06, mode2: false }
+        Profile {
+            map: Mapping::Qam64,
+            rate: Rate::R06,
+            mode2: false,
+        }
     }
 }
 
@@ -243,7 +289,11 @@ pub fn profile_from_si(index: usize) -> Option<Profile> {
         7 => (Mapping::Qam32, Rate::R08),
         _ => (Mapping::Qam64, rate_of(n - 8)),
     };
-    Some(Profile { map, rate, mode2: (index - 3) % 2 == 1 })
+    Some(Profile {
+        map,
+        rate,
+        mode2: (index - 3) % 2 == 1,
+    })
 }
 
 // 32 bit codewords of the 11 profiles: NR 0.8; 4QAM 0.4 0.6 0.8; 16QAM 0.4 0.6 0.8; 32QAM 0.8; 64QAM 0.4 0.6 0.8
@@ -266,7 +316,7 @@ const SI_WORDS: [&str; 11] = [
 pub fn si_chips(index: usize) -> [u8; SI_SYMBOLS] {
     let index = index.clamp(3, 24);
     let n = (index - 3) / 2;
-    let flip = index % 2 == 0;
+    let flip = index.is_multiple_of(2);
     let w = SI_WORDS[n].as_bytes();
     let mut c = [0u8; SI_SYMBOLS];
     for s in 4..SI_SYMBOLS {
@@ -299,8 +349,10 @@ pub fn carrier_map() -> &'static [u16] {
                         for m in 0..2 {
                             for n in 0..5 {
                                 for o in 0..7 {
-                                    let phys = o * 540 + n * 108 + m * 54 + l * 27 + k * 9 + j * 3 + i;
-                                    let logi = i * 1260 + j * 420 + k * 140 + l * 70 + m * 35 + n * 7 + o;
+                                    let phys =
+                                        o * 540 + n * 108 + m * 54 + l * 27 + k * 9 + j * 3 + i;
+                                    let logi =
+                                        i * 1260 + j * 420 + k * 140 + l * 70 + m * 35 + n * 7 + o;
                                     a[logi] = phys as u16;
                                 }
                             }
@@ -387,7 +439,11 @@ pub fn ldpc_info_bits(r: Rate) -> usize {
 
 /// Signal frames that hold a whole number of codewords: 2 for 4QAM-NR and 32QAM, else 1.
 pub fn frames_per_group(m: Mapping) -> usize {
-    if m == Mapping::Qam4Nr || m == Mapping::Qam32 { 2 } else { 1 }
+    if m == Mapping::Qam4Nr || m == Mapping::Qam32 {
+        2
+    } else {
+        1
+    }
 }
 
 /// Codewords in such a group: 1, 1, 2, 5, 3.
@@ -423,23 +479,58 @@ pub fn qam_points(m: Mapping) -> &'static [Complex32] {
                 for q in 0..l {
                     let li = i ^ (i >> 1);
                     let lq = q ^ (q >> 1);
-                    v[li | (lq << axis_bits)] = Complex32::new((levels[i] / norm) as f32, (levels[q] / norm) as f32);
+                    v[li | (lq << axis_bits)] =
+                        Complex32::new((levels[i] / norm) as f32, (levels[q] / norm) as f32);
                 }
             }
             v
         };
         const P32: [[f64; 2]; 32] = [
-            [-1.5, -1.5], [-7.5, -4.5], [1.5, -1.5], [7.5, -4.5], [-4.5, -1.5], [-7.5, -1.5], [4.5, -1.5], [7.5, -1.5],
-            [-1.5, 1.5], [-7.5, 4.5], [1.5, 1.5], [7.5, 4.5], [-4.5, 1.5], [-7.5, 1.5], [4.5, 1.5], [7.5, 1.5],
-            [-1.5, -4.5], [-1.5, -7.5], [1.5, -4.5], [1.5, -7.5], [-4.5, -4.5], [-4.5, -7.5], [4.5, -4.5], [4.5, -7.5],
-            [-1.5, 4.5], [-1.5, 7.5], [1.5, 4.5], [1.5, 7.5], [-4.5, 4.5], [-4.5, 7.5], [4.5, 4.5], [4.5, 7.5],
+            [-1.5, -1.5],
+            [-7.5, -4.5],
+            [1.5, -1.5],
+            [7.5, -4.5],
+            [-4.5, -1.5],
+            [-7.5, -1.5],
+            [4.5, -1.5],
+            [7.5, -1.5],
+            [-1.5, 1.5],
+            [-7.5, 4.5],
+            [1.5, 1.5],
+            [7.5, 4.5],
+            [-4.5, 1.5],
+            [-7.5, 1.5],
+            [4.5, 1.5],
+            [7.5, 1.5],
+            [-1.5, -4.5],
+            [-1.5, -7.5],
+            [1.5, -4.5],
+            [1.5, -7.5],
+            [-4.5, -4.5],
+            [-4.5, -7.5],
+            [4.5, -4.5],
+            [4.5, -7.5],
+            [-1.5, 4.5],
+            [-1.5, 7.5],
+            [1.5, 4.5],
+            [1.5, 7.5],
+            [-4.5, 4.5],
+            [-4.5, 7.5],
+            [4.5, 4.5],
+            [4.5, 7.5],
         ];
         let n32 = 45f64.sqrt();
         [
             square(1, &[-4.5, 4.5], 40.5f64.sqrt()),
             square(2, &[-6.0, -2.0, 2.0, 6.0], 40f64.sqrt()),
-            P32.iter().map(|p| Complex32::new((p[0] / n32) as f32, (p[1] / n32) as f32)).collect(),
-            square(3, &[-7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0], 42f64.sqrt()),
+            P32.iter()
+                .map(|p| Complex32::new((p[0] / n32) as f32, (p[1] / n32) as f32))
+                .collect(),
+            square(
+                3,
+                &[-7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0],
+                42f64.sqrt(),
+            ),
         ]
     });
     match m {
@@ -459,27 +550,30 @@ pub fn srrc_pulse(t: f64) -> f64 {
     }
     if ((4.0 * a * t).abs() - 1.0).abs() < 1e-9 {
         return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / pi) * (pi / (4.0 * a)).sin() + (1.0 - 2.0 / pi) * (pi / (4.0 * a)).cos());
+            * ((1.0 + 2.0 / pi) * (pi / (4.0 * a)).sin()
+                + (1.0 - 2.0 / pi) * (pi / (4.0 * a)).cos());
     }
     ((pi * t * (1.0 - a)).sin() + 4.0 * a * t * (pi * t * (1.0 + a)).cos())
         / (pi * t * (1.0 - (4.0 * a * t) * (4.0 * a * t)))
 }
 
 const NR: [u8; 256] = [
-    0x00, 0xFE, 0x97, 0x69, 0x2F, 0xD1, 0xCC, 0x32, 0x5D, 0xA3, 0xF0, 0x0E, 0x9A, 0x64, 0x43, 0xBD, 0xB9, 0x47, 0x5A,
-    0xA4, 0xE2, 0x1C, 0x75, 0x8B, 0x36, 0xC8, 0xEF, 0x11, 0x85, 0x7B, 0x28, 0xD6, 0x73, 0x8D, 0xAA, 0x54, 0xB4, 0x4A,
-    0x19, 0xE7, 0xC6, 0x38, 0x25, 0xDB, 0xE9, 0x17, 0x7E, 0x80, 0x6C, 0x92, 0xC1, 0x3F, 0xDF, 0x21, 0x06, 0xF8, 0x0B,
-    0xF5, 0x9C, 0x62, 0x50, 0xAE, 0xB3, 0x4D, 0xE5, 0x1B, 0x3C, 0xC2, 0x56, 0xA8, 0xFB, 0x05, 0x6A, 0x94, 0x89, 0x77,
-    0x31, 0xCF, 0xA6, 0x58, 0x8E, 0x70, 0x23, 0xDD, 0x49, 0xB7, 0x90, 0x6E, 0xD3, 0x2D, 0x44, 0xBA, 0xFC, 0x02, 0x1F,
-    0xE1, 0xD8, 0x26, 0x4F, 0xB1, 0x83, 0x7D, 0x60, 0x9E, 0xBF, 0x41, 0x12, 0xEC, 0x0C, 0xF2, 0xD5, 0x2B, 0x15, 0xEB,
-    0xF6, 0x08, 0x3A, 0xC4, 0xAD, 0x53, 0xA0, 0x5E, 0x79, 0x87, 0x67, 0x99, 0xCA, 0x34, 0xCB, 0x35, 0x66, 0x98, 0x78,
-    0x86, 0xA1, 0x5F, 0xAC, 0x52, 0x3B, 0xC5, 0xF7, 0x09, 0x14, 0xEA, 0xD4, 0x2A, 0x0D, 0xF3, 0x13, 0xED, 0xBE, 0x40,
-    0x61, 0x9F, 0x82, 0x7C, 0x4E, 0xB0, 0xD9, 0x27, 0x1E, 0xE0, 0xFD, 0x03, 0x45, 0xBB, 0xD2, 0x2C, 0x91, 0x6F, 0x48,
-    0xB6, 0x22, 0xDC, 0x8F, 0x71, 0xA7, 0x59, 0x30, 0xCE, 0x88, 0x76, 0x6B, 0x95, 0xFA, 0x04, 0x57, 0xA9, 0x3D, 0xC3,
-    0xE4, 0x1A, 0xB2, 0x4C, 0x51, 0xAF, 0x9D, 0x63, 0x0A, 0xF4, 0x07, 0xF9, 0xDE, 0x20, 0xC0, 0x3E, 0x6D, 0x93, 0x7F,
-    0x81, 0xE8, 0x16, 0x24, 0xDA, 0xC7, 0x39, 0x18, 0xE6, 0xB5, 0x4B, 0xAB, 0x55, 0x72, 0x8C, 0x29, 0xD7, 0x84, 0x7A,
-    0xEE, 0x10, 0x37, 0xC9, 0x74, 0x8A, 0xE3, 0x1D, 0x5B, 0xA5, 0xB8, 0x46, 0x42, 0xBC, 0x9B, 0x65, 0xF1, 0x0F, 0x5C,
-    0xA2, 0xCD, 0x33, 0x2E, 0xD0, 0x96, 0x68, 0x01, 0xFF,
+    0x00, 0xFE, 0x97, 0x69, 0x2F, 0xD1, 0xCC, 0x32, 0x5D, 0xA3, 0xF0, 0x0E, 0x9A, 0x64, 0x43, 0xBD,
+    0xB9, 0x47, 0x5A, 0xA4, 0xE2, 0x1C, 0x75, 0x8B, 0x36, 0xC8, 0xEF, 0x11, 0x85, 0x7B, 0x28, 0xD6,
+    0x73, 0x8D, 0xAA, 0x54, 0xB4, 0x4A, 0x19, 0xE7, 0xC6, 0x38, 0x25, 0xDB, 0xE9, 0x17, 0x7E, 0x80,
+    0x6C, 0x92, 0xC1, 0x3F, 0xDF, 0x21, 0x06, 0xF8, 0x0B, 0xF5, 0x9C, 0x62, 0x50, 0xAE, 0xB3, 0x4D,
+    0xE5, 0x1B, 0x3C, 0xC2, 0x56, 0xA8, 0xFB, 0x05, 0x6A, 0x94, 0x89, 0x77, 0x31, 0xCF, 0xA6, 0x58,
+    0x8E, 0x70, 0x23, 0xDD, 0x49, 0xB7, 0x90, 0x6E, 0xD3, 0x2D, 0x44, 0xBA, 0xFC, 0x02, 0x1F, 0xE1,
+    0xD8, 0x26, 0x4F, 0xB1, 0x83, 0x7D, 0x60, 0x9E, 0xBF, 0x41, 0x12, 0xEC, 0x0C, 0xF2, 0xD5, 0x2B,
+    0x15, 0xEB, 0xF6, 0x08, 0x3A, 0xC4, 0xAD, 0x53, 0xA0, 0x5E, 0x79, 0x87, 0x67, 0x99, 0xCA, 0x34,
+    0xCB, 0x35, 0x66, 0x98, 0x78, 0x86, 0xA1, 0x5F, 0xAC, 0x52, 0x3B, 0xC5, 0xF7, 0x09, 0x14, 0xEA,
+    0xD4, 0x2A, 0x0D, 0xF3, 0x13, 0xED, 0xBE, 0x40, 0x61, 0x9F, 0x82, 0x7C, 0x4E, 0xB0, 0xD9, 0x27,
+    0x1E, 0xE0, 0xFD, 0x03, 0x45, 0xBB, 0xD2, 0x2C, 0x91, 0x6F, 0x48, 0xB6, 0x22, 0xDC, 0x8F, 0x71,
+    0xA7, 0x59, 0x30, 0xCE, 0x88, 0x76, 0x6B, 0x95, 0xFA, 0x04, 0x57, 0xA9, 0x3D, 0xC3, 0xE4, 0x1A,
+    0xB2, 0x4C, 0x51, 0xAF, 0x9D, 0x63, 0x0A, 0xF4, 0x07, 0xF9, 0xDE, 0x20, 0xC0, 0x3E, 0x6D, 0x93,
+    0x7F, 0x81, 0xE8, 0x16, 0x24, 0xDA, 0xC7, 0x39, 0x18, 0xE6, 0xB5, 0x4B, 0xAB, 0x55, 0x72, 0x8C,
+    0x29, 0xD7, 0x84, 0x7A, 0xEE, 0x10, 0x37, 0xC9, 0x74, 0x8A, 0xE3, 0x1D, 0x5B, 0xA5, 0xB8, 0x46,
+    0x42, 0xBC, 0x9B, 0x65, 0xF1, 0x0F, 0x5C, 0xA2, 0xCD, 0x33, 0x2E, 0xD0, 0x96, 0x68, 0x01, 0xFF,
 ];
 
 /// The (16,256,6) Nordstrom-Robinson code of 4QAM-NR: eight input bits x0 .. x7 (x0 the most significant bit of `x`) give the
@@ -528,12 +622,18 @@ mod tests {
         // NR: minimum distance 6
         for x in 0..256u32 {
             for y in x + 1..256 {
-                let w = ((x ^ y).count_ones()) + ((nr_parity(x as u8) ^ nr_parity(y as u8)) as u32).count_ones();
+                let w = ((x ^ y).count_ones())
+                    + ((nr_parity(x as u8) ^ nr_parity(y as u8)) as u32).count_ones();
                 assert!(w >= 6);
             }
         }
         // unit power constellations
-        for m in [Mapping::Qam4, Mapping::Qam16, Mapping::Qam32, Mapping::Qam64] {
+        for m in [
+            Mapping::Qam4,
+            Mapping::Qam16,
+            Mapping::Qam32,
+            Mapping::Qam64,
+        ] {
             let p = qam_points(m);
             let e: f32 = p.iter().map(|v| v.norm_sqr()).sum::<f32>() / p.len() as f32;
             assert!((e - 1.0).abs() < 1e-3, "{m:?} {e}");
