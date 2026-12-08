@@ -7,9 +7,11 @@
 
 use crate::demod::{Demod, Telemetry};
 use crate::fec::{SYMBOL_RATE, TS_BYTES};
-use crate::modulator::{AtscGen, Channel};
 use crate::mh::MhDetector;
-use onair_core::{Complex32, Generator, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
+use crate::modulator::{AtscGen, Channel};
+use onair_core::{
+    Complex32, Generator, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+};
 use onair_mode_tvcore::frontend::TvFrontEnd;
 use onair_mode_tvcore::ts::TsSink;
 
@@ -59,7 +61,10 @@ impl AtscReceiver {
     }
 
     pub fn take_capture(&mut self) -> Vec<([u8; TS_BYTES], bool)> {
-        self.capture.as_mut().map(std::mem::take).unwrap_or_default()
+        self.capture
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     pub fn telemetry(&self) -> &Telemetry {
@@ -76,16 +81,45 @@ impl AtscReceiver {
         let mh = self.mh.status();
         let rows: Vec<(&str, String)> = vec![
             ("pilot", format!("{} ({:.1} dB)", yn(t.pilot), t.pilot_db)),
-            ("segment sync", format!("{} (quality {:.2})", yn(t.seg_sync), t.sync_quality)),
-            ("field sync", format!("{} (field {})", yn(t.field_sync), t.field_parity)),
-            ("carrier offset", format!("{:+.0} Hz{}", t.cfo_hz, if t.mirrored { " (I/Q swapped)" } else { "" })),
+            (
+                "segment sync",
+                format!("{} (quality {:.2})", yn(t.seg_sync), t.sync_quality),
+            ),
+            (
+                "field sync",
+                format!("{} (field {})", yn(t.field_sync), t.field_parity),
+            ),
+            (
+                "carrier offset",
+                format!(
+                    "{:+.0} Hz{}",
+                    t.cfo_hz,
+                    if t.mirrored { " (I/Q swapped)" } else { "" }
+                ),
+            ),
             ("clock offset", format!("{:+.1} ppm", t.sro_ppm)),
             ("SNR (sync)", format!("{:.1} dB", t.snr_db)),
             ("SNR (data)", format!("{:.1} dB", t.data_snr_db)),
-            ("equaliser", if t.dfe { "decision feedback".into() } else { "feed-forward".into() }),
+            (
+                "equaliser",
+                if t.dfe {
+                    "decision feedback".into()
+                } else {
+                    "feed-forward".into()
+                },
+            ),
             ("fields", t.fields.to_string()),
-            ("Reed-Solomon", format!("{} ok, {} fixed, {} failed", t.rs_clean, t.rs_corrected, t.rs_failed)),
-            ("segment errors", format!("{:.2} %", t.seg_error_rate * 100.0)),
+            (
+                "Reed-Solomon",
+                format!(
+                    "{} ok, {} fixed, {} failed",
+                    t.rs_clean, t.rs_corrected, t.rs_failed
+                ),
+            ),
+            (
+                "segment errors",
+                format!("{:.2} %", t.seg_error_rate * 100.0),
+            ),
             ("lock losses", t.lock_losses.to_string()),
             (
                 "ATSC-M/H",
@@ -100,7 +134,10 @@ impl AtscReceiver {
             key: "atsc".into(),
             title: "ATSC receiver".into(),
             columns: vec!["item".into(), "value".into()],
-            rows: rows.into_iter().map(|(k, v)| vec![k.to_string(), v]).collect(),
+            rows: rows
+                .into_iter()
+                .map(|(k, v)| vec![k.to_string(), v])
+                .collect(),
         }
     }
 
@@ -128,7 +165,8 @@ impl AtscReceiver {
                     img.bar(x, h, [242, 168, 66]);
                 }
             }
-            out.images.push(img.into_image("atsc_levels", "Equalised levels"));
+            out.images
+                .push(img.into_image("atsc_levels", "Equalised levels"));
         }
         if !t.eq_taps.is_empty() {
             let mut img = Canvas::new(W, H);
@@ -141,7 +179,8 @@ impl AtscReceiver {
                 let y = (H as f32 / 2.0 - v / mx * (H as f32 / 2.0 - 2.0)) as usize;
                 img.line_v(x, H / 2, y.min(H - 1), [242, 168, 66]);
             }
-            out.images.push(img.into_image("atsc_taps", "Equaliser response"));
+            out.images
+                .push(img.into_image("atsc_taps", "Equaliser response"));
         }
     }
 }
@@ -187,7 +226,14 @@ impl Canvas {
         }
     }
     fn into_image(self, key: &str, title: &str) -> ImageOut {
-        ImageOut { key: key.into(), title: title.into(), width: self.w as u32, height: self.h as u32, rgba: self.px, partial: false }
+        ImageOut {
+            key: key.into(),
+            title: title.into(),
+            width: self.w as u32,
+            height: self.h as u32,
+            rgba: self.px,
+            partial: false,
+        }
     }
 }
 
@@ -208,9 +254,14 @@ impl Receiver for AtscReceiver {
                 Complex32::new(0.0, 0.0)
             }
         }));
-        let p = self.clean.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / self.clean.len() as f64;
+        let p =
+            self.clean.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / self.clean.len() as f64;
         let db = (10.0 * p.max(1e-12).log10()) as f32;
-        self.level = if self.level <= -119.0 { db } else { self.level + 0.05 * (db - self.level) };
+        self.level = if self.level <= -119.0 {
+            db
+        } else {
+            self.level + 0.05 * (db - self.level)
+        };
         self.pk.clear();
         self.demod.feed(&self.clean, &mut self.pk);
         let mut lost = false;

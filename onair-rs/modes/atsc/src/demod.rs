@@ -7,8 +7,8 @@
 
 use crate::eq::{self, Taps, View};
 use crate::fec::{
-    DATA_SEGS, FIELD_SEGS, FIELD_SYMS, FieldDecoder, FieldStats, PN63, PN511, SEG_SYMS, SYMBOL_RATE, TS_BYTES,
-    field_sync_levels, level_of,
+    DATA_SEGS, FIELD_SEGS, FIELD_SYMS, FieldDecoder, FieldStats, PN63, PN511, SEG_SYMS,
+    SYMBOL_RATE, TS_BYTES, field_sync_levels, level_of,
 };
 use crate::modulator::rrc_value;
 use onair_core::Complex32;
@@ -261,7 +261,11 @@ impl Demod {
             let mut sum = 0.0;
             for (jj, r) in row.iter_mut().enumerate() {
                 let x = jj as f64 - (INTERP_J as f64 - 1.0) - mu;
-                let s = if x == 0.0 { 1.0 } else { (PI * x * 0.92).sin() / (PI * x * 0.92) };
+                let s = if x == 0.0 {
+                    1.0
+                } else {
+                    (PI * x * 0.92).sin() / (PI * x * 0.92)
+                };
                 let w = 0.5 + 0.5 * (PI * x / (INTERP_J as f64 + 0.5)).cos();
                 *r = (s * w) as f32;
                 sum += s * w;
@@ -359,7 +363,9 @@ impl Demod {
         let n = 1usize << lg;
         let m = self.acq_buf.len() / n;
         let fft = FftPlanner::<f32>::new().plan_fft_forward(n);
-        let win: Vec<f32> = (0..n).map(|i| (0.5 - 0.5 * (2.0 * PI * (i as f64 + 0.5) / n as f64).cos()) as f32).collect();
+        let win: Vec<f32> = (0..n)
+            .map(|i| (0.5 - 0.5 * (2.0 * PI * (i as f64 + 0.5) / n as f64).cos()) as f32)
+            .collect();
         let mut p = vec![0f64; n];
         let mut buf = vec![Complex::new(0f32, 0.0); n];
         for b in 0..m {
@@ -390,7 +396,11 @@ impl Demod {
             }
             let mean_p = |a: i64, b: i64| {
                 let (a, b) = (a.max(0), b.min(n as i64));
-                if b > a { (cum[b as usize] - cum[a as usize]) / (b - a) as f64 } else { -1.0 }
+                if b > a {
+                    (cum[b as usize] - cum[a as usize]) / (b - a) as f64
+                } else {
+                    -1.0
+                }
             };
             let lo = idx(-fin / 2.0 + 0.1e6).max(3);
             let hi = idx(fin / 2.0 - 5.45e6).min(n as i64 - 45);
@@ -408,7 +418,10 @@ impl Demod {
                         let f = (i - n as i64 / 2) as f64 * bin;
                         let inside = mean_p(idx(f + 0.5e6), idx(f + 5.0e6));
                         let below = mean_p(idx(f - 0.6e6), idx(f - 0.35e6));
-                        if inside > 0.0 && !(below >= 0.0 && inside < 2.0 * below) && q[iu] >= 3.0 * inside {
+                        if inside > 0.0
+                            && !(below >= 0.0 && inside < 2.0 * below)
+                            && q[iu] >= 3.0 * inside
+                        {
                             best = Some((iu, mirror, score));
                         }
                     }
@@ -420,9 +433,17 @@ impl Demod {
             return;
         };
         let q = if mirror { &pm } else { &p };
-        let (a, bb, c) = (q[b - 1].max(1e-30).ln(), q[b].max(1e-30).ln(), q[b + 1].max(1e-30).ln());
+        let (a, bb, c) = (
+            q[b - 1].max(1e-30).ln(),
+            q[b].max(1e-30).ln(),
+            q[b + 1].max(1e-30).ln(),
+        );
         let den = a - 2.0 * bb + c;
-        let delta = if den < 0.0 { (0.5 * (a - c) / den).clamp(-0.5, 0.5) } else { 0.0 };
+        let delta = if den < 0.0 {
+            (0.5 * (a - c) / den).clamp(-0.5, 0.5)
+        } else {
+            0.0
+        };
         let fp = ((b as f64 - (n / 2) as f64) + delta) * bin;
         let mut line: f64 = (-2..=2).map(|k: i64| q[(b as i64 + k) as usize]).sum();
         nb.clear();
@@ -433,7 +454,8 @@ impl Demod {
         let level = (line.max(0.0) / total.max(1e-30)).sqrt();
         let new_shift = fp - PILOT_HZ;
         self.weak_scale = (level / 0.25).powi(2).clamp(0.08, 1.0) as f32;
-        let restart = !self.acq_pilot || (new_shift - self.shift_hz).abs() > 1000.0 || mirror != self.mirror;
+        let restart =
+            !self.acq_pilot || (new_shift - self.shift_hz).abs() > 1000.0 || mirror != self.mirror;
         self.acq_pilot = true;
         if restart {
             self.shift_hz = new_shift;
@@ -495,7 +517,11 @@ impl Demod {
         // matched filter and resampler to 2 samples per symbol
         let j = self.j as i64;
         let room = (self.in_base + self.in_re.len() as i64) as f64 - j as f64 - 2.0 - self.pos;
-        let n_out = if room > 0.0 { (room / self.step).ceil() as usize } else { 0 };
+        let n_out = if room > 0.0 {
+            (room / self.step).ceil() as usize
+        } else {
+            0
+        };
         let mut dchunk = Vec::with_capacity(n_out);
         let t2 = 2 * self.j;
         for _ in 0..n_out {
@@ -511,7 +537,9 @@ impl Demod {
             if b0 + t2 <= self.in_re.len() {
                 let pr = &self.in_re[b0..b0 + t2];
                 let pi = &self.in_im[b0..b0 + t2];
-                let mut it = tp.chunks_exact(8).zip(pr.chunks_exact(8).zip(pi.chunks_exact(8)));
+                let mut it = tp
+                    .chunks_exact(8)
+                    .zip(pr.chunks_exact(8).zip(pi.chunks_exact(8)));
                 for (t, (r, m)) in &mut it {
                     for u in 0..8 {
                         sr[u] += r[u] * t[u];
@@ -524,7 +552,8 @@ impl Demod {
                     si[0] += pi[k] * tp[k];
                 }
             }
-            let hs = |a: [f32; 8]| ((a[0] + a[4]) + (a[1] + a[5])) + ((a[2] + a[6]) + (a[3] + a[7]));
+            let hs =
+                |a: [f32; 8]| ((a[0] + a[4]) + (a[1] + a[5])) + ((a[2] + a[6]) + (a[3] + a[7]));
             let z = Complex32::new(hs(sr), hs(si));
             self.pos += self.step;
             dchunk.push(self.pll_step(z));
@@ -542,7 +571,8 @@ impl Demod {
         // DC (the pilot) and gain
         if !self.dc_init {
             let m = dchunk.iter().map(|&v| v as f64).sum::<f64>() / dchunk.len() as f64;
-            let p = dchunk.iter().map(|&v| (v as f64 - m).powi(2)).sum::<f64>() / dchunk.len() as f64;
+            let p =
+                dchunk.iter().map(|&v| (v as f64 - m).powi(2)).sum::<f64>() / dchunk.len() as f64;
             self.dc = m;
             self.pw = p;
             self.dc_init = true;
@@ -594,15 +624,27 @@ impl Demod {
     fn pll_step(&mut self, x: Complex32) -> f32 {
         let z = x * self.ph;
         self.ph *= self.rot;
-        let pfa = if self.tracking { self.pfa_trk } else { self.pfa_acq };
+        let pfa = if self.tracking {
+            self.pfa_trk
+        } else {
+            self.pfa_acq
+        };
         self.pf += (z - self.pf) * pfa;
         self.pll_cnt += 1;
         if self.pll_cnt >= 4 {
             self.pll_cnt = 0;
             let e = self.pf.im.atan2(self.pf.re);
-            let e = if e.is_finite() { e.clamp(-1.2, 1.2) } else { 0.0 };
+            let e = if e.is_finite() {
+                e.clamp(-1.2, 1.2)
+            } else {
+                0.0
+            };
             let alpha = if self.tracking {
-                (if self.good_run > 600_000 { 0.0015 } else { 0.0035 }) * self.weak_scale
+                (if self.good_run > 600_000 {
+                    0.0015
+                } else {
+                    0.0035
+                }) * self.weak_scale
             } else {
                 0.035
             };
@@ -616,7 +658,11 @@ impl Demod {
             if self.renorm >= 16 {
                 self.renorm = 0;
                 let n = self.ph.norm();
-                self.ph = if n > 0.0 && n.is_finite() { self.ph / n } else { Complex32::new(1.0, 0.0) };
+                self.ph = if n > 0.0 && n.is_finite() {
+                    self.ph / n
+                } else {
+                    Complex32::new(1.0, 0.0)
+                };
                 let lim = 2.0 * PI * 60e3 / self.fs2;
                 self.omega = self.omega.clamp(self.omega0 - lim, self.omega0 + lim);
                 if !self.omega.is_finite() {
@@ -703,7 +749,11 @@ impl Demod {
                         let a1 = self.acc[m];
                         let a2 = self.acc[(m + 1) % SEG_SAMPLES];
                         let den = a0 - 2.0 * a1 + a2;
-                        let delta = if den != 0.0 { 0.5 * (a0 - a2) / den } else { 0.0 };
+                        let delta = if den != 0.0 {
+                            0.5 * (a0 - a2) / den
+                        } else {
+                            0.0
+                        };
                         let mut idx = self.acc_idx - 40;
                         let s = SEG_SAMPLES as u64;
                         idx -= (idx % s + s - m as u64) % s;
@@ -788,9 +838,6 @@ impl Demod {
         self.tau += kp * (e / 16.8);
         self.rr = (self.rr + ki * (e / 16.8) / SEG_SYMS as f64).clamp(-0.01, 0.01);
         self.rate = 2.0 + self.rr;
-        if std::env::var_os("ATSC_DBG3").is_some() && self.seg_abs % 25 == 0 {
-            eprintln!("  seg {} e {:.3} rr {:.2e} q {:.2} dom {:.1} Hz", self.seg_abs, e, self.rr, q, (self.omega - self.omega0) * self.fs2 / (2.0 * PI));
-        }
         // a run of segments with a poor sync pattern loses the lock, unless the field sync still comes on time
         if !(q >= 0.3) && !(self.field_lock && self.fs_misses == 0) {
             self.low_q += 1;
@@ -873,7 +920,11 @@ impl Demod {
             }
         }
         // keep the previous field's tail and everything not yet decoded
-        let keep_seg = if self.pending_start >= 0 { self.pending_start } else { self.seg_abs as i64 } - 2;
+        let keep_seg = if self.pending_start >= 0 {
+            self.pending_start
+        } else {
+            self.seg_abs as i64
+        } - 2;
         let drop_segs = keep_seg - (self.raw_base / SEG_SYMS as u64) as i64;
         if drop_segs > 40 {
             let drop = (drop_segs as usize * SEG_SYMS).min(self.raw.len());
@@ -899,10 +950,18 @@ impl Demod {
         const SYNC: [f32; 4] = [5.0, -5.0, -5.0, 5.0];
         let mut o = vec![0f32; FIELD_SYMS];
         for i in 0..SEG_SYMS {
-            o[i] = if i < eq::FS_KNOWN { fs_lv[i] } else { hv[b + i] };
+            o[i] = if i < eq::FS_KNOWN {
+                fs_lv[i]
+            } else {
+                hv[b + i]
+            };
         }
         for i in SEG_SYMS..FIELD_SYMS {
-            o[i] = if i % SEG_SYMS < 4 { SYNC[i % SEG_SYMS] } else { level_of(psym[i]) };
+            o[i] = if i % SEG_SYMS < 4 {
+                SYNC[i % SEG_SYMS]
+            } else {
+                level_of(psym[i])
+            };
         }
         o
     }
@@ -920,9 +979,17 @@ impl Demod {
         let use_prev = self.have_prev && self.clean_fields >= 2;
         let mut tp: Option<Taps> = None;
         if use_prev {
-            let pview = View { s: &self.prev_s, base: self.prev_base, f0: self.prev_f0 };
+            let pview = View {
+                s: &self.prev_s,
+                base: self.prev_base,
+                f0: self.prev_f0,
+            };
             self.reuse_tick += 1;
-            if self.clean_fields >= 6 && self.reuse_tick % 4 != 0 && self.eq_last.ok && self.eq_last.b > 0 && self.snr_avg >= 20.0
+            if self.clean_fields >= 6
+                && !self.reuse_tick.is_multiple_of(4)
+                && self.eq_last.ok
+                && self.eq_last.b > 0
+                && self.snr_avg >= 20.0
             {
                 tp = Some(self.eq_last.clone());
             } else {
@@ -936,7 +1003,8 @@ impl Demod {
         let mut lv = Vec::new();
         let mut hv = Vec::new();
         let mut snr = 0.0;
-        let hist_of = |t: &Taps, prev: &[f32]| -> bool { use_prev && t.b > 0 && prev.len() >= FIELD_SYMS };
+        let hist_of =
+            |t: &Taps, prev: &[f32]| -> bool { use_prev && t.b > 0 && prev.len() >= FIELD_SYMS };
         if let Some(t) = &tp {
             let h = hist_of(t, &self.prev_lv).then_some(&self.prev_lv[..]);
             snr = eq::equalize(&view, &fs_lv, t, h, &mut lv, &mut hv);
@@ -960,14 +1028,24 @@ impl Demod {
             self.tel.eq_trained = false;
             return;
         };
-        self.snr_avg = if self.snr_avg == 0.0 { snr } else { self.snr_avg + 0.3 * (snr - self.snr_avg) };
+        self.snr_avg = if self.snr_avg == 0.0 {
+            snr
+        } else {
+            self.snr_avg + 0.3 * (snr - self.snr_avg)
+        };
         self.eq_last = tp.clone();
         let backup = self.dec.save();
-        let scaled = |v: &[f32], g: f64| -> Vec<f32> { v.iter().map(|&x| (x as f64 * g) as f32).collect() };
+        let scaled =
+            |v: &[f32], g: f64| -> Vec<f32> { v.iter().map(|&x| (x as f64 * g) as f32).collect() };
         let mut st = FieldStats::default();
         let mut pk = Vec::with_capacity(DATA_SEGS);
         let mut psym = vec![0u8; FIELD_SYMS];
-        self.dec.decode(&scaled(&lv, self.gain_corr), &mut pk, &mut st, Some(&mut psym));
+        self.dec.decode(
+            &scaled(&lv, self.gain_corr),
+            &mut pk,
+            &mut st,
+            Some(&mut psym),
+        );
         // a badly decoded field gets other tries: up to three rounds of a decision feedback equaliser trained on its
         // own decisions (each on the better result so far), then the plain one; a try that loses fewer segments
         // replaces the result
@@ -999,7 +1077,12 @@ impl Demod {
             let mut st2 = FieldStats::default();
             let mut pk2 = Vec::with_capacity(DATA_SEGS);
             let mut psym2 = vec![0u8; FIELD_SYMS];
-            self.dec.decode(&scaled(&lv2, self.gain_corr), &mut pk2, &mut st2, Some(&mut psym2));
+            self.dec.decode(
+                &scaled(&lv2, self.gain_corr),
+                &mut pk2,
+                &mut st2,
+                Some(&mut psym2),
+            );
             if st2.rs_failed < st.rs_failed {
                 st = st2;
                 pk = pk2;
@@ -1015,31 +1098,6 @@ impl Demod {
                     self_fail += 1;
                 }
             }
-        }
-        if std::env::var_os("ATSC_DBG").is_some() {
-            eprintln!(
-                "[atsc] field {} snr {:.1} b {} use_prev {} clean {} rs {}/{}/{} gain {:.3} lvmse {:.3}",
-                self.tel.fields, snr, tp.b, use_prev, self.clean_fields, st.rs_clean, st.rs_corrected, st.rs_failed, self.gain_corr, (SEG_SYMS..FIELD_SYMS).map(|i| ((lv[i] - level_of(psym[i])) as f64).powi(2)).sum::<f64>() / FIELD_SYMS as f64
-            );
-        }
-        if std::env::var_os("ATSC_DBG2").is_some() {
-            let segm = |a: usize, b: usize| {
-                let mut e = 0.0;
-                for i in a * SEG_SYMS..b * SEG_SYMS {
-                    if i % SEG_SYMS >= 4 {
-                        e += ((lv[i] - eq::quant8(lv[i])) as f64).powi(2);
-                    }
-                }
-                e / ((b - a) * 828) as f64
-            };
-            eprintln!(
-                "   seg mse 1-10 {:.3} 50-60 {:.3} 150-160 {:.3} 300-312 {:.3} sync-region {:.3}",
-                segm(1, 10),
-                segm(50, 60),
-                segm(150, 160),
-                segm(300, 313),
-                (0..728).map(|i| ((lv[i] - fs_lv[i]) as f64).powi(2)).sum::<f64>() / 728.0
-            );
         }
         // gain of the equalised levels against the decoded path, and the noise around it
         let (mut sll, mut slt, mut stt, mut cnt) = (0f64, 0f64, 0f64, 0usize);
@@ -1065,8 +1123,11 @@ impl Demod {
             path_mse = ((g * g * sll - 2.0 * g * slt + stt) / cnt as f64).max(0.0);
             if st.rs_failed * 4 <= st.segments {
                 let dsnr = 10.0 * (21.0 / path_mse.max(1e-6)).log10();
-                self.data_snr_avg =
-                    if self.data_snr_avg == 0.0 { dsnr } else { self.data_snr_avg + 0.3 * (dsnr - self.data_snr_avg) };
+                self.data_snr_avg = if self.data_snr_avg == 0.0 {
+                    dsnr
+                } else {
+                    self.data_snr_avg + 0.3 * (dsnr - self.data_snr_avg)
+                };
             }
         }
         if st.segments == DATA_SEGS as u32 && path_mse < 1.6 && st.rs_failed * 4 <= st.segments {
@@ -1087,7 +1148,11 @@ impl Demod {
         self.tel.eq_taps = tp.ff.clone();
         self.tel.eq_cursor = tp.nf;
         self.tel.levels = (0..FIELD_SYMS)
-            .filter(|&i| i >= SEG_SYMS && i % SEG_SYMS >= 4 && (i as u32).wrapping_mul(2_654_435_761) >> 7 & 127 == 0)
+            .filter(|&i| {
+                i >= SEG_SYMS
+                    && i % SEG_SYMS >= 4
+                    && (i as u32).wrapping_mul(2_654_435_761) >> 7 & 127 == 0
+            })
             .map(|i| self.prev_y[i])
             .collect();
         self.tel.segments += st.segments as u64;
@@ -1114,7 +1179,11 @@ impl Demod {
         t.ts_ok = self.ts_flow > 0 && self.field_lock;
         t.cfo_hz = (self.omega - self.omega0) * self.fs2 / (2.0 * PI) + self.shift_hz;
         t.sro_ppm = self.rr / 2.0 * 1e6;
-        t.pilot_db = if self.pilot_rel > 0.0 { 20.0 * (self.pilot_rel as f64).log10() } else { -99.0 };
+        t.pilot_db = if self.pilot_rel > 0.0 {
+            20.0 * (self.pilot_rel as f64).log10()
+        } else {
+            -99.0
+        };
         t.sync_quality = self.sync_q;
         t.snr_db = self.snr_avg;
         t.data_snr_db = self.data_snr_avg;

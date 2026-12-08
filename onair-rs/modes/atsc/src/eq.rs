@@ -46,7 +46,11 @@ impl View<'_> {
     #[inline]
     pub fn at(&self, idx: i64) -> f32 {
         let k = idx - self.base;
-        if k < 0 || k >= self.s.len() as i64 { 0.0 } else { self.s[k as usize] }
+        if k < 0 || k >= self.s.len() as i64 {
+            0.0
+        } else {
+            self.s[k as usize]
+        }
     }
 }
 
@@ -106,7 +110,11 @@ struct Ls {
 
 impl Ls {
     fn new(n: usize, rows: usize) -> Self {
-        Ls { n, x: Vec::with_capacity(rows * n), t: Vec::with_capacity(rows) }
+        Ls {
+            n,
+            x: Vec::with_capacity(rows * n),
+            t: Vec::with_capacity(rows),
+        }
     }
     fn row(&mut self, target: f32) -> &mut [f32] {
         let o = self.x.len();
@@ -163,7 +171,12 @@ fn unpack(sol: &[f64], tp: &mut Taps) {
 
 /// Plain feed-forward taps from the field sync and the segment syncs.
 pub fn train_ff(v: &View, fs_lv: &[f32]) -> Option<Taps> {
-    let mut tp = Taps { nf: NF, np: 103, b: 0, ..Default::default() };
+    let mut tp = Taps {
+        nf: NF,
+        np: 103,
+        b: 0,
+        ..Default::default()
+    };
     let l = tp.len_ff();
     let mut ls = Ls::new(l + 1, FS_KNOWN + FIELD_SEGS * 4);
     let mut add = |t: i64, target: f32| {
@@ -189,8 +202,20 @@ pub fn train_ff(v: &View, fs_lv: &[f32]) -> Option<Taps> {
 /// Decision feedback taps (feed-forward 65, feedback 128). Rows come from the field sync of `v` and, when `lvl` is not
 /// empty, from the data of `dv` with its decided levels `lvl` (rows where the decision and the soft value `y` differ
 /// by more than one are left out).
-pub fn train_dfe(v: &View, dv: &View, fs_lv: &[f32], lvl: &[f32], y: &[f32], ridge: f64) -> Option<Taps> {
-    let mut tp = Taps { nf: NF_DFE, np: 40, b: 128, ..Default::default() };
+pub fn train_dfe(
+    v: &View,
+    dv: &View,
+    fs_lv: &[f32],
+    lvl: &[f32],
+    y: &[f32],
+    ridge: f64,
+) -> Option<Taps> {
+    let mut tp = Taps {
+        nf: NF_DFE,
+        np: 40,
+        b: 128,
+        ..Default::default()
+    };
     let nf = tp.nf;
     let (l, b) = (tp.len_ff(), tp.b);
     let n = l + b + 1;
@@ -231,7 +256,14 @@ pub fn train_dfe(v: &View, dv: &View, fs_lv: &[f32], lvl: &[f32], y: &[f32], rid
 
 /// Equalises a whole field. `hist` (B levels, oldest first) is the end of the previous field. Fills `lv` (soft values)
 /// and `hv` (decisions, with B entries of history in front). Returns the SNR (dB) on the known field sync symbols.
-pub fn equalize(v: &View, fs_lv: &[f32], tp: &Taps, hist: Option<&[f32]>, lv: &mut Vec<f32>, hv: &mut Vec<f32>) -> f64 {
+pub fn equalize(
+    v: &View,
+    fs_lv: &[f32],
+    tp: &Taps,
+    hist: Option<&[f32]>,
+    lv: &mut Vec<f32>,
+    hv: &mut Vec<f32>,
+) -> f64 {
     let l = tp.len_ff();
     let b = tp.b;
     lv.clear();
@@ -245,7 +277,9 @@ pub fn equalize(v: &View, fs_lv: &[f32], tp: &Taps, hist: Option<&[f32]>, lv: &m
     }
     // the feed-forward part as a correlation over a contiguous copy
     let first = v.f0 + tp.nf as i64 - (l as i64 - 1);
-    let xr: Vec<f32> = (0..FIELD_SYMS + l - 1).map(|k| v.at(first + k as i64)).collect();
+    let xr: Vec<f32> = (0..FIELD_SYMS + l - 1)
+        .map(|k| v.at(first + k as i64))
+        .collect();
     let wr: Vec<f32> = (0..l).map(|k| tp.ff[l - 1 - k]).collect();
     let mut mse = 0f64;
     let mut nm = 0usize;

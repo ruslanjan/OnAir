@@ -16,7 +16,8 @@ use std::f64::consts::PI;
 /// Root-raised-cosine roll-off of 8-VSB (11.5 %).
 const BETA: f64 = 0.1152;
 /// The rate of the 19.39 Mbit/s payload: 312 packets per field.
-pub const MUX_RATE: f64 = TS_BYTES as f64 * 8.0 * DATA_SEGS as f64 * SYMBOL_RATE / FIELD_SYMS as f64;
+pub const MUX_RATE: f64 =
+    TS_BYTES as f64 * 8.0 * DATA_SEGS as f64 * SYMBOL_RATE / FIELD_SYMS as f64;
 /// Scale of the output samples (the RMS is about 0.4).
 const OUT_SCALE: f32 = 0.1;
 /// The pilot: a DC offset of 1.25 on the levels.
@@ -37,7 +38,9 @@ pub fn rrc_value(t: f64) -> f64 {
     let den4 = 4.0 * BETA * x;
     if (den4.abs() - 1.0).abs() < 1e-9 {
         let s = BETA / 2f64.sqrt();
-        return ((1.0 + 2.0 / PI) * (PI / (4.0 * BETA)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * BETA)).cos()) * s;
+        return ((1.0 + 2.0 / PI) * (PI / (4.0 * BETA)).sin()
+            + (1.0 - 2.0 / PI) * (PI / (4.0 * BETA)).cos())
+            * s;
     }
     let num = (PI * x * (1.0 - BETA)).sin() + 4.0 * BETA * x * (PI * x * (1.0 + BETA)).cos();
     num / (PI * x * (1.0 - den4 * den4))
@@ -55,8 +58,22 @@ struct VChan {
 }
 
 const CHANNELS: [VChan; 2] = [
-    VChan { name: "ONAIR-1", major: 7, minor: 1, program: 1, source: 1, service_type: 2 },
-    VChan { name: "ONAIR-2", major: 7, minor: 2, program: 2, source: 2, service_type: 3 },
+    VChan {
+        name: "ONAIR-1",
+        major: 7,
+        minor: 1,
+        program: 1,
+        source: 1,
+        service_type: 2,
+    },
+    VChan {
+        name: "ONAIR-2",
+        major: 7,
+        minor: 2,
+        program: 2,
+        source: 2,
+        service_type: 3,
+    },
 ];
 
 /// The test multiplex with ATSC tables: the tvcore generator's audio, video and PAT / PMT; its SDT, NIT, EIT and
@@ -106,7 +123,15 @@ impl AtscTs {
         };
         let start_utc = cfg.start_utc;
         let tsid = cfg.tsid;
-        AtscTs { tsgen: TsGen::new(cfg), start_utc, tsid, n: 0, queue: VecDeque::new(), cc_psip: 0, cc_eit: 0 }
+        AtscTs {
+            tsgen: TsGen::new(cfg),
+            start_utc,
+            tsid,
+            n: 0,
+            queue: VecDeque::new(),
+            cc_psip: 0,
+            cc_eit: 0,
+        }
     }
 
     /// Stream time (seconds) of the packets made so far.
@@ -211,7 +236,7 @@ impl AtscTs {
             let gps = (start - GPS_EPOCH_UNIX + GPS_UTC) as u32;
             s.extend_from_slice(&(0xC000 | (slot as u16 & 0x3FFF)).to_be_bytes());
             s.extend_from_slice(&gps.to_be_bytes());
-            s.extend_from_slice(&[0xC0 | 0x00, (3600u32 >> 8) as u8, 3600u32 as u8]);
+            s.extend_from_slice(&[0xC0, (3600u32 >> 8) as u8, 3600u32 as u8]);
             let title = event_title(c.program, slot);
             let t = title.as_bytes();
             let t = &t[..t.len().min(200)];
@@ -257,7 +282,13 @@ pub struct Channel {
 
 impl Default for Channel {
     fn default() -> Self {
-        Channel { snr_db: 99.0, cfo_hz: 0.0, sro_ppm: 0.0, echoes: Vec::new(), seed: 1 }
+        Channel {
+            snr_db: 99.0,
+            cfo_hz: 0.0,
+            sro_ppm: 0.0,
+            echoes: Vec::new(),
+            seed: 1,
+        }
     }
 }
 
@@ -269,7 +300,10 @@ pub struct Noise {
 
 impl Noise {
     pub fn new(seed: u64) -> Self {
-        Noise { s: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, spare: None }
+        Noise {
+            s: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
+            spare: None,
+        }
     }
     pub fn uniform(&mut self) -> f64 {
         self.s ^= self.s >> 12;
@@ -332,7 +366,11 @@ pub struct AtscGen {
 impl AtscGen {
     pub fn new(mode: ModeId, rate: f64, ch: Channel) -> Self {
         let fs2 = 2.0 * SYMBOL_RATE;
-        let rate = if rate.is_finite() { rate.clamp(1e6, fs2) } else { SYMBOL_RATE };
+        let rate = if rate.is_finite() {
+            rate.clamp(1e6, fs2)
+        } else {
+            SYMBOL_RATE
+        };
         let mut pulse = vec![0f32; 4 * SHAPE_HALF + 2];
         for (i, v) in pulse.iter_mut().enumerate() {
             let n = i as f64 - 2.0 * SHAPE_HALF as f64;
@@ -341,7 +379,9 @@ impl AtscGen {
         }
         let h = SHAPE_HALF as i64;
         let shape = [0usize, 1].map(|p| {
-            (0..2 * h + 1).map(|i| pulse[(2 * (h - i) + p as i64 + 2 * h) as usize]).collect::<Vec<f32>>()
+            (0..2 * h + 1)
+                .map(|i| pulse[(2 * (h - i) + p as i64 + 2 * h) as usize])
+                .collect::<Vec<f32>>()
         });
         let fc = (0.46 * rate / fs2).min(0.46);
         let mut sinc = vec![0f32; RS_PH * 2 * RS_J];
@@ -351,7 +391,11 @@ impl AtscGen {
             let row = &mut sinc[p * 2 * RS_J..(p + 1) * 2 * RS_J];
             for (jj, r) in row.iter_mut().enumerate() {
                 let x = jj as f64 - (RS_J as f64 - 1.0) - mu;
-                let s = if x == 0.0 { 2.0 * fc } else { (2.0 * PI * fc * x).sin() / (PI * x) };
+                let s = if x == 0.0 {
+                    2.0 * fc
+                } else {
+                    (2.0 * PI * fc * x).sin() / (PI * x)
+                };
                 let w = 0.5 + 0.5 * (PI * x / (RS_J as f64 + 0.5)).cos();
                 let v = s * w;
                 *r = v as f32;
@@ -459,7 +503,11 @@ impl AtscGen {
                     acc[i & 1] += cv * wv;
                 }
                 // the symbols at even i have the parity of k - h
-                let (even, odd) = if (k - h) & 1 == 0 { (acc[0], acc[1]) } else { (acc[1], acc[0]) };
+                let (even, odd) = if (k - h) & 1 == 0 {
+                    (acc[0], acc[1])
+                } else {
+                    (acc[1], acc[0])
+                };
                 x.push(Complex32::new(even, odd));
             }
             self.next_k += 1;
@@ -502,7 +550,10 @@ impl AtscGen {
             }
             let s = self.noise_sigma;
             for v in y.iter_mut() {
-                *v += Complex32::new((self.noise.gauss() * s) as f32, (self.noise.gauss() * s) as f32);
+                *v += Complex32::new(
+                    (self.noise.gauss() * s) as f32,
+                    (self.noise.gauss() * s) as f32,
+                );
             }
         }
         self.hi.extend(y);

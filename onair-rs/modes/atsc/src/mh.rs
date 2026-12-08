@@ -60,7 +60,8 @@ impl MhDetector {
                     present: true,
                     pid,
                     groups: self.cand_groups,
-                    slot_share: self.cand_groups as f64 / ((self.last_start - self.first_start) / SLOT + 1) as f64,
+                    slot_share: self.cand_groups as f64
+                        / ((self.last_start - self.first_start) / SLOT + 1) as f64,
                 };
             }
         }
@@ -101,7 +102,11 @@ mod tests {
         };
         for _ in 0..10 {
             for i in 0..SLOT {
-                let p = if i < GROUP as u64 { pk(0x50) } else { pk(0x31 + (i % 2) as u16) };
+                let p = if i < GROUP as u64 {
+                    pk(0x50)
+                } else {
+                    pk(0x31 + (i % 2) as u16)
+                };
                 d.feed(&p, true);
             }
         }

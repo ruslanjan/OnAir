@@ -11,8 +11,8 @@
 pub mod demod;
 pub mod eq;
 pub mod fec;
-pub mod modulator;
 pub mod mh;
+pub mod modulator;
 pub mod receiver;
 
 #[cfg(test)]
