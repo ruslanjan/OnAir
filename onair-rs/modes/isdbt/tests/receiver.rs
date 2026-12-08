@@ -83,7 +83,8 @@ fn junk_does_not_panic() {
         rx.process(&v, &mut out);
         rx.process(&vec![Complex32::new(f32::NAN, f32::NAN); 50_000], &mut out);
         let _ = rx.status();
-        for p in rx.params() {
+        // (the recording file and the stream-out address are left alone)
+        for p in rx.params().iter().filter(|p| p.key != "record" && p.key != "stream_out") {
             let _ = rx.set_param(&p.key, "nonsense");
         }
         if m.info.id.0 == "isdb_s_bs" {
