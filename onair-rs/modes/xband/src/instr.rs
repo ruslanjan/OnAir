@@ -339,13 +339,13 @@ pub fn viirs_body(det: usize, sync: u32, zones: &[Vec<u16>]) -> Vec<u8> {
 
 // ------------------------------------------------------------------ MODIS
 const MODIS_1KM_UM: [f64; 31] = [
-    0.412, 0.443, 0.488, 0.531, 0.551, 0.667, 0.667, 0.678, 0.678, 0.748, 0.869, 0.905, 0.936, 0.94,
-    3.75, 3.959, 3.959, 4.05, 4.465, 4.515, 1.375, 6.715, 7.325, 8.55, 9.73, 11.03, 12.02, 13.335,
-    13.635, 13.935, 14.235,
+    0.412, 0.443, 0.488, 0.531, 0.551, 0.667, 0.667, 0.678, 0.678, 0.748, 0.869, 0.905, 0.936,
+    0.94, 3.75, 3.959, 3.959, 4.05, 4.465, 4.515, 1.375, 6.715, 7.325, 8.55, 9.73, 11.03, 12.02,
+    13.335, 13.635, 13.935, 14.235,
 ];
 const MODIS_1KM_NAME: [&str; 31] = [
-    "8", "9", "10", "11", "12", "13L", "13H", "14L", "14H", "15", "16", "17", "18", "19", "20", "21",
-    "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36",
+    "8", "9", "10", "11", "12", "13L", "13H", "14L", "14H", "15", "16", "17", "18", "19", "20",
+    "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36",
 ];
 const MODIS_500_UM: [f64; 5] = [0.469, 0.555, 1.24, 1.64, 2.13];
 const MODIS_250_UM: [f64; 2] = [0.645, 0.858];
@@ -382,7 +382,11 @@ impl ModisDec {
             d.p500[i] = s.add(&format!("MODIS {}", i + 3), MODIS_500_UM[i], 1354 * 2);
         }
         for i in 0..31 {
-            d.p1k[i] = s.add(&format!("MODIS {}", MODIS_1KM_NAME[i]), MODIS_1KM_UM[i], 1354);
+            d.p1k[i] = s.add(
+                &format!("MODIS {}", MODIS_1KM_NAME[i]),
+                MODIS_1KM_UM[i],
+                1354,
+            );
         }
         d
     }
@@ -448,8 +452,11 @@ impl ModisDec {
             }
             for i in 0..17 {
                 for f in 0..10 {
-                    s.plane_mut(self.p1k[14 + i])
-                        .set_pixel(self.lines + f, pos, w[(9 - f) * 17 + i] << 4);
+                    s.plane_mut(self.p1k[14 + i]).set_pixel(
+                        self.lines + f,
+                        pos,
+                        w[(9 - f) * 17 + i] << 4,
+                    );
                 }
             }
         }
@@ -537,7 +544,12 @@ pub const AVHRR_W: usize = 2048;
 const AVHRR_WORDS: usize = (AVHRR_USER - AVHRR_DATA) * 8 / 10;
 
 /// An AVHRR packet (12960 bytes of user data): day, ms of day, ten-bit words from byte 14, the five channels interleaved from word 55.
-pub fn avhrr_packet(day: u16, ms: u32, px: &dyn Fn(usize, usize) -> u16, extra: &[(usize, u16)]) -> Vec<u8> {
+pub fn avhrr_packet(
+    day: u16,
+    ms: u32,
+    px: &dyn Fn(usize, usize) -> u16,
+    extra: &[(usize, u16)],
+) -> Vec<u8> {
     let mut u = vec![0u8; AVHRR_USER];
     u[0..2].copy_from_slice(&day.to_be_bytes());
     u[2..6].copy_from_slice(&ms.to_be_bytes());
@@ -1366,7 +1378,12 @@ impl Instruments {
         }
         let mut pk = std::mem::take(&mut self.pkts);
         pk.clear();
-        self.demux[(h.vcid & 63) as usize].push(&h, &c[h.data..h.data + m], !self.link.tm_frames, &mut pk);
+        self.demux[(h.vcid & 63) as usize].push(
+            &h,
+            &c[h.data..h.data + m],
+            !self.link.tm_frames,
+            &mut pk,
+        );
         for p in &pk {
             self.packet(p);
         }

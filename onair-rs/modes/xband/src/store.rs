@@ -177,12 +177,7 @@ impl Store {
                 key: format!("xb_ch_{}", p.name.replace(' ', "_")),
                 title: format!(
                     "{}{}, lines {}..{} of {} x {}",
-                    p.name,
-                    um,
-                    p.base,
-                    p.lines,
-                    p.width,
-                    p.lines
+                    p.name, um, p.base, p.lines, p.width, p.lines
                 ),
                 width: w as u32,
                 height: h as u32,

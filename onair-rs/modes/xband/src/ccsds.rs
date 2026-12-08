@@ -370,15 +370,29 @@ pub fn xform(t: usize, a: i32, b: i32) -> (i32, i32) {
 struct Branch {
     a: [i8; 128],
     b: [i8; 128],
+    se_a: [i16; 32],
+    se_b: [i16; 32],
+    so_a: [i16; 32],
+    so_b: [i16; 32],
 }
 static BRANCH: LazyLock<Branch> = LazyLock::new(|| {
     let mut br = Branch {
         a: [0; 128],
         b: [0; 128],
+        se_a: [0; 32],
+        se_b: [0; 32],
+        so_a: [0; 32],
+        so_b: [0; 32],
     };
     for r in 0..128u32 {
         br.a[r as usize] = if parity(r & POLY_A) == 1 { 1 } else { -1 };
         br.b[r as usize] = if parity(r & POLY_B) == 1 { 1 } else { -1 };
+    }
+    for j in 0..32 {
+        br.se_a[j] = br.a[2 * j] as i16;
+        br.se_b[j] = br.b[2 * j] as i16;
+        br.so_a[j] = br.a[2 * j + 1] as i16;
+        br.so_b[j] = br.b[2 * j + 1] as i16;
     }
     br
 });
@@ -390,7 +404,7 @@ const EMIT: usize = 64;
 /// continuous, traceback 96. Soft values > 0 are a 1.
 #[derive(Clone, Debug)]
 pub struct Viterbi {
-    m: [i32; 64],
+    m: [i16; 64],
     dec: Vec<u64>,
     out: Vec<u8>,
     tb: Vec<u8>,
@@ -417,34 +431,35 @@ impl Viterbi {
         self.out.clear();
     }
     pub fn push(&mut self, a: i32, b: i32) {
+        // both polynomials hold the oldest bit, so the branch from state j | 32 is the negated branch from j
         let br = &*BRANCH;
-        let mut nm = [0i32; 64];
+        // 16-bit metrics (the soft values are clamped to +-127), the even and the odd new states in lanes of
+        // plain arithmetic (vectorised), interleaved after
+        let a = a.clamp(-127, 127) as i16;
+        let b = b.clamp(-127, 127) as i16;
+        let (lo, hi) = self.m.split_at(32);
+        let mut ne = [0i16; 32];
+        let mut no = [0i16; 32];
+        let mut de = [0u16; 32];
+        let mut dodd = [0u16; 32];
+        for j in 0..32 {
+            let be = br.se_a[j] * a + br.se_b[j] * b;
+            let bo = br.so_a[j] * a + br.so_b[j] * b;
+            let (m0e, m1e) = (lo[j] + be, hi[j] - be);
+            let (m0o, m1o) = (lo[j] + bo, hi[j] - bo);
+            ne[j] = m0e.max(m1e);
+            no[j] = m0o.max(m1o);
+            de[j] = (m1e > m0e) as u16;
+            dodd[j] = (m1o > m0o) as u16;
+        }
+        // keep the metrics near zero (their spread stays within a few thousand)
+        let norm = if ne[0].abs() > 8192 { ne[0] } else { 0 };
+        let mut nm = [0i16; 64];
         let mut d = 0u64;
-        for j in 0..32usize {
-            let p0 = j;
-            let p1 = j | 32;
-            for bit in 0..2usize {
-                let s = 2 * j + bit;
-                let r0 = (p0 << 1 | bit) & 0x7F;
-                let r1 = (p1 << 1 | bit) & 0x7F;
-                let m0 = self.m[p0] + br.a[r0] as i32 * a + br.b[r0] as i32 * b;
-                let m1 = self.m[p1] + br.a[r1] as i32 * a + br.b[r1] as i32 * b;
-                if m1 > m0 {
-                    nm[s] = m1;
-                    d |= 1u64 << s;
-                } else {
-                    nm[s] = m0;
-                }
-            }
-        }
-        let mx = nm.iter().copied().max().unwrap_or(0);
-        if !(-(1 << 28)..=(1 << 28)).contains(&mx) {
-            for v in nm.iter_mut() {
-                *v -= mx;
-            }
-        }
-        for v in nm.iter_mut() {
-            *v = (*v).max(-(1 << 29));
+        for j in 0..32 {
+            nm[2 * j] = ne[j] - norm;
+            nm[2 * j + 1] = no[j] - norm;
+            d |= (de[j] as u64) << (2 * j) | (dodd[j] as u64) << (2 * j + 1);
         }
         self.m = nm;
         self.dec.push(d);

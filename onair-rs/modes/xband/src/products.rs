@@ -38,8 +38,12 @@ const fn cs(vc: f64, a: f64, b: f64, ns: f64, b0: f64, b1: f64, b2: f64) -> Chan
 const METOP: [[ChanSpec; 3]; 2] = [
     [
         cs(2664.32, 1.763611, 0.997018, 0.0, 0.0, 0.0, 0.0),
-        cs(933.63, 0.504183, 0.998638, -4.75, 4.85, -0.096771, 0.00048091),
-        cs(839.62, 0.381279, 0.998861, -4.39, 4.36, -0.076635, 0.00033524),
+        cs(
+            933.63, 0.504183, 0.998638, -4.75, 4.85, -0.096771, 0.00048091,
+        ),
+        cs(
+            839.62, 0.381279, 0.998861, -4.39, 4.36, -0.076635, 0.00033524,
+        ),
     ],
     [
         cs(2671.94, 1.711878, 0.997197, 0.0, 0.0, 0.0, 0.0),
@@ -219,7 +223,12 @@ fn image(key: &str, title: &str, w: usize, h: usize, rgba: Vec<u8>) -> Option<Im
 }
 
 /// Natural colour by nearest neighbour when the channels have different widths; over the lines all three hold.
-fn composite(key: &str, title: &str, bands: [Option<Band>; 3], max_width: usize) -> Option<ImageOut> {
+fn composite(
+    key: &str,
+    title: &str,
+    bands: [Option<Band>; 3],
+    max_width: usize,
+) -> Option<ImageOut> {
     let [Some(r), Some(g), Some(b)] = bands else {
         return None;
     };
@@ -227,8 +236,16 @@ fn composite(key: &str, title: &str, bands: [Option<Band>; 3], max_width: usize)
     let step = full.div_ceil(max_width.max(1)).max(1);
     // lines in units of the widest channel
     let sc = |p: &Plane| full / p.width.max(1);
-    let first = [&r, &g, &b].iter().map(|c| c.p.base * sc(c.p)).max().unwrap_or(0);
-    let end = [&r, &g, &b].iter().map(|c| c.p.lines * sc(c.p)).min().unwrap_or(0);
+    let first = [&r, &g, &b]
+        .iter()
+        .map(|c| c.p.base * sc(c.p))
+        .max()
+        .unwrap_or(0);
+    let end = [&r, &g, &b]
+        .iter()
+        .map(|c| c.p.lines * sc(c.p))
+        .min()
+        .unwrap_or(0);
     if end <= first {
         return None;
     }
@@ -292,7 +309,11 @@ fn diff_rgb(key: &str, title: &str, s: &Store, n: [&str; 5], max_width: usize) -
             let r = (val(p[0], fx, fy) - val(p[1], fx, fy) - lr) / (hr - lr);
             let g = (val(p[2], fx, fy) - val(p[3], fx, fy) - lg) / (hg - lg);
             let b = (val(p[4], fx, fy) - lb) / (hb - lb);
-            rgba.extend_from_slice(&rgb(r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0)));
+            rgba.extend_from_slice(&rgb(
+                r.clamp(0.0, 1.0),
+                g.clamp(0.0, 1.0),
+                b.clamp(0.0, 1.0),
+            ));
         }
     }
     image(key, title, w, h, rgba)
@@ -306,7 +327,12 @@ fn temp_colour(k: f64, lo: f64, hi: f64) -> [u8; 4] {
 }
 
 /// All products the channels of this profile allow, at most `max_width` wide.
-pub fn make_products(s: &Store, profile: Profile, cal: Option<&AvhrrCal>, max_width: usize) -> Vec<ImageOut> {
+pub fn make_products(
+    s: &Store,
+    profile: Profile,
+    cal: Option<&AvhrrCal>,
+    max_width: usize,
+) -> Vec<ImageOut> {
     let mut out = Vec::new();
     let mut add = |p: Option<ImageOut>| {
         if let Some(p) = p {
@@ -316,21 +342,88 @@ pub fn make_products(s: &Store, profile: Profile, cal: Option<&AvhrrCal>, max_wi
     let b = |n: &str| band(s, n);
     match profile {
         Profile::Npp | Profile::Jpss2 => {
-            add(composite("xb_natural", "Natural colour (M10, M7, M5)", [b("VIIRS M10"), b("VIIRS M7"), b("VIIRS M5")], max_width));
-            add(composite("xb_true", "True colour (M5, M4, M3)", [b("VIIRS M5"), b("VIIRS M4"), b("VIIRS M3")], max_width));
-            add(diff_rgb("xb_dust", "Dust (uncalibrated)", s, ["VIIRS M16", "VIIRS M15", "VIIRS M15", "VIIRS M14", "VIIRS M15"], max_width));
-            add(diff_rgb("xb_fog", "Fog (uncalibrated)", s, ["VIIRS M16", "VIIRS M15", "VIIRS M15", "VIIRS M12", "VIIRS M15"], max_width));
+            add(composite(
+                "xb_natural",
+                "Natural colour (M10, M7, M5)",
+                [b("VIIRS M10"), b("VIIRS M7"), b("VIIRS M5")],
+                max_width,
+            ));
+            add(composite(
+                "xb_true",
+                "True colour (M5, M4, M3)",
+                [b("VIIRS M5"), b("VIIRS M4"), b("VIIRS M3")],
+                max_width,
+            ));
+            add(diff_rgb(
+                "xb_dust",
+                "Dust (uncalibrated)",
+                s,
+                [
+                    "VIIRS M16",
+                    "VIIRS M15",
+                    "VIIRS M15",
+                    "VIIRS M14",
+                    "VIIRS M15",
+                ],
+                max_width,
+            ));
+            add(diff_rgb(
+                "xb_fog",
+                "Fog (uncalibrated)",
+                s,
+                [
+                    "VIIRS M16",
+                    "VIIRS M15",
+                    "VIIRS M15",
+                    "VIIRS M12",
+                    "VIIRS M15",
+                ],
+                max_width,
+            ));
         }
         Profile::AquaAura | Profile::Terra => {
-            add(composite("xb_natural", "Natural colour (7, 2, 1)", [b("MODIS 7"), b("MODIS 2"), b("MODIS 1")], max_width));
-            add(composite("xb_true", "True colour (1, 4, 3)", [b("MODIS 1"), b("MODIS 4"), b("MODIS 3")], max_width));
-            add(diff_rgb("xb_airmass", "Airmass (uncalibrated)", s, ["MODIS 27", "MODIS 28", "MODIS 30", "MODIS 31", "MODIS 27"], max_width));
-            add(diff_rgb("xb_dust", "Dust (uncalibrated)", s, ["MODIS 32", "MODIS 31", "MODIS 31", "MODIS 29", "MODIS 31"], max_width));
-            add(diff_rgb("xb_fog", "Fog (uncalibrated)", s, ["MODIS 32", "MODIS 31", "MODIS 31", "MODIS 22", "MODIS 31"], max_width));
+            add(composite(
+                "xb_natural",
+                "Natural colour (7, 2, 1)",
+                [b("MODIS 7"), b("MODIS 2"), b("MODIS 1")],
+                max_width,
+            ));
+            add(composite(
+                "xb_true",
+                "True colour (1, 4, 3)",
+                [b("MODIS 1"), b("MODIS 4"), b("MODIS 3")],
+                max_width,
+            ));
+            add(diff_rgb(
+                "xb_airmass",
+                "Airmass (uncalibrated)",
+                s,
+                ["MODIS 27", "MODIS 28", "MODIS 30", "MODIS 31", "MODIS 27"],
+                max_width,
+            ));
+            add(diff_rgb(
+                "xb_dust",
+                "Dust (uncalibrated)",
+                s,
+                ["MODIS 32", "MODIS 31", "MODIS 31", "MODIS 29", "MODIS 31"],
+                max_width,
+            ));
+            add(diff_rgb(
+                "xb_fog",
+                "Fog (uncalibrated)",
+                s,
+                ["MODIS 32", "MODIS 31", "MODIS 31", "MODIS 22", "MODIS 31"],
+                max_width,
+            ));
         }
         Profile::MetopDump => {
             // AVHRR has no blue: channels 2, 1, 4 as false colour
-            add(composite("xb_natural", "Natural colour (2, 1, 4)", [b("AVHRR 2"), b("AVHRR 1"), b("AVHRR 4")], max_width));
+            add(composite(
+                "xb_natural",
+                "Natural colour (2, 1, 4)",
+                [b("AVHRR 2"), b("AVHRR 1"), b("AVHRR 4")],
+                max_width,
+            ));
             if let Some(cal) = cal {
                 for p in avhrr_maps(s, cal, max_width) {
                     add(Some(p));
@@ -365,13 +458,21 @@ fn avhrr_maps(s: &Store, cal: &AvhrrCal, max_width: usize) -> Vec<ImageOut> {
             let c5 = (p5.get(fy, fx).unwrap_or(0) >> 6) as f64;
             let t4 = avhrr_temperature(cal, fy, 1, c4);
             let t5 = avhrr_temperature(cal, fy, 2, c5);
-            ct.extend_from_slice(&if t4 > 0.0 { temp_colour(t4, 190.0, 320.0) } else { [0, 0, 0, 255] });
+            ct.extend_from_slice(&if t4 > 0.0 {
+                temp_colour(t4, 190.0, 320.0)
+            } else {
+                [0, 0, 0, 255]
+            });
             let t = if t4 > 0.0 && t5 > 0.0 {
                 1.0346 * t4 + 2.5779 * (t4 - t5) - 283.21 + 273.15
             } else {
                 0.0
             };
-            sst.extend_from_slice(&if t > 240.0 { temp_colour(t, 270.0, 305.0) } else { [0, 0, 0, 255] });
+            sst.extend_from_slice(&if t > 240.0 {
+                temp_colour(t, 270.0, 305.0)
+            } else {
+                [0, 0, 0, 255]
+            });
             let mut f = rgb(0.0, ((t4 - 190.0) / 130.0).clamp(0.0, 1.0) * 0.3, 0.0);
             if let (Some(p3), true) = (p3, is3b) {
                 any3b = true;
@@ -385,10 +486,28 @@ fn avhrr_maps(s: &Store, cal: &AvhrrCal, max_width: usize) -> Vec<ImageOut> {
         }
     }
     let mut out = Vec::new();
-    out.extend(image("xb_cloudtop", "Cloud-top temperature (channel 4, 190 K blue to 320 K red)", w, h, ct));
-    out.extend(image("xb_sst", "Sea surface temperature (split window, clear sky only, no land mask, 270 K to 305 K)", w, h, sst));
+    out.extend(image(
+        "xb_cloudtop",
+        "Cloud-top temperature (channel 4, 190 K blue to 320 K red)",
+        w,
+        h,
+        ct,
+    ));
+    out.extend(image(
+        "xb_sst",
+        "Sea surface temperature (split window, clear sky only, no land mask, 270 K to 305 K)",
+        w,
+        h,
+        sst,
+    ));
     if any3b {
-        out.extend(image("xb_fire", "Fire (T3b > 310 K and T3b - T4 > 10 K, night passes)", w, h, fire));
+        out.extend(image(
+            "xb_fire",
+            "Fire (T3b > 310 K and T3b - T4 > 10 K, night passes)",
+            w,
+            h,
+            fire,
+        ));
     }
     out
 }
@@ -411,10 +530,14 @@ mod tests {
             }
         }
         cal.set_line(0, false, &w);
-        let tbb = (276.5853 + 276.5335 + 276.5721) / 3.0 + 0.05102 * 301.0 + 1.5e-06 * 301.0 * 301.0;
+        let tbb =
+            (276.5853 + 276.5335 + 276.5721) / 3.0 + 0.05102 * 301.0 + 1.5e-06 * 301.0 * 301.0;
         let t4 = avhrr_temperature(&cal, 0, 1, 400.0);
         let t5 = avhrr_temperature(&cal, 0, 2, 400.0);
-        assert!((t4 - tbb).abs() < 2.0 && (t5 - tbb).abs() < 2.0, "{t4} {t5} {tbb}");
+        assert!(
+            (t4 - tbb).abs() < 2.0 && (t5 - tbb).abs() < 2.0,
+            "{t4} {t5} {tbb}"
+        );
         assert_eq!(avhrr_temperature(&cal, 5, 1, 400.0), 0.0);
         cal.set_line(1 << 30, false, &w);
         assert!(cal.lines.len() <= CAL_MAX);

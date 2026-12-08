@@ -299,8 +299,9 @@ impl SinTable {
     /// cos(p) - j sin(p), `p` in radians (any finite value).
     #[inline]
     pub fn conj_polar(&self, p: f64) -> Complex32 {
-        let n = (1usize << SIN_BITS) as f64;
-        let k = ((p / (2.0 * PI)).rem_euclid(1.0) * n) as usize & ((1usize << SIN_BITS) - 1);
+        const SCALE: f64 = (1u64 << SIN_BITS) as f64 / (2.0 * PI);
+        // truncation, then the index wraps (negative phases too); a non-finite phase gives index 0
+        let k = ((p * SCALE) as i64 as usize) & ((1usize << SIN_BITS) - 1);
         let (c, s) = self.tab[k];
         Complex32::new(c, -s)
     }

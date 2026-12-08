@@ -13,14 +13,12 @@
 use crate::cadu::{ASM, Cadu, parse_header};
 use crate::ccsds::{ConvEncoder, Deframer, Viterbi};
 use crate::demod::Demod;
-use crate::signal::kanopus_tables;
 use crate::instr::{DMSP_SYNC, Instruments, OCM_FRAME, OCM_SYNC, PMSS_FRAME};
 use crate::link::{Fec, Link, Mod, Profile};
 use crate::products::make_products;
+use crate::signal::kanopus_tables;
 use crate::util::sat8;
-use onair_core::{
-    Complex32, Decode, ImageOut, ModeId, Receiver, RxOutput, RxStatus, TableOut,
-};
+use onair_core::{Complex32, Decode, ImageOut, ModeId, Receiver, RxOutput, RxStatus, TableOut};
 use std::collections::BTreeSet;
 
 const KAN_BITS: usize = 3072 * 8;
@@ -868,13 +866,20 @@ impl XbandRx {
             kv("Packets", self.inst.packets().to_string()),
             kv("Packets dropped", self.inst.packets_dropped().to_string()),
             kv("Lines", self.inst.lines().to_string()),
-            kv("Carrier offset", format!("{:.0} Hz", self.dem.current_cfo())),
+            kv(
+                "Carrier offset",
+                format!("{:.0} Hz", self.dem.current_cfo()),
+            ),
             kv("SNR", format!("{:.1} dB", self.dem.snr_db())),
             kv("Carrier lock", format!("{:.2}", self.dem.carrier_lock)),
             kv("Lock", s.phase.clone()),
             kv(
                 "Symbol rate",
-                format!("{:.3} Msym/s at {:.1} Msps", self.l.symbol_rate / 1e6, self.rate / 1e6),
+                format!(
+                    "{:.3} Msym/s at {:.1} Msps",
+                    self.l.symbol_rate / 1e6,
+                    self.rate / 1e6
+                ),
             ),
             kv("Instruments", self.l.instruments.to_owned()),
         ];
@@ -1015,8 +1020,7 @@ impl Receiver for XbandRx {
         if self.l.cadu > 0
             && self.locked
             && !self.def.locked()
-            && now - last
-                > (0.5 * self.frame_syms as f64 / self.l.symbol_rate * 4.0).max(1.0)
+            && now - last > (0.5 * self.frame_syms as f64 / self.l.symbol_rate * 4.0).max(1.0)
         {
             self.locked = false;
             self.sym_i.clear();

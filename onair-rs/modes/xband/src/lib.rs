@@ -8,15 +8,23 @@
 //! (`instr`). Link parameters and frame layouts follow SatDump's pipelines and plugins
 //! (https://github.com/SatDump/SatDump, GPL-3.0, Copyright Aang23 and contributors).
 
+// the ports keep the index loops and nested conditions of the C++ they follow
+#![allow(
+    clippy::needless_range_loop,
+    clippy::collapsible_if,
+    clippy::should_implement_trait,
+    clippy::too_many_arguments
+)]
+
 pub mod cadu;
 pub mod ccsds;
 pub mod demod;
-pub mod signal;
 pub mod instr;
 pub mod link;
 pub mod oceansat_pn;
 pub mod products;
 pub mod rx;
+pub mod signal;
 pub mod store;
 pub mod util;
 
@@ -177,102 +185,182 @@ fn gen_dmsp() -> Box<dyn Generator> {
 /// The modes of this crate, in the order of the C++ mode table.
 pub const MODES: &[ModeDef] = &[
     ModeDef {
-        info: info(Profile::Npp, "JPSS HRD (NPP, NOAA-20): X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording jpss hrd (npp, noaa-20)"),
+        info: info(
+            Profile::Npp,
+            "JPSS HRD (NPP, NOAA-20): X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording jpss hrd (npp, noaa-20)",
+        ),
         receiver: rx_npp,
         generator: Some(gen_npp),
     },
     ModeDef {
-        info: info(Profile::Jpss2, "JPSS HRD (NOAA-21): X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording jpss hrd (noaa-21)"),
+        info: info(
+            Profile::Jpss2,
+            "JPSS HRD (NOAA-21): X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording jpss hrd (noaa-21)",
+        ),
         receiver: rx_jpss2,
         generator: Some(gen_jpss2),
     },
     ModeDef {
-        info: info(Profile::AquaAura, "EOS DB (Aqua, Aura): X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording eos db (aqua, aura)"),
+        info: info(
+            Profile::AquaAura,
+            "EOS DB (Aqua, Aura): X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording eos db (aqua, aura)",
+        ),
         receiver: rx_aquaaura,
         generator: Some(gen_aquaaura),
     },
     ModeDef {
-        info: info(Profile::Terra, "EOS DB (Terra): X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording eos db (terra)"),
+        info: info(
+            Profile::Terra,
+            "EOS DB (Terra): X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording eos db (terra)",
+        ),
         receiver: rx_terra,
         generator: Some(gen_terra),
     },
     ModeDef {
-        info: info(Profile::MetopDump, "MetOp X-band dump: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording metop x-band dump"),
+        info: info(
+            Profile::MetopDump,
+            "MetOp X-band dump: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording metop x-band dump",
+        ),
         receiver: rx_metopdump,
         generator: Some(gen_metopdump),
     },
     ModeDef {
-        info: info(Profile::MetopSg, "MetOp-SG DDB: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording metop-sg ddb"),
+        info: info(
+            Profile::MetopSg,
+            "MetOp-SG DDB: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording metop-sg ddb",
+        ),
         receiver: rx_metopsg,
         generator: Some(gen_metopsg),
     },
     ModeDef {
-        info: info(Profile::LandsatX, "Landsat 8/9 X-band: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording landsat 8/9 x-band"),
+        info: info(
+            Profile::LandsatX,
+            "Landsat 8/9 X-band: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording landsat 8/9 x-band",
+        ),
         receiver: rx_landsatx,
         generator: Some(gen_landsatx),
     },
     ModeDef {
-        info: info(Profile::LandsatS, "Landsat 8/9 S-band: satellite direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording landsat 8/9 s-band"),
+        info: info(
+            Profile::LandsatS,
+            "Landsat 8/9 S-band: satellite direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording landsat 8/9 s-band",
+        ),
         receiver: rx_landsats,
         generator: Some(gen_landsats),
     },
     ModeDef {
-        info: info(Profile::ProbaS, "Proba S-band dump: satellite direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording proba s-band dump"),
+        info: info(
+            Profile::ProbaS,
+            "Proba S-band dump: satellite direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording proba s-band dump",
+        ),
         receiver: rx_probas,
         generator: Some(gen_probas),
     },
     ModeDef {
-        info: info(Profile::ProbaVX, "Proba-V X-band dump: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording proba-v x-band dump"),
+        info: info(
+            Profile::ProbaVX,
+            "Proba-V X-band dump: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording proba-v x-band dump",
+        ),
         receiver: rx_probavx,
         generator: Some(gen_probavx),
     },
     ModeDef {
-        info: info(Profile::GcomW1, "GCOM-W1: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording gcom-w1"),
+        info: info(
+            Profile::GcomW1,
+            "GCOM-W1: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording gcom-w1",
+        ),
         receiver: rx_gcomw1,
         generator: Some(gen_gcomw1),
     },
     ModeDef {
-        info: info(Profile::GcomC1, "GCOM-C1: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording gcom-c1"),
+        info: info(
+            Profile::GcomC1,
+            "GCOM-C1: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording gcom-c1",
+        ),
         receiver: rx_gcomc1,
         generator: Some(gen_gcomc1),
     },
     ModeDef {
-        info: info(Profile::Stereo, "STEREO high rate: satellite direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording stereo high rate"),
+        info: info(
+            Profile::Stereo,
+            "STEREO high rate: satellite direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording stereo high rate",
+        ),
         receiver: rx_stereo,
         generator: Some(gen_stereo),
     },
     ModeDef {
-        info: info(Profile::Oceansat2, "Oceansat-2 DB: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording oceansat-2 db"),
+        info: info(
+            Profile::Oceansat2,
+            "Oceansat-2 DB: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording oceansat-2 db",
+        ),
         receiver: rx_oceansat2,
         generator: Some(gen_oceansat2),
     },
     ModeDef {
-        info: info(Profile::Oceansat3, "Oceansat-3 L-band: satellite direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording oceansat-3 l-band"),
+        info: info(
+            Profile::Oceansat3,
+            "Oceansat-3 L-band: satellite direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording oceansat-3 l-band",
+        ),
         receiver: rx_oceansat3,
         generator: Some(gen_oceansat3),
     },
     ModeDef {
-        info: info(Profile::SaralL, "Saral L-band: satellite direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording saral l-band"),
+        info: info(
+            Profile::SaralL,
+            "Saral L-band: satellite direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording saral l-band",
+        ),
         receiver: rx_sarall,
         generator: Some(gen_sarall),
     },
     ModeDef {
-        info: info(Profile::Oceansat3X, "Oceansat-3 X-band dump: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording oceansat-3 x-band dump"),
+        info: info(
+            Profile::Oceansat3X,
+            "Oceansat-3 X-band dump: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording oceansat-3 x-band dump",
+        ),
         receiver: rx_oceansat3x,
         generator: Some(gen_oceansat3x),
     },
     ModeDef {
-        info: info(Profile::SaralX, "Saral X-band dump: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording saral x-band dump"),
+        info: info(
+            Profile::SaralX,
+            "Saral X-band dump: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording saral x-band dump",
+        ),
         receiver: rx_saralx,
         generator: Some(gen_saralx),
     },
     ModeDef {
-        info: info(Profile::Kanopus, "Kanopus-V: X-band direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording kanopus-v"),
+        info: info(
+            Profile::Kanopus,
+            "Kanopus-V: X-band direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording kanopus-v",
+        ),
         receiver: rx_kanopus,
         generator: Some(gen_kanopus),
     },
     ModeDef {
-        info: info(Profile::Dmsp, "DMSP RTD: satellite direct downlink, needs a dish; recordings", "xband direct broadcast satellite cadu recording dmsp rtd"),
+        info: info(
+            Profile::Dmsp,
+            "DMSP RTD: satellite direct downlink, needs a dish; recordings",
+            "xband direct broadcast satellite cadu recording dmsp rtd",
+        ),
         receiver: rx_dmsp,
         generator: Some(gen_dmsp),
     },

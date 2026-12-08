@@ -56,7 +56,16 @@ struct Source {
 impl Source {
     fn viirs_group(&mut self, m: &mut Mux) {
         // one scan of every channel, full width
-        let t = [0x24, 0x00, 0x01, 0x02, (self.seg >> 8) as u8, self.seg as u8, 0, 0];
+        let t = [
+            0x24,
+            0x00,
+            0x01,
+            0x02,
+            (self.seg >> 8) as u8,
+            self.seg as u8,
+            0,
+            0,
+        ];
         let pat = 0xC0FF_EE55u32;
         let raw: Vec<Vec<Vec<u16>>> = VIIRS
             .iter()
@@ -93,7 +102,12 @@ impl Source {
                 }
             }
             let seq = &mut self.viirs_seq[c];
-            m.add(k.apid, 1, *seq & 0x3FFF, &instr::viirs_segment_header(&t, k.zh));
+            m.add(
+                k.apid,
+                1,
+                *seq & 0x3FFF,
+                &instr::viirs_segment_header(&t, k.zh),
+            );
             *seq = seq.wrapping_add(1);
             for l in 0..k.zh {
                 let zones: Vec<Vec<u16>> = (0..6)
@@ -123,7 +137,12 @@ impl Source {
         for pos in 1..=1354 {
             for part in 0..2 {
                 let pk = instr::modis_day_packet(self.modis_scan & 7, pos, part == 1, line);
-                m.add(64, if part == 0 { 1 } else { 2 }, (pos * 2 & 0x3FFF) as u16, &pk);
+                m.add(
+                    64,
+                    if part == 0 { 1 } else { 2 },
+                    ((pos * 2) & 0x3FFF) as u16,
+                    &pk,
+                );
             }
         }
         self.modis_scan += 1;
@@ -343,7 +362,8 @@ impl Framer {
             frm[1945] = cnt as u8;
             frm[1946] = (cnt >> 8 & 15) as u8;
             for x in 0..1928 {
-                frm[16 + x] = (test_pixel(self.ccd_id, x, self.ccd_pass * 495 + self.ccd_line) >> 4) as u8;
+                frm[16 + x] =
+                    (test_pixel(self.ccd_id, x, self.ccd_pass * 495 + self.ccd_line) >> 4) as u8;
             }
             self.pmss.extend_from_slice(&frm);
             self.ccd_line += 1;
@@ -468,6 +488,8 @@ pub fn test_cadus(p: Profile, frames: usize) -> Vec<u8> {
 }
 
 const SPAN: i64 = 8;
+const TAPS: usize = 2 * SPAN as usize;
+const PHASES: usize = 256;
 
 pub struct XbandGen {
     pub cfg: GenConfig,
@@ -475,7 +497,10 @@ pub struct XbandGen {
     l: Link,
     pub framer: Framer,
     bits: VecDeque<u8>,
-    pulse: PulseTable,
+    /// The pulse at PHASES fractions of a symbol, TAPS taps each (oldest symbol first).
+    poly: Vec<f32>,
+    /// Gaussian samples (unit variance), picked at random: cheaper than a Box-Muller pair per sample.
+    gauss: Vec<f32>,
     syms: usize,
     i_ring: [f32; 64],
     q_ring: [f32; 64],
@@ -500,7 +525,22 @@ impl XbandGen {
         let cfg = GenConfig { rate, ..cfg };
         let syms = if l.md == Mod::Bpsk { 1 } else { 2 };
         let pulse = PulseTable::new(l.alpha, SPAN);
-        let scale = 1.0 / (if syms == 2 { 2.0 * pulse.energy } else { pulse.energy }).sqrt();
+        let mut poly = vec![0f32; PHASES * TAPS];
+        for ph in 0..PHASES {
+            for j in 0..TAPS {
+                let d = ph as f64 / PHASES as f64 + (SPAN - 1) as f64 - j as f64;
+                poly[ph * TAPS + j] = pulse.h(d);
+            }
+        }
+        let mut grng = Rng::new(cfg.seed ^ 0x5EED);
+        let gauss: Vec<f32> = (0..1 << 16).map(|_| grng.gauss()).collect();
+        let scale = 1.0
+            / (if syms == 2 {
+                2.0 * pulse.energy
+            } else {
+                pulse.energy
+            })
+            .sqrt();
         let sigma = if cfg.snr_db < 99.0 {
             let n0 = 1.0 / (10f64.powf(cfg.snr_db / 10.0) * l.symbol_rate);
             (n0 * rate / 2.0).sqrt() as f32
@@ -512,18 +552,23 @@ impl XbandGen {
             l,
             framer: Framer::new(cfg.profile),
             bits: VecDeque::new(),
-            pulse,
+            poly,
+            gauss,
             syms,
             i_ring: [0.0; 64],
             q_ring: [0.0; 64],
             sym_n: 0,
             s_time: 0.0,
             tstep: l.symbol_rate * (1.0 + cfg.clock_ppm * 1e-6) / rate,
-            rot: ((cfg.phase_deg * PI / 180.0).cos(), (cfg.phase_deg * PI / 180.0).sin()),
+            rot: (
+                (cfg.phase_deg * PI / 180.0).cos(),
+                (cfg.phase_deg * PI / 180.0).sin(),
+            ),
             rot_n: 0,
             scale,
             sigma,
             rng: Rng::new(cfg.seed),
+
             cfg,
         }
     }
@@ -551,6 +596,39 @@ impl XbandGen {
         self.sym_n += 1;
     }
 
+    /// One rail at symbol time `t`: the polyphase pulse of the nearest of `PHASES` fractions.
+    #[inline]
+    fn rail(&self, ring: &[f32; 64], t: f64) -> f32 {
+        let k0 = t.floor() as i64;
+        let ph = (((t - k0 as f64) * PHASES as f64) as usize).min(PHASES - 1);
+        let taps = &self.poly[ph * TAPS..(ph + 1) * TAPS];
+        let first = k0 - SPAN + 1;
+        let mut acc = 0f32;
+        if first >= 0 {
+            for (j, &h) in taps.iter().enumerate() {
+                acc += ring[((first + j as i64) & 63) as usize] * h;
+            }
+        } else {
+            for (j, &h) in taps.iter().enumerate() {
+                let k = first + j as i64;
+                if k >= 0 {
+                    acc += ring[(k & 63) as usize] * h;
+                }
+            }
+        }
+        acc
+    }
+
+    #[inline]
+    fn noise(&mut self) -> Complex32 {
+        let r = self.rng.next_u64();
+        let g = &self.gauss;
+        Complex32::new(
+            g[(r & 0xFFFF) as usize] * self.sigma,
+            g[(r >> 32 & 0xFFFF) as usize] * self.sigma,
+        )
+    }
+
     pub fn generate_into(&mut self, out: &mut [Complex32]) {
         let oq = if self.l.md == Mod::Oqpsk { 0.5 } else { 0.0 };
         let w = 2.0 * PI * self.cfg.cfo_hz / self.cfg.rate;
@@ -559,15 +637,12 @@ impl XbandGen {
             while self.sym_n - SPAN - 2 < self.s_time as i64 {
                 self.next_sym();
             }
-            let k0 = self.s_time.floor() as i64;
-            let (mut a, mut b) = (0f32, 0f32);
-            for k in (k0 - SPAN + 1).max(0)..=k0 + SPAN {
-                let d = self.s_time - k as f64;
-                a += self.i_ring[(k & 63) as usize] * self.pulse.h(d);
-                if self.syms == 2 {
-                    b += self.q_ring[(k & 63) as usize] * self.pulse.h(d - oq);
-                }
-            }
+            let a = self.rail(&self.i_ring, self.s_time);
+            let b = if self.syms == 2 {
+                self.rail(&self.q_ring, self.s_time - oq)
+            } else {
+                0.0
+            };
             // the phase ambiguity on the shaped signal (a rotation moves an OQPSK rail by half a symbol)
             let (a, mut b) = match self.cfg.ambiguity & 3 {
                 0 => (a, b),
@@ -584,11 +659,13 @@ impl XbandGen {
             self.rot = (c * wc - s * ws, c * ws + s * wc);
             self.rot_n = self.rot_n.wrapping_add(1);
             if self.rot_n & 1023 == 0 {
-                let n = (self.rot.0 * self.rot.0 + self.rot.1 * self.rot.1).sqrt().max(1e-9);
+                let n = (self.rot.0 * self.rot.0 + self.rot.1 * self.rot.1)
+                    .sqrt()
+                    .max(1e-9);
                 self.rot = (self.rot.0 / n, self.rot.1 / n);
             }
             if self.sigma > 0.0 {
-                v += self.rng.cgauss(self.sigma);
+                v += self.noise();
             }
             *o = v;
             self.s_time += self.tstep;
