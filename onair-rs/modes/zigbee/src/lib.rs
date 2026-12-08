@@ -12,6 +12,7 @@
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
 pub mod ieee154;
+pub mod sidewalk;
 pub mod sigfox;
 pub mod util;
 pub mod whart;
@@ -79,6 +80,24 @@ fn sigfox_gen() -> Box<dyn Generator> {
     Box::new(sigfox::testsig::SigfoxGen::new(
         SIGFOX,
         sigfox::testsig::SigfoxGenConfig::new(SIGFOX_RATE),
+    ))
+}
+
+pub const SIDEWALK: ModeId = ModeId("sidewalk");
+/// Amazon Sidewalk: 2 Msps at 915 MHz holds nine 200 kHz channels.
+pub const SIDEWALK_RATE: f64 = 2.0e6;
+pub const SIDEWALK_CENTER: f64 = 915.0e6;
+
+fn sidewalk_rx() -> Box<dyn Receiver> {
+    Box::new(sidewalk::rx::SidewalkReceiver::new(SIDEWALK, SIDEWALK_RATE))
+}
+fn sidewalk_gen() -> Box<dyn Generator> {
+    Box::new(sidewalk::testsig::SidewalkGen::new(
+        SIDEWALK,
+        SIDEWALK_RATE,
+        30.0,
+        0.0,
+        1,
     ))
 }
 
@@ -151,5 +170,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: sigfox_rx,
         generator: Some(sigfox_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: SIDEWALK,
+            name: "Amazon Sidewalk",
+            group: MESH,
+            blurb: "Amazon Sidewalk: gateway beacons and data frame headers on every 200 kHz FSK channel of the capture (receive only, payloads encrypted)",
+            default_frequency: SIDEWALK_CENTER,
+            sample_rate: SIDEWALK_RATE,
+            source_rate: SIDEWALK_RATE,
+            bandwidth: 1.8e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "amazon sidewalk echo ring tile 900 mhz 915 fsk gfsk 50 kbit beacon gateway iot",
+        },
+        receiver: sidewalk_rx,
+        generator: Some(sidewalk_gen),
     },
 ];

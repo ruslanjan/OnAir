@@ -43,6 +43,15 @@ The three repetitions are merged into one message (one decode per message, the t
 Device ID, counter, payload or single bit, downlink request, authentication code (shown, never checked). Waterfall image.
 Test signal: the C++ one (four made-up devices, three ranks each, random frequencies within +-80 kHz).
 
+### `sidewalk` - Amazon Sidewalk (core/src/sidewalk)
+
+A 2 Msps capture at 915 MHz: every 200 kHz grid channel inside 45 % of the rate (nine here) is mixed to 0 Hz and averaged to
+200 kHz; every 0.25 s each channel is searched for 50 kbit/s GFSK frames (preamble + sync 0x904E, PHR, PN9 de-whitening with
+both seeds, FCS with four CCITT variants). Link Layer beacons (gateway and PAN IDs, cloud and load state, hop seed and
+sequence) and message headers (source, destination, sequence, payload length; payloads encrypted). The hop channel shuffler
+is ported for the test signal. Tables: gateways, devices, frames per channel. Streaming here (the C++ re-mixed its whole
+buffer every 0.25 s).
+
 ## Tests (`cargo test --release -p onair-mode-zigbee`)
 
 * Zigbee O-QPSK: all 12 frames at 30 dB; all but at most one at 4 dB SNR (in 2 MHz) with a +60 kHz offset and a +40 ppm clock
@@ -53,6 +62,8 @@ Test signal: the C++ one (four made-up devices, three ranks each, random frequen
   single-channel capture at 10 dB.
 * Sigfox: the public example frame parses; all four devices with all three ranks at 14 dB in 100 Hz with -1.5 kHz and
   15 Hz/s drift (100 bit/s), and at 600 bit/s at 1.024 Msps; noise alone gives nothing.
+* Sidewalk: every PHY variant (4 FCS conventions, 2 whitening seeds) round-trips; beacon and data frame at 12 dB (in
+  200 kHz) with +3 kHz over a 2 Msps capture; a 1.2 Msps capture with the centre unknown.
 * Blocks of 1, 37 and 4096 samples give the same decodes; empty, NaN, huge and random input and 20 000 random PSDUs do not panic.
 
 ## Not ported
