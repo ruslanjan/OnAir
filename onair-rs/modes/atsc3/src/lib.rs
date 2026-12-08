@@ -12,14 +12,19 @@
 // `!(x > y)` is meant: it is also true for NaN
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+pub mod bb;
 pub mod bch;
 pub mod bicm;
 pub mod bootstrap;
 pub mod fft;
+pub mod frame;
 pub mod l1;
 pub mod ldpc;
 pub mod ofdm;
+pub mod preamble;
+pub mod subframe;
 pub mod tables;
+pub mod ti;
 pub mod util;
 
 use onair_core::ModeDef;
