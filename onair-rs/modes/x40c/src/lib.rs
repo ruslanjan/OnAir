@@ -17,6 +17,7 @@ pub mod cwkeying;
 pub mod fskan;
 pub mod glitch;
 pub mod nfmdev;
+pub mod noisefloor;
 pub mod occbw;
 pub mod papr;
 pub mod plnoise;
@@ -206,5 +207,18 @@ pub const MODES: &[ModeDef] = &[
         "power line noise interference rfi arcing insulator impulse noise dimmer switching supply mains 100 hz 120 hz noise hunting locator",
         plnoise::receiver,
         plnoise::generator,
+    ),
+    def(
+        noisefloor::ID,
+        "Noise floor logger",
+        METERS,
+        "Noise floor: sub-band floors, rises, baseline",
+        145.0e6,
+        noisefloor::RATE,
+        noisefloor::RATE,
+        2_000_000.0,
+        "noise floor logger rfi interference rise baseline sub-band monitor switching supply inverter led urban noise",
+        noisefloor::receiver,
+        noisefloor::generator,
     ),
 ];
