@@ -11,6 +11,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod em4100;
 pub mod darc;
 pub mod ammon;
 pub mod beacon;
@@ -219,5 +220,18 @@ pub const MODES: &[ModeDef] = &[
         "gnss gps jammer interference chirp jamming spoofing l1 1575 l2 1227 glonass galileo beidou detector sawtooth",
         gnssjam::receiver,
         gnssjam::generator,
+    ),
+    def(
+        em4100::ID,
+        "EM4100 LF RFID (125 kHz)",
+        "Smart Devices & RFID",
+        "EM4100 tags: ID and modulation depth",
+        125e3,
+        em4100::RATE,
+        250_000.0,
+        20_000.0,
+        "em4100 em4102 rfid lf 125 khz tag manchester proximity card access control fob",
+        em4100::receiver,
+        em4100::generator,
     ),
 ];
