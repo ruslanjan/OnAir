@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-dvbt"
-description = "OnAir modes: dvbt"
+description = "OnAir modes: dvbt (DVB-T and DVB-T2, automatic; TV standard detection)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,8 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-tvcore.workspace = true
 log.workspace = true
+rustfft.workspace = true
+onair_fec = { path = "../../../rust/onair_fec" }
+rayon = "1.12.0"
