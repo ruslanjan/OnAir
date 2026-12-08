@@ -45,7 +45,13 @@ fn block_sizes() {
         let mut c = Collected::default();
         feed_blocks(&mut rx, &x, b, &mut c);
         assert!(c.all_text().contains("LY2ABC"), "{b}: {}", c.all_text());
-        r.push((c.all_text(), c.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>()));
+        r.push((
+            c.all_text(),
+            c.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>(),
+        ));
     }
     assert_eq!(r[0], r[1]);
     assert_eq!(r[0], r[2]);
@@ -57,5 +63,9 @@ fn noise_and_bad_input() {
     abuse(&mut rx, RATE);
     let mut g = Mt63Gen::new("", 1000, false, 1500.0, -200.0, 4);
     let c = run(&mut g, 20.0, 4096);
-    assert!(c.decodes.is_empty() && c.all_text().trim().is_empty(), "{}", c.all_text());
+    assert!(
+        c.decodes.is_empty() && c.all_text().trim().is_empty(),
+        "{}",
+        c.all_text()
+    );
 }

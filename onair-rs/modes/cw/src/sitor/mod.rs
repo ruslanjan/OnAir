@@ -39,7 +39,10 @@ impl SitorReceiver {
     pub fn new() -> SitorReceiver {
         SitorReceiver {
             front: fsk::FskFront::new(RATE, 170.0, 100.0),
-            fec: [navtex::FecDecoder::new(false), navtex::FecDecoder::new(true)],
+            fec: [
+                navtex::FecDecoder::new(false),
+                navtex::FecDecoder::new(true),
+            ],
             arq: [arq::ArqMonitor::new(false), arq::ArqMonitor::new(true)],
             bits: Vec::new(),
             level: -200.0,
@@ -49,7 +52,12 @@ impl SitorReceiver {
     }
 
     fn navtex_decode(m: &navtex::NavtexMessage) -> Decode {
-        let first = m.text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+        let first = m
+            .text
+            .lines()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("")
+            .trim();
         Decode::new(ID, format!("NAVTEX {}: {}", m.header, first))
             .field("kind", "SITOR-B / NAVTEX")
             .field("header", &m.header)
@@ -85,7 +93,11 @@ impl Receiver for SitorReceiver {
         // SITOR-B: the wrong polarity reads no valid words, so both go out (in the order of the polarities)
         for k in 0..2 {
             let chars = std::mem::take(&mut self.fec[k].chars);
-            let s: String = chars.iter().filter(|&&c| c != b'\r').map(|&c| c as char).collect();
+            let s: String = chars
+                .iter()
+                .filter(|&&c| c != b'\r')
+                .map(|&c| c as char)
+                .collect();
             push_text(out, "SITOR-B", &s);
             for m in std::mem::take(&mut self.fec[k].messages) {
                 out.decodes.push(Self::navtex_decode(&m));
@@ -106,7 +118,10 @@ impl Receiver for SitorReceiver {
             crate::common::keep_tail(&mut self.arq_text, 4000);
             for e in std::mem::take(&mut self.arq[k].events) {
                 push_text(out, "SITOR-A", &format!("\n[{e}]\n"));
-                if e.contains("call to") || e.contains("end of communication") || e.contains("link lost") {
+                if e.contains("call to")
+                    || e.contains("end of communication")
+                    || e.contains("link lost")
+                {
                     let mut d = Decode::new(ID, e.clone()).field("kind", "SITOR-A");
                     if !self.arq[k].selcall.is_empty() {
                         d = d.field("selcall", &self.arq[k].selcall);
@@ -121,8 +136,16 @@ impl Receiver for SitorReceiver {
         }
     }
     fn status(&self) -> RxStatus {
-        let k = if self.fec[1].valid_chars > self.fec[0].valid_chars { 1 } else { 0 };
-        let q = if self.arq[1].stats.blocks > self.arq[0].stats.blocks { 1 } else { 0 };
+        let k = if self.fec[1].valid_chars > self.fec[0].valid_chars {
+            1
+        } else {
+            0
+        };
+        let q = if self.arq[1].stats.blocks > self.arq[0].stats.blocks {
+            1
+        } else {
+            0
+        };
         let a = &self.arq[q].stats;
         let info = self.front.info;
         RxStatus {
@@ -136,7 +159,11 @@ impl Receiver for SitorReceiver {
                     a.blocks,
                     a.new_blocks,
                     a.repeats,
-                    if self.arq[q].selcall.is_empty() { String::new() } else { format!(", call {}", self.arq[q].selcall) }
+                    if self.arq[q].selcall.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", call {}", self.arq[q].selcall)
+                    }
                 )
             } else if info.found {
                 format!(
@@ -200,7 +227,11 @@ impl SitorGen {
         let mut v = fsk_samples(&fec_bits(NAVTEX_TEXT, 3.0), RATE, 1700.0, amp);
         v.extend(vec![Complex32::default(); RATE as usize]);
         let cfg = arq::ArqGenCfg::default();
-        v.extend(arq::gen_sitor_arq(&cfg, "QTC 1 MSG FOR MV NORTHERN STAR\nTKS 73\n").iter().map(|x| *x * amp));
+        v.extend(
+            arq::gen_sitor_arq(&cfg, "QTC 1 MSG FOR MV NORTHERN STAR\nTKS 73\n")
+                .iter()
+                .map(|x| *x * amp),
+        );
         v.extend(vec![Complex32::default(); RATE as usize]);
         SitorGen {
             loop_: v,

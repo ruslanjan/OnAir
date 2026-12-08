@@ -36,8 +36,16 @@ fn check_all(c: &Collected) {
     ] {
         assert!(has(p), "{p} missing: {s:#?}");
     }
-    let id = c.decodes.iter().find(|d| d.summary.starts_with("IDFrame")).unwrap();
-    assert!(id.fields.iter().any(|(k, v)| k == "locator" && v == "KO24HL"));
+    let id = c
+        .decodes
+        .iter()
+        .find(|d| d.summary.starts_with("IDFrame"))
+        .unwrap();
+    assert!(
+        id.fields
+            .iter()
+            .any(|(k, v)| k == "locator" && v == "KO24HL")
+    );
 }
 
 #[test]
@@ -57,7 +65,14 @@ fn offset_and_clock() {
     let sec = g.seconds();
     let c = run(&mut g, sec, 4096);
     check_all(&c);
-    let off: f64 = c.decodes[0].fields.iter().find(|(k, _)| k == "offset_hz").unwrap().1.parse().unwrap();
+    let off: f64 = c.decodes[0]
+        .fields
+        .iter()
+        .find(|(k, _)| k == "offset_hz")
+        .unwrap()
+        .1
+        .parse()
+        .unwrap();
     assert!((off - 31.0).abs() < 3.0, "{off}");
 }
 

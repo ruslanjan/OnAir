@@ -41,7 +41,12 @@ struct Codes {
 }
 
 fn build_codes() -> Codes {
-    let mut c = Codes { single: [0; 29], pair: [[-1; 3]; 29], enc: [[0; 2]; 256], has: [false; 256] };
+    let mut c = Codes {
+        single: [0; 29],
+        pair: [[-1; 3]; 29],
+        enc: [[0; 2]; 256],
+        has: [false; 256],
+    };
     for i in 1..=26 {
         c.single[i] = b'a' as i32 + i as i32 - 1;
     }
@@ -58,8 +63,21 @@ fn build_codes() -> Codes {
     }
     c.pair[28][1] = 0;
     let m31 = [
-        '=' as i32, '[' as i32, '\\' as i32, ']' as i32, '^' as i32, '_' as i32, '{' as i32, '|' as i32, '}' as i32,
-        '`' as i32, 177, 247, 176, 215, 163,
+        '=' as i32,
+        '[' as i32,
+        '\\' as i32,
+        ']' as i32,
+        '^' as i32,
+        '_' as i32,
+        '{' as i32,
+        '|' as i32,
+        '}' as i32,
+        '`' as i32,
+        177,
+        247,
+        176,
+        215,
+        163,
     ];
     for i in 0..15 {
         c.pair[i][2] = m31[i];
@@ -144,7 +162,11 @@ pub fn crc8hex(s: &str) -> String {
     for b in s.bytes() {
         crc ^= b;
         for _ in 0..8 {
-            crc = if crc & 0x80 != 0 { (crc << 1) ^ 0x07 } else { crc << 1 };
+            crc = if crc & 0x80 != 0 {
+                (crc << 1) ^ 0x07
+            } else {
+                crc << 1
+            };
         }
     }
     format!("{crc:02x}")
@@ -252,7 +274,11 @@ impl Default for Rx {
 
 impl Rx {
     pub fn new() -> Rx {
-        let hw = |n: usize| (0..n).map(|k| (0.5 - 0.5 * (2.0 * PI * k as f64 / n as f64).cos()) as f32).collect();
+        let hw = |n: usize| {
+            (0..n)
+                .map(|k| (0.5 - 0.5 * (2.0 * PI * k as f64 / n as f64).cos()) as f32)
+                .collect()
+        };
         let mut r = Rx {
             speed_req: -1,
             raw: vec![Complex32::default(); 1 << RAW_BITS],
@@ -317,8 +343,9 @@ impl Rx {
     }
 
     fn spectrum_frame(&mut self, end: i64) {
-        let mut b: Vec<Complex32> =
-            (0..N).map(|i| self.raw[((end - N as i64 + i as i64) & MASK) as usize] * self.win[i]).collect();
+        let mut b: Vec<Complex32> = (0..N)
+            .map(|i| self.raw[((end - N as i64 + i as i64) & MASK) as usize] * self.win[i])
+            .collect();
         self.fft.run(&mut b);
         let scale = 4.0 / (N as f32 * N as f32);
         for k in 0..N / 2 {
@@ -395,7 +422,9 @@ impl Rx {
         let mut end = self.n;
         while end - LAT_N as i64 >= self.n - hist_n {
             let mut b: Vec<Complex32> = (0..LAT_N)
-                .map(|i| self.raw[((end - LAT_N as i64 + i as i64) & MASK) as usize] * self.win_lat[i])
+                .map(|i| {
+                    self.raw[((end - LAT_N as i64 + i as i64) & MASK) as usize] * self.win_lat[i]
+                })
                 .collect();
             self.fft_lat.run(&mut b);
             end -= LAT_HOP;
@@ -417,7 +446,11 @@ impl Rx {
             let c = (p[im] as f64).ln();
             let r = (p[im + 1] as f64 + 1e-30).ln();
             let den = l - 2.0 * c + r;
-            let d = if den < -1e-12 { 0.5 * (l - r) / den } else { 0.0 };
+            let d = if den < -1e-12 {
+                0.5 * (l - r) / den
+            } else {
+                0.0
+            };
             let f = ((b0 + im) as f64 + d.clamp(-0.5, 0.5)) * bh;
             s += Cd::from_polar(1.0, 2.0 * PI * (f - fc_start) / sp);
             cnt += 1;
@@ -442,7 +475,10 @@ impl Rx {
 
     fn start_phasors(&mut self, gb: i64) {
         for k in 0..POS {
-            self.b[k] = Cd::from_polar(1.0, -(self.omega[k] * BLK as f64 * gb as f64).rem_euclid(2.0 * PI));
+            self.b[k] = Cd::from_polar(
+                1.0,
+                -(self.omega[k] * BLK as f64 * gb as f64).rem_euclid(2.0 * PI),
+            );
         }
     }
 
@@ -484,7 +520,11 @@ impl Rx {
     fn energies(&self, a: i64, b: i64, e: &mut [f64; POS]) {
         let (ra, rb) = (self.row(a), self.row(b));
         for k in 0..POS {
-            e[k] = if self.valid[k] { (self.pre[rb + k] - self.pre[ra + k]).norm_sqr() } else { 0.0 };
+            e[k] = if self.valid[k] {
+                (self.pre[rb + k] - self.pre[ra + k]).norm_sqr()
+            } else {
+                0.0
+            };
         }
     }
 
@@ -493,7 +533,11 @@ impl Rx {
     }
 
     fn score_grid(&self, si: usize, gb_start: i64, gb_end: i64) -> Fit {
-        let mut f = Fit { speed: -1, rep: 1.0, ..Default::default() };
+        let mut f = Fit {
+            speed: -1,
+            rep: 1.0,
+            ..Default::default()
+        };
         let nb = sym_sec(si) * FS / BLK as f64;
         let m = (24f64).min(((gb_end - gb_start) as f64 / nb).floor() - 1.0);
         if m < 6.0 {
@@ -528,7 +572,13 @@ impl Rx {
             let rr = rep as f64 / (m - 1).max(1) as f64;
             let sc = pf * (1.0 - rr) * (1.0 - rr);
             if sc > f.score {
-                f = Fit { score: sc, pf, rep: rr, speed: si as i32, start: region + phi };
+                f = Fit {
+                    score: sc,
+                    pf,
+                    rep: rr,
+                    speed: si as i32,
+                    start: region + phi,
+                };
             }
         }
         f
@@ -551,7 +601,11 @@ impl Rx {
         }
         self.gb_done = gb_end;
         self.gb_first = gb_start;
-        let mut best = Fit { speed: -1, rep: 1.0, ..Default::default() };
+        let mut best = Fit {
+            speed: -1,
+            rep: 1.0,
+            ..Default::default()
+        };
         for si in 0..SPEEDS {
             if self.speed_req >= 0 && self.speed_req != si as i32 {
                 continue;
@@ -623,10 +677,10 @@ impl Rx {
                 }
                 if self.prev_tone >= 0 {
                     let nib = (w as i32 - self.prev_tone - 1).rem_euclid(TONES);
-                    if let Some(c) = self.dec.push(nib) {
-                        if c > 0 {
-                            self.chars.push((c, b as f64 * BLK as f64 / FS));
-                        }
+                    if let Some(c) = self.dec.push(nib)
+                        && c > 0
+                    {
+                        self.chars.push((c, b as f64 * BLK as f64 / FS));
                     }
                 }
                 self.prev_tone = w as i32;
@@ -685,10 +739,10 @@ impl Rx {
             self.cooldown -= x.len() as f64 / FS;
         } else if self.frames >= 4 && self.n > 6 * FS as i64 {
             self.frames = 0;
-            if let Some(fc) = self.find_band() {
-                if !self.try_sync(fc) {
-                    self.cooldown = 1.5;
-                }
+            if let Some(fc) = self.find_band()
+                && !self.try_sync(fc)
+            {
+                self.cooldown = 1.5;
             }
         }
     }
@@ -705,10 +759,10 @@ mod tests {
         let mut d = CharDecoder::default();
         let mut out = String::new();
         for w in tones.windows(2) {
-            if let Some(c) = d.push((w[1] - w[0] - 1).rem_euclid(TONES)) {
-                if c > 0 {
-                    out.push(c as u8 as char);
-                }
+            if let Some(c) = d.push((w[1] - w[0] - 1).rem_euclid(TONES))
+                && c > 0
+            {
+                out.push(c as u8 as char);
             }
         }
         let c = d.flush();

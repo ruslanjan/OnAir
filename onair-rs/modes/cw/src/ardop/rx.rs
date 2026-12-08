@@ -72,7 +72,11 @@ fn kaiser_lowpass(n: usize, fc: f64, beta: f64) -> Vec<f64> {
     let h: Vec<f64> = (0..n)
         .map(|i| {
             let x = i as f64 - m;
-            let sinc = if x == 0.0 { 2.0 * fc } else { (2.0 * PI * fc * x).sin() / (PI * x) };
+            let sinc = if x == 0.0 {
+                2.0 * fc
+            } else {
+                (2.0 * PI * fc * x).sin() / (PI * x)
+            };
             let r = x / m;
             sinc * i0(beta * (1.0 - r * r).max(0.0).sqrt()) / i0b
         })
@@ -132,7 +136,8 @@ impl ArdopRx {
             for t in 0..2 {
                 let f = if t == 1 { LEAD2 } else { LEAD1 } + d;
                 for n in 0..WIN {
-                    tone_t[(h * 2 + t) * WIN + n] = Complex32::from_polar(1.0, (-2.0 * PI * f * n as f64 / FS) as f32);
+                    tone_t[(h * 2 + t) * WIN + n] =
+                        Complex32::from_polar(1.0, (-2.0 * PI * f * n as f64 / FS) as f32);
                 }
             }
         }
@@ -207,10 +212,17 @@ impl ArdopRx {
             let old = self.ring[((self.na - WIN as i64) & MASK) as usize];
             self.ring[(self.na & MASK) as usize] = y;
             self.na += 1;
-            self.sumsq += y.norm_sqr() as f64 - if self.na > WIN as i64 { old.norm_sqr() as f64 } else { 0.0 };
+            self.sumsq += y.norm_sqr() as f64
+                - if self.na > WIN as i64 {
+                    old.norm_sqr() as f64
+                } else {
+                    0.0
+                };
             if self.na % 8192 == 0 {
                 // the running sum drifts with rounding: recompute it now and then
-                self.sumsq = (0..WIN as i64).map(|k| self.ring[((self.na - 1 - k) & MASK) as usize].norm_sqr() as f64).sum();
+                self.sumsq = (0..WIN as i64)
+                    .map(|k| self.ring[((self.na - 1 - k) & MASK) as usize].norm_sqr() as f64)
+                    .sum();
             }
             if self.na >= WIN as i64 && self.na % HOP_N == 0 {
                 self.hop();
@@ -235,7 +247,11 @@ impl ArdopRx {
                 return;
             }
             St::BodyWait => {
-                self.low_run = if self.sumsq < 0.2 * self.ref_pow * WIN as f64 { self.low_run + 1 } else { 0 };
+                self.low_run = if self.sumsq < 0.2 * self.ref_pow * WIN as f64 {
+                    self.low_run + 1
+                } else {
+                    0
+                };
                 if self.na >= self.end_need || self.low_run >= 40 {
                     self.body(self.na < self.end_need);
                 }
@@ -257,7 +273,11 @@ impl ArdopRx {
                 }
                 e += acc.norm_sqr() as f64 / WIN as f64;
             }
-            cur2[h] = if sq > 1e-9 { (e / sq).min(1.5) as f32 } else { 0.0 };
+            cur2[h] = if sq > 1e-9 {
+                (e / sq).min(1.5) as f32
+            } else {
+                0.0
+            };
             self.f2[h][hi] = cur2[h];
         }
         self.hop_count += 1;
@@ -377,8 +397,9 @@ impl ArdopRx {
             }
         }
         self.s += best_sh;
-        let m: Vec<[f64; 4]> =
-            (0..HEADER_SYMS).map(|k| self.tones(1425.0, 50.0, self.s + (k * WIN) as i64, WIN)).collect();
+        let m: Vec<[f64; 4]> = (0..HEADER_SYMS)
+            .map(|k| self.tones(1425.0, 50.0, self.s + (k * WIN) as i64, WIN))
+            .collect();
         let (mut snr_num, mut snr_den) = (0.0, 0.0);
         for mk in &m {
             let e: Vec<f64> = mk.iter().map(|v| v * v).collect();
@@ -387,10 +408,16 @@ impl ArdopRx {
             snr_num += mx;
             snr_den += (oth - mx) / 3.0;
         }
-        let hard = |k: usize| -> u8 { (0..4).fold(0usize, |s, j| if m[k][j] > m[k][s] { j } else { s }) as u8 };
+        let hard = |k: usize| -> u8 {
+            (0..4).fold(0usize, |s, j| if m[k][j] > m[k][s] { j } else { s }) as u8
+        };
         let dist = |k: usize, sym: u8| -> f64 {
             let sum: f64 = m[k].iter().sum();
-            if sum > 0.0 { 1.0 - m[k][sym as usize] / sum } else { 1.0 }
+            if sum > 0.0 {
+                1.0 - m[k][sym as usize] / sum
+            } else {
+                1.0
+            }
         };
         let mut best_code = None;
         let mut best_dist = 9.0;
@@ -415,7 +442,9 @@ impl ArdopRx {
         };
         // the check: the hard symbols are the type and its parity
         let par = proto::type_parity(code);
-        let hard_ok = (0..4).all(|k| hard(k) == (code >> (6 - 2 * k)) & 3) && hard(4) == par && hard(9) == par;
+        let hard_ok = (0..4).all(|k| hard(k) == (code >> (6 - 2 * k)) & 3)
+            && hard(4) == par
+            && hard(9) == par;
         if !hard_ok {
             self.give_up();
             return;
@@ -427,7 +456,11 @@ impl ArdopRx {
             sid: code ^ b1,
             def: def.clone(),
             offset_hz: self.d_hz,
-            tone_snr_db: if snr_den > 0.0 { (10.0 * (snr_num / snr_den).log10()).clamp(-20.0, 60.0) } else { 40.0 },
+            tone_snr_db: if snr_den > 0.0 {
+                (10.0 * (snr_num / snr_den).log10()).clamp(-20.0, 60.0)
+            } else {
+                40.0
+            },
             time_sec: (self.s - 160) as f64 / FS,
             ..Default::default()
         };
@@ -444,13 +477,21 @@ impl ArdopRx {
                     _ => 2.0,
                 };
                 let bytes = (1 + def.data_bytes + 2 + def.rs_bytes) as f64;
-                let secs = if def.baud > 0 { bytes * 8.0 / bps / def.baud as f64 + 0.1 } else { 0.5 };
+                let secs = if def.baud > 0 {
+                    bytes * 8.0 / bps / def.baud as f64 + 0.1
+                } else {
+                    0.5
+                };
                 self.finish(self.s + HEADER_SAMPLES + (secs * FS) as i64);
             }
             Some(0) => self.finish(self.s + HEADER_SAMPLES),
             Some(n) => {
                 self.body_len = n;
-                self.sym_len = if def.kind == Kind::Data && def.baud == 100 { 80 } else { WIN };
+                self.sym_len = if def.kind == Kind::Data && def.baud == 100 {
+                    80
+                } else {
+                    WIN
+                };
                 self.end_need = self.s + HEADER_SAMPLES + (n * 4 * self.sym_len) as i64 + 8;
                 self.ref_pow = (self.sumsq / WIN as f64).max(1e-12);
                 self.low_run = 0;
@@ -465,7 +506,11 @@ impl ArdopRx {
             self.finish(self.na);
             return;
         }
-        let (base, step) = if self.sym_len == 80 { (1350.0, 100.0) } else { (1425.0, 50.0) };
+        let (base, step) = if self.sym_len == 80 {
+            (1350.0, 100.0)
+        } else {
+            (1425.0, 50.0)
+        };
         let mut pos = self.s + HEADER_SAMPLES;
         let mut by = vec![0u8; self.body_len];
         for b in by.iter_mut() {

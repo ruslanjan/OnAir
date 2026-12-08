@@ -150,7 +150,11 @@ impl Cp16Rx {
     /// The audio frequency of the left column (Hz above or below the dial).
     pub fn base_hz(&self) -> f64 {
         let s = arr_shift(self.arr) as f64;
-        if self.lsb { -(self.comb_f + (15.0 + s) * self.comb_d) } else { self.comb_f + s * self.comb_d }
+        if self.lsb {
+            -(self.comb_f + (15.0 + s) * self.comb_d)
+        } else {
+            self.comb_f + s * self.comb_d
+        }
     }
 
     // ------------------------------------------------------------ carriers
@@ -166,7 +170,9 @@ impl Cp16Rx {
     }
     fn comb_score(&self, f: f64, d: f64) -> f32 {
         let on: f32 = (0..CARRIERS).map(|j| self.a_at(f + j as f64 * d)).sum();
-        let gap: f32 = (0..CARRIERS - 1).map(|j| self.a_at(f + (j as f64 + 0.5) * d)).sum();
+        let gap: f32 = (0..CARRIERS - 1)
+            .map(|j| self.a_at(f + (j as f64 + 0.5) * d))
+            .sum();
         (on - gap * 16.0 / 15.0) / 16.0
     }
 
@@ -205,7 +211,10 @@ impl Cp16Rx {
             sp1 = f64::min(sp1, self.comb_d + 0.3);
         }
         let range = if near {
-            (self.comb_f - 0.4 * self.comb_d, self.comb_f + 0.4 * self.comb_d)
+            (
+                self.comb_f - 0.4 * self.comb_d,
+                self.comb_f + 0.4 * self.comb_d,
+            )
         } else {
             // the strongest 300 Hz of the band
             let wbox = (300.0 / BIN) as usize;
@@ -267,13 +276,19 @@ impl Cp16Rx {
             if lo >= hi {
                 continue;
             }
-            let k = (lo..=hi).max_by(|&a, &b| self.a[a as usize].total_cmp(&self.a[b as usize])).unwrap_or(lo) as usize;
+            let k = (lo..=hi)
+                .max_by(|&a, &b| self.a[a as usize].total_cmp(&self.a[b as usize]))
+                .unwrap_or(lo) as usize;
             if self.a[k] < 1.0 || self.a[k] < self.a[k - 1] || self.a[k] < self.a[k + 1] {
                 continue;
             }
             let (a, b, cc) = (self.a[k - 1] as f64, self.a[k] as f64, self.a[k + 1] as f64);
             let den = a - 2.0 * b + cc;
-            let dk = if den < 0.0 { (0.5 * (a - cc) / den).clamp(-0.5, 0.5) } else { 0.0 };
+            let dk = if den < 0.0 {
+                (0.5 * (a - cc) / den).clamp(-0.5, 0.5)
+            } else {
+                0.0
+            };
             pts.push((j as f64, (k as f64 + dk - (N / 2) as f64) * BIN));
         }
         if pts.len() >= 3 {
@@ -375,13 +390,16 @@ impl Cp16Rx {
         let w0i = ((1.0 / proto::MAX_ROW_SEC / res) as usize).max(2);
         let w1i = ((1.0 / proto::MIN_ROW_SEC / res) as usize + 1).min(BIG / 2 - 2);
         let top = i1.max(w1i) + 2;
-        let mag: Vec<f32> = (0..top).map(|i| if i == 0 { 0.0 } else { gg[i].norm() }).collect();
+        let mag: Vec<f32> = (0..top)
+            .map(|i| if i == 0 { 0.0 } else { gg[i].norm() })
+            .collect();
         let mut band = mag[w0i..w1i].to_vec();
         let mm = band.len() / 2;
         band.select_nth_unstable_by(mm, |a, b| a.total_cmp(b));
         let med = band[mm].max(1e-20);
-        let mut peaks: Vec<usize> =
-            (i0..i1).filter(|&i| mag[i] >= mag[i - 1] && mag[i] > mag[i + 1] && mag[i] >= 4.0 * med).collect();
+        let mut peaks: Vec<usize> = (i0..i1)
+            .filter(|&i| mag[i] >= mag[i - 1] && mag[i] > mag[i + 1] && mag[i] >= 4.0 * med)
+            .collect();
         if peaks.is_empty() {
             return None;
         }
@@ -463,7 +481,7 @@ impl Cp16Rx {
                     if i >= l {
                         acc -= mixed[i - l];
                     }
-                    if i + 1 >= l && (i + 1 - l) % STEP == 0 {
+                    if i + 1 >= l && (i + 1 - l).is_multiple_of(STEP) {
                         sum += acc.norm() / l as f32;
                         cnt += 1;
                     }
@@ -520,7 +538,11 @@ impl Cp16Rx {
     fn make_dots(&self, r: &mut Row) {
         for p in 0..POS {
             let d = (r.v[p] - self.n0) / (self.a1 - self.n0);
-            r.d[p] = if d.is_finite() { d.clamp(0.0, 1.0) } else { 0.0 };
+            r.d[p] = if d.is_finite() {
+                d.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
         }
     }
 
@@ -542,7 +564,14 @@ impl Cp16Rx {
     }
 
     fn best_start(&self, from: u64, r: u64, a: usize) -> (u64, proto::Match) {
-        let mut best = (0, proto::Match { ch: '?', score: -1.0, second: 0.0 });
+        let mut best = (
+            0,
+            proto::Match {
+                ch: '?',
+                score: -1.0,
+                second: 0.0,
+            },
+        );
         let s0 = if r >= from + 15 { r - 15 } else { from };
         for s in s0..=r {
             let dots: [[f32; CARRIERS]; ROWS] = std::array::from_fn(|k| {
@@ -587,7 +616,8 @@ impl Cp16Rx {
             }
             // the built-in glyphs sit a little left of the middle (columns 4 .. 10)
             let side = if self.lsb { 1.5 } else { -1.5 };
-            valid[a] = total < 50.0 || (out <= 0.03 * total && (wc(a) + side - centre).abs() <= 2.6);
+            valid[a] =
+                total < 50.0 || (out <= 0.03 * total && (wc(a) + side - centre).abs() <= 2.6);
         }
         if !valid.iter().any(|&v| v) {
             valid[nearest] = true;
@@ -596,7 +626,9 @@ impl Cp16Rx {
     }
 
     fn read_characters(&mut self) {
-        let Some(front) = self.rows.front().map(|r| r.serial) else { return };
+        let Some(front) = self.rows.front().map(|r| r.serial) else {
+            return;
+        };
         if self.read_ptr < front {
             self.read_ptr = front;
         }
@@ -623,7 +655,8 @@ impl Cp16Rx {
                 for a in 0..NUM_ARR {
                     if valid[a] {
                         let t = self.best_start(self.read_ptr, r, a);
-                        if bi.is_none_or(|b| t.1.score > all[b].map(|x| x.1.score).unwrap_or(-1.0)) {
+                        if bi.is_none_or(|b| t.1.score > all[b].map(|x| x.1.score).unwrap_or(-1.0))
+                        {
                             bi = Some(a);
                         }
                         all[a] = Some(t);
@@ -698,7 +731,9 @@ impl Cp16Rx {
             self.comb_ok = true;
             self.lost = 0;
         }
-        let Some((p, b0)) = self.find_timing(w0, w1) else { return };
+        let Some((p, b0)) = self.find_timing(w0, w1) else {
+            return;
+        };
         if !self.time_ok {
             self.period = p;
             self.arr_fixed = false;
@@ -709,12 +744,20 @@ impl Cp16Rx {
             while self.row_at - p >= w0 as f64 {
                 self.row_at -= p;
             }
-            self.events.push(format!("rows of {:.1} ms ({:.2} s a character)", 1000.0 * p / FS, CELL_ROWS as f64 * p / FS));
+            self.events.push(format!(
+                "rows of {:.1} ms ({:.2} s a character)",
+                1000.0 * p / FS,
+                CELL_ROWS as f64 * p / FS
+            ));
         } else {
             self.period = 0.7 * self.period + 0.3 * p;
             let k = ((self.row_at - b0) / p).round();
             let diff = b0 + k * p - self.row_at;
-            self.row_at += if diff.abs() < 0.35 * p { 0.5 * diff } else { diff };
+            self.row_at += if diff.abs() < 0.35 * p {
+                0.5 * diff
+            } else {
+                diff
+            };
         }
         self.time_ok = true;
     }
@@ -731,7 +774,12 @@ impl Cp16Rx {
             }
             let v = self.read_row(self.row_at);
             self.update_levels(&v);
-            self.rows.push_back(Row { serial: self.row_serial, t: self.row_at / FS, v, d: [0.0; POS] });
+            self.rows.push_back(Row {
+                serial: self.row_serial,
+                t: self.row_at / FS,
+                v,
+                d: [0.0; POS],
+            });
             self.row_serial += 1;
             while self.rows.len() > 2000 {
                 self.rows.pop_front();

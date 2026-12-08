@@ -35,6 +35,9 @@ pub struct Found {
     pub snr: f32,
 }
 
+/// A frame found: what was read, its score, the tone bins, the tones and the start.
+type Decoded = (Found, f64, Vec<[Complex32; 8]>, [u8; SYMBOLS], usize);
+
 pub struct WindowDecoder {
     pub mode: usize,
     pub sps: usize,
@@ -108,7 +111,10 @@ impl WindowDecoder {
         let mut y = Vec::with_capacity(end.saturating_sub(a0));
         for (n, v) in x[a0.min(end)..end].iter().enumerate() {
             let (vr, vi) = (v.re as f64, v.im as f64);
-            y.push(Complex32::new((vr * rr - vi * ri) as f32, (vr * ri + vi * rr) as f32));
+            y.push(Complex32::new(
+                (vr * rr - vi * ri) as f32,
+                (vr * ri + vi * rr) as f32,
+            ));
             let t = rr * sr - ri * si;
             ri = rr * si + ri * sr;
             rr = t;
@@ -122,7 +128,9 @@ impl WindowDecoder {
     }
 
     fn sync_metric(&self, y: &[Complex32], s: isize) -> f32 {
-        const IDX: [usize; 21] = [0, 1, 2, 3, 4, 5, 6, 36, 37, 38, 39, 40, 41, 42, 72, 73, 74, 75, 76, 77, 78];
+        const IDX: [usize; 21] = [
+            0, 1, 2, 3, 4, 5, 6, 36, 37, 38, 39, 40, 41, 42, 72, 73, 74, 75, 76, 77, 78,
+        ];
         let x = self.symbols(y, s, &IDX);
         let (mut a, mut tot) = (0.0f64, 0.0f64);
         for (c, row) in x.iter().enumerate() {
@@ -221,7 +229,7 @@ impl WindowDecoder {
         c
     }
 
-    fn try_decode(&self, x: &[Complex32], c: &Cand) -> Option<(Found, f64, Vec<[Complex32; 8]>, [u8; SYMBOLS], usize)> {
+    fn try_decode(&self, x: &[Complex32], c: &Cand) -> Option<Decoded> {
         let sps = self.sps;
         // the stretch the signal can be in: a symbol either side
         let a0 = c.s.saturating_sub(sps);
@@ -259,7 +267,7 @@ impl WindowDecoder {
         let mut srt = pw.clone();
         let mid = srt.len() / 2;
         srt.select_nth_unstable_by(mid, f32::total_cmp);
-        let noise = (srt[mid] / 0.6931).max(1e-30);
+        let noise = (srt[mid] / std::f32::consts::LN_2).max(1e-30);
         let mut cw = [0u8; N];
         let mut ok = false;
         for way in 0..2 {
@@ -333,7 +341,8 @@ impl WindowDecoder {
         }
         ps /= SYMBOLS as f64;
         pn /= 7.0 * SYMBOLS as f64;
-        let snr = (10.0 * ((ps - pn) / pn.max(1e-30)).max(1e-3).log10() - 10.0 * (2500.0 / self.baud).log10()) as f32;
+        let snr = (10.0 * ((ps - pn) / pn.max(1e-30)).max(1e-3).log10()
+            - 10.0 * (2500.0 / self.baud).log10()) as f32;
         let s_abs = (a0 as isize + bs).max(0) as usize;
         Some((
             Found {
@@ -351,7 +360,15 @@ impl WindowDecoder {
     }
 
     /// Takes a decoded signal out of x (amplitudes measured with phase 0 at a0).
-    fn subtract(&self, x: &mut [Complex32], fb: f64, s: usize, a0: usize, xs: &[[Complex32; 8]], tones: &[u8; SYMBOLS]) {
+    fn subtract(
+        &self,
+        x: &mut [Complex32],
+        fb: f64,
+        s: usize,
+        a0: usize,
+        xs: &[[Complex32; 8]],
+        tones: &[u8; SYMBOLS],
+    ) {
         let sps = self.sps;
         let st = 2.0 * PI * fb / FS;
         for i in 0..SYMBOLS {

@@ -80,6 +80,9 @@ impl FftPlan {
     pub fn len(&self) -> usize {
         self.fft.len()
     }
+    pub fn is_empty(&self) -> bool {
+        self.fft.len() == 0
+    }
     /// In place; `buf` must be `len()` long (else nothing happens).
     pub fn run(&mut self, buf: &mut [Complex32]) {
         if buf.len() == self.fft.len() {

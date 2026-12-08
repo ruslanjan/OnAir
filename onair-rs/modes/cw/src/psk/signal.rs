@@ -53,7 +53,8 @@ pub fn test_signals() -> Vec<PskSignal> {
         },
         PskSignal {
             offset_hz: 1050.0,
-            text: "DL1XYZ DE G4ABC UR RST 599 NAME JOHN QTH LONDON\nBTU DL1XYZ DE G4ABC KN\n".into(),
+            text: "DL1XYZ DE G4ABC UR RST 599 NAME JOHN QTH LONDON\nBTU DL1XYZ DE G4ABC KN\n"
+                .into(),
             snr_db: 17.0,
             start_sec: 1.1,
             drift_hz_per_min: 3.0,
@@ -86,7 +87,9 @@ pub fn steps(s: &PskSignal) -> Vec<u32> {
     if s.mode.qpsk() {
         let mut enc = ConvEncoder::default();
         bits.extend([0u8; 8]);
-        bits.iter().map(|&b| 2 * qpsk_turns(enc.encode(b))).collect()
+        bits.iter()
+            .map(|&b| 2 * qpsk_turns(enc.encode(b)))
+            .collect()
     } else {
         bits.iter().map(|&b| if b == 1 { 0 } else { 4 }).collect()
     }
@@ -116,7 +119,11 @@ pub struct PskGen {
 
 impl PskGen {
     pub fn new(rate: f64, signals: Vec<PskSignal>, noise_sigma: f32, seed: u64) -> PskGen {
-        let sig = if noise_sigma > 0.0 { noise_sigma as f64 } else { 0.02 };
+        let sig = if noise_sigma > 0.0 {
+            noise_sigma as f64
+        } else {
+            0.02
+        };
         let snd = signals
             .into_iter()
             .map(|g| Sender {

@@ -39,11 +39,27 @@ fn test_stations_decode() {
     for w in want {
         assert!(s.iter().any(|x| x == w), "{w} missing: {s:#?}");
     }
-    let hb = c.decodes.iter().find(|d| d.summary.starts_with("LY2ABC")).unwrap();
+    let hb = c
+        .decodes
+        .iter()
+        .find(|d| d.summary.starts_with("LY2ABC"))
+        .unwrap();
     let (la, lo) = hb.position.unwrap();
-    assert!((la - 54.5).abs() < 1.0 && (lo - 25.0).abs() < 1.5, "{la} {lo}");
-    let relay = c.decodes.iter().find(|d| d.summary.starts_with("EA3XYZ")).unwrap();
-    assert!(relay.fields.iter().any(|(k, v)| k == "relay_to" && v == "SP5AB"));
+    assert!(
+        (la - 54.5).abs() < 1.0 && (lo - 25.0).abs() < 1.5,
+        "{la} {lo}"
+    );
+    let relay = c
+        .decodes
+        .iter()
+        .find(|d| d.summary.starts_with("EA3XYZ"))
+        .unwrap();
+    assert!(
+        relay
+            .fields
+            .iter()
+            .any(|(k, v)| k == "relay_to" && v == "SP5AB")
+    );
 }
 
 #[test]
@@ -61,15 +77,29 @@ fn weak_and_offset() {
         ..Station::default()
     }];
     let (c, _) = run(st, 20.0, 4096, 2);
-    assert!(summaries(&c).iter().any(|s| s == "K1ABC: LY2ABC SNR +05"), "{:?}", summaries(&c));
+    assert!(
+        summaries(&c).iter().any(|s| s == "K1ABC: LY2ABC SNR +05"),
+        "{:?}",
+        summaries(&c)
+    );
 }
 
 #[test]
 fn block_sizes() {
-    let st = vec![Station { kind: Kind::Heartbeat, submode: 2, snr_db: -5.0, every_slots: 0, ..Station::default() }];
+    let st = vec![Station {
+        kind: Kind::Heartbeat,
+        submode: 2,
+        snr_db: -5.0,
+        every_slots: 0,
+        ..Station::default()
+    }];
     for b in [1usize, 37, 4096] {
         let (c, _) = run(st.clone(), 8.0, b, 3);
-        assert_eq!(summaries(&c), vec!["LY2ABC: @HB HEARTBEAT KO24".to_string()], "block {b}");
+        assert_eq!(
+            summaries(&c),
+            vec!["LY2ABC: @HB HEARTBEAT KO24".to_string()],
+            "block {b}"
+        );
     }
 }
 

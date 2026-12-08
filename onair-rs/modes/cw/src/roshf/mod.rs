@@ -63,7 +63,9 @@ impl RosReceiver {
 
     fn last(&self, n: usize) -> Vec<Complex32> {
         let len = self.ring.len() as u64;
-        (0..n as u64).map(|i| self.ring[((self.n - n as u64 + i) % len) as usize]).collect()
+        (0..n as u64)
+            .map(|i| self.ring[((self.n - n as u64 + i) % len) as usize])
+            .collect()
     }
 
     /// Measures the last 16 s now.
@@ -93,15 +95,32 @@ impl RosReceiver {
             };
             if fresh {
                 out.decodes.push(
-                    Decode::new(ID, format!("{}{} detected", d.name, if d.weak { " (perhaps)" } else { "" }))
-                        .field("sub_mode", if d.sub_id.is_empty() { "unknown" } else { d.sub_id.as_str() })
-                        .field("baud", format!("{:.2}", d.baud))
-                        .field("grid_hz", format!("{:.2}", d.spacing_hz))
-                        .field("low_hz", format!("{lo:.0}"))
-                        .field("high_hz", format!("{hi:.0}"))
-                        .field("score", format!("{:.2}", d.score))
-                        .field("why", &d.why)
-                        .field("text", "not decoded: ROS framing, coding and FEC are not published"),
+                    Decode::new(
+                        ID,
+                        format!(
+                            "{}{} detected",
+                            d.name,
+                            if d.weak { " (perhaps)" } else { "" }
+                        ),
+                    )
+                    .field(
+                        "sub_mode",
+                        if d.sub_id.is_empty() {
+                            "unknown"
+                        } else {
+                            d.sub_id.as_str()
+                        },
+                    )
+                    .field("baud", format!("{:.2}", d.baud))
+                    .field("grid_hz", format!("{:.2}", d.spacing_hz))
+                    .field("low_hz", format!("{lo:.0}"))
+                    .field("high_hz", format!("{hi:.0}"))
+                    .field("score", format!("{:.2}", d.score))
+                    .field("why", &d.why)
+                    .field(
+                        "text",
+                        "not decoded: ROS framing, coding and FEC are not published",
+                    ),
                 );
                 self.decodes += 1;
             }
@@ -152,7 +171,10 @@ impl Receiver for RosReceiver {
                     self.cur.baud
                 )
             } else {
-                format!("looking for ROS HF (4 / 8 / 16 baud); {} measurements did not fit", self.bad)
+                format!(
+                    "looking for ROS HF (4 / 8 / 16 baud); {} measurements did not fit",
+                    self.bad
+                )
             },
             decodes: self.decodes,
         }
@@ -218,7 +240,11 @@ impl Generator for RosGen {
             let i = self.n as f64;
             self.n += 1;
             let t = i / RATE;
-            let baud = if self.kind == RosKind::Rtty { 45.45 } else { self.baud };
+            let baud = if self.kind == RosKind::Rtty {
+                45.45
+            } else {
+                self.baud
+            };
             if i >= self.next {
                 self.next += RATE / baud;
                 self.f = match self.kind {
@@ -228,11 +254,15 @@ impl Generator for RosGen {
                 };
             }
             let f = self.f + self.cfo_hz + self.drift_hz_s * t;
-            self.ph = (self.ph + 2.0 * std::f64::consts::PI * f / RATE) % (2.0 * std::f64::consts::PI);
+            self.ph =
+                (self.ph + 2.0 * std::f64::consts::PI * f / RATE) % (2.0 * std::f64::consts::PI);
             *o = if self.kind == RosKind::Noise {
                 Complex32::default()
             } else {
-                Complex32::new(self.amp * self.ph.cos() as f32, self.amp * self.ph.sin() as f32)
+                Complex32::new(
+                    self.amp * self.ph.cos() as f32,
+                    self.amp * self.ph.sin() as f32,
+                )
             };
         }
         add_noise(out, self.sigma, &mut self.noise);

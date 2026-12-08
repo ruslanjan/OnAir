@@ -3,9 +3,9 @@
 //! CW (Morse) skimmer: every CW signal around the dial decoded at once, 5 to 50 WPM, adaptive speed, Farnsworth
 //! spacing and prosigns. Input: complex baseband at 48 kHz centred on the dial. Port of core/src/cw.
 
-pub mod signal;
 pub mod morse;
 pub mod rx;
+pub mod signal;
 
 #[cfg(test)]
 mod tests;
@@ -102,8 +102,20 @@ impl Receiver for CwReceiver {
                 if self.sk.wide() { "whole" } else { "window" },
                 &["window", "whole"],
             ),
-            Param::float("window", "Window +- Hz", self.sk.window_hz(), 1000.0, 10_000.0),
-            Param::float("threshold", "Threshold dB", self.sk.threshold_db() as f64, 4.0, 30.0),
+            Param::float(
+                "window",
+                "Window +- Hz",
+                self.sk.window_hz(),
+                1000.0,
+                10_000.0,
+            ),
+            Param::float(
+                "threshold",
+                "Threshold dB",
+                self.sk.threshold_db() as f64,
+                4.0,
+                30.0,
+            ),
             Param::bool("single", "Single frequency (focus only)", self.sk.single()),
             Param::float("focus", "Focus Hz", self.focus_hz, -24_000.0, 24_000.0),
         ]

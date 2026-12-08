@@ -88,7 +88,10 @@ const DATA: [DataRow; 18] = [
 
 /// The entry of the frame type table, None when the code is not a frame type.
 pub fn frame_def(code: u8) -> Option<FrameDef> {
-    let mut o = FrameDef { code, ..Default::default() };
+    let mut o = FrameDef {
+        code,
+        ..Default::default()
+    };
     let set = |o: &mut FrameDef, k: Kind, n: &str| {
         o.kind = k;
         o.name = n.to_string();
@@ -108,7 +111,11 @@ pub fn frame_def(code: u8) -> Option<FrameDef> {
         0x3E => set(&mut o, Kind::Ping, "Ping"),
         0x31..=0x38 => {
             o.bandwidth = BW[((code - 0x31) & 3) as usize];
-            let n = format!("ConReq{}{}", o.bandwidth, if code >= 0x35 { 'F' } else { 'M' });
+            let n = format!(
+                "ConReq{}{}",
+                o.bandwidth,
+                if code >= 0x35 { 'F' } else { 'M' }
+            );
             set(&mut o, Kind::ConReq, &n);
         }
         0x39..=0x3C => {
@@ -171,7 +178,10 @@ struct Gf {
 fn gf() -> &'static Gf {
     static G: std::sync::OnceLock<Gf> = std::sync::OnceLock::new();
     G.get_or_init(|| {
-        let mut g = Gf { ex: [0; 512], lg: [0; 256] };
+        let mut g = Gf {
+            ex: [0; 512],
+            lg: [0; 256],
+        };
         let mut x: u32 = 1;
         for i in 0..255 {
             g.ex[i] = x as u8;
@@ -190,7 +200,11 @@ fn gf() -> &'static Gf {
 
 fn mul(a: u8, b: u8) -> u8 {
     let f = gf();
-    if a == 0 || b == 0 { 0 } else { f.ex[f.lg[a as usize] as usize + f.lg[b as usize] as usize] }
+    if a == 0 || b == 0 {
+        0
+    } else {
+        f.ex[f.lg[a as usize] as usize + f.lg[b as usize] as usize]
+    }
 }
 fn inv(a: u8) -> u8 {
     let f = gf();
@@ -199,7 +213,11 @@ fn inv(a: u8) -> u8 {
 fn exp_mul(a: u8, p: usize) -> u8 {
     // a * alpha^p
     let f = gf();
-    if a == 0 { 0 } else { f.ex[(f.lg[a as usize] as usize + p) % 255] }
+    if a == 0 {
+        0
+    } else {
+        f.ex[(f.lg[a as usize] as usize + p) % 255]
+    }
 }
 
 fn gen_poly(n: usize) -> Vec<u8> {
@@ -253,7 +271,9 @@ pub fn rs_correct(r: &mut [u8], n: usize) -> Option<usize> {
                 if j == 0 {
                     return 0;
                 }
-                r.iter().enumerate().fold(0u8, |s, (i, &b)| s ^ exp_mul(b, power_of(i, len, n) * j))
+                r.iter()
+                    .enumerate()
+                    .fold(0u8, |s, (i, &b)| s ^ exp_mul(b, power_of(i, len, n) * j))
             })
             .collect()
     };
@@ -317,7 +337,9 @@ pub fn rs_correct(r: &mut [u8], n: usize) -> Option<usize> {
     for (k, &p) in pos.iter().enumerate() {
         let xinv = (255 - xs[k]) % 255;
         let num = (0..n).fold(0u8, |v, a| v ^ exp_mul(om[a], xinv * a));
-        let den = (1..=l).step_by(2).fold(0u8, |v, j| v ^ exp_mul(c[j], xinv * (j - 1)));
+        let den = (1..=l)
+            .step_by(2)
+            .fold(0u8, |v, j| v ^ exp_mul(c[j], xinv * (j - 1)));
         if den == 0 {
             return None;
         }
@@ -372,11 +394,19 @@ pub fn make_call_frame(from: &str, to: &str) -> Vec<u8> {
     two_packed(from, to)
 }
 pub fn make_con_ack(leader_ms: i32) -> Vec<u8> {
-    let t = if !(0..=2550).contains(&leader_ms) { 0 } else { (leader_ms / 10).min(255) as u8 };
+    let t = if !(0..=2550).contains(&leader_ms) {
+        0
+    } else {
+        (leader_ms / 10).min(255) as u8
+    };
     vec![t; 3]
 }
 pub fn make_ping_ack(snr_db: i32, quality: i32) -> Vec<u8> {
-    let mut b = if snr_db >= 21 { 0xF8u8 } else { (((snr_db + 10) & 0x1F) << 3) as u8 };
+    let mut b = if snr_db >= 21 {
+        0xF8u8
+    } else {
+        (((snr_db + 10) & 0x1F) << 3) as u8
+    };
     b = b.wrapping_add((((quality - 30) / 10).max(0) & 7) as u8);
     vec![b; 3]
 }
@@ -485,7 +515,11 @@ pub fn locator_lat_lon(g: &str) -> Option<(f64, f64)> {
         return None;
     }
     let (a, c) = (b[0].to_ascii_uppercase(), b[1].to_ascii_uppercase());
-    if !(b'A'..=b'R').contains(&a) || !(b'A'..=b'R').contains(&c) || !b[2].is_ascii_digit() || !b[3].is_ascii_digit() {
+    if !(b'A'..=b'R').contains(&a)
+        || !(b'A'..=b'R').contains(&c)
+        || !b[2].is_ascii_digit()
+        || !b[3].is_ascii_digit()
+    {
         return None;
     }
     let mut lon = (a - b'A') as f64 * 20.0 - 180.0 + (b[2] - b'0') as f64 * 2.0;
@@ -524,6 +558,9 @@ mod tests {
         assert_eq!((p.from.as_str(), p.locator.as_str()), ("LY2ABC", "KO24HL"));
         assert_eq!(type_parity(0x30), type_parity(0x30));
         let (lat, lon) = locator_lat_lon("KO24HL").unwrap();
-        assert!((lat - 54.47).abs() < 0.1 && (lon - 24.6).abs() < 0.1, "{lat} {lon}");
+        assert!(
+            (lat - 54.47).abs() < 0.1 && (lon - 24.6).abs() < 0.1,
+            "{lat} {lon}"
+        );
     }
 }

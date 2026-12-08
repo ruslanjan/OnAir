@@ -633,7 +633,9 @@ impl CwSkimmer {
 
     fn slice_count(&self) -> usize {
         // slices whose 12 kHz fit in 90 % of the input band
-        let half = ((0.45 * self.in_rate - SLICE / 2.0) / SLICE).floor().max(0.0) as usize;
+        let half = ((0.45 * self.in_rate - SLICE / 2.0) / SLICE)
+            .floor()
+            .max(0.0) as usize;
         2 * half + 1
     }
 
@@ -778,7 +780,11 @@ impl CwSkimmer {
         }
         // one decode per callsign and signal
         ev.spots.retain(|(call, info)| {
-            if self.spotted.iter().any(|(c, id)| c == call && *id == info.id) {
+            if self
+                .spotted
+                .iter()
+                .any(|(c, id)| c == call && *id == info.id)
+            {
                 return false;
             }
             self.spotted.push((call.clone(), info.id));
@@ -838,10 +844,18 @@ impl CwSkimmer {
         TableOut {
             key: "cw-signals".into(),
             title: "CW signals".into(),
-            columns: ["Offset Hz", "WPM", "SNR dB", "State", "Chars", "Calls", "Text"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            columns: [
+                "Offset Hz",
+                "WPM",
+                "SNR dB",
+                "State",
+                "Chars",
+                "Calls",
+                "Text",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows,
         }
     }

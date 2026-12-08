@@ -21,7 +21,9 @@ fn sub_modes_detected() {
         g.drift_hz_s = 0.2;
         let c = run(&mut g, 20.0, 4096);
         assert!(
-            c.decodes.iter().any(|d| d.fields.iter().any(|(k, v)| k == "sub_mode" && v == id)),
+            c.decodes
+                .iter()
+                .any(|d| d.fields.iter().any(|(k, v)| k == "sub_mode" && v == id)),
             "{baud}: {:?}",
             c.decodes
         );
@@ -46,7 +48,12 @@ fn block_sizes_and_bad_input() {
         let mut rx = RosReceiver::new();
         let mut c = Collected::default();
         feed_blocks(&mut rx, &x, b, &mut c);
-        sums.push(c.decodes.iter().map(|d| format!("{} {:?}", d.summary, d.fields)).collect::<Vec<_>>());
+        sums.push(
+            c.decodes
+                .iter()
+                .map(|d| format!("{} {:?}", d.summary, d.fields))
+                .collect::<Vec<_>>(),
+        );
     }
     assert!(!sums[0].is_empty());
     assert_eq!(sums[0], sums[1]);

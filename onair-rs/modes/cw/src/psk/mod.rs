@@ -42,10 +42,17 @@ pub const MODULATIONS: [(Modulation, &str); 7] = [
 
 impl Modulation {
     pub fn qpsk(self) -> bool {
-        matches!(self, Modulation::Qpsk31 | Modulation::Qpsk63 | Modulation::Qpsk125)
+        matches!(
+            self,
+            Modulation::Qpsk31 | Modulation::Qpsk63 | Modulation::Qpsk125
+        )
     }
     pub fn name(self) -> &'static str {
-        MODULATIONS.iter().find(|m| m.0 == self).map(|m| m.1).unwrap_or("?")
+        MODULATIONS
+            .iter()
+            .find(|m| m.0 == self)
+            .map(|m| m.1)
+            .unwrap_or("?")
     }
 }
 
@@ -97,7 +104,11 @@ impl PskReceiver {
         r
     }
     fn rebuild(&mut self) {
-        let (lo, hi) = if self.whole { (-5700.0, 5700.0) } else { (100.0, 3900.0) };
+        let (lo, hi) = if self.whole {
+            (-5700.0, 5700.0)
+        } else {
+            (100.0, 3900.0)
+        };
         self.sk = rx::PskSkimmer::new(self.mode, lo, hi);
         self.sk.set_threshold(self.thr);
     }
@@ -113,10 +124,18 @@ impl PskReceiver {
         TableOut {
             key: "psk-signals".into(),
             title: format!("{} signals", self.mode.name()),
-            columns: ["Offset Hz", "AFC Hz", "SNR dB", "DCD", "Chars", "Calls", "Text"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            columns: [
+                "Offset Hz",
+                "AFC Hz",
+                "SNR dB",
+                "DCD",
+                "Chars",
+                "Calls",
+                "Text",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows: self
                 .sk
                 .signals()
@@ -127,7 +146,11 @@ impl PskReceiver {
                     vec![
                         format!("{:.0}", s.offset_hz),
                         format!("{:+.1}", s.afc_hz),
-                        if s.live { format!("{:.0}", s.snr_db) } else { String::new() },
+                        if s.live {
+                            format!("{:.0}", s.snr_db)
+                        } else {
+                            String::new()
+                        },
                         if !s.live {
                             "gone".into()
                         } else if s.dcd {
@@ -198,12 +221,22 @@ impl Receiver for PskReceiver {
             .iter()
             .find(|s| Some(s.id) == focus)
             .map(|s| s.snr_db)
-            .or_else(|| live.iter().filter(|s| s.dcd).map(|s| s.snr_db).reduce(f32::max));
+            .or_else(|| {
+                live.iter()
+                    .filter(|s| s.dcd)
+                    .map(|s| s.snr_db)
+                    .reduce(f32::max)
+            });
         RxStatus {
             locked: dcd > 0,
             level_db: self.level,
             snr_db: snr,
-            text: format!("{}: {} signals, {} decoding", self.mode.name(), live.len(), dcd),
+            text: format!(
+                "{}: {} signals, {} decoding",
+                self.mode.name(),
+                live.len(),
+                dcd
+            ),
             decodes: self.decodes,
         }
     }
@@ -217,7 +250,11 @@ impl Receiver for PskReceiver {
             Param::choice(
                 "window",
                 "Window",
-                if self.whole { "both sidebands" } else { "upper sideband" },
+                if self.whole {
+                    "both sidebands"
+                } else {
+                    "upper sideband"
+                },
                 &["upper sideband", "both sidebands"],
             ),
             Param::float("threshold", "Threshold dB", self.thr as f64, 2.0, 30.0),

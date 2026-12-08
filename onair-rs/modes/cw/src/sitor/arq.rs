@@ -110,7 +110,9 @@ impl ArqMonitor {
         if end + 1 < 7 || end >= self.n || self.n - end > 200 {
             return None;
         }
-        let v = (0..7).fold(0u8, |v, i| v | (self.bits[((end - 6 + i as u64) & 255) as usize] << i));
+        let v = (0..7).fold(0u8, |v, i| {
+            v | (self.bits[((end - 6 + i as u64) & 255) as usize] << i)
+        });
         c::valid(v).then_some(v)
     }
 
@@ -118,7 +120,11 @@ impl ArqMonitor {
         if end + 1 < BLOCK_BITS {
             return None;
         }
-        Some([self.word_at(end - 14)?, self.word_at(end - 7)?, self.word_at(end)?])
+        Some([
+            self.word_at(end - 14)?,
+            self.word_at(end - 7)?,
+            self.word_at(end)?,
+        ])
     }
 
     fn event(&mut self, s: &str) {
@@ -222,7 +228,11 @@ impl ArqMonitor {
             return;
         }
         let mut got = None;
-        for cand in [self.next_end, self.next_end.saturating_sub(1), self.next_end + 1] {
+        for cand in [
+            self.next_end,
+            self.next_end.saturating_sub(1),
+            self.next_end + 1,
+        ] {
             if let Some(c) = self.block_at(cand) {
                 got = Some((cand, c));
                 break;
@@ -268,7 +278,11 @@ impl ArqMonitor {
                 second = self.cs_hist[o];
             }
         }
-        self.cs_off = if best >= 0 && bv >= 2.0 && bv >= 1.4 * second { best } else { -1 };
+        self.cs_off = if best >= 0 && bv >= 2.0 && bv >= 1.4 * second {
+            best
+        } else {
+            -1
+        };
         let mut cs = 0;
         if self.cs_off >= 0
             && let Some(w) = self.word_at(end + 7 + self.cs_off as u64)
@@ -296,9 +310,14 @@ impl ArqMonitor {
                 self.call_a = w;
                 self.call_a_valid = true;
             } else if w[2] == ARQ_RQ && w[0] != ARQ_RQ && w[1] != ARQ_RQ && self.call_a_valid {
-                let call: String = [letter_of(self.call_a[0]), letter_of(self.call_a[2]), letter_of(w[0]), letter_of(w[1])]
-                    .iter()
-                    .collect();
+                let call: String = [
+                    letter_of(self.call_a[0]),
+                    letter_of(self.call_a[2]),
+                    letter_of(w[0]),
+                    letter_of(w[1]),
+                ]
+                .iter()
+                .collect();
                 if call != self.selcall {
                     self.selcall = call.clone();
                     self.event(&format!("SITOR-A: call to {call}"));
@@ -312,11 +331,12 @@ impl ArqMonitor {
         }
         self.call_a_valid = false;
         let same = self.prev_valid && w == self.prev_block;
-        let repeat = if self.cs_prev != 0 && self.cs_prev2 != 0 && self.cs_prev != 3 && self.cs_prev2 != 3 {
-            self.cs_prev == self.cs_prev2 && same
-        } else {
-            same
-        };
+        let repeat =
+            if self.cs_prev != 0 && self.cs_prev2 != 0 && self.cs_prev != 3 && self.cs_prev2 != 3 {
+                self.cs_prev == self.cs_prev2 && same
+            } else {
+                same
+            };
         self.prev_block = w;
         self.prev_valid = true;
         if repeat {
@@ -437,10 +457,18 @@ pub fn gen_sitor_arq(cfg: &ArqGenCfg, text: &str) -> Vec<Complex32> {
     let cycle = |bursts: &mut Vec<Burst>, cyc: &mut f64, a: Vec<u8>, b: Vec<u8>| {
         let a_len = 7.0 * a.len() as f64;
         if !a.is_empty() {
-            bursts.push(Burst { start_bit: *cyc, words: a, a: true });
+            bursts.push(Burst {
+                start_bit: *cyc,
+                words: a,
+                a: true,
+            });
         }
         if !b.is_empty() {
-            bursts.push(Burst { start_bit: *cyc + a_len + cfg.irs_delay_bits, words: b, a: false });
+            bursts.push(Burst {
+                start_bit: *cyc + a_len + cfg.irs_delay_bits,
+                words: b,
+                a: false,
+            });
         }
         *cyc += CYCLE_BITS as f64;
     };
@@ -458,7 +486,11 @@ pub fn gen_sitor_arq(cfg: &ArqGenCfg, text: &str) -> Vec<Complex32> {
         cycle(&mut bursts, &mut cyc, call1, vec![CS1]);
     }
     let mut answer_b = vec![CS1];
-    let send = |bursts: &mut Vec<Burst>, cyc: &mut f64, words: &[u8], a_sends: bool, answer_b: &mut Vec<u8>| {
+    let send = |bursts: &mut Vec<Burst>,
+                cyc: &mut f64,
+                words: &[u8],
+                a_sends: bool,
+                answer_b: &mut Vec<u8>| {
         let mut want = 1;
         let mut n_blocks = 0;
         let mut i = 0;
@@ -466,7 +498,13 @@ pub fn gen_sitor_arq(cfg: &ArqGenCfg, text: &str) -> Vec<Complex32> {
             let blk = words[i..i + 3].to_vec();
             n_blocks += 1;
             let mutilate = cfg.repeat_every > 0 && n_blocks % cfg.repeat_every == 0;
-            let next = if mutilate { want } else if want == 1 { 2 } else { 1 };
+            let next = if mutilate {
+                want
+            } else if want == 1 {
+                2
+            } else {
+                1
+            };
             let cs = vec![if next == 1 { CS1 } else { CS2 }];
             if a_sends {
                 cycle(bursts, cyc, blk, cs);
@@ -480,13 +518,28 @@ pub fn gen_sitor_arq(cfg: &ArqGenCfg, text: &str) -> Vec<Complex32> {
             }
         }
     };
-    let t1 = if cfg.change_over { format!("{text}+?") } else { text.to_string() };
+    let t1 = if cfg.change_over {
+        format!("{text}+?")
+    } else {
+        text.to_string()
+    };
     send(&mut bursts, &mut cyc, &arq_words(&t1), true, &mut answer_b);
     if cfg.change_over {
         cycle(&mut bursts, &mut cyc, vec![ARQ_BETA; 3], vec![CS3]);
-        cycle(&mut bursts, &mut cyc, vec![ARQ_BETA, ARQ_ALPHA, ARQ_BETA], vec![]);
+        cycle(
+            &mut bursts,
+            &mut cyc,
+            vec![ARQ_BETA, ARQ_ALPHA, ARQ_BETA],
+            vec![],
+        );
         cycle(&mut bursts, &mut cyc, vec![CS1], vec![ARQ_RQ; 3]);
-        send(&mut bursts, &mut cyc, &arq_words(&cfg.text2), false, &mut answer_b);
+        send(
+            &mut bursts,
+            &mut cyc,
+            &arq_words(&cfg.text2),
+            false,
+            &mut answer_b,
+        );
         if cfg.end_of_comm {
             cycle(&mut bursts, &mut cyc, answer_b.clone(), vec![ARQ_ALPHA; 3]);
         }

@@ -13,8 +13,8 @@
 use super::varicode::{Sym, VaricodeRx, Viterbi, qpsk_symbol};
 use super::{Modulation, baud};
 use crate::common::{FftPlan, clean, db, hann, keep_tail};
-use std::f64::consts::PI;
 use onair_core::Complex32;
+use std::f64::consts::PI;
 
 pub const BASE: f64 = 12_000.0;
 const N: usize = 2048;
@@ -317,7 +317,11 @@ impl PskSkimmer {
         self.next_id += 1;
         c.set_freq(hz);
         let tol = 1.4 * self.baud();
-        if let Some(k) = self.kept.iter().position(|k| (k.offset_hz - hz).abs() <= tol) {
+        if let Some(k) = self
+            .kept
+            .iter()
+            .position(|k| (k.offset_hz - hz).abs() <= tol)
+        {
             let k = self.kept.remove(k);
             c.id = k.id;
             c.text = k.text;
@@ -389,7 +393,10 @@ impl PskSkimmer {
                     ch.set_freq(nf);
                     ch.f0 = ch.f;
                 }
-            } else if !skirt && self.find(hz, 1.4 * baud).is_none() && self.chans.len() < MAX_SIGNALS {
+            } else if !skirt
+                && self.find(hz, 1.4 * baud).is_none()
+                && self.chans.len() < MAX_SIGNALS
+            {
                 let ci = self.add(hz, false);
                 self.replay(ci, ev);
             }
@@ -410,9 +417,15 @@ impl PskSkimmer {
             let mut removed_i = false;
             while j < self.chans.len() {
                 let close = (self.chans[i].f - self.chans[j].f).abs() < half;
-                if close && Some(self.chans[j].id) != self.focus_id && self.chans[j].chars <= self.chans[i].chars {
+                if close
+                    && Some(self.chans[j].id) != self.focus_id
+                    && self.chans[j].chars <= self.chans[i].chars
+                {
                     self.chans.remove(j);
-                } else if close && Some(self.chans[i].id) != self.focus_id && self.chans[i].chars < self.chans[j].chars {
+                } else if close
+                    && Some(self.chans[i].id) != self.focus_id
+                    && self.chans[i].chars < self.chans[j].chars
+                {
                     self.chans.remove(i);
                     removed_i = true;
                     break;
@@ -632,7 +645,11 @@ impl PskSkimmer {
             if c.reference.norm_sqr() <= 0.0 || !c.reference.re.is_finite() {
                 c.reference = y;
             }
-            let sg = if (y * c.reference.conj()).re >= 0.0 { 1 } else { -1 };
+            let sg = if (y * c.reference.conj()).re >= 0.0 {
+                1
+            } else {
+                -1
+            };
             let bit = (sg == c.prev_sign) as u8;
             c.prev_sign = sg;
             c.reference = c.reference * (1.0 - REF_A) + y * (sg as f32 * REF_A);

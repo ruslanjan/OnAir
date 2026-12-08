@@ -27,12 +27,13 @@ pub fn intl_len(long: bool) -> usize {
 }
 
 const HALF: [f64; 65] = [
-    -0.00000, 0.00011, 0.00042, 0.00093, 0.00161, 0.00239, 0.00316, 0.00381, 0.00414, 0.00398, 0.00315, 0.00153,
-    -0.00094, -0.00427, -0.00836, -0.01306, -0.01817, -0.02347, -0.02872, -0.03371, -0.03822, -0.04202, -0.04485,
-    -0.04642, -0.04638, -0.04430, -0.03974, -0.03227, -0.02152, -0.00725, 0.01062, 0.03193, 0.05629, 0.08310, 0.11159,
-    0.14087, 0.17004, 0.19826, 0.22487, 0.24941, 0.27171, 0.29193, 0.31049, 0.32812, 0.34574, 0.36437, 0.38508,
-    0.40887, 0.43653, 0.46858, 0.50521, 0.54622, 0.59103, 0.63870, 0.68805, 0.73768, 0.78616, 0.83206, 0.87411,
-    0.91123, 0.94254, 0.96742, 0.98544, 0.99634, 0.99999,
+    -0.00000, 0.00011, 0.00042, 0.00093, 0.00161, 0.00239, 0.00316, 0.00381, 0.00414, 0.00398,
+    0.00315, 0.00153, -0.00094, -0.00427, -0.00836, -0.01306, -0.01817, -0.02347, -0.02872,
+    -0.03371, -0.03822, -0.04202, -0.04485, -0.04642, -0.04638, -0.04430, -0.03974, -0.03227,
+    -0.02152, -0.00725, 0.01062, 0.03193, 0.05629, 0.08310, 0.11159, 0.14087, 0.17004, 0.19826,
+    0.22487, 0.24941, 0.27171, 0.29193, 0.31049, 0.32812, 0.34574, 0.36437, 0.38508, 0.40887,
+    0.43653, 0.46858, 0.50521, 0.54622, 0.59103, 0.63870, 0.68805, 0.73768, 0.78616, 0.83206,
+    0.87411, 0.91123, 0.94254, 0.96742, 0.98544, 0.99634, 0.99999,
 ];
 
 fn tab(k: i32) -> f64 {
@@ -72,7 +73,12 @@ pub fn walsh_encode(code: u8) -> [i8; CARRIERS] {
     let sgn: i8 = if code >= 64 { -1 } else { 1 };
     let mut w = [0i8; CARRIERS];
     for (i, v) in w.iter_mut().enumerate() {
-        *v = sgn * if (i as u32 & row).count_ones() & 1 == 1 { -1 } else { 1 };
+        *v = sgn
+            * if (i as u32 & row).count_ones() & 1 == 1 {
+                -1
+            } else {
+                1
+            };
     }
     w
 }
@@ -97,9 +103,19 @@ pub fn walsh_decode(s: &[f32; CARRIERS]) -> (u8, f32) {
             best = i;
         }
     }
-    let rest: f64 = (0..CARRIERS).filter(|&i| i != best).map(|i| (a[i] as f64).powi(2)).sum();
+    let rest: f64 = (0..CARRIERS)
+        .filter(|&i| i != best)
+        .map(|i| (a[i] as f64).powi(2))
+        .sum();
     let conf = (a[best].abs() as f64 / (rest / (CARRIERS - 1) as f64 + 1e-6).sqrt()) as f32;
-    (if a[best] < 0.0 { best as u8 + 64 } else { best as u8 }, conf)
+    (
+        if a[best] < 0.0 {
+            best as u8 + 64
+        } else {
+            best as u8
+        },
+        conf,
+    )
 }
 
 /// Transmit side: a character in, the 64 bits of this symbol out (1 = keep the phase).
@@ -153,7 +169,13 @@ impl Deinterleaver {
             *d = intl_delay(long, i);
         }
         let len = intl_len(long);
-        Deinterleaver { len, ring: vec![0.0; len * CARRIERS], pos: 0, filled: 0, delay }
+        Deinterleaver {
+            len,
+            ring: vec![0.0; len * CARRIERS],
+            pos: 0,
+            filled: 0,
+            delay,
+        }
     }
     pub fn reset(&mut self) {
         self.ring.iter_mut().for_each(|v| *v = 0.0);
@@ -197,7 +219,8 @@ mod tests {
             for k in 0..text.len() + 70 {
                 let c = text.get(k).copied().unwrap_or(0);
                 let bits = e.process(c);
-                let u: [f32; CARRIERS] = std::array::from_fn(|i| if bits[i] == 1 { -1.0 } else { 1.0 });
+                let u: [f32; CARRIERS] =
+                    std::array::from_fn(|i| if bits[i] == 1 { -1.0 } else { 1.0 });
                 if let Some((code, _)) = d.push(&u) {
                     got.push(code);
                 }

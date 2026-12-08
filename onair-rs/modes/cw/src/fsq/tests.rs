@@ -13,15 +13,21 @@ fn run(g: &mut FsqGen, sec: f64, block: usize) -> Collected {
 }
 
 fn has_msg(c: &Collected) -> bool {
-    c.decodes.iter().any(|d| {
-        d.summary.contains("LY2ABC -> LY2XYZ?") && d.summary.contains("snr please")
-    })
+    c.decodes
+        .iter()
+        .any(|d| d.summary.contains("LY2ABC -> LY2XYZ?") && d.summary.contains("snr please"))
 }
 
 #[test]
 fn parse() {
-    let m = parse_line(&format!("LY2ABC:{} LY2XYZ? how are you", kbd33::crc8hex("LY2ABC")));
-    assert_eq!((m.from.as_str(), m.crc_ok, m.to.as_str(), m.trigger), ("LY2ABC", true, "LY2XYZ", '?'));
+    let m = parse_line(&format!(
+        "LY2ABC:{} LY2XYZ? how are you",
+        kbd33::crc8hex("LY2ABC")
+    ));
+    assert_eq!(
+        (m.from.as_str(), m.crc_ok, m.to.as_str(), m.trigger),
+        ("LY2ABC", true, "LY2XYZ", '?')
+    );
     assert_eq!(m.text, "how are you");
     assert!(!parse_line("LY2ABC:00 allcall hello").crc_ok || kbd33::crc8hex("LY2ABC") == "00");
     assert_eq!(parse_line("LY2ABC:00 allcall hello").to, "allcall");
@@ -44,7 +50,12 @@ fn speeds_offset_clock_drift() {
         g.clock_ppm = 100.0;
         g.drift_hz_min = 2.0;
         let c = run(&mut g, sec, 4096);
-        assert!(has_msg(&c), "speed {speed}: {}\n{:?}", c.all_text(), c.decodes);
+        assert!(
+            has_msg(&c),
+            "speed {speed}: {}\n{:?}",
+            c.all_text(),
+            c.decodes
+        );
     }
 }
 
@@ -58,7 +69,13 @@ fn block_sizes() {
         let mut c = Collected::default();
         feed_blocks(&mut rx, &x, b, &mut c);
         assert!(has_msg(&c), "block {b}: {}", c.all_text());
-        texts.push((c.all_text(), c.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>()));
+        texts.push((
+            c.all_text(),
+            c.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>(),
+        ));
     }
     assert_eq!(texts[0], texts[1]);
     assert_eq!(texts[0], texts[2]);

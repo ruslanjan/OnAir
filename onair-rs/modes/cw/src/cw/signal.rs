@@ -152,12 +152,17 @@ pub struct CwGen {
 impl CwGen {
     /// `noise_sigma` per component (0: no noise; the levels are then set as if it were 0.02).
     pub fn new(rate: f64, signals: Vec<CwSignal>, noise_sigma: f32, seed: u64) -> CwGen {
-        let ref_sigma = if noise_sigma > 0.0 { noise_sigma as f64 } else { 0.02 };
+        let ref_sigma = if noise_sigma > 0.0 {
+            noise_sigma as f64
+        } else {
+            0.02
+        };
         let sigs = signals
             .into_iter()
             .enumerate()
             .map(|(k, s)| Sig {
-                amp: (10f64.powf(s.snr_db / 10.0) * 2.0 * ref_sigma * ref_sigma * 500.0 / rate).sqrt(),
+                amp: (10f64.powf(s.snr_db / 10.0) * 2.0 * ref_sigma * ref_sigma * 500.0 / rate)
+                    .sqrt(),
                 ph: 0.0,
                 dur: Vec::new(),
                 idx: 0,
@@ -181,7 +186,9 @@ impl CwGen {
 
     /// Seconds of one sending of a signal's text.
     pub fn message_sec(s: &CwSignal) -> f64 {
-        keying(&s.text, s.wpm, s.farnsworth_wpm, s.dash_ratio).iter().sum()
+        keying(&s.text, s.wpm, s.farnsworth_wpm, s.dash_ratio)
+            .iter()
+            .sum()
     }
 
     fn new_sending(g: &mut Sig) {

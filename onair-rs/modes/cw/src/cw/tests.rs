@@ -18,7 +18,12 @@ fn run(rx: &mut CwReceiver, g: &mut CwGen, sec: f64, block: usize) -> Collected 
 fn calls(c: &Collected) -> Vec<String> {
     c.decodes
         .iter()
-        .filter_map(|d| d.fields.iter().find(|(k, _)| k == "callsign").map(|(_, v)| v.clone()))
+        .filter_map(|d| {
+            d.fields
+                .iter()
+                .find(|(k, _)| k == "callsign")
+                .map(|(_, v)| v.clone())
+        })
         .collect()
 }
 
@@ -103,14 +108,20 @@ fn single_frequency_and_whole_span() {
     let mut g = CwGen::new(RATE, sigs.clone(), 0.02, 6);
     let c = run(&mut rx, &mut g, 14.0, 4096);
     let cs = calls(&c);
-    assert!(cs.contains(&"LY2ABC".to_string()) && !cs.contains(&"G4ABC".to_string()), "{cs:?}");
+    assert!(
+        cs.contains(&"LY2ABC".to_string()) && !cs.contains(&"G4ABC".to_string()),
+        "{cs:?}"
+    );
     // whole span: -15 kHz is outside the window, found by the slice skimmers
     let mut rx = CwReceiver::new();
     rx.set_param("span", "whole").unwrap();
     let mut g = CwGen::new(RATE, sigs.clone(), 0.02, 6);
     let c = run(&mut rx, &mut g, 14.0, 4096);
     let cs = calls(&c);
-    assert!(cs.contains(&"LY2ABC".to_string()) && cs.contains(&"G4ABC".to_string()), "{cs:?}");
+    assert!(
+        cs.contains(&"LY2ABC".to_string()) && cs.contains(&"G4ABC".to_string()),
+        "{cs:?}"
+    );
     // the default window does not reach -15 kHz
     let mut rx = CwReceiver::new();
     let mut g = CwGen::new(RATE, sigs.clone(), 0.02, 6);
@@ -161,7 +172,12 @@ fn noise_and_bad_input() {
     let c = run(&mut rx, &mut g, 10.0, 4096);
     assert!(c.decodes.is_empty());
     abuse(&mut rx, RATE);
-    for (k, v) in [("span", "whole"), ("window", "99999"), ("threshold", "x"), ("nope", "1")] {
+    for (k, v) in [
+        ("span", "whole"),
+        ("window", "99999"),
+        ("threshold", "x"),
+        ("nope", "1"),
+    ] {
         let _ = rx.set_param(k, v);
     }
     abuse(&mut rx, RATE);

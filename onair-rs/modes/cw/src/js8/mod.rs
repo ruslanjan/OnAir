@@ -18,7 +18,10 @@ mod tests;
 
 use crate::common::{RATE, clean, db, push_text};
 use decoder::{FS, WindowDecoder};
-use onair_core::{Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
+use onair_core::{
+    Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+    TableOut,
+};
 use onair_dsp::{FirDecimator, Mixer};
 use proto::{FrameType, SPECS};
 
@@ -98,9 +101,15 @@ impl Js8Receiver {
             buf: Vec::new(),
             buf_start: 0,
             n4: 0,
-            next_at: std::array::from_fn(|m| ((SPECS[m].dur_sec() + STEP_SEC[m] + 0.6) * FS) as u64),
+            next_at: std::array::from_fn(|m| {
+                ((SPECS[m].dur_sec() + STEP_SEC[m] + 0.6) * FS) as u64
+            }),
             enabled: [true; 3],
-            decs: [WindowDecoder::new(0), WindowDecoder::new(1), WindowDecoder::new(2)],
+            decs: [
+                WindowDecoder::new(0),
+                WindowDecoder::new(1),
+                WindowDecoder::new(2),
+            ],
             seen: Vec::new(),
             open: Vec::new(),
             stations: Vec::new(),
@@ -128,7 +137,9 @@ impl Js8Receiver {
                 if end <= a || ((end - a) as f64) < SPECS[m].dur_sec() * FS {
                     continue;
                 }
-                let mut x = self.buf[(a - self.buf_start) as usize..(end - self.buf_start) as usize].to_vec();
+                let mut x = self.buf
+                    [(a - self.buf_start) as usize..(end - self.buf_start) as usize]
+                    .to_vec();
                 let found = self.decs[m].decode(&mut x);
                 for f in found {
                     let t = (a + f.s as u64) as f64 / FS;
@@ -154,10 +165,19 @@ impl Js8Receiver {
     }
 
     fn frame(&mut self, m: usize, f: decoder::Found, t: f64, out: &mut RxOutput) {
-        if self.seen.iter().any(|s| s.mode == m && s.msg == f.msg72 && s.flags == f.flags && (s.t - t).abs() < 1.0) {
+        if self
+            .seen
+            .iter()
+            .any(|s| s.mode == m && s.msg == f.msg72 && s.flags == f.flags && (s.t - t).abs() < 1.0)
+        {
             return;
         }
-        self.seen.push(Seen { mode: m, msg: f.msg72, flags: f.flags, t });
+        self.seen.push(Seen {
+            mode: m,
+            msg: f.msg72,
+            flags: f.flags,
+            t,
+        });
         if self.seen.len() > 400 {
             self.seen.drain(..100);
         }
@@ -182,7 +202,10 @@ impl Js8Receiver {
             let st = match self.stations.iter_mut().position(|s| s.call == fr.from) {
                 Some(i) => &mut self.stations[i],
                 None => {
-                    self.stations.push(Station { call: fr.from.clone(), ..Station::default() });
+                    self.stations.push(Station {
+                        call: fr.from.clone(),
+                        ..Station::default()
+                    });
                     if self.stations.len() > 200 {
                         self.stations.remove(0);
                     }
@@ -249,12 +272,15 @@ impl Js8Receiver {
 
     fn message(&mut self, o: Open, complete: bool, out: &mut RxOutput) {
         self.messages += 1;
-        let mut d = Decode::new(ID, format!("{}{}", o.text, if complete { "" } else { " (incomplete)" }))
-            .field("submode", SPECS[o.mode].name)
-            .field("audio_hz", format!("{:.0}", o.hz))
-            .field("snr_db", format!("{:.0}", o.snr))
-            .field("frames", o.frames)
-            .field("complete", complete);
+        let mut d = Decode::new(
+            ID,
+            format!("{}{}", o.text, if complete { "" } else { " (incomplete)" }),
+        )
+        .field("submode", SPECS[o.mode].name)
+        .field("audio_hz", format!("{:.0}", o.hz))
+        .field("snr_db", format!("{:.0}", o.snr))
+        .field("frames", o.frames)
+        .field("complete", complete);
         if !o.from.is_empty() {
             d = d.field("from", &o.from);
         }
@@ -270,7 +296,11 @@ impl Js8Receiver {
             let rest = &o.text[gt + 1..];
             d = d.field("relay_to", rest.split(' ').next().unwrap_or(""));
         }
-        if let Some(st) = self.stations.iter().find(|s| s.call == o.from && !s.grid.is_empty()) {
+        if let Some(st) = self
+            .stations
+            .iter()
+            .find(|s| s.call == o.from && !s.grid.is_empty())
+        {
             d = d.field("grid", &st.grid);
             if let Some((la, lo)) = proto::grid_to_lat_lon(&st.grid) {
                 d = d.at(la, lo);
@@ -285,7 +315,12 @@ impl Js8Receiver {
         TableOut {
             key: "js8-stations".into(),
             title: "JS8 stations".into(),
-            columns: ["Call", "Grid", "Audio Hz", "SNR dB", "Submode", "Frames", "Last"].iter().map(|s| s.to_string()).collect(),
+            columns: [
+                "Call", "Grid", "Audio Hz", "SNR dB", "Submode", "Frames", "Last",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows: st
                 .into_iter()
                 .map(|s| {
@@ -350,7 +385,12 @@ impl Receiver for Js8Receiver {
             locked: self.frames_ok > 0,
             level_db: self.level,
             snr_db: self.last_snr,
-            text: format!("{} frames, {} messages, {} stations", self.frames_ok, self.messages, self.stations.len()),
+            text: format!(
+                "{} frames, {} messages, {} stations",
+                self.frames_ok,
+                self.messages,
+                self.stations.len()
+            ),
             decodes: self.messages,
         }
     }

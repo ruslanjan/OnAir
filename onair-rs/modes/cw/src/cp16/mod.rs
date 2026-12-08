@@ -60,12 +60,17 @@ impl Cp16Receiver {
         let w = std::mem::take(&mut self.words);
         let t = w.trim();
         // a message goes out when most of its characters were read surely (the glyph match is the only check CP16 has)
-        if t.chars().filter(|c| *c != ' ').count() >= 2 && self.sure * 2 >= t.chars().filter(|c| *c != ' ').count() {
+        if t.chars().filter(|c| *c != ' ').count() >= 2
+            && self.sure * 2 >= t.chars().filter(|c| *c != ' ').count()
+        {
             out.decodes.push(
                 Decode::new(ID, t.to_string())
                     .field("spacing_hz", format!("{:.2}", self.rx.comb_d))
                     .field("base_hz", format!("{:.1}", self.rx.base_hz()))
-                    .field("char_sec", format!("{:.2}", proto::CELL_ROWS as f64 * self.rx.period / rx::FS))
+                    .field(
+                        "char_sec",
+                        format!("{:.2}", proto::CELL_ROWS as f64 * self.rx.period / rx::FS),
+                    )
                     .field("sideband", if self.rx.lsb { "lower" } else { "upper" }),
             );
             self.decodes += 1;
@@ -122,7 +127,8 @@ impl Receiver for Cp16Receiver {
                 out.images.push(self.image());
             }
             for ch in std::mem::take(&mut self.rx.chars) {
-                if ch.time_sec - self.last_char_t > 3.5 * proto::CELL_ROWS as f64 * self.rx.period / rx::FS
+                if ch.time_sec - self.last_char_t
+                    > 3.5 * proto::CELL_ROWS as f64 * self.rx.period / rx::FS
                     && !self.words.is_empty()
                 {
                     self.flush_words(out);
@@ -156,7 +162,10 @@ impl Receiver for Cp16Receiver {
                     self.chars
                 )
             } else if r.comb_ok {
-                format!("CP16: carriers {:.2} Hz apart, looking for the rows", r.comb_d)
+                format!(
+                    "CP16: carriers {:.2} Hz apart, looking for the rows",
+                    r.comb_d
+                )
             } else {
                 "searching for 16 carriers".into()
             },
@@ -220,7 +229,9 @@ impl Generator for Cp16Gen {
         while k < out.len() {
             if self.gap_left > 0 {
                 let n = self.gap_left.min(out.len() - k);
-                out[k..k + n].iter_mut().for_each(|v| *v = Complex32::default());
+                out[k..k + n]
+                    .iter_mut()
+                    .for_each(|v| *v = Complex32::default());
                 self.gap_left -= n;
                 k += n;
                 continue;

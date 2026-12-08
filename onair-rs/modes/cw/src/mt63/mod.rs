@@ -11,7 +11,9 @@ pub mod rx;
 mod tests;
 
 use crate::common::{RATE, Rng, add_noise, clean, db, keep_tail, push_text};
-use onair_core::{Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus};
+use onair_core::{
+    Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+};
 use onair_dsp::Resampler;
 use proto::{CARRIERS, Encoder, FFT};
 
@@ -61,7 +63,14 @@ impl Mt63Receiver {
         let calls = crate::cw::morse::callsigns(t);
         let mut d = Decode::new(ID, t.to_string())
             .field("bandwidth_hz", self.rx.bw)
-            .field("interleave", if self.rx.sel_intl == 2 { "long" } else { "short" })
+            .field(
+                "interleave",
+                if self.rx.sel_intl == 2 {
+                    "long"
+                } else {
+                    "short"
+                },
+            )
             .field("centre_hz", format!("{:.0}", self.rx.centre_hz()));
         if !calls.is_empty() {
             d = d.field("calls", calls.join(" "));
@@ -162,7 +171,12 @@ impl Receiver for Mt63Receiver {
         };
         let il = ["auto", "short", "long"][self.rx.intl_req.min(2) as usize];
         vec![
-            Param::choice("bandwidth", "Bandwidth Hz", bw, &["auto", "500", "1000", "2000"]),
+            Param::choice(
+                "bandwidth",
+                "Bandwidth Hz",
+                bw,
+                &["auto", "500", "1000", "2000"],
+            ),
             Param::choice("interleave", "Interleave", il, &["auto", "short", "long"]),
         ]
     }
@@ -175,7 +189,12 @@ impl Receiver for Mt63Receiver {
         p.kind.check(value)?;
         match key {
             "bandwidth" => self.rx.bw_req = value.parse().unwrap_or(0),
-            _ => self.rx.intl_req = ["auto", "short", "long"].iter().position(|s| *s == value).unwrap_or(0) as u8,
+            _ => {
+                self.rx.intl_req = ["auto", "short", "long"]
+                    .iter()
+                    .position(|s| *s == value)
+                    .unwrap_or(0) as u8
+            }
         }
         Ok(())
     }
@@ -206,9 +225,15 @@ pub struct Mt63Gen {
 
 impl Mt63Gen {
     pub fn new(text: &str, bw: u32, long: bool, centre: f64, snr_db: f64, seed: u64) -> Mt63Gen {
-        let e: f64 = (0..FFT).map(|i| proto::pulse(i as f64).powi(2)).sum::<f64>() / proto::SYM_SEP as f64;
+        let e: f64 = (0..FFT)
+            .map(|i| proto::pulse(i as f64).powi(2))
+            .sum::<f64>()
+            / proto::SYM_SEP as f64;
         let sigma = 0.02f64;
-        let amp = (10f64.powf(snr_db / 10.0) * 2.0 * sigma * sigma * bw as f64 / RATE / (CARRIERS as f64 * e)).sqrt();
+        let amp = (10f64.powf(snr_db / 10.0) * 2.0 * sigma * sigma * bw as f64
+            / RATE
+            / (CARRIERS as f64 * e))
+            .sqrt();
         Mt63Gen {
             text: text.bytes().map(|b| b & 127).collect(),
             bw,
@@ -291,7 +316,8 @@ impl Mt63Gen {
             }
             a -= 1;
         }
-        self.ph = (self.ph + 2.0 * std::f64::consts::PI * (self.centre + self.drift_hz_min * t / 60.0) / RATE)
+        self.ph = (self.ph
+            + 2.0 * std::f64::consts::PI * (self.centre + self.drift_hz_min * t / 60.0) / RATE)
             .rem_euclid(2.0 * std::f64::consts::PI);
         self.n += 1;
         out * Complex32::from_polar(self.amp as f32, self.ph as f32)
@@ -320,4 +346,3 @@ pub fn receiver() -> Box<dyn Receiver> {
 pub fn generator() -> Box<dyn Generator> {
     Box::new(Mt63Gen::new(TEST_TEXT, 1000, false, 1500.0, 8.0, 1))
 }
-

@@ -10,8 +10,10 @@ pub mod kbd33;
 mod tests;
 
 use crate::common::{RATE, Rng, add_noise, clean, db, keep_tail, push_text, sigma_for};
-use kbd33::{Rx, CHUNK};
-use onair_core::{Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus};
+use kbd33::{CHUNK, Rx};
+use onair_core::{
+    Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+};
 use onair_dsp::Resampler;
 
 pub const ID: ModeId = ModeId("fsq");
@@ -59,11 +61,17 @@ fn is_call(w: &str) -> bool {
 
 /// "LY2ABC:5f LY2XYZ? how are you" -> from LY2ABC (CRC checked), to LY2XYZ, trigger '?'.
 pub fn parse_line(line: &str) -> FsqMsg {
-    let mut m = FsqMsg { trigger: ' ', ..Default::default() };
+    let mut m = FsqMsg {
+        trigger: ' ',
+        ..Default::default()
+    };
     let mut body = line.trim_start_matches(' ').to_string();
     if let Some(colon) = body.find(':') {
         let call = &body[..colon];
-        if (3..=20).contains(&colon) && call.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'/') && is_call(call) {
+        if (3..=20).contains(&colon)
+            && call.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'/')
+            && is_call(call)
+        {
             m.from = call.to_ascii_uppercase();
             let rest = &body[colon + 1..];
             let rb = rest.as_bytes();
@@ -77,11 +85,17 @@ pub fn parse_line(line: &str) -> FsqMsg {
         }
     }
     let body = body.trim_start_matches(' ');
-    let e = body.find(|c: char| c == ' ' || TRIGGERS.contains(c)).unwrap_or(body.len());
+    let e = body
+        .find(|c: char| c == ' ' || TRIGGERS.contains(c))
+        .unwrap_or(body.len());
     let w = &body[..e];
     let lw = w.to_ascii_lowercase();
     if !w.is_empty() && (lw == "allcall" || lw == "cqcqcq" || is_call(w)) {
-        m.to = if lw == "allcall" || lw == "cqcqcq" { lw } else { w.to_ascii_uppercase() };
+        m.to = if lw == "allcall" || lw == "cqcqcq" {
+            lw
+        } else {
+            w.to_ascii_uppercase()
+        };
         let next = body[e..].chars().next();
         m.trigger = next.filter(|c| TRIGGERS.contains(*c)).unwrap_or(' ');
         m.text = body[e..].chars().skip(1).collect();
@@ -142,14 +156,22 @@ impl FsqReceiver {
         let summary = if m.to.is_empty() {
             format!("{}: {}", m.from, m.text)
         } else {
-            format!("{} -> {}{} {}", m.from, m.to, if m.trigger == ' ' { ' ' } else { m.trigger }, m.text)
+            format!(
+                "{} -> {}{} {}",
+                m.from,
+                m.to,
+                if m.trigger == ' ' { ' ' } else { m.trigger },
+                m.text
+            )
         };
         let mut d = Decode::new(ID, summary.trim_end().to_string())
             .field("from", &m.from)
             .field("text", &m.text)
             .field("speed", kbd33::SPEED_NAMES[self.rx.speed.max(0) as usize]);
         if !m.to.is_empty() {
-            d = d.field("to", &m.to).field("command", trigger_meaning(m.trigger));
+            d = d
+                .field("to", &m.to)
+                .field("command", trigger_meaning(m.trigger));
         }
         for c in [&m.from, &m.to] {
             if !c.is_empty() && c != "allcall" && c != "cqcqcq" && !self.calls.contains(c) {
@@ -181,7 +203,9 @@ impl FsqReceiver {
         let ch = if ch == 9 { 32 } else { ch };
         let u = match ch {
             32..=126 => (ch as u8 as char).to_string(),
-            163 | 176 | 177 | 215 | 247 => char::from_u32(ch as u32).map(|c| c.to_string()).unwrap_or_default(),
+            163 | 176 | 177 | 215 | 247 => char::from_u32(ch as u32)
+                .map(|c| c.to_string())
+                .unwrap_or_default(),
             _ => return,
         };
         self.cur.push_str(&u);
@@ -231,7 +255,11 @@ impl Receiver for FsqReceiver {
                     self.rx.afc,
                     self.rx.ema_pf,
                     self.chars,
-                    if self.calls.is_empty() { String::new() } else { format!(", calls {}", self.calls.join(" ")) }
+                    if self.calls.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", calls {}", self.calls.join(" "))
+                    }
                 )
             } else {
                 "searching for FSQ".into()
@@ -247,7 +275,11 @@ impl Receiver for FsqReceiver {
     fn params(&self) -> Vec<Param> {
         let mut names = vec!["auto"];
         names.extend(kbd33::SPEED_NAMES);
-        let cur = if self.rx.speed_req < 0 { "auto" } else { kbd33::SPEED_NAMES[self.rx.speed_req as usize] };
+        let cur = if self.rx.speed_req < 0 {
+            "auto"
+        } else {
+            kbd33::SPEED_NAMES[self.rx.speed_req as usize]
+        };
         vec![Param::choice("speed", "Speed (baud)", cur, &names)]
     }
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
@@ -257,14 +289,22 @@ impl Receiver for FsqReceiver {
             .find(|p| p.key == key)
             .ok_or_else(|| Error::Unsupported(format!("no setting \"{key}\"")))?;
         p.kind.check(value)?;
-        self.rx.speed_req = kbd33::SPEED_NAMES.iter().position(|s| *s == value).map(|i| i as i32).unwrap_or(-1);
+        self.rx.speed_req = kbd33::SPEED_NAMES
+            .iter()
+            .position(|s| *s == value)
+            .map(|i| i as i32)
+            .unwrap_or(-1);
         Ok(())
     }
 }
 
 /// An FSQ frame as the programs send it: " \nCALL:crc" + body, then a backspace for a directed one.
 pub fn frame(call: &str, body: &str, directed: bool) -> String {
-    format!(" \n{call}:{}{body}{}", kbd33::crc8hex(call), if directed { "  \u{8}  " } else { "\n " })
+    format!(
+        " \n{call}:{}{body}{}",
+        kbd33::crc8hex(call),
+        if directed { "  \u{8}  " } else { "\n " }
+    )
 }
 
 /// FSQ test signal at 12 kHz: tones centred at `centre` Hz, the text repeated with a pause.
@@ -314,12 +354,20 @@ impl FsqGen {
             (false, 0)
         } else {
             let k = (((t - self.start_sec) % period) / ts) as usize;
-            if k < self.tones.len() { (true, self.tones[k]) } else { (false, 0) }
+            if k < self.tones.len() {
+                (true, self.tones[k])
+            } else {
+                (false, 0)
+            }
         };
         let f = self.centre + (tone - 16) as f64 * kbd33::SPACING + self.drift_hz_min * t / 60.0;
         self.ph = (self.ph + 2.0 * std::f64::consts::PI * f / RATE) % (2.0 * std::f64::consts::PI);
         let ramp = 60.0;
-        self.env = if active { (self.env + 1.0 / ramp).min(1.0) } else { (self.env - 1.0 / ramp).max(0.0) };
+        self.env = if active {
+            (self.env + 1.0 / ramp).min(1.0)
+        } else {
+            (self.env - 1.0 / ramp).max(0.0)
+        };
         let g = self.amp * (0.5 - 0.5 * (std::f64::consts::PI * self.env).cos());
         Complex32::new((g * self.ph.cos()) as f32, (g * self.ph.sin()) as f32)
     }

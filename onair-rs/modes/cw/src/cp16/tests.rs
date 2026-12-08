@@ -25,19 +25,35 @@ fn test_text_upper() {
 #[test]
 fn lower_sideband_other_speed_clock() {
     // lower sideband, 19 Hz spacing from 1107 Hz (the CRAC sample), 2 s a character, a 300 ppm slow clock
-    let p = Params { base_hz: 1107.0, spacing_hz: 19.0, char_sec: 2.0, lsb: true };
+    let p = Params {
+        base_hz: 1107.0,
+        spacing_hz: 19.0,
+        char_sec: 2.0,
+        lsb: true,
+    };
     let mut g = Cp16Gen::new(TEST_TEXT, p, 10.0, 5);
     g.clock_ppm = 300.0;
     let c = run(&mut g, 60.0, 4096);
     let t = c.all_text();
     assert!(t.contains("DE BG1ABC"), "{t}");
-    assert!(c.decodes.iter().any(|d| d.fields.iter().any(|(k, v)| k == "sideband" && v == "lower")), "{:?}", c.decodes);
+    assert!(
+        c.decodes.iter().any(|d| d
+            .fields
+            .iter()
+            .any(|(k, v)| k == "sideband" && v == "lower")),
+        "{:?}",
+        c.decodes
+    );
 }
 
 #[test]
 fn block_sizes() {
     // 20 Hz spacing, 1.5 s a character
-    let p = Params { char_sec: 1.5, spacing_hz: 20.0, ..Params::default() };
+    let p = Params {
+        char_sec: 1.5,
+        spacing_hz: 20.0,
+        ..Params::default()
+    };
     let mut g = Cp16Gen::new(TEST_TEXT, p, 12.0, 8);
     let x = generate(&mut g, (40.0 * RATE) as usize);
     let mut r = Vec::new();
@@ -46,7 +62,14 @@ fn block_sizes() {
         let mut c = Collected::default();
         feed_blocks(&mut rx, &x, b, &mut c);
         assert!(c.all_text().contains("BG1ABC"), "{b}: {}", c.all_text());
-        r.push((c.all_text(), c.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>(), c.images));
+        r.push((
+            c.all_text(),
+            c.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>(),
+            c.images,
+        ));
     }
     assert_eq!(r[0], r[1]);
     assert_eq!(r[0], r[2]);
@@ -58,6 +81,9 @@ fn noise_and_bad_input() {
     abuse(&mut rx, RATE);
     let mut g = Cp16Gen::new("", Params::default(), -100.0, 4);
     let c = run(&mut g, 30.0, 4096);
-    assert!(c.decodes.is_empty() && c.all_text().trim().is_empty(), "{}", c.all_text());
+    assert!(
+        c.decodes.is_empty() && c.all_text().trim().is_empty(),
+        "{}",
+        c.all_text()
+    );
 }
-

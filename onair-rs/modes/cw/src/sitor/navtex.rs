@@ -30,10 +30,18 @@ pub struct NavtexMessage {
 
 impl NavtexMessage {
     pub fn station(&self) -> char {
-        self.header.chars().next().filter(|&c| c != '*').unwrap_or('?')
+        self.header
+            .chars()
+            .next()
+            .filter(|&c| c != '*')
+            .unwrap_or('?')
     }
     pub fn subject(&self) -> char {
-        self.header.chars().nth(1).filter(|&c| c != '*').unwrap_or('?')
+        self.header
+            .chars()
+            .nth(1)
+            .filter(|&c| c != '*')
+            .unwrap_or('?')
     }
 }
 
@@ -181,7 +189,10 @@ impl FecDecoder {
         if ph != self.lock_phase {
             // a bit slip: another place in the 7-bit cycle gives a long run of good words while ours does not
             let recent = self.recent_mask.count_ones();
-            if recent >= 6 && self.valid_run[ph] >= 9 && self.phase_score(ph) >= self.phase_score(self.lock_phase) + 12 {
+            if recent >= 6
+                && self.valid_run[ph] >= 9
+                && self.phase_score(ph) >= self.phase_score(self.lock_phase) + 12
+            {
                 let m = self.valid_run[ph].min(24) as usize;
                 for a in (0..m).rev() {
                     let hi = (self.hpos[ph] + 32 * 4 - 1 - a) & 31;
@@ -308,9 +319,14 @@ impl FecDecoder {
         match self.parity {
             None => {
                 for p in 0..2 {
-                    if self.evid[p] >= 3 && self.evid[p] >= 3 * self.evid[1 - p] + 1 {
+                    if self.evid[p] >= 3 && self.evid[p] > 3 * self.evid[1 - p] {
                         self.parity = Some(p);
-                        self.next_dx = self.slot_base + if (self.slot_base & 1) as usize == p { 0 } else { 1 };
+                        self.next_dx = self.slot_base
+                            + if (self.slot_base & 1) as usize == p {
+                                0
+                            } else {
+                                1
+                            };
                     }
                 }
             }
@@ -345,7 +361,8 @@ impl FecDecoder {
         let mut llr = [0f32; 7];
         let mut tot = 0.0;
         for i in 0..7 {
-            llr[i] = if a.bit[i] == 1 { a.conf[i] } else { -a.conf[i] } + if b.bit[i] == 1 { b.conf[i] } else { -b.conf[i] };
+            llr[i] = if a.bit[i] == 1 { a.conf[i] } else { -a.conf[i] }
+                + if b.bit[i] == 1 { b.conf[i] } else { -b.conf[i] };
             tot += llr[i].abs();
         }
         if tot <= 0.0 {
@@ -354,7 +371,15 @@ impl FecDecoder {
         let mut best = f32::MIN;
         let mut bc = 0;
         for code in (0u8..128).filter(|&c| c::valid(c)) {
-            let m: f32 = (0..7).map(|i| if (code >> i) & 1 == 1 { llr[i] } else { -llr[i] }).sum();
+            let m: f32 = (0..7)
+                .map(|i| {
+                    if (code >> i) & 1 == 1 {
+                        llr[i]
+                    } else {
+                        -llr[i]
+                    }
+                })
+                .sum();
             if m > best {
                 best = m;
                 bc = code;
@@ -468,7 +493,10 @@ impl FecDecoder {
             self.tail.clear();
             return;
         }
-        let text = self.body.trim_matches(|c| c == '\n' || c == ' ').to_string();
+        let text = self
+            .body
+            .trim_matches(|c| c == '\n' || c == ' ')
+            .to_string();
         let errors = (text.matches('*').count() + self.hdr.matches('*').count()) as u32;
         self.messages.push(NavtexMessage {
             header: std::mem::take(&mut self.hdr),

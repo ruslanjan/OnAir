@@ -20,10 +20,30 @@ pub struct SubMode {
 }
 
 pub const SUB_MODES: [SubMode; 4] = [
-    SubMode { id: "ros16", name: "ROS 16 baud", baud: 16.0, identified: true },
-    SubMode { id: "ros8", name: "ROS 8 baud", baud: 8.0, identified: true },
-    SubMode { id: "ros4", name: "ROS 4 baud", baud: 4.0, identified: true },
-    SubMode { id: "ros1", name: "ROS 1 baud (older versions)", baud: 1.0, identified: false },
+    SubMode {
+        id: "ros16",
+        name: "ROS 16 baud",
+        baud: 16.0,
+        identified: true,
+    },
+    SubMode {
+        id: "ros8",
+        name: "ROS 8 baud",
+        baud: 8.0,
+        identified: true,
+    },
+    SubMode {
+        id: "ros4",
+        name: "ROS 4 baud",
+        baud: 4.0,
+        identified: true,
+    },
+    SubMode {
+        id: "ros1",
+        name: "ROS 1 baud (older versions)",
+        baud: 1.0,
+        identified: false,
+    },
 ];
 
 #[derive(Debug, Clone, Default)]
@@ -61,7 +81,11 @@ fn fir_decimate(y: &[Complex32], fs: f64, fc: f64, trans: f64, d: usize) -> Vec<
     let mut h: Vec<f32> = (0..taps)
         .map(|i| {
             let m = i as f64 - (taps - 1) as f64 / 2.0;
-            let sinc = if m == 0.0 { 2.0 * fc / fs } else { (2.0 * PI * fc / fs * m).sin() / (PI * m) };
+            let sinc = if m == 0.0 {
+                2.0 * fc / fs
+            } else {
+                (2.0 * PI * fc / fs * m).sin() / (PI * m)
+            };
             let x = i as f64 / (taps - 1) as f64;
             (sinc * (0.42 - 0.5 * (2.0 * PI * x).cos() + 0.08 * (4.0 * PI * x).cos())) as f32
         })
@@ -122,7 +146,9 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
     let hop_sec = hop as f64 / fsd;
     let kb = (hw / bin_hz).floor() as i64;
     let kp = ((25.0 / bin_hz).round() as i64).max(1);
-    let win: Vec<f32> = (0..n).map(|i| (0.5 - 0.5 * (2.0 * PI * (i as f64 + 0.5) / n as f64).cos()) as f32).collect();
+    let win: Vec<f32> = (0..n)
+        .map(|i| (0.5 - 0.5 * (2.0 * PI * (i as f64 + 0.5) / n as f64).cos()) as f32)
+        .collect();
     let mut fft = FftPlan::new(nfft);
     let mut b = vec![Complex32::default(); nfft];
     let mut p = vec![0f64; (2 * kb + 1) as usize];
@@ -153,7 +179,7 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
             continue;
         }
         let med = median(p.clone());
-        let nb = med / 0.6931;
+        let nb = med / std::f64::consts::LN_2;
         let mut pe = 0.0;
         let mut np = 0;
         for k in (-kb).max(kk - kp)..=kb.min(kk + kp) {
@@ -162,7 +188,11 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
         }
         let sig_tot = tot - nb * p.len() as f64;
         let sig_pk = pe - nb * np as f64;
-        let pur = if sig_tot > 0.0 { (sig_pk / sig_tot).min(1.0) } else { 0.0 };
+        let pur = if sig_tot > 0.0 {
+            (sig_pk / sig_tot).min(1.0)
+        } else {
+            0.0
+        };
         if pk < 12.0 * med || pur < 0.3 || kk <= -kb || kk >= kb {
             continue;
         }
@@ -170,7 +200,11 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
         let c0 = (pk + 1e-30).ln();
         let c = (p[(kk + 1 + kb) as usize] + 1e-30).ln();
         let den = a - 2.0 * c0 + c;
-        let dk = if den < 0.0 { (0.5 * (a - c) / den).clamp(-0.5, 0.5) } else { 0.0 };
+        let dk = if den < 0.0 {
+            (0.5 * (a - c) / den).clamp(-0.5, 0.5)
+        } else {
+            0.0
+        };
         ff[fr] = (kk as f64 + dk) * bin_hz;
         fw[fr] = pe;
         purities.push(pur);
@@ -212,7 +246,13 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
             continue;
         }
         close(&mut cur, &mut open, &mut len, &mut segs);
-        cur = Seg { f: ff[fr] * fw[fr], w: fw[fr], first: fr, last: fr, n: 0 };
+        cur = Seg {
+            f: ff[fr] * fw[fr],
+            w: fw[fr],
+            first: fr,
+            last: fr,
+            n: 0,
+        };
         open = true;
         len = 1;
     }
@@ -229,7 +269,9 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
     // symbol rate: the tone changes fall on a grid of 1 / rate in time
     let mut tc = Vec::new();
     for i in 1..segs.len() {
-        if segs[i].first <= segs[i - 1].last + 2 * GAP + 1 && (segs[i].f - segs[i - 1].f).abs() > 4.0 {
+        if segs[i].first <= segs[i - 1].last + 2 * GAP + 1
+            && (segs[i].f - segs[i - 1].f).abs() > 4.0
+        {
             tc.push(0.5 * (segs[i].first + segs[i - 1].last) as f64 * hop_sec);
         }
     }
@@ -294,7 +336,10 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
     {
         let (re, im) = strength(d.spacing_hz);
         let rf = d.spacing_hz * im.atan2(re) / (2.0 * PI);
-        let mut idx: Vec<i64> = fq.iter().map(|f| ((f - rf) / d.spacing_hz).round() as i64).collect();
+        let mut idx: Vec<i64> = fq
+            .iter()
+            .map(|f| ((f - rf) / d.spacing_hz).round() as i64)
+            .collect();
         idx.sort_unstable();
         idx.dedup();
         d.distinct_tones = idx.len();
@@ -307,11 +352,15 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
     d.span_hz = d.hi_hz - d.lo_hz;
     let s = d.segments;
     let exp_span = 2234.0 * (s as f64 - 1.0) / (s as f64 + 1.0);
-    let grid = (12.0..=20.0).contains(&d.spacing_hz) && d.grid_r >= 0.4 && d.grid_r * (s as f64).sqrt() >= 4.0;
+    let grid = (12.0..=20.0).contains(&d.spacing_hz)
+        && d.grid_r >= 0.4
+        && d.grid_r * (s as f64).sqrt() >= 4.0;
     let span = d.span_hz >= 0.55 * exp_span && d.span_hz <= 2700.0;
     let single = d.purity >= 0.4;
     let many = d.distinct_tones >= (s / 3).clamp(5, 20);
-    let sub = SUB_MODES.iter().filter(|m| m.identified && d.baud > 0.0 && (d.baud / m.baud - 1.0).abs() < 0.18).last();
+    let sub = SUB_MODES
+        .iter()
+        .rfind(|m| m.identified && d.baud > 0.0 && (d.baud / m.baud - 1.0).abs() < 0.18);
     d.why = format!(
         "{s} tone segments, grid {:.2} Hz (R {:.2}), span {:.0} Hz, {} grid positions, purity {:.2}, rate {:.2} Bd",
         d.spacing_hz, d.grid_r, d.span_hz, d.distinct_tones, d.purity, d.baud
@@ -341,7 +390,12 @@ pub fn detect(x: &[Complex32], fs: f64, centre: f64, half_width: f64) -> Detecti
             d.sub_id = m.id.into();
             d.name = m.name.into();
         }
-        None => d.name = format!("ROS-like (rate {:.1} Bd is not a reported sub-mode)", d.baud),
+        None => {
+            d.name = format!(
+                "ROS-like (rate {:.1} Bd is not a reported sub-mode)",
+                d.baud
+            )
+        }
     }
     d.score = (0.45 * d.grid_r
         + 0.25 * (d.span_hz / 2000.0).min(1.0)

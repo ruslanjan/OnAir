@@ -57,25 +57,96 @@ impl Default for Station {
 /// The C++ test stations.
 pub fn test_stations() -> Vec<Station> {
     vec![
-        Station { kind: Kind::Heartbeat, call: "LY2ABC".into(), grid: "KO24".into(), hz: 600.0, snr_db: -8.0, every_slots: 1, ..Station::default() },
-        Station { kind: Kind::Cq(0), call: "DL1XYZ".into(), grid: "JO62".into(), hz: 1100.0, snr_db: -12.0, dt: 0.4, every_slots: 4, ..Station::default() },
-        Station { kind: Kind::Directed(25, -12), call: "OK1XX".into(), grid: "JN79".into(), to: "LY2ABC".into(), hz: 1500.0, snr_db: -6.0, first_slot: 1, every_slots: 4, ..Station::default() },
-        Station { kind: Kind::Text(31, "HELLO FROM LONDON. HOW COPY?".into()), call: "G4ABC".into(), grid: "IO91".into(), to: "DL1XYZ".into(), hz: 1900.0, snr_db: -4.0, dt: -0.3, every_slots: 2, ..Station::default() },
-        Station { kind: Kind::Text(5, "SP5AB PLEASE RELAY. TNX".into()), call: "EA3XYZ".into(), grid: "JN11".into(), to: "OK1XX".into(), hz: 2400.0, snr_db: -6.0, every_slots: 3, ..Station::default() },
-        Station { kind: Kind::Heartbeat, submode: 1, call: "YL2XYZ".into(), grid: "KO26".into(), hz: 2800.0, snr_db: -2.0, every_slots: 1, ..Station::default() },
-        Station { kind: Kind::Cq(7), submode: 2, call: "ES1ABC".into(), grid: "KO29".into(), hz: 350.0, snr_db: 0.0, first_slot: 1, every_slots: 1, ..Station::default() },
+        Station {
+            kind: Kind::Heartbeat,
+            call: "LY2ABC".into(),
+            grid: "KO24".into(),
+            hz: 600.0,
+            snr_db: -8.0,
+            every_slots: 1,
+            ..Station::default()
+        },
+        Station {
+            kind: Kind::Cq(0),
+            call: "DL1XYZ".into(),
+            grid: "JO62".into(),
+            hz: 1100.0,
+            snr_db: -12.0,
+            dt: 0.4,
+            every_slots: 4,
+            ..Station::default()
+        },
+        Station {
+            kind: Kind::Directed(25, -12),
+            call: "OK1XX".into(),
+            grid: "JN79".into(),
+            to: "LY2ABC".into(),
+            hz: 1500.0,
+            snr_db: -6.0,
+            first_slot: 1,
+            every_slots: 4,
+            ..Station::default()
+        },
+        Station {
+            kind: Kind::Text(31, "HELLO FROM LONDON. HOW COPY?".into()),
+            call: "G4ABC".into(),
+            grid: "IO91".into(),
+            to: "DL1XYZ".into(),
+            hz: 1900.0,
+            snr_db: -4.0,
+            dt: -0.3,
+            every_slots: 2,
+            ..Station::default()
+        },
+        Station {
+            kind: Kind::Text(5, "SP5AB PLEASE RELAY. TNX".into()),
+            call: "EA3XYZ".into(),
+            grid: "JN11".into(),
+            to: "OK1XX".into(),
+            hz: 2400.0,
+            snr_db: -6.0,
+            every_slots: 3,
+            ..Station::default()
+        },
+        Station {
+            kind: Kind::Heartbeat,
+            submode: 1,
+            call: "YL2XYZ".into(),
+            grid: "KO26".into(),
+            hz: 2800.0,
+            snr_db: -2.0,
+            every_slots: 1,
+            ..Station::default()
+        },
+        Station {
+            kind: Kind::Cq(7),
+            submode: 2,
+            call: "ES1ABC".into(),
+            grid: "KO29".into(),
+            hz: 350.0,
+            snr_db: 0.0,
+            first_slot: 1,
+            every_slots: 1,
+            ..Station::default()
+        },
     ]
 }
 
 /// The tones of each frame of a station's message.
 pub fn station_frames(g: &Station) -> Vec<[u8; SYMBOLS]> {
     let fr: Vec<([u8; 72], u8)> = match &g.kind {
-        Kind::Heartbeat => proto::pack_heartbeat(&g.call, &g.grid).map(|m| vec![(m, FIRST | LAST)]).unwrap_or_default(),
-        Kind::Cq(i) => proto::pack_cq(&g.call, &g.grid, *i).map(|m| vec![(m, FIRST | LAST)]).unwrap_or_default(),
+        Kind::Heartbeat => proto::pack_heartbeat(&g.call, &g.grid)
+            .map(|m| vec![(m, FIRST | LAST)])
+            .unwrap_or_default(),
+        Kind::Cq(i) => proto::pack_cq(&g.call, &g.grid, *i)
+            .map(|m| vec![(m, FIRST | LAST)])
+            .unwrap_or_default(),
         Kind::Directed(c, n) => proto::build_message(&g.call, &g.to, *c, *n, ""),
         Kind::Text(c, t) => proto::build_message(&g.call, &g.to, *c, 0, t),
     };
-    fr.iter().map(|(m, f)| proto::tones(g.submode, &proto::frame_bits(m, *f))).collect()
+    fr.iter()
+        .map(|(m, f)| proto::tones(g.submode, &proto::frame_bits(m, *f)))
+        .collect()
 }
 
 struct Sender {
@@ -95,7 +166,11 @@ pub struct Js8Gen {
 
 impl Js8Gen {
     pub fn new(rate: f64, stations: Vec<Station>, noise_sigma: f32, seed: u64) -> Js8Gen {
-        let sig = if noise_sigma > 0.0 { noise_sigma as f64 } else { 0.02 };
+        let sig = if noise_sigma > 0.0 {
+            noise_sigma as f64
+        } else {
+            0.02
+        };
         let snd = stations
             .into_iter()
             .map(|s| Sender {
@@ -140,7 +215,9 @@ impl Js8Gen {
                     continue;
                 }
                 let sym = ((tt * baud) as usize).min(SYMBOLS - 1);
-                let f = g.s.hz + g.s.drift_hz_per_min * t / 60.0 + g.frames[idx as usize][sym] as f64 * baud;
+                let f = g.s.hz
+                    + g.s.drift_hz_per_min * t / 60.0
+                    + g.frames[idx as usize][sym] as f64 * baud;
                 g.ph = (g.ph + 2.0 * PI * f * dt) % (2.0 * PI);
                 let edge = (tt.min(dur - tt) / 0.01).min(1.0);
                 let a = g.amp * (0.5 - 0.5 * (PI * edge).cos());

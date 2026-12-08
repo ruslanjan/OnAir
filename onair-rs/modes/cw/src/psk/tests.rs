@@ -19,8 +19,17 @@ fn run(rx: &mut PskReceiver, sigs: Vec<PskSignal>, sec: f64, block: usize, seed:
 fn test_band() {
     let mut rx = PskReceiver::new();
     let c = run(&mut rx, test_signals(), 30.0, 4096, 1);
-    let all: String = c.channel_text().into_iter().map(|(_, t)| t + "\n").collect();
-    for w in ["CQ CQ CQ DE LY2ABC LY2ABC KO24", "NAME JOHN QTH LONDON", "CQ TEST DE OK1XX", "TNX FER QSO 73"] {
+    let all: String = c
+        .channel_text()
+        .into_iter()
+        .map(|(_, t)| t + "\n")
+        .collect();
+    for w in [
+        "CQ CQ CQ DE LY2ABC LY2ABC KO24",
+        "NAME JOHN QTH LONDON",
+        "CQ TEST DE OK1XX",
+        "TNX FER QSO 73",
+    ] {
         assert!(all.contains(w), "{w} missing:\n{:?}", c.channel_text());
     }
     assert!(c.decodes.iter().any(|d| d.summary.contains("LY2ABC")));
@@ -40,12 +49,23 @@ fn weak_bpsk31_and_offsets() {
     };
     let mut rx = PskReceiver::new();
     let c = run(&mut rx, vec![s], 30.0, 4096, 2);
-    assert!(c.channel_text()[0].1.contains("DE LY2ABC LY2ABC"), "{:?}", c.channel_text());
+    assert!(
+        c.channel_text()[0].1.contains("DE LY2ABC LY2ABC"),
+        "{:?}",
+        c.channel_text()
+    );
 }
 
 #[test]
 fn qpsk_and_fast_modes() {
-    for (m, snr) in [(Modulation::Qpsk31, 16.0), (Modulation::Qpsk63, 16.0), (Modulation::Bpsk63, 10.0), (Modulation::Bpsk125, 12.0), (Modulation::Bpsk250, 12.0), (Modulation::Qpsk125, 16.0)] {
+    for (m, snr) in [
+        (Modulation::Qpsk31, 16.0),
+        (Modulation::Qpsk63, 16.0),
+        (Modulation::Bpsk63, 10.0),
+        (Modulation::Bpsk125, 12.0),
+        (Modulation::Bpsk250, 12.0),
+        (Modulation::Qpsk125, 16.0),
+    ] {
         let s = PskSignal {
             offset_hz: 1400.0,
             mode: m,
@@ -56,7 +76,11 @@ fn qpsk_and_fast_modes() {
         let mut rx = PskReceiver::new();
         rx.set_mode(m);
         let c = run(&mut rx, vec![s], 16.0, 4096, 3);
-        assert!(c.all_text().contains("TNX FER QSO 73"), "{m:?}: {:?}", c.channel_text());
+        assert!(
+            c.all_text().contains("TNX FER QSO 73"),
+            "{m:?}: {:?}",
+            c.channel_text()
+        );
     }
 }
 
@@ -105,4 +129,3 @@ fn noise_and_bad_input() {
     let _ = rx.set_param("mode", "QPSK63");
     abuse(&mut rx, RATE);
 }
-

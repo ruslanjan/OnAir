@@ -123,7 +123,10 @@ pub fn is_callsign(word: &str) -> bool {
     }
     let parts: Vec<&str> = word.split('/').collect();
     let alnum = |s: &str| {
-        !s.is_empty() && s.len() <= 4 && s.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        !s.is_empty()
+            && s.len() <= 4
+            && s.bytes()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
     };
     let core = match parts.len() {
         1 => parts[0],
@@ -210,16 +213,28 @@ impl Timing {
         self.dot > 0.0
     }
     pub fn wpm(&self) -> f64 {
-        if self.dot > 0.0 { 1200.0 / self.dot } else { 0.0 }
+        if self.dot > 0.0 {
+            1200.0 / self.dot
+        } else {
+            0.0
+        }
     }
     pub fn dot_ms(&self) -> f64 {
         self.dot
     }
     pub fn dash_ratio(&self) -> f64 {
-        if self.dot > 0.0 { self.dash / self.dot } else { 0.0 }
+        if self.dot > 0.0 {
+            self.dash / self.dot
+        } else {
+            0.0
+        }
     }
     pub fn char_gap_dots(&self) -> f64 {
-        if self.dot > 0.0 { self.char_gap / self.dot } else { 0.0 }
+        if self.dot > 0.0 {
+            self.char_gap / self.dot
+        } else {
+            0.0
+        }
     }
     pub fn farnsworth(&self) -> bool {
         self.char_gap > 0.0 && self.char_gap_dots() > 4.2
@@ -566,8 +581,19 @@ mod tests {
     fn table_and_calls() {
         assert_eq!(decode_symbol(".-.-."), Some("<AR>"));
         assert_eq!(encode_symbol("="), Some("-...-"));
-        assert_eq!(tokenize("cq <ar>  k"), vec!["C", "Q", " ", "<AR>", " ", "K"]);
-        for c in ["LY2ABC", "K1ABC", "9A1AA", "DL1XYZ/P", "G4ABC", "OK1XX", "EA8/DL1XYZ"] {
+        assert_eq!(
+            tokenize("cq <ar>  k"),
+            vec!["C", "Q", " ", "<AR>", " ", "K"]
+        );
+        for c in [
+            "LY2ABC",
+            "K1ABC",
+            "9A1AA",
+            "DL1XYZ/P",
+            "G4ABC",
+            "OK1XX",
+            "EA8/DL1XYZ",
+        ] {
             assert!(is_callsign(c), "{c}");
         }
         for c in ["CQ", "599", "TEST", "NAME", "ABCDEF"] {

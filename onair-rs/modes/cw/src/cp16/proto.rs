@@ -29,7 +29,12 @@ pub struct Params {
 
 impl Default for Params {
     fn default() -> Self {
-        Params { base_hz: 1000.0, spacing_hz: 15.0, char_sec: 2.0, lsb: false }
+        Params {
+            base_hz: 1000.0,
+            spacing_hz: 15.0,
+            char_sec: 2.0,
+            lsb: false,
+        }
     }
 }
 
@@ -84,14 +89,20 @@ pub fn glyph_for(c: char) -> Option<Glyph> {
 
 /// The cells a text is sent as: full-width forms, a space a blank cell, controls dropped.
 pub fn text_cells(s: &str) -> Vec<char> {
-    s.chars().filter(|c| !c.is_control()).map(full_width).collect()
+    s.chars()
+        .filter(|c| !c.is_control())
+        .map(full_width)
+        .collect()
 }
 
 /// The rows of a message: CELL_ROWS per character, each a 16-bit column mask (bit 15 = column 0).
 pub fn message_rows(cells: &[char]) -> Vec<u16> {
     let mut v = Vec::new();
     for &c in cells {
-        let g = glyph_for(c).unwrap_or(Glyph([0xFFFF, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0xFFFF]));
+        let g = glyph_for(c).unwrap_or(Glyph([
+            0xFFFF, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001, 0x8001,
+            0x8001, 0x8001, 0x8001, 0x8001, 0xFFFF,
+        ]));
         v.extend_from_slice(&g.0);
         v.push(0);
     }
@@ -122,7 +133,18 @@ impl Modulator {
             ph[c] = 2.0 * PI * (x >> 8) as f64 / 16777216.0;
             dph[c] = 2.0 * PI * p.carrier_hz(c) / rate;
         }
-        Modulator { p, rate, amp, spr: p.row_sec() * rate, rows: Vec::new(), next: 0, pos: 0.0, ph, dph, prev: 0 }
+        Modulator {
+            p,
+            rate,
+            amp,
+            spr: p.row_sec() * rate,
+            rows: Vec::new(),
+            next: 0,
+            pos: 0.0,
+            ph,
+            dph,
+            prev: 0,
+        }
     }
     pub fn push(&mut self, row: u16) {
         self.rows.push(row);
@@ -145,7 +167,11 @@ impl Modulator {
             let run = ((left - 1e-9).ceil().max(1.0) as usize).min(n - k);
             for i in 0..run {
                 let t = self.pos + i as f64;
-                let ramp = if t < edge { 0.5 - 0.5 * (PI * (t + 0.5) / edge).cos() } else { 1.0 };
+                let ramp = if t < edge {
+                    0.5 - 0.5 * (PI * (t + 0.5) / edge).cos()
+                } else {
+                    1.0
+                };
                 let (mut re, mut im) = (0f64, 0f64);
                 for c in 0..CARRIERS {
                     let m = 0x8000u16 >> c;
@@ -162,7 +188,8 @@ impl Modulator {
                         im += a * ph.sin();
                     }
                 }
-                out[k + i] = onair_core::Complex32::new((re * self.amp) as f32, (im * self.amp) as f32);
+                out[k + i] =
+                    onair_core::Complex32::new((re * self.amp) as f32, (im * self.amp) as f32);
             }
             for c in 0..CARRIERS {
                 self.ph[c] = (self.ph[c] + self.dph[c] * run as f64) % (2.0 * PI);
@@ -211,12 +238,20 @@ fn library() -> &'static [Cand] {
                 let mut norm = 0f32;
                 for r in 0..ROWS {
                     for col in 0..CARRIERS {
-                        let b = if (g.0[r] >> (15 - col)) & 1 == 1 { 1.0 - mean } else { -mean };
+                        let b = if (g.0[r] >> (15 - col)) & 1 == 1 {
+                            1.0 - mean
+                        } else {
+                            -mean
+                        };
                         bits[r][col] = b;
                         norm += b * b;
                     }
                 }
-                Some(Cand { ch: c, bits, norm: norm.sqrt() })
+                Some(Cand {
+                    ch: c,
+                    bits,
+                    norm: norm.sqrt(),
+                })
             })
             .collect()
     })
@@ -224,7 +259,11 @@ fn library() -> &'static [Cand] {
 
 /// The best character for 16 received rows (soft dots 0 .. 1): normalised correlation with every glyph.
 pub fn recognise(dots: &[[f32; CARRIERS]; ROWS]) -> Match {
-    let mut best = Match { ch: '?', score: 0.0, second: 0.0 };
+    let mut best = Match {
+        ch: '?',
+        score: 0.0,
+        second: 0.0,
+    };
     let mean: f32 = dots.iter().flatten().sum::<f32>() / 256.0;
     let var: f32 = dots.iter().flatten().map(|d| (d - mean) * (d - mean)).sum();
     if !(var >= 1e-6) {
@@ -258,8 +297,9 @@ mod tests {
     fn glyphs_recognised() {
         for c in "CQDEBG1ABC73?".chars() {
             let g = glyph_for(full_width(c)).unwrap();
-            let dots: [[f32; CARRIERS]; ROWS] =
-                std::array::from_fn(|r| std::array::from_fn(|col| ((g.0[r] >> (15 - col)) & 1) as f32));
+            let dots: [[f32; CARRIERS]; ROWS] = std::array::from_fn(|r| {
+                std::array::from_fn(|col| ((g.0[r] >> (15 - col)) & 1) as f32)
+            });
             let m = recognise(&dots);
             assert_eq!(m.ch, c);
             assert!(m.score > 0.99);

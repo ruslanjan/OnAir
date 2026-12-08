@@ -9,7 +9,7 @@
 //! three comb positions run side by side until the Walsh-Hadamard decoder gives clean codewords on one. Both
 //! interleaves are decoded all the time; the cleaner one is shown. Timing and frequency loops follow the signal.
 
-use super::proto::{self, CARRIERS, CARR_SEP, Deinterleaver, FFT, SYM_SEP};
+use super::proto::{self, CARR_SEP, CARRIERS, Deinterleaver, FFT, SYM_SEP};
 use crate::common::FftPlan;
 use onair_core::Complex32;
 use std::f64::consts::PI;
@@ -47,7 +47,11 @@ fn kaiser_lowpass(n: usize, fc: f64, beta: f64) -> Vec<f32> {
     let mut h: Vec<f64> = (0..n)
         .map(|i| {
             let x = i as f64 - m;
-            let sinc = if x == 0.0 { 2.0 * fc } else { (2.0 * PI * fc * x).sin() / (PI * x) };
+            let sinc = if x == 0.0 {
+                2.0 * fc
+            } else {
+                (2.0 * PI * fc * x).sin() / (PI * x)
+            };
             let r = x / m;
             sinc * i0(beta * (1.0 - r * r).max(0.0).sqrt()) / i0b
         })
@@ -113,7 +117,10 @@ impl Comb {
         let mut rot = [Complex32::default(); CARRIERS];
         for (i, r) in rot.iter_mut().enumerate() {
             let k = (b0 as usize + CARR_SEP * i) & (FFT - 1);
-            *r = Complex32::from_polar(1.0, (-2.0 * PI * k as f64 * SYM_SEP as f64 / FFT as f64) as f32);
+            *r = Complex32::from_polar(
+                1.0,
+                (-2.0 * PI * k as f64 * SYM_SEP as f64 / FFT as f64) as f32,
+            );
         }
         Comb {
             b0,
@@ -241,7 +248,9 @@ impl Mt63Rx {
     /// The centre of the signal in the audio (Hz above the dial).
     pub fn centre_hz(&self) -> f64 {
         match self.combs.first() {
-            Some(c) if self.locked => self.fc_mix + (c.b0 - BNOM) as f64 * (2.0 * self.bw as f64 / FFT as f64),
+            Some(c) if self.locked => {
+                self.fc_mix + (c.b0 - BNOM) as f64 * (2.0 * self.bw as f64 / FFT as f64)
+            }
             _ => 0.0,
         }
     }
@@ -287,7 +296,9 @@ impl Mt63Rx {
             while fc <= HI_HZ - bwf * 0.47 {
                 let cur = fc;
                 fc += BIN_HZ;
-                let Some(sin) = mean(cur - 0.45 * bwf, cur + 0.45 * bwf) else { continue };
+                let Some(sin) = mean(cur - 0.45 * bwf, cur + 0.45 * bwf) else {
+                    continue;
+                };
                 if sin < 1.6 * med {
                     continue;
                 }
@@ -302,8 +313,11 @@ impl Mt63Rx {
                 let mut qmax = 0f64;
                 let mut qmin = 1e30f64;
                 for j in 0..4 {
-                    let q = mean(cur - 0.45 * bwf + j as f64 * 0.225 * bwf, cur - 0.45 * bwf + (j + 1) as f64 * 0.225 * bwf)
-                        .unwrap_or(0.0);
+                    let q = mean(
+                        cur - 0.45 * bwf + j as f64 * 0.225 * bwf,
+                        cur - 0.45 * bwf + (j + 1) as f64 * 0.225 * bwf,
+                    )
+                    .unwrap_or(0.0);
                     qmax = qmax.max(q);
                     qmin = qmin.min(q);
                 }
@@ -312,14 +326,24 @@ impl Mt63Rx {
                 }
                 let c = sin / (sout + 1e-30);
                 if c > best.contrast {
-                    best = Cand { bw: bwi, fc: cur, contrast: c };
+                    best = Cand {
+                        bw: bwi,
+                        fc: cur,
+                        contrast: c,
+                    };
                 }
             }
         }
         best
     }
 
-    fn frame_at(&mut self, which: Option<&[Complex32]>, base: i64, start: i64, x: &mut [Complex32]) {
+    fn frame_at(
+        &mut self,
+        which: Option<&[Complex32]>,
+        base: i64,
+        start: i64,
+        x: &mut [Complex32],
+    ) {
         let y = which.unwrap_or(&self.yr);
         let s = (start - base) as usize;
         for i in 0..FFT {
@@ -335,7 +359,11 @@ impl Mt63Rx {
         s -= s.rem_euclid(d);
         let s = s.max(self.n8 - RING as i64 + 1).max(0);
         let s = s + (d - s.rem_euclid(d)) % d;
-        let mut dd = Decim::new(d as usize, 0.37 * 2.0 * bwi as f64 / FS, 32 * d as usize + 1);
+        let mut dd = Decim::new(
+            d as usize,
+            0.37 * 2.0 * bwi as f64 / FS,
+            32 * d as usize + 1,
+        );
         let w = 2.0 * PI * fcm / FS;
         let mut out = Vec::with_capacity(n_r + 1);
         for n in s..self.n8 {
@@ -397,7 +425,8 @@ impl Mt63Rx {
         res.b = b_lo + (bi % nb) as i64;
         res.tau = ((bi / nb) * (SYM_SEP / TIMING_PHASES)) as i64 + 40;
         res.q = m[bi] / (a[bi] + 1e-30);
-        res.delta = 0.5 * (sv[bi].im as f64).atan2(sv[bi].re as f64) / (2.0 * PI * (SYM_SEP as f64 / (2.0 * bwi as f64)));
+        res.delta = 0.5 * (sv[bi].im as f64).atan2(sv[bi].re as f64)
+            / (2.0 * PI * (SYM_SEP as f64 / (2.0 * bwi as f64)));
         res.ok = res.q.is_finite();
         res
     }
@@ -438,7 +467,9 @@ impl Mt63Rx {
         let s0 = (from - from.rem_euclid(d)).max(0);
         for n in s0..self.n8 {
             let ph = -(2.0 * PI * self.fc_mix / FS * n as f64).rem_euclid(2.0 * PI);
-            let _ = self.dec8.push(self.ring[(n as usize) & (RING - 1)] * Complex32::from_polar(1.0, ph as f32));
+            let _ = self
+                .dec8
+                .push(self.ring[(n as usize) & (RING - 1)] * Complex32::from_polar(1.0, ph as f32));
         }
         // the decimator's phase must match the samples to come (n8 is a multiple of d at the rebuilt end)
         self.theta = (2.0 * PI * self.fc_mix / FS * self.n8 as f64).rem_euclid(2.0 * PI);
@@ -450,7 +481,10 @@ impl Mt63Rx {
             st += sep;
         }
         self.next_start = st;
-        self.combs = [0i64, 4, -4].iter().map(|off| Comb::new(s2.b + off)).collect();
+        self.combs = [0i64, 4, -4]
+            .iter()
+            .map(|off| Comb::new(s2.b + off))
+            .collect();
         for ci in 0..self.combs.len() {
             self.prime_prev(ci);
         }
@@ -571,7 +605,8 @@ impl Mt63Rx {
                 self.combs.swap(0, best_c);
                 self.combs.truncate(1);
                 self.verified = true;
-                self.events.push(format!("MT63-{}: locked, Walsh quality {bq:.1}", self.bw));
+                self.events
+                    .push(format!("MT63-{}: locked, Walsh quality {bq:.1}", self.bw));
             } else if self.sym_since_lock > 110 {
                 self.unlock("no clean codewords, trying again");
             }
@@ -634,7 +669,9 @@ impl Mt63Rx {
                 self.yr.push(o);
             }
         }
-        while self.locked && self.next_start + (FFT as i64) + EL < self.yr_base + self.yr.len() as i64 {
+        while self.locked
+            && self.next_start + (FFT as i64) + EL < self.yr_base + self.yr.len() as i64
+        {
             self.symbol();
         }
         if self.locked && self.yr.len() > 16384 {

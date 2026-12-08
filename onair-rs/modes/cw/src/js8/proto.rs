@@ -36,15 +36,38 @@ impl Spec {
 }
 
 pub const SPECS: [Spec; 3] = [
-    Spec { name: "Normal", sps12k: 1920, period: 15.0, start_sec: 0.5 },
-    Spec { name: "Fast", sps12k: 1200, period: 10.0, start_sec: 0.2 },
-    Spec { name: "Turbo", sps12k: 600, period: 6.0, start_sec: 0.1 },
+    Spec {
+        name: "Normal",
+        sps12k: 1920,
+        period: 15.0,
+        start_sec: 0.5,
+    },
+    Spec {
+        name: "Fast",
+        sps12k: 1200,
+        period: 10.0,
+        start_sec: 0.2,
+    },
+    Spec {
+        name: "Turbo",
+        sps12k: 600,
+        period: 6.0,
+        start_sec: 0.1,
+    },
 ];
 
 pub fn costas(submode: usize, which: usize) -> &'static [u8; 7] {
     const ORIG: [u8; 7] = [4, 2, 5, 6, 1, 3, 0];
-    const MODS: [[u8; 7]; 3] = [[0, 6, 2, 3, 5, 4, 1], [1, 5, 0, 2, 3, 6, 4], [2, 5, 0, 6, 4, 1, 3]];
-    if submode == 0 { &ORIG } else { &MODS[which.min(2)] }
+    const MODS: [[u8; 7]; 3] = [
+        [0, 6, 2, 3, 5, 4, 1],
+        [1, 5, 0, 2, 3, 6, 4],
+        [2, 5, 0, 6, 4, 1, 3],
+    ];
+    if submode == 0 {
+        &ORIG
+    } else {
+        &MODS[which.min(2)]
+    }
 }
 
 pub fn data_symbol(j: usize) -> usize {
@@ -159,7 +182,9 @@ pub fn ldpc_decode(llr: &[f32; N], iters: usize, cw: &mut [u8; N]) -> usize {
         }
         let mut bad = 0;
         for i in 0..M {
-            let s: u32 = (0..NM_COUNT[i] as usize).map(|j| cw[NM[i][j] as usize] as u32).sum();
+            let s: u32 = (0..NM_COUNT[i] as usize)
+                .map(|j| cw[NM[i][j] as usize] as u32)
+                .sum();
             bad += (s & 1) as usize;
         }
         best = bad;
@@ -244,29 +269,152 @@ fn al_idx(c: u8) -> Option<u64> {
 }
 
 const BASE_CALLS: &[&str] = &[
-    "<....>", "@ALLCALL", "@JS8NET", "@DX/NA", "@DX/SA", "@DX/EU", "@DX/AS", "@DX/AF", "@DX/OC", "@DX/AN", "@REGION/1",
-    "@REGION/2", "@REGION/3", "@GROUP/0", "@GROUP/1", "@GROUP/2", "@GROUP/3", "@GROUP/4", "@GROUP/5", "@GROUP/6", "@GROUP/7",
-    "@GROUP/8", "@GROUP/9", "@COMMAND", "@CONTROL", "@NET", "@NTS", "@RESERVE/0", "@RESERVE/1", "@RESERVE/2", "@RESERVE/3",
-    "@RESERVE/4", "@APRSIS", "@RAGCHEW", "@JS8", "@EMCOMM", "@ARES", "@MARS", "@AMRRON", "@RACES", "@RAYNET", "@RADAR",
-    "@SKYWARN", "@CQ", "@HB", "@QSO", "@QSOPARTY", "@CONTEST", "@FIELDDAY", "@SOTA", "@IOTA", "@POTA", "@QRP", "@QRO",
+    "<....>",
+    "@ALLCALL",
+    "@JS8NET",
+    "@DX/NA",
+    "@DX/SA",
+    "@DX/EU",
+    "@DX/AS",
+    "@DX/AF",
+    "@DX/OC",
+    "@DX/AN",
+    "@REGION/1",
+    "@REGION/2",
+    "@REGION/3",
+    "@GROUP/0",
+    "@GROUP/1",
+    "@GROUP/2",
+    "@GROUP/3",
+    "@GROUP/4",
+    "@GROUP/5",
+    "@GROUP/6",
+    "@GROUP/7",
+    "@GROUP/8",
+    "@GROUP/9",
+    "@COMMAND",
+    "@CONTROL",
+    "@NET",
+    "@NTS",
+    "@RESERVE/0",
+    "@RESERVE/1",
+    "@RESERVE/2",
+    "@RESERVE/3",
+    "@RESERVE/4",
+    "@APRSIS",
+    "@RAGCHEW",
+    "@JS8",
+    "@EMCOMM",
+    "@ARES",
+    "@MARS",
+    "@AMRRON",
+    "@RACES",
+    "@RAYNET",
+    "@RADAR",
+    "@SKYWARN",
+    "@CQ",
+    "@HB",
+    "@QSO",
+    "@QSOPARTY",
+    "@CONTEST",
+    "@FIELDDAY",
+    "@SOTA",
+    "@IOTA",
+    "@POTA",
+    "@QRP",
+    "@QRO",
 ];
 
-const CQS: [&str; 8] = ["CQ CQ CQ", "CQ DX", "CQ QRP", "CQ CONTEST", "CQ FIELD", "CQ FD", "CQ CQ", "CQ"];
+const CQS: [&str; 8] = [
+    "CQ CQ CQ",
+    "CQ DX",
+    "CQ QRP",
+    "CQ CONTEST",
+    "CQ FIELD",
+    "CQ FD",
+    "CQ CQ",
+    "CQ",
+];
 
 const CMDS: [&str; 32] = [
-    " SNR?", " DIT DIT", " NACK", " HEARING?", " GRID?", ">", " STATUS?", " STATUS", " HEARING", " MSG", " MSG TO:", " QUERY",
-    " QUERY MSGS", " QUERY CALL", " ACK", " GRID", " INFO?", " INFO", " FB", " HW CPY?", " SK", " RR", " QSL?", " QSL", " CMD",
-    " SNR", " NO", " YES", " 73", " HEARTBEAT SNR", " AGN?", " ",
+    " SNR?",
+    " DIT DIT",
+    " NACK",
+    " HEARING?",
+    " GRID?",
+    ">",
+    " STATUS?",
+    " STATUS",
+    " HEARING",
+    " MSG",
+    " MSG TO:",
+    " QUERY",
+    " QUERY MSGS",
+    " QUERY CALL",
+    " ACK",
+    " GRID",
+    " INFO?",
+    " INFO",
+    " FB",
+    " HW CPY?",
+    " SK",
+    " RR",
+    " QSL?",
+    " QSL",
+    " CMD",
+    " SNR",
+    " NO",
+    " YES",
+    " 73",
+    " HEARTBEAT SNR",
+    " AGN?",
+    " ",
 ];
 
 const HUFF: &[(u8, &str)] = &[
-    (b' ', "01"), (b'E', "100"), (b'T', "1101"), (b'A', "0011"), (b'O', "11111"), (b'I', "11100"), (b'N', "10111"),
-    (b'S', "10100"), (b'H', "00011"), (b'R', "00000"), (b'D', "111011"), (b'L', "110011"), (b'C', "110001"), (b'U', "101101"),
-    (b'M', "101011"), (b'W', "001011"), (b'F', "001001"), (b'G', "000101"), (b'Y', "000011"), (b'P', "1111011"),
-    (b'B', "1111001"), (b'.', "1110100"), (b'V', "1100101"), (b'K', "1100100"), (b'-', "1100001"), (b'+', "1100000"),
-    (b'?', "1011001"), (b'!', "1011000"), (b'X', "1010100"), (b'0', "0010101"), (b'J', "0010100"), (b'1', "0010001"),
-    (b'Q', "0010000"), (b'2', "0001001"), (b'Z', "0001000"), (b'3', "0000101"), (b'5', "0000100"), (b'4', "11110101"),
-    (b'9', "11110100"), (b'8', "11110001"), (b'6', "11110000"), (b'7', "11101011"), (b'/', "11101010"),
+    (b' ', "01"),
+    (b'E', "100"),
+    (b'T', "1101"),
+    (b'A', "0011"),
+    (b'O', "11111"),
+    (b'I', "11100"),
+    (b'N', "10111"),
+    (b'S', "10100"),
+    (b'H', "00011"),
+    (b'R', "00000"),
+    (b'D', "111011"),
+    (b'L', "110011"),
+    (b'C', "110001"),
+    (b'U', "101101"),
+    (b'M', "101011"),
+    (b'W', "001011"),
+    (b'F', "001001"),
+    (b'G', "000101"),
+    (b'Y', "000011"),
+    (b'P', "1111011"),
+    (b'B', "1111001"),
+    (b'.', "1110100"),
+    (b'V', "1100101"),
+    (b'K', "1100100"),
+    (b'-', "1100001"),
+    (b'+', "1100000"),
+    (b'?', "1011001"),
+    (b'!', "1011000"),
+    (b'X', "1010100"),
+    (b'0', "0010101"),
+    (b'J', "0010100"),
+    (b'1', "0010001"),
+    (b'Q', "0010000"),
+    (b'2', "0001001"),
+    (b'Z', "0001000"),
+    (b'3', "0000101"),
+    (b'5', "0000100"),
+    (b'4', "11110101"),
+    (b'9', "11110100"),
+    (b'8', "11110001"),
+    (b'6', "11110000"),
+    (b'7', "11101011"),
+    (b'/', "11101010"),
 ];
 
 fn get_bits(b: &[u8], from: usize, n: usize) -> u64 {
@@ -283,17 +431,27 @@ pub fn command_text(code: u8) -> &'static str {
 }
 
 fn format_snr(snr: i32) -> String {
-    if snr >= 0 { format!("+{snr:02}") } else { format!("-{:02}", -snr) }
+    if snr >= 0 {
+        format!("+{snr:02}")
+    } else {
+        format!("-{:02}", -snr)
+    }
 }
 
 /// 72 bits as the 12 characters of the frame alphabet.
 pub fn bits_to_chars(m: &[u8]) -> String {
-    (0..12).map(|i| ALPHA72[get_bits(m, 6 * i, 6) as usize] as char).collect()
+    (0..12)
+        .map(|i| ALPHA72[get_bits(m, 6 * i, 6) as usize] as char)
+        .collect()
 }
 
 /// Callsign -> 28 bits (6-character callsigns, /P, the @ groups); None when it cannot be packed.
 pub fn pack_callsign(value: &str) -> Option<(u32, bool)> {
-    let mut cs: String = value.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_uppercase();
+    let mut cs: String = value
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_ascii_uppercase();
     if let Some(i) = BASE_CALLS.iter().position(|b| *b == cs) {
         return Some((NBASE_CALL + 1 + i as u32, false));
     }
@@ -332,7 +490,13 @@ pub fn pack_callsign(value: &str) -> Option<(u32, bool)> {
     let fits = |p: &[u8]| {
         let an = |c: u8| c.is_ascii_digit() || c.is_ascii_uppercase();
         let al = |c: u8| c.is_ascii_uppercase() || c == b' ';
-        p.len() == 6 && (an(p[0]) || p[0] == b' ') && an(p[1]) && p[2].is_ascii_digit() && al(p[3]) && al(p[4]) && al(p[5])
+        p.len() == 6
+            && (an(p[0]) || p[0] == b' ')
+            && an(p[1])
+            && p[2].is_ascii_digit()
+            && al(p[3])
+            && al(p[4])
+            && al(p[5])
     };
     let m = perm.iter().rev().find(|p| fits(p.as_bytes()))?;
     let m = m.as_bytes();
@@ -428,11 +592,18 @@ pub fn unpack_alnum50(mut v: u64) -> String {
         v /= 38;
     }
     w[0] = ALNUM[(v % 39).min(38) as usize];
-    w.iter().filter(|&&c| c != b' ').map(|&c| c as char).collect()
+    w.iter()
+        .filter(|&&c| c != b' ')
+        .map(|&c| c as char)
+        .collect()
 }
 
 fn valid_grid4(g: &[u8]) -> bool {
-    g.len() >= 4 && (b'A'..=b'R').contains(&g[0]) && (b'A'..=b'R').contains(&g[1]) && g[2].is_ascii_digit() && g[3].is_ascii_digit()
+    g.len() >= 4
+        && (b'A'..=b'R').contains(&g[0])
+        && (b'A'..=b'R').contains(&g[1])
+        && g[2].is_ascii_digit()
+        && g[3].is_ascii_digit()
 }
 
 /// JS8Call's grid2deg: longitude positive to the WEST.
@@ -513,7 +684,12 @@ pub fn pack_heartbeat(call: &str, grid: &str) -> Option<[u8; 72]> {
 }
 
 pub fn pack_cq(call: &str, grid: &str, cq_index: u8) -> Option<[u8; 72]> {
-    pack_compound(FrameType::Heartbeat as u8, call, pack_grid(grid) | (1 << 15), cq_index)
+    pack_compound(
+        FrameType::Heartbeat as u8,
+        call,
+        pack_grid(grid) | (1 << 15),
+        cq_index,
+    )
 }
 
 pub fn pack_directed(from: &str, to: &str, cmd: u8, num: i32) -> Option<[u8; 72]> {
@@ -522,13 +698,22 @@ pub fn pack_directed(from: &str, to: &str, cmd: u8, num: i32) -> Option<[u8; 72]
     if cmd > 31 {
         return None;
     }
-    let inum = if cmd == 25 || cmd == 29 { num.clamp(-30, 31) + 31 } else { 0 };
+    let inum = if cmd == 25 || cmd == 29 {
+        num.clamp(-30, 31) + 31
+    } else {
+        0
+    };
     let mut m = [0u8; 72];
     put_bits(&mut m, 0, 3, FrameType::Directed as u64);
     put_bits(&mut m, 3, 28, f as u64);
     put_bits(&mut m, 31, 28, t as u64);
     put_bits(&mut m, 59, 5, cmd as u64);
-    put_bits(&mut m, 64, 8, (((pf as i32) << 7) | ((pt as i32) << 6) | inum) as u64);
+    put_bits(
+        &mut m,
+        64,
+        8,
+        (((pf as i32) << 7) | ((pt as i32) << 6) | inum) as u64,
+    );
     Some(m)
 }
 
@@ -599,7 +784,12 @@ pub fn unpack_frame(m: &[u8], flags: u8) -> Frame {
         'outer: while p < bits.len() {
             for (c, code) in HUFF {
                 let l = code.len();
-                if p + l <= bits.len() && code.bytes().zip(&bits[p..p + l]).all(|(a, &b)| (a == b'1') as u8 == b) {
+                if p + l <= bits.len()
+                    && code
+                        .bytes()
+                        .zip(&bits[p..p + l])
+                        .all(|(a, &b)| (a == b'1') as u8 == b)
+                {
                     f.text.push(*c as char);
                     p += l;
                     continue 'outer;
@@ -622,7 +812,11 @@ pub fn unpack_frame(m: &[u8], flags: u8) -> Frame {
         f.cmd_code = Some(cmd);
         f.cmd = CMDS[cmd as usize].into();
         if extra != 0 {
-            f.num = if cmd == 25 || cmd == 29 { format_snr(extra - 31) } else { (extra - 31).to_string() };
+            f.num = if cmd == 25 || cmd == 29 {
+                format_snr(extra - 31)
+            } else {
+                (extra - 31).to_string()
+            };
         }
         if !f.from.is_empty() && !f.to.is_empty() {
             f.kind = Some(FrameType::Directed);
@@ -667,23 +861,43 @@ pub fn unpack_frame(m: &[u8], flags: u8) -> Frame {
 impl Frame {
     /// The frame as JS8Call shows it.
     pub fn display(&self) -> String {
-        let num = if self.num.is_empty() { String::new() } else { format!(" {}", self.num) };
+        let num = if self.num.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", self.num)
+        };
         match self.kind {
             Some(FrameType::Heartbeat) => format!(
                 "{}: {}{}",
                 self.from,
-                if self.cq { format!("@ALLCALL {}", self.cq_text) } else { "@HB HEARTBEAT".into() },
-                if self.grid.is_empty() { String::new() } else { format!(" {}", self.grid) }
+                if self.cq {
+                    format!("@ALLCALL {}", self.cq_text)
+                } else {
+                    "@HB HEARTBEAT".into()
+                },
+                if self.grid.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", self.grid)
+                }
             ),
             Some(FrameType::Compound) | Some(FrameType::CompoundDirected) => format!(
                 "{}:{}{}{num}",
                 self.from,
-                if self.grid.is_empty() { String::new() } else { format!(" {}", self.grid) },
+                if self.grid.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", self.grid)
+                },
                 self.cmd
             ),
             Some(FrameType::Directed) => format!("{}: {}{}{num}", self.from, self.to, self.cmd),
             Some(FrameType::Data) => {
-                if self.compressed { "[compressed]".into() } else { self.text.clone() }
+                if self.compressed {
+                    "[compressed]".into()
+                } else {
+                    self.text.clone()
+                }
             }
             None => String::new(),
         }
@@ -700,7 +914,10 @@ mod tests {
         let f = unpack_frame(&m, FIRST | LAST);
         assert_eq!(f.display(), "LY2ABC: @HB HEARTBEAT KO24");
         let m = pack_cq("DL1XYZ", "JO62", 0).unwrap();
-        assert_eq!(unpack_frame(&m, 3).display(), "DL1XYZ: @ALLCALL CQ CQ CQ JO62");
+        assert_eq!(
+            unpack_frame(&m, 3).display(),
+            "DL1XYZ: @ALLCALL CQ CQ CQ JO62"
+        );
         let m = pack_directed("OK1XX", "LY2ABC", 25, -12).unwrap();
         assert_eq!(unpack_frame(&m, 3).display(), "OK1XX: LY2ABC SNR -12");
         let (n, d) = pack_data("HELLO FROM LONDON");
@@ -718,7 +935,13 @@ mod tests {
         let mut out = [0u8; N];
         assert_eq!(ldpc_decode(&llr, 40, &mut out), 0);
         assert_eq!(&out[..], &cw[..]);
-        assert_eq!(grid_to_lat_lon("KO24").map(|(a, b)| (a.round(), b.round())), Some((55.0, 25.0)));
-        assert_eq!(unpack_callsign(pack_callsign("@ALLCALL").unwrap().0, false), "@ALLCALL");
+        assert_eq!(
+            grid_to_lat_lon("KO24").map(|(a, b)| (a.round(), b.round())),
+            Some((55.0, 25.0))
+        );
+        assert_eq!(
+            unpack_callsign(pack_callsign("@ALLCALL").unwrap().0, false),
+            "@ALLCALL"
+        );
     }
 }

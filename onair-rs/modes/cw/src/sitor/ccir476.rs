@@ -15,13 +15,35 @@ pub const CR: u8 = 0x78;
 pub const LF: u8 = 0x6C;
 
 const ROWS: [(u8, u8, u8); 29] = [
-    (0x17, b'J', 0), (0x1B, b'F', b'!'), (0x1D, b'C', b':'), (0x1E, b'K', b'('),
-    (0x27, b'W', b'2'), (0x2B, b'Y', b'6'), (0x2D, b'P', b'0'), (0x2E, b'Q', b'1'),
-    (0x35, b'G', b'&'), (0x39, b'M', b'.'), (0x3A, b'X', b'/'), (0x3C, b'V', b'='),
-    (0x47, b'A', b'-'), (0x4B, b'S', b'\''), (0x4D, b'I', b'8'), (0x4E, b'U', b'7'),
-    (0x53, b'D', b'$'), (0x55, b'R', b'4'), (0x56, b'E', b'3'), (0x59, b'N', b','), (0x5C, b' ', b' '),
-    (0x63, b'Z', b'+'), (0x65, b'L', b')'), (0x69, b'H', b'#'), (0x6C, b'\n', b'\n'),
-    (0x71, b'O', b'9'), (0x72, b'B', b'?'), (0x74, b'T', b'5'), (0x78, b'\r', b'\r'),
+    (0x17, b'J', 0),
+    (0x1B, b'F', b'!'),
+    (0x1D, b'C', b':'),
+    (0x1E, b'K', b'('),
+    (0x27, b'W', b'2'),
+    (0x2B, b'Y', b'6'),
+    (0x2D, b'P', b'0'),
+    (0x2E, b'Q', b'1'),
+    (0x35, b'G', b'&'),
+    (0x39, b'M', b'.'),
+    (0x3A, b'X', b'/'),
+    (0x3C, b'V', b'='),
+    (0x47, b'A', b'-'),
+    (0x4B, b'S', b'\''),
+    (0x4D, b'I', b'8'),
+    (0x4E, b'U', b'7'),
+    (0x53, b'D', b'$'),
+    (0x55, b'R', b'4'),
+    (0x56, b'E', b'3'),
+    (0x59, b'N', b','),
+    (0x5C, b' ', b' '),
+    (0x63, b'Z', b'+'),
+    (0x65, b'L', b')'),
+    (0x69, b'H', b'#'),
+    (0x6C, b'\n', b'\n'),
+    (0x71, b'O', b'9'),
+    (0x72, b'B', b'?'),
+    (0x74, b'T', b'5'),
+    (0x78, b'\r', b'\r'),
 ];
 
 pub fn valid(code: u8) -> bool {
@@ -89,12 +111,19 @@ pub fn sitor_b_slots(tok: &[Option<u8>]) -> Vec<u8> {
     let mut out = vec![0u8; 2 * n];
     for j in 0..n {
         out[2 * j] = tok.get(j).copied().flatten().unwrap_or(BETA);
-        out[2 * j + 1] = if j >= 2 { tok[j - 2].unwrap_or(ALPHA) } else { ALPHA };
+        out[2 * j + 1] = if j >= 2 {
+            tok[j - 2].unwrap_or(ALPHA)
+        } else {
+            ALPHA
+        };
     }
     out
 }
 
 /// Codes -> bits, least significant first.
 pub fn codes_to_bits(codes: &[u8]) -> Vec<u8> {
-    codes.iter().flat_map(|&c| (0..7).map(move |i| (c >> i) & 1)).collect()
+    codes
+        .iter()
+        .flat_map(|&c| (0..7).map(move |i| (c >> i) & 1))
+        .collect()
 }

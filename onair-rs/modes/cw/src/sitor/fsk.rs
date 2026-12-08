@@ -137,7 +137,11 @@ impl FskFront {
             };
             let c = 0.5 * (cen(best.1 - self.shift / 2.0) + cen(best.1 + self.shift / 2.0));
             let moved = !self.info.found || (c - self.info.centre_hz).abs() > 30.0;
-            self.info = FskInfo { found: true, centre_hz: c, snr_db: snr };
+            self.info = FskInfo {
+                found: true,
+                centre_hz: c,
+                snr_db: snr,
+            };
             if moved {
                 self.centre = c;
             } else {
@@ -202,7 +206,11 @@ impl FskFront {
                 // follow the clock one step at a time
                 let d = (best + self.sps - self.idx) % self.sps;
                 if d != 0 && self.bins[best] > self.bins[self.idx] * 1.05 {
-                    self.idx = if d <= self.sps / 2 { (self.idx + 1) % self.sps } else { (self.idx + self.sps - 1) % self.sps };
+                    self.idx = if d <= self.sps / 2 {
+                        (self.idx + 1) % self.sps
+                    } else {
+                        (self.idx + self.sps - 1) % self.sps
+                    };
                 }
             }
             self.ph = (self.ph + 1) % self.sps;

@@ -78,7 +78,13 @@ impl ArdopReceiver {
         let i = match self.stations.iter().position(|s| s.call == f.from) {
             Some(i) => i,
             None => {
-                self.stations.insert(0, Station { call: f.from.clone(), ..Default::default() });
+                self.stations.insert(
+                    0,
+                    Station {
+                        call: f.from.clone(),
+                        ..Default::default()
+                    },
+                );
                 0
             }
         };
@@ -158,10 +164,10 @@ impl ArdopReceiver {
             }
             push_text(out, CHANNEL, &t);
         }
-        if k == Kind::Id {
-            if let Some((lat, lon)) = proto::locator_lat_lon(&f.locator) {
-                d = d.at(lat, lon);
-            }
+        if k == Kind::Id
+            && let Some((lat, lon)) = proto::locator_lat_lon(&f.locator)
+        {
+            d = d.at(lat, lon);
         }
         out.decodes.push(d);
         self.decodes += 1;
@@ -172,11 +178,22 @@ impl ArdopReceiver {
         TableOut {
             key: "ardop-stations".into(),
             title: "ARDOP stations".into(),
-            columns: ["Call", "Locator", "Heard to", "Frames", "Last"].iter().map(|s| s.to_string()).collect(),
+            columns: ["Call", "Locator", "Heard to", "Frames", "Last"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             rows: self
                 .stations
                 .iter()
-                .map(|s| vec![s.call.clone(), s.locator.clone(), s.heard_to.clone(), s.count.to_string(), s.last.clone()])
+                .map(|s| {
+                    vec![
+                        s.call.clone(),
+                        s.locator.clone(),
+                        s.heard_to.clone(),
+                        s.count.to_string(),
+                        s.last.clone(),
+                    ]
+                })
                 .collect(),
         }
     }
@@ -247,7 +264,13 @@ pub struct GenFrame {
 }
 
 fn gf(code: u8, sid: u8, body: Vec<u8>, gap: f64) -> GenFrame {
-    GenFrame { code, sid, body, leader_ms: 200, gap_sec: gap }
+    GenFrame {
+        code,
+        sid,
+        body,
+        leader_ms: 200,
+        gap_sec: gap,
+    }
 }
 
 /// The C++ test frames: ID, connect request, connect acknowledge, ping, ping acknowledge, 4FSK data at 50 and 100
@@ -265,7 +288,12 @@ pub fn test_frames() -> Vec<GenFrame> {
         gf(0xF0, 0x5A, vec![], 0.5),
         gf(0x4C, 0x5A, data(0x4C, "HELLO FROM LY2ABC"), 0.5),
         gf(0xF4, 0x5A, vec![], 0.5),
-        gf(0x4B, 0x5A, data(0x4B, "ARDOP 4FSK 500 Hz monitor test, 100 baud, odd frame."), 0.5),
+        gf(
+            0x4B,
+            0x5A,
+            data(0x4B, "ARDOP 4FSK 500 Hz monitor test, 100 baud, odd frame."),
+            0.5,
+        ),
         gf(0x05, 0x5A, vec![], 0.5),
         gf(0x29, 0x5A, vec![], 0.5),
         gf(0x2C, 0x5A, vec![], 0.5),
@@ -289,14 +317,28 @@ fn render(fr: &GenFrame, rate: f64, ppm: f64) -> Vec<Sym> {
     let mut v = Vec::new();
     let mut sign = if ls & 1 == 1 { -1.0 } else { 1.0 };
     for i in 0..ls {
-        v.push(Sym { f1: 1475.0, f2: 1525.0, sign: if i == ls - 1 { -sign } else { sign }, len: s50 });
+        v.push(Sym {
+            f1: 1475.0,
+            f2: 1525.0,
+            sign: if i == ls - 1 { -sign } else { sign },
+            len: s50,
+        });
         sign = -sign;
     }
     let bytes = proto::make_frame_bytes(fr.code, fr.sid, &fr.body);
     for j in 0..2 {
         for k in 0..5 {
-            let s = if k < 4 { (bytes[j] >> (6 - 2 * k)) & 3 } else { proto::type_parity(bytes[0]) };
-            v.push(Sym { f1: 1425.0 + 50.0 * s as f64, f2: 0.0, sign: if (5 * j + k) & 1 == 1 { -1.0 } else { 1.0 }, len: s50 });
+            let s = if k < 4 {
+                (bytes[j] >> (6 - 2 * k)) & 3
+            } else {
+                proto::type_parity(bytes[0])
+            };
+            v.push(Sym {
+                f1: 1425.0 + 50.0 * s as f64,
+                f2: 0.0,
+                sign: if (5 * j + k) & 1 == 1 { -1.0 } else { 1.0 },
+                len: s50,
+            });
         }
     }
     let fsk100 = proto::frame_def(fr.code).is_some_and(|d| d.kind == Kind::Data && d.baud == 100);
@@ -304,7 +346,11 @@ fn render(fr: &GenFrame, rate: f64, ppm: f64) -> Vec<Sym> {
         for k in 0..4 {
             let s = ((b >> (6 - 2 * k)) & 3) as f64;
             v.push(Sym {
-                f1: if fsk100 { 1350.0 + 100.0 * s } else { 1425.0 + 50.0 * s },
+                f1: if fsk100 {
+                    1350.0 + 100.0 * s
+                } else {
+                    1425.0 + 50.0 * s
+                },
                 f2: 0.0,
                 sign: if k & 1 == 1 { -1.0 } else { 1.0 },
                 len: if fsk100 { s100 } else { s50 },
@@ -323,7 +369,13 @@ pub struct ArdopGen {
 }
 
 impl ArdopGen {
-    pub fn new(frames: &[GenFrame], snr_db: f64, cfo_hz: f64, clock_ppm: f64, seed: u64) -> ArdopGen {
+    pub fn new(
+        frames: &[GenFrame],
+        snr_db: f64,
+        cfo_hz: f64,
+        clock_ppm: f64,
+        seed: u64,
+    ) -> ArdopGen {
         let sigma = 0.05f64;
         let amp = (10f64.powf(snr_db / 10.0) * 2.0 * 2500.0 * sigma * sigma / RATE).sqrt();
         let mut v = vec![Complex32::default(); (0.3 * RATE) as usize];
@@ -333,17 +385,37 @@ impl ArdopGen {
                 for n in 0..s.len {
                     let t = n as f64 / RATE;
                     // -j e^{j phi}: the analytic signal of sin()
-                    let one = |f: f64| Complex32::from_polar(1.0, ((tau * f * t) % tau - tau / 4.0) as f32);
-                    let z = if s.f2 > 0.0 { (one(s.f1) + one(s.f2)) * 0.5 } else { one(s.f1) };
+                    let one = |f: f64| {
+                        Complex32::from_polar(1.0, ((tau * f * t) % tau - tau / 4.0) as f32)
+                    };
+                    let z = if s.f2 > 0.0 {
+                        (one(s.f1) + one(s.f2)) * 0.5
+                    } else {
+                        one(s.f1)
+                    };
                     // the tuning error: a carrier that runs on over the whole signal
-                    let c = Complex32::from_polar(1.0, ((tau * cfo_hz * v.len() as f64 / RATE) % tau) as f32);
+                    let c = Complex32::from_polar(
+                        1.0,
+                        ((tau * cfo_hz * v.len() as f64 / RATE) % tau) as f32,
+                    );
                     v.push(z * c * (s.sign * amp) as f32);
                 }
             }
-            v.extend(std::iter::repeat_n(Complex32::default(), (fr.gap_sec * RATE) as usize));
+            v.extend(std::iter::repeat_n(
+                Complex32::default(),
+                (fr.gap_sec * RATE) as usize,
+            ));
         }
-        v.extend(std::iter::repeat_n(Complex32::default(), (2.0 * RATE) as usize));
-        ArdopGen { samples: v, pos: 0, sigma: sigma as f32, noise: Rng::new(seed) }
+        v.extend(std::iter::repeat_n(
+            Complex32::default(),
+            (2.0 * RATE) as usize,
+        ));
+        ArdopGen {
+            samples: v,
+            pos: 0,
+            sigma: sigma as f32,
+            noise: Rng::new(seed),
+        }
     }
 
     pub fn seconds(&self) -> f64 {
