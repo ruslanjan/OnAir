@@ -40,6 +40,8 @@ pub struct ChainStats {
 pub struct Chain {
     pub cfg: TxConfig,
     bytes: Vec<u8>,
+    /// Per slot of `bytes`: a codeword of that slot did not decode.
+    ldpc_bad: Vec<bool>,
     aligned: bool,
     pub stats: ChainStats,
 }
@@ -48,8 +50,16 @@ pub struct Chain {
 pub fn demap(m: Modulation, y: Complex32, rel: f32, out: &mut [f32]) {
     let pts = m.points();
     let bits = m.bits();
-    let y = if y.re.is_finite() && y.im.is_finite() { y } else { Complex32::new(0.0, 0.0) };
-    let rel = if rel.is_finite() { rel.clamp(0.0, 1e6) } else { 0.0 };
+    let y = if y.re.is_finite() && y.im.is_finite() {
+        y
+    } else {
+        Complex32::new(0.0, 0.0)
+    };
+    let rel = if rel.is_finite() {
+        rel.clamp(0.0, 1e6)
+    } else {
+        0.0
+    };
     for (b, o) in out.iter_mut().enumerate().take(bits) {
         let (mut d0, mut d1) = (f32::MAX, f32::MAX);
         for (k, p) in pts.iter().enumerate() {
@@ -69,6 +79,7 @@ impl Chain {
         Chain {
             cfg,
             bytes: Vec::new(),
+            ldpc_bad: Vec::new(),
             aligned: false,
             stats: ChainStats::default(),
         }
@@ -76,7 +87,16 @@ impl Chain {
 
     pub fn reset(&mut self) {
         self.bytes.clear();
+        self.ldpc_bad.clear();
         self.aligned = false;
+    }
+
+    /// Drops `slots` slots from the front of the byte buffer.
+    fn drop_slots(&mut self, slots: usize) {
+        let n = (slots * self.cfg.slot_bytes()).min(self.bytes.len());
+        self.bytes.drain(..n);
+        let k = slots.min(self.ldpc_bad.len());
+        self.ldpc_bad.drain(..k);
     }
 
     /// The soft bits of a slot, de-interleaved: 15 * bps codewords of 9216 values.
@@ -95,7 +115,12 @@ impl Chain {
                     break 'outer;
                 }
                 let r = rel.get(p).copied().unwrap_or(0.0);
-                demap(m, carriers[s * VALID + i], r, &mut llr[p * bps..(p + 1) * bps]);
+                demap(
+                    m,
+                    carriers[s * VALID + i],
+                    r,
+                    &mut llr[p * bps..(p + 1) * bps],
+                );
                 p += 1;
             }
         }
@@ -110,7 +135,13 @@ impl Chain {
     }
 
     /// One slot of carriers in; whole byte interleaver blocks out.
-    pub fn push_slot(&mut self, carriers: &[Complex32], rel: &[f32], sync: bool, out: &mut Vec<ChainOut>) {
+    pub fn push_slot(
+        &mut self,
+        carriers: &[Complex32],
+        rel: &[f32],
+        sync: bool,
+        out: &mut Vec<ChainOut>,
+    ) {
         if carriers.len() < SLOT_CARRIERS {
             return;
         }
@@ -127,6 +158,7 @@ impl Chain {
             })
             .collect();
         let mut slot = vec![0u8; self.cfg.slot_bytes()];
+        let any_bad = res.iter().any(|r| !r.0);
         for (c, (ok, it, info)) in res.iter().enumerate() {
             if *ok {
                 self.stats.codewords_ok += 1;
@@ -145,15 +177,15 @@ impl Chain {
                 out.push(ChainOut::Loss);
             }
             self.bytes.clear();
+            self.ldpc_bad.clear();
             self.aligned = true;
         }
         self.bytes.extend_from_slice(&slot);
+        self.ldpc_bad.push(any_bad);
         self.blocks(out);
         // bounded: never more than two blocks waiting
-        let block = self.cfg.mi() * 240;
-        if self.bytes.len() > 2 * block {
-            let d = self.bytes.len() - block;
-            self.bytes.drain(..d);
+        if self.ldpc_bad.len() > 4 {
+            self.drop_slots(self.ldpc_bad.len() - 2);
         }
     }
 
@@ -179,20 +211,23 @@ impl Chain {
             }
             self.stats.rs_ok += good as u64;
             self.stats.rs_bad += (mi - good) as u64;
-            if good < mi {
+            // RS(240,240) has no check of its own: a codeword the LDPC did not decode loses the block
+            let unchecked_bad =
+                self.cfg.rs == RsCode::R240 && self.ldpc_bad.iter().take(2).any(|&b| b);
+            if good < mi || unchecked_bad {
                 self.stats.blocks_bad += 1;
                 if !self.aligned {
                     // still looking for the start of a block: shift by one slot
-                    self.bytes.drain(..block / 2);
+                    self.drop_slots(1);
                     continue;
                 }
-                self.bytes.drain(..block);
+                self.drop_slots(2);
                 out.push(ChainOut::Loss);
                 continue;
             }
             self.stats.blocks_ok += 1;
             self.aligned = true;
-            self.bytes.drain(..block);
+            self.drop_slots(2);
             out.push(ChainOut::Payload(payload));
         }
     }

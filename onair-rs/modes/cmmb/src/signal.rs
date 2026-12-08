@@ -56,7 +56,8 @@ fn rrc(t: f64) -> f64 {
     }
     if ((4.0 * a * t).abs() - 1.0).abs() < 1e-9 {
         return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
     }
     ((PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos())
         / (PI * t * (1.0 - (4.0 * a * t) * (4.0 * a * t)))
@@ -99,11 +100,24 @@ impl Signal {
                 table[p * 2 * HALF + k] = rrc((HALF as f64 - 1.0 - k as f64) + f) as f32;
             }
         }
-        let rate = if cfg.rate.is_finite() && cfg.rate > 1e6 { cfg.rate } else { SAMPLE_RATE };
-        let ppm = if cfg.sro_ppm.is_finite() { cfg.sro_ppm.clamp(-1000.0, 1000.0) } else { 0.0 };
+        let rate = if cfg.rate.is_finite() && cfg.rate > 1e6 {
+            cfg.rate
+        } else {
+            SAMPLE_RATE
+        };
+        let ppm = if cfg.sro_ppm.is_finite() {
+            cfg.sro_ppm.clamp(-1000.0, 1000.0)
+        } else {
+            0.0
+        };
         let step = SAMPLE_RATE / rate * (1.0 + ppm * 1e-6);
         let dph = 2.0 * std::f64::consts::PI * cfg.cfo_hz / rate;
-        let main = cfg.echoes.iter().map(|e| (-e.1.round()).max(0.0) as usize).max().unwrap_or(0);
+        let main = cfg
+            .echoes
+            .iter()
+            .map(|e| (-e.1.round()).max(0.0) as usize)
+            .max()
+            .unwrap_or(0);
         let mut paths = vec![(1.0f32, main.min(HIST - 1))];
         let mut power = 1.0;
         for &(db, d) in &cfg.echoes {
@@ -115,14 +129,18 @@ impl Signal {
         let mut tx = FrameTx::new(cfg.tx, src);
         let mut stream = Vec::with_capacity(SLOT_SAMPLES * 2);
         tx.next_slot(&mut stream);
-        let sig_power = stream.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / stream.len() as f64;
+        let sig_power =
+            stream.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / stream.len() as f64;
         let signal_power = sig_power * power;
         let npow = if cfg.snr_db > 150.0 || !cfg.snr_db.is_finite() {
             0.0
         } else {
             signal_power * 10f64.powf(-cfg.snr_db / 10.0) * (rate / NOISE_BAND)
         };
-        let mut rnd = cfg.seed.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
+        let mut rnd = cfg
+            .seed
+            .wrapping_mul(747_796_405)
+            .wrapping_add(2_891_336_453);
         if rnd == 0 {
             rnd = 1;
         }
@@ -148,7 +166,11 @@ impl Signal {
             tau: 0.0,
             step,
             table,
-            hist: if paths.len() > 1 { vec![Complex32::new(0.0, 0.0); HIST] } else { Vec::new() },
+            hist: if paths.len() > 1 {
+                vec![Complex32::new(0.0, 0.0); HIST]
+            } else {
+                Vec::new()
+            },
             paths,
             hist_pos: 0,
             rot: Complex32::new(dph.cos() as f32, dph.sin() as f32),
@@ -206,7 +228,11 @@ impl Signal {
                 let len = 512.min(n - i);
                 let r = xorshift(&mut self.rnd);
                 let start = r as usize & (POOL - 1);
-                let sg = if r >> 31 != 0 { -self.sigma } else { self.sigma };
+                let sg = if r >> 31 != 0 {
+                    -self.sigma
+                } else {
+                    self.sigma
+                };
                 for k in 0..len {
                     out[i + k] += self.pool[(start + k) & (POOL - 1)] * sg;
                 }

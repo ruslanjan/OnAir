@@ -85,7 +85,10 @@ impl FrameTx {
             *v = Complex32::new(x, 0.0);
         }
         inverse_transform(&mut txid_body);
-        let mut xb: Vec<Complex32> = sync_sequence().iter().map(|&c| Complex32::new(c as f32, 0.0)).collect();
+        let mut xb: Vec<Complex32> = sync_sequence()
+            .iter()
+            .map(|&c| Complex32::new(c as f32, 0.0))
+            .collect();
         inverse_transform(&mut xb);
         let mut sync_body = xb.clone();
         sync_body.extend_from_slice(&xb);
@@ -194,7 +197,8 @@ impl FrameTx {
         let map = carrier_map();
         let bpsk = Modulation::Bpsk.points();
         self.carriers.clear();
-        self.carriers.resize(SLOT_CARRIERS, Complex32::new(0.0, 0.0));
+        self.carriers
+            .resize(SLOT_CARRIERS, Complex32::new(0.0, 0.0));
         for n in 0..SYMBOLS {
             let kind = &map.kind[n % 2];
             let mut data = 0;
@@ -208,7 +212,11 @@ impl FrameTx {
                     _ => {
                         let p = n * DATA_PER_SYMBOL + data;
                         data += 1;
-                        if p < PAYLOAD_CARRIERS { symbols[p] } else { Complex32::new(0.0, 0.0) }
+                        if p < PAYLOAD_CARRIERS {
+                            symbols[p]
+                        } else {
+                            Complex32::new(0.0, 0.0)
+                        }
                     }
                 };
                 self.carriers[n * VALID + i] = v;
@@ -234,9 +242,16 @@ impl FrameTx {
             for v in bins.iter_mut() {
                 *v *= 1.0 / FFT as f32;
             }
-            add_segment(&mut slot, FIRST_SYMBOL + OFDM_STEP * n, &bins, OFDM_CP, OFDM_WINDOW);
+            add_segment(
+                &mut slot,
+                FIRST_SYMBOL + OFDM_STEP * n,
+                &bins,
+                OFDM_CP,
+                OFDM_WINDOW,
+            );
         }
-        self.tail.copy_from_slice(&slot[SLOT_SAMPLES..SLOT_SAMPLES + GI]);
+        self.tail
+            .copy_from_slice(&slot[SLOT_SAMPLES..SLOT_SAMPLES + GI]);
         out.extend_from_slice(&slot[..SLOT_SAMPLES]);
         self.slot_index += 1;
     }

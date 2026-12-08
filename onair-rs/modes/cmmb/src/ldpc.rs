@@ -193,7 +193,13 @@ impl LdpcDecoder {
 
     /// Soft bits in the transmitted order (positive: a zero bit) into hard bits; true when every parity
     /// check holds.
-    pub fn decode(&mut self, code: &LdpcCode, llr: &[f32], out: &mut [u8], max_iter: usize) -> bool {
+    pub fn decode(
+        &mut self,
+        code: &LdpcCode,
+        llr: &[f32],
+        out: &mut [u8],
+        max_iter: usize,
+    ) -> bool {
         const ALPHA: f32 = 0.75;
         const CLIP: f32 = 1000.0;
         if llr.len() < LDPC_N || out.len() < LDPC_N || !code.regular {
@@ -202,7 +208,11 @@ impl LdpcDecoder {
         let llr = &llr[..LDPC_N];
         self.c2v.fill(0.0);
         for (v, &l) in llr.iter().enumerate() {
-            let l = if l.is_finite() { l.clamp(-CLIP, CLIP) } else { 0.0 };
+            let l = if l.is_finite() {
+                l.clamp(-CLIP, CLIP)
+            } else {
+                0.0
+            };
             out[v] = (l < 0.0) as u8;
             self.v2c[v * 3..v * 3 + 3].fill(l);
         }
@@ -220,7 +230,11 @@ impl LdpcDecoder {
             for v in 0..LDPC_N {
                 let c = &self.c2v[v * 3..v * 3 + 3];
                 let l = llr[v];
-                let l = if l.is_finite() { l.clamp(-CLIP, CLIP) } else { 0.0 };
+                let l = if l.is_finite() {
+                    l.clamp(-CLIP, CLIP)
+                } else {
+                    0.0
+                };
                 let t = l + c[0] + c[1] + c[2];
                 for j in 0..3 {
                     self.v2c[v * 3 + j] = (t - c[j]).clamp(-CLIP, CLIP);

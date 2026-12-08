@@ -194,7 +194,11 @@ pub fn rs_decode(code: RsCode, cw: &mut [u8; 240]) -> Option<usize> {
         found += 1;
         let x2 = g.mul(xinv, xinv);
         let mut dv = 0u8;
-        let mut k = if l & 1 == 1 { l as isize } else { l as isize - 1 };
+        let mut k = if l & 1 == 1 {
+            l as isize
+        } else {
+            l as isize - 1
+        };
         while k >= 1 {
             dv = g.mul(dv, x2) ^ lambda[k as usize];
             k -= 2;

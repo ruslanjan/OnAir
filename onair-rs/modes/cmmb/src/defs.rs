@@ -50,7 +50,11 @@ pub const SYNC_BODY_AT: usize = FIRST_SYMBOL - SYNC_WINDOW + GI + GI;
 
 /// 5.7, (19): the bin of a valid carrier (1..=1538 and 2558..=4095).
 pub fn carrier_bin(valid: usize) -> usize {
-    if valid < 1538 { valid + 1 } else { valid + 1020 }
+    if valid < 1538 {
+        valid + 1
+    } else {
+        valid + 1020
+    }
 }
 
 /// The signed frequency index of a valid carrier (-1538..=1538, without 0).
@@ -64,11 +68,11 @@ pub fn carrier_freq(valid: usize) -> i32 {
 
 /// Table 5: the 82 continuous pilots of the 8 MHz channel.
 pub const CONTINUOUS_PILOTS: [u16; 82] = [
-    0, 22, 78, 92, 168, 174, 244, 274, 278, 344, 382, 424, 426, 496, 500, 564, 608, 650, 688, 712, 740, 772, 846,
-    848, 932, 942, 950, 980, 1012, 1066, 1126, 1158, 1214, 1244, 1276, 1280, 1326, 1378, 1408, 1508, 1537, 1538,
-    1566, 1666, 1736, 1748, 1794, 1798, 1830, 1860, 1916, 1948, 2008, 2062, 2094, 2124, 2132, 2142, 2226, 2228,
-    2302, 2334, 2362, 2386, 2424, 2466, 2510, 2574, 2578, 2648, 2650, 2692, 2730, 2796, 2800, 2830, 2900, 2906,
-    2982, 2996, 3052, 3075,
+    0, 22, 78, 92, 168, 174, 244, 274, 278, 344, 382, 424, 426, 496, 500, 564, 608, 650, 688, 712,
+    740, 772, 846, 848, 932, 942, 950, 980, 1012, 1066, 1126, 1158, 1214, 1244, 1276, 1280, 1326,
+    1378, 1408, 1508, 1537, 1538, 1566, 1666, 1736, 1748, 1794, 1798, 1830, 1860, 1916, 1948, 2008,
+    2062, 2094, 2124, 2132, 2142, 2226, 2228, 2302, 2334, 2362, 2386, 2424, 2466, 2510, 2574, 2578,
+    2648, 2650, 2692, 2730, 2796, 2800, 2830, 2900, 2906, 2982, 2996, 3052, 3075,
 ];
 
 /// Table 6: the continuous pilots that carry the transmission indication information, four per bit.
@@ -213,7 +217,8 @@ pub fn sync_sequence() -> &'static [i8; SYNC_LEN] {
 /// left) into the last one; I is the first stage, Q the fourth. The polynomial printed in the text is the
 /// reciprocal of this structure; the C++ app checked the figure against captured IQ (the scattered pilots).
 pub fn scrambler(option: usize) -> &'static [Complex32] {
-    static S: [OnceLock<Vec<Complex32>>; SCRAMBLER_OPTIONS] = [const { OnceLock::new() }; SCRAMBLER_OPTIONS];
+    static S: [OnceLock<Vec<Complex32>>; SCRAMBLER_OPTIONS] =
+        [const { OnceLock::new() }; SCRAMBLER_OPTIONS];
     let option = option.min(SCRAMBLER_OPTIONS - 1);
     S[option].get_or_init(|| {
         let init = SCRAMBLER_INIT[option];
@@ -224,7 +229,8 @@ pub fn scrambler(option: usize) -> &'static [Complex32] {
         let k = std::f32::consts::FRAC_1_SQRT_2;
         (0..SLOT_CARRIERS)
             .map(|_| {
-                let v = Complex32::new(k * (1.0 - 2.0 * s[0] as f32), k * (1.0 - 2.0 * s[3] as f32));
+                let v =
+                    Complex32::new(k * (1.0 - 2.0 * s[0] as f32), k * (1.0 - 2.0 * s[3] as f32));
                 let fb = s[0] ^ s[1] ^ s[4] ^ s[6];
                 s.copy_within(1.., 0);
                 s[11] = fb;
@@ -344,7 +350,11 @@ pub fn byte_interleaver_rows(m: Modulation, r: LdpcRate) -> usize {
         Modulation::Qpsk => 144,
         Modulation::Qam16 => 288,
     };
-    if r == LdpcRate::Half { base } else { base * 3 / 2 }
+    if r == LdpcRate::Half {
+        base
+    } else {
+        base * 3 / 2
+    }
 }
 
 /// 5.3, Table 4: the bit interleaver, 384 rows by 360 columns.
@@ -414,7 +424,10 @@ mod tests {
         let m = carrier_map();
         for par in 0..2 {
             assert_eq!(m.kind[par].iter().filter(|&&k| k == 1).count(), 384);
-            assert_eq!(m.kind[par].iter().filter(|&&k| k == 0).count(), DATA_PER_SYMBOL);
+            assert_eq!(
+                m.kind[par].iter().filter(|&&k| k == 0).count(),
+                DATA_PER_SYMBOL
+            );
         }
         assert_eq!(DATA_PER_SYMBOL * SYMBOLS - PAYLOAD_CARRIERS, 90);
         for v in 0..VALID {
@@ -445,7 +458,11 @@ mod tests {
         assert!((c.net_bitrate() - 50.688e3 * 40.0).abs() < 1.0);
         for m in Modulation::ALL {
             for r in [LdpcRate::Half, LdpcRate::ThreeQuarters] {
-                let c = TxConfig { modulation: m, rate: r, ..TxConfig::default() };
+                let c = TxConfig {
+                    modulation: m,
+                    rate: r,
+                    ..TxConfig::default()
+                };
                 assert_eq!(c.slot_bytes() * 2, c.mi() * 240);
             }
         }

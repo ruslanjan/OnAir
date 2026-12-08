@@ -48,6 +48,8 @@ pub struct FrontEnd {
     scratch: Vec<Complex32>,
     rot: Vec<Complex32>,
     pub scrambler: usize,
+    /// Look for the scrambler option in every slot.
+    pub search_scrambler: bool,
     last_sync: Option<u64>,
     pub clock_ppm: f64,
 }
@@ -66,7 +68,10 @@ fn cis(a: f64) -> Complex32 {
 impl FrontEnd {
     pub fn new() -> FrontEnd {
         // the sync waveform: the 2048 point inverse transform of X_b (scaled 1/2048)
-        let mut wave: Vec<Complex32> = sync_sequence().iter().map(|&c| Complex32::new(c as f32, 0.0)).collect();
+        let mut wave: Vec<Complex32> = sync_sequence()
+            .iter()
+            .map(|&c| Complex32::new(c as f32, 0.0))
+            .collect();
         let mut p = FftPlanner::<f32>::new();
         p.plan_fft_inverse(SYNC_LEN).process(&mut wave);
         for v in wave.iter_mut() {
@@ -82,6 +87,7 @@ impl FrontEnd {
             fft,
             rot: Vec::new(),
             scrambler: 0,
+            search_scrambler: false,
             last_sync: None,
             clock_ppm: 0.0,
         }
@@ -153,7 +159,11 @@ impl FrontEnd {
         let mut u = SYNC_LEN;
         while u + SYNC_LEN <= n {
             let den = (e1.max(0.0) * e2.max(0.0)).sqrt();
-            self.rho[u] = if den > 0.0 { (acc.0 * acc.0 + acc.1 * acc.1).sqrt() / den } else { 0.0 };
+            self.rho[u] = if den > 0.0 {
+                (acc.0 * acc.0 + acc.1 * acc.1).sqrt() / den
+            } else {
+                0.0
+            };
             if u + SYNC_LEN >= n {
                 break;
             }
@@ -229,8 +239,12 @@ impl FrontEnd {
         let wave = self.wave.clone();
         let mut mag = [0f64; (2 * FINE_GRID + 1) as usize];
         for j in -FINE_GRID..=FINE_GRID {
-            mag[(j + FINE_GRID) as usize] =
-                self.corr(tau as usize, coarse_f + j as f64 * fine_step, SYNC_LEN, &wave);
+            mag[(j + FINE_GRID) as usize] = self.corr(
+                tau as usize,
+                coarse_f + j as f64 * fine_step,
+                SYNC_LEN,
+                &wave,
+            );
         }
         let mut bi = 0usize;
         for i in 1..mag.len() {
@@ -299,7 +313,8 @@ impl FrontEnd {
     fn derotate(&mut self, start: usize, cfo: f64) {
         let len = (SLOT_SAMPLES + FFT).min(self.buf.len() - start);
         self.rot.clear();
-        self.rot.resize(SLOT_SAMPLES + FFT, Complex32::new(0.0, 0.0));
+        self.rot
+            .resize(SLOT_SAMPLES + FFT, Complex32::new(0.0, 0.0));
         let ph0 = -2.0 * PI * cfo * (self.base + start as u64) as f64 / SAMPLE_RATE;
         let step = cis(-2.0 * PI * cfo / SAMPLE_RATE);
         let mut rot = cis(ph0);
@@ -315,38 +330,69 @@ impl FrontEnd {
     fn demod_slot(&mut self, start: usize, cfo0: f64) -> Option<SlotOut> {
         let map = carrier_map();
         let mut sym = vec![Complex32::new(0.0, 0.0); SLOT_CARRIERS];
-        // the tooth of the comb of the sync: two symbols of the same parity, the coherence of the ratios of
-        // their pilots
+        // the tooth of the comb of the sync (and the scrambler option, when it is searched): two symbols of
+        // the same parity, the coherence of the ratios of their pilots
         let tooth = SAMPLE_RATE / SYNC_LEN as f64;
-        let mut cfo = cfo0;
+        let mut cfo;
         {
             let (a0, a2) = (Self::body_at(start, 0), Self::body_at(start, 2));
-            let mut best = -1.0;
+            let options: Vec<usize> = if self.search_scrambler {
+                (0..SCRAMBLER_OPTIONS).collect()
+            } else {
+                vec![self.scrambler]
+            };
+            let pilots: Vec<usize> = (0..VALID).filter(|&i| map.kind[0][i] == 1).collect();
+            let mut best = vec![(-1.0f64, cfo0); options.len()];
             let mut s0 = vec![Complex32::new(0.0, 0.0); VALID];
             let mut s2 = vec![Complex32::new(0.0, 0.0); VALID];
+            let keep = self.scrambler;
+            self.scrambler = 0;
             for k in -TOOTH_SPAN..=TOOTH_SPAN {
                 let f = cfo0 + k as f64 * tooth;
+                // raw carriers: descrambled with option 0, then re-scrambled per option below
                 self.demod_symbol_cfo(a0, 0, f, &mut s0);
                 self.demod_symbol_cfo(a2, 2, f, &mut s2);
-                let (mut acc, mut mag) = (Complex32::new(0.0, 0.0), 0f64);
-                for i in 0..VALID {
-                    if map.kind[0][i] != 1 {
-                        continue;
+                for (oi, &o) in options.iter().enumerate() {
+                    let p0 = scrambler(0);
+                    let po = scrambler(o);
+                    let (mut acc, mut mag) = (Complex32::new(0.0, 0.0), 0f64);
+                    for &i in &pilots {
+                        let (j0, j2) = (i, 2 * VALID + i);
+                        let a = s0[i] * p0[j0] * po[j0].conj();
+                        let b = s2[i] * p0[j2] * po[j2].conj();
+                        let n2 = a.norm_sqr();
+                        if n2 < 1e-20 {
+                            continue;
+                        }
+                        let r = b * a.conj();
+                        acc += r;
+                        mag += r.norm() as f64;
                     }
-                    let n2 = s0[i].norm_sqr();
-                    if n2 < 1e-20 {
-                        continue;
+                    let score = if mag > 0.0 {
+                        acc.norm() as f64 / mag
+                    } else {
+                        0.0
+                    };
+                    if score > best[oi].0 {
+                        best[oi] = (score, f);
                     }
-                    let r = s2[i] * s0[i].conj() / n2;
-                    acc += r;
-                    mag += r.norm() as f64;
-                }
-                let score = if mag > 0.0 { acc.norm() as f64 / mag } else { 0.0 };
-                if score > best {
-                    best = score;
-                    cfo = f;
                 }
             }
+            self.scrambler = keep;
+            let cur = options.iter().position(|&o| o == keep).unwrap_or(0);
+            let mut bi = cur;
+            for (oi, b) in best.iter().enumerate() {
+                if b.0 > best[bi].0 {
+                    bi = oi;
+                }
+            }
+            // hysteresis: another option only when it is clearly better
+            if bi != cur && best[bi].0 > 2.0 * best[cur].0 {
+                self.scrambler = options[bi];
+            } else {
+                bi = cur;
+            }
+            cfo = best[bi].1;
         }
         // the offset and the drift from the pilots, in up to three passes
         let mut turn = [0f64; SYMBOLS];
@@ -375,22 +421,35 @@ impl FrontEnd {
                     if n2 < 1e-20 {
                         continue;
                     }
-                    ratio[i] += sym[s * VALID + i] * b.conj() / n2;
+                    ratio[i] += sym[s * VALID + i] * b.conj();
                 }
             }
-            // the timing drift: the slope of the ratio's phase over the carriers 8 apart
+            // the timing drift: the slope of the ratio's phase over the carriers. Pairs 256 carriers apart
+            // keep the noise down and stay unambiguous up to some 800 ppm.
+            const D: i32 = 256;
             let mut slope = Complex32::new(0.0, 0.0);
             for i in 0..VALID {
-                let j = i + 8;
-                if j < VALID
-                    && ratio[i].norm_sqr() > 0.0
-                    && ratio[j].norm_sqr() > 0.0
-                    && (freq[j] - freq[i]) == 8.0
-                {
+                if ratio[i].norm_sqr() == 0.0 {
+                    continue;
+                }
+                let fj = freq[i] as i32 + D;
+                if fj == 0 || fj.abs() > 1538 {
+                    continue;
+                }
+                let j = if fj > 0 {
+                    (fj - 1) as usize
+                } else {
+                    (fj + 3076) as usize
+                };
+                if ratio[j].norm_sqr() > 0.0 {
                     slope += ratio[j] * ratio[i].conj();
                 }
             }
-            drift = if slope.norm() > 0.0 { slope.arg() as f64 / 16.0 } else { 0.0 };
+            drift = if slope.norm() > 0.0 {
+                slope.arg() as f64 / (2.0 * D as f64)
+            } else {
+                0.0
+            };
             // the mean advance with the drift taken out
             let (mut acc, mut mag) = (Complex32::new(0.0, 0.0), 0f64);
             for i in 0..VALID {
@@ -513,7 +572,11 @@ impl FrontEnd {
                     *c = *c * h.conj() / h2;
                 }
                 if rel.len() < PAYLOAD_CARRIERS {
-                    rel.push(if h2 > 1e-20 { (h2 as f64 / floor) as f32 } else { 0.0 });
+                    rel.push(if h2 > 1e-20 {
+                        (h2 as f64 / floor) as f32
+                    } else {
+                        0.0
+                    });
                 }
             }
         }
@@ -527,7 +590,9 @@ impl FrontEnd {
                     let m = m as usize;
                     let lo = (0..m).rev().find(|&i| map.kind[par][i] == 1);
                     let hi = (m + 1..VALID).find(|&i| map.kind[par][i] == 1);
-                    let (Some(lo), Some(hi)) = (lo, hi) else { continue };
+                    let (Some(lo), Some(hi)) = (lo, hi) else {
+                        continue;
+                    };
                     let g = (row[lo] + row[hi]) * 0.5;
                     let g2 = g.norm_sqr();
                     if g2 < 1e-20 {
