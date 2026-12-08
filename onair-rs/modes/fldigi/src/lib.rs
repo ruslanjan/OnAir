@@ -9,6 +9,7 @@
 #![allow(clippy::needless_range_loop)]
 
 pub mod common;
+pub mod freedv;
 pub mod hamdrm;
 pub mod kbd;
 pub mod rtty;
@@ -72,8 +73,22 @@ fn sstv_gen() -> Box<dyn Generator> {
     Box::new(sstv::SstvGen::default())
 }
 
+fn hamdrm_rx() -> Box<dyn Receiver> {
+    Box::new(hamdrm::HamdrmReceiver::new())
+}
+fn hamdrm_gen() -> Box<dyn Generator> {
+    Box::new(hamdrm::HamdrmGen::default())
+}
+fn freedv_rx() -> Box<dyn Receiver> {
+    Box::new(freedv::FreedvReceiver::new())
+}
+fn freedv_gen() -> Box<dyn Generator> {
+    Box::new(freedv::FreedvGen::default())
+}
+
 const TEXT: &str = "Amateur - Text Modes";
 const IMAGES: &str = "Amateur - Images & Data";
+const VOICE: &str = "Amateur - Voice & Packet";
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
@@ -172,5 +187,32 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: sstv_rx,
         generator: Some(sstv_gen),
+    },
+    ModeDef {
+        info: usb_info(
+            hamdrm::ID,
+            "HamDRM",
+            IMAGES,
+            "HamDRM / EasyPal digital SSTV: pictures as files over DRM-style OFDM in 2.3 or 2.5 kHz of upper sideband, 14.233 MHz",
+            14.233e6,
+            "hamdrm easypal qsstv drm digital sstv dsstv pictures jpeg hf",
+        ),
+        receiver: hamdrm_rx,
+        generator: Some(hamdrm_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            audio: true,
+            ..usb_info(
+                freedv::ID,
+                "FreeDV",
+                VOICE,
+                "FreeDV 1600 digital voice (Codec 2) on upper sideband, 14.236 MHz",
+                14.236e6,
+                "freedv hf digital voice codec2",
+            )
+        },
+        receiver: freedv_rx,
+        generator: Some(freedv_gen),
     },
 ];

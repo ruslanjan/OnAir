@@ -13,3 +13,4 @@ onair-dsp.workspace = true
 log.workspace = true
 rustfft.workspace = true
 jpeg-decoder = { version = "0.3.2", default-features = false }
+codec2 = "0.3.1"
