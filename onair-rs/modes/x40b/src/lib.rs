@@ -16,6 +16,7 @@ pub mod f01;
 pub mod f06;
 pub mod freqacc;
 pub mod fskmodem;
+pub mod gw;
 pub mod inputhealth;
 pub mod ookpulse;
 pub mod passband;
@@ -284,5 +285,18 @@ pub const MODES: &[ModeDef] = &[
         "fsk200/1000 fsk200 1000 f06 f06a 200 baud 1000 hz shift blocks crc figure groups file russian diplomatic rivet hf",
         f06::receiver,
         f06::generator,
+    ),
+    def(
+        gw::ID,
+        "GW FSK (100 Bd)",
+        "HF Telegraph & FSK",
+        "GW FSK: Globe Wireless 100 baud ship-shore bursts",
+        8.4e6,
+        rivet::RATE,
+        48_000.0,
+        3_000.0,
+        "gw fsk globe wireless 100 baud 200 hz shift ship shore marine hf mmsi position channel marker rivet",
+        gw::receiver,
+        gw::generator,
     ),
 ];
