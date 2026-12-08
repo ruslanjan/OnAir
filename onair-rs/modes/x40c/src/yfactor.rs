@@ -151,7 +151,11 @@ impl YFactorDec {
                         format!("{y:.2} dB"),
                         format!(
                             "{}: from {:.2} to {:.2} dB (relative power), Y = {:.3}",
-                            if self.cur.db > last.db { "source on" } else { "source off" },
+                            if self.cur.db > last.db {
+                                "source on"
+                            } else {
+                                "source off"
+                            },
                             last.db,
                             self.cur.db,
                             10f64.powf(y / 10.0)
@@ -213,7 +217,9 @@ impl Decoder for YFactorDec {
     }
     fn set_param(&mut self, key: &str, value: &str) -> onair_core::Result<()> {
         if key != "enr" {
-            return Err(onair_core::Error::Unsupported(format!("no setting \"{key}\"")));
+            return Err(onair_core::Error::Unsupported(format!(
+                "no setting \"{key}\""
+            )));
         }
         let pts = parse_enr_points(value);
         if pts.is_empty() && !value.trim().is_empty() {
@@ -285,7 +291,10 @@ impl Decoder for YFactorDec {
             ),
         );
         for e in ENR {
-            t.fact(&format!("noise figure if the source is ENR {e:.1} dB"), nf_str(e, y));
+            t.fact(
+                &format!("noise figure if the source is ENR {e:.1} dB"),
+                nf_str(e, y),
+            );
         }
         if !self.enr_pts.is_empty() {
             let mhz = self.centre / 1e6;
@@ -300,7 +309,12 @@ impl Decoder for YFactorDec {
 }
 
 pub fn receiver_at(fs: f64) -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, fs, Box::new(YFactorDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        fs,
+        Box::new(YFactorDec::new()),
+    ))
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
@@ -317,7 +331,11 @@ pub fn yfactor_gen(fs: f64, y_db: f64, half: f64, seed: u64) -> Box<dyn Generato
         f: move || {
             let t = n as f64 / fs;
             n += 1;
-            r.cnoise(if ((t / half) as u64) % 2 == 0 { c } else { h })
+            r.cnoise(if ((t / half) as u64).is_multiple_of(2) {
+                c
+            } else {
+                h
+            })
         },
     })
 }
@@ -341,25 +359,37 @@ mod tests {
         let o = run_gen(rx.as_mut(), g.as_mut(), (RATE * 10.0) as usize, 4096);
         let ev = events(&o);
         assert!(ev.len() >= 4 && ev.len() <= 6, "{ev:?}");
-        assert!(ev.iter().any(|e| e.contains("source on")) && ev.iter().any(|e| e.contains("source off")));
+        assert!(
+            ev.iter().any(|e| e.contains("source on"))
+                && ev.iter().any(|e| e.contains("source off"))
+        );
         let y = fact_num(&o, "Y-factor");
         assert!((y - 6.0).abs() < 0.08, "{y}");
         // ENR 15: 15 - 10 log10(3.98 - 1) = 10.26 dB
         let nf = fact_num(&o, "noise figure if the source is ENR 15.0 dB");
         assert!((nf - 10.26).abs() < 0.1, "{nf}");
-        let own = fact(&o, "noise figure for your source (ENR 15.00 dB at 150.000 MHz)");
+        let own = fact(
+            &o,
+            "noise figure for your source (ENR 15.00 dB at 150.000 MHz)",
+        );
         assert!(own.starts_with("10.2") || own.starts_with("10.3"), "{own}");
     }
 
     #[test]
     fn steady_noise_and_helpers() {
         let mut r = Rng::new(3);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.3) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.3),
+        };
         let o = run_gen(receiver().as_mut(), &mut g, (RATE * 10.0) as usize, 4096);
         assert!(o.text.is_empty(), "{:?}", o.text);
         assert!(status_text(&o).starts_with("no hot / cold step"));
         assert_eq!(parse_enr_points("15"), vec![(0.0, 15.0)]);
-        assert_eq!(parse_enr_points(" 144:5.2, bad, 433:5.4"), vec![(144.0, 5.2), (433.0, 5.4)]);
+        assert_eq!(
+            parse_enr_points(" 144:5.2, bad, 433:5.4"),
+            vec![(144.0, 5.2), (433.0, 5.4)]
+        );
         assert!((enr_at(&[(433.0, 5.4), (144.0, 5.2)], 288.5) - 5.3).abs() < 1e-9);
         assert_eq!(enr_at(&[(144.0, 5.2)], 10.0), 5.2);
         assert!(nf_from_y(15.0, 1.0).is_nan());
@@ -378,7 +408,16 @@ mod tests {
         robustness(receiver(), RATE);
         // a 2 Msps input is decimated to the same 250 ksps
         let mut g = yfactor_gen(2e6, 4.0, 1.0, 5);
-        let o = run_gen(receiver_at(2e6).as_mut(), g.as_mut(), (2e6 * 5.0) as usize, 65536);
-        assert!((fact_num(&o, "Y-factor") - 4.0).abs() < 0.1, "{}", fact(&o, "Y-factor"));
+        let o = run_gen(
+            receiver_at(2e6).as_mut(),
+            g.as_mut(),
+            (2e6 * 5.0) as usize,
+            65536,
+        );
+        assert!(
+            (fact_num(&o, "Y-factor") - 4.0).abs() < 0.1,
+            "{}",
+            fact(&o, "Y-factor")
+        );
     }
 }

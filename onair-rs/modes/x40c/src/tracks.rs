@@ -42,11 +42,7 @@ impl Track {
                 n += 1;
             }
         }
-        if n > 0 {
-            (s / n as f64) as f32
-        } else {
-            -99.0
-        }
+        if n > 0 { (s / n as f64) as f32 } else { -99.0 }
     }
     pub fn count(&self) -> usize {
         self.lv.iter().filter(|v| !v.is_nan()).count()
@@ -77,7 +73,10 @@ pub fn fit_levels(x: impl Fn(i64) -> f32, y: impl Fn(i64) -> f32, from: i64, to:
         sxy += a * b;
         n += 1;
     }
-    let mut f = Fit { n, ..Fit::default() };
+    let mut f = Fit {
+        n,
+        ..Fit::default()
+    };
     if n < 3 {
         return f;
     }
@@ -205,7 +204,11 @@ impl PeakTracker {
         // (hz, db, narrow)
         let mut pk: Vec<(f64, f32, f32)> = Vec::new();
         for k in 0..FFT as i64 {
-            let j = if k < (FFT / 2) as i64 { k } else { k - FFT as i64 };
+            let j = if k < (FFT / 2) as i64 {
+                k
+            } else {
+                k - FFT as i64
+            };
             if j.abs() <= 3 || at(k) < thr {
                 continue;
             }

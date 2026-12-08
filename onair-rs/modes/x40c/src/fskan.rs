@@ -126,7 +126,11 @@ impl FskDec {
             .collect();
         let bg = |k: usize| {
             let b = (k - k_lo) / B;
-            let mut v = [bmed[b.saturating_sub(1)], bmed[b], bmed[(b + 1).min(nb - 1)]];
+            let mut v = [
+                bmed[b.saturating_sub(1)],
+                bmed[b],
+                bmed[(b + 1).min(nb - 1)],
+            ];
             v.sort_by(f32::total_cmp);
             v[1]
         };
@@ -148,9 +152,13 @@ impl FskDec {
             }
         }
         // the strongest line is usually the baud and the others its sub-harmonics: try each, keep the best eye
-        let mut best = Res { snr: -1e9, ..Res::default() };
+        let mut best = Res {
+            snr: -1e9,
+            ..Res::default()
+        };
         for &kc in &cand {
-            let baud = (kc as f64 + parabola(e[kc - 1] as f64, e[kc] as f64, e[kc + 1] as f64)) * bh;
+            let baud =
+                (kc as f64 + parabola(e[kc - 1] as f64, e[kc] as f64, e[kc + 1] as f64)) * bh;
             let tt = self.rate / baud;
             if tt < 6.0 {
                 continue;
@@ -199,7 +207,10 @@ impl FskDec {
             let (c4, r4) = kmeans(&syms, 4);
             let ns = syms.len() as f64;
             let four = r4 < 0.25 * r2 && c4[1] > c4[0] && c4[2] > c4[1] && c4[3] > c4[2];
-            let mut q = Res { baud, ..Res::default() };
+            let mut q = Res {
+                baud,
+                ..Res::default()
+            };
             if four {
                 let (o1, o2, o3) = (c4[1] - c4[0], c4[2] - c4[1], c4[3] - c4[2]);
                 q.levels = 4;
@@ -303,7 +314,8 @@ impl Decoder for FskDec {
         let r = &self.res;
         if !r.ok {
             t.headline =
-                "no FSK found (needs a steady symbol rate and at least two frequency levels)".into();
+                "no FSK found (needs a steady symbol rate and at least two frequency levels)"
+                    .into();
             return;
         }
         t.headline = format!(
@@ -349,13 +361,20 @@ impl Decoder for FskDec {
             "modulation index",
             format!("h = {:.2} (outer distance over symbol rate)", r.h),
         );
-        t.fact("centre frequency", format!("{:+.0} Hz from the tuned frequency", r.centre));
+        t.fact(
+            "centre frequency",
+            format!("{:+.0} Hz from the tuned frequency", r.centre),
+        );
         t.fact(
             "level spacing",
             if r.levels == 4 {
                 format!(
                     "{} (outer / inner spacing {:.2})",
-                    if (r.ratio - 1.0).abs() < 0.12 { "equal" } else { "unequal" },
+                    if (r.ratio - 1.0).abs() < 0.12 {
+                        "equal"
+                    } else {
+                        "unequal"
+                    },
                     r.ratio
                 )
             } else {
@@ -364,7 +383,10 @@ impl Decoder for FskDec {
         );
         t.fact(
             "eye signal to noise",
-            format!("{:.1} dB (level spacing over the spread inside a level)", r.snr),
+            format!(
+                "{:.1} dB (level spacing over the spread inside a level)",
+                r.snr
+            ),
         );
     }
 }
@@ -424,7 +446,16 @@ impl FskSig {
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    FskSig { fs: RATE, baud: 9600.0, levels: 2, shift: 4800.0, centre: 0.0, smooth: 0.0, cnr: 30.0 }.make(1)
+    FskSig {
+        fs: RATE,
+        baud: 9600.0,
+        levels: 2,
+        shift: 4800.0,
+        centre: 0.0,
+        smooth: 0.0,
+        cnr: 30.0,
+    }
+    .make(1)
 }
 
 #[cfg(test)]
@@ -435,50 +466,132 @@ mod tests {
     fn analyse(sig: FskSig, secs: f64) -> onair_core::RxOutput {
         let fs = sig.fs;
         let mut g = sig.make(7);
-        run_gen(receiver_at(fs).as_mut(), g.as_mut(), (fs * secs) as usize, 8192)
+        run_gen(
+            receiver_at(fs).as_mut(),
+            g.as_mut(),
+            (fs * secs) as usize,
+            8192,
+        )
     }
 
     #[test]
     fn two_level_msk_and_gfsk() {
         // 9600 Bd, 4.8 kHz shift (h 0.5) with a 3 kHz centre offset, CNR 25 dB in 250 kHz
-        let o = analyse(FskSig { fs: RATE, baud: 9600.0, levels: 2, shift: 4800.0, centre: 3000.0, smooth: 0.0, cnr: 25.0 }, 4.5);
-        assert!(fact(&o, "modulation").starts_with("2-level"), "{}", fact(&o, "modulation"));
+        let o = analyse(
+            FskSig {
+                fs: RATE,
+                baud: 9600.0,
+                levels: 2,
+                shift: 4800.0,
+                centre: 3000.0,
+                smooth: 0.0,
+                cnr: 25.0,
+            },
+            4.5,
+        );
+        assert!(
+            fact(&o, "modulation").starts_with("2-level"),
+            "{}",
+            fact(&o, "modulation")
+        );
         assert!(fact(&o, "modulation").contains("MSK-like"));
-        assert!((fact_num(&o, "symbol rate") - 9600.0).abs() < 20.0, "{}", fact(&o, "symbol rate"));
-        assert!((fact_num(&o, "shift") - 4800.0).abs() < 300.0, "{}", fact(&o, "shift"));
+        assert!(
+            (fact_num(&o, "symbol rate") - 9600.0).abs() < 20.0,
+            "{}",
+            fact(&o, "symbol rate")
+        );
+        assert!(
+            (fact_num(&o, "shift") - 4800.0).abs() < 300.0,
+            "{}",
+            fact(&o, "shift")
+        );
         assert!((fact_num(&o, "centre frequency") - 3000.0).abs() < 150.0);
         assert_eq!(o.text.len(), 1, "{:?}", o.text);
         // 1200 Bd GFSK-like, 2 kHz shift
-        let o = analyse(FskSig { fs: RATE, baud: 1200.0, levels: 2, shift: 2000.0, centre: -1000.0, smooth: 0.5, cnr: 30.0 }, 4.5);
-        assert!((fact_num(&o, "symbol rate") - 1200.0).abs() < 5.0, "{}", fact(&o, "symbol rate"));
+        let o = analyse(
+            FskSig {
+                fs: RATE,
+                baud: 1200.0,
+                levels: 2,
+                shift: 2000.0,
+                centre: -1000.0,
+                smooth: 0.5,
+                cnr: 30.0,
+            },
+            4.5,
+        );
+        assert!(
+            (fact_num(&o, "symbol rate") - 1200.0).abs() < 5.0,
+            "{}",
+            fact(&o, "symbol rate")
+        );
         let sh = fact_num(&o, "shift");
         assert!(sh > 1600.0 && sh < 2100.0, "{sh}");
     }
 
     #[test]
     fn four_level() {
-        let o = analyse(FskSig { fs: RATE, baud: 4800.0, levels: 4, shift: 2400.0, centre: 0.0, smooth: 0.0, cnr: 35.0 }, 4.5);
-        assert!(fact(&o, "modulation").starts_with("4-level"), "{} / {}", fact(&o, "modulation"), fact(&o, "levels"));
+        let o = analyse(
+            FskSig {
+                fs: RATE,
+                baud: 4800.0,
+                levels: 4,
+                shift: 2400.0,
+                centre: 0.0,
+                smooth: 0.0,
+                cnr: 35.0,
+            },
+            4.5,
+        );
+        assert!(
+            fact(&o, "modulation").starts_with("4-level"),
+            "{} / {}",
+            fact(&o, "modulation"),
+            fact(&o, "levels")
+        );
         assert!((fact_num(&o, "symbol rate") - 4800.0).abs() < 10.0);
-        assert!((fact_num(&o, "shift") - 2400.0).abs() < 200.0, "{}", fact(&o, "shift"));
-        assert!(fact(&o, "level spacing").starts_with("equal"), "{}", fact(&o, "level spacing"));
+        assert!(
+            (fact_num(&o, "shift") - 2400.0).abs() < 200.0,
+            "{}",
+            fact(&o, "shift")
+        );
+        assert!(
+            fact(&o, "level spacing").starts_with("equal"),
+            "{}",
+            fact(&o, "level spacing")
+        );
     }
 
     #[test]
     fn noise_and_carrier_find_nothing() {
         let mut r = Rng::new(3);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.5) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.5),
+        };
         let o = run_gen(receiver().as_mut(), &mut g, (RATE * 4.5) as usize, 8192);
         assert!(o.text.is_empty(), "{:?}", o.text);
         let mut r = Rng::new(4);
-        let mut g = FnGen { id: ID, f: move || C32::new(0.5, 0.0) + r.cnoise(0.01) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || C32::new(0.5, 0.0) + r.cnoise(0.01),
+        };
         let o = run_gen(receiver().as_mut(), &mut g, (RATE * 4.5) as usize, 8192);
         assert!(o.text.is_empty(), "{:?}", o.text);
     }
 
     #[test]
     fn blocks_and_robust() {
-        let mut g = FskSig { fs: RATE, baud: 2400.0, levels: 2, shift: 3000.0, centre: 500.0, smooth: 0.0, cnr: 30.0 }.make(4);
+        let mut g = FskSig {
+            fs: RATE,
+            baud: 2400.0,
+            levels: 2,
+            shift: 3000.0,
+            centre: 500.0,
+            smooth: 0.0,
+            cnr: 30.0,
+        }
+        .make(4);
         let x = gen_samples(g.as_mut(), (RATE * 2.2) as usize);
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);

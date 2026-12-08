@@ -57,7 +57,12 @@ impl SinadDec {
         self.n_win += 1;
         let mean = self.buf.iter().map(|&v| v as f64).sum::<f64>() / N as f64;
         let mut a: Vec<C32> = (0..N)
-            .map(|i| C32::new(((self.buf[i] as f64 - mean) * self.win[i] as f64) as f32, 0.0))
+            .map(|i| {
+                C32::new(
+                    ((self.buf[i] as f64 - mean) * self.win[i] as f64) as f32,
+                    0.0,
+                )
+            })
             .collect();
         fftx(&mut a);
         let p: Vec<f64> = (0..N / 2)
@@ -123,7 +128,7 @@ impl SinadDec {
             };
             out.row("SINAD", format!("{:.1} dB", r.sinad), text, r.sinad as f32);
             self.below12 = below;
-        } else if self.n_win % 8 == 0 {
+        } else if self.n_win.is_multiple_of(8) {
             out.row(
                 "SINAD",
                 format!("{:.1} dB", r.sinad),
@@ -200,7 +205,11 @@ impl Decoder for SinadDec {
             format!(
                 "{:.1} dB (300 - 3000 Hz, flat weighting){}",
                 r.sinad,
-                if r.sinad >= 12.0 { "" } else { ", under the 12 dB figure" }
+                if r.sinad >= 12.0 {
+                    ""
+                } else {
+                    ", under the 12 dB figure"
+                }
             ),
         );
         t.fact("test tone", format!("{:.1} Hz", r.tone));
@@ -210,7 +219,10 @@ impl Decoder for SinadDec {
             "THD + noise",
             format!("{:.1} % (everything in 300 - 3000 Hz but the tone)", r.thdn),
         );
-        t.fact("carrier offset", format!("{:+.1} Hz from the tuned frequency", r.off));
+        t.fact(
+            "carrier offset",
+            format!("{:+.1} Hz from the tuned frequency", r.off),
+        );
         t.fact(
             "window",
             format!("{} windows of {:.1} s", self.n_win, N as f64 / self.rate),
@@ -228,7 +240,15 @@ pub fn receiver() -> Box<dyn Receiver> {
 
 /// An FM carrier (amplitude 1) at `offset` Hz modulated by a tone of `tone` Hz with `dev` Hz peak deviation and a
 /// second harmonic of `h2` (share of the tone's amplitude); complex noise of total power 10^(-cnr/10) in the whole rate.
-pub fn sinad_gen(fs: f64, offset: f64, tone: f64, dev: f64, h2: f64, cnr_db: f64, seed: u64) -> Box<dyn Generator> {
+pub fn sinad_gen(
+    fs: f64,
+    offset: f64,
+    tone: f64,
+    dev: f64,
+    h2: f64,
+    cnr_db: f64,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut m = FmMod::default();
     let mut n = 0u64;
     let mut r = Rng::new(seed);
@@ -257,9 +277,21 @@ mod tests {
     fn clean_tone_reads_tone_deviation_offset() {
         let mut g = sinad_gen(RATE, 400.0, 1000.0, 3000.0, 0.0, 40.0, 1);
         let o = run_gen(receiver().as_mut(), g.as_mut(), (RATE * 6.0) as usize, 4096);
-        assert!((fact_num(&o, "test tone") - 1000.0).abs() < 1.0, "{}", fact(&o, "test tone"));
-        assert!((fact_num(&o, "peak deviation") - 3.0).abs() < 0.05, "{}", fact(&o, "peak deviation"));
-        assert!((fact_num(&o, "carrier offset") - 400.0).abs() < 5.0, "{}", fact(&o, "carrier offset"));
+        assert!(
+            (fact_num(&o, "test tone") - 1000.0).abs() < 1.0,
+            "{}",
+            fact(&o, "test tone")
+        );
+        assert!(
+            (fact_num(&o, "peak deviation") - 3.0).abs() < 0.05,
+            "{}",
+            fact(&o, "peak deviation")
+        );
+        assert!(
+            (fact_num(&o, "carrier offset") - 400.0).abs() < 5.0,
+            "{}",
+            fact(&o, "carrier offset")
+        );
         assert!(fact_num(&o, "SINAD") > 30.0, "{}", fact(&o, "SINAD"));
         assert!(fact_num(&o, "THD") < 1.0, "{}", fact(&o, "THD"));
     }
@@ -281,10 +313,17 @@ mod tests {
     #[test]
     fn noise_has_no_tone() {
         let mut r = Rng::new(9);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.7) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.7),
+        };
         let o = run_gen(receiver().as_mut(), &mut g, (RATE * 4.0) as usize, 4096);
         assert!(o.text.is_empty(), "{:?}", o.text);
-        assert!(status_text(&o).starts_with("no test tone"), "{}", status_text(&o));
+        assert!(
+            status_text(&o).starts_with("no test tone"),
+            "{}",
+            status_text(&o)
+        );
     }
 
     #[test]

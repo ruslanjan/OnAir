@@ -134,7 +134,9 @@ impl NoiseFloorDec {
         let moved = self
             .bands
             .iter()
-            .filter(|x| x.h.len() > 20 && x.h.back().copied().unwrap_or(0.0) - baseline(x) >= RISE_DB)
+            .filter(|x| {
+                x.h.len() > 20 && x.h.back().copied().unwrap_or(0.0) - baseline(x) >= RISE_DB
+            })
             .count();
         if moved >= 12 {
             if self.t - self.last_wide > 120.0 {
@@ -233,7 +235,11 @@ impl Decoder for NoiseFloorDec {
         let (half, per) = Self::per();
         self.band_of = (0..FFT)
             .map(|k| {
-                let j = if k < FFT / 2 { k as i64 } else { k as i64 - FFT as i64 };
+                let j = if k < FFT / 2 {
+                    k as i64
+                } else {
+                    k as i64 - FFT as i64
+                };
                 if j.abs() < 3 || j.abs() > half {
                     return -1;
                 }
@@ -251,7 +257,13 @@ impl Decoder for NoiseFloorDec {
     }
     fn reset(&mut self) {
         self.buf.clear();
-        self.bands = vec![Band { rise_since: -1.0, ..Band::default() }; BANDS];
+        self.bands = vec![
+            Band {
+                rise_since: -1.0,
+                ..Band::default()
+            };
+            BANDS
+        ];
         self.fr = 0;
         self.t = 0.0;
         self.have = false;
@@ -293,7 +305,11 @@ impl Decoder for NoiseFloorDec {
                 w - wb
             ),
         );
-        let mut plot = Plot::new("Noise floor per sub-band", "s before now", "dB re full scale");
+        let mut plot = Plot::new(
+            "Noise floor per sub-band",
+            "s before now",
+            "dB re full scale",
+        );
         for (b, x) in self.bands.iter().enumerate() {
             if x.h.is_empty() {
                 continue;
@@ -336,7 +352,12 @@ impl Decoder for NoiseFloorDec {
 }
 
 pub fn receiver_at(fs: f64) -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, fs, Box::new(NoiseFloorDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        fs,
+        Box::new(NoiseFloorDec::new()),
+    ))
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
@@ -345,7 +366,17 @@ pub fn receiver() -> Box<dyn Receiver> {
 
 /// White noise of power 1, a carrier 30 dB over the floor of a bin at +fs/5, and noise `rise_db` dB over the floor in the
 /// band (`lo`, `hi`) Hz from `t0` to `t1` s; from `gain_t` s every sample is `gain_db` dB stronger.
-pub fn nf_gen(fs: f64, lo: f64, hi: f64, rise_db: f64, t0: f64, t1: f64, gain_t: f64, gain_db: f64, seed: u64) -> Box<dyn Generator> {
+pub fn nf_gen(
+    fs: f64,
+    lo: f64,
+    hi: f64,
+    rise_db: f64,
+    t0: f64,
+    t1: f64,
+    gain_t: f64,
+    gain_db: f64,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut r = Rng::new(seed);
     let bw = hi - lo;
     // white noise of power 1 has power bw / fs in the band; the extra noise is 10^(rise/10) - 1 of that
@@ -361,8 +392,9 @@ pub fn nf_gen(fs: f64, lo: f64, hi: f64, rise_db: f64, t0: f64, t1: f64, gain_t:
             let t = n as f64 / fs;
             n += 1;
             ph = wrap_pi(ph + 2.0 * std::f64::consts::PI * 0.2);
-            let mut v = r.cnoise(0.5f64.sqrt()) + C32::new(car * ph.cos() as f32, car * ph.sin() as f32);
-            let b = band.next();
+            let mut v =
+                r.cnoise(0.5f64.sqrt()) + C32::new(car * ph.cos() as f32, car * ph.sin() as f32);
+            let b = band.sample();
             if t >= t0 && t < t1 {
                 v += b;
             }
@@ -397,9 +429,22 @@ mod tests {
         let backs: Vec<&String> = ev.iter().filter(|e| e.starts_with("Noise back")).collect();
         assert!(!rises.is_empty() && rises.len() <= 3, "{ev:?}");
         assert_eq!(rises.len(), backs.len(), "{ev:?}");
-        assert!(rises.iter().all(|e| e.contains("145.01") || e.contains("145.02")), "{ev:?}");
-        assert!(rises.iter().any(|e| e.contains("sub-band 11") || e.contains("sub-band 12")), "{ev:?}");
-        assert!(rises.iter().any(|e| e.contains(" 5.") || e.contains(" 6.")), "{ev:?}");
+        assert!(
+            rises
+                .iter()
+                .all(|e| e.contains("145.01") || e.contains("145.02")),
+            "{ev:?}"
+        );
+        assert!(
+            rises
+                .iter()
+                .any(|e| e.contains("sub-band 11") || e.contains("sub-band 12")),
+            "{ev:?}"
+        );
+        assert!(
+            rises.iter().any(|e| e.contains(" 5.") || e.contains(" 6.")),
+            "{ev:?}"
+        );
         assert!(o.images.iter().any(|i| i.key == "noise_floor-plot0"));
         assert!(fact(&o, "band-wide floor").starts_with('-'));
     }
@@ -407,7 +452,12 @@ mod tests {
     #[test]
     fn gain_change_is_one_whole_band_row() {
         let mut g = nf_gen(FS, 0.0, 1.0, 0.0, 1e9, 1e9, 40.0, 6.0, 2);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 50.0) as usize, 8192);
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 50.0) as usize,
+            8192,
+        );
         let ev = events(&o);
         assert_eq!(ev.len(), 1, "{ev:?}");
         assert!(ev[0].starts_with("Whole band"), "{ev:?}");

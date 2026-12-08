@@ -57,15 +57,15 @@ impl PaprDec {
         self.t += BLOCK as f64 / self.fs;
         let b = std::mem::take(&mut self.buf);
         self.hist.push_back(b);
-        if self.hist.len() > KEEP_BLOCKS {
-            if let Some(old) = self.hist.pop_front() {
-                self.buf = old;
-            }
+        if self.hist.len() > KEEP_BLOCKS
+            && let Some(old) = self.hist.pop_front()
+        {
+            self.buf = old;
         }
         self.buf.clear();
         self.n_tot += 1;
         // the statistics of a million samples are done every 16 blocks
-        if self.n_tot % 16 != 0 && self.have2 {
+        if !self.n_tot.is_multiple_of(16) && self.have2 {
             return;
         }
         self.have2 = true;
@@ -109,7 +109,8 @@ impl PaprDec {
             above += h[i] as u64;
             let x = H_LO + i as f64 * 0.1;
             if x >= 0.0 && above > 0 && i % 2 == 0 {
-                self.ccdf.push((x, (100.0 * above as f64 / n as f64).log10()));
+                self.ccdf
+                    .push((x, (100.0 * above as f64 / n as f64).log10()));
             }
         }
         self.ccdf.reverse();
@@ -189,7 +190,10 @@ impl Decoder for PaprDec {
                 r.crest, r.peak_db, r.mean_db
             ),
         );
-        t.fact("CCDF 10 %", format!("{:.2} dB over the mean power (Gaussian 3.6)", r.l10));
+        t.fact(
+            "CCDF 10 %",
+            format!("{:.2} dB over the mean power (Gaussian 3.6)", r.l10),
+        );
         t.fact("CCDF 1 %", format!("{:.2} dB (Gaussian 6.6)", r.l1));
         t.fact("CCDF 0.1 %", format!("{:.2} dB (Gaussian 8.4)", r.l01));
         t.fact(
@@ -210,7 +214,11 @@ impl Decoder for PaprDec {
         );
         t.fact("reading", Self::reading(r));
         if self.ccdf.len() >= 2 {
-            let mut p = Plot::new("CCDF", "dB over the mean power", "log10 percent of samples over");
+            let mut p = Plot::new(
+                "CCDF",
+                "dB over the mean power",
+                "log10 percent of samples over",
+            );
             p.add("signal", self.ccdf.clone());
             let g: Vec<(f64, f64)> = (0..=100)
                 .map(|i| {
@@ -251,19 +259,11 @@ pub fn papr_gen(fs: f64, kind: u32, seed: u64) -> Box<dyn Generator> {
                     let v = r.cnoise(0.3);
                     let a = v.norm();
                     let lim = 1.5 * 0.3 * 2f32.sqrt();
-                    if a > lim {
-                        v * (lim / a)
-                    } else {
-                        v
-                    }
+                    if a > lim { v * (lim / a) } else { v }
                 }
                 _ => {
                     let c = C32::new(0.3, 0.0) + r.cnoise(0.01);
-                    if n % 300 == 0 {
-                        c * 10.0
-                    } else {
-                        c
-                    }
+                    if n.is_multiple_of(300) { c * 10.0 } else { c }
                 }
             }
         },
@@ -281,16 +281,33 @@ mod tests {
 
     fn run_kind(kind: u32, secs: f64) -> onair_core::RxOutput {
         let mut g = papr_gen(RATE, kind, 3 + kind as u64);
-        run_gen(receiver().as_mut(), g.as_mut(), (RATE * secs) as usize, 65536)
+        run_gen(
+            receiver().as_mut(),
+            g.as_mut(),
+            (RATE * secs) as usize,
+            65536,
+        )
     }
 
     #[test]
     fn gaussian_and_constant_envelope() {
         let o = run_kind(0, 2.2);
-        assert!((fact_num(&o, "CCDF 10 %") - 3.6).abs() < 0.15, "{}", fact(&o, "CCDF 10 %"));
-        assert!((fact_num(&o, "CCDF 1 %") - 6.6).abs() < 0.15, "{}", fact(&o, "CCDF 1 %"));
+        assert!(
+            (fact_num(&o, "CCDF 10 %") - 3.6).abs() < 0.15,
+            "{}",
+            fact(&o, "CCDF 10 %")
+        );
+        assert!(
+            (fact_num(&o, "CCDF 1 %") - 6.6).abs() < 0.15,
+            "{}",
+            fact(&o, "CCDF 1 %")
+        );
         assert!((fact_num(&o, "CCDF 0.1 %") - 8.4).abs() < 0.2);
-        assert!((fact_num(&o, "CCDF 0.01 %") - 9.6).abs() < 0.4, "{}", fact(&o, "CCDF 0.01 %"));
+        assert!(
+            (fact_num(&o, "CCDF 0.01 %") - 9.6).abs() < 0.4,
+            "{}",
+            fact(&o, "CCDF 0.01 %")
+        );
         assert!(fact(&o, "reading").starts_with("Gaussian-like"));
         assert!(o.images.iter().any(|i| i.key == "papr-plot0" && i.rgba.len() == (i.width * i.height * 4) as usize));
         let o = run_kind(1, 1.2);
@@ -301,9 +318,17 @@ mod tests {
     #[test]
     fn clipped_and_impulsive() {
         let o = run_kind(2, 1.2);
-        assert!(fact(&o, "reading").starts_with("less peaky"), "{}", fact(&o, "reading"));
+        assert!(
+            fact(&o, "reading").starts_with("less peaky"),
+            "{}",
+            fact(&o, "reading")
+        );
         let o = run_kind(3, 1.2);
-        assert!(fact(&o, "reading").starts_with("peakier"), "{}", fact(&o, "reading"));
+        assert!(
+            fact(&o, "reading").starts_with("peakier"),
+            "{}",
+            fact(&o, "reading")
+        );
         assert!(fact_num(&o, "crest factor (peak over RMS)") > 15.0);
     }
 

@@ -19,10 +19,10 @@ const CUT: f64 = 8_000.0;
 const N: usize = 1 << 15;
 /// The 50 standard CTCSS tones (EIA / TIA-603), Hz.
 pub const TONES: [f64; 50] = [
-    67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8,
-    118.8, 123.0, 127.3, 131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 159.8, 162.2, 165.5, 167.9, 171.3, 173.8,
-    177.3, 179.9, 183.5, 186.2, 189.9, 192.8, 196.6, 199.5, 203.5, 206.5, 210.7, 218.1, 225.7, 229.1, 233.6,
-    241.8, 250.3, 254.1,
+    67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0, 103.5, 107.2,
+    110.9, 114.8, 118.8, 123.0, 127.3, 131.8, 136.5, 141.3, 146.2, 151.4, 156.7, 159.8, 162.2,
+    165.5, 167.9, 171.3, 173.8, 177.3, 179.9, 183.5, 186.2, 189.9, 192.8, 196.6, 199.5, 203.5,
+    206.5, 210.7, 218.1, 225.7, 229.1, 233.6, 241.8, 250.3, 254.1,
 ];
 
 #[derive(Clone, Copy, Default)]
@@ -73,7 +73,12 @@ impl NfmDec {
         fftx(&mut w);
         // the voice band: a raised-cosine pass 300 - 3000 Hz (50 Hz skirts), back to the time domain
         for (k, v) in w.iter_mut().enumerate() {
-            let f = (if k < N / 2 { k as f64 } else { k as f64 - N as f64 } * self.bin_hz).abs();
+            let f = (if k < N / 2 {
+                k as f64
+            } else {
+                k as f64 - N as f64
+            } * self.bin_hz)
+                .abs();
             let g = if (300.0..=3000.0).contains(&f) {
                 1.0
             } else if (250.0..300.0).contains(&f) {
@@ -166,7 +171,7 @@ impl NfmDec {
                 format!("voice peak {:.2} kHz, over 5.0 kHz", r.voice_peak / 1000.0),
                 r.voice_peak as f32,
             );
-        } else if r.voice_peak > 2500.0 && self.n_win % 2 == 0 {
+        } else if r.voice_peak > 2500.0 && self.n_win.is_multiple_of(2) {
             out.row(
                 "Over-deviation",
                 format!("{:.2} kHz", r.voice_peak / 1000.0),
@@ -235,7 +240,11 @@ impl Decoder for NfmDec {
             "voice peak {:.2} kHz, {}, carrier {:+.0} Hz",
             r.voice_peak / 1000.0,
             if r.tone > 0.0 {
-                format!("CTCSS {:.1} Hz at {:.2} kHz", r.tone_near, r.tone_dev / 1000.0)
+                format!(
+                    "CTCSS {:.1} Hz at {:.2} kHz",
+                    r.tone_near,
+                    r.tone_dev / 1000.0
+                )
             } else {
                 "no CTCSS tone".to_owned()
             },
@@ -278,7 +287,10 @@ impl Decoder for NfmDec {
         } else {
             t.fact("CTCSS tone", "none seen (60 - 260 Hz)");
         }
-        t.fact("carrier offset", format!("{:+.1} Hz from the tuned frequency", r.off));
+        t.fact(
+            "carrier offset",
+            format!("{:+.1} Hz from the tuned frequency", r.off),
+        );
         t.fact(
             "window",
             format!("{} windows of {:.1} s", self.n_win, N as f64 / self.rate),
@@ -296,7 +308,15 @@ pub fn receiver() -> Box<dyn Receiver> {
 
 /// An NFM carrier at `offset` Hz: "voice" (a sum of three tones in 300 - 3000 Hz with peak deviation `voice` Hz, the
 /// sum's peak), a CTCSS tone of `ctcss` Hz (0: none) at `ctcss_dev` Hz, noise for a carrier to noise of `cnr` dB in `fs`.
-pub fn nfm_gen(fs: f64, offset: f64, voice: f64, ctcss: f64, ctcss_dev: f64, cnr_db: f64, seed: u64) -> Box<dyn Generator> {
+pub fn nfm_gen(
+    fs: f64,
+    offset: f64,
+    voice: f64,
+    ctcss: f64,
+    ctcss_dev: f64,
+    cnr_db: f64,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut m = FmMod::default();
     let mut n = 0u64;
     let mut r = Rng::new(seed);
@@ -306,8 +326,15 @@ pub fn nfm_gen(fs: f64, offset: f64, voice: f64, ctcss: f64, ctcss_dev: f64, cnr
         f: move || {
             let t = n as f64 / fs;
             n += 1;
-            let v = ((2.0 * PI * 700.0 * t).sin() + (2.0 * PI * 1130.0 * t).sin() + (2.0 * PI * 1790.0 * t).sin()) / 3.0;
-            let c = if ctcss > 0.0 { ctcss_dev * (2.0 * PI * ctcss * t).sin() } else { 0.0 };
+            let v = ((2.0 * PI * 700.0 * t).sin()
+                + (2.0 * PI * 1130.0 * t).sin()
+                + (2.0 * PI * 1790.0 * t).sin())
+                / 3.0;
+            let c = if ctcss > 0.0 {
+                ctcss_dev * (2.0 * PI * ctcss * t).sin()
+            } else {
+                0.0
+            };
             m.step(offset + voice * v + c, fs) + r.cnoise(sigma)
         },
     })
@@ -335,7 +362,11 @@ mod tests {
         assert!(v > 1.75 && v < 2.1, "{v}");
         assert!((fact_num(&o, "carrier offset") + 700.0).abs() < 5.0);
         let ev = events(&o);
-        assert_eq!(ev.iter().filter(|e| e.starts_with("CTCSS 127.3")).count(), 1, "{ev:?}");
+        assert_eq!(
+            ev.iter().filter(|e| e.starts_with("CTCSS 127.3")).count(),
+            1,
+            "{ev:?}"
+        );
         assert!(!ev.iter().any(|e| e.contains("Over-deviation")), "{ev:?}");
     }
 

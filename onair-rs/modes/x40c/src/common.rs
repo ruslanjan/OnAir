@@ -6,7 +6,8 @@
 //! [`X40Rx`] turns that into the generic receiver output (decodes for decoders; tables and text for measurement modes).
 
 use onair_core::{
-    Complex32, Decode, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut, TextOut,
+    Complex32, Decode, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+    TextOut,
 };
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -362,7 +363,11 @@ pub fn render_plot(key: String, p: &Plot) -> Option<ImageOut> {
     const W: usize = 480;
     const H: usize = 220;
     const M: usize = 8;
-    let pts = p.series.iter().flat_map(|s| s.1.iter()).filter(|q| q.0.is_finite() && q.1.is_finite());
+    let pts = p
+        .series
+        .iter()
+        .flat_map(|s| s.1.iter())
+        .filter(|q| q.0.is_finite() && q.1.is_finite());
     let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
     let mut n = 0;
     for &(x, y) in pts {
@@ -447,7 +452,13 @@ pub fn render_plot(key: String, p: &Plot) -> Option<ImageOut> {
         key,
         title: format!(
             "{} ({}: {:.4} to {:.4}; {}: {:.4} to {:.4})",
-            p.title, p.x, x0, x1, p.y, y0 + pad, y1 - pad
+            p.title,
+            p.x,
+            x0,
+            x1,
+            p.y,
+            y0 + pad,
+            y1 - pad
         ),
         width: W as u32,
         height: H as u32,
@@ -584,10 +595,10 @@ impl X40Rx {
                 columns: vec!["curve".to_owned(), p.x.clone(), p.y.clone()],
                 rows,
             });
-            if self.reports % 4 == 0 {
-                if let Some(img) = render_plot(key, p) {
-                    out.images.push(img);
-                }
+            if self.reports.is_multiple_of(4)
+                && let Some(img) = render_plot(key, p)
+            {
+                out.images.push(img);
             }
         }
         if self.events_changed {
@@ -863,6 +874,76 @@ impl FmMod {
     }
 }
 
+/// Noise shaped to a band of `bw` Hz at `offset` Hz with power `power` (flat in the band, steep edges): a stand-in for a
+/// digital signal (OFDM, a wide data carrier) in the test signals. Made in the frequency domain, blocks of 8192 with half
+/// overlap and power-complementary sine windows, so the edges are sharp to a few bins of fs / 8192.
+pub struct BandNoise {
+    mask: Vec<bool>,
+    gain: f32,
+    rng: Rng,
+    cur: Vec<C32>,
+    prev: Vec<C32>,
+    win: Vec<f32>,
+    pos: usize,
+}
+
+impl BandNoise {
+    const M: usize = 8192;
+    pub fn new(fs: f64, bw: f64, offset: f64, power: f64, seed: u64) -> Self {
+        let m = Self::M;
+        let mask: Vec<bool> = (0..m)
+            .map(|k| {
+                let f = if k < m / 2 {
+                    k as f64
+                } else {
+                    k as f64 - m as f64
+                } * fs
+                    / m as f64;
+                (f - offset).abs() <= bw / 2.0
+            })
+            .collect();
+        let nb = mask.iter().filter(|&&b| b).count().max(1);
+        BandNoise {
+            mask,
+            // the unnormalised transform of nb unit-variance bins has variance nb per sample
+            gain: (power / nb as f64).sqrt() as f32,
+            rng: Rng::new(seed),
+            cur: vec![C32::default(); m],
+            prev: vec![C32::default(); m],
+            win: (0..m)
+                .map(|n| (PI * (n as f64 + 0.5) / m as f64).sin() as f32)
+                .collect(),
+            pos: m / 2,
+        }
+    }
+    fn block(&mut self) {
+        let m = Self::M;
+        std::mem::swap(&mut self.cur, &mut self.prev);
+        for k in 0..m {
+            self.cur[k] = if self.mask[k] {
+                self.rng.cnoise(0.5f64.sqrt())
+            } else {
+                C32::default()
+            };
+        }
+        fftx(&mut self.cur);
+        let g = self.gain;
+        for (v, w) in self.cur.iter_mut().zip(&self.win) {
+            // conjugated: the forward transform puts bin k at -k
+            *v = v.conj() * (g * w);
+        }
+        self.pos = 0;
+    }
+    pub fn sample(&mut self) -> C32 {
+        if self.pos >= Self::M / 2 {
+            self.block();
+        }
+        let v = self.cur[self.pos] + self.prev[self.pos + Self::M / 2];
+        self.pos += 1;
+        v
+    }
+}
+
 #[cfg(test)]
 pub mod testutil {
     use super::*;
@@ -887,7 +968,12 @@ pub mod testutil {
     }
 
     /// Run a receiver over `n` samples of a generator, made in pieces of 65536 and fed in blocks of `block`.
-    pub fn run_gen(rx: &mut dyn Receiver, g: &mut dyn Generator, n: usize, block: usize) -> RxOutput {
+    pub fn run_gen(
+        rx: &mut dyn Receiver,
+        g: &mut dyn Generator,
+        n: usize,
+        block: usize,
+    ) -> RxOutput {
         let mut all = RxOutput::default();
         let mut buf = vec![C32::default(); 65536];
         let mut done = 0;
@@ -988,69 +1074,6 @@ pub mod testutil {
     pub fn gen_samples(g: &mut dyn Generator, n: usize) -> Vec<C32> {
         let mut v = vec![C32::default(); n];
         g.generate(&mut v);
-        v
-    }
-}
-
-/// Noise shaped to a band of `bw` Hz at `offset` Hz with power `power` (flat in the band, steep edges): a stand-in for a
-/// digital signal (OFDM, a wide data carrier) in the test signals. Made in the frequency domain, blocks of 8192 with half
-/// overlap and power-complementary sine windows, so the edges are sharp to a few bins of fs / 8192.
-pub struct BandNoise {
-    mask: Vec<bool>,
-    gain: f32,
-    rng: Rng,
-    cur: Vec<C32>,
-    prev: Vec<C32>,
-    win: Vec<f32>,
-    pos: usize,
-}
-
-impl BandNoise {
-    const M: usize = 8192;
-    pub fn new(fs: f64, bw: f64, offset: f64, power: f64, seed: u64) -> Self {
-        let m = Self::M;
-        let mask: Vec<bool> = (0..m)
-            .map(|k| {
-                let f = if k < m / 2 { k as f64 } else { k as f64 - m as f64 } * fs / m as f64;
-                (f - offset).abs() <= bw / 2.0
-            })
-            .collect();
-        let nb = mask.iter().filter(|&&b| b).count().max(1);
-        BandNoise {
-            mask,
-            // the unnormalised transform of nb unit-variance bins has variance nb per sample
-            gain: (power / nb as f64).sqrt() as f32,
-            rng: Rng::new(seed),
-            cur: vec![C32::default(); m],
-            prev: vec![C32::default(); m],
-            win: (0..m).map(|n| (PI * (n as f64 + 0.5) / m as f64).sin() as f32).collect(),
-            pos: m / 2,
-        }
-    }
-    fn block(&mut self) {
-        let m = Self::M;
-        std::mem::swap(&mut self.cur, &mut self.prev);
-        for k in 0..m {
-            self.cur[k] = if self.mask[k] {
-                self.rng.cnoise(0.5f64.sqrt())
-            } else {
-                C32::default()
-            };
-        }
-        fftx(&mut self.cur);
-        let g = self.gain;
-        for (v, w) in self.cur.iter_mut().zip(&self.win) {
-            // conjugated: the forward transform puts bin k at -k
-            *v = v.conj() * (g * w);
-        }
-        self.pos = 0;
-    }
-    pub fn next(&mut self) -> C32 {
-        if self.pos >= Self::M / 2 {
-            self.block();
-        }
-        let v = self.cur[self.pos] + self.prev[self.pos + Self::M / 2];
-        self.pos += 1;
         v
     }
 }

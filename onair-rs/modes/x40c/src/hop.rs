@@ -93,7 +93,11 @@ impl HopDec {
         self.fr += 1;
         let t = self.fr as f64 * self.dt;
         let db = 10.0 * (p[kp] as f64 / med).max(1e-30).log10();
-        let j = if kp < FFT / 2 { kp as i64 } else { kp as i64 - FFT as i64 };
+        let j = if kp < FFT / 2 {
+            kp as i64
+        } else {
+            kp as i64 - FFT as i64
+        };
         let present = db > PRESENT_DB && j.abs() > 1;
         let mut fq = 0.0;
         if present {
@@ -116,7 +120,12 @@ impl HopDec {
         } else if present {
             self.close_dwell(out);
             self.active = true;
-            self.cur = Dwell { t0: t, hz: fq, db, dur: self.dt };
+            self.cur = Dwell {
+                t0: t,
+                hz: fq,
+                db,
+                dur: self.dt,
+            };
             self.cur_n = 1;
             self.miss = 0;
         } else if self.active {
@@ -148,7 +157,7 @@ impl HopDec {
         if self.dw.len() > MAX_DWELLS {
             self.dw.pop_front();
         }
-        if self.n_dwell_all % 20 == 0 {
+        if self.n_dwell_all.is_multiple_of(20) {
             self.evaluate(out);
         }
         out.energy();
@@ -318,21 +327,38 @@ impl Decoder for HopDec {
             format!(
                 "{:.2} kHz (median of neighbours){}",
                 r.spacing / 1000.0,
-                if r.grid { ", on a regular grid" } else { ", not a regular grid" }
+                if r.grid {
+                    ", on a regular grid"
+                } else {
+                    ", not a regular grid"
+                }
             ),
         );
         t.fact(
             "span",
-            format!("{:.1} kHz, from {} to {}", r.span / 1000.0, self.f(r.lo), self.f(r.hi)),
+            format!(
+                "{:.1} kHz, from {} to {}",
+                r.span / 1000.0,
+                self.f(r.lo),
+                self.f(r.hi)
+            ),
         );
         t.fact("level", format!("{:.1} dB over the noise", r.db));
         t.fact(
             "dwells",
-            format!("{} seen in all, {} in the window", self.n_dwell_all, self.dw.len()),
+            format!(
+                "{} seen in all, {} in the window",
+                self.n_dwell_all,
+                self.dw.len()
+            ),
         );
         t.fact(
             "resolution",
-            format!("{:.2} kHz bins, {:.0} us frames", self.bin_hz / 1000.0, self.dt * 1e6),
+            format!(
+                "{:.2} kHz bins, {:.0} us frames",
+                self.bin_hz / 1000.0,
+                self.dt * 1e6
+            ),
         );
     }
 }
@@ -347,7 +373,16 @@ pub fn receiver() -> Box<dyn Receiver> {
 
 /// A hopper: a carrier `snr` dB over the noise of a 256-point bin, on `channels` channels `spacing` Hz apart centred on
 /// `centre` Hz, a pseudo-random channel every 1 / `rate` s, on for that time less `guard` s.
-pub fn hop_gen(fs: f64, rate: f64, guard: f64, channels: usize, spacing: f64, centre: f64, snr: f64, seed: u64) -> Box<dyn Generator> {
+pub fn hop_gen(
+    fs: f64,
+    rate: f64,
+    guard: f64,
+    channels: usize,
+    spacing: f64,
+    centre: f64,
+    snr: f64,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut r = Rng::new(seed);
     let mut q = Rng::new(seed ^ 0x99);
     let amp = (10f64.powf(snr / 10.0) * 1.5 / FFT as f64).sqrt() as f32;
@@ -395,17 +430,32 @@ mod tests {
         rx.set_tuning(433.9e6, 0.0);
         let mut g = hop_gen(FS, 200.0, 0.0005, 30, 12_500.0, -50_000.0, 20.0, 1);
         let o = run_gen(rx.as_mut(), g.as_mut(), (FS * 2.5) as usize, 8192);
-        assert!((fact_num(&o, "hop rate") - 200.0).abs() < 4.0, "{}", fact(&o, "hop rate"));
+        assert!(
+            (fact_num(&o, "hop rate") - 200.0).abs() < 4.0,
+            "{}",
+            fact(&o, "hop rate")
+        );
         assert_eq!(fact_num(&o, "channels"), 30.0, "{}", fact(&o, "channels"));
-        assert!((fact_num(&o, "channel spacing") - 12.5).abs() < 0.3, "{}", fact(&o, "channel spacing"));
+        assert!(
+            (fact_num(&o, "channel spacing") - 12.5).abs() < 0.3,
+            "{}",
+            fact(&o, "channel spacing")
+        );
         assert!(fact(&o, "channel spacing").contains("on a regular grid"));
         let dw = fact_num(&o, "dwell");
         assert!((dw - 4.5).abs() < 0.4, "{dw}");
-        assert!((fact_num(&o, "span") - 375.0).abs() < 5.0, "{}", fact(&o, "span"));
+        assert!(
+            (fact_num(&o, "span") - 375.0).abs() < 5.0,
+            "{}",
+            fact(&o, "span")
+        );
         // a row each time the rate or the number of channels seen changes: the channels fill up over the first second
         let ev = events(&o);
         assert!(!ev.is_empty() && ev.len() <= 12, "{ev:?}");
-        assert!(ev[ev.len() - 1].contains("30 channels 12.5 kHz apart"), "{ev:?}");
+        assert!(
+            ev[ev.len() - 1].contains("30 channels 12.5 kHz apart"),
+            "{ev:?}"
+        );
     }
 
     #[test]
@@ -422,7 +472,10 @@ mod tests {
         let o = run_gen(receiver_at(FS).as_mut(), &mut g, (FS * 2.0) as usize, 8192);
         assert!(o.text.is_empty(), "{:?}", o.text);
         let mut r = Rng::new(10);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.01) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.01),
+        };
         let o = run_gen(receiver_at(FS).as_mut(), &mut g, (FS * 2.0) as usize, 8192);
         assert!(o.text.is_empty(), "{:?}", o.text);
     }

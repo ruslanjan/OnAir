@@ -8,7 +8,7 @@
 //! explains. With a steady signal it says it cannot tell.
 
 use crate::common::*;
-use crate::intermod::{carriers_gen, Carrier};
+use crate::intermod::{Carrier, carriers_gen};
 use crate::tracks::*;
 use onair_core::{Generator, ModeId, Receiver};
 
@@ -114,7 +114,8 @@ impl SpurDec {
         let mut idx: Vec<usize> = (0..t.len())
             .filter(|&i| {
                 t[i].last_seen >= snap - 3
-                    && t[i].count() as f64 >= (0.6 * (t[i].lv.len() as i64).min(snap) as f64).floor()
+                    && t[i].count() as f64
+                        >= (0.6 * (t[i].lv.len() as i64).min(snap) as f64).floor()
                     && t[i].mean() > 20.0
             })
             .collect();
@@ -137,7 +138,11 @@ impl SpurDec {
                     continue;
                 }
                 for (q, tq) in t.iter().enumerate() {
-                    if q == a || (tq.hz - fp).abs() > tol || tq.last_seen < snap - 3 || tq.count() < 6 {
+                    if q == a
+                        || (tq.hz - fp).abs() > tol
+                        || tq.last_seen < snap - 3
+                        || tq.count() < 6
+                    {
                         continue;
                     }
                     if tq.mean() > ta.mean() - 3.0 {
@@ -187,7 +192,10 @@ impl SpurDec {
         for i in 0..found.len() {
             let mut x = found[i];
             for o in &self.finds {
-                if o.kind == x.kind && (o.hz - x.hz).abs() < 30.0 && (o.from_hz - x.from_hz).abs() < 30.0 {
+                if o.kind == x.kind
+                    && (o.hz - x.hz).abs() < 30.0
+                    && (o.from_hz - x.from_hz).abs() < 30.0
+                {
                     x.stable = if o.cls == x.cls { o.stable + 1 } else { 0 };
                     x.reported = o.reported;
                 }
@@ -255,8 +263,16 @@ impl Decoder for SpurDec {
             t.headline = "collecting spectra".into();
             return;
         }
-        let n_img = self.finds.iter().filter(|f| f.kind == 0 && f.cls != 0).count();
-        let n_har = self.finds.iter().filter(|f| (f.kind == 1 || f.kind == 2) && f.cls != 0).count();
+        let n_img = self
+            .finds
+            .iter()
+            .filter(|f| f.kind == 0 && f.cls != 0)
+            .count();
+        let n_har = self
+            .finds
+            .iter()
+            .filter(|f| (f.kind == 1 || f.kind == 2) && f.cls != 0)
+            .count();
         let n_sp = self.finds.iter().filter(|f| f.kind == 3).count();
         let dc = if self.dc_db > 6.0 {
             format!("{:.0} dB over the noise", self.dc_db)
@@ -270,12 +286,18 @@ impl Decoder for SpurDec {
         t.fact(
             "DC spike",
             if self.dc_db > 6.0 {
-                format!("{:.0} dB over the noise (the radio's own offset)", self.dc_db)
+                format!(
+                    "{:.0} dB over the noise (the radio's own offset)",
+                    self.dc_db
+                )
             } else {
                 "none seen".into()
             },
         );
-        t.fact("signals", format!("{} strong signals tracked", self.signals));
+        t.fact(
+            "signals",
+            format!("{} strong signals tracked", self.signals),
+        );
         for (i, x) in self.finds.iter().take(8).enumerate() {
             t.fact(&format!("finding {}", i + 1), self.describe(x));
         }
@@ -296,7 +318,15 @@ pub fn receiver() -> Box<dyn Receiver> {
 
 /// A fading signal at `f` Hz (`db` over the noise of a bin), its image at -f `rej` dB under it and its 2nd harmonic
 /// (folded) at 2 L - `h2` dB, both following it; a steady spur at 3 fs / 16 (20 dB) and a DC offset (25 dB).
-pub fn spur_gen(fs: f64, f: f64, db: f64, fade: f64, rej: f64, h2: f64, seed: u64) -> Box<dyn Generator> {
+pub fn spur_gen(
+    fs: f64,
+    f: f64,
+    db: f64,
+    fade: f64,
+    rej: f64,
+    h2: f64,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut r = Rng::new(seed);
     let bin_p = 1.5 / FFT as f64;
     let tau = std::f64::consts::TAU;
@@ -345,8 +375,18 @@ pub fn steady_gen(fs: f64, seed: u64) -> Box<dyn Generator> {
     carriers_gen(
         fs,
         vec![
-            Carrier { hz: 30_000.0, db: 50.0, fade_db: 0.0, fade_sec: 1.0 },
-            Carrier { hz: -30_000.0, db: 20.0, fade_db: 0.0, fade_sec: 1.0 },
+            Carrier {
+                hz: 30_000.0,
+                db: 50.0,
+                fade_db: 0.0,
+                fade_sec: 1.0,
+            },
+            Carrier {
+                hz: -30_000.0,
+                db: 20.0,
+                fade_db: 0.0,
+                fade_sec: 1.0,
+            },
         ],
         None,
         seed,
@@ -367,23 +407,46 @@ mod tests {
         let mut g = spur_gen(FS, 70_000.0, 55.0, 4.0, 30.0, 85.0, 1);
         let o = run_gen(rx.as_mut(), g.as_mut(), (FS * 14.0) as usize, 16384);
         let ev = events(&o);
-        let last = |k: &str| ev.iter().rev().find(|e| e.starts_with(k)).cloned().unwrap_or_default();
+        let last = |k: &str| {
+            ev.iter()
+                .rev()
+                .find(|e| e.starts_with(k))
+                .cloned()
+                .unwrap_or_default()
+        };
         let img = last("Image 144.9300");
-        assert!(img.contains("image of 145.0700 MHz") && img.contains("follows the signal"), "{ev:?}");
+        assert!(
+            img.contains("image of 145.0700 MHz") && img.contains("follows the signal"),
+            "{ev:?}"
+        );
         assert!(img.contains("image rejection 30 dB"), "{img}");
         let h = last("Harmonic 145.1400");
-        assert!(h.contains("2nd harmonic") && h.contains("follows the signal"), "{ev:?}");
-        assert!(last("Spur 145.093").contains("multiple of fs / 16"), "{ev:?}");
+        assert!(
+            h.contains("2nd harmonic") && h.contains("follows the signal"),
+            "{ev:?}"
+        );
+        assert!(
+            last("Spur 145.093").contains("multiple of fs / 16"),
+            "{ev:?}"
+        );
         assert!(last("DC 0 Hz").contains("DC spike 2"), "{ev:?}");
     }
 
     #[test]
     fn steady_cannot_tell() {
         let mut g = steady_gen(FS, 2);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 8.0) as usize, 16384);
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 8.0) as usize,
+            16384,
+        );
         let ev = events(&o);
         assert_eq!(ev.len(), 1, "{ev:?}");
-        assert!(ev[0].starts_with("Image -30.0 kHz") && ev[0].contains("cannot tell"), "{ev:?}");
+        assert!(
+            ev[0].starts_with("Image -30.0 kHz") && ev[0].contains("cannot tell"),
+            "{ev:?}"
+        );
     }
 
     #[test]

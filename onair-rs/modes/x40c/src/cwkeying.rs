@@ -132,7 +132,9 @@ impl CwDec {
         let mut d = -cb;
         while d <= cb {
             let k = idx(d);
-            let dist = ((k as i64 - kp as i64 + n1 as i64 / 2).rem_euclid(n1 as i64) - n1 as i64 / 2).abs();
+            let dist = ((k as i64 - kp as i64 + n1 as i64 / 2).rem_euclid(n1 as i64)
+                - n1 as i64 / 2)
+                .abs();
             if dist > 30 {
                 nb.push(p[k]);
             }
@@ -145,12 +147,20 @@ impl CwDec {
         if (pk as f64) < 60.0 * noise {
             return;
         }
-        let off = parabola(p[idx(kp as i64 - 1)] as f64, p[kp] as f64, p[idx(kp as i64 + 1)] as f64);
+        let off = parabola(
+            p[idx(kp as i64 - 1)] as f64,
+            p[kp] as f64,
+            p[idx(kp as i64 + 1)] as f64,
+        );
         let mut f = (kp as f64 + off) * bh;
         if f > self.r1 / 2.0 {
             f -= self.r1;
         }
-        self.fc = if self.have_fc { 0.7 * self.fc + 0.3 * f } else { f };
+        self.fc = if self.have_fc {
+            0.7 * self.fc + 0.3 * f
+        } else {
+            f
+        };
         self.have_fc = true;
     }
 
@@ -216,7 +226,12 @@ impl CwDec {
                 self.down = false;
                 self.t_end = now;
                 // the mark ended: keep collecting 30 ms for the fall time
-                self.pend_mark = Mark { dur: now - self.t_start, rise: -1.0, fall: -1.0, chirp: -999.0 };
+                self.pend_mark = Mark {
+                    dur: now - self.t_start,
+                    rise: -1.0,
+                    fall: -1.0,
+                    chirp: -999.0,
+                };
                 self.pend = self.pend_mark.dur >= 0.004;
                 self.end_idx = self.ea.len();
             }
@@ -251,7 +266,11 @@ impl CwDec {
                     break;
                 }
                 let (v0, v1) = (ea[i as usize - 1], ea[i as usize]);
-                if if up { v0 < th && v1 >= th } else { v0 >= th && v1 < th } {
+                if if up {
+                    v0 < th && v1 >= th
+                } else {
+                    v0 >= th && v1 < th
+                } {
                     return (i - 1) as f64 + ((th - v0) / (v1 - v0 + 1e-12)) as f64;
                 }
                 i += dir;
@@ -348,7 +367,10 @@ impl CwDec {
             self.res = Res::default();
             return;
         }
-        let mut r = Res { dit: mean(&dits), ..Res::default() };
+        let mut r = Res {
+            dit: mean(&dits),
+            ..Res::default()
+        };
         r.dahs = two && dahs.len() >= 2;
         r.dah = if r.dahs { mean(&dahs) } else { 0.0 };
         r.dah_ratio = if r.dahs { r.dah / r.dit } else { 0.0 };
@@ -378,9 +400,24 @@ impl CwDec {
         r.n_char = ch.len();
         r.n_word = wd.len();
         r.weight = if r.el_gap > 0.0 { 1.0 / r.el_gap } else { 0.0 };
-        let ri: Vec<f64> = self.marks.iter().filter(|m| m.rise > 0.0).map(|m| m.rise * 1000.0).collect();
-        let fa: Vec<f64> = self.marks.iter().filter(|m| m.fall > 0.0).map(|m| m.fall * 1000.0).collect();
-        let chv: Vec<f64> = self.marks.iter().filter(|m| m.chirp > -900.0).map(|m| m.chirp).collect();
+        let ri: Vec<f64> = self
+            .marks
+            .iter()
+            .filter(|m| m.rise > 0.0)
+            .map(|m| m.rise * 1000.0)
+            .collect();
+        let fa: Vec<f64> = self
+            .marks
+            .iter()
+            .filter(|m| m.fall > 0.0)
+            .map(|m| m.fall * 1000.0)
+            .collect();
+        let chv: Vec<f64> = self
+            .marks
+            .iter()
+            .filter(|m| m.chirp > -900.0)
+            .map(|m| m.chirp)
+            .collect();
         r.rise = if ri.is_empty() { -1.0 } else { mean(&ri) };
         r.fall = if fa.is_empty() { -1.0 } else { mean(&fa) };
         r.chirp = if chv.is_empty() { 0.0 } else { mean(&chv) };
@@ -487,7 +524,10 @@ impl Decoder for CwDec {
         let r = &self.res;
         if !r.ok {
             t.headline = if self.have_fc {
-                format!("listening for keyed elements ({} marks so far)", self.marks.len())
+                format!(
+                    "listening for keyed elements ({} marks so far)",
+                    self.marks.len()
+                )
             } else {
                 "no carrier in +-1.5 kHz of the tuned frequency".into()
             };
@@ -539,7 +579,10 @@ impl Decoder for CwDec {
         );
         t.fact(
             "weight",
-            format!("{:.2} (dit length over element gap length, ideal 1.00)", r.weight),
+            format!(
+                "{:.2} (dit length over element gap length, ideal 1.00)",
+                r.weight
+            ),
         );
         t.fact(
             "dit scatter",
@@ -558,7 +601,10 @@ impl Decoder for CwDec {
                 "-".into()
             },
         );
-        t.fact("carrier", format!("{:+.1} Hz from the tuned frequency", self.fc));
+        t.fact(
+            "carrier",
+            format!("{:+.1} Hz from the tuned frequency", self.fc),
+        );
         t.fact(
             "elements",
             format!(
@@ -672,7 +718,11 @@ impl CwSig {
             f: move || {
                 let tt = n as f64 / self.fs;
                 n += 1;
-                let t = if tt < 1.0 { tt } else { 1.0 + (tt - 1.0) % (period - 1.0) };
+                let t = if tt < 1.0 {
+                    tt
+                } else {
+                    1.0 + (tt - 1.0) % (period - 1.0)
+                };
                 if t < 1.0 || (i > 0 && t < marks[i - 1].0) {
                     i = 0;
                 }
@@ -695,7 +745,12 @@ impl CwSig {
                     };
                     since = t - a;
                 }
-                let f = self.offset + if since >= 0.0 { self.chirp * (-since / 0.02).exp() } else { 0.0 };
+                let f = self.offset
+                    + if since >= 0.0 {
+                        self.chirp * (-since / 0.02).exp()
+                    } else {
+                        0.0
+                    };
                 ph = wrap_pi(ph + 2.0 * PI * f / self.fs);
                 C32::new((env * ph.cos()) as f32, (env * ph.sin()) as f32) + r.cnoise(sigma)
             },
@@ -704,8 +759,17 @@ impl CwSig {
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    CwSig { fs: RATE, text: "CQ CQ DE OA1X OA1X K ", wpm: 20.0, weight: 1.0, edge: 0.005, chirp: 0.0, offset: 600.0, cnr: 30.0 }
-        .make(1)
+    CwSig {
+        fs: RATE,
+        text: "CQ CQ DE OA1X OA1X K ",
+        wpm: 20.0,
+        weight: 1.0,
+        edge: 0.005,
+        chirp: 0.0,
+        offset: 600.0,
+        cnr: 30.0,
+    }
+    .make(1)
 }
 
 #[cfg(test)]
@@ -717,18 +781,48 @@ mod tests {
 
     #[test]
     fn keyer_speed_ratio_gaps_edges() {
-        let sig = CwSig { fs: RATE, text: TEXT, wpm: 20.0, weight: 1.0, edge: 0.008, chirp: 0.0, offset: 700.0, cnr: 30.0 };
+        let sig = CwSig {
+            fs: RATE,
+            text: TEXT,
+            wpm: 20.0,
+            weight: 1.0,
+            edge: 0.008,
+            chirp: 0.0,
+            offset: 700.0,
+            cnr: 30.0,
+        };
         let (_, period) = sig.schedule();
         let mut g = sig.make(1);
-        let o = run_gen(receiver().as_mut(), g.as_mut(), (RATE * (period + 2.0)) as usize, 4096);
+        let o = run_gen(
+            receiver().as_mut(),
+            g.as_mut(),
+            (RATE * (period + 2.0)) as usize,
+            4096,
+        );
         let wpm = fact_num(&o, "speed");
         assert!((wpm - 20.0).abs() < 1.0, "{}", fact(&o, "speed"));
         let dd = fact(&o, "dit and dah");
-        let ratio: f64 = dd.split("dah / dit ").nth(1).unwrap_or("0").split(' ').next().unwrap().parse().unwrap();
+        let ratio: f64 = dd
+            .split("dah / dit ")
+            .nth(1)
+            .unwrap_or("0")
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!((ratio - 3.0).abs() < 0.3, "{dd}");
         let gaps = fact(&o, "gaps (multiples of the dit)");
         let num = |key: &str| -> f64 {
-            gaps.split(key).nth(1).unwrap_or("-").trim().split(' ').next().unwrap().parse().unwrap_or(-1.0)
+            gaps.split(key)
+                .nth(1)
+                .unwrap_or("-")
+                .trim()
+                .split(' ')
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap_or(-1.0)
         };
         assert!((num("element") - 1.0).abs() < 0.25, "{gaps}");
         assert!((num("character") - 3.0).abs() < 0.5, "{gaps}");
@@ -746,10 +840,24 @@ mod tests {
 
     #[test]
     fn heavy_weight_and_chirp() {
-        let sig = CwSig { fs: RATE, text: TEXT, wpm: 15.0, weight: 1.3, edge: 0.005, chirp: 60.0, offset: -400.0, cnr: 30.0 };
+        let sig = CwSig {
+            fs: RATE,
+            text: TEXT,
+            wpm: 15.0,
+            weight: 1.3,
+            edge: 0.005,
+            chirp: 60.0,
+            offset: -400.0,
+            cnr: 30.0,
+        };
         let (_, period) = sig.schedule();
         let mut g = sig.make(2);
-        let o = run_gen(receiver().as_mut(), g.as_mut(), (RATE * (period + 2.0)) as usize, 4096);
+        let o = run_gen(
+            receiver().as_mut(),
+            g.as_mut(),
+            (RATE * (period + 2.0)) as usize,
+            4096,
+        );
         let wpm = fact_num(&o, "speed");
         assert!((wpm - 15.0).abs() < 1.0, "{}", fact(&o, "speed"));
         let w = fact_num(&o, "weight");
@@ -762,21 +870,38 @@ mod tests {
     #[test]
     fn noise_only() {
         let mut r = Rng::new(5);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.3) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.3),
+        };
         let o = run_gen(receiver().as_mut(), &mut g, (RATE * 10.0) as usize, 4096);
         assert!(o.text.is_empty(), "{:?}", o.text);
     }
 
     #[test]
     fn blocks_and_robust() {
-        let sig = CwSig { fs: RATE, text: "PARIS PARIS ", wpm: 25.0, weight: 1.0, edge: 0.005, chirp: 0.0, offset: 300.0, cnr: 25.0 };
+        let sig = CwSig {
+            fs: RATE,
+            text: "PARIS PARIS ",
+            wpm: 25.0,
+            weight: 1.0,
+            edge: 0.005,
+            chirp: 0.0,
+            offset: 300.0,
+            cnr: 25.0,
+        };
         let (_, period) = sig.schedule();
         let mut g = sig.make(3);
         let x = gen_samples(g.as_mut(), (RATE * (period + 1.0)) as usize);
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);
-        assert!(!a.text.is_empty(), "{} {}", status_text(&c), fact(&c, "elements"));
+        assert!(
+            !a.text.is_empty(),
+            "{} {}",
+            status_text(&c),
+            fact(&c, "elements")
+        );
         assert_eq!(events(&a), events(&b));
         assert_eq!(events(&a), events(&c));
         robustness(receiver(), RATE);

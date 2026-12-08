@@ -66,7 +66,12 @@ impl AfskDec {
         self.t += FRAME as f64 / self.rate;
         let mean = self.fr.iter().map(|&v| v as f64).sum::<f64>() / FRAME as f64;
         let mut a: Vec<C32> = (0..FRAME)
-            .map(|i| C32::new(((self.fr[i] as f64 - mean) * self.win[i] as f64) as f32, 0.0))
+            .map(|i| {
+                C32::new(
+                    ((self.fr[i] as f64 - mean) * self.win[i] as f64) as f32,
+                    0.0,
+                )
+            })
             .collect();
         fftx(&mut a);
         let k0 = (1000.0 / self.bin_hz) as usize;
@@ -110,7 +115,8 @@ impl AfskDec {
             }
         }
         self.prev_fr.clear();
-        self.prev_fr.extend(self.fr.iter().map(|&v| v - mean as f32));
+        self.prev_fr
+            .extend(self.fr.iter().map(|&v| v - mean as f32));
         if !self.in_burst && off {
             out.energy();
         }
@@ -133,7 +139,9 @@ impl AfskDec {
         n = n.min(1 << 15);
         let bh = self.rate / n as f64;
         let w = hann(n);
-        let mut a: Vec<C32> = (0..n).map(|i| C32::new(self.burst[i] * w[i], 0.0)).collect();
+        let mut a: Vec<C32> = (0..n)
+            .map(|i| C32::new(self.burst[i] * w[i], 0.0))
+            .collect();
         fftx(&mut a);
         let ps: Vec<f64> = (0..=n / 2).map(|k| a[k].norm_sqr() as f64).collect();
         let hw = ((60.0 / bh) as usize).max(1);
@@ -163,7 +171,12 @@ impl AfskDec {
         let mut raw: Vec<C32> = (0..n).map(|i| C32::new(self.burst[i], 0.0)).collect();
         fftx(&mut raw);
         for (k, v) in raw.iter_mut().enumerate() {
-            let f = (if k < n / 2 { k as f64 } else { k as f64 - n as f64 } * bh).abs();
+            let f = (if k < n / 2 {
+                k as f64
+            } else {
+                k as f64 - n as f64
+            } * bh)
+                .abs();
             *v = if !(800.0..=2700.0).contains(&f) {
                 C32::default()
             } else {
@@ -297,7 +310,10 @@ impl Decoder for AfskDec {
         let r = &self.res;
         if !r.ok {
             t.headline = if self.n_bursts > 0 {
-                format!("{} bursts so far, none of 0.1 s or more analysed", self.n_bursts)
+                format!(
+                    "{} bursts so far, none of 0.1 s or more analysed",
+                    self.n_bursts
+                )
             } else {
                 "no AFSK burst yet".into()
             };
@@ -311,10 +327,19 @@ impl Decoder for AfskDec {
             r.peak / 1000.0,
             r.len
         );
-        t.fact("mark tone", format!("{:.1} Hz ({:+.1} Hz from 1200)", r.mark, r.mark - 1200.0));
-        t.fact("space tone", format!("{:.1} Hz ({:+.1} Hz from 2200)", r.space, r.space - 2200.0));
+        t.fact(
+            "mark tone",
+            format!("{:.1} Hz ({:+.1} Hz from 1200)", r.mark, r.mark - 1200.0),
+        );
+        t.fact(
+            "space tone",
+            format!("{:.1} Hz ({:+.1} Hz from 2200)", r.space, r.space - 2200.0),
+        );
         t.fact("twist (space over mark)", format!("{:+.1} dB", r.twist));
-        t.fact("peak deviation of the burst", format!("{:.2} kHz", r.peak / 1000.0));
+        t.fact(
+            "peak deviation of the burst",
+            format!("{:.2} kHz", r.peak / 1000.0),
+        );
         t.fact(
             "deviation seen so far",
             format!(
@@ -375,7 +400,11 @@ impl AfskSig {
                         bit = bits.bit();
                         next_bit += spb;
                     }
-                    let (f, a) = if bit == 1 { (self.mark, 1.0) } else { (self.space, sp) };
+                    let (f, a) = if bit == 1 {
+                        (self.mark, 1.0)
+                    } else {
+                        (self.space, sp)
+                    };
                     ph += 2.0 * PI * f / self.fs;
                     if ph > PI {
                         ph -= 2.0 * PI;
@@ -393,7 +422,17 @@ impl AfskSig {
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    AfskSig { fs: RATE, mark: 1200.0, space: 2200.0, dev: 3000.0, twist: -3.0, len: 0.6, period: 2.0, cnr: 30.0 }.make(1)
+    AfskSig {
+        fs: RATE,
+        mark: 1200.0,
+        space: 2200.0,
+        dev: 3000.0,
+        twist: -3.0,
+        len: 0.6,
+        period: 2.0,
+        cnr: 30.0,
+    }
+    .make(1)
 }
 
 #[cfg(test)]
@@ -412,8 +451,21 @@ mod tests {
 
     #[test]
     fn bursts_tones_twist_deviation() {
-        for (mark, space, twist, dev) in [(1200.0, 2200.0, -3.0, 3000.0), (1180.0, 2230.0, 2.0, 2000.0)] {
-            let mut g = AfskSig { fs: RATE, mark, space, dev, twist, len: 0.8, period: 2.0, cnr: 30.0 }.make(3);
+        for (mark, space, twist, dev) in [
+            (1200.0, 2200.0, -3.0, 3000.0),
+            (1180.0, 2230.0, 2.0, 2000.0),
+        ] {
+            let mut g = AfskSig {
+                fs: RATE,
+                mark,
+                space,
+                dev,
+                twist,
+                len: 0.8,
+                period: 2.0,
+                cnr: 30.0,
+            }
+            .make(3);
             let o = run_gen(receiver().as_mut(), g.as_mut(), (RATE * 9.0) as usize, 4096);
             let ev = events(&o);
             assert!(ev.len() >= 3 && ev.len() <= 5, "{ev:?}");
@@ -430,14 +482,34 @@ mod tests {
 
     #[test]
     fn carrier_only_no_burst() {
-        let mut g = AfskSig { fs: RATE, mark: 1200.0, space: 2200.0, dev: 3000.0, twist: 0.0, len: 0.0, period: 2.0, cnr: 25.0 }.make(4);
+        let mut g = AfskSig {
+            fs: RATE,
+            mark: 1200.0,
+            space: 2200.0,
+            dev: 3000.0,
+            twist: 0.0,
+            len: 0.0,
+            period: 2.0,
+            cnr: 25.0,
+        }
+        .make(4);
         let o = run_gen(receiver().as_mut(), g.as_mut(), (RATE * 8.0) as usize, 4096);
         assert!(o.text.is_empty(), "{:?}", o.text);
     }
 
     #[test]
     fn blocks_and_robust() {
-        let mut g = AfskSig { fs: RATE, mark: 1200.0, space: 2200.0, dev: 3000.0, twist: 0.0, len: 0.5, period: 1.5, cnr: 20.0 }.make(5);
+        let mut g = AfskSig {
+            fs: RATE,
+            mark: 1200.0,
+            space: 2200.0,
+            dev: 3000.0,
+            twist: 0.0,
+            len: 0.5,
+            period: 1.5,
+            cnr: 20.0,
+        }
+        .make(5);
         let x = gen_samples(g.as_mut(), (RATE * 5.0) as usize);
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);

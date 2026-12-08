@@ -76,7 +76,8 @@ impl SpecKurtDec {
         self.n_fr = 0;
         let m = M as f64;
         for k in 0..FFT {
-            let sk = (m + 1.0) / (m - 1.0) * (m * self.s2[k] / (self.s1[k] * self.s1[k]).max(1e-300) - 1.0);
+            let sk = (m + 1.0) / (m - 1.0)
+                * (m * self.s2[k] / (self.s1[k] * self.s1[k]).max(1e-300) - 1.0);
             self.sk_acc[k] += sk;
             self.p_acc[k] += self.s1[k] / m;
             self.s1[k] = 0.0;
@@ -168,7 +169,8 @@ impl SpecKurtDec {
         regs.sort_by(|a, b| (b.sk - 1.0).abs().total_cmp(&(a.sk - 1.0).abs()));
         regs.truncate(64);
         let near = |a: &Region, b: &Region| {
-            a.kind == b.kind && (0.5 * (a.lo + a.hi) - 0.5 * (b.lo + b.hi)).abs() < 4.0 * self.bin_hz
+            a.kind == b.kind
+                && (0.5 * (a.lo + a.hi) - 0.5 * (b.lo + b.hi)).abs() < 4.0 * self.bin_hz
         };
         for r in regs.iter_mut() {
             if let Some(o) = self.regs.iter().find(|o| near(o, r)) {
@@ -178,7 +180,10 @@ impl SpecKurtDec {
             if r.stable >= 2 && !r.reported {
                 r.reported = true;
                 let duty = if r.kind > 0 && r.sk > 1.5 {
-                    format!(", strong in about {:.0} % of the frames", 100.0 / (r.sk + 1.0))
+                    format!(
+                        ", strong in about {:.0} % of the frames",
+                        100.0 / (r.sk + 1.0)
+                    )
                 } else {
                     String::new()
                 };
@@ -280,7 +285,11 @@ impl Decoder for SpecKurtDec {
                     "{} to {}: {}, SK {:.2}{}, {:.1} dB over the noise (mean)",
                     self.f(r.lo),
                     self.f(r.hi),
-                    if r.kind > 0 { "pulsed" } else { "steady carrier" },
+                    if r.kind > 0 {
+                        "pulsed"
+                    } else {
+                        "steady carrier"
+                    },
                     r.sk,
                     if r.kind > 0 && r.sk > 1.5 {
                         format!(
@@ -306,7 +315,11 @@ impl Decoder for SpecKurtDec {
             ),
         );
         if self.sk_plot.len() > 1 {
-            let mut p = Plot::new("Spectral kurtosis", "kHz from the centre", "SK (1 for noise)");
+            let mut p = Plot::new(
+                "Spectral kurtosis",
+                "kHz from the centre",
+                "SK (1 for noise)",
+            );
             p.add("", self.sk_plot.clone());
             t.plots.push(p);
         }
@@ -314,7 +327,12 @@ impl Decoder for SpecKurtDec {
 }
 
 pub fn receiver_at(fs: f64) -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, fs, Box::new(SpecKurtDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        fs,
+        Box::new(SpecKurtDec::new()),
+    ))
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
@@ -323,11 +341,28 @@ pub fn receiver() -> Box<dyn Receiver> {
 
 /// White noise of power 1, a steady carrier at `car_hz` (`car_db` dB over the noise of its bin; none if NaN) and a pulsed
 /// carrier at `pul_hz`, `pul_db` dB over the noise of its bin while on, on for `on` s every `period` s.
-pub fn sk_gen(fs: f64, car_hz: f64, car_db: f64, pul_hz: f64, pul_db: f64, on: f64, period: f64, seed: u64) -> Box<dyn Generator> {
+pub fn sk_gen(
+    fs: f64,
+    car_hz: f64,
+    car_db: f64,
+    pul_hz: f64,
+    pul_db: f64,
+    on: f64,
+    period: f64,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut r = Rng::new(seed);
     let bin_noise = 1.0 / FFT as f64 * 1.5; // noise power in a Hann bin, against the carrier's power
-    let ca = if car_db.is_finite() { (10f64.powf(car_db / 10.0) * bin_noise).sqrt() as f32 } else { 0.0 };
-    let pa = if pul_db.is_finite() { (10f64.powf(pul_db / 10.0) * bin_noise).sqrt() as f32 } else { 0.0 };
+    let ca = if car_db.is_finite() {
+        (10f64.powf(car_db / 10.0) * bin_noise).sqrt() as f32
+    } else {
+        0.0
+    };
+    let pa = if pul_db.is_finite() {
+        (10f64.powf(pul_db / 10.0) * bin_noise).sqrt() as f32
+    } else {
+        0.0
+    };
     let (mut p1, mut p2) = (0.0f64, 0.0f64);
     let mut n = 0u64;
     let tau = std::f64::consts::TAU;
@@ -338,7 +373,8 @@ pub fn sk_gen(fs: f64, car_hz: f64, car_db: f64, pul_hz: f64, pul_db: f64, on: f
             n += 1;
             p1 = wrap_pi(p1 + tau * car_hz / fs);
             p2 = wrap_pi(p2 + tau * pul_hz / fs);
-            let mut v = r.cnoise(0.5f64.sqrt()) + C32::new(ca * p1.cos() as f32, ca * p1.sin() as f32);
+            let mut v =
+                r.cnoise(0.5f64.sqrt()) + C32::new(ca * p1.cos() as f32, ca * p1.sin() as f32);
             if t % period < on {
                 v += C32::new(pa * p2.cos() as f32, pa * p2.sin() as f32);
             }
@@ -372,7 +408,15 @@ mod tests {
         assert_eq!(pu.len(), 1, "{ev:?}");
         assert!(st[0].starts_with("Steady 145.04"), "{ev:?}");
         assert!(pu[0].starts_with("Pulsed 144.94"), "{ev:?}");
-        let sk: f64 = pu[0].split("SK ").nth(1).unwrap().split(',').next().unwrap().parse().unwrap();
+        let sk: f64 = pu[0]
+            .split("SK ")
+            .nth(1)
+            .unwrap()
+            .split(',')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!(sk > 2.0 && sk < 9.0, "{sk}");
         assert!(ev.len() == 2, "{ev:?}");
         assert!(fact_num(&o, "clean part of the band") > 97.0);
@@ -382,10 +426,17 @@ mod tests {
     #[test]
     fn noise_is_clean() {
         let mut r = Rng::new(9);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.05) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.05),
+        };
         let o = run_gen(receiver_at(FS).as_mut(), &mut g, (FS * 22.0) as usize, 8192);
         assert!(o.text.is_empty(), "{:?}", o.text);
-        assert!(fact_num(&o, "clean part of the band") > 99.0, "{}", fact(&o, "clean part of the band"));
+        assert!(
+            fact_num(&o, "clean part of the band") > 99.0,
+            "{}",
+            fact(&o, "clean part of the band")
+        );
     }
 
     #[test]

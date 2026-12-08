@@ -113,7 +113,12 @@ impl IntermodDec {
                         continue;
                     }
                     for (q, tq) in t.iter().enumerate() {
-                        if q == a || q == b || tq.last_seen < snap - 3 || tq.count() < 6 || (tq.hz - fp).abs() > tol {
+                        if q == a
+                            || q == b
+                            || tq.last_seen < snap - 3
+                            || tq.count() < 6
+                            || (tq.hz - fp).abs() > tol
+                        {
                             continue;
                         }
                         let weaker = t[a].mean().min(t[b].mean());
@@ -127,7 +132,12 @@ impl IntermodDec {
                             _ => (1.0, 1.0),
                         };
                         let (ta, tb) = (&t[a], &t[b]);
-                        let fit = fit_levels(|k| wa * ta.at(k) + wb * tb.at(k), |k| tq.at(k), (snap - 200).max(0), snap);
+                        let fit = fit_levels(
+                            |k| wa * ta.at(k) + wb * tb.at(k),
+                            |k| tq.at(k),
+                            (snap - 200).max(0),
+                            snap,
+                        );
                         let p = Prod {
                             hz: tq.hz,
                             fa,
@@ -245,7 +255,12 @@ impl Decoder for IntermodDec {
 }
 
 pub fn receiver_at(fs: f64) -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, fs, Box::new(IntermodDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        fs,
+        Box::new(IntermodDec::new()),
+    ))
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
@@ -264,7 +279,12 @@ pub struct Carrier {
 
 /// White noise with carriers, and optionally a third-order product of the first two at 2 f1 - f2 whose level is
 /// `2 L1 + L2 + im_db` (all in dB, so it follows them).
-pub fn carriers_gen(fs: f64, cs: Vec<Carrier>, im_db: Option<f64>, seed: u64) -> Box<dyn Generator> {
+pub fn carriers_gen(
+    fs: f64,
+    cs: Vec<Carrier>,
+    im_db: Option<f64>,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut r = Rng::new(seed);
     let bin_p = 1.5 / FFT as f64;
     let mut ph = vec![0.0f64; cs.len() + 1];
@@ -300,8 +320,18 @@ pub fn generator() -> Box<dyn Generator> {
     carriers_gen(
         RATE,
         vec![
-            Carrier { hz: 200_000.0, db: 50.0, fade_db: 4.0, fade_sec: 5.0 },
-            Carrier { hz: 260_000.0, db: 48.0, fade_db: 3.0, fade_sec: 3.7 },
+            Carrier {
+                hz: 200_000.0,
+                db: 50.0,
+                fade_db: 4.0,
+                fade_sec: 5.0,
+            },
+            Carrier {
+                hz: 260_000.0,
+                db: 48.0,
+                fade_db: 3.0,
+                fade_sec: 3.7,
+            },
         ],
         Some(-120.0),
         1,
@@ -317,8 +347,18 @@ mod tests {
 
     fn two(f1: f64, f2: f64, fade: f64) -> Vec<Carrier> {
         vec![
-            Carrier { hz: f1, db: 50.0, fade_db: 4.0 * fade, fade_sec: 5.0 },
-            Carrier { hz: f2, db: 48.0, fade_db: 3.0 * fade, fade_sec: 3.7 },
+            Carrier {
+                hz: f1,
+                db: 50.0,
+                fade_db: 4.0 * fade,
+                fade_sec: 5.0,
+            },
+            Carrier {
+                hz: f2,
+                db: 48.0,
+                fade_db: 3.0 * fade,
+                fade_sec: 3.7,
+            },
         ]
     }
 
@@ -327,15 +367,32 @@ mod tests {
         // f1 = 60 kHz, f2 = 90 kHz: a product at 30 kHz (2 f1 - f2) about 20 dB under, an independent carrier at 120 kHz
         // (2 f2 - f1) with its own fade
         let mut cs = two(60_000.0, 90_000.0, 1.0);
-        cs.push(Carrier { hz: 120_000.0, db: 28.0, fade_db: 3.0, fade_sec: 2.3 });
+        cs.push(Carrier {
+            hz: 120_000.0,
+            db: 28.0,
+            fade_db: 3.0,
+            fade_sec: 2.3,
+        });
         let mut rx = receiver_at(FS);
         rx.set_tuning(145e6, 0.0);
         let mut g = carriers_gen(FS, cs, Some(-128.0), 1);
         let o = run_gen(rx.as_mut(), g.as_mut(), (FS * 16.0) as usize, 16384);
         let ev = events(&o);
-        let last = |hz: &str| ev.iter().rev().find(|e| e.starts_with(&format!("Product {hz}"))).cloned().unwrap_or_default();
-        assert!(last("145.0300").contains("follows the intermod law"), "{ev:?}");
-        assert!(last("145.0300").contains("2 x 145.0600 MHz - 145.0900 MHz"), "{ev:?}");
+        let last = |hz: &str| {
+            ev.iter()
+                .rev()
+                .find(|e| e.starts_with(&format!("Product {hz}")))
+                .cloned()
+                .unwrap_or_default()
+        };
+        assert!(
+            last("145.0300").contains("follows the intermod law"),
+            "{ev:?}"
+        );
+        assert!(
+            last("145.0300").contains("2 x 145.0600 MHz - 145.0900 MHz"),
+            "{ev:?}"
+        );
         assert!(last("145.1200").contains("independent"), "{ev:?}");
         assert!(fact(&o, "signal 1").starts_with("145.0600 MHz"));
     }
@@ -343,13 +400,24 @@ mod tests {
     #[test]
     fn steady_signals_cannot_tell() {
         let mut g = carriers_gen(FS, two(-50_000.0, 20_000.0, 0.0), Some(-130.0), 2);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 10.0) as usize, 16384);
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 10.0) as usize,
+            16384,
+        );
         let ev = events(&o);
         assert_eq!(ev.len(), 1, "{ev:?}");
-        assert!(ev[0].contains("+-120.0 kHz") || ev[0].contains("-120.0 kHz"), "{ev:?}");
+        assert!(
+            ev[0].contains("+-120.0 kHz") || ev[0].contains("-120.0 kHz"),
+            "{ev:?}"
+        );
         assert!(ev[0].contains("cannot tell"), "{ev:?}");
         let mut r = Rng::new(5);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.01) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.01),
+        };
         let o = run_gen(receiver_at(FS).as_mut(), &mut g, (FS * 6.0) as usize, 16384);
         assert!(o.text.is_empty());
         assert_eq!(status_text(&o), "no strong signals");

@@ -86,7 +86,9 @@ impl OccupancyDec {
         self.t += dt;
         self.decisions += 1;
         let p: Vec<f64> = (0..self.n_ch)
-            .map(|c| self.acc[c] / (self.fill as f64 * self.cnt[c].max(1) as f64 * FFT as f64) + 1e-18)
+            .map(|c| {
+                self.acc[c] / (self.fill as f64 * self.cnt[c].max(1) as f64 * FFT as f64) + 1e-18
+            })
             .collect();
         self.acc.iter_mut().for_each(|v| *v = 0.0);
         self.fill = 0;
@@ -176,17 +178,17 @@ impl Decoder for OccupancyDec {
         let (nc, cb) = (self.n_ch as i64, self.ch_bins as i64);
         self.map = (0..FFT)
             .map(|k| {
-                let j = if k < FFT / 2 { k as i64 } else { k as i64 - FFT as i64 };
+                let j = if k < FFT / 2 {
+                    k as i64
+                } else {
+                    k as i64 - FFT as i64
+                };
                 if (-1..=1).contains(&j) {
                     // the radio's own DC spike
                     return -1;
                 }
                 let c = ((j as f64 + (nc * cb) as f64 / 2.0) / cb as f64).floor() as i64;
-                if (0..nc).contains(&c) {
-                    c as i32
-                } else {
-                    -1
-                }
+                if (0..nc).contains(&c) { c as i32 } else { -1 }
             })
             .collect();
         self.cnt = vec![0; self.n_ch];
@@ -251,7 +253,10 @@ impl Decoder for OccupancyDec {
         );
         t.fact(
             "noise floor",
-            format!("{:.1} dB (relative, per bin); busy above +{:.0} dB", self.floor_db, ON_DB),
+            format!(
+                "{:.1} dB (relative, per bin); busy above +{:.0} dB",
+                self.floor_db, ON_DB
+            ),
         );
         t.fact("busy now", format!("{busy} channels"));
         t.fact("band occupancy", format!("{band_occ:.1} % of channel-time"));
@@ -267,14 +272,22 @@ impl Decoder for OccupancyDec {
                 format!(
                     "{}: busy {:.1} % of the time, {} transmissions, longest {:.1} s",
                     self.freq(c),
-                    if el > 0.0 { 100.0 * h.busy_sec / el } else { 0.0 },
+                    if el > 0.0 {
+                        100.0 * h.busy_sec / el
+                    } else {
+                        0.0
+                    },
                     h.events,
                     h.longest
                 ),
             );
         }
         if el > 0.0 {
-            let mut p = Plot::new("Duty cycle per channel", "kHz from the centre", "percent busy");
+            let mut p = Plot::new(
+                "Duty cycle per channel",
+                "kHz from the centre",
+                "percent busy",
+            );
             p.add(
                 "",
                 (0..self.n_ch)
@@ -287,7 +300,12 @@ impl Decoder for OccupancyDec {
 }
 
 pub fn receiver_at(fs: f64) -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, fs, Box::new(OccupancyDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        fs,
+        Box::new(OccupancyDec::new()),
+    ))
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
@@ -314,7 +332,10 @@ pub fn occ_gen(fs: f64, txs: &[Tx], seed: u64) -> Box<dyn Generator> {
         .enumerate()
         .map(|(i, tx)| {
             let p = 10f64.powf(tx.snr / 10.0) * tx.bw / fs;
-            (*tx, BandNoise::new(fs, tx.bw, tx.offset, p, seed + 1 + i as u64))
+            (
+                *tx,
+                BandNoise::new(fs, tx.bw, tx.offset, p, seed + 1 + i as u64),
+            )
         })
         .collect();
     let mut n = 0u64;
@@ -325,7 +346,7 @@ pub fn occ_gen(fs: f64, txs: &[Tx], seed: u64) -> Box<dyn Generator> {
             n += 1;
             let mut v = r.cnoise(0.5f64.sqrt());
             for (tx, s) in srcs.iter_mut() {
-                let x = s.next();
+                let x = s.sample();
                 if t >= tx.start && (t - tx.start) % tx.period < tx.on {
                     v += x;
                 }
@@ -339,8 +360,22 @@ pub fn generator() -> Box<dyn Generator> {
     occ_gen(
         RATE,
         &[
-            Tx { offset: 200_000.0, bw: 12_000.0, snr: 20.0, start: 0.5, on: 1.0, period: 3.0 },
-            Tx { offset: -450_000.0, bw: 16_000.0, snr: 15.0, start: 1.0, on: 0.2, period: 0.7 },
+            Tx {
+                offset: 200_000.0,
+                bw: 12_000.0,
+                snr: 20.0,
+                start: 0.5,
+                on: 1.0,
+                period: 3.0,
+            },
+            Tx {
+                offset: -450_000.0,
+                bw: 16_000.0,
+                snr: 15.0,
+                start: 1.0,
+                on: 0.2,
+                period: 0.7,
+            },
         ],
         1,
     )
@@ -363,19 +398,42 @@ mod tests {
         let mut g = occ_gen(
             FS,
             &[
-                Tx { offset: c13, bw: 12_000.0, snr: 15.0, start: 1.0, on: 1.0, period: 2.5 },
-                Tx { offset: c4, bw: 8_000.0, snr: 12.0, start: 1.2, on: 0.3, period: 1.0 },
+                Tx {
+                    offset: c13,
+                    bw: 12_000.0,
+                    snr: 15.0,
+                    start: 1.0,
+                    on: 1.0,
+                    period: 2.5,
+                },
+                Tx {
+                    offset: c4,
+                    bw: 8_000.0,
+                    snr: 12.0,
+                    start: 1.2,
+                    on: 0.3,
+                    period: 1.0,
+                },
             ],
             1,
         );
         let o = run_gen(rx.as_mut(), g.as_mut(), (FS * 10.0) as usize, 8192);
         let ev = events(&o);
-        let a: Vec<&String> = ev.iter().filter(|e| e.contains("busy 0.9") || e.contains("busy 1.0")).collect();
-        let b: Vec<&String> = ev.iter().filter(|e| e.contains("busy 0.2") || e.contains("busy 0.3")).collect();
+        let a: Vec<&String> = ev
+            .iter()
+            .filter(|e| e.contains("busy 0.9") || e.contains("busy 1.0"))
+            .collect();
+        let b: Vec<&String> = ev
+            .iter()
+            .filter(|e| e.contains("busy 0.2") || e.contains("busy 0.3"))
+            .collect();
         assert_eq!(a.len(), 4, "{ev:?}");
         assert!(b.len() >= 8, "{ev:?}");
         assert_eq!(a.len() + b.len(), ev.len(), "{ev:?}");
-        assert!(a[0].starts_with(&format!("Activity {:.4} MHz", (145e6 + c13) / 1e6)), "{ev:?}");
+        assert!(
+            a[0].starts_with(&format!("Activity {:.4} MHz", (145e6 + c13) / 1e6)),
+            "{ev:?}"
+        );
         let b1 = fact(&o, "busiest 1");
         assert!(b1.contains("% of the time, 4 transmissions"), "{b1}");
         assert!(o.images.iter().any(|i| i.key == "occupancy-plot0"));
@@ -384,16 +442,34 @@ mod tests {
     #[test]
     fn noise_only() {
         let mut r = Rng::new(9);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.05) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.05),
+        };
         let o = run_gen(receiver_at(FS).as_mut(), &mut g, (FS * 6.0) as usize, 8192);
         assert!(o.text.is_empty(), "{:?}", o.text);
-        assert!(status_text(&o).starts_with("0 of 18 channels busy"), "{}", status_text(&o));
+        assert!(
+            status_text(&o).starts_with("0 of 18 channels busy"),
+            "{}",
+            status_text(&o)
+        );
     }
 
     #[test]
     fn blocks_and_robust() {
         let fs = 200_000.0;
-        let mut g = occ_gen(fs, &[Tx { offset: 30_000.0, bw: 10_000.0, snr: 15.0, start: 0.8, on: 0.4, period: 0.8 }], 3);
+        let mut g = occ_gen(
+            fs,
+            &[Tx {
+                offset: 30_000.0,
+                bw: 10_000.0,
+                snr: 15.0,
+                start: 0.8,
+                on: 0.4,
+                period: 0.8,
+            }],
+            3,
+        );
         let x = gen_samples(g.as_mut(), (fs * 3.0) as usize);
         let a = run(receiver_at(fs).as_mut(), &x, 1);
         let b = run(receiver_at(fs).as_mut(), &x, 37);

@@ -1,0 +1,19 @@
+FM SINAD meter	sinad
+FSK parameter analyser	fsk_analyser
+Noise figure (Y-factor) meter	yfactor
+CW keying quality meter	cw_keying
+Noise floor logger	noise_floor
+Narrowband FM deviation and CTCSS meter	nfm_dev
+AFSK (TNC) tone tuner	afsk_tuner
+Transmitter frequency stability meter	tx_stability
+Crest factor (PAPR / CCDF) meter	papr
+Occupied bandwidth meter	occ_bw
+SDR stream glitch detector	glitch
+Power-line noise locator	plnoise
+Spectrum occupancy monitor	occupancy
+Intermodulation finder	intermod
+Spur and image finder	spur_finder
+Frequency-hopper analyser	hop_analyser
+Persistent carrier (birdie) finder	birdie
+Burst finder	burst_finder
+Spectral kurtosis RFI finder	spec_kurt

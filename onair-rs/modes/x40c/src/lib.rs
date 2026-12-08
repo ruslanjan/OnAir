@@ -12,6 +12,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod afsk;
+pub mod birdie;
 pub mod burst;
 pub mod common;
 pub mod cwkeying;
@@ -305,5 +306,18 @@ pub const MODES: &[ModeDef] = &[
         "spur image iq imbalance dc offset harmonic alias mirror sdr rejection converter",
         spur::receiver,
         spur::generator,
+    ),
+    def(
+        birdie::ID,
+        "Persistent carrier (birdie) finder",
+        HUNT,
+        "Birdie finder: persistent carriers, level, drift",
+        145.0e6,
+        birdie::RATE,
+        birdie::RATE,
+        2_000_000.0,
+        "birdie persistent carrier interference qrm spur noise source narrow steady rfi drift",
+        birdie::receiver,
+        birdie::generator,
     ),
 ];

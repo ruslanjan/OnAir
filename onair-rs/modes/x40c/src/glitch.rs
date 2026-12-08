@@ -91,7 +91,10 @@ impl GlitchDec {
         // repeated blocks
         self.blk.push(x);
         if self.blk.len() == BLOCK {
-            if self.have_blk && self.blk == self.prev_blk && self.blk.iter().any(|v| *v != C32::default()) {
+            if self.have_blk
+                && self.blk == self.prev_blk
+                && self.blk.iter().any(|v| *v != C32::default())
+            {
                 self.n_blk_rep += 1;
                 out.row(
                     "Repeated block",
@@ -134,7 +137,12 @@ impl GlitchDec {
         if self.p_hist.len() < 30 {
             return;
         }
-        let v: Vec<f64> = self.p_hist.iter().take(self.p_hist.len() - 1).copied().collect();
+        let v: Vec<f64> = self
+            .p_hist
+            .iter()
+            .take(self.p_hist.len() - 1)
+            .copied()
+            .collect();
         let med = median_f64(&v);
         if !self.pending {
             if (db - med).abs() >= 1.0 {
@@ -244,8 +252,14 @@ impl GlitchDec {
             if self.step_delay >= 200 {
                 self.pending_step = false;
                 self.since_step = 0;
-                let jump = wrap_pi(phase - (self.step_from + self.step_slope * (self.step_delay + 1) as f64));
-                let n = if self.dph.abs() > 1e-9 { jump / self.dph } else { 0.0 };
+                let jump = wrap_pi(
+                    phase - (self.step_from + self.step_slope * (self.step_delay + 1) as f64),
+                );
+                let n = if self.dph.abs() > 1e-9 {
+                    jump / self.dph
+                } else {
+                    0.0
+                };
                 let cnt = n.abs().round() as i64;
                 if cnt >= 1 || jump.abs() > 0.5 {
                     if n > 0.0 {
@@ -288,7 +302,10 @@ impl Decoder for GlitchDec {
     }
     fn reset(&mut self) {
         let fs = self.fs;
-        *self = GlitchDec { fs, ..GlitchDec::default() };
+        *self = GlitchDec {
+            fs,
+            ..GlitchDec::default()
+        };
     }
     fn feed(&mut self, x: &[C32], out: &mut Sink) {
         for &v in x {
@@ -308,7 +325,10 @@ impl Decoder for GlitchDec {
         t.fact(
             "watched tone",
             if self.have_tone {
-                format!("{:+.1} Hz (a steady tone for the sample-drop test)", self.tone_hz)
+                format!(
+                    "{:+.1} Hz (a steady tone for the sample-drop test)",
+                    self.tone_hz
+                )
             } else {
                 "none (a drop cannot be seen without a steady tone 20 dB over the noise)".into()
             },
@@ -328,14 +348,25 @@ impl Decoder for GlitchDec {
         );
         t.fact(
             "level steps",
-            format!("{} events (1 dB or more, lasting 5 ms or more)", self.n_step),
+            format!(
+                "{} events (1 dB or more, lasting 5 ms or more)",
+                self.n_step
+            ),
         );
-        t.fact("time", format!("{:.1} s observed, {:.3} Msps", el, self.fs / 1e6));
+        t.fact(
+            "time",
+            format!("{:.1} s observed, {:.3} Msps", el, self.fs / 1e6),
+        );
     }
 }
 
 pub fn receiver_at(fs: f64) -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, fs, Box::new(GlitchDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        fs,
+        Box::new(GlitchDec::new()),
+    ))
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
@@ -358,7 +389,13 @@ pub enum Glitch {
 }
 
 /// A tone of amplitude 0.5 at `tone` Hz with noise `snr` dB under it (per sample), with glitches at sample indices.
-pub fn glitch_gen(fs: f64, tone: f64, snr: f64, events: Vec<(u64, Glitch)>, seed: u64) -> Box<dyn Generator> {
+pub fn glitch_gen(
+    fs: f64,
+    tone: f64,
+    snr: f64,
+    events: Vec<(u64, Glitch)>,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut r = Rng::new(seed);
     let sigma = (0.5 * 0.25 * 10f64.powf(-snr / 10.0)).sqrt();
     let mut src = 0u64; // index of the source sample
@@ -379,7 +416,7 @@ pub fn glitch_gen(fs: f64, tone: f64, snr: f64, events: Vec<(u64, Glitch)>, seed
                     Glitch::Repeat(k) => src = src.saturating_sub(k),
                     Glitch::Zeros(k) => zeros = k,
                     Glitch::Block => {
-                        if n % BLOCK as u64 == 0 && last.len() == BLOCK {
+                        if n.is_multiple_of(BLOCK as u64) && last.len() == BLOCK {
                             replay.extend(last.iter().copied());
                         } else {
                             // wait for the grid
@@ -411,7 +448,13 @@ pub fn glitch_gen(fs: f64, tone: f64, snr: f64, events: Vec<(u64, Glitch)>, seed
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    glitch_gen(RATE, 25_000.0, 35.0, vec![(150_000, Glitch::Drop(3)), (300_000, Glitch::Zeros(40))], 1)
+    glitch_gen(
+        RATE,
+        25_000.0,
+        35.0,
+        vec![(150_000, Glitch::Drop(3)), (300_000, Glitch::Zeros(40))],
+        1,
+    )
 }
 
 #[cfg(test)]
@@ -438,12 +481,21 @@ mod tests {
         let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), 375_000, 4096);
         let ev = events(&o);
         let has = |k: &str, txt: &str| ev.iter().any(|e| e.starts_with(k) && e.contains(txt));
-        assert!(has("Dropped samples 0.20", "about 3 sample(s) missing"), "{ev:?}");
-        assert!(has("Repeated samples 0.40", "about 2 sample(s) repeated"), "{ev:?}");
+        assert!(
+            has("Dropped samples 0.20", "about 3 sample(s) missing"),
+            "{ev:?}"
+        );
+        assert!(
+            has("Repeated samples 0.40", "about 2 sample(s) repeated"),
+            "{ev:?}"
+        );
         assert!(has("Zero run 0.6", ""), "{ev:?}");
         assert!(has("Repeated block 0.8", ""), "{ev:?}");
         assert!(has("Level step +3.0 dB", ""), "{ev:?}");
-        assert!(has("Dropped samples 1.20", "about 1 sample(s) missing"), "{ev:?}");
+        assert!(
+            has("Dropped samples 1.20", "about 1 sample(s) missing"),
+            "{ev:?}"
+        );
         // the zero run also breaks the tone: a step of -40 samples (or what it wraps to) is allowed; nothing else
         assert!(ev.len() <= 8, "{ev:?}");
         assert!((fact_num(&o, "watched tone") - 7000.0).abs() < 2.0);
@@ -452,10 +504,18 @@ mod tests {
     #[test]
     fn clean_stream_and_noise() {
         let mut g = glitch_gen(FS, -12_000.0, 30.0, vec![], 2);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 4.0) as usize, 4096);
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 4.0) as usize,
+            4096,
+        );
         assert!(o.text.is_empty(), "{:?}", o.text);
         let mut r = Rng::new(3);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.3) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.3),
+        };
         let o = run_gen(receiver_at(FS).as_mut(), &mut g, (FS * 4.0) as usize, 4096);
         assert!(o.text.is_empty(), "{:?}", o.text);
         assert!(fact(&o, "watched tone").starts_with("none"));

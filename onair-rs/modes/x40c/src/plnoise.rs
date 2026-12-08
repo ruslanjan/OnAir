@@ -285,7 +285,12 @@ impl Decoder for PlDec {
     fn reset(&mut self) {
         self.dec.reset();
         let (dec, rate) = (std::mem::take(&mut self.dec), self.rate);
-        *self = PlDec { dec, rate, next_report: REPORT_SEC, ..PlDec::default() };
+        *self = PlDec {
+            dec,
+            rate,
+            next_report: REPORT_SEC,
+            ..PlDec::default()
+        };
     }
     fn feed(&mut self, x: &[C32], out: &mut Sink) {
         for &s in x {
@@ -354,7 +359,16 @@ pub fn receiver() -> Box<dyn Receiver> {
 
 /// Noise of power 1 with impulses `db` dB over it (a 20 us burst of wideband noise): every 1 / `rep` s with a jitter of
 /// `jitter` s (rep 0: at random, `random_rate` per second), from `start` s to `stop` s.
-pub fn pl_gen(fs: f64, rep: f64, jitter: f64, random_rate: f64, db: f64, start: f64, stop: f64, seed: u64) -> Box<dyn Generator> {
+pub fn pl_gen(
+    fs: f64,
+    rep: f64,
+    jitter: f64,
+    random_rate: f64,
+    db: f64,
+    start: f64,
+    stop: f64,
+    seed: u64,
+) -> Box<dyn Generator> {
     let mut r = Rng::new(seed);
     let mut q = Rng::new(seed ^ 0x77);
     let mut n = 0u64;
@@ -399,31 +413,74 @@ mod tests {
     #[test]
     fn power_line_and_half_wave() {
         let mut g = pl_gen(FS, 100.0, 0.0002, 0.0, 20.0, 0.5, 9.0, 1);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 26.0) as usize, 4096);
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 26.0) as usize,
+            4096,
+        );
         let ev = events(&o);
-        assert!(ev[0].starts_with("Pattern 100.0") || ev[0].starts_with("Pattern 99.9"), "{ev:?}");
-        assert!(ev[0].contains("power-line noise (twice the 50 Hz mains)"), "{ev:?}");
+        assert!(
+            ev[0].starts_with("Pattern 100.0") || ev[0].starts_with("Pattern 99.9"),
+            "{ev:?}"
+        );
+        assert!(
+            ev[0].contains("power-line noise (twice the 50 Hz mains)"),
+            "{ev:?}"
+        );
         assert!(ev.iter().any(|e| e.starts_with("Pattern gone")), "{ev:?}");
         assert_eq!(ev.len(), 2, "{ev:?}");
         let mut g = pl_gen(FS, 60.0, 0.0002, 0.0, 15.0, 0.5, 1e9, 2);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 8.0) as usize, 4096);
-        assert!(fact(&o, "repetition").contains("half-wave power-line noise (the 60 Hz mains)"), "{}", fact(&o, "repetition"));
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 8.0) as usize,
+            4096,
+        );
+        assert!(
+            fact(&o, "repetition").contains("half-wave power-line noise (the 60 Hz mains)"),
+            "{}",
+            fact(&o, "repetition")
+        );
         let lvl = fact_num(&o, "impulse level");
         assert!(lvl > 10.0 && lvl < 25.0, "{lvl}");
         let mut g = pl_gen(FS, 230.0, 0.0, 0.0, 20.0, 0.5, 1e9, 3);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 8.0) as usize, 4096);
-        assert!(fact(&o, "repetition").contains("switching supply"), "{}", fact(&o, "repetition"));
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 8.0) as usize,
+            4096,
+        );
+        assert!(
+            fact(&o, "repetition").contains("switching supply"),
+            "{}",
+            fact(&o, "repetition")
+        );
         assert!((fact_num(&o, "repetition") - 230.0).abs() < 2.0);
     }
 
     #[test]
     fn static_and_quiet() {
         let mut g = pl_gen(FS, 0.0, 0.0, 30.0, 20.0, 0.5, 1e9, 4);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 12.0) as usize, 4096);
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 12.0) as usize,
+            4096,
+        );
         assert!(o.text.is_empty(), "{:?}", o.text);
-        assert!(status_text(&o).starts_with("impulses without a repetition"), "{}", status_text(&o));
+        assert!(
+            status_text(&o).starts_with("impulses without a repetition"),
+            "{}",
+            status_text(&o)
+        );
         let mut g = pl_gen(FS, 0.0, 0.0, 1e-9, 20.0, 1e9, 1e9, 5);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 12.0) as usize, 4096);
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 12.0) as usize,
+            4096,
+        );
         assert!(o.text.is_empty(), "{:?}", o.text);
         assert_eq!(status_text(&o), "no impulses");
     }

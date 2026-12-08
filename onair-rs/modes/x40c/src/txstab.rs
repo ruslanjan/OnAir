@@ -90,7 +90,7 @@ impl TxStabDec {
         if self.hist.len() > (60.0 / BLOCK_SEC) as usize {
             self.hist.pop_front();
         }
-        if (self.blocks % 50 == 0 || !self.have_floor) && self.t >= 1.0 {
+        if (self.blocks.is_multiple_of(50) || !self.have_floor) && self.t >= 1.0 {
             let mut v: Vec<f32> = self.hist.iter().copied().collect();
             let k = v.len() / 10;
             let q = rank_f32(&mut v, k) as f64;
@@ -162,11 +162,7 @@ impl TxStabDec {
                 s += p.1;
                 c += 1;
             }
-            if c > 0 {
-                s / c as f64
-            } else {
-                0.0
-            }
+            if c > 0 { s / c as f64 } else { 0.0 }
         };
         let mut r = Res {
             ok: true,
@@ -305,17 +301,31 @@ impl Decoder for TxStabDec {
         );
         t.fact(
             "transmission",
-            format!("{:.1} s, {} readings of {:.0} ms", r.len, r.n, STEP_SEC * 1000.0),
+            format!(
+                "{:.1} s, {} readings of {:.0} ms",
+                r.len,
+                r.n,
+                STEP_SEC * 1000.0
+            ),
         );
         t.fact(
             "frequency at the start",
             format!("{:+.0} Hz from the tuned frequency (first 200 ms)", r.start),
         );
-        t.fact("frequency at the end", format!("{:+.0} Hz (last 400 ms)", r.fin));
-        t.fact("key-up step", format!("{:+.0} Hz (start minus end)", r.start - r.fin));
+        t.fact(
+            "frequency at the end",
+            format!("{:+.0} Hz (last 400 ms)", r.fin),
+        );
+        t.fact(
+            "key-up step",
+            format!("{:+.0} Hz (start minus end)", r.start - r.fin),
+        );
         t.fact(
             "settling time",
-            format!("{:.2} s to within {:.0} Hz of the final frequency", r.settle, r.band),
+            format!(
+                "{:.2} s to within {:.0} Hz of the final frequency",
+                r.settle, r.band
+            ),
         );
         t.fact("drift (second half)", format!("{:+.2} Hz/s", r.drift));
         t.fact(
@@ -333,14 +343,22 @@ impl Decoder for TxStabDec {
         );
         t.fact(
             "scatter",
-            format!("{:.1} Hz RMS about the straight line of the second half", r.sd),
+            format!(
+                "{:.1} Hz RMS about the straight line of the second half",
+                r.sd
+            ),
         );
         t.fact("transmissions seen", format!("{}", self.n_tx));
     }
 }
 
 pub fn receiver_at(fs: f64) -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, fs, Box::new(TxStabDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        fs,
+        Box::new(TxStabDec::new()),
+    ))
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
@@ -388,7 +406,18 @@ impl TxSig {
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    TxSig { fs: RATE, first: 3.5, len: 4.0, period: 6.0, fin: 120.0, step: 300.0, tau: 0.3, drift: 2.0, cnr: 30.0 }.make(1)
+    TxSig {
+        fs: RATE,
+        first: 3.5,
+        len: 4.0,
+        period: 6.0,
+        fin: 120.0,
+        step: 300.0,
+        tau: 0.3,
+        drift: 2.0,
+        cnr: 30.0,
+    }
+    .make(1)
 }
 
 #[cfg(test)]
@@ -398,7 +427,17 @@ mod tests {
 
     #[test]
     fn warm_up_step_settle_drift() {
-        let sig = TxSig { fs: RATE, first: 4.0, len: 5.0, period: 8.0, fin: -250.0, step: 400.0, tau: 0.4, drift: 3.0, cnr: 25.0 };
+        let sig = TxSig {
+            fs: RATE,
+            first: 4.0,
+            len: 5.0,
+            period: 8.0,
+            fin: -250.0,
+            step: 400.0,
+            tau: 0.4,
+            drift: 3.0,
+            cnr: 25.0,
+        };
         let mut g = sig.make(1);
         let mut rx = receiver();
         rx.set_tuning(146.52e6, 0.0);
@@ -420,19 +459,53 @@ mod tests {
 
     #[test]
     fn short_and_none() {
-        let mut g = TxSig { fs: RATE, first: 4.0, len: 0.6, period: 3.0, fin: 0.0, step: 0.0, tau: 1.0, drift: 0.0, cnr: 25.0 }.make(2);
-        let o = run_gen(receiver().as_mut(), g.as_mut(), (RATE * 12.0) as usize, 4096);
+        let mut g = TxSig {
+            fs: RATE,
+            first: 4.0,
+            len: 0.6,
+            period: 3.0,
+            fin: 0.0,
+            step: 0.0,
+            tau: 1.0,
+            drift: 0.0,
+            cnr: 25.0,
+        }
+        .make(2);
+        let o = run_gen(
+            receiver().as_mut(),
+            g.as_mut(),
+            (RATE * 12.0) as usize,
+            4096,
+        );
         assert!(o.text.is_empty(), "{:?}", o.text);
-        assert!(status_text(&o).contains("none of 1 s or more"), "{}", status_text(&o));
+        assert!(
+            status_text(&o).contains("none of 1 s or more"),
+            "{}",
+            status_text(&o)
+        );
         let mut r = Rng::new(3);
-        let mut g = FnGen { id: ID, f: move || r.cnoise(0.1) };
+        let mut g = FnGen {
+            id: ID,
+            f: move || r.cnoise(0.1),
+        };
         let o = run_gen(receiver().as_mut(), &mut g, (RATE * 10.0) as usize, 4096);
         assert!(o.text.is_empty());
     }
 
     #[test]
     fn blocks_and_robust() {
-        let mut g = TxSig { fs: RATE, first: 3.5, len: 2.0, period: 10.0, fin: 50.0, step: 100.0, tau: 0.2, drift: 0.0, cnr: 25.0 }.make(4);
+        let mut g = TxSig {
+            fs: RATE,
+            first: 3.5,
+            len: 2.0,
+            period: 10.0,
+            fin: 50.0,
+            step: 100.0,
+            tau: 0.2,
+            drift: 0.0,
+            cnr: 25.0,
+        }
+        .make(4);
         let x = gen_samples(g.as_mut(), (RATE * 6.5) as usize);
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);

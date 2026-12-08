@@ -105,7 +105,8 @@ impl BurstDec {
         let mut used = vec![false; gs.len()];
         for b in self.act.iter_mut() {
             // every group inside the burst's extent is part of it
-            let (mut lo, mut hi, mut pk, mut w, mut hit) = (i64::MAX, i64::MIN, 0.0f64, 0usize, false);
+            let (mut lo, mut hi, mut pk, mut w, mut hit) =
+                (i64::MAX, i64::MIN, 0.0f64, 0usize, false);
             for (gi, g) in gs.iter().enumerate() {
                 if used[gi] {
                     continue;
@@ -190,7 +191,11 @@ impl BurstDec {
                 "at {:.3} s, length {:.2} ms, {} ({:.1} kHz wide), {:.0} dB over the noise",
                 t0,
                 dur * 1000.0,
-                if w <= 3.5 * self.bin_hz { "narrow" } else { "wide" },
+                if w <= 3.5 * self.bin_hz {
+                    "narrow"
+                } else {
+                    "wide"
+                },
                 w.max(self.bin_hz) / 1000.0,
                 db
             ),
@@ -220,8 +225,13 @@ impl BurstDec {
             ts.sort_by(f64::total_cmp);
             let iv: Vec<f64> = ts.windows(2).map(|w| w[1] - w[0]).collect();
             let m = median_f64(&iv);
-            let good: Vec<f64> = iv.iter().copied().filter(|v| (v - m).abs() < 0.05 * m).collect();
-            if m > 0.002 && good.len() as f64 >= (0.7 * iv.len() as f64).floor() && good.len() >= 3 {
+            let good: Vec<f64> = iv
+                .iter()
+                .copied()
+                .filter(|v| (v - m).abs() < 0.05 * m)
+                .collect();
+            if m > 0.002 && good.len() as f64 >= (0.7 * iv.len() as f64).floor() && good.len() >= 3
+            {
                 let sd: f64 = good.iter().map(|v| (v - m).powi(2)).sum();
                 reps.push(Rep {
                     hz: self.hist[i].1,
@@ -233,7 +243,11 @@ impl BurstDec {
             }
         }
         for r in reps.iter_mut() {
-            if let Some(o) = self.repeats.iter().find(|o| (o.hz - r.hz).abs() < 1.5 * self.bin_hz) {
+            if let Some(o) = self
+                .repeats
+                .iter()
+                .find(|o| (o.hz - r.hz).abs() < 1.5 * self.bin_hz)
+            {
                 r.logged = o.logged;
             }
             if !r.logged {
@@ -315,7 +329,11 @@ impl Decoder for BurstDec {
                 "{} in {:.0} s ({:.2} per second)",
                 self.n_all,
                 el,
-                if el > 0.0 { self.n_all as f64 / el } else { 0.0 }
+                if el > 0.0 {
+                    self.n_all as f64 / el
+                } else {
+                    0.0
+                }
             ),
         );
         for (i, r) in self.repeats.iter().take(6).enumerate() {
@@ -332,7 +350,11 @@ impl Decoder for BurstDec {
         }
         t.fact(
             "resolution",
-            format!("{:.2} kHz bins, {:.0} us frames", self.bin_hz / 1000.0, self.dt * 1e6),
+            format!(
+                "{:.2} kHz bins, {:.0} us frames",
+                self.bin_hz / 1000.0,
+                self.dt * 1e6
+            ),
         );
     }
 }
@@ -378,7 +400,15 @@ pub fn burst_gen(fs: f64, srcs: &[Src], seed: u64) -> Box<dyn Generator> {
             S {
                 s: *s,
                 // a wide burst: its power per bin is snr over the noise
-                band: (s.bw > 0.0).then(|| BandNoise::new(fs, s.bw, s.offset, p * s.bw / (fs / FFT as f64), seed + 10 + i as u64)),
+                band: (s.bw > 0.0).then(|| {
+                    BandNoise::new(
+                        fs,
+                        s.bw,
+                        s.offset,
+                        p * s.bw / (fs / FFT as f64),
+                        seed + 10 + i as u64,
+                    )
+                }),
                 amp: p.sqrt() as f32,
                 ph: 0.0,
                 next: s.start,
@@ -400,7 +430,7 @@ pub fn burst_gen(fs: f64, srcs: &[Src], seed: u64) -> Box<dyn Generator> {
                 }
                 let on = t < x.end;
                 if let Some(b) = x.band.as_mut() {
-                    let s = b.next();
+                    let s = b.sample();
                     if on {
                         out += s;
                     }
@@ -418,8 +448,24 @@ pub fn generator() -> Box<dyn Generator> {
     burst_gen(
         RATE,
         &[
-            Src { offset: 300_000.0, bw: 0.0, len: 0.004, period: 0.5, jitter: 0.0, start: 0.1, snr: 25.0 },
-            Src { offset: -400_000.0, bw: 80_000.0, len: 0.002, period: 0.31, jitter: 0.5, start: 0.05, snr: 25.0 },
+            Src {
+                offset: 300_000.0,
+                bw: 0.0,
+                len: 0.004,
+                period: 0.5,
+                jitter: 0.0,
+                start: 0.1,
+                snr: 25.0,
+            },
+            Src {
+                offset: -400_000.0,
+                bw: 80_000.0,
+                len: 0.002,
+                period: 0.31,
+                jitter: 0.5,
+                start: 0.05,
+                snr: 25.0,
+            },
         ],
         1,
     )
@@ -438,38 +484,100 @@ mod tests {
         rx.set_tuning(433.92e6, 0.0);
         let srcs = [
             // a key fob: 5 ms narrow bursts every 0.25 s at +100 kHz
-            Src { offset: 101_562.5, bw: 0.0, len: 0.005, period: 0.25, jitter: 0.0, start: 0.1, snr: 25.0 },
+            Src {
+                offset: 101_562.5,
+                bw: 0.0,
+                len: 0.005,
+                period: 0.25,
+                jitter: 0.0,
+                start: 0.1,
+                snr: 25.0,
+            },
             // a wide data burst at random times, 60 kHz wide, 2 ms long
-            Src { offset: -250_000.0, bw: 60_000.0, len: 0.002, period: 0.3, jitter: 0.6, start: 0.13, snr: 22.0 },
+            Src {
+                offset: -250_000.0,
+                bw: 60_000.0,
+                len: 0.002,
+                period: 0.3,
+                jitter: 0.6,
+                start: 0.13,
+                snr: 22.0,
+            },
         ];
         let mut g = burst_gen(FS, &srcs, 1);
         let o = run_gen(rx.as_mut(), g.as_mut(), (FS * 2.6) as usize, 8192);
         let ev = events(&o);
-        let fob: Vec<&String> = ev.iter().filter(|e| e.starts_with("Burst 434.02")).collect();
-        let wide: Vec<&String> = ev.iter().filter(|e| e.starts_with("Burst 433.67")).collect();
+        let fob: Vec<&String> = ev
+            .iter()
+            .filter(|e| e.starts_with("Burst 434.02"))
+            .collect();
+        let wide: Vec<&String> = ev
+            .iter()
+            .filter(|e| e.starts_with("Burst 433.67"))
+            .collect();
         let rep: Vec<&String> = ev.iter().filter(|e| e.starts_with("Repeating")).collect();
         assert_eq!(fob.len(), 10, "{ev:?}");
         assert!(fob.iter().all(|e| e.contains("narrow") && e.contains("length 4.") || e.contains("length 5.")), "{fob:?}");
-        assert!(wide.len() >= 7 && wide.iter().all(|e| e.contains("wide")), "{ev:?}");
+        assert!(
+            wide.len() >= 7 && wide.iter().all(|e| e.contains("wide")),
+            "{ev:?}"
+        );
         assert_eq!(rep.len(), 1, "{ev:?}");
-        assert!(rep[0].starts_with("Repeating 434.02") && rep[0].contains("every 0.250 s"), "{rep:?}");
+        assert!(
+            rep[0].starts_with("Repeating 434.02") && rep[0].contains("every 0.250 s"),
+            "{rep:?}"
+        );
         assert_eq!(fob.len() + wide.len() + rep.len(), ev.len(), "{ev:?}");
     }
 
     #[test]
     fn carrier_and_noise_are_not_bursts() {
-        let mut g = burst_gen(FS, &[Src { offset: 50_000.0, bw: 0.0, len: 100.0, period: 1000.0, jitter: 0.0, start: 0.0, snr: 30.0 }], 2);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 4.0) as usize, 8192);
+        let mut g = burst_gen(
+            FS,
+            &[Src {
+                offset: 50_000.0,
+                bw: 0.0,
+                len: 100.0,
+                period: 1000.0,
+                jitter: 0.0,
+                start: 0.0,
+                snr: 30.0,
+            }],
+            2,
+        );
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 4.0) as usize,
+            8192,
+        );
         assert!(o.text.is_empty(), "{:?}", o.text);
         let mut g = burst_gen(FS, &[], 3);
-        let o = run_gen(receiver_at(FS).as_mut(), g.as_mut(), (FS * 2.0) as usize, 8192);
+        let o = run_gen(
+            receiver_at(FS).as_mut(),
+            g.as_mut(),
+            (FS * 2.0) as usize,
+            8192,
+        );
         assert!(o.text.is_empty(), "{:?}", o.text);
     }
 
     #[test]
     fn blocks_and_robust() {
         let fs = 250_000.0;
-        let mut g = burst_gen(fs, &[Src { offset: 31_250.0, bw: 0.0, len: 0.01, period: 0.2, jitter: 0.0, start: 0.05, snr: 25.0 }], 4);
+        let mut g = burst_gen(
+            fs,
+            &[Src {
+                offset: 31_250.0,
+                bw: 0.0,
+                len: 0.01,
+                period: 0.2,
+                jitter: 0.0,
+                start: 0.05,
+                snr: 25.0,
+            }],
+            4,
+        );
         let x = gen_samples(g.as_mut(), (fs * 1.6) as usize);
         let a = run(receiver_at(fs).as_mut(), &x, 1);
         let b = run(receiver_at(fs).as_mut(), &x, 37);
