@@ -137,7 +137,14 @@ mod tests {
 
     #[test]
     fn packets_parse_back() {
-        for (len, ptr) in [(0usize, None), (5, Some(0)), (300, Some(200)), (1000, Some(3)), (999, None), (998, Some(1))] {
+        for (len, ptr) in [
+            (0usize, None),
+            (5, Some(0)),
+            (300, Some(200)),
+            (1000, Some(3)),
+            (999, None),
+            (998, Some(1)),
+        ] {
             let p: Vec<u8> = (0..len).map(|i| i as u8).collect();
             let (pk, used) = make_bb_packet(1000, &p, ptr);
             assert_eq!(pk.len(), 1000);

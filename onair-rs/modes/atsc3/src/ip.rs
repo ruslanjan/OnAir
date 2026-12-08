@@ -18,7 +18,13 @@ pub struct UdpDatagram {
 }
 
 pub fn ip_to_string(ip: u32) -> String {
-    format!("{}.{}.{}.{}", ip >> 24, (ip >> 16) & 255, (ip >> 8) & 255, ip & 255)
+    format!(
+        "{}.{}.{}.{}",
+        ip >> 24,
+        (ip >> 16) & 255,
+        (ip >> 8) & 255,
+        ip & 255
+    )
 }
 
 pub fn ip_from_string(s: &str) -> Option<u32> {
@@ -103,7 +109,7 @@ impl IpReceiver {
             if !more {
                 f.total = Some(end);
             }
-            let Some(t) = f.total else { return None };
+            let t = f.total?;
             f.got.sort_unstable();
             let mut cover = 0;
             for &(a, b) in &f.got {
@@ -139,14 +145,26 @@ impl IpReceiver {
 }
 
 /// An IPv4/UDP packet; `mtu` > 0 splits it into fragments.
-pub fn make_udp_packets(src: u32, dst: u32, sport: u16, dport: u16, payload: &[u8], id: u16, mtu: usize) -> Vec<Vec<u8>> {
+pub fn make_udp_packets(
+    src: u32,
+    dst: u32,
+    sport: u16,
+    dport: u16,
+    payload: &[u8],
+    id: u16,
+    mtu: usize,
+) -> Vec<Vec<u8>> {
     let mut udp = Vec::with_capacity(payload.len() + 8);
     put16(&mut udp, sport as u32);
     put16(&mut udp, dport as u32);
     put16(&mut udp, (8 + payload.len()) as u32);
     put16(&mut udp, 0);
     udp.extend_from_slice(payload);
-    let mut max = if mtu > 28 { (mtu - 20) / 8 * 8 } else { udp.len() };
+    let mut max = if mtu > 28 {
+        (mtu - 20) / 8 * 8
+    } else {
+        udp.len()
+    };
     if max == 0 {
         max = udp.len();
     }
@@ -199,7 +217,8 @@ pub fn gunzip(d: &[u8], limit: usize) -> Option<Vec<u8>> {
     if pos + 8 > d.len() {
         return None;
     }
-    let out = miniz_oxide::inflate::decompress_to_vec_with_limit(&d[pos..d.len() - 8], limit).ok()?;
+    let out =
+        miniz_oxide::inflate::decompress_to_vec_with_limit(&d[pos..d.len() - 8], limit).ok()?;
     let t = &d[d.len() - 8..];
     let crc = u32::from_le_bytes([t[0], t[1], t[2], t[3]]);
     // the trailer is where the deflate data end; a member followed by padding is accepted when the CRC matches
@@ -237,11 +256,18 @@ pub fn xml_root(xml: &str) -> Option<roxmltree::Document<'_>> {
 }
 
 pub fn attr<'a>(n: roxmltree::Node<'a, '_>, name: &str) -> &'a str {
-    n.attributes().find(|a| a.name() == name).map(|a| a.value()).unwrap_or("")
+    n.attributes()
+        .find(|a| a.name() == name)
+        .map(|a| a.value())
+        .unwrap_or("")
 }
 
-pub fn children<'a, 'i>(n: roxmltree::Node<'a, 'i>, name: &'a str) -> impl Iterator<Item = roxmltree::Node<'a, 'i>> + 'a {
-    n.children().filter(move |c| c.is_element() && c.tag_name().name() == name)
+pub fn children<'a, 'i>(
+    n: roxmltree::Node<'a, 'i>,
+    name: &'a str,
+) -> impl Iterator<Item = roxmltree::Node<'a, 'i>> + 'a {
+    n.children()
+        .filter(move |c| c.is_element() && c.tag_name().name() == name)
 }
 
 pub fn child<'a, 'i>(n: roxmltree::Node<'a, 'i>, name: &'a str) -> Option<roxmltree::Node<'a, 'i>> {
@@ -303,7 +329,10 @@ pub struct LlsTable {
 
 fn parse_slt(root: roxmltree::Node) -> Slt {
     let mut slt = Slt {
-        bsid: attr(root, "bsid").split_whitespace().map(|s| to_int(s) as u32).collect(),
+        bsid: attr(root, "bsid")
+            .split_whitespace()
+            .map(|s| to_int(s) as u32)
+            .collect(),
         ..Default::default()
     };
     for sv in children(root, "Service") {
@@ -373,7 +402,10 @@ pub fn parse_aeat(xml: &str) -> Vec<AeatAlert> {
             if let Some(c) = child(h, "EventDesc") {
                 a.event_desc = text(c);
             }
-            a.location = children(h, "Location").map(text).collect::<Vec<_>>().join("; ");
+            a.location = children(h, "Location")
+                .map(text)
+                .collect::<Vec<_>>()
+                .join("; ");
         }
         if let Some(t) = child(ev, "AEAText") {
             a.text = text(t);
@@ -388,10 +420,16 @@ fn lls_body(t: &mut LlsTable, body: &[u8]) -> bool {
     if !(1..=5).contains(&t.table_id) {
         return false;
     }
-    let Some(x) = gunzip(body, 8 << 20) else { return false };
-    let Ok(s) = String::from_utf8(x) else { return false };
+    let Some(x) = gunzip(body, 8 << 20) else {
+        return false;
+    };
+    let Ok(s) = String::from_utf8(x) else {
+        return false;
+    };
     if t.table_id == 1 {
-        let Some(doc) = xml_root(&s) else { return false };
+        let Some(doc) = xml_root(&s) else {
+            return false;
+        };
         let root = doc.root_element();
         if root.tag_name().name() != "SLT" {
             return false;
@@ -481,13 +519,24 @@ mod tests {
         let slt = t[0].slt.as_ref().unwrap();
         assert_eq!(slt.bsid, vec![50]);
         let s = &slt.services[0];
-        assert_eq!((s.service_id, s.major, s.minor, s.category), (5004, 5, 4, 1));
+        assert_eq!(
+            (s.service_id, s.major, s.minor, s.category),
+            (5004, 5, 4, 1)
+        );
         assert_eq!(s.short_name, "TEST");
-        assert_eq!((s.sls_dst_ip, s.sls_dst_port), (ip_from_string("239.255.10.4").unwrap(), 5000));
+        assert_eq!(
+            (s.sls_dst_ip, s.sls_dst_port),
+            (ip_from_string("239.255.10.4").unwrap(), 5000)
+        );
         let big: String = "x".repeat(100_000);
-        assert_eq!(gunzip(&gzip_stored(big.as_bytes()), 1 << 20).unwrap(), big.as_bytes());
+        assert_eq!(
+            gunzip(&gzip_stored(big.as_bytes()), 1 << 20).unwrap(),
+            big.as_bytes()
+        );
         assert!(gunzip(&gzip_stored(big.as_bytes()), 1000).is_none());
-        let a = parse_aeat(r#"<AEAT><AEA AEAId="1" issuer="x" AEAType="alert" priority="4"><Header effective="t"><EventCode>EAN</EventCode><Location>A</Location><Location>B</Location></Header><AEAText lang="en">Hi</AEAText></AEA></AEAT>"#);
+        let a = parse_aeat(
+            r#"<AEAT><AEA AEAId="1" issuer="x" AEAType="alert" priority="4"><Header effective="t"><EventCode>EAN</EventCode><Location>A</Location><Location>B</Location></Header><AEAText lang="en">Hi</AEAText></AEA></AEAT>"#,
+        );
         assert_eq!(a[0].location, "A; B");
         assert_eq!(a[0].text, "Hi");
     }

@@ -108,7 +108,11 @@ impl Ldpc {
             c.q1 = t.3;
             c.q2 = t.4;
         } else {
-            c.qb = if n == 16200 { QB16[rate15] } else { QB64[rate15] };
+            c.qb = if n == 16200 {
+                QB16[rate15]
+            } else {
+                QB64[rate15]
+            };
             if c.qb == 0 {
                 return None;
             }
@@ -330,7 +334,9 @@ impl Ldpc {
                 let mut min2 = f32::MAX;
                 let mut idx = 0usize;
                 let mut neg = false;
-                for (j, ((&var, &mj), vj)) in vars.iter().zip(m.iter()).zip(vb.iter_mut()).enumerate() {
+                for (j, ((&var, &mj), vj)) in
+                    vars.iter().zip(m.iter()).zip(vb.iter_mut()).enumerate()
+                {
                     let v = total[var as usize] - mj;
                     *vj = v;
                     let a = v.abs();
@@ -343,7 +349,9 @@ impl Ldpc {
                 let m1 = alpha * min1;
                 let m2 = alpha * min2;
                 let mut parity = false;
-                for (j, ((&var, mj), &v)) in vars.iter().zip(m.iter_mut()).zip(vb.iter()).enumerate() {
+                for (j, ((&var, mj), &v)) in
+                    vars.iter().zip(m.iter_mut()).zip(vb.iter()).enumerate()
+                {
                     let mag = if j == idx { m2 } else { m1 };
                     let nm = if neg ^ (v < 0.0) { -mag } else { mag };
                     let t = v + nm;
@@ -411,7 +419,10 @@ mod tests {
                     })
                     .collect();
                 let mut hard = Vec::new();
-                assert!(c.decode(&llr, 50, 0.8, &mut hard, &mut w).is_some(), "{n} {r}");
+                assert!(
+                    c.decode(&llr, 50, 0.8, &mut hard, &mut w).is_some(),
+                    "{n} {r}"
+                );
                 assert_eq!(hard, bits, "{n} {r}");
             }
         }

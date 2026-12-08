@@ -6,7 +6,9 @@
 //! routes the objects of each component of a service. After `core/src/atsc3/atsc3_route.cpp`; the per-session
 //! receivers are bounded in number too.
 
-use crate::ip::{attr, child, children, gunzip, ip_from_string, to_bool, to_int, xml_root, UdpDatagram};
+use crate::ip::{
+    UdpDatagram, attr, child, children, gunzip, ip_from_string, to_bool, to_int, xml_root,
+};
 use crate::util::{be32, put32};
 use std::collections::BTreeMap;
 
@@ -40,7 +42,11 @@ pub fn parse_route_packet(d: &[u8]) -> Option<LctPacket> {
         ..Default::default()
     };
     let c = ((d[0] >> 2) & 3) as usize;
-    let (s, o, h) = (((d[1] >> 7) & 1) as usize, ((d[1] >> 5) & 3) as usize, ((d[1] >> 4) & 1) as usize);
+    let (s, o, h) = (
+        ((d[1] >> 7) & 1) as usize,
+        ((d[1] >> 5) & 3) as usize,
+        ((d[1] >> 4) & 1) as usize,
+    );
     let hdr = d[2] as usize * 4;
     if p.psi & 2 == 0 || p.version != 1 || hdr < 4 || hdr > n {
         return None;
@@ -67,7 +73,9 @@ pub fn parse_route_packet(d: &[u8]) -> Option<LctPacket> {
                 return None;
             }
             if het == 194 {
-                p.transfer_length = Some(((d[pos + 1] as u64) << 16) | ((d[pos + 2] as u64) << 8) | d[pos + 3] as u64);
+                p.transfer_length = Some(
+                    ((d[pos + 1] as u64) << 16) | ((d[pos + 2] as u64) << 8) | d[pos + 3] as u64,
+                );
             }
             pos += 4;
         } else {
@@ -213,7 +221,10 @@ impl RouteReceiver {
 
     pub fn push(&mut self, p: &LctPacket, done: &mut Vec<RouteObject>) {
         let end = p.start_offset as usize + p.payload.len();
-        if end > MAX_OBJECT_BYTES || p.transfer_length.is_some_and(|l| l > MAX_OBJECT_BYTES as u64) {
+        if end > MAX_OBJECT_BYTES
+            || p.transfer_length
+                .is_some_and(|l| l > MAX_OBJECT_BYTES as u64)
+        {
             return;
         }
         self.counter += 1;
@@ -247,7 +258,12 @@ impl RouteReceiver {
             }
         }
         while !p.payload.is_empty() && self.open_bytes + end > MAX_OPEN_BYTES {
-            let Some(oldest) = self.open.iter().filter(|(k, _)| **k != key).min_by_key(|(_, o)| o.age).map(|(k, _)| *k)
+            let Some(oldest) = self
+                .open
+                .iter()
+                .filter(|(k, _)| **k != key)
+                .min_by_key(|(_, o)| o.age)
+                .map(|(k, _)| *k)
             else {
                 break;
             };
@@ -301,13 +317,19 @@ impl RouteReceiver {
             });
         }
         if self.open.len() > 256 {
-            let old: Vec<(u32, u32)> =
-                self.open.iter().filter(|(_, o)| counter - o.age > 5000).map(|(k, _)| *k).collect();
+            let old: Vec<(u32, u32)> = self
+                .open
+                .iter()
+                .filter(|(_, o)| counter - o.age > 5000)
+                .map(|(k, _)| *k)
+                .collect();
             for k in old {
                 self.drop_key(k);
             }
             while self.open.len() > 512 {
-                let Some(k) = self.open.iter().min_by_key(|(_, o)| o.age).map(|(k, _)| *k) else { break };
+                let Some(k) = self.open.iter().min_by_key(|(_, o)| o.age).map(|(k, _)| *k) else {
+                    break;
+                };
                 self.drop_key(k);
             }
         }
@@ -327,7 +349,10 @@ fn find(h: &[u8], n: &[u8], from: usize) -> Option<usize> {
     if from > h.len() || n.is_empty() {
         return None;
     }
-    h[from..].windows(n.len()).position(|w| w == n).map(|p| p + from)
+    h[from..]
+        .windows(n.len())
+        .position(|w| w == n)
+        .map(|p| p + from)
 }
 
 fn parse_headers(block: &[u8], h: &mut BTreeMap<String, String>) {
@@ -359,17 +384,23 @@ pub fn parse_multipart(s: &[u8]) -> Vec<MimePart> {
         },
     };
     let (boundary, from) = if s.starts_with(b"--") {
-        let Some(le) = find(s, b"\n", 0) else { return parts };
+        let Some(le) = find(s, b"\n", 0) else {
+            return parts;
+        };
         (String::from_utf8_lossy(&s[2..le]).trim().to_string(), 0)
     } else {
         let mut top = BTreeMap::new();
         parse_headers(&s[..hend], &mut top);
-        let Some(ct) = top.get("content-type") else { return parts };
+        let Some(ct) = top.get("content-type") else {
+            return parts;
+        };
         let lc = ct.to_ascii_lowercase();
         if !lc.starts_with("multipart/") {
             return parts;
         }
-        let Some(bp) = lc.find("boundary=") else { return parts };
+        let Some(bp) = lc.find("boundary=") else {
+            return parts;
+        };
         let mut b = ct[bp + 9..].trim().to_string();
         if let Some(r) = b.strip_prefix('"') {
             b = r.split('"').next().unwrap_or("").to_string();
@@ -390,9 +421,13 @@ pub fn parse_multipart(s: &[u8]) -> Vec<MimePart> {
         if s.get(after..after + 2) == Some(b"--") {
             break;
         }
-        let Some(le) = find(s, b"\n", after) else { break };
+        let Some(le) = find(s, b"\n", after) else {
+            break;
+        };
         let start = le + 1;
-        let Some(next) = find(s, &nd, start) else { break };
+        let Some(next) = find(s, &nd, start) else {
+            break;
+        };
         let mut end = next;
         if end > start && s[end - 1] == b'\r' {
             end -= 1;
@@ -404,7 +439,9 @@ pub fn parse_multipart(s: &[u8]) -> Vec<MimePart> {
         } else if sec.starts_with(b"\n") {
             Some((0, 1))
         } else {
-            find(sec, b"\r\n\r\n", 0).map(|h| (h, 4)).or_else(|| find(sec, b"\n\n", 0).map(|h| (h, 2)))
+            find(sec, b"\r\n\r\n", 0)
+                .map(|h| (h, 4))
+                .or_else(|| find(sec, b"\n\n", 0).map(|h| (h, 2)))
         };
         match hdr {
             None => part.body = sec.to_vec(),
@@ -423,7 +460,8 @@ pub fn parse_multipart(s: &[u8]) -> Vec<MimePart> {
 }
 
 pub fn make_multipart(parts: &[MimePart], boundary: &str) -> Vec<u8> {
-    let mut s = format!("Content-Type: multipart/related; boundary=\"{boundary}\"\r\n\r\n").into_bytes();
+    let mut s =
+        format!("Content-Type: multipart/related; boundary=\"{boundary}\"\r\n\r\n").into_bytes();
     for p in parts {
         s.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
         for (k, v) in &p.headers {
@@ -489,7 +527,9 @@ pub fn parse_stsid(xml: &str) -> Option<Vec<StsidSession>> {
                     c.content_type = attr(mi, "contentType").into();
                     c.lang = attr(mi, "lang").into();
                 }
-                c.code_points = children(sf, "Payload").map(|p| to_int(attr(p, "codePoint")) as u8).collect();
+                c.code_points = children(sf, "Payload")
+                    .map(|p| to_int(attr(p, "codePoint")) as u8)
+                    .collect();
             }
             s.channels.push(c);
         }
@@ -510,7 +550,9 @@ pub fn sls_documents(data: &[u8], depth: u32, docs: &mut Vec<String>) {
     }
     let plain;
     let data = if is_gzip(data) {
-        let Some(p) = gunzip(data, 16 << 20) else { return };
+        let Some(p) = gunzip(data, 16 << 20) else {
+            return;
+        };
         plain = p;
         &plain[..]
     } else {
@@ -522,15 +564,23 @@ pub fn sls_documents(data: &[u8], depth: u32, docs: &mut Vec<String>) {
         return;
     }
     for p in parts {
-        let ct = p.headers.get("content-type").map(|c| c.to_ascii_lowercase()).unwrap_or_default();
-        let gz = p.headers.get("content-encoding").is_some_and(|e| e.to_ascii_lowercase().contains("gzip"));
+        let ct = p
+            .headers
+            .get("content-type")
+            .map(|c| c.to_ascii_lowercase())
+            .unwrap_or_default();
+        let gz = p
+            .headers
+            .get("content-encoding")
+            .is_some_and(|e| e.to_ascii_lowercase().contains("gzip"));
         let body = if gz || is_gzip(&p.body) {
             gunzip(&p.body, 16 << 20).unwrap_or(p.body)
         } else {
             p.body
         };
         if ct.starts_with("multipart/") {
-            let mut inner = format!("Content-Type: {}\r\n\r\n", p.headers["content-type"]).into_bytes();
+            let mut inner =
+                format!("Content-Type: {}\r\n\r\n", p.headers["content-type"]).into_bytes();
             inner.extend_from_slice(&body);
             sls_documents(&inner, depth + 1, docs);
             continue;
@@ -603,8 +653,16 @@ impl RouteService {
                     for s in &st {
                         for c in &s.channels {
                             self.components.push(RouteComponent {
-                                dst_ip: if s.dst_ip != 0 { s.dst_ip } else { self.sls_dst },
-                                dst_port: if s.dst_port != 0 { s.dst_port } else { self.sls_port },
+                                dst_ip: if s.dst_ip != 0 {
+                                    s.dst_ip
+                                } else {
+                                    self.sls_dst
+                                },
+                                dst_port: if s.dst_port != 0 {
+                                    s.dst_port
+                                } else {
+                                    self.sls_port
+                                },
                                 tsi: c.tsi,
                                 rep_id: c.rep_id.clone(),
                                 content_type: c.content_type.clone(),
@@ -633,12 +691,17 @@ impl RouteService {
     /// component objects.
     pub fn push(&mut self, d: &UdpDatagram) -> Option<Vec<(RouteComponent, RouteObject)>> {
         let sls = d.dst_ip == self.sls_dst && d.dst_port == self.sls_port;
-        let known = self.components.iter().any(|c| c.dst_ip == d.dst_ip && c.dst_port == d.dst_port);
+        let known = self
+            .components
+            .iter()
+            .any(|c| c.dst_ip == d.dst_ip && c.dst_port == d.dst_port);
         if !sls && !known {
             return None;
         }
         let mut out = Vec::new();
-        let Some(p) = parse_route_packet(&d.payload) else { return Some(out) };
+        let Some(p) = parse_route_packet(&d.payload) else {
+            return Some(out);
+        };
         let key = (d.dst_ip, d.dst_port, p.tsi);
         if !self.rx.contains_key(&key) && self.rx.len() >= 64 {
             return Some(out);
@@ -650,8 +713,10 @@ impl RouteService {
                 self.handle_sls(&o);
                 continue;
             }
-            if let Some(c) =
-                self.components.iter().find(|c| c.dst_ip == d.dst_ip && c.dst_port == d.dst_port && c.tsi == o.tsi)
+            if let Some(c) = self
+                .components
+                .iter()
+                .find(|c| c.dst_ip == d.dst_ip && c.dst_port == d.dst_port && c.tsi == o.tsi)
             {
                 out.push((c.clone(), o));
             }
@@ -712,10 +777,12 @@ mod tests {
     fn multipart_and_stsid() {
         let stsid = r#"<S-TSID xmlns="tag:atsc.org,2016:XMLSchemas/ATSC3/Delivery/S-TSID/1.0/"><RS dIpAddr="239.255.10.4" dPort="5000" sIpAddr="172.16.200.1"><LS tsi="100"><SrcFlow rt="true"><ContentInfo><MediaInfo repId="a0" contentType="audio" lang="en"/></ContentInfo><Payload codePoint="8" formatId="1"/></SrcFlow></LS></RS></S-TSID>"#;
         let mut a = MimePart::default();
-        a.headers.insert("content-type".into(), "application/s-tsid".into());
+        a.headers
+            .insert("content-type".into(), "application/s-tsid".into());
         a.body = stsid.as_bytes().to_vec();
         let mut b = MimePart::default();
-        b.headers.insert("content-type".into(), "application/dash+xml".into());
+        b.headers
+            .insert("content-type".into(), "application/dash+xml".into());
         b.body = b"<MPD/>".to_vec();
         let doc = make_multipart(&[a.clone(), b], "xyz");
         let parts = parse_multipart(&doc);
@@ -734,7 +801,10 @@ mod tests {
         assert!(s.have_stsid);
         assert_eq!(s.mpd, "<MPD/>");
         assert_eq!(s.components.len(), 1);
-        assert_eq!((s.components[0].tsi, s.components[0].content_type.as_str()), (100, "audio"));
+        assert_eq!(
+            (s.components[0].tsi, s.components[0].content_type.as_str()),
+            (100, "audio")
+        );
     }
 
     #[test]

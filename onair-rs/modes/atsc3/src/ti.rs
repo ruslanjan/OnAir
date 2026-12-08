@@ -16,7 +16,10 @@ pub fn cti_rows(code: u32, extended: bool) -> usize {
             _ => 0,
         }
     } else {
-        [512, 724, 887, 1024].get(code as usize).copied().unwrap_or(0)
+        [512, 724, 887, 1024]
+            .get(code as usize)
+            .copied()
+            .unwrap_or(0)
     }
 }
 

@@ -285,7 +285,7 @@ pub fn interleave(fft: usize, l: usize, cells: &[C32], nd: usize, on: bool) -> V
     }
     let h = frequency_interleaver(fft, nd, l);
     let mut out = vec![c32(0.0, 0.0); nd];
-    if fft == 32768 && l % 2 == 0 {
+    if fft == 32768 && l.is_multiple_of(2) {
         for (q, &hq) in h.iter().enumerate().take(nd) {
             out[hq as usize] = cell(q);
         }
@@ -307,7 +307,7 @@ pub fn deinterleave(fft: usize, l: usize, a: &[C32], aw: &[f32], on: bool) -> (V
     let mut cells = vec![c32(0.0, 0.0); nd];
     let mut w = vec![1.0f32; if aw.is_empty() { 0 } else { nd }];
     let hw = !aw.is_empty();
-    if fft == 32768 && l % 2 == 0 {
+    if fft == 32768 && l.is_multiple_of(2) {
         for (q, &hq) in h.iter().enumerate().take(nd) {
             cells[q] = a[hq as usize];
             if hw {
@@ -466,7 +466,12 @@ fn pilot_values(p: &PreambleParams, kinds: &[u8]) -> Vec<f32> {
 }
 
 /// One Preamble symbol in time (guard + fft samples of unit mean power) from its data cells (before interleaving).
-pub fn modulate_preamble_symbol(p: &PreambleParams, cred: usize, l: usize, cells: &[C32]) -> Vec<C32> {
+pub fn modulate_preamble_symbol(
+    p: &PreambleParams,
+    cred: usize,
+    l: usize,
+    cells: &[C32],
+) -> Vec<C32> {
     let kinds = preamble_kinds(p, cred);
     let pv = pilot_values(p, &kinds);
     let nd = kinds.iter().filter(|&&k| k == 0).count();
@@ -497,7 +502,12 @@ pub struct PreambleSymbol {
 }
 
 /// The reverse of [`modulate_preamble_symbol`]: `x` starts at the guard interval.
-pub fn demodulate_preamble_symbol(p: &PreambleParams, cred: usize, l: usize, x: &[C32]) -> Option<PreambleSymbol> {
+pub fn demodulate_preamble_symbol(
+    p: &PreambleParams,
+    cred: usize,
+    l: usize,
+    x: &[C32],
+) -> Option<PreambleSymbol> {
     let kinds = preamble_kinds(p, cred);
     let noc = kinds.len();
     let pv = pilot_values(p, &kinds);
@@ -584,17 +594,29 @@ mod tests {
     #[test]
     fn preamble_symbol_round_trip() {
         let p = preamble_params(10).expect("params");
-        assert_eq!((p.fft_size, p.guard, p.dx, p.l1_basic_mode), (8192, 512, 6, 1));
+        assert_eq!(
+            (p.fft_size, p.guard, p.dx, p.l1_basic_mode),
+            (8192, 512, 6, 1)
+        );
         let nd = preamble_data_carriers(&p, 4);
         let cells: Vec<C32> = (0..nd)
             .map(|i| {
                 let s = std::f32::consts::FRAC_1_SQRT_2;
-                c32(if i % 3 == 0 { s } else { -s }, if i % 7 < 3 { s } else { -s })
+                c32(
+                    if i % 3 == 0 { s } else { -s },
+                    if i % 7 < 3 { s } else { -s },
+                )
             })
             .collect();
         let x = modulate_preamble_symbol(&p, 4, 0, &cells);
         let r = demodulate_preamble_symbol(&p, 4, 0, &x).expect("demod");
-        let err: f32 = r.cells.iter().zip(&cells).map(|(a, b)| (a - b).norm_sqr()).sum::<f32>() / nd as f32;
+        let err: f32 = r
+            .cells
+            .iter()
+            .zip(&cells)
+            .map(|(a, b)| (a - b).norm_sqr())
+            .sum::<f32>()
+            / nd as f32;
         assert!(err < 1e-6, "{err}");
     }
 }

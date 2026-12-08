@@ -7,8 +7,8 @@
 //! `core/src/atsc3/atsc3_sync.cpp` (one thread, scalar resampler; the sample buffer is bounded).
 
 use crate::bootstrap::{
-    BOOTSTRAP_RATE, BOOTSTRAP_SYMBOL, Bootstrap, Detection, detect_bootstrap, generate_bootstrap, min_time_to_next_ms,
-    post_bootstrap_rate,
+    BOOTSTRAP_RATE, BOOTSTRAP_SYMBOL, Bootstrap, Detection, detect_bootstrap, generate_bootstrap,
+    min_time_to_next_ms, post_bootstrap_rate,
 };
 use crate::fft::with_fft;
 use crate::frame::frame_length_samples;
@@ -60,7 +60,11 @@ fn make_bank(ratio: f64) -> Bank {
             } else {
                 0.0
             };
-            let sc = if x == 0.0 { 1.0 } else { (2.0 * PI * fc * x).sin() / (2.0 * PI * fc * x) };
+            let sc = if x == 0.0 {
+                1.0
+            } else {
+                (2.0 * PI * fc * x).sin() / (2.0 * PI * fc * x)
+            };
             *tk = 2.0 * fc * sc * w;
             sum += *tk;
         }
@@ -68,7 +72,12 @@ fn make_bank(ratio: f64) -> Bank {
             h[p * taps + k] = (t[k] / sum) as f32;
         }
     }
-    Bank { half, taps, phases, h }
+    Bank {
+        half,
+        taps,
+        phases,
+        h,
+    }
 }
 
 fn bank_for(ratio: f64) -> Rc<Bank> {
@@ -108,7 +117,16 @@ pub fn resample_exact_rot(
     if count == 0 {
         return Vec::new();
     }
-    let mut y: Vec<C32> = x.iter().map(|v| if v.re.is_finite() && v.im.is_finite() { *v } else { c32(0.0, 0.0) }).collect();
+    let mut y: Vec<C32> = x
+        .iter()
+        .map(|v| {
+            if v.re.is_finite() && v.im.is_finite() {
+                *v
+            } else {
+                c32(0.0, 0.0)
+            }
+        })
+        .collect();
     derotate(&mut y, rot_hz, in_rate, rot_start);
     if step == 1.0 && start_offset == 0.0 {
         return y;
@@ -144,7 +162,10 @@ pub fn resample_exact_rot(
                 }
             }
         }
-        out.push(c32((ar[0] + ar[1]) + (ar[2] + ar[3]), (ai[0] + ai[1]) + (ai[2] + ai[3])));
+        out.push(c32(
+            (ar[0] + ar[1]) + (ar[2] + ar[3]),
+            (ai[0] + ai[1]) + (ai[2] + ai[3]),
+        ));
     }
     out
 }
@@ -192,7 +213,13 @@ pub fn find_bootstrap(x: &[C32], max_cfo: f64, seed_only: Option<u32>) -> Bootst
     let mut pre = vec![(0f64, 0f64); m + 1];
     let mut e1 = vec![0f64; m + 1];
     let mut e2 = vec![0f64; m + 1];
-    let fin = |v: C32| if v.re.is_finite() && v.im.is_finite() { v } else { c32(0.0, 0.0) };
+    let fin = |v: C32| {
+        if v.re.is_finite() && v.im.is_finite() {
+            v
+        } else {
+            c32(0.0, 0.0)
+        }
+    };
     for i in 0..m {
         let (a, b) = (fin(x[i]), fin(x[i + lag]));
         let p = a * b.conj();
@@ -213,7 +240,10 @@ pub fn find_bootstrap(x: &[C32], max_cfo: f64, seed_only: Option<u32>) -> Bootst
     let thr = 0.35 * 0.35;
     let mut all: Vec<(f64, usize)> = Vec::new();
     for p in 0..met.len() {
-        if met[p] > thr && (p == 0 || met[p] >= met[p - 1]) && (p + 1 == met.len() || met[p] > met[p + 1]) {
+        if met[p] > thr
+            && (p == 0 || met[p] >= met[p - 1])
+            && (p + 1 == met.len() || met[p] > met[p + 1])
+        {
             all.push((met[p], p));
         }
     }
@@ -433,7 +463,11 @@ impl Sync {
 
     /// The rate used to cut frames: below a fraction of a ppm the clock is taken as exact (no resampling).
     fn cut_rate(&self) -> f64 {
-        if self.sro_ppm.abs() < 0.2 { self.rate } else { self.rate_eff() }
+        if self.sro_ppm.abs() < 0.2 {
+            self.rate
+        } else {
+            self.rate_eff()
+        }
     }
 
     pub fn push(&mut self, x: &[C32], frames: &mut Vec<CutFrame>) {
@@ -452,8 +486,16 @@ impl Sync {
             self.search_from = self.raw_start;
         }
         for _ in 0..64 {
-            let progress = if self.locked { self.cut_frame(frames) } else { self.search() };
-            let mut keep = if self.locked { self.bs_start } else { self.search_from.max(self.raw_start) };
+            let progress = if self.locked {
+                self.cut_frame(frames)
+            } else {
+                self.search()
+            };
+            let mut keep = if self.locked {
+                self.bs_start
+            } else {
+                self.search_from.max(self.raw_start)
+            };
             keep -= (self.rate * 0.002) as i64;
             if keep > self.raw_start && ((keep - self.raw_start) as usize) < self.raw.len() {
                 self.raw.drain(..(keep - self.raw_start) as usize);
@@ -482,7 +524,11 @@ impl Sync {
         if !self.have_hint {
             self.coarse = centre_of_channel(seg, self.rate);
         }
-        let mut pre = if self.have_hint { self.cfo } else { self.coarse };
+        let mut pre = if self.have_hint {
+            self.cfo
+        } else {
+            self.coarse
+        };
         let mut bf = BootstrapFind::default();
         for attempt in 0..2 {
             let y = resample_exact_rot(seg, rate, BOOTSTRAP_RATE, pre, from as f64, 0.0);
@@ -494,7 +540,11 @@ impl Sync {
             } else {
                 find_bootstrap(&y, 20000.0, None)
             };
-            if (bf.found && bf.det.valid) || self.have_hint || attempt > 0 || self.coarse.abs() < 15000.0 {
+            if (bf.found && bf.det.valid)
+                || self.have_hint
+                || attempt > 0
+                || self.coarse.abs() < 15000.0
+            {
                 break;
             }
             pre = 0.0;
@@ -511,7 +561,8 @@ impl Sync {
             }
         }
         if !bf.found || !bf.det.valid {
-            self.search_from = from + take - (rate * 5.0 * BOOTSTRAP_SYMBOL as f64 / BOOTSTRAP_RATE) as i64;
+            self.search_from =
+                from + take - (rate * 5.0 * BOOTSTRAP_SYMBOL as f64 / BOOTSTRAP_RATE) as i64;
             if take < avail && self.have_hint {
                 // nothing where the last frame said: look further on without the hint's short window
                 self.search_from = from + take / 2;
@@ -563,7 +614,8 @@ impl Sync {
         }
         let o = (self.frame_start - self.raw_start) as usize;
         if self.frame_samples == 0 {
-            let head = ((pp.fft_size + pp.guard) as f64 * 6.0 * rate / frame_rate).ceil() as i64 + 64;
+            let head =
+                ((pp.fft_size + pp.guard) as f64 * 6.0 * rate / frame_rate).ceil() as i64 + 64;
             if avail_end < self.frame_start + head {
                 return false;
             }
@@ -597,7 +649,11 @@ impl Sync {
                 self.locked = false;
                 return true;
             };
-            let mut len = pre.detail.as_ref().map(|d| frame_length_samples(&self.bs, &basic, d)).unwrap_or(0);
+            let mut len = pre
+                .detail
+                .as_ref()
+                .map(|d| frame_length_samples(&self.bs, &basic, d))
+                .unwrap_or(0);
             if len == 0 {
                 len = (self.min_to_next_sec * frame_rate) as usize;
             }
@@ -645,7 +701,9 @@ impl Sync {
 
 /// A tone for tests.
 pub fn tone(n: usize, f: f64, rate: f64) -> Vec<C32> {
-    (0..n).map(|i| expj(2.0 * PI * f * i as f64 / rate)).collect()
+    (0..n)
+        .map(|i| expj(2.0 * PI * f * i as f64 / rate))
+        .collect()
 }
 
 #[cfg(test)]
@@ -681,13 +739,14 @@ mod tests {
         let mut nz = Noise::new(5);
         let cfo = 7_345.0;
         for (i, v) in x.iter_mut().enumerate() {
-            *v = *v * expj(2.0 * PI * cfo * i as f64 / BOOTSTRAP_RATE) + c32(nz.gauss() * 0.1, nz.gauss() * 0.1);
+            *v = *v * expj(2.0 * PI * cfo * i as f64 / BOOTSTRAP_RATE)
+                + c32(nz.gauss() * 0.1, nz.gauss() * 0.1);
         }
         let f = find_bootstrap(&x, 20000.0, None);
         assert!(f.found && f.det.valid);
         assert!((f.start - 9000.0).abs() < 1.0, "{}", f.start);
         assert!((f.cfo_hz - cfo).abs() < 30.0, "{}", f.cfo_hz);
         assert_eq!(f.det.info, bs);
-        assert!(find_bootstrap(&vec![c32(f32::NAN, 0.0); 40000], 20000.0, None).found == false);
+        assert!(!find_bootstrap(&vec![c32(f32::NAN, 0.0); 40000], 20000.0, None).found);
     }
 }

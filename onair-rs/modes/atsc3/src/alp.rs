@@ -80,7 +80,9 @@ pub fn alp_segments(p: &AlpPacket, seg: usize) -> Vec<Vec<u8>> {
         let last = pos + n == p.data.len();
         let mut v = Vec::new();
         base_header(&mut v, p.ptype, 1, 0, n);
-        v.push(((seq & 0x1F) << 3) | if last { 4 } else { 0 } | if p.sid.is_some() { 2 } else { 0 });
+        v.push(
+            ((seq & 0x1F) << 3) | if last { 4 } else { 0 } | if p.sid.is_some() { 2 } else { 0 },
+        );
         if seq == 0 {
             if p.ptype == ALP_SIGNALING {
                 signaling_header(&mut v, p);
@@ -162,7 +164,11 @@ fn packet_length(b: &[u8]) -> Option<Option<usize>> {
             return Some(None);
         }
         let hdm = ahf && b[1] & 0x80 != 0;
-        let payload = if hdm { 187 + (numts - 1) * 184 } else { numts * 187 };
+        let payload = if hdm {
+            187 + (numts - 1) * 184
+        } else {
+            numts * 187
+        };
         return Some(Some(if ahf { 2 } else { 1 } + payload));
     }
     if n < 3 {
@@ -237,7 +243,11 @@ pub fn alp_parse(a: &[u8]) -> Option<Parsed> {
         let ahf = b[0] & 1 != 0;
         let hdm = ahf && b.get(1).is_some_and(|v| v & 0x80 != 0);
         let mut t = if ahf { 2 } else { 1 };
-        let need = t + if hdm { 187 + (numts - 1) * 184 } else { numts * 187 };
+        let need = t + if hdm {
+            187 + (numts - 1) * 184
+        } else {
+            numts * 187
+        };
         if n < need {
             return None;
         }
@@ -252,7 +262,11 @@ pub fn alp_parse(a: &[u8]) -> Option<Parsed> {
                 p.data.extend_from_slice(&b[t..t + 187]);
                 t += 187;
             } else {
-                p.data.extend_from_slice(&[h1, h2, (h3 & 0xF0) | (h3.wrapping_add(i as u8) & 0x0F)]);
+                p.data.extend_from_slice(&[
+                    h1,
+                    h2,
+                    (h3 & 0xF0) | (h3.wrapping_add(i as u8) & 0x0F),
+                ]);
                 p.data.extend_from_slice(&b[t..t + 184]);
                 t += 184;
             }
@@ -405,7 +419,10 @@ impl AlpReassembler {
             self.in_segments = true;
             self.seg_next = 1;
             self.seg_packet = s;
-        } else if self.in_segments && sn == self.seg_next && self.seg_packet.data.len() + s.data.len() <= 1 << 20 {
+        } else if self.in_segments
+            && sn == self.seg_next
+            && self.seg_packet.data.len() + s.data.len() <= 1 << 20
+        {
             self.seg_packet.data.extend_from_slice(&s.data);
             self.seg_next = self.seg_next.wrapping_add(1);
         } else {
@@ -534,7 +551,9 @@ mod tests {
     fn ip(n: usize, seed: u8) -> AlpPacket {
         AlpPacket {
             ptype: ALP_IPV4,
-            data: (0..n).map(|i| (i as u8).wrapping_mul(7).wrapping_add(seed)).collect(),
+            data: (0..n)
+                .map(|i| (i as u8).wrapping_mul(7).wrapping_add(seed))
+                .collect(),
             ..Default::default()
         }
     }
@@ -558,7 +577,9 @@ mod tests {
             starts.push(stream.len());
             stream.extend(s);
         }
-        let ts: Vec<u8> = (0..188 * 3).map(|i| if i % 188 == 0 { 0x47 } else { i as u8 }).collect();
+        let ts: Vec<u8> = (0..188 * 3)
+            .map(|i| if i % 188 == 0 { 0x47 } else { i as u8 })
+            .collect();
         starts.push(stream.len());
         stream.extend(alp_ts(&ts, 0));
         let conc = vec![ip(20, 5), ip(40, 6), ip(33, 7)];
@@ -569,10 +590,17 @@ mod tests {
         let room = 400;
         let mut pos = 0;
         while pos < stream.len() {
-            let ptr = starts.iter().find(|&&s| s >= pos && s < pos + room).map(|s| s - pos);
+            let ptr = starts
+                .iter()
+                .find(|&&s| s >= pos && s < pos + room)
+                .map(|s| s - pos);
             let (bb, used) = make_bb_packet(room + 2, &stream[pos..], ptr);
             let h = parse_bb_header(&bb).unwrap();
-            r.push(&bb[h.header_bytes..h.header_bytes + used], h.pointer, &mut out);
+            r.push(
+                &bb[h.header_bytes..h.header_bytes + used],
+                h.pointer,
+                &mut out,
+            );
             pos += used;
         }
         let mut want = pk.clone();

@@ -40,7 +40,10 @@ fn boxes(d: &[u8]) -> Vec<([u8; 4], usize, usize)> {
 }
 
 fn find_box<'a>(d: &'a [u8], ty: &[u8; 4]) -> Option<&'a [u8]> {
-    boxes(d).into_iter().find(|b| &b.0 == ty).map(|b| &d[b.1..b.2])
+    boxes(d)
+        .into_iter()
+        .find(|b| &b.0 == ty)
+        .map(|b| &d[b.1..b.2])
 }
 
 fn find_path<'a>(d: &'a [u8], path: &[&[u8; 4]]) -> Option<&'a [u8]> {
@@ -60,7 +63,12 @@ fn mk_box(ty: &[u8; 4], body: &[u8]) -> Vec<u8> {
 }
 
 fn full_box(ty: &[u8; 4], version: u8, flags: u32, body: &[u8]) -> Vec<u8> {
-    let mut b = vec![version, (flags >> 16) as u8, (flags >> 8) as u8, flags as u8];
+    let mut b = vec![
+        version,
+        (flags >> 16) as u8,
+        (flags >> 8) as u8,
+        flags as u8,
+    ];
     b.extend_from_slice(body);
     mk_box(ty, &b)
 }
@@ -190,14 +198,20 @@ pub fn parse_init(d: &[u8]) -> Option<TrackInfo> {
     let moov = find_box(d, b"moov")?;
     let trak = find_box(moov, b"trak")?;
     let tkhd = find_box(trak, b"tkhd")?;
-    let track_id = if *tkhd.first()? == 1 { be32(tkhd.get(..24)?, 20) } else { be32(tkhd.get(..16)?, 12) };
+    let track_id = if *tkhd.first()? == 1 {
+        be32(tkhd.get(..24)?, 20)
+    } else {
+        be32(tkhd.get(..16)?, 12)
+    };
     let mdhd = find_path(trak, &[b"mdia", b"mdhd"])?;
     let (timescale, lang) = if *mdhd.first()? == 1 {
         (be32(mdhd.get(..24)?, 20), be16(mdhd.get(..34)?, 32))
     } else {
         (be32(mdhd.get(..16)?, 12), be16(mdhd.get(..22)?, 20))
     };
-    let lang: String = (0..3).map(|i| (((lang >> (10 - 5 * i)) & 31) as u8 + 0x60) as char).collect();
+    let lang: String = (0..3)
+        .map(|i| (((lang >> (10 - 5 * i)) & 31) as u8 + 0x60) as char)
+        .collect();
     let stsd = find_path(trak, &[b"mdia", b"minf", b"stbl", b"stsd"])?;
     let entry = boxes(stsd.get(8..)?).into_iter().next()?;
     let e = &stsd[8..][entry.1..entry.2];
@@ -213,11 +227,19 @@ pub fn parse_init(d: &[u8]) -> Option<TrackInfo> {
         default_duration: 0,
         default_size: 0,
         default_flags: 0,
-        lang: if lang == "und" || !lang.chars().all(|c| c.is_ascii_lowercase()) { String::new() } else { lang },
+        lang: if lang == "und" || !lang.chars().all(|c| c.is_ascii_lowercase()) {
+            String::new()
+        } else {
+            lang
+        },
     };
     match &entry.0 {
         b"mp4a" => {
-            if let Some((oti, dsi)) = e.get(28..).and_then(|s| find_box(s, b"esds")).and_then(parse_esds) {
+            if let Some((oti, dsi)) = e
+                .get(28..)
+                .and_then(|s| find_box(s, b"esds"))
+                .and_then(parse_esds)
+            {
                 t.codec = match oti {
                     0x40 | 0x66 | 0x67 | 0x68 => Codec::Aac,
                     0x69 | 0x6B => Codec::MpegAudio,
@@ -230,12 +252,20 @@ pub fn parse_init(d: &[u8]) -> Option<TrackInfo> {
             }
         }
         b"avc1" | b"avc3" => {
-            if let Some((l, ps)) = e.get(78..).and_then(|s| find_box(s, b"avcC")).and_then(parse_avcc) {
+            if let Some((l, ps)) = e
+                .get(78..)
+                .and_then(|s| find_box(s, b"avcC"))
+                .and_then(parse_avcc)
+            {
                 (t.codec, t.nal_len, t.param_sets) = (Codec::Avc, l, ps);
             }
         }
         b"hvc1" | b"hev1" => {
-            if let Some((l, ps)) = e.get(78..).and_then(|s| find_box(s, b"hvcC")).and_then(parse_hvcc) {
+            if let Some((l, ps)) = e
+                .get(78..)
+                .and_then(|s| find_box(s, b"hvcC"))
+                .and_then(parse_hvcc)
+            {
                 (t.codec, t.nal_len, t.param_sets) = (Codec::Hevc, l, ps);
             }
         }
@@ -273,13 +303,19 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
         }
         let moof_start = b.1 - 8;
         let moof = &d[b.1..b.2];
-        let mdat_end = top[i + 1..].iter().find(|x| &x.0 == b"mdat").map(|x| x.2).unwrap_or(d.len());
+        let mdat_end = top[i + 1..]
+            .iter()
+            .find(|x| &x.0 == b"mdat")
+            .map(|x| x.2)
+            .unwrap_or(d.len());
         for tb in boxes(moof) {
             if &tb.0 != b"traf" {
                 continue;
             }
             let traf = &moof[tb.1..tb.2];
-            let Some(tfhd) = find_box(traf, b"tfhd") else { continue };
+            let Some(tfhd) = find_box(traf, b"tfhd") else {
+                continue;
+            };
             if tfhd.len() < 8 {
                 continue;
             }
@@ -290,7 +326,10 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
             let mut pos = 8;
             let mut base = moof_start as u64;
             let mut rd = |n: usize| -> Option<u64> {
-                let v = tfhd.get(pos..pos + n)?.iter().fold(0u64, |a, &x| (a << 8) | x as u64);
+                let v = tfhd
+                    .get(pos..pos + n)?
+                    .iter()
+                    .fold(0u64, |a, &x| (a << 8) | x as u64);
                 pos += n;
                 Some(v)
             };
@@ -301,11 +340,25 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
             if fl & 2 != 0 {
                 rd(4);
             }
-            let dd = if fl & 8 != 0 { rd(4).unwrap_or(0) as u32 } else { t.default_duration };
-            let ds = if fl & 0x10 != 0 { rd(4).unwrap_or(0) as u32 } else { t.default_size };
-            let df = if fl & 0x20 != 0 { rd(4).unwrap_or(0) as u32 } else { t.default_flags };
+            let dd = if fl & 8 != 0 {
+                rd(4).unwrap_or(0) as u32
+            } else {
+                t.default_duration
+            };
+            let ds = if fl & 0x10 != 0 {
+                rd(4).unwrap_or(0) as u32
+            } else {
+                t.default_size
+            };
+            let df = if fl & 0x20 != 0 {
+                rd(4).unwrap_or(0) as u32
+            } else {
+                t.default_flags
+            };
             let mut dts = match find_box(traf, b"tfdt") {
-                Some(f) if f.len() >= 12 && f[0] == 1 => ((be32(f, 4) as u64) << 32) | be32(f, 8) as u64,
+                Some(f) if f.len() >= 12 && f[0] == 1 => {
+                    ((be32(f, 4) as u64) << 32) | be32(f, 8) as u64
+                }
                 Some(f) if f.len() >= 8 => be32(f, 4) as u64,
                 _ => 0,
             };
@@ -334,7 +387,11 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
                     first_flags = Some(be32(v, 0));
                     p += 4;
                 }
-                let per = [0x100, 0x200, 0x400, 0x800].iter().filter(|&&f| tf & f != 0).count() * 4;
+                let per = [0x100, 0x200, 0x400, 0x800]
+                    .iter()
+                    .filter(|&&f| tf & f != 0)
+                    .count()
+                    * 4;
                 if count > (tr.len().saturating_sub(p)) / per.max(1) || count > 100_000 {
                     break;
                 }
@@ -350,9 +407,20 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
                     };
                     let dur = f(0x100, dd);
                     let size = f(0x200, ds) as u64;
-                    let flags = f(0x400, if k == 0 { first_flags.unwrap_or(df) } else { df });
+                    let flags = f(
+                        0x400,
+                        if k == 0 {
+                            first_flags.unwrap_or(df)
+                        } else {
+                            df
+                        },
+                    );
                     let cto = f(0x800, 0);
-                    let cto = if version == 0 { cto as i64 } else { cto as i32 as i64 };
+                    let cto = if version == 0 {
+                        cto as i64
+                    } else {
+                        cto as i32 as i64
+                    };
                     if off + size > mdat_end as u64 {
                         return out;
                     }
@@ -380,7 +448,7 @@ pub fn mp4_audio_init(track_id: u32, timescale: u32, lang: &str) -> Vec<u8> {
     put32(&mut ftyp, 0);
     ftyp.extend_from_slice(b"iso6dashmsix");
     let unity = [0x0001_0000u32, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000];
-    let mut mvhd = vec![0u8; 100];
+    let mut mvhd = [0u8; 100];
     mvhd[12..16].copy_from_slice(&1000u32.to_be_bytes());
     mvhd[20..24].copy_from_slice(&0x0001_0000u32.to_be_bytes());
     mvhd[24] = 1;
@@ -388,17 +456,19 @@ pub fn mp4_audio_init(track_id: u32, timescale: u32, lang: &str) -> Vec<u8> {
         mvhd[36 + 4 * i..40 + 4 * i].copy_from_slice(&v.to_be_bytes());
     }
     mvhd[96..100].copy_from_slice(&(track_id + 1).to_be_bytes());
-    let mut tkhd = vec![0u8; 84];
+    let mut tkhd = [0u8; 84];
     tkhd[12..16].copy_from_slice(&track_id.to_be_bytes());
     tkhd[36] = 1;
     for (i, v) in unity.iter().enumerate() {
         tkhd[40 + 4 * i..44 + 4 * i].copy_from_slice(&v.to_be_bytes());
     }
-    let mut mdhd = vec![0u8; 24];
+    let mut mdhd = [0u8; 24];
     mdhd[12..16].copy_from_slice(&timescale.to_be_bytes());
     let l = lang.as_bytes();
     let code = if l.len() == 3 {
-        l.iter().fold(0u16, |a, &c| (a << 5) | ((c.wrapping_sub(0x60)) & 31) as u16)
+        l.iter().fold(0u16, |a, &c| {
+            (a << 5) | ((c.wrapping_sub(0x60)) & 31) as u16
+        })
     } else {
         0x55C4
     };
@@ -451,7 +521,12 @@ pub fn mp4_audio_init(track_id: u32, timescale: u32, lang: &str) -> Vec<u8> {
 }
 
 /// A media segment (moof + mdat) of samples (duration, data) from decode time `base`.
-pub fn mp4_media_segment(track_id: u32, seq: u32, base: u64, samples: &[(u32, Vec<u8>)]) -> Vec<u8> {
+pub fn mp4_media_segment(
+    track_id: u32,
+    seq: u32,
+    base: u64,
+    samples: &[(u32, Vec<u8>)],
+) -> Vec<u8> {
     let mut tfhd = Vec::new();
     put32(&mut tfhd, track_id);
     let mut tfdt = Vec::new();
@@ -578,7 +653,10 @@ impl Remux {
     }
 
     pub fn stream_count(&self) -> usize {
-        self.streams.values().filter(|s| s.info.codec != Codec::Other).count()
+        self.streams
+            .values()
+            .filter(|s| s.info.codec != Codec::Other)
+            .count()
     }
 
     fn stream_type(c: Codec) -> u8 {
@@ -592,7 +670,10 @@ impl Remux {
     }
 
     fn pcr_pid(&self) -> u16 {
-        let v = self.streams.values().filter(|s| s.info.codec != Codec::Other);
+        let v = self
+            .streams
+            .values()
+            .filter(|s| s.info.codec != Codec::Other);
         v.clone()
             .find(|s| matches!(s.info.codec, Codec::Avc | Codec::Hevc))
             .or_else(|| v.clone().next())
@@ -602,8 +683,22 @@ impl Remux {
 
     fn psi(&mut self) {
         let ts_id = self.program;
-        let mut s = vec![0x00, 0xB0, 0, (ts_id >> 8) as u8, ts_id as u8, 0xC1 | (self.version << 1), 0, 0];
-        s.extend_from_slice(&[(self.program >> 8) as u8, self.program as u8, 0xE0 | (PMT_PID >> 8) as u8, PMT_PID as u8]);
+        let mut s = vec![
+            0x00,
+            0xB0,
+            0,
+            (ts_id >> 8) as u8,
+            ts_id as u8,
+            0xC1 | (self.version << 1),
+            0,
+            0,
+        ];
+        s.extend_from_slice(&[
+            (self.program >> 8) as u8,
+            self.program as u8,
+            0xE0 | (PMT_PID >> 8) as u8,
+            PMT_PID as u8,
+        ]);
         section_packets(0, &finish_section(s), &mut self.cc_pat, &mut self.out);
         let pcr = self.pcr_pid();
         let mut s = vec![
@@ -633,18 +728,47 @@ impl Remux {
                 desc.extend_from_slice(st.info.lang.as_bytes());
                 desc.push(0);
             }
-            s.extend_from_slice(&[ty, 0xE0 | (st.pid >> 8) as u8, st.pid as u8, 0xF0, desc.len() as u8]);
+            s.extend_from_slice(&[
+                ty,
+                0xE0 | (st.pid >> 8) as u8,
+                st.pid as u8,
+                0xF0,
+                desc.len() as u8,
+            ]);
             s.extend(desc);
         }
         section_packets(PMT_PID, &finish_section(s), &mut self.cc_pmt, &mut self.out);
-        let mut s = vec![0x42, 0xF0, 0, (ts_id >> 8) as u8, ts_id as u8, 0xC1 | (self.version << 1), 0, 0, 0, 0, 0xFF];
+        let mut s = vec![
+            0x42,
+            0xF0,
+            0,
+            (ts_id >> 8) as u8,
+            ts_id as u8,
+            0xC1 | (self.version << 1),
+            0,
+            0,
+            0,
+            0,
+            0xFF,
+        ];
         let p = &self.provider.as_bytes()[..self.provider.len().min(60)];
         let n = &self.name.as_bytes()[..self.name.len().min(60)];
-        let mut d = vec![0x48, (3 + p.len() + n.len()) as u8, if video { 1 } else { 2 }, p.len() as u8];
+        let mut d = vec![
+            0x48,
+            (3 + p.len() + n.len()) as u8,
+            if video { 1 } else { 2 },
+            p.len() as u8,
+        ];
         d.extend_from_slice(p);
         d.push(n.len() as u8);
         d.extend_from_slice(n);
-        s.extend_from_slice(&[(self.program >> 8) as u8, self.program as u8, 0xFC, 0x80, d.len() as u8]);
+        s.extend_from_slice(&[
+            (self.program >> 8) as u8,
+            self.program as u8,
+            0xFC,
+            0x80,
+            d.len() as u8,
+        ]);
         s.extend(d);
         section_packets(0x11, &finish_section(s), &mut self.cc_sdt, &mut self.out);
     }
@@ -656,9 +780,16 @@ impl Remux {
             if info.codec == Codec::Other {
                 self.dropped_codecs.insert(info.fourcc.clone());
             }
-            let changed = self.streams.get(&comp).is_none_or(|s| s.info.codec != info.codec);
+            let changed = self
+                .streams
+                .get(&comp)
+                .is_none_or(|s| s.info.codec != info.codec);
             if changed && self.streams.len() < 16 {
-                let pid = self.streams.get(&comp).map(|s| s.pid).unwrap_or(FIRST_ES_PID + self.streams.len() as u16);
+                let pid = self
+                    .streams
+                    .get(&comp)
+                    .map(|s| s.pid)
+                    .unwrap_or(FIRST_ES_PID + self.streams.len() as u16);
                 self.streams.insert(comp, Stream { info, pid, cc: 0 });
                 self.version = (self.version + 1) & 31;
                 self.psi();
@@ -671,7 +802,9 @@ impl Remux {
             return;
         }
         let pcr_pid = self.pcr_pid();
-        let Some(st) = self.streams.get(&comp) else { return };
+        let Some(st) = self.streams.get(&comp) else {
+            return;
+        };
         if st.info.codec == Codec::Other {
             return;
         }
@@ -684,7 +817,9 @@ impl Remux {
             self.since_psi = 0;
             self.psi();
         }
-        let Some(st) = self.streams.get_mut(&comp) else { return };
+        let Some(st) = self.streams.get_mut(&comp) else {
+            return;
+        };
         let ts = st.info.timescale as f64;
         let t0 = *self.t0.get_or_insert(samples[0].dts as f64 / ts - 1.0);
         for s in samples {
@@ -710,7 +845,9 @@ impl Remux {
                     let nl = st.info.nal_len;
                     let mut p = 0;
                     while p + nl <= s.data.len() {
-                        let l = s.data[p..p + nl].iter().fold(0usize, |a, &x| (a << 8) | x as usize);
+                        let l = s.data[p..p + nl]
+                            .iter()
+                            .fold(0usize, |a, &x| (a << 8) | x as usize);
                         p += nl;
                         if l > s.data.len() - p {
                             break;
@@ -743,7 +880,10 @@ mod tests {
     fn mp4_round_trip_and_ts() {
         let init = mp4_audio_init(1, 48000, "eng");
         let t = parse_init(&init).unwrap();
-        assert_eq!((t.track_id, t.timescale, t.codec, t.lang.as_str()), (1, 48000, Codec::MpegAudio, "eng"));
+        assert_eq!(
+            (t.track_id, t.timescale, t.codec, t.lang.as_str()),
+            (1, 48000, Codec::MpegAudio, "eng")
+        );
         let frames: Vec<(u32, Vec<u8>)> = (0..5).map(|i| (1152, vec![i as u8; 384])).collect();
         let seg = mp4_media_segment(1, 1, 1152 * 100, &frames);
         let s = parse_media(&seg, &t);

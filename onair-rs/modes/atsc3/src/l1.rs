@@ -193,28 +193,32 @@ const SO4: [usize; 18] = [0, 15, 5, 16, 17, 1, 6, 13, 11, 4, 7, 12, 8, 14, 2, 3,
 const SO5: [usize; 18] = [2, 4, 5, 17, 9, 7, 1, 6, 15, 8, 10, 14, 16, 0, 11, 13, 12, 3];
 const SO7: [usize; 18] = [15, 7, 8, 11, 5, 10, 16, 4, 12, 3, 0, 6, 9, 1, 14, 17, 2, 13];
 const PO_BASIC: [usize; 36] = [
-    20, 23, 25, 32, 38, 41, 18, 9, 10, 11, 31, 24, 14, 15, 26, 40, 33, 19, 28, 34, 16, 39, 27, 30, 21, 44, 43, 35,
-    42, 36, 12, 13, 29, 22, 37, 17,
+    20, 23, 25, 32, 38, 41, 18, 9, 10, 11, 31, 24, 14, 15, 26, 40, 33, 19, 28, 34, 16, 39, 27, 30,
+    21, 44, 43, 35, 42, 36, 12, 13, 29, 22, 37, 17,
 ];
 const PO1: [usize; 36] = [
-    16, 22, 27, 30, 37, 44, 20, 23, 25, 32, 38, 41, 9, 10, 17, 18, 21, 33, 35, 14, 28, 12, 15, 19, 11, 24, 29, 34,
-    36, 13, 40, 43, 31, 26, 39, 42,
+    16, 22, 27, 30, 37, 44, 20, 23, 25, 32, 38, 41, 9, 10, 17, 18, 21, 33, 35, 14, 28, 12, 15, 19,
+    11, 24, 29, 34, 36, 13, 40, 43, 31, 26, 39, 42,
 ];
 const PO2: [usize; 36] = [
-    9, 31, 23, 10, 11, 25, 43, 29, 36, 16, 27, 34, 26, 18, 37, 15, 13, 17, 35, 21, 20, 24, 44, 12, 22, 40, 19, 32,
-    38, 41, 30, 33, 14, 28, 39, 42,
+    9, 31, 23, 10, 11, 25, 43, 29, 36, 16, 27, 34, 26, 18, 37, 15, 13, 17, 35, 21, 20, 24, 44, 12,
+    22, 40, 19, 32, 38, 41, 30, 33, 14, 28, 39, 42,
 ];
 const PO3: [usize; 27] = [
-    19, 37, 30, 42, 23, 44, 27, 40, 21, 34, 25, 32, 29, 24, 26, 35, 39, 20, 18, 43, 31, 36, 38, 22, 33, 28, 41,
+    19, 37, 30, 42, 23, 44, 27, 40, 21, 34, 25, 32, 29, 24, 26, 35, 39, 20, 18, 43, 31, 36, 38, 22,
+    33, 28, 41,
 ];
 const PO4: [usize; 27] = [
-    20, 35, 42, 39, 26, 23, 30, 18, 28, 37, 32, 27, 44, 43, 41, 40, 38, 36, 34, 33, 31, 29, 25, 24, 22, 21, 19,
+    20, 35, 42, 39, 26, 23, 30, 18, 28, 37, 32, 27, 44, 43, 41, 40, 38, 36, 34, 33, 31, 29, 25, 24,
+    22, 21, 19,
 ];
 const PO5: [usize; 27] = [
-    19, 37, 33, 26, 40, 43, 22, 29, 24, 35, 44, 31, 27, 20, 21, 39, 25, 42, 34, 18, 32, 38, 23, 30, 28, 36, 41,
+    19, 37, 33, 26, 40, 43, 22, 29, 24, 35, 44, 31, 27, 20, 21, 39, 25, 42, 34, 18, 32, 38, 23, 30,
+    28, 36, 41,
 ];
 const PO7: [usize; 27] = [
-    44, 23, 29, 33, 24, 28, 21, 27, 42, 18, 22, 31, 32, 37, 43, 30, 25, 35, 20, 34, 39, 36, 19, 41, 40, 26, 38,
+    44, 23, 29, 33, 24, 28, 21, 27, 42, 18, 22, 31, 32, 37, 43, 30, 25, 35, 20, 34, 39, 36, 19, 41,
+    40, 26, 38,
 ];
 
 fn prot_for(detail: bool, mode: usize) -> Prot {
@@ -241,7 +245,20 @@ fn prot_for(detail: bool, mode: usize) -> Prot {
         const ETA: [usize; 5] = [2, 2, 2, 4, 6];
         const B: [i64; 5] = [9360, 11460, 12360, 12292, 12350];
         const N: [Nuc; 5] = [Nuc::Qpsk, Nuc::Qpsk, Nuc::Qpsk, Nuc::N16, Nuc::N64];
-        let mut p = base(3, 3240, 12960, 9, false, &SO_BASIC[..], &PO_BASIC[..], ETA[m], 0, 1, B[m], N[m]);
+        let mut p = base(
+            3,
+            3240,
+            12960,
+            9,
+            false,
+            &SO_BASIC[..],
+            &PO_BASIC[..],
+            ETA[m],
+            0,
+            1,
+            B[m],
+            N[m],
+        );
         p.rc_num = 0;
         p.rc_den = 1;
         p.rd = 3672;
@@ -250,19 +267,110 @@ fn prot_for(detail: bool, mode: usize) -> Prot {
     }
     match mode {
         1 => {
-            let mut p = base(3, 3240, 12960, 9, false, &SO1[..], &PO1[..], 2, 7, 2, 0, Nuc::Qpsk);
+            let mut p = base(
+                3,
+                3240,
+                12960,
+                9,
+                false,
+                &SO1[..],
+                &PO1[..],
+                2,
+                7,
+                2,
+                0,
+                Nuc::Qpsk,
+            );
             p.rc_num = 61;
             p.rc_den = 16;
             p.rd = -508;
             p.rep_on = true;
             p
         }
-        2 => base(3, 3240, 12960, 9, false, &SO2[..], &PO2[..], 2, 2, 1, 6036, Nuc::Qpsk),
-        3 => base(6, 6480, 9720, 18, true, &SO3[..], &PO3[..], 2, 11, 16, 4653, Nuc::Qpsk),
-        4 => base(6, 6480, 9720, 18, true, &SO4[..], &PO4[..], 4, 29, 32, 3200, Nuc::N16),
-        5 => base(6, 6480, 9720, 18, true, &SO5[..], &PO5[..], 6, 3, 4, 4284, Nuc::N64),
-        6 => base(6, 6480, 9720, 18, true, &SO4[..], &PO4[..], 8, 11, 16, 4900, Nuc::N256a),
-        _ => base(6, 6480, 9720, 18, true, &SO7[..], &PO7[..], 8, 49, 256, 8246, Nuc::N256b),
+        2 => base(
+            3,
+            3240,
+            12960,
+            9,
+            false,
+            &SO2[..],
+            &PO2[..],
+            2,
+            2,
+            1,
+            6036,
+            Nuc::Qpsk,
+        ),
+        3 => base(
+            6,
+            6480,
+            9720,
+            18,
+            true,
+            &SO3[..],
+            &PO3[..],
+            2,
+            11,
+            16,
+            4653,
+            Nuc::Qpsk,
+        ),
+        4 => base(
+            6,
+            6480,
+            9720,
+            18,
+            true,
+            &SO4[..],
+            &PO4[..],
+            4,
+            29,
+            32,
+            3200,
+            Nuc::N16,
+        ),
+        5 => base(
+            6,
+            6480,
+            9720,
+            18,
+            true,
+            &SO5[..],
+            &PO5[..],
+            6,
+            3,
+            4,
+            4284,
+            Nuc::N64,
+        ),
+        6 => base(
+            6,
+            6480,
+            9720,
+            18,
+            true,
+            &SO4[..],
+            &PO4[..],
+            8,
+            11,
+            16,
+            4900,
+            Nuc::N256a,
+        ),
+        _ => base(
+            6,
+            6480,
+            9720,
+            18,
+            true,
+            &SO7[..],
+            &PO7[..],
+            8,
+            49,
+            256,
+            8246,
+            Nuc::N256b,
+        ),
     }
 }
 
@@ -307,12 +415,16 @@ fn info_positions(p: &Prot, nouter: usize) -> Vec<usize> {
     let npad = (p.kldpc - nouter) / 360;
     for j in 0..npad.min(p.short_order.len()) {
         let g = p.short_order[j];
-        pad[360 * g..360 * (g + 1)].iter_mut().for_each(|v| *v = true);
+        pad[360 * g..360 * (g + 1)]
+            .iter_mut()
+            .for_each(|v| *v = true);
     }
     let part = p.kldpc - nouter - 360 * npad;
     if npad < p.ng_info {
         let g = p.short_order[npad];
-        pad[360 * g..360 * g + part].iter_mut().for_each(|v| *v = true);
+        pad[360 * g..360 * g + part]
+            .iter_mut()
+            .for_each(|v| *v = true);
     }
     (0..p.kldpc).filter(|&i| !pad[i]).collect()
 }
@@ -486,7 +598,7 @@ fn segments(size_bytes: usize, mode: usize) -> (usize, usize) {
 
 /// Cells of an L1-Detail of `size_bytes` in FEC mode 1..7.
 pub fn l1_detail_cells(size_bytes: usize, mode: usize) -> usize {
-    if !(1..=7).contains(&mode) || size_bytes < 25 || size_bytes > 8191 {
+    if !(1..=7).contains(&mode) || !(25..=8191).contains(&size_bytes) {
         return 0;
     }
     let (n, ksig) = segments(size_bytes, mode);
@@ -494,7 +606,7 @@ pub fn l1_detail_cells(size_bytes: usize, mode: usize) -> usize {
 }
 
 pub fn encode_l1_detail(bits: &[u8], mode: usize) -> Option<Vec<C32>> {
-    if !(1..=7).contains(&mode) || bits.len() % 8 != 0 || bits.len() < 200 {
+    if !(1..=7).contains(&mode) || !bits.len().is_multiple_of(8) || bits.len() < 200 {
         return None;
     }
     let p = prot_for(true, mode);
@@ -510,7 +622,13 @@ pub fn encode_l1_detail(bits: &[u8], mode: usize) -> Option<Vec<C32>> {
     Some(cells)
 }
 
-pub fn decode_l1_detail(cells: &[C32], noise: f32, mode: usize, size_bytes: usize, w: &[f32]) -> Option<Vec<u8>> {
+pub fn decode_l1_detail(
+    cells: &[C32],
+    noise: f32,
+    mode: usize,
+    size_bytes: usize,
+    w: &[f32],
+) -> Option<Vec<u8>> {
     let need = l1_detail_cells(size_bytes, mode);
     if need == 0 || cells.len() < need {
         return None;
@@ -521,7 +639,13 @@ pub fn decode_l1_detail(cells: &[C32], noise: f32, mode: usize, size_bytes: usiz
     let mut bits = Vec::new();
     for i in 0..n {
         let ws = w.get(i * rows..(i + 1) * rows).unwrap_or(&[]);
-        bits.extend(decode_block(&p, &cells[i * rows..(i + 1) * rows], noise, ksig, ws)?);
+        bits.extend(decode_block(
+            &p,
+            &cells[i * rows..(i + 1) * rows],
+            noise,
+            ksig,
+            ws,
+        )?);
     }
     bits.truncate(size_bytes * 8);
     Some(bits)
@@ -629,7 +753,12 @@ pub fn pack_l1_detail(b: &L1Basic, d: &L1Detail, size_bytes: usize) -> Vec<u8> {
         }
     }
     let num_rf = d.bonded_bsid.len();
-    for (i, sf) in d.subframes.iter().enumerate().take(b.num_subframes as usize + 1) {
+    for (i, sf) in d
+        .subframes
+        .iter()
+        .enumerate()
+        .take(b.num_subframes as usize + 1)
+    {
         if i > 0 {
             p(&mut w, sf.mimo, 1);
             p(&mut w, sf.miso, 2);
@@ -705,10 +834,18 @@ pub fn pack_l1_detail(b: &L1Basic, d: &L1Detail, size_bytes: usize) -> Vec<u8> {
                     p(&mut w, q.hti_num_ti_blocks, 4);
                     p(&mut w, q.hti_num_fec_blocks_max, 12);
                     if q.hti_inter_subframe == 0 {
-                        p(&mut w, q.hti_num_fec_blocks.first().copied().unwrap_or(0), 12);
+                        p(
+                            &mut w,
+                            q.hti_num_fec_blocks.first().copied().unwrap_or(0),
+                            12,
+                        );
                     } else {
                         for k in 0..=q.hti_num_ti_blocks as usize {
-                            p(&mut w, q.hti_num_fec_blocks.get(k).copied().unwrap_or(0), 12);
+                            p(
+                                &mut w,
+                                q.hti_num_fec_blocks.get(k).copied().unwrap_or(0),
+                                12,
+                            );
                         }
                     }
                     p(&mut w, q.hti_cell_interleaver, 1);
@@ -736,7 +873,7 @@ pub fn l1_detail_size_bytes(b: &L1Basic, d: &L1Detail) -> usize {
 }
 
 pub fn unpack_l1_detail(b: &L1Basic, bits: &[u8]) -> Option<L1Detail> {
-    if bits.len() < 200 || bits.len() % 8 != 0 {
+    if bits.len() < 200 || !bits.len().is_multiple_of(8) {
         return None;
     }
     let limit = bits.len() - 32;
@@ -965,7 +1102,11 @@ mod tests {
             for v in c.iter_mut() {
                 *v += c32(s * nz.gauss(), s * nz.gauss());
             }
-            assert_eq!(decode_l1_basic(&c, 2.0 * s * s, mode, &[]), Some(b.clone()), "basic mode {mode}");
+            assert_eq!(
+                decode_l1_basic(&c, 2.0 * s * s, mode, &[]),
+                Some(b.clone()),
+                "basic mode {mode}"
+            );
         }
         for mode in 1..=7 {
             let mut c = encode_l1_detail(&bits, mode).expect("detail");

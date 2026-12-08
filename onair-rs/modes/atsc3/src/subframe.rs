@@ -78,7 +78,9 @@ pub fn sp_amplitude(s: &SubframeParams) -> f64 {
 }
 /// Table 9.11: L1D_guard_interval -> samples (0 reserved).
 pub fn guard_from_code(c: u32) -> usize {
-    const G: [usize; 16] = [0, 192, 384, 512, 768, 1024, 1536, 2048, 2432, 3072, 3648, 4096, 4864, 0, 0, 0];
+    const G: [usize; 16] = [
+        0, 192, 384, 512, 768, 1024, 1536, 2048, 2432, 3072, 3648, 4096, 4864, 0, 0, 0,
+    ];
     G[(c & 15) as usize]
 }
 pub fn fft_from_code(c: u32) -> usize {
@@ -136,7 +138,11 @@ fn additional_cps(s: &SubframeParams) -> Vec<usize> {
         (15, 16384) => vec![(3488, false), (5824, true), (11488, true)],
         _ => vec![],
     };
-    let mut out: Vec<usize> = v.into_iter().filter(|e| !(e.1 && odd)).map(|e| e.0).collect();
+    let mut out: Vec<usize> = v
+        .into_iter()
+        .filter(|e| !(e.1 && odd))
+        .map(|e| e.0)
+        .collect();
     if s.fft_size == 8192 && s.sp_pattern == 15 {
         out = match s.cred {
             0 | 3 | 4 => vec![1696, 2880, 5728],
@@ -193,7 +199,10 @@ pub fn active_cells(s: &SubframeParams, l: usize) -> usize {
 }
 
 pub fn total_cells(s: &SubframeParams, prefix: usize) -> usize {
-    prefix + (0..s.num_symbols).map(|l| active_cells(s, l)).sum::<usize>()
+    prefix
+        + (0..s.num_symbols)
+            .map(|l| active_cells(s, l))
+            .sum::<usize>()
 }
 
 fn pilot_value(kd: u8, r: u8, asp: f64, acp: f64) -> f32 {
@@ -232,7 +241,11 @@ pub fn modulate_subframe(s: &SubframeParams, active: &[C32]) -> Vec<C32> {
     let mut pos = 0;
     for l in 0..s.num_symbols {
         let nd = data_cells(s, l);
-        let nulls = if is_boundary(s, l) { s.sbs_null_cells } else { 0 };
+        let nulls = if is_boundary(s, l) {
+            s.sbs_null_cells
+        } else {
+            0
+        };
         let mut cells = vec![c32(0.0, 0.0); nd];
         let mut i = nulls / 2;
         while i < nd.saturating_sub(nulls - nulls / 2) && pos < active.len() {
@@ -291,7 +304,11 @@ pub fn receive_symbol(s: &SubframeParams, l: usize, x: &[C32]) -> Option<SymbolR
     if nvs > 3e-3 {
         let dy = sp_dy(s.sp_pattern);
         let bnd = is_boundary(s, l);
-        let (d, k0) = if bnd { (dx, 0) } else { (dx * dy, dx * (l % dy)) };
+        let (d, k0) = if bnd {
+            (dx, 0)
+        } else {
+            (dx * dy, dx * (l % dy))
+        };
         let mut est = vec![c32(0.0, 0.0); noc];
         let mut okp = vec![false; noc];
         for k in (k0..noc).step_by(d) {
@@ -309,7 +326,12 @@ pub fn receive_symbol(s: &SubframeParams, l: usize, x: &[C32]) -> Option<SymbolR
 }
 
 /// Symbol l's channel from the scattered pilots of its neighbours as well (a comb of spacing dx).
-fn time_comb_channel(s: &SubframeParams, rx: &[SymbolRx], kinds: &[Vec<u8>], l: usize) -> Option<Vec<C32>> {
+fn time_comb_channel(
+    s: &SubframeParams,
+    rx: &[SymbolRx],
+    kinds: &[Vec<u8>],
+    l: usize,
+) -> Option<Vec<C32>> {
     let noc = num_carriers(s.fft_size, s.cred);
     let (dx, dy) = (sp_dx(s.sp_pattern), sp_dy(s.sp_pattern));
     let ll = rx.len();
@@ -375,7 +397,11 @@ fn symbol_cells(s: &SubframeParams, l: usize, rx: &SymbolRx, kind: &[u8]) -> (Ve
     let noc = kind.len();
     let hm: f64 = rx.hch.iter().map(|c| c.norm_sqr() as f64).sum();
     let lim = (FADE_ERASE as f64 * hm / noc as f64) as f32;
-    let inv = if hm > 0.0 { (noc as f64 / hm) as f32 } else { 0.0 };
+    let inv = if hm > 0.0 {
+        (noc as f64 / hm) as f32
+    } else {
+        0.0
+    };
     let mut a = Vec::new();
     let mut aw = Vec::new();
     for k in 0..noc {
@@ -436,7 +462,11 @@ pub fn demodulate_subframe(s: &SubframeParams, x: &[C32]) -> Option<SubframeRx> 
     for l in 0..s.num_symbols {
         let (cells, w) = symbol_cells(s, l, &rx[l], &kinds[l]);
         let nd = cells.len();
-        let nulls = if is_boundary(s, l) { s.sbs_null_cells } else { 0 };
+        let nulls = if is_boundary(s, l) {
+            s.sbs_null_cells
+        } else {
+            0
+        };
         let end = nd.saturating_sub(nulls - nulls / 2);
         for i in nulls / 2..end {
             out.cells.push(cells[i]);
@@ -471,7 +501,10 @@ pub fn plp_cell_index(a: &PlpAlloc, k: usize) -> usize {
 pub fn multiplex(s: &SubframeParams, prefix: usize, plps: &[(PlpAlloc, Vec<C32>)]) -> Vec<C32> {
     let total = total_cells(s, prefix);
     let seq = bb_scramble_sequence(total);
-    let mut all: Vec<C32> = seq.iter().map(|&b| c32(1.0 - 2.0 * b as f32, 0.0)).collect();
+    let mut all: Vec<C32> = seq
+        .iter()
+        .map(|&b| c32(1.0 - 2.0 * b as f32, 0.0))
+        .collect();
     for (a, cells) in plps {
         for (k, &c) in cells.iter().enumerate().take(a.size) {
             let i = plp_cell_index(a, k);
@@ -502,12 +535,23 @@ mod tests {
             };
             let n = total_cells(&s, 0);
             let cells: Vec<C32> = (0..n)
-                .map(|i| c32(if i % 3 == 0 { 0.7 } else { -0.7 }, if i % 5 < 2 { 0.7 } else { -0.7 }))
+                .map(|i| {
+                    c32(
+                        if i % 3 == 0 { 0.7 } else { -0.7 },
+                        if i % 5 < 2 { 0.7 } else { -0.7 },
+                    )
+                })
                 .collect();
             let x = modulate_subframe(&s, &cells);
             let r = demodulate_subframe(&s, &x).expect("demod");
             assert_eq!(r.cells.len(), n);
-            let err: f32 = r.cells.iter().zip(&cells).map(|(a, b)| (a - b).norm_sqr()).sum::<f32>() / n as f32;
+            let err: f32 = r
+                .cells
+                .iter()
+                .zip(&cells)
+                .map(|(a, b)| (a - b).norm_sqr())
+                .sum::<f32>()
+                / n as f32;
             assert!(err < 1e-6, "sp {sp}: {err}");
         }
     }

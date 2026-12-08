@@ -158,7 +158,8 @@ impl Station {
         if self.stream.len() > 4 << 20 {
             return;
         }
-        self.starts.push_back(self.stream_base + self.stream.len() as u64);
+        self.starts
+            .push_back(self.stream_base + self.stream.len() as u64);
         self.stream.extend(a.iter().copied());
     }
 
@@ -202,12 +203,23 @@ impl Station {
         self.object(0, 1, 0, &gzip_stored(&sls_package()));
         self.object(AUDIO_TSI, INIT_TOI, 5, &mp4_audio_init(1, 48000, "eng"));
         self.t += dt;
-        while (self.audio_base + self.audio.len() as u64 + 1) as f64 * FRAME_SAMPLES as f64 / 48000.0 <= self.t {
+        while (self.audio_base + self.audio.len() as u64 + 1) as f64 * FRAME_SAMPLES as f64
+            / 48000.0
+            <= self.t
+        {
             self.audio.push(self.enc.frame());
             if self.audio.len() == SEG_FRAMES {
-                let samples: Vec<(u32, Vec<u8>)> =
-                    self.audio.drain(..).map(|f| (FRAME_SAMPLES as u32, f)).collect();
-                let seg = mp4_media_segment(1, self.seq, self.audio_base * FRAME_SAMPLES as u64, &samples);
+                let samples: Vec<(u32, Vec<u8>)> = self
+                    .audio
+                    .drain(..)
+                    .map(|f| (FRAME_SAMPLES as u32, f))
+                    .collect();
+                let seg = mp4_media_segment(
+                    1,
+                    self.seq,
+                    self.audio_base * FRAME_SAMPLES as u64,
+                    &samples,
+                );
                 self.object(AUDIO_TSI, self.seq, 8, &seg);
                 self.seq += 1;
                 self.audio_base += SEG_FRAMES as u64;
@@ -288,7 +300,10 @@ impl Atsc3Gen {
         let fs = frame_setup();
         let bs = generate_bootstrap(&fs.bs);
         let mut bs_samples = resample_exact_rot(&bs, BOOTSTRAP_RATE, RATE, 0.0, 0.0, 0.0);
-        bs_samples.resize((bs.len() as f64 * RATE / BOOTSTRAP_RATE).round() as usize, c32(0.0, 0.0));
+        bs_samples.resize(
+            (bs.len() as f64 * RATE / BOOTSTRAP_RATE).round() as usize,
+            c32(0.0, 0.0),
+        );
         let mut g = Atsc3Gen {
             station: Station::new(),
             ch,
@@ -314,19 +329,27 @@ impl Atsc3Gen {
     pub fn frame_samples(&mut self) -> Vec<C32> {
         let fs = frame_setup();
         let mut p = plp();
-        let Some(bicm) = plp_bicm(&p).and_then(bicm_for) else { return Vec::new() };
+        let Some(bicm) = plp_bicm(&p).and_then(bicm_for) else {
+            return Vec::new();
+        };
         let cap = frame_layout(&fs, std::slice::from_ref(&p))
             .map(|(_, _, sp, prefix)| (total_cells(&sp, prefix) - prefix) / bicm.cells())
             .unwrap_or(1);
         let len = self.bs_samples.len()
             + crate::frame::frame_length_samples(
                 &fs.bs,
-                &frame_layout(&fs, std::slice::from_ref(&p)).map(|x| x.0).unwrap_or_default(),
-                &frame_layout(&fs, std::slice::from_ref(&p)).map(|x| x.1).unwrap_or_default(),
+                &frame_layout(&fs, std::slice::from_ref(&p))
+                    .map(|x| x.0)
+                    .unwrap_or_default(),
+                &frame_layout(&fs, std::slice::from_ref(&p))
+                    .map(|x| x.1)
+                    .unwrap_or_default(),
             );
         self.station.advance(len as f64 / RATE);
         p.bb_packets = self.station.bb_packets(bicm.k_payload() / 8, cap);
-        let Some((x, _)) = build_frame(&fs, std::slice::from_ref(&p)) else { return Vec::new() };
+        let Some((x, _)) = build_frame(&fs, std::slice::from_ref(&p)) else {
+            return Vec::new();
+        };
         let mut out = self.bs_samples.clone();
         out.extend(x);
         self.frames += 1;

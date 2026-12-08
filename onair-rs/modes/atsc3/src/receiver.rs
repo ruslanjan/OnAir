@@ -6,18 +6,26 @@
 //! layer of the chosen service, and its media remuxed to an MPEG-2 transport stream for the TV front end (services,
 //! player, recording). After `core/src/atsc3/atsc3_receiver.cpp` and `atsc3_rx.cpp`.
 
-use crate::alp::{ALP_COMPRESSED_IP, ALP_IPV4, ALP_SIGNALING, ALP_TS, AlpPacket, AlpReassembler, parse_lmt};
+use crate::alp::{
+    ALP_COMPRESSED_IP, ALP_IPV4, ALP_SIGNALING, ALP_TS, AlpPacket, AlpReassembler, parse_lmt,
+};
 use crate::bb::parse_bb_header;
 use crate::bicm::{Bicm, bicm_for};
 use crate::bootstrap::Bootstrap;
 use crate::frame::{FramePlp, FrameResult, PlpResult, decode_frame, plp_bicm};
-use crate::ip::{AeatAlert, IpReceiver, LLS_ADDRESS, LLS_PORT, SltService, UdpDatagram, ip_to_string, parse_aeat, parse_lls_all};
+use crate::ip::{
+    AeatAlert, IpReceiver, LLS_ADDRESS, LLS_PORT, SltService, UdpDatagram, ip_to_string,
+    parse_aeat, parse_lls_all,
+};
 use crate::remux::Remux;
 use crate::route::{RouteComponent, RouteObject, RouteService};
 use crate::sync::{CutFrame, Sync};
 use crate::ti::CtiDeinterleaver;
 use crate::util::{C32, c32};
-use onair_core::{Complex32, Decode, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus, TableOut};
+use onair_core::{
+    Complex32, Decode, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus,
+    TableOut,
+};
 use onair_mode_tvcore::TvFrontEnd;
 use onair_mode_tvcore::ts::{TS_PACKET, TsSink};
 use std::collections::{BTreeMap, HashMap};
@@ -173,7 +181,10 @@ impl Atsc3Receiver {
     }
 
     pub fn components(&self) -> Vec<RouteComponent> {
-        self.route.as_ref().map(|r| r.components.clone()).unwrap_or_default()
+        self.route
+            .as_ref()
+            .map(|r| r.components.clone())
+            .unwrap_or_default()
     }
 
     pub fn sync_stats(&self) -> crate::sync::SyncStats {
@@ -221,11 +232,15 @@ impl Atsc3Receiver {
         }
         let have_w = ci.weights.len() == ci.cells.len();
         let fresh = match self.cti.get(&p.id) {
-            Some(c) => c.rows != ci.rows || c.cfg != p.cfg || c.deint.row() != ci.start_row % c.rows,
+            Some(c) => {
+                c.rows != ci.rows || c.cfg != p.cfg || c.deint.row() != ci.start_row % c.rows
+            }
             None => true,
         };
         if fresh {
-            let Some(bicm) = plp_bicm(&p.cfg).and_then(bicm_for) else { return out };
+            let Some(bicm) = plp_bicm(&p.cfg).and_then(bicm_for) else {
+                return out;
+            };
             self.cti.insert(
                 p.id,
                 CtiPlp {
@@ -242,7 +257,9 @@ impl Atsc3Receiver {
                 },
             );
         }
-        let Some(c) = self.cti.get_mut(&p.id) else { return out };
+        let Some(c) = self.cti.get_mut(&p.id) else {
+            return out;
+        };
         let cb = c.bicm.cells() as i64;
         let lat = c.deint.latency() as i64;
         let rows = c.rows as i64;
@@ -255,13 +272,26 @@ impl Atsc3Receiver {
                 c.next_block = pos;
             }
         }
-        let pmax = c.bicm.constellation().iter().map(|v| v.norm_sqr()).fold(0f32, f32::max);
+        let pmax = c
+            .bicm
+            .constellation()
+            .iter()
+            .map(|v| v.norm_sqr())
+            .fold(0f32, f32::max);
         let reach = pmax.sqrt() + 3.0 * p.noise.max(0.0).sqrt();
         let lim = (2.0 * pmax).max(reach * reach);
         for (i, &x) in ci.cells.iter().enumerate() {
-            let x = if x.norm_sqr() <= lim { x } else { c32(0.0, 0.0) };
+            let x = if x.norm_sqr() <= lim {
+                x
+            } else {
+                c32(0.0, 0.0)
+            };
             c.buf.push(c.deint.push(x));
-            let w = if x == c32(0.0, 0.0) || !have_w { if have_w { 0.0 } else { 1.0 } } else { ci.weights[i] };
+            let w = if x == c32(0.0, 0.0) || !have_w {
+                if have_w { 0.0 } else { 1.0 }
+            } else {
+                ci.weights[i]
+            };
             c.buf_w.push(c.deint_w.push(c32(w, 0.0)).re);
         }
         c.pushed += ci.cells.len() as i64;
@@ -269,7 +299,10 @@ impl Atsc3Receiver {
         while c.next_block >= 0 && c.next_block + cb <= c.out_pos + c.buf.len() as i64 {
             if c.next_block >= c.out_pos {
                 let o = (c.next_block - c.out_pos) as usize;
-                blocks.push((c.buf[o..o + cb as usize].to_vec(), c.buf_w[o..o + cb as usize].to_vec()));
+                blocks.push((
+                    c.buf[o..o + cb as usize].to_vec(),
+                    c.buf_w[o..o + cb as usize].to_vec(),
+                ));
             }
             c.next_block += cb;
         }
@@ -317,7 +350,8 @@ impl Atsc3Receiver {
             out.packets.splice(0..0, first.packets);
         }
         if !p.tail.is_empty() {
-            self.straddle.insert(p.id, (p.tail.clone(), p.tail_w.clone()));
+            self.straddle
+                .insert(p.id, (p.tail.clone(), p.tail_w.clone()));
         }
         out
     }
@@ -353,7 +387,8 @@ impl Atsc3Receiver {
         for p in &fr.plps {
             let q = if p.cti.is_some() {
                 self.run_cti(p)
-            } else if !p.head.is_empty() || !p.tail.is_empty() || self.straddle.contains_key(&p.id) {
+            } else if !p.head.is_empty() || !p.tail.is_empty() || self.straddle.contains_key(&p.id)
+            {
                 self.join_straddle(p)
             } else {
                 p.clone()
@@ -429,7 +464,11 @@ impl Atsc3Receiver {
             l.alp.push(a.clone());
         }
         match a.ptype {
-            ALP_SIGNALING if a.signaling_type == 1 && a.signaling_format == 0 && a.signaling_encoding == 0 => {
+            ALP_SIGNALING
+                if a.signaling_type == 1
+                    && a.signaling_format == 0
+                    && a.signaling_encoding == 0 =>
+            {
                 if parse_lmt(&a.data).is_some() {
                     self.stats.lmt_tables += 1;
                 }
@@ -477,14 +516,17 @@ impl Atsc3Receiver {
                 if t.table_id == 4 {
                     self.alerts = parse_aeat(&t.xml);
                     for a in self.alerts.clone() {
-                        let d = Decode::new(ATSC3, format!("Emergency alert {}: {} {}", a.id, a.event_desc, a.text))
-                            .field("id", &a.id)
-                            .field("issuer", &a.issuer)
-                            .field("type", &a.kind)
-                            .field("priority", &a.priority)
-                            .field("event", &a.event_code)
-                            .field("location", &a.location)
-                            .field("text", &a.text);
+                        let d = Decode::new(
+                            ATSC3,
+                            format!("Emergency alert {}: {} {}", a.id, a.event_desc, a.text),
+                        )
+                        .field("id", &a.id)
+                        .field("issuer", &a.issuer)
+                        .field("type", &a.kind)
+                        .field("priority", &a.priority)
+                        .field("event", &a.event_code)
+                        .field("location", &a.location)
+                        .field("text", &a.text);
                         self.announce(format!("aeat {}", a.id), d, format!("{a:?}"));
                     }
                     continue;
@@ -499,14 +541,24 @@ impl Atsc3Receiver {
                 for s in self.services.clone() {
                     let d = Decode::new(
                         ATSC3,
-                        format!("Service {} {}.{}: {} ({})", s.service_id, s.major, s.minor, s.short_name, category(s.category)),
+                        format!(
+                            "Service {} {}.{}: {} ({})",
+                            s.service_id,
+                            s.major,
+                            s.minor,
+                            s.short_name,
+                            category(s.category)
+                        ),
                     )
                     .field("service_id", s.service_id)
                     .field("channel", format!("{}.{}", s.major, s.minor))
                     .field("name", &s.short_name)
                     .field("category", category(s.category))
                     .field("protocol", protocol(s.sls_protocol))
-                    .field("sls", format!("{}:{}", ip_to_string(s.sls_dst_ip), s.sls_dst_port))
+                    .field(
+                        "sls",
+                        format!("{}:{}", ip_to_string(s.sls_dst_ip), s.sls_dst_port),
+                    )
                     .field("hidden", s.hidden)
                     .field("protected", s.protected);
                     self.announce(format!("svc {}", s.service_id), d, format!("{s:?}"));
@@ -525,9 +577,12 @@ impl Atsc3Receiver {
                 .map(|c| format!("{} tsi {} ({})", c.content_type, c.tsi, c.rep_id))
                 .collect();
             let sid = self.selected.unwrap_or(0);
-            let d = Decode::new(ATSC3, format!("Service {sid}: {} ROUTE components", comps.len()))
-                .field("service_id", sid)
-                .field("components", comps.join(", "));
+            let d = Decode::new(
+                ATSC3,
+                format!("Service {sid}: {} ROUTE components", comps.len()),
+            )
+            .field("service_id", sid)
+            .field("components", comps.join(", "));
             self.announce(format!("stsid {sid}"), d, comps.join(","));
         }
         for (c, o) in objs {
@@ -559,7 +614,11 @@ impl Atsc3Receiver {
             return;
         }
         self.route = Some(RouteService::new(s.sls_dst_ip, s.sls_dst_port));
-        self.remux = Some(Remux::new(s.service_id.min(65535) as u16, &s.short_name, "ATSC 3.0"));
+        self.remux = Some(Remux::new(
+            s.service_id.min(65535) as u16,
+            &s.short_name,
+            "ATSC 3.0",
+        ));
         self.fe.reset();
     }
 
@@ -602,10 +661,12 @@ impl Atsc3Receiver {
         t.push(TableOut {
             key: "atsc3_services".into(),
             title: "ATSC 3.0 services (SLT)".into(),
-            columns: ["Service", "Channel", "Name", "Category", "Protocol", "SLS", "Playing"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            columns: [
+                "Service", "Channel", "Name", "Category", "Protocol", "SLS", "Playing",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows: self
                 .services
                 .iter()
@@ -617,7 +678,12 @@ impl Atsc3Receiver {
                         category(s.category).into(),
                         protocol(s.sls_protocol).into(),
                         format!("{}:{}", ip_to_string(s.sls_dst_ip), s.sls_dst_port),
-                        if self.selected == Some(s.service_id) { "yes" } else { "" }.into(),
+                        if self.selected == Some(s.service_id) {
+                            "yes"
+                        } else {
+                            ""
+                        }
+                        .into(),
                     ]
                 })
                 .collect(),
@@ -626,10 +692,17 @@ impl Atsc3Receiver {
             t.push(TableOut {
                 key: "atsc3_components".into(),
                 title: "ROUTE components of the service played".into(),
-                columns: ["TSI", "Type", "Representation", "Language", "Session", "PLP"]
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect(),
+                columns: [
+                    "TSI",
+                    "Type",
+                    "Representation",
+                    "Language",
+                    "Session",
+                    "PLP",
+                ]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
                 rows: r
                     .components
                     .iter()
@@ -651,8 +724,16 @@ impl Atsc3Receiver {
             let i = &self.info;
             let mut rows = vec![vec![
                 "frame".into(),
-                format!("{}K FFT, guard {} samples, pilots SP{}", i.fft / 1024, i.guard, i.sp_pattern),
-                format!("{} symbols + {} preamble, BSID {}", i.symbols, i.preamble_symbols, i.bsid),
+                format!(
+                    "{}K FFT, guard {} samples, pilots SP{}",
+                    i.fft / 1024,
+                    i.guard,
+                    i.sp_pattern
+                ),
+                format!(
+                    "{} symbols + {} preamble, BSID {}",
+                    i.symbols, i.preamble_symbols, i.bsid
+                ),
             ]];
             for p in &i.plps {
                 rows.push(vec![
@@ -715,9 +796,14 @@ impl Receiver for Atsc3Receiver {
                 c32(0.0, 0.0)
             }
         }));
-        let p = self.clean.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / self.clean.len() as f64;
+        let p =
+            self.clean.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / self.clean.len() as f64;
         let db = (10.0 * p.max(1e-12).log10()) as f32;
-        self.level = if self.level <= -119.0 { db } else { self.level + 0.05 * (db - self.level) };
+        self.level = if self.level <= -119.0 {
+            db
+        } else {
+            self.level + 0.05 * (db - self.level)
+        };
         let mut frames: Vec<CutFrame> = Vec::new();
         let clean = std::mem::take(&mut self.clean);
         self.sync.push(&clean, &mut frames);

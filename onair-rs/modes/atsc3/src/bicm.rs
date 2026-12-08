@@ -111,7 +111,9 @@ fn build_points(eta: usize, rate15: usize) -> Vec<C32> {
     let m = 1usize << eta;
     (0..m)
         .map(|label| {
-            let y: Vec<u32> = (0..eta).map(|k| ((label >> (eta - 1 - k)) & 1) as u32).collect();
+            let y: Vec<u32> = (0..eta)
+                .map(|k| ((label >> (eta - 1 - k)) & 1) as u32)
+                .collect();
             let re: Vec<u32> = (0..half).map(|i| y[2 * i + 1]).collect();
             let im: Vec<u32> = (0..half).map(|i| y[2 * i]).collect();
             c32(dim(&re), dim(&im))
@@ -495,7 +497,9 @@ mod tests {
                 outer,
             })
             .unwrap_or_else(|| panic!("{n} {r} {eta}"));
-            let payload: Vec<u8> = (0..b.k_payload()).map(|_| (nz.next_u64() & 1) as u8).collect();
+            let payload: Vec<u8> = (0..b.k_payload())
+                .map(|_| (nz.next_u64() & 1) as u8)
+                .collect();
             let mut cells = b.encode(&payload);
             assert_eq!(cells.len(), b.cells());
             let sigma = 0.02f32;

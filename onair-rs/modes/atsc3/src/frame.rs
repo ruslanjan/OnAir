@@ -74,7 +74,11 @@ pub fn ldm_core_of(sf: &L1DetailSubframe, plp: &L1DetailPlp) -> LdmCore {
         return l;
     }
     for q in &sf.plps {
-        if q.layer != 1 || q.size == 0 || q.start >= plp.start + plp.size || plp.start >= q.start + q.size {
+        if q.layer != 1
+            || q.size == 0
+            || q.start >= plp.start + plp.size
+            || plp.start >= q.start + q.size
+        {
             continue;
         }
         let Some(db) = ldm_injection_db(q.ldm_injection_level) else {
@@ -177,10 +181,17 @@ fn subframe_params(l1: &L1Basic, d: &L1Detail, i: usize) -> Option<SubframeParam
 }
 
 /// The L1 of a test frame (sizes set), the subframe and the cells the Preamble leaves for data.
-pub fn frame_layout(fs: &FrameSetup, plps: &[FramePlp]) -> Option<(L1Basic, L1Detail, SubframeParams, usize)> {
+pub fn frame_layout(
+    fs: &FrameSetup,
+    plps: &[FramePlp],
+) -> Option<(L1Basic, L1Detail, SubframeParams, usize)> {
     let mut l1 = L1Basic {
         preamble_num_symbols: fs.preamble_symbols.clamp(1, 8) as u32 - 1,
-        preamble_reduced_carriers: if fs.preamble_symbols > 1 { fs.preamble_reduced } else { 0 },
+        preamble_reduced_carriers: if fs.preamble_symbols > 1 {
+            fs.preamble_reduced
+        } else {
+            0
+        },
         l1_detail_fec_type: fs.l1_detail_mode.clamp(1, 7) - 1,
         first_sub_fft_size: fs.fft_code,
         first_sub_reduced_carriers: fs.reduced,
@@ -324,7 +335,12 @@ pub struct FrameResult {
 }
 
 /// Decodes FEC blocks into `pr` (descrambled baseband packets).
-pub fn decode_blocks(cfg: BicmConfig, blocks: &[(Vec<C32>, Vec<f32>)], noise: f32, pr: &mut PlpResult) {
+pub fn decode_blocks(
+    cfg: BicmConfig,
+    blocks: &[(Vec<C32>, Vec<f32>)],
+    noise: f32,
+    pr: &mut PlpResult,
+) {
     let Some(bicm) = bicm_for(cfg) else {
         pr.ok.extend(std::iter::repeat_n(false, blocks.len()));
         return;
@@ -548,7 +564,7 @@ mod tests {
         let bytes = bicm.k_payload() / 8;
         let mut p2 = p.clone();
         p2.bb_packets = (0..2)
-            .map(|k| crate::bb::make_bb_packet(bytes, &vec![k as u8 + 7; 100], Some(0)).0)
+            .map(|k| crate::bb::make_bb_packet(bytes, &[k as u8 + 7; 100], Some(0)).0)
             .collect();
         let (x, _free) = build_frame(&fs, std::slice::from_ref(&p2)).expect("frame");
         let r = decode_frame(&x, &fs.bs);

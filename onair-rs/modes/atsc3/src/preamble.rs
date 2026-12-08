@@ -19,7 +19,12 @@ fn creduced(symbol: usize, l1: &L1Basic) -> usize {
 
 /// The Preamble's samples. Sets l1_detail_size_bytes and l1_detail_total_cells in `l1`. `payload` fills the cells
 /// after L1-Detail in the last symbol (the rest is filler); returns the samples and the number of those cells.
-pub fn build_preamble(bs: &Bootstrap, l1: &mut L1Basic, detail: &L1Detail, payload: &[C32]) -> Option<(Vec<C32>, usize)> {
+pub fn build_preamble(
+    bs: &Bootstrap,
+    l1: &mut L1Basic,
+    detail: &L1Detail,
+    payload: &[C32],
+) -> Option<(Vec<C32>, usize)> {
     let pp = preamble_params(bs.preamble_structure)?;
     let mode = l1.l1_detail_fec_type as usize + 1;
     let size = l1_detail_size_bytes(l1, detail);
@@ -121,7 +126,8 @@ pub fn decode_preamble(x: &[C32], bs: &Bootstrap) -> PreambleResult {
         return r;
     }
     let noise = s0.noise.max(0.02);
-    let Some(l1) = decode_l1_basic(&s0.cells[..nb], noise, pp.l1_basic_mode, &s0.weights[..nb]) else {
+    let Some(l1) = decode_l1_basic(&s0.cells[..nb], noise, pp.l1_basic_mode, &s0.weights[..nb])
+    else {
         return r;
     };
     let np = l1.preamble_num_symbols as usize + 1;
@@ -134,7 +140,12 @@ pub fn decode_preamble(x: &[C32], bs: &Bootstrap) -> PreambleResult {
     let mut free: Vec<C32> = s0.cells[nb..].to_vec();
     let mut free_w: Vec<f32> = s0.weights[nb..].to_vec();
     for s in 1..np {
-        let Some(sy) = demodulate_preamble_symbol(&pp, creduced(s, &l1), s, &x[s * sym_len..(s + 1) * sym_len]) else {
+        let Some(sy) = demodulate_preamble_symbol(
+            &pp,
+            creduced(s, &l1),
+            s,
+            &x[s * sym_len..(s + 1) * sym_len],
+        ) else {
             return r;
         };
         free.extend(sy.cells);
@@ -160,7 +171,13 @@ pub fn decode_preamble(x: &[C32], bs: &Bootstrap) -> PreambleResult {
     if need == 0 || need > total {
         return r;
     }
-    let Some(bits) = decode_l1_detail(&d[..need], noise, mode, l1.l1_detail_size_bytes as usize, &dw[..need]) else {
+    let Some(bits) = decode_l1_detail(
+        &d[..need],
+        noise,
+        mode,
+        l1.l1_detail_size_bytes as usize,
+        &dw[..need],
+    ) else {
         return r;
     };
     r.detail = unpack_l1_detail(&l1, &bits);

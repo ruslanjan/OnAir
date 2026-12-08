@@ -19,7 +19,9 @@ const NH: i32 = 749;
 const LEN_B: usize = 504;
 const LEN_C: usize = 520;
 const ZC_ROOT: f64 = 137.0;
-const SEEDS: [u32; 8] = [0x019D, 0x00ED, 0x01E8, 0x00E8, 0x00FB, 0x0021, 0x0054, 0x00EC];
+const SEEDS: [u32; 8] = [
+    0x019D, 0x00ED, 0x01E8, 0x00E8, 0x00FB, 0x0021, 0x0054, 0x00EC,
+];
 const MAX_SYMBOLS: usize = 8;
 
 /// The bootstrap's signalling.

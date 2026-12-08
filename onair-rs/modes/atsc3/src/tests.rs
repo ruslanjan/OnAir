@@ -38,12 +38,17 @@ fn run(ch: Channel, seconds: f64, block: usize) -> Run {
 /// The objects received must be ones that were sent, bit for bit; returns how many media segments came.
 fn check(r: &mut Run) -> usize {
     let log = r.rx.take_log();
-    assert!(r.rx.services().iter().any(|s| s.service_id == SERVICE_ID), "no SLT");
+    assert!(
+        r.rx.services().iter().any(|s| s.service_id == SERVICE_ID),
+        "no SLT"
+    );
     assert!(log.lls.iter().any(|(id, x)| *id == 1 && *x == slt_xml()));
     let mut media = 0;
     for o in &log.objects {
         assert!(
-            r.sent.iter().any(|(t, i, d)| *t == o.tsi && *i == o.toi && *d == o.data),
+            r.sent
+                .iter()
+                .any(|(t, i, d)| *t == o.tsi && *i == o.toi && *d == o.data),
             "object tsi {} toi {} not as sent",
             o.tsi,
             o.toi
@@ -64,14 +69,22 @@ fn clean_signal_end_to_end() {
     assert!(media >= 2, "{media} media segments");
     // the TV front end got the remuxed stream: a service with an audio stream, and sound
     let sv = &r.rx.frontend().snapshot().services;
-    assert!(sv.iter().any(|s| s.id as u32 == SERVICE_ID && !s.streams.is_empty()), "{sv:?}");
+    assert!(
+        sv.iter()
+            .any(|s| s.id as u32 == SERVICE_ID && !s.streams.is_empty()),
+        "{sv:?}"
+    );
     assert!(r.out.tables.iter().any(|t| t.key == "atsc3_services"));
     assert!(r.out.decodes.iter().any(|d| d.summary.contains("OnAir 3")));
     assert!(r.rx.status().locked);
 }
 
 fn objects(r: &mut Run) -> Vec<(u32, u32, Vec<u8>)> {
-    r.rx.take_log().objects.into_iter().map(|o| (o.tsi, o.toi, o.data)).collect()
+    r.rx.take_log()
+        .objects
+        .into_iter()
+        .map(|o| (o.tsi, o.toi, o.data))
+        .collect()
 }
 
 /// 2.5 dB SNR (noise over the whole 6.912 MHz band against the mean power of the signal), +3.21 kHz, +15 ppm.
@@ -136,7 +149,10 @@ fn block_sizes_agree() {
     for block in [4096, 37, 1] {
         let mut r = run(ch, 0.62, block);
         let got = objects(&mut r);
-        assert!(got.iter().any(|o| o.0 == AUDIO_TSI && o.1 == 1), "block {block}: no media segment");
+        assert!(
+            got.iter().any(|o| o.0 == AUDIO_TSI && o.1 == 1),
+            "block {block}: no media segment"
+        );
         match &want {
             None => want = Some(got),
             Some(w) => assert_eq!(&got, w, "block {block}"),
