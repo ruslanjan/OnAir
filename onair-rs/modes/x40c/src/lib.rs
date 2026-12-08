@@ -27,6 +27,7 @@ pub mod papr;
 pub mod plnoise;
 pub mod sinad;
 pub mod speckurt;
+pub mod spur;
 pub mod tracks;
 pub mod txstab;
 pub mod yfactor;
@@ -291,5 +292,18 @@ pub const MODES: &[ModeDef] = &[
         "intermodulation intermod imd third order product overload front end sdr attenuator ghost signal",
         intermod::receiver,
         intermod::generator,
+    ),
+    def(
+        spur::ID,
+        "Spur and image finder",
+        HUNT,
+        "Spur finder: DC spike, images, harmonics, fixed spurs",
+        145.0e6,
+        spur::RATE,
+        spur::RATE,
+        2_000_000.0,
+        "spur image iq imbalance dc offset harmonic alias mirror sdr rejection converter",
+        spur::receiver,
+        spur::generator,
     ),
 ];
