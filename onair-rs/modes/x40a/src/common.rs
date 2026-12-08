@@ -427,7 +427,13 @@ pub struct Sink {
 }
 
 impl Sink {
-    pub fn row(&mut self, kind: &str, id: impl Into<String>, text: impl Into<String>, level_db: f32) {
+    pub fn row(
+        &mut self,
+        kind: &str,
+        id: impl Into<String>,
+        text: impl Into<String>,
+        level_db: f32,
+    ) {
         self.row_with(kind, id, text, level_db, Vec::new());
     }
     pub fn row_with(
@@ -446,7 +452,11 @@ impl Sink {
             kind: kind.to_owned(),
             id: id.into(),
             text: text.into(),
-            level_db: if level_db.is_finite() { level_db } else { -99.0 },
+            level_db: if level_db.is_finite() {
+                level_db
+            } else {
+                -99.0
+            },
             fields,
         });
     }
@@ -500,7 +510,9 @@ pub trait Decoder: Send {
         Vec::new()
     }
     fn set_param(&mut self, key: &str, _value: &str) -> Result<()> {
-        Err(onair_core::Error::Unsupported(format!("no setting \"{key}\"")))
+        Err(onair_core::Error::Unsupported(format!(
+            "no setting \"{key}\""
+        )))
     }
     fn set_center_hz(&mut self, _hz: f64) {}
     /// Audio made by the decoder since the last call (48 kHz).
@@ -715,7 +727,11 @@ impl Receiver for X40Rx {
         RxStatus {
             locked: now - self.last_good < DECODING_SEC,
             level_db: self.level_db,
-            snr_db: if self.sink.ok > 0 { Some(self.sink.snr) } else { None },
+            snr_db: if self.sink.ok > 0 {
+                Some(self.sink.snr)
+            } else {
+                None
+            },
             text: if self.headline.is_empty() {
                 if now - self.last_energy < ENERGY_SEC {
                     "signal".to_owned()
@@ -912,7 +928,13 @@ pub mod testutil {
     pub fn events(o: &RxOutput) -> Vec<String> {
         o.text
             .iter()
-            .map(|t| t.text.split_once(" s  ").map(|x| x.1).unwrap_or(&t.text).to_owned())
+            .map(|t| {
+                t.text
+                    .split_once(" s  ")
+                    .map(|x| x.1)
+                    .unwrap_or(&t.text)
+                    .to_owned()
+            })
             .collect()
     }
 

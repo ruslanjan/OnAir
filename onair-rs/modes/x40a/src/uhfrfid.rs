@@ -149,10 +149,18 @@ impl UhfDec {
             }
         }
         if self.low && !was_low {
-            self.fall = if self.last_fall > 0.0 { self.last_fall } else { t };
+            self.fall = if self.last_fall > 0.0 {
+                self.last_fall
+            } else {
+                t
+            };
         }
         if !self.low && was_low {
-            let r = if self.last_rise > self.fall { self.last_rise } else { t };
+            let r = if self.last_rise > self.fall {
+                self.last_rise
+            } else {
+                t
+            };
             self.rise(r);
         }
         if self.in_frame && t - self.rise_last > self.frame_gap() {
@@ -255,18 +263,35 @@ impl UhfDec {
         let c2 = get(b, 0, 2);
         if n == 4 && c2 == 0 {
             let s = get(b, 2, 2);
-            return self.emit(1, format!("session {s}"), format!("QueryRep, session S{s}"), out);
+            return self.emit(
+                1,
+                format!("session {s}"),
+                format!("QueryRep, session S{s}"),
+                out,
+            );
         }
         if n == 18 && c2 == 1 {
             let rn = get(b, 2, 16);
-            return self.emit(3, format!("{rn:04X}"), format!("ACK of the tag random number RN16 {rn:04X}"), out);
+            return self.emit(
+                3,
+                format!("{rn:04X}"),
+                format!("ACK of the tag random number RN16 {rn:04X}"),
+                out,
+            );
         }
         if n == 22 && get(b, 0, 4) == 8 && has_trcal {
             if !crc5_ok(b) {
                 return self.fail(out);
             }
-            let (dr, m, trext, sel, sess, tgt, q) =
-                (b[4], get(b, 5, 2), b[7], get(b, 8, 2), get(b, 10, 2), b[12], get(b, 13, 4));
+            let (dr, m, trext, sel, sess, tgt, q) = (
+                b[4],
+                get(b, 5, 2),
+                b[7],
+                get(b, 8, 2),
+                get(b, 10, 2),
+                b[12],
+                get(b, 13, 4),
+            );
             const MN: [&str; 4] = ["FM0", "Miller 2", "Miller 4", "Miller 8"];
             const SN: [&str; 4] = ["all", "all", "~SL", "SL"];
             return self.emit(
@@ -293,16 +318,31 @@ impl UhfDec {
                 0 => "unchanged",
                 _ => "reserved",
             };
-            return self.emit(2, format!("S{s}"), format!("QueryAdjust, session S{s}, Q {q}"), out);
+            return self.emit(
+                2,
+                format!("S{s}"),
+                format!("QueryAdjust, session S{s}, Q {q}"),
+                out,
+            );
         }
         if n == 8 && get(b, 0, 8) == 0xC0 {
-            return self.emit(4, String::new(), "NAK: the tag goes back to arbitrate".into(), out);
+            return self.emit(
+                4,
+                String::new(),
+                "NAK: the tag goes back to arbitrate".into(),
+                out,
+            );
         }
         if n >= 8 {
             let cmd = get(b, 0, 8);
             if cmd == 0xC1 && n == 40 && crc16_ok(b) {
                 let rn = get(b, 8, 16);
-                return self.emit(6, format!("{rn:04X}"), format!("Req_RN for handle or RN16 {rn:04X}"), out);
+                return self.emit(
+                    6,
+                    format!("{rn:04X}"),
+                    format!("Req_RN for handle or RN16 {rn:04X}"),
+                    out,
+                );
             }
             if cmd == 0xC2 && n >= 58 && crc16_ok(b) {
                 let (ptr, o) = ebv(b, 10);
@@ -322,14 +362,24 @@ impl UhfDec {
             }
             if cmd == 0xC3 && n == 8 + 2 + 8 + 16 + 16 + 16 && crc16_ok(b) {
                 let bank = BK[get(b, 8, 2) as usize];
-                return self.emit(8, bank.into(), format!("Write of one word to {bank} memory"), out);
+                return self.emit(
+                    8,
+                    bank.into(),
+                    format!("Write of one word to {bank} memory"),
+                    out,
+                );
             }
             if cmd == 0xC4 && n == 8 + 16 + 3 + 16 + 16 && crc16_ok(b) {
                 return self.emit(9, String::new(), "Kill (password phase)".into(), out);
             }
             if cmd == 0xC5 && n == 8 + 20 + 16 + 16 && crc16_ok(b) {
                 let v = get(b, 8, 20);
-                return self.emit(10, format!("{v:05X}"), format!("Lock, mask and action {v:05X}"), out);
+                return self.emit(
+                    10,
+                    format!("{v:05X}"),
+                    format!("Lock, mask and action {v:05X}"),
+                    out,
+                );
             }
             if cmd == 0xC6 && n == 8 + 16 + 16 + 16 && crc16_ok(b) {
                 return self.emit(11, String::new(), "Access (password phase)".into(), out);
@@ -354,7 +404,11 @@ impl UhfDec {
                         format!(
                             "Select {}, action {act}, {bk} memory from bit {ptr}, mask {m}{}",
                             TG[tgt as usize],
-                            if b[o + 8 + len] != 0 { ", truncate" } else { "" }
+                            if b[o + 8 + len] != 0 {
+                                ", truncate"
+                            } else {
+                                ""
+                            }
                         ),
                         out,
                     );
@@ -421,7 +475,10 @@ impl Decoder for UhfDec {
         };
         t.fact(
             "commands",
-            format!("{} decoded, {} failed their CRC or length", self.ok, self.bad),
+            format!(
+                "{} decoded, {} failed their CRC or length",
+                self.ok, self.bad
+            ),
         );
         if self.tari > 0.0 {
             t.fact("Tari (data-0)", format!("{:.2} us", self.tari * 1e6));
@@ -429,7 +486,11 @@ impl Decoder for UhfDec {
         if self.rtcal > 0.0 && self.tari > 0.0 {
             t.fact(
                 "RTcal",
-                format!("{:.2} us ({:.2} Tari)", self.rtcal * 1e6, self.rtcal / self.tari),
+                format!(
+                    "{:.2} us ({:.2} Tari)",
+                    self.rtcal * 1e6,
+                    self.rtcal / self.tari
+                ),
             );
         }
         if self.trcal > 0.0 {
@@ -456,7 +517,12 @@ impl Decoder for UhfDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::<UhfDec>::default()))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::<UhfDec>::default(),
+    ))
 }
 
 // ---- generator: reader commands ----
@@ -490,7 +556,16 @@ fn add_crc16(b: &mut Vec<u8>) {
 }
 pub fn query(q: u32, session: u32, sel: u32, m: u32, trext: u32, target: u32, dr: u32) -> Vec<u8> {
     let mut b = Vec::new();
-    for (v, n) in [(8, 4), (dr, 1), (m, 2), (trext, 1), (sel, 2), (session, 2), (target, 1), (q, 4)] {
+    for (v, n) in [
+        (8, 4),
+        (dr, 1),
+        (m, 2),
+        (trext, 1),
+        (sel, 2),
+        (session, 2),
+        (target, 1),
+        (q, 4),
+    ] {
         put(&mut b, v, n);
     }
     add_crc5(&mut b);
@@ -537,7 +612,14 @@ pub fn read(bank: u32, ptr: u32, count: u32, rn: u32) -> Vec<u8> {
 }
 pub fn select(target: u32, action: u32, bank: u32, ptr: u32, mask: &str) -> Vec<u8> {
     let mut b = Vec::new();
-    for (v, n) in [(10, 4), (target, 3), (action, 3), (bank, 2), (ptr & 0x7F, 8), (mask.len() as u32, 8)] {
+    for (v, n) in [
+        (10, 4),
+        (target, 3),
+        (action, 3),
+        (bank, 2),
+        (ptr & 0x7F, 8),
+        (mask.len() as u32, 8),
+    ] {
         put(&mut b, v, n);
     }
     b.extend(mask.bytes().map(|c| (c == b'1') as u8));
@@ -637,12 +719,27 @@ mod tests {
     use super::*;
     use crate::common::testutil::*;
 
-    const KINDS: [&str; 8] = ["Query", "ACK", "QueryRep", "QueryAdjust", "NAK", "Select", "Req_RN", "Read"];
+    const KINDS: [&str; 8] = [
+        "Query",
+        "ACK",
+        "QueryRep",
+        "QueryAdjust",
+        "NAK",
+        "Select",
+        "Req_RN",
+        "Read",
+    ];
 
     fn kinds(o: &onair_core::RxOutput) -> Vec<String> {
         o.decodes
             .iter()
-            .map(|d| d.fields.iter().find(|f| f.0 == "kind").map(|f| f.1.clone()).unwrap_or_default())
+            .map(|d| {
+                d.fields
+                    .iter()
+                    .find(|f| f.0 == "kind")
+                    .map(|f| f.1.clone())
+                    .unwrap_or_default()
+            })
             .collect()
     }
     fn all(o: &onair_core::RxOutput) -> bool {
@@ -654,10 +751,19 @@ mod tests {
 
     #[test]
     fn content() {
-        let o = run(receiver().as_mut(), &uhf_reader(Uhf::default(), &sequence(), RATE, 0.002), 4096);
+        let o = run(
+            receiver().as_mut(),
+            &uhf_reader(Uhf::default(), &sequence(), RATE, 0.002),
+            4096,
+        );
         assert!(all(&o), "{:?}", kinds(&o));
         let s: Vec<&str> = o.decodes.iter().map(|d| d.summary.as_str()).collect();
-        assert!(s[0].starts_with("Query Q=4 S2:") && s[0].contains("Miller 4") && s[0].contains("16 slots") && s[0].contains("target B"));
+        assert!(
+            s[0].starts_with("Query Q=4 S2:")
+                && s[0].contains("Miller 4")
+                && s[0].contains("16 slots")
+                && s[0].contains("target B")
+        );
         assert!(s[1].starts_with("ACK BEEF:"));
         assert!(s[5].contains("1010011100110101") && s[5].contains("from bit 32"));
         assert!(s[6].starts_with("Req_RN 1234:"));
@@ -687,8 +793,18 @@ mod tests {
             }
         }
         for ppm in [10000.0, -10000.0] {
-            let u = Uhf { tari_ppm: ppm, ..Uhf::default() };
-            assert!(all(&run(receiver().as_mut(), &uhf_reader(u, &sequence(), RATE, 0.002), 4096)), "{ppm}");
+            let u = Uhf {
+                tari_ppm: ppm,
+                ..Uhf::default()
+            };
+            assert!(
+                all(&run(
+                    receiver().as_mut(),
+                    &uhf_reader(u, &sequence(), RATE, 0.002),
+                    4096
+                )),
+                "{ppm}"
+            );
         }
         for off in [80000.0, -80000.0] {
             let mut x = uhf_reader(Uhf::default(), &sequence(), RATE, 0.002);
@@ -709,7 +825,12 @@ mod tests {
         r[20] ^= 1;
         let o = run(
             receiver().as_mut(),
-            &uhf_reader(Uhf::default(), &[(q, true), (r, false), (ack(0x0F0F), false)], RATE, 0.002),
+            &uhf_reader(
+                Uhf::default(),
+                &[(q, true), (r, false), (ack(0x0F0F), false)],
+                RATE,
+                0.002,
+            ),
             4096,
         );
         assert_eq!(kinds(&o), ["ACK"]);
@@ -730,7 +851,10 @@ mod tests {
         for k in 0..4u64 {
             let mut x = vec![C32::new((k % 2) as f32, 0.0); (RATE * 3.0) as usize];
             add_noise(&mut x, sigma(20.0, RATE), 50 + k);
-            assert!(run(receiver().as_mut(), &x, 4096).decodes.is_empty(), "false commands {k}");
+            assert!(
+                run(receiver().as_mut(), &x, 4096).decodes.is_empty(),
+                "false commands {k}"
+            );
         }
         robustness(receiver(), RATE);
     }

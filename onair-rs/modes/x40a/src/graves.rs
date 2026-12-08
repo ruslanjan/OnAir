@@ -24,7 +24,11 @@ const MAX_PTS: usize = 5000;
 
 /// Echo start times bucketed per hour: (hour index, count) for the last 24 hour slots ending at the current hour.
 pub fn echoes_per_hour(times: &[f64], now_s: f64) -> Vec<(f64, f64)> {
-    let cur = if now_s > 0.0 { (now_s / 3600.0) as i64 } else { 0 };
+    let cur = if now_s > 0.0 {
+        (now_s / 3600.0) as i64
+    } else {
+        0
+    };
     let first = (cur - 23).max(0);
     let mut cnt = vec![0f64; (cur - first + 1) as usize];
     for &t in times {
@@ -228,7 +232,8 @@ impl Decoder for GravesDec {
         self.win = (0..N)
             .map(|i| {
                 let x = 2.0 * PI * i as f64 / (N - 1) as f64;
-                (0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos() - 0.01168 * (3.0 * x).cos()) as f32
+                (0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos()
+                    - 0.01168 * (3.0 * x).cos()) as f32
             })
             .collect();
         self.reset();
@@ -297,7 +302,12 @@ impl Decoder for GravesDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(GravesDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(GravesDec::new()),
+    ))
 }
 
 /// One meteor echo: start, duration (s), Doppler (Hz), amplitude.
@@ -310,13 +320,22 @@ pub struct Echo {
 }
 
 /// The GRAVES carrier with echoes (smooth half-sine envelopes).
-pub fn graves_signal(fs: f64, seconds: f64, carrier_hz: f64, carrier_amp: f64, e: &[Echo]) -> Vec<C32> {
+pub fn graves_signal(
+    fs: f64,
+    seconds: f64,
+    carrier_hz: f64,
+    carrier_amp: f64,
+    e: &[Echo],
+) -> Vec<C32> {
     let mut pc = 0f64;
     let mut pe = vec![0f64; e.len()];
     (0..(fs * seconds) as usize)
         .map(|i| {
             let t = i as f64 / fs;
-            let mut v = C32::new((carrier_amp * pc.cos()) as f32, (carrier_amp * pc.sin()) as f32);
+            let mut v = C32::new(
+                (carrier_amp * pc.cos()) as f32,
+                (carrier_amp * pc.sin()) as f32,
+            );
             pc = (pc + 2.0 * PI * carrier_hz / fs).rem_euclid(2.0 * PI);
             for (k, ec) in e.iter().enumerate() {
                 if t >= ec.start && t < ec.start + ec.dur {
@@ -337,8 +356,18 @@ pub fn bin_noise_sigma(fs: f64, amp: f64, snr_bin_db: f64) -> f64 {
 
 pub fn generator() -> Box<dyn Generator> {
     let e = [
-        Echo { start: 3.0, dur: 1.2, dop: -300.0, amp: 0.03 },
-        Echo { start: 9.0, dur: 2.0, dop: 140.0, amp: 0.03 },
+        Echo {
+            start: 3.0,
+            dur: 1.2,
+            dop: -300.0,
+            amp: 0.03,
+        },
+        Echo {
+            start: 9.0,
+            dur: 2.0,
+            dop: 140.0,
+            amp: 0.03,
+        },
     ];
     Box::new(LoopGen::new(
         ID,
@@ -357,13 +386,27 @@ mod tests {
     fn echoes_found() {
         for (carrier, dop) in [(0.0, -700.0), (150.0, 60.0), (-380.0, 420.0)] {
             let e = [
-                Echo { start: 6.0, dur: 1.5, dop, amp: 0.02 },
-                Echo { start: 14.0, dur: 2.5, dop: dop * 0.5 + 30.0, amp: 0.02 },
+                Echo {
+                    start: 6.0,
+                    dur: 1.5,
+                    dop,
+                    amp: 0.02,
+                },
+                Echo {
+                    start: 14.0,
+                    dur: 2.5,
+                    dop: dop * 0.5 + 30.0,
+                    amp: 0.02,
+                },
             ];
             let mut x = graves_signal(RATE, 20.0, carrier, 1.0, &e);
             add_noise(&mut x, bin_noise_sigma(RATE, 0.02, 20.0), 21);
             let o = run(receiver().as_mut(), &x, 4096);
-            let ev: Vec<_> = o.text.iter().filter(|t| t.text.contains("Meteor echo")).collect();
+            let ev: Vec<_> = o
+                .text
+                .iter()
+                .filter(|t| t.text.contains("Meteor echo"))
+                .collect();
             assert_eq!(ev.len(), 2, "carrier {carrier} dop {dop}: {:?}", o.text);
             let off = fact_num(&o, "carrier offset");
             assert!((off - carrier).abs() < 4.0, "carrier {off}");
@@ -377,8 +420,16 @@ mod tests {
 
     #[test]
     fn hours_and_blocks_and_noise() {
-        assert_eq!(echoes_per_hour(&[10.0, 4000.0, 4100.0], 7300.0), vec![(0.0, 1.0), (1.0, 2.0), (2.0, 0.0)]);
-        let e = [Echo { start: 3.0, dur: 1.5, dop: 200.0, amp: 0.02 }];
+        assert_eq!(
+            echoes_per_hour(&[10.0, 4000.0, 4100.0], 7300.0),
+            vec![(0.0, 1.0), (1.0, 2.0), (2.0, 0.0)]
+        );
+        let e = [Echo {
+            start: 3.0,
+            dur: 1.5,
+            dop: 200.0,
+            amp: 0.02,
+        }];
         let mut x = graves_signal(RATE, 7.0, 30.0, 1.0, &e);
         add_noise(&mut x, bin_noise_sigma(RATE, 0.02, 20.0), 2);
         let a = run(receiver().as_mut(), &x, 1);

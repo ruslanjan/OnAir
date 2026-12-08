@@ -127,9 +127,12 @@ impl FmMonitor {
         } else {
             -99.0
         };
-        let side = 0.5 * (a(19000.0 - 4.0 * bw, 19000.0 - 2.0 * bw) + a(19000.0 + 2.0 * bw, 19000.0 + 4.0 * bw));
+        let side = 0.5
+            * (a(19000.0 - 4.0 * bw, 19000.0 - 2.0 * bw)
+                + a(19000.0 + 2.0 * bw, 19000.0 + 4.0 * bw));
         let pilot_now = self.pilot_khz > 2.0 && self.pilot_khz > 3.0 * (side / 1000.0) as f32;
-        let rds_now = self.rds_khz > 0.3 && self.rds_khz > 3.0 * (a(60000.0, 62500.0) / 1000.0) as f32;
+        let rds_now =
+            self.rds_khz > 0.3 && self.rds_khz > 3.0 * (a(60000.0, 62500.0) / 1000.0) as f32;
         let s67 = self.sca67_db > 10.0 && a(63000.0, 71000.0) > 300.0;
         let s92 = self.sca92_db > 10.0 && a(87000.0, 97000.0) > 300.0;
         self.level_db = if self.lvl_n > 0 {
@@ -175,7 +178,11 @@ impl FmMonitor {
             if settle(&mut self.c67, s67, &mut self.sca67) {
                 out.row(
                     "SCA",
-                    if self.sca67 { "67 kHz on" } else { "67 kHz off" },
+                    if self.sca67 {
+                        "67 kHz on"
+                    } else {
+                        "67 kHz off"
+                    },
                     format!("{:.0} dB over the floor", self.sca67_db),
                     lv,
                 );
@@ -183,7 +190,11 @@ impl FmMonitor {
             if settle(&mut self.c92, s92, &mut self.sca92) {
                 out.row(
                     "SCA",
-                    if self.sca92 { "92 kHz on" } else { "92 kHz off" },
+                    if self.sca92 {
+                        "92 kHz on"
+                    } else {
+                        "92 kHz off"
+                    },
                     format!("{:.0} dB over the floor", self.sca92_db),
                     lv,
                 );
@@ -308,14 +319,20 @@ impl Decoder for FmMonitor {
             self.pilot_khz,
             self.rds_khz
         );
-        t.fact("peak deviation", format!("{:.1} kHz (limit 75 kHz)", self.peak_khz));
+        t.fact(
+            "peak deviation",
+            format!("{:.1} kHz (limit 75 kHz)", self.peak_khz),
+        );
         t.fact("RMS deviation", format!("{:.1} kHz", self.rms_khz));
         t.fact(
             "MPX power",
             format!("{:.1} dBr (0 dBr: a 19 kHz deviation sine)", self.mpx_db),
         );
         t.fact("carrier offset", format!("{:+.2} kHz", self.off_khz));
-        t.fact("audio (L+R)", format!("{:.1} kHz peak deviation", self.audio_khz));
+        t.fact(
+            "audio (L+R)",
+            format!("{:.1} kHz peak deviation", self.audio_khz),
+        );
         let pk = self.pilot_khz;
         t.fact(
             "pilot 19 kHz",
@@ -355,7 +372,11 @@ impl Decoder for FmMonitor {
         };
         t.fact(
             "SCA 67 / 92 kHz",
-            format!("{} / {}", s(self.sca67, self.sca67_db), s(self.sca92, self.sca92_db)),
+            format!(
+                "{} / {}",
+                s(self.sca67, self.sca67_db),
+                s(self.sca92, self.sca92_db)
+            ),
         );
         t.fact(
             "over-deviation",
@@ -365,7 +386,12 @@ impl Decoder for FmMonitor {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(FmMonitor::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(FmMonitor::new()),
+    ))
 }
 
 /// An FM broadcast multiplex (deviations in Hz).
@@ -459,14 +485,16 @@ impl FmStationGen {
         }
         (m * f.scale, t)
     }
-    pub fn next(&mut self) -> C32 {
+    pub fn sample(&mut self) -> C32 {
         let (m, t) = self.mpx();
         self.ph += 2.0 * PI * (m + self.f.offset_hz + self.f.drift * t) / self.fs;
         self.ph = self.ph.rem_euclid(2.0 * PI);
         C32::new(self.ph.cos() as f32, self.ph.sin() as f32)
     }
     pub fn take(&mut self, seconds: f64) -> Vec<C32> {
-        (0..(seconds * self.fs) as usize).map(|_| self.next()).collect()
+        (0..(seconds * self.fs) as usize)
+            .map(|_| self.sample())
+            .collect()
     }
 }
 
@@ -479,7 +507,7 @@ pub fn generator() -> Box<dyn Generator> {
     let mut r = Rng::new(9);
     Box::new(FnGen {
         id: ID,
-        f: move || g.next() + r.cnoise(0.02),
+        f: move || g.sample() + r.cnoise(0.02),
     })
 }
 
@@ -489,7 +517,10 @@ mod tests {
     use crate::common::testutil::*;
 
     fn rows(o: &onair_core::RxOutput, k: &str) -> usize {
-        o.text.iter().filter(|t| t.text.contains(&format!(" {k} "))).count()
+        o.text
+            .iter()
+            .filter(|t| t.text.contains(&format!(" {k} ")))
+            .count()
     }
 
     #[test]
@@ -514,7 +545,11 @@ mod tests {
         let off = fact_num(&o, "carrier offset");
         assert!((off - 2.5).abs() < 0.5, "offset {off}");
         assert!(fact(&o, "RDS 57 kHz").contains("present"));
-        assert!(!fact(&o, "SCA 67 / 92 kHz").contains("absent"), "{}", fact(&o, "SCA 67 / 92 kHz"));
+        assert!(
+            !fact(&o, "SCA 67 / 92 kHz").contains("absent"),
+            "{}",
+            fact(&o, "SCA 67 / 92 kHz")
+        );
         assert!(status_text(&o).starts_with("stereo"), "{}", status_text(&o));
         let pk = fact_num(&o, "peak deviation");
         assert!(pk > 50.0 && pk < 75.0, "peak {pk}");
@@ -528,14 +563,22 @@ mod tests {
             rds_to: 0.0,
             ..FmStation::default()
         };
-        let o = run(receiver().as_mut(), &FmStationGen::new(st, RATE, 2).take(3.5), 4096);
+        let o = run(
+            receiver().as_mut(),
+            &FmStationGen::new(st, RATE, 2).take(3.5),
+            4096,
+        );
         assert!(status_text(&o).starts_with("mono"), "{}", status_text(&o));
         assert_eq!(fact(&o, "SCA 67 / 92 kHz"), "absent / absent");
         let st = FmStation {
             scale: 1.6,
             ..FmStation::default()
         };
-        let o = run(receiver().as_mut(), &FmStationGen::new(st, RATE, 3).take(4.0), 4096);
+        let o = run(
+            receiver().as_mut(),
+            &FmStationGen::new(st, RATE, 3).take(4.0),
+            4096,
+        );
         assert!(rows(&o, "Over-deviation") >= 3);
         let st = FmStation {
             pilot_to: 4.0,
@@ -544,7 +587,11 @@ mod tests {
             sca_from: 2.0,
             ..FmStation::default()
         };
-        let o = run(receiver().as_mut(), &FmStationGen::new(st, RATE, 4).take(7.5), 4096);
+        let o = run(
+            receiver().as_mut(),
+            &FmStationGen::new(st, RATE, 4).take(7.5),
+            4096,
+        );
         assert_eq!(rows(&o, "Pilot"), 2, "{:?}", o.text);
         assert_eq!(rows(&o, "RDS"), 1);
         assert_eq!(rows(&o, "SCA"), 1);

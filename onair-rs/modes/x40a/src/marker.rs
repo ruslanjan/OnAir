@@ -69,7 +69,8 @@ impl MarkerDec {
         let m = (self.mean as f64).max(1e-9);
         let mut dep = [0f64; 3];
         for k in 0..3 {
-            let p = self.s1[k] * self.s1[k] + self.s2[k] * self.s2[k] - self.coef[k] * self.s1[k] * self.s2[k];
+            let p = self.s1[k] * self.s1[k] + self.s2[k] * self.s2[k]
+                - self.coef[k] * self.s1[k] * self.s2[k];
             dep[k] = 2.0 * p.max(0.0).sqrt() / BLOCK as f64 / m;
         }
         let mut best = 0;
@@ -308,17 +309,29 @@ impl Decoder for MarkerDec {
         t.fact("marker", r.name.clone());
         t.fact(
             "tone",
-            format!("{:.0} Hz, depth {:.0} % of the carrier", r.hz, r.depth * 100.0),
+            format!(
+                "{:.0} Hz, depth {:.0} % of the carrier",
+                r.hz,
+                r.depth * 100.0
+            ),
         );
         t.fact("keying", r.keying.clone());
-        t.fact("keying fits the standard", if r.fits { "yes" } else { "no" });
+        t.fact(
+            "keying fits the standard",
+            if r.fits { "yes" } else { "no" },
+        );
         t.fact("last passage", format!("{:.1} s", r.dur));
         t.fact("passages", format!("{}", self.passages));
     }
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::new(MarkerDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::new(MarkerDec::new()),
+    ))
 }
 
 /// Element pattern (on, off seconds) of the outer, middle and inner marker.
@@ -364,7 +377,11 @@ pub fn keyed_am(
         .map(|i| {
             let t = i as f64 / fs;
             pt = (pt + 2.0 * PI * tone_hz / fs) % (2.0 * PI);
-            let env = if keyed(t) { 1.0 + depth * pt.sin() } else { 1.0 };
+            let env = if keyed(t) {
+                1.0 + depth * pt.sin()
+            } else {
+                1.0
+            };
             ph = (ph + 2.0 * PI * lo / fs).rem_euclid(2.0 * PI);
             C32::new((env * ph.cos()) as f32, (env * ph.sin()) as f32)
         })
@@ -395,7 +412,11 @@ mod tests {
             let o = passage(w, 200.0, 0.05, 4096);
             assert_eq!(o.decodes.len(), 1, "marker {w}: {:?}", o.decodes);
             let d = &o.decodes[0];
-            assert!(d.summary.starts_with(&format!("Marker {}", NAMES[w])), "{}", d.summary);
+            assert!(
+                d.summary.starts_with(&format!("Marker {}", NAMES[w])),
+                "{}",
+                d.summary
+            );
         }
     }
 
@@ -406,7 +427,11 @@ mod tests {
         add_noise(&mut x, 0.02, 2);
         let o = run(receiver().as_mut(), &x, 4096);
         assert_eq!(o.decodes.len(), 1);
-        assert!(o.decodes[0].summary.starts_with("Tone only"), "{}", o.decodes[0].summary);
+        assert!(
+            o.decodes[0].summary.starts_with("Tone only"),
+            "{}",
+            o.decodes[0].summary
+        );
     }
 
     #[test]

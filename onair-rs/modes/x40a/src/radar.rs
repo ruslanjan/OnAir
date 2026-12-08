@@ -153,7 +153,7 @@ impl RadarDec {
     }
 
     fn end_pulse(&mut self, t: f64, out: &mut Sink) {
-        let half = self.pk * 0.7071;
+        let half = self.pk * std::f32::consts::FRAC_1_SQRT_2;
         let seg = &self.seg;
         let n = seg.len();
         if n < 2 {
@@ -204,7 +204,12 @@ impl RadarDec {
         while self.pul.front().is_some_and(|p| p.t < t - SCAN_WINDOW) {
             self.pul.pop_front();
         }
-        let w: Vec<Pulse> = self.pul.iter().copied().filter(|p| p.t > t - PRI_WINDOW).collect();
+        let w: Vec<Pulse> = self
+            .pul
+            .iter()
+            .copied()
+            .filter(|p| p.t > t - PRI_WINDOW)
+            .collect();
         let mut cls = String::new();
         let (mut pri, mut spread, mut stag) = (0f64, 0f64, 0usize);
         if w.len() >= 12 {
@@ -255,7 +260,12 @@ impl RadarDec {
                         let sd = (s2 / k as f64 - m * m).max(0.0).sqrt();
                         pri = m;
                         spread = sd / m;
-                        cls = if sd / m < 0.12 { "jittered PRI" } else { "irregular PRI" }.into();
+                        cls = if sd / m < 0.12 {
+                            "jittered PRI"
+                        } else {
+                            "irregular PRI"
+                        }
+                        .into();
                     }
                 }
             }
@@ -263,7 +273,11 @@ impl RadarDec {
                 spread = 0.0;
             }
             if !cls.is_empty() {
-                self.stag_us = if stag > 0 { stagger_means(&d, stag) } else { Vec::new() };
+                self.stag_us = if stag > 0 {
+                    stagger_means(&d, stag)
+                } else {
+                    Vec::new()
+                };
                 self.spacings = d;
             } else {
                 self.stag_us.clear();
@@ -288,9 +302,15 @@ impl RadarDec {
         self.prf_hz = 1.0 / pri;
         self.spread = spread;
         self.scan = self.scan_period();
-        self.beam_deg = if self.scan > 0.0 { self.beamwidth_deg() } else { 0.0 };
+        self.beam_deg = if self.scan > 0.0 {
+            self.beamwidth_deg()
+        } else {
+            0.0
+        };
         let fq = if self.if_hz.is_nan() { 0.0 } else { self.if_hz };
-        let same = !self.cls.is_empty() && cls == self.cls && (pri - self.last_pri).abs() < 0.02 * self.last_pri;
+        let same = !self.cls.is_empty()
+            && cls == self.cls
+            && (pri - self.last_pri).abs() < 0.02 * self.last_pri;
         if same {
             self.last_pri += 0.2 * (pri - self.last_pri);
             self.cnt = 0;
@@ -344,7 +364,7 @@ impl RadarDec {
             return 0.0;
         }
         let peak = p.iter().map(|q| q.amp).fold(0.0, f64::max);
-        let half = peak * 0.7071;
+        let half = peak * std::f64::consts::FRAC_1_SQRT_2;
         let cross = |a: usize, b: usize| {
             let d = p[b].amp - p[a].amp;
             let f = if d.abs() > 1e-12 {
@@ -543,10 +563,17 @@ impl Decoder for RadarDec {
         );
         t.fact("PRI type", self.cls.clone());
         if !self.stag_us.is_empty() {
-            let s: Vec<String> = self.stag_us.iter().map(|v| format!("{:.2}", v * 1e6)).collect();
+            let s: Vec<String> = self
+                .stag_us
+                .iter()
+                .map(|v| format!("{:.2}", v * 1e6))
+                .collect();
             t.fact("stagger spacings", format!("{} us", s.join(", ")));
         }
-        t.fact("pulse width (half power)", format!("{:.3} us", self.pw * 1e6));
+        t.fact(
+            "pulse width (half power)",
+            format!("{:.3} us", self.pw * 1e6),
+        );
         t.fact(
             "frequency inside the pulse",
             if self.if_hz.is_nan() {
@@ -582,14 +609,21 @@ impl Decoder for RadarDec {
                 title: "PRI histogram".into(),
                 x: "spacing between pulses us".into(),
                 y: "count".into(),
-                pts: (0..BINS).map(|b| ((lo + (b as f64 + 0.5) * bw) * 1e6, cnt[b])).collect(),
+                pts: (0..BINS)
+                    .map(|b| ((lo + (b as f64 + 0.5) * bw) * 1e6, cnt[b]))
+                    .collect(),
             });
         }
     }
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(RadarDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(RadarDec::new()),
+    ))
 }
 
 /// A pulse train plan.
@@ -647,7 +681,7 @@ impl RadarGen {
             jr: Rng::new(seed + 100),
         }
     }
-    pub fn next(&mut self) -> C32 {
+    pub fn sample(&mut self) -> C32 {
         let t = self.i as f64 / self.fs;
         self.i += 1;
         let p = &self.plan;
@@ -656,7 +690,9 @@ impl RadarGen {
             let mut amp = a0;
             if p.scan_sec > 0.0 {
                 let ph = self.next_t % p.scan_sec - p.scan_sec / 2.0;
-                amp = a0 * (10f64.powf(p.side_db / 20.0)).max((-0.5 * ph * ph / (p.lobe_sec * p.lobe_sec)).exp());
+                amp = a0
+                    * (10f64.powf(p.side_db / 20.0))
+                        .max((-0.5 * ph * ph / (p.lobe_sec * p.lobe_sec)).exp());
             }
             self.cur = Some((self.next_t, amp));
             let pri = p.pri[self.k % p.pri.len()];
@@ -690,7 +726,10 @@ pub fn generator() -> Box<dyn Generator> {
         ..RadarPlan::default()
     };
     let mut g = RadarGen::new(plan, RATE, 4);
-    Box::new(FnGen { id: ID, f: move || g.next() })
+    Box::new(FnGen {
+        id: ID,
+        f: move || g.sample(),
+    })
 }
 
 #[cfg(test)]
@@ -708,7 +747,7 @@ mod tests {
         while done < n {
             let m = block.min(n - done);
             for v in buf[..m].iter_mut() {
-                *v = g.next();
+                *v = g.sample();
             }
             let mut o = onair_core::RxOutput::default();
             rx.process(&buf[..m], &mut o);
@@ -721,7 +760,15 @@ mod tests {
 
     #[test]
     fn constant_and_stagger() {
-        let o = run_plan(RadarPlan { offset_hz: 120e3, pw: 3e-6, ..RadarPlan::default() }, 5.0, 8192);
+        let o = run_plan(
+            RadarPlan {
+                offset_hz: 120e3,
+                pw: 3e-6,
+                ..RadarPlan::default()
+            },
+            5.0,
+            8192,
+        );
         assert_eq!(fact(&o, "PRI type"), "constant PRI");
         let pri = fact_num(&o, "PRI");
         assert!((pri - 1000.0).abs() < 2.0, "{pri}");
@@ -729,16 +776,36 @@ mod tests {
         assert!((pw - 3.0).abs() < 0.4, "{pw}");
         let f = fact_num(&o, "frequency inside the pulse");
         assert!((f - 120.0).abs() < 15.0, "{f}");
-        let o = run_plan(RadarPlan { pri: vec![900e-6, 1000e-6, 1150e-6], ..RadarPlan::default() }, 5.0, 8192);
+        let o = run_plan(
+            RadarPlan {
+                pri: vec![900e-6, 1000e-6, 1150e-6],
+                ..RadarPlan::default()
+            },
+            5.0,
+            8192,
+        );
         assert_eq!(fact(&o, "PRI type"), "staggered PRI, 3 positions");
-        let o = run_plan(RadarPlan { jitter: 0.08, ..RadarPlan::default() }, 5.0, 8192);
+        let o = run_plan(
+            RadarPlan {
+                jitter: 0.08,
+                ..RadarPlan::default()
+            },
+            5.0,
+            8192,
+        );
         assert_eq!(fact(&o, "PRI type"), "jittered PRI");
     }
 
     #[test]
     fn scan_period() {
         let o = run_plan(
-            RadarPlan { pri: vec![500e-6], scan_sec: 2.4, lobe_sec: 0.05, snr_db: 30.0, ..RadarPlan::default() },
+            RadarPlan {
+                pri: vec![500e-6],
+                scan_sec: 2.4,
+                lobe_sec: 0.05,
+                snr_db: 30.0,
+                ..RadarPlan::default()
+            },
             16.0,
             8192,
         );
@@ -752,7 +819,14 @@ mod tests {
         let b = run_plan(RadarPlan::default(), 4.0, 4096);
         assert_eq!(fact(&a, "PRI"), fact(&b, "PRI"));
         assert_eq!(events(&a), events(&b));
-        let o = run_plan(RadarPlan { snr_db: -100.0, ..RadarPlan::default() }, 6.0, 8192);
+        let o = run_plan(
+            RadarPlan {
+                snr_db: -100.0,
+                ..RadarPlan::default()
+            },
+            6.0,
+            8192,
+        );
         assert!(o.text.is_empty(), "{:?}", o.text);
         robustness(receiver(), RATE);
     }

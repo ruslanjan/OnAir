@@ -136,7 +136,9 @@ impl QiDec {
             self.need = 1 + msg_bytes(v) + 1;
         }
         if self.bytes.len() == self.need {
-            let x = self.bytes[..self.bytes.len() - 1].iter().fold(0u8, |a, b| a ^ b);
+            let x = self.bytes[..self.bytes.len() - 1]
+                .iter()
+                .fold(0u8, |a, b| a ^ b);
             if Some(&x) == self.bytes.last() {
                 self.packet(out);
             } else {
@@ -161,7 +163,12 @@ impl QiDec {
         );
         let h = self.bytes[0];
         let d = &self.bytes[1..self.bytes.len() - 1];
-        let hex = || d.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(" ");
+        let hex = || {
+            d.iter()
+                .map(|b| format!("{b:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         let d0 = d.first().copied().unwrap_or(0);
         let (id, text) = match h {
             0x01 => (
@@ -190,7 +197,10 @@ impl QiDec {
             }
             0x03 => (
                 "Control error".into(),
-                format!("control error {} (negative: less power, positive: more)", d0 as i8),
+                format!(
+                    "control error {} (negative: less power, positive: more)",
+                    d0 as i8
+                ),
             ),
             0x04 => (
                 "Received power".into(),
@@ -298,7 +308,10 @@ impl Decoder for QiDec {
             "power signal found, no packet yet".into()
         };
         let (c, s) = (self.sl.carrier(), self.sl.swing());
-        t.fact("power signal level", format!("{:.1} dB (relative)", to_db(c * c)));
+        t.fact(
+            "power signal level",
+            format!("{:.1} dB (relative)", to_db(c * c)),
+        );
         t.fact(
             "load modulation",
             if c > 0.0 && s > 0.0 {
@@ -428,9 +441,9 @@ mod tests {
     use crate::common::testutil::*;
 
     fn find(o: &onair_core::RxOutput, id: &str, frag: &str) -> bool {
-        o.decodes.iter().any(|d| {
-            d.summary.starts_with(&format!("Packet {id}:")) && d.summary.contains(frag)
-        })
+        o.decodes
+            .iter()
+            .any(|d| d.summary.starts_with(&format!("Packet {id}:")) && d.summary.contains(frag))
     }
     fn mix(x: &mut [C32], hz: f64) {
         let mut ph = 0.6f64;
@@ -446,7 +459,11 @@ mod tests {
 
     #[test]
     fn all_messages() {
-        let o = run(receiver().as_mut(), &qi_signal(QiSig::default(), &packets(), RATE), 4096);
+        let o = run(
+            receiver().as_mut(),
+            &qi_signal(QiSig::default(), &packets(), RATE),
+            4096,
+        );
         assert_eq!(o.decodes.len(), 9, "{:?}", o.decodes);
         assert!(find(&o, "Signal strength", "160"));
         assert!(find(&o, "End power transfer", "charge complete"));
@@ -454,7 +471,11 @@ mod tests {
         assert!(find(&o, "Received power", "80"));
         assert!(find(&o, "Charge status", "100 %"));
         assert!(find(&o, "Power control hold-off", "10 ms"));
-        assert!(find(&o, "Configuration", "power class 0, maximum power value 12"));
+        assert!(find(
+            &o,
+            "Configuration",
+            "power class 0, maximum power value 12"
+        ));
         assert!(find(&o, "Identification", "version 1.1"));
         assert!(find(&o, "Identification", "manufacturer code 001D"));
         assert!(find(&o, "Identification", "12345678"));
@@ -468,7 +489,17 @@ mod tests {
         };
         let d = QiSig::default();
         for ppm in [40000.0, -40000.0] {
-            assert_eq!(n(QiSig { clock_ppm: ppm, ..d }, None), 9, "clock {ppm}");
+            assert_eq!(
+                n(
+                    QiSig {
+                        clock_ppm: ppm,
+                        ..d
+                    },
+                    None
+                ),
+                9,
+                "clock {ppm}"
+            );
         }
         for depth in [0.10, 0.03] {
             assert_eq!(n(QiSig { depth, ..d }, None), 9, "depth {depth}");
@@ -479,7 +510,14 @@ mod tests {
             assert_eq!(n(d, Some(x)), 9, "offset {off}");
         }
         assert_eq!(
-            n(QiSig { wander_hz: 0.5, wander_depth: 0.04, ..d }, None),
+            n(
+                QiSig {
+                    wander_hz: 0.5,
+                    wander_depth: 0.04,
+                    ..d
+                },
+                None
+            ),
             9,
             "wander"
         );
@@ -499,17 +537,28 @@ mod tests {
             let mut x = qi_signal(QiSig::default(), &packets(), RATE);
             add_noise(&mut x, sigma(55.0), s);
             mix(&mut x, 1000.0);
-            assert_eq!(run(receiver().as_mut(), &x, 4096).decodes.len(), 9, "seed {s}");
+            assert_eq!(
+                run(receiver().as_mut(), &x, 4096).decodes.len(),
+                9,
+                "seed {s}"
+            );
         }
         let x = qi_signal(QiSig::default(), &packets(), RATE);
         let want = events_of(&run(receiver().as_mut(), &x, 4096));
         for b in [1, 37] {
-            assert_eq!(events_of(&run(receiver().as_mut(), &x, b)), want, "block {b}");
+            assert_eq!(
+                events_of(&run(receiver().as_mut(), &x, b)),
+                want,
+                "block {b}"
+            );
         }
         for k in 0..4 {
             let mut x = vec![C32::new((k % 2) as f32, 0.0); (RATE * 60.0) as usize];
             add_noise(&mut x, sigma(45.0), 200 + k);
-            assert!(run(receiver().as_mut(), &x, 4096).decodes.is_empty(), "false packets, run {k}");
+            assert!(
+                run(receiver().as_mut(), &x, 4096).decodes.is_empty(),
+                "false packets, run {k}"
+            );
         }
         robustness(receiver(), RATE);
     }

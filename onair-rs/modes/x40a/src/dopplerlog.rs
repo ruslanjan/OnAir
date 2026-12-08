@@ -209,7 +209,13 @@ impl DopplerLog {
         let lb = (p[kp] as f64 + 1e-30).ln();
         let lc = (p[(kp + 1) % n] as f64 + 1e-30).ln();
         let den = la - 2.0 * lb + lc;
-        let mut fb = (kp as f64 + if den < -1e-12 { 0.5 * (la - lc) / den } else { 0.0 }) * bh;
+        let mut fb = (kp as f64
+            + if den < -1e-12 {
+                0.5 * (la - lc) / den
+            } else {
+                0.0
+            })
+            * bh;
         if fb > self.rate / 2.0 {
             fb -= self.rate;
         }
@@ -242,7 +248,10 @@ impl DopplerLog {
             out.row(
                 "Doppler",
                 format!("{fb:+.0} Hz"),
-                format!("t {:.0} s, {:+.1} Hz/s, {:.1} dB over the noise", self.t, rate, db),
+                format!(
+                    "t {:.0} s, {:+.1} Hz/s, {:.1} dB over the noise",
+                    self.t, rate, db
+                ),
                 db as f32,
             );
         }
@@ -391,7 +400,10 @@ impl Decoder for DopplerLog {
                 "carrier {:+.0} Hz, changing {:+.1} Hz/s, {} readings in this pass",
                 self.cur_hz, rate, m
             );
-            t.fact("Doppler now", format!("{:+.0} Hz ({:+.1} Hz/s)", self.cur_hz, rate));
+            t.fact(
+                "Doppler now",
+                format!("{:+.0} Hz ({:+.1} Hz/s)", self.cur_hz, rate),
+            );
             t.fact(
                 "level",
                 format!("{:.1} dB over the noise in the window", self.level),
@@ -431,7 +443,12 @@ impl Decoder for DopplerLog {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(DopplerLog::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(DopplerLog::new()),
+    ))
 }
 
 /// A circular orbit passing an observer: height km, the angle between the orbit plane and the observer (deg), the
@@ -446,7 +463,7 @@ pub struct Orbit {
 
 impl Orbit {
     const RE: f64 = 6371.0;
-    const MU: f64 = 398_600.4418;
+    const MU: f64 = 398_600.441_8;
     fn ro(&self) -> f64 {
         Self::RE + self.h_km
     }
@@ -472,12 +489,21 @@ impl Orbit {
     pub fn elevation_deg(&self, t: f64) -> f64 {
         let (dx, dy, dz, _, b) = self.geom(t);
         let up = dx * b.cos() + dz * b.sin();
-        (up / (dx * dx + dy * dy + dz * dz).sqrt()).asin().to_degrees()
+        (up / (dx * dx + dy * dy + dz * dz).sqrt())
+            .asin()
+            .to_degrees()
     }
 }
 
 /// A pass of a beacon (amplitude 0.1) above 3 degrees elevation, local oscillator error `lo` Hz, noise power per sample.
-pub fn pass_signal(o: &Orbit, fs: f64, seconds: f64, lo: f64, noise_power: f64, seed: u64) -> Vec<C32> {
+pub fn pass_signal(
+    o: &Orbit,
+    fs: f64,
+    seconds: f64,
+    lo: f64,
+    noise_power: f64,
+    seed: u64,
+) -> Vec<C32> {
     let mut r = Rng::new(seed);
     let sg = (noise_power / 2.0).sqrt();
     let mut ph = 0f64;
@@ -503,7 +529,12 @@ pub fn pass_signal(o: &Orbit, fs: f64, seconds: f64, lo: f64, noise_power: f64, 
 
 pub fn generator() -> Box<dyn Generator> {
     // a short pass (a high orbit at a large offset angle would be long): the beacon sweeps, then 40 s without it
-    let o = Orbit { h_km: 550.0, beta_deg: 18.0, f0: 437.5e6, tca: 150.0 };
+    let o = Orbit {
+        h_km: 550.0,
+        beta_deg: 18.0,
+        f0: 437.5e6,
+        tca: 150.0,
+    };
     let x = pass_signal(&o, RATE, 330.0, 500.0, RATE / 10f64.powf(4.5), 3);
     Box::new(LoopGen::new(ID, x, 0.0, 1))
 }
@@ -515,7 +546,12 @@ mod tests {
 
     #[test]
     fn pass_fit() {
-        let o = Orbit { h_km: 550.0, beta_deg: 12.0, f0: 437.5e6, tca: 300.0 };
+        let o = Orbit {
+            h_km: 550.0,
+            beta_deg: 12.0,
+            f0: 437.5e6,
+            tca: 300.0,
+        };
         let mut ts = 300.0;
         while o.elevation_deg(ts) > 3.0 {
             ts -= 1.0;
@@ -537,13 +573,33 @@ mod tests {
             tt += 0.25;
         }
         let ev = last_table(&out, "-events").unwrap();
-        let pass = ev.rows.iter().find(|r| r[1] == "Pass" && r[2].starts_with("TCA")).expect("pass");
+        let pass = ev
+            .rows
+            .iter()
+            .find(|r| r[1] == "Pass" && r[2].starts_with("TCA"))
+            .expect("pass");
         let tca: f64 = pass[2][4..].trim_end_matches(" s").parse().unwrap();
         assert!((tca - 300.0).abs() < 3.0, "tca {tca}");
         let txt = &pass[3];
-        let fc: f64 = txt.split("carrier ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
+        let fc: f64 = txt
+            .split("carrier ")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!((fc - 300.0).abs() < 40.0, "fc {fc}");
-        let sl: f64 = txt.split("steepest ").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
+        let sl: f64 = txt
+            .split("steepest ")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!((sl - steep).abs() < 0.15 * steep, "slope {sl} want {steep}");
     }
 
@@ -556,7 +612,11 @@ mod tests {
             .map(|i| {
                 let t = i as f64 / RATE;
                 ph += 2.0 * PI * 2000.0 / RATE;
-                let v = if (10.0..24.0).contains(&t) { C32::new(ph.cos() as f32, ph.sin() as f32) * 0.1 } else { C32::default() };
+                let v = if (10.0..24.0).contains(&t) {
+                    C32::new(ph.cos() as f32, ph.sin() as f32) * 0.1
+                } else {
+                    C32::default()
+                };
                 v + r.cnoise(sg)
             })
             .collect();

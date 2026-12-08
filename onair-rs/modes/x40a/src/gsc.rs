@@ -18,13 +18,16 @@ pub const RATE: f64 = 24_000.0;
 
 pub const PREAMBLE_WORDS: [u32; 10] = [2030, 1628, 3198, 647, 191, 3315, 1949, 2540, 1560, 2335];
 pub const WORD1: [u32; 50] = [
-    721, 2731, 2952, 1387, 1578, 1708, 2650, 1747, 2580, 1376, 2692, 696, 1667, 3800, 3552, 3424, 1384, 3595, 876, 3124, 2285,
-    2608, 899, 3684, 3129, 2124, 1287, 2616, 1647, 3216, 375, 1232, 2824, 1840, 408, 3127, 3387, 882, 3468, 3267, 1575, 3463,
-    3152, 2572, 1252, 2592, 1552, 835, 1440, 160,
+    721, 2731, 2952, 1387, 1578, 1708, 2650, 1747, 2580, 1376, 2692, 696, 1667, 3800, 3552, 3424,
+    1384, 3595, 876, 3124, 2285, 2608, 899, 3684, 3129, 2124, 1287, 2616, 1647, 3216, 375, 1232,
+    2824, 1840, 408, 3127, 3387, 882, 3468, 3267, 1575, 3463, 3152, 2572, 1252, 2592, 1552, 835,
+    1440, 160,
 ];
 pub const START_CODE: u32 = 713;
 pub const ACTIVATION_ASSUMED: u32 = 3061;
-const ILLEGAL_LOW: [u32; 16] = [0, 25, 51, 103, 206, 340, 363, 412, 445, 530, 642, 726, 782, 810, 825, 877];
+const ILLEGAL_LOW: [u32; 16] = [
+    0, 25, 51, 103, 206, 340, 363, 412, 445, 530, 642, 726, 782, 810, 825, 877,
+];
 const ILLEGAL_HIGH: [u32; 7] = [0, 292, 425, 584, 631, 841, 851];
 pub const COMMA_BITS: usize = 28;
 pub const BLOCK_BITS: usize = 121;
@@ -49,13 +52,23 @@ pub fn golay_word(d: u32) -> u32 {
     (d & 0xFFF) << 11 | golay_parity(d)
 }
 fn golay_tx_bit(cw: u32, k: usize) -> u8 {
-    (if k < 12 { (cw >> (11 + k)) & 1 } else { (cw >> (k - 12)) & 1 }) as u8
+    (if k < 12 {
+        (cw >> (11 + k)) & 1
+    } else {
+        (cw >> (k - 12)) & 1
+    }) as u8
 }
 fn tx_mask(cw: u32) -> u32 {
     (0..23).fold(0, |m, k| m | (golay_tx_bit(cw, k) as u32) << k)
 }
 fn rev7(v: u32) -> u32 {
-    (0..7).fold(0, |r, b| if (v >> b) & 1 != 0 { r | 1 << (6 - b) } else { r })
+    (0..7).fold(0, |r, b| {
+        if (v >> b) & 1 != 0 {
+            r | 1 << (6 - b)
+        } else {
+            r
+        }
+    })
 }
 pub fn bch_word(info7: u32) -> u16 {
     let i = rev7(info7 & 0x7F);
@@ -122,7 +135,9 @@ fn numeric_value(c: char) -> Option<u32> {
     }
 }
 fn numeric_char(v: u32) -> Option<char> {
-    const K: [char; 16] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '\0', 'U', ' ', '-', '=', 'E'];
+    const K: [char; 16] = [
+        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '\0', 'U', ' ', '-', '=', 'E',
+    ];
     let c = K[(v & 15) as usize];
     (c != '\0').then_some(c)
 }
@@ -266,7 +281,11 @@ fn push_data_block(out: &mut Vec<u8>, info: &[u32; 8]) {
 pub fn push_message(out: &mut Vec<u8>, text: &str, numeric: bool) -> usize {
     let chars: Vec<char> = text.chars().collect();
     let (per, bits_per) = if numeric { (12, 4) } else { (8, 6) };
-    let n = if chars.is_empty() { 1 } else { chars.len().div_ceil(per) };
+    let n = if chars.is_empty() {
+        1
+    } else {
+        chars.len().div_ceil(per)
+    };
     for b in 0..n {
         let sym: Vec<u32> = (0..per)
             .map(|i| match chars.get(b * per + i) {
@@ -508,7 +527,8 @@ impl GscDec {
             0.0
         };
         self.s_prev = s;
-        self.omega = (self.omega * if self.locked { 1.0 } else { 0.9995 } - 4e-5 * e).clamp(-0.004, 0.004);
+        self.omega =
+            (self.omega * if self.locked { 1.0 } else { 0.9995 } - 4e-5 * e).clamp(-0.004, 0.004);
         self.next_t += self.sps * (1.0 + self.omega) - 0.04 * e * self.sps;
         self.bi += 1;
         self.bits[(self.bi & (BITRING as i64 - 1)) as usize] = s;
@@ -552,7 +572,9 @@ impl GscDec {
             let d = pc(tx ^ w);
             d <= 4 || d >= 19
         };
-        self.w1_tx.iter().any(|&w| near(w)) || self.pre_tx.iter().any(|&w| near(w)) || near(self.sc_tx)
+        self.w1_tx.iter().any(|&w| near(w))
+            || self.pre_tx.iter().any(|&w| near(w))
+            || near(self.sc_tx)
     }
     fn soft23(&self, w: &Slow) -> (u32, u32) {
         let mut rel = [0u8; 23];
@@ -645,7 +667,11 @@ impl GscDec {
             for c in 0..128 {
                 let mut s = 0.0;
                 for p in 0..15 {
-                    s += if (self.bch[c] >> (14 - p)) & 1 != 0 { r[p] } else { -r[p] };
+                    s += if (self.bch[c] >> (14 - p)) & 1 != 0 {
+                        r[p]
+                    } else {
+                        -r[p]
+                    };
                 }
                 if s > best {
                     best = s;
@@ -665,7 +691,10 @@ impl GscDec {
     }
     fn block_quality(&mut self, st: i64, out: &mut Sink) {
         let n = BLOCK_BITS as f64;
-        let m = (0..BLOCK_BITS as i64).map(|k| self.b(st + k).abs() as f64).sum::<f64>() / n;
+        let m = (0..BLOCK_BITS as i64)
+            .map(|k| self.b(st + k).abs() as f64)
+            .sum::<f64>()
+            / n;
         let v = (0..BLOCK_BITS as i64)
             .map(|k| {
                 let d = self.b(st + k).abs() as f64 - m;
@@ -805,13 +834,13 @@ impl GscDec {
             self.on_start(out);
             return;
         }
-        if self.pend.on {
-            if let Some(info) = self.data_block(st, self.pol) {
-                self.misses = 0;
-                self.block_quality(st, out);
-                self.on_data(info, out);
-                return;
-            }
+        if self.pend.on
+            && let Some(info) = self.data_block(st, self.pol)
+        {
+            self.misses = 0;
+            self.block_quality(st, out);
+            self.on_data(info, out);
+            return;
         }
         if ct >= 20 {
             let a = self.address(st, self.pol, 3, 3, true);
@@ -822,15 +851,15 @@ impl GscDec {
                 return;
             }
         }
-        if ct >= 16 {
-            if let Some(word) = self.activation(st, self.pol, 6) {
-                if (self.pend.on && self.pend.blocks.is_empty()) || (self.voice_open && word == self.voice_word) {
-                    self.misses = 0;
-                    self.block_quality(st, out);
-                    self.on_activation(word, out);
-                    return;
-                }
-            }
+        if ct >= 16
+            && let Some(word) = self.activation(st, self.pol, 6)
+            && ((self.pend.on && self.pend.blocks.is_empty())
+                || (self.voice_open && word == self.voice_word))
+        {
+            self.misses = 0;
+            self.block_quality(st, out);
+            self.on_activation(word, out);
+            return;
         }
         self.finish(out);
         out.bad();
@@ -858,7 +887,11 @@ impl GscDec {
             None => format!("W1 {:02} W2 {}", a.w1, a.w2),
             Some((g, ad)) => {
                 if self.group >= 0 {
-                    format!("{}{:05}", (self.group - (g % 10) as i32 + 10) % 10, g * 1000 + ad)
+                    format!(
+                        "{}{:05}",
+                        (self.group - (g % 10) as i32 + 10) % 10,
+                        g * 1000 + ad
+                    )
                 } else {
                     format!("N{:05}", g * 1000 + ad)
                 }
@@ -876,10 +909,10 @@ impl GscDec {
         } else {
             "no preamble seen".to_string()
         };
-        if let Some((g, ad)) = code_of_words(a.w1, a.w2) {
-            if illegal_address(g, ad) {
-                where_ += ", a code the plan forbids";
-            }
+        if let Some((g, ad)) = code_of_words(a.w1, a.w2)
+            && illegal_address(g, ad)
+        {
+            where_ += ", a code the plan forbids";
         }
         self.pend = Pending {
             on: true,
@@ -888,7 +921,11 @@ impl GscDec {
                 "address {} (W1{} W2{}), {}, {} bit(s) corrected",
                 a.function,
                 if a.function >= 3 { " inverted," } else { "," },
-                if a.function == 2 || a.function == 4 { " inverted" } else { "" },
+                if a.function == 2 || a.function == 4 {
+                    " inverted"
+                } else {
+                    ""
+                },
                 where_,
                 a.flips
             ),
@@ -941,7 +978,9 @@ impl GscDec {
     fn numeric_text(bl: &[[u32; 8]]) -> (String, u32, u32) {
         let (mut s, mut good, mut total) = (String::new(), 0, 0);
         for blk in bl {
-            let Some((sym, _)) = unpack_block(blk, 4) else { continue };
+            let Some((sym, _)) = unpack_block(blk, 4) else {
+                continue;
+            };
             for v in sym {
                 total += 1;
                 match numeric_char(v) {
@@ -960,7 +999,9 @@ impl GscDec {
     fn alpha_text(bl: &[[u32; 8]]) -> (String, u32, u32) {
         let (mut s, mut good, mut total, mut ended) = (String::new(), 0, 0, false);
         for blk in bl {
-            let Some((sym, _)) = unpack_block(blk, 6) else { continue };
+            let Some((sym, _)) = unpack_block(blk, 6) else {
+                continue;
+            };
             for v in sym {
                 total += 1;
                 match alpha_char(v) {
@@ -974,7 +1015,8 @@ impl GscDec {
                             s.push(' ');
                             ended = false;
                         }
-                        if c.is_ascii_uppercase() || c.is_ascii_digit() || " .,?!\n-:/".contains(c) {
+                        if c.is_ascii_uppercase() || c.is_ascii_digit() || " .,?!\n-:/".contains(c)
+                        {
                             good += 1;
                         }
                         s.push(if c == '\n' { '|' } else { c });
@@ -1002,7 +1044,11 @@ impl GscDec {
         let tail = format!(
             "; {} block(s){}; {}",
             p.blocks.len(),
-            if p.more { ", the last says more follow (cut short)" } else { "" },
+            if p.more {
+                ", the last says more follow (cut short)"
+            } else {
+                ""
+            },
             p.desc
         );
         let other = if (qn - qa).abs() < 0.15 {
@@ -1035,7 +1081,10 @@ impl GscDec {
 impl Decoder for GscDec {
     fn configure(&mut self, fs: f64) -> bool {
         let d = ((fs / WORK).floor() as usize).max(1);
-        if !self.dec.configure(fs, d, CHAN_CUT.min(0.45 * fs / d as f64)) {
+        if !self
+            .dec
+            .configure(fs, d, CHAN_CUT.min(0.45 * fs / d as f64))
+        {
             return false;
         }
         self.rate = self.dec.out_rate();
@@ -1109,7 +1158,10 @@ impl Decoder for GscDec {
             return;
         }
         t.headline = if self.pages > 0 {
-            format!("{} page(s); last: {} {}", self.pages, self.last_kind, self.last_what)
+            format!(
+                "{} page(s); last: {} {}",
+                self.pages, self.last_kind, self.last_what
+            )
         } else if self.locked {
             "receiving GSC blocks".into()
         } else {
@@ -1151,7 +1203,10 @@ impl Decoder for GscDec {
             },
         );
         t.fact("deviation", format!("{:.0} Hz", 0.5 * (self.hi - self.lo)));
-        t.fact("carrier offset", format!("{:+.0} Hz", 0.5 * (self.hi + self.lo)));
+        t.fact(
+            "carrier offset",
+            format!("{:+.0} Hz", 0.5 * (self.hi + self.lo)),
+        );
         t.fact("bit clock", format!("{:+.0} ppm", -self.omega * 1e6));
         t.fact(
             "search",
@@ -1168,7 +1223,12 @@ impl Decoder for GscDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::<GscDec>::default()))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::<GscDec>::default(),
+    ))
 }
 
 // ---- generator ----
@@ -1342,10 +1402,30 @@ pub fn gsc_noise(x: &mut [C32], snr_db: f64, fs: f64, seed: u64) {
 
 pub fn mix_pages() -> Vec<Page> {
     vec![
-        Page { code: 954853, function: 1, ty: PageType::Tone, text: String::new() },
-        Page { code: 10362, function: 2, ty: PageType::Numeric, text: "555 1234-99".into() },
-        Page { code: 123456, function: 3, ty: PageType::Alpha, text: "CALL THE OFFICE AT 9".into() },
-        Page { code: 789012, function: 4, ty: PageType::Voice, text: String::new() },
+        Page {
+            code: 954853,
+            function: 1,
+            ty: PageType::Tone,
+            text: String::new(),
+        },
+        Page {
+            code: 10362,
+            function: 2,
+            ty: PageType::Numeric,
+            text: "555 1234-99".into(),
+        },
+        Page {
+            code: 123456,
+            function: 3,
+            ty: PageType::Alpha,
+            text: "CALL THE OFFICE AT 9".into(),
+        },
+        Page {
+            code: 789012,
+            function: 4,
+            ty: PageType::Voice,
+            text: String::new(),
+        },
     ]
 }
 
@@ -1361,29 +1441,56 @@ mod tests {
     use crate::common::testutil::*;
 
     fn bits_of(v: u32, n: usize) -> String {
-        (0..n).rev().map(|i| if (v >> i) & 1 != 0 { '1' } else { '0' }).collect()
+        (0..n)
+            .rev()
+            .map(|i| if (v >> i) & 1 != 0 { '1' } else { '0' })
+            .collect()
     }
     fn has(o: &onair_core::RxOutput, kind: &str, id: &str, what: &str) -> bool {
         o.decodes.iter().any(|d| {
-            let f = |k: &str| d.fields.iter().find(|x| x.0 == k).map(|x| x.1.as_str()).unwrap_or("");
+            let f = |k: &str| {
+                d.fields
+                    .iter()
+                    .find(|x| x.0 == k)
+                    .map(|x| x.1.as_str())
+                    .unwrap_or("")
+            };
             f("kind") == kind && (id.is_empty() || f("id") == id) && f("text").contains(what)
         })
     }
     fn count(o: &onair_core::RxOutput, kind: &str) -> usize {
-        o.decodes.iter().filter(|d| d.fields.iter().any(|x| x.0 == "kind" && x.1 == kind)).count()
+        o.decodes
+            .iter()
+            .filter(|d| d.fields.iter().any(|x| x.0 == "kind" && x.1 == kind))
+            .count()
     }
     fn pages(o: &onair_core::RxOutput) -> usize {
-        ["Tone page", "Numeric page", "Alpha page", "Voice page"].iter().map(|k| count(o, k)).sum()
+        ["Tone page", "Numeric page", "Alpha page", "Voice page"]
+            .iter()
+            .map(|k| count(o, k))
+            .sum()
     }
 
     #[test]
     fn protocol() {
         let par = [
-            "10000000011", "00001111110", "11000001001", "01111111000", "00001111010", "00000111001", "00011110000",
-            "01000001111", "01111111001", "11100010001",
+            "10000000011",
+            "00001111110",
+            "11000001001",
+            "01111111000",
+            "00001111010",
+            "00000111001",
+            "00011110000",
+            "01000001111",
+            "01111111001",
+            "11100010001",
         ];
         for i in 0..10 {
-            assert_eq!(bits_of(golay_parity(PREAMBLE_WORDS[i]), 11), par[i], "preamble {i}");
+            assert_eq!(
+                bits_of(golay_parity(PREAMBLE_WORDS[i]), 11),
+                par[i],
+                "preamble {i}"
+            );
         }
         assert_eq!(bits_of(golay_parity(START_CODE), 11), "01000000011");
         assert_eq!(words_of_code(954853), (3, 4, 1753, true));
@@ -1400,7 +1507,10 @@ mod tests {
         assert_eq!((1..128).map(|i| bch_word(i).count_ones()).min(), Some(5));
         assert_eq!((1..4096).map(|i| golay_word(i).count_ones()).min(), Some(7));
         let sym = vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 12, 13];
-        assert_eq!(unpack_block(&pack_block(&sym, 4, true), 4), Some((sym, true)));
+        assert_eq!(
+            unpack_block(&pack_block(&sym, 4, true), 4),
+            Some((sym, true))
+        );
         for c in "HELLO 42".chars() {
             assert_eq!(alpha_char(alpha_value(c)), Some(Some(c)));
         }
@@ -1409,11 +1519,22 @@ mod tests {
 
     fn check_mix(what: &str, o: &onair_core::RxOutput) {
         assert!(has(o, "Tone page", "954853", "address 1"), "{what}: tone");
-        assert!(has(o, "Numeric page", "010362", "555 1234-99"), "{what}: numeric");
-        assert!(has(o, "Alpha page", "123456", "CALL THE OFFICE AT 9"), "{what}: alpha");
+        assert!(
+            has(o, "Numeric page", "010362", "555 1234-99"),
+            "{what}: numeric"
+        );
+        assert!(
+            has(o, "Alpha page", "123456", "CALL THE OFFICE AT 9"),
+            "{what}: alpha"
+        );
         assert!(has(o, "Voice page", "789012", "address 4"), "{what}: voice");
         assert_eq!(count(o, "Voice end"), 1, "{what}");
-        assert_eq!(pages(o), 4, "{what}: {:#?}", o.decodes.iter().map(|d| &d.summary).collect::<Vec<_>>());
+        assert_eq!(
+            pages(o),
+            4,
+            "{what}: {:#?}",
+            o.decodes.iter().map(|d| &d.summary).collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -1428,8 +1549,14 @@ mod tests {
         };
         let cases = [
             ("clean", p(0.0, 0.0, 0.0, 0.0, 4500.0, false)),
-            ("offset -2.5 kHz, drift +150 Hz/s", p(-2500.0, 150.0, 0.0, 0.0, 4500.0, false)),
-            ("clock -800 ppm drifting +120 ppm/s", p(-300.0, 0.0, -800.0, 120.0, 4500.0, false)),
+            (
+                "offset -2.5 kHz, drift +150 Hz/s",
+                p(-2500.0, 150.0, 0.0, 0.0, 4500.0, false),
+            ),
+            (
+                "clock -800 ppm drifting +120 ppm/s",
+                p(-300.0, 0.0, -800.0, 120.0, 4500.0, false),
+            ),
             ("deviation 3 kHz", p(700.0, 0.0, 200.0, 0.0, 3000.0, false)),
             ("spectrum inverted", p(400.0, 0.0, 0.0, 0.0, 4500.0, true)),
         ];
@@ -1447,12 +1574,36 @@ mod tests {
     fn batch_and_no_preamble() {
         let pre = words_of_code(301234).0;
         let bp = vec![
-            Page { code: 301234, function: 1, ty: PageType::Tone, text: String::new() },
-            Page { code: 301235, function: 2, ty: PageType::Tone, text: String::new() },
-            Page { code: 311777, function: 1, ty: PageType::Numeric, text: "0123456789".into() },
-            Page { code: 321999, function: 3, ty: PageType::Alpha, text: "BATCH MODE".into() },
+            Page {
+                code: 301234,
+                function: 1,
+                ty: PageType::Tone,
+                text: String::new(),
+            },
+            Page {
+                code: 301235,
+                function: 2,
+                ty: PageType::Tone,
+                text: String::new(),
+            },
+            Page {
+                code: 311777,
+                function: 1,
+                ty: PageType::Numeric,
+                text: "0123456789".into(),
+            },
+            Page {
+                code: 321999,
+                function: 3,
+                ty: PageType::Alpha,
+                text: "BATCH MODE".into(),
+            },
         ];
-        let path = GscPath { offset_hz: -600.0, ppm: 400.0, ..GscPath::default() };
+        let path = GscPath {
+            offset_hz: -600.0,
+            ppm: 400.0,
+            ..GscPath::default()
+        };
         let mut x = gsc_signal(&batch(pre, &bp), RATE, &path, 7);
         gsc_noise(&mut x, 16.0, RATE, 9);
         let o = run(receiver().as_mut(), &x, 4096);
@@ -1463,10 +1614,24 @@ mod tests {
         assert_eq!(pages(&o), 4);
 
         let np = vec![
-            Page { code: 4321, function: 1, ty: PageType::Tone, text: String::new() },
-            Page { code: 55500, function: 2, ty: PageType::Numeric, text: "911".into() },
+            Page {
+                code: 4321,
+                function: 1,
+                ty: PageType::Tone,
+                text: String::new(),
+            },
+            Page {
+                code: 55500,
+                function: 2,
+                ty: PageType::Numeric,
+                text: "911".into(),
+            },
         ];
-        let path = GscPath { offset_hz: 1200.0, ppm: -500.0, ..GscPath::default() };
+        let path = GscPath {
+            offset_hz: 1200.0,
+            ppm: -500.0,
+            ..GscPath::default()
+        };
         let mut x = gsc_signal(&no_preamble(&np), RATE, &path, 7);
         gsc_noise(&mut x, 16.0, RATE, 11);
         let o = run(receiver().as_mut(), &x, 4096);
@@ -1477,7 +1642,11 @@ mod tests {
     #[test]
     fn threshold_blocks_false() {
         // 10 dB in 12.5 kHz with offset +800 Hz and clock +300 ppm: every page of the mix
-        let path = GscPath { offset_hz: 800.0, ppm: 300.0, ..GscPath::default() };
+        let path = GscPath {
+            offset_hz: 800.0,
+            ppm: 300.0,
+            ..GscPath::default()
+        };
         let x0 = gsc_signal(&single(&mix_pages()), RATE, &path, 7);
         let mut x = x0.clone();
         gsc_noise(&mut x, 10.0, RATE, 21);
@@ -1508,7 +1677,11 @@ mod tests {
                 })
                 .collect();
             gsc_noise(&mut f, 20.0, RATE, seed);
-            assert_eq!(pages(&run(receiver().as_mut(), &f, 4096)), 0, "random FSK {baud}");
+            assert_eq!(
+                pages(&run(receiver().as_mut(), &f, 4096)),
+                0,
+                "random FSK {baud}"
+            );
         }
         robustness(receiver(), RATE);
     }

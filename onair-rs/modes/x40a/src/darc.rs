@@ -39,7 +39,18 @@ impl R82 {
 
 /// bits (one per byte) times x^shift modulo the parity polynomial.
 pub fn mod82(bits: &[u8], shift: usize) -> R82 {
-    const LO: u64 = (1 << 56) | (1 << 52) | (1 << 48) | (1 << 40) | (1 << 36) | (1 << 34) | (1 << 24) | (1 << 22) | (1 << 18) | (1 << 10) | (1 << 4) | 1;
+    const LO: u64 = (1 << 56)
+        | (1 << 52)
+        | (1 << 48)
+        | (1 << 40)
+        | (1 << 36)
+        | (1 << 34)
+        | (1 << 24)
+        | (1 << 22)
+        | (1 << 18)
+        | (1 << 10)
+        | (1 << 4)
+        | 1;
     const HI: u64 = (1 << 13) | (1 << 12) | (1 << 7) | (1 << 3) | (1 << 2);
     let n = bits.len();
     let mut r = R82::default();
@@ -56,7 +67,11 @@ pub fn mod82(bits: &[u8], shift: usize) -> R82 {
 }
 
 fn bit82(r: &R82, deg: usize) -> u8 {
-    (if deg < 64 { r.lo >> deg } else { r.hi >> (deg - 64) } & 1) as u8
+    (if deg < 64 {
+        r.lo >> deg
+    } else {
+        r.hi >> (deg - 64)
+    } & 1) as u8
 }
 
 /// The 14 CRC bits of x^14 + x^11 + x^2 + 1.
@@ -447,18 +462,25 @@ impl DarcRx {
         let hex: String = by.iter().map(|b| format!("{b:02X}")).collect();
         let (kind, id, text) = match si {
             8 => {
-                const NAMES: [&str; 7] = ["COT", "AFT/SAFT", "TDPNT", "SNT", "TDT", "SCOT", "reserved"];
+                const NAMES: [&str; 7] =
+                    ["COT", "AFT/SAFT", "TDPNT", "SNT", "TDT", "SCOT", "reserved"];
                 let lf = (by[0] >> 2) & 1;
                 let dup = by[0] & 3;
                 let cid = by[1] >> 4;
                 let ty = by[1] & 15;
                 let nid = by[2] >> 4;
                 let bln = by[2] & 15;
-                let name = if ty <= 6 { NAMES[ty as usize] } else { "reserved" };
+                let name = if ty <= 6 {
+                    NAMES[ty as usize]
+                } else {
+                    "reserved"
+                };
                 (
                     "Service block",
                     name.to_owned(),
-                    format!("type {ty} ({name}), CID {cid}, NID {nid}, BLN {bln}, LF {lf}, DUP {dup}: {hex}"),
+                    format!(
+                        "type {ty} ({name}), CID {cid}, NID {nid}, BLN {bln}, LF {lf}, DUP {dup}: {hex}"
+                    ),
                 )
             }
             9 => ("Short message channel", "short".to_owned(), hex.clone()),
@@ -600,7 +622,11 @@ impl Decoder for DarcRx {
                 format!(
                     "locked, bit clock phase {} of 8, {}",
                     self.lock_p + 1,
-                    if self.lock_pol != 0 { "inverted" } else { "normal" }
+                    if self.lock_pol != 0 {
+                        "inverted"
+                    } else {
+                        "normal"
+                    }
                 )
             } else {
                 "not locked".into()
@@ -613,7 +639,10 @@ impl Decoder for DarcRx {
             format!("{} (one or two bit errors repaired)", self.n_fix),
         );
         t.fact("timing losses", format!("{}", self.n_lost));
-        t.fact("blocks bad", format!("{} (CRC failed, not shown)", self.n_bad));
+        t.fact(
+            "blocks bad",
+            format!("{} (CRC failed, not shown)", self.n_bad),
+        );
         t.fact(
             "subcarrier level",
             format!(
@@ -637,7 +666,15 @@ pub fn receiver() -> Box<dyn Receiver> {
 
 /// A DARC test signal: `blocks` information blocks (channels 8, 9, A, B in turn) as MSK on 76 kHz in an FM multiplex
 /// with a 19 kHz pilot and a 1 kHz tone; `errs` bit errors per block; `inv` inverts the data.
-pub fn darc_signal(fs: f64, blocks: usize, errs: usize, inv: bool, scr: usize, no_data: bool, seed: u64) -> Vec<C32> {
+pub fn darc_signal(
+    fs: f64,
+    blocks: usize,
+    errs: usize,
+    inv: bool,
+    scr: usize,
+    no_data: bool,
+    seed: u64,
+) -> Vec<C32> {
     let mut rng = Rng::new(seed);
     let seq = scramble_seq(scr);
     let ch = [8u8, 9, 0xA, 0xB];
@@ -677,7 +714,9 @@ pub fn darc_signal(fs: f64, blocks: usize, errs: usize, inv: bool, scr: usize, n
             ps += 2.0 * PI * f / fs;
             pp += 2.0 * PI * 19000.0 / fs;
             pa += 2.0 * PI * 1000.0 / fs;
-            let mpx = 20000.0 * pa.sin() + 7500.0 * pp.sin() + if f != 0.0 { 7500.0 * ps.sin() } else { 0.0 };
+            let mpx = 20000.0 * pa.sin()
+                + 7500.0 * pp.sin()
+                + if f != 0.0 { 7500.0 * ps.sin() } else { 0.0 };
             pm = (pm + 2.0 * PI * mpx / fs).rem_euclid(2.0 * PI);
             C32::new(pm.cos() as f32, pm.sin() as f32)
         })
@@ -685,7 +724,12 @@ pub fn darc_signal(fs: f64, blocks: usize, errs: usize, inv: bool, scr: usize, n
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    Box::new(LoopGen::new(ID, darc_signal(RATE, 120, 0, false, 0, false, 5), 0.02, 6))
+    Box::new(LoopGen::new(
+        ID,
+        darc_signal(RATE, 120, 0, false, 0, false, 5),
+        0.02,
+        6,
+    ))
 }
 
 #[cfg(test)]
@@ -732,7 +776,10 @@ mod tests {
     }
 
     fn count(o: &onair_core::RxOutput, k: &str) -> usize {
-        o.decodes.iter().filter(|d| d.summary.starts_with(k)).count()
+        o.decodes
+            .iter()
+            .filter(|d| d.summary.starts_with(k))
+            .count()
     }
 
     #[test]
@@ -742,7 +789,12 @@ mod tests {
             add_noise(&mut x, 0.022, 18); // about 30 dB CNR in 200 kHz
             let o = run(receiver().as_mut(), &x, 4096);
             assert!(o.decodes.len() >= 50, "inv {inv}: {}", o.decodes.len());
-            for k in ["Service block", "Short message channel", "Long message channel", "Block message channel"] {
+            for k in [
+                "Service block",
+                "Short message channel",
+                "Long message channel",
+                "Block message channel",
+            ] {
                 assert!(count(&o, k) >= 8, "{k}");
             }
         }
@@ -768,7 +820,12 @@ mod tests {
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);
-        let s = |o: &onair_core::RxOutput| o.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+        let s = |o: &onair_core::RxOutput| {
+            o.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>()
+        };
         assert!(a.decodes.len() >= 22);
         assert_eq!(s(&a), s(&b));
         assert_eq!(s(&a), s(&c));

@@ -121,7 +121,11 @@ impl SsrDec {
         if self.pulses.len() < 4096 {
             self.pulses.push(p);
         }
-        while self.pulses.first().is_some_and(|f| p.lead - f.lead > GROUP_US) {
+        while self
+            .pulses
+            .first()
+            .is_some_and(|f| p.lead - f.lead > GROUP_US)
+        {
             self.group(out);
         }
     }
@@ -131,7 +135,12 @@ impl SsrDec {
             return;
         }
         let p1 = self.pulses[0];
-        let used = self.pulses.iter().take_while(|q| q.lead - p1.lead <= GROUP_US).count().max(1);
+        let used = self
+            .pulses
+            .iter()
+            .take_while(|q| q.lead - p1.lead <= GROUP_US)
+            .count()
+            .max(1);
         let g: Vec<Pulse> = self.pulses.drain(..used).collect();
         if g.len() < 2 || p1.width < 0.45 || p1.width > 1.3 {
             return;
@@ -139,7 +148,9 @@ impl SsrDec {
         let find = |sp: f64, tol: f64, wmin: f64, wmax: f64| -> Option<Pulse> {
             g[1..]
                 .iter()
-                .find(|q| (q.lead - p1.lead - sp).abs() <= tol && q.width >= wmin && q.width <= wmax)
+                .find(|q| {
+                    (q.lead - p1.lead - sp).abs() <= tol && q.width >= wmin && q.width <= wmax
+                })
                 .copied()
         };
         let p2 = find(2.0, TOL_US, 0.45, 1.3);
@@ -147,11 +158,18 @@ impl SsrDec {
         let mut name = String::new();
         let mut sp = 0.0;
         if let (Some(_), Some(p6)) = (p2, p6) {
-            name = if p6.width > 23.0 { "Mode S (112 bit)" } else { "Mode S (56 bit)" }.into();
+            name = if p6.width > 23.0 {
+                "Mode S (112 bit)"
+            } else {
+                "Mode S (56 bit)"
+            }
+            .into();
             sp = p6.lead - p1.lead;
         } else {
             for (mname, msp) in MODES {
-                let Some(p3) = find(msp, TOL_US, 0.45, 1.3) else { continue };
+                let Some(p3) = find(msp, TOL_US, 0.45, 1.3) else {
+                    continue;
+                };
                 let r = 20.0 * (p1.peak.max(1e-9) / p3.peak.max(1e-9)).log10();
                 if r.abs() > 6.0 {
                     continue;
@@ -194,7 +212,11 @@ impl SsrDec {
 
     fn summarise(&mut self, now: f64, out: &mut Sink) {
         self.last_row = now;
-        while self.pulses.first().is_some_and(|f| now * 1e6 - f.lead > 45.0) {
+        while self
+            .pulses
+            .first()
+            .is_some_and(|f| now * 1e6 - f.lead > 45.0)
+        {
             self.group(out);
         }
         if self.counts.is_empty() {
@@ -204,7 +226,8 @@ impl SsrDec {
             return;
         }
         let span = (now - self.win_start).max(0.5);
-        let mut order: Vec<(i32, String)> = self.counts.iter().map(|(k, v)| (*v, k.clone())).collect();
+        let mut order: Vec<(i32, String)> =
+            self.counts.iter().map(|(k, v)| (*v, k.clone())).collect();
         order.sort_by(|a, b| b.cmp(a));
         let mut text = String::new();
         let mut r = Res {
@@ -212,14 +235,20 @@ impl SsrDec {
             ..Res::default()
         };
         let rate = self.win_count as f64 / span;
-        r.facts.push(("rate".into(), format!("{rate:.0} interrogations per second")));
+        r.facts.push((
+            "rate".into(),
+            format!("{rate:.0} interrogations per second"),
+        ));
         for (c, nm) in &order {
             let msp = self.spacing_sum[nm] / self.spacing_n[nm].max(1) as f64;
             if !text.is_empty() {
                 text += "; ";
             }
             text += &format!("{nm}: {c} ({msp:.2} us)");
-            r.facts.push((nm.clone(), format!("{c} in {span:.1} s, spacing {msp:.2} us")));
+            r.facts.push((
+                nm.clone(),
+                format!("{c} in {span:.1} s, spacing {msp:.2} us"),
+            ));
         }
         let lvl = if self.lvl_n > 0 {
             self.lvl_sum / self.lvl_n as f64
@@ -376,7 +405,14 @@ pub struct SsrTrain {
 }
 
 /// The envelope of interrogations (raised-cosine edges of 0.1 us) on a carrier at `lo` Hz with noise power `noise`.
-pub fn ssr_scene(fs: f64, seconds: f64, trains: &[SsrTrain], noise: f64, lo: f64, seed: u64) -> Vec<C32> {
+pub fn ssr_scene(
+    fs: f64,
+    seconds: f64,
+    trains: &[SsrTrain],
+    noise: f64,
+    lo: f64,
+    seed: u64,
+) -> Vec<C32> {
     let n = (fs * seconds) as usize;
     let mut env = vec![0f32; n];
     let mut rng = Rng::new(seed);
@@ -413,11 +449,21 @@ pub fn ssr_scene(fs: f64, seconds: f64, trains: &[SsrTrain], noise: f64, lo: f64
             if tr.kind < 6 {
                 pulse(SP[tr.kind] + j, 0.8, tr.amp, t0);
                 if tr.p4 > 0 {
-                    pulse(SP[tr.kind] + 2.0 + j, if tr.p4 == 2 { 1.6 } else { 0.8 }, tr.amp, t0);
+                    pulse(
+                        SP[tr.kind] + 2.0 + j,
+                        if tr.p4 == 2 { 1.6 } else { 0.8 },
+                        tr.amp,
+                        t0,
+                    );
                 }
             } else {
                 pulse(2.0, 0.8, tr.amp, t0);
-                pulse(4.75 + j, if tr.kind == 6 { 16.25 } else { 30.25 }, tr.amp, t0);
+                pulse(
+                    4.75 + j,
+                    if tr.kind == 6 { 16.25 } else { 30.25 },
+                    tr.amp,
+                    t0,
+                );
             }
             t0 += per * (1.0 + 0.04 * (rng.gauss() * 0.5).clamp(-1.0, 1.0));
         }
@@ -434,11 +480,34 @@ pub fn ssr_scene(fs: f64, seconds: f64, trains: &[SsrTrain], noise: f64, lo: f64
 
 pub fn generator() -> Box<dyn Generator> {
     let tr = [
-        SsrTrain { kind: 2, prf: 250.0, amp: 1.0, p2: 0.1, p4: 0 },
-        SsrTrain { kind: 4, prf: 180.0, amp: 0.7, p2: 0.0, p4: 2 },
-        SsrTrain { kind: 6, prf: 50.0, amp: 0.8, p2: 0.0, p4: 0 },
+        SsrTrain {
+            kind: 2,
+            prf: 250.0,
+            amp: 1.0,
+            p2: 0.1,
+            p4: 0,
+        },
+        SsrTrain {
+            kind: 4,
+            prf: 180.0,
+            amp: 0.7,
+            p2: 0.0,
+            p4: 2,
+        },
+        SsrTrain {
+            kind: 6,
+            prf: 50.0,
+            amp: 0.8,
+            p2: 0.0,
+            p4: 0,
+        },
     ];
-    Box::new(LoopGen::new(ID, ssr_scene(RATE, 4.0, &tr, 1e-4, 50e3, 2), 0.0, 1))
+    Box::new(LoopGen::new(
+        ID,
+        ssr_scene(RATE, 4.0, &tr, 1e-4, 50e3, 2),
+        0.0,
+        1,
+    ))
 }
 
 #[cfg(test)]
@@ -449,17 +518,49 @@ mod tests {
     #[test]
     fn modes_counted() {
         let tr = [
-            SsrTrain { kind: 2, prf: 200.0, amp: 1.0, p2: 0.0, p4: 0 },
-            SsrTrain { kind: 4, prf: 150.0, amp: 0.8, p2: 0.0, p4: 1 },
-            SsrTrain { kind: 7, prf: 40.0, amp: 0.9, p2: 0.0, p4: 0 },
-            SsrTrain { kind: 1, prf: 90.0, amp: 0.6, p2: 0.6, p4: 0 },
+            SsrTrain {
+                kind: 2,
+                prf: 200.0,
+                amp: 1.0,
+                p2: 0.0,
+                p4: 0,
+            },
+            SsrTrain {
+                kind: 4,
+                prf: 150.0,
+                amp: 0.8,
+                p2: 0.0,
+                p4: 1,
+            },
+            SsrTrain {
+                kind: 7,
+                prf: 40.0,
+                amp: 0.9,
+                p2: 0.0,
+                p4: 0,
+            },
+            SsrTrain {
+                kind: 1,
+                prf: 90.0,
+                amp: 0.6,
+                p2: 0.6,
+                p4: 0,
+            },
         ];
         // pulses about 30 dB over the noise
         let x = ssr_scene(RATE, 4.3, &tr, 1e-3, 30e3, 3);
         let o = run(receiver().as_mut(), &x, 8192);
         let n = |k: &str| fact_num(&o, k);
-        assert!((n("Mode A") - 400.0).abs() < 25.0, "A {}", fact(&o, "Mode A"));
-        assert!((n("Mode C + P4 (A/C-only all-call)") - 300.0).abs() < 25.0, "{:?}", last_table(&o, "-facts"));
+        assert!(
+            (n("Mode A") - 400.0).abs() < 25.0,
+            "A {}",
+            fact(&o, "Mode A")
+        );
+        assert!(
+            (n("Mode C + P4 (A/C-only all-call)") - 300.0).abs() < 25.0,
+            "{:?}",
+            last_table(&o, "-facts")
+        );
         assert!((n("Mode S (112 bit)") - 80.0).abs() < 8.0);
         assert!((n("Mode 2 (P2: side lobe, suppressed)") - 180.0).abs() < 15.0);
         assert!(last_table(&o, "-plot0").is_some());
@@ -467,7 +568,13 @@ mod tests {
 
     #[test]
     fn blocks_noise_robust() {
-        let tr = [SsrTrain { kind: 2, prf: 300.0, amp: 1.0, p2: 0.0, p4: 0 }];
+        let tr = [SsrTrain {
+            kind: 2,
+            prf: 300.0,
+            amp: 1.0,
+            p2: 0.0,
+            p4: 0,
+        }];
         let x = ssr_scene(RATE, 2.2, &tr, 1e-3, 0.0, 4);
         let a = run(receiver().as_mut(), &x, 37);
         let b = run(receiver().as_mut(), &x, 4096);

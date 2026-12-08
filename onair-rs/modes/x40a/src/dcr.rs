@@ -42,7 +42,14 @@ pub fn plan() -> &'static [Channel] {
     P.get_or_init(|| {
         let mut v = Vec::new();
         let mut add = |label: String, hz: f64, band: u32, sky: bool, data: bool, calling: bool| {
-            v.push(Channel { label, hz, band, sky, data_only: data, calling })
+            v.push(Channel {
+                label,
+                hz,
+                band,
+                sky,
+                data_only: data,
+                calling,
+            })
         };
         for n in 1..=82 {
             let hz = if n <= 70 {
@@ -53,10 +60,24 @@ pub fn plan() -> &'static [Channel] {
             add(format!("351 MHz ch {n}"), hz, 351, false, false, n == 15);
         }
         for n in 1..=5 {
-            add(format!("351 MHz S{n}"), 351.16875e6 + (n - 1) as f64 * 6250.0, 351, true, false, false);
+            add(
+                format!("351 MHz S{n}"),
+                351.16875e6 + (n - 1) as f64 * 6250.0,
+                351,
+                true,
+                false,
+                false,
+            );
         }
         for n in 6..=15 {
-            add(format!("351 MHz S{n}"), 351.10625e6 + (n - 6) as f64 * 6250.0, 351, true, false, false);
+            add(
+                format!("351 MHz S{n}"),
+                351.10625e6 + (n - 6) as f64 * 6250.0,
+                351,
+                true,
+                false,
+                false,
+            );
         }
         for n in 1..=75 {
             let hz = if n <= 65 {
@@ -72,11 +93,32 @@ pub fn plan() -> &'static [Channel] {
             } else {
                 format!("154 MHz ch {n}")
             };
-            add(l, 154.44375e6 + (n - 1) as f64 * 6250.0, 154, false, n >= 20, false);
+            add(
+                l,
+                154.44375e6 + (n - 1) as f64 * 6250.0,
+                154,
+                false,
+                n >= 20,
+                false,
+            );
         }
         for n in 1..=10 {
-            add(format!("relay D{n} input"), 465.034375e6 + (n - 1) as f64 * 6250.0, 467, false, false, false);
-            add(format!("relay D{n} output"), 468.796875e6 + (n - 1) as f64 * 6250.0, 468, false, false, false);
+            add(
+                format!("relay D{n} input"),
+                465.034375e6 + (n - 1) as f64 * 6250.0,
+                467,
+                false,
+                false,
+                false,
+            );
+            add(
+                format!("relay D{n} output"),
+                468.796875e6 + (n - 1) as f64 * 6250.0,
+                468,
+                false,
+                false,
+                false,
+            );
         }
         v
     })
@@ -220,8 +262,14 @@ impl Chain {
         for (k, v) in sh.iter_mut().enumerate() {
             let t = k as f64 - SD as f64;
             let x = 2.0 * lpf / KFS * t;
-            let sc = if t == 0.0 { 1.0 } else { (PI * x).sin() / (PI * x) };
-            let w = 0.42 + 0.5 * (PI * t / (SD + 1) as f64).cos() + 0.08 * (2.0 * PI * t / (SD + 1) as f64).cos();
+            let sc = if t == 0.0 {
+                1.0
+            } else {
+                (PI * x).sin() / (PI * x)
+            };
+            let w = 0.42
+                + 0.5 * (PI * t / (SD + 1) as f64).cos()
+                + 0.08 * (2.0 * PI * t / (SD + 1) as f64).cos();
             *v = (sc * w) as f32;
             sum += *v as f64;
         }
@@ -342,7 +390,11 @@ impl DcrChan {
         let mut sum = 0.0;
         for (i, v) in nh.iter_mut().enumerate() {
             let m = i as f64 - (nt - 1) as f64 / 2.0;
-            let sc = if m == 0.0 { 2.0 * fcn } else { (2.0 * PI * fcn * m).sin() / (PI * m) };
+            let sc = if m == 0.0 {
+                2.0 * fcn
+            } else {
+                (2.0 * PI * fcn * m).sin() / (PI * m)
+            };
             let w = 0.42 - 0.5 * (2.0 * PI * i as f64 / (nt - 1) as f64).cos()
                 + 0.08 * (4.0 * PI * i as f64 / (nt - 1) as f64).cos();
             *v = (sc * w) as f32;
@@ -583,7 +635,10 @@ impl DcrChan {
         let v = c.fsw_at(bn);
         let (bg, bd) = ls_fit(&v, &FSW);
         let lr = (bg / c.g).abs();
-        if best > 0.6 && bg * c.g > 0.0 && (Self::sync_ok(&v, bg, bd) || (best > 0.8 && lr > 0.6 && lr < 1.6)) {
+        if best > 0.6
+            && bg * c.g > 0.0
+            && (Self::sync_ok(&v, bg, bd) || (best > 0.8 && lr > 0.6 && lr < 1.6))
+        {
             c.fs = bn;
             c.g = 0.5 * c.g + 0.5 * bg;
             c.d = 0.5 * c.d + 0.5 * bd;
@@ -648,7 +703,7 @@ impl DcrChan {
 
         // RICH: F, two reserved bits, M (3), D, even parity; a 0 is +3 / +1, a 1 is -1 / -3
         let mut lb = (0..8).fold(0u8, |b, k| b << 1 | (s[k] < 0.0) as u8);
-        let parity_ok = |b: u8| b.count_ones() % 2 == 0;
+        let parity_ok = |b: u8| b.count_ones().is_multiple_of(2);
         let mut rich_ok = parity_ok(lb);
         if !rich_ok {
             let mut wk = 0;
@@ -775,7 +830,12 @@ impl DcrChan {
             self.asm_bits = [0; 72];
             self.asm_bits[..18].copy_from_slice(pl);
             self.asm_on = true;
-        } else if self.asm_on && ty == self.asm_type && self.asm_rem > 0 && wr == self.asm_rem - 1 && self.asm_got < 4 {
+        } else if self.asm_on
+            && ty == self.asm_type
+            && self.asm_rem > 0
+            && wr == self.asm_rem - 1
+            && self.asm_got < 4
+        {
             self.asm_bits[18 * self.asm_got..18 * self.asm_got + 18].copy_from_slice(pl);
             self.asm_got += 1;
             self.asm_rem = wr;
@@ -833,7 +893,12 @@ impl DcrChan {
                 return;
             }
             if now - self.last_idle_sec > 10.0 {
-                self.post("Idle", &format!("UC {uc}"), format!("idle, user code {uc}"), out);
+                self.post(
+                    "Idle",
+                    &format!("UC {uc}"),
+                    format!("idle, user code {uc}"),
+                    out,
+                );
                 self.last_idle_sec = now;
             }
         } else if ty == 30 {
@@ -900,7 +965,11 @@ impl DcrChan {
             if uc == 0 { " (any)" } else { "" },
             if mfr == 0 { " (common)" } else { "" },
             Self::comm_name(comm),
-            if comm == 1 { " (privacy key needed for the voice)" } else { "" },
+            if comm == 1 {
+                " (privacy key needed for the voice)"
+            } else {
+                ""
+            },
             if self.call.csm.is_empty() {
                 String::new()
             } else {
@@ -922,8 +991,16 @@ impl DcrChan {
             c.last - c.start,
             c.frames,
             c.voice,
-            if c.all_bits > 0.0 { 100.0 * c.err_bits / c.all_bits } else { 0.0 },
-            if released { "end-of-communication message" } else { "signal lost" }
+            if c.all_bits > 0.0 {
+                100.0 * c.err_bits / c.all_bits
+            } else {
+                0.0
+            },
+            if released {
+                "end-of-communication message"
+            } else {
+                "signal lost"
+            }
         );
         let id = format!("UC {}", c.uc);
         self.post("Call end", &id, text, out);
@@ -933,7 +1010,9 @@ impl DcrChan {
     fn call_sign(&mut self, pich: &[u8; 80], out: &mut Sink) {
         let mut s = String::new();
         for i in 0..9 {
-            let d = pich[4 * i..4 * i + 4].iter().fold(0u32, |v, &b| v << 1 | b as u32);
+            let d = pich[4 * i..4 * i + 4]
+                .iter()
+                .fold(0u32, |v, &b| v << 1 | b as u32);
             if d > 9 {
                 return;
             }
@@ -1084,7 +1163,11 @@ impl DcrDec {
             .map(|(_, off)| {
                 (0..FFT_N)
                     .filter(|&k| {
-                        let f = if k < FFT_N / 2 { k as f64 } else { k as f64 - FFT_N as f64 } * bin;
+                        let f = if k < FFT_N / 2 {
+                            k as f64
+                        } else {
+                            k as f64 - FFT_N as f64
+                        } * bin;
                         (f - off).abs() <= 2500.0
                     })
                     .map(|k| self.acc[k] as f64)
@@ -1102,11 +1185,14 @@ impl DcrDec {
             let strong = p[i] > 10.0 * floor_p;
             let have = self.chans.iter().any(|c| c.tag == ch.label);
             let cooled = self.start_of.get(&ch.label).is_none_or(|t| now - t > 20.0);
-            if strong && !have && cooled && self.chans.len() < 8 {
-                if let Some(c) = DcrChan::new(&ch.label, self.fs, off, now) {
-                    self.start_of.insert(ch.label.clone(), now);
-                    self.chans.push(c);
-                }
+            if strong
+                && !have
+                && cooled
+                && self.chans.len() < 8
+                && let Some(c) = DcrChan::new(&ch.label, self.fs, off, now)
+            {
+                self.start_of.insert(ch.label.clone(), now);
+                self.chans.push(c);
             }
         }
     }
@@ -1116,7 +1202,8 @@ impl DcrDec {
         let start_of = &self.start_of;
         let (mut rc, mut rv, mut rf) = (0, 0, 0);
         self.chans.retain(|c| {
-            let idle = now - c.last_good > 8.0 && now - start_of.get(&c.tag).copied().unwrap_or(0.0) > 8.0;
+            let idle =
+                now - c.last_good > 8.0 && now - start_of.get(&c.tag).copied().unwrap_or(0.0) > 8.0;
             if idle && !c.call.active {
                 rc += c.st.calls;
                 rv += c.st.voice_frames;
@@ -1199,10 +1286,18 @@ impl Decoder for DcrDec {
                 t.headline = if c.active {
                     format!(
                         "{}call: user code {}, manufacturer {}, {}, {} frames",
-                        if self.scan && !b.tag.is_empty() { format!("{}: ", b.tag) } else { String::new() },
+                        if self.scan && !b.tag.is_empty() {
+                            format!("{}: ", b.tag)
+                        } else {
+                            String::new()
+                        },
                         c.uc,
                         c.mfr,
-                        if c.comm == 1 { "privacy scrambled" } else { "normal" },
+                        if c.comm == 1 {
+                            "privacy scrambled"
+                        } else {
+                            "normal"
+                        },
                         c.frames
                     )
                 } else {
@@ -1215,7 +1310,10 @@ impl Decoder for DcrDec {
             }
             _ => {
                 t.headline = if self.scan {
-                    format!("scanning {} channels of the plan, no DCR frame yet", self.plan_in_span)
+                    format!(
+                        "scanning {} channels of the plan, no DCR frame yet",
+                        self.plan_in_span
+                    )
                 } else {
                     "searching for a DCR frame sync (4-level FSK, 2400 Bd)".into()
                 };
@@ -1246,7 +1344,11 @@ impl Decoder for DcrDec {
             if s.frames > 0 {
                 t.fact(
                     "deviation / polarity",
-                    format!("{:.0} Hz outer, {}", s.dev_hz, if s.inverted { "inverted" } else { "normal" }),
+                    format!(
+                        "{:.0} Hz outer, {}",
+                        s.dev_hz,
+                        if s.inverted { "inverted" } else { "normal" }
+                    ),
                 );
                 t.fact("carrier offset", format!("{:+.0} Hz", s.cfo_hz));
                 t.fact("bit errors", format!("{:.2} %", s.ber_pct));
@@ -1276,7 +1378,12 @@ impl Decoder for DcrDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::<DcrDec>::default()))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::<DcrDec>::default(),
+    ))
 }
 
 // ---- generator: frames from the field definitions, 4-level FSK with a raised-cosine pulse ----
@@ -1293,7 +1400,14 @@ pub fn hex_syms(hex: &str, s: &mut Syms) {
 }
 
 /// The standard's chapter 7 test signal: SB0, `n_audio` audio frames, the end frame (user code `uc`).
-pub fn spec_transmission(sb: &str, sc: &str, end: &str, tch1: &str, tch2: &str, n_audio: usize) -> Syms {
+pub fn spec_transmission(
+    sb: &str,
+    sc: &str,
+    end: &str,
+    tch1: &str,
+    tch2: &str,
+    n_audio: usize,
+) -> Syms {
     let mut s = Syms::new();
     for _ in 0..3 {
         s.extend_from_slice(&[3, 3, -3, -3]);
@@ -1345,7 +1459,10 @@ pub struct FrameGen {
 
 impl FrameGen {
     pub fn new(seed: u32) -> Self {
-        FrameGen { s: Syms::new(), rng: seed }
+        FrameGen {
+            s: Syms::new(),
+            rng: seed,
+        }
     }
     fn rnd(&mut self) -> u32 {
         self.rng = self.rng.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -1414,13 +1531,24 @@ impl FrameGen {
         let (t1, t2) = (self.voice_bits(), self.voice_bits());
         self.frame(1, 5, &sa, &t1, &t2);
     }
-    pub fn mfr_message(&mut self, ty: u32, comm: u32, uc: u32, mfr: u32, units: usize, extra: &[u8], reps: usize) {
+    pub fn mfr_message(
+        &mut self,
+        ty: u32,
+        comm: u32,
+        uc: u32,
+        mfr: u32,
+        units: usize,
+        extra: &[u8],
+        reps: usize,
+    ) {
         for _ in 0..reps {
             for u in 0..units {
                 let pl: Vec<u8> = if u == 0 {
                     first_unit(comm, uc, mfr)
                 } else {
-                    (0..18).map(|i| extra.get(18 * (u - 1) + i).copied().unwrap_or(0)).collect()
+                    (0..18)
+                        .map(|i| extra.get(18 * (u - 1) + i).copied().unwrap_or(0))
+                        .collect()
                 };
                 let sa = sacch_air((u == 0) as u8, (units - 1 - u) as u32, ty, &pl);
                 let (t1, t2) = (self.voice_bits(), self.voice_bits());
@@ -1482,9 +1610,17 @@ pub fn shape(segs: &[Seg], lead: f64, dev_scale: f64, invert: bool) -> Vec<f64> 
         .map(|j| {
             let t = (j as f64 - span as f64) / sps as f64;
             let a = 0.2;
-            let sinc = if t.abs() < 1e-9 { 1.0 } else { (PI * t).sin() / (PI * t) };
+            let sinc = if t.abs() < 1e-9 {
+                1.0
+            } else {
+                (PI * t).sin() / (PI * t)
+            };
             let d = 1.0 - 4.0 * a * a * t * t;
-            let c = if d.abs() < 1e-9 { PI / 4.0 } else { (PI * a * t).cos() / d };
+            let c = if d.abs() < 1e-9 {
+                PI / 4.0
+            } else {
+                (PI * a * t).cos() / d
+            };
             sinc * c
         })
         .collect();
@@ -1497,7 +1633,11 @@ pub fn shape(segs: &[Seg], lead: f64, dev_scale: f64, invert: bool) -> Vec<f64> 
                 y[k * sps + j] += s as f64 * unit * gv;
             }
         }
-        f.extend(y[span..n - span].iter().map(|&v| if invert { -v } else { v }));
+        f.extend(
+            y[span..n - span]
+                .iter()
+                .map(|&v| if invert { -v } else { v }),
+        );
         f.extend(std::iter::repeat_n(f64::NAN, (sg.gap * rate) as usize));
     }
     f
@@ -1538,7 +1678,10 @@ pub fn noise(x: &mut [C32], m: &Imp) {
 
 pub fn capture(segs: &[Seg], m: &Imp, lead: f64, tail: f64) -> Vec<C32> {
     let f = shape(segs, lead, m.dev_scale, m.invert);
-    let mut x = vec![C32::new(0.0, 0.0); (f.len() as f64 / 96000.0 * m.fs) as usize + (tail * m.fs) as usize];
+    let mut x = vec![
+        C32::new(0.0, 0.0);
+        (f.len() as f64 / 96000.0 * m.fs) as usize + (tail * m.fs) as usize
+    ];
     render(&mut x, &f, m);
     noise(&mut x, m);
     x
@@ -1555,10 +1698,19 @@ pub fn tx_syms(uc: u32, mfr: u32, comm: u32, csm: &str, n: usize) -> Syms {
 
 pub fn generator() -> Box<dyn Generator> {
     let segs = [
-        Seg { sym: tx_syms(1, 0, 0, "100000001", 12), gap: 0.6 },
-        Seg { sym: tx_syms(511, 5, 1, "123456789", 12), gap: 0.6 },
+        Seg {
+            sym: tx_syms(1, 0, 0, "100000001", 12),
+            gap: 0.6,
+        },
+        Seg {
+            sym: tx_syms(511, 5, 1, "123456789", 12),
+            gap: 0.6,
+        },
     ];
-    let m = Imp { amp: 0.5, ..Imp::default() };
+    let m = Imp {
+        amp: 0.5,
+        ..Imp::default()
+    };
     Box::new(LoopGen::new(ID, capture(&segs, &m, 0.3, 0.5), 0.005, 11))
 }
 
@@ -1571,12 +1723,18 @@ mod tests {
         X40Rx::new(ID, Kind::Decoder, fs, Box::<DcrDec>::default())
     }
     fn field<'a>(d: &'a onair_core::Decode, k: &str) -> &'a str {
-        d.fields.iter().find(|x| x.0 == k).map(|x| x.1.as_str()).unwrap_or("")
+        d.fields
+            .iter()
+            .find(|x| x.0 == k)
+            .map(|x| x.1.as_str())
+            .unwrap_or("")
     }
     fn find(o: &onair_core::RxOutput, kind: &str, id: &str, text: &str) -> bool {
-        o.decodes
-            .iter()
-            .any(|d| field(d, "kind") == kind && field(d, "id").contains(id) && field(d, "text").contains(text))
+        o.decodes.iter().any(|d| {
+            field(d, "kind") == kind
+                && field(d, "id").contains(id)
+                && field(d, "text").contains(text)
+        })
     }
     fn calls(o: &onair_core::RxOutput, prefix: &str) -> Vec<String> {
         o.decodes
@@ -1603,16 +1761,30 @@ mod tests {
                     csm.push(char::from(b'0' + ((r >> (k + 4)) % 10) as u8));
                     r = r.wrapping_mul(22695477).wrapping_add(1);
                 }
-                Tx { uc: ucs[i % 12], mfr: mfrs[i % 8], comm: if i % 3 == 2 { 1 } else { 0 }, csm }
+                Tx {
+                    uc: ucs[i % 12],
+                    mfr: mfrs[i % 8],
+                    comm: if i % 3 == 2 { 1 } else { 0 },
+                    csm,
+                }
             })
             .collect()
     }
     fn segs(txs: &[Tx], gap: f64) -> Vec<Seg> {
-        txs.iter().map(|t| Seg { sym: tx_syms(t.uc, t.mfr, t.comm, &t.csm, 6), gap }).collect()
+        txs.iter()
+            .map(|t| Seg {
+                sym: tx_syms(t.uc, t.mfr, t.comm, &t.csm, 6),
+                gap,
+            })
+            .collect()
     }
     /// (found in order, wrong)
     fn score(o: &onair_core::RxOutput, txs: &[Tx], label: &str) -> (usize, usize) {
-        let pre = if label.is_empty() { "UC ".to_string() } else { format!("{label} UC ") };
+        let pre = if label.is_empty() {
+            "UC ".to_string()
+        } else {
+            format!("{label} UC ")
+        };
         let got = calls(o, &pre);
         let (mut found, mut gi) = (0, 0);
         for t in txs {
@@ -1643,16 +1815,45 @@ mod tests {
     fn standard_test_frames() {
         // ARIB STD-T98 chapter 7: user code test 1 (UC 1) and the private communication test (UC 511, scrambled)
         let sigs = [
-            ("C60DB46E960168D", "8E4DB4AD8F1D6FC", "4CAADE8B26E4F28288C68A7429A4ECD00822", "CEA2FC018CECDA0AA0EE8A7E2B26CCF88A08", 1, "normal"),
-            ("FF0F705A9A1BBAB", "B74F70998307BDA", "EA8AACD526C46E1AAE6B36177F4F559B4B03", "C0A8A77326001E8E205EB25A2946C92D4193", 511, "privacy scrambled"),
+            (
+                "C60DB46E960168D",
+                "8E4DB4AD8F1D6FC",
+                "4CAADE8B26E4F28288C68A7429A4ECD00822",
+                "CEA2FC018CECDA0AA0EE8A7E2B26CCF88A08",
+                1,
+                "normal",
+            ),
+            (
+                "FF0F705A9A1BBAB",
+                "B74F70998307BDA",
+                "EA8AACD526C46E1AAE6B36177F4F559B4B03",
+                "C0A8A77326001E8E205EB25A2946C92D4193",
+                511,
+                "privacy scrambled",
+            ),
         ];
         for fs in [48_000.0, RATE] {
             for (sb, end, t1, t2, uc, comm) in sigs {
-                let s = Seg { sym: spec_transmission(sb, sb, end, t1, t2, 24), gap: 0.5 };
-                let x = capture(&[s], &Imp { fs, ..Imp::default() }, 0.3, 2.0);
+                let s = Seg {
+                    sym: spec_transmission(sb, sb, end, t1, t2, 24),
+                    gap: 0.5,
+                };
+                let x = capture(
+                    &[s],
+                    &Imp {
+                        fs,
+                        ..Imp::default()
+                    },
+                    0.3,
+                    2.0,
+                );
                 let o = run(&mut rx_at(fs), &x, 4096);
                 let id = format!("UC {uc}");
-                assert!(find(&o, "Call", &id, comm), "{fs} UC {uc}: {:?}", o.decodes.iter().map(|d| &d.summary).collect::<Vec<_>>());
+                assert!(
+                    find(&o, "Call", &id, comm),
+                    "{fs} UC {uc}: {:?}",
+                    o.decodes.iter().map(|d| &d.summary).collect::<Vec<_>>()
+                );
                 assert!(find(&o, "Call sign", "100000001", ""));
                 assert!(find(&o, "Call end", &id, "end-of-communication message"));
                 let vf = fact_num(&o, "voice frames");
@@ -1667,21 +1868,73 @@ mod tests {
         let cases = [
             ("clean 48 ksps", 48_000.0, 0.0, 0.0, 99.0, 1.0, false),
             ("carrier -2000 Hz", 48_000.0, -2000.0, 0.0, 99.0, 1.0, false),
-            ("carrier +2000 Hz, 250 ksps", RATE, 2000.0, 0.0, 99.0, 1.0, false),
+            (
+                "carrier +2000 Hz, 250 ksps",
+                RATE,
+                2000.0,
+                0.0,
+                99.0,
+                1.0,
+                false,
+            ),
             ("clock +150 ppm", 48_000.0, 0.0, 150.0, 99.0, 1.0, false),
-            ("reversed, deviation x 0.85", 48_000.0, 0.0, -150.0, 99.0, 0.85, true),
+            (
+                "reversed, deviation x 0.85",
+                48_000.0,
+                0.0,
+                -150.0,
+                99.0,
+                0.85,
+                true,
+            ),
             ("deviation x 1.15", 48_000.0, 300.0, 0.0, 99.0, 1.15, false),
-            ("18 dB in 6.25 kHz, +1000 Hz", 48_000.0, 1000.0, 0.0, 18.0, 1.0, false),
-            ("20 dB, 100 ppm, reversed", 48_000.0, 0.0, 100.0, 20.0, 1.0, true),
+            (
+                "18 dB in 6.25 kHz, +1000 Hz",
+                48_000.0,
+                1000.0,
+                0.0,
+                18.0,
+                1.0,
+                false,
+            ),
+            (
+                "20 dB, 100 ppm, reversed",
+                48_000.0,
+                0.0,
+                100.0,
+                20.0,
+                1.0,
+                true,
+            ),
         ];
         for (name, fs, cfo, ppm, snr, dev, inv) in cases {
             let txs = sweep(8, 11);
-            let m = Imp { fs, cfo_hz: cfo, clock_ppm: ppm, snr_db: snr, dev_scale: dev, invert: inv, seed: 5, ..Imp::default() };
-            let o = run(&mut rx_at(fs), &capture(&segs(&txs, 0.6), &m, 0.3, 2.0), 4096);
+            let m = Imp {
+                fs,
+                cfo_hz: cfo,
+                clock_ppm: ppm,
+                snr_db: snr,
+                dev_scale: dev,
+                invert: inv,
+                seed: 5,
+                ..Imp::default()
+            };
+            let o = run(
+                &mut rx_at(fs),
+                &capture(&segs(&txs, 0.6), &m, 0.3, 2.0),
+                4096,
+            );
             let (found, wrong) = score(&o, &txs, "");
             let noisy = snr < 99.0;
-            assert!(found >= if noisy { 7 } else { 8 } && wrong == 0, "{name}: {found} of 8, {wrong} wrong");
-            let csm = o.decodes.iter().filter(|d| field(d, "kind") == "Call sign").count();
+            assert!(
+                found >= if noisy { 7 } else { 8 } && wrong == 0,
+                "{name}: {found} of 8, {wrong} wrong"
+            );
+            let csm = o
+                .decodes
+                .iter()
+                .filter(|d| field(d, "kind") == "Call sign")
+                .count();
             assert!(csm >= if noisy { 6 } else { 8 }, "{name}: {csm} call signs");
             if !noisy {
                 assert!(find(&o, "Call", "UC 511", "privacy scrambled"), "{name}");
@@ -1701,12 +1954,31 @@ mod tests {
         let db: Vec<u8> = (0..80).map(|i| ((i * 3 + 2) % 7 < 3) as u8).collect();
         g.data(0, 24, 0, &da, &db, 6);
         let fs = 48_000.0;
-        let m = Imp { fs, cfo_hz: 900.0, ..Imp::default() };
+        let m = Imp {
+            fs,
+            cfo_hz: 900.0,
+            ..Imp::default()
+        };
         let x = capture(&[Seg { sym: g.s, gap: 0.5 }], &m, 0.3, 2.5);
         let o = run(&mut rx_at(fs), &x, 4096);
-        assert!(find(&o, "Manufacturer message", "UC 21", "manufacturer format 1, manufacturer 3, user code 21, 0 extra bits"));
-        assert!(find(&o, "Manufacturer message", "UC 22", &format!("18 extra bits: {}", hex_of(&ex[..18]))));
-        assert!(find(&o, "Manufacturer message", "UC 23", &format!("54 extra bits: {}", hex_of(&ex[..54]))));
+        assert!(find(
+            &o,
+            "Manufacturer message",
+            "UC 21",
+            "manufacturer format 1, manufacturer 3, user code 21, 0 extra bits"
+        ));
+        assert!(find(
+            &o,
+            "Manufacturer message",
+            "UC 22",
+            &format!("18 extra bits: {}", hex_of(&ex[..18]))
+        ));
+        assert!(find(
+            &o,
+            "Manufacturer message",
+            "UC 23",
+            &format!("54 extra bits: {}", hex_of(&ex[..54]))
+        ));
         assert!(find(&o, "Data", "TCH1", &hex_of(&da)) && find(&o, "Data", "TCH2", &hex_of(&db)));
         assert!(find(&o, "Call sign", "123456789", ""));
         // block sizes give the same rows
@@ -1738,7 +2010,10 @@ mod tests {
                     v
                 })
                 .collect();
-            assert!(run(&mut rx_at(fs), &x, 4096).decodes.is_empty(), "mode {mode}");
+            assert!(
+                run(&mut rx_at(fs), &x, 4096).decodes.is_empty(),
+                "mode {mode}"
+            );
         }
         // scan: three channels of the 351 MHz plan at different levels, tuned to 351.3 MHz at 250 ksps
         let centre = 351.3e6;
@@ -1751,24 +2026,58 @@ mod tests {
             for (i, t) in txs.iter_mut().enumerate() {
                 t.uc = 10 * (k as u32 + 1) + i as u32;
             }
-            let ch = plan().iter().find(|c| c.label == labels[k]).map_or(0.0, |c| c.hz);
-            let m = Imp { fs: RATE, offset_hz: ch - centre, amp: amps[k], cfo_hz: 300.0 * (k as f64 - 1.0), ..Imp::default() };
-            let f = shape(&segs(&txs, 0.5 + 0.2 * k as f64), 0.3 + 0.35 * k as f64, 1.0, false);
+            let ch = plan()
+                .iter()
+                .find(|c| c.label == labels[k])
+                .map_or(0.0, |c| c.hz);
+            let m = Imp {
+                fs: RATE,
+                offset_hz: ch - centre,
+                amp: amps[k],
+                cfo_hz: 300.0 * (k as f64 - 1.0),
+                ..Imp::default()
+            };
+            let f = shape(
+                &segs(&txs, 0.5 + 0.2 * k as f64),
+                0.3 + 0.35 * k as f64,
+                1.0,
+                false,
+            );
             if x.is_empty() {
-                x = vec![C32::new(0.0, 0.0); (f.len() as f64 / 96000.0 * RATE) as usize + (2.5 * RATE) as usize];
+                x = vec![
+                    C32::new(0.0, 0.0);
+                    (f.len() as f64 / 96000.0 * RATE) as usize + (2.5 * RATE) as usize
+                ];
             }
             render(&mut x, &f, &m);
             all.push(txs);
         }
-        noise(&mut x, &Imp { fs: RATE, amp: 0.05, snr_db: 30.0, seed: 9, ..Imp::default() });
+        noise(
+            &mut x,
+            &Imp {
+                fs: RATE,
+                amp: 0.05,
+                snr_db: 30.0,
+                seed: 9,
+                ..Imp::default()
+            },
+        );
         let mut rx = receiver();
         rx.set_tuning(centre, 0.0);
         let o = run(rx.as_mut(), &x, 4096);
         for k in 0..3 {
             let (found, wrong) = score(&o, &all[k], labels[k]);
-            assert!(found == 3 && wrong == 0, "{}: {found} of 3, {wrong} wrong", labels[k]);
+            assert!(
+                found == 3 && wrong == 0,
+                "{}: {found} of 3, {wrong} wrong",
+                labels[k]
+            );
         }
-        assert!(fact(&o, "mode").starts_with("scan:"), "{}", fact(&o, "mode"));
+        assert!(
+            fact(&o, "mode").starts_with("scan:"),
+            "{}",
+            fact(&o, "mode")
+        );
         assert!(fact(&o, "channel").contains("351 MHz"));
         robustness(receiver(), RATE);
     }

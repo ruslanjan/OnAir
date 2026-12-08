@@ -31,7 +31,9 @@ const CODING: [&str; VARIANTS] = [
     "G3RUH scrambled",
     "G3RUH scrambled, inverted",
 ];
-const SYS: [&str; 7] = ["GPS", "GLONASS", "Galileo", "SBAS", "QZSS", "BeiDou", "NavIC"];
+const SYS: [&str; 7] = [
+    "GPS", "GLONASS", "Galileo", "SBAS", "QZSS", "BeiDou", "NavIC",
+];
 
 /// CRC-24Q (polynomial 0x1864CFB, init 0).
 pub fn crc24q(p: &[u8]) -> u32 {
@@ -172,7 +174,8 @@ impl Framer {
                 }
             }
             let l = l as usize;
-            let want = (frame[l + 3] as u32) << 16 | (frame[l + 4] as u32) << 8 | frame[l + 5] as u32;
+            let want =
+                (frame[l + 3] as u32) << 16 | (frame[l + 4] as u32) << 8 | frame[l + 5] as u32;
             if crc24q(&frame[..l + 3]) == want {
                 let end = c + total;
                 self.cand.retain(|&x| x >= end);
@@ -241,7 +244,9 @@ impl Chain {
             mid: 0.0,
             absd: 0.0,
             ph: [0.0; PHASES],
-            pipe: (0..PHASES).map(|_| (0..pipes).map(|_| Pipe::new()).collect()).collect(),
+            pipe: (0..PHASES)
+                .map(|_| (0..pipes).map(|_| Pipe::new()).collect())
+                .collect(),
         }
     }
 }
@@ -325,7 +330,11 @@ fn text(p: &[u8], bits: usize, mut o: usize, n: usize) -> String {
             break;
         }
         let c = get_bits(p, o, 8) as u8;
-        s.push(if (32..127).contains(&c) { c as char } else { '?' });
+        s.push(if (32..127).contains(&c) {
+            c as char
+        } else {
+            '?'
+        });
         o += 8;
     }
     s
@@ -461,7 +470,8 @@ impl RtkDec {
         *self.counts.entry(m).or_insert(0) += 1;
         let mut txt = format!("{}, {} bytes", message_name(m), total);
         let bits = p.len() * 8;
-        let with_stn = (1001..=1012).contains(&m) || m == 1033 || m == 1029 || (1071..=1137).contains(&m);
+        let with_stn =
+            (1001..=1012).contains(&m) || m == 1033 || m == 1029 || (1071..=1137).contains(&m);
         if with_stn && bits >= 24 {
             self.stn = get_bits(p, 12, 12) as i64;
         }
@@ -472,7 +482,7 @@ impl RtkDec {
                 get_signed(p, 114, 38) as f64 * 1e-4,
             ];
             self.has_pos = true;
-            self.to_geodetic();
+            self.geodetic();
             txt += &format!(
                 ", ECEF {:.4} {:.4} {:.4}, {:.7} {:.7} {:.2} m",
                 self.xyz[0], self.xyz[1], self.xyz[2], self.lat, self.lon, self.h
@@ -526,7 +536,8 @@ impl RtkDec {
             txt += &format!(", {}, {}", self.ant, self.rcv);
         } else if (m == 1019 || m == 1020) && bits >= 18 {
             txt += &format!(", satellite {}", get_bits(p, 12, 6));
-        } else if (1071..=1137).contains(&m) && (1..=7).contains(&((m - 1071) % 10)) && bits >= 169 {
+        } else if (1071..=1137).contains(&m) && (1..=7).contains(&((m - 1071) % 10)) && bits >= 169
+        {
             let ns = get_bits(p, 73, 64).count_ones();
             let nsig = get_bits(p, 137, 32).count_ones();
             let s = ((m - 1071) / 10) as usize;
@@ -541,7 +552,7 @@ impl RtkDec {
         out.row("RTCM3", m.to_string(), txt, to_db(self.pw));
     }
 
-    fn to_geodetic(&mut self) {
+    fn geodetic(&mut self) {
         let [x, y, z] = self.xyz;
         let a = 6378137.0;
         let f = 1.0 / 298.257223563;
@@ -568,7 +579,10 @@ impl RtkDec {
 impl Decoder for RtkDec {
     fn configure(&mut self, fs: f64) -> bool {
         let d = ((fs / WORK).floor() as usize).max(1);
-        if !self.dec.configure(fs, d, CHAN_CUT.min(0.45 * fs / d as f64)) {
+        if !self
+            .dec
+            .configure(fs, d, CHAN_CUT.min(0.45 * fs / d as f64))
+        {
             return false;
         }
         self.rate = self.dec.out_rate();
@@ -646,7 +660,11 @@ impl Decoder for RtkDec {
         );
         t.fact(
             "frames",
-            format!("{} with a valid CRC-24Q, {} message types", self.frames, self.counts.len()),
+            format!(
+                "{} with a valid CRC-24Q, {} message types",
+                self.frames,
+                self.counts.len()
+            ),
         );
         if let Some(b) = self.best_link() {
             t.fact("link", Self::describe(b));
@@ -691,7 +709,12 @@ impl Decoder for RtkDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::<RtkDec>::default()))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::<RtkDec>::default(),
+    ))
 }
 
 // ---- generator: a base station sending RTCM 3 ----
@@ -744,7 +767,15 @@ pub const BASE: (f64, f64, f64) = (25.2048, 55.2708, 12.5);
 pub fn msg1005(stn: u64) -> Vec<u8> {
     let [x, y, z] = ecef(BASE.0, BASE.1, BASE.2);
     let mut w = BitW::default();
-    for (v, n) in [(1005, 12), (stn, 12), (0, 6), (1, 1), (1, 1), (1, 1), (0, 1)] {
+    for (v, n) in [
+        (1005, 12),
+        (stn, 12),
+        (0, 6),
+        (1, 1),
+        (1, 1),
+        (1, 1),
+        (0, 1),
+    ] {
         w.put(v, n);
     }
     w.put_s((x * 1e4).round() as i64, 38);
@@ -757,7 +788,18 @@ pub fn msg1005(stn: u64) -> Vec<u8> {
 
 pub fn msm4(ty: u64, stn: u64, sats: usize, sigs: usize) -> Vec<u8> {
     let mut w = BitW::default();
-    for (v, n) in [(ty, 12), (stn, 12), (123456, 30), (0, 1), (0, 3), (0, 7), (0, 2), (0, 2), (0, 1), (0, 3)] {
+    for (v, n) in [
+        (ty, 12),
+        (stn, 12),
+        (123456, 30),
+        (0, 1),
+        (0, 3),
+        (0, 7),
+        (0, 2),
+        (0, 2),
+        (0, 1),
+        (0, 3),
+    ] {
         w.put(v, n);
     }
     let sm = (0..sats).fold(0u64, |a, i| a | 1u64 << (63 - 3 * i));
@@ -768,7 +810,7 @@ pub fn msm4(ty: u64, stn: u64, sats: usize, sigs: usize) -> Vec<u8> {
         w.put(1, 1);
     }
     for i in 0..160u64 {
-        w.put(i * 7 & 1, 1);
+        w.put((i * 7) & 1, 1);
     }
     rtcm_frame(&w.bytes())
 }
@@ -796,20 +838,17 @@ pub enum Coding {
 fn coded(d: &[u8], c: Coding) -> Vec<u8> {
     let (mut h, mut prev) = (0u32, 0u8);
     d.iter()
-        .map(|&b| {
-            let s = match c {
-                Coding::Nrz => b,
-                Coding::Nrzi => {
-                    prev = if b != 0 { prev } else { 1 - prev };
-                    prev
-                }
-                Coding::G3ruh => {
-                    let s = b ^ ((h >> 11) & 1) as u8 ^ ((h >> 16) & 1) as u8;
-                    h = h << 1 | s as u32;
-                    s
-                }
-            };
-            s
+        .map(|&b| match c {
+            Coding::Nrz => b,
+            Coding::Nrzi => {
+                prev = if b != 0 { prev } else { 1 - prev };
+                prev
+            }
+            Coding::G3ruh => {
+                let s = b ^ ((h >> 11) & 1) as u8 ^ ((h >> 16) & 1) as u8;
+                h = h << 1 | s as u32;
+                s
+            }
         })
         .collect()
 }
@@ -819,7 +858,12 @@ pub fn stream(rounds: usize, idle: usize, seed: u64) -> Vec<u8> {
     let mut r = Rng::new(seed);
     let mut d: Vec<u8> = (0..idle * 2).map(|_| r.bit()).collect();
     for _ in 0..rounds {
-        for fr in [msg1005(1234), msm4(1074, 1234, 5, 2), msg1008(1234), msm4(1124, 1234, 3, 2)] {
+        for fr in [
+            msg1005(1234),
+            msm4(1074, 1234, 5, 2),
+            msg1008(1234),
+            msm4(1124, 1234, 3, 2),
+        ] {
             for b in fr {
                 for k in (0..8).rev() {
                     d.push((b >> k) & 1);
@@ -835,7 +879,16 @@ pub fn stream(rounds: usize, idle: usize, seed: u64) -> Vec<u8> {
 }
 
 /// FM of the coded bits: 2-level (±1) or 4-level (dibits 01 00 10 11 -> +3 +1 -1 -3), Gaussian pulses of the given BT.
-pub fn rtk_signal(bits: &[u8], c: Coding, four: bool, baud: f64, dev: f64, bt: f64, off: f64, fs: f64) -> Vec<C32> {
+pub fn rtk_signal(
+    bits: &[u8],
+    c: Coding,
+    four: bool,
+    baud: f64,
+    dev: f64,
+    bt: f64,
+    off: f64,
+    fs: f64,
+) -> Vec<C32> {
     let d = coded(bits, c);
     let sym: Vec<f32> = if four {
         d.chunks_exact(2)
@@ -858,7 +911,9 @@ pub fn rtk_signal(bits: &[u8], c: Coding, four: bool, baud: f64, dev: f64, bt: f
         .collect();
     let sigma = 2f64.ln().sqrt() / (2.0 * PI * bt) * fs / baud;
     let hw = (3.0 * sigma).ceil() as i64;
-    let k: Vec<f64> = (-hw..=hw).map(|i| (-0.5 * (i * i) as f64 / (sigma * sigma)).exp()).collect();
+    let k: Vec<f64> = (-hw..=hw)
+        .map(|i| (-0.5 * (i * i) as f64 / (sigma * sigma)).exp())
+        .collect();
     let ks: f64 = k.iter().sum();
     let mut m = FmMod::default();
     (0..n as i64)
@@ -906,29 +961,97 @@ mod tests {
         }
         assert_eq!(fact_num(o, "reference station ID"), 1234.0, "{what}");
         let e = ecef(BASE.0, BASE.1, BASE.2);
-        let v: Vec<f64> = fact(o, "ECEF").split_whitespace().filter_map(|s| s.parse().ok()).collect();
+        let v: Vec<f64> = fact(o, "ECEF")
+            .split_whitespace()
+            .filter_map(|s| s.parse().ok())
+            .collect();
         assert_eq!(v.len(), 3, "{what}");
         let dist = ((v[0] - e[0]).powi(2) + (v[1] - e[1]).powi(2) + (v[2] - e[2]).powi(2)).sqrt();
         assert!(dist < 1.0, "{what}: {dist}");
-        let p: Vec<f64> = fact(o, "position").split_whitespace().filter_map(|s| s.parse().ok()).collect();
+        let p: Vec<f64> = fact(o, "position")
+            .split_whitespace()
+            .filter_map(|s| s.parse().ok())
+            .collect();
         assert!(
-            (p[0] - BASE.0).abs() < 2e-5 && (p[1] - BASE.1).abs() < 2e-5 && (p[2] - BASE.2).abs() < 1.0,
+            (p[0] - BASE.0).abs() < 2e-5
+                && (p[1] - BASE.1).abs() < 2e-5
+                && (p[2] - BASE.2).abs() < 1.0,
             "{what}: {p:?}"
         );
-        assert!(fact(o, "satellites GPS").starts_with("5 satellites, 2 signals"), "{what}");
-        assert!(fact(o, "satellites BeiDou").starts_with("3 satellites, 2 signals"), "{what}");
+        assert!(
+            fact(o, "satellites GPS").starts_with("5 satellites, 2 signals"),
+            "{what}"
+        );
+        assert!(
+            fact(o, "satellites BeiDou").starts_with("3 satellites, 2 signals"),
+            "{what}"
+        );
         assert!(fact(o, "antenna").contains("TRM57971.00"), "{what}");
     }
 
     #[test]
     fn links() {
         let cases = [
-            ("GMSK 9600 NRZ", 9600.0, 2400.0, 0.5, 0.0, Coding::Nrz, false, "9600 bit/s, NRZ"),
-            ("GMSK 9600 G3RUH", 9600.0, 2400.0, 0.5, 0.0, Coding::G3ruh, false, "G3RUH"),
-            ("GMSK 9600 NRZI +1.5 kHz", 9600.0, 2400.0, 0.5, 1500.0, Coding::Nrzi, false, "NRZI"),
-            ("2-FSK 19200 NRZ", 19200.0, 4800.0, 0.5, 0.0, Coding::Nrz, false, "19200"),
-            ("4-FSK 19200 NRZ", 9600.0, 1200.0, 1.0, 0.0, Coding::Nrz, true, "4-FSK"),
-            ("4-FSK 19200 G3RUH -1 kHz", 9600.0, 1200.0, 1.0, -1000.0, Coding::G3ruh, true, "4-FSK"),
+            (
+                "GMSK 9600 NRZ",
+                9600.0,
+                2400.0,
+                0.5,
+                0.0,
+                Coding::Nrz,
+                false,
+                "9600 bit/s, NRZ",
+            ),
+            (
+                "GMSK 9600 G3RUH",
+                9600.0,
+                2400.0,
+                0.5,
+                0.0,
+                Coding::G3ruh,
+                false,
+                "G3RUH",
+            ),
+            (
+                "GMSK 9600 NRZI +1.5 kHz",
+                9600.0,
+                2400.0,
+                0.5,
+                1500.0,
+                Coding::Nrzi,
+                false,
+                "NRZI",
+            ),
+            (
+                "2-FSK 19200 NRZ",
+                19200.0,
+                4800.0,
+                0.5,
+                0.0,
+                Coding::Nrz,
+                false,
+                "19200",
+            ),
+            (
+                "4-FSK 19200 NRZ",
+                9600.0,
+                1200.0,
+                1.0,
+                0.0,
+                Coding::Nrz,
+                true,
+                "4-FSK",
+            ),
+            (
+                "4-FSK 19200 G3RUH -1 kHz",
+                9600.0,
+                1200.0,
+                1.0,
+                -1000.0,
+                Coding::G3ruh,
+                true,
+                "4-FSK",
+            ),
         ];
         for (what, baud, dev, bt, off, c, four, link) in cases {
             let idle = (baud * if four { 2.0 } else { 1.0 } * 0.35) as usize;
@@ -937,9 +1060,16 @@ mod tests {
             add_noise(&mut x, 0.002, 7);
             let o = run(receiver().as_mut(), &x, 4096);
             check(what, &o);
-            assert!(fact(&o, "link").contains(link), "{what}: {}", fact(&o, "link"));
+            assert!(
+                fact(&o, "link").contains(link),
+                "{what}: {}",
+                fact(&o, "link")
+            );
             if off != 0.0 {
-                assert!((fact_num(&o, "carrier offset") - off).abs() < 300.0, "{what}");
+                assert!(
+                    (fact_num(&o, "carrier offset") - off).abs() < 300.0,
+                    "{what}"
+                );
             }
         }
     }
@@ -948,14 +1078,31 @@ mod tests {
     fn noise_threshold_blocks_robust() {
         // SNR 15 dB in the 13 kHz channel (sigma per part for unit power over the 100 kHz working rate)
         let sigma = (10f64.powf(-1.5) * RATE / 26e3 / 2.0).sqrt();
-        let x0 = rtk_signal(&stream(3, 3360, 12345), Coding::G3ruh, false, 9600.0, 2400.0, 0.5, 700.0, RATE);
+        let x0 = rtk_signal(
+            &stream(3, 3360, 12345),
+            Coding::G3ruh,
+            false,
+            9600.0,
+            2400.0,
+            0.5,
+            700.0,
+            RATE,
+        );
         let mut x = x0.clone();
         add_noise(&mut x, sigma, 3);
         let o = run(receiver().as_mut(), &x, 4096);
         assert_eq!(o.decodes.len(), 12, "15 dB: {}", status_text(&o));
-        let want: Vec<String> = run(receiver().as_mut(), &x0, 4096).decodes.iter().map(|d| d.summary.clone()).collect();
+        let want: Vec<String> = run(receiver().as_mut(), &x0, 4096)
+            .decodes
+            .iter()
+            .map(|d| d.summary.clone())
+            .collect();
         for b in [1, 37] {
-            let got: Vec<String> = run(receiver().as_mut(), &x0, b).decodes.iter().map(|d| d.summary.clone()).collect();
+            let got: Vec<String> = run(receiver().as_mut(), &x0, b)
+                .decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect();
             assert_eq!(got, want, "block {b}");
         }
         let mut n = vec![C32::new(0.0, 0.0); (RATE * 4.0) as usize];

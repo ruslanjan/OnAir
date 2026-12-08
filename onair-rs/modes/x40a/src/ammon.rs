@@ -290,7 +290,10 @@ impl Decoder for AmMonitor {
             "carrier offset",
             format!("{:+.2} Hz (a tuning or station error)", self.off_hz),
         );
-        t.fact("carrier level", format!("{:.1} dB (relative)", self.carrier_db));
+        t.fact(
+            "carrier level",
+            format!("{:.1} dB (relative)", self.carrier_db),
+        );
         t.fact(
             "modulation (RMS, as a sine)",
             format!("{:.0} %", self.depth_rms * 100.0),
@@ -337,7 +340,12 @@ impl Decoder for AmMonitor {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(AmMonitor::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(AmMonitor::new()),
+    ))
 }
 
 /// An AM broadcast station.
@@ -373,7 +381,8 @@ pub fn am_station(a: &AmStation, fs: f64, seconds: f64) -> Vec<C32> {
     (0..(fs * seconds) as usize)
         .map(|i| {
             let t = i as f64 / fs;
-            let mut m = a.d1 * (2.0 * PI * 1000.0 * t).sin() + a.d2 * (2.0 * PI * 3300.0 * t + 1.0).sin();
+            let mut m =
+                a.d1 * (2.0 * PI * 1000.0 * t).sin() + a.d2 * (2.0 * PI * 3300.0 * t + 1.0).sin();
             m += a.asym * m.max(0.0);
             m += a.hum * (2.0 * PI * a.hum_hz * t).sin();
             let mut env = (1.0 + m).max(0.0);
@@ -401,7 +410,10 @@ mod tests {
     use crate::common::testutil::*;
 
     fn rows(o: &onair_core::RxOutput, k: &str) -> usize {
-        o.text.iter().filter(|t| t.text.contains(&format!(" {k} "))).count()
+        o.text
+            .iter()
+            .filter(|t| t.text.contains(&format!(" {k} ")))
+            .count()
     }
 
     #[test]
@@ -459,7 +471,10 @@ mod tests {
         let x = am_station(&AmStation::default(), RATE, 2.0);
         let a = run(receiver().as_mut(), &x, 4096);
         let b = run(receiver().as_mut(), &x, 1);
-        assert_eq!(fact(&a, "modulation (RMS, as a sine)"), fact(&b, "modulation (RMS, as a sine)"));
+        assert_eq!(
+            fact(&a, "modulation (RMS, as a sine)"),
+            fact(&b, "modulation (RMS, as a sine)")
+        );
         let mut n = vec![C32::default(); (RATE * 4.0) as usize];
         add_noise(&mut n, 0.3, 1);
         let mut rx = receiver();

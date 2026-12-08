@@ -99,7 +99,11 @@ impl JamDec {
             hi += 1;
         }
         let bin = self.rate / N as f64;
-        let kc = if pk < N / 2 { pk as f64 } else { pk as f64 - N as f64 };
+        let kc = if pk < N / 2 {
+            pk as f64
+        } else {
+            pk as f64 - N as f64
+        };
         let pk_over = 10.0 * (psd[pk] / floor_p).max(1e-9).log10();
         let floor_up = rise > 3.0 && self.frac_up < 0.5;
         let mut cls = "clean";
@@ -303,7 +307,8 @@ impl Decoder for JamDec {
                     self.analyse(out);
                     self.buf.clear();
                     self.collecting = false;
-                    self.next_at = self.n as f64 / self.rate + REPORT_SEC - BLOCK as f64 / self.rate;
+                    self.next_at =
+                        self.n as f64 / self.rate + REPORT_SEC - BLOCK as f64 / self.rate;
                 }
             } else if self.n as f64 / self.rate >= self.next_at {
                 self.collecting = true;
@@ -322,7 +327,10 @@ impl Decoder for JamDec {
             format!("{}, {:.0} dB over the noise", self.cls, self.inr_db)
         };
         t.fact("state", self.cls.clone());
-        t.fact("interference over the noise", format!("{:.1} dB", self.inr_db));
+        t.fact(
+            "interference over the noise",
+            format!("{:.1} dB", self.inr_db),
+        );
         t.fact(
             "band raised",
             format!(
@@ -422,20 +430,20 @@ impl JamGen {
             rot_ph: C32::new(1.0, 0.0),
         }
     }
-    pub fn next(&mut self) -> C32 {
+    pub fn sample(&mut self) -> C32 {
         if self.i == 0 {
             // phasors that rotate by the tone's step each sample (renormalised now and then)
             for k in 0..48 {
                 let f = self.center + self.bw * ((k as f64 * 0.618_033_988_7 + 0.13) % 1.0 - 0.5);
                 let w = 2.0 * PI * f / self.fs;
                 self.tf.push(C32::new(w.cos() as f32, w.sin() as f32));
-                let p = self.rng.gauss() * 3.14;
+                let p = self.rng.gauss() * PI;
                 self.tp.push(C32::new(p.cos() as f32, p.sin() as f32));
             }
             let w = 2.0 * PI * self.center / self.fs;
             self.rot = C32::new(w.cos() as f32, w.sin() as f32);
         }
-        if self.i % 4096 == 0 {
+        if self.i.is_multiple_of(4096) {
             for p in self.tp.iter_mut() {
                 *p /= p.norm();
             }
@@ -479,7 +487,10 @@ impl JamGen {
 pub fn generator() -> Box<dyn Generator> {
     let mut g = JamGen::new(JamKind::Chirp, 15.0, RATE, 3);
     g.center = 0.3e6;
-    Box::new(FnGen { id: ID, f: move || g.next() })
+    Box::new(FnGen {
+        id: ID,
+        f: move || g.sample(),
+    })
 }
 
 #[cfg(test)]
@@ -488,13 +499,16 @@ mod tests {
     use crate::common::testutil::*;
 
     fn go(mut g: JamGen, sec: f64) -> onair_core::RxOutput {
-        let x: Vec<C32> = (0..(RATE * sec) as usize).map(|_| g.next()).collect();
+        let x: Vec<C32> = (0..(RATE * sec) as usize).map(|_| g.sample()).collect();
         run(receiver().as_mut(), &x, 16384)
     }
 
     #[test]
     fn classes() {
-        assert_eq!(fact(&go(JamGen::new(JamKind::None, 0.0, RATE, 1), 3.5), "state"), "clean");
+        assert_eq!(
+            fact(&go(JamGen::new(JamKind::None, 0.0, RATE, 1), 3.5), "state"),
+            "clean"
+        );
         for db in [30.0, 8.0] {
             let mut g = JamGen::new(JamKind::Cw, db - 8.0, RATE, 2);
             g.center = -0.9e6;
@@ -503,19 +517,31 @@ mod tests {
             assert!((fact_num(&o, "strongest line") + 0.9).abs() < 0.01);
             let mut g = JamGen::new(JamKind::Narrow, db, RATE, 3);
             g.center = 0.5e6;
-            assert_eq!(fact(&go(g, 3.5), "state"), "narrowband interference", "narrow {db}");
+            assert_eq!(
+                fact(&go(g, 3.5), "state"),
+                "narrowband interference",
+                "narrow {db}"
+            );
             let mut g = JamGen::new(JamKind::Chirp, db, RATE, 4);
             g.center = 0.3e6;
             g.span = 0.7 * 2.8e6;
             let o = go(g, 3.5);
-            assert!(fact(&o, "state").starts_with("swept"), "chirp {db}: {}", fact(&o, "state"));
+            assert!(
+                fact(&o, "state").starts_with("swept"),
+                "chirp {db}: {}",
+                fact(&o, "state")
+            );
             let sr = fact_num(&o, "sweep range");
             assert!((sr - 1.96).abs() < 0.2 * 1.96, "{sr}");
             let sp = fact_num(&o, "sweep period");
             assert!((sp - 12.0).abs() < 1.0, "{sp}");
             let mut g = JamGen::new(JamKind::Wide, db, RATE, 5);
             g.from = 2.0;
-            assert_eq!(fact(&go(g, 5.5), "state"), "wideband noise-like interference", "wide {db}");
+            assert_eq!(
+                fact(&go(g, 5.5), "state"),
+                "wideband noise-like interference",
+                "wide {db}"
+            );
         }
     }
 
@@ -524,7 +550,7 @@ mod tests {
         let mut g = JamGen::new(JamKind::Chirp, 20.0, RATE, 6);
         g.from = 3.0;
         g.to = 7.0;
-        let x: Vec<C32> = (0..(RATE * 11.0) as usize).map(|_| g.next()).collect();
+        let x: Vec<C32> = (0..(RATE * 11.0) as usize).map(|_| g.sample()).collect();
         let a = run(receiver().as_mut(), &x, 16384);
         let ev = events(&a);
         assert_eq!(ev.len(), 2, "{ev:?}");

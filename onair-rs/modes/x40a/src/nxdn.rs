@@ -66,8 +66,20 @@ const MAXL: usize = 144;
 
 fn spec(c: Ch) -> Spec {
     match c {
-        Ch::Sacch => Spec { info: 26, crc: 6, rows: 12, cols: 5, punct: &PUN_SACCH },
-        Ch::Facch1 => Spec { info: 80, crc: 12, rows: 16, cols: 9, punct: &PUN_FACCH },
+        Ch::Sacch => Spec {
+            info: 26,
+            crc: 6,
+            rows: 12,
+            cols: 5,
+            punct: &PUN_SACCH,
+        },
+        Ch::Facch1 => Spec {
+            info: 80,
+            crc: 12,
+            rows: 16,
+            cols: 9,
+            punct: &PUN_FACCH,
+        },
     }
 }
 

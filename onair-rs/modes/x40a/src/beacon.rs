@@ -89,7 +89,11 @@ impl BeaconDec {
         self.peak_bin = pb as i64;
         let db = to_db(p[pb] / noise);
         self.last_db = db;
-        let sb = if pb >= N / 2 { pb as i64 - n } else { pb as i64 };
+        let sb = if pb >= N / 2 {
+            pb as i64 - n
+        } else {
+            pb as i64
+        };
         self.peak_hz = (sb as f64 * self.bin_hz) as f32;
         if db < 10.0 {
             self.push(db, 0.0, false, out);
@@ -210,7 +214,8 @@ impl Decoder for BeaconDec {
         self.win = (0..N)
             .map(|i| {
                 let x = 2.0 * PI * i as f64 / (N - 1) as f64;
-                (0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos() - 0.01168 * (3.0 * x).cos()) as f32
+                (0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos()
+                    - 0.01168 * (3.0 * x).cos()) as f32
             })
             .collect();
         self.reset();
@@ -247,7 +252,11 @@ impl Decoder for BeaconDec {
         } else if self.cls == 0 {
             "no beacon".into()
         } else {
-            format!("{}, {:.0} dB over the noise", class_name(self.cls), self.last_db)
+            format!(
+                "{}, {:.0} dB over the noise",
+                class_name(self.cls),
+                self.last_db
+            )
         };
         if self.frames > 0 {
             t.fact("path", class_name(self.cls));
@@ -267,14 +276,29 @@ impl Decoder for BeaconDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(BeaconDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(BeaconDec::new()),
+    ))
 }
 
 /// A beacon at `off` Hz: slow fading (`fade_hz`, depth in dB) or an aurora-like phase smear over `spread_hz`.
-pub fn beacon_signal(fs: f64, sec: f64, off: f64, fade_hz: f64, fade_db: f64, spread_hz: f64, seed: u64) -> Vec<C32> {
+pub fn beacon_signal(
+    fs: f64,
+    sec: f64,
+    off: f64,
+    fade_hz: f64,
+    fade_db: f64,
+    spread_hz: f64,
+    seed: u64,
+) -> Vec<C32> {
     let mut r = Rng::new(seed);
-    let ph: Vec<f64> = (0..24).map(|_| r.gauss() * 3.14).collect();
-    let fr: Vec<f64> = (0..24).map(|k| spread_hz * (k as f64 - 12.0) / 12.0).collect();
+    let ph: Vec<f64> = (0..24).map(|_| r.gauss() * PI).collect();
+    let fr: Vec<f64> = (0..24)
+        .map(|k| spread_hz * (k as f64 - 12.0) / 12.0)
+        .collect();
     let a0 = r.gauss();
     let a1 = r.gauss();
     let mut p = 0f64;
@@ -289,7 +313,8 @@ pub fn beacon_signal(fs: f64, sec: f64, off: f64, fade_hz: f64, fade_db: f64, sp
             }
             let mut g = 1.0;
             if fade_hz > 0.0 {
-                let f1 = (2.0 * PI * fade_hz * t + a0).sin() + 0.6 * (2.0 * PI * fade_hz * 1.7 * t + a1).sin();
+                let f1 = (2.0 * PI * fade_hz * t + a0).sin()
+                    + 0.6 * (2.0 * PI * fade_hz * 1.7 * t + a1).sin();
                 g = 10f64.powf(fade_db / 20.0 * 0.5 * f1 / 1.6);
             }
             p = (p + 2.0 * PI * off / fs).rem_euclid(2.0 * PI);
@@ -334,10 +359,18 @@ mod tests {
             assert!((lo - off).abs() < 3.0, "{lo}");
             let mut x = beacon_signal(RATE, 50.0, off, 0.12, 14.0, 0.0, 4);
             add_noise(&mut x, noise_sigma(RATE, 30.0), 2);
-            assert_eq!(last_class(&run(receiver().as_mut(), &x, 4096)), "fading", "off {off}");
+            assert_eq!(
+                last_class(&run(receiver().as_mut(), &x, 4096)),
+                "fading",
+                "off {off}"
+            );
             let mut x = beacon_signal(RATE, 30.0, off, 0.0, 0.0, 120.0, 5);
             add_noise(&mut x, noise_sigma(RATE, 30.0), 3);
-            assert_eq!(last_class(&run(receiver().as_mut(), &x, 4096)), "aurora-like", "off {off}");
+            assert_eq!(
+                last_class(&run(receiver().as_mut(), &x, 4096)),
+                "aurora-like",
+                "off {off}"
+            );
         }
     }
 

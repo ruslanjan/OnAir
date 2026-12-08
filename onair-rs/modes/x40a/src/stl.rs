@@ -333,7 +333,12 @@ impl StlLink {
     }
 
     fn segment(&mut self) {
-        let mut a: Vec<C32> = self.blk.iter().zip(&self.win).map(|(v, w)| *v * *w).collect();
+        let mut a: Vec<C32> = self
+            .blk
+            .iter()
+            .zip(&self.win)
+            .map(|(v, w)| *v * *w)
+            .collect();
         fftx(&mut a);
         for (p, v) in self.psd.iter_mut().zip(&a) {
             *p += v.norm_sqr() as f64;
@@ -449,10 +454,15 @@ impl StlLink {
         let gap = dens(15_500.0, 18_000.0).max(1e-12);
         self.snr_db = (10.0 * (audio / (gap * 15_000.0)).max(1e-3).log10()) as f32;
         self.pilot_khz = (amp(19_000.0 - bw, 19_000.0 + bw) / 1000.0) as f32;
-        let side = 0.5 * (amp(19_000.0 - 4.0 * bw, 19_000.0 - 2.0 * bw) + amp(19_000.0 + 2.0 * bw, 19_000.0 + 4.0 * bw));
-        self.pilot_on = self.carrier && self.pilot_khz > 2.0 && self.pilot_khz > 3.0 * (side / 1000.0) as f32;
+        let side = 0.5
+            * (amp(19_000.0 - 4.0 * bw, 19_000.0 - 2.0 * bw)
+                + amp(19_000.0 + 2.0 * bw, 19_000.0 + 4.0 * bw));
+        self.pilot_on =
+            self.carrier && self.pilot_khz > 2.0 && self.pilot_khz > 3.0 * (side / 1000.0) as f32;
         self.rds_khz = (amp(54_600.0, 59_400.0) / 1000.0) as f32;
-        self.rds_on = self.carrier && self.rds_khz > 0.3 && self.rds_khz > 3.0 * (amp(60_000.0, 62_500.0) / 1000.0) as f32;
+        self.rds_on = self.carrier
+            && self.rds_khz > 0.3
+            && self.rds_khz > 3.0 * (amp(60_000.0, 62_500.0) / 1000.0) as f32;
         let mut fl: Vec<f64> = Vec::new();
         let mut f = 100_000.0;
         while f + 2000.0 <= 140_000.0 {
@@ -461,7 +471,9 @@ impl StlLink {
         }
         fl.sort_by(|a, b| a.total_cmp(b));
         let floor_p = fl.get(fl.len() / 2).copied().unwrap_or(1e-9).max(1e-9);
-        let db = |f0: f64, f1: f64| 10.0 * (wl.band(f0, f1).max(1e-12) / (floor_p * (f1 - f0) / 2000.0)).log10();
+        let db = |f0: f64, f1: f64| {
+            10.0 * (wl.band(f0, f1).max(1e-12) / (floor_p * (f1 - f0) / 2000.0)).log10()
+        };
         self.sca67_db = db(63_000.0, 71_000.0) as f32;
         self.sca92_db = db(87_000.0, 97_000.0) as f32;
         self.sca67 = self.carrier && self.sca67_db > 10.0 && amp(63_000.0, 71_000.0) > 300.0;
@@ -475,7 +487,11 @@ impl StlLink {
             return;
         }
         self.dev_hold = (self.dev_hold * 0.9).max(self.dev_khz as f64 * 1000.0);
-        let fmax = if self.sca67 || self.sca92 { 99_000.0 } else { 60_000.0 };
+        let fmax = if self.sca67 || self.sca92 {
+            99_000.0
+        } else {
+            60_000.0
+        };
         let mut need = 2.0 * (self.dev_hold.max(20_000.0) + fmax);
         if self.has_region {
             need = need.max(self.occ_khz as f64 * 1000.0);
@@ -612,7 +628,12 @@ impl StlLink {
                 ),
                 r,
             ),
-            Heard::Other => out.row("Link", "unknown", format!("not FM, {r:.0} dB over the floor"), r),
+            Heard::Other => out.row(
+                "Link",
+                "unknown",
+                format!("not FM, {r:.0} dB over the floor"),
+                r,
+            ),
             Heard::None => out.row("Link", "lost", "no signal", r),
         }
     }
@@ -702,7 +723,10 @@ impl Decoder for StlLink {
             let v = if self.shift != 0.0 {
                 let o = C32::new(self.osc.0 as f32, self.osc.1 as f32);
                 let (c, sn) = self.osc;
-                self.osc = (c * self.rot.0 - sn * self.rot.1, c * self.rot.1 + sn * self.rot.0);
+                self.osc = (
+                    c * self.rot.0 - sn * self.rot.1,
+                    c * self.rot.1 + sn * self.rot.0,
+                );
                 s * o
             } else {
                 s
@@ -754,7 +778,10 @@ impl Decoder for StlLink {
                 "digital or unknown link (not FM), {:.0} dB over the floor, about {:.0} kHz wide: not decoded",
                 self.ratio_db, self.width_khz
             ),
-            Heard::Other => format!("unknown signal (not FM), {:.0} dB over the floor", self.ratio_db),
+            Heard::Other => format!(
+                "unknown signal (not FM), {:.0} dB over the floor",
+                self.ratio_db
+            ),
             Heard::None => "no link".into(),
         };
         t.fact(
@@ -769,15 +796,26 @@ impl Decoder for StlLink {
         );
         t.fact(
             "peak deviation",
-            format!("{:.1} kHz (100 % = {:.0} kHz)", self.dev_khz, self.dev_ref / 1000.0),
+            format!(
+                "{:.1} kHz (100 % = {:.0} kHz)",
+                self.dev_khz,
+                self.dev_ref / 1000.0
+            ),
         );
-        t.fact("carrier offset", format!("{:+.2} kHz", self.cfo_hz / 1000.0));
+        t.fact(
+            "carrier offset",
+            format!("{:+.2} kHz", self.cfo_hz / 1000.0),
+        );
         t.fact(
             "channel width",
             format!(
                 "{:.0} kHz ({})",
                 self.width_now / 1000.0,
-                if self.auto_width { "automatic: Carson + margin" } else { "manual" }
+                if self.auto_width {
+                    "automatic: Carson + margin"
+                } else {
+                    "manual"
+                }
             ),
         );
         t.fact("audio SNR", format!("{:.0} dB", self.snr_db));
@@ -792,15 +830,28 @@ impl Decoder for StlLink {
         t.fact(
             "RDS",
             if self.rds_on {
-                format!("present, 57 kHz injection {:.1} kHz (not decoded here)", self.rds_khz)
+                format!(
+                    "present, 57 kHz injection {:.1} kHz (not decoded here)",
+                    self.rds_khz
+                )
             } else {
                 "none".into()
             },
         );
-        let sca = |on: bool, db: f32| if on { format!("{db:.0} dB") } else { "absent".into() };
+        let sca = |on: bool, db: f32| {
+            if on {
+                format!("{db:.0} dB")
+            } else {
+                "absent".into()
+            }
+        };
         t.fact(
             "SCA 67 / 92 kHz",
-            format!("{} / {}", sca(self.sca67, self.sca67_db), sca(self.sca92, self.sca92_db)),
+            format!(
+                "{} / {}",
+                sca(self.sca67, self.sca67_db),
+                sca(self.sca92, self.sca92_db)
+            ),
         );
         t.fact(
             "sound level",
@@ -817,9 +868,25 @@ impl Decoder for StlLink {
     }
     fn params(&self) -> Vec<Param> {
         vec![
-            Param::int("deviation_khz", "100 % deviation (kHz)", (self.dev_ref / 1000.0) as i64, 10, 150),
-            Param::bool("auto_width", "Channel width follows the signal", self.auto_width),
-            Param::int("channel_khz", "Channel width when manual (kHz)", (self.manual_width / 1000.0) as i64, 100, 900),
+            Param::int(
+                "deviation_khz",
+                "100 % deviation (kHz)",
+                (self.dev_ref / 1000.0) as i64,
+                10,
+                150,
+            ),
+            Param::bool(
+                "auto_width",
+                "Channel width follows the signal",
+                self.auto_width,
+            ),
+            Param::int(
+                "channel_khz",
+                "Channel width when manual (kHz)",
+                (self.manual_width / 1000.0) as i64,
+                100,
+                900,
+            ),
             Param::new(
                 "deemphasis",
                 "De-emphasis",
@@ -876,7 +943,11 @@ impl Decoder for StlLink {
                     _ => return Err(bad()),
                 };
             }
-            _ => return Err(onair_core::Error::Unsupported(format!("no setting \"{key}\""))),
+            _ => {
+                return Err(onair_core::Error::Unsupported(format!(
+                    "no setting \"{key}\""
+                )));
+            }
         }
         Ok(())
     }
@@ -893,7 +964,12 @@ impl Decoder for StlLink {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::<StlLink>::default()))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::<StlLink>::default(),
+    ))
 }
 
 // ---- generator: an FM link, composite stereo or mono, 75 us pre-emphasis ----
@@ -941,7 +1017,9 @@ pub fn link_signal(l: &Link, fs: f64, secs: f64) -> Vec<C32> {
             let (lv, rv) = (l.left * a, l.right * a);
             let mut mpx = if l.stereo {
                 let tp = 2.0 * PI * 19_000.0 * t;
-                l.dev * (0.9 * ((lv + rv) / 2.0 + (lv - rv) / 2.0 * (2.0 * tp).sin()) + 0.1 * tp.sin())
+                l.dev
+                    * (0.9 * ((lv + rv) / 2.0 + (lv - rv) / 2.0 * (2.0 * tp).sin())
+                        + 0.1 * tp.sin())
             } else {
                 l.dev * (lv + rv) / 2.0
             };
@@ -972,7 +1050,11 @@ pub fn digital(fs: f64, secs: f64, width: f64, over_db: f64, seed: u64) -> Vec<C
     let mut h: Vec<f32> = (0..l)
         .map(|i| {
             let m = i as f64 - (l - 1) as f64 / 2.0;
-            let s = if m == 0.0 { 2.0 * fc } else { (2.0 * PI * fc * m).sin() / (PI * m) };
+            let s = if m == 0.0 {
+                2.0 * fc
+            } else {
+                (2.0 * PI * fc * m).sin() / (PI * m)
+            };
             (s * (0.5 - 0.5 * (2.0 * PI * i as f64 / (l - 1) as f64).cos())) as f32
         })
         .collect();
@@ -996,7 +1078,11 @@ pub fn digital(fs: f64, secs: f64, width: f64, over_db: f64, seed: u64) -> Vec<C
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    let l = Link { left: 0.8, right: 0.3, ..Link::default() };
+    let l = Link {
+        left: 0.8,
+        right: 0.3,
+        ..Link::default()
+    };
     Box::new(LoopGen::new(ID, link_signal(&l, RATE, 2.0), 0.003, 5))
 }
 
@@ -1007,7 +1093,13 @@ mod tests {
 
     /// (SINAD of the 1 kHz tone, its amplitude) of one channel of the audio after the first second
     fn sinad(a: &[f32], ch: usize) -> (f64, f64) {
-        let v: Vec<f64> = a.iter().skip(ch).step_by(2).skip(48_000).map(|&x| x as f64).collect();
+        let v: Vec<f64> = a
+            .iter()
+            .skip(ch)
+            .step_by(2)
+            .skip(48_000)
+            .map(|&x| x as f64)
+            .collect();
         let n = v.len() as f64;
         if n < 1000.0 {
             return (-99.0, 0.0);
@@ -1022,7 +1114,10 @@ mod tests {
         }
         let tone = 2.0 * (c * c + s * s) / n / n;
         let rest = (tot / n - tone).max(1e-12);
-        (10.0 * (tone.max(1e-12) / rest).log10(), 2.0 * (c * c + s * s).sqrt() / n)
+        (
+            10.0 * (tone.max(1e-12) / rest).log10(),
+            2.0 * (c * c + s * s).sqrt() / n,
+        )
     }
 
     /// Runs the receiver and collects the audio.
@@ -1045,23 +1140,62 @@ mod tests {
     #[test]
     fn composite_and_mono() {
         for (dev, off) in [(60_000.0, 0.0), (75_000.0, 25_000.0), (60_000.0, -40_000.0)] {
-            let x = link_signal(&Link { dev, offset: off, cnr_db: 45.0, ..Link::default() }, RATE, 3.0);
+            let x = link_signal(
+                &Link {
+                    dev,
+                    offset: off,
+                    cnr_db: 45.0,
+                    ..Link::default()
+                },
+                RATE,
+                3.0,
+            );
             let (o, a) = go(&x, RATE);
-            assert_eq!(fact(&o, "what is this"), "composite (stereo multiplex)", "{dev} {off}: {}", status_text(&o));
+            assert_eq!(
+                fact(&o, "what is this"),
+                "composite (stereo multiplex)",
+                "{dev} {off}: {}",
+                status_text(&o)
+            );
             assert!(fact(&o, "pilot 19 kHz").starts_with("locked"));
             assert!(fact(&o, "RDS").starts_with("present"));
             let pk = fact_num(&o, "peak deviation");
-            assert!(pk > 0.85 * dev / 1000.0 && pk < 1.2 * dev / 1000.0, "{dev}: peak {pk}");
-            assert!((fact_num(&o, "carrier offset") * 1000.0 - off).abs() < 3000.0, "{}", fact(&o, "carrier offset"));
+            assert!(
+                pk > 0.85 * dev / 1000.0 && pk < 1.2 * dev / 1000.0,
+                "{dev}: peak {pk}"
+            );
+            assert!(
+                (fact_num(&o, "carrier offset") * 1000.0 - off).abs() < 3000.0,
+                "{}",
+                fact(&o, "carrier offset")
+            );
             let (s, amp) = sinad(&a, 0);
             // C/N 45 dB in 200 kHz: the 1 kHz tone at > 30 dB SINAD, at its level (0.8 of full scale where 100 % is the deviation setting)
             assert!(s > 30.0, "{dev} {off}: SINAD {s:.1}");
-            assert!((amp - 0.8 * dev / 60_000.0).abs() < 0.12, "{dev}: amplitude {amp:.2}");
+            assert!(
+                (amp - 0.8 * dev / 60_000.0).abs() < 0.12,
+                "{dev}: amplitude {amp:.2}"
+            );
         }
         for off in [0.0, 30_000.0] {
-            let x = link_signal(&Link { dev: 40_000.0, stereo: false, rds: false, offset: off, cnr_db: 45.0, ..Link::default() }, RATE, 3.0);
+            let x = link_signal(
+                &Link {
+                    dev: 40_000.0,
+                    stereo: false,
+                    rds: false,
+                    offset: off,
+                    cnr_db: 45.0,
+                    ..Link::default()
+                },
+                RATE,
+                3.0,
+            );
             let (o, a) = go(&x, RATE);
-            assert!(fact(&o, "what is this").starts_with("mono"), "{off}: {}", fact(&o, "what is this"));
+            assert!(
+                fact(&o, "what is this").starts_with("mono"),
+                "{off}: {}",
+                fact(&o, "what is this")
+            );
             assert_eq!(fact(&o, "pilot 19 kHz"), "absent");
             assert!(sinad(&a, 0).0 > 30.0);
         }
@@ -1070,15 +1204,36 @@ mod tests {
     #[test]
     fn stereo_separation_and_threshold() {
         // left only: the right channel holds the tone at least 20 dB lower
-        let x = link_signal(&Link { left: 0.8, right: 0.0, cnr_db: 45.0, ..Link::default() }, RATE, 3.0);
+        let x = link_signal(
+            &Link {
+                left: 0.8,
+                right: 0.0,
+                cnr_db: 45.0,
+                ..Link::default()
+            },
+            RATE,
+            3.0,
+        );
         let (_, a) = go(&x, RATE);
         let (_, al) = sinad(&a, 0);
         let (_, ar) = sinad(&a, 1);
         assert!(al > 0.5 && ar < 0.1 * al, "left {al:.3} right {ar:.3}");
         // C/N 20 dB in 200 kHz: still named composite stereo
-        let x = link_signal(&Link { cnr_db: 20.0, ..Link::default() }, RATE, 3.0);
+        let x = link_signal(
+            &Link {
+                cnr_db: 20.0,
+                ..Link::default()
+            },
+            RATE,
+            3.0,
+        );
         let (o, _) = go(&x, RATE);
-        assert_eq!(fact(&o, "what is this"), "composite (stereo multiplex)", "{}", status_text(&o));
+        assert_eq!(
+            fact(&o, "what is this"),
+            "composite (stereo multiplex)",
+            "{}",
+            status_text(&o)
+        );
     }
 
     #[test]
@@ -1093,9 +1248,21 @@ mod tests {
         for over in [10.0, 20.0] {
             let x = digital(RATE, 2.0, 220_000.0, over, 21);
             let (o, _) = go(&x, RATE);
-            assert_eq!(fact(&o, "what is this"), "digital-unknown", "{over}: {}", status_text(&o));
+            assert_eq!(
+                fact(&o, "what is this"),
+                "digital-unknown",
+                "{over}: {}",
+                status_text(&o)
+            );
         }
-        let x = link_signal(&Link { cnr_db: 40.0, ..Link::default() }, RATE, 1.5);
+        let x = link_signal(
+            &Link {
+                cnr_db: 40.0,
+                ..Link::default()
+            },
+            RATE,
+            1.5,
+        );
         let want = events(&run(receiver().as_mut(), &x, 4096));
         assert!(!want.is_empty());
         for b in [1, 37] {

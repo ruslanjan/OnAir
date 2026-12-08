@@ -163,8 +163,15 @@ impl Decoder for JoveDec {
             t.headline = "waiting for data".into();
             return;
         }
-        t.headline = format!("{} bursts, baseline {:.1} dB", self.bursts, to_db(self.base));
-        t.fact("baseline power", format!("{:.1} dB (relative)", to_db(self.base)));
+        t.headline = format!(
+            "{} bursts, baseline {:.1} dB",
+            self.bursts,
+            to_db(self.base)
+        );
+        t.fact(
+            "baseline power",
+            format!("{:.1} dB (relative)", to_db(self.base)),
+        );
         t.fact("baseline scatter", format!("{:.2} dB", self.scatter_db()));
         t.fact(
             "bursts",
@@ -180,7 +187,12 @@ impl Decoder for JoveDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(JoveDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(JoveDec::new()),
+    ))
 }
 
 /// Noise of power 1 with bursts (start s, length s, extra power).
@@ -218,7 +230,17 @@ mod tests {
     fn bursts_short_and_long() {
         for extra in [3.0, 1.5] {
             // bursts 6.0 and 4.0 dB over the noise
-            let x = jove_signal(RATE, 40.0, &[(10.0, 0.06, extra), (18.0, 0.5, extra), (25.0, 3.0, extra), (33.0, 0.08, extra)], 1);
+            let x = jove_signal(
+                RATE,
+                40.0,
+                &[
+                    (10.0, 0.06, extra),
+                    (18.0, 0.5, extra),
+                    (25.0, 3.0, extra),
+                    (33.0, 0.08, extra),
+                ],
+                1,
+            );
             let o = run(receiver().as_mut(), &x, 4096);
             assert_eq!(count(&o, "Short burst"), 2, "{extra}: {:?}", events(&o));
             assert_eq!(count(&o, "Long burst"), 2, "{extra}");

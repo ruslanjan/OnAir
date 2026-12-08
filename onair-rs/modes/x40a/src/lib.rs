@@ -10,27 +10,27 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 #![allow(clippy::too_many_arguments)]
 
-pub mod common;
-pub mod stl;
-pub mod dcr;
-pub mod nxdn;
-pub mod gsc;
-pub mod rtk;
-pub mod uhfrfid;
-pub mod qi;
-pub mod em4100;
-pub mod darc;
 pub mod ammon;
 pub mod beacon;
+pub mod common;
+pub mod darc;
+pub mod dcr;
 pub mod dopplerlog;
+pub mod em4100;
 pub mod fading;
+pub mod fmmon;
 pub mod gnssjam;
 pub mod graves;
+pub mod gsc;
 pub mod jove;
-pub mod fmmon;
 pub mod marker;
+pub mod nxdn;
+pub mod qi;
 pub mod radar;
+pub mod rtk;
 pub mod ssrint;
+pub mod stl;
+pub mod uhfrfid;
 
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
@@ -108,7 +108,6 @@ pub const MODES: &[ModeDef] = &[
         marker::receiver,
         marker::generator,
     ),
-
     def(
         darc::ID,
         "DARC",
@@ -122,7 +121,6 @@ pub const MODES: &[ModeDef] = &[
         darc::receiver,
         darc::generator,
     ),
-
     def(
         graves::ID,
         "GRAVES meteor echoes",
@@ -188,7 +186,6 @@ pub const MODES: &[ModeDef] = &[
         fading::receiver,
         fading::generator,
     ),
-
     def(
         radar::ID,
         "Radar pulse analyser",

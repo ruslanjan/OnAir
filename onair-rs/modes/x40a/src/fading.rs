@@ -136,7 +136,10 @@ impl FadingDec {
             fnew
         };
         self.have_fc = true;
-        self.cn0 = (10.0 * (pw / noise / (2 * sw + 1) as f64 * 1.5 * self.r1 / n1 as f64 * (2 * sw + 1) as f64).max(1e-9).log10()) as f32;
+        self.cn0 = (10.0
+            * (pw / noise / (2 * sw + 1) as f64 * 1.5 * self.r1 / n1 as f64 * (2 * sw + 1) as f64)
+                .max(1e-9)
+                .log10()) as f32;
         if self.lost {
             self.lost = false;
             out.row(
@@ -214,7 +217,8 @@ impl FadingDec {
         r.kdb = if r.k > 0.0 { 10.0 * r.k.log10() } else { -99.0 };
         let mut s = pp.clone();
         s.sort_by(|a, b| a.total_cmp(b));
-        let q = |f: f64| 10.0 * (s[(nn - 1).min((f * nn as f64) as usize)] as f64 / mp + 1e-12).log10();
+        let q =
+            |f: f64| 10.0 * (s[(nn - 1).min((f * nn as f64) as usize)] as f64 / mp + 1e-12).log10();
         r.p1 = q(0.01);
         r.p10 = q(0.10);
         r.p50 = q(0.50);
@@ -259,7 +263,11 @@ impl FadingDec {
         let (mut sw, mut sf, mut sff) = (0f64, 0f64, 0f64);
         let bh = self.r2 / L as f64;
         for k in 0..L {
-            let f = if k < L / 2 { k as f64 } else { k as f64 - L as f64 } * bh;
+            let f = if k < L / 2 {
+                k as f64
+            } else {
+                k as f64 - L as f64
+            } * bh;
             if f.abs() > ENV_CUT * 0.9 {
                 continue;
             }
@@ -406,9 +414,15 @@ impl Decoder for FadingDec {
         );
         t.fact(
             "scintillation index S4",
-            format!("{:.3} (square root of var(P) / mean(P)^2; 0 steady, 1 Rayleigh)", r.s4),
+            format!(
+                "{:.3} (square root of var(P) / mean(P)^2; 0 steady, 1 Rayleigh)",
+                r.s4
+            ),
         );
-        t.fact("fade depth", format!("{:.1} dB (median to 1 %)", r.p50 - r.p1));
+        t.fact(
+            "fade depth",
+            format!("{:.1} dB (median to 1 %)", r.p50 - r.p1),
+        );
         t.fact("fade rate at -10 dB", format!("{:.2} per second", r.lcr));
         t.fact(
             "average fade length at -10 dB",
@@ -432,7 +446,12 @@ impl Decoder for FadingDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(FadingDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(FadingDec::new()),
+    ))
 }
 
 /// A Rician fading channel (sum of sinusoids, maximum Doppler fd, K factor) on a carrier at `lo` Hz with drift.
@@ -477,7 +496,7 @@ impl FadingChan {
             off: None,
         }
     }
-    pub fn next(&mut self) -> C32 {
+    pub fn sample(&mut self) -> C32 {
         let t = self.i as f64 / self.fs;
         let ns = self.ph.len() as f64;
         let los = (self.k / (self.k + 1.0)).sqrt() as f32;
@@ -493,20 +512,30 @@ impl FadingChan {
             }
         }
         self.i += 1;
-        self.ph0 = (self.ph0 + 2.0 * PI * (self.lo + self.drift * t) / self.fs).rem_euclid(2.0 * PI);
+        self.ph0 =
+            (self.ph0 + 2.0 * PI * (self.lo + self.drift * t) / self.fs).rem_euclid(2.0 * PI);
         let car = C32::new(self.ph0.cos() as f32, self.ph0.sin() as f32);
         let on = self.off.is_none_or(|(a, b)| t < a || t >= b);
         let sg = (self.noise / 2.0).sqrt();
-        (if on { (s * sc + los) * car } else { C32::default() }) + self.rng.cnoise(sg)
+        (if on {
+            (s * sc + los) * car
+        } else {
+            C32::default()
+        }) + self.rng.cnoise(sg)
     }
     pub fn take(&mut self, sec: f64) -> Vec<C32> {
-        (0..(sec * self.fs) as usize).map(|_| self.next()).collect()
+        (0..(sec * self.fs) as usize)
+            .map(|_| self.sample())
+            .collect()
     }
 }
 
 pub fn generator() -> Box<dyn Generator> {
     let mut c = FadingChan::new(RATE, 5.0, 3.0, 300.0, 0.0, 1e-3);
-    Box::new(FnGen { id: ID, f: move || c.next() })
+    Box::new(FnGen {
+        id: ID,
+        f: move || c.sample(),
+    })
 }
 
 #[cfg(test)]
@@ -520,9 +549,15 @@ mod tests {
             let x = FadingChan::new(RATE, fd, 0.0, 800.0, 3.0, 1e-4).take(65.0);
             let o = run(receiver().as_mut(), &x, 4096);
             let lcr = fact_num(&o, "fade rate at -10 dB");
-            assert!((lcr - 0.717 * fd).abs() < 0.3 * 0.717 * fd, "fd {fd}: lcr {lcr}");
+            assert!(
+                (lcr - 0.717 * fd).abs() < 0.3 * 0.717 * fd,
+                "fd {fd}: lcr {lcr}"
+            );
             let afd = fact_num(&o, "average fade length at -10 dB") / 1000.0;
-            assert!((afd - 0.1328 / fd).abs() < 0.35 * 0.1328 / fd, "fd {fd}: afd {afd}");
+            assert!(
+                (afd - 0.1328 / fd).abs() < 0.35 * 0.1328 / fd,
+                "fd {fd}: afd {afd}"
+            );
             let dopp = fact_num(&o, "Doppler spread");
             let want = fd / 2f64.sqrt();
             assert!((dopp - want).abs() < 0.3 * want, "fd {fd}: dopp {dopp}");

@@ -79,7 +79,7 @@ fn frame(h: &[u8], pol: u8) -> Option<u64> {
         }
         b[i] = if pol != 0 { a } else { 1 - a };
     }
-    if b[..9].iter().any(|v| *v == 0) || b[63] != 0 {
+    if b[..9].contains(&0) || b[63] != 0 {
         return None;
     }
     let mut col = [0u8; 4];
@@ -212,7 +212,9 @@ impl EmDec {
             }
             let start = l.h.len() - HALVES - lag;
             for pol in 0..2u8 {
-                let Some(v) = frame(&l.h[start..start + HALVES], pol) else { continue };
+                let Some(v) = frame(&l.h[start..start + HALVES], pol) else {
+                    continue;
+                };
                 let end = l.abs_end - lag as u64;
                 if l.last_frame_end != 0 && end < l.last_frame_end + 100 {
                     return;
@@ -335,7 +337,10 @@ impl Decoder for EmDec {
         );
         t.fact(
             "bit rate",
-            format!("RF/{}", (self.lanes[self.best_lane].est * 2.0 * 125000.0).round() as i64),
+            format!(
+                "RF/{}",
+                (self.lanes[self.best_lane].est * 2.0 * 125000.0).round() as i64
+            ),
         );
     }
 }
@@ -345,7 +350,15 @@ pub fn receiver() -> Box<dyn Receiver> {
 }
 
 /// A tag at the carrier (amplitude 1) loaded by `depth` while the Manchester half-bit is high (one-pole 20 kHz edges).
-pub fn em_tag(id: u64, depth: f64, rf_div: f64, clock_ppm: f64, invert: bool, fs: f64, seconds: f64) -> Vec<C32> {
+pub fn em_tag(
+    id: u64,
+    depth: f64,
+    rf_div: f64,
+    clock_ppm: f64,
+    invert: bool,
+    fs: f64,
+    seconds: f64,
+) -> Vec<C32> {
     let bits = em4100_bits(id);
     let half = rf_div / 125000.0 / 2.0 * (1.0 + clock_ppm * 1e-6);
     let a = (1.0 - (-2.0 * PI * 20000.0 / fs).exp()) as f32;
@@ -357,7 +370,11 @@ pub fn em_tag(id: u64, depth: f64, rf_div: f64, clock_ppm: f64, invert: bool, fs
             if tt >= 0.0 {
                 let hidx = (tt / half) as usize;
                 let bi = (hidx / 2) % 64;
-                lvl = if hidx % 2 == 0 { bits[bi] } else { 1 - bits[bi] };
+                lvl = if hidx.is_multiple_of(2) {
+                    bits[bi]
+                } else {
+                    1 - bits[bi]
+                };
                 if invert {
                     lvl = 1 - lvl;
                 }
@@ -405,7 +422,10 @@ mod tests {
     fn clock_offset_noise() {
         for ppm in [40000.0, -40000.0] {
             let x = em_tag(0x0123456789, 0.08, 64.0, ppm, false, RATE, 0.8);
-            assert!(has(&run(receiver().as_mut(), &x, 4096), 0x0123456789), "{ppm}");
+            assert!(
+                has(&run(receiver().as_mut(), &x, 4096), 0x0123456789),
+                "{ppm}"
+            );
         }
         // carrier 2.5 kHz off, CNR 45 dB in 10 kHz
         let mut x = em_tag(0x1234ABCD99, 0.08, 64.0, 0.0, false, RATE, 2.0);
@@ -424,7 +444,10 @@ mod tests {
     fn blocks_noise_robust() {
         let x = em_tag(0xA55A5AA5C3, 0.08, 64.0, 0.0, false, RATE, 0.6);
         for b in [1, 37, 4096] {
-            assert!(has(&run(receiver().as_mut(), &x, b), 0xA55A5AA5C3), "block {b}");
+            assert!(
+                has(&run(receiver().as_mut(), &x, b), 0xA55A5AA5C3),
+                "block {b}"
+            );
         }
         let mut x = vec![C32::new(1.0, 0.0); (RATE * 30.0) as usize];
         add_noise(&mut x, (1e-4 * RATE / 10e3 / 2.0f64).sqrt(), 100);
