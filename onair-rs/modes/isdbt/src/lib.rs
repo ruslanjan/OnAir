@@ -31,6 +31,12 @@ fn isdbt_gen() -> Box<dyn Generator> {
 fn isdbtsb_gen() -> Box<dyn Generator> {
     receiver::isdbtsb_generator()
 }
+fn isdbs_rx() -> Box<dyn Receiver> {
+    Box::new(isdbs::receiver::IsdbsReceiver::new())
+}
+fn isdbs_gen() -> Box<dyn Generator> {
+    isdbs::receiver::isdbs_generator()
+}
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
@@ -67,5 +73,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: isdbtsb_rx,
         generator: Some(isdbtsb_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: isdbs::receiver::ISDB_S,
+            name: "ISDB-S (BS)",
+            group: "TV",
+            blurb: "ISDB-S: BS satellite TV of Japan (ARIB STD-B20), clear streams only. Tune the transponder centre at the LNB's L-band IF, 39 Msps or more",
+            default_frequency: 1049.48e6,
+            sample_rate: isdbs::receiver::RATE_S,
+            source_rate: isdbs::receiver::RATE_S,
+            bandwidth: 34.5e6,
+            band_center: 0.0,
+            audio: true,
+            keys: "isdbs isdb-s bs japan satellite tv nhk 110e arib tc8psk",
+        },
+        receiver: isdbs_rx,
+        generator: Some(isdbs_gen),
     },
 ];

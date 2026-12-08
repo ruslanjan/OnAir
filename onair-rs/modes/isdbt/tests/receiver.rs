@@ -44,6 +44,16 @@ fn isdbtsb_test_signal_gives_services() {
 }
 
 #[test]
+fn isdbs_test_signal_gives_services() {
+    let t = std::time::Instant::now();
+    let (d, rx) = run_mode(2, 0.6, 65536);
+    eprintln!("{d:#?}\n{:?}\n{:?}", rx.status(), t.elapsed());
+    assert!(d.iter().any(|s| s.starts_with("Signal: ISDB-S, 3 stream(s): *TS 0 id 0x4010 TC8PSK 2/3 36 slots")));
+    assert!(d.iter().any(|s| s.contains("OnAir One")), "{d:?}");
+    assert!(rx.status().locked);
+}
+
+#[test]
 fn junk_does_not_panic() {
     for m in MODES {
         let mut rx = (m.receiver)();
@@ -68,7 +78,11 @@ fn junk_does_not_panic() {
         for p in rx.params() {
             let _ = rx.set_param(&p.key, "nonsense");
         }
-        assert!(rx.set_param("layers", "B").is_ok());
+        if m.info.id.0 == "isdb_s_bs" {
+            assert!(rx.set_param("stream", "2").is_ok());
+        } else {
+            assert!(rx.set_param("layers", "B").is_ok());
+        }
         assert!(rx.set_param("nope", "1").is_err());
         rx.reset();
     }

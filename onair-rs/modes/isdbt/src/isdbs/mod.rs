@@ -5,4 +5,5 @@
 
 pub mod core;
 pub mod tx;
+pub mod receiver;
 pub mod rx;

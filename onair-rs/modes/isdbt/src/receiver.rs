@@ -96,49 +96,49 @@ impl IsdbtReceiver {
         }
         s
     }
+}
 
-    /// The service names of the front end replaced by their ARIB decoding.
-    fn fix_names(&self, out: &mut RxOutput, from: usize) {
-        if self.names.names.is_empty() {
-            return;
+/// The service names of the front end (decodes from `from`, the services table) replaced by their ARIB decoding.
+pub fn replace_names(names: &SdtNames, out: &mut RxOutput, from: usize) {
+    if names.names.is_empty() {
+        return;
+    }
+    for d in out.decodes[from..].iter_mut() {
+        let sid = d
+            .fields
+            .iter()
+            .find(|f| f.0 == "service_id")
+            .and_then(|f| f.1.parse::<u16>().ok());
+        let Some((prov, name)) = sid.and_then(|s| names.names.get(&s)) else {
+            continue;
+        };
+        let old = d
+            .fields
+            .iter()
+            .find(|f| f.0 == "name")
+            .map(|f| f.1.clone())
+            .unwrap_or_default();
+        if !old.is_empty() {
+            d.summary = d.summary.replacen(&old, name, 1);
         }
-        for d in out.decodes[from..].iter_mut() {
-            let sid = d
-                .fields
-                .iter()
-                .find(|f| f.0 == "service_id")
-                .and_then(|f| f.1.parse::<u16>().ok());
-            let Some((prov, name)) = sid.and_then(|s| self.names.names.get(&s)) else {
-                continue;
-            };
-            let old = d
-                .fields
-                .iter()
-                .find(|f| f.0 == "name")
-                .map(|f| f.1.clone())
-                .unwrap_or_default();
-            if !old.is_empty() {
-                d.summary = d.summary.replacen(&old, name, 1);
-            }
-            for f in d.fields.iter_mut() {
-                match f.0.as_str() {
-                    "name" => f.1 = name.clone(),
-                    "provider" => f.1 = prov.clone(),
-                    _ => {}
-                }
+        for f in d.fields.iter_mut() {
+            match f.0.as_str() {
+                "name" => f.1 = name.clone(),
+                "provider" => f.1 = prov.clone(),
+                _ => {}
             }
         }
-        for t in out.tables.iter_mut().filter(|t| t.key == "services") {
-            for r in t.rows.iter_mut() {
-                if let Some((prov, name)) = r
-                    .get(1)
-                    .and_then(|s| s.parse::<u16>().ok())
-                    .and_then(|s| self.names.names.get(&s))
-                    && r.len() > 3
-                {
-                    r[2] = name.clone();
-                    r[3] = prov.clone();
-                }
+    }
+    for t in out.tables.iter_mut().filter(|t| t.key == "services") {
+        for r in t.rows.iter_mut() {
+            if let Some((prov, name)) = r
+                .get(1)
+                .and_then(|s| s.parse::<u16>().ok())
+                .and_then(|s| names.names.get(&s))
+                && r.len() > 3
+            {
+                r[2] = name.clone();
+                r[3] = prov.clone();
             }
         }
     }
@@ -212,7 +212,7 @@ impl Receiver for IsdbtReceiver {
         });
         let from = out.decodes.len();
         self.fe.output(out);
-        self.fix_names(out, from);
+        replace_names(&self.names, out, from);
     }
 
     fn status(&self) -> RxStatus {
