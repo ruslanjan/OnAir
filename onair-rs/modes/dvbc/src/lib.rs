@@ -1,9 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: dvbc (not ported yet).
+//! OnAir modes: DVB-C (EN 300 429 / J.83 annex A and C) and DVB-C2 (EN 302 769) digital cable television.
 
-use onair_core::ModeDef;
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
+pub mod c;
+pub mod scope;
+pub mod util;
+
+#[cfg(test)]
+mod tests;
+
+use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
+
+fn dvbc_rx() -> Box<dyn Receiver> {
+    Box::new(c::mode::DvbcReceiver::new())
+}
+
+fn dvbc_gen() -> Box<dyn Generator> {
+    Box::new(c::mode::DvbcGen::new(c::signal::SignalConfig::default()))
+}
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: c::mode::ID,
+        name: "DVB-C",
+        group: "TV",
+        blurb: "DVB-C digital cable television, needs the cable network as the input (not an antenna)",
+        default_frequency: 346e6,
+        sample_rate: c::mode::RATE,
+        source_rate: c::mode::RATE,
+        bandwidth: 8e6,
+        band_center: 0.0,
+        audio: true,
+        keys: "dvbc dvb-c cable qam j.83 annex catv tv",
+    },
+    receiver: dvbc_rx,
+    generator: Some(dvbc_gen),
+}];
