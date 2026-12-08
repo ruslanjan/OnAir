@@ -591,10 +591,7 @@ impl Receiver for WhartReceiver {
             return Err(Error::Unsupported(format!("no setting \"{key}\"")));
         }
         let mut m = 0u32;
-        for w in value
-            .split([' ', ','])
-            .filter(|w| !w.is_empty())
-        {
+        for w in value.split([' ', ',']).filter(|w| !w.is_empty()) {
             let ch: i32 = w
                 .parse()
                 .map_err(|_| Error::Format(format!("\"{w}\": not a channel")))?;

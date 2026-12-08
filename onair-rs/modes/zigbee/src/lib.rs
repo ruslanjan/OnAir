@@ -12,6 +12,7 @@
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
 pub mod ieee154;
+pub mod sigfox;
 pub mod util;
 pub mod whart;
 
@@ -67,6 +68,20 @@ fn whart_gen() -> Box<dyn Generator> {
     Box::new(whart::testsig::WhartGen::new(WHART, cfg))
 }
 
+pub const SIGFOX: ModeId = ModeId("sigfox");
+/// Sigfox: the 200 kHz macro channel at 400 ksps (the receiver watches +-98 kHz).
+pub const SIGFOX_RATE: f64 = 400.0e3;
+
+fn sigfox_rx() -> Box<dyn Receiver> {
+    Box::new(sigfox::rx::SigfoxReceiver::new(SIGFOX, SIGFOX_RATE))
+}
+fn sigfox_gen() -> Box<dyn Generator> {
+    Box::new(sigfox::testsig::SigfoxGen::new(
+        SIGFOX,
+        sigfox::testsig::SigfoxGenConfig::new(SIGFOX_RATE),
+    ))
+}
+
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
     ModeDef {
@@ -119,5 +134,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: whart_rx,
         generator: Some(whart_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: SIGFOX,
+            name: "Sigfox",
+            group: MESH,
+            blurb: "Sigfox: uplink device IDs, counters and payloads at 868 / 902 MHz (receive only, no keys)",
+            default_frequency: 868.130e6,
+            sample_rate: SIGFOX_RATE,
+            source_rate: 1.024e6,
+            bandwidth: 200.0e3,
+            band_center: 0.0,
+            audio: false,
+            keys: "sigfox 0g unb ultra narrow band ultra-narrowband dbpsk d-bpsk 100 bps 600 bps rc1 rc2 rc3 rc4 rc5 rc6 868.13 868.130 902.2 902.200 920.8 923.2 865.2 lpwan iot uplink device id sequence counter payload",
+        },
+        receiver: sigfox_rx,
+        generator: Some(sigfox_gen),
     },
 ];

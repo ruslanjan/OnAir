@@ -34,6 +34,15 @@ Setting `channels` limits the channels. Test signal: the C++ schedule (14 DLPDUs
 Fixed: the C++ schedule hops over 11 - 25 while its own 20 Msps window at 2440 MHz holds only 17 - 19, so most test frames
 were never received; the Rust schedule hops over the channels the receiver listens to.
 
+### `sigfox` - Sigfox (core/src/sigfox, core/src/ism/ism_sigfox.cpp)
+
+The 200 kHz macro channel at 400 ksps (the dial at 0 Hz). A ~100 Hz spectrogram over +-98 kHz finds narrow carriers; each
+finished carrier is demodulated at 100 and 600 bit/s (fine frequency from the squared signal, symbol timing, drift-corrected
+differential bits, both polarities), then preamble, frame type (1 bit error allowed), the rank's convolution code and the CRC.
+The three repetitions are merged into one message (one decode per message, the table shows ranks, frequencies and level).
+Device ID, counter, payload or single bit, downlink request, authentication code (shown, never checked). Waterfall image.
+Test signal: the C++ one (four made-up devices, three ranks each, random frequencies within +-80 kHz).
+
 ## Tests (`cargo test --release -p onair-mode-zigbee`)
 
 * Zigbee O-QPSK: all 12 frames at 30 dB; all but at most one at 4 dB SNR (in 2 MHz) with a +60 kHz offset and a +40 ppm clock
@@ -42,6 +51,8 @@ were never received; the Rust schedule hops over the channels the receiver liste
 * Thread: all 6 frames at 8 dB, +25 kHz, network name, MLE port, encrypted flag, networks table.
 * WirelessHART: all 14 DLPDUs at 6 dB SNR (in 2 MHz) with +30 kHz and +30 ppm, at 20 Msps over three channels; a 4 Msps
   single-channel capture at 10 dB.
+* Sigfox: the public example frame parses; all four devices with all three ranks at 14 dB in 100 Hz with -1.5 kHz and
+  15 Hz/s drift (100 bit/s), and at 600 bit/s at 1.024 Msps; noise alone gives nothing.
 * Blocks of 1, 37 and 4096 samples give the same decodes; empty, NaN, huge and random input and 20 000 random PSDUs do not panic.
 
 ## Not ported
