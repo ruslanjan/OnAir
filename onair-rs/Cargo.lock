@@ -2661,9 +2661,14 @@ dependencies = [
 name = "onair-mode-fygeo"
 version = "0.1.0"
 dependencies = [
+ "hayro-jpeg2000",
+ "jpeg-decoder",
  "log",
+ "miniz_oxide 0.8.9",
  "onair-core",
  "onair-dsp",
+ "onair-mode-dvbs",
+ "rustfft",
 ]
 
 [[package]]
