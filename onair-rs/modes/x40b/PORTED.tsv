@@ -1,0 +1,19 @@
+OOK / ASK pulse analyser	ook_pulse
+SCADA radio telemetry (Modbus, DNP3)	scada
+RC model PPM (72 MHz)	rc_ppm
+Passband signal classifier	passband
+FSK modems (Bell 103, V.21, V.23, Bell 202)	fsk_modem
+XPA (10 / 20 Bd)	xpa
+XPA2	xpa2
+CROWD36	crowd36
+FSK200/500 (F01)	fsk200_500
+FSK200/1000 (F06, F06a)	fsk200_1000
+GW FSK (100 Bd)	gw_fsk
+UVB-76 buzzer monitor	uvb76
+VLF MSK transmitter monitor	vlf_msk
+Modulation quality (MER) meter	mer
+Carrier frequency accuracy meter	freq_acc
+PTT and duty-cycle logger	ptt_log
+SDR input health meter	input_health
+Phase noise meter	phase_noise
+SSB transmitter test meter	ssb_test

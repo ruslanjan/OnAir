@@ -82,11 +82,23 @@ fn convert_mmsi(n: i32, alt: bool) -> &'static str {
     match n & 7 {
         0 => "3",
         1 => "7",
-        2 => if alt { "9" } else { "1" },
+        2 => {
+            if alt {
+                "9"
+            } else {
+                "1"
+            }
+        }
         3 => "5",
         4 => "2",
         5 => "6",
-        6 => if alt { "8" } else { "0" },
+        6 => {
+            if alt {
+                "8"
+            } else {
+                "0"
+            }
+        }
         _ => "4",
     }
 }
@@ -94,7 +106,11 @@ fn convert_mmsi(n: i32, alt: bool) -> &'static str {
 fn convert_shore(n: i32, alt: bool) -> &'static str {
     const A: [&str; 8] = ["7", "3", "5", "1", "6", "2", "4", "0"];
     const B: [&str; 8] = ["7", "3", "5", "9", "6", "2", "4", "8"];
-    if alt { B[(n & 7) as usize] } else { A[(n & 7) as usize] }
+    if alt {
+        B[(n & 7) as usize]
+    } else {
+        A[(n & 7) as usize]
+    }
 }
 
 /// Rivet's displayGW_ShipMMSI / displayGW_ShoreMMSI: per byte the low nibble, then the high one.
@@ -102,12 +118,24 @@ fn mmsi(m: &[i32], digits: usize, shore: bool) -> String {
     let mut s = String::new();
     for a in 0..6.min(m.len()) {
         let (hn, ln) = ((m[a] & 240) >> 4, m[a] & 15);
-        let follow = if a < 5 && a + 1 < m.len() { (m[a + 1] & 240) >> 4 } else { 0 };
-        s += if shore { convert_shore(ln, follow < 8) } else { convert_mmsi(ln, follow >= 8) };
+        let follow = if a < 5 && a + 1 < m.len() {
+            (m[a + 1] & 240) >> 4
+        } else {
+            0
+        };
+        s += if shore {
+            convert_shore(ln, follow < 8)
+        } else {
+            convert_mmsi(ln, follow >= 8)
+        };
         if s.len() == digits {
             return s;
         }
-        s += if shore { convert_shore(hn, ln < 8) } else { convert_mmsi(hn, ln >= 8) };
+        s += if shore {
+            convert_shore(hn, ln < 8)
+        } else {
+            convert_mmsi(hn, ln >= 8)
+        };
         if s.len() == digits {
             return s;
         }
@@ -119,7 +147,11 @@ fn bytes_from(s: &[u8], start: usize) -> Vec<i32> {
     let mut v = Vec::new();
     let mut i = start;
     while i + 8 <= s.len() {
-        v.push(s[i..i + 8].iter().fold(0, |a, &c| (a << 1) | (c == b'1') as i32));
+        v.push(
+            s[i..i + 8]
+                .iter()
+                .fold(0, |a, &c| (a << 1) | (c == b'1') as i32),
+        );
         i += 8;
     }
     v
@@ -182,7 +214,9 @@ impl Gw {
     fn frame(&mut self, out: &mut Sink) {
         let mut a: Vec<C32> = self.fr.iter().zip(&self.win).map(|(v, w)| v * w).collect();
         fftx(&mut a);
-        let p: Vec<f64> = (0..FRAME).map(|i| a[(i + FRAME / 2) % FRAME].norm_sqr() as f64).collect();
+        let p: Vec<f64> = (0..FRAME)
+            .map(|i| a[(i + FRAME / 2) % FRAME].norm_sqr() as f64)
+            .collect();
         let w = ((310.0 / self.bin_hz).round() as usize).max(3);
         let half = 0.42 * self.rate / self.bin_hz;
         let lo = (FRAME as f64 / 2.0 - half).max(0.0) as usize;
@@ -202,7 +236,8 @@ impl Gw {
         if self.in_burst {
             let a0 = lo.max(self.at0.saturating_sub(w / 2));
             let z = hi.min(a0 + 2 * w);
-            best = p[a0..z.max(a0)].iter().sum::<f64>() * w as f64 / (z.saturating_sub(a0)).max(1) as f64;
+            best = p[a0..z.max(a0)].iter().sum::<f64>() * w as f64
+                / (z.saturating_sub(a0)).max(1) as f64;
         }
         let mut v = p[lo..hi].to_vec();
         let m = v.len() / 2;
@@ -266,7 +301,17 @@ impl Gw {
         for &v in b {
             p.push(v);
         }
-        let f = fit_comb(&p, &[-SHIFT / 2.0, SHIFT / 2.0], 70.0, SHIFT, 1, 6.0, -3200.0, 3200.0, 2);
+        let f = fit_comb(
+            &p,
+            &[-SHIFT / 2.0, SHIFT / 2.0],
+            70.0,
+            SHIFT,
+            1,
+            6.0,
+            -3200.0,
+            3200.0,
+            2,
+        );
         if !f.found {
             return;
         }
@@ -340,7 +385,10 @@ impl Gw {
         }
         self.last_tones = f.df;
         let snr = (10.0 * f.snr3k.max(1e-6).log10()) as f32;
-        let inv: Vec<u8> = bits.iter().map(|&c| if c == b'1' { b'0' } else { b'1' }).collect();
+        let inv: Vec<u8> = bits
+            .iter()
+            .map(|&c| if c == b'1' { b'0' } else { b'1' })
+            .collect();
         for off in 0..=1 {
             for s in [&bits, &inv] {
                 if s.len() <= off + 7 {
@@ -383,7 +431,12 @@ impl Gw {
             if fr.len() < 18 {
                 return false;
             }
-            if !(fr[8] == 0xf2 && fr[9] == 0xf2 && fr[10] == 0xf2 && fr[11..17].iter().all(|&v| v == fr[11]) && fr[17] == 0xff) {
+            if !(fr[8] == 0xf2
+                && fr[9] == 0xf2
+                && fr[10] == 0xf2
+                && fr[11..17].iter().all(|&v| v == fr[11])
+                && fr[17] == 0xff)
+            {
                 return false;
             }
             let hex: String = fr[..18].iter().map(|v| format!("{v:02x} ")).collect();
@@ -407,7 +460,11 @@ impl Gw {
             if s[0] != b'1' || s[1] != b'0' {
                 return false;
             }
-            let num = |a: usize, z: usize| s[a..z].iter().fold(0, |v, &c| (v << 1) | (c == b'1') as i32);
+            let num = |a: usize, z: usize| {
+                s[a..z]
+                    .iter()
+                    .fold(0, |v, &c| (v << 1) | (c == b'1') as i32)
+            };
             let ty = num(2, 6);
             let count = (s[6] == b'1') as i32;
             let sub = num(7, 14);
@@ -415,7 +472,11 @@ impl Gw {
             if m.len() < 6 {
                 return false;
             }
-            let hex = m[..6].iter().map(|v| format!("0x{v:x}")).collect::<Vec<_>>().join(",");
+            let hex = m[..6]
+                .iter()
+                .map(|v| format!("0x{v:x}"))
+                .collect::<Vec<_>>()
+                .join(",");
             let head = format!(
                 "Type={ty} Count={count} Subtype={sub} ({}) ({hex})",
                 String::from_utf8_lossy(&s[..14])
@@ -455,9 +516,21 @@ impl Gw {
                         self.shore = true;
                         let full = mmsi(&m, 12, true);
                         let cmd = if full.len() >= 12 { &full[9..12] } else { "?" };
-                        self.row(&id, &head, &format!("{} | Command={cmd}", &full[..9.min(full.len())]), snr, out);
+                        self.row(
+                            &id,
+                            &head,
+                            &format!("{} | Command={cmd}", &full[..9.min(full.len())]),
+                            snr,
+                            out,
+                        );
                     } else {
-                        self.row(&id, &head, &format!("MMSI : {}", mmsi(&m, 9, false)), snr, out);
+                        self.row(
+                            &id,
+                            &head,
+                            &format!("MMSI : {}", mmsi(&m, 9, false)),
+                            snr,
+                            out,
+                        );
                     }
                 }
                 (5, 41) => {
@@ -491,7 +564,11 @@ impl Gw {
         out.row(
             "Packet",
             id,
-            if body.is_empty() { head.to_owned() } else { format!("{head} | {body}") },
+            if body.is_empty() {
+                head.to_owned()
+            } else {
+                format!("{head} | {body}")
+            },
             snr,
         );
         self.packets += 1;
@@ -558,7 +635,10 @@ impl Decoder for Gw {
     }
     fn fill(&self, t: &mut Tel) {
         t.headline = if self.packets > 0 || self.markers > 0 {
-            format!("GW FSK: {} packets, {} channel markers", self.packets, self.markers)
+            format!(
+                "GW FSK: {} packets, {} channel markers",
+                self.packets, self.markers
+            )
         } else {
             "listening for GW FSK bursts".into()
         };
@@ -575,7 +655,10 @@ impl Decoder for Gw {
         if !self.last_station.is_empty() {
             t.fact("last shore station", self.last_station.clone());
         }
-        t.fact("bursts", format!("{} analysed, {} not understood", self.bursts, self.unknown));
+        t.fact(
+            "bursts",
+            format!("{} analysed, {} not understood", self.bursts, self.unknown),
+        );
     }
 }
 
@@ -589,11 +672,19 @@ fn gw_bytes(v: &[i32]) -> String {
 
 /// A packet: 10, type (4 bits), count bit, subtype (7 bits), six bytes, then 8 more bits.
 pub fn gw_packet(ty: i32, count: i32, sub: i32, six: &[i32]) -> String {
-    format!("10{:04b}{}{:07b}{}11001010", ty & 15, count & 1, sub & 127, gw_bytes(six))
+    format!(
+        "10{:04b}{}{:07b}{}11001010",
+        ty & 15,
+        count & 1,
+        sub & 127,
+        gw_bytes(six)
+    )
 }
 
 pub fn gw_marker(station: i32) -> String {
-    let mut f = vec![0x55, 0x38, 0xA3, 0x55, 0x55, 0x55, 0x55, 0x55, 0xf2, 0xf2, 0xf2];
+    let mut f = vec![
+        0x55, 0x38, 0xA3, 0x55, 0x55, 0x55, 0x55, 0x55, 0xf2, 0xf2, 0xf2,
+    ];
     f.extend([station; 6]);
     f.extend([0xff, 0x55, 0x55]);
     gw_bytes(&f)
@@ -666,7 +757,10 @@ pub fn gw_signal(bursts: &[String], centre: f64, fs: f64, p: &Path, gap: f64) ->
     let (one, zero, t) = (centre - 100.0, centre + 100.0, 1.0 / BAUD);
     let mut x = Vec::new();
     for (k, b) in bursts.iter().enumerate() {
-        let seg: Vec<(f64, f64)> = b.bytes().map(|c| (if c == b'1' { one } else { zero }, t)).collect();
+        let seg: Vec<(f64, f64)> = b
+            .bytes()
+            .map(|c| (if c == b'1' { one } else { zero }, t))
+            .collect();
         let q = Path {
             lead: if k == 0 { p.lead } else { gap },
             tail: if k + 1 == bursts.len() { p.tail } else { 0.0 },
@@ -697,7 +791,13 @@ mod tests {
         o.decodes
             .iter()
             .map(|d| {
-                let f = |k: &str| d.fields.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_default();
+                let f = |k: &str| {
+                    d.fields
+                        .iter()
+                        .find(|x| x.0 == k)
+                        .map(|x| x.1.clone())
+                        .unwrap_or_default()
+                };
                 (f("kind"), f("text"))
             })
             .collect()
@@ -708,16 +808,23 @@ mod tests {
     fn packets(o: &RxOutput) -> usize {
         rows(o)
             .iter()
-            .filter(|r| matches!(r.0.as_str(), "Packet" | "Channel marker" | "ACK" | "Position"))
+            .filter(|r| {
+                matches!(
+                    r.0.as_str(),
+                    "Packet" | "Channel marker" | "ACK" | "Position"
+                )
+            })
             .count()
     }
     fn inverted(s: &str) -> String {
-        s.chars().map(|c| if c == '1' { '0' } else { '1' }).collect()
+        s.chars()
+            .map(|c| if c == '1' { '0' } else { '1' })
+            .collect()
     }
 
     #[test]
     fn markers_text_mmsi_all_cases() {
-        let b = vec![
+        let b = [
             gw_marker(0xfa),
             gw_packet(2, 0, 106, &text6("AB12E3")),
             gw_packet(2, 1, 101, &gw_ship_mmsi("235012389")),
@@ -729,16 +836,38 @@ mod tests {
             (1700.0, Path::at(27.0), false),
             (600.0, Path::at(0.0), false),
             (2900.0, Path::at(0.0), false),
-            (1700.0, Path { offset: -8.0, ppm: 10_000.0, ..Default::default() }, false),
+            (
+                1700.0,
+                Path {
+                    offset: -8.0,
+                    ppm: 10_000.0,
+                    ..Default::default()
+                },
+                false,
+            ),
             (1700.0, Path::at(0.0), true),
-            (-1700.0, Path { lower: true, offset: 3.0, ..Default::default() }, true),
+            (
+                -1700.0,
+                Path {
+                    lower: true,
+                    offset: 3.0,
+                    ..Default::default()
+                },
+                true,
+            ),
         ] {
-            let bb: Vec<String> = b.iter().map(|s| if rev { inverted(s) } else { s.clone() }).collect();
+            let bb: Vec<String> = b
+                .iter()
+                .map(|s| if rev { inverted(s) } else { s.clone() })
+                .collect();
             let mut x = gw_signal(&bb, centre, RATE, &p, 0.6);
             add_noise(&mut x, sigma_3k(15.0, RATE), 3);
             let o = run(receiver().as_mut(), &x, 4096);
             let what = format!("{centre} {} {rev}: {:?}", p.offset, rows(&o));
-            assert!(has(&o, "Channel marker", "0xfa (KPH, San Francisco, USA)"), "{what}");
+            assert!(
+                has(&o, "Channel marker", "0xfa (KPH, San Francisco, USA)"),
+                "{what}"
+            );
             assert!(has(&o, "Channel marker", "0xcc (LFI"), "{what}");
             assert!(has(&o, "Packet", "| AB12E3"), "{what}");
             assert!(has(&o, "Packet", "MMSI : 235012389"), "{what}");
@@ -750,7 +879,10 @@ mod tests {
     #[test]
     fn position_traffic_ack() {
         let mut q = vec![gw_packet(5, 0, 102, &text6("$GLL,1"))];
-        let frag = ["234.56", ",N,012", "34.56,", "E,1234", "56,A*4", "B<<<<<", "123456", "7890,.", "**<<..", "AABBEE"];
+        let frag = [
+            "234.56", ",N,012", "34.56,", "E,1234", "56,A*4", "B<<<<<", "123456", "7890,.",
+            "**<<..", "AABBEE",
+        ];
         for (i, f) in frag.iter().enumerate() {
             q.push(gw_packet(5, (i & 1) as i32, 86, &text6(f)));
         }
@@ -761,7 +893,11 @@ mod tests {
         let mut x = gw_signal(&q, 1700.0, RATE, &Path::at(5.0), 0.6);
         add_noise(&mut x, sigma_3k(15.0, RATE), 4);
         let o = run(receiver().as_mut(), &x, 4096);
-        let pos: String = rows(&o).into_iter().filter(|r| r.0 == "Position").map(|r| r.1).collect();
+        let pos: String = rows(&o)
+            .into_iter()
+            .filter(|r| r.0 == "Position")
+            .map(|r| r.1)
+            .collect();
         // a fragment may be lost at the start of a burst that closely follows another: then the report is incomplete
         assert!(
             pos.contains("234.56,N,01234.56,E,123456,A*4B<<<<<1234567890,.**<<..AABBEE<<<<<<")
@@ -780,11 +916,23 @@ mod tests {
             let mut r = Rng::new(seed);
             let (mut q, mut want) = (Vec::new(), Vec::new());
             for _ in 0..10 {
-                let s: String = (0..6).map(|_| b"0123456789AB"[(r.next_u64() % 12) as usize] as char).collect();
+                let s: String = (0..6)
+                    .map(|_| b"0123456789AB"[(r.next_u64() % 12) as usize] as char)
+                    .collect();
                 q.push(gw_packet(2, 0, 106, &text6(&s)));
                 want.push(format!("| {s}"));
             }
-            let mut x = gw_signal(&q, 1700.0, RATE, &Path { offset: -15.0, ppm: 300.0, ..Default::default() }, 0.6);
+            let mut x = gw_signal(
+                &q,
+                1700.0,
+                RATE,
+                &Path {
+                    offset: -15.0,
+                    ppm: 300.0,
+                    ..Default::default()
+                },
+                0.6,
+            );
             add_noise(&mut x, sigma_3k(10.0, RATE), 100 + seed);
             let o = run(receiver().as_mut(), &x, 4096);
             ok += want.iter().filter(|w| has(&o, "Packet", w)).count();
@@ -803,13 +951,24 @@ mod tests {
         let mut x = tone_seq(&[(1600.0, 20.0)], RATE, &Path::default());
         add_noise(&mut x, sigma_3k(0.0, RATE), 9);
         assert_eq!(packets(&run(receiver().as_mut(), &x, 4096)), 0);
-        let mut x = crate::f01::f01_signal(&random_groups(3, 60, false), 1500.0, RATE, &Path::default(), false);
+        let mut x = crate::f01::f01_signal(
+            &random_groups(3, 60, false),
+            1500.0,
+            RATE,
+            &Path::default(),
+            false,
+        );
         add_noise(&mut x, sigma_3k(15.0, RATE), 10);
         assert_eq!(packets(&run(receiver().as_mut(), &x, 4096)), 0);
 
         let mut g = generator();
         let x = gen_samples(g.as_mut(), (RATE * 6.0) as usize);
-        let s = |o: &RxOutput| o.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+        let s = |o: &RxOutput| {
+            o.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>()
+        };
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);

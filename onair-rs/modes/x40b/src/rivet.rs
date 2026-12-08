@@ -121,7 +121,11 @@ impl Psd {
     }
     fn segment(&mut self) {
         let n = self.n;
-        let mut a: Vec<C32> = self.buf[..n].iter().zip(&self.w).map(|(v, w)| v * w).collect();
+        let mut a: Vec<C32> = self.buf[..n]
+            .iter()
+            .zip(&self.w)
+            .map(|(v, w)| v * w)
+            .collect();
         fftx(&mut a);
         self.segs += 1;
         let al = self.a.max(1.0 / self.segs as f64);
@@ -543,7 +547,15 @@ impl<M: ContMode> Continuous<M> {
         }
         let s = &self.s;
         let mut f = fit_comb(
-            &self.psd, &s.tones, s.half_w, s.guard_step, s.guards, s.min_z, s.lo, s.hi, 4,
+            &self.psd,
+            &s.tones,
+            s.half_w,
+            s.guard_step,
+            s.guards,
+            s.min_z,
+            s.lo,
+            s.hi,
+            4,
         );
         if f.ratio < s.min_ratio {
             f.found = false;
@@ -628,16 +640,16 @@ impl<M: ContMode> Decoder for Continuous<M> {
 /// ITA2 as Rivet prints it: letters, and the US figures case; 0, 27 (figures) and 31 (letters) print nothing.
 pub fn baudot_letter(c: u32) -> &'static str {
     const K: [&str; 32] = [
-        "", "E", "\n", "A", " ", "S", "I", "U", "\r", "D", "R", "J", "N", "F", "C", "K", "T", "Z", "L", "W", "H", "Y", "P",
-        "Q", "O", "B", "G", "", "M", "X", "V", "",
+        "", "E", "\n", "A", " ", "S", "I", "U", "\r", "D", "R", "J", "N", "F", "C", "K", "T", "Z",
+        "L", "W", "H", "Y", "P", "Q", "O", "B", "G", "", "M", "X", "V", "",
     ];
     K[(c & 31) as usize]
 }
 
 pub fn baudot_figure(c: u32) -> &'static str {
     const K: [&str; 32] = [
-        "", "3", "\n", "-", " ", "<BELL>", "8", "7", "\r", "$", "4", "'", ",", "!", ":", "(", "5", "+", ")", "2", "#", "6",
-        "0", "1", "9", "?", "&", "", ".", "/", "=", "",
+        "", "3", "\n", "-", " ", "<BELL>", "8", "7", "\r", "$", "4", "'", ",", "!", ":", "(", "5",
+        "+", ")", "2", "#", "6", "0", "1", "9", "?", "&", "", ".", "/", "=", "",
     ];
     K[(c & 31) as usize]
 }
@@ -724,7 +736,10 @@ pub fn random_groups(seed: u64, n: usize, letters: bool) -> Vec<String> {
 
 /// How many sent groups are found, in order, among the decoded text.
 pub fn groups_found(sent: &[String], decoded: &str) -> usize {
-    let tok: Vec<&str> = decoded.split([' ', '\n']).filter(|s| !s.is_empty()).collect();
+    let tok: Vec<&str> = decoded
+        .split([' ', '\n'])
+        .filter(|s| !s.is_empty())
+        .collect();
     let (mut found, mut j) = (0, 0);
     for g in sent {
         for k in j..tok.len().min(j + 4) {

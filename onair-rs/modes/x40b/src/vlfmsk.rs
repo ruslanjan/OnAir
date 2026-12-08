@@ -161,7 +161,7 @@ impl MskDec {
             .iter()
             .filter(|s| (abs_khz - s.0).abs() < 0.06)
             .map(|s| s.1)
-            .last()
+            .next_back()
     }
     fn report(&mut self, out: &mut Sink) {
         self.have = true;
@@ -206,7 +206,11 @@ impl MskDec {
                 let c = q[k];
                 let r = q[(k + 1) % NFFT];
                 let den = l - 2.0 * c + r;
-                let d = if den.abs() > 1e-30 { 0.5 * (l - r) / den } else { 0.0 };
+                let d = if den.abs() > 1e-30 {
+                    0.5 * (l - r) / den
+                } else {
+                    0.0
+                };
                 freq_of(k) + d * bin
             };
             let mut p2 = None;
@@ -263,8 +267,7 @@ impl MskDec {
                 let best = [50.0, 75.0, 100.0, 150.0, 200.0, 300.0]
                     .iter()
                     .copied()
-                    .filter(|r| (rate - r).abs() < 0.08 * r)
-                    .last();
+                    .rfind(|r| (rate - r).abs() < 0.08 * r);
                 match best {
                     Some(b) => format!("MSK {b:.0} bit/s"),
                     None => format!("MSK about {rate:.0} bit/s"),
@@ -292,7 +295,9 @@ impl MskDec {
         out.row(
             "Transmitter",
             what,
-            format!("{c}, carrier {fc:+.2} Hz from the tuned frequency, {snr:.1} dB over the noise{st}"),
+            format!(
+                "{c}, carrier {fc:+.2} Hz from the tuned frequency, {snr:.1} dB over the noise{st}"
+            ),
             snr as f32,
         );
     }
@@ -306,7 +311,9 @@ impl Decoder for MskDec {
         }
         self.rate = self.dec.out_rate();
         self.win = (0..NFFT)
-            .map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / NFFT as f64).cos()) as f32)
+            .map(|i| {
+                (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / NFFT as f64).cos()) as f32
+            })
             .collect();
         self.reset();
         true
@@ -402,7 +409,17 @@ pub fn receiver() -> Box<dyn Receiver> {
 }
 
 /// MSK test signal: carrier `fc` Hz, random bits at `rate` bit/s, on from `from` to `to` s, `snr` dB over the noise in 2 kHz.
-pub fn msk_signal(fs: f64, seconds: f64, fc: f64, rate: f64, drift: f64, snr: f64, from: f64, to: f64, seed: u64) -> Vec<C32> {
+pub fn msk_signal(
+    fs: f64,
+    seconds: f64,
+    fc: f64,
+    rate: f64,
+    drift: f64,
+    snr: f64,
+    from: f64,
+    to: f64,
+    seed: u64,
+) -> Vec<C32> {
     let mut r = Rng::new(seed);
     let sigma = (10f64.powf(-snr / 10.0) * fs / 2000.0 / 2.0).sqrt();
     let mut ph = 0f64;
@@ -425,7 +442,12 @@ pub fn msk_signal(fs: f64, seconds: f64, fc: f64, rate: f64, drift: f64, snr: f6
 pub fn generator() -> Box<dyn Generator> {
     // 200 bit/s: a whole number of bits and carrier cycles in the 8 s loop
     let x = msk_signal(RATE, 8.0, 50.0, 200.0, 0.0, 200.0, 0.0, 1e9, 1);
-    Box::new(LoopGen::new(ID, x, (10f64.powf(-1.2) * RATE / 2000.0 / 2.0).sqrt(), 2))
+    Box::new(LoopGen::new(
+        ID,
+        x,
+        (10f64.powf(-1.2) * RATE / 2000.0 / 2.0).sqrt(),
+        2,
+    ))
 }
 
 #[cfg(test)]
@@ -447,9 +469,21 @@ mod tests {
                 let x = msk_signal(RATE, 40.0, fc, rate, drift, 12.0, 0.0, 1e9, 1);
                 let o = go(&x, 0.0);
                 let want = fc + drift * 34.0;
-                assert!(fact(&o, "state").starts_with("MSK"), "{rate} {fc}: {}", fact(&o, "state"));
-                assert!((fact_num(&o, "bit rate") - rate).abs() < 2.5, "{}", fact(&o, "bit rate"));
-                assert!((fact_num(&o, "carrier") - want).abs() < 4.0, "{} want {want}", fact(&o, "carrier"));
+                assert!(
+                    fact(&o, "state").starts_with("MSK"),
+                    "{rate} {fc}: {}",
+                    fact(&o, "state")
+                );
+                assert!(
+                    (fact_num(&o, "bit rate") - rate).abs() < 2.5,
+                    "{}",
+                    fact(&o, "bit rate")
+                );
+                assert!(
+                    (fact_num(&o, "carrier") - want).abs() < 4.0,
+                    "{} want {want}",
+                    fact(&o, "carrier")
+                );
             }
         }
     }
@@ -459,12 +493,24 @@ mod tests {
         let x = msk_signal(RATE, 48.0, 0.0, 200.0, 0.0, 12.0, 8.0, 32.0, 1);
         let o = go(&x, 0.0);
         let ev = events(&o);
-        assert_eq!(ev.iter().filter(|e| e.contains(" on:")).count(), 1, "{ev:?}");
-        assert_eq!(ev.iter().filter(|e| e.contains(" off:")).count(), 1, "{ev:?}");
+        assert_eq!(
+            ev.iter().filter(|e| e.contains(" on:")).count(),
+            1,
+            "{ev:?}"
+        );
+        assert_eq!(
+            ev.iter().filter(|e| e.contains(" off:")).count(),
+            1,
+            "{ev:?}"
+        );
         let mut a = msk_signal(RATE, 24.0, 0.0, 50.0, 0.0, 12.0, 0.0, 24.0, 1);
         a.extend(msk_signal(RATE, 24.0, 0.0, 100.0, 0.0, 12.0, 0.0, 1e9, 2));
         let ev = events(&go(&a, 0.0));
-        assert_eq!(ev.iter().filter(|e| e.contains(" changed:")).count(), 1, "{ev:?}");
+        assert_eq!(
+            ev.iter().filter(|e| e.contains(" changed:")).count(),
+            1,
+            "{ev:?}"
+        );
         let x = msk_signal(RATE, 40.0, 30.0, 200.0, 0.0, 12.0, 0.0, 1e9, 1);
         assert!(fact(&go(&x, 24_000.0), "carrier near the listed").contains("NAA"));
         assert!(fact(&go(&x, 25_000.0), "carrier near the listed").is_empty());
@@ -479,7 +525,11 @@ mod tests {
         for seed in 0..8 {
             let z = msk_signal(RATE, 40.0, 0.0, 200.0, 0.0, 0.0, 0.0, 0.0, 50 + seed);
             let o = go(&z, 0.0);
-            assert!(!events(&o).iter().any(|e| e.contains(" on:")), "{:?}", events(&o));
+            assert!(
+                !events(&o).iter().any(|e| e.contains(" on:")),
+                "{:?}",
+                events(&o)
+            );
         }
         let mut g = generator();
         let x = gen_samples(g.as_mut(), (RATE * 20.0) as usize);

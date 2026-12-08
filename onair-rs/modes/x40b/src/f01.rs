@@ -63,11 +63,7 @@ impl Async {
         self.q.clear();
     }
     fn quality(&self) -> f64 {
-        if self.q.full() {
-            self.q.mean()
-        } else {
-            0.0
-        }
+        if self.q.full() { self.q.mean() } else { 0.0 }
     }
     fn at(&self, i: i64) -> f32 {
         self.d[(i as usize) % RING]
@@ -81,7 +77,11 @@ impl Async {
         }
     }
     fn push(&mut self, e_low: f32, e_high: f32) {
-        let (m, s) = if self.low_mark { (e_low, e_high) } else { (e_high, e_low) };
+        let (m, s) = if self.low_mark {
+            (e_low, e_high)
+        } else {
+            (e_high, e_low)
+        };
         self.d[(self.n as usize) % RING] = (m - s) / (m + s + 1e-30);
         self.n += 1;
         if self.pend >= 0.0 {
@@ -164,7 +164,8 @@ impl F01 {
             self.flush(c, out);
             return;
         }
-        self.line.push_str(if ok { baudot_figure(code) } else { "?" });
+        self.line
+            .push_str(if ok { baudot_figure(code) } else { "?" });
         self.line_chars += 1;
         if self.line_chars >= 80 {
             self.flush(c, out);
@@ -202,7 +203,8 @@ impl ContMode for F01 {
     }
     fn setup(&mut self, rate: f64) {
         let t = rate / BAUD;
-        self.bank.configure(rate, &[-SHIFT / 2.0, SHIFT / 2.0], t.round() as usize);
+        self.bank
+            .configure(rate, &[-SHIFT / 2.0, SHIFT / 2.0], t.round() as usize);
         for a in self.a.iter_mut() {
             a.configure(t);
         }
@@ -236,7 +238,10 @@ impl ContMode for F01 {
             None => {
                 for i in 0..2 {
                     let (a, o) = (&self.a[i], &self.a[1 - i]);
-                    if a.valid.full() && a.valid.mean() >= 0.85 && a.valid.mean() > o.valid.mean() + 0.2 {
+                    if a.valid.full()
+                        && a.valid.mean() >= 0.85
+                        && a.valid.mean() > o.valid.mean() + 0.2
+                    {
                         self.win = Some(i);
                         break;
                     }
@@ -283,16 +288,28 @@ impl ContMode for F01 {
                 "{:.0} / {:.0} Hz from the dial ({})",
                 c.df - SHIFT / 2.0,
                 c.df + SHIFT / 2.0,
-                if self.win == Some(1) { "high tone is mark: reversed" } else { "low tone is mark" }
+                if self.win == Some(1) {
+                    "high tone is mark: reversed"
+                } else {
+                    "low tone is mark"
+                }
             ),
         );
         t.fact("signal to noise (3 kHz)", format!("{:.1} dB", c.snr_db()));
-        t.fact("characters", format!("{} ({} framing errors)", self.chars, self.ferr));
+        t.fact(
+            "characters",
+            format!("{} ({} framing errors)", self.chars, self.ferr),
+        );
     }
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::new(Continuous::new(F01::new()))))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::new(Continuous::new(F01::new())),
+    ))
 }
 
 fn ita2_figure(c: u8) -> u32 {
@@ -318,7 +335,9 @@ pub fn f01_signal(groups: &[String], centre: f64, fs: f64, p: &Path, reversed: b
     let mark = centre + if reversed { 250.0 } else { -250.0 };
     let space = centre + if reversed { -250.0 } else { 250.0 };
     let t = 1.0 / BAUD;
-    let mut seg: Vec<(f64, f64)> = (0..200).map(|i| (if i % 2 == 1 { space } else { mark }, t)).collect();
+    let mut seg: Vec<(f64, f64)> = (0..200)
+        .map(|i| (if i % 2 == 1 { space } else { mark }, t))
+        .collect();
     seg.push((mark, 4.0 * t));
     let chr = |seg: &mut Vec<(f64, f64)>, code: u32| {
         seg.push((space, t));
@@ -346,7 +365,13 @@ pub fn f01_signal(groups: &[String], centre: f64, fs: f64, p: &Path, reversed: b
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    let x = f01_signal(&random_groups(1, 60, false), 1500.0, RATE, &Path::default(), false);
+    let x = f01_signal(
+        &random_groups(1, 60, false),
+        1500.0,
+        RATE,
+        &Path::default(),
+        false,
+    );
     Box::new(LoopGen::new(ID, x, sigma_3k(15.0, RATE), 1))
 }
 
@@ -375,10 +400,34 @@ mod tests {
             (1500.0, Path::at(31.0), false),
             (650.0, Path::at(0.0), false),
             (2600.0, Path::at(0.0), false),
-            (1500.0, Path { offset: -20.0, drift: 0.5, ppm: 10_000.0, ..Default::default() }, false),
-            (1500.0, Path { offset: 7.0, ppm: -5000.0, ..Default::default() }, false),
+            (
+                1500.0,
+                Path {
+                    offset: -20.0,
+                    drift: 0.5,
+                    ppm: 10_000.0,
+                    ..Default::default()
+                },
+                false,
+            ),
+            (
+                1500.0,
+                Path {
+                    offset: 7.0,
+                    ppm: -5000.0,
+                    ..Default::default()
+                },
+                false,
+            ),
             (1500.0, Path::at(0.0), true),
-            (-1500.0, Path { lower: true, ..Default::default() }, false),
+            (
+                -1500.0,
+                Path {
+                    lower: true,
+                    ..Default::default()
+                },
+                false,
+            ),
         ] {
             let mut x = f01_signal(&g, centre, RATE, &p, rev);
             add_noise(&mut x, sigma_3k(15.0, RATE), 3);
@@ -393,7 +442,17 @@ mod tests {
         let (mut ok, mut n) = (0, 0);
         for seed in [1u64, 2] {
             let g = random_groups(400 + seed, 60, false);
-            let mut x = f01_signal(&g, 1500.0, RATE, &Path { offset: 12.0, ppm: 200.0, ..Default::default() }, false);
+            let mut x = f01_signal(
+                &g,
+                1500.0,
+                RATE,
+                &Path {
+                    offset: 12.0,
+                    ppm: 200.0,
+                    ..Default::default()
+                },
+                false,
+            );
             add_noise(&mut x, sigma_3k(10.0, RATE), 80 + seed);
             ok += groups_found(&g, &text(&run(receiver().as_mut(), &x, 4096)));
             n += g.len();
@@ -414,7 +473,12 @@ mod tests {
 
         let mut g = generator();
         let x = gen_samples(g.as_mut(), (RATE * 12.0) as usize);
-        let s = |o: &RxOutput| o.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+        let s = |o: &RxOutput| {
+            o.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>()
+        };
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);

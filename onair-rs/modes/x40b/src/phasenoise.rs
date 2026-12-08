@@ -101,7 +101,11 @@ impl PhaseNoiseDec {
         let lb = (p[kp] + 1e-30).ln();
         let lc = (p[(kp + 1) % N] + 1e-30).ln();
         let den = la - 2.0 * lb + lc;
-        let dl = if den < -1e-12 { 0.5 * (la - lc) / den } else { 0.0 };
+        let dl = if den < -1e-12 {
+            0.5 * (la - lc) / den
+        } else {
+            0.0
+        };
         let ks = if kp < N / 2 {
             kp as f64
         } else {
@@ -206,7 +210,9 @@ impl PhaseNoiseDec {
                 .map(|kk| s[kk as usize])
                 .collect();
             if s[k] > 8.0 * median(&nb) {
-                let pw: f64 = (-4i64..=4).map(|d| s[((k as i64 + d + N as i64) % N as i64) as usize]).sum();
+                let pw: f64 = (-4i64..=4)
+                    .map(|d| s[((k as i64 + d + N as i64) % N as i64) as usize])
+                    .sum();
                 sp.push((k as f64 * bh, 10.0 * (pw / norm / c).log10()));
                 k += 6;
             }
@@ -283,7 +289,9 @@ impl Decoder for PhaseNoiseDec {
     }
     fn feed(&mut self, x: &[C32], out: &mut Sink) {
         for &s in x {
-            let Some(mut a) = self.dec.push(s) else { continue };
+            let Some(mut a) = self.dec.push(s) else {
+                continue;
+            };
             self.t += 1.0 / self.rate;
             if self.skip > 0 {
                 self.skip -= 1;
@@ -378,7 +386,12 @@ impl Decoder for PhaseNoiseDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(PhaseNoiseDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(PhaseNoiseDec::new()),
+    ))
 }
 
 /// An oscillator with a Lorentzian line of width `dnu` Hz (random-walk phase), a white phase floor `floor_db` dBc/Hz, a
@@ -400,7 +413,15 @@ pub struct Osc {
 }
 
 impl Osc {
-    pub fn new(fs: f64, dnu: f64, floor_db: f64, hz: f64, drift: f64, noise: f64, seed: u64) -> Self {
+    pub fn new(
+        fs: f64,
+        dnu: f64,
+        floor_db: f64,
+        hz: f64,
+        drift: f64,
+        noise: f64,
+        seed: u64,
+    ) -> Self {
         Osc {
             fs,
             dnu,
@@ -433,7 +454,9 @@ impl Osc {
         C32::new(a.cos() as f32, a.sin() as f32) + self.rng.cnoise((self.noise / 2.0).sqrt())
     }
     pub fn take(&mut self, seconds: f64) -> Vec<C32> {
-        (0..(self.fs * seconds) as usize).map(|_| self.sample()).collect()
+        (0..(self.fs * seconds) as usize)
+            .map(|_| self.sample())
+            .collect()
     }
 }
 
@@ -463,7 +486,12 @@ mod tests {
     fn lorentzian_and_floor() {
         let x = Osc::new(RATE, 20.0, -125.0, 12_345.6, 2.0, 1e-9, 9).take(10.0);
         let o = go(&x);
-        for (k, f) in [("100 Hz", 100.0), ("1 kHz", 1000.0), ("10 kHz", 1e4), ("100 kHz", 1e5)] {
+        for (k, f) in [
+            ("100 Hz", 100.0),
+            ("1 kHz", 1000.0),
+            ("10 kHz", 1e4),
+            ("100 kHz", 1e5),
+        ] {
             let got = fact_num(&o, &format!("phase noise at {k}"));
             let want = theory(20.0, -125.0, f);
             assert!((got - want).abs() < 1.5, "{k}: {got} want {want}");
@@ -471,7 +499,9 @@ mod tests {
         let curve = last_table(&o, "-plot0").unwrap();
         assert!(curve.rows.len() >= 20);
         // jitter against the integral of the theory
-        let want = (2.0 * (20.0 / (2.0 * PI) * (1.0 / 100.0 - 1.0 / 1e5) + 10f64.powf(-12.5) * (1e5 - 100.0))).sqrt();
+        let want = (2.0
+            * (20.0 / (2.0 * PI) * (1.0 / 100.0 - 1.0 / 1e5) + 10f64.powf(-12.5) * (1e5 - 100.0)))
+            .sqrt();
         let got = fact_num(&o, "integrated phase jitter, 100 Hz - 100 kHz") / 1000.0;
         assert!((got - want).abs() < 0.15 * want, "{got} want {want}");
     }
@@ -485,7 +515,12 @@ mod tests {
         let found = (1..=4).any(|i| {
             let s = fact(&o, &format!("spur {i}"));
             let hz: f64 = s.split(' ').next().unwrap_or("0").parse().unwrap_or(0.0);
-            let dbc = s.split(", ").nth(1).and_then(|v| v.split(' ').next()).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+            let dbc = s
+                .split(", ")
+                .nth(1)
+                .and_then(|v| v.split(' ').next())
+                .and_then(|v| v.parse::<f64>().ok())
+                .unwrap_or(0.0);
             (hz.abs() - 1500.0).abs() < 10.0 && (dbc + 62.0).abs() < 2.0
         });
         assert!(found, "{:?}", last_table(&o, "-facts"));
@@ -506,7 +541,10 @@ mod tests {
         let a = run(receiver().as_mut(), &x, 37);
         let b = run(receiver().as_mut(), &x, 4096);
         assert_eq!(events(&a), events(&b));
-        assert_eq!(fact(&a, "phase noise at 1 kHz"), fact(&b, "phase noise at 1 kHz"));
+        assert_eq!(
+            fact(&a, "phase noise at 1 kHz"),
+            fact(&b, "phase noise at 1 kHz")
+        );
         assert!((fact_num(&a, "phase noise at 1 kHz") - theory(20.0, -125.0, 1000.0)).abs() < 1.5);
         robustness(receiver(), RATE);
     }

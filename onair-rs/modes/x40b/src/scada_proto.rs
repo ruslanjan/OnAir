@@ -62,7 +62,11 @@ fn le32(p: &[u8]) -> u32 {
 
 pub fn hex(p: &[u8], max: usize) -> String {
     let m = p.len().min(max);
-    let mut s: String = p[..m].iter().map(|v| format!("{v:02X}")).collect::<Vec<_>>().join(" ");
+    let mut s: String = p[..m]
+        .iter()
+        .map(|v| format!("{v:02X}"))
+        .collect::<Vec<_>>()
+        .join(" ");
     if p.len() > m {
         s += &format!(" ... ({} bytes)", p.len());
     }
@@ -89,7 +93,12 @@ fn g6(v: f64) -> String {
         let s = format!("{v:.5e}");
         let (m, x) = s.split_once('e').unwrap_or((&s, "0"));
         let x: i32 = x.parse().unwrap_or(0);
-        format!("{}e{}{:02}", trim(m.to_owned()), if x < 0 { '-' } else { '+' }, x.abs())
+        format!(
+            "{}e{}{:02}",
+            trim(m.to_owned()),
+            if x < 0 { '-' } else { '+' },
+            x.abs()
+        )
     } else {
         trim(format!("{v:.*}", (5 - e).max(0) as usize))
     }
@@ -258,7 +267,10 @@ pub fn dnp_iin_text(i1: u8, i2: u8) -> String {
         "reserved 2.6",
         "reserved 2.7",
     ];
-    let mut v: Vec<&str> = (0..8).filter(|k| i1 & (1 << k) != 0).map(|k| A[k]).collect();
+    let mut v: Vec<&str> = (0..8)
+        .filter(|k| i1 & (1 << k) != 0)
+        .map(|k| A[k])
+        .collect();
     v.extend((0..8).filter(|k| i2 & (1 << k) != 0).map(|k| B[k]));
     if v.is_empty() {
         "none".into()
@@ -314,7 +326,7 @@ pub fn modbus_lengths(p: &[u8]) -> Vec<usize> {
     match fc {
         1..=4 => {
             l.push(8);
-            if n >= 3 && p[2] > 0 && (fc <= 2 || p[2] % 2 == 0) {
+            if n >= 3 && p[2] > 0 && (fc <= 2 || p[2].is_multiple_of(2)) {
                 l.push(5 + p[2] as usize);
             }
         }
@@ -346,7 +358,7 @@ pub fn modbus_lengths(p: &[u8]) -> Vec<usize> {
             if n >= 11 && p[10] > 0 && p[10] as i32 == 2 * be16(&p[8..]) {
                 l.push(13 + p[10] as usize);
             }
-            if n >= 3 && p[2] > 0 && p[2] % 2 == 0 {
+            if n >= 3 && p[2] > 0 && p[2].is_multiple_of(2) {
                 l.push(5 + p[2] as usize);
             }
         }
@@ -372,7 +384,12 @@ pub fn find_frames(p: &[u8]) -> Vec<Found> {
     let mut out = Vec::new();
     let mut s = 0;
     while s + 4 <= n {
-        if p[s] == 0x05 && p[s + 1] == 0x64 && s + 10 <= n && p[s + 2] >= 5 && crc_dnp(&p[s..s + 8]) as i32 == le16(&p[s + 8..]) {
+        if p[s] == 0x05
+            && p[s + 1] == 0x64
+            && s + 10 <= n
+            && p[s + 2] >= 5
+            && crc_dnp(&p[s..s + 8]) as i32 == le16(&p[s + 8..])
+        {
             let ul = p[s + 2] as usize - 5;
             let total = 10 + ul + 2 * ul.div_ceil(16);
             if s + total <= n {
@@ -515,11 +532,20 @@ pub struct Device {
 impl Device {
     fn set_point(&mut self, table: i32, idx: i32, v: String, t: f64) {
         if self.points.len() < MAX_POINTS || self.points.contains_key(&(table, idx)) {
-            self.points.insert((table, idx), Point { value: v, time_sec: t });
+            self.points.insert(
+                (table, idx),
+                Point {
+                    value: v,
+                    time_sec: t,
+                },
+            );
         }
     }
     pub fn point(&self, table: i32, idx: i32) -> String {
-        self.points.get(&(table, idx)).map(|p| p.value.clone()).unwrap_or_else(|| "-".into())
+        self.points
+            .get(&(table, idx))
+            .map(|p| p.value.clone())
+            .unwrap_or_else(|| "-".into())
     }
 }
 
@@ -600,7 +626,11 @@ struct ObjVal {
 }
 
 fn obj_val(g: i32, v: i32) -> ObjVal {
-    let mut o = ObjVal { table: -1, flag: 0, ty: 0 };
+    let mut o = ObjVal {
+        table: -1,
+        flag: 0,
+        ty: 0,
+    };
     let cnt = |o: &mut ObjVal, tab: i32| {
         o.table = tab;
         o.ty = if v % 2 == 1 { 1 } else { 2 };
@@ -675,7 +705,13 @@ fn obj_size(g: i32, v: i32) -> (Option<usize>, usize) {
     const K31: [usize; 9] = [0, 5, 3, 11, 9, 4, 2, 5, 9];
     const K32: [usize; 9] = [0, 5, 3, 11, 9, 5, 9, 11, 15];
     const K43: [usize; 9] = [0, 6, 4, 12, 10, 6, 10, 12, 16];
-    let tab = |k: &[usize]| if v >= 1 && (v as usize) < k.len() { Some(k[v as usize]) } else { None };
+    let tab = |k: &[usize]| {
+        if v >= 1 && (v as usize) < k.len() {
+            Some(k[v as usize])
+        } else {
+            None
+        }
+    };
     let s = match g {
         1 | 10 if v == 1 => return (Some(0), 1),
         1 | 10 => (v == 2).then_some(1),
@@ -736,9 +772,14 @@ fn decode_val(o: &ObjVal, d: &[u8]) -> String {
         3 if need(4) => (le32(p) as i32).to_string(),
         4 if need(2) => (le16(p) as i16).to_string(),
         5 if need(4) => g6(f32::from_bits(le32(p)) as f64),
-        6 if need(8) => g6(f64::from_bits(le32(p) as u64 | (le32(&p[4..]) as u64) << 32)),
+        6 if need(8) => g6(f64::from_bits(
+            le32(p) as u64 | (le32(&p[4..]) as u64) << 32,
+        )),
         7 => return if d[0] & 0x80 != 0 { "1" } else { "0" }.into(),
-        8 => return ["intermediate", "off", "on", "indeterminate"][((d[0] >> 6) & 3) as usize].into(),
+        8 => {
+            return ["intermediate", "off", "on", "indeterminate"][((d[0] >> 6) & 3) as usize]
+                .into();
+        }
         9 if d.len() >= 10 => {
             const OP: [&str; 5] = ["null", "pulse on", "pulse off", "latch on", "latch off"];
             let (code, tc) = ((d[0] & 0x0F) as usize, d[0] >> 6);
@@ -899,10 +940,10 @@ impl Tracker {
         let id = self.push(m);
         if pair_with != 0 {
             // a response keeps its request; its confirm points to it
-            if let Some(q) = self.msgs.iter_mut().rev().find(|q| q.id == pair_with) {
-                if q.pair == 0 {
-                    q.pair = id;
-                }
+            if let Some(q) = self.msgs.iter_mut().rev().find(|q| q.id == pair_with)
+                && q.pair == 0
+            {
+                q.pair = id;
             }
             self.counts.paired += 1;
         }
@@ -914,7 +955,11 @@ impl Tracker {
         let l = b.len();
         let (a, fc) = (b[0] as i32, b[1] as i32);
         let t = f.time_sec;
-        let slave = if a == 0 { "all (broadcast)".to_owned() } else { format!("slave {a}") };
+        let slave = if a == 0 {
+            "all (broadcast)".to_owned()
+        } else {
+            format!("slave {a}")
+        };
         if !f.crc_ok {
             m.from = "?".into();
             m.to = slave;
@@ -936,7 +981,10 @@ impl Tracker {
                 5 | 6 | 8 | 22 => pend.as_ref().is_some_and(|p| p.fc == fc && &p.bytes == b),
                 7 | 11 | 12 | 17 => l != 4,
                 15 | 16 => l == 8,
-                23 => !(l >= 13 && l == b[10] as usize + 13) || (pfc == Some(23) && l == b[2] as usize + 5),
+                23 => {
+                    !(l >= 13 && l == b[10] as usize + 13)
+                        || (pfc == Some(23) && l == b[2] as usize + 5)
+                }
                 24 => l != 6,
                 _ => pfc == Some(fc),
             }
@@ -996,7 +1044,16 @@ impl Tracker {
                             _ => "invalid value",
                         }
                     );
-                    pts.push((0, be16(&b[2..]), if v == 0xFF00 { "ON (written)" } else { "OFF (written)" }.into()));
+                    pts.push((
+                        0,
+                        be16(&b[2..]),
+                        if v == 0xFF00 {
+                            "ON (written)"
+                        } else {
+                            "OFF (written)"
+                        }
+                        .into(),
+                    ));
                 }
                 6 if l >= 8 => {
                     let (r, v) = (be16(&b[2..]), be16(&b[4..]));
@@ -1004,7 +1061,11 @@ impl Tracker {
                     pts.push((4, r, format!("{v} (0x{v:04X}, written)")));
                 }
                 8 if l >= 8 => {
-                    m.summary = format!("sub-function {}, data 0x{:04X}", be16(&b[2..]), be16(&b[4..]))
+                    m.summary = format!(
+                        "sub-function {}, data 0x{:04X}",
+                        be16(&b[2..]),
+                        be16(&b[4..])
+                    )
                 }
                 15 if l >= 9 => {
                     let (st, q) = (be16(&b[2..]), be16(&b[4..]));
@@ -1015,10 +1076,23 @@ impl Tracker {
                         if i < 32 {
                             vs.push(if v == 1 { '1' } else { '0' });
                         }
-                        pts.push((0, st + i, if v == 1 { "ON (written)" } else { "OFF (written)" }.into()));
+                        pts.push((
+                            0,
+                            st + i,
+                            if v == 1 {
+                                "ON (written)"
+                            } else {
+                                "OFF (written)"
+                            }
+                            .into(),
+                        ));
                         i += 1;
                     }
-                    m.summary = format!("{q} coils from {}: {vs}{}", pl(0, st), if q > 32 { "..." } else { "" });
+                    m.summary = format!(
+                        "{q} coils from {}: {vs}{}",
+                        pl(0, st),
+                        if q > 32 { "..." } else { "" }
+                    );
                 }
                 16 if l >= 9 => {
                     let (st, q) = (be16(&b[2..]), be16(&b[4..]));
@@ -1053,10 +1127,19 @@ impl Tracker {
                     let (ws, wq) = (be16(&b[6..]), be16(&b[8..]));
                     let mut i = 0;
                     while i < wq && 11 + 2 * i as usize + 1 + 2 < l {
-                        pts.push((4, ws + i, format!("{} (written)", be16(&b[11 + 2 * i as usize..]))));
+                        pts.push((
+                            4,
+                            ws + i,
+                            format!("{} (written)", be16(&b[11 + 2 * i as usize..])),
+                        ));
                         i += 1;
                     }
-                    m.summary = format!("read {} from {}, write {wq} from {}", p.qty, pl(4, p.start), pl(4, ws));
+                    m.summary = format!(
+                        "read {} from {}, write {wq} from {}",
+                        p.qty,
+                        pl(4, p.start),
+                        pl(4, ws)
+                    );
                 }
                 24 if l >= 6 => m.summary = format!("FIFO at {}", pl(4, be16(&b[2..]))),
                 _ => m.summary = body(b),
@@ -1097,7 +1180,11 @@ impl Tracker {
             d.exceptions += 1;
             m.func = "exception".into();
             let c = b[2] as i32;
-            m.summary = format!("{} (code {c}) to {}", modbus_exception_name(c), modbus_function_name(fc_base));
+            m.summary = format!(
+                "{} (code {c}) to {}",
+                modbus_exception_name(c),
+                modbus_function_name(fc_base)
+            );
         } else {
             match fc {
                 1 | 2 => {
@@ -1111,7 +1198,12 @@ impl Tracker {
                             vs.push(if v == 1 { '1' } else { '0' });
                         }
                         if let Some(p) = &paired {
-                            d.set_point(table_of, p.start + i, if v == 1 { "ON" } else { "OFF" }.into(), t);
+                            d.set_point(
+                                table_of,
+                                p.start + i,
+                                if v == 1 { "ON" } else { "OFF" }.into(),
+                                t,
+                            );
                         }
                         i += 1;
                     }
@@ -1129,7 +1221,7 @@ impl Tracker {
                     let n = (b[2] / 2) as usize;
                     let mut vs = Vec::new();
                     for i in 0..n {
-                        if 3 + 2 * i + 1 + 2 >= l + 1 {
+                        if 3 + 2 * i + 1 + 2 > l {
                             break;
                         }
                         let v = be16(&b[3 + 2 * i..]);
@@ -1137,7 +1229,12 @@ impl Tracker {
                             vs.push(v.to_string());
                         }
                         if let Some(p) = &paired {
-                            d.set_point(if fc == 23 { 4 } else { table_of }, p.start + i as i32, format!("{v} (0x{v:04X})"), t);
+                            d.set_point(
+                                if fc == 23 { 4 } else { table_of },
+                                p.start + i as i32,
+                                format!("{v} (0x{v:04X})"),
+                                t,
+                            );
                         }
                     }
                     let more = if n > 12 { ", ..." } else { "" };
@@ -1151,13 +1248,20 @@ impl Tracker {
                                 pl(table_of, p.start),
                                 vs.join(", ")
                             ),
-                            None => format!("{n} registers (request not heard): {}{more}", vs.join(", ")),
+                            None => format!(
+                                "{n} registers (request not heard): {}{more}",
+                                vs.join(", ")
+                            ),
                         }
                     };
                 }
                 5 if l >= 8 => {
                     let on = be16(&b[4..]) == 0xFF00;
-                    m.summary = format!("confirmed: {} = {}", pl(0, be16(&b[2..])), if on { "ON" } else { "OFF" });
+                    m.summary = format!(
+                        "confirmed: {} = {}",
+                        pl(0, be16(&b[2..])),
+                        if on { "ON" } else { "OFF" }
+                    );
                     d.set_point(0, be16(&b[2..]), if on { "ON" } else { "OFF" }.into(), t);
                 }
                 6 if l >= 8 => {
@@ -1167,9 +1271,15 @@ impl Tracker {
                 }
                 7 => m.summary = format!("exception status 0x{:02X}", b[2]),
                 8 if l >= 8 => {
-                    m.summary = format!("echo: sub-function {}, data 0x{:04X}", be16(&b[2..]), be16(&b[4..]))
+                    m.summary = format!(
+                        "echo: sub-function {}, data 0x{:04X}",
+                        be16(&b[2..]),
+                        be16(&b[4..])
+                    )
                 }
-                11 if l >= 8 => m.summary = format!("status 0x{:04X}, {} events", be16(&b[2..]), be16(&b[4..])),
+                11 if l >= 8 => {
+                    m.summary = format!("status 0x{:04X}, {} events", be16(&b[2..]), be16(&b[4..]))
+                }
                 12 => m.summary = format!("event log, {} bytes", b[2]),
                 15 | 16 if l >= 8 => {
                     m.summary = format!(
@@ -1179,7 +1289,12 @@ impl Tracker {
                         pl(if fc == 15 { 0 } else { 4 }, be16(&b[2..]))
                     )
                 }
-                17 if l >= 5 => m.summary = format!("server ID: {}", hex(&b[3..3 + (b[2] as usize).min(l - 5)], 32)),
+                17 if l >= 5 => {
+                    m.summary = format!(
+                        "server ID: {}",
+                        hex(&b[3..3 + (b[2] as usize).min(l - 5)], 32)
+                    )
+                }
                 22 if l >= 10 => {
                     m.summary = format!(
                         "confirmed: {} AND 0x{:04X} OR 0x{:04X}",
@@ -1188,7 +1303,9 @@ impl Tracker {
                         be16(&b[6..])
                     )
                 }
-                24 => m.summary = format!("FIFO: {} values", if l >= 6 { be16(&b[4..]) } else { 0 }),
+                24 => {
+                    m.summary = format!("FIFO: {} values", if l >= 6 { be16(&b[4..]) } else { 0 })
+                }
                 _ => m.summary = body(b),
             }
         }
@@ -1204,19 +1321,35 @@ impl Tracker {
         let from_master = ctrl & 0x80 != 0;
         let prm = ctrl & 0x40 != 0;
         let lfc = ctrl & 0x0F;
-        m.from = format!("{} {src}", if from_master { "master" } else { "outstation" });
+        m.from = format!(
+            "{} {src}",
+            if from_master { "master" } else { "outstation" }
+        );
         m.to = if dnp_broadcast(dst) {
             "all (broadcast)".into()
         } else {
-            format!("{} {dst}", if from_master { "outstation" } else { "master" })
+            format!(
+                "{} {dst}",
+                if from_master { "outstation" } else { "master" }
+            )
         };
         if !dnp_broadcast(dst) {
-            let dd = self.device(Proto::Dnp3, dst, if from_master { "outstation" } else { "master" }, t);
+            let dd = self.device(
+                Proto::Dnp3,
+                dst,
+                if from_master { "outstation" } else { "master" },
+                t,
+            );
             if !dd.peers.contains(&src) && dd.peers.len() < 64 {
                 dd.peers.push(src);
             }
         }
-        let ds = self.device(Proto::Dnp3, src, if from_master { "master" } else { "outstation" }, t);
+        let ds = self.device(
+            Proto::Dnp3,
+            src,
+            if from_master { "master" } else { "outstation" },
+            t,
+        );
         if !ds.peers.contains(&dst) && ds.peers.len() < 64 {
             ds.peers.push(dst);
         }
@@ -1230,16 +1363,21 @@ impl Tracker {
         }
         // the link layer: requests that want a link reply, and the replies
         if prm && matches!(lfc, 0 | 2 | 3 | 9) && self.dnp_link.len() < MAX_PENDING {
-            self.dnp_link.insert((src, dst), PendingDnp { id: self.next_id, t });
+            self.dnp_link.insert(
+                (src, dst),
+                PendingDnp {
+                    id: self.next_id,
+                    t,
+                },
+            );
         }
-        if !prm {
-            if let Some(p) = self.dnp_link.get(&(dst, src)).copied() {
-                if t - p.t < 5.0 {
-                    m.pair = p.id;
-                    m.rtt_ms = (t - p.t) * 1000.0;
-                    self.dnp_link.remove(&(dst, src));
-                }
-            }
+        if !prm
+            && let Some(p) = self.dnp_link.get(&(dst, src)).copied()
+            && t - p.t < 5.0
+        {
+            m.pair = p.id;
+            m.rtt_ms = (t - p.t) * 1000.0;
+            self.dnp_link.remove(&(dst, src));
         }
         let user_data = prm && (lfc == 3 || lfc == 4) && len > 5;
         if !user_data {
@@ -1255,7 +1393,11 @@ impl Tracker {
                 } else {
                     ""
                 },
-                if !prm && ctrl & 0x10 != 0 { ", data flow control" } else { "" }
+                if !prm && ctrl & 0x10 != 0 {
+                    ", data flow control"
+                } else {
+                    ""
+                }
             );
             return;
         }
@@ -1281,7 +1423,9 @@ impl Tracker {
                 self.dnp_transport.insert(key, ud[1..].to_vec());
                 self.dnp_tseq.insert(key, seq);
             }
-        } else if self.dnp_transport.contains_key(&key) && ((self.dnp_tseq.get(&key).copied().unwrap_or(-9) + 1) & 0x3F) == seq {
+        } else if self.dnp_transport.contains_key(&key)
+            && ((self.dnp_tseq.get(&key).copied().unwrap_or(-9) + 1) & 0x3F) == seq
+        {
             let v = self.dnp_transport.get_mut(&key).expect("checked");
             v.extend_from_slice(&ud[1..]);
             self.dnp_tseq.insert(key, seq);
@@ -1400,7 +1544,9 @@ impl Tracker {
                     ok = false;
                 }
                 _ => {
-                    parts.push(format!("g{g}v{v} qualifier 0x{q:02X} not known: the rest is not read"));
+                    parts.push(format!(
+                        "g{g}v{v} qualifier 0x{q:02X} not known: the rest is not read"
+                    ));
                     ok = false;
                 }
             }
@@ -1409,7 +1555,9 @@ impl Tracker {
             }
             if rc <= 2 {
                 if stop < start {
-                    parts.push(format!("g{g}v{v} range {start}-{stop} not valid: the rest is not read"));
+                    parts.push(format!(
+                        "g{g}v{v} range {start}-{stop} not valid: the rest is not read"
+                    ));
                     break;
                 }
                 count = stop - start + 1;
@@ -1441,7 +1589,8 @@ impl Tracker {
             };
             if bits > 0 {
                 if pre != 0 {
-                    parts.push(desc + ": packed objects with an index prefix: the rest is not read");
+                    parts
+                        .push(desc + ": packed objects with an index prefix: the rest is not read");
                     break;
                 }
                 let nb = ((count as usize).saturating_mul(bits)).div_ceil(8);
@@ -1459,7 +1608,13 @@ impl Tracker {
                             _ => 16,
                         };
                         const DBL: [&str; 4] = ["intermediate", "off", "on", "indeterminate"];
-                        let s = if bits == 2 { DBL[(val & 3) as usize] } else if val != 0 { "1" } else { "0" };
+                        let s = if bits == 2 {
+                            DBL[(val & 3) as usize]
+                        } else if val != 0 {
+                            "1"
+                        } else {
+                            "0"
+                        };
                         pts.push((table, (start.max(0) + i) as i32, s.into()));
                     }
                 }
@@ -1535,7 +1690,10 @@ impl Tracker {
             if class_poll.iter().all(|&c| c) {
                 head = "integrity poll (class 0 1 2 3)".into();
             } else {
-                let cl: Vec<String> = (0..4).filter(|&k| class_poll[k]).map(|k| k.to_string()).collect();
+                let cl: Vec<String> = (0..4)
+                    .filter(|&k| class_poll[k])
+                    .map(|k| k.to_string())
+                    .collect();
                 head = format!("class poll (class {})", cl.join(" "));
             }
         } else if matches!(fc, 20..=22) && class_poll[1..].iter().any(|&c| c) {
@@ -1563,18 +1721,22 @@ impl Tracker {
         if con {
             all.push("confirm requested".into());
         }
-        m.summary = if all.is_empty() { "no objects".into() } else { all.join("; ") };
+        m.summary = if all.is_empty() {
+            "no objects".into()
+        } else {
+            all.join("; ")
+        };
 
         let pk = (master, outst);
         if fc == 0 {
             // application confirm of a response that asked for one
             m.dir = 1;
-            if let Some(p) = self.dnp_app.get(&(pk, seq + 16)).copied() {
-                if t - p.t < 10.0 {
-                    m.pair = p.id;
-                    m.rtt_ms = (t - p.t) * 1000.0;
-                    self.dnp_app.remove(&(pk, seq + 16));
-                }
+            if let Some(p) = self.dnp_app.get(&(pk, seq + 16)).copied()
+                && t - p.t < 10.0
+            {
+                m.pair = p.id;
+                m.rtt_ms = (t - p.t) * 1000.0;
+                self.dnp_app.remove(&(pk, seq + 16));
             }
             return;
         }
@@ -1590,7 +1752,13 @@ impl Tracker {
                 }
             }
             if self.dnp_app.len() < MAX_PENDING || had {
-                self.dnp_app.insert((pk, seq), PendingDnp { id: self.next_id, t });
+                self.dnp_app.insert(
+                    (pk, seq),
+                    PendingDnp {
+                        id: self.next_id,
+                        t,
+                    },
+                );
             }
             return;
         }
@@ -1601,7 +1769,11 @@ impl Tracker {
             }
         } else {
             m.dir = 2;
-            let p = self.dnp_app.get(&(pk, seq)).copied().filter(|p| t - p.t < 10.0);
+            let p = self
+                .dnp_app
+                .get(&(pk, seq))
+                .copied()
+                .filter(|p| t - p.t < 10.0);
             if let Some(p) = p {
                 m.pair = p.id;
                 m.rtt_ms = (t - p.t) * 1000.0;
@@ -1617,7 +1789,13 @@ impl Tracker {
             }
         }
         if con && self.dnp_app.len() < MAX_PENDING {
-            self.dnp_app.insert((pk, seq + 16), PendingDnp { id: self.next_id, t });
+            self.dnp_app.insert(
+                (pk, seq + 16),
+                PendingDnp {
+                    id: self.next_id,
+                    t,
+                },
+            );
         }
     }
 }

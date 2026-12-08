@@ -179,7 +179,7 @@ pub const MODES: &[ModeDef] = &[
         14.2e6,
         ssbtest::RATE,
         48_000.0,
-        4_000.0,
+        8_000.0,
         "ssb transmitter test imd intermodulation two tone carrier suppression opposite sideband harmonics pep linearity ham",
         ssbtest::receiver,
         ssbtest::generator,

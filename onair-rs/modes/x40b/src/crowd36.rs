@@ -27,12 +27,12 @@ const QUALITY_OPEN: f64 = 0.25;
 
 /// Rivet's C36A and F36A tables (index = tone number); "fs" / "ls": figure and letter shift, "cr": a new line.
 const LET: [&str; K] = [
-    "Q", "X", "W", "V", "E", "K", " ", "B", "R", "J", "<*10>", "G", "T", "F", "fs", "M", "Y", "C", "cr", "Z", "U", "L",
-    "<*22>", "D", "I", "H", "ls", "S", "O", "N", "<*30>", "A", "P", "<*33>",
+    "Q", "X", "W", "V", "E", "K", " ", "B", "R", "J", "<*10>", "G", "T", "F", "fs", "M", "Y", "C",
+    "cr", "Z", "U", "L", "<*22>", "D", "I", "H", "ls", "S", "O", "N", "<*30>", "A", "P", "<*33>",
 ];
 const FIG: [&str; K] = [
-    "1", "Щ", "2", "=", "3", "(", " ", "?", "4", "Ю", "<*10>", "8", "5", "Э", "fs", ".", "6", ":", "cr", "+", "7", ")",
-    "<*22>", " ", "8", "щ", "ls", "", "9", ",", "<*30>", "-", "0", "<*33>",
+    "1", "Щ", "2", "=", "3", "(", " ", "?", "4", "Ю", "<*10>", "8", "5", "Э", "fs", ".", "6", ":",
+    "cr", "+", "7", ")", "<*22>", " ", "8", "щ", "ls", "", "9", ",", "<*30>", "-", "0", "<*33>",
 ];
 
 #[derive(Default)]
@@ -70,7 +70,11 @@ impl Crowd36 {
         self.h[5] = n;
         let h = self.h;
         // the sync: two tones alternating for six symbols, at least three tones apart (Rivet: 100 Hz)
-        let alt = h[0] == h[2] && h[2] == h[4] && h[1] == h[3] && h[3] == h[5] && (h[0] - h[1]).abs() >= 3;
+        let alt = h[0] == h[2]
+            && h[2] == h[4]
+            && h[1] == h[3]
+            && h[3] == h[5]
+            && (h[0] - h[1]).abs() >= 3;
         if alt {
             let (hi, lo) = (h[0].max(h[1]), h[0].min(h[1]));
             if self.in_sync == 0 {
@@ -120,7 +124,11 @@ impl Crowd36 {
             self.put("?", c, out);
             return;
         }
-        let ch = if self.fig { FIG[k as usize] } else { LET[k as usize] };
+        let ch = if self.fig {
+            FIG[k as usize]
+        } else {
+            LET[k as usize]
+        };
         match ch {
             "ls" => {
                 self.fig = false;
@@ -186,7 +194,8 @@ impl ContMode for Crowd36 {
         let f: Vec<f64> = (0..K as i32 + 2 * GUARD)
             .map(|b| BASE + (b - GUARD) as f64 * SPACING)
             .collect();
-        self.bank.configure(rate, &f, (rate / BAUD).round() as usize);
+        self.bank
+            .configure(rate, &f, (rate / BAUD).round() as usize);
         self.clk.configure(rate / BAUD, 32, 12.0);
     }
     fn restart(&mut self) {
@@ -235,13 +244,19 @@ impl ContMode for Crowd36 {
         t.headline = if self.synced {
             format!("CROWD36: {} characters", self.chars)
         } else {
-            format!("CROWD36 tones found (offset {:+.0} Hz), waiting for the sync tones", c.df)
+            format!(
+                "CROWD36 tones found (offset {:+.0} Hz), waiting for the sync tones",
+                c.df
+            )
         };
         t.fact("tone offset", format!("{:+.1} Hz", c.df));
         if self.sync_hi >= 0 {
             t.fact(
                 "sync tones",
-                format!("{} and {} (high tone taken as tone {SYNC_HIGH})", self.sync_hi, self.sync_lo),
+                format!(
+                    "{} and {} (high tone taken as tone {SYNC_HIGH})",
+                    self.sync_hi, self.sync_lo
+                ),
             );
         }
         t.fact("signal to noise (3 kHz)", format!("{:.1} dB", c.snr_db()));
@@ -250,7 +265,12 @@ impl ContMode for Crowd36 {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::new(Continuous::new(Crowd36::new()))))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::new(Continuous::new(Crowd36::new())),
+    ))
 }
 
 /// The tone number of a letter in Rivet's letters table.
@@ -258,12 +278,15 @@ fn crowd36_tone(ch: u8) -> usize {
     if ch == b' ' {
         return 6;
     }
-    LET.iter().position(|s| s.len() == 1 && s.as_bytes()[0] == ch).unwrap_or(6)
+    LET.iter()
+        .position(|s| s.len() == 1 && s.as_bytes()[0] == ch)
+        .unwrap_or(6)
 }
 
 pub fn crowd36_signal(groups: &[String], fs: f64, p: &Path, sync_low: usize) -> Vec<C32> {
     let mut seg = Vec::new();
-    let tone = |seg: &mut Vec<(f64, f64)>, k: usize| seg.push((BASE + SPACING * k as f64, 1.0 / BAUD));
+    let tone =
+        |seg: &mut Vec<(f64, f64)>, k: usize| seg.push((BASE + SPACING * k as f64, 1.0 / BAUD));
     for _ in 0..20 {
         tone(&mut seg, 24);
         tone(&mut seg, sync_low);
@@ -294,7 +317,13 @@ mod tests {
         let mut s = String::new();
         let mut n = 0;
         for d in &o.decodes {
-            let f = |k: &str| d.fields.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_default();
+            let f = |k: &str| {
+                d.fields
+                    .iter()
+                    .find(|x| x.0 == k)
+                    .map(|x| x.1.clone())
+                    .unwrap_or_default()
+            };
             if f("kind") == kind {
                 n += 1;
                 s += &f("text");
@@ -311,7 +340,12 @@ mod tests {
             Path::at(0.0),
             Path::at(13.6),
             Path::at(-800.0),
-            Path { offset: 17.0, drift: 0.2, ppm: -500.0, ..Default::default() },
+            Path {
+                offset: 17.0,
+                drift: 0.2,
+                ppm: -500.0,
+                ..Default::default()
+            },
         ] {
             let mut x = crowd36_signal(&g, RATE, &p, 10);
             add_noise(&mut x, sigma_3k(10.0, RATE), 3);
@@ -328,7 +362,16 @@ mod tests {
         let (mut ok, mut n) = (0, 0);
         for seed in [1u64, 2] {
             let g = random_groups(300 + seed, 40, true);
-            let mut x = crowd36_signal(&g, RATE, &Path { offset: -7.0, ppm: 100.0, ..Default::default() }, 10);
+            let mut x = crowd36_signal(
+                &g,
+                RATE,
+                &Path {
+                    offset: -7.0,
+                    ppm: 100.0,
+                    ..Default::default()
+                },
+                10,
+            );
             add_noise(&mut x, sigma_3k(-2.0, RATE), 70 + seed);
             ok += groups_found(&g, &rows(&run(receiver().as_mut(), &x, 4096), "Text").1);
             n += g.len();
@@ -349,7 +392,12 @@ mod tests {
 
         let mut g = generator();
         let x = gen_samples(g.as_mut(), (RATE * 12.0) as usize);
-        let s = |o: &RxOutput| o.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+        let s = |o: &RxOutput| {
+            o.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>()
+        };
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);

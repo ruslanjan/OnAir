@@ -140,7 +140,8 @@ impl SsbTestDec {
             usb: side_up >= side_dn,
             ..Default::default()
         };
-        let mut side: Vec<(f64, f64)> = peaks.into_iter().filter(|t| (t.0 > 0.0) == r.usb).collect();
+        let mut side: Vec<(f64, f64)> =
+            peaks.into_iter().filter(|t| (t.0 > 0.0) == r.usb).collect();
         side.sort_by(|a, b| b.1.total_cmp(&a.1));
         let mut strong: Vec<(f64, f64)> = Vec::new();
         for t in &side {
@@ -284,8 +285,8 @@ impl Decoder for SsbTestDec {
         self.win = (0..N)
             .map(|i| {
                 let a = 2.0 * PI * i as f64 / N as f64;
-                (0.35875 - 0.48829 * a.cos() + 0.14128 * (2.0 * a).cos() - 0.01168 * (3.0 * a).cos())
-                    as f32
+                (0.35875 - 0.48829 * a.cos() + 0.14128 * (2.0 * a).cos()
+                    - 0.01168 * (3.0 * a).cos()) as f32
             })
             .collect();
         self.reset();
@@ -399,7 +400,12 @@ impl Decoder for SsbTestDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(SsbTestDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(SsbTestDec::new()),
+    ))
 }
 
 /// Tones (Hz from the dial, dB re the main tone) plus noise of the given power per sample.
@@ -430,11 +436,22 @@ pub fn generator() -> Box<dyn Generator> {
     let x = scene(
         RATE,
         6.0,
-        &[(0.0, -48.0), (1000.0, 0.0), (1700.0, 0.0), (300.0, -31.0), (2400.0, -34.0)],
+        &[
+            (0.0, -48.0),
+            (1000.0, 0.0),
+            (1700.0, 0.0),
+            (300.0, -31.0),
+            (2400.0, -34.0),
+        ],
         0.0,
         1,
     );
-    Box::new(LoopGen::new(ID, x, (noise_for(80.0, 3000.0, RATE) / 2.0).sqrt(), 1))
+    Box::new(LoopGen::new(
+        ID,
+        x,
+        (noise_for(80.0, 3000.0, RATE) / 2.0).sqrt(),
+        1,
+    ))
 }
 
 #[cfg(test)]
@@ -447,7 +464,15 @@ mod tests {
         if let Some(r) = s.strip_prefix("under -") {
             return (r.split(' ').next().unwrap().parse().unwrap(), true);
         }
-        (s.trim_start_matches('-').split(' ').next().unwrap().parse().unwrap_or(-1.0), false)
+        (
+            s.trim_start_matches('-')
+                .split(' ')
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap_or(-1.0),
+            false,
+        )
     }
 
     #[test]
@@ -476,7 +501,11 @@ mod tests {
             assert!((lv(&fact(&o, "harmonic 2 of the audio tone")).0 - 60.0).abs() < 1.5);
             assert!((lv(&fact(&o, "harmonic 3 of the audio tone")).0 - 58.0).abs() < 1.5);
             assert!(fact(&o, "sideband").starts_with(if usb { "upper" } else { "lower" }));
-            assert!(status_text(&o).starts_with("one tone 1000 Hz"), "{}", status_text(&o));
+            assert!(
+                status_text(&o).starts_with("one tone 1000 Hz"),
+                "{}",
+                status_text(&o)
+            );
 
             let x = scene(
                 RATE,
@@ -496,7 +525,13 @@ mod tests {
             let o = run(receiver().as_mut(), &x, 4096);
             let (v, u) = lv(&fact(&o, "IMD3"));
             assert!(!u && (v - 31.0).abs() < 1.5, "{}", fact(&o, "IMD3"));
-            assert!(fact(&o, "IMD3").contains("-37.0 dB under PEP") || fact(&o, "IMD3").contains("-36.9") || fact(&o, "IMD3").contains("-37.1"), "{}", fact(&o, "IMD3"));
+            assert!(
+                fact(&o, "IMD3").contains("-37.0 dB under PEP")
+                    || fact(&o, "IMD3").contains("-36.9")
+                    || fact(&o, "IMD3").contains("-37.1"),
+                "{}",
+                fact(&o, "IMD3")
+            );
             let (v, u) = lv(&fact(&o, "IMD5"));
             assert!(!u && (v - 47.0).abs() < 1.5);
             assert!(lv(&fact(&o, "IMD7")).1);
@@ -509,8 +544,17 @@ mod tests {
     #[test]
     fn noise_floor_and_no_tone() {
         // 70 dB tone to noise in 3 kHz still reads a -50 dB harmonic
-        let x = scene(RATE, 10.0, &[(1000.0, 0.0), (2000.0, -50.0)], noise_for(70.0, 3000.0, RATE), 7);
-        let (v, u) = lv(&fact(&run(receiver().as_mut(), &x, 4096), "harmonic 2 of the audio tone"));
+        let x = scene(
+            RATE,
+            10.0,
+            &[(1000.0, 0.0), (2000.0, -50.0)],
+            noise_for(70.0, 3000.0, RATE),
+            7,
+        );
+        let (v, u) = lv(&fact(
+            &run(receiver().as_mut(), &x, 4096),
+            "harmonic 2 of the audio tone",
+        ));
         assert!(!u && (v - 50.0).abs() < 1.5);
         let x = scene(RATE, 10.0, &[], 1.0, 3);
         assert!(run(receiver().as_mut(), &x, 4096).text.is_empty());

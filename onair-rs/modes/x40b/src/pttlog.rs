@@ -65,7 +65,7 @@ impl PttLogDec {
         if self.hist.len() > (FLOOR_WINDOW_SEC / BLOCK_SEC) as usize {
             self.hist.pop_front();
         }
-        if (self.blocks % 200 == 0 || !self.have_floor) && self.t >= 1.0 {
+        if (self.blocks.is_multiple_of(200) || !self.have_floor) && self.t >= 1.0 {
             let mut v: Vec<f32> = self.hist.iter().copied().collect();
             let k = v.len() / 10;
             v.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
@@ -137,11 +137,7 @@ impl PttLogDec {
         self.longest = self.longest.max(len);
         self.busy_sec += len;
         self.recent.push_back((self.start, end));
-        while self
-            .recent
-            .front()
-            .is_some_and(|r| r.1 < self.t - 600.0)
-        {
+        while self.recent.front().is_some_and(|r| r.1 < self.t - 600.0) {
             self.recent.pop_front();
         }
         if len < KERCHUNK_SEC {
@@ -266,10 +262,7 @@ impl Decoder for PttLogDec {
         );
         t.fact(
             "transmissions",
-            format!(
-                "{} ({} under {KERCHUNK_SEC:.1} s)",
-                self.n_tx, self.n_ker
-            ),
+            format!("{} ({} under {KERCHUNK_SEC:.1} s)", self.n_tx, self.n_ker),
         );
         t.fact("duty cycle", format!("{duty:.1} % of {el:.0} s"));
         let w = el.min(600.0);
@@ -313,7 +306,12 @@ impl Decoder for PttLogDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(PttLogDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(PttLogDec::new()),
+    ))
 }
 
 /// Noise of power 1 plus FM-like carriers of the given level (dB over the noise in the channel) at (start, length) spans.
@@ -351,13 +349,27 @@ mod tests {
 
     #[test]
     fn transmissions_and_kerchunks() {
-        let spans = [(8.0, 3.0), (14.0, 0.25), (17.0, 5.0), (25.0, 0.4), (28.0, 2.0)];
+        let spans = [
+            (8.0, 3.0),
+            (14.0, 0.25),
+            (17.0, 5.0),
+            (25.0, 0.4),
+            (28.0, 2.0),
+        ];
         for cnr in [20.0, 12.0] {
             let x = overs(RATE, 35.0, &spans, cnr, 2);
             let o = run(receiver().as_mut(), &x, 4096);
             let ev = rows(&o);
-            assert_eq!(ev.iter().filter(|e| e.starts_with("Transmission")).count(), 3, "{cnr}: {ev:?}");
-            assert_eq!(ev.iter().filter(|e| e.starts_with("Kerchunk")).count(), 2, "{ev:?}");
+            assert_eq!(
+                ev.iter().filter(|e| e.starts_with("Transmission")).count(),
+                3,
+                "{cnr}: {ev:?}"
+            );
+            assert_eq!(
+                ev.iter().filter(|e| e.starts_with("Kerchunk")).count(),
+                2,
+                "{ev:?}"
+            );
             let lens: Vec<f64> = o
                 .text
                 .iter()
@@ -381,7 +393,11 @@ mod tests {
         assert_eq!(ev.len(), 1, "{ev:?}");
         let x = overs(RATE, 200.0, &[(8.0, 1e9)], 20.0, 4);
         let ev = rows(&run(receiver().as_mut(), &x, 4096));
-        assert_eq!(ev.iter().filter(|e| e.starts_with("Stuck key")).count(), 1, "{ev:?}");
+        assert_eq!(
+            ev.iter().filter(|e| e.starts_with("Stuck key")).count(),
+            1,
+            "{ev:?}"
+        );
     }
 
     #[test]

@@ -129,7 +129,11 @@ impl Proto {
         }
     }
     fn text(&mut self, k: i32) {
-        let mut t = if self.two { xpa2_char(k, &self.prev) } else { xpa_char(k, &self.prev) };
+        let mut t = if self.two {
+            xpa2_char(k, &self.prev)
+        } else {
+            xpa_char(k, &self.prev)
+        };
         if t == "R" && self.prev == "End Tone" {
             self.flush();
             self.emit("End", "message complete".into());
@@ -166,7 +170,12 @@ impl Proto {
             self.groups = 0;
             return;
         }
-        if t.is_empty() || matches!(t.as_str(), "Sync High" | "Sync Low" | "Start High" | "Start Low") {
+        if t.is_empty()
+            || matches!(
+                t.as_str(),
+                "Sync High" | "Sync Low" | "Start High" | "Start Low"
+            )
+        {
             return;
         }
         self.line.push_str(&t);
@@ -390,7 +399,11 @@ impl ContMode for Xpa {
             ch.open = true;
             let b1 = b1 as i32;
             for p in self.protos.iter_mut().filter(|p| p.chain == ci) {
-                let n = if p.mirror { (kk - 1) - (b1 - GUARD) } else { b1 - GUARD };
+                let n = if p.mirror {
+                    (kk - 1) - (b1 - GUARD)
+                } else {
+                    b1 - GUARD
+                };
                 p.symbol(n - p.corr);
             }
             self.deliver(c, out);
@@ -412,10 +425,21 @@ impl ContMode for Xpa {
                 let p = &self.protos[w];
                 t.headline = format!("{name} {}: {} groups", self.baud_name(p.chain), self.groups);
                 t.fact("speed", self.baud_name(p.chain));
-                t.fact("sideband", if p.mirror { "lower (tones reversed)" } else { "upper" });
+                t.fact(
+                    "sideband",
+                    if p.mirror {
+                        "lower (tones reversed)"
+                    } else {
+                        "upper"
+                    },
+                );
                 t.fact(
                     "tone numbering",
-                    if p.corr != 0 { format!("moved by {:+} tones", p.corr) } else { "as found".into() },
+                    if p.corr != 0 {
+                        format!("moved by {:+} tones", p.corr)
+                    } else {
+                        "as found".into()
+                    },
                 );
             }
         }
@@ -426,15 +450,29 @@ impl ContMode for Xpa {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::new(Continuous::new(Xpa::new(XPA)))))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::new(Continuous::new(Xpa::new(XPA))),
+    ))
 }
 pub fn receiver2() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID2, Kind::Decoder, RATE, Box::new(Continuous::new(Xpa::new(XPA2)))))
+    Box::new(X40Rx::new(
+        ID2,
+        Kind::Decoder,
+        RATE,
+        Box::new(Continuous::new(Xpa::new(XPA2))),
+    ))
 }
 
 /// Tone numbers; a character equal to the one before is sent as the repeat tone.
 pub fn xpa_tones(groups: &[String], two: bool) -> Vec<i32> {
-    let (space, rep, end, hi, sync_hi) = if two { (0, 5, 3, 15, 4) } else { (4, 17, 5, 19, 15) };
+    let (space, rep, end, hi, sync_hi) = if two {
+        (0, 5, 3, 15, 4)
+    } else {
+        (4, 17, 5, 19, 15)
+    };
     let mut t = Vec::new();
     for _ in 0..5 {
         t.extend([0, 0, hi, hi]);
@@ -447,7 +485,11 @@ pub fn xpa_tones(groups: &[String], two: bool) -> Vec<i32> {
     }
     let (mut prev, mut prev_rep) = (0u8, false);
     let mut put = |t: &mut Vec<i32>, c: u8| {
-        let tone = if c == b' ' { space } else { 6 + (c - b'0') as i32 };
+        let tone = if c == b' ' {
+            space
+        } else {
+            6 + (c - b'0') as i32
+        };
         if c == prev && !prev_rep {
             t.push(rep);
             prev_rep = true;
@@ -477,11 +519,23 @@ pub fn xpa_signal(groups: &[String], two: bool, baud: f64, fs: f64, p: &Path) ->
 }
 
 pub fn generator() -> Box<dyn Generator> {
-    let x = xpa_signal(&random_groups(1, 30, false), false, 20.0, RATE, &Path::at(300.0));
+    let x = xpa_signal(
+        &random_groups(1, 30, false),
+        false,
+        20.0,
+        RATE,
+        &Path::at(300.0),
+    );
     Box::new(LoopGen::new(ID, x, sigma_3k(12.0, RATE), 1))
 }
 pub fn generator2() -> Box<dyn Generator> {
-    let x = xpa_signal(&random_groups(2, 12, false), true, 7.8125, RATE, &Path::at(-200.0));
+    let x = xpa_signal(
+        &random_groups(2, 12, false),
+        true,
+        7.8125,
+        RATE,
+        &Path::at(-200.0),
+    );
     Box::new(LoopGen::new(ID2, x, sigma_3k(12.0, RATE), 1))
 }
 
@@ -494,7 +548,13 @@ mod tests {
     fn rows(o: &RxOutput, kind: &str) -> String {
         let mut s = String::new();
         for d in &o.decodes {
-            let f = |k: &str| d.fields.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_default();
+            let f = |k: &str| {
+                d.fields
+                    .iter()
+                    .find(|x| x.0 == k)
+                    .map(|x| x.1.clone())
+                    .unwrap_or_default()
+            };
             if f("kind") == kind {
                 s += &f("text");
                 s.push('\n');
@@ -512,7 +572,11 @@ mod tests {
         let g = random_groups(seed, n, false);
         let mut x = xpa_signal(&g, two, baud, RATE, &p);
         add_noise(&mut x, sigma_3k(snr, RATE), seed + 100);
-        let o = run(if two { receiver2() } else { receiver() }.as_mut(), &x, 4096);
+        let o = run(
+            if two { receiver2() } else { receiver() }.as_mut(),
+            &x,
+            4096,
+        );
         (groups_found(&g, &rows(&o, "Groups")), o)
     }
 
@@ -521,8 +585,23 @@ mod tests {
         for (baud, p) in [
             (10.0, Path::at(0.0)),
             (20.0, Path::at(437.0)),
-            (20.0, Path { offset: -611.0, lower: true, ..Default::default() }),
-            (10.0, Path { offset: 250.0, ppm: 300.0, drift: 0.5, ..Default::default() }),
+            (
+                20.0,
+                Path {
+                    offset: -611.0,
+                    lower: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                10.0,
+                Path {
+                    offset: 250.0,
+                    ppm: 300.0,
+                    drift: 0.5,
+                    ..Default::default()
+                },
+            ),
         ] {
             let (n, o) = decode(false, baud, 30, p, 10.0, 5);
             assert!(n >= 29, "{baud} {}: {n}", p.offset);
@@ -542,7 +621,14 @@ mod tests {
 
     #[test]
     fn xpa2_reads() {
-        for p in [Path::at(0.0), Path { offset: 333.0, lower: true, ..Default::default() }] {
+        for p in [
+            Path::at(0.0),
+            Path {
+                offset: 333.0,
+                lower: true,
+                ..Default::default()
+            },
+        ] {
             let (n, o) = decode(true, 7.8125, 12, p, 6.0, 3);
             assert!(n >= 11, "{}: {n}", p.offset);
             assert_eq!(id_of(&o), "XPA2 7.8125 Bd");
@@ -556,13 +642,20 @@ mod tests {
         assert!(run(receiver().as_mut(), &z, 4096).decodes.is_empty());
         assert!(run(receiver2().as_mut(), &z, 4096).decodes.is_empty());
         let mut fm = FmMod::default();
-        let mut tone: Vec<C32> = (0..(RATE * 30.0) as usize).map(|_| fm.step(900.0, RATE)).collect();
+        let mut tone: Vec<C32> = (0..(RATE * 30.0) as usize)
+            .map(|_| fm.step(900.0, RATE))
+            .collect();
         add_noise(&mut tone, 0.1, 5);
         assert!(run(receiver().as_mut(), &tone, 4096).decodes.is_empty());
 
         let mut g = generator();
         let x = gen_samples(g.as_mut(), (RATE * 25.0) as usize);
-        let s = |o: &RxOutput| o.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+        let s = |o: &RxOutput| {
+            o.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>()
+        };
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);

@@ -222,7 +222,10 @@ impl Decoder for InputHealthDec {
                 -r.dc_rel
             ),
         );
-        t.fact("IQ gain mismatch (Q against I)", format!("{:+.2} dB", r.gain_db));
+        t.fact(
+            "IQ gain mismatch (Q against I)",
+            format!("{:+.2} dB", r.gain_db),
+        );
         t.fact("IQ phase error", format!("{:+.2} degrees", r.phase_deg));
         t.fact(
             "image rejection (from the mismatch)",
@@ -237,12 +240,25 @@ impl Decoder for InputHealthDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(InputHealthDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(InputHealthDec::new()),
+    ))
 }
 
 /// Complex noise of RMS `rms` (per sample, both components) through an IQ mismatch (gain dB of Q against I, phase
 /// degrees) with a DC offset, optionally clipped at ±1.
-pub fn input(fs: f64, seconds: f64, rms: f64, gain_db: f64, phase_deg: f64, dc: (f64, f64), seed: u64) -> Vec<C32> {
+pub fn input(
+    fs: f64,
+    seconds: f64,
+    rms: f64,
+    gain_db: f64,
+    phase_deg: f64,
+    dc: (f64, f64),
+    seed: u64,
+) -> Vec<C32> {
     let mut r = Rng::new(seed);
     let g = 10f64.powf(gain_db / 20.0);
     let ph = phase_deg.to_radians();
@@ -274,11 +290,22 @@ mod tests {
     fn level_dc_mismatch() {
         let x = input(RATE, 3.0, 0.05, 0.5, 2.0, (0.01, -0.005), 1);
         let o = run(receiver().as_mut(), &x, 4096);
-        assert!((fact_num(&o, "level (RMS)") - 20.0 * 0.05f64.log10() - 0.25).abs() < 0.6, "{}", fact(&o, "level (RMS)"));
+        assert!(
+            (fact_num(&o, "level (RMS)") - 20.0 * 0.05f64.log10() - 0.25).abs() < 0.6,
+            "{}",
+            fact(&o, "level (RMS)")
+        );
         assert!((fact_num(&o, "IQ gain mismatch (Q against I)") - 0.5).abs() < 0.05);
-        assert!((fact_num(&o, "IQ phase error") - 2.0).abs() < 0.2, "{}", fact(&o, "IQ phase error"));
+        assert!(
+            (fact_num(&o, "IQ phase error") - 2.0).abs() < 0.2,
+            "{}",
+            fact(&o, "IQ phase error")
+        );
         let dc = fact(&o, "DC offset");
-        assert!(dc.starts_with("I +1.00") && (dc.contains("Q -0.50") || dc.contains("Q -0.49")), "{dc}");
+        assert!(
+            dc.starts_with("I +1.00") && (dc.contains("Q -0.50") || dc.contains("Q -0.49")),
+            "{dc}"
+        );
         assert!(dc.contains("(13."), "{dc}");
         // image rejection of 0.5 dB / 2 degrees is about 29.6 dB
         let irr = fact_num(&o, "image rejection (from the mismatch)");
@@ -288,14 +315,30 @@ mod tests {
 
     #[test]
     fn verdicts_and_clipping() {
-        let o = run(receiver().as_mut(), &input(RATE, 2.0, 0.001, 0.0, 0.0, (0.0, 0.0), 2), 4096);
+        let o = run(
+            receiver().as_mut(),
+            &input(RATE, 2.0, 0.001, 0.0, 0.0, (0.0, 0.0), 2),
+            4096,
+        );
         assert!(fact(&o, "verdict").starts_with("level too low"));
-        let o = run(receiver().as_mut(), &input(RATE, 2.0, 0.6, 0.0, 0.0, (0.0, 0.0), 3), 4096);
+        let o = run(
+            receiver().as_mut(),
+            &input(RATE, 2.0, 0.6, 0.0, 0.0, (0.0, 0.0), 3),
+            4096,
+        );
         assert!(fact(&o, "verdict").starts_with("overload"));
         let ev = events(&o);
         assert!(ev.iter().any(|e| e.starts_with("Clipping")), "{ev:?}");
-        let o = run(receiver().as_mut(), &input(RATE, 2.0, 0.33, 0.0, 0.0, (0.0, 0.0), 4), 4096);
-        assert!(fact(&o, "verdict").starts_with("level high"), "{}", fact(&o, "verdict"));
+        let o = run(
+            receiver().as_mut(),
+            &input(RATE, 2.0, 0.33, 0.0, 0.0, (0.0, 0.0), 4),
+            4096,
+        );
+        assert!(
+            fact(&o, "verdict").starts_with("level high"),
+            "{}",
+            fact(&o, "verdict")
+        );
     }
 
     #[test]

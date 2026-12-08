@@ -72,7 +72,12 @@ fn refine(p: &[f32], k: usize) -> f64 {
     let b = (p[k] as f64 + 1e-30).ln();
     let c = (p[(k + 1) % n] as f64 + 1e-30).ln();
     let den = a - 2.0 * b + c;
-    k as f64 + if den < -1e-12 { 0.5 * (a - c) / den } else { 0.0 }
+    k as f64
+        + if den < -1e-12 {
+            0.5 * (a - c) / den
+        } else {
+            0.0
+        }
 }
 
 /// Catmull-Rom cubic interpolation; `pos` must be at least 1 and at most len - 3.
@@ -191,7 +196,9 @@ fn measure(r: &[C32], sps: f64, alpha: f64, m: i32) -> Meas {
     }
     let used = ns - ns / 4;
     let g = s_cross / s_ideal.max(1e-12);
-    let s_err: f64 = (ns / 4..ns).map(|k| (z[k] - d[k] * g as f32).norm_sqr() as f64).sum();
+    let s_err: f64 = (ns / 4..ns)
+        .map(|k| (z[k] - d[k] * g as f32).norm_sqr() as f64)
+        .sum();
     if used < 200 || !(s_err > 0.0) {
         return res;
     }
@@ -291,7 +298,10 @@ impl EvmDec {
         let fc0 = sf / sw;
         // 2. symbol rate candidates: the lines of the squared envelope
         let me = x.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / n as f64;
-        let e: Vec<C32> = x.iter().map(|v| C32::new((v.norm_sqr() as f64 - me) as f32, 0.0)).collect();
+        let e: Vec<C32> = x
+            .iter()
+            .map(|v| C32::new((v.norm_sqr() as f64 - me) as f32, 0.0))
+            .collect();
         let es = self.spectrum(&e);
         let k_lo = ((MIN_BAUD / bh) as usize).max(2);
         let k_hi = ((self.rate / 3.0 / bh) as usize).min(nf / 2);
@@ -395,7 +405,10 @@ impl EvmDec {
                 ph = (ph + dp) % (2.0 * PI);
             }
             let q = ((self.rate / (8.0 * baud)).floor() as usize).max(1);
-            let r: Vec<C32> = y.chunks_exact(q).map(|c| c.iter().sum::<C32>() / q as f32).collect();
+            let r: Vec<C32> = y
+                .chunks_exact(q)
+                .map(|c| c.iter().sum::<C32>() / q as f32)
+                .collect();
             let sps = self.rate / q as f64 / baud;
             for al in [0.2, 0.35, 0.5] {
                 let mm = measure(&r, sps, al, m_found);
@@ -576,7 +589,17 @@ pub fn receiver() -> Box<dyn Receiver> {
 }
 
 /// M-PSK at `rs` Bd, RRC roll-off `alpha`, unit power, carrier `hz`, symbol clock error `ppm`; `rotated` puts the points at pi / M.
-pub fn mpsk(m: u32, rs: f64, alpha: f64, fs: f64, seconds: f64, hz: f64, ppm: f64, seed: u64, rotated: bool) -> Vec<C32> {
+pub fn mpsk(
+    m: u32,
+    rs: f64,
+    alpha: f64,
+    fs: f64,
+    seconds: f64,
+    hz: f64,
+    ppm: f64,
+    seed: u64,
+    rotated: bool,
+) -> Vec<C32> {
     let n = (fs * seconds) as usize;
     let t_sym = 1.0 / rs * (1.0 + ppm * 1e-6);
     let nsym = (seconds / t_sym) as i64 + 20;
@@ -625,7 +648,11 @@ mod tests {
     use crate::common::testutil::*;
 
     fn modn(o: &onair_core::RxOutput) -> String {
-        fact(o, "modulation").split(' ').next().unwrap_or("").to_owned()
+        fact(o, "modulation")
+            .split(' ')
+            .next()
+            .unwrap_or("")
+            .to_owned()
     }
 
     #[test]
@@ -642,7 +669,11 @@ mod tests {
             let o = run(receiver().as_mut(), &x, 4096);
             assert_eq!(modn(&o), nm, "{nm} {rs}: {}", status_text(&o));
             let want = rs * (1.0 + ppm * 1e-6);
-            assert!((fact_num(&o, "symbol rate") - want).abs() < 0.002 * rs + 1.0, "{}", fact(&o, "symbol rate"));
+            assert!(
+                (fact_num(&o, "symbol rate") - want).abs() < 0.002 * rs + 1.0,
+                "{}",
+                fact(&o, "symbol rate")
+            );
             assert!((fact_num(&o, "carrier offset") - off).abs() < 60.0);
             let mer = fact_num(&o, "MER");
             assert!(mer > 24.0 && mer < 31.5, "{nm} {rs}: MER {mer}");
@@ -652,12 +683,21 @@ mod tests {
 
     #[test]
     fn noise_sweep() {
-        for (m, nm, en) in [(2, "BPSK", 10.0), (4, "QPSK", 12.0), (4, "QPSK", 18.0), (8, "8-PSK", 18.0)] {
+        for (m, nm, en) in [
+            (2, "BPSK", 10.0),
+            (4, "QPSK", 12.0),
+            (4, "QPSK", 18.0),
+            (8, "8-PSK", 18.0),
+        ] {
             let mut x = mpsk(m, 9600.0, 0.35, RATE, 6.0, 2100.0, 0.0, 20, false);
             add_noise(&mut x, sigma_esn0(en, 9600.0, RATE), 40);
             let o = run(receiver().as_mut(), &x, 4096);
             assert_eq!(modn(&o), nm, "{nm} {en}");
-            assert!((fact_num(&o, "MER") - en).abs() < 2.0, "{nm} {en}: {}", fact(&o, "MER"));
+            assert!(
+                (fact_num(&o, "MER") - en).abs() < 2.0,
+                "{nm} {en}: {}",
+                fact(&o, "MER")
+            );
         }
     }
 
@@ -677,7 +717,12 @@ mod tests {
         let f: Vec<C32> = (0..(RATE * 8.0) as usize)
             .map(|i| {
                 let t = i as f64 / RATE;
-                fm.step(2000.0 + 3000.0 * (2.0 * PI * 440.0 * t).sin() + 1500.0 * (2.0 * PI * 1100.0 * t).sin(), RATE) + r.cnoise(0.07)
+                fm.step(
+                    2000.0
+                        + 3000.0 * (2.0 * PI * 440.0 * t).sin()
+                        + 1500.0 * (2.0 * PI * 1100.0 * t).sin(),
+                    RATE,
+                ) + r.cnoise(0.07)
             })
             .collect();
         assert!(run(receiver().as_mut(), &f, 4096).text.is_empty());

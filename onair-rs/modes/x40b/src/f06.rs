@@ -29,7 +29,11 @@ pub fn crc16x25(d: &[u8]) -> u16 {
     for &v in d {
         c ^= v as u16;
         for _ in 0..8 {
-            c = if c & 1 != 0 { (c >> 1) ^ 0x8408 } else { c >> 1 };
+            c = if c & 1 != 0 {
+                (c >> 1) ^ 0x8408
+            } else {
+                c >> 1
+            };
         }
     }
     c ^ 0xFFFF
@@ -69,7 +73,10 @@ fn unpack(f: &[u8; 36]) -> Block {
     d[13] = (f[23] & 0xf0) | (f[7] & 0x0f);
     d[14] = ((f[9] << 4) & 0xf0) | (f[11] & 0x0f);
     d[15] = ((f[13] << 4) & 0xf0) | (f[15] & 0x0f);
-    b.crc = ((f[17] as u16 & 15) << 12) | ((f[19] as u16 & 15) << 8) | ((f[21] as u16 & 15) << 4) | (f[23] as u16 & 15);
+    b.crc = ((f[17] as u16 & 15) << 12)
+        | ((f[19] as u16 & 15) << 8)
+        | ((f[21] as u16 & 15) << 4)
+        | (f[23] as u16 & 15);
     b.calc = crc16x25(&b.data);
     b
 }
@@ -193,8 +200,15 @@ impl F06 {
         let mut renumbered = false;
         if ok && !b.divider {
             let dist = self.nbits - self.last_bits;
-            let pred_ok = self.last_idx >= 0 && dist > 0 && dist % BLOCK_BITS as i64 == 0 && dist / BLOCK_BITS as i64 <= 64;
-            let pred = if pred_ok { self.last_idx + (dist / BLOCK_BITS as i64) as i32 } else { -1 };
+            let pred_ok = self.last_idx >= 0
+                && dist > 0
+                && dist % BLOCK_BITS as i64 == 0
+                && dist / BLOCK_BITS as i64 <= 64;
+            let pred = if pred_ok {
+                self.last_idx + (dist / BLOCK_BITS as i64) as i32
+            } else {
+                -1
+            };
             if pred_ok && b.index == pred {
                 self.confirmed = true;
             } else if pred_ok && self.confirmed {
@@ -274,7 +288,8 @@ impl F06 {
         } else if b.index == 1 && d[0] == 0x1b {
             self.tx = 0;
         } else if self.tx == 0
-            && ((b.index == 1 && d[0] == 0 && d[1] == 0) || (b.index > 1 && ok && !figures_valid(&d)))
+            && ((b.index == 1 && d[0] == 0 && d[1] == 0)
+                || (b.index > 1 && ok && !figures_valid(&d)))
         {
             self.tx = 2;
             self.ascii = true;
@@ -287,7 +302,16 @@ impl F06 {
                 out.row("Block", id, t, s);
             }
             1 => {
-                let t: String = d.iter().map(|&v| if (32..127).contains(&v) { v as char } else { '.' }).collect();
+                let t: String = d
+                    .iter()
+                    .map(|&v| {
+                        if (32..127).contains(&v) {
+                            v as char
+                        } else {
+                            '.'
+                        }
+                    })
+                    .collect();
                 out.row("Block", id, format!("{t} | {crc_txt}"), s);
             }
             _ => {
@@ -304,7 +328,12 @@ impl F06 {
                         }
                     }
                     let size = u32::from_be_bytes([d[0], d[1], d[2], d[3]]);
-                    out.row("File", id, format!("file named {name}, size {size} bytes | {crc_txt}"), s);
+                    out.row(
+                        "File",
+                        id,
+                        format!("file named {name}, size {size} bytes | {crc_txt}"),
+                        s,
+                    );
                     return;
                 }
                 let mut from = 0;
@@ -371,7 +400,8 @@ impl ContMode for F06 {
     }
     fn setup(&mut self, rate: f64) {
         let t = rate / BAUD;
-        self.bank.configure(rate, &[-SHIFT / 2.0, SHIFT / 2.0], t.round() as usize);
+        self.bank
+            .configure(rate, &[-SHIFT / 2.0, SHIFT / 2.0], t.round() as usize);
         self.clk.configure(t, 32, 16.0);
     }
     fn restart(&mut self) {
@@ -425,9 +455,15 @@ impl ContMode for F06 {
             return;
         }
         t.headline = if self.blocks > 0 {
-            format!("FSK200/1000 {}: {} blocks, {} with a CRC error", TX[self.tx], self.good, self.bad)
+            format!(
+                "FSK200/1000 {}: {} blocks, {} with a CRC error",
+                TX[self.tx], self.good, self.bad
+            )
         } else {
-            format!("FSK200/1000 tones found (offset {:+.0} Hz), waiting for a block", c.df)
+            format!(
+                "FSK200/1000 tones found (offset {:+.0} Hz), waiting for a block",
+                c.df
+            )
         };
         t.fact("traffic", TX[self.tx]);
         t.fact(
@@ -442,13 +478,21 @@ impl ContMode for F06 {
         t.fact("signal to noise (3 kHz)", format!("{:.1} dB", c.snr_db()));
         t.fact(
             "blocks",
-            format!("{} good ({} corrected), {} CRC errors", self.good, self.fixed, self.bad),
+            format!(
+                "{} good ({} corrected), {} CRC errors",
+                self.good, self.fixed, self.bad
+            ),
         );
     }
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::new(Continuous::new(F06::new()))))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::new(Continuous::new(F06::new())),
+    ))
 }
 
 /// The 288 bits of a block: the 16 data bytes and the CRC spread over the nibbles of bytes 6 - 23 as Rivet unpacks them.
@@ -462,23 +506,65 @@ pub fn f06_block(index: i32, d: &[u8; 16], seed: u64) -> Vec<u8> {
     let lo = |f: &mut [u8; 36], b: usize, v: u32| f[b] = (f[b] & 0xf0) | (v & 15) as u8;
     let d: Vec<u32> = d.iter().map(|&v| v as u32).collect();
     let c = crc as u32;
-    for (b, v) in [(6, d[0] >> 4), (8, d[0]), (10, d[1] >> 4), (12, d[1]), (14, d[2] >> 4), (16, d[2]), (18, d[3] >> 4), (20, d[3]), (22, d[4] >> 4)] {
+    for (b, v) in [
+        (6, d[0] >> 4),
+        (8, d[0]),
+        (10, d[1] >> 4),
+        (12, d[1]),
+        (14, d[2] >> 4),
+        (16, d[2]),
+        (18, d[3] >> 4),
+        (20, d[3]),
+        (22, d[4] >> 4),
+    ] {
         hi(&mut f, b, v);
     }
-    for (b, v) in [(6, d[4]), (8, d[5] >> 4), (10, d[5]), (12, d[6] >> 4), (14, d[6]), (16, d[7] >> 4), (18, d[7]), (20, d[8] >> 4), (22, d[8])] {
+    for (b, v) in [
+        (6, d[4]),
+        (8, d[5] >> 4),
+        (10, d[5]),
+        (12, d[6] >> 4),
+        (14, d[6]),
+        (16, d[7] >> 4),
+        (18, d[7]),
+        (20, d[8] >> 4),
+        (22, d[8]),
+    ] {
         lo(&mut f, b, v);
     }
-    for (b, v) in [(7, d[9] >> 4), (9, d[9]), (11, d[10] >> 4), (13, d[10]), (15, d[11] >> 4), (17, d[11]), (19, d[12] >> 4), (21, d[12]), (23, d[13] >> 4)] {
+    for (b, v) in [
+        (7, d[9] >> 4),
+        (9, d[9]),
+        (11, d[10] >> 4),
+        (13, d[10]),
+        (15, d[11] >> 4),
+        (17, d[11]),
+        (19, d[12] >> 4),
+        (21, d[12]),
+        (23, d[13] >> 4),
+    ] {
         hi(&mut f, b, v);
     }
-    for (b, v) in [(7, d[13]), (9, d[14] >> 4), (11, d[14]), (13, d[15] >> 4), (15, d[15]), (17, c >> 12), (19, c >> 8), (21, c >> 4), (23, c)] {
+    for (b, v) in [
+        (7, d[13]),
+        (9, d[14] >> 4),
+        (11, d[14]),
+        (13, d[15] >> 4),
+        (15, d[15]),
+        (17, c >> 12),
+        (19, c >> 8),
+        (21, c >> 4),
+        (23, c),
+    ] {
         lo(&mut f, b, v);
     }
     let mut r = Rng::new(seed);
     for v in f[24..].iter_mut() {
         *v = r.next_u64() as u8; // not used by Rivet: random here
     }
-    (0..BLOCK_BITS).map(|i| (f[i >> 3] >> (7 - (i & 7))) & 1).collect()
+    (0..BLOCK_BITS)
+        .map(|i| (f[i >> 3] >> (7 - (i & 7))) & 1)
+        .collect()
 }
 
 /// Twelve 3-figure numbers and two figures, packed as Rivet unpacks them (10 bits each, then 4 + 4).
@@ -505,7 +591,9 @@ pub fn f06_signal(blocks: &[Vec<u8>], centre: f64, fs: f64, p: &Path, reversed: 
     let one = centre + if reversed { -500.0 } else { 500.0 };
     let zero = centre + if reversed { 500.0 } else { -500.0 };
     let t = 1.0 / BAUD;
-    let mut seg: Vec<(f64, f64)> = (0..200).map(|i| (if i % 2 == 1 { one } else { zero }, t)).collect();
+    let mut seg: Vec<(f64, f64)> = (0..200)
+        .map(|i| (if i % 2 == 1 { one } else { zero }, t))
+        .collect();
     for blk in blocks {
         seg.extend(blk.iter().map(|&b| (if b != 0 { one } else { zero }, t)));
     }
@@ -532,7 +620,7 @@ pub fn f06_message(seed: u64, n: usize) -> (Vec<Vec<u8>>, Vec<String>) {
     let mut i = 0;
     let mut left = n;
     while left > 0 {
-        let idx = 2 + i as i32;
+        let idx = 2 + i;
         if idx % 16 == 0 {
             blocks.push(f06_block(idx, &h, seed + 99));
             text.push(String::new());
@@ -543,7 +631,11 @@ pub fn f06_message(seed: u64, n: usize) -> (Vec<Vec<u8>>, Vec<String>) {
             }
             g[12] = (r.next_u64() % 10) as i32;
             g[13] = (r.next_u64() % 10) as i32;
-            let t = g[..12].iter().map(|v| format!("{v:03}")).collect::<String>() + &format!("{}{}", g[12], g[13]);
+            let t = g[..12]
+                .iter()
+                .map(|v| format!("{v:03}"))
+                .collect::<String>()
+                + &format!("{}{}", g[12], g[13]);
             blocks.push(f06_block(idx, &f06_digits(&g), seed + 10 + i as u64));
             text.push(t);
             left -= 1;
@@ -569,13 +661,23 @@ mod tests {
         o.decodes
             .iter()
             .map(|d| {
-                let f = |k: &str| d.fields.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_default();
+                let f = |k: &str| {
+                    d.fields
+                        .iter()
+                        .find(|x| x.0 == k)
+                        .map(|x| x.1.clone())
+                        .unwrap_or_default()
+                };
                 (f("kind"), f("id"), f("text"))
             })
             .collect()
     }
     fn kind_text(o: &RxOutput, k: &str) -> String {
-        rows(o).into_iter().filter(|r| r.0 == k).map(|r| r.2 + "\n").collect()
+        rows(o)
+            .into_iter()
+            .filter(|r| r.0 == k)
+            .map(|r| r.2 + "\n")
+            .collect()
     }
     /// Blocks decoded right, and blocks shown with CRC OK whose figures are wrong.
     fn blocks_right(text: &[String], o: &RxOutput) -> (usize, usize) {
@@ -612,9 +714,26 @@ mod tests {
             (1500.0, Path::at(-44.0), false),
             (1100.0, Path::at(0.0), false),
             (2700.0, Path::at(0.0), false),
-            (1500.0, Path { offset: 10.0, drift: -0.5, ppm: 500.0, ..Default::default() }, false),
+            (
+                1500.0,
+                Path {
+                    offset: 10.0,
+                    drift: -0.5,
+                    ppm: 500.0,
+                    ..Default::default()
+                },
+                false,
+            ),
             (1500.0, Path::at(0.0), true),
-            (-1500.0, Path { lower: true, offset: 5.0, ..Default::default() }, false),
+            (
+                -1500.0,
+                Path {
+                    lower: true,
+                    offset: 5.0,
+                    ..Default::default()
+                },
+                false,
+            ),
         ] {
             let mut x = f06_signal(&b, centre, RATE, &p, rev);
             add_noise(&mut x, sigma_3k(15.0, RATE), 3);
@@ -623,9 +742,16 @@ mod tests {
             assert!(ok >= 19, "{centre} {} {rev}: {ok}", p.offset);
             assert_eq!(rows(&o).iter().filter(|r| r.0 == "Header").count(), 2);
         }
-        let o = run(receiver().as_mut(), &f06_signal(&b, 1500.0, RATE, &Path::default(), false), 4096);
+        let o = run(
+            receiver().as_mut(),
+            &f06_signal(&b, 1500.0, RATE, &Path::default(), false),
+            4096,
+        );
         let h = kind_text(&o, "Header");
-        assert!(h.contains("23 blocks, 1 message(s)") && h.contains("Message 1 at block #2"), "{h}");
+        assert!(
+            h.contains("23 blocks, 1 message(s)") && h.contains("Message 1 at block #2"),
+            "{h}"
+        );
     }
 
     #[test]
@@ -637,7 +763,10 @@ mod tests {
         let mut x = f06_signal(&b, 1500.0, RATE, &Path::default(), false);
         add_noise(&mut x, sigma_3k(25.0, RATE), 4);
         let o = run(receiver().as_mut(), &x, 4096);
-        let fixed = rows(&o).iter().filter(|r| r.2.contains("one bit corrected")).count();
+        let fixed = rows(&o)
+            .iter()
+            .filter(|r| r.2.contains("one bit corrected"))
+            .count();
         assert_eq!(blocks_right(&text, &o).0, 20);
         assert_eq!(fixed, 3);
     }
@@ -647,24 +776,54 @@ mod tests {
         let mut h = [0u8; 16];
         h[1] = (5 << 5) | 1;
         h[3] = 2 << 5;
-        let fh = [0, 0, 0, 40, b'N', b'O', b'T', b'E', b'.', b'T', b'X', b'T', 0, 0, 0, 0];
-        let c1 = [0xde, 0xad, 0xbe, 0xef, b'H', b'E', b'L', b'L', b'O', b' ', b'R', b'I', b'V', b'E', b'T', b'!'];
-        let c2 = [b'L', b'I', b'N', b'E', b' ', b'T', b'W', b'O', 13, 10, b'E', b'N', b'D', 0, 0, 0];
-        let b = vec![f06_block(0, &h, 1), f06_block(1, &[0; 16], 2), f06_block(2, &fh, 3), f06_block(3, &c1, 4), f06_block(4, &c2, 5)];
+        let fh = [
+            0, 0, 0, 40, b'N', b'O', b'T', b'E', b'.', b'T', b'X', b'T', 0, 0, 0, 0,
+        ];
+        let c1 = [
+            0xde, 0xad, 0xbe, 0xef, b'H', b'E', b'L', b'L', b'O', b' ', b'R', b'I', b'V', b'E',
+            b'T', b'!',
+        ];
+        let c2 = [
+            b'L', b'I', b'N', b'E', b' ', b'T', b'W', b'O', 13, 10, b'E', b'N', b'D', 0, 0, 0,
+        ];
+        let b = vec![
+            f06_block(0, &h, 1),
+            f06_block(1, &[0; 16], 2),
+            f06_block(2, &fh, 3),
+            f06_block(3, &c1, 4),
+            f06_block(4, &c2, 5),
+        ];
         let mut x = f06_signal(&b, 1500.0, RATE, &Path::at(9.0), false);
         add_noise(&mut x, sigma_3k(15.0, RATE), 6);
         let o = run(receiver().as_mut(), &x, 4096);
         let files = kind_text(&o, "File");
         let blocks = kind_text(&o, "Block");
-        assert!(files.contains("file named NOTE.TXT, size 40 bytes | CRC OK"), "{files}");
+        assert!(
+            files.contains("file named NOTE.TXT, size 40 bytes | CRC OK"),
+            "{files}"
+        );
         assert!(files.contains("0xdeadbeef"), "{files}");
-        assert!(blocks.contains("HELLO RIVET!") && blocks.contains("LINE TWO<CR><LF>END<EOF>"), "{blocks}");
-        assert!(status_text(&o).contains("F06a") || last_table(&o, "-facts").is_some_and(|t| t.rows.iter().any(|r| r[1] == "F06a file")));
+        assert!(
+            blocks.contains("HELLO RIVET!") && blocks.contains("LINE TWO<CR><LF>END<EOF>"),
+            "{blocks}"
+        );
+        assert!(
+            status_text(&o).contains("F06a")
+                || last_table(&o, "-facts")
+                    .is_some_and(|t| t.rows.iter().any(|r| r[1] == "F06a file"))
+        );
 
         let mut h = [0u8; 16];
         h[1] = 1;
-        let a1 = [0x34, 0x36, b'A', b'B', b'C', b' ', b'1', b'2', b'3', b' ', b'X', b'Y', b'Z', b'.', b'.', b'.'];
-        let b = vec![f06_block(0, &h, 1), f06_block(1, &a1, 2), f06_block(2, b"PLAIN TEXT BLOCK", 3)];
+        let a1 = [
+            0x34, 0x36, b'A', b'B', b'C', b' ', b'1', b'2', b'3', b' ', b'X', b'Y', b'Z', b'.',
+            b'.', b'.',
+        ];
+        let b = vec![
+            f06_block(0, &h, 1),
+            f06_block(1, &a1, 2),
+            f06_block(2, b"PLAIN TEXT BLOCK", 3),
+        ];
         let mut x = f06_signal(&b, 1500.0, RATE, &Path::default(), false);
         add_noise(&mut x, sigma_3k(15.0, RATE), 7);
         let s = kind_text(&run(receiver().as_mut(), &x, 4096), "Block");
@@ -677,7 +836,17 @@ mod tests {
         let (mut ok, mut wrong) = (0, 0);
         for seed in [1u64, 2] {
             let (b, text) = f06_message(500 + seed, 20);
-            let mut x = f06_signal(&b, 1500.0, RATE, &Path { offset: 17.0, ppm: 200.0, ..Default::default() }, false);
+            let mut x = f06_signal(
+                &b,
+                1500.0,
+                RATE,
+                &Path {
+                    offset: 17.0,
+                    ppm: 200.0,
+                    ..Default::default()
+                },
+                false,
+            );
             add_noise(&mut x, sigma_3k(8.0, RATE), 90 + seed);
             let (k, w) = blocks_right(&text, &run(receiver().as_mut(), &x, 4096));
             ok += k;
@@ -697,13 +866,24 @@ mod tests {
         let mut x = tone_seq(&[(1000.0, 30.0)], RATE, &Path::default());
         add_noise(&mut x, sigma_3k(0.0, RATE), 9);
         assert!(run(receiver().as_mut(), &x, 4096).decodes.is_empty());
-        let mut x = crate::f01::f01_signal(&random_groups(3, 60, false), 1500.0, RATE, &Path::default(), false);
+        let mut x = crate::f01::f01_signal(
+            &random_groups(3, 60, false),
+            1500.0,
+            RATE,
+            &Path::default(),
+            false,
+        );
         add_noise(&mut x, sigma_3k(15.0, RATE), 10);
         assert!(run(receiver().as_mut(), &x, 4096).decodes.is_empty());
 
         let mut g = generator();
         let x = gen_samples(g.as_mut(), (RATE * 12.0) as usize);
-        let s = |o: &RxOutput| o.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+        let s = |o: &RxOutput| {
+            o.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>()
+        };
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);

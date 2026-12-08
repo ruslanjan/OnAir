@@ -122,11 +122,7 @@ impl Uvb76Dec {
     }
     fn per_minute(&self) -> f64 {
         let p = self.median_period();
-        if p > 0.0 {
-            60.0 / p
-        } else {
-            0.0
-        }
+        if p > 0.0 { 60.0 / p } else { 0.0 }
     }
     fn spread_ms(&self) -> f64 {
         let m = self.median_period();
@@ -340,7 +336,12 @@ impl Decoder for Uvb76Dec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(Uvb76Dec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(Uvb76Dec::new()),
+    ))
 }
 
 /// The buzz train on an AM carrier: a 30 Hz sawtooth buzz of `len` s every `period` s; optional break and voice-like span.
@@ -430,10 +431,18 @@ mod tests {
             let mut x = buzzer(&b, RATE, 40.0);
             mix(&mut x, off, 3.0, RATE);
             // carrier to noise in the 4.5 kHz audio band
-            add_noise(&mut x, (10f64.powf(-snr / 10.0) * RATE / 4500.0 / 4.0).sqrt(), 11);
+            add_noise(
+                &mut x,
+                (10f64.powf(-snr / 10.0) * RATE / 4500.0 / 4.0).sqrt(),
+                11,
+            );
             let o = run(receiver().as_mut(), &x, 4096);
             let want = 60.0 / (period * (1.0 + ppm * 1e-6));
-            assert!((fact_num(&o, "buzz rate") - want).abs() < 0.6, "{period} {snr}: {}", fact(&o, "buzz rate"));
+            assert!(
+                (fact_num(&o, "buzz rate") - want).abs() < 0.6,
+                "{period} {snr}: {}",
+                fact(&o, "buzz rate")
+            );
             assert!((fact_num(&o, "buzz length") - period / 2.0).abs() < 0.12);
         }
     }

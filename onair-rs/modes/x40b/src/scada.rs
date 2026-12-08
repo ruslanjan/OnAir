@@ -240,7 +240,16 @@ struct Chain {
 }
 
 impl Chain {
-    fn new(kind: i32, wide: bool, rate: f64, sym: f64, bps: f64, nom_h: f64, h_min: f64, h_max: f64) -> Self {
+    fn new(
+        kind: i32,
+        wide: bool,
+        rate: f64,
+        sym: f64,
+        bps: f64,
+        nom_h: f64,
+        h_min: f64,
+        h_max: f64,
+    ) -> Self {
         let mut uart = Vec::new();
         // parity framers first: they win a tie
         for par in [1, 2, 0] {
@@ -358,15 +367,25 @@ impl Chain {
         match self.kind {
             0 => {
                 if self.have_hi && self.have_lo {
-                    let (mark, space) = (AFSK_CENTRE + self.steady_lo, AFSK_CENTRE + self.steady_hi);
-                    let bell = (mark - 1200.0).abs() + (space - 2200.0).abs() <= (mark - 1300.0).abs() + (space - 2100.0).abs();
-                    if bell { "Bell 202 AFSK 1200 Bd" } else { "V.23 AFSK 1200 Bd" }.into()
+                    let (mark, space) =
+                        (AFSK_CENTRE + self.steady_lo, AFSK_CENTRE + self.steady_hi);
+                    let bell = (mark - 1200.0).abs() + (space - 2200.0).abs()
+                        <= (mark - 1300.0).abs() + (space - 2100.0).abs();
+                    if bell {
+                        "Bell 202 AFSK 1200 Bd"
+                    } else {
+                        "V.23 AFSK 1200 Bd"
+                    }
+                    .into()
                 } else {
                     "AFSK 1200 Bd (Bell 202 or V.23)".into()
                 }
             }
             1 => format!("2-FSK {:.0} bit/s", self.bit_rate),
-            _ => format!("4-FSK {:.0} bit/s ({:.0} symbols/s)", self.bit_rate, self.sym),
+            _ => format!(
+                "4-FSK {:.0} bit/s ({:.0} symbols/s)",
+                self.bit_rate, self.sym
+            ),
         }
     }
 
@@ -458,11 +477,19 @@ impl Chain {
             af.symbol(clean);
         }
         if clean && s == self.last_sym && s == top {
-            self.steady_hi = if self.have_hi { self.steady_hi + 0.1 * (y - self.steady_hi) } else { y };
+            self.steady_hi = if self.have_hi {
+                self.steady_hi + 0.1 * (y - self.steady_hi)
+            } else {
+                y
+            };
             self.have_hi = true;
         }
         if clean && s == self.last_sym && s == -top {
-            self.steady_lo = if self.have_lo { self.steady_lo + 0.1 * (y - self.steady_lo) } else { y };
+            self.steady_lo = if self.have_lo {
+                self.steady_lo + 0.1 * (y - self.steady_lo)
+            } else {
+                y
+            };
             self.have_lo = true;
         }
         self.last_sym = s;
@@ -533,7 +560,11 @@ impl Chain {
             // an idle carrier, not a burst of data
             return;
         }
-        let evm = if self.evm_n > 0 { self.evm_sum / self.evm_n as f64 } else { 1.0 };
+        let evm = if self.evm_n > 0 {
+            self.evm_sum / self.evm_n as f64
+        } else {
+            1.0
+        };
         if evm > 0.35 {
             return;
         }
@@ -570,7 +601,6 @@ impl Chain {
                     if u.idle == GAP_BITS && !u.buf.is_empty() {
                         self.flush_uart(i);
                     }
-                    return;
                 } else {
                     u.state = 2;
                     u.nbit = 0;
@@ -590,7 +620,9 @@ impl Chain {
                     u.ones += b;
                     return;
                 }
-                let err = b == 0 || (u.parity == 1 && u.ones & 1 != 0) || (u.parity == 2 && u.ones & 1 == 0);
+                let err = b == 0
+                    || (u.parity == 1 && u.ones & 1 != 0)
+                    || (u.parity == 2 && u.ones & 1 == 0);
                 u.buf.push(ByteRec {
                     b: u.data as u8,
                     err,
@@ -728,7 +760,11 @@ impl Chain {
         if crc_hdlc(&fr[..n - 2]) != (fr[n - 2] as u16 | (fr[n - 1] as u16) << 8) || !self.locked {
             return;
         }
-        let lab = format!("{}{}", if nrzi { "HDLC NRZI" } else { "HDLC" }, if inv { ", inverted" } else { "" });
+        let lab = format!(
+            "{}{}",
+            if nrzi { "HDLC NRZI" } else { "HDLC" },
+            if inv { ", inverted" } else { "" }
+        );
         let fs = find_frames(&fr[..n - 2]);
         if fs.is_empty() {
             let f = Frame {
@@ -736,10 +772,15 @@ impl Chain {
                 link: format!("{}, {lab}", self.name()),
                 proto: Some(Proto::Unknown),
                 bytes: fr[..n - 2].to_vec(),
-                note: "HDLC frame with a valid FCS whose content is neither Modbus RTU nor DNP3".into(),
+                note: "HDLC frame with a valid FCS whose content is neither Modbus RTU nor DNP3"
+                    .into(),
                 ..Default::default()
             };
-            self.out.push(Out { f, rank: 3, valid: true });
+            self.out.push(Out {
+                f,
+                rank: 3,
+                valid: true,
+            });
             return;
         }
         for f in &fs {
@@ -758,7 +799,11 @@ impl Chain {
             note: String::new(),
         };
         if self.out.len() < 256 {
-            self.out.push(Out { f, rank, valid: true });
+            self.out.push(Out {
+                f,
+                rank,
+                valid: true,
+            });
         }
     }
 
@@ -767,7 +812,11 @@ impl Chain {
         let both = self.have_hi && self.have_lo;
         if self.kind == 0 {
             if both {
-                s += &format!(", tones {:.0} / {:.0} Hz", AFSK_CENTRE + self.steady_lo, AFSK_CENTRE + self.steady_hi);
+                s += &format!(
+                    ", tones {:.0} / {:.0} Hz",
+                    AFSK_CENTRE + self.steady_lo,
+                    AFSK_CENTRE + self.steady_hi
+                );
             }
             s += &format!(
                 ", FM deviation about {:.1} kHz, carrier offset {:+.0} Hz",
@@ -775,8 +824,16 @@ impl Chain {
                 af.dc
             );
         } else {
-            let dev = if both { 0.5 * (self.steady_hi - self.steady_lo) } else { self.good_h };
-            let cen = if both { 0.5 * (self.steady_hi + self.steady_lo) } else { self.good_c };
+            let dev = if both {
+                0.5 * (self.steady_hi - self.steady_lo)
+            } else {
+                self.good_h
+            };
+            let cen = if both {
+                0.5 * (self.steady_hi + self.steady_lo)
+            } else {
+                self.good_c
+            };
             s += &format!(
                 ", deviation {}{:.1} kHz, carrier offset {:+.0} Hz",
                 if self.kind == 2 { "(outer) " } else { "" },
@@ -858,8 +915,14 @@ impl Scada {
             narrow: Disc::new(NARROW_HZ, WORK),
             wide: Disc::new(WIDE_HZ, WORK),
             audio_dec: Decimator::default(),
-            lp_r: [Biquad::lowpass(1300.0, AUDIO, 0.5412), Biquad::lowpass(1300.0, AUDIO, 1.3066)],
-            lp_i: [Biquad::lowpass(1300.0, AUDIO, 0.5412), Biquad::lowpass(1300.0, AUDIO, 1.3066)],
+            lp_r: [
+                Biquad::lowpass(1300.0, AUDIO, 0.5412),
+                Biquad::lowpass(1300.0, AUDIO, 1.3066),
+            ],
+            lp_i: [
+                Biquad::lowpass(1300.0, AUDIO, 0.5412),
+                Biquad::lowpass(1300.0, AUDIO, 1.3066),
+            ],
             nco: C32::new(1.0, 0.0),
             rot: C32::new(st.cos() as f32, st.sin() as f32),
             prev_a: C32::default(),
@@ -935,14 +998,18 @@ impl Scada {
             if !self.chains[k].cands.is_empty() {
                 let cs = std::mem::take(&mut self.chains[k].cands);
                 for c in cs {
-                    let at = self.cands.iter().position(|x| x.t0 > c.t0).unwrap_or(self.cands.len());
+                    let at = self
+                        .cands
+                        .iter()
+                        .position(|x| x.t0 > c.t0)
+                        .unwrap_or(self.cands.len());
                     if self.cands.len() < 256 {
                         self.cands.insert(at, c);
                     }
                 }
             }
         }
-        if self.n_work % TICK == 0 {
+        if self.n_work.is_multiple_of(TICK) {
             self.flush_cands(out);
             self.release(false, out);
         }
@@ -970,7 +1037,11 @@ impl Scada {
             if self.last_accept >= t0 - 0.3 && self.last_accept <= t1 + 0.5 {
                 continue;
             }
-            if self.recent.iter().any(|r| r.t >= t0 - 0.3 && r.t <= t1 + 0.5) {
+            if self
+                .recent
+                .iter()
+                .any(|r| r.t >= t0 - 0.3 && r.t <= t1 + 0.5)
+            {
                 continue;
             }
             let f = Frame {
@@ -978,7 +1049,10 @@ impl Scada {
                 link: best.link.clone(),
                 proto: Some(Proto::Unknown),
                 bytes: best.bits.clone(),
-                note: format!("{} bits as sent (packed MSB first, higher frequency = 1)", best.nbits),
+                note: format!(
+                    "{} bits as sent (packed MSB first, higher frequency = 1)",
+                    best.nbits
+                ),
                 ..Default::default()
             };
             self.commit(f, 0, None, false, out);
@@ -998,17 +1072,21 @@ impl Scada {
                     r.rank = rank;
                     self.last_link = f.link.clone();
                     if let Some(k) = ch {
-                        self.phy = format!("{}, {}", self.chains[k].phy_line(&self.af), last_framing(&f.link));
+                        self.phy = format!(
+                            "{}, {}",
+                            self.chains[k].phy_line(&self.af),
+                            last_framing(&f.link)
+                        );
                     }
                 }
                 return;
             }
         }
         let id = self.tr.add(&f);
-        if let (Some(k), true, Some(p)) = (ch, valid, f.proto) {
-            if p != Proto::Unknown {
-                self.phy = format!("{}, {}", self.chains[k].phy_line(&self.af), framing);
-            }
+        if let (Some(k), true, Some(p)) = (ch, valid, f.proto)
+            && p != Proto::Unknown
+        {
+            self.phy = format!("{}, {}", self.chains[k].phy_line(&self.af), framing);
         }
         if id == 0 {
             return;
@@ -1022,12 +1100,20 @@ impl Scada {
         if self.recent.len() > 256 {
             self.recent.pop_front();
         }
-        let q = ch.map_or(0.0, |k| (-20.0 * self.chains[k].evm.max(0.01).log10()) as f32);
+        let q = ch.map_or(0.0, |k| {
+            (-20.0 * self.chains[k].evm.max(0.01).log10()) as f32
+        });
         if f.proto != Some(Proto::Unknown) {
             self.last_accept = f.time_sec;
             self.last_link = f.link.clone();
             if f.crc_ok {
-                let cfo = ch.map_or(0.0, |k| if self.chains[k].kind == 0 { self.af.dc } else { self.chains[k].c });
+                let cfo = ch.map_or(0.0, |k| {
+                    if self.chains[k].kind == 0 {
+                        self.af.dc
+                    } else {
+                        self.chains[k].c
+                    }
+                });
                 out.good(q, cfo);
             } else {
                 out.bad();
@@ -1188,7 +1274,11 @@ impl Decoder for Scada {
         t.headline = if total > 0 {
             format!(
                 "{}: {total} messages ({} Modbus RTU, {} DNP3, {} not recognised), {n_dev} devices",
-                if self.last_link.is_empty() { "SCADA telemetry" } else { &self.last_link },
+                if self.last_link.is_empty() {
+                    "SCADA telemetry"
+                } else {
+                    &self.last_link
+                },
                 c.modbus,
                 c.dnp3,
                 c.unknown
@@ -1198,9 +1288,19 @@ impl Decoder for Scada {
         } else {
             "listening for Bell 202 / V.23 audio FSK at 1200 baud and 2-FSK / 4-FSK at 4800, 9600 and 19200 bit/s".into()
         };
-        t.fact("link", if self.phy.is_empty() { "nothing decoded yet".into() } else { self.phy.clone() });
+        t.fact(
+            "link",
+            if self.phy.is_empty() {
+                "nothing decoded yet".into()
+            } else {
+                self.phy.clone()
+            },
+        );
         if let Some(b) = best {
-            t.fact("locked now", format!("{}, eye error {:.2}", b.name(), b.evm));
+            t.fact(
+                "locked now",
+                format!("{}, eye error {:.2}", b.name(), b.evm),
+            );
         }
         t.fact(
             "frames",
@@ -1211,8 +1311,16 @@ impl Decoder for Scada {
         );
         t.fact("devices", n_dev.to_string());
         for d in self.tr.devices().iter().take(16) {
-            let p = if d.proto == Proto::Modbus { "Modbus" } else { "DNP3" };
-            let name = if d.addr < 0 { format!("{p} master") } else { format!("{p} {}", d.addr) };
+            let p = if d.proto == Proto::Modbus {
+                "Modbus"
+            } else {
+                "DNP3"
+            };
+            let name = if d.addr < 0 {
+                format!("{p} master")
+            } else {
+                format!("{p} {}", d.addr)
+            };
             let mut s = format!(
                 "{}; {} polls, {} replies, {} exceptions, {} CRC failed, {} unanswered, {} unsolicited",
                 d.role, d.polls, d.replies, d.exceptions, d.crc_bad, d.unanswered, d.unsolicited
@@ -1230,11 +1338,18 @@ impl Decoder for Scada {
                 .map(|((tb, i), v)| format!("{} = {}", point_label(d.proto, *tb, *i), v.value))
                 .collect();
             if !pts.is_empty() {
-                s += &format!("; {}{}", pts.join("; "), if d.points.len() > 24 { "; ..." } else { "" });
+                s += &format!(
+                    "; {}{}",
+                    pts.join("; "),
+                    if d.points.len() > 24 { "; ..." } else { "" }
+                );
             }
             t.fact(&name, s);
         }
-        t.fact("note", "receive only; not verified on a live signal (simulated signals only)");
+        t.fact(
+            "note",
+            "receive only; not verified on a live signal (simulated signals only)",
+        );
     }
 }
 
@@ -1250,7 +1365,11 @@ pub fn crc_long(p: &[u8], poly: u16, init: u16, xor_out: u16) -> u16 {
     for &v in p {
         c ^= (v.reverse_bits() as u16) << 8;
         for _ in 0..8 {
-            c = if c & 0x8000 != 0 { (c << 1) ^ poly } else { c << 1 };
+            c = if c & 0x8000 != 0 {
+                (c << 1) ^ poly
+            } else {
+                c << 1
+            };
         }
     }
     c.reverse_bits() ^ xor_out
@@ -1455,7 +1574,13 @@ impl Default for Air {
 }
 
 /// Bursts of bits with gaps after each, FM with audio FSK or direct 2-FSK / 4-FSK (Gaussian-like shaping by two boxcars).
-pub fn render(p: &Phy, a: &Air, bursts: &[(Vec<u8>, f64)], lead: f64, tail: f64) -> (Vec<C32>, Vec<f64>) {
+pub fn render(
+    p: &Phy,
+    a: &Air,
+    bursts: &[(Vec<u8>, f64)],
+    lead: f64,
+    tail: f64,
+) -> (Vec<C32>, Vec<f64>) {
     let fs = a.fs;
     let rate = p.bit_rate * (1.0 + a.clock_ppm * 1e-6);
     let bps = if p.kind == 2 { 2 } else { 1 };
@@ -1473,7 +1598,11 @@ pub fn render(p: &Phy, a: &Air, bursts: &[(Vec<u8>, f64)], lead: f64, tail: f64)
         let mut all: Vec<u8> = Vec::new();
         if p.kind != 0 {
             for i in 0..p.preamble_bits {
-                all.push(if p.kind == 1 { (i & 1 == 0) as u8 } else { (i & 3 != 0) as u8 });
+                all.push(if p.kind == 1 {
+                    (i & 1 == 0) as u8
+                } else {
+                    (i & 3 != 0) as u8
+                });
             }
             all.extend([1; 12]);
         } else {
@@ -1558,7 +1687,11 @@ pub fn render(p: &Phy, a: &Air, bursts: &[(Vec<u8>, f64)], lead: f64, tail: f64)
             *v *= p.dev_hz as f32;
         }
     }
-    let sig = if a.cn0 >= 199.0 { 0.0 } else { a.amp * (fs * 10f64.powf(-a.cn0 / 10.0) / 2.0).sqrt() };
+    let sig = if a.cn0 >= 199.0 {
+        0.0
+    } else {
+        a.amp * (fs * 10f64.powf(-a.cn0 / 10.0) / 2.0).sqrt()
+    };
     let mut r = Rng::new(a.seed);
     let mut x = vec![C32::default(); f.len()];
     let mut ph = 0f64;
@@ -1570,8 +1703,16 @@ pub fn render(p: &Phy, a: &Air, bursts: &[(Vec<u8>, f64)], lead: f64, tail: f64)
         } else if ph < -PI {
             ph += 2.0 * PI;
         }
-        let c = if on[i] { C32::new((a.amp * ph.cos()) as f32, (a.amp * ph.sin()) as f32) } else { C32::default() };
-        x[i] = c + if sig > 0.0 { r.cnoise(sig) } else { C32::default() };
+        let c = if on[i] {
+            C32::new((a.amp * ph.cos()) as f32, (a.amp * ph.sin()) as f32)
+        } else {
+            C32::default()
+        };
+        x[i] = c + if sig > 0.0 {
+            r.cnoise(sig)
+        } else {
+            C32::default()
+        };
     }
     (x, ends)
 }
@@ -1581,7 +1722,16 @@ pub fn modbus_traffic(n: usize) -> Vec<Vec<u8>> {
     for k in 0..n / 2 {
         let a = 1 + (k % 3) as u8;
         v.push(mb_read_req(a, 3, 100 + k as u16, 4));
-        v.push(mb_reg_resp(a, 3, &[(k * 10) as u16, 1000 + k as u16, 0x7ABC, if k & 1 == 1 { 0xFFFF } else { 7 }]));
+        v.push(mb_reg_resp(
+            a,
+            3,
+            &[
+                (k * 10) as u16,
+                1000 + k as u16,
+                0x7ABC,
+                if k & 1 == 1 { 0xFFFF } else { 7 },
+            ],
+        ));
     }
     v
 }
@@ -1589,7 +1739,16 @@ pub fn modbus_traffic(n: usize) -> Vec<Vec<u8>> {
 pub fn generator() -> Box<dyn Generator> {
     let frames = modbus_traffic(6);
     let b: Vec<(Vec<u8>, f64)> = frames.iter().map(|f| (uart_bits(f, 1), 0.05)).collect();
-    let (x, _) = render(&Phy::afsk(true), &Air { cn0: 70.0, ..Default::default() }, &b, 0.25, 0.9);
+    let (x, _) = render(
+        &Phy::afsk(true),
+        &Air {
+            cn0: 70.0,
+            ..Default::default()
+        },
+        &b,
+        0.25,
+        0.9,
+    );
     Box::new(LoopGen::new(ID, x, 0.0, 1))
 }
 

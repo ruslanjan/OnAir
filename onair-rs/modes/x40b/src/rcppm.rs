@@ -83,7 +83,11 @@ impl RcPpmDec {
         self.time_in[ns] = self.time_in[ns] * (1.0 - 1.0 / (self.rate * 0.5)) + 1.0 / self.rate;
         if self.inited && ns != self.state {
             self.state = ns;
-            self.pulse_state = if self.time_in[0] < self.time_in[1] { 0 } else { 1 };
+            self.pulse_state = if self.time_in[0] < self.time_in[1] {
+                0
+            } else {
+                1
+            };
             if ns == self.pulse_state {
                 self.onset(out);
             }
@@ -126,7 +130,11 @@ impl RcPpmDec {
                 out.good(20.0 * (self.hi / self.lo.max(1e-9)).max(1.0).log10(), 0.0);
                 if self.t - self.last_row_t >= 0.5 {
                     self.last_row_t = self.t;
-                    let s: String = self.chans.iter().map(|c| format!("{:.2} ", c * 1e3)).collect();
+                    let s: String = self
+                        .chans
+                        .iter()
+                        .map(|c| format!("{:.2} ", c * 1e3))
+                        .collect();
                     let fields = self
                         .chans
                         .iter()
@@ -218,7 +226,12 @@ impl Decoder for RcPpmDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::new(RcPpmDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::new(RcPpmDec::new()),
+    ))
 }
 
 /// PPM test signal: channel lengths in ms, frame length in ms, pulse length in us, inverted polarity, clock error in ppm,
@@ -348,7 +361,12 @@ mod tests {
         add_noise(&mut z, 0.7, 9);
         assert!(run(receiver().as_mut(), &z, 4096).decodes.is_empty());
         let mut c: Vec<C32> = (0..(RATE * 2.0) as usize)
-            .map(|i| C32::new((1.0 + 0.5 * (2.0 * std::f64::consts::PI * 7.0 * i as f64 / RATE).sin()) as f32, 0.0))
+            .map(|i| {
+                C32::new(
+                    (1.0 + 0.5 * (2.0 * std::f64::consts::PI * 7.0 * i as f64 / RATE).sin()) as f32,
+                    0.0,
+                )
+            })
             .collect();
         add_noise(&mut c, 0.07, 9);
         assert!(run(receiver().as_mut(), &c, 4096).decodes.is_empty());
@@ -358,7 +376,12 @@ mod tests {
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);
         assert!(!a.decodes.is_empty());
-        let s = |o: &onair_core::RxOutput| o.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+        let s = |o: &onair_core::RxOutput| {
+            o.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(s(&a), s(&b));
         assert_eq!(s(&a), s(&c));
         robustness(receiver(), RATE);

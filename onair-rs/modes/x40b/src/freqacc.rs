@@ -21,7 +21,7 @@ const KEEP: usize = 120;
 
 /// Allan deviation of `y` with non-overlapping averages of `tau` readings; -1 with fewer than 4 averages.
 pub fn adev(y: &[f64], tau: usize) -> f64 {
-    let groups = if tau > 0 { y.len() / tau } else { 0 };
+    let groups = y.len().checked_div(tau).unwrap_or(0);
     if groups < 4 {
         return -1.0;
     }
@@ -86,7 +86,7 @@ impl FreqAccDec {
         let cb = (CUT / bh) as i64;
         let mut nb: Vec<f32> = Vec::new();
         for d in -cb..=cb {
-            let k = ((d + ni) % ni) as i64;
+            let k = (d + ni) % ni;
             let dk = (((k - kp as i64 + ni / 2) % ni + ni) % ni - ni / 2).abs();
             if dk > 8 {
                 nb.push(p[k as usize]);
@@ -116,7 +116,11 @@ impl FreqAccDec {
         let lb = (p[kp] as f64 + 1e-30).ln();
         let lc = (p[(kp + 1) % n] as f64 + 1e-30).ln();
         let den = la - 2.0 * lb + lc;
-        let dl = if den < -1e-12 { 0.5 * (la - lc) / den } else { 0.0 };
+        let dl = if den < -1e-12 {
+            0.5 * (la - lc) / den
+        } else {
+            0.0
+        };
         let mut fb = (kp as f64 + dl) * bh;
         if fb > self.rate / 2.0 {
             fb -= self.rate;
@@ -344,7 +348,12 @@ impl Decoder for FreqAccDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(FreqAccDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(FreqAccDec::new()),
+    ))
 }
 
 /// Carrier schedule: (Hz, drift Hz/s, from s, to s); noise power per sample.
@@ -393,12 +402,22 @@ mod tests {
             // C/N0 60 dB-Hz
             let x = tones(RATE, 20.0, &[(off, 0.0, 0.0, 1e9)], RATE / 1e6, 3);
             let o = go(&x);
-            assert!((fact_num(&o, "offset") - off).abs() < 0.1, "{off}: {}", fact(&o, "offset"));
+            assert!(
+                (fact_num(&o, "offset") - off).abs() < 0.1,
+                "{off}: {}",
+                fact(&o, "offset")
+            );
             assert!((fact_num(&o, "error") - off / 10e6 * 1e6).abs() < 0.01);
             assert!((fact_num(&o, "carrier to noise density") - 60.0).abs() < 2.0);
         }
         // 35 dB-Hz still within 0.3 Hz
-        let x = tones(RATE, 60.0, &[(37.0, 0.0, 0.0, 1e9)], RATE / 10f64.powf(3.5), 8);
+        let x = tones(
+            RATE,
+            60.0,
+            &[(37.0, 0.0, 0.0, 1e9)],
+            RATE / 10f64.powf(3.5),
+            8,
+        );
         assert!((fact_num(&go(&x), "offset") - 37.0).abs() < 0.3);
     }
 
@@ -407,11 +426,27 @@ mod tests {
         let x = tones(RATE, 120.0, &[(100.0, 1.0, 0.0, 1e9)], RATE / 1e6, 4);
         let o = go(&x);
         let want = 3600.0 / 10e6 * 1e6;
-        assert!((fact_num(&o, "drift") - want).abs() < 0.05 * want + 0.01, "{}", fact(&o, "drift"));
+        assert!(
+            (fact_num(&o, "drift") - want).abs() < 0.05 * want + 0.01,
+            "{}",
+            fact(&o, "drift")
+        );
         assert!(last_table(&o, "-plot0").is_some());
-        let x = tones(RATE, 80.0, &[(50.0, 0.0, 0.0, 40.0), (53.0, 0.0, 40.0, 1e9)], RATE / 1e6, 5);
+        let x = tones(
+            RATE,
+            80.0,
+            &[(50.0, 0.0, 0.0, 40.0), (53.0, 0.0, 40.0, 1e9)],
+            RATE / 1e6,
+            5,
+        );
         assert_eq!(count(&go(&x), "Step"), 1);
-        let x = tones(RATE, 80.0, &[(50.0, 0.0, 0.0, 30.0), (50.0, 0.0, 50.0, 1e9)], RATE / 1e6, 6);
+        let x = tones(
+            RATE,
+            80.0,
+            &[(50.0, 0.0, 0.0, 30.0), (50.0, 0.0, 50.0, 1e9)],
+            RATE / 1e6,
+            6,
+        );
         let o = go(&x);
         assert_eq!(count(&o, "Carrier"), 2, "{:?}", events(&o));
     }

@@ -116,7 +116,12 @@ impl ModemDec {
         fftx(&mut a);
         let mut pb = 0f64;
         for k in 0..FRAME {
-            let f = (if k < FRAME / 2 { k as f64 } else { k as f64 - FRAME as f64 } * self.bin_hz).abs();
+            let f = (if k < FRAME / 2 {
+                k as f64
+            } else {
+                k as f64 - FRAME as f64
+            } * self.bin_hz)
+                .abs();
             if (350.0..=2800.0).contains(&f) {
                 pb += a[k].norm_sqr() as f64;
             }
@@ -422,7 +427,11 @@ impl ModemDec {
         let mut asc = String::new();
         for &c in bytes.iter().take(48) {
             hex += &format!("{c:02X} ");
-            asc.push(if (32..127).contains(&c) { c as char } else { '.' });
+            asc.push(if (32..127).contains(&c) {
+                c as char
+            } else {
+                '.'
+            });
         }
         if bytes.len() > 48 {
             hex += "...";
@@ -586,7 +595,12 @@ impl Decoder for ModemDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Decoder, RATE, Box::new(ModemDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Decoder,
+        RATE,
+        Box::new(ModemDec::new()),
+    ))
 }
 
 /// A burst: lead silence, idle mark, bytes (start, 8 data LSB first, stop bits), idle mark, tail. `dial`: tuning error Hz;
@@ -612,12 +626,14 @@ pub fn modem_burst(
         for k in 0..8 {
             bits.push((b >> k) & 1);
         }
-        for _ in 0..stops + gap {
-            bits.push(1);
-        }
+        bits.extend(std::iter::repeat_n(1, stops + gap));
     }
     let t = fs / baud * (1.0 + ppm * 1e-6);
-    let (lead, idle, tail) = ((lead * fs) as usize, (idle * fs) as usize, (tail * fs) as usize);
+    let (lead, idle, tail) = (
+        (lead * fs) as usize,
+        (idle * fs) as usize,
+        (tail * fs) as usize,
+    );
     let body = (bits.len() as f64 * t) as usize + 2;
     let mut x = vec![C32::default(); lead + idle + body + idle + tail];
     let mut ph = 0f64;
@@ -643,7 +659,21 @@ pub fn sigma_for(snr: f64, fs: f64) -> f64 {
 
 pub fn generator() -> Box<dyn Generator> {
     let s = STANDARDS[1];
-    let x = modem_burst(s.1, s.2, s.3, b"CHU OnAir test 0123456789", RATE, 0.8, 0.8, 0.3, 0.0, false, 0.0, 2, 0);
+    let x = modem_burst(
+        s.1,
+        s.2,
+        s.3,
+        b"CHU OnAir test 0123456789",
+        RATE,
+        0.8,
+        0.8,
+        0.3,
+        0.0,
+        false,
+        0.0,
+        2,
+        0,
+    );
     Box::new(LoopGen::new(ID, x, sigma_for(25.0, RATE), 1))
 }
 
@@ -660,16 +690,36 @@ mod tests {
         o.decodes
             .iter()
             .map(|d| {
-                let f = |k: &str| d.fields.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_default();
+                let f = |k: &str| {
+                    d.fields
+                        .iter()
+                        .find(|x| x.0 == k)
+                        .map(|x| x.1.clone())
+                        .unwrap_or_default()
+                };
                 let h = f("bytes_hex");
-                let b = (0..h.len() / 2).map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).unwrap()).collect();
+                let b = (0..h.len() / 2)
+                    .map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).unwrap())
+                    .collect();
                 (f("id"), b, f("text"))
             })
             .collect()
     }
-    fn burst(s: usize, data: &[u8], dial: f64, lower: bool, ppm: f64, stops: usize, gap: usize, snr: f64, seed: u64) -> Vec<C32> {
+    fn burst(
+        s: usize,
+        data: &[u8],
+        dial: f64,
+        lower: bool,
+        ppm: f64,
+        stops: usize,
+        gap: usize,
+        snr: f64,
+        seed: u64,
+    ) -> Vec<C32> {
         let st = STANDARDS[s];
-        let mut x = modem_burst(st.1, st.2, st.3, data, RATE, 1.0, 1.0, 0.4, dial, lower, ppm, stops, gap);
+        let mut x = modem_burst(
+            st.1, st.2, st.3, data, RATE, 1.0, 1.0, 0.4, dial, lower, ppm, stops, gap,
+        );
         add_noise(&mut x, sigma_for(snr, RATE), seed);
         x
     }
@@ -680,13 +730,33 @@ mod tests {
         for s in 0..6 {
             for (lower, dial) in [(false, 0.0), (true, 28.0), (false, -30.0), (true, 0.0)] {
                 let stops = if (s + lower as usize) % 2 == 1 { 2 } else { 1 };
-                let ppm = if dial > 0.0 { 10_000.0 } else if dial < 0.0 { -10_000.0 } else { 0.0 };
-                let x = burst(s, &data, dial, lower, ppm, stops, (dial != 0.0) as usize, 25.0, 3 + s as u64);
+                let ppm = if dial > 0.0 {
+                    10_000.0
+                } else if dial < 0.0 {
+                    -10_000.0
+                } else {
+                    0.0
+                };
+                let x = burst(
+                    s,
+                    &data,
+                    dial,
+                    lower,
+                    ppm,
+                    stops,
+                    (dial != 0.0) as usize,
+                    25.0,
+                    3 + s as u64,
+                );
                 let m = msgs(&run(receiver().as_mut(), &x, 4096));
                 assert_eq!(m.len(), 1, "{} {lower} {dial}", STANDARDS[s].0);
                 assert_eq!(m[0].0, STANDARDS[s].0);
                 assert_eq!(m[0].1, data, "{} {lower} {dial}", STANDARDS[s].0);
-                assert!(m[0].2.contains(if lower { "lower sideband" } else { "upper sideband" }));
+                assert!(m[0].2.contains(if lower {
+                    "lower sideband"
+                } else {
+                    "upper sideband"
+                }));
             }
         }
     }
@@ -697,7 +767,11 @@ mod tests {
         // Bell 103 answer at 6 dB and Bell 202 at 14 dB in 3 kHz
         for (s, snr) in [(1, 6.0), (5, 14.0)] {
             for seed in 1..=3 {
-                let m = msgs(&run(receiver().as_mut(), &burst(s, &data, 0.0, false, 0.0, 1, 0, snr, seed), 4096));
+                let m = msgs(&run(
+                    receiver().as_mut(),
+                    &burst(s, &data, 0.0, false, 0.0, 1, 0, snr, seed),
+                    4096,
+                ));
                 assert_eq!(m.len(), 1, "{s} {snr}");
                 let ok = m[0].1.iter().zip(&data).filter(|(a, b)| a == b).count();
                 assert!(ok >= data.len() - 1, "{s} {snr}: {ok}");
@@ -707,11 +781,15 @@ mod tests {
         add_noise(&mut z, 0.07, 4);
         assert!(run(receiver().as_mut(), &z, 4096).decodes.is_empty());
         let mut fm = FmMod::default();
-        let tone: Vec<C32> = (0..(RATE * 6.0) as usize).map(|_| fm.step(1500.0, RATE) * 0.5).collect();
+        let tone: Vec<C32> = (0..(RATE * 6.0) as usize)
+            .map(|_| fm.step(1500.0, RATE) * 0.5)
+            .collect();
         assert!(run(receiver().as_mut(), &tone, 4096).decodes.is_empty());
         // a 600 baud burst on the V.21 tones is not read as 300 baud
         let st = STANDARDS[2];
-        let x = modem_burst(st.1, st.2, 600.0, &data, RATE, 1.0, 1.0, 0.4, 0.0, false, 0.0, 1, 0);
+        let x = modem_burst(
+            st.1, st.2, 600.0, &data, RATE, 1.0, 1.0, 0.4, 0.0, false, 0.0, 1, 0,
+        );
         for m in msgs(&run(receiver().as_mut(), &x, 4096)) {
             assert!(m.1.iter().zip(&data).filter(|(a, b)| a == b).count() < 8);
         }
@@ -720,7 +798,9 @@ mod tests {
     #[test]
     fn custom_and_blocks() {
         let d = payload(31, 24);
-        let x = modem_burst(1500.0, 1900.0, 600.0, &d, RATE, 1.0, 1.0, 0.4, 0.0, false, 0.0, 1, 0);
+        let x = modem_burst(
+            1500.0, 1900.0, 600.0, &d, RATE, 1.0, 1.0, 0.4, 0.0, false, 0.0, 1, 0,
+        );
         let mut rx = receiver();
         rx.set_param("standard", "custom").unwrap();
         rx.set_param("custom_baud", "600").unwrap();
@@ -735,7 +815,12 @@ mod tests {
         let a = run(receiver().as_mut(), &x, 1);
         let b = run(receiver().as_mut(), &x, 37);
         let c = run(receiver().as_mut(), &x, 4096);
-        let s = |o: &onair_core::RxOutput| o.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+        let s = |o: &onair_core::RxOutput| {
+            o.decodes
+                .iter()
+                .map(|d| d.summary.clone())
+                .collect::<Vec<_>>()
+        };
         assert!(!a.decodes.is_empty());
         assert_eq!(s(&a), s(&b));
         assert_eq!(s(&a), s(&c));

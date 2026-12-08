@@ -108,7 +108,9 @@ impl PassDec {
         self.have = true;
         let mut a: Vec<C32> = self.buf.iter().zip(&self.win).map(|(v, w)| v * w).collect();
         fftx(&mut a);
-        let p: Vec<f32> = (0..NFFT).map(|k| a[(k + NFFT / 2) % NFFT].norm_sqr()).collect();
+        let p: Vec<f32> = (0..NFFT)
+            .map(|k| a[(k + NFFT / 2) % NFFT].norm_sqr())
+            .collect();
         let mut s = p.clone();
         s.sort_by(|a, b| a.total_cmp(b));
         let fl = (s[NFFT / 2] / 0.693).max(1e-20);
@@ -157,7 +159,13 @@ impl PassDec {
                 } else {
                     wk / pw.max(1e-30)
                 };
-                cl.push(Cl { lo, hi, pk, pw, ctr });
+                cl.push(Cl {
+                    lo,
+                    hi,
+                    pk,
+                    pw,
+                    ctr,
+                });
                 k = hi + 1;
             } else {
                 k += 1;
@@ -378,7 +386,9 @@ impl Decoder for PassDec {
         }
         self.rate = self.dec.out_rate();
         self.win = (0..NFFT)
-            .map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / NFFT as f64).cos()) as f32)
+            .map(|i| {
+                (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / NFFT as f64).cos()) as f32
+            })
             .collect();
         self.reset();
         true
@@ -408,7 +418,11 @@ impl Decoder for PassDec {
             t.headline = "waiting for data".into();
             return;
         }
-        let act = self.tracks.iter().filter(|k| k.miss < 20 && k.logged > 0).count();
+        let act = self
+            .tracks
+            .iter()
+            .filter(|k| k.miss < 20 && k.logged > 0)
+            .count();
         t.headline = format!("{act} signals now, {} named in all", self.seen);
         t.fact(
             "noise floor",
@@ -435,7 +449,12 @@ impl Decoder for PassDec {
 }
 
 pub fn receiver() -> Box<dyn Receiver> {
-    Box::new(X40Rx::new(ID, Kind::Measure, RATE, Box::new(PassDec::new())))
+    Box::new(X40Rx::new(
+        ID,
+        Kind::Measure,
+        RATE,
+        Box::new(PassDec::new()),
+    ))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -508,14 +527,25 @@ pub fn scene(sigs: &[PbSig], fs: f64, seconds: f64, seed: u64) -> Vec<C32> {
             let fr: Vec<f64> = match g.kind {
                 PbKind::Carrier | PbKind::Cw => vec![0.0],
                 PbKind::Rtty => vec![-212.5, 212.5],
-                PbKind::Ssb => (0..40).map(|i| 350.0 + 60.0 * i as f64).filter(|q| *q < 2700.0).collect(),
-                PbKind::Wide => (0..=128).map(|i| -5800.0 + 90.0 * i as f64).filter(|q| *q <= 5800.0).collect(),
+                PbKind::Ssb => (0..40)
+                    .map(|i| 350.0 + 60.0 * i as f64)
+                    .filter(|q| *q < 2700.0)
+                    .collect(),
+                PbKind::Wide => (0..=128)
+                    .map(|i| -5800.0 + 90.0 * i as f64)
+                    .filter(|q| *q <= 5800.0)
+                    .collect(),
             };
-            let amp = (p / if g.kind == PbKind::Rtty { 1.0 } else { fr.len() as f64 }).sqrt();
+            let amp = (p / if g.kind == PbKind::Rtty {
+                1.0
+            } else {
+                fr.len() as f64
+            })
+            .sqrt();
             let mut z = Vec::new();
             let mut w = Vec::new();
             for q in &fr {
-                let ph = mt.uniform() * 6.28;
+                let ph = mt.uniform() * std::f64::consts::TAU;
                 z.push(C32::new(ph.cos() as f32, ph.sin() as f32));
                 let ww = 2.0 * std::f64::consts::PI * (g.freq + q) / fs;
                 w.push(C32::new(ww.cos() as f32, ww.sin() as f32));
@@ -559,7 +589,11 @@ pub fn scene(sigs: &[PbSig], fs: f64, seconds: f64, seed: u64) -> Vec<C32> {
                 PbKind::Ssb => {
                     while t >= b.env_t {
                         let talk = mt.uniform() > 0.25;
-                        b.env = if talk { 0.15 + 0.85 * mt.uniform() } else { 0.0 };
+                        b.env = if talk {
+                            0.15 + 0.85 * mt.uniform()
+                        } else {
+                            0.0
+                        };
                         b.env_t = t + 0.08 + 0.27 * mt.uniform();
                     }
                     b.env
@@ -611,7 +645,9 @@ mod tests {
     fn class_at(o: &onair_core::RxOutput, khz: f64) -> String {
         let mut c = String::new();
         for e in events(o) {
-            let Some(r) = e.strip_prefix("Signal ") else { continue };
+            let Some(r) = e.strip_prefix("Signal ") else {
+                continue;
+            };
             let (id, text) = r.split_once(": ").unwrap();
             let f: f64 = id.trim_end_matches(" kHz").parse().unwrap();
             if (f - khz).abs() < 0.5 && c.is_empty() {
@@ -627,11 +663,27 @@ mod tests {
     #[test]
     fn each_class() {
         let cases = [
-            (PbSig::new(PbKind::Carrier, 10_000.0, 25.0), 10.0, "unmodulated carrier"),
+            (
+                PbSig::new(PbKind::Carrier, 10_000.0, 25.0),
+                10.0,
+                "unmodulated carrier",
+            ),
             (PbSig::new(PbKind::Cw, -6000.0, 25.0), -6.0, "CW (keyed)"),
-            (PbSig::new(PbKind::Rtty, 4000.0, 28.0), 4.0, "narrow data (PSK / FSK)"),
-            (PbSig::new(PbKind::Ssb, -3000.0, 40.0), -1.5, "SSB / voice-like"),
-            (PbSig::new(PbKind::Wide, -14_000.0, 42.0), -14.0, "wideband steady signal (FM or high-rate data)"),
+            (
+                PbSig::new(PbKind::Rtty, 4000.0, 28.0),
+                4.0,
+                "narrow data (PSK / FSK)",
+            ),
+            (
+                PbSig::new(PbKind::Ssb, -3000.0, 40.0),
+                -1.5,
+                "SSB / voice-like",
+            ),
+            (
+                PbSig::new(PbKind::Wide, -14_000.0, 42.0),
+                -14.0,
+                "wideband steady signal (FM or high-rate data)",
+            ),
         ];
         for (s, k, want) in cases {
             let o = go(&[s], 14.0, 1);
@@ -654,7 +706,10 @@ mod tests {
         assert_eq!(class_at(&o, -6.0), "CW (keyed)");
         assert_eq!(class_at(&o, 4.0), "narrow data (PSK / FSK)");
         assert_eq!(class_at(&o, -1.5), "SSB / voice-like");
-        assert_eq!(class_at(&o, -16.0), "wideband steady signal (FM or high-rate data)");
+        assert_eq!(
+            class_at(&o, -16.0),
+            "wideband steady signal (FM or high-rate data)"
+        );
         assert_eq!(class_at(&o, 17.0), "CW (keyed)");
         assert_eq!(events(&o).len(), 6, "{:?}", events(&o));
         let mut a = PbSig::new(PbKind::Carrier, 6000.0, 25.0);
