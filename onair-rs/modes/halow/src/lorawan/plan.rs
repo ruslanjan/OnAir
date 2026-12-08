@@ -111,11 +111,7 @@ pub fn plan_channels(plan: usize) -> Vec<PlanChannel> {
         }
         _ => {}
     }
-    v.sort_by(|a, b| {
-        a.mhz
-            .total_cmp(&b.mhz)
-            .then(a.bw_khz.total_cmp(&b.bw_khz))
-    });
+    v.sort_by(|a, b| a.mhz.total_cmp(&b.mhz).then(a.bw_khz.total_cmp(&b.bw_khz)));
     v
 }
 
@@ -125,7 +121,10 @@ pub fn select_channels(plan: usize, sub_band: u32, downlinks: bool) -> Vec<PlanC
         .into_iter()
         .filter(|c| c.uplink || downlinks)
         .filter(|c| {
-            !((plan == US915 || plan == AU915) && c.uplink && sub_band > 0 && c.sub_band != sub_band)
+            !((plan == US915 || plan == AU915)
+                && c.uplink
+                && sub_band > 0
+                && c.sub_band != sub_band)
         })
         .collect()
 }
@@ -249,9 +248,21 @@ fn mac_detail(cid: u8, up: bool, d: &[u8]) -> String {
         ),
         (0x03, true, 1) => format!(
             "{}{}{}",
-            if d[0] & 4 != 0 { "power ok " } else { "power rejected " },
-            if d[0] & 2 != 0 { "rate ok " } else { "rate rejected " },
-            if d[0] & 1 != 0 { "mask ok" } else { "mask rejected" }
+            if d[0] & 4 != 0 {
+                "power ok "
+            } else {
+                "power rejected "
+            },
+            if d[0] & 2 != 0 {
+                "rate ok "
+            } else {
+                "rate rejected "
+            },
+            if d[0] & 1 != 0 {
+                "mask ok"
+            } else {
+                "mask rejected"
+            }
         ),
         (0x07, false, 5) => format!(
             "channel {}, {:.4} MHz, DR{} - DR{}",
@@ -260,10 +271,7 @@ fn mac_detail(cid: u8, up: bool, d: &[u8]) -> String {
             d[4] & 15,
             d[4] >> 4
         ),
-        (0x08, false, 1) => format!(
-            "RX1 delay {} s",
-            if d[0] & 15 == 0 { 1 } else { d[0] & 15 }
-        ),
+        (0x08, false, 1) => format!("RX1 delay {} s", if d[0] & 15 == 0 { 1 } else { d[0] & 15 }),
         (0x0D, false, 5) => format!("GPS time {} s", le32(d)),
         (0x04, false, 1) => format!("max duty cycle 1/{}", 1u32 << (d[0] & 15)),
         _ => String::new(),
@@ -570,11 +578,7 @@ pub fn noise_bytes(n: usize, seed: u32) -> Vec<u8> {
 pub fn describe(p: &[u8]) -> String {
     let f = parse(p);
     if f.ok {
-        format!(
-            "{}: {}",
-            MTYPE_NAMES[(f.mtype & 7) as usize],
-            f.summary
-        )
+        format!("{}: {}", MTYPE_NAMES[(f.mtype & 7) as usize], f.summary)
     } else {
         format!("not LoRaWAN ({}): {}", f.why, hex(p))
     }

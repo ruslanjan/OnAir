@@ -133,7 +133,7 @@ pub fn modulate_fsk(
     amp: f32,
     phase0: f64,
 ) -> Vec<Complex32> {
-    if bits.is_empty() || !(rate > 0.0) {
+    if bits.is_empty() || rate.is_nan() || rate <= 0.0 {
         return Vec::new();
     }
     let t = (1.0 + ppm * 1e-6) / bit_rate;
@@ -177,7 +177,11 @@ fn template_bits(pre: u8) -> [i32; TPL_BITS] {
     let w = u32::from(pre) << 24 | SYNC_WORD;
     let mut t = [0; TPL_BITS];
     for (k, v) in t.iter_mut().enumerate() {
-        *v = if (w >> (TPL_BITS - 1 - k)) & 1 != 0 { 1 } else { -1 };
+        *v = if (w >> (TPL_BITS - 1 - k)) & 1 != 0 {
+            1
+        } else {
+            -1
+        };
     }
     t
 }
@@ -399,7 +403,11 @@ impl Chan {
         if i - 1 - self.off[0] < self.base || i + 1 >= self.end() {
             return;
         }
-        let (c0, cm, cp) = (self.corr(i, tpl), self.corr(i - 1, tpl), self.corr(i + 1, tpl));
+        let (c0, cm, cp) = (
+            self.corr(i, tpl),
+            self.corr(i - 1, tpl),
+            self.corr(i + 1, tpl),
+        );
         let sg = if c0 < 0.0 { -1.0 } else { 1.0 };
         let den = sg * (cm - 2.0 * c0 + cp);
         let delta = if den < -1e-12 {
@@ -583,7 +591,8 @@ impl Chan {
             keep = keep.min(self.best_idx - self.off[0] - 8);
         }
         for k in &self.pend {
-            keep = keep.min((k.p0 + k.done as f64 * self.sps + k.tau - self.sps).floor() as i64 - 4);
+            keep =
+                keep.min((k.p0 + k.done as f64 * self.sps + k.tau - self.sps).floor() as i64 - 4);
         }
         if keep - self.base < 1 << 16 {
             return;
@@ -686,7 +695,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod dbg_tests {
+mod rx_tests {
     use super::*;
     #[test]
     fn fsk_alone() {
@@ -694,14 +703,24 @@ mod dbg_tests {
         let phy: Vec<u8> = (0..20u8).collect();
         let bits = frame_bits(&phy, 0x55);
         let mut x = vec![Complex32::default(); 20000];
-        x.extend(modulate_fsk(&bits, BIT_RATE, DEVIATION_HZ, rate, 500e3, 1.0, 0.0, 0.0, 0.3, 0.0));
+        x.extend(modulate_fsk(
+            &bits,
+            BIT_RATE,
+            DEVIATION_HZ,
+            rate,
+            500e3,
+            1.0,
+            0.0,
+            0.0,
+            0.3,
+            0.0,
+        ));
         x.extend(vec![Complex32::default(); 20000]);
         let mut rx = Receiver::new(rate, &[500e3]);
         let mut out = Vec::new();
         for c in x.chunks(4096) {
             rx.feed(c, &mut out);
         }
-        eprintln!("{:?} {:?}", out, rx.stats());
         assert_eq!(out.len(), 1);
     }
 }

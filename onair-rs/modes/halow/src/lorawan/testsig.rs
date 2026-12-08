@@ -384,7 +384,8 @@ impl Generator for LwGen {
             }
         }
         self.active.retain(|a| a.f.end_sec() >= t1);
-        self.fsk.retain(|(at, s)| at + s.len() as i64 > p0 + n as i64);
+        self.fsk
+            .retain(|(at, s)| at + s.len() as i64 > p0 + n as i64);
         self.rng.add_noise(out, self.noise_pw);
         self.pos += n as i64;
     }

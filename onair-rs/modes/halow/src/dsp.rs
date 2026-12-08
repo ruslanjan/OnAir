@@ -19,8 +19,15 @@ pub struct GroupDecimator {
 
 impl GroupDecimator {
     /// None when the transition band left between `half_span_hz` and rate / d - `half_span_hz` is narrower than `min_trans_hz`.
-    pub fn new(rate: f64, mid_hz: f64, half_span_hz: f64, d: usize, min_trans_hz: f64, max_taps: usize) -> Option<Self> {
-        if !(rate > 0.0) || d < 2 {
+    pub fn new(
+        rate: f64,
+        mid_hz: f64,
+        half_span_hz: f64,
+        d: usize,
+        min_trans_hz: f64,
+        max_taps: usize,
+    ) -> Option<Self> {
+        if rate.is_nan() || rate <= 0.0 || d < 2 {
             return None;
         }
         let fo = rate / d as f64;

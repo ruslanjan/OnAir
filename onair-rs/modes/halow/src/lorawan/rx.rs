@@ -306,12 +306,14 @@ impl LorawanReceiver {
             c.buf.trim(keep);
             c.buf_inv.trim(keep_inv);
         }
+        // strongest first: a strong frame also leaks into the neighbouring channels' filters
+        got.sort_by(|a, b| b.4.level_db.total_cmp(&a.4.level_db));
         for (ci, sf, inv, t, f) in got {
-            // another setting locked the same frame
+            // another setting or a neighbouring channel locked the same frame
             if self
                 .recent
                 .iter()
-                .any(|(p, s, c)| *c == ci && *p == f.payload && (s - t).abs() < 0.25)
+                .any(|(p, s, _)| *p == f.payload && (s - t).abs() < 0.25)
             {
                 continue;
             }
@@ -351,9 +353,17 @@ impl LorawanReceiver {
                 "{:.3} MHz SF{} {}{}: {}",
                 freq / 1e6,
                 sf,
-                if m.ok { MTYPE_NAMES[(m.mtype & 7) as usize] } else { "not LoRaWAN" },
+                if m.ok {
+                    MTYPE_NAMES[(m.mtype & 7) as usize]
+                } else {
+                    "not LoRaWAN"
+                },
                 if inv { " (gateway)" } else { "" },
-                if m.ok { m.summary.as_str() } else { m.why.as_str() }
+                if m.ok {
+                    m.summary.as_str()
+                } else {
+                    m.why.as_str()
+                }
             ),
         )
         .field("time_s", format!("{t:.3}"))
@@ -382,8 +392,16 @@ impl LorawanReceiver {
             format!(
                 "{:.3} MHz FSK {}: {}",
                 freq / 1e6,
-                if m.ok { MTYPE_NAMES[(m.mtype & 7) as usize] } else { "not LoRaWAN" },
-                if m.ok { m.summary.as_str() } else { m.why.as_str() }
+                if m.ok {
+                    MTYPE_NAMES[(m.mtype & 7) as usize]
+                } else {
+                    "not LoRaWAN"
+                },
+                if m.ok {
+                    m.summary.as_str()
+                } else {
+                    m.why.as_str()
+                }
             ),
         )
         .field("time_s", format!("{:.3}", f.sec))
@@ -409,9 +427,7 @@ impl LorawanReceiver {
                     .field("fcnt", m.fcnt)
                     .field("flags", &m.flags);
                 if m.fport >= 0 {
-                    d = d
-                        .field("fport", m.fport)
-                        .field("frm_bytes", m.frm_len);
+                    d = d.field("fport", m.fport).field("frm_bytes", m.frm_len);
                 }
                 if !m.mac.is_empty() {
                     let s: Vec<String> = m
@@ -444,7 +460,16 @@ impl LorawanReceiver {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn after_good(&mut self, t: f64, freq: f64, sf: u32, snr: f32, m: &Frame, out: &mut RxOutput, d: Decode) {
+    fn after_good(
+        &mut self,
+        t: f64,
+        freq: f64,
+        sf: u32,
+        snr: f32,
+        m: &Frame,
+        out: &mut RxOutput,
+        d: Decode,
+    ) {
         self.n_good += 1;
         self.last_good = t;
         self.last_snr = Some(snr);
@@ -488,7 +513,12 @@ impl LorawanReceiver {
         dv.snr = snr;
         dv.packets += 1;
         dv.last_type = MTYPE_NAMES[(m.mtype & 7) as usize].to_owned();
-        dv.last_mac = m.mac.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
+        dv.last_mac = m
+            .mac
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
         if m.mtype == 0 || m.mtype == 6 {
             dv.joins += 1;
         }
@@ -543,8 +573,19 @@ impl LorawanReceiver {
             key: "lorawan_devices".into(),
             title: "LoRaWAN devices".into(),
             columns: [
-                "Device", "Last s", "MHz", "SF", "SNR", "Packets", "Up", "Down", "Joins", "FCnt",
-                "Missed", "Last type", "MAC",
+                "Device",
+                "Last s",
+                "MHz",
+                "SF",
+                "SNR",
+                "Packets",
+                "Up",
+                "Down",
+                "Joins",
+                "FCnt",
+                "Missed",
+                "Last type",
+                "MAC",
             ]
             .map(String::from)
             .to_vec(),
@@ -556,7 +597,11 @@ impl LorawanReceiver {
                         d.id.clone(),
                         format!("{:.1}", d.last),
                         format!("{:.3}", d.freq_hz / 1e6),
-                        if d.sf == 0 { "FSK".into() } else { d.sf.to_string() },
+                        if d.sf == 0 {
+                            "FSK".into()
+                        } else {
+                            d.sf.to_string()
+                        },
                         format!("{:.1}", d.snr),
                         d.packets.to_string(),
                         d.uplinks.to_string(),
@@ -609,11 +654,31 @@ impl Receiver for LorawanReceiver {
     fn params(&self) -> Vec<Param> {
         vec![
             Param::choice("plan", "Channel plan", PLAN_NAMES[self.plan], &PLAN_NAMES),
-            Param::int("sub_band", "Sub-band (US915 / AU915, 0 = all)", self.sub_band as i64, 0, 8),
-            Param::bool("downlinks", "Gateway downlinks (inverted IQ)", self.downlinks),
+            Param::int(
+                "sub_band",
+                "Sub-band (US915 / AU915, 0 = all)",
+                self.sub_band as i64,
+                0,
+                8,
+            ),
+            Param::bool(
+                "downlinks",
+                "Gateway downlinks (inverted IQ)",
+                self.downlinks,
+            ),
             Param::bool("defaults_only", "Join channels only", self.defaults_only),
-            Param::bool("private_sync", "Also private sync word 0x12", self.private_sync),
-            Param::int("max_channels", "Most channels decoded", self.max_channels as i64, 1, 72),
+            Param::bool(
+                "private_sync",
+                "Also private sync word 0x12",
+                self.private_sync,
+            ),
+            Param::int(
+                "max_channels",
+                "Most channels decoded",
+                self.max_channels as i64,
+                1,
+                72,
+            ),
             Param::bool("wide", "250 / 500 kHz channels", self.wide),
             Param::bool("fsk", "FSK channel (DR7)", self.fsk_on),
         ]
@@ -637,18 +702,14 @@ impl Receiver for LorawanReceiver {
             "wide" => self.wide = b,
             _ => self.fsk_on = b,
         }
-        self.dial_hz = self
-            .tuned_hz
-            .unwrap_or(plan_centre_mhz(self.plan) * 1e6);
+        self.dial_hz = self.tuned_hz.unwrap_or(plan_centre_mhz(self.plan) * 1e6);
         self.dirty = true;
         Ok(())
     }
     fn set_tuning(&mut self, center: Hz, offset: Hz) {
         let f = center + offset;
         self.tuned_hz = (center > 0.0 && f.is_finite()).then_some(f);
-        let dial = self
-            .tuned_hz
-            .unwrap_or(plan_centre_mhz(self.plan) * 1e6);
+        let dial = self.tuned_hz.unwrap_or(plan_centre_mhz(self.plan) * 1e6);
         if dial != self.dial_hz {
             self.dial_hz = dial;
             self.dirty = true;

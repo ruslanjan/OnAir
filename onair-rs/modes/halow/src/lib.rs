@@ -35,9 +35,8 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: || Box::new(lorawan::rx::LorawanReceiver::new(lorawan::RATE)),
     generator: Some(|| {
-        Box::new(lorawan::testsig::LwGen::new(lorawan::testsig::GenCfg::for_plan(
-            lorawan::plan::EU868,
-            lorawan::RATE,
-        )))
+        Box::new(lorawan::testsig::LwGen::new(
+            lorawan::testsig::GenCfg::for_plan(lorawan::plan::EU868, lorawan::RATE),
+        ))
     }),
 }];
