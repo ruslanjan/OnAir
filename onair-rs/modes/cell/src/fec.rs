@@ -7,6 +7,8 @@
 //! are LLRs, positive = bit 0 more likely.
 
 pub type Bits = Vec<u8>;
+/// A check of a decoded block (a CRC), for early stopping.
+pub type Check<'a> = &'a dyn Fn(&[u8]) -> bool;
 
 pub const CRC24A: u32 = 0x864CFB;
 pub const CRC24B: u32 = 0x800063;
@@ -15,16 +17,22 @@ pub const CRC8: u32 = 0x9B;
 pub const CRC24C: u32 = 0xB2B117;
 
 pub const SUBBLOCK_PERM: [usize; 32] = [
-    0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30, 1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31,
+    0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30, 1, 17, 9, 25, 5, 21, 13, 29, 3, 19,
+    11, 27, 7, 23, 15, 31,
 ];
 pub const SUBBLOCK_PERM_CONV: [usize; 32] = [
-    1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31, 0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30,
+    1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31, 0, 16, 8, 24, 4, 20, 12, 28, 2, 18,
+    10, 26, 6, 22, 14, 30,
 ];
 
 /// CRC (36.212 5.1.1), MSB first: the parity of `a`.
 pub fn crc(a: &[u8], poly: u32, len: u32) -> u32 {
     let top = 1u32 << (len - 1);
-    let mask = if len == 32 { u32::MAX } else { (1u32 << len) - 1 };
+    let mask = if len == 32 {
+        u32::MAX
+    } else {
+        (1u32 << len) - 1
+    };
     let mut r = 0u32;
     for &b in a {
         let fb = ((r & top) != 0) ^ (b & 1 != 0);
@@ -188,7 +196,11 @@ pub fn viterbi_tb(llr: &[f32], k: usize) -> Bits {
         }
     }
     let mut s = (0..64)
-        .max_by(|&a, &b| pm[a].partial_cmp(&pm[b]).unwrap_or(std::cmp::Ordering::Equal))
+        .max_by(|&a, &b| {
+            pm[a]
+                .partial_cmp(&pm[b])
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
         .unwrap_or(0);
     let mut all = vec![0u8; n];
     for t in (0..n).rev() {
@@ -398,7 +410,9 @@ pub fn turbo_size_ok(k: usize) -> bool {
 }
 
 pub fn turbo_size_for(b: usize) -> usize {
-    QPP.iter().find(|q| q[0] as usize >= b).map_or(0, |q| q[0] as usize)
+    QPP.iter()
+        .find(|q| q[0] as usize >= b)
+        .map_or(0, |q| q[0] as usize)
 }
 
 fn qpp(k: usize) -> Vec<usize> {
@@ -407,7 +421,9 @@ fn qpp(k: usize) -> Vec<usize> {
         .find(|q| q[0] as usize == k)
         .map_or((1, 0), |q| (q[1] as u64, q[2] as u64));
     let k64 = k as u64;
-    (0..k64).map(|i| ((f1 * i + f2 * i % k64 * i) % k64) as usize).collect()
+    (0..k64)
+        .map(|i| ((f1 * i + f2 * i % k64 * i) % k64) as usize)
+        .collect()
 }
 
 fn rsc_encode(c: &[u8], z: &mut [u8]) -> ([u8; 3], [u8; 3]) {
@@ -503,7 +519,15 @@ pub fn turbo_rate_recover(e: &[f32], k: usize, f: usize, rv: usize, d: &mut Vec<
     }
 }
 
-fn bcjr(sys: &[f32], par_: &[f32], la: &[f32], tx: [f32; 3], tz: [f32; 3], k: usize, out: &mut [f32]) {
+fn bcjr(
+    sys: &[f32],
+    par_: &[f32],
+    la: &[f32],
+    tx: [f32; 3],
+    tz: [f32; 3],
+    k: usize,
+    out: &mut [f32],
+) {
     let n = k + 3;
     const NI: f32 = -1e30;
     let mut a = vec![NI; (n + 1) * 8];
@@ -544,8 +568,13 @@ fn bcjr(sys: &[f32], par_: &[f32], la: &[f32], tx: [f32; 3], tz: [f32; 3], k: us
                 }
             }
         }
-        let mx = a[(kk + 1) * 8..(kk + 2) * 8].iter().cloned().fold(NI, f32::max);
-        a[(kk + 1) * 8..(kk + 2) * 8].iter_mut().for_each(|v| *v -= mx);
+        let mx = a[(kk + 1) * 8..(kk + 2) * 8]
+            .iter()
+            .cloned()
+            .fold(NI, f32::max);
+        a[(kk + 1) * 8..(kk + 2) * 8]
+            .iter_mut()
+            .for_each(|v| *v -= mx);
     }
     b[n * 8] = 0.0;
     for kk in (0..n).rev() {
@@ -588,7 +617,13 @@ fn bcjr(sys: &[f32], par_: &[f32], la: &[f32], tx: [f32; 3], tz: [f32; 3], k: us
 
 /// Max-log-MAP turbo decoder: `d` as from `turbo_rate_recover`; F filler bits are known zeros. `check` (when given) is
 /// called after each iteration on the hard decisions and stops the iterations when it returns true.
-pub fn turbo_decode(d: &[f32], k: usize, f: usize, iterations: usize, check: Option<&dyn Fn(&[u8]) -> bool>) -> Option<Bits> {
+pub fn turbo_decode(
+    d: &[f32],
+    k: usize,
+    f: usize,
+    iterations: usize,
+    check: Option<Check>,
+) -> Option<Bits> {
     let l = k + 4;
     if d.len() < 3 * l || !turbo_size_ok(k) {
         return None;

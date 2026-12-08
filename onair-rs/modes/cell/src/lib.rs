@@ -16,6 +16,7 @@ pub mod ebicab;
 pub mod fec;
 pub mod gsmr;
 pub mod lbj;
+pub mod nr;
 pub mod umts;
 pub mod util;
 
@@ -109,6 +110,32 @@ pub const MODES: &[ModeDef] = &[
                 gsmr::testsig::test_cells(),
                 gsmr::GSMR_RATE,
                 25.0,
+                0.0,
+                0.0,
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: nr::NR,
+            name: "5G NR cells",
+            group: GROUP,
+            blurb: "5G NR cells from the SS/PBCH block at the sync raster points of the channel (30 and 15 kHz SSBs): physical cell id, SSB index and beams, band and GSCN, SS-RSRP / RSRQ / SINR, carrier offset, and the MIB (SFN, subcarrier spacing, k_SSB, CORESET#0, search space 0, barred, SIB1 scheduled). Receive only, public broadcast",
+            default_frequency: 3541.44e6,
+            sample_rate: nr::NR_RATE,
+            source_rate: nr::NR_RATE,
+            bandwidth: 7.2e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "5g nr new radio cell ssb pbch mib pci gscn n78 n77 3.5 ghz sync raster beam rsrp gnodeb",
+        },
+        receiver: || Box::new(nr::rx::NrReceiver::new(nr::NR_RATE)),
+        generator: Some(|| {
+            Box::new(nr::testsig::NrGen::new(
+                nr::testsig::default_scene(),
+                nr::NR_RATE,
+                10.0,
                 0.0,
                 0.0,
                 1,
