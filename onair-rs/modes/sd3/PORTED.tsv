@@ -11,3 +11,4 @@ LoRa satellites	lora_satellites
 GOES GRB	goes_grb
 GK-2A UHRIT	gk_2a_uhrit
 QO-100	qo_100
+PSK demodulator (experimental)	psk_demodulator_experimental

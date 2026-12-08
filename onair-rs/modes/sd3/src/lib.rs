@@ -18,6 +18,8 @@ pub mod j2kenc;
 pub mod links;
 pub mod lorasat;
 pub mod proto;
+pub mod pskd;
+pub mod pskrx;
 pub mod qo100;
 pub mod rs;
 pub mod rx;
@@ -107,6 +109,13 @@ fn rx_qo100() -> Box<dyn Receiver> {
 }
 fn gen_qo100() -> Box<dyn Generator> {
     Box::new(qo100::Qo100Gen::new(10e6, qo100::Qo100GenCfg::default()))
+}
+
+fn rx_psk() -> Box<dyn Receiver> {
+    Box::new(pskrx::PskReceiver::new(pskrx::RATE))
+}
+fn gen_psk() -> Box<dyn Generator> {
+    Box::new(pskrx::PskGen::new(pskrx::RATE, pskrx::PskGenCfg::default()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -345,5 +354,20 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: rx_qo100,
         generator: Some(gen_qo100),
+    },
+    ModeDef {
+        info: info(
+            "psk_demodulator_experimental",
+            "PSK demodulator (experimental)",
+            CUBE,
+            "Blind BPSK / QPSK / OQPSK / 8PSK demodulator: finds the rate and order, follows Doppler, hunts a sync word",
+            435e6,
+            250e3,
+            2e6,
+            200e3,
+            "psk bpsk qpsk oqpsk 8psk demodulator blind analyser symbol rate satellite telemetry sync word g3ruh ccsds",
+        ),
+        receiver: rx_psk,
+        generator: Some(gen_psk),
     },
 ];
