@@ -280,9 +280,9 @@ mod tests {
         let dc = fact(&o, "DC offset");
         assert!(dc.starts_with("I +1.00") && (dc.contains("Q -0.50") || dc.contains("Q -0.49")), "{dc}");
         assert!(dc.contains("(13."), "{dc}");
-        // image rejection of 0.5 dB / 2 degrees is about 34 dB
+        // image rejection of 0.5 dB / 2 degrees is about 29.6 dB
         let irr = fact_num(&o, "image rejection (from the mismatch)");
-        assert!((irr - 33.5).abs() < 2.0, "{irr}");
+        assert!((irr - 29.6).abs() < 1.5, "{irr}");
         assert_eq!(fact(&o, "verdict"), "level good");
     }
 
