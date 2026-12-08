@@ -89,8 +89,9 @@ const TAPS_AM: [f32; 32] = [
 
 /// The compatible base mode of every PSMI (1011s table 6-4).
 const COMPAT: [i32; 64] = [
-    0, 1, 2, 3, 1, 5, 6, 5, 6, 1, 2, 11, 1, 5, 6, 5, 6, 1, 2, 3, 1, 5, 6, 5, 6, 1, 2, 11, 1, 5, 6, 5, 6,
-    1, 2, 3, 1, 5, 6, 5, 6, 1, 2, 11, 1, 5, 6, 5, 6, 1, 2, 3, 1, 5, 6, 5, 6, 1, 2, 11, 1, 5, 6, 5,
+    0, 1, 2, 3, 1, 5, 6, 5, 6, 1, 2, 11, 1, 5, 6, 5, 6, 1, 2, 3, 1, 5, 6, 5, 6, 1, 2, 11, 1, 5, 6,
+    5, 6, 1, 2, 3, 1, 5, 6, 5, 6, 1, 2, 11, 1, 5, 6, 5, 6, 1, 2, 3, 1, 5, 6, 5, 6, 1, 2, 11, 1, 5,
+    6, 5,
 ];
 
 pub fn compat(psmi: i32) -> i32 {
@@ -182,7 +183,15 @@ struct CpSearch {
 
 impl CpSearch {
     /// The sample offset of the symbol start, the correlation there and a quality figure.
-    fn run(&mut self, inp: &[C], fft: usize, cp: usize, nsym: usize, taps: &[C], shape: &[f32]) -> (usize, C, f32) {
+    fn run(
+        &mut self,
+        inp: &[C],
+        fft: usize,
+        cp: usize,
+        nsym: usize,
+        taps: &[C],
+        shape: &[f32],
+    ) -> (usize, C, f32) {
         let fftcp = fft + cp;
         let total = fftcp * (nsym + 1);
         self.y.clear();
@@ -444,8 +453,22 @@ impl FmRx {
             ang = self.prev_angle + diff;
             self.prev_angle = ang;
         } else {
-            let (sl, bl, ql) = self.cps.run(&self.inp, FFT_FM, CP_FM, BLK, &self.side_taps[0], &self.shape);
-            let (su, bu, qu) = self.cps.run(&self.inp, FFT_FM, CP_FM, BLK, &self.side_taps[1], &self.shape);
+            let (sl, bl, ql) = self.cps.run(
+                &self.inp,
+                FFT_FM,
+                CP_FM,
+                BLK,
+                &self.side_taps[0],
+                &self.shape,
+            );
+            let (su, bu, qu) = self.cps.run(
+                &self.inp,
+                FFT_FM,
+                CP_FM,
+                BLK,
+                &self.side_taps[1],
+                &self.shape,
+            );
             let (s, best) = if ql >= qu { (sl, bl) } else { (su, bu) };
             se = s as i32;
             let diff = (best * polar(-self.prev_angle)).arg();
@@ -503,16 +526,18 @@ impl FmRx {
     fn sync_adjust(&mut self, adj: i32) {
         for i in 0..14 * PW + 1 {
             let k = LB_START + i;
-            self.c_phase[k] -= adj as f32 * (k as f32 - (FFT_FM / 2) as f32) * 2.0 * PI / FFT_FM as f32;
+            self.c_phase[k] -=
+                adj as f32 * (k as f32 - (FFT_FM / 2) as f32) * 2.0 * PI / FFT_FM as f32;
             let k = UB_END - i;
-            self.c_phase[k] -= adj as f32 * (k as f32 - (FFT_FM / 2) as f32) * 2.0 * PI / FFT_FM as f32;
+            self.c_phase[k] -=
+                adj as f32 * (k as f32 - (FFT_FM / 2) as f32) * 2.0 * PI / FFT_FM as f32;
         }
     }
 
     fn adjust_ref(&mut self, r: usize, c: i32) {
         const SYNC: [i8; 32] = [
-            -1, 1, -1, -1, -1, 1, 1, 0, 1, -1, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, -1, 1, -1, 0, 0, 0, 0, 0, 0,
-            0, 0, -1,
+            -1, 1, -1, -1, -1, 1, 1, 0, 1, -1, 0, 0, 0, -1, -1, 0, 0, 0, 0, 0, -1, 1, -1, 0, 0, 0,
+            0, 0, 0, 0, 0, -1,
         ];
         let cfo_freq = 2.0 * PI * c as f32 * CP_FM as f32 / FFT_FM as f32;
         let mut cp = self.c_phase[r];
@@ -561,8 +586,8 @@ impl FmRx {
 
     fn needle_for(rsid: usize) -> [i8; 32] {
         let mut nd: [i8; 32] = [
-            0, 1, 0, 0, 0, 1, 1, -1, 1, 0, 0, 0, -1, 0, 0, -1, -1, -1, -1, -1, 0, 1, 0, -1, -1, -1, -1, -1,
-            -1, -1, -1, 0,
+            0, 1, 0, 0, 0, 1, 1, -1, 1, 0, 0, 0, -1, 0, 0, -1, -1, -1, -1, -1, 0, 1, 0, -1, -1, -1,
+            -1, -1, -1, -1, -1, 0,
         ];
         nd[10] = (rsid >> 1) as i8;
         nd[11] = ((rsid >> 1) ^ (rsid & 1)) as i8;
@@ -605,7 +630,10 @@ impl FmRx {
     }
 
     fn smag(&self, r: usize) -> f32 {
-        (0..BLK).map(|n| self.sb[Self::si(r, n)].re.abs()).sum::<f32>() / BLK as f32
+        (0..BLK)
+            .map(|n| self.sb[Self::si(r, n)].re.abs())
+            .sum::<f32>()
+            / BLK as f32
     }
 
     fn adjust_data(&mut self, lower: usize, upper: usize) {
@@ -763,7 +791,12 @@ impl FmRx {
             i += PW;
         }
         // modulation error of the primary main data subcarriers
-        let hard = |c: C| C::new(if c.re >= 0.0 { 1.0 } else { -1.0 }, if c.im >= 0.0 { 1.0 } else { -1.0 });
+        let hard = |c: C| {
+            C::new(
+                if c.re >= 0.0 { 1.0 } else { -1.0 },
+                if c.im >= 0.0 { 1.0 } else { -1.0 },
+            )
+        };
         let (mut e_l, mut e_u) = (0f32, 0f32);
         for n in 0..BLK {
             let mut i = 0;
@@ -790,7 +823,11 @@ impl FmRx {
         }
         let mult = |e: f32| {
             let m = sig_blk / e.max(1e-9) * 10.0;
-            if m.is_finite() { m.clamp(1.0, 127.0) } else { 1.0 }
+            if m.is_finite() {
+                m.clamp(1.0, 127.0)
+            } else {
+                1.0
+            }
         };
         let mult_l = mult(e_l);
         let mult_u = mult(e_u);
@@ -825,7 +862,8 @@ impl FmRx {
                 let mut j = 1;
                 while j < PW {
                     self.constel.push(self.sb[Self::si(LB_START + i + j, n)]);
-                    self.constel.push(self.sb[Self::si(UB_END - PM_PART * PW + i + j, n)]);
+                    self.constel
+                        .push(self.sb[Self::si(UB_END - PM_PART * PW + i + j, n)]);
                     j += 3;
                 }
                 i += PW;
@@ -1248,7 +1286,9 @@ impl AmRx {
             } else {
                 &self.taps_hyb
             };
-            let (s, best, _) = self.cps.run(&self.inp, FFT_AM, CP_AM, BLK, taps, &self.shape);
+            let (s, best, _) = self
+                .cps
+                .run(&self.inp, FFT_AM, CP_AM, BLK, taps, &self.shape);
             se = s as i32;
             let diff = (best * polar(-self.prev_angle)).arg();
             let factor = if self.prev_angle != 0.0 { 0.25 } else { 1.0 };
@@ -1318,9 +1358,8 @@ impl AmRx {
             if self.state == 2 && self.slope.abs() < 0.02 {
                 self.prev_angle -= 0.3 * self.slope * FFT_AM as f32;
             }
-            self.phase *= polar64(
-                (-sy / BLK as f32 + self.slope * BLK as f32 * fftcp as f32 / 2.0) as f64,
-            );
+            self.phase *=
+                polar64((-sy / BLK as f32 + self.slope * BLK as f32 * fftcp as f32 / 2.0) as f64);
         }
         for i in 0..BLK {
             let mut ph = self.phase;
@@ -1426,8 +1465,8 @@ impl AmRx {
 
     fn find_block(&mut self, r: usize) -> Option<u32> {
         const ND: [i8; 32] = [
-            0, 1, 1, 0, 0, 1, 0, -1, -1, 1, -1, -1, -1, -1, 0, -1, -1, -1, -1, -1, -1, 1, 1, -1, -1, -1, -1,
-            -1, -1, -1, -1, -1,
+            0, 1, 1, 0, 0, 1, 0, -1, -1, 1, -1, -1, -1, -1, 0, -1, -1, -1, -1, -1, -1, 1, 1, -1,
+            -1, -1, -1, -1, -1, -1, -1, -1,
         ];
         let mut d = [0u8; 32];
         for n in 0..BLK {
@@ -1585,7 +1624,8 @@ impl AmRx {
             } else {
                 self.dr_blocks += 1;
                 if self.dr_blocks >= 8 {
-                    let ppm = (e - self.dr_e0) / (self.dr_blocks as f64 * (BLK * SYM_AM) as f64) * 1e6;
+                    let ppm =
+                        (e - self.dr_e0) / (self.dr_blocks as f64 * (BLK * SYM_AM) as f64) * 1e6;
                     if ppm.abs() < 400.0 {
                         self.ppm_out = ppm;
                         self.ppm_new = true;
@@ -1695,7 +1735,8 @@ impl AmRx {
 
     fn frame_done(&mut self, ma3: bool, sink: &mut dyn L1Sink) {
         let mm = am_maps();
-        let get = |mat: &[f32], words: usize, b: &AmBit| mat[b.elem as usize * words + b.bit as usize];
+        let get =
+            |mat: &[f32], words: usize, b: &AmBit| mat[b.elem as usize * words + b.bit as usize];
         let ml: Vec<f32> = mm.ml.iter().map(|b| get(&self.pl, 6, b)).collect();
         let mu: Vec<f32> = mm.mu.iter().map(|b| get(&self.pu, 6, b)).collect();
         self.ml_hist.push(ml);
@@ -1759,7 +1800,11 @@ impl AmRx {
                 self.bad_run = 0;
             }
         }
-        self.ber = if cnt > 0 { errs as f64 / cnt as f64 } else { 0.0 };
+        self.ber = if cnt > 0 {
+            errs as f64 / cnt as f64
+        } else {
+            0.0
+        };
         if self.rdbi == 0 && ma3 && self.eml_hist.len() == 4 {
             let mut p3 = vec![0f32; 72000];
             let eml_d = &self.eml_hist[0];
@@ -1838,7 +1883,15 @@ impl FmTx {
     }
 
     /// One L1 block: `pm` 32 rows of 720 bits of the 20 primary main partitions; `px` (MP2 / MP3) 32 rows of the extended partition bits.
-    pub fn block(&mut self, pm: &[u8], px: Option<&[u8]>, bc: usize, psmi: i32, amp: f32, out: &mut Vec<C>) {
+    pub fn block(
+        &mut self,
+        pm: &[u8],
+        px: Option<&[u8]>,
+        bc: usize,
+        psmi: i32,
+        amp: f32,
+        out: &mut Vec<C>,
+    ) {
         let cm = compat(psmi);
         let ppb = match cm {
             2 => 11,
@@ -1893,14 +1946,27 @@ impl FmTx {
                 rcol[i] = prev;
             }
         }
-        let qp = |a: u8, b: u8| C::new(if a != 0 { 1.0 } else { -1.0 }, if b != 0 { 1.0 } else { -1.0 });
+        let qp = |a: u8, b: u8| {
+            C::new(
+                if a != 0 { 1.0 } else { -1.0 },
+                if b != 0 { 1.0 } else { -1.0 },
+            )
+        };
         for n in 0..BLK {
             self.x.fill(C::new(0.0, 0.0));
             let x = &mut self.x;
             let mut put = |sc: i32, v: C| x[((sc + FFT_FM as i32) as usize) % FFT_FM] = v * amp;
             for i in 0..=ppb {
-                let lo = if rr[i][n] != 0 { C::new(1.0, 1.0) } else { C::new(-1.0, -1.0) };
-                let hi = if rr[60 - i][n] != 0 { C::new(1.0, 1.0) } else { C::new(-1.0, -1.0) };
+                let lo = if rr[i][n] != 0 {
+                    C::new(1.0, 1.0)
+                } else {
+                    C::new(-1.0, -1.0)
+                };
+                let hi = if rr[60 - i][n] != 0 {
+                    C::new(1.0, 1.0)
+                } else {
+                    C::new(-1.0, -1.0)
+                };
                 put(-546 + (i * PW) as i32, lo);
                 put(546 - (i * PW) as i32, hi);
             }
@@ -2031,7 +2097,11 @@ impl AmTx {
                 x[N - sc] = -v.conj();
             };
             let lower = |x: &mut Vec<C>, sc: usize, v: C| x[N - sc] = -v.conj();
-            pair(x, 1, C::new(0.0, if r[n] != 0 { 0.5 } else { -0.5 }) * lv.reference);
+            pair(
+                x,
+                1,
+                C::new(0.0, if r[n] != 0 { 0.5 } else { -0.5 }) * lv.reference,
+            );
             if !ma3 {
                 pair(x, PIDS_INNER, am_qam16(pids[n * 2]) * lv.pids);
                 pair(x, PIDS_OUTER, am_qam16(pids[n * 2 + 1]) * lv.pids);

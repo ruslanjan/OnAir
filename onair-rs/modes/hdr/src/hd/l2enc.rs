@@ -33,7 +33,14 @@ pub fn aas_frame(port: u16, seq: u16, payload: &[u8]) -> Vec<u8> {
     f
 }
 
-pub fn id3_tag(title: &str, artist: &str, album: &str, genre: &str, xhdr_lot: i32, xhdr_mime: u32) -> Vec<u8> {
+pub fn id3_tag(
+    title: &str,
+    artist: &str,
+    album: &str,
+    genre: &str,
+    xhdr_lot: i32,
+    xhdr_mime: u32,
+) -> Vec<u8> {
     let mut fr = Vec::new();
     let mut frame = |id: &[u8; 4], data: &[u8]| {
         fr.extend_from_slice(id);
@@ -43,10 +50,18 @@ pub fn id3_tag(title: &str, artist: &str, album: &str, genre: &str, xhdr_lot: i3
     };
     let latin = |s: &str| -> Vec<u8> {
         let mut d = vec![0u8]; // ISO-8859-1
-        d.extend(s.chars().map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }));
+        d.extend(
+            s.chars()
+                .map(|c| if (c as u32) < 256 { c as u8 } else { b'?' }),
+        );
         d
     };
-    for (id, s) in [(b"TIT2", title), (b"TPE1", artist), (b"TALB", album), (b"TCON", genre)] {
+    for (id, s) in [
+        (b"TIT2", title),
+        (b"TPE1", artist),
+        (b"TALB", album),
+        (b"TCON", genre),
+    ] {
         if !s.is_empty() {
             frame(id, &latin(s));
         }
@@ -79,7 +94,17 @@ pub fn sig_table(services: &[SigService]) -> Vec<u8> {
         }
         for c in &s.comps {
             if c.audio {
-                o.extend_from_slice(&[0x66, 12, c.id as u8, c.port as u8, c.ctype as u8, 0, 0, 0, 0]);
+                o.extend_from_slice(&[
+                    0x66,
+                    12,
+                    c.id as u8,
+                    c.port as u8,
+                    c.ctype as u8,
+                    0,
+                    0,
+                    0,
+                    0,
+                ]);
             } else {
                 o.extend_from_slice(&[
                     0x67,

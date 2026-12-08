@@ -35,12 +35,22 @@ pub fn run_ch(cfg: GenConfig, secs: f64, block: usize, ch: Channel) -> Run {
     let mut raw = vec![Complex32::new(0.0, 0.0); 65536];
     let mut buf: Vec<Complex32> = Vec::new();
     let mut rs = match ch {
-        Channel::Clock(ppm) => Some(Resampler::with_passband(RATE, RATE * (1.0 + ppm * 1e-6), 0.9)),
+        Channel::Clock(ppm) => Some(Resampler::with_passband(
+            RATE,
+            RATE * (1.0 + ppm * 1e-6),
+            0.9,
+        )),
         _ => None,
     };
     let mut tmp = Vec::new();
     let mut out = RxOutput::default();
-    let mut r = Run { rx: HdrReceiver::new(), decodes: vec![], positions: vec![], images: vec![], audio: 0 };
+    let mut r = Run {
+        rx: HdrReceiver::new(),
+        decodes: vec![],
+        positions: vec![],
+        images: vec![],
+        audio: 0,
+    };
     let mut done = 0;
     while done < total {
         while buf.len() < block.min(total - done) {
@@ -80,7 +90,12 @@ pub fn run_ch(cfg: GenConfig, secs: f64, block: usize, ch: Channel) -> Run {
 }
 
 fn cfg(w: Waveform, snr: f64, cfo: f64) -> GenConfig {
-    GenConfig { waveform: w, snr_db: snr, cfo_hz: cfo, ..Default::default() }
+    GenConfig {
+        waveform: w,
+        snr_db: snr,
+        cfo_hz: cfo,
+        ..Default::default()
+    }
 }
 
 /// The station, both programs' PSD and the logo, as decodes; the location on the station decode.
@@ -93,20 +108,64 @@ fn check_full(r: &Run, programs: usize) {
     assert_eq!(v.message, CONTENT.message);
     assert_eq!(v.country, "US");
     assert_eq!(v.facility_id, CONTENT.facility_id as i32);
-    assert!(r.decodes.iter().any(|d| d == "WONR \"OnAir HD\", ONAIR HD RADIO TEST STATION"), "{:?}", r.decodes);
-    assert!(r.decodes.contains(&format!("WONR slogan: {}", CONTENT.slogan)), "{:?}", r.decodes);
-    assert!(r.decodes.contains(&format!("WONR message: {}", CONTENT.message)), "{:?}", r.decodes);
-    assert!(r.positions.iter().any(|p| (p.0 - CONTENT.lat).abs() < 1e-3 && (p.1 - CONTENT.lon).abs() < 1e-3), "{:?}", r.positions);
-    for p in CONTENT.programs.iter().chain(std::iter::once(&CONTENT.extended)).take(programs) {
+    assert!(
+        r.decodes
+            .iter()
+            .any(|d| d == "WONR \"OnAir HD\", ONAIR HD RADIO TEST STATION"),
+        "{:?}",
+        r.decodes
+    );
+    assert!(
+        r.decodes
+            .contains(&format!("WONR slogan: {}", CONTENT.slogan)),
+        "{:?}",
+        r.decodes
+    );
+    assert!(
+        r.decodes
+            .contains(&format!("WONR message: {}", CONTENT.message)),
+        "{:?}",
+        r.decodes
+    );
+    assert!(
+        r.positions
+            .iter()
+            .any(|p| (p.0 - CONTENT.lat).abs() < 1e-3 && (p.1 - CONTENT.lon).abs() < 1e-3),
+        "{:?}",
+        r.positions
+    );
+    for p in CONTENT
+        .programs
+        .iter()
+        .chain(std::iter::once(&CONTENT.extended))
+        .take(programs)
+    {
         let want = format!("HD{}: {} / {}", p.number + 1, p.title, p.artist);
         assert!(r.decodes.contains(&want), "{want} not in {:?}", r.decodes);
-        let pr = v.programs.iter().find(|x| x.number == p.number).expect("program");
+        let pr = v
+            .programs
+            .iter()
+            .find(|x| x.number == p.number)
+            .expect("program");
         assert_eq!(pr.name, p.sig_name);
         // (AM: the first P3 frame after sync may be partly wrong: its M bits are from before the sync)
-        assert!(pr.packets_ok > 0 && pr.packets_bad * 4 <= pr.packets_ok, "{pr:?}");
+        assert!(
+            pr.packets_ok > 0 && pr.packets_bad * 4 <= pr.packets_ok,
+            "{pr:?}"
+        );
     }
-    assert!(r.decodes.iter().any(|d| d.starts_with("File onair_logo.png (1180 bytes")), "{:?}", r.decodes);
-    assert!(r.images.iter().any(|k| k == "hdr_lot_1000_1"), "{:?}", r.images);
+    assert!(
+        r.decodes
+            .iter()
+            .any(|d| d.starts_with("File onair_logo.png (1180 bytes")),
+        "{:?}",
+        r.decodes
+    );
+    assert!(
+        r.images.iter().any(|k| k == "hdr_lot_1000_1"),
+        "{:?}",
+        r.images
+    );
     // one decode per message
     let mut s = r.decodes.clone();
     s.sort();
@@ -154,7 +213,14 @@ fn am_ma3_all_digital() {
 #[test]
 fn fm_low_snr_threshold() {
     // P1 at rate 2/5 still decodes at 3 dB per subcarrier (2 dB is the edge)
-    let r = run(GenConfig { seed: 5, ..cfg(Waveform::FmMp1, 3.0, 500.0) }, 8.0, 65536);
+    let r = run(
+        GenConfig {
+            seed: 5,
+            ..cfg(Waveform::FmMp1, 3.0, 500.0)
+        },
+        8.0,
+        65536,
+    );
     let t = r.rx.telemetry();
     assert!(t.p1_ok >= 3, "{t:?}");
     assert_eq!(r.rx.view().call_sign, "WONR");
@@ -162,7 +228,14 @@ fn fm_low_snr_threshold() {
 
 #[test]
 fn am_low_snr_threshold() {
-    let r = run(GenConfig { seed: 9, ..cfg(Waveform::AmMa1, 11.0, 0.0) }, 15.0, 65536);
+    let r = run(
+        GenConfig {
+            seed: 9,
+            ..cfg(Waveform::AmMa1, 11.0, 0.0)
+        },
+        15.0,
+        65536,
+    );
     let t = r.rx.telemetry();
     // P1 (rate 5/12 on the primary sidebands) at 11 dB per primary subcarrier; P3 on the 13 dB weaker sidebands needs about 15 dB
     assert!(t.p1_ok >= 32 && t.p1_bad == 0, "{t:?}");
@@ -172,21 +245,40 @@ fn am_low_snr_threshold() {
 #[test]
 fn emergency_alert() {
     let text = "Test of the emergency alert system";
-    let c = GenConfig { alert: Some(text.into()), ..cfg(Waveform::FmMp1, 12.0, 0.0) };
+    let c = GenConfig {
+        alert: Some(text.into()),
+        ..cfg(Waveform::FmMp1, 12.0, 0.0)
+    };
     let r = run(c, 8.0, 65536);
-    assert!(r.decodes.iter().any(|d| d == &format!("Emergency alert: {text}")), "{:?}", r.decodes);
+    assert!(
+        r.decodes
+            .iter()
+            .any(|d| d == &format!("Emergency alert: {text}")),
+        "{:?}",
+        r.decodes
+    );
 }
 
 #[test]
 fn mirrored_am_spectrum() {
-    let r = run_ch(cfg(Waveform::AmMa1, 15.0, 0.0), 15.0, 65536, Channel::Mirror);
+    let r = run_ch(
+        cfg(Waveform::AmMa1, 15.0, 0.0),
+        15.0,
+        65536,
+        Channel::Mirror,
+    );
     assert!(r.rx.telemetry().mirrored);
     assert_eq!(r.rx.view().call_sign, "WONR", "{:?}", r.rx.telemetry());
 }
 
 #[test]
 fn clock_offset_fm() {
-    let r = run_ch(cfg(Waveform::FmMp1, 12.0, 700.0), 8.0, 65536, Channel::Clock(40.0));
+    let r = run_ch(
+        cfg(Waveform::FmMp1, 12.0, 700.0),
+        8.0,
+        65536,
+        Channel::Clock(40.0),
+    );
     let t = r.rx.telemetry();
     assert!(t.p1_ok >= 3 && t.p1_bad == 0, "{t:?}");
     assert_eq!(r.rx.view().call_sign, "WONR");
@@ -194,10 +286,19 @@ fn clock_offset_fm() {
 
 #[test]
 fn clock_offset_am() {
-    let r = run_ch(cfg(Waveform::AmMa1, 20.0, 0.0), 15.0, 65536, Channel::Clock(-30.0));
+    let r = run_ch(
+        cfg(Waveform::AmMa1, 20.0, 0.0),
+        15.0,
+        65536,
+        Channel::Clock(-30.0),
+    );
     let t = r.rx.telemetry();
     assert!(t.p1_ok >= 32 && t.p3_ok >= 2, "{t:?}");
-    assert!((r.rx.clock_step() - (1.0 - 30e-6)).abs() < 5e-6, "{}", r.rx.clock_step());
+    assert!(
+        (r.rx.clock_step() - (1.0 - 30e-6)).abs() < 5e-6,
+        "{}",
+        r.rx.clock_step()
+    );
     assert_eq!(r.rx.view().call_sign, "WONR");
 }
 
@@ -216,7 +317,9 @@ fn garbage_does_not_panic() {
     let mut out = RxOutput::default();
     rx.process(&[], &mut out);
     let mut n = crate::util::Noise::new(3);
-    let mut x: Vec<Complex32> = (0..400_000).map(|_| Complex32::new(n.gauss() * 1e3, n.gauss())).collect();
+    let mut x: Vec<Complex32> = (0..400_000)
+        .map(|_| Complex32::new(n.gauss() * 1e3, n.gauss()))
+        .collect();
     for i in (0..x.len()).step_by(97) {
         x[i] = Complex32::new(f32::NAN, f32::INFINITY);
     }

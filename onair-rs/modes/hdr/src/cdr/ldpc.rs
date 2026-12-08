@@ -135,7 +135,11 @@ impl Ldpc {
         for &(row, col, shift) in b {
             for i in 0..Z {
                 let hole = h.iter().any(|&(hr, hc, hs, first, count)| {
-                    hr == row && hc == col && hs == shift && i >= first as usize && i < (first + count) as usize
+                    hr == row
+                        && hc == col
+                        && hs == shift
+                        && i >= first as usize
+                        && i < (first + count) as usize
                 });
                 if hole {
                     continue;
@@ -282,7 +286,16 @@ impl Ldpc {
         if llr.len() < N || info.len() < self.k {
             return res;
         }
-        let mut l: Vec<f32> = llr[..N].iter().map(|&v| if v.is_finite() { v.clamp(-1e4, 1e4) } else { 0.0 }).collect();
+        let mut l: Vec<f32> = llr[..N]
+            .iter()
+            .map(|&v| {
+                if v.is_finite() {
+                    v.clamp(-1e4, 1e4)
+                } else {
+                    0.0
+                }
+            })
+            .collect();
         let mut rr = vec![0f32; self.row_var.len()];
         let alpha = [0.9f32, 0.85, 0.8, 0.75][self.rate];
         res.ok = self.satisfied(&l);
@@ -326,7 +339,12 @@ impl Ldpc {
 
 /// Shared, built on first use.
 pub fn ldpc(rate: usize) -> &'static Ldpc {
-    static CODES: [OnceLock<Ldpc>; 4] = [OnceLock::new(), OnceLock::new(), OnceLock::new(), OnceLock::new()];
+    static CODES: [OnceLock<Ldpc>; 4] = [
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+    ];
     let r = rate.min(3);
     CODES[r].get_or_init(|| Ldpc::new(r))
 }
@@ -348,7 +366,10 @@ mod tests {
             assert_eq!(c.syndrome_weight(&w), 0, "rate {rate}");
             // BPSK through noise
             let sigma = 0.6f32;
-            let llr: Vec<f32> = w.iter().map(|&b| (1.0 - 2.0 * b as f32 + sigma * n.gauss()) * 2.0 / (sigma * sigma)).collect();
+            let llr: Vec<f32> = w
+                .iter()
+                .map(|&b| (1.0 - 2.0 * b as f32 + sigma * n.gauss()) * 2.0 / (sigma * sigma))
+                .collect();
             let mut out = vec![0u8; c.k()];
             let r = c.decode(&llr, &mut out, 40);
             assert!(r.ok, "rate {rate}");

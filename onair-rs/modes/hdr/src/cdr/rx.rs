@@ -18,7 +18,8 @@ use super::phy::*;
 use crate::util::{clean, push_audio};
 use num_complex::Complex64 as Cd;
 use onair_core::{
-    Complex32, Decode, Error, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut, TextOut,
+    Complex32, Decode, Error, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+    TextOut,
 };
 use onair_dsp::demod::{Deemphasis, FmDemod};
 use onair_dsp::resample::{AudioResampler, Resampler};
@@ -67,12 +68,18 @@ impl Ffts {
     fn forward(&mut self, x: &mut [C]) {
         let n = x.len();
         let p = &mut self.planner;
-        self.fwd.entry(n).or_insert_with(|| p.plan_fft_forward(n)).process(x);
+        self.fwd
+            .entry(n)
+            .or_insert_with(|| p.plan_fft_forward(n))
+            .process(x);
     }
     fn inverse(&mut self, x: &mut [C]) {
         let n = x.len();
         let p = &mut self.planner;
-        self.inv.entry(n).or_insert_with(|| p.plan_fft_inverse(n)).process(x);
+        self.inv
+            .entry(n)
+            .or_insert_with(|| p.plan_fft_inverse(n))
+            .process(x);
     }
 }
 
@@ -101,10 +108,15 @@ impl SearchBands {
         let mut inner = vec![0f32; SEARCH_FFT];
         let mut outer = vec![0f32; SEARCH_FFT];
         for k in 0..SEARCH_FFT {
-            let kk = if k < SEARCH_FFT / 2 { k as f64 } else { k as f64 - SEARCH_FFT as f64 };
+            let kk = if k < SEARCH_FFT / 2 {
+                k as f64
+            } else {
+                k as f64 - SEARCH_FFT as f64
+            };
             let f = (kk * FS / SEARCH_FFT as f64).abs();
             inner[k] = (taper(f, 104e3, 8e3) / SEARCH_FFT as f64) as f32;
-            outer[k] = ((1.0 - taper(f, 96e3, 8e3)) * taper(f, 254e3, 8e3) / SEARCH_FFT as f64) as f32;
+            outer[k] =
+                ((1.0 - taper(f, 96e3, 8e3)) * taper(f, 254e3, 8e3) / SEARCH_FFT as f64) as f32;
         }
         SearchBands {
             inner,
@@ -555,7 +567,10 @@ impl CdrReceiver {
         &self.tel
     }
     pub fn services(&self) -> Vec<ServiceInfo> {
-        self.svc_order.iter().filter_map(|id| self.svc.get(id).cloned()).collect()
+        self.svc_order
+            .iter()
+            .filter_map(|id| self.svc.get(id).cloned())
+            .collect()
     }
 
     fn now(&self) -> f64 {
@@ -616,7 +631,8 @@ impl CdrReceiver {
         let mut inner = vec![C::new(0.0, 0.0); SEARCH_HOP];
         let mut outer = vec![C::new(0.0, 0.0); SEARCH_HOP];
         while self.search_next < self.buf_end() {
-            let take = (self.buf_end() - self.search_next).min((SEARCH_HOP - self.search_in.len()) as i64);
+            let take =
+                (self.buf_end() - self.search_next).min((SEARCH_HOP - self.search_in.len()) as i64);
             for i in 0..take {
                 let v = self.sample(self.search_next + i);
                 self.search_in.push(v);
@@ -626,7 +642,8 @@ impl CdrReceiver {
                 break;
             }
             let si = std::mem::take(&mut self.search_in);
-            self.bands.process(&mut self.ffts, &si, &mut inner, &mut outer);
+            self.bands
+                .process(&mut self.ffts, &si, &mut inner, &mut outer);
             self.search_in = si;
             self.search_in.clear();
             let first = self.search_next - SEARCH_HOP as i64 - SEARCH_DELAY as i64;
@@ -647,7 +664,12 @@ impl CdrReceiver {
         // the candidates of one beacon are judged together once all their samples are here: the most coherent fit wins
         while !self.pending.is_empty() {
             let first = self.pending.iter().map(|c| c.d_start).min().unwrap_or(0);
-            let group: Vec<Candidate> = self.pending.iter().copied().filter(|c| c.d_start - first < 8192).collect();
+            let group: Vec<Candidate> = self
+                .pending
+                .iter()
+                .copied()
+                .filter(|c| c.d_start - first < 8192)
+                .collect();
             let need = group
                 .iter()
                 .map(|c| c.d_end + 2 * c.lag as i64 + 8 * 2288 + 4096)
@@ -741,9 +763,15 @@ impl CdrReceiver {
         let mut best = SyncFit::default();
         let mut best_sm = 0;
         let tm_probe = if nb == 512 { 2 } else { 1 };
-        let modes: &[i32] = if c.band == 0 { &[1, 2] } else { &[2, 9, 10, 22, 23] };
+        let modes: &[i32] = if c.band == 0 {
+            &[1, 2]
+        } else {
+            &[2, 9, 10, 22, 23]
+        };
         for &sm2 in modes {
-            let Some(l) = layout_for(tm_probe, sm2) else { continue };
+            let Some(l) = layout_for(tm_probe, sm2) else {
+                continue;
+            };
             for q in -MAX_SHIFT..=MAX_SHIFT {
                 let f = sync_correlate(&y, Some(&y2), nb, &l, q);
                 // only fits that are coherent compete on energy
@@ -760,7 +788,9 @@ impl CdrReceiver {
         let tau = -best.phase * nbf / (2.0 * PI);
         let s1c = c.d_end as f64 + 2.0 * nbf;
         let s1 = w0 as f64 + tau + nbf * ((s1c - w0 as f64 - tau) / nbf).round();
-        let Some(tpp) = tx_params(tm_probe) else { return r };
+        let Some(tpp) = tx_params(tm_probe) else {
+            return r;
+        };
         let f = frac + best.shift as f64 * tpp.dfb;
         let mut t = tm_probe;
         if nb == 1024 {
@@ -771,9 +801,15 @@ impl CdrReceiver {
             let m3 = self.pilot_coherence(&l3, s1, f);
             t = if m3 > m1 { 3 } else { 1 };
         }
-        let Some(lt) = layout_for(t, best_sm) else { return r };
+        let Some(lt) = layout_for(t, best_sm) else {
+            return r;
+        };
         r.coh = self.pilot_coherence(&lt, s1, f);
-        let need = if self.search_sec() > RELAX_AFTER_SEC { MIN_PILOT_COH } else { SURE_PILOT_COH };
+        let need = if self.search_sec() > RELAX_AFTER_SEC {
+            MIN_PILOT_COH
+        } else {
+            SURE_PILOT_COH
+        };
         if r.coh < need {
             return r;
         }
@@ -788,7 +824,9 @@ impl CdrReceiver {
     }
 
     fn lock_on(&mut self, r: &Acq) {
-        let Some(lay) = layout_for(r.tm, r.sm) else { return };
+        let Some(lay) = layout_for(r.tm, r.sm) else {
+            return;
+        };
         self.tm = r.tm;
         self.sm = r.sm;
         self.cfo = r.f;
@@ -822,7 +860,11 @@ impl CdrReceiver {
             self.sm,
             lay.spec.text,
             self.cfo,
-            if self.mirror { ", mirrored spectrum" } else { "" }
+            if self.mirror {
+                ", mirrored spectrum"
+            } else {
+                ""
+            }
         );
         self.lay = Some(lay);
         self.say(msg);
@@ -902,7 +944,9 @@ impl CdrReceiver {
                 if best_coh >= 0.5 || (self.jump_run >= 2 && best_coh >= 0.15) {
                     self.jump_run = 0;
                     terr = best_step;
-                    self.say(format!("CDR: timing step of {best_step:+.0} samples followed"));
+                    self.say(format!(
+                        "CDR: timing step of {best_step:+.0} samples followed"
+                    ));
                 } else if self.jump_run >= 2 {
                     self.jump_run = 0;
                     self.bad_run = 4;
@@ -916,7 +960,9 @@ impl CdrReceiver {
                 if self.n_sub < 24 {
                     self.cfo_lock = self.cfo;
                 } else {
-                    self.cfo = self.cfo.clamp(self.cfo_lock - 3000.0, self.cfo_lock + 3000.0);
+                    self.cfo = self
+                        .cfo
+                        .clamp(self.cfo_lock - 3000.0, self.cfo_lock + 3000.0);
                 }
             }
             self.bad_beacons = (self.bad_beacons - 1).max(0);
@@ -978,7 +1024,9 @@ impl CdrReceiver {
                             let pe = p * cols + c;
                             let ppe = (p - 3) * cols + c;
                             if have[ppe] && a - p == 3 {
-                                dsum += ((h[pe] - (h[ppe] + h[e]) * 0.5).norm_sqr() * l.pilot[pe].norm_sqr()) as f64;
+                                dsum += ((h[pe] - (h[ppe] + h[e]) * 0.5).norm_sqr()
+                                    * l.pilot[pe].norm_sqr())
+                                    as f64;
                                 dn += 1;
                             }
                         }
@@ -1024,7 +1072,12 @@ impl CdrReceiver {
             }
         }
         let hp = h.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / h.len().max(1) as f64;
-        let nvar = (if dn > 0 { dsum / dn as f64 / 1.5 } else { hp * 0.01 }).max(1e-12);
+        let nvar = (if dn > 0 {
+            dsum / dn as f64 / 1.5
+        } else {
+            hp * 0.01
+        })
+        .max(1e-12);
         // equalise
         let mut sd = SubData {
             z: vec![C::new(0.0, 0.0); yy.len()],
@@ -1053,7 +1106,11 @@ impl CdrReceiver {
         if !snr.is_finite() {
             snr = -30.0;
         }
-        self.snr_avg = if self.tel.subframes == 0 { snr } else { 0.8 * self.snr_avg + 0.2 * snr };
+        self.snr_avg = if self.tel.subframes == 0 {
+            snr
+        } else {
+            0.8 * self.snr_avg + 0.2 * snr
+        };
         self.tel.snr_db = self.snr_avg;
         // system information: every copy soft-combined
         let mut llr = [0f32; SI_CODED];
@@ -1112,7 +1169,8 @@ impl CdrReceiver {
         self.n_sub += 1;
         if self.n_sub > 4 {
             self.tel.timing_drift_ppm =
-                ((self.bs - self.bs_at_lock) / (self.n_sub as f64 * SUBFRAME_LEN as f64) - 1.0) * 1e6;
+                ((self.bs - self.bs_at_lock) / (self.n_sub as f64 * SUBFRAME_LEN as f64) - 1.0)
+                    * 1e6;
         }
     }
 
@@ -1132,7 +1190,10 @@ impl CdrReceiver {
         };
         self.tel.notes.clear();
         if si.multi_freq {
-            self.tel.notes.push("multi-frequency cooperation is signalled: the receiver stays on this frequency".into());
+            self.tel.notes.push(
+                "multi-frequency cooperation is signalled: the receiver stays on this frequency"
+                    .into(),
+            );
         }
         // service description channel
         if si.sdi_mod <= 2 {
@@ -1170,7 +1231,8 @@ impl CdrReceiver {
                         self.tel.network = name;
                         self.tel.country = nit.country.clone();
                         self.tel.network_id = nit.network_id;
-                        self.tel.freqs_mhz = nit.freqs.iter().map(|&f| f as f64 * 10.0 / 1e6).collect();
+                        self.tel.freqs_mhz =
+                            nit.freqs.iter().map(|&f| f as f64 * 10.0 / 1e6).collect();
                         self.network_decode();
                     }
                     if let Some(s) = cf.smct {
@@ -1180,19 +1242,27 @@ impl CdrReceiver {
                 None => self.tel.sdc_bad += 1,
             }
         } else {
-            self.tel.notes.push("the service description channel uses a reserved constellation code".into());
+            self.tel
+                .notes
+                .push("the service description channel uses a reserved constellation code".into());
         }
         // service data
         if si.hier != 0 {
-            self.tel.notes.push("hierarchical modulation of the service data is not decoded".into());
+            self.tel
+                .notes
+                .push("hierarchical modulation of the service data is not decoded".into());
             return;
         }
         if !si.uniform {
-            self.tel.notes.push("unequal protection of the service data is not decoded".into());
+            self.tel
+                .notes
+                .push("unequal protection of the service data is not decoded".into());
             return;
         }
         if si.msd_mod > 2 {
-            self.tel.notes.push("the service data uses a reserved constellation code".into());
+            self.tel
+                .notes
+                .push("the service data uses a reserved constellation code".into());
             return;
         }
         let mb = mod_bits(si.msd_mod);
@@ -1210,7 +1280,11 @@ impl CdrReceiver {
         let mut info = vec![0u8; cw * k];
         let (mut iters, mut ok_words) = (0, 0);
         for c in 0..cw {
-            let r = code.decode(&llr[c * LDPC_N..(c + 1) * LDPC_N], &mut info[c * k..(c + 1) * k], 40);
+            let r = code.decode(
+                &llr[c * LDPC_N..(c + 1) * LDPC_N],
+                &mut info[c * k..(c + 1) * k],
+                40,
+            );
             iters += r.iterations;
             if r.ok {
                 self.tel.blocks_ok += 1;
@@ -1227,7 +1301,11 @@ impl CdrReceiver {
             self.no_data_run += 1;
         }
         self.tel.codewords = cw;
-        self.tel.ldpc_iterations = if cw > 0 { iters as f32 / cw as f32 } else { 0.0 };
+        self.tel.ldpc_iterations = if cw > 0 {
+            iters as f32 / cw as f32
+        } else {
+            0.0
+        };
         self.tel.logical_frames += 1;
         scramble_bits(&mut info);
         let mut bytes = vec![0u8; info.len() / 8];
@@ -1248,18 +1326,29 @@ impl CdrReceiver {
 
     fn network_decode(&mut self) {
         let t = &self.tel;
-        let sig = format!("{}|{}|{}|{:?}", t.network, t.country, t.network_id, t.freqs_mhz);
+        let sig = format!(
+            "{}|{}|{}|{:?}",
+            t.network, t.country, t.network_id, t.freqs_mhz
+        );
         if sig == self.reported_network {
             return;
         }
         self.reported_network = sig;
         let freqs: Vec<String> = t.freqs_mhz.iter().map(|f| format!("{f:.2} MHz")).collect();
-        let d = Decode::new(ID, format!("CDR network \"{}\" ({}), {}", t.network, t.country, freqs.join(", ")))
-            .field("type", "network")
-            .field("name", &t.network)
-            .field("country", &t.country)
-            .field("network id", format!("{:X}", t.network_id))
-            .field("frequencies", freqs.join(", "));
+        let d = Decode::new(
+            ID,
+            format!(
+                "CDR network \"{}\" ({}), {}",
+                t.network,
+                t.country,
+                freqs.join(", ")
+            ),
+        )
+        .field("type", "network")
+        .field("name", &t.network)
+        .field("country", &t.country)
+        .field("network id", format!("{:X}", t.network_id))
+        .field("frequencies", freqs.join(", "));
         let line = format!("CDR: network \"{}\"", t.network);
         self.out_decodes.push(d);
         self.decodes += 1;
@@ -1274,7 +1363,10 @@ impl CdrReceiver {
                         continue;
                     }
                     self.svc_order.push(id);
-                    self.out_log.push(format!("CDR: service {id:04X} in multiplex frame {}", f.smf_id));
+                    self.out_log.push(format!(
+                        "CDR: service {id:04X} in multiplex frame {}",
+                        f.smf_id
+                    ));
                 }
                 let s = self.svc.entry(id).or_default();
                 s.id = id;
@@ -1287,12 +1379,19 @@ impl CdrReceiver {
 
     fn apply_service_frame(&mut self, sf: &ServiceFrame) {
         let Some(smct) = &self.smct else { return };
-        let Some(e) = smct.frames.iter().find(|f| f.smf_id == sf.h.smf_id).cloned() else {
+        let Some(e) = smct
+            .frames
+            .iter()
+            .find(|f| f.smf_id == sf.h.smf_id)
+            .cloned()
+        else {
             return;
         };
         for (i, ps) in sf.subs.iter().enumerate().take(e.services.len()) {
             let id = e.services[i];
-            let Some(s) = self.svc.get_mut(&id) else { continue };
+            let Some(s) = self.svc.get_mut(&id) else {
+                continue;
+            };
             if !ps.header_ok {
                 s.sub_bad += 1;
                 continue;
@@ -1360,7 +1459,11 @@ impl CdrReceiver {
         if s.data {
             what.push(format!(
                 "data ({})",
-                s.data_types.iter().map(|&t| data_unit_type_text(t)).collect::<Vec<_>>().join(", ")
+                s.data_types
+                    .iter()
+                    .map(|&t| data_unit_type_text(t))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
         }
         let summary = format!("CDR service {id:04X}: {}", what.join("; "));
@@ -1374,10 +1477,9 @@ impl CdrReceiver {
             .field("multiplex frame", s.smf_id)
             .field("sub-frame", s.sub_index);
         if s.audio {
-            d = d.field("audio units per logical frame", s.audio_units).field(
-                "audio codec",
-                "DRA+ (not decoded: the units are counted)",
-            );
+            d = d
+                .field("audio units per logical frame", s.audio_units)
+                .field("audio codec", "DRA+ (not decoded: the units are counted)");
         }
         self.out_decodes.push(d);
         self.decodes += 1;
@@ -1435,7 +1537,12 @@ impl CdrReceiver {
         let mut keep = if self.locked {
             self.bs.round() as i64 - 4096
         } else {
-            let p = self.pending.iter().map(|c| c.d_start).min().unwrap_or(self.search_next);
+            let p = self
+                .pending
+                .iter()
+                .map(|c| c.d_start)
+                .min()
+                .unwrap_or(self.search_next);
             (self.search_next - SEARCH_HOP as i64).min(p) - 4096
         };
         for c in &self.pending {
@@ -1478,13 +1585,20 @@ impl CdrReceiver {
                 let st = s.streams.first();
                 vec![
                     format!("{:04X}", s.id),
-                    if s.audio { "audio".into() } else if s.data { "data".into() } else { "-".into() },
+                    if s.audio {
+                        "audio".into()
+                    } else if s.data {
+                        "data".into()
+                    } else {
+                        "-".into()
+                    },
                     format!("{:.1}", s.kbps),
                     st.map(|a| sample_rate_hz(a.sample_rate_code))
                         .filter(|&r| r > 0)
                         .map(|r| format!("{} kHz", r as f64 / 1000.0))
                         .unwrap_or_default(),
-                    st.map(|a| channels_text(a.channels_code).to_string()).unwrap_or_default(),
+                    st.map(|a| channels_text(a.channels_code).to_string())
+                        .unwrap_or_default(),
                     format!("{}", s.units_total),
                     s.text.clone(),
                     format!("{} / {}", s.sub_ok, s.sub_bad),
@@ -1494,7 +1608,16 @@ impl CdrReceiver {
         let sig = format!("{rows:?}");
         if sig != self.tables_sig {
             self.tables_sig = sig;
-            let cols = ["Service", "Kind", "kbit/s", "Sample rate", "Channels", "Audio units", "Text", "Sub-frames ok / bad"];
+            let cols = [
+                "Service",
+                "Kind",
+                "kbit/s",
+                "Sample rate",
+                "Channels",
+                "Audio units",
+                "Text",
+                "Sub-frames ok / bad",
+            ];
             out.tables.push(TableOut {
                 key: "cdr_services".into(),
                 title: "CDR services".into(),
@@ -1513,20 +1636,52 @@ impl CdrReceiver {
                 ],
                 vec!["SNR (dB)".into(), format!("{:.1}", t.snr_db)],
                 vec!["Carrier offset (Hz)".into(), format!("{:.1}", t.cfo_hz)],
-                vec!["Sample clock (ppm)".into(), format!("{:.1}", t.timing_drift_ppm)],
-                vec!["System information ok / bad".into(), format!("{} / {}", t.si_ok, t.si_bad)],
-                vec!["Service description ok / bad".into(), format!("{} / {}", t.sdc_ok, t.sdc_bad)],
-                vec!["LDPC code words ok / bad".into(), format!("{} / {}", t.blocks_ok, t.blocks_bad)],
-                vec!["LDPC iterations".into(), format!("{:.1}", t.ldpc_iterations)],
-                vec!["Multiplex frames ok / bad".into(), format!("{} / {}", t.mux_ok, t.mux_bad)],
-                vec!["Spectrum mirrored".into(), if t.mirrored { "yes".into() } else { "no".into() }],
+                vec![
+                    "Sample clock (ppm)".into(),
+                    format!("{:.1}", t.timing_drift_ppm),
+                ],
+                vec![
+                    "System information ok / bad".into(),
+                    format!("{} / {}", t.si_ok, t.si_bad),
+                ],
+                vec![
+                    "Service description ok / bad".into(),
+                    format!("{} / {}", t.sdc_ok, t.sdc_bad),
+                ],
+                vec![
+                    "LDPC code words ok / bad".into(),
+                    format!("{} / {}", t.blocks_ok, t.blocks_bad),
+                ],
+                vec![
+                    "LDPC iterations".into(),
+                    format!("{:.1}", t.ldpc_iterations),
+                ],
+                vec![
+                    "Multiplex frames ok / bad".into(),
+                    format!("{} / {}", t.mux_ok, t.mux_bad),
+                ],
+                vec![
+                    "Spectrum mirrored".into(),
+                    if t.mirrored {
+                        "yes".into()
+                    } else {
+                        "no".into()
+                    },
+                ],
             ];
             if let Some(si) = si {
                 rows.push(vec![
                     "Service data".into(),
-                    format!("{}, LDPC rate {}", mod_text(si.msd_mod as i32), rate_text(si.rate_hi as i32)),
+                    format!(
+                        "{}, LDPC rate {}",
+                        mod_text(si.msd_mod as i32),
+                        rate_text(si.rate_hi as i32)
+                    ),
                 ]);
-                rows.push(vec!["Service description".into(), mod_text(si.sdi_mod as i32).to_string()]);
+                rows.push(vec![
+                    "Service description".into(),
+                    mod_text(si.sdi_mod as i32).to_string(),
+                ]);
                 rows.push(vec!["Sub-frame allocation".into(), si.alloc.to_string()]);
             }
             for n in &t.notes {
@@ -1562,7 +1717,8 @@ impl CdrReceiver {
             self.a_fm.process(&self.a_bb, &mut self.a_x);
             self.a_de.process_in_place(&mut self.a_x);
             self.a_out.process(&self.a_x, &mut self.a_y);
-            self.pcm.extend(self.a_y.iter().map(|v| (v * 0.8).clamp(-1.0, 1.0)));
+            self.pcm
+                .extend(self.a_y.iter().map(|v| (v * 0.8).clamp(-1.0, 1.0)));
         }
         self.work();
         while self.n_in >= self.next_report {
@@ -1639,7 +1795,11 @@ impl Receiver for CdrReceiver {
     }
 
     fn params(&self) -> Vec<Param> {
-        vec![Param::bool("analog", "Analogue FM programme (hybrid modes)", self.analog_on)]
+        vec![Param::bool(
+            "analog",
+            "Analogue FM programme (hybrid modes)",
+            self.analog_on,
+        )]
     }
 
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {

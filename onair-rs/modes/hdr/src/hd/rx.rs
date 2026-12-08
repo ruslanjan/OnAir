@@ -7,13 +7,14 @@
 //! with its pilots). The analog host is demodulated for the sound (FM with 75 us de-emphasis, AM by its envelope): the digital audio is
 //! HDC, a patented codec that is not decoded; its packets are counted.
 
+use super::ID;
 use super::fec::RATE_FM;
 use super::l2::*;
 use super::phy::{AmRx, FmRx, L1Sink, L1Stats};
-use super::ID;
 use crate::util::{clean, push_audio};
 use onair_core::{
-    Complex32, Decode, Error, ImageOut, Param, Receiver, Result, RxOutput, RxStatus, TableOut, TextOut,
+    Complex32, Decode, Error, ImageOut, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+    TextOut,
 };
 use onair_dsp::demod::{AmDemod, Deemphasis, FmDemod};
 use onair_dsp::resample::{AudioResampler, Resampler};
@@ -349,7 +350,11 @@ impl HdrReceiver {
                 );
             }
         } else {
-            let st = if self.band == 1 { self.fm.state() } else { self.am.state() };
+            let st = if self.band == 1 {
+                self.fm.state()
+            } else {
+                self.am.state()
+            };
             self.lost_for = if st == 2 { 0.0 } else { self.lost_for + dt };
             if self.lost_for > 8.0 {
                 self.band = 0;
@@ -402,7 +407,8 @@ impl HdrReceiver {
             );
         }
         if self.analog_on {
-            let am = self.band == 2 || (self.band == 0 && self.center_hz > 0.0 && self.center_hz < 30e6);
+            let am =
+                self.band == 2 || (self.band == 0 && self.center_hz > 0.0 && self.center_hz < 30e6);
             self.analog.process(&bb, am, &mut self.pcm);
         }
         self.work = bb;
@@ -421,7 +427,9 @@ impl HdrReceiver {
             match e {
                 L2Event::Log(s) => Self::say(out, s),
                 L2Event::Psd(p) => {
-                    let Some(pr) = self.l2.program(p) else { continue };
+                    let Some(pr) = self.l2.program(p) else {
+                        continue;
+                    };
                     let sig = format!("{}|{}|{}|{}", pr.title, pr.artist, pr.album, pr.genre);
                     if self.psd_sig.iter().any(|(n, s)| *n == p && *s == sig) {
                         continue;
@@ -434,7 +442,11 @@ impl HdrReceiver {
                             "HD{}: {}{}",
                             p + 1,
                             pr.title,
-                            if pr.artist.is_empty() { String::new() } else { format!(" / {}", pr.artist) }
+                            if pr.artist.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" / {}", pr.artist)
+                            }
                         ),
                     )
                     .field("type", "program service data")
@@ -454,22 +466,38 @@ impl HdrReceiver {
                     out.decodes.push(d);
                 }
                 L2Event::LotDone(port, lot) => {
-                    let (Some(info), Some(bytes)) = (self.l2.lot_info(port, lot), self.l2.lot_bytes(port, lot)) else {
+                    let (Some(info), Some(bytes)) =
+                        (self.l2.lot_info(port, lot), self.l2.lot_bytes(port, lot))
+                    else {
                         continue;
                     };
-                    let what = match self.l2.view().programs.iter().find(|p| p.art_port == port || p.logo_port == port) {
-                        Some(p) if p.logo_port == port => format!("HD{} station logo", p.number + 1),
+                    let what = match self
+                        .l2
+                        .view()
+                        .programs
+                        .iter()
+                        .find(|p| p.art_port == port || p.logo_port == port)
+                    {
+                        Some(p) if p.logo_port == port => {
+                            format!("HD{} station logo", p.number + 1)
+                        }
                         Some(p) => format!("HD{} album art", p.number + 1),
                         None => "data service".into(),
                     };
-                    let d = Decode::new(ID, format!("File {} ({} bytes, {})", info.name, info.size, what))
-                        .field("type", "large object")
-                        .field("port", format!("{port:04X}"))
-                        .field("lot", lot)
-                        .field("name", &info.name)
-                        .field("bytes", info.size)
-                        .field("mime", format!("{:08X} {}", info.mime, mime_name(info.mime)))
-                        .field("expires", &info.expires);
+                    let d = Decode::new(
+                        ID,
+                        format!("File {} ({} bytes, {})", info.name, info.size, what),
+                    )
+                    .field("type", "large object")
+                    .field("port", format!("{port:04X}"))
+                    .field("lot", lot)
+                    .field("name", &info.name)
+                    .field("bytes", info.size)
+                    .field(
+                        "mime",
+                        format!("{:08X} {}", info.mime, mime_name(info.mime)),
+                    )
+                    .field("expires", &info.expires);
                     self.decodes += 1;
                     out.decodes.push(d);
                     if let Some((w, h, rgba)) = crate::util::decode_image(bytes) {
@@ -509,7 +537,11 @@ impl HdrReceiver {
         let a = self.am.stats();
         let is_am = self.band == 2 || (self.band == 0 && a.state > f.state);
         let s: &L1Stats = if is_am { &a } else { &f };
-        let last_p1 = if is_am { self.am_last_p1 } else { self.fm_last_p1 };
+        let last_p1 = if is_am {
+            self.am_last_p1
+        } else {
+            self.fm_last_p1
+        };
         let t = &mut self.tel;
         t.time_sec = self.now;
         t.level_db = if self.n_power > 0 {
@@ -527,7 +559,11 @@ impl HdrReceiver {
         t.cfo_hz = s.cfo_hz;
         t.mer_lower = s.mer_lower;
         t.mer_upper = s.mer_upper;
-        t.snr_db = if s.state == 2 { 0.5 * (s.mer_lower + s.mer_upper) } else { 0.0 };
+        t.snr_db = if s.state == 2 {
+            0.5 * (s.mer_lower + s.mer_upper)
+        } else {
+            0.0
+        };
         t.ber = s.ber;
         t.block_count = s.bc;
         t.syncs = f.syncs + a.syncs;
@@ -553,7 +589,8 @@ impl HdrReceiver {
         self.view = self.l2.view();
         if s.state == 2 && self.now >= self.next_constel && !s.constel.is_empty() {
             self.next_constel = self.now + 1.0;
-            out.images.push(constellation(&s.constel, if is_am { 4.0 } else { 1.6 }));
+            out.images
+                .push(constellation(&s.constel, if is_am { 4.0 } else { 1.6 }));
         }
         self.station(out);
         self.tables(out);
@@ -571,7 +608,8 @@ impl HdrReceiver {
             "{}|{}|{}|{}|{}|{:?}",
             v.call_sign, v.station_name, v.long_name, v.country, v.facility_id, v.location
         );
-        let complete = !v.station_name.is_empty() && !v.long_name.is_empty() && v.location.is_some();
+        let complete =
+            !v.station_name.is_empty() && !v.long_name.is_empty() && v.location.is_some();
         if sig != self.station_sig && (complete || self.now - first > 30.0) {
             self.station_sig = sig;
             let mut d = Decode::new(
@@ -579,13 +617,25 @@ impl HdrReceiver {
                 format!(
                     "{}{}{}",
                     v.call_sign,
-                    if v.station_name.is_empty() { String::new() } else { format!(" \"{}\"", v.station_name) },
-                    if v.long_name.is_empty() { String::new() } else { format!(", {}", v.long_name) }
+                    if v.station_name.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" \"{}\"", v.station_name)
+                    },
+                    if v.long_name.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", {}", v.long_name)
+                    }
                 ),
             )
             .field("type", "station")
             .field("call sign", &v.call_sign);
-            for (k, val) in [("name", &v.station_name), ("long name", &v.long_name), ("country", &v.country)] {
+            for (k, val) in [
+                ("name", &v.station_name),
+                ("long name", &v.long_name),
+                ("country", &v.country),
+            ] {
                 if !val.is_empty() {
                     d = d.field(k, val);
                 }
@@ -629,7 +679,11 @@ impl HdrReceiver {
                     format!("HD{}", p.number + 1),
                     p.name.clone(),
                     program_type_name(p.ptype).to_string(),
-                    if p.codec_mode >= 0 { p.codec_mode.to_string() } else { String::new() },
+                    if p.codec_mode >= 0 {
+                        p.codec_mode.to_string()
+                    } else {
+                        String::new()
+                    },
                     format!("{:.1}", p.kbps),
                     format!("{} / {}", p.packets_ok, p.packets_bad),
                     p.title.clone(),
@@ -643,11 +697,23 @@ impl HdrReceiver {
             .iter()
             .map(|d| {
                 vec![
-                    if d.from_sig { "SIG".into() } else { "SIS".into() },
+                    if d.from_sig {
+                        "SIG".into()
+                    } else {
+                        "SIS".into()
+                    },
                     d.name.clone(),
-                    if d.port >= 0 { format!("{:04X}", d.port) } else { String::new() },
+                    if d.port >= 0 {
+                        format!("{:04X}", d.port)
+                    } else {
+                        String::new()
+                    },
                     data_type_name(d.sd_type).to_string(),
-                    if d.from_sig { mime_name(d.mime).to_string() } else { format!("{}", d.sis_mime) },
+                    if d.from_sig {
+                        mime_name(d.mime).to_string()
+                    } else {
+                        format!("{}", d.sis_mime)
+                    },
                     format!("{}", d.packets),
                 ]
             })
@@ -662,23 +728,52 @@ impl HdrReceiver {
                     l.name.clone(),
                     mime_name(l.mime).to_string(),
                     format!("{} / {}", l.have.min(l.size), l.size),
-                    if l.complete { "yes".into() } else { "no".into() },
+                    if l.complete {
+                        "yes".into()
+                    } else {
+                        "no".into()
+                    },
                 ]
             })
             .collect();
         let t = &self.tel;
         let stats = vec![
-            vec!["Waveform".into(), format!("{} {}", if t.band == 2 { "AM" } else { "FM" }, t.mode_name)],
-            vec!["MER lower / upper (dB)".into(), format!("{:.1} / {:.1}", t.mer_lower, t.mer_upper)],
+            vec![
+                "Waveform".into(),
+                format!("{} {}", if t.band == 2 { "AM" } else { "FM" }, t.mode_name),
+            ],
+            vec![
+                "MER lower / upper (dB)".into(),
+                format!("{:.1} / {:.1}", t.mer_lower, t.mer_upper),
+            ],
             vec!["Carrier offset (Hz)".into(), format!("{:.1}", t.cfo_hz)],
             vec!["Channel BER".into(), format!("{:.2e}", t.ber)],
-            vec!["P1 frames good / bad".into(), format!("{} / {}", t.p1_ok, t.p1_bad)],
-            vec!["P3 frames good / bad".into(), format!("{} / {}", t.p3_ok, t.p3_bad)],
-            vec!["PIDS good / bad".into(), format!("{} / {}", v.pids_ok, v.pids_bad)],
+            vec![
+                "P1 frames good / bad".into(),
+                format!("{} / {}", t.p1_ok, t.p1_bad),
+            ],
+            vec![
+                "P3 frames good / bad".into(),
+                format!("{} / {}", t.p3_ok, t.p3_bad),
+            ],
+            vec![
+                "PIDS good / bad".into(),
+                format!("{} / {}", v.pids_ok, v.pids_bad),
+            ],
             vec!["Audio PDUs".into(), v.pdus.to_string()],
-            vec!["AAS packets good / bad".into(), format!("{} / {}", v.aas_ok, v.aas_bad)],
+            vec![
+                "AAS packets good / bad".into(),
+                format!("{} / {}", v.aas_ok, v.aas_bad),
+            ],
             vec!["Block syncs".into(), t.syncs.to_string()],
-            vec!["Spectrum mirrored".into(), if t.mirrored { "yes".into() } else { "no".into() }],
+            vec![
+                "Spectrum mirrored".into(),
+                if t.mirrored {
+                    "yes".into()
+                } else {
+                    "no".into()
+                },
+            ],
         ];
         let sig = format!("{progs:?}{data:?}{lots:?}");
         let changed = sig != self.tables_sig;
@@ -698,7 +793,17 @@ impl HdrReceiver {
         out.tables.push(TableOut {
             key: "hdr_programs".into(),
             title: "Programs".into(),
-            columns: cols(&["Program", "Name", "Type", "Codec mode", "kbit/s", "Packets ok / bad", "Title", "Artist", "Album"]),
+            columns: cols(&[
+                "Program",
+                "Name",
+                "Type",
+                "Codec mode",
+                "kbit/s",
+                "Packets ok / bad",
+                "Title",
+                "Artist",
+                "Album",
+            ]),
             rows: progs,
         });
         out.tables.push(TableOut {
@@ -794,7 +899,11 @@ impl Receiver for HdrReceiver {
     }
 
     fn params(&self) -> Vec<Param> {
-        vec![Param::bool("analog", "Analog audio (the host station)", self.analog_on)]
+        vec![Param::bool(
+            "analog",
+            "Analog audio (the host station)",
+            self.analog_on,
+        )]
     }
 
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {

@@ -132,7 +132,11 @@ const TX: [TxParams; 3] = [
 ];
 
 pub fn tx_params(tm: i32) -> Option<&'static TxParams> {
-    if (1..=3).contains(&tm) { Some(&TX[tm as usize - 1]) } else { None }
+    if (1..=3).contains(&tm) {
+        Some(&TX[tm as usize - 1])
+    } else {
+        None
+    }
 }
 
 pub const QPSK: usize = 0;
@@ -276,7 +280,15 @@ pub fn half_carriers(tm: i32, class_a: bool, band: usize, upper: bool, sync: boo
         (false, false) => 121,
     };
     let centre = c[band - 1];
-    (1..=h).map(|i| if upper { centre + i } else { centre - h - 1 + i }).collect()
+    (1..=h)
+        .map(|i| {
+            if upper {
+                centre + i
+            } else {
+                centre - h - 1 + i
+            }
+        })
+        .collect()
 }
 
 pub const ELEM_DATA: u8 = 0;
@@ -356,7 +368,8 @@ fn build_layout(tm: i32, sm: i32) -> Option<Layout> {
     let beacon_seq = (0..sync_carrier.len() as i64)
         .map(|n| {
             let tri = (n * (n + 1) / 2) % tp.nzc;
-            let ph = 2.0 * PI * tp.m as f64 * tri as f64 / tp.nzc as f64 * if n & 1 != 0 { -1.0 } else { 1.0 };
+            let ph = 2.0 * PI * tp.m as f64 * tri as f64 / tp.nzc as f64
+                * if n & 1 != 0 { -1.0 } else { 1.0 };
             C::new(ph.cos() as f32, -ph.sin() as f32)
         })
         .collect();
@@ -451,7 +464,8 @@ fn build_layout(tm: i32, sm: i32) -> Option<Layout> {
         for rp in 1..=4 * rows_per_sub {
             let k = (rp - 1) / rows_per_sub;
             let a = tp.sdis_rows + (rp - 1) % rows_per_sub;
-            let lm1 = (((j as i64 - 1) - (rp as i64 - 1) * (ni as i64 - 1)).rem_euclid(ni as i64)) as usize;
+            let lm1 = (((j as i64 - 1) - (rp as i64 - 1) * (ni as i64 - 1)).rem_euclid(ni as i64))
+                as usize;
             for b in 0..nv {
                 let pos = k * per_sub + a * cols + lm1 * nv + b;
                 if is_msds[pos] {
@@ -579,10 +593,16 @@ pub fn map_bits(b: &[u8], m: usize, beta: f32) -> C {
     match m {
         QPSK => {
             let a = beta * std::f32::consts::FRAC_1_SQRT_2;
-            C::new((1 - 2 * g(0) as i32) as f32 * a, (1 - 2 * g(1) as i32) as f32 * a)
+            C::new(
+                (1 - 2 * g(0) as i32) as f32 * a,
+                (1 - 2 * g(1) as i32) as f32 * a,
+            )
         }
         QAM16 => C::new(level16(g(0), g(2)) * Q16, level16(g(1), g(3)) * Q16),
-        _ => C::new(level64(g(0), g(2), g(4)) * Q64, level64(g(1), g(3), g(5)) * Q64),
+        _ => C::new(
+            level64(g(0), g(2), g(4)) * Q64,
+            level64(g(1), g(3), g(5)) * Q64,
+        ),
     }
 }
 
@@ -598,7 +618,11 @@ fn axis_llr(x: f32, nvar: f32, m: usize, beta: f32, out: &mut [f32; 3]) {
         let s = (v >> (nb - 1)) & 1;
         let a = (v >> (nb - 2)) & 1;
         let b = if nb == 3 { v & 1 } else { 0 };
-        let lv = if nb == 2 { level16(s, a) * Q16 } else { level64(s, a, b) * Q64 };
+        let lv = if nb == 2 {
+            level16(s, a) * Q16
+        } else {
+            level64(s, a, b) * Q64
+        };
         let d = (x - lv) * (x - lv);
         let bits = [s, a, b];
         for k in 0..nb {
@@ -613,8 +637,16 @@ fn axis_llr(x: f32, nvar: f32, m: usize, beta: f32, out: &mut [f32; 3]) {
 
 /// Max-log LLRs, positive favours 0. nvar: noise variance of the complex point.
 pub fn demap(z: C, nvar: f32, m: usize, llr: &mut [f32], beta: f32) {
-    let nvar = if nvar.is_finite() { nvar.max(1e-6) } else { 1.0 };
-    let (re, im) = if z.re.is_finite() && z.im.is_finite() { (z.re, z.im) } else { (0.0, 0.0) };
+    let nvar = if nvar.is_finite() {
+        nvar.max(1e-6)
+    } else {
+        1.0
+    };
+    let (re, im) = if z.re.is_finite() && z.im.is_finite() {
+        (z.re, z.im)
+    } else {
+        (0.0, 0.0)
+    };
     let mut li = [0f32; 3];
     let mut lq = [0f32; 3];
     axis_llr(re, nvar, m, beta, &mut li);
@@ -722,7 +754,16 @@ fn get_bits(b: &[u8], pos: usize, n: usize) -> u32 {
 pub fn si_to_bits(si: &SysInfo) -> [u8; SI_BITS] {
     let mut b = [0u8; SI_BITS];
     b[0] = (!si.multi_freq) as u8;
-    put_bits(&mut b, 1, 9, if si.multi_freq { si.next_freq as u32 } else { 511 });
+    put_bits(
+        &mut b,
+        1,
+        9,
+        if si.multi_freq {
+            si.next_freq as u32
+        } else {
+            511
+        },
+    );
     put_bits(&mut b, 10, 3, si.nominal as u32);
     put_bits(&mut b, 13, 6, si.spec as u32);
     put_bits(&mut b, 19, 2, si.frame as u32);
@@ -733,7 +774,12 @@ pub fn si_to_bits(si: &SysInfo) -> [u8; SI_BITS] {
     put_bits(&mut b, 29, 2, si.hier as u32);
     b[31] = si.uniform as u8;
     put_bits(&mut b, 32, 2, si.rate_hi as u32);
-    put_bits(&mut b, 34, 2, if si.hier != 0 { si.rate_lo as u32 } else { 0 });
+    put_bits(
+        &mut b,
+        34,
+        2,
+        if si.hier != 0 { si.rate_lo as u32 } else { 0 },
+    );
     let c = crc6(&b[..42]);
     put_bits(&mut b, 42, 6, c);
     b
@@ -826,7 +872,10 @@ pub fn conv_decode(llr: &[f32], n: usize) -> Vec<u8> {
             let max_b = if i < n { 2 } else { 1 };
             for b in 0..max_b {
                 let o = &outs[(s * 2 + b) as usize];
-                let bm: f32 = (0..4).map(|k| if o[k] == 0 { l[k] } else { -l[k] }).sum::<f32>() * 0.5;
+                let bm: f32 = (0..4)
+                    .map(|k| if o[k] == 0 { l[k] } else { -l[k] })
+                    .sum::<f32>()
+                    * 0.5;
                 let ns = ((b << 6) | s) >> 1;
                 let v = m + bm;
                 if v > next[ns as usize] {
@@ -878,7 +927,11 @@ pub fn crc32(d: &[u8]) -> u32 {
     for &byte in d {
         c ^= (byte as u32) << 24;
         for _ in 0..8 {
-            c = if c & 0x8000_0000 != 0 { (c << 1) ^ 0x04C1_1DB7 } else { c << 1 };
+            c = if c & 0x8000_0000 != 0 {
+                (c << 1) ^ 0x04C1_1DB7
+            } else {
+                c << 1
+            };
         }
     }
     !c
@@ -899,12 +952,23 @@ mod tests {
 
     #[test]
     fn si_round_trip_through_the_code() {
-        let si = SysInfo { spec: 9, frame: 2, subframe: 3, alloc: 2, msd_mod: 1, rate_hi: 2, ..Default::default() };
+        let si = SysInfo {
+            spec: 9,
+            frame: 2,
+            subframe: 3,
+            alloc: 2,
+            msd_mod: 1,
+            rate_hi: 2,
+            ..Default::default()
+        };
         let b = si_to_bits(&si);
         assert_eq!(si_from_bits(&b), Some(si));
         let mut code = [0u8; SI_CODED];
         conv_encode(&b, &mut code);
-        let mut llr: Vec<f32> = code.iter().map(|&c| if c == 0 { 4.0 } else { -4.0 }).collect();
+        let mut llr: Vec<f32> = code
+            .iter()
+            .map(|&c| if c == 0 { 4.0 } else { -4.0 })
+            .collect();
         for i in (0..llr.len()).step_by(7) {
             llr[i] = -llr[i] * 0.5;
         }

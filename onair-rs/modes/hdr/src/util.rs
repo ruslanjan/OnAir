@@ -118,10 +118,16 @@ pub fn decode_image(b: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
         let px = &buf[..fi.buffer_size()];
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
         match fi.color_type {
-            png::ColorType::Rgb => px.chunks_exact(3).for_each(|c| rgba.extend_from_slice(&[c[0], c[1], c[2], 255])),
+            png::ColorType::Rgb => px
+                .chunks_exact(3)
+                .for_each(|c| rgba.extend_from_slice(&[c[0], c[1], c[2], 255])),
             png::ColorType::Rgba => rgba.extend_from_slice(px),
-            png::ColorType::Grayscale => px.iter().for_each(|&g| rgba.extend_from_slice(&[g, g, g, 255])),
-            png::ColorType::GrayscaleAlpha => px.chunks_exact(2).for_each(|c| rgba.extend_from_slice(&[c[0], c[0], c[0], c[1]])),
+            png::ColorType::Grayscale => px
+                .iter()
+                .for_each(|&g| rgba.extend_from_slice(&[g, g, g, 255])),
+            png::ColorType::GrayscaleAlpha => px
+                .chunks_exact(2)
+                .for_each(|c| rgba.extend_from_slice(&[c[0], c[0], c[0], c[1]])),
             png::ColorType::Indexed => return None,
         }
         return (rgba.len() == (w * h * 4) as usize).then_some((w, h, rgba));
@@ -137,8 +143,12 @@ pub fn decode_image(b: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
         let px = d.decode().ok()?;
         let mut rgba = Vec::with_capacity((w * h * 4) as usize);
         match info.pixel_format {
-            jpeg_decoder::PixelFormat::RGB24 => px.chunks_exact(3).for_each(|c| rgba.extend_from_slice(&[c[0], c[1], c[2], 255])),
-            jpeg_decoder::PixelFormat::L8 => px.iter().for_each(|&g| rgba.extend_from_slice(&[g, g, g, 255])),
+            jpeg_decoder::PixelFormat::RGB24 => px
+                .chunks_exact(3)
+                .for_each(|c| rgba.extend_from_slice(&[c[0], c[1], c[2], 255])),
+            jpeg_decoder::PixelFormat::L8 => px
+                .iter()
+                .for_each(|&g| rgba.extend_from_slice(&[g, g, g, 255])),
             _ => return None,
         }
         return (rgba.len() == (w * h * 4) as usize).then_some((w, h, rgba));

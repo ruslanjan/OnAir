@@ -379,7 +379,10 @@ pub struct L2View {
 // ---------------------------------------------------------------- text helpers
 
 pub fn latin1(p: &[u8]) -> String {
-    p.iter().take_while(|&&c| c != 0).map(|&c| c as char).collect()
+    p.iter()
+        .take_while(|&&c| c != 0)
+        .map(|&c| c as char)
+        .collect()
 }
 
 fn ucs2(p: &[u8]) -> String {
@@ -422,7 +425,11 @@ fn get_bits(bits: &[u8], off: &mut usize, n: usize) -> u32 {
 
 fn get_signed(bits: &[u8], off: &mut usize, n: usize) -> i32 {
     let r = get_bits(bits, off, n) as i32;
-    if r & (1 << (n - 1)) != 0 { r - (1 << n) } else { r }
+    if r & (1 << (n - 1)) != 0 {
+        r - (1 << n)
+    } else {
+        r
+    }
 }
 
 /// nrsc5 pids.c crc7() over the alert text.
@@ -779,7 +786,9 @@ impl L2Decoder {
     }
 
     fn sis_decode(&mut self, bits: &[u8]) {
-        const SIZES: [i32; 16] = [32, 22, 58, 32, 27, 58, 27, 22, 58, 58, 27, -1, -1, -1, -1, -1];
+        const SIZES: [i32; 16] = [
+            32, 22, 58, 32, 27, 58, 27, 22, 58, 58, 27, -1, -1, -1, -1, -1,
+        ];
         let payloads = bits[0] as usize + 1;
         let mut off = 1usize;
         if self.sis.alert_done {
@@ -1176,11 +1185,7 @@ impl L2Decoder {
                         1 => {
                             prog_num = ((c >> 1) & 7) as i32;
                             if c & 1 != 0 {
-                                if p + 2 >= end {
-                                    bad = true
-                                } else {
-                                    p += 2
-                                }
+                                if p + 2 >= end { bad = true } else { p += 2 }
                             }
                         }
                         2 => {
@@ -1194,19 +1199,11 @@ impl L2Decoder {
                         }
                         3 => {
                             let k = if c & 8 != 0 { 4 } else { 3 };
-                            if p + k >= end {
-                                bad = true
-                            } else {
-                                p += k
-                            }
+                            if p + k >= end { bad = true } else { p += k }
                         }
                         4 => {
                             let k = if c & 8 != 0 { 3 } else { 1 };
-                            if p + k >= end {
-                                bad = true
-                            } else {
-                                p += k
-                            }
+                            if p + k >= end { bad = true } else { p += k }
                         }
                         _ => {}
                     }
@@ -1240,7 +1237,13 @@ impl L2Decoder {
             if psd_end > offset {
                 let mut acc = std::mem::take(&mut self.prog(prog_num).psd);
                 let mut open = self.prog(prog_num).psd_open;
-                self.hdlc_feed(&mut acc, &mut open, &buf[offset..psd_end], HdlcKind::Psd, channel);
+                self.hdlc_feed(
+                    &mut acc,
+                    &mut open,
+                    &buf[offset..psd_end],
+                    HdlcKind::Psd,
+                    channel,
+                );
                 let p = self.prog(prog_num);
                 p.psd = acc;
                 p.psd_open = open;
@@ -1265,7 +1268,14 @@ impl L2Decoder {
         }
     }
 
-    fn hdlc_feed(&mut self, acc: &mut Vec<u8>, open: &mut bool, p: &[u8], kind: HdlcKind, channel: usize) {
+    fn hdlc_feed(
+        &mut self,
+        acc: &mut Vec<u8>,
+        open: &mut bool,
+        p: &[u8],
+        kind: HdlcKind,
+        channel: usize,
+    ) {
         for &b in p {
             if b == 0x7E {
                 if *open {
@@ -1374,7 +1384,13 @@ impl L2Decoder {
         }
         let mut ccc = std::mem::take(&mut self.fixed[c].ccc);
         let mut open = self.fixed[c].ccc_open;
-        self.hdlc_feed(&mut ccc, &mut open, &buf[p as usize..p as usize + sw], HdlcKind::Ccc, c);
+        self.hdlc_feed(
+            &mut ccc,
+            &mut open,
+            &buf[p as usize..p as usize + sw],
+            HdlcKind::Ccc,
+            c,
+        );
         self.fixed[c].ccc = ccc;
         self.fixed[c].ccc_open = open;
         if !self.fixed[c].ready {
@@ -1518,7 +1534,12 @@ impl L2Decoder {
                     h.com_price = field(&mut q, 0);
                     if q + 8 <= fl {
                         let v = &d[q..q + 8];
-                        h.com_valid = format!("{}-{}-{}", latin1(&v[..4]), latin1(&v[4..6]), latin1(&v[6..8]));
+                        h.com_valid = format!(
+                            "{}-{}-{}",
+                            latin1(&v[..4]),
+                            latin1(&v[4..6]),
+                            latin1(&v[6..8])
+                        );
                         q += 8;
                     }
                     h.com_url = field(&mut q, 0);
@@ -1554,7 +1575,11 @@ impl L2Decoder {
             "HD Radio: HD{} now playing: {}{}",
             program + 1,
             h.title,
-            if h.artist.is_empty() { String::new() } else { format!(" / {}", h.artist) }
+            if h.artist.is_empty() {
+                String::new()
+            } else {
+                format!(" / {}", h.artist)
+            }
         );
         self.last_psd = self.now;
         if first {
@@ -1638,8 +1663,16 @@ impl L2Decoder {
                 if !c.audio || !(0..=7).contains(&c.port) {
                     continue;
                 }
-                let logo = s.comps.iter().find(|d| !d.audio && d.mime == MIME_STATION_LOGO).map(|d| d.port);
-                let art = s.comps.iter().find(|d| !d.audio && d.mime == MIME_PRIMARY_IMAGE).map(|d| d.port);
+                let logo = s
+                    .comps
+                    .iter()
+                    .find(|d| !d.audio && d.mime == MIME_STATION_LOGO)
+                    .map(|d| d.port);
+                let art = s
+                    .comps
+                    .iter()
+                    .find(|d| !d.audio && d.mime == MIME_PRIMARY_IMAGE)
+                    .map(|d| d.port);
                 let pr = &mut self.prog(c.port).p;
                 pr.in_sig = true;
                 if !s.name.is_empty() {
@@ -1655,7 +1688,9 @@ impl L2Decoder {
         }
         let n = svc.len();
         self.sig_services = svc;
-        self.say(format!("HD Radio: station information guide with {n} services"));
+        self.say(format!(
+            "HD Radio: station information guide with {n} services"
+        ));
         self.event(L2Event::Sig);
     }
 
@@ -1700,7 +1735,9 @@ impl L2Decoder {
             );
         }
         let now = self.now;
-        let Some(l) = self.lots.get_mut(&key) else { return };
+        let Some(l) = self.lots.get_mut(&key) else {
+            return;
+        };
         l.info.time_sec = now;
         let mut fresh = false;
         if hdrlen > 0 {
@@ -1718,7 +1755,10 @@ impl L2Decoder {
             let ex = format!("{year:04}-{mon:02}-{mday:02} {hour:02}:{min:02}");
             let size = size.min(LOT_MAX_BYTES);
             if l.info.size != 0
-                && (name != l.info.name || size != l.info.size || mime != l.info.mime || ex != l.info.expires)
+                && (name != l.info.name
+                    || size != l.info.size
+                    || mime != l.info.mime
+                    || ex != l.info.expires)
             {
                 // a new file under the same id
                 l.frags.iter_mut().for_each(Vec::clear);
@@ -1737,7 +1777,10 @@ impl L2Decoder {
             return;
         }
         // bounded memory (a fix: the C++ kept up to 2048 fragments of 4 kB per file)
-        if l.frags[seq].is_empty() && !buf.is_empty() && l.stored + buf.len() <= LOT_MAX_BYTES as usize + 4096 {
+        if l.frags[seq].is_empty()
+            && !buf.is_empty()
+            && l.stored + buf.len() <= LOT_MAX_BYTES as usize + 4096
+        {
             l.frags[seq] = buf.to_vec();
             l.stored += buf.len();
             l.info.have += buf.len() as u32;
@@ -1811,24 +1854,33 @@ impl L2Decoder {
             t.long_name = latin1(&s.long_name[..cstr_len(&s.long_name, 56)]);
         }
         if s.slogan_done {
-            t.slogan = text_enc(s.slogan_enc, &s.slogan[..(s.slogan_len.max(0) as usize).min(127)]);
+            t.slogan = text_enc(
+                s.slogan_enc,
+                &s.slogan[..(s.slogan_len.max(0) as usize).min(127)],
+            );
         }
         if s.msg_done {
             t.message = text_enc(s.msg_enc, &s.msg[..(s.msg_len as usize).min(264)]);
         }
         if s.alert_done && s.alert_len > s.alert_cnt {
-            t.alert = text_enc(s.alert_enc, &s.alert[s.alert_cnt as usize..s.alert_len as usize]);
+            t.alert = text_enc(
+                s.alert_enc,
+                &s.alert[s.alert_cnt as usize..s.alert_len as usize],
+            );
         }
         if !s.lat.is_nan() && !s.lon.is_nan() {
             t.location = Some((s.lat, s.lon, s.alt));
         }
         // programs: from the PDUs, the SIG and the SIS service descriptors
-        let mut pm: BTreeMap<i32, HdrProgram> = self.progs.iter().map(|(k, v)| (*k, v.p.clone())).collect();
+        let mut pm: BTreeMap<i32, HdrProgram> =
+            self.progs.iter().map(|(k, v)| (*k, v.p.clone())).collect();
         for (i, a) in s.asd.iter().enumerate().take(8) {
             if a.ptype < 0 {
                 continue;
             }
-            let p = pm.entry(i as i32).or_insert_with(|| HdrProgram::new(i as i32));
+            let p = pm
+                .entry(i as i32)
+                .or_insert_with(|| HdrProgram::new(i as i32));
             p.in_sis = true;
             if p.ptype < 0 {
                 p.ptype = a.ptype;
@@ -1836,10 +1888,18 @@ impl L2Decoder {
             p.sound_exp = a.sound;
             p.access = a.access;
         }
-        t.programs = pm.into_values().filter(|p| p.on_air || p.in_sis || p.in_sig).collect();
+        t.programs = pm
+            .into_values()
+            .filter(|p| p.on_air || p.in_sis || p.in_sig)
+            .collect();
         for sv in &self.sig_services {
             let program = if sv.audio {
-                sv.comps.iter().filter(|c| c.audio).map(|c| c.port).last().unwrap_or(-1)
+                sv.comps
+                    .iter()
+                    .filter(|c| c.audio)
+                    .map(|c| c.port)
+                    .last()
+                    .unwrap_or(-1)
             } else {
                 -1
             };

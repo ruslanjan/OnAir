@@ -43,7 +43,11 @@ struct BitReader<'a> {
 
 impl<'a> BitReader<'a> {
     fn new(d: &'a [u8]) -> Self {
-        BitReader { d, pos: 0, ok: true }
+        BitReader {
+            d,
+            pos: 0,
+            ok: true,
+        }
     }
     fn get(&mut self, n: usize) -> u64 {
         let mut v = 0u64;
@@ -666,7 +670,11 @@ fn parse_sub_frame(d: &[u8], out: &mut ParsedSubFrame) {
                 let raw = &a[u..u + len];
                 let data = if s.mode1 { raw.to_vec() } else { unblock(raw) };
                 u += len;
-                s.audio.push(AudioUnit { stream, rel_time, data });
+                s.audio.push(AudioUnit {
+                    stream,
+                    rel_time,
+                    data,
+                });
             }
         }
         at += a_len;
@@ -729,7 +737,10 @@ pub fn parse_service_frame(d: &[u8]) -> Option<ServiceFrame> {
     if !r.ok {
         return None;
     }
-    let mut out = ServiceFrame { h, subs: Vec::new() };
+    let mut out = ServiceFrame {
+        h,
+        subs: Vec::new(),
+    };
     let mut at = hl + 4;
     for &len in &out.h.sub_lens {
         let mut p = ParsedSubFrame {
@@ -764,8 +775,14 @@ pub fn data_unit_type_text(t: u32) -> &'static str {
 
 /// Table 9 (0 unknown).
 pub fn sample_rate_hz(code: i32) -> u32 {
-    const R: [u32; 16] = [0, 0, 16000, 22050, 24000, 32000, 44100, 48000, 96000, 0, 0, 0, 0, 0, 0, 0];
-    if (0..16).contains(&code) { R[code as usize] } else { 0 }
+    const R: [u32; 16] = [
+        0, 0, 16000, 22050, 24000, 32000, 44100, 48000, 96000, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    if (0..16).contains(&code) {
+        R[code as usize]
+    } else {
+        0
+    }
 }
 
 /// Table 8.
@@ -781,7 +798,10 @@ pub fn channels_text(code: u32) -> &'static str {
 /// UTF-8 text if the bytes are printable UTF-8, else None.
 pub fn printable_text(d: &[u8]) -> Option<String> {
     let s = std::str::from_utf8(d).ok()?;
-    if s.is_empty() || s.chars().any(|c| (c.is_control() && !matches!(c, '\n' | '\t' | '\r')) || c == '\u{7F}') {
+    if s.is_empty()
+        || s.chars()
+            .any(|c| (c.is_control() && !matches!(c, '\n' | '\t' | '\r')) || c == '\u{7F}')
+    {
         return None;
     }
     Some(s.to_string())
@@ -790,7 +810,13 @@ pub fn printable_text(d: &[u8]) -> Option<String> {
 /// A name field: printable ASCII as is, other bytes as \xNN.
 pub fn name_text(d: &[u8]) -> String {
     d.iter()
-        .map(|&c| if (0x20..0x7F).contains(&c) { (c as char).to_string() } else { format!("\\x{c:02X}") })
+        .map(|&c| {
+            if (0x20..0x7F).contains(&c) {
+                (c as char).to_string()
+            } else {
+                format!("\\x{c:02X}")
+            }
+        })
         .collect()
 }
 
@@ -802,7 +828,13 @@ mod tests {
     fn tables_and_frames_round_trip() {
         let smct = Smct {
             seg_count: 1,
-            frames: vec![SmctEntry { smf_id: 1, hier: false, high: false, tx_mode: 0xF, services: vec![0x1001, 0x1002] }],
+            frames: vec![SmctEntry {
+                smf_id: 1,
+                hier: false,
+                high: false,
+                tx_mode: 0xF,
+                services: vec![0x1001, 0x1002],
+            }],
             ..Default::default()
         };
         let nit = Nit {
@@ -821,13 +853,33 @@ mod tests {
             has_audio: true,
             has_data: true,
             has_ext: true,
-            streams: vec![AudioStreamDesc { rate100: 640, sample_rate_code: 7, channels_code: 2, ..Default::default() }],
-            audio: vec![AudioUnit { stream: 0, rel_time: 5, data: vec![1, 2, 3] }],
-            data: vec![DataUnit { utype: 160, data: b"hello".to_vec() }],
+            streams: vec![AudioStreamDesc {
+                rate100: 640,
+                sample_rate_code: 7,
+                channels_code: 2,
+                ..Default::default()
+            }],
+            audio: vec![AudioUnit {
+                stream: 0,
+                rel_time: 5,
+                data: vec![1, 2, 3],
+            }],
+            data: vec![DataUnit {
+                utype: 160,
+                data: b"hello".to_vec(),
+            }],
             ..Default::default()
         };
         let b = sub_frame_bytes(&sf);
-        let f = service_frame_bytes(&ServiceFrameHeader { version: 1, smf_id: 1, ..Default::default() }, &[b], 500);
+        let f = service_frame_bytes(
+            &ServiceFrameHeader {
+                version: 1,
+                smf_id: 1,
+                ..Default::default()
+            },
+            &[b],
+            500,
+        );
         let p = parse_service_frame(&f).expect("service frame");
         assert!(p.subs[0].header_ok && p.subs[0].audio_ok && p.subs[0].data_ok);
         assert_eq!(p.subs[0].sf, sf);

@@ -4,11 +4,11 @@
 //! HD Radio (NRSC-5). Port of `core/src/hdr`.
 
 pub mod fec;
-pub mod txgen;
 pub mod l2;
 pub mod l2enc;
 pub mod phy;
 pub mod rx;
+pub mod txgen;
 
 use onair_core::ModeId;
 

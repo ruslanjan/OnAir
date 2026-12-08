@@ -104,7 +104,11 @@ fn filler(n: usize, seed: u32) -> Vec<u8> {
 impl CdrTransmitter {
     pub fn new(cfg: CdrGenConfig) -> Self {
         let mut planner = FftPlanner::new();
-        let lay = if (1..=3).contains(&cfg.alloc) && cfg.rate <= 3 && cfg.msd_mod <= 2 && cfg.sdi_mod <= 2 {
+        let lay = if (1..=3).contains(&cfg.alloc)
+            && cfg.rate <= 3
+            && cfg.msd_mod <= 2
+            && cfg.sdi_mod <= 2
+        {
             layout_for(cfg.tm, cfg.sm)
         } else {
             None
@@ -126,7 +130,11 @@ impl CdrTransmitter {
         if let Some(l) = t.lay.clone() {
             t.make_plan(&l);
             // mean power of an OFDM symbol with 1/sqrt(Ns): data cells 1, SI cells and pilots 2
-            let e: f64 = l.kind.iter().map(|&k| if k == ELEM_DATA { 1.0 } else { 2.0 }).sum::<f64>()
+            let e: f64 = l
+                .kind
+                .iter()
+                .map(|&k| if k == ELEM_DATA { 1.0 } else { 2.0 })
+                .sum::<f64>()
                 / (l.sn * l.tp.ns) as f64;
             t.scale = (1.0 / e.sqrt()) as f32;
         }
@@ -146,7 +154,14 @@ impl CdrTransmitter {
         let p = &mut self.plan;
         p.capacity_bytes = l.msd_bits(c.msd_mod, c.rate) / 8;
         p.sdi_bits = l.sdi_bits(c.sdi_mod);
-        let avail = (p.capacity_bytes as f64 - 470.0 - if c.text_service { TEXT.len() as f64 + 20.0 } else { 0.0 }).max(100.0);
+        let avail = (p.capacity_bytes as f64
+            - 470.0
+            - if c.text_service {
+                TEXT.len() as f64 + 20.0
+            } else {
+                0.0
+            })
+        .max(100.0);
         p.rate_a = (avail * 0.55 * 8.0 / 0.64 / 100.0) as i32 * 100;
         p.rate_b = (avail * 0.35 * 8.0 / 0.64 / 100.0) as i32 * 100;
         p.stream_a = AudioStreamDesc {
@@ -179,7 +194,14 @@ impl CdrTransmitter {
         p.nit.name = NETWORK.as_bytes().to_vec();
     }
 
-    fn audio_sub_frame(&self, st: &AudioStreamDesc, rate: i32, units: usize, ticks: u32, id: u32) -> MuxSubFrame {
+    fn audio_sub_frame(
+        &self,
+        st: &AudioStreamDesc,
+        rate: i32,
+        units: usize,
+        ticks: u32,
+        id: u32,
+    ) -> MuxSubFrame {
         let mut s = MuxSubFrame {
             has_start_time: true,
             start_time: self.start_time,
@@ -238,7 +260,8 @@ impl CdrTransmitter {
         let mut v = vec![C::new(0.0, 0.0); l.elems()];
         // service description channel: scrambling, 1/4 convolutional code, bit interleaver, mapping
         {
-            let ctl = control_frame_bytes(&[smct_bytes(&self.plan.smct), nit_bytes(&self.plan.nit)]);
+            let ctl =
+                control_frame_bytes(&[smct_bytes(&self.plan.smct), nit_bytes(&self.plan.nit)]);
             let t = self.plan.sdi_bits;
             let mut bits: Vec<u8> = (0..t)
                 .map(|i| ctl.get(i / 8).map_or(1, |b| (b >> (7 - i % 8)) & 1))
@@ -259,7 +282,9 @@ impl CdrTransmitter {
         {
             let sf = self.service_frame();
             let nbits = self.plan.capacity_bytes * 8;
-            let mut bits: Vec<u8> = (0..nbits).map(|i| sf.get(i / 8).map_or(1, |b| (b >> (7 - i % 8)) & 1)).collect();
+            let mut bits: Vec<u8> = (0..nbits)
+                .map(|i| sf.get(i / 8).map_or(1, |b| (b >> (7 - i % 8)) & 1))
+                .collect();
             scramble_bits(&mut bits);
             let code = ldpc(self.cfg.rate);
             let k = code.k();
@@ -340,7 +365,10 @@ impl CdrTransmitter {
             for c in 0..cols {
                 let e = a * cols + c;
                 let z = match l.kind[e] {
-                    ELEM_SI => si_sym.get(l.si_sym[e].max(0) as usize).copied().unwrap_or_default(),
+                    ELEM_SI => si_sym
+                        .get(l.si_sym[e].max(0) as usize)
+                        .copied()
+                        .unwrap_or_default(),
                     ELEM_PILOT => l.pilot[e],
                     _ => lv.get(q * sn * cols + e).copied().unwrap_or_default(),
                 };
@@ -405,7 +433,11 @@ impl CdrGen {
         let sp = spectrum_mode(cfg.sm);
         let host = cfg.host && sp.is_some_and(|s| s.inner_khz > 0);
         // stereo programme between +-150 kHz, mono between +-100 kHz
-        let host_dev = if sp.is_some_and(|s| s.inner_khz >= 150) { 50_000.0 } else { 30_000.0 };
+        let host_dev = if sp.is_some_and(|s| s.inner_khz >= 150) {
+            50_000.0
+        } else {
+            30_000.0
+        };
         let dig_amp: f32 = if host { 0.08 } else { 0.2 };
         let bw = tx.layout().map_or(100e3, |l| l.cols as f64 * l.tp.df);
         let p_sig = (dig_amp * dig_amp) as f64;

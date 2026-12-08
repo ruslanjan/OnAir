@@ -56,7 +56,11 @@ fn crc_tables() -> &'static CrcTables {
             t.c8[i as usize] = c as u8;
             let mut f = i;
             for _ in 0..8 {
-                f = if f & 1 != 0 { (f >> 1) ^ 0x8408 } else { f >> 1 };
+                f = if f & 1 != 0 {
+                    (f >> 1) ^ 0x8408
+                } else {
+                    f >> 1
+                };
             }
             t.f16[i as usize] = f as u16;
         }
@@ -224,7 +228,9 @@ impl Viterbi {
         let mut out_tab = [0u8; 512];
         for (r, o) in out_tab.iter_mut().enumerate().take(1 << kk) {
             let r = r as u32;
-            *o = parity(r & c.polys[0]) | (parity(r & c.polys[1]) << 1) | (parity(r & c.polys[2]) << 2);
+            *o = parity(r & c.polys[0])
+                | (parity(r & c.polys[1]) << 1)
+                | (parity(r & c.polys[2]) << 2);
         }
         let mut old = std::mem::take(&mut self.m0);
         let mut nw = std::mem::take(&mut self.m1);
@@ -512,7 +518,11 @@ pub fn fm_pids_pos() -> &'static [u32] {
 }
 
 fn px_n(frame_len: usize) -> usize {
-    if frame_len == P3_LEN_MP3 { 147_456 } else { 73_728 }
+    if frame_len == P3_LEN_MP3 {
+        147_456
+    } else {
+        73_728
+    }
 }
 
 /// nrsc5 interleaver_iv positions.

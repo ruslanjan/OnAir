@@ -137,7 +137,11 @@ pub const CONTENT: TestContent = TestContent {
 };
 
 fn prog_info(n: usize) -> &'static TestProg {
-    if n < 2 { &CONTENT.programs[n] } else { &CONTENT.extended }
+    if n < 2 {
+        &CONTENT.programs[n]
+    } else {
+        &CONTENT.extended
+    }
 }
 
 // ---------------------------------------------------------------- the logo: a 64 x 64 PNG with a 4-colour palette, stored
@@ -147,7 +151,11 @@ fn crc32(p: &[u8]) -> u32 {
     for &b in p {
         c ^= b as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { (c >> 1) ^ 0xEDB8_8320 } else { c >> 1 };
+            c = if c & 1 != 0 {
+                (c >> 1) ^ 0xEDB8_8320
+            } else {
+                c >> 1
+            };
         }
     }
     !c
@@ -207,7 +215,11 @@ pub fn test_logo_png() -> Vec<u8> {
     ihdr.extend_from_slice(&(H as u32).to_be_bytes());
     ihdr.extend_from_slice(&[2, 3, 0, 0, 0]);
     chunk(&mut png, b"IHDR", &ihdr);
-    chunk(&mut png, b"PLTE", &[16, 28, 48, 40, 150, 200, 240, 244, 250, 250, 160, 40]);
+    chunk(
+        &mut png,
+        b"PLTE",
+        &[16, 28, 48, 40, 150, 200, 240, 244, 250, 250, 160, 40],
+    );
     chunk(&mut png, b"IDAT", &z);
     chunk(&mut png, b"IEND", &[]);
     png
@@ -217,7 +229,11 @@ pub fn test_logo_png() -> Vec<u8> {
 
 fn sis_config(mp3: bool, alert: Option<String>) -> SisConfig {
     let c = &CONTENT;
-    let mut audio: Vec<(u32, u32, u32, u32)> = c.programs.iter().map(|p| (p.number as u32, p.ptype, 0, 0)).collect();
+    let mut audio: Vec<(u32, u32, u32, u32)> = c
+        .programs
+        .iter()
+        .map(|p| (p.number as u32, p.ptype, 0, 0))
+        .collect();
     if mp3 {
         audio.push((c.extended.number as u32, c.extended.ptype, 0, 0));
     }
@@ -332,7 +348,11 @@ impl Content {
             if prog == 0 { CONTENT.art_lot } else { -1 },
             MIME_PRIMARY_IMAGE,
         );
-        let port = if prog == 0 { 0x5100 } else { 0x5200 + prog as u16 };
+        let port = if prog == 0 {
+            0x5100
+        } else {
+            0x5200 + prog as u16
+        };
         let fr = aas_frame(port, self.psd_seq[prog], &tag);
         self.psd_seq[prog] = self.psd_seq[prog].wrapping_add(1);
         hdlc_append(&mut self.psd[prog], &fr);
@@ -355,7 +375,14 @@ impl Content {
         }
     }
 
-    fn program(&mut self, prog: usize, codec: i32, npk: usize, pkt_bytes: usize, psd_room: Option<usize>) -> Vec<u8> {
+    fn program(
+        &mut self,
+        prog: usize,
+        codec: i32,
+        npk: usize,
+        pkt_bytes: usize,
+        psd_room: Option<usize>,
+    ) -> Vec<u8> {
         let mut s = AudioPduSpec {
             codec_mode: codec,
             stream_id: 0,
@@ -436,7 +463,12 @@ impl Content {
 fn encode_punct(code: &ConvCode, bits: &[u8], punct: &[u8], out: &mut Vec<u8>) {
     let mut enc = vec![0u8; bits.len() * 3];
     conv_encode(code, bits, &mut enc);
-    out.extend(enc.iter().enumerate().filter(|(i, _)| punct[i % punct.len()] != 0).map(|(_, &v)| v));
+    out.extend(
+        enc.iter()
+            .enumerate()
+            .filter(|(i, _)| punct[i % punct.len()] != 0)
+            .map(|(_, &v)| v),
+    );
 }
 
 fn transfer_bits(pdu: &[u8], pci: u32, len: usize) -> Vec<u8> {
@@ -529,7 +561,11 @@ impl HdrGen {
             am,
             ma3,
             mp3,
-            cfo_hz: if cfg.cfo_hz.is_finite() { cfg.cfo_hz } else { 0.0 },
+            cfo_hz: if cfg.cfo_hz.is_finite() {
+                cfg.cfo_hz
+            } else {
+                0.0
+            },
             amp_a,
             amp,
             lv,
@@ -572,7 +608,14 @@ impl HdrGen {
                 None
             };
             let psmi = if self.mp3 { 3 } else { 1 };
-            self.tx.block(&self.pm[b * PM_BLOCK..(b + 1) * PM_BLOCK], px, b, psmi, self.amp, &mut base);
+            self.tx.block(
+                &self.pm[b * PM_BLOCK..(b + 1) * PM_BLOCK],
+                px,
+                b,
+                psmi,
+                self.amp,
+                &mut base,
+            );
             for v in base.iter_mut() {
                 // analog FM, a 1 kHz tone at 50 kHz deviation
                 *v += C::new(self.aph.cos() as f32, self.aph.sin() as f32) * self.amp_a;
@@ -657,7 +700,8 @@ impl HdrGen {
                     encode_punct(&CODE_FM, &b3, &PUNCT_P3, &mut kept);
                     self.pxi.add_frame(&kept);
                 }
-                self.pxi.call(&mut self.px[c * 2 * P3_LEN_MP3..(c + 1) * 2 * P3_LEN_MP3]);
+                self.pxi
+                    .call(&mut self.px[c * 2 * P3_LEN_MP3..(c + 1) * 2 * P3_LEN_MP3]);
             }
         }
     }
@@ -714,9 +758,23 @@ impl HdrGen {
                 let i = (n / 3) * 12;
                 let ml = m.ml[n];
                 let mu = m.mu[n];
-                set(&mut self.t, AmBit { elem: ml.elem, bit: ml.bit - 3 }, hb[i + BL_DELAY[n % 3]]);
+                set(
+                    &mut self.t,
+                    AmBit {
+                        elem: ml.elem,
+                        bit: ml.bit - 3,
+                    },
+                    hb[i + BL_DELAY[n % 3]],
+                );
                 set(&mut self.t, ml, hm[i + ML_DELAY[n % 3]]);
-                set(&mut self.s, AmBit { elem: mu.elem, bit: mu.bit - 3 }, hb[i + BU_DELAY[n % 3]]);
+                set(
+                    &mut self.s,
+                    AmBit {
+                        elem: mu.elem,
+                        bit: mu.bit - 3,
+                    },
+                    hb[i + BU_DELAY[n % 3]],
+                );
                 set(&mut self.s, mu, hm[i + MU_DELAY[n % 3]]);
             }
             self.groups3.pop_front();
@@ -789,7 +847,8 @@ impl Generator for HdrGen {
             }
             let k = (out.len() - done).min(self.pend.len() - self.pos);
             for i in 0..k {
-                out[done + i] = self.pend[self.pos + i] * C::new(self.ph.cos() as f32, self.ph.sin() as f32);
+                out[done + i] =
+                    self.pend[self.pos + i] * C::new(self.ph.cos() as f32, self.ph.sin() as f32);
                 self.ph += w;
                 if self.ph > PI {
                     self.ph -= 2.0 * PI;
