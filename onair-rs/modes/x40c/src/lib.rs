@@ -19,6 +19,7 @@ pub mod glitch;
 pub mod nfmdev;
 pub mod occbw;
 pub mod papr;
+pub mod plnoise;
 pub mod sinad;
 pub mod txstab;
 pub mod yfactor;
@@ -192,5 +193,18 @@ pub const MODES: &[ModeDef] = &[
         "sdr glitch dropped samples overrun usb buffer repeat zero agc level step stream health debug",
         glitch::receiver,
         glitch::generator,
+    ),
+    def(
+        plnoise::ID,
+        "Power-line noise locator",
+        HUNT,
+        "Noise locator: impulse rate, repetition, level",
+        7.1e6,
+        plnoise::RATE,
+        plnoise::RATE,
+        20_000.0,
+        "power line noise interference rfi arcing insulator impulse noise dimmer switching supply mains 100 hz 120 hz noise hunting locator",
+        plnoise::receiver,
+        plnoise::generator,
     ),
 ];
