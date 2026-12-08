@@ -11,3 +11,6 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+onair_vdl2 = { path = "../../../rust/onair_vdl2" }
+onair_acars = { path = "../../../rust/onair_acars" }
+onair_adsb = { path = "../../../rust/onair_adsb" }
