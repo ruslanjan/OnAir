@@ -10,11 +10,31 @@ pub mod util;
 
 #[cfg(test)]
 mod tests_cquam;
+#[cfg(test)]
+mod tests_hd;
 
 use onair_core::{ModeDef, ModeInfo};
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: hd::ID,
+            name: "HD Radio",
+            group: "Broadcast Radio",
+            blurb: "HD Radio: the digital part of hybrid FM and AM stations",
+            default_frequency: 98.5e6,
+            sample_rate: hd::rx::RATE,
+            source_rate: 2_000_000.0,
+            bandwidth: 400_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "hd radio nrsc-5 nrsc5 iboc ibiquity xperi digital fm am hybrid sis psd lot album art station logo usa",
+        },
+        receiver: || Box::new(hd::rx::HdrReceiver::new()),
+        generator: Some(|| Box::new(hd::txgen::HdrGen::new())),
+    },
+    ModeDef {
     info: ModeInfo {
         id: cquam::ID,
         name: "AM stereo (C-QUAM)",
@@ -30,4 +50,5 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: || Box::new(cquam::CquamReceiver::new()),
     generator: Some(|| Box::new(cquam::CquamGen::new())),
-}];
+    },
+];

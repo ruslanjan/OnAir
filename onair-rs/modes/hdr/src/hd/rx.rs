@@ -199,6 +199,9 @@ pub struct HdrReceiver {
     decodes: u64,
     // what was reported already
     station_sig: String,
+    call_first: Option<f64>,
+    slogan: String,
+    message: String,
     psd_sig: Vec<(i32, String)>,
     alerts: Vec<String>,
     tables_sig: String,
@@ -250,6 +253,9 @@ impl HdrReceiver {
             view: L2View::default(),
             decodes: 0,
             station_sig: String::new(),
+            call_first: None,
+            slogan: String::new(),
+            message: String::new(),
             psd_sig: Vec::new(),
             alerts: Vec::new(),
             tables_sig: String::new(),
@@ -265,6 +271,10 @@ impl HdrReceiver {
     }
     pub fn view(&self) -> &L2View {
         &self.view
+    }
+    /// The step of the AM sample clock interpolator (input samples per output sample).
+    pub fn clock_step(&self) -> f64 {
+        self.interp.step
     }
     pub fn l2(&self) -> &L2Decoder {
         &self.l2
@@ -549,55 +559,64 @@ impl HdrReceiver {
         self.tables(out);
     }
 
-    /// The station decode: once the SIS fields are complete, and again whenever they change.
+    /// The station decode: once the station's identity is complete (name, long name and location, or 30 s after the call sign
+    /// came), and again whenever it changes. The slogan and the station message are decodes of their own.
     fn station(&mut self, out: &mut RxOutput) {
         let v = &self.view;
         if v.call_sign.is_empty() {
             return;
         }
+        let first = *self.call_first.get_or_insert(self.now);
         let sig = format!(
-            "{}|{}|{}|{}|{}|{}|{}|{:?}",
-            v.call_sign, v.station_name, v.long_name, v.slogan, v.message, v.country, v.facility_id, v.location
+            "{}|{}|{}|{}|{}|{:?}",
+            v.call_sign, v.station_name, v.long_name, v.country, v.facility_id, v.location
         );
-        if sig == self.station_sig {
-            return;
-        }
-        // wait until the longer texts are complete (or up to a frame later than the call sign)
-        let complete = !v.station_name.is_empty() && v.location.is_some();
-        if !complete && self.station_sig.is_empty() && self.tel.syncs > 0 && self.view.pids_ok < 64 {
-            return;
-        }
-        self.station_sig = sig;
-        let mut d = Decode::new(
-            ID,
-            format!(
-                "{}{}{}",
-                v.call_sign,
-                if v.station_name.is_empty() { String::new() } else { format!(" \"{}\"", v.station_name) },
-                if v.long_name.is_empty() { String::new() } else { format!(", {}", v.long_name) }
-            ),
-        )
-        .field("type", "station")
-        .field("call sign", &v.call_sign);
-        for (k, val) in [
-            ("name", &v.station_name),
-            ("long name", &v.long_name),
-            ("slogan", &v.slogan),
-            ("message", &v.message),
-            ("country", &v.country),
-        ] {
-            if !val.is_empty() {
-                d = d.field(k, val);
+        let complete = !v.station_name.is_empty() && !v.long_name.is_empty() && v.location.is_some();
+        if sig != self.station_sig && (complete || self.now - first > 30.0) {
+            self.station_sig = sig;
+            let mut d = Decode::new(
+                ID,
+                format!(
+                    "{}{}{}",
+                    v.call_sign,
+                    if v.station_name.is_empty() { String::new() } else { format!(" \"{}\"", v.station_name) },
+                    if v.long_name.is_empty() { String::new() } else { format!(", {}", v.long_name) }
+                ),
+            )
+            .field("type", "station")
+            .field("call sign", &v.call_sign);
+            for (k, val) in [("name", &v.station_name), ("long name", &v.long_name), ("country", &v.country)] {
+                if !val.is_empty() {
+                    d = d.field(k, val);
+                }
             }
+            if v.facility_id >= 0 {
+                d = d.field("facility id", v.facility_id);
+            }
+            if let Some((lat, lon, alt)) = v.location {
+                d = d.field("altitude (m)", alt).at(lat, lon);
+            }
+            self.decodes += 1;
+            out.decodes.push(d);
         }
-        if v.facility_id >= 0 {
-            d = d.field("facility id", v.facility_id);
+        if !v.slogan.is_empty() && v.slogan != self.slogan {
+            self.slogan = v.slogan.clone();
+            self.decodes += 1;
+            out.decodes.push(
+                Decode::new(ID, format!("{} slogan: {}", v.call_sign, v.slogan))
+                    .field("type", "slogan")
+                    .field("text", &v.slogan),
+            );
         }
-        if let Some((lat, lon, alt)) = v.location {
-            d = d.field("altitude (m)", alt).at(lat, lon);
+        if !v.message.is_empty() && v.message != self.message {
+            self.message = v.message.clone();
+            self.decodes += 1;
+            out.decodes.push(
+                Decode::new(ID, format!("{} message: {}", v.call_sign, v.message))
+                    .field("type", "station message")
+                    .field("text", &v.message),
+            );
         }
-        self.decodes += 1;
-        out.decodes.push(d);
     }
 
     fn tables(&mut self, out: &mut RxOutput) {
