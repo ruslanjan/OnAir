@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-mesh"
-description = "OnAir modes: mesh"
+description = "OnAir modes: mesh (LoRa PHY, Meshtastic, MeshCore, LoRa APRS, MeshCom, LoRaWAN)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,11 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+onair_mesh = { path = "../../../rust/onair_mesh" }
+onair_ax25 = { path = "../../../rust/onair_ax25" }
+aes = "0.9.4"
+ctr = "0.10.1"
+sha2 = "0.11.3"
+hmac = "0.13.0"
+ed25519-dalek = "3.0.0"
