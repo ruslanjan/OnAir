@@ -24,6 +24,7 @@ pub mod l1;
 pub mod ldpc;
 pub mod ofdm;
 pub mod preamble;
+pub mod remux;
 pub mod route;
 pub mod subframe;
 pub mod tables;
