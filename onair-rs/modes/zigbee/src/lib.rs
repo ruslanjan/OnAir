@@ -11,6 +11,7 @@
 
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
+pub mod flipper;
 pub mod ieee154;
 pub mod sidewalk;
 pub mod sigfox;
@@ -95,6 +96,23 @@ fn sidewalk_gen() -> Box<dyn Generator> {
     Box::new(sidewalk::testsig::SidewalkGen::new(
         SIDEWALK,
         SIDEWALK_RATE,
+        30.0,
+        0.0,
+        1,
+    ))
+}
+
+pub const FLIPPER: ModeId = ModeId("flipper_chat");
+/// Flipper chat: the channel at 200 ksps (the receiver's own channel rate).
+pub const FLIPPER_RATE: f64 = 200.0e3;
+
+fn flipper_rx() -> Box<dyn Receiver> {
+    Box::new(flipper::rx::FlipperReceiver::new(FLIPPER, FLIPPER_RATE))
+}
+fn flipper_gen() -> Box<dyn Generator> {
+    Box::new(flipper::testsig::FlipperGen::new(
+        FLIPPER,
+        FLIPPER_RATE,
         30.0,
         0.0,
         1,
@@ -188,4 +206,25 @@ pub const MODES: &[ModeDef] = &[
         receiver: sidewalk_rx,
         generator: Some(sidewalk_gen),
     },
+    ModeDef {
+        info: ModeInfo {
+            id: FLIPPER,
+            name: "Flipper Zero Sub-GHz chat",
+            group: MESH,
+            blurb: "Flipper Zero Sub-GHz chat: the lines Flippers send on 433.92 MHz, plain or AES-encrypted with your chat password (receive only here)",
+            default_frequency: proto_default_hz(),
+            sample_rate: FLIPPER_RATE,
+            source_rate: 2.0e6,
+            bandwidth: 100.0e3,
+            band_center: 0.0,
+            audio: false,
+            keys: "flipper zero flipperzero esubghz esubghz_chat enhanced sub-ghz subghz chat cc1101 gfsk 433 433.92 315 868 915 text message aes gcm password key",
+        },
+        receiver: flipper_rx,
+        generator: Some(flipper_gen),
+    },
 ];
+
+const fn proto_default_hz() -> f64 {
+    flipper::proto::DEFAULT_HZ
+}

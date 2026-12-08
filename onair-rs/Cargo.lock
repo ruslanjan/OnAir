@@ -3119,10 +3119,12 @@ dependencies = [
 name = "onair-mode-zigbee"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "log",
  "onair-core",
  "onair-dsp",
  "rustfft",
+ "sha2",
 ]
 
 [[package]]
