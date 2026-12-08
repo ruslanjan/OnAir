@@ -13,6 +13,7 @@ pub mod cw;
 pub mod fsq;
 pub mod js8;
 pub mod psk;
+pub mod roshf;
 pub mod sitor;
 
 use onair_core::{ModeDef, ModeInfo};
@@ -101,4 +102,20 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: fsq::receiver,
     generator: Some(fsq::generator),
+}, ModeDef {
+    info: ModeInfo {
+        id: roshf::ID,
+        name: "ROS (HF)",
+        group: TEXT,
+        blurb: "ROS weak-signal HF chat mode (detector): every 2 s the last 16 s are measured for the publicly described ROS physical layer, one tone at a time on a fine grid (about 144 tones, 15.6 Hz apart), about 2.25 kHz wide, 4 / 8 / 16 baud; the sub-mode is named, the text is NOT decoded (no public spec)",
+        default_frequency: 14.080e6,
+        sample_rate: common::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 3_000.0,
+        band_center: 1_550.0,
+        audio: false,
+        keys: "ros hf ros16 ros8 ros4 mfsk weak signal detector hf amateur digital",
+    },
+    receiver: roshf::receiver,
+    generator: Some(roshf::generator),
 }];
