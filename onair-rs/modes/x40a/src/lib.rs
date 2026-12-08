@@ -11,6 +11,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod stl;
 pub mod dcr;
 pub mod nxdn;
 pub mod gsc;
@@ -305,4 +306,21 @@ pub const MODES: &[ModeDef] = &[
         dcr::receiver,
         dcr::generator,
     ),
+    ModeDef {
+        info: ModeInfo {
+            id: stl::ID,
+            name: "STL link (studio-to-transmitter)",
+            group: "Broadcast Radio",
+            blurb: "STL link: composite or mono analogue studio-to-transmitter audio (simulated only)",
+            default_frequency: 947.5e6,
+            sample_rate: stl::RATE,
+            source_rate: 1_000_000.0,
+            bandwidth: 400_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "stl studio transmitter link aural broadcast composite mpx fm 950 mhz part 74 stereo pilot rds sca",
+        },
+        receiver: stl::receiver,
+        generator: Some(stl::generator),
+    },
 ];
