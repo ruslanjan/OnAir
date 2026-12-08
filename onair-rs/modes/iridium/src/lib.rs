@@ -10,6 +10,7 @@
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
 pub mod acarspos;
+pub mod aero;
 pub mod iridium;
 pub mod util;
 
