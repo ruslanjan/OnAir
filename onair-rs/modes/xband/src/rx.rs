@@ -159,6 +159,7 @@ pub struct XbandRx {
     next_img: u64,
     seen: BTreeSet<(u32, u32)>,
     decodes: Vec<Decode>,
+    syms: Vec<(f32, f32)>,
 }
 
 impl XbandRx {
@@ -228,6 +229,7 @@ impl XbandRx {
             next_img: 0,
             seen: BTreeSet::new(),
             decodes: Vec::new(),
+            syms: Vec::new(),
         }
     }
 
@@ -593,7 +595,11 @@ impl XbandRx {
     // ---- frames ----
     fn frame(&mut self) {
         self.st.asm_hits += 1;
-        let raw = self.tmp.clone();
+        let raw = if self.cadu_plain.is_some() {
+            self.tmp.clone()
+        } else {
+            Vec::new()
+        };
         let mut e = self.cadu.decode(&mut self.tmp);
         if e.is_none() {
             if let Some(c) = &self.cadu_plain {
@@ -987,7 +993,7 @@ impl Receiver for XbandRx {
         }
         self.st.level_db = (10.0 * (e / n.max(1) as f64).max(1e-12).log10()) as f32;
         // the demodulator calls back for each symbol; the symbols are handled after it (two borrows)
-        let mut syms: Vec<(f32, f32)> = Vec::with_capacity(iq.len() / 2 + 4);
+        let mut syms = std::mem::take(&mut self.syms);
         for chunk in iq.chunks(1 << 16) {
             syms.clear();
             self.dem.feed(chunk, &mut |i, q| syms.push((i, q)));
@@ -996,6 +1002,8 @@ impl Receiver for XbandRx {
             }
             self.n_in += chunk.len() as u64;
         }
+        syms.clear();
+        self.syms = syms;
         let now = self.n_in as f64 / self.rate;
         let last = self.last_frame_n as f64 / self.rate;
         if self.dem.acquired {

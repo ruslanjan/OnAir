@@ -24,7 +24,7 @@ pub struct GenConfig {
     pub cfo_hz: f64,
     pub clock_ppm: f64,
     pub phase_deg: f64,
-    /// 0..3: 90 degree steps, + 4: the Q rail inverted.
+    /// 0..3: 90 degree steps of the carrier, + 4: the Q rail inverted (the spectrum mirrored).
     pub ambiguity: u32,
     pub seed: u64,
 }
@@ -538,17 +538,8 @@ impl XbandGen {
             let b = self.bits.pop_front().unwrap_or(0);
             let x = if a != 0 { 1.0 } else { -1.0 };
             let y = if b != 0 { 1.0 } else { -1.0 };
-            let (ax, mut by) = match self.cfg.ambiguity & 3 {
-                0 => (x, y),
-                1 => (-y, x),
-                2 => (-x, -y),
-                _ => (y, -x),
-            };
-            if self.cfg.ambiguity & 4 != 0 {
-                by = -by;
-            }
-            self.i_ring[k] = ax;
-            self.q_ring[k] = by;
+            self.i_ring[k] = x;
+            self.q_ring[k] = y;
         } else {
             while self.bits.is_empty() {
                 self.framer.push_bits(&mut self.bits);
@@ -576,6 +567,16 @@ impl XbandGen {
                 if self.syms == 2 {
                     b += self.q_ring[(k & 63) as usize] * self.pulse.h(d - oq);
                 }
+            }
+            // the phase ambiguity on the shaped signal (a rotation moves an OQPSK rail by half a symbol)
+            let (a, mut b) = match self.cfg.ambiguity & 3 {
+                0 => (a, b),
+                1 => (-b, a),
+                2 => (-a, -b),
+                _ => (b, -a),
+            };
+            if self.cfg.ambiguity & 4 != 0 {
+                b = -b;
             }
             let (c, s) = self.rot;
             let (a, b) = (a as f64 * self.scale, b as f64 * self.scale);

@@ -95,7 +95,7 @@ impl AvhrrCal {
     /// From the ten-bit words of a packet (from byte 14): PRTs at 10297.., black body views at 10305 + 5 i + j + 2,
     /// space views at 5 i + j + 2.
     pub fn set_line(&mut self, y: usize, is3b: bool, w: &[u16]) {
-        if w.len() < 10360 || y < self.base {
+        if w.len() < 10355 || y < self.base {
             return;
         }
         if y - self.base >= CAL_MAX {
