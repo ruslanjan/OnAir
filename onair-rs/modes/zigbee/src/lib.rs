@@ -14,6 +14,7 @@ use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 pub mod flipper;
 pub mod ieee154;
 pub mod loraraw;
+pub mod lrfhss;
 pub mod sidewalk;
 pub mod sigfox;
 pub mod util;
@@ -130,6 +131,20 @@ fn loraraw_rx() -> Box<dyn Receiver> {
 fn loraraw_gen() -> Box<dyn Generator> {
     let c = loraraw::testsig::GenConfig::new(LORARAW_RATE, loraraw::testsig::schedule(0x12));
     Box::new(loraraw::testsig::LoraRawGen::new(LORARAW, c))
+}
+
+pub const LRFHSS: ModeId = ModeId("lr_fhss");
+/// LR-FHSS: 4096 x 488.28125 Hz = 2 Msps, one FFT bin per symbol rate; the 1523 kHz channel fits.
+pub const LRFHSS_RATE: f64 = 2.0e6;
+
+fn lrfhss_rx() -> Box<dyn Receiver> {
+    Box::new(lrfhss::rx::LrfhssReceiver::new(LRFHSS, LRFHSS_RATE))
+}
+fn lrfhss_gen() -> Box<dyn Generator> {
+    Box::new(lrfhss::testsig::LrfhssGen::new(
+        LRFHSS,
+        lrfhss::testsig::GenConfig::new(LRFHSS_RATE),
+    ))
 }
 
 /// The modes of this crate.
@@ -252,5 +267,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: loraraw_rx,
         generator: Some(loraraw_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: LRFHSS,
+            name: "LR-FHSS",
+            group: MESH,
+            blurb: "LR-FHSS: LoRaWAN long-range frequency-hopping uplinks (GMSK 488 bit/s hopping over 137 / 336 / 1523 kHz): headers, hop sequence, payload and the LoRaWAN header",
+            default_frequency: 868.3e6,
+            sample_rate: LRFHSS_RATE,
+            source_rate: LRFHSS_RATE,
+            bandwidth: 1.6e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "lr-fhss lrfhss lora fhss frequency hopping semtech lorawan lr1110 lr1120 sx1261 sx1262 satellite iot eu868 us915 dr8 dr9 dr10 dr11 dr5 dr6 gmsk 868 915 uplink",
+        },
+        receiver: lrfhss_rx,
+        generator: Some(lrfhss_gen),
     },
 ];

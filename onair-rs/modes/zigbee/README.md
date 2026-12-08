@@ -69,6 +69,15 @@ automatic or set. The LoRa PHY is the mesh crate's (`onair-mode-mesh::phy`, afte
 (or none) is one decode: bytes as hex and text, SF, bandwidth, coding rate, sync word, SNR, level, offset; a frame locked by two
 settings is reported once. Test signal: the C++ schedule of nine frames.
 
+### `lr_fhss` - LR-FHSS (core/src/lrfhss)
+
+LoRaWAN LR-FHSS uplinks at 2 Msps (4096 samples a symbol; 0.5 and 1 Msps work too): carriers found by a per-symbol FFT against a
+per-bin noise floor, the header (sync word in both polarities, tail-biting Viterbi, CRC-8) gives the hop sequence, every payload
+fragment is cut at its known carrier, one inter-hop gap fitted to all fragments, Viterbi and CRC-16, then the LoRaWAN header
+(the mesh crate's parser) and the data-rate label (EU868 DR8 - DR11, US915 DR5 / DR6). Header replicas are merged, each packet
+decodes once. Framing, codes and hop generator follow Semtech's sx126x driver (The Clear BSD License, Copyright Semtech
+Corporation 2021). Test signal: the C++ four LoRaWAN uplinks with three headers each.
+
 ## Tests (`cargo test --release -p onair-mode-zigbee`)
 
 * Zigbee O-QPSK: all 12 frames at 30 dB; all but at most one at 4 dB SNR (in 2 MHz) with a +60 kHz offset and a +40 ppm clock
@@ -85,6 +94,9 @@ settings is reported once. Test signal: the C++ schedule of nine frames.
   100 kHz) with +8 kHz offset; without a key at 1 Msps and -10 kHz the encrypted lines show as not readable.
 * LoRa (raw): the whole nine-frame schedule found by the automatic search at 0 dB SNR (in 125 kHz) with +5 kHz and 20 ppm;
   SF9 / 125 kHz with sync word 0x34 at -8 dB; a sync word not searched gives nothing.
+* LR-FHSS: header and payload round trip for all four coding rates with symbol errors; hop positions in range for every
+  sequence; all four uplinks at 10 dB (in 488 Hz) with +1.2 kHz and 10 ppm at 0.5 Msps; at 6 dB with two noise seeds (5 dB
+  fails sometimes); CR 2/3 at 2 Msps with -3 kHz.
 * Blocks of 1, 37 and 4096 samples give the same decodes; empty, NaN, huge and random input and 20 000 random PSDUs do not panic.
 
 ## Not ported
@@ -92,6 +104,8 @@ settings is reported once. Test signal: the C++ schedule of nine frames.
 * LoRa (raw): implicit-header frames (the mesh crate's `Params` has no implicit header mode: wanted change below), the
   frequency-domain channeliser for three bandwidths (the time-domain one is used), the Signal Lab search and the wideband survey
   (loraraw_lab.cpp, loraraw_survey.cpp), the channel offset setting (the engine tunes the channel).
+* LR-FHSS: input rates other than 0.5 / 1 / 2 Msps (the C++ resamples; the engine always delivers 2 Msps), the signal offset
+  and the level history plot.
 * Flipper chat: sending lines (the transmitter): the Rust receiver API has no transmit path.
 
 * Zigbee / Thread: the key store and decryption of the C++ (link keys, ZigBeeAlliance09, install codes), the PCAP writer, the wire
