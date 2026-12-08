@@ -5,6 +5,7 @@
 //!
 //! * COSPAS-SARSAT 406 MHz (first and second generation beacons) - `core/src/sarsat/`
 //! * Argos (uplink PTT-A2 and downlink) - `core/src/argos/`
+//! * GOES DCS and Meteosat HRDCP - `core/src/goesdcs/`
 
 #![allow(
     clippy::needless_range_loop,
@@ -13,6 +14,7 @@
 )]
 
 pub mod argos;
+pub mod goesdcs;
 pub mod sarsat;
 pub mod util;
 
@@ -20,6 +22,7 @@ use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
 const SARSAT: ModeId = ModeId("cospas_sarsat_406_mhz");
 const ARGOS: ModeId = ModeId("argos");
+const GOES_DCS: ModeId = ModeId("goes_dcs");
 
 fn sarsat_rx() -> Box<dyn Receiver> {
     Box::new(sarsat::rx::SarsatReceiver::new(SARSAT, sarsat::RATE))
@@ -40,6 +43,21 @@ fn argos_gen() -> Box<dyn Generator> {
         ARGOS,
         argos::RATE,
         &argos::tx::GenOptions::default(),
+    ))
+}
+
+fn goes_dcs_rx() -> Box<dyn Receiver> {
+    Box::new(goesdcs::rx::DcsReceiver::new(
+        GOES_DCS,
+        goesdcs::RATE,
+        "GOES DCS",
+    ))
+}
+fn goes_dcs_gen() -> Box<dyn Generator> {
+    Box::new(goesdcs::tx::DcsGen::new(
+        GOES_DCS,
+        goesdcs::RATE,
+        &goesdcs::tx::GenOptions::default(),
     ))
 }
 
@@ -78,5 +96,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: argos_rx,
         generator: Some(argos_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: GOES_DCS,
+            name: "GOES DCS",
+            group: "Rescue & Tracking",
+            blurb: "GOES / Meteosat DCS: data collection platform reports (100, 300 and 1200 bit/s) from the whole 401.7 - 402.1 MHz band, with the platform table (receive only)",
+            default_frequency: goesdcs::DEFAULT_HZ,
+            sample_rate: goesdcs::RATE,
+            source_rate: 960_000.0,
+            bandwidth: 480_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "goes dcs dcp data collection platform 401.7 401.8 401.9 402 noaa nesdis meteosat himawari eumetsat hydrology river gauge rain weather station telemetry pseudo-binary",
+        },
+        receiver: goes_dcs_rx,
+        generator: Some(goes_dcs_gen),
     },
 ];
