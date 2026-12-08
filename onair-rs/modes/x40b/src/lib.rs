@@ -19,9 +19,11 @@ pub mod passband;
 pub mod phasenoise;
 pub mod pttlog;
 pub mod rcppm;
+pub mod rivet;
 pub mod ssbtest;
 pub mod uvb76;
 pub mod vlfmsk;
+pub mod xpa;
 
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
@@ -214,5 +216,31 @@ pub const MODES: &[ModeDef] = &[
         "bell 103 v.21 v.23 bell 202 fsk modem afsk async 300 baud 1200 baud chu time signal 7850 3330 14670 telephone",
         fskmodem::receiver,
         fskmodem::generator,
+    ),
+    def(
+        xpa::ID,
+        "XPA (10 / 20 Bd)",
+        "HF Telegraph & FSK",
+        "XPA number-group MFSK sender, 10 and 20 baud",
+        6.0e6,
+        rivet::RATE,
+        48_000.0,
+        3_000.0,
+        "xpa mfsk 20 tone number station 10 baud 20 baud russian intelligence rivet five figure groups",
+        xpa::receiver,
+        xpa::generator,
+    ),
+    def(
+        xpa::ID2,
+        "XPA2",
+        "HF Telegraph & FSK",
+        "XPA2 number-group MFSK sender, 7.8125 baud",
+        6.0e6,
+        rivet::RATE,
+        48_000.0,
+        3_000.0,
+        "xpa2 mfsk 16 tone number station 7.8 baud russian intelligence rivet five figure groups",
+        xpa::receiver2,
+        xpa::generator2,
     ),
 ];
