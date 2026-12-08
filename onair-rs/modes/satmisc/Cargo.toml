@@ -11,3 +11,6 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
+sgp4 = { version = "2.4.0", default-features = false, features = ["alloc", "libm"] }
