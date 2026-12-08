@@ -2428,8 +2428,13 @@ name = "onair-mode-atsc3"
 version = "0.1.0"
 dependencies = [
  "log",
+ "miniz_oxide 0.8.9",
  "onair-core",
  "onair-dsp",
+ "onair-mode-tvcore",
+ "onair_fec",
+ "roxmltree",
+ "rustfft",
 ]
 
 [[package]]

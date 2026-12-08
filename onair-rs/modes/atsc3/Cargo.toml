@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-atsc3"
-description = "OnAir modes: atsc3"
+description = "OnAir modes: atsc3 (ATSC 3.0, NextGen TV)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,9 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-tvcore.workspace = true
 log.workspace = true
+rustfft.workspace = true
+onair_fec = { path = "../../../rust/onair_fec" }
+miniz_oxide = "0.8.9"
+roxmltree = "0.21.2"
