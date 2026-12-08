@@ -6,9 +6,7 @@
 //! DVB-SH fields (5.7.4.3.2), the constellations and the soft demapper. The DVB-T carrier tables, pilot sequence,
 //! constellations and demapper are copied from `modes/dvbt` (EN 300 744).
 
-use crate::fec::{
-    CU_BITS, NUM_PATTERNS, SH_FRAME_CU, TiConfig, codewords_per_sh_frame, ti_delays,
-};
+use crate::fec::{CU_BITS, NUM_PATTERNS, SH_FRAME_CU, TiConfig, codewords_per_sh_frame, ti_delays};
 use onair_core::Complex32;
 use std::sync::OnceLock;
 
@@ -111,7 +109,11 @@ impl Params {
 
 /// Bits one stream carries per data cell (2: QPSK and each stream of hierarchical 16-QAM; 4: 16-QAM).
 pub fn stream_bits_per_cell(p: &Params) -> usize {
-    if p.modulation == QAM16 && p.hier == 0 { 4 } else { 2 }
+    if p.modulation == QAM16 && p.hier == 0 {
+        4
+    } else {
+        2
+    }
 }
 pub fn stream_bits_per_symbol(p: &Params) -> usize {
     data_carriers(p.mode) * stream_bits_per_cell(p)
@@ -281,7 +283,12 @@ pub fn tps_bits(p: &Params, fi: usize, sf_in_sh: usize) -> [u8; 68] {
     const B48: [u32; 4] = [2, 12, 18, 28];
     match fi {
         0 => put(&mut s, 30, 33, p.pat_hp as u32),
-        2 => put(&mut s, 30, 33, if p.hier != 0 { p.pat_lp as u32 } else { 0 }),
+        2 => put(
+            &mut s,
+            30,
+            33,
+            if p.hier != 0 { p.pat_lp as u32 } else { 0 },
+        ),
         _ => put(&mut s, 30, 33, bits_b(w, B30[fi], 4)),
     }
     put(&mut s, 34, 34, bits_b(w, B34[fi], 1));
@@ -396,7 +403,11 @@ pub fn tps_combine(f: &[TpsFrame; 4]) -> Option<(Params, usize)> {
         if t.frame_idx != i || !t.sh {
             return None;
         }
-        if t.mode != f[0].mode || t.guard != f[0].guard || t.modulation != f[0].modulation || t.hier != f[0].hier {
+        if t.mode != f[0].mode
+            || t.guard != f[0].guard
+            || t.modulation != f[0].modulation
+            || t.hier != f[0].hier
+        {
             return None;
         }
     }
@@ -411,7 +422,11 @@ pub fn tps_combine(f: &[TpsFrame; 4]) -> Option<(Params, usize)> {
         pat_hp: f[0].s30_33 as usize,
         ..Default::default()
     };
-    p.pat_lp = if p.hier != 0 { f[2].s30_33 as usize } else { p.pat_hp };
+    p.pat_lp = if p.hier != 0 {
+        f[2].s30_33 as usize
+    } else {
+        p.pat_hp
+    };
     if p.pat_hp >= NUM_PATTERNS || p.pat_lp >= NUM_PATTERNS {
         return None;
     }
@@ -469,7 +484,6 @@ const TPS8K: [u16; 68] = [
     5095, 5146, 5162, 5321, 5458, 5525, 5681, 5707, 5800, 5902, 6013, 6185, 6331, 6374, 6398, 6581,
     6706, 6799,
 ];
-
 
 /// The pilot reference sequence w_k, k = 0..6816.
 pub fn prbs_w() -> &'static [u8] {
@@ -533,7 +547,6 @@ pub fn constellation(modulation: u8, hier: u8) -> Vec<Complex32> {
     }
     pts
 }
-
 
 /// Per-axis LLR tables of a constellation: for label bit j, the axis it moves and f(y) = min(bit 1) - min(bit 0) of
 /// the squared distance on that axis, sampled on a grid (linear interpolation in between: the function is piecewise
@@ -610,7 +623,6 @@ impl Demapper {
         }
     }
 }
-
 
 #[cfg(test)]
 mod tests {

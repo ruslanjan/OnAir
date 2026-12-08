@@ -4,12 +4,14 @@
 //! OnAir modes: DVB-SH (ETSI EN 302 583), the OFDM form SH-A and the TDM form SH-B.
 
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+// `!(x > y)` is meant: it is also true for NaN
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod fec;
 pub mod fft;
 pub mod front;
-pub mod ofdm_gen;
 pub mod ofdm;
+pub mod ofdm_gen;
 pub mod receiver;
 pub mod rx;
 pub mod tdm;

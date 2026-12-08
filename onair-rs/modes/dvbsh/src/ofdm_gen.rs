@@ -7,7 +7,7 @@
 //! stream), pilots and the DVB-SH TPS.
 
 use crate::fec::{
-    IU_BITS, PACKETS, SH_FRAME_CU, SH_FRAME_IU, TC_INPUT, TiConfig, TimeInterleaver, CU_BITS,
+    CU_BITS, IU_BITS, PACKETS, SH_FRAME_CU, SH_FRAME_IU, TC_INPUT, TiConfig, TimeInterleaver,
     build_eframe, codewords_per_sh_frame, data_cu, encode_codeword, prbs_bits, ti_delays,
 };
 use crate::fft::Fft;
@@ -51,7 +51,8 @@ impl Chain {
         sh.resize(SH_FRAME_IU * IU_BITS, 0);
         let mut iu = [0u8; IU_BITS];
         for i in 0..SH_FRAME_IU {
-            self.ti.process(&sh[i * IU_BITS..(i + 1) * IU_BITS], &mut iu);
+            self.ti
+                .process(&sh[i * IU_BITS..(i + 1) * IU_BITS], &mut iu);
             self.bits.extend(iu.iter());
         }
     }
@@ -207,8 +208,7 @@ impl OfdmGenerator {
                     di += 1;
                 }
                 1 | 2 => {
-                    x[bin(k)] =
-                        Complex32::new(if w[k] != 0 { -4.0 / 3.0 } else { 4.0 / 3.0 }, 0.0)
+                    x[bin(k)] = Complex32::new(if w[k] != 0 { -4.0 / 3.0 } else { 4.0 / 3.0 }, 0.0)
                 }
                 _ => {}
             }

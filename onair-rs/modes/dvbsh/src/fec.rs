@@ -392,8 +392,11 @@ fn trellis() -> &'static Trellis {
 
 /// Where each transmitted symbol comes from: stream (0 X, 1 Y0, 2 Y1, 3 X', 4 Y'0, 5 Y'1) and period (0..K+2; the
 /// tail periods of encoder 1 and of encoder 2 each counted K, K+1, K+2).
-fn output_map(k: usize, pat: usize) -> Arc<Vec<(u8, u32)>> {
-    static C: OnceLock<Mutex<HashMap<(usize, usize), Arc<Vec<(u8, u32)>>>>> = OnceLock::new();
+type OutputMap = Vec<(u8, u32)>;
+type OutputMaps = HashMap<(usize, usize), Arc<OutputMap>>;
+
+fn output_map(k: usize, pat: usize) -> Arc<OutputMap> {
+    static C: OnceLock<Mutex<OutputMaps>> = OnceLock::new();
     cache(&C, (k, pat), || {
         let mut m = Vec::new();
         let d = DATA_PAT[pat].as_bytes();
@@ -424,7 +427,7 @@ const NEG_HALF: f32 = NEG * 0.5;
 #[inline]
 fn maxs(a: f32, b: f32) -> f32 {
     let d = (a - b).abs();
-    a.max(b) + (0.6931 - 0.3 * d).max(0.0)
+    a.max(b) + (std::f32::consts::LN_2 - 0.3 * d).max(0.0)
 }
 
 /// One constituent decoder (log-MAP, linear correction). ls: systematic channel LLR (K + 3, the tail included), la:
@@ -796,7 +799,7 @@ pub fn ti_delays(c: &TiConfig, data_cu_per_sh: usize) -> Option<Vec<usize>> {
     } else {
         c.slices as usize - 1
     };
-    if non_late == 0 || (48 - lt) % non_late != 0 {
+    if non_late == 0 || !(48 - lt).is_multiple_of(non_late) {
         return None;
     }
     let per_slice = (48 - lt) / non_late;
@@ -864,10 +867,8 @@ impl<T: Copy + Default> TimeInterleaver<T> {
         }
         let at = self.pos[j] * IU_BITS;
         let cell = &mut self.fifo[j][at..at + IU_BITS];
-        for i in 0..IU_BITS {
-            out[i] = cell[i];
-            cell[i] = inp[i];
-        }
+        out[..IU_BITS].copy_from_slice(cell);
+        cell.copy_from_slice(&inp[..IU_BITS]);
         self.pos[j] = (self.pos[j] + 1) % d;
     }
 }
@@ -925,7 +926,7 @@ mod tests {
                     let x = if b != 0 { -1.0 } else { 1.0 };
                     let u1 = (rnd() as f32 + 1.0) / 4294967296.0;
                     let u2 = rnd() as f32 / 4294967296.0;
-                    let n = (-2.0 * u1.ln()).sqrt() * (6.2831853 * u2).cos();
+                    let n = (-2.0 * u1.ln()).sqrt() * (std::f32::consts::TAU * u2).cos();
                     2.0 * (x + sigma * n) / (sigma * sigma)
                 })
                 .collect();
@@ -958,7 +959,14 @@ mod tests {
         assert!(ti_delays(&TiConfig { slices: 0, ..c }, SH_FRAME_CU).is_none());
         let mut tx = TimeInterleaver::<u8>::default();
         let mut rx = TimeInterleaver::<u8>::default();
-        let l = ti_delays(&TiConfig { common_multiplier: 2, ..Default::default() }, SH_FRAME_CU).unwrap();
+        let l = ti_delays(
+            &TiConfig {
+                common_multiplier: 2,
+                ..Default::default()
+            },
+            SH_FRAME_CU,
+        )
+        .unwrap();
         tx.configure(&l, false);
         rx.configure(&l, true);
         let total = 48 * tx.lmax();

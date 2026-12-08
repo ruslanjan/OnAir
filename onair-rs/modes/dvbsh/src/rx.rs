@@ -19,6 +19,26 @@ pub(crate) const LLR_SCALE: f32 = 4.0;
 /// Default bound of the time de-interleaver memory.
 pub const MAX_TI_BYTES: usize = 256 << 20;
 
+/// Two independent unit-variance Gaussian values as a complex number (xorshift64 state, Marsaglia's polar method),
+/// for the test signals.
+pub fn gauss_pair(state: &mut u64) -> Complex32 {
+    let mut next = || {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        ((*state >> 40) as f32) * (2.0 / (1u64 << 24) as f32) - 1.0
+    };
+    for _ in 0..64 {
+        let (a, b) = (next(), next());
+        let r = a * a + b * b;
+        if r > 0.0 && r < 1.0 {
+            let m = (-2.0 * r.ln() / r).sqrt();
+            return Complex32::new(a * m, b * m);
+        }
+    }
+    Complex32::new(0.0, 0.0)
+}
+
 /// What the data path hands on.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TsEvent {
@@ -62,7 +82,9 @@ impl CwDecoder {
         bit_deinterleave(llr, pat, &mut self.coded);
         let it = self
             .turbo
-            .decode(&self.coded, TC_INPUT, pat, 8, &mut self.info, &|b| eframe_checks(b));
+            .decode(&self.coded, TC_INPUT, pat, 8, &mut self.info, &|b| {
+                eframe_checks(b)
+            });
         let mut pk = [[0u8; 188]; PACKETS];
         let e = parse_eframe(&self.info, &mut pk);
         st.iterations += it as u64;
@@ -515,7 +537,9 @@ impl OfdmReceiver {
     fn end_of_frame(&mut self) {
         let fi = self.frame_idx;
         match tps_decode(&self.frame_bits, 2) {
-            Some(f) if f.frame_idx == fi && f.mode == self.mode && f.guard == self.guard && f.sh => {
+            Some(f)
+                if f.frame_idx == fi && f.mode == self.mode && f.guard == self.guard && f.sh =>
+            {
                 self.tps_fails = 0;
                 self.tf[fi] = f;
                 self.tf_ok[fi] = true;
@@ -781,8 +805,11 @@ impl OfdmReceiver {
         for &s in &stream {
             let t = (s * LLR_SCALE).round().clamp(-127.0, 127.0);
             let t = if t.is_finite() { t } else { 0.0 };
-            self.iu_acc
-                .push(if t == 0.0 { if s >= 0.0 { 1 } else { -1 } } else { t as i8 });
+            self.iu_acc.push(if t == 0.0 {
+                if s >= 0.0 { 1 } else { -1 }
+            } else {
+                t as i8
+            });
             if self.iu_acc.len() == IU_BITS {
                 self.push_iu(out);
                 self.iu_acc.clear();

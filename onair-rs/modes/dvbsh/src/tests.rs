@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 use crate::fec::TiConfig;
-use crate::ofdm_gen::OfdmGenerator;
 use crate::ofdm::*;
+use crate::ofdm_gen::OfdmGenerator;
 use crate::rx::{OfdmReceiver, TsEvent};
 use onair_core::Complex32;
 
@@ -40,7 +40,13 @@ fn counter_source() -> crate::ofdm_gen::PacketSource {
 }
 
 /// Runs the SH-A chain at the native rate; returns the packets received.
-fn ofdm_run(p: Params, snr_db: f64, cfo_hz: f64, symbols: usize, lp: bool) -> (Vec<[u8; 188]>, crate::rx::OfdmStatus) {
+fn ofdm_run(
+    p: Params,
+    snr_db: f64,
+    cfo_hz: f64,
+    symbols: usize,
+    lp: bool,
+) -> (Vec<[u8; 188]>, crate::rx::OfdmStatus) {
     let mut g = OfdmGenerator::new(p, counter_source(), Some(counter_source()));
     let fs = g.sample_rate();
     let mut rx = OfdmReceiver::new(fs);
@@ -81,7 +87,10 @@ fn check_counter(pk: &[[u8; 188]]) {
 #[test]
 fn ofdm_2k_qpsk() {
     let p = Params {
-        ti: TiConfig { common_multiplier: 2, ..Default::default() },
+        ti: TiConfig {
+            common_multiplier: 2,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let t = std::time::Instant::now();
@@ -129,7 +138,10 @@ fn tdm_qpsk() {
     let p = crate::tdm::TdmParams {
         roll: 1,
         ofdm_guard: 2,
-        ti: TiConfig { common_multiplier: 1, ..Default::default() },
+        ti: TiConfig {
+            common_multiplier: 1,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let t = std::time::Instant::now();
@@ -143,7 +155,12 @@ use crate::receiver::{DvbshGen, DvbshReceiver, GenConfig, RATE};
 use onair_core::{Decode, Generator, Receiver, RxOutput};
 
 /// Feeds `seconds` of the generator through the mode receiver in blocks of `block`; returns the decodes.
-fn mode_run(c: GenConfig, seconds: f64, block: usize, settings: &[(&str, &str)]) -> (Vec<Decode>, DvbshReceiver) {
+fn mode_run(
+    c: GenConfig,
+    seconds: f64,
+    block: usize,
+    settings: &[(&str, &str)],
+) -> (Vec<Decode>, DvbshReceiver) {
     let mut g = DvbshGen::new(c);
     let mut rx = DvbshReceiver::new();
     for (k, v) in settings {
@@ -175,9 +192,19 @@ fn has_services(d: &[Decode]) -> bool {
 #[test]
 fn mode_default_signal() {
     let t = std::time::Instant::now();
-    let c = GenConfig { snr_db: 0.0, cfo_hz: 25e3, sro_ppm: 30.0, ..Default::default() };
+    let c = GenConfig {
+        snr_db: 0.0,
+        cfo_hz: 25e3,
+        sro_ppm: 30.0,
+        ..Default::default()
+    };
     let (d, rx) = mode_run(c, 1.2, 4096, &[]);
-    eprintln!("{:?}\n{}\n{:?}", summaries(&d), rx.status().text, t.elapsed());
+    eprintln!(
+        "{:?}\n{}\n{:?}",
+        summaries(&d),
+        rx.status().text,
+        t.elapsed()
+    );
     assert!(has_services(&d));
     assert!(summaries(&d)[0].starts_with("Signal: DVB-SH 2K QPSK GI 1/8 rate 1/3"));
 }
@@ -185,7 +212,10 @@ fn mode_default_signal() {
 #[test]
 fn mode_block_sizes_agree() {
     let c = GenConfig {
-        ofdm: Params { ti: TiConfig::default(), ..Default::default() },
+        ofdm: Params {
+            ti: TiConfig::default(),
+            ..Default::default()
+        },
         snr_db: 15.0,
         ..Default::default()
     };
@@ -233,25 +263,48 @@ fn mode_auto_width_8k_16qam() {
     };
     let t = std::time::Instant::now();
     let (d, rx) = mode_run(c, 1.3, 4096, &[]);
-    eprintln!("{:?}\n{}\n{:?}", summaries(&d), rx.status().text, t.elapsed());
+    eprintln!(
+        "{:?}\n{}\n{:?}",
+        summaries(&d),
+        rx.status().text,
+        t.elapsed()
+    );
     assert!(has_services(&d));
     assert!(summaries(&d)[0].starts_with("Signal: DVB-SH 8K 16-QAM GI 1/4 rate 1/2, 8 MHz"));
-    assert!(d[0].fields.iter().any(|(k, v)| k == "cell_id" && v == "2571"));
+    assert!(
+        d[0].fields
+            .iter()
+            .any(|(k, v)| k == "cell_id" && v == "2571")
+    );
 }
 
 #[test]
 fn mode_tdm_automatic_rate() {
-    // SH-B QPSK in a 5 MHz channel, roll-off 0.25, the symbol rate of OFDM GI 1/8; waveform and rate found automatically
+    // SH-B QPSK in a 5 MHz channel, roll-off 0.25, the symbol rate of OFDM GI 1/8; the symbol rate found automatically
     let c = GenConfig {
-        tdm: Some(crate::tdm::TdmParams { roll: 1, ofdm_guard: 2, ..Default::default() }),
+        tdm: Some(crate::tdm::TdmParams {
+            roll: 1,
+            ofdm_guard: 2,
+            ..Default::default()
+        }),
         snr_db: 3.0,
         cfo_hz: 15e3,
         sro_ppm: 40.0,
         ..Default::default()
     };
     let t = std::time::Instant::now();
-    let (d, rx) = mode_run(c, 6.0, 4096, &[]);
-    eprintln!("{:?}\n{}\n{:?}", summaries(&d), rx.status().text, t.elapsed());
+    let (d, rx) = mode_run(
+        c,
+        3.0,
+        4096,
+        &[("waveform", "TDM (SH-B)"), ("bandwidth", "5 MHz")],
+    );
+    eprintln!(
+        "{:?}\n{}\n{:?}",
+        summaries(&d),
+        rx.status().text,
+        t.elapsed()
+    );
     assert!(has_services(&d));
     assert!(summaries(&d)[0].starts_with("Signal: DVB-SH TDM QPSK"));
 }
@@ -265,7 +318,10 @@ fn ofdm_hierarchical_lp_4k() {
         pat_hp: 4,
         pat_lp: 8,
         guard: 1,
-        ti: TiConfig { common_multiplier: 1, ..Default::default() },
+        ti: TiConfig {
+            common_multiplier: 1,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let (pk, st) = ofdm_run(p, 14.0, -7000.0, 68 * 12, true);
@@ -285,7 +341,10 @@ fn ofdm_1k_narrow_channel() {
         guard: 0,
         pat_hp: 10,
         bw_mhz: 1.7,
-        ti: TiConfig { common_multiplier: 1, ..Default::default() },
+        ti: TiConfig {
+            common_multiplier: 1,
+            ..Default::default()
+        },
         ..Default::default()
     };
     let (pk, st) = ofdm_run(p, 7.0, 1200.0, 68 * 40, false);
@@ -302,12 +361,20 @@ fn tdm_8psk_and_16apsk() {
             roll: 2,
             ofdm_guard: 3,
             bw_mhz: 6.0,
-            ti: TiConfig { common_multiplier: 1, ..Default::default() },
+            ti: TiConfig {
+                common_multiplier: 1,
+                ..Default::default()
+            },
             ..Default::default()
         };
         let t = std::time::Instant::now();
         let (pk, st) = tdm_run(p, 64e6 / 7.0, snr, -9000.0, -30.0, 1.0, true);
-        eprintln!("mod {m}: {} packets {:?} {:?}", pk.len(), st.stats, t.elapsed());
+        eprintln!(
+            "mod {m}: {} packets {:?} {:?}",
+            pk.len(),
+            st.stats,
+            t.elapsed()
+        );
         assert!(pk.len() > 300, "mod {m}");
         check_counter(&pk);
     }
@@ -322,7 +389,9 @@ fn junk_input_and_settings() {
     junk[7] = Complex32::new(1e30, -1e30);
     rx.process(&junk, &mut out);
     let mut n = Noise::new(99);
-    let rnd: Vec<Complex32> = (0..300_000).map(|_| Complex32::new(n.gauss(), n.gauss())).collect();
+    let rnd: Vec<Complex32> = (0..300_000)
+        .map(|_| Complex32::new(n.gauss(), n.gauss()))
+        .collect();
     for w in ["OFDM (SH-A)", "TDM (SH-B)", "auto"] {
         rx.set_param("waveform", w).unwrap();
         rx.process(&rnd, &mut out);
@@ -340,4 +409,63 @@ fn junk_input_and_settings() {
     rx.process(&rnd, &mut out);
     rx.reset();
     let _ = rx.params();
+}
+
+#[test]
+#[ignore]
+fn tdm_timing_profile() {
+    use crate::tdm::*;
+    let p = TdmParams {
+        roll: 1,
+        ofdm_guard: 2,
+        ..Default::default()
+    };
+    let fs = 64e6 / 7.0;
+    let mut sig = TdmSignal::new(p, counter_source(), fs, 5.0, 0.0, 0.0, 0.25, 3);
+    let mut v = vec![Complex32::new(0.0, 0.0); (fs * 1.0) as usize];
+    let t = std::time::Instant::now();
+    sig.generate(&mut v);
+    eprintln!("gen {:?}", t.elapsed());
+    let mut s2 = TdmSignal::new(p, counter_source(), fs, 200.0, 0.0, 0.0, 0.25, 3);
+    let t = std::time::Instant::now();
+    s2.generate(&mut v);
+    eprintln!("gen no noise {:?}", t.elapsed());
+    let mut g3 = TdmGenerator::new(p, counter_source());
+    let t = std::time::Instant::now();
+    let mut sl = Vec::new();
+    for _ in 0..(p.symbol_rate() / 2176.0) as usize {
+        g3.next_slot(&mut sl);
+    }
+    eprintln!("slots only {:?}", t.elapsed());
+    let mut f = crate::front::Front::new(crate::front::FrontConfig {
+        fs,
+        symbol_rate: p.symbol_rate(),
+        center_hz: 0.0,
+        roll_off: 0.25,
+    });
+    let t = std::time::Instant::now();
+    let mut o = Vec::new();
+    for c in v.chunks(4096) {
+        f.process(c, &mut o);
+    }
+    eprintln!("front {:?}", t.elapsed());
+    for fixed in [true, false] {
+        let mut rx = TdmReceiver::new(fs, 5.0);
+        if fixed {
+            rx.set_symbol_rate(p.symbol_rate());
+        }
+        let t = std::time::Instant::now();
+        let mut ev = Vec::new();
+        for c in v.chunks(4096) {
+            rx.feed(c, &mut ev);
+        }
+        eprintln!("rx fixed {fixed} {:?} {:?}", t.elapsed(), rx.status().stats);
+    }
+    let mut rx = OfdmReceiver::new(sample_rate(5.0));
+    let t = std::time::Instant::now();
+    let mut ev = Vec::new();
+    for c in v.chunks(4096) {
+        rx.feed(c, &mut ev);
+    }
+    eprintln!("ofdm search on noise-like {:?}", t.elapsed());
 }

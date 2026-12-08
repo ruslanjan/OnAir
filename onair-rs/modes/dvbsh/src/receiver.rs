@@ -11,7 +11,9 @@ use crate::ofdm::{self, Params, QAM16, guard_name, mode_name, sample_rate};
 use crate::ofdm_gen::{OfdmGenerator, PacketSource};
 use crate::rx::{OfdmReceiver, TsEvent};
 use crate::tdm::{TdmParams, TdmReceiver, TdmSignal, tdm_mod_name};
-use onair_core::{Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus};
+use onair_core::{
+    Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+};
 use onair_dsp::nco::Mixer;
 use onair_dsp::resample::Resampler;
 use onair_mode_tvcore::frontend::TvFrontEnd;
@@ -174,13 +176,21 @@ impl DvbshReceiver {
                     let mut d = format!(
                         "DVB-SH {} {}{} GI {} rate {}",
                         mode_name(p.mode),
-                        if p.modulation == QAM16 { "16-QAM" } else { "QPSK" },
+                        if p.modulation == QAM16 {
+                            "16-QAM"
+                        } else {
+                            "QPSK"
+                        },
                         if p.hier != 0 { " hierarchical" } else { "" },
                         guard_name(p.guard),
                         rate_name(p.pat_hp)
                     );
                     if p.hier != 0 {
-                        d += &format!(" (alpha {}, LP rate {})", [1, 1, 2, 4][p.hier as usize & 3], rate_name(p.pat_lp));
+                        d += &format!(
+                            " (alpha {}, LP rate {})",
+                            [1, 1, 2, 4][p.hier as usize & 3],
+                            rate_name(p.pat_lp)
+                        );
                     }
                     d + &format!(", {} MHz", self.bw())
                 }
@@ -195,7 +205,9 @@ impl DvbshReceiver {
             match s.modulation {
                 Some(m) if s.symbol_rate > 0.0 => {
                     s.ti_lmax as f64 * 48.0 * crate::fec::IU_BITS as f64
-                        / (s.symbol_rate * crate::tdm::tdm_bits_per_symbol(m) as f64 * crate::tdm::SLOT_DATA as f64
+                        / (s.symbol_rate
+                            * crate::tdm::tdm_bits_per_symbol(m) as f64
+                            * crate::tdm::SLOT_DATA as f64
                             / crate::tdm::SLOT_SYMBOLS as f64)
                 }
                 _ => 0.0,
@@ -204,8 +216,10 @@ impl DvbshReceiver {
             let s = self.ofdm.status();
             match s.params {
                 Some(p) => {
-                    let sym = (ofdm::fft_n(p.mode) + ofdm::guard_samples(p.mode, p.guard)) as f64 / sample_rate(self.bw());
-                    let iu = sym / (ofdm::stream_bits_per_symbol(&p) as f64 / crate::fec::IU_BITS as f64);
+                    let sym = (ofdm::fft_n(p.mode) + ofdm::guard_samples(p.mode, p.guard)) as f64
+                        / sample_rate(self.bw());
+                    let iu = sym
+                        / (ofdm::stream_bits_per_symbol(&p) as f64 / crate::fec::IU_BITS as f64);
                     s.ti_lmax as f64 * 48.0 * iu
                 }
                 None => 0.0,
@@ -235,7 +249,14 @@ impl DvbshReceiver {
                 .field("waveform", "OFDM (SH-A)")
                 .field("fft", mode_name(p.mode))
                 .field("guard", guard_name(p.guard))
-                .field("modulation", if p.modulation == QAM16 { "16-QAM" } else { "QPSK" })
+                .field(
+                    "modulation",
+                    if p.modulation == QAM16 {
+                        "16-QAM"
+                    } else {
+                        "QPSK"
+                    },
+                )
                 .field("hierarchy", p.hier)
                 .field("code_rate", rate_name(p.pat_hp))
                 .field("cell_id", p.cell_id)
@@ -269,7 +290,11 @@ impl Receiver for DvbshReceiver {
         }));
         let p = x.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / x.len() as f64;
         let db = (10.0 * p.max(1e-12).log10()) as f32;
-        self.level = if self.level <= -119.0 { db } else { self.level + 0.1 * (db - self.level) };
+        self.level = if self.level <= -119.0 {
+            db
+        } else {
+            self.level + 0.1 * (db - self.level)
+        };
         if let Some(m) = self.mixer.as_mut() {
             m.process_in_place(&mut x);
         }
@@ -321,7 +346,10 @@ impl Receiver for DvbshReceiver {
             let s = self.tdm.status();
             text = match s.level {
                 0 => format!("DVB-SH: searching ({} MHz channel, TDM)", self.bw()),
-                1 => format!("DVB-SH TDM: PL slots found ({:.4} Msym/s), waiting for a frame", s.symbol_rate / 1e6),
+                1 => format!(
+                    "DVB-SH TDM: PL slots found ({:.4} Msym/s), waiting for a frame",
+                    s.symbol_rate / 1e6
+                ),
                 2 => format!(
                     "DVB-SH TDM {}: frames found, waiting for the signalling field",
                     s.modulation.map_or("?", tdm_mod_name)
@@ -330,7 +358,11 @@ impl Receiver for DvbshReceiver {
                     "{}, interleaver {:.2} s{}, code words {} ok {} bad, Es/N0 {:.1} dB, clock {:+.0} ppm",
                     self.describe(),
                     self.ti_seconds(),
-                    if s.ti_too_large { " (too long for this receiver)" } else { "" },
+                    if s.ti_too_large {
+                        " (too long for this receiver)"
+                    } else {
+                        ""
+                    },
                     s.stats.codewords_ok,
                     s.stats.codewords_bad,
                     s.snr_db,
@@ -347,7 +379,11 @@ impl Receiver for DvbshReceiver {
                     "{}, interleaver {:.2} s{}, code words {} ok {} bad, SNR {:.1} dB, CFO {:.0} Hz",
                     self.describe(),
                     self.ti_seconds(),
-                    if s.ti_too_large { " (too long for this receiver)" } else { "" },
+                    if s.ti_too_large {
+                        " (too long for this receiver)"
+                    } else {
+                        ""
+                    },
                     s.stats.codewords_ok,
                     s.stats.codewords_bad,
                     s.snr_db,
@@ -378,11 +414,32 @@ impl Receiver for DvbshReceiver {
 
     fn params(&self) -> Vec<Param> {
         let mut v = vec![
-            Param::choice("bandwidth", "Channel bandwidth", BANDWIDTHS[self.fixed_bw], &BANDWIDTHS),
+            Param::choice(
+                "bandwidth",
+                "Channel bandwidth",
+                BANDWIDTHS[self.fixed_bw],
+                &BANDWIDTHS,
+            ),
             Param::choice("waveform", "Waveform", WAVEFORMS[self.waveform], &WAVEFORMS),
-            Param::bool("low_priority", "Hierarchical 16-QAM: low-priority stream", self.lp),
-            Param::int("tdm_gold_code", "TDM: PL scrambling code number", self.gold as i64, 0, 262_142),
-            Param::float("tdm_symbol_rate", "TDM: symbol rate (0: automatic)", self.tdm_rate, 0.0, 12e6),
+            Param::bool(
+                "low_priority",
+                "Hierarchical 16-QAM: low-priority stream",
+                self.lp,
+            ),
+            Param::int(
+                "tdm_gold_code",
+                "TDM: PL scrambling code number",
+                self.gold as i64,
+                0,
+                262_142,
+            ),
+            Param::float(
+                "tdm_symbol_rate",
+                "TDM: symbol rate (0: automatic)",
+                self.tdm_rate,
+                0.0,
+                12e6,
+            ),
         ];
         v.extend(self.fe.params());
         v
@@ -412,7 +469,9 @@ impl Receiver for DvbshReceiver {
                 self.ofdm.set_low_priority(self.lp);
             }
             "tdm_gold_code" => {
-                let n: u32 = v.parse().map_err(|_| Error::Format(format!("\"{v}\": not a code number")))?;
+                let n: u32 = v
+                    .parse()
+                    .map_err(|_| Error::Format(format!("\"{v}\": not a code number")))?;
                 if n > 262_142 {
                     return Err(Error::Format(format!("\"{v}\": out of range")));
                 }
@@ -420,7 +479,9 @@ impl Receiver for DvbshReceiver {
                 self.tdm.set_gold_code(n);
             }
             "tdm_symbol_rate" => {
-                let r: f64 = v.parse().map_err(|_| Error::Format(format!("\"{v}\": not a number")))?;
+                let r: f64 = v
+                    .parse()
+                    .map_err(|_| Error::Format(format!("\"{v}\": not a number")))?;
                 if !(r.is_finite() && (0.0..=12e6).contains(&r)) {
                     return Err(Error::Format(format!("\"{v}\": out of range")));
                 }
@@ -433,7 +494,11 @@ impl Receiver for DvbshReceiver {
     }
 
     fn set_tuning(&mut self, _center: f64, offset: f64) {
-        self.offset = if offset.is_finite() && offset.abs() < RATE / 2.0 { offset } else { 0.0 };
+        self.offset = if offset.is_finite() && offset.abs() < RATE / 2.0 {
+            offset
+        } else {
+            0.0
+        };
         self.mixer = (self.offset != 0.0).then(|| Mixer::new(RATE, -self.offset));
     }
 }
@@ -461,7 +526,10 @@ impl Default for GenConfig {
     fn default() -> Self {
         GenConfig {
             ofdm: Params {
-                ti: TiConfig { common_multiplier: 4, ..Default::default() },
+                ti: TiConfig {
+                    common_multiplier: 4,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             tdm: None,
@@ -476,14 +544,17 @@ impl Default for GenConfig {
 
 /// A transport stream source: the tvcore test multiplex at `rate` bit/s.
 pub fn test_ts(rate: f64) -> PacketSource {
-    let mut g = TsGen::new(TsGenConfig { mux_rate: rate, ..Default::default() });
+    let mut g = TsGen::new(TsGenConfig {
+        mux_rate: rate,
+        ..Default::default()
+    });
     Box::new(move || g.next_packet())
 }
 
 enum Kind {
     Ofdm {
         g: Box<OfdmGenerator>,
-        rs: Resampler,
+        rs: Box<Resampler>,
         sym: Vec<Complex32>,
         q: Vec<Complex32>,
         head: usize,
@@ -502,7 +573,11 @@ pub struct DvbshGen {
 
 impl DvbshGen {
     pub fn new(c: GenConfig) -> Self {
-        let rate = if c.rate.is_finite() && c.rate > 0.0 { c.rate } else { RATE };
+        let rate = if c.rate.is_finite() && c.rate > 0.0 {
+            c.rate
+        } else {
+            RATE
+        };
         let kind = match c.tdm {
             Some(t) => {
                 let net = t.net_bitrate();
@@ -528,7 +603,11 @@ impl DvbshGen {
                 let g = OfdmGenerator::new(p, test_ts(net * 0.95), lp);
                 Kind::Ofdm {
                     g: Box::new(g),
-                    rs: Resampler::with_passband(fs, rate * (1.0 + c.sro_ppm * 1e-6), 0.95),
+                    rs: Box::new(Resampler::with_passband(
+                        fs,
+                        rate * (1.0 + c.sro_ppm * 1e-6),
+                        0.95,
+                    )),
                     sym: Vec::new(),
                     q: Vec::new(),
                     head: 0,
@@ -544,16 +623,13 @@ impl DvbshGen {
                 0.0
             },
             ph: 0.0,
-            dph: if ofdm { std::f64::consts::TAU * c.cfo_hz / rate } else { 0.0 },
+            dph: if ofdm {
+                std::f64::consts::TAU * c.cfo_hz / rate
+            } else {
+                0.0
+            },
             noise: c.seed.wrapping_mul(0x2545_F491_4F6C_DD1D) | 1,
         }
-    }
-
-    fn u(&mut self) -> f64 {
-        self.noise ^= self.noise << 13;
-        self.noise ^= self.noise >> 7;
-        self.noise ^= self.noise << 17;
-        ((self.noise >> 11) as f64 + 0.5) / (1u64 << 53) as f64
     }
 }
 
@@ -569,7 +645,13 @@ impl Generator for DvbshGen {
                 t.generate(out);
                 return;
             }
-            Kind::Ofdm { g, rs, sym, q, head } => {
+            Kind::Ofdm {
+                g,
+                rs,
+                sym,
+                q,
+                head,
+            } => {
                 let mut tmp = Vec::new();
                 while q.len() - *head < n {
                     g.next_symbol(sym);
@@ -588,10 +670,7 @@ impl Generator for DvbshGen {
             *v *= 0.22 * Complex32::new(self.ph.cos() as f32, self.ph.sin() as f32);
             self.ph = (self.ph + self.dph) % std::f64::consts::TAU;
             if self.sigma > 0.0 {
-                let (a, b) = (self.u(), self.u());
-                let r = (-2.0 * a.ln()).sqrt() as f32 * self.sigma;
-                let t = std::f64::consts::TAU * b;
-                *v += Complex32::new(r * t.cos() as f32, r * t.sin() as f32);
+                *v += crate::rx::gauss_pair(&mut self.noise) * self.sigma;
             }
         }
     }

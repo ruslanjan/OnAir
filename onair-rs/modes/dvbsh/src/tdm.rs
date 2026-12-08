@@ -19,7 +19,6 @@ use crate::front::{Front, FrontConfig, rrc_at};
 use crate::ofdm_gen::PacketSource;
 use crate::rx::{CwDecoder, CwStats, LLR_SCALE, MAX_TI_BYTES, TsEvent};
 use onair_core::Complex32;
-use onair_dsp::resample::Resampler;
 use std::collections::VecDeque;
 use std::f64::consts::PI;
 use std::sync::OnceLock;
@@ -61,18 +60,59 @@ pub fn tdm_roll_off(r: u8) -> f64 {
 /// Table 5.12: rows GI 1/4, 1/8, 1/16, 1/32; per row the roll-offs; per roll-off OFDM QPSK: TDM QPSK, 8PSK, 16APSK,
 /// then OFDM 16-QAM: the same.
 const FRAME_CU: [[[u16; 6]; 3]; 4] = [
-    [[952, 1428, 1904, 476, 714, 952], [896, 1344, 1792, 448, 672, 896], [812, 1218, 1624, 406, 609, 812]],
-    [[868, 1302, 1736, 434, 651, 868], [784, 1176, 1568, 392, 588, 784], [728, 1092, 1456, 364, 546, 728]],
-    [[812, 1218, 1624, 406, 609, 812], [756, 1134, 1512, 378, 567, 756], [700, 1050, 1400, 350, 525, 700]],
-    [[784, 1176, 1568, 392, 588, 784], [728, 1092, 1456, 364, 546, 728], [672, 1008, 1344, 336, 504, 672]],
+    [
+        [952, 1428, 1904, 476, 714, 952],
+        [896, 1344, 1792, 448, 672, 896],
+        [812, 1218, 1624, 406, 609, 812],
+    ],
+    [
+        [868, 1302, 1736, 434, 651, 868],
+        [784, 1176, 1568, 392, 588, 784],
+        [728, 1092, 1456, 364, 546, 728],
+    ],
+    [
+        [812, 1218, 1624, 406, 609, 812],
+        [756, 1134, 1512, 378, 567, 756],
+        [700, 1050, 1400, 350, 525, 700],
+    ],
+    [
+        [784, 1176, 1568, 392, 588, 784],
+        [728, 1092, 1456, 364, 546, 728],
+        [672, 1008, 1344, 336, 504, 672],
+    ],
 ];
 /// Table 5.13 in MHz as fractions: [bandwidth 8, 7, 6, 5, 1.7][GI 1/4, 1/8, 1/16, 1/32][roll-off].
 const RATE: [[[(u32, u32); 3]; 4]; 5] = [
-    [[(34, 5), (32, 5), (29, 5)], [(62, 9), (56, 9), (52, 9)], [(116, 17), (108, 17), (100, 17)], [(224, 33), (208, 33), (64, 11)]],
-    [[(119, 20), (28, 5), (203, 40)], [(217, 36), (49, 9), (91, 18)], [(203, 34), (189, 34), (175, 34)], [(196, 33), (182, 33), (56, 11)]],
-    [[(51, 10), (24, 5), (87, 20)], [(31, 6), (14, 3), (13, 3)], [(87, 17), (81, 17), (75, 17)], [(56, 11), (52, 11), (48, 11)]],
-    [[(17, 4), (4, 1), (29, 8)], [(155, 36), (35, 9), (65, 18)], [(145, 34), (135, 34), (125, 34)], [(140, 33), (130, 33), (40, 11)]],
-    [[(34, 25), (32, 25), (29, 25)], [(62, 45), (56, 45), (52, 45)], [(116, 85), (108, 85), (20, 17)], [(224, 165), (208, 165), (64, 55)]],
+    [
+        [(34, 5), (32, 5), (29, 5)],
+        [(62, 9), (56, 9), (52, 9)],
+        [(116, 17), (108, 17), (100, 17)],
+        [(224, 33), (208, 33), (64, 11)],
+    ],
+    [
+        [(119, 20), (28, 5), (203, 40)],
+        [(217, 36), (49, 9), (91, 18)],
+        [(203, 34), (189, 34), (175, 34)],
+        [(196, 33), (182, 33), (56, 11)],
+    ],
+    [
+        [(51, 10), (24, 5), (87, 20)],
+        [(31, 6), (14, 3), (13, 3)],
+        [(87, 17), (81, 17), (75, 17)],
+        [(56, 11), (52, 11), (48, 11)],
+    ],
+    [
+        [(17, 4), (4, 1), (29, 8)],
+        [(155, 36), (35, 9), (65, 18)],
+        [(145, 34), (135, 34), (125, 34)],
+        [(140, 33), (130, 33), (40, 11)],
+    ],
+    [
+        [(34, 25), (32, 25), (29, 25)],
+        [(62, 45), (56, 45), (52, 45)],
+        [(116, 85), (108, 85), (20, 17)],
+        [(224, 165), (208, 165), (64, 55)],
+    ],
 ];
 fn bw_index(bw: f64) -> Option<usize> {
     [8.0, 7.0, 6.0, 5.0, 1.7]
@@ -84,7 +124,8 @@ pub fn tdm_frame_cu(m: u8, ofdm_guard: u8, roll: u8, ofdm16qam: bool) -> usize {
     if m > 2 || ofdm_guard > 3 || roll > 2 {
         return 0;
     }
-    FRAME_CU[3 - ofdm_guard as usize][roll as usize][if ofdm16qam { 3 } else { 0 } + m as usize] as usize
+    FRAME_CU[3 - ofdm_guard as usize][roll as usize][if ofdm16qam { 3 } else { 0 } + m as usize]
+        as usize
 }
 /// Table 5.13: the symbol rate (symbols/s); 0 if unknown.
 pub fn tdm_symbol_rate(bw: f64, ofdm_guard: u8, roll: u8) -> f64 {
@@ -156,7 +197,10 @@ pub fn pack_signalling(s: &TdmSignalling, b: &mut [u8; SIG_INPUT]) {
 
 /// None when the first CRC fails or the RFU byte is not 0.
 pub fn unpack_signalling(b: &[u8]) -> Option<TdmSignalling> {
-    if b.len() < SIG_INPUT || get_bits(b, 96, 16) != crc16_bits(&b[..96]) as u32 || get_bits(b, 8, 8) != 0 {
+    if b.len() < SIG_INPUT
+        || get_bits(b, 96, 16) != crc16_bits(&b[..96]) as u32
+        || get_bits(b, 8, 8) != 0
+    {
         return None;
     }
     let mut s = TdmSignalling {
@@ -244,22 +288,29 @@ pub fn tdm_constellation(m: u8) -> &'static [Complex32] {
     let c = C.get_or_init(|| {
         let s = std::f32::consts::FRAC_1_SQRT_2;
         let qpsk = (0..4)
-            .map(|l| {
-                Complex32::new(
-                    (1 - 2 * (l >> 1)) as f32 * s,
-                    (1 - 2 * (l & 1)) as f32 * s,
-                )
-            })
+            .map(|l| Complex32::new((1 - 2 * (l >> 1)) as f32 * s, (1 - 2 * (l & 1)) as f32 * s))
             .collect();
         let psk8 = [45.0, 0.0, 180.0, 225.0, 90.0, 315.0, 135.0, 270.0]
             .iter()
             .map(|&d| polar(1.0, d))
             .collect();
         const P: [(usize, usize, f64); 16] = [
-            (0xC, 0, 45.0), (0xE, 0, 135.0), (0xF, 0, 225.0), (0xD, 0, 315.0),
-            (0x4, 1, 15.0), (0x0, 1, 45.0), (0x8, 1, 75.0), (0xA, 1, 105.0),
-            (0x2, 1, 135.0), (0x6, 1, 165.0), (0x7, 1, 195.0), (0x3, 1, 225.0),
-            (0xB, 1, 255.0), (0x9, 1, 285.0), (0x1, 1, 315.0), (0x5, 1, 345.0),
+            (0xC, 0, 45.0),
+            (0xE, 0, 135.0),
+            (0xF, 0, 225.0),
+            (0xD, 0, 315.0),
+            (0x4, 1, 15.0),
+            (0x0, 1, 45.0),
+            (0x8, 1, 75.0),
+            (0xA, 1, 105.0),
+            (0x2, 1, 135.0),
+            (0x6, 1, 165.0),
+            (0x7, 1, 195.0),
+            (0x3, 1, 225.0),
+            (0xB, 1, 255.0),
+            (0x9, 1, 285.0),
+            (0x1, 1, 315.0),
+            (0x5, 1, 345.0),
         ];
         let r = [1.0 / 7f64.sqrt(), 3.0 / 7f64.sqrt()];
         let mut apsk = vec![Complex32::new(0.0, 0.0); 16];
@@ -372,7 +423,8 @@ impl TdmParams {
     /// Useful bit rate of the transport stream.
     pub fn net_bitrate(&self) -> f64 {
         let cu = self.frame_cu_or_table() as f64;
-        let sec = cu / tdm_cu_per_slot(self.modulation) as f64 * SLOT_SYMBOLS as f64 / self.symbol_rate().max(1.0);
+        let sec = cu / tdm_cu_per_slot(self.modulation) as f64 * SLOT_SYMBOLS as f64
+            / self.symbol_rate().max(1.0);
         tdm_codewords(self.frame_cu_or_table(), self.pat) as f64 * 8.0 * 188.0 * 8.0 / sec
     }
 }
@@ -493,24 +545,23 @@ impl TdmGenerator {
     }
 }
 
-/// RRC taps at 4 samples per symbol over 12 symbols, unit energy.
-fn rrc_taps(roll: f64) -> Vec<f32> {
-    let n = 4 * 12 + 1;
-    let c = (n - 1) as f64 / 2.0;
-    let h: Vec<f64> = (0..n).map(|i| rrc_at((i as f64 - c) / 4.0, roll)).collect();
-    let e = h.iter().map(|v| v * v).sum::<f64>().sqrt();
-    h.iter().map(|v| (v / e) as f32).collect()
-}
+/// RRC pulse taps: `PHASES` fractional delays x `SPAN` symbols.
+const PHASES: usize = 512;
+const SPAN: usize = 16;
 
-/// The TDM signal at a sample rate: RRC shaping, resampling with the transmitter clock error, carrier offset and
-/// white noise at `snr_db` Es/N0.
+/// The TDM signal at a sample rate: the symbols shaped by the root raised cosine pulse evaluated directly at each
+/// output instant (so the transmitter clock error needs no separate resampler), the carrier offset and white noise at
+/// `snr_db` Es/N0.
 pub struct TdmSignal {
     tx: TdmGenerator,
-    rrc: Vec<f32>,
-    hist: VecDeque<Complex32>,
-    rs: Resampler,
-    out: Vec<Complex32>,
-    pos: usize,
+    taps: Vec<f32>,
+    syms: VecDeque<Complex32>,
+    /// absolute index of syms[0]
+    sym_base: i64,
+    /// output instant in symbols
+    t: f64,
+    step: f64,
+    slot: Vec<Complex32>,
     ph: f64,
     dph: f64,
     sigma: f32,
@@ -533,25 +584,39 @@ impl TdmSignal {
         let tx = TdmGenerator::new(p, src);
         let p = *tx.params();
         let rsym = p.symbol_rate() * (1.0 + clock_ppm * 1e-6);
-        let pw: f64 = 0.25;
+        let fs = if fs.is_finite() && fs > 0.0 {
+            fs
+        } else {
+            4.0 * rsym
+        };
         let sps = fs / rsym;
-        let gain = level / pw.sqrt();
+        let roll = tdm_roll_off(p.roll);
+        let mut taps = vec![0f32; PHASES * SPAN];
+        for ph in 0..PHASES {
+            for j in 0..SPAN {
+                // delay of symbol j of the window from the output instant
+                let d = ph as f64 / PHASES as f64 + (SPAN / 2 - 1) as f64 - j as f64;
+                taps[ph * SPAN + j] = rrc_at(d, roll) as f32;
+            }
+        }
+        // unit-power symbols through a pulse of unit energy per symbol: unit mean power per sample
         let sigma = if snr_db >= 150.0 {
             0.0
         } else {
-            gain * (pw * sps / 10f64.powf(snr_db / 10.0) / 2.0).sqrt()
+            level * (sps / 10f64.powf(snr_db / 10.0) / 2.0).sqrt()
         };
         TdmSignal {
             tx,
-            rrc: rrc_taps(tdm_roll_off(p.roll)),
-            hist: VecDeque::new(),
-            rs: Resampler::with_passband(4.0 * rsym, fs, 0.9),
-            out: Vec::new(),
-            pos: 0,
+            taps,
+            syms: VecDeque::new(),
+            sym_base: -(SPAN as i64),
+            t: 0.0,
+            step: rsym / fs,
+            slot: Vec::new(),
             ph: 0.0,
             dph: 2.0 * PI * cfo_hz / fs,
             sigma: sigma as f32,
-            gain: gain as f32,
+            gain: level as f32,
             noise: seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
         }
     }
@@ -560,39 +625,34 @@ impl TdmSignal {
         &self.tx
     }
 
-    fn u(&mut self) -> f64 {
-        self.noise ^= self.noise << 13;
-        self.noise ^= self.noise >> 7;
-        self.noise ^= self.noise << 17;
-        ((self.noise >> 11) as f64 + 0.5) / (1u64 << 53) as f64
-    }
-
-    fn more(&mut self) {
-        let mut sl = Vec::new();
-        self.tx.next_slot(&mut sl);
-        let l = self.rrc.len();
-        let k = l.div_ceil(4);
-        let mut x = Vec::with_capacity(sl.len() * 4);
-        for &v in &sl {
-            self.hist.push_front(v);
-            if self.hist.len() > k {
-                self.hist.pop_back();
-            }
-            for p in 0..4 {
-                let mut acc = Complex32::new(0.0, 0.0);
-                for (kk, h) in self.hist.iter().enumerate() {
-                    let t = 4 * kk + p;
-                    if t < l {
-                        acc += h * self.rrc[t];
-                    }
+    pub fn generate(&mut self, out: &mut [Complex32]) {
+        for o in out.iter_mut() {
+            let n0 = self.t.floor();
+            let frac = self.t - n0;
+            let first = n0 as i64 - (SPAN as i64 / 2 - 1);
+            // symbols first .. first + SPAN must be there
+            while self.sym_base + (self.syms.len() as i64) < first + SPAN as i64 {
+                if self.sym_base < 0 && self.syms.is_empty() {
+                    self.syms
+                        .extend(std::iter::repeat_n(Complex32::new(0.0, 0.0), SPAN));
+                    continue;
                 }
-                x.push(acc);
+                self.tx.next_slot(&mut self.slot);
+                self.syms.extend(self.slot.iter());
             }
-        }
-        let mut o = Vec::new();
-        self.rs.process(&x, &mut o);
-        for v in o.iter_mut() {
-            *v *= self.gain * Complex32::new(self.ph.cos() as f32, self.ph.sin() as f32);
+            let drop = (first - self.sym_base).max(0) as usize;
+            if drop > 0 {
+                self.syms.drain(..drop.min(self.syms.len()));
+                self.sym_base += drop as i64;
+            }
+            let p = ((frac * PHASES as f64) as usize).min(PHASES - 1);
+            let h = &self.taps[p * SPAN..(p + 1) * SPAN];
+            let mut acc = Complex32::new(0.0, 0.0);
+            for (j, &w) in h.iter().enumerate() {
+                acc += self.syms[j] * w;
+            }
+            let mut v =
+                acc * self.gain * Complex32::new(self.ph.cos() as f32, self.ph.sin() as f32);
             self.ph += self.dph;
             if self.ph > PI {
                 self.ph -= 2.0 * PI;
@@ -600,27 +660,16 @@ impl TdmSignal {
                 self.ph += 2.0 * PI;
             }
             if self.sigma > 0.0 {
-                let (a, b) = (self.u(), self.u());
-                let r = (-2.0 * a.ln()).sqrt() as f32 * self.sigma;
-                let t = 2.0 * PI * b;
-                *v += Complex32::new(r * t.cos() as f32, r * t.sin() as f32);
+                v += crate::rx::gauss_pair(&mut self.noise) * self.sigma;
             }
-        }
-        self.out.drain(..self.pos);
-        self.pos = 0;
-        self.out.extend_from_slice(&o);
-    }
-
-    pub fn generate(&mut self, out: &mut [Complex32]) {
-        let mut done = 0;
-        while done < out.len() {
-            if self.pos >= self.out.len() {
-                self.more();
+            *o = v;
+            self.t += self.step;
+            if self.t > 1e6 {
+                // keep the precision: move the time origin by whole symbols
+                let sh = self.t.floor() - SPAN as f64;
+                self.t -= sh;
+                self.sym_base -= sh as i64;
             }
-            let k = (out.len() - done).min(self.out.len() - self.pos);
-            out[done..done + k].copy_from_slice(&self.out[self.pos..self.pos + k]);
-            self.pos += k;
-            done += k;
         }
     }
 }
@@ -809,7 +858,13 @@ impl TdmReceiver {
         for roll in 0..3u8 {
             for g in (0..4u8).rev() {
                 let s = tdm_symbol_rate(self.bw, g, roll);
-                if s > 0.0 && s * 1.4 < self.fs && !self.cands.iter().any(|c| (c.0 - s).abs() < 1.0 && c.1 == tdm_roll_off(roll)) {
+                if s > 0.0
+                    && s * 1.4 < self.fs
+                    && !self
+                        .cands
+                        .iter()
+                        .any(|c| (c.0 - s).abs() < 1.0 && c.1 == tdm_roll_off(roll))
+                {
                     self.cands.push((s, tdm_roll_off(roll)));
                 }
             }
@@ -835,7 +890,10 @@ impl TdmReceiver {
         let (rate, ro) = if self.fixed_rate > 0.0 {
             (self.fixed_rate, 0.25)
         } else {
-            self.cands.get(self.cand).copied().unwrap_or((self.fs / 4.0, 0.25))
+            self.cands
+                .get(self.cand)
+                .copied()
+                .unwrap_or((self.fs / 4.0, 0.25))
         };
         self.front = front_for(self.fs, rate, ro);
         self.sy.clear();
@@ -889,7 +947,10 @@ impl TdmReceiver {
         if self.sy.len() < need {
             return false;
         }
-        let e: f64 = self.sy[..SLOT_SYMBOLS * 4].iter().map(|v| v.norm_sqr() as f64).sum();
+        let e: f64 = self.sy[..SLOT_SYMBOLS * 4]
+            .iter()
+            .map(|v| v.norm_sqr() as f64)
+            .sum();
         let ms = (e / (SLOT_SYMBOLS as f64 * 4.0)).sqrt() as f32;
         let block = |sy: &[Complex32], pref: &[Complex32], at: usize, o: usize| -> Complex32 {
             let mut z = Complex32::new(0.0, 0.0);
@@ -933,7 +994,12 @@ impl TdmReceiver {
             for (f, z) in zf.iter_mut().enumerate() {
                 let mut zb = [Complex32::new(0.0, 0.0); 4];
                 for (b, v) in zb.iter_mut().enumerate() {
-                    *v = block(&self.sy, &self.pref, best + s * SLOT_SYMBOLS, f * (PILOT_FIELD + SUB_SLOT) + b * 20);
+                    *v = block(
+                        &self.sy,
+                        &self.pref,
+                        best + s * SLOT_SYMBOLS,
+                        f * (PILOT_FIELD + SUB_SLOT) + b * 20,
+                    );
                 }
                 for b in 0..3 {
                     c1 += zb[b + 1] * zb[b].conj();
@@ -1053,9 +1119,14 @@ impl TdmReceiver {
         let cen3 = (s + SLOT_SYMBOLS as i64) as f64 + 39.5;
         if good {
             let r = self.front.symbol_rate_now();
-            self.good_rate = if self.good_rate > 0.0 { 0.95 * self.good_rate + 0.05 * r } else { r };
+            self.good_rate = if self.good_rate > 0.0 {
+                0.95 * self.good_rate + 0.05 * r
+            } else {
+                r
+            };
             self.amp = 0.9 * self.amp + 0.1 * ((a1 + a2) / 2.0).max(1e-3);
-            self.sigma2 = 0.9 * self.sigma2 + 0.1 * ((v1 + v2) / 2.0 / (self.amp * self.amp).max(1e-6)) / 2.0;
+            self.sigma2 =
+                0.9 * self.sigma2 + 0.1 * ((v1 + v2) / 2.0 / (self.amp * self.amp).max(1e-6)) / 2.0;
             if !self.sigma2.is_finite() || !self.amp.is_finite() {
                 self.sigma2 = 0.1;
                 self.amp = 1.0;
@@ -1219,8 +1290,11 @@ impl TdmReceiver {
             return; // padding
         }
         let t = (l * LLR_SCALE).round().clamp(-127.0, 127.0);
-        self.iu_acc
-            .push(if t == 0.0 { if l >= 0.0 { 1 } else { -1 } } else { t as i8 });
+        self.iu_acc.push(if t == 0.0 {
+            if l >= 0.0 { 1 } else { -1 }
+        } else {
+            t as i8
+        });
         if self.iu_acc.len() == IU_BITS {
             self.push_iu(out);
             self.iu_acc.clear();
@@ -1237,7 +1311,10 @@ impl TdmReceiver {
         self.st.sf = Some(s);
         self.st.level = self.st.level.max(3);
         let Some(m) = self.modulation else { return };
-        if s.frame_width_cu <= HEADER_CU || s.frame_width_cu % tdm_cu_per_slot(m) != 0 || nbil(s.pat) == 0 {
+        if s.frame_width_cu <= HEADER_CU
+            || s.frame_width_cu % tdm_cu_per_slot(m) != 0
+            || nbil(s.pat) == 0
+        {
             return;
         }
         let changed = !self.sf_ok || s != self.sf;
@@ -1315,7 +1392,8 @@ impl TdmReceiver {
         self.cw_fill += 1;
         if self.cw_fill == self.cw_iu {
             if self.cw_valid {
-                self.dec.decode(&self.cw_llr, self.pat, &mut self.st.stats, out);
+                self.dec
+                    .decode(&self.cw_llr, self.pat, &mut self.st.stats, out);
                 self.st.level = 4;
             }
             self.cw_idx = None;
@@ -1325,7 +1403,9 @@ impl TdmReceiver {
     /// Input at the rate given to `new`.
     pub fn feed(&mut self, x: &[Complex32], out: &mut Vec<TsEvent>) {
         // in pieces of about half a slot, so that a blockage holds the timing loop before it wanders on the noise
-        let piece = ((self.fs / self.front.config().symbol_rate.max(1.0) * SLOT_SYMBOLS as f64 / 2.0) as usize).max(1024);
+        let piece = ((self.fs / self.front.config().symbol_rate.max(1.0) * SLOT_SYMBOLS as f64
+            / 2.0) as usize)
+            .max(1024);
         for c in x.chunks(piece) {
             self.feed_piece(c, out);
         }
@@ -1348,7 +1428,11 @@ impl TdmReceiver {
             self.front.timer().set_loop(0.002, 0.707);
         }
         if self.slot_lock && self.bad_fields == 0 && !self.blocked {
-            self.good_power = if self.good_power > 0.0 { 0.98 * self.good_power + 0.02 * pw } else { pw };
+            self.good_power = if self.good_power > 0.0 {
+                0.98 * self.good_power + 0.02 * pw
+            } else {
+                pw
+            };
         }
         if !self.slot_lock {
             self.good_power = 0.0;
