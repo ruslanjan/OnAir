@@ -5,3 +5,4 @@
 //! ACARS and SafetyCast.
 
 pub mod frame;
+pub mod sbd;

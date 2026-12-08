@@ -9,6 +9,7 @@
 
 use onair_core::ModeDef;
 
+pub mod acarspos;
 pub mod iridium;
 pub mod util;
 
