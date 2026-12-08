@@ -15,6 +15,7 @@
 pub mod common;
 pub mod detect;
 pub mod detect_gen;
+pub mod fbr;
 pub mod line_tracker;
 pub mod orbcomm;
 pub mod orbit;
@@ -76,6 +77,17 @@ fn rx_orbcomm() -> Box<dyn Receiver> {
 fn gen_orbcomm() -> Box<dyn Generator> {
     Box::new(orbcomm::tx::OrbcommGen::new(
         orbcomm::tx::SignalConfig::default(),
+    ))
+}
+
+fn rx_fbr() -> Box<dyn Receiver> {
+    Box::new(fbr::rx::FbrRx::new(76_800.0))
+}
+fn gen_fbr() -> Box<dyn Generator> {
+    Box::new(fbr::tx::FbrGen::new(
+        76_800.0,
+        20.0,
+        fbr::tx::Scenario::Mixed,
     ))
 }
 
@@ -232,6 +244,23 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: rx_orbcomm,
         generator: Some(gen_orbcomm),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: ModeId("fleet_broadcast_uhf_satcom"),
+            name: "Fleet Broadcast (UHF SATCOM)",
+            group: MOB,
+            blurb: "Fleet Broadcast: 16 x 75 Bd UHF SATCOM multiplex, framing and channel activity (receive only, nothing decoded)",
+            default_frequency: 250.450e6,
+            sample_rate: 76_800.0,
+            source_rate: 2_400_000.0,
+            bandwidth: 12_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "fleet broadcast fltsatcom ufo uhf satcom 250 mhz 75 baud 16 channel multiplex dbpsk 1200 baud 250.450 250.550 250.650 doppler r00t",
+        },
+        receiver: rx_fbr,
+        generator: Some(gen_fbr),
     },
 ];
 
