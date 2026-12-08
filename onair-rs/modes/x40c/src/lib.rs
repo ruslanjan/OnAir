@@ -19,6 +19,7 @@ pub mod glitch;
 pub mod nfmdev;
 pub mod noisefloor;
 pub mod occbw;
+pub mod occupancy;
 pub mod papr;
 pub mod plnoise;
 pub mod sinad;
@@ -220,5 +221,18 @@ pub const MODES: &[ModeDef] = &[
         "noise floor logger rfi interference rise baseline sub-band monitor switching supply inverter led urban noise",
         noisefloor::receiver,
         noisefloor::generator,
+    ),
+    def(
+        occupancy::ID,
+        "Spectrum occupancy monitor",
+        HUNT,
+        "Occupancy: busy channels, duty cycle, transmissions",
+        145.0e6,
+        occupancy::RATE,
+        occupancy::RATE,
+        2_000_000.0,
+        "occupancy channel duty cycle busy spectrum band usage activity monitor",
+        occupancy::receiver,
+        occupancy::generator,
     ),
 ];
