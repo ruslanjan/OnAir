@@ -2333,6 +2333,14 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair_dab",
+ "onair_dvbsi",
+ "onair_fec",
+ "png",
+ "rustfft",
+ "rusty_aac",
+ "symphonia",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2966,6 +2974,14 @@ name = "onair_common"
 version = "0.1.0"
 
 [[package]]
+name = "onair_dab"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+ "onair_dvbsi",
+]
+
+[[package]]
 name = "onair_dmr"
 version = "0.1.0"
 dependencies = [
@@ -2974,6 +2990,13 @@ dependencies = [
 
 [[package]]
 name = "onair_dvbsi"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_fec"
 version = "0.1.0"
 dependencies = [
  "onair_common",
@@ -3535,6 +3558,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty_aac"
+version = "2.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4acb2ed3ca485ac7d9e141756f5d9a010ab351635a99ab49980f9e411c5686ed"
 
 [[package]]
 name = "safe_arch"
