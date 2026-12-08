@@ -91,8 +91,10 @@ impl Signal {
         let mut taps = vec![0f32; PHASES * l];
         for p in 0..PHASES {
             for j in 0..l {
-                taps[p * l + j] =
-                    rrc(p as f64 / PHASES as f64 + HALF as f64 - 1.0 - j as f64, cfg.roll_off) as f32;
+                taps[p * l + j] = rrc(
+                    p as f64 / PHASES as f64 + HALF as f64 - 1.0 - j as f64,
+                    cfg.roll_off,
+                ) as f32;
             }
         }
         let snr = 10f64.powf(cfg.snr_db / 10.0);

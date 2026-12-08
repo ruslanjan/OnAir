@@ -55,7 +55,9 @@ impl Fft {
         let mut p = FftPlanner::new();
         let fwd = p.plan_fft_forward(n);
         let inv = p.plan_fft_inverse(n);
-        let len = fwd.get_inplace_scratch_len().max(inv.get_inplace_scratch_len());
+        let len = fwd
+            .get_inplace_scratch_len()
+            .max(inv.get_inplace_scratch_len());
         Fft {
             fwd,
             inv,

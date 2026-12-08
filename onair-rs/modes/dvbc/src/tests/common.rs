@@ -5,7 +5,10 @@ use onair_mode_tvcore::tsgen::{TsGen, TsGenConfig};
 use std::sync::{Arc, Mutex};
 
 /// A packet source that remembers what it sent.
-pub fn recorded_source() -> (Box<dyn FnMut() -> [u8; 188] + Send>, Arc<Mutex<Vec<[u8; 188]>>>) {
+pub fn recorded_source() -> (
+    Box<dyn FnMut() -> [u8; 188] + Send>,
+    Arc<Mutex<Vec<[u8; 188]>>>,
+) {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let s2 = sent.clone();
     let mut g = TsGen::new(TsGenConfig::default());
@@ -31,7 +34,10 @@ pub fn check_exact(sent: &[[u8; 188]], got: &[[u8; 188]]) -> usize {
     assert!(!got.is_empty(), "no packets received");
     // find where the first received packet sits (packets repeat: try every candidate)
     let starts: Vec<usize> = (0..sent.len()).filter(|&i| sent[i] == got[0]).collect();
-    assert!(!starts.is_empty(), "first packet not found in the sent stream");
+    assert!(
+        !starts.is_empty(),
+        "first packet not found in the sent stream"
+    );
     for &s in &starts {
         if got.len() + s <= sent.len() && got.iter().zip(&sent[s..]).all(|(a, b)| a == b) {
             return got.len();

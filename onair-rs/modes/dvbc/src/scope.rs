@@ -56,11 +56,19 @@ pub fn spectrum_image(key: &str, title: &str, db: &[f32], range_db: f32) -> Imag
             let i = x * db.len() / W;
             db[i.min(db.len() - 1)]
         };
-        let v = if v.is_finite() { v.clamp(-range_db, 0.0) } else { -range_db };
+        let v = if v.is_finite() {
+            v.clamp(-range_db, 0.0)
+        } else {
+            -range_db
+        };
         let top = ((-v / range_db) * (H - 1) as f32) as usize;
         for y in 0..H {
             let p = (y * W + x) * 4;
-            let c = if y >= top { [40, 150, 170, 255] } else { [12, 12, 16, 255] };
+            let c = if y >= top {
+                [40, 150, 170, 255]
+            } else {
+                [12, 12, 16, 255]
+            };
             rgba[p..p + 4].copy_from_slice(&c);
         }
     }

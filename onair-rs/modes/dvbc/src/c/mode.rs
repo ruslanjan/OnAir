@@ -68,7 +68,11 @@ impl DvbcReceiver {
             if self.annex_c { " annex C" } else { "" },
             s.qam.map(qam_name).unwrap_or("?"),
             s.symbol_rate / 1e6,
-            if s.inverted { " (spectrum inverted)" } else { "" }
+            if s.inverted {
+                " (spectrum inverted)"
+            } else {
+                ""
+            }
         )
     }
 }
@@ -157,7 +161,9 @@ impl Receiver for DvbcReceiver {
                 "carrier {:+.1} kHz, {:.4} Msym/s: equaliser converging{}",
                 s.cfo_hz / 1e3,
                 s.symbol_rate / 1e6,
-                s.qam.map(|q| format!(", trying {}", qam_name(q))).unwrap_or_default()
+                s.qam
+                    .map(|q| format!(", trying {}", qam_name(q)))
+                    .unwrap_or_default()
             ),
             _ => format!(
                 "{} | MER {:.1} dB, CFO {:+.0} Hz, clock {:+.0} ppm | RS {} ok, {} corrected, {} failed",

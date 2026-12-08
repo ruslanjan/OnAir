@@ -3,3 +3,4 @@
 
 mod common;
 mod dvbc;
+mod modes;

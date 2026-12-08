@@ -420,7 +420,11 @@ impl DvbcDemod {
             let k10 = 1.0 - roll_off + 2.0 * roll_off * (-0.8f64).acos() / PI;
             let half = 10.0 * (plateau + floor_lin).log10() - 10.0;
             let c0 = ((N / 2) as f64 + self.cfo_coarse / bin_hz).round();
-            let c0 = if c0.is_finite() { c0.clamp(1.0, (N - 2) as f64) as usize } else { N / 2 };
+            let c0 = if c0.is_finite() {
+                c0.clamp(1.0, (N - 2) as f64) as usize
+            } else {
+                N / 2
+            };
             if sm[c0] > half {
                 let edge = |dir: isize| -> f64 {
                     let (mut i, mut below, mut last) = (c0 as isize, 0, c0 as isize);
@@ -485,7 +489,11 @@ impl DvbcDemod {
                 }
                 let (a, m, c) = (pe[i - 1].sqrt(), pe[i].sqrt(), pe[i + 1].sqrt());
                 let den = a - 2.0 * m + c;
-                let d = if den.abs() > 1e-30 { 0.5 * (a - c) / den } else { 0.0 };
+                let d = if den.abs() > 1e-30 {
+                    0.5 * (a - c) / den
+                } else {
+                    0.0
+                };
                 let fl = (i as f64 + d) * bin_e;
                 for c in [fl, self.fs - fl, self.fs + fl] {
                     if (c - self.width).abs() < 0.2 * self.width && c < self.fs * 0.95 {
@@ -681,7 +689,11 @@ impl DvbcDemod {
                     }
                 }
                 let a2 = a.norm_sqr();
-                o[i] = if a2 > 0.0 { p[i] * a.conj() / a2.sqrt() } else { p[i] };
+                o[i] = if a2 > 0.0 {
+                    p[i] * a.conj() / a2.sqrt()
+                } else {
+                    p[i]
+                };
             }
         }
         let epoch = self.epoch;
@@ -779,8 +791,8 @@ impl DvbcDemod {
             for k in n0..self.hb.len() {
                 self.hb[k] *= Complex32::from_polar(1.0, (dw * (k - n0) as f64) as f32);
             }
-            self.nco_ph = (self.nco_ph + dw * (self.hb.len().saturating_sub(n0)) as f64)
-                .rem_euclid(2.0 * PI);
+            self.nco_ph =
+                (self.nco_ph + dw * (self.hb.len().saturating_sub(n0)) as f64).rem_euclid(2.0 * PI);
             self.cfo_coarse += dhz;
             self.nco_step = -2.0 * PI * self.cfo_coarse / self.fs;
             self.nu0 = 0.0;
@@ -958,8 +970,7 @@ impl DvbcDemod {
         }
         self.after.drain(..pos);
         if blocks_now > 0 {
-            self.byte_err =
-                0.9 * self.byte_err + 0.1 * (fixed as f64 / (blocks_now * 204) as f64);
+            self.byte_err = 0.9 * self.byte_err + 0.1 * (fixed as f64 / (blocks_now * 204) as f64);
         }
     }
 
@@ -1094,10 +1105,19 @@ impl DvbcDemod {
                 Stage::Acq => 0,
                 _ => 1,
             },
-            cfo_hz: self.cfo_coarse + if dd { self.nu * rs_now / (2.0 * PI) } else { 0.0 },
+            cfo_hz: self.cfo_coarse
+                + if dd {
+                    self.nu * rs_now / (2.0 * PI)
+                } else {
+                    0.0
+                },
             mer_db: if dd { self.mer() } else { 0.0 },
             qam: dd.then_some(self.qam),
-            symbol_rate: if self.stage == Stage::Acq { 0.0 } else { rs_now },
+            symbol_rate: if self.stage == Stage::Acq {
+                0.0
+            } else {
+                rs_now
+            },
             symbol_rate_measured: self.rs_measured,
             symbol_rate_manual: self.used_manual,
             width_hz: self.width,

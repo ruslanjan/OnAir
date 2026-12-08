@@ -90,7 +90,10 @@ fn build(q: usize) -> Constellation {
         let n = 1i32 << (lsb_bits / 2);
         for y in 0..n {
             for x in 0..n {
-                q1.push(((2 * x + 1, 2 * y + 1), square_lsb(x, y, lsb_bits as i32 / 2)));
+                q1.push((
+                    (2 * x + 1, 2 * y + 1),
+                    square_lsb(x, y, lsb_bits as i32 / 2),
+                ));
             }
         }
         cells = 2 * n as usize;
@@ -116,7 +119,10 @@ fn build(q: usize) -> Constellation {
                 } else if x >= 4 {
                     16 | square_lsb(x - 4, y, 1) | ((y >> 1) & 1) << 3 | (((y >> 1) ^ y) & 1) << 1
                 } else {
-                    16 | 4 | square_lsb(y - 4, x, 1) | ((x >> 1) & 1) << 3 | (((x >> 1) ^ x) & 1) << 1
+                    16 | 4
+                        | square_lsb(y - 4, x, 1)
+                        | ((x >> 1) & 1) << 3
+                        | (((x >> 1) ^ x) & 1) << 1
                 };
                 q1.push(((2 * x + 1, 2 * y + 1), v));
             }
@@ -268,7 +274,8 @@ pub fn rrc(t: f64, b: f64) -> f64 {
     }
     if (t.abs() - 1.0 / (4.0 * b)).abs() < 1e-9 {
         return b / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos());
     }
     ((PI * t * (1.0 - b)).sin() + 4.0 * b * t * (PI * t * (1.0 + b)).cos())
         / (PI * t * (1.0 - 16.0 * b * b * t * t))
