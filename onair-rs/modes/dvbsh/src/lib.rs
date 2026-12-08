@@ -6,6 +6,12 @@
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
 pub mod fec;
+pub mod fft;
+pub mod ofdm_gen;
+pub mod ofdm;
+pub mod rx;
+#[cfg(test)]
+mod tests;
 
 use onair_core::ModeDef;
 
