@@ -19,3 +19,27 @@ once each at -5 dB SNR (in 125 kHz) with a 3 kHz carrier offset and 10 ppm clock
 and -20 ppm; block sizes 1, 37 and 4096 give the same decodes; NaN / huge / empty input.
 
 Fixed on the way: a strong frame leaking into a neighbouring channel's filter was reported twice (now the strongest copy wins).
+
+## Wi-Fi HaLow (802.11ah) — `wi_fi_halow_802_11ah`
+
+Port of `core/src/halow` (all of it: PHY tables, coding, SIG fields, PPDU builder, demodulator, receive chain, MAC and elements,
+regional channel plans, test signal). Input 4 Msps (the receiver also runs at any rate it is built with: 8 MHz channels from 8 Msps,
+16 MHz from 16 Msps, used by the tests). Receive chains on the 4 / 8 / 16 Msps tone grids: STF delay-and-correlate detector, LTF
+timing / residual offset / channel, SIG fields of S1G_1M, S1G_SHORT and S1G_LONG (QBPSK detection), data field at MCS 0 - 10 with
+BCC (Viterbi, depuncturing, two encoders at 16 MHz), FCS; plus the sub-channel scan (1 MHz chains at +-0.5 MHz, 2 MHz chains at
++-0.5 MHz at 4 Msps; further out at higher rates). Output: one decode per frame (beacon, probe response, data, management names,
+or a "PPDU ... SIG field read" line for several streams / STBC / LDPC / A-MPDU / NDP), a network table (SSID, compressed SSID
+resolved from a probe response, BSSID and vendor, channel from the S1G Operation element, widths, MCS, security as announced,
+country, vendor elements) and the receiver counters. Settings: width (Auto or one), sub-channel scan.
+
+Tests: the C++ test schedule (1 MHz WPA3, 2 MHz WPA2, 4 MHz open, compressed-SSID network at MCS 10 + its probe response, a data
+frame, a two-stream PPDU) decodes completely at 10 dB SNR (in 1 MHz) with +2.5 kHz carrier and 20 ppm clock offset; every valid
+MCS (0 - 10) x short / long GI at 1, 2 and 4 MHz at 34 dB with -1.5 kHz / -10 ppm; the 8 MHz S1G_LONG beacon at 10 Msps with a
+2 us -10 dB echo at 20 dB; the 16 MHz beacon at 20 Msps with 15 ppm; blocks of 1, 37 and 4096 samples agree; noise, NaN, tones and
+odd rates do not panic.
+
+Changes against the C++: the receiver collects its input in fixed 4096-sample blocks and a candidate waits for its whole search
+window, so the decodes do not depend on how the input is cut (the C++ results did); the detector's sliding sums are re-summed
+exactly every 2^20 samples (the C++ let them drift); a frame seen by a main chain and a sub-channel chain is reported once; the
+test schedule's 8 MHz beacon really uses the S1G_LONG preamble as its comment said (the C++ sent S1G_SHORT). The OUI vendor table
+is the C++ one (`wifi_oui.cpp`).
