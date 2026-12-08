@@ -10,6 +10,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod evm;
 pub mod freqacc;
 pub mod inputhealth;
 pub mod ookpulse;
@@ -186,5 +187,18 @@ pub const MODES: &[ModeDef] = &[
         "passband signal classifier transponder linear cw ssb carrier rtty psk activity band scan spotter qo-100 satellite transponder",
         passband::receiver,
         passband::generator,
+    ),
+    def(
+        evm::ID,
+        "Modulation quality (MER) meter",
+        "Meters",
+        "MER meter: modulation, symbol rate, MER, EVM",
+        435.0e6,
+        evm::RATE,
+        250_000.0,
+        90_000.0,
+        "mer evm modulation error ratio quality constellation bpsk qpsk 8psk symbol rate blind",
+        evm::receiver,
+        evm::generator,
     ),
 ];

@@ -491,6 +491,8 @@ pub struct Tel {
     pub headline: String,
     pub facts: Vec<(String, String)>,
     pub plots: Vec<Plot>,
+    /// Pictures (a constellation, ...), sent with the readings.
+    pub images: Vec<onair_core::ImageOut>,
 }
 
 impl Tel {
@@ -607,6 +609,10 @@ impl X40Rx {
                     .map(|(x, y)| vec![format!("{x:.3}"), format!("{y:.3}")])
                     .collect(),
             });
+        }
+        for mut im in t.images {
+            im.key = format!("{}-{}", self.id.0, im.key);
+            out.images.push(im);
         }
         if self.events_changed {
             self.events_changed = false;
