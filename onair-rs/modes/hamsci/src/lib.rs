@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: hamsci (not ported yet).
+//! OnAir modes: ham science (hamsci).
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
+pub mod fsk441;
+pub mod util;
 
 use onair_core::ModeDef;
 
