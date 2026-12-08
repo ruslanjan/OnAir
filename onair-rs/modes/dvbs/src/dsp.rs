@@ -86,6 +86,7 @@ impl MixDc {
             self.dc_init = true;
         }
         let mu = 64.0 / 131072.0f32;
+        out.reserve(x.len());
         for blk in x.chunks(64) {
             let rot0 = Complex32::from_polar(1.0, -(self.phase as f32));
             let st = Complex32::from_polar(1.0, -(self.step as f32));
@@ -99,6 +100,41 @@ impl MixDc {
             self.dc += (s / blk.len() as f32 - self.dc) * mu;
             self.phase = (self.phase + blk.len() as f64 * self.step) % (2.0 * PI);
         }
+    }
+}
+
+/// Complex dot product of interleaved data `a` (re, im, re, im, ...) with coefficients `h` stored twice each (h0, h0,
+/// h1, h1, ...): the lanes vectorise.
+#[inline]
+pub(crate) fn cdot(h: &[f32], a: &[f32]) -> (f32, f32) {
+    let n = h.len().min(a.len());
+    let (h, a) = (&h[..n], &a[..n]);
+    let mut acc = [0f32; 16];
+    let hc = h.chunks_exact(16);
+    let ac = a.chunks_exact(16);
+    let (hr, ar) = (hc.remainder(), ac.remainder());
+    for (x, y) in hc.zip(ac) {
+        for j in 0..16 {
+            acc[j] += x[j] * y[j];
+        }
+    }
+    let (mut re, mut im) = (0f32, 0f32);
+    for j in (0..16).step_by(2) {
+        re += acc[j];
+        im += acc[j + 1];
+    }
+    for k in (0..hr.len() / 2).map(|k| 2 * k) {
+        re += hr[k] * ar[k];
+        im += hr[k + 1] * ar[k + 1];
+    }
+    (re, im)
+}
+
+fn push_interleaved(buf: &mut Vec<f32>, x: &[Complex32]) {
+    buf.reserve(2 * x.len());
+    for v in x {
+        buf.push(v.re);
+        buf.push(v.im);
     }
 }
 
@@ -182,8 +218,10 @@ pub struct PolyResampler {
     ratio: f64,
     taps: usize,
     phases: usize,
+    /// Coefficients twice each, phase major.
     bank: Vec<f32>,
-    hist: Vec<Complex32>,
+    /// Interleaved re, im.
+    hist: Vec<f32>,
     pos: f64,
 }
 
@@ -198,7 +236,7 @@ impl PolyResampler {
         let n = (8.0 * ratio.max(1.5)).ceil() as usize;
         let n = (n.div_ceil(8) * 8).clamp(16, 64);
         let phases = 512;
-        let mut bank = vec![0f32; phases * n];
+        let mut bank = vec![0f32; 2 * phases * n];
         for p in 0..phases {
             let mut t = vec![0f64; n];
             let mut sum = 0.0;
@@ -208,7 +246,8 @@ impl PolyResampler {
                 sum += t[i];
             }
             for i in 0..n {
-                bank[p * n + i] = (t[i] / sum) as f32;
+                bank[2 * (p * n + i)] = (t[i] / sum) as f32;
+                bank[2 * (p * n + i) + 1] = (t[i] / sum) as f32;
             }
         }
         let mut r = PolyResampler {
@@ -231,14 +270,15 @@ impl PolyResampler {
 
     pub fn reset(&mut self) {
         self.hist.clear();
-        self.hist.resize(self.taps / 2, Complex32::new(0.0, 0.0));
+        self.hist.resize(self.taps, 0.0);
         self.pos = (self.taps / 2 - 1) as f64;
     }
 
     pub fn process(&mut self, input: &[Complex32], out: &mut Vec<Complex32>) {
-        self.hist.extend_from_slice(input);
+        push_interleaved(&mut self.hist, input);
         let n = self.taps;
         let half = n / 2;
+        let len = self.hist.len() / 2;
         loop {
             let i0 = self.pos.floor();
             let fr = self.pos - i0;
@@ -248,23 +288,19 @@ impl PolyResampler {
                 p = 0;
                 ii += 1;
             }
-            if ii + half >= self.hist.len() {
+            if ii + half >= len {
                 break;
             }
-            let h = &self.bank[p * n..(p + 1) * n];
-            let a = &self.hist[ii + 1 - half..ii + 1 + half];
-            let (mut sr, mut si) = (0f32, 0f32);
-            for k in 0..n {
-                sr += h[k] * a[k].re;
-                si += h[k] * a[k].im;
-            }
+            let h = &self.bank[2 * p * n..2 * (p + 1) * n];
+            let a = &self.hist[2 * (ii + 1 - half)..2 * (ii + 1 + half)];
+            let (sr, si) = cdot(h, a);
             out.push(Complex32::new(sr, si));
             self.pos += self.ratio;
         }
         let drop = (self.pos.floor() as isize - half as isize + 1).max(0) as usize;
-        let drop = drop.min(self.hist.len());
+        let drop = drop.min(len);
         if drop > 0 {
-            self.hist.drain(..drop);
+            self.hist.drain(..2 * drop);
             self.pos -= drop as f64;
         }
     }
@@ -276,8 +312,10 @@ impl PolyResampler {
 pub struct SymbolTimer {
     m: usize,
     phases: usize,
+    /// Coefficients twice each, phase major.
     bank: Vec<f32>,
-    buf: Vec<Complex32>,
+    /// Interleaved re, im.
+    buf: Vec<f32>,
     t: f64,
     integ: f64,
     kp: f64,
@@ -298,14 +336,16 @@ impl SymbolTimer {
         let m = 2 * half_span.max(2);
         let taps = 2 * m;
         let phases = 256;
-        let mut bank = vec![0f32; phases * taps];
+        let mut bank = vec![0f32; 2 * phases * taps];
         for p in 0..phases {
             for i in 0..taps {
-                bank[p * taps + i] = (0.5
+                let v = (0.5
                     * rrc_at(
                         0.5 * (p as f64 / phases as f64 + (m as f64 - 1.0 - i as f64)),
                         roll_off,
                     )) as f32;
+                bank[2 * (p * taps + i)] = v;
+                bank[2 * (p * taps + i) + 1] = v;
             }
         }
         let mut s = SymbolTimer {
@@ -367,10 +407,11 @@ impl SymbolTimer {
     }
 
     pub fn process(&mut self, input: &[Complex32], out: &mut Vec<Complex32>) {
-        self.buf.extend_from_slice(input);
+        push_interleaved(&mut self.buf, input);
         let m = self.m;
         let taps = 2 * m;
-        let lim = self.buf.len() as f64 - m as f64 - 1.0;
+        let len = self.buf.len() / 2;
+        let lim = len as f64 - m as f64 - 1.0;
         let mut corr_prev = self.corr;
         while self.t < lim {
             let i0 = self.t as usize;
@@ -381,20 +422,13 @@ impl SymbolTimer {
                 p = 0;
                 ii += 1;
             }
-            if ii + m >= self.buf.len() || ii < m {
+            if ii + m >= len || ii < m {
                 break;
             }
-            let h = &self.bank[p * taps..(p + 1) * taps];
+            let h = &self.bank[2 * p * taps..2 * (p + 1) * taps];
             let s0 = ii + 1 - m;
-            let a = &self.buf[s0..s0 + taps];
-            let b = &self.buf[s0 - 1..s0 - 1 + taps];
-            let (mut yr, mut yi, mut mr, mut mi) = (0f32, 0f32, 0f32, 0f32);
-            for k in 0..taps {
-                yr += h[k] * a[k].re;
-                yi += h[k] * a[k].im;
-                mr += h[k] * b[k].re;
-                mi += h[k] * b[k].im;
-            }
+            let (yr, yi) = cdot(h, &self.buf[2 * s0..2 * (s0 + taps)]);
+            let (mr, mi) = cdot(h, &self.buf[2 * (s0 - 1)..2 * (s0 - 1 + taps)]);
             self.t += 2.0 * (1.0 - corr_prev);
             let pw = yr * yr + yi * yi;
             if self.count < 64 {
@@ -436,9 +470,9 @@ impl SymbolTimer {
         }
         self.corr = corr_prev;
         let drop = (self.t.floor() as isize - m as isize - 1).max(0) as usize;
-        let drop = drop.min(self.buf.len());
+        let drop = drop.min(len);
         if drop > 0 {
-            self.buf.drain(..drop);
+            self.buf.drain(..2 * drop);
             self.t -= drop as f64;
         }
     }
@@ -461,6 +495,8 @@ pub struct Front {
     mix: MixDc,
     hb: Vec<Halfband>,
     rs: PolyResampler,
+    /// The rate is already two samples per symbol: the timing loop's interpolator does all the work.
+    bypass: bool,
     timer: SymbolTimer,
     a: Vec<Complex32>,
     b: Vec<Complex32>,
@@ -482,12 +518,19 @@ impl Front {
         } else {
             12
         };
+        // within 0.2 % of two samples per symbol the timing loop takes up the difference
+        let bypass = (fs1 / (2.0 * c.symbol_rate) - 1.0).abs() < 2e-3;
+        let mut c = c;
+        if bypass {
+            c.symbol_rate = fs1 / 2.0;
+        }
         Front {
             c,
             fs1,
             mix: MixDc::new(c.fs, c.center_hz),
             hb: (0..k).map(|_| Halfband::new()).collect(),
             rs: PolyResampler::new(fs1 / (2.0 * c.symbol_rate)),
+            bypass,
             timer: SymbolTimer::new(c.roll_off, hs),
             a: Vec::new(),
             b: Vec::new(),
@@ -511,6 +554,10 @@ impl Front {
 
     /// Folds the loop's rate offset into the resampler.
     pub fn recentre(&mut self) {
+        if self.bypass {
+            // the loop keeps the offset
+            return;
+        }
         let off = self.timer.rate_offset();
         self.c.symbol_rate *= 1.0 + off;
         self.rs.set_ratio(self.fs1 / (2.0 * self.c.symbol_rate));
@@ -526,9 +573,13 @@ impl Front {
                 h.process(&self.a, &mut self.b);
                 std::mem::swap(&mut self.a, &mut self.b);
             }
-            self.b.clear();
-            self.rs.process(&self.a, &mut self.b);
-            self.timer.process(&self.b, out);
+            if self.bypass {
+                self.timer.process(&self.a, out);
+            } else {
+                self.b.clear();
+                self.rs.process(&self.a, &mut self.b);
+                self.timer.process(&self.b, out);
+            }
         }
     }
 }

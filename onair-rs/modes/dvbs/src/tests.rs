@@ -654,3 +654,169 @@ fn debug_demod_env() {
         o.c.frames_lost
     );
 }
+
+/// Process CPU time (user + system) in seconds, from /proc (Linux; 0 elsewhere).
+fn cpu_secs() -> f64 {
+    let Ok(st) = std::fs::read_to_string("/proc/self/stat") else {
+        return 0.0;
+    };
+    let Some(rest) = st.rsplit(')').next() else {
+        return 0.0;
+    };
+    let f: Vec<&str> = rest.split_whitespace().collect();
+    let t = |i: usize| f.get(i).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    (t(11) + t(12)) / 100.0
+}
+
+/// Speed of the engine mode on its own test signal (pre-generated): `cargo test --release -p onair-mode-dvbs bench_ -- --ignored --nocapture`.
+/// MODCOD from M, R (default QPSK 2/3), Es/N0 from ES.
+#[test]
+#[ignore]
+fn bench_receiver() {
+    use crate::receiver::{DvbsReceiver, GenConfig, RATE, make_generator};
+    use crate::s2::tx::Step;
+    use onair_core::{Generator, Receiver, RxOutput};
+    let g = |k: &str, d: f64| {
+        std::env::var(k)
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(d)
+    };
+    let rs = g("RS", 5e6);
+    let mut sg = make_generator(
+        crate::receiver::DVBS,
+        GenConfig {
+            s2: Some(Step {
+                modulation: g("M", 0.0) as usize,
+                rate: g("R", 5.0) as usize,
+                short: false,
+                pilots: g("M", 0.0) > 0.0,
+            }),
+            s1_rate: 0,
+            signal: SignalConfig {
+                sample_rate: RATE,
+                symbol_rate: rs,
+                esn0_db: g("ES", 12.0),
+                cfo_hz: 100e3,
+                ..Default::default()
+            },
+        },
+    );
+    let secs = g("SECS", 3.0);
+    let mut x = vec![Complex32::new(0.0, 0.0); (secs * RATE) as usize];
+    sg.generate(&mut x);
+    // the front end alone
+    let c0 = cpu_secs();
+    let t = std::time::Instant::now();
+    let mut fe = Front::new(FrontConfig {
+        fs: RATE,
+        symbol_rate: rs,
+        center_hz: 100e3,
+        roll_off: 0.35,
+    });
+    let mut sym = Vec::new();
+    for c in x.chunks(65536) {
+        sym.clear();
+        fe.process(c, &mut sym);
+    }
+    println!(
+        "BENCH front end {:.2} s, cpu {:.2} s",
+        t.elapsed().as_secs_f64(),
+        cpu_secs() - c0
+    );
+    {
+        use crate::dsp::{MixDc, PolyResampler, SymbolTimer};
+        let mut a = Vec::new();
+        let t = std::time::Instant::now();
+        let mut mx = MixDc::new(RATE, 100e3);
+        for c in x.chunks(4096) {
+            mx.process(c, &mut a);
+        }
+        println!("BENCH mix {:.2} s", t.elapsed().as_secs_f64());
+        let mut b = Vec::new();
+        let t = std::time::Instant::now();
+        let mut r = PolyResampler::new(RATE / (2.0 * rs));
+        for c in a.chunks(4096) {
+            r.process(c, &mut b);
+        }
+        println!("BENCH resampler {:.2} s", t.elapsed().as_secs_f64());
+        let mut o = Vec::new();
+        let t = std::time::Instant::now();
+        let mut tm = SymbolTimer::new(0.35, 6);
+        for c in b.chunks(4096) {
+            tm.process(c, &mut o);
+        }
+        println!("BENCH timer {:.2} s", t.elapsed().as_secs_f64());
+    }
+    // the symbol receiver alone (hunt, tracker, FEC)
+    let t = std::time::Instant::now();
+    let mut sym = Vec::new();
+    let mut fe = Front::new(FrontConfig {
+        fs: RATE,
+        symbol_rate: rs,
+        center_hz: 100e3,
+        roll_off: 0.35,
+    });
+    fe.process(&x, &mut sym);
+    println!(
+        "BENCH front end, one block {:.2} s",
+        t.elapsed().as_secs_f64()
+    );
+    let c0 = cpu_secs();
+    let t = std::time::Instant::now();
+    let mut s2 = crate::s2::rx::S2SymbolRx::new(0);
+    let mut frames = Vec::new();
+    for c in sym.chunks(32768) {
+        s2.push(c, &mut frames);
+    }
+    println!(
+        "BENCH symbol rx {:.2} s, cpu {:.2} s, {} frames",
+        t.elapsed().as_secs_f64(),
+        cpu_secs() - c0,
+        frames.len()
+    );
+    let c0 = cpu_secs();
+    let t = std::time::Instant::now();
+    let mut d = crate::demod::Demod::new(RATE);
+    let mut col = crate::demod::Collect::default();
+    for c in x.chunks(65536) {
+        d.process(c, &mut col);
+    }
+    println!(
+        "BENCH demod {:.2} s, cpu {:.2} s, {} packets",
+        t.elapsed().as_secs_f64(),
+        cpu_secs() - c0,
+        col.packets.len()
+    );
+    let mut rx = DvbsReceiver::new();
+    let mut out = RxOutput::default();
+    let c0 = cpu_secs();
+    let t = std::time::Instant::now();
+    let mut lock_t = None;
+    let mut c1 = None;
+    for (i, c) in x.chunks(65536).enumerate() {
+        if i * 65536 >= RATE as usize && c1.is_none() {
+            c1 = Some((cpu_secs(), t.elapsed().as_secs_f64()));
+        }
+        out.clear();
+        rx.process(c, &mut out);
+        if lock_t.is_none() && rx.status().locked {
+            lock_t = Some((i * 65536) as f64 / RATE);
+        }
+    }
+    let el = t.elapsed().as_secs_f64();
+    let cpu = cpu_secs() - c0;
+    if let Some((c, w)) = c1 {
+        println!(
+            "BENCH steady state (after 1 s): cpu {:.2} s per s of signal, wall {:.2} s per s",
+            (cpu_secs() - c) / (secs - 1.0),
+            (el - w) / (secs - 1.0)
+        );
+    }
+    println!(
+        "BENCH {secs} s of signal in {el:.2} s ({:.2}x real time), cpu {cpu:.2} s ({:.2} cores at real time), locked at {lock_t:?} s; {}",
+        secs / el,
+        cpu / secs,
+        rx.status().text
+    );
+}

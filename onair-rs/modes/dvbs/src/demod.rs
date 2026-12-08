@@ -134,6 +134,8 @@ pub struct DemodStatus {
     pub ro_signalled: Option<u8>,
 }
 
+/// Input samples worked on at a time.
+pub const BLOCK: usize = 16_384;
 const S1_WINDOW: usize = 49_152;
 const RAW_KEEP: usize = 1 << 21;
 const CYCLIC_N: usize = 1 << 18;
@@ -166,6 +168,10 @@ pub struct Demod {
     raw: Vec<Complex32>,
     front: Option<Front>,
     sym: Vec<Complex32>,
+    /// DVB-S2: symbols made by the last block, for the symbol receiver (pipelined with the front end).
+    pending: Vec<Complex32>,
+    /// Input waiting for a whole internal block.
+    inbuf: Vec<Complex32>,
     sym_total: u64,
     timing_narrow: bool,
     recentred: bool,
@@ -191,7 +197,6 @@ pub struct Demod {
     mis: bool,
     ts_gs: Option<u8>,
     ro: Option<u8>,
-    clean: Vec<Complex32>,
     cells: Vec<Complex32>,
 }
 
@@ -218,6 +223,8 @@ impl Demod {
             raw: Vec::new(),
             front: None,
             sym: Vec::new(),
+            pending: Vec::new(),
+            inbuf: Vec::new(),
             sym_total: 0,
             timing_narrow: false,
             recentred: false,
@@ -243,7 +250,6 @@ impl Demod {
             mis: false,
             ts_gs: None,
             ro: None,
-            clean: Vec::new(),
             cells: Vec::new(),
         }
     }
@@ -375,37 +381,54 @@ impl Demod {
         s
     }
 
-    /// Feeds samples at the input rate.
+    /// Feeds samples at the input rate. They are worked on in internal blocks of [`BLOCK`] samples, so the output does
+    /// not depend on how the input is cut.
     pub fn process(&mut self, iq: &[Complex32], sink: &mut dyn DemodSink) {
-        if iq.is_empty() {
-            return;
-        }
-        self.clean.clear();
-        self.clean.extend(iq.iter().map(|v| {
-            if v.re.is_finite() && v.im.is_finite() && v.re.abs() < 1e9 && v.im.abs() < 1e9 {
-                *v
-            } else {
-                Complex32::new(0.0, 0.0)
+        for v in iq {
+            self.inbuf.push(
+                if v.re.is_finite() && v.im.is_finite() && v.re.abs() < 1e9 && v.im.abs() < 1e9 {
+                    *v
+                } else {
+                    Complex32::new(0.0, 0.0)
+                },
+            );
+            if self.inbuf.len() >= BLOCK {
+                let x = std::mem::take(&mut self.inbuf);
+                self.block(&x, sink);
+                self.inbuf = x;
+                self.inbuf.clear();
             }
-        }));
-        let x = std::mem::take(&mut self.clean);
+        }
+    }
+
+    fn block(&mut self, x: &[Complex32], sink: &mut dyn DemodSink) {
         if self.mode == Mode::Search {
-            self.spec.push(&x);
-            self.nspec.push(&x);
-            self.raw.extend_from_slice(&x);
+            self.spec.push(x);
+            self.nspec.push(x);
+            self.raw.extend_from_slice(x);
             if self.raw.len() > 2 * RAW_KEEP {
                 let d = self.raw.len() - RAW_KEEP;
                 self.raw.drain(..d);
             }
             self.do_search();
         } else {
-            self.run_front(&x, sink);
+            self.run_front(x, sink);
         }
-        self.clean = x;
     }
 
     /// Decode what is waiting (the end of a recording).
     pub fn flush(&mut self, sink: &mut dyn DemodSink) {
+        if !self.inbuf.is_empty() {
+            let x = std::mem::take(&mut self.inbuf);
+            self.block(&x, sink);
+        }
+        if self.mode == Mode::S2 && !self.pending.is_empty() {
+            let p = std::mem::take(&mut self.pending);
+            let mut fr = std::mem::take(&mut self.frames);
+            self.s2.push(&p, &mut fr);
+            self.handle_frames(&mut fr, sink);
+            self.frames = fr;
+        }
         match self.mode {
             Mode::S1 => {
                 self.s1.flush();
@@ -531,6 +554,7 @@ impl Demod {
     }
 
     fn configure_front(&mut self, rs: f64) {
+        self.pending.clear();
         let centre = self.spec_res.map_or(0.0, |r| r.center_hz);
         let mut f = Front::new(FrontConfig {
             fs: self.fs,
@@ -551,6 +575,7 @@ impl Demod {
     }
 
     fn back_to_search(&mut self) {
+        self.pending.clear();
         self.mode = Mode::Search;
         self.front = None;
         self.spec.reset();
@@ -566,7 +591,22 @@ impl Demod {
             return;
         };
         self.sym.clear();
-        front.process(x, &mut self.sym);
+        if self.mode == Mode::S2 {
+            // the front end on this block while the symbol receiver works on the last one
+            let pending = std::mem::take(&mut self.pending);
+            let mut fr = std::mem::take(&mut self.frames);
+            let (sym, s2) = (&mut self.sym, &mut self.s2);
+            rayon::join(|| front.process(x, sym), || s2.push(&pending, &mut fr));
+            self.pending = pending;
+            self.pending.clear();
+            self.handle_frames(&mut fr, sink);
+            self.frames = fr;
+        } else {
+            front.process(x, &mut self.sym);
+        }
+        let Some(front) = self.front.as_mut() else {
+            return;
+        };
         if self.sym.is_empty() {
             return;
         }
@@ -728,15 +768,13 @@ impl Demod {
     }
 
     fn s2_push(&mut self, sink: &mut dyn DemodSink) {
-        let sym = std::mem::take(&mut self.sym);
-        let mut fr = std::mem::take(&mut self.frames);
-        self.s2.push(&sym, &mut fr);
-        self.handle_frames(&mut fr, sink);
-        self.frames = fr;
-        self.sym = sym;
+        // the symbols wait for the next block (see run_front)
+        std::mem::swap(&mut self.pending, &mut self.sym);
+        self.sym.clear();
         if !self.s2.tracking() || self.fec_bad_run > 200 {
             sink.ts_loss();
             self.s2.reset();
+            self.pending.clear();
             self.mode = Mode::Hunt;
             self.hunt_fails = 0;
             if let Some(f) = self.front.as_mut() {

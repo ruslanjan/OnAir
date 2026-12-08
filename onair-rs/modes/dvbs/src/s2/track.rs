@@ -19,6 +19,29 @@ use onair_core::Complex32;
 use std::f32::consts::FRAC_1_SQRT_2;
 use std::sync::Arc;
 
+/// tanh for x >= 0 (a Padé form, error below 2 % of the slope: enough for a loop's soft decision).
+#[inline]
+fn fast_tanh(x: f32) -> f32 {
+    if x >= 3.0 {
+        1.0
+    } else {
+        let x2 = x * x;
+        (x * (27.0 + x2) / (27.0 + 9.0 * x2)).min(1.0)
+    }
+}
+
+/// e^{ja} for the small angles of a carrier loop (Taylor series; `from_polar` past 0.8 rad).
+#[inline]
+fn rot_small(a: f32) -> Complex32 {
+    if a.abs() > 0.8 {
+        return Complex32::from_polar(1.0, a);
+    }
+    let a2 = a * a;
+    let c = 1.0 - a2 * (0.5 - a2 * (1.0 / 24.0 - a2 * (1.0 / 720.0)));
+    let s = a * (1.0 - a2 * (1.0 / 6.0 - a2 * (1.0 / 120.0 - a2 * (1.0 / 5040.0))));
+    Complex32::new(c, s)
+}
+
 /// One frame's data symbols, ready for the FEC decoder.
 #[derive(Clone, Debug)]
 pub struct Job {
@@ -485,8 +508,8 @@ impl Tracker {
                 let (er, ei) = if m == 0 {
                     let a = FRAC_1_SQRT_2;
                     (
-                        (a * (x.re.abs() * tanh_s).tanh()).copysign(x.re),
-                        (a * (x.im.abs() * tanh_s).tanh()).copysign(x.im),
+                        (a * fast_tanh(x.re.abs() * tanh_s)).copysign(x.re),
+                        (a * fast_tanh(x.im.abs() * tanh_s)).copysign(x.im),
                     )
                 } else if let Some(nr) = &near {
                     let (c1, c2) = nr.two(x);
@@ -510,7 +533,7 @@ impl Tracker {
                 0.0
             };
             let kap = kpi * de;
-            ph *= Complex32::from_polar(1.0, -(omega as f32 + kap));
+            ph *= rot_small(-(omega as f32 + kap));
             omega += (ki * de) as f64;
             if pilots && !dummy && k % 1476 == 1475 {
                 let a = pilot_acc.norm();

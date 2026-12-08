@@ -112,25 +112,34 @@ impl S2SymbolRx {
     /// Pushes symbols; decoded frames are appended to `out`.
     pub fn push(&mut self, z: &[Complex32], out: &mut Vec<DecodedFrame>) {
         if let Some(t) = &mut self.tracker {
-            t.push(z, &mut self.jobs);
+            // pipelined: the frames the last call cut out are decoded while the tracker works on these symbols
+            let prev = std::mem::take(&mut self.jobs);
+            let max_iter = self.max_iter;
+            let mut fresh = Vec::new();
+            let (_, done) = rayon::join(|| t.push(z, &mut fresh), || decode_jobs(&prev, max_iter));
+            self.jobs = fresh;
             self.stats.track = t.stats;
-            if t.lost {
+            let lost = t.lost;
+            self.account(&done);
+            out.extend(done);
+            if lost {
                 log::info!("DVB-S2: frame synchronisation lost");
                 self.tracker = None;
                 self.hunt_buf.clear();
                 self.since_try = usize::MAX / 2;
+                self.decode(out);
             }
-        } else {
-            self.hunt_buf.extend_from_slice(z);
-            self.since_try = self.since_try.saturating_add(z.len());
-            if self.hunt_buf.len() > 2 * HUNT_KEEP {
-                let d = self.hunt_buf.len() - HUNT_KEEP;
-                self.hunt_buf.drain(..d);
-            }
-            if self.hunt_buf.len() >= HUNT_MIN && self.since_try >= 65536 {
-                self.since_try = 0;
-                self.try_hunt(out);
-            }
+            return;
+        }
+        self.hunt_buf.extend_from_slice(z);
+        self.since_try = self.since_try.saturating_add(z.len());
+        if self.hunt_buf.len() > 2 * HUNT_KEEP {
+            let d = self.hunt_buf.len() - HUNT_KEEP;
+            self.hunt_buf.drain(..d);
+        }
+        if self.hunt_buf.len() >= HUNT_MIN && self.since_try >= 65536 {
+            self.since_try = 0;
+            self.try_hunt(out);
         }
         self.decode(out);
     }
@@ -172,28 +181,19 @@ impl S2SymbolRx {
         self.decode(out);
     }
 
+    /// Decodes the frames waiting.
     fn decode(&mut self, out: &mut Vec<DecodedFrame>) {
         if self.jobs.is_empty() {
             return;
         }
-        let max_iter = self.max_iter;
         let jobs = std::mem::take(&mut self.jobs);
-        let res: Vec<DecodedFrame> = jobs
-            .par_iter()
-            .map_init(DecodeWork::default, |w, j| {
-                let r = decode_frame(&j.syms, &j.dims, j.sigma2, max_iter, w);
-                DecodedFrame {
-                    seq: j.seq,
-                    dims: j.dims,
-                    pilots: j.pilots,
-                    bbframe: r.bb,
-                    iterations: r.iterations,
-                    raw_errors: r.raw_errors,
-                    frame_symbols: j.frame_symbols,
-                }
-            })
-            .collect();
-        for f in &res {
+        let res = decode_jobs(&jobs, self.max_iter);
+        self.account(&res);
+        out.extend(res);
+    }
+
+    fn account(&mut self, res: &[DecodedFrame]) {
+        for f in res {
             if f.bbframe.is_some() {
                 self.stats.fec_ok += 1;
                 self.stats.ldpc_iter_avg += (f.iterations as f32 - self.stats.ldpc_iter_avg) * 0.05;
@@ -203,8 +203,28 @@ impl S2SymbolRx {
                 self.stats.fec_bad += 1;
             }
         }
-        out.extend(res);
-        self.jobs = jobs;
-        self.jobs.clear();
     }
+}
+
+/// LDPC and BCH of the frames, in parallel.
+fn decode_jobs(jobs: &[Job], max_iter: usize) -> Vec<DecodedFrame> {
+    if jobs.is_empty() {
+        return Vec::new();
+    }
+    let one = |w: &mut DecodeWork, j: &Job| {
+        let r = decode_frame(&j.syms, &j.dims, j.sigma2, max_iter, w);
+        DecodedFrame {
+            seq: j.seq,
+            dims: j.dims,
+            pilots: j.pilots,
+            bbframe: r.bb,
+            iterations: r.iterations,
+            raw_errors: r.raw_errors,
+            frame_symbols: j.frame_symbols,
+        }
+    };
+    if jobs.len() == 1 {
+        return vec![one(&mut DecodeWork::default(), &jobs[0])];
+    }
+    jobs.par_iter().map_init(DecodeWork::default, one).collect()
 }

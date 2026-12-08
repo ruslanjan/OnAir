@@ -180,5 +180,26 @@ mod tests {
             }
             println!("FEC {} {es} dB: {ok}/30", d.name());
         }
+        // speed at a comfortable Es/N0
+        let d = Dims::new(0, 5, false).unwrap();
+        let var = 10f64.powf(-12.0 / 10.0) as f32;
+        let bb: Vec<u8> = (0..d.kbch / 8).map(|i| (i * 31) as u8).collect();
+        let mut s = Vec::new();
+        encode_frame(&bb, &d, &mut s);
+        for x in &mut s {
+            *x += noise.complex(var);
+        }
+        let t = std::time::Instant::now();
+        let mut it = 0;
+        for _ in 0..100 {
+            let r = decode_frame(&s, &d, var / 2.0, 40, &mut w);
+            assert!(r.bb.is_some());
+            it += r.iterations;
+        }
+        println!(
+            "FEC speed QPSK 2/3 at 12 dB: {:.2} ms per frame, {} iterations",
+            t.elapsed().as_secs_f64() * 10.0,
+            it / 100
+        );
     }
 }
