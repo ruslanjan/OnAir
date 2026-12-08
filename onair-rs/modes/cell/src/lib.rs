@@ -13,6 +13,7 @@ use onair_core::{ModeDef, ModeInfo};
 
 pub mod ebicab;
 pub mod lbj;
+pub mod umts;
 pub mod util;
 
 const GROUP: &str = "Cellular & Rail";
@@ -57,6 +58,31 @@ pub const MODES: &[ModeDef] = &[
                     ebn0_db: 25.0,
                     ..ebicab::testsig::EbicabGenConfig::new(ebicab::EBICAB_RATE)
                 },
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: umts::UMTS,
+            name: "UMTS cells",
+            group: GROUP,
+            blurb: "UMTS (3G) cells in a 5 MHz channel, from the synchronisation channels and the pilot: primary scrambling code, code group, Ec/Io, level and carrier offset, and the operator and cell identity from the broadcast channel. Receive only",
+            default_frequency: 2112.8e6,
+            sample_rate: umts::UMTS_RATE,
+            source_rate: umts::UMTS_RATE,
+            bandwidth: 5.0e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "umts wcdma 3g cell psc primary scrambling code cpich sch nodeb utran ec/io band 1 2100 900",
+        },
+        receiver: || Box::new(umts::rx::UmtsReceiver::new()),
+        generator: Some(|| {
+            Box::new(umts::testsig::UmtsGen::new(
+                &umts::testsig::test_cells(0.0),
+                umts::UMTS_RATE,
+                10.0,
+                0.0,
+                1,
             ))
         }),
     },
