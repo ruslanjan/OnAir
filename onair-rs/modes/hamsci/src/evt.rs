@@ -180,7 +180,11 @@ impl EvtMonitor {
             EvtKind::Jove | EvtKind::Callisto => rate,
             _ => 2000.0,
         };
-        if rate / target < 1.0 { 1 } else { ((rate / target + 0.5).floor() as usize).max(1) }
+        if rate / target < 1.0 {
+            1
+        } else {
+            ((rate / target + 0.5).floor() as usize).max(1)
+        }
     }
 
     pub fn set_offset(&mut self, hz: f64) {
@@ -207,7 +211,11 @@ impl EvtMonitor {
     }
 
     fn blank(kind: EvtKind, rate: f64) -> Self {
-        let rate = if rate.is_finite() && rate > 0.0 { rate } else { 1.0 };
+        let rate = if rate.is_finite() && rate > 0.0 {
+            rate
+        } else {
+            1.0
+        };
         let mut m = EvtMonitor::raw(kind, rate);
         m.real_only = matches!(kind, EvtKind::Schumann | EvtKind::Whistler);
         m.dec = EvtMonitor::decimation(kind, rate);
@@ -240,7 +248,11 @@ impl EvtMonitor {
                 m.st.trend2_name = "echo delay, s";
             }
             EvtKind::Jove | EvtKind::Callisto => {
-                let target_bin = if kind == EvtKind::Jove { 31_250.0 } else { 62_500.0 };
+                let target_bin = if kind == EvtKind::Jove {
+                    31_250.0
+                } else {
+                    62_500.0
+                };
                 let mut n = 8;
                 while n < 256 && fs / (n * 2) as f64 >= target_bin * 0.7 {
                     n *= 2;
@@ -387,13 +399,18 @@ impl EvtMonitor {
     }
 
     fn front(&mut self, x: &[Complex32]) {
-        let w = if self.real_only { 0.0 } else { -2.0 * PI * self.offset_hz / self.rate };
+        let w = if self.real_only {
+            0.0
+        } else {
+            -2.0 * PI * self.offset_hz / self.rate
+        };
         for &v in x {
-            let mut v = if v.re.is_finite() && v.im.is_finite() && v.re.abs() < 1e15 && v.im.abs() < 1e15 {
-                Cd::new(f64::from(v.re), f64::from(v.im))
-            } else {
-                Cd::new(0.0, 0.0)
-            };
+            let mut v =
+                if v.re.is_finite() && v.im.is_finite() && v.re.abs() < 1e15 && v.im.abs() < 1e15 {
+                    Cd::new(f64::from(v.re), f64::from(v.im))
+                } else {
+                    Cd::new(0.0, 0.0)
+                };
             if self.real_only {
                 v.im = 0.0;
             } else if w != 0.0 {
@@ -444,7 +461,9 @@ impl EvtMonitor {
             self.p.clear();
             let wp = self.wp;
             self.p.extend(self.buf.iter().map(|z| z.norm_sqr() / wp));
-            self.row_end = (self.out_n as f64 - self.frame.len() as f64 + pos as f64 + self.n as f64) / self.fs;
+            self.row_end =
+                (self.out_n as f64 - self.frame.len() as f64 + pos as f64 + self.n as f64)
+                    / self.fs;
             pos += self.hop;
             match self.kind {
                 EvtKind::Schumann => self.schumann_frame(),
@@ -486,7 +505,10 @@ impl EvtMonitor {
             }
             EvtKind::Eme | EvtKind::Aurora => {
                 let (a, b) = if self.trend_n > 0 {
-                    (self.trend_max as f32, (self.trend_sum / self.trend_n as f64) as f32)
+                    (
+                        self.trend_max as f32,
+                        (self.trend_sum / self.trend_n as f64) as f32,
+                    )
                 } else {
                     (0.0, 0.0)
                 };
@@ -496,7 +518,11 @@ impl EvtMonitor {
                 self.trend_n = 0;
             }
             EvtKind::Jove | EvtKind::Callisto => {
-                let l = if self.minute_level_n > 0 { self.minute_level_sum / self.minute_level_n as f64 } else { 0.0 };
+                let l = if self.minute_level_n > 0 {
+                    self.minute_level_sum / self.minute_level_n as f64
+                } else {
+                    0.0
+                };
                 if self.level0.is_none() && self.minute_level_n > 0 {
                     self.level0 = Some(l);
                 }
@@ -532,7 +558,11 @@ impl EvtMonitor {
                 self.blk_e = 0.0;
                 self.blk_n = 0;
                 let ready = self.blk_hist.len() >= 60;
-                let med = if ready { median(self.blk_hist.make_contiguous()) } else { 0.0 };
+                let med = if ready {
+                    median(self.blk_hist.make_contiguous())
+                } else {
+                    0.0
+                };
                 let dbv = if ready { db10(e / med.max(1e-30)) } else { 0.0 };
                 let t = (self.out_n + i as u64) as f64 / fs;
                 if ready && dbv >= self.thr(8.0) {
@@ -607,7 +637,9 @@ impl EvtMonitor {
         self.st.f0_hz = k_lo as f64 * bh;
         self.st.bin_hz = bh * 4.0;
         self.push_row(row);
-        self.st.avg_spec = (k_lo..=k_end).map(|k| db10(self.avg[k] / base[k]) as f32).collect();
+        self.st.avg_spec = (k_lo..=k_end)
+            .map(|k| db10(self.avg[k] / base[k]) as f32)
+            .collect();
         self.st.avg_f0_hz = k_lo as f64 * bh;
         self.st.avg_bin_hz = bh;
         if (self.avg_count as f64) * self.st.row_sec < 60.0 {
@@ -635,7 +667,7 @@ impl EvtMonitor {
                 continue;
             }
             let mut f = kb as f64 * bh;
-            if kb > 1 && kb + 1 < h && kb + 1 <= k_hi {
+            if kb > 1 && kb + 1 < h && kb < k_hi {
                 let l0 = (self.avg[kb - 1] / base[kb - 1]).ln();
                 let l1 = best.ln();
                 let l2 = (self.avg[kb + 1] / base[kb + 1]).ln();
@@ -659,7 +691,9 @@ impl EvtMonitor {
             found += 1;
         }
         self.st.info.clear();
-        self.st.info.push(format!("{found} of 5 resonance peaks found"));
+        self.st
+            .info
+            .push(format!("{found} of 5 resonance peaks found"));
         if self.st.peak_hz[0] > 0.0 {
             self.st.info.push(format!(
                 "fundamental {:.2} Hz, {:.1} dB over the baseline",
@@ -687,7 +721,8 @@ impl EvtMonitor {
             if init {
                 self.floor_p[k] += (pk - self.floor_p[k]) / (abs_row as f64 + 1.0);
             } else {
-                self.floor_p[k] += (pk.min(3.0 * self.floor_p[k]) - self.floor_p[k]) * (hop_sec / 20.0);
+                self.floor_p[k] +=
+                    (pk.min(3.0 * self.floor_p[k]) - self.floor_p[k]) * (hop_sec / 20.0);
             }
             d[k] = db10(pk / self.floor_p[k].max(1e-30)).clamp(-10.0, 40.0) as f32;
         }
@@ -715,7 +750,7 @@ impl EvtMonitor {
             let k0 = (500.0 / bh) as usize;
             let mut row = Vec::new();
             let mut k = k0;
-            while k + 1 <= kb {
+            while k < kb {
                 row.push(self.disp_acc[k].max(self.disp_acc[k + 1]));
                 k += 2;
             }
@@ -741,7 +776,7 @@ impl EvtMonitor {
             }
             self.tweek_check(r);
         }
-        if abs_row % 94 == 0 && self.ring.len() >= (3.0 / hop_sec) as usize {
+        if abs_row.is_multiple_of(94) && self.ring.len() >= (3.0 / hop_sec) as usize {
             self.whistler_search();
         }
     }
@@ -803,7 +838,11 @@ impl EvtMonitor {
             return;
         }
         let dk = (600.0 / bh) as usize;
-        let side = (if kp > dk { m[kp - dk] } else { 0.0 }).max(if kp + dk < h { m[kp + dk] } else { 0.0 });
+        let side = (if kp > dk { m[kp - dk] } else { 0.0 }).max(if kp + dk < h {
+            m[kp + dk]
+        } else {
+            0.0
+        });
         let (mut hi, mut hn) = (0.0, 0);
         for k in (6000.0 / bh) as usize..h.min((9000.0 / bh) as usize) {
             hi += m[k];
@@ -830,7 +869,9 @@ impl EvtMonitor {
             freq_hz: f,
             peak_db: mp,
             aux1: f64::from(mode),
-            note: format!("ridge settles near {f:.0} Hz (mode {mode}, cut-off about {mode} x 1.8 kHz)"),
+            note: format!(
+                "ridge settles near {f:.0} Hz (mode {mode}, cut-off about {mode} x 1.8 kHz)"
+            ),
             ..EvtEvent::default()
         };
         self.emit(ev);
@@ -937,7 +978,8 @@ impl EvtMonitor {
         } else if !self.tx_on {
             self.g_noise += (med - self.g_noise) * (hop_sec / 30.0);
         }
-        self.pring.push_back(self.p.iter().map(|&v| v as f32).collect());
+        self.pring
+            .push_back(self.p.iter().map(|&v| v as f32).collect());
         let keep = (24.0 / hop_sec) as usize;
         while self.pring.len() > keep {
             self.pring.pop_front();
@@ -968,9 +1010,17 @@ impl EvtMonitor {
                     let mut b = self.tx_bins.clone();
                     b.sort_unstable();
                     let k0 = b[b.len() / 2];
-                    let p = Pulse { r0: self.tx_start, r1, k0, tx_p: self.tx_psum / self.tx_pn.max(1) as f64, done: false };
+                    let p = Pulse {
+                        r0: self.tx_start,
+                        r1,
+                        k0,
+                        tx_p: self.tx_psum / self.tx_pn.max(1) as f64,
+                        done: false,
+                    };
                     self.st.tx_pulses += 1;
-                    self.st.tx_freq_hz = (if k0 < n as i64 / 2 { k0 } else { k0 - n as i64 }) as f64 * (fs / n as f64);
+                    self.st.tx_freq_hz = (if k0 < n as i64 / 2 { k0 } else { k0 - n as i64 })
+                        as f64
+                        * (fs / n as f64);
                     self.pulses.push(p);
                 }
             }
@@ -980,18 +1030,26 @@ impl EvtMonitor {
             if p.done {
                 continue;
             }
-            if ((abs_row - p.r0) as f64) * hop_sec < 3.9 + 2.0 * (p.r1 - p.r0 + 1) as f64 * hop_sec {
+            if ((abs_row - p.r0) as f64) * hop_sec < 3.9 + 2.0 * (p.r1 - p.r0 + 1) as f64 * hop_sec
+            {
                 continue;
             }
             self.pulses[i].done = true;
             self.eme_search(i);
         }
-        while self.pulses.first().is_some_and(|p| p.done && p.r0 < self.ring_base) || self.pulses.len() > 64 {
+        while self
+            .pulses
+            .first()
+            .is_some_and(|p| p.done && p.r0 < self.ring_base)
+            || self.pulses.len() > 64
+        {
             self.pulses.remove(0);
         }
         self.st.info.clear();
         if self.st.tx_pulses == 0 {
-            self.st.info.push("no keyed strong carrier yet: send a pulse of 1 s or more".into());
+            self.st
+                .info
+                .push("no keyed strong carrier yet: send a pulse of 1 s or more".into());
         } else {
             self.st.info.push(format!(
                 "own carrier {:+.1} Hz, {} pulses seen, {} echoes",
@@ -1072,7 +1130,8 @@ impl EvtMonitor {
             return;
         }
         let mean = ctrl.iter().sum::<f64>() / ctrl.len() as f64;
-        let sd = (ctrl.iter().map(|c| (c - mean) * (c - mean)).sum::<f64>() / ctrl.len() as f64).sqrt();
+        let sd =
+            (ctrl.iter().map(|c| (c - mean) * (c - mean)).sum::<f64>() / ctrl.len() as f64).sqrt();
         let (mut best, mut best_tau, mut best_kd) = (0.0, 0.0, 0i64);
         let mut tau = 2.3;
         while tau <= 2.85 {
@@ -1098,7 +1157,11 @@ impl EvtMonitor {
         let mut tau = best_tau;
         {
             let s_at = |t: f64| {
-                if ok_range(self, t) { self.score_at(row_of(t), len, k0 + best_kd) } else { best }
+                if ok_range(self, t) {
+                    self.score_at(row_of(t), len, k0 + best_kd)
+                } else {
+                    best
+                }
             };
             let s0 = s_at(best_tau - hop_sec);
             let s2 = s_at(best_tau + hop_sec);
@@ -1171,7 +1234,11 @@ impl EvtMonitor {
             }
         }
         self.push_row(row);
-        let active = if self.kind == EvtKind::Jove { cnt >= n / 2 } else { cnt >= 2 };
+        let active = if self.kind == EvtKind::Jove {
+            cnt >= n / 2
+        } else {
+            cnt >= 2
+        };
         if !active && !self.ev_on {
             for k in 0..n {
                 let e = d[k] - self.bg[k];
@@ -1195,7 +1262,8 @@ impl EvtMonitor {
             self.ev_bw = self.ev_bw.max(cnt as f64 * self.st.bin_hz);
             if self.ev_t.len() < 100_000 {
                 self.ev_t.push(t);
-                self.ev_c.push(self.st.f0_hz + (cw / cs.max(1e-9) + 0.5) * self.st.bin_hz);
+                self.ev_c
+                    .push(self.st.f0_hz + (cw / cs.max(1e-9) + 0.5) * self.st.bin_hz);
             }
         } else if self.ev_on {
             self.ev_inactive += 1;
@@ -1213,17 +1281,25 @@ impl EvtMonitor {
     }
 
     fn finish_burst(&mut self) {
-        let dur = self.st.row_sec.max(match (self.ev_t.first(), self.ev_t.last()) {
-            (Some(a), Some(b)) => b - a + self.st.row_sec,
-            _ => 0.0,
-        });
+        let dur = self
+            .st
+            .row_sec
+            .max(match (self.ev_t.first(), self.ev_t.last()) {
+                (Some(a), Some(b)) => b - a + self.st.row_sec,
+                _ => 0.0,
+            });
         let mut slope = 0.0;
         let m = self.ev_t.len();
         if m >= 4 {
             let mt = self.ev_t.iter().sum::<f64>() / m as f64;
             let mc = self.ev_c.iter().sum::<f64>() / m as f64;
             let sxx: f64 = self.ev_t.iter().map(|t| (t - mt) * (t - mt)).sum();
-            let sxy: f64 = self.ev_t.iter().zip(&self.ev_c).map(|(t, c)| (t - mt) * (c - mc)).sum();
+            let sxy: f64 = self
+                .ev_t
+                .iter()
+                .zip(&self.ev_c)
+                .map(|(t, c)| (t - mt) * (c - mc))
+                .sum();
             if sxx > 0.0 {
                 slope = sxy / sxx;
             }
@@ -1234,14 +1310,28 @@ impl EvtMonitor {
                 "burst",
                 format!(
                     "{}, {:.1} MHz of the band, {dur:.2} s",
-                    if dur < 1.0 { "short (under 1 s)" } else { "long (1 s or more)" },
+                    if dur < 1.0 {
+                        "short (under 1 s)"
+                    } else {
+                        "long (1 s or more)"
+                    },
                     self.ev_bw / 1e6
                 ),
             )
         } else if drift {
-            ("drifting burst", format!("drift {:+.2} MHz/s, {:.1} MHz wide", slope / 1e6, self.ev_bw / 1e6))
+            (
+                "drifting burst",
+                format!(
+                    "drift {:+.2} MHz/s, {:.1} MHz wide",
+                    slope / 1e6,
+                    self.ev_bw / 1e6
+                ),
+            )
         } else {
-            ("burst", format!("no resolved drift, {:.2} MHz wide", self.ev_bw / 1e6))
+            (
+                "burst",
+                format!("no resolved drift, {:.2} MHz wide", self.ev_bw / 1e6),
+            )
         };
         let ev = EvtEvent {
             time_sec: self.ev_start,
@@ -1305,7 +1395,11 @@ impl EvtMonitor {
             best_c = per[i].1;
             best_ex = per[i].2;
         }
-        let snr = if best_ex > 0.0 { db10(best_ex / nm) } else { -10.0 };
+        let snr = if best_ex > 0.0 {
+            db10(best_ex / nm)
+        } else {
+            -10.0
+        };
         let thr = self.thr(12.0);
         let mut width = best_w as f64 * bh;
         {
@@ -1383,7 +1477,12 @@ impl EvtMonitor {
         let med_d = median(&self.a_dop);
         let (a, b) = (1, self.a_snr.len() - 1);
         let m = self.a_snr[a..b].iter().sum::<f64>() / (b - a) as f64;
-        let flutter = (self.a_snr[a..b].iter().map(|v| (v - m) * (v - m)).sum::<f64>() / (b - a) as f64).sqrt();
+        let flutter = (self.a_snr[a..b]
+            .iter()
+            .map(|v| (v - m) * (v - m))
+            .sum::<f64>()
+            / (b - a) as f64)
+            .sqrt();
         let cls = if med_w >= 40.0 {
             "Doppler-spread (aurora-like)"
         } else if flutter >= 3.0 {
@@ -1399,7 +1498,9 @@ impl EvtMonitor {
             peak_db: self.a_peak,
             aux1: med_w,
             aux2: flutter,
-            note: format!("{cls}: width {med_w:.0} Hz, shift {med_d:+.0} Hz, flutter {flutter:.1} dB"),
+            note: format!(
+                "{cls}: width {med_w:.0} Hz, shift {med_d:+.0} Hz, flutter {flutter:.1} dB"
+            ),
         };
         self.emit(ev);
         self.a_snr.clear();

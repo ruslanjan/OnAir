@@ -46,7 +46,15 @@ pub struct IscatResult {
     pub weak_chars: usize,
 }
 
-pub fn generate(msg: &str, variant: usize, fs: f64, seconds: f64, offset_hz: f64, amp: f64, start_sec: f64) -> Vec<f32> {
+pub fn generate(
+    msg: &str,
+    variant: usize,
+    fs: f64,
+    seconds: f64,
+    offset_hz: f64,
+    amp: f64,
+    start_sec: f64,
+) -> Vec<f32> {
     let p = par(variant, fs);
     let mut imsg = vec![40usize];
     imsg.extend(msg.chars().map(char_index));
@@ -99,16 +107,26 @@ pub fn decode(x: &[f32], fs: f64, variant: usize, tol_hz: f64) -> Option<IscatRe
     let mut e = vec![0f32; nh * g];
     let mut a = vec![Cd::new(0.0, 0.0); nn];
     let win = crate::util::hann(wlen);
-    let bin: Vec<i64> = (0..g).map(|k| ((grid_lo + k as f64 * fine) / bin_hz).round() as i64).collect();
+    let bin: Vec<i64> = (0..g)
+        .map(|k| ((grid_lo + k as f64 * fine) / bin_hz).round() as i64)
+        .collect();
     for h in 0..nh {
         let st = (h as f64 * hop).floor() as usize;
         for i in 0..nn {
-            a[i] = if i < wlen { Cd::new(f64::from(x[st + i]) * win[i], 0.0) } else { Cd::new(0.0, 0.0) };
+            a[i] = if i < wlen {
+                Cd::new(f64::from(x[st + i]) * win[i], 0.0)
+            } else {
+                Cd::new(0.0, 0.0)
+            };
         }
         fft(&mut a);
         for k in 0..g {
             let b = bin[k];
-            e[h * g + k] = if b > 0 && (b as usize) < nn / 2 { a[b as usize].norm_sqr() as f32 } else { 0.0 };
+            e[h * g + k] = if b > 0 && (b as usize) < nn / 2 {
+                a[b as usize].norm_sqr() as f32
+            } else {
+                0.0
+            };
         }
     }
     let (mut best_score, mut best_r) = (0.0, 0.0);
@@ -141,7 +159,9 @@ pub fn decode(x: &[f32], fs: f64, variant: usize, tol_hz: f64) -> Option<IscatRe
                 while s0 + 24 <= nsym {
                     for (i, &c) in COSTAS.iter().enumerate() {
                         let s = s0 + i;
-                        lg += (f64::from(e[(4 * s + ph) * g + sh + 4 * c]) / f64::from(mean[s * (smax + 1) + sh])).ln_1p();
+                        lg += (f64::from(e[(4 * s + ph) * g + sh + 4 * c])
+                            / f64::from(mean[s * (smax + 1) + sh]))
+                        .ln_1p();
                     }
                     s0 += 24;
                     nf += 1;
@@ -273,7 +293,15 @@ pub struct IscatDecoder {
 
 impl IscatDecoder {
     pub fn new(fs: f64) -> Self {
-        IscatDecoder { fs, variant: 2, buf: Vec::new(), total: 0, next_try: 0, last: String::new(), out: Vec::new() }
+        IscatDecoder {
+            fs,
+            variant: 2,
+            buf: Vec::new(),
+            total: 0,
+            next_try: 0,
+            last: String::new(),
+            out: Vec::new(),
+        }
     }
     pub fn reset(&mut self) {
         let v = self.variant;
@@ -301,18 +329,18 @@ impl IscatDecoder {
             if self.variant != 2 && self.variant != v {
                 continue;
             }
-            if let Some(r) = decode(&self.buf, fs, v, 100.0) {
-                if best.as_ref().map(|b| r.sync > b.sync).unwrap_or(true) {
-                    best = Some(r);
-                }
+            if let Some(r) = decode(&self.buf, fs, v, 100.0)
+                && best.as_ref().map(|b| r.sync > b.sync).unwrap_or(true)
+            {
+                best = Some(r);
             }
         }
-        if let Some(mut b) = best {
-            if b.text != self.last {
-                b.start_sec += (self.total - self.buf.len() as u64) as f64 / fs;
-                self.last = b.text.clone();
-                self.out.push(b);
-            }
+        if let Some(mut b) = best
+            && b.text != self.last
+        {
+            b.start_sec += (self.total - self.buf.len() as u64) as f64 / fs;
+            self.last = b.text.clone();
+            self.out.push(b);
         }
     }
 }
@@ -330,13 +358,20 @@ mod tests {
                 let x = generate("CQ DX K1JT FN20", v, FS, 12.0, off, 0.5, 0.0);
                 let r = decode(&x, FS, v, 100.0).expect("decode");
                 assert_eq!(r.text, "CQ DX K1JT FN20");
-                assert!((r.freq_offset_hz - off).abs() <= 11.0, "{v} {off} {}", r.freq_offset_hz);
+                assert!(
+                    (r.freq_offset_hz - off).abs() <= 11.0,
+                    "{v} {off} {}",
+                    r.freq_offset_hz
+                );
             }
             let mut ok = 0;
             for seed in 0..3 {
                 let mut x = generate("CQ DX K1JT FN20", v, FS, 12.0, 0.0, 0.5, 0.0);
                 add_noise_snr(&mut x, FS, -3.0, 2500.0, seed + 1, 0.125);
-                if decode(&x, FS, v, 100.0).map(|r| r.text == "CQ DX K1JT FN20").unwrap_or(false) {
+                if decode(&x, FS, v, 100.0)
+                    .map(|r| r.text == "CQ DX K1JT FN20")
+                    .unwrap_or(false)
+                {
                     ok += 1;
                 }
             }

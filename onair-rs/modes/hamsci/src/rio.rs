@@ -67,7 +67,11 @@ impl Riometer {
             sec_count: 0,
             pend: Vec::new(),
             floor_secs: Vec::new(),
-            st: RioState { power_db: -200.0, qdc_db: -200.0, ..RioState::default() },
+            st: RioState {
+                power_db: -200.0,
+                qdc_db: -200.0,
+                ..RioState::default()
+            },
             w: crate::util::hann(K_N),
             a: vec![Cd::new(0.0, 0.0); K_N],
         }
@@ -232,12 +236,17 @@ pub struct RioSignal {
 
 impl RioSignal {
     pub fn new(rate: f64, seed: u32) -> Self {
-        RioSignal { rate, n: 0, rng: Rng::new(seed), burst: false }
+        RioSignal {
+            rate,
+            n: 0,
+            rng: Rng::new(seed),
+            burst: false,
+        }
     }
     pub fn fill(&mut self, out: &mut [Complex32]) {
         let blk = ((self.rate * 0.02) as u64).max(1);
         for o in out.iter_mut() {
-            if self.n % blk == 0 {
+            if self.n.is_multiple_of(blk) {
                 self.burst = self.rng.uni() < 0.03;
             }
             let t = self.n as f64 / self.rate;
@@ -271,16 +280,24 @@ mod tests {
             let lst = sidereal_hours(t, 20.0);
             let mut p = 1.0 + 0.3 * (2.0 * crate::util::PI * (lst - 17.7) / 24.0).cos();
             p *= 1.0 + 0.004 * g.gauss();
-            let ev = m >= 3 * 1436 + 20 && m < 3 * 1436 + 50;
+            let ev = (3 * 1436 + 20..3 * 1436 + 50).contains(&m);
             if ev {
                 p *= 10f64.powf(-0.1);
             }
             r.push_minute(p, t, false);
             if ev && m > 3 * 1436 + 22 {
-                assert!(r.state().event && (r.state().absorption_db - 1.0).abs() < 0.2, "{:?}", r.state().absorption_db);
+                assert!(
+                    r.state().event && (r.state().absorption_db - 1.0).abs() < 0.2,
+                    "{:?}",
+                    r.state().absorption_db
+                );
                 events += 1;
             } else if m > 1436 + 10 && !ev {
-                assert!(r.state().absorption_db.abs() < 0.2, "minute {m}: {}", r.state().absorption_db);
+                assert!(
+                    r.state().absorption_db.abs() < 0.2,
+                    "minute {m}: {}",
+                    r.state().absorption_db
+                );
             }
         }
         assert!(events > 20);

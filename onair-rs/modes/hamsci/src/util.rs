@@ -72,7 +72,11 @@ pub fn median_f32(v: &[f32]) -> f32 {
 
 /// Replaces non-finite and absurd samples by 0 (receivers call it on their input).
 pub fn clean(x: f32) -> f32 {
-    if x.is_finite() && x.abs() < 1e15 { x } else { 0.0 }
+    if x.is_finite() && x.abs() < 1e15 {
+        x
+    } else {
+        0.0
+    }
 }
 
 /// xorshift + Box-Muller (the C++ `detail::Rng`, same sequence).
@@ -87,11 +91,11 @@ impl Rng {
             s: 0x9E37_79B9_7F4A_7C15u64 ^ (u64::from(seed).wrapping_mul(0xD1B5_4A32_D192_ED03)),
         };
         for _ in 0..4 {
-            r.next();
+            r.next_u64();
         }
         r
     }
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.s ^= self.s << 13;
         self.s ^= self.s >> 7;
         self.s ^= self.s << 17;
@@ -99,7 +103,7 @@ impl Rng {
     }
     /// Uniform in (0, 1).
     pub fn uni(&mut self) -> f64 {
-        ((self.next() >> 11) as f64 + 0.5) / 9_007_199_254_740_992.0
+        ((self.next_u64() >> 11) as f64 + 0.5) / 9_007_199_254_740_992.0
     }
     pub fn gauss(&mut self) -> f64 {
         let u = self.uni();
@@ -151,8 +155,9 @@ pub fn fano(llr: &[f32], n_bits: usize, n_data: usize, max_cycles: u64) -> Optio
         .iter()
         .map(|&l| [met(l, 0), met(l, 1)])
         .collect();
-    let branch =
-        |k: usize, state: u32| m[2 * k][parity(state & POLY1)] + m[2 * k + 1][parity(state & POLY2)];
+    let branch = |k: usize, state: u32| {
+        m[2 * k][parity(state & POLY1)] + m[2 * k + 1][parity(state & POLY2)]
+    };
     let mut nodes = vec![Node::default(); n_bits + 1];
     let fill = |nodes: &mut [Node], k: usize| {
         let s0 = nodes[k].enc;
@@ -319,7 +324,11 @@ pub fn morse_tokens(text: &str) -> Vec<String> {
 // ---------------------------------------------------------------------------------------------- pictures
 /// A dark blue -> cyan -> yellow -> white colour map, v in 0 ..= 1.
 pub fn colour(v: f64) -> [u8; 3] {
-    let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+    let v = if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     const STOPS: [(f64, [f64; 3]); 5] = [
         (0.0, [8.0, 10.0, 30.0]),
         (0.3, [20.0, 60.0, 160.0]),
@@ -344,7 +353,13 @@ pub fn colour(v: f64) -> [u8; 3] {
 
 /// A spectrogram picture: `rows` (oldest first), each a row of values; time runs downwards, newest at the bottom.
 /// Values are mapped lo ..= hi onto the colour map. Every row is stretched to the width of the longest one.
-pub fn spectrogram(key: &str, title: &str, rows: &[Vec<f32>], lo: f32, hi: f32) -> Option<ImageOut> {
+pub fn spectrogram(
+    key: &str,
+    title: &str,
+    rows: &[Vec<f32>],
+    lo: f32,
+    hi: f32,
+) -> Option<ImageOut> {
     let w = rows.iter().map(|r| r.len()).max()?;
     if w == 0 || rows.is_empty() {
         return None;
@@ -373,11 +388,22 @@ pub fn spectrogram(key: &str, title: &str, rows: &[Vec<f32>], lo: f32, hi: f32) 
     })
 }
 
-const PLOT_COLOURS: [[u8; 3]; 4] = [[90, 200, 250], [250, 190, 60], [140, 230, 120], [240, 110, 140]];
+const PLOT_COLOURS: [[u8; 3]; 4] = [
+    [90, 200, 250],
+    [250, 190, 60],
+    [140, 230, 120],
+    [240, 110, 140],
+];
 
 /// A line plot of one or more series on a common y scale (x = sample index, stretched to the width). Non-finite
 /// values are gaps. A thin grey line marks y = 0 when it is in range.
-pub fn line_plot(key: &str, title: &str, series: &[&[f32]], w: usize, h: usize) -> Option<ImageOut> {
+pub fn line_plot(
+    key: &str,
+    title: &str,
+    series: &[&[f32]],
+    w: usize,
+    h: usize,
+) -> Option<ImageOut> {
     let (w, h) = (w.clamp(16, 2048), h.clamp(16, 2048));
     let mut lo = f32::INFINITY;
     let mut hi = f32::NEG_INFINITY;
@@ -463,7 +489,14 @@ pub mod testutil {
 
     /// Adds white noise so that the SNR in `bw_hz` is `snr_db` for a real signal of mean power `sig_power`
     /// (the C++ `addNoiseSnr`).
-    pub fn add_noise_snr(x: &mut [f32], fs: f64, snr_db: f64, bw_hz: f64, seed: u32, sig_power: f64) {
+    pub fn add_noise_snr(
+        x: &mut [f32],
+        fs: f64,
+        snr_db: f64,
+        bw_hz: f64,
+        seed: u32,
+        sig_power: f64,
+    ) {
         let mut r = Rng::new(seed);
         let sg = (sig_power / 10f64.powf(snr_db / 10.0) * (fs / 2.0) / bw_hz).sqrt();
         for v in x.iter_mut() {
@@ -499,7 +532,10 @@ mod tests {
 
     #[test]
     fn morse_and_pictures() {
-        assert_eq!(morse_tokens("cq  de <SK>"), vec!["C", "Q", " ", "D", "E", " ", "<SK>"]);
+        assert_eq!(
+            morse_tokens("cq  de <SK>"),
+            vec!["C", "Q", " ", "D", "E", " ", "<SK>"]
+        );
         assert_eq!(morse_decode("-.-."), Some("C"));
         let img = spectrogram("k", "t", &[vec![0.0, 1.0], vec![2.0]], 0.0, 2.0).unwrap();
         assert!(img.is_valid());

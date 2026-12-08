@@ -32,7 +32,13 @@ pub fn tone_hz(n: i32) -> f64 {
 pub fn message(msg: &str) -> String {
     let mut m: String = msg
         .chars()
-        .map(|c| if char_index(c).is_some() { c.to_ascii_uppercase() } else { ' ' })
+        .map(|c| {
+            if char_index(c).is_some() {
+                c.to_ascii_uppercase()
+            } else {
+                ' '
+            }
+        })
         .collect();
     while m.ends_with(' ') {
         m.pop();
@@ -45,7 +51,15 @@ pub fn message(msg: &str) -> String {
     m
 }
 
-pub fn generate(msg: &str, fs: f64, seconds: f64, offset_hz: f64, amp: f64, start_sec: f64, drift: f64) -> Vec<f32> {
+pub fn generate(
+    msg: &str,
+    fs: f64,
+    seconds: f64,
+    offset_hz: f64,
+    amp: f64,
+    start_sec: f64,
+    drift: f64,
+) -> Vec<f32> {
     let m: Vec<char> = message(msg).chars().collect();
     let nsps = fs * 512.0 / 11025.0;
     let n = (seconds * fs).max(0.0) as usize;
@@ -119,7 +133,10 @@ pub fn group_pings(fr: &[Frame], frame_sec: f64) -> Vec<Ping> {
         let (mut j, mut last) = (i, i);
         let mut good = 0;
         let mut rsum = 0.0;
-        while j < fr.len() && j <= last + 3 && fr[j].start_sec - fr[last].start_sec < 3.5 * frame_sec {
+        while j < fr.len()
+            && j <= last + 3
+            && fr[j].start_sec - fr[last].start_sec < 3.5 * frame_sec
+        {
             if fr[j].good {
                 last = j;
                 good += 1;
@@ -138,7 +155,11 @@ pub fn group_pings(fr: &[Frame], frame_sec: f64) -> Vec<Ping> {
             for f in &fr[i..=last] {
                 for q in 0..2 {
                     let clear = f.good || f.conf[q] >= 2.0;
-                    p.text.push(if clear && f.c[q] >= 0 { SET[f.c[q] as usize] as char } else { '_' });
+                    p.text.push(if clear && f.c[q] >= 0 {
+                        SET[f.c[q] as usize] as char
+                    } else {
+                        '_'
+                    });
                 }
             }
             pings.push(p);
@@ -166,16 +187,26 @@ pub fn decode_block(x: &[f32], fs: f64, tol_hz: f64) -> Option<Block> {
     let mut e = vec![0f32; nh * g];
     let mut a = vec![Cd::new(0.0, 0.0); nn];
     let win = crate::util::hann(wlen);
-    let bin: Vec<i64> = (0..g).map(|k| ((grid_lo + k as f64 * fine) / bin_hz).round() as i64).collect();
+    let bin: Vec<i64> = (0..g)
+        .map(|k| ((grid_lo + k as f64 * fine) / bin_hz).round() as i64)
+        .collect();
     for h in 0..nh {
         let st = (h as f64 * hop).floor() as usize;
         for i in 0..nn {
-            a[i] = if i < wlen { Cd::new(f64::from(x[st + i]) * win[i], 0.0) } else { Cd::new(0.0, 0.0) };
+            a[i] = if i < wlen {
+                Cd::new(f64::from(x[st + i]) * win[i], 0.0)
+            } else {
+                Cd::new(0.0, 0.0)
+            };
         }
         fft(&mut a);
         for k in 0..g {
             let b = bin[k];
-            e[h * g + k] = if b > 0 && (b as usize) < nn / 2 { a[b as usize].norm_sqr() as f32 } else { 0.0 };
+            e[h * g + k] = if b > 0 && (b as usize) < nn / 2 {
+                a[b as usize].norm_sqr() as f32
+            } else {
+                0.0
+            };
         }
     }
     let sym_mean = |h: usize, sh: usize| -> f64 {
@@ -208,7 +239,9 @@ pub fn decode_block(x: &[f32], fs: f64, tol_hz: f64) -> Option<Block> {
             mean[h * (smax + 1) + sh] = sym_mean(h, sh) + g_floor;
         }
     }
-    let ratio = |h: usize, sh: usize, tone: usize| f64::from(e[h * g + sh + 4 * tone]) / mean[h * (smax + 1) + sh];
+    let ratio = |h: usize, sh: usize, tone: usize| {
+        f64::from(e[h * g + sh + 4 * tone]) / mean[h * (smax + 1) + sh]
+    };
 
     let (mut best_score, mut best_ph, mut best_s, mut best_fo) = (0.0, 0usize, 0usize, 0usize);
     for ph in 0..4 {
@@ -255,7 +288,10 @@ pub fn decode_block(x: &[f32], fs: f64, tol_hz: f64) -> Option<Block> {
             let mut best_e = -1.0;
             let mut refined = best_s;
             for sh in best_s.saturating_sub(6)..=smax.min(best_s + 6) {
-                let en: f64 = carry.iter().map(|&s| f64::from(e[(4 * s + best_ph) * g + sh])).sum();
+                let en: f64 = carry
+                    .iter()
+                    .map(|&s| f64::from(e[(4 * s + best_ph) * g + sh]))
+                    .sum();
                 if en > best_e {
                     best_e = en;
                     refined = sh;
@@ -365,7 +401,9 @@ pub fn decode_block(x: &[f32], fs: f64, tol_hz: f64) -> Option<Block> {
     out.snr_db = if goods.is_empty() {
         0.0
     } else {
-        10.0 * (goods.iter().sum::<f64>() / goods.len() as f64 - 1.0).max(1e-6).log10()
+        10.0 * (goods.iter().sum::<f64>() / goods.len() as f64 - 1.0)
+            .max(1e-6)
+            .log10()
     };
     out.frames = fr;
     Some(out)
@@ -424,7 +462,10 @@ impl Jt6mDecoder {
         let (Some(back), Some(front)) = (self.pend.last(), self.pend.first()) else {
             return;
         };
-        if !all && back.start_sec - self.pend[lg].start_sec < 3.5 * FRAME_SEC && back.start_sec - front.start_sec < 10.0 {
+        if !all
+            && back.start_sec - self.pend[lg].start_sec < 3.5 * FRAME_SEC
+            && back.start_sec - front.start_sec < 10.0
+        {
             return;
         }
         for mut p in group_pings(&self.pend, FRAME_SEC) {
@@ -444,7 +485,11 @@ impl Jt6mDecoder {
             let t0 = self.base as f64 / fs;
             let lo = if self.base == 0 { 0.0 } else { 1.5 };
             let hi = if fin { 1e9 } else { 4.5 };
-            let res = if n > (0.7 * fs) as usize { decode_block(&self.buf[..n], fs, 200.0) } else { None };
+            let res = if n > (0.7 * fs) as usize {
+                decode_block(&self.buf[..n], fs, 200.0)
+            } else {
+                None
+            };
             if let Some(b) = res {
                 self.offset = b.freq_offset_hz;
                 for f in &b.frames {
@@ -500,8 +545,17 @@ mod tests {
             let b = decode_block(&x, FS, 200.0).expect("decode");
             let t: String = b.pings.iter().map(|p| p.text.clone()).collect();
             assert!(t.contains("W9XYZ") && t.contains("K1JT"), "{off}: {t}");
-            assert!((b.freq_offset_hz - (off + drift * 2.0)).abs() <= 10.0, "{off}: {}", b.freq_offset_hz);
-            assert!(b.period == 14 && cyclic_contains(&b.averaged, "K1JT W9XYZ 26 "), "{} {}", b.period, b.averaged);
+            assert!(
+                (b.freq_offset_hz - (off + drift * 2.0)).abs() <= 10.0,
+                "{off}: {}",
+                b.freq_offset_hz
+            );
+            assert!(
+                b.period == 14 && cyclic_contains(&b.averaged, "K1JT W9XYZ 26 "),
+                "{} {}",
+                b.period,
+                b.averaged
+            );
         }
     }
 
@@ -514,7 +568,9 @@ mod tests {
                 add_noise_snr(&mut x, FS, snr, 2500.0, seed + 1, 0.125);
                 if let Some(b) = decode_block(&x, FS, 200.0) {
                     let all: String = b.pings.iter().map(|p| p.text.clone()).collect();
-                    if (all.contains("W9XYZ") && all.contains("K1JT")) || (b.period == 14 && cyclic_contains(&b.averaged, "K1JT W9XYZ")) {
+                    if (all.contains("W9XYZ") && all.contains("K1JT"))
+                        || (b.period == 14 && cyclic_contains(&b.averaged, "K1JT W9XYZ"))
+                    {
                         ok += 1;
                     }
                 }
@@ -541,12 +597,17 @@ mod tests {
         assert!(!r.is_empty() && r.len() <= 2, "{r:?}");
         let all: String = r.iter().map(|p| p.text.clone()).collect();
         assert!(all.contains("W9XYZ"), "{all}");
-        assert!((r[0].start_sec - at).abs() < 0.2 && (r[0].freq_offset_hz + 50.0).abs() < 10.0, "{r:?}");
+        assert!(
+            (r[0].start_sec - at).abs() < 0.2 && (r[0].freq_offset_hz + 50.0).abs() < 10.0,
+            "{r:?}"
+        );
         let mut d = Jt6mDecoder::new(FS);
         d.feed(&noise_only((40.0 * FS) as usize, 0.12, 9));
         d.flush();
         assert!(d.take().is_empty());
-        let cw: Vec<f32> = (0..(6.0 * FS) as usize).map(|i| (0.5 * (2.0 * PI * tone_hz(-1) * i as f64 / FS).sin()) as f32).collect();
+        let cw: Vec<f32> = (0..(6.0 * FS) as usize)
+            .map(|i| (0.5 * (2.0 * PI * tone_hz(-1) * i as f64 / FS).sin()) as f32)
+            .collect();
         assert!(decode_block(&cw, FS, 200.0).is_none());
     }
 }

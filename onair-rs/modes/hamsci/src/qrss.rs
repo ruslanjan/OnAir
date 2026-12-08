@@ -12,7 +12,9 @@
 use crate::util::{Cd, PI, fft, morse_decode, morse_encode, morse_tokens, next_pow2};
 
 const DEC_RATE: f64 = 100.0;
-const DOTS: [f64; 16] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0];
+const DOTS: [f64; 16] = [
+    1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0, 120.0,
+];
 
 #[derive(Default)]
 struct Track {
@@ -37,7 +39,11 @@ fn make_track(y: &[Cd], rate: f64, dot_sec: f64, span_hz: f64, want_rows: bool) 
     let mut s = 0;
     while s + w <= y.len() {
         for i in 0..n {
-            a[i] = if i < w { y[s + i] * win[i] } else { Cd::new(0.0, 0.0) };
+            a[i] = if i < w {
+                y[s + i] * win[i]
+            } else {
+                Cd::new(0.0, 0.0)
+            };
         }
         fft(&mut a);
         let row: Vec<f32> = (-half..=half)
@@ -49,7 +55,10 @@ fn make_track(y: &[Cd], rate: f64, dot_sec: f64, span_hz: f64, want_rows: bool) 
     if p.is_empty() {
         return t;
     }
-    let all: Vec<f32> = p.iter().flat_map(|r| r.iter().step_by(2).cloned()).collect();
+    let all: Vec<f32> = p
+        .iter()
+        .flat_map(|r| r.iter().step_by(2).cloned())
+        .collect();
     let noise = (f64::from(crate::util::median_f32(&all)) / 0.69).max(1e-20);
     for r in &p {
         let mut bk = 0;
@@ -67,9 +76,14 @@ fn make_track(y: &[Cd], rate: f64, dot_sec: f64, span_hz: f64, want_rows: bool) 
             }
         }
         t.freq.push((f * t.bin_hz) as f32);
-        t.level.push((10.0 * (f64::from(r[bk]).max(1e-20) / noise).log10()) as f32);
+        t.level
+            .push((10.0 * (f64::from(r[bk]).max(1e-20) / noise).log10()) as f32);
         if want_rows {
-            t.rows.push(r.iter().map(|&v| (10.0 * (f64::from(v).max(1e-20) / noise).log10()) as f32).collect());
+            t.rows.push(
+                r.iter()
+                    .map(|&v| (10.0 * (f64::from(v).max(1e-20) / noise).log10()) as f32)
+                    .collect(),
+            );
         }
     }
     t
@@ -125,7 +139,10 @@ fn runs_of(t: &Track, dfcw: bool) -> Option<(Vec<Run>, f64)> {
             st[i] = u8::from(f64::from(t.level[i]) > thr);
         }
     } else {
-        let f: Vec<f64> = (0..nf).filter(|&i| f64::from(t.level[i]) > thr).map(|i| f64::from(t.freq[i])).collect();
+        let f: Vec<f64> = (0..nf)
+            .filter(|&i| f64::from(t.level[i]) > thr)
+            .map(|i| f64::from(t.freq[i]))
+            .collect();
         if f.len() < 8 {
             return None;
         }
@@ -155,10 +172,18 @@ fn runs_of(t: &Track, dfcw: bool) -> Option<(Vec<Run>, f64)> {
             if dfcw {
                 fr = if cur == 2 { 1.0 } else { -1.0 };
             } else {
-                fr = t.freq[start..end].iter().map(|&v| f64::from(v)).sum::<f64>() / (end - start).max(1) as f64;
+                fr = t.freq[start..end]
+                    .iter()
+                    .map(|&v| f64::from(v))
+                    .sum::<f64>()
+                    / (end - start).max(1) as f64;
             }
         }
-        runs.push(Run { on: cur != 0, sec: dur, freq: fr });
+        runs.push(Run {
+            on: cur != 0,
+            sec: dur,
+            freq: fr,
+        });
     };
     for i in 1..nf {
         if st[i] != cur {
@@ -173,7 +198,11 @@ fn runs_of(t: &Track, dfcw: bool) -> Option<(Vec<Run>, f64)> {
         runs.remove(0);
     }
     runs.pop();
-    if runs.len() >= 4 { Some((runs, hi - lo)) } else { None }
+    if runs.len() >= 4 {
+        Some((runs, hi - lo))
+    } else {
+        None
+    }
 }
 
 /// Least squares element length: every run is about k * T + sg * 0.13 * T (the window lengthens marks and shortens
@@ -209,7 +238,10 @@ fn refine_dot(runs: &[Run], mut dot: f64, dfcw: bool) -> (f64, f64) {
 
 fn corrected(runs: &[Run], b: f64) -> Vec<Run> {
     runs.iter()
-        .map(|r| Run { sec: (r.sec - if r.on { b } else { -b }).max(0.0), ..*r })
+        .map(|r| Run {
+            sec: (r.sec - if r.on { b } else { -b }).max(0.0),
+            ..*r
+        })
         .collect()
 }
 
@@ -231,7 +263,10 @@ fn fit_error(runs: &[Run], dot: f64, dfcw: bool) -> f64 {
         } else if r.on {
             (u - 1.0).abs().min((u - 3.0).abs() / 3.0)
         } else {
-            (u - 1.0).abs().min((u - 3.0).abs() / 3.0).min((u - 7.0).abs() / 7.0)
+            (u - 1.0)
+                .abs()
+                .min((u - 3.0).abs() / 3.0)
+                .min((u - 7.0).abs() / 7.0)
         };
         e += best.min(1.0);
         n += 1.0;
@@ -294,7 +329,16 @@ fn morse_text(runs: &[Run], dot: f64, dfcw: bool, rev: bool) -> String {
 }
 
 /// Test signal: the keyed tone (5 % ramps), `lead_sec` of silence first.
-pub fn generate(text: &str, dot_sec: f64, fs: f64, tone_hz: f64, dfcw: bool, shift_hz: f64, amp: f64, lead_sec: f64) -> Vec<f32> {
+pub fn generate(
+    text: &str,
+    dot_sec: f64,
+    fs: f64,
+    tone_hz: f64,
+    dfcw: bool,
+    shift_hz: f64,
+    amp: f64,
+    lead_sec: f64,
+) -> Vec<f32> {
     let mut keys: Vec<(bool, f64, f64)> = Vec::new();
     for tok in morse_tokens(text) {
         if tok == " " {
@@ -410,7 +454,10 @@ impl QrssGrabber {
         self.sample_n = 0;
         self.dec_n = 0;
         self.rows_done = 0;
-        self.st = QrssState { centre_hz: self.centre, ..QrssState::default() };
+        self.st = QrssState {
+            centre_hz: self.centre,
+            ..QrssState::default()
+        };
     }
     /// Manual centre (audio Hz); None = automatic.
     pub fn set_centre(&mut self, hz: Option<f64>) {
@@ -483,7 +530,9 @@ impl QrssGrabber {
         let n = next_pow2((fs * 6.0) as usize);
         let mut p = vec![0f64; n / 2];
         let mut a = vec![Cd::new(0.0, 0.0); n];
-        let win: Vec<f64> = (0..n).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f64 / n as f64).cos()).collect();
+        let win: Vec<f64> = (0..n)
+            .map(|i| 0.5 - 0.5 * (2.0 * PI * i as f64 / n as f64).cos())
+            .collect();
         let mut fr = 0;
         let mut s = 0;
         while s + n <= self.input.len() {
@@ -528,7 +577,10 @@ impl QrssGrabber {
         let mut dot = self.dot_fixed;
         let mut runs: Vec<Run> = Vec::new();
         let mut snr = 0.0;
-        if dot <= 0.0 && self.dot_known > 0.0 && dur - self.last_search_sec < 30f64.max(0.25 * self.last_search_sec) {
+        if dot <= 0.0
+            && self.dot_known > 0.0
+            && dur - self.last_search_sec < 30f64.max(0.25 * self.last_search_sec)
+        {
             dot = self.dot_known;
         }
         if dot > 0.0 {
@@ -545,7 +597,9 @@ impl QrssGrabber {
                     continue;
                 }
                 let t = make_track(&self.dec, rate, d, self.span_hz, false);
-                let Some((r, s)) = runs_of(&t, self.dfcw) else { continue };
+                let Some((r, s)) = runs_of(&t, self.dfcw) else {
+                    continue;
+                };
                 if r.len() < 5 {
                     continue;
                 }
@@ -586,7 +640,9 @@ impl QrssGrabber {
             return;
         }
         let t = make_track(&self.dec, rate, dot, self.span_hz, false);
-        let Some((runs, _)) = runs_of(&t, self.dfcw) else { return };
+        let Some((runs, _)) = runs_of(&t, self.dfcw) else {
+            return;
+        };
         let (tt, b) = refine_dot(&runs, dot, self.dfcw);
         if self.dot_fixed <= 0.0 {
             dot = tt;

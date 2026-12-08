@@ -9,10 +9,11 @@
 use crate::util::{Cd, PI, conv_bits, fano, fft, next_pow2};
 
 const SYNC: [u8; 146] = [
-    0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1,
-    1, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0,
-    1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0,
-    1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1,
+    0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1,
+    1, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 0, 0, 0, 0,
+    1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0,
+    0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0,
+    1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 1, 1,
 ];
 const SET: &[u8; 38] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ /";
 const DF: f64 = 11025.0 / 2048.0;
@@ -21,7 +22,12 @@ pub const SYMBOL_SEC: f64 = 2048.0 / 11025.0;
 fn j0() -> &'static [usize] {
     use std::sync::OnceLock;
     static T: OnceLock<Vec<usize>> = OnceLock::new();
-    T.get_or_init(|| (0..256usize).map(|i| (i as u8).reverse_bits() as usize).filter(|&n| n <= 145).collect())
+    T.get_or_init(|| {
+        (0..256usize)
+            .map(|i| (i as u8).reverse_bits() as usize)
+            .filter(|&n| n <= 145)
+            .collect()
+    })
 }
 
 /// The 42 data bits, value bit 41 first.
@@ -79,7 +85,14 @@ pub fn unpack(mut v: u64) -> String {
     String::from_utf8_lossy(&s).into_owned()
 }
 
-pub fn generate(msg: &str, fs: f64, f0_hz: f64, amp: f64, start_sec: f64, total_sec: f64) -> Vec<f32> {
+pub fn generate(
+    msg: &str,
+    fs: f64,
+    f0_hz: f64,
+    amp: f64,
+    start_sec: f64,
+    total_sec: f64,
+) -> Vec<f32> {
     let Some(v) = pack(msg) else {
         return Vec::new();
     };
@@ -138,7 +151,11 @@ pub fn decode(x: &[f32], fs: f64, f_lo: f64, f_hi: f64) -> Option<Pi4Result> {
     for h in 0..nh {
         let st = (h as f64 * hop).floor() as usize;
         for i in 0..nn {
-            a[i] = if i < wlen && st + i < n { Cd::new(f64::from(x[st + i]), 0.0) } else { Cd::new(0.0, 0.0) };
+            a[i] = if i < wlen && st + i < n {
+                Cd::new(f64::from(x[st + i]), 0.0)
+            } else {
+                Cd::new(0.0, 0.0)
+            };
         }
         fft(&mut a);
         for b in 0..nb {
@@ -196,13 +213,17 @@ pub fn decode(x: &[f32], fs: f64, f_lo: f64, f_hi: f64) -> Option<Pi4Result> {
         }
         let rms = (ss / 146.0).sqrt() + 1e-12;
         for scale in [3.0, 6.0, 1.5] {
-            let coded: Vec<f32> = (0..146).map(|i| (scale * f64::from(d[jt[i]]) / rms) as f32).collect();
+            let coded: Vec<f32> = (0..146)
+                .map(|i| (scale * f64::from(d[jt[i]]) / rms) as f32)
+                .collect();
             let Some(bits) = fano(&coded, 73, 42, 400_000) else {
                 continue;
             };
             let v = bits.iter().fold(0u64, |acc, &b| (acc << 1) | u64::from(b));
             let tone = tones_for(v);
-            let matched = (0..146).filter(|&j| (tone[j] - SYNC[j]) / 2 == u8::from(d[j] > 0.0)).count();
+            let matched = (0..146)
+                .filter(|&j| (tone[j] - SYNC[j]) / 2 == u8::from(d[j] > 0.0))
+                .count();
             if matched as f64 / 146.0 >= 0.70 && v < 38u64.pow(8) {
                 text = Some(unpack(v));
                 break 'outer;
@@ -241,7 +262,15 @@ pub struct Pi4Decoder {
 
 impl Pi4Decoder {
     pub fn new(fs: f64) -> Self {
-        Pi4Decoder { fs, buf: Vec::new(), total: 0, last: String::new(), out: Vec::new(), f_lo: 400.0, f_hi: 2600.0 }
+        Pi4Decoder {
+            fs,
+            buf: Vec::new(),
+            total: 0,
+            last: String::new(),
+            out: Vec::new(),
+            f_lo: 400.0,
+            f_hi: 2600.0,
+        }
     }
     pub fn reset(&mut self) {
         self.buf.clear();
@@ -290,7 +319,10 @@ mod tests {
         let x = generate("PI4ABC", FS, 1203.0, 0.5, 1.0, 30.0);
         let r = decode(&x, FS, 1000.0, 1400.0).expect("decode");
         assert_eq!(r.text, "PI4ABC");
-        assert!((r.freq_hz - 1203.0).abs() < 2.0 && (r.start_sec - 1.0).abs() < 0.1, "{r:?}");
+        assert!(
+            (r.freq_hz - 1203.0).abs() < 2.0 && (r.start_sec - 1.0).abs() < 0.1,
+            "{r:?}"
+        );
     }
 
     #[test]

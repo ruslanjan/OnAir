@@ -9,15 +9,108 @@
 use crate::util::{Cd, PI, fft, next_pow2};
 
 const PAIRS: [[usize; 2]; 45] = [
-    [5, 5], [4, 5], [1, 2], [1, 3], [1, 4], [4, 6], [1, 5], [1, 6], [1, 7], [3, 7], [1, 8], [2, 3], [2, 4], [2, 8], [2, 5],
-    [5, 6], [2, 6], [2, 9], [3, 4], [3, 5], [1, 9], [3, 6], [8, 9], [3, 8], [3, 3], [2, 2], [1, 1], [3, 9], [4, 7], [4, 8],
-    [4, 9], [5, 7], [5, 8], [5, 9], [6, 7], [6, 8], [6, 9], [7, 8], [7, 9], [8, 8], [7, 7], [6, 6], [4, 4], [9, 9], [2, 7],
+    [5, 5],
+    [4, 5],
+    [1, 2],
+    [1, 3],
+    [1, 4],
+    [4, 6],
+    [1, 5],
+    [1, 6],
+    [1, 7],
+    [3, 7],
+    [1, 8],
+    [2, 3],
+    [2, 4],
+    [2, 8],
+    [2, 5],
+    [5, 6],
+    [2, 6],
+    [2, 9],
+    [3, 4],
+    [3, 5],
+    [1, 9],
+    [3, 6],
+    [8, 9],
+    [3, 8],
+    [3, 3],
+    [2, 2],
+    [1, 1],
+    [3, 9],
+    [4, 7],
+    [4, 8],
+    [4, 9],
+    [5, 7],
+    [5, 8],
+    [5, 9],
+    [6, 7],
+    [6, 8],
+    [6, 9],
+    [7, 8],
+    [7, 9],
+    [8, 8],
+    [7, 7],
+    [6, 6],
+    [4, 4],
+    [9, 9],
+    [2, 7],
 ];
 const XPAIRS: [[usize; 2]; 55] = [
-    [6, 11], [1, 6], [2, 6], [2, 5], [2, 7], [2, 8], [5, 6], [2, 9], [2, 10], [4, 8], [4, 6], [2, 11], [3, 4], [3, 5],
-    [3, 6], [6, 9], [6, 10], [3, 7], [3, 8], [3, 9], [6, 8], [6, 7], [3, 10], [3, 11], [4, 5], [4, 7], [4, 9], [4, 10],
-    [1, 2], [1, 3], [1, 4], [1, 5], [1, 7], [1, 8], [1, 9], [1, 10], [2, 3], [2, 4], [4, 11], [5, 7], [5, 8], [5, 9],
-    [5, 10], [5, 11], [7, 8], [7, 9], [7, 10], [7, 11], [8, 9], [8, 10], [8, 11], [9, 10], [9, 11], [10, 11], [1, 11],
+    [6, 11],
+    [1, 6],
+    [2, 6],
+    [2, 5],
+    [2, 7],
+    [2, 8],
+    [5, 6],
+    [2, 9],
+    [2, 10],
+    [4, 8],
+    [4, 6],
+    [2, 11],
+    [3, 4],
+    [3, 5],
+    [3, 6],
+    [6, 9],
+    [6, 10],
+    [3, 7],
+    [3, 8],
+    [3, 9],
+    [6, 8],
+    [6, 7],
+    [3, 10],
+    [3, 11],
+    [4, 5],
+    [4, 7],
+    [4, 9],
+    [4, 10],
+    [1, 2],
+    [1, 3],
+    [1, 4],
+    [1, 5],
+    [1, 7],
+    [1, 8],
+    [1, 9],
+    [1, 10],
+    [2, 3],
+    [2, 4],
+    [4, 11],
+    [5, 7],
+    [5, 8],
+    [5, 9],
+    [5, 10],
+    [5, 11],
+    [7, 8],
+    [7, 9],
+    [7, 10],
+    [7, 11],
+    [8, 9],
+    [8, 10],
+    [8, 11],
+    [9, 10],
+    [9, 11],
+    [10, 11],
+    [1, 11],
 ];
 const CHARS: &[u8; 45] = b"\0ABCD\0FGHIJKLMNOPQRSTUVWXYZ1234567890,.'/)(E ";
 const XCHARS: &[u8; 55] = b"\0 ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890,.'/)(#\"+-;:?!@=\n";
@@ -31,14 +124,52 @@ struct Var {
     full: bool,
 }
 const VARS: [Var; 6] = [
-    Var { nt: 9, sym: 1.024, sp: 8.0, x: false, full: false },
-    Var { nt: 9, sym: 0.512, sp: 8.0, x: false, full: false },
-    Var { nt: 9, sym: 0.256, sp: 16.0, x: false, full: true },
-    Var { nt: 11, sym: 1.024, sp: 7.8125, x: true, full: false },
-    Var { nt: 11, sym: 0.512, sp: 7.8125, x: true, full: false },
-    Var { nt: 11, sym: 0.256, sp: 15.625, x: true, full: true },
+    Var {
+        nt: 9,
+        sym: 1.024,
+        sp: 8.0,
+        x: false,
+        full: false,
+    },
+    Var {
+        nt: 9,
+        sym: 0.512,
+        sp: 8.0,
+        x: false,
+        full: false,
+    },
+    Var {
+        nt: 9,
+        sym: 0.256,
+        sp: 16.0,
+        x: false,
+        full: true,
+    },
+    Var {
+        nt: 11,
+        sym: 1.024,
+        sp: 7.8125,
+        x: true,
+        full: false,
+    },
+    Var {
+        nt: 11,
+        sym: 0.512,
+        sp: 7.8125,
+        x: true,
+        full: false,
+    },
+    Var {
+        nt: 11,
+        sym: 0.256,
+        sp: 15.625,
+        x: true,
+        full: true,
+    },
 ];
-pub const NAMES: [&str; 6] = ["Throb1", "Throb2", "Throb4", "ThrobX1", "ThrobX2", "ThrobX4"];
+pub const NAMES: [&str; 6] = [
+    "Throb1", "Throb2", "Throb4", "ThrobX1", "ThrobX2", "ThrobX4",
+];
 
 pub fn name(v: usize) -> &'static str {
     NAMES.get(v).copied().unwrap_or("?")
@@ -83,7 +214,14 @@ fn char_symbol(v: &Var, c: char) -> Option<usize> {
     })
 }
 
-pub fn generate(text: &str, variant: usize, fs: f64, centre_hz: f64, amp: f64, preamble: usize) -> Vec<f32> {
+pub fn generate(
+    text: &str,
+    variant: usize,
+    fs: f64,
+    centre_hz: f64,
+    amp: f64,
+    preamble: usize,
+) -> Vec<f32> {
     let v = VARS[variant.min(5)];
     let mut syms: Vec<(usize, usize)> = Vec::new();
     let (mut idle, mut space) = (0usize, if v.x { 1 } else { 44 });
@@ -139,7 +277,8 @@ pub fn generate(text: &str, variant: usize, fs: f64, centre_hz: f64, amp: f64, p
         let w2 = 2.0 * PI * (centre_hz + tone_hz(&v, t2 as f64)) / fs;
         for i in a..b {
             let u = (i - a) as f64 / (b - a) as f64;
-            y[i] = (amp * pulse(&v, u) * ((w1 * i as f64).sin() + (w2 * i as f64).sin()) / 2.0) as f32;
+            y[i] =
+                (amp * pulse(&v, u) * ((w1 * i as f64).sin() + (w2 * i as f64).sin()) / 2.0) as f32;
         }
     }
     y
@@ -181,7 +320,10 @@ fn baseband(x: &[f32], fs: f64, centre: f64) -> Base {
         }
         y.push(acc / d as f64);
     }
-    Base { y, rate: fs / d as f64 }
+    Base {
+        y,
+        rate: fs / d as f64,
+    }
 }
 
 fn symbol_energies(b: &Base, v: &Var, t0_sec: f64, extra: usize, e: &mut Vec<Vec<f32>>) {
@@ -219,7 +361,10 @@ fn total(e: &[Vec<f32>]) -> f64 {
 
 fn decode_variant(x: &[f32], fs: f64, vi: usize, centre: f64) -> Dec {
     let v = VARS[vi];
-    let mut best = Dec { valid: 1.0, ..Dec::default() };
+    let mut best = Dec {
+        valid: 1.0,
+        ..Dec::default()
+    };
     let s_len = v.sym * fs;
     if (x.len() as f64) < 6.0 * s_len {
         return best;
@@ -294,7 +439,10 @@ fn decode_variant(x: &[f32], fs: f64, vi: usize, centre: f64) -> Dec {
     if ns < 4 {
         return best;
     }
-    let tot: Vec<f64> = e.iter().map(|r| r.iter().map(|&f| f64::from(f)).sum()).collect();
+    let tot: Vec<f64> = e
+        .iter()
+        .map(|r| r.iter().map(|&f| f64::from(f)).sum())
+        .collect();
     let mut srt = tot.clone();
     srt.sort_by(|a, b| a.total_cmp(b));
     let q = (ns / 4).max(1);
@@ -357,7 +505,13 @@ fn decode_variant(x: &[f32], fs: f64, vi: usize, centre: f64) -> Dec {
                 dup[p] += 1;
             }
         }
-        let f = |p: usize| if cnt[p] > 0 { dup[p] as f64 / cnt[p] as f64 } else { 0.0 };
+        let f = |p: usize| {
+            if cnt[p] > 0 {
+                dup[p] as f64 / cnt[p] as f64
+            } else {
+                0.0
+            }
+        };
         best.dup = f(0).max(f(1));
     }
     let _ = best_t_samples;
@@ -429,7 +583,9 @@ pub fn decode(x: &[f32], fs: f64, variant: Option<usize>) -> Option<ThrobResult>
     let bin_hz = fs / nn as f64;
     let mut p = vec![0f64; nn / 2];
     let mut a = vec![Cd::new(0.0, 0.0); nn];
-    let win: Vec<f64> = (0..nn).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f64 / nn as f64).cos()).collect();
+    let win: Vec<f64> = (0..nn)
+        .map(|i| 0.5 - 0.5 * (2.0 * PI * i as f64 / nn as f64).cos())
+        .collect();
     let mut frames = 0;
     let mut s = 0;
     while s + nn <= n {
@@ -490,10 +646,12 @@ pub fn decode(x: &[f32], fs: f64, variant: Option<usize>) -> Option<ThrobResult>
     let mut best_v: Option<usize> = None;
     for c in &cands {
         for vi in 0..6 {
-            if let Some(want) = variant {
-                if vi != want && !(want == 0 && vi == 1) && !(want == 3 && vi == 4) {
-                    continue;
-                }
+            if let Some(want) = variant
+                && vi != want
+                && !(want == 0 && vi == 1)
+                && !(want == 3 && vi == 4)
+            {
+                continue;
             }
             let mut d = decode_variant(x, fs, vi, c.1);
             if d.score <= 0.0 {
@@ -596,7 +754,15 @@ pub struct ThrobDecoder {
 
 impl ThrobDecoder {
     pub fn new(fs: f64) -> Self {
-        ThrobDecoder { fs, variant: None, buf: Vec::new(), total: 0, next_try: 0, last_text: String::new(), out: Vec::new() }
+        ThrobDecoder {
+            fs,
+            variant: None,
+            buf: Vec::new(),
+            total: 0,
+            next_try: 0,
+            last_text: String::new(),
+            out: Vec::new(),
+        }
     }
     pub fn reset(&mut self) {
         let v = self.variant;
@@ -669,9 +835,20 @@ mod tests {
                 y[i + FS as usize] += s;
             }
             let r = decode(&y, FS, None).expect("decode");
-            assert!(squash(&r.text).contains(&squash(text)), "{}: '{}' as {}", name(v), r.text, name(r.variant));
+            assert!(
+                squash(&r.text).contains(&squash(text)),
+                "{}: '{}' as {}",
+                name(v),
+                r.text,
+                name(r.variant)
+            );
             assert_eq!(r.variant, v, "{}", name(v));
-            assert!((r.centre_hz - fc).abs() < 3.0, "{} centre {}", name(v), r.centre_hz);
+            assert!(
+                (r.centre_hz - fc).abs() < 3.0,
+                "{} centre {}",
+                name(v),
+                r.centre_hz
+            );
         }
         let mut x = generate("TEST? A@B=C", 1, FS, 1200.0, 0.5, 4);
         x.resize(x.len().max((16.0 * FS) as usize), 0.0);
@@ -684,7 +861,9 @@ mod tests {
         for seed in 0..3 {
             assert!(decode(&noise_only((20.0 * FS) as usize, 0.1, seed + 30), FS, None).is_none());
         }
-        let cw: Vec<f32> = (0..(20.0 * FS) as usize).map(|i| (0.5 * (2.0 * PI * 1500.0 * i as f64 / FS).sin()) as f32).collect();
+        let cw: Vec<f32> = (0..(20.0 * FS) as usize)
+            .map(|i| (0.5 * (2.0 * PI * 1500.0 * i as f64 / FS).sin()) as f32)
+            .collect();
         assert!(decode(&cw, FS, None).is_none());
     }
 }

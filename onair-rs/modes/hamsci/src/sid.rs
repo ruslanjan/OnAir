@@ -16,17 +16,83 @@ pub struct Station {
 }
 
 pub const STATIONS: [Station; 11] = [
-    Station { call: "NAA", khz: 24.0, site: "Cutler, Maine, USA", lat: 44.65, lon: -67.28 },
-    Station { call: "NLK", khz: 24.8, site: "Jim Creek, Washington, USA", lat: 48.20, lon: -121.92 },
-    Station { call: "NPM", khz: 21.4, site: "Lualualei, Hawaii, USA", lat: 21.42, lon: -158.15 },
-    Station { call: "NWC", khz: 19.8, site: "Exmouth, Australia", lat: -21.82, lon: 114.17 },
-    Station { call: "DHO38", khz: 23.4, site: "Rhauderfehn, Germany", lat: 53.08, lon: 7.62 },
-    Station { call: "GQD", khz: 22.1, site: "Anthorn, United Kingdom", lat: 54.91, lon: -3.28 },
-    Station { call: "GBZ", khz: 19.58, site: "Anthorn, United Kingdom", lat: 54.91, lon: -3.28 },
-    Station { call: "HWU", khz: 20.9, site: "Rosnay, France", lat: 46.71, lon: 1.24 },
-    Station { call: "ICV", khz: 20.27, site: "Tavolara, Italy", lat: 40.92, lon: 9.73 },
-    Station { call: "JXN", khz: 16.4, site: "Novik, Norway", lat: 66.97, lon: 13.87 },
-    Station { call: "TBB", khz: 26.7, site: "Bafa, Turkey", lat: 37.41, lon: 27.32 },
+    Station {
+        call: "NAA",
+        khz: 24.0,
+        site: "Cutler, Maine, USA",
+        lat: 44.65,
+        lon: -67.28,
+    },
+    Station {
+        call: "NLK",
+        khz: 24.8,
+        site: "Jim Creek, Washington, USA",
+        lat: 48.20,
+        lon: -121.92,
+    },
+    Station {
+        call: "NPM",
+        khz: 21.4,
+        site: "Lualualei, Hawaii, USA",
+        lat: 21.42,
+        lon: -158.15,
+    },
+    Station {
+        call: "NWC",
+        khz: 19.8,
+        site: "Exmouth, Australia",
+        lat: -21.82,
+        lon: 114.17,
+    },
+    Station {
+        call: "DHO38",
+        khz: 23.4,
+        site: "Rhauderfehn, Germany",
+        lat: 53.08,
+        lon: 7.62,
+    },
+    Station {
+        call: "GQD",
+        khz: 22.1,
+        site: "Anthorn, United Kingdom",
+        lat: 54.91,
+        lon: -3.28,
+    },
+    Station {
+        call: "GBZ",
+        khz: 19.58,
+        site: "Anthorn, United Kingdom",
+        lat: 54.91,
+        lon: -3.28,
+    },
+    Station {
+        call: "HWU",
+        khz: 20.9,
+        site: "Rosnay, France",
+        lat: 46.71,
+        lon: 1.24,
+    },
+    Station {
+        call: "ICV",
+        khz: 20.27,
+        site: "Tavolara, Italy",
+        lat: 40.92,
+        lon: 9.73,
+    },
+    Station {
+        call: "JXN",
+        khz: 16.4,
+        site: "Novik, Norway",
+        lat: 66.97,
+        lon: 13.87,
+    },
+    Station {
+        call: "TBB",
+        khz: 26.7,
+        site: "Bafa, Turkey",
+        lat: 37.41,
+        lon: 27.32,
+    },
 ];
 
 #[derive(Clone, Debug)]
@@ -137,13 +203,21 @@ impl SidMonitor {
     pub fn configure(&mut self, rate: f64, dial_hz: f64) {
         self.rate = rate;
         self.dial = dial_hz;
-        self.nfft = if rate > 0.0 && rate <= 300_000.0 { next_pow2((rate / 3.0) as usize) } else { 0 };
+        self.nfft = if rate > 0.0 && rate <= 300_000.0 {
+            next_pow2((rate / 3.0) as usize)
+        } else {
+            0
+        };
         self.w = crate::util::hann(self.nfft);
         self.win.clear();
         self.acc = vec![0.0; self.nfft.max(1)];
         self.acc_n = 0;
         self.next_avg = self.time_sec + self.avg_sec;
-        let bin_hz = if self.nfft > 0 { rate / self.nfft as f64 } else { 1.0 };
+        let bin_hz = if self.nfft > 0 {
+            rate / self.nfft as f64
+        } else {
+            1.0
+        };
         self.bins = vec![(0, 0, 0, 0); STATIONS.len()];
         for (i, s) in STATIONS.iter().enumerate() {
             let off = s.khz * 1000.0 - dial_hz;
@@ -154,7 +228,12 @@ impl SidMonitor {
             }
             let c = (off / bin_hz).round() as i64;
             let h = 1i64.max((60.0 / bin_hz).round() as i64);
-            self.bins[i] = (c - h, c + h, c + (150.0 / bin_hz).round() as i64, c + (400.0 / bin_hz).round() as i64);
+            self.bins[i] = (
+                c - h,
+                c + h,
+                c + (150.0 / bin_hz).round() as i64,
+                c + (400.0 / bin_hz).round() as i64,
+            );
         }
     }
 
@@ -170,7 +249,8 @@ impl SidMonitor {
             self.win.push(Cd::new(f64::from(v.re), f64::from(v.im)));
             if self.win.len() == self.nfft {
                 self.a.clear();
-                self.a.extend(self.win.iter().zip(&self.w).map(|(z, w)| z * w));
+                self.a
+                    .extend(self.win.iter().zip(&self.w).map(|(z, w)| z * w));
                 fft(&mut self.a);
                 for (acc, z) in self.acc.iter_mut().zip(&self.a) {
                     *acc += z.norm_sqr();
@@ -205,7 +285,13 @@ impl SidMonitor {
             let c = (lo + hi) / 2;
             let a: Vec<f64> = (c - (nhi - c)..=c - (nlo - c)).map(bin).collect();
             let b: Vec<f64> = (nlo..=nhi).map(bin).collect();
-            let mean = |v: &[f64]| if v.is_empty() { 1e30 } else { v.iter().sum::<f64>() / v.len() as f64 };
+            let mean = |v: &[f64]| {
+                if v.is_empty() {
+                    1e30
+                } else {
+                    v.iter().sum::<f64>() / v.len() as f64
+                }
+            };
             let nz = mean(&a).min(mean(&b));
             if !(nz > 0.0 && nz < 1e29) {
                 continue;
@@ -270,7 +356,9 @@ impl SidMonitor {
         if r.len() < (15.0 * 60.0 / dt) as usize || r.len() < back10 + per2 {
             return;
         }
-        let mean = |a: usize, b: usize| r[a..b].iter().map(|&v| f64::from(v)).sum::<f64>() / (b - a) as f64;
+        let mean = |a: usize, b: usize| {
+            r[a..b].iter().map(|&v| f64::from(v)).sum::<f64>() / (b - a) as f64
+        };
         let n = r.len();
         let now = mean(n - per2, n);
         let before = mean(n - back10 - per2, n - back10);
@@ -287,7 +375,11 @@ impl SidMonitor {
             s.event = true;
             s.event_peak_db = fast;
             self.events_total += 1;
-            self.events.push(SidEvent { time_sec: self.time_sec, station: i, rise_db: fast });
+            self.events.push(SidEvent {
+                time_sec: self.time_sec,
+                station: i,
+                rise_db: fast,
+            });
         } else if s.event {
             if (now - f64::from(base)).abs() < 0.5 * self.rise_db {
                 s.event = false;
@@ -315,13 +407,26 @@ pub struct SidSignal {
 
 impl SidSignal {
     pub fn new(rate: f64, seed: u32) -> Self {
-        SidSignal { rate, n: 0, rng: Rng::new(seed), flare_at: None }
+        SidSignal {
+            rate,
+            n: 0,
+            rng: Rng::new(seed),
+            flare_at: None,
+        }
     }
     pub fn fill(&mut self, out: &mut [onair_core::Complex32], dial_hz: f64) {
-        const CS: [(f64, f64); 4] = [(24_000.0, 10.0), (24_800.0, 6.3), (21_400.0, 4.0), (23_400.0, 3.2)];
+        const CS: [(f64, f64); 4] = [
+            (24_000.0, 10.0),
+            (24_800.0, 6.3),
+            (21_400.0, 4.0),
+            (23_400.0, 3.2),
+        ];
         for o in out.iter_mut() {
             let t = self.n as f64 / self.rate;
-            let mut v = Cd::new(self.rng.gauss() / 2f64.sqrt(), self.rng.gauss() / 2f64.sqrt());
+            let mut v = Cd::new(
+                self.rng.gauss() / 2f64.sqrt(),
+                self.rng.gauss() / 2f64.sqrt(),
+            );
             for (c, &(f, amp)) in CS.iter().enumerate() {
                 let mut a = amp * 0.05;
                 if c == 0 && self.flare_at.is_some_and(|f| t >= f) {
@@ -351,8 +456,19 @@ mod tests {
             m.feed(&buf);
         }
         // NAA 24.0 / NLK 24.8 / NPM 21.4 / DHO38 23.4 present; the others in span but absent
-        for (i, want) in [(0, true), (1, true), (2, true), (4, true), (5, false), (7, false)] {
-            assert_eq!(m.stations[i].present, want, "{} level {}", STATIONS[i].call, m.stations[i].level_db);
+        for (i, want) in [
+            (0, true),
+            (1, true),
+            (2, true),
+            (4, true),
+            (5, false),
+            (7, false),
+        ] {
+            assert_eq!(
+                m.stations[i].present, want,
+                "{} level {}",
+                STATIONS[i].call, m.stations[i].level_db
+            );
         }
         assert!(m.stations[0].level_db > m.stations[1].level_db);
     }

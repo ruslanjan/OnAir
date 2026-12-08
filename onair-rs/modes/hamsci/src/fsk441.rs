@@ -12,10 +12,10 @@ const BAUD: f64 = 441.0;
 
 /// Index = ASCII code, value = the 6 bit code (MSHV lookup_FSK441_TXRX).
 const TX: [u8; 92] = [
-    13, 15, 17, 46, 47, 45, 44, 12, 11, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 48, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-    27, 15, 47, 30, 14, 16, 42, 46, 35, 36, 37, 21, 0, 11, 41, 10, 13, 43, 1, 2, 3, 4, 5, 6, 7, 8, 9, 49, 56, 52, 55,
-    54, 12, 63, 17, 18, 19, 20, 44, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 45,
-    63,
+    13, 15, 17, 46, 47, 45, 44, 12, 11, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 48, 18, 19, 20, 21,
+    22, 23, 24, 25, 26, 27, 15, 47, 30, 14, 16, 42, 46, 35, 36, 37, 21, 0, 11, 41, 10, 13, 43, 1,
+    2, 3, 4, 5, 6, 7, 8, 9, 49, 56, 52, 55, 54, 12, 63, 17, 18, 19, 20, 44, 22, 23, 24, 25, 26, 27,
+    28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 45, 63,
 ];
 const RX: &[u8; 48] = b" 123456789.,?/# $ABCD FGHIJKLMNOPQRSTUVWXY 0EZ*!";
 
@@ -105,7 +105,11 @@ pub fn decode_block(x: &[f32], fs: f64, tol_hz: f64) -> Option<Burst> {
         let mut best = -1.0;
         let mut s = 0;
         while s + search_n <= n {
-            let e: f64 = x[s..s + search_n].iter().step_by(4).map(|&v| f64::from(v) * f64::from(v)).sum();
+            let e: f64 = x[s..s + search_n]
+                .iter()
+                .step_by(4)
+                .map(|&v| f64::from(v) * f64::from(v))
+                .sum();
             if e > best {
                 best = e;
                 a0 = s;
@@ -154,7 +158,10 @@ pub fn decode_block(x: &[f32], fs: f64, tol_hz: f64) -> Option<Burst> {
     dit_energies(x, fs, best_df, t_start, &mut d);
     {
         // cut the quiet dits around a short burst
-        let tot: Vec<f64> = d.iter().map(|t| t.iter().map(|&v| f64::from(v)).sum()).collect();
+        let tot: Vec<f64> = d
+            .iter()
+            .map(|t| t.iter().map(|&v| f64::from(v)).sum())
+            .collect();
         let peak = tot.iter().cloned().fold(0.0, f64::max);
         let med = crate::util::median(&tot);
         if peak > 20.0 * med {
@@ -320,7 +327,11 @@ impl Fsk441Decoder {
             }
             let p = p.max(1e-20);
             let warm = self.noise.len() < 24;
-            let med = if warm { 0.0 } else { f64::from(crate::util::median_f32(&self.noise)) };
+            let med = if warm {
+                0.0
+            } else {
+                f64::from(crate::util::median_f32(&self.noise))
+            };
             let hot = !warm && p > med * thr;
             if !hot {
                 self.noise.push(p as f32);
@@ -342,14 +353,18 @@ impl Fsk441Decoder {
             }
             let now = s0 + fr;
             if self.run.on && (self.run.below >= 4 || now - self.run.start > (2.0 * fs) as usize) {
-                let end_s = if self.run.below >= 4 { now - self.run.below * fr } else { now };
+                let end_s = if self.run.below >= 4 {
+                    now - self.run.below * fr
+                } else {
+                    now
+                };
                 let a = self.run.start.saturating_sub(pad);
                 let e = self.buf.len().min(end_s + pad);
-                if e > a {
-                    if let Some(mut b) = decode_block(&self.buf[a..e], fs, 300.0) {
-                        b.start_sec = (self.base + a as u64) as f64 / fs;
-                        self.out.push(b);
-                    }
+                if e > a
+                    && let Some(mut b) = decode_block(&self.buf[a..e], fs, 300.0)
+                {
+                    b.start_sec = (self.base + a as u64) as f64 / fs;
+                    self.out.push(b);
                 }
                 if self.run.below >= 4 {
                     self.run.on = false;
@@ -359,7 +374,11 @@ impl Fsk441Decoder {
             }
             self.run.scan += fr;
         }
-        let keep = if self.run.on { self.run.start } else { self.run.scan };
+        let keep = if self.run.on {
+            self.run.start
+        } else {
+            self.run.scan
+        };
         let keep = keep.saturating_sub(pad).min(self.run.scan);
         if keep > (4.0 * fs) as usize {
             self.buf.drain(..keep);
@@ -383,8 +402,16 @@ mod tests {
         for off in [-200.0, -40.0, 0.0, 70.0, 250.0] {
             let x = generate("W9XYZ K1JT 26", FS, 2, off, 0.5);
             let b = decode_block(&x, FS, 300.0).expect("decode");
-            assert!(b.text.contains("W9XYZ") && b.text.contains("K1JT"), "{off}: {}", b.text);
-            assert!((b.freq_offset_hz - off).abs() <= 20.0, "{off}: {}", b.freq_offset_hz);
+            assert!(
+                b.text.contains("W9XYZ") && b.text.contains("K1JT"),
+                "{off}: {}",
+                b.text
+            );
+            assert!(
+                (b.freq_offset_hz - off).abs() <= 20.0,
+                "{off}: {}",
+                b.freq_offset_hz
+            );
         }
     }
 
@@ -397,7 +424,10 @@ mod tests {
                 let mut x = generate("W9XYZ K1JT 26", FS, 3, 0.0, 0.5);
                 add_noise_snr(&mut x, FS, snr, 2500.0, seed + 1, 0.125);
                 let n = x.len().min((2.0 * FS) as usize);
-                if decode_block(&x[..n], FS, 300.0).map(|b| b.text.contains("W9XYZ")).unwrap_or(false) {
+                if decode_block(&x[..n], FS, 300.0)
+                    .map(|b| b.text.contains("W9XYZ"))
+                    .unwrap_or(false)
+                {
                     ok += 1;
                 }
             }
@@ -424,7 +454,9 @@ mod tests {
         let mut d = Fsk441Decoder::new(FS);
         d.feed(&noise_only((40.0 * FS) as usize, 0.12, 9));
         assert!(d.take().is_empty());
-        let cw: Vec<f32> = (0..(2.0 * FS) as usize).map(|i| (0.5 * (2.0 * PI * 1300.0 * i as f64 / FS).sin()) as f32).collect();
+        let cw: Vec<f32> = (0..(2.0 * FS) as usize)
+            .map(|i| (0.5 * (2.0 * PI * 1300.0 * i as f64 / FS).sin()) as f32)
+            .collect();
         assert!(decode_block(&cw, FS, 300.0).is_none());
     }
 }

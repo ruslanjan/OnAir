@@ -21,7 +21,14 @@ pub struct GenOpt {
 
 impl Default for GenOpt {
     fn default() -> Self {
-        GenOpt { seconds: 60.0, noise_db: 0.0, offset_hz: 0.0, drift_hz: 0.0, seed: 1, level: 1.0 }
+        GenOpt {
+            seconds: 60.0,
+            noise_db: 0.0,
+            offset_hz: 0.0,
+            drift_hz: 0.0,
+            seed: 1,
+            level: 1.0,
+        }
     }
 }
 
@@ -42,7 +49,11 @@ struct Ou {
 impl Ou {
     fn new(sd: f64, tau: f64, dt: f64) -> Ou {
         let a = (-dt / tau.max(1e-9)).exp();
-        Ou { x: 0.0, a, b: sd * (1.0 - a * a).sqrt() }
+        Ou {
+            x: 0.0,
+            a,
+            b: sd * (1.0 - a * a).sqrt(),
+        }
     }
     fn step(&mut self, r: &mut Rng) -> f64 {
         self.x = self.a * self.x + self.b * r.gauss();
@@ -87,7 +98,10 @@ pub fn schumann(rate: f64, o: &GenOpt, f1: f64) -> Vec<Complex32> {
             v += sg * r.gauss();
             if o.level > 1.0 && t >= 70.0 {
                 let tt = (t - 70.0).rem_euclid(60.0);
-                v += 6.0 * o.level * (-0.5 * ((tt - 0.5) / 0.25).powi(2)).exp() * (2.0 * PI * 12.0 * tt).sin();
+                v += 6.0
+                    * o.level
+                    * (-0.5 * ((tt - 0.5) / 0.25).powi(2)).exp()
+                    * (2.0 * PI * 12.0 * tt).sin();
             }
             last = v;
         }
@@ -98,7 +112,14 @@ pub fn schumann(rate: f64, o: &GenOpt, f1: f64) -> Vec<Complex32> {
 
 /// White noise, sferic impulses about every 0.7 s, whistlers t = t0 + D / sqrt(f) from 9 kHz down to 1.5 kHz and
 /// tweeks (the two lowest waveguide modes, cut-off `fc` and 2 fc). Real samples.
-pub fn whistler(rate: f64, o: &GenOpt, at: &[f64], tweeks: &[f64], d: f64, fc: f64) -> Vec<Complex32> {
+pub fn whistler(
+    rate: f64,
+    o: &GenOpt,
+    at: &[f64],
+    tweeks: &[f64],
+    d: f64,
+    fc: f64,
+) -> Vec<Complex32> {
     let mut r = Rng::new(o.seed);
     let n = (o.seconds * rate) as usize;
     let dec = EvtMonitor::decimation(EvtKind::Whistler, rate) as f64;
@@ -117,7 +138,8 @@ pub fn whistler(rate: f64, o: &GenOpt, at: &[f64], tweeks: &[f64], d: f64, fc: f
     };
     let mut t = 0.4;
     while t < o.seconds - 0.5 {
-        let near = at.iter().any(|&w| t > w - 0.1 && t < w + 2.2) || tweeks.iter().any(|&w| t > w - 0.3 && t < w + 0.3);
+        let near = at.iter().any(|&w| t > w - 0.1 && t < w + 2.2)
+            || tweeks.iter().any(|&w| t > w - 0.3 && t < w + 0.3);
         let amp = 12.0 * sg * dec.sqrt() * (0.5 + r.uni());
         if !near {
             impulse(&mut x, &mut r, t, amp);
@@ -131,7 +153,7 @@ pub fn whistler(rate: f64, o: &GenOpt, at: &[f64], tweeks: &[f64], d: f64, fc: f
         let mut i = ((tw + t1) * rate) as usize;
         while i < n && (i as f64 / rate) < tw + t2 {
             let tau = i as f64 / rate - tw;
-            let env = ((tau - t1) / 0.03).min((t2 - tau) / 0.1).min(1.0).max(0.0);
+            let env = ((tau - t1) / 0.03).min((t2 - tau) / 0.1).clamp(0.0, 1.0);
             x[i] += a * env * (-2.0 * PI * d * d / tau + o.offset_hz).cos();
             i += 1;
         }
@@ -157,7 +179,16 @@ pub fn whistler(rate: f64, o: &GenOpt, at: &[f64], tweeks: &[f64], d: f64, fc: f
 
 /// Complex noise, a carrier at 30 Hz + offset keyed on at each start for `tx_len` s (50 dB over the noise in 4 Hz),
 /// and its echo `delay` s later, shifted by `doppler` Hz, spread by `spread` Hz, `echo_snr` dB over the noise in 12 Hz.
-pub fn eme(rate: f64, o: &GenOpt, starts: &[f64], tx_len: f64, delay: f64, doppler: f64, spread: f64, echo_snr: f64) -> Vec<Complex32> {
+pub fn eme(
+    rate: f64,
+    o: &GenOpt,
+    starts: &[f64],
+    tx_len: f64,
+    delay: f64,
+    doppler: f64,
+    spread: f64,
+    echo_snr: f64,
+) -> Vec<Complex32> {
     let mut r = Rng::new(o.seed);
     let n = (o.seconds * rate) as usize;
     let dec = EvtMonitor::decimation(EvtKind::Eme, rate) as f64;
@@ -191,7 +222,14 @@ pub fn eme(rate: f64, o: &GenOpt, starts: &[f64], tx_len: f64, delay: f64, doppl
 
 /// Complex noise plus a beacon carrier at `offset_hz`, present during the openings, `level` dB over the noise in one
 /// 2 Hz bin (default 20 dB), Doppler spread `spread` Hz and slow fading of `flutter_db`.
-pub fn beacon(rate: f64, o: &GenOpt, open_at: &[f64], open_sec: f64, spread: f64, flutter_db: f64) -> Vec<Complex32> {
+pub fn beacon(
+    rate: f64,
+    o: &GenOpt,
+    open_at: &[f64],
+    open_sec: f64,
+    spread: f64,
+    flutter_db: f64,
+) -> Vec<Complex32> {
     let mut r = Rng::new(o.seed);
     let n = (o.seconds * rate) as usize;
     let dec = EvtMonitor::decimation(EvtKind::Aurora, rate) as f64;
@@ -207,10 +245,16 @@ pub fn beacon(rate: f64, o: &GenOpt, open_at: &[f64], open_sec: f64, spread: f64
         .map(|i| {
             let t = i as f64 / rate;
             let fdev = if spread > 0.0 { fm.step(&mut r) } else { 0.0 };
-            ph = (ph + 2.0 * PI * (o.offset_hz + o.drift_hz * t / o.seconds.max(1.0) + fdev) / rate) % (2.0 * PI);
+            ph = (ph
+                + 2.0 * PI * (o.offset_hz + o.drift_hz * t / o.seconds.max(1.0) + fdev) / rate)
+                % (2.0 * PI);
             let mut v = Cd::new(sg * r.gauss() * s2, sg * r.gauss() * s2);
             let open = open_at.iter().any(|&s| t >= s && t < s + open_sec);
-            let g = if flutter_db > 0.0 { am.step(&mut r) } else { 0.0 };
+            let g = if flutter_db > 0.0 {
+                am.step(&mut r)
+            } else {
+                0.0
+            };
             if open {
                 let a = ac * 10f64.powf(g / 20.0);
                 v += Cd::new(a * ph.cos(), a * ph.sin());
@@ -241,16 +285,35 @@ const BLK: usize = 4096;
 impl BurstSignal {
     pub fn new(rate: f64, o: GenOpt, at: Vec<f64>, burst_sec: f64, drift: f64, bw: f64) -> Self {
         let rng = Rng::new(o.seed);
-        BurstSignal { rate, o, at, burst_sec, drift, bw, rng, n: 0, block: Vec::new(), pos: BLK }
+        BurstSignal {
+            rate,
+            o,
+            at,
+            burst_sec,
+            drift,
+            bw,
+            rng,
+            n: 0,
+            block: Vec::new(),
+            pos: BLK,
+        }
     }
 
     fn make_block(&mut self) {
         let len = (self.o.seconds * self.rate).max(BLK as f64) as u64;
         let t = (self.n % len) as f64 / self.rate;
         let sg = sigma(&self.o);
-        let lvl = if self.o.level == 1.0 { 6.0 } else { self.o.level };
+        let lvl = if self.o.level == 1.0 {
+            6.0
+        } else {
+            self.o.level
+        };
         let add = 10f64.powf(lvl / 10.0) - 1.0;
-        let active = self.at.iter().find(|&&s| t >= s && t < s + self.burst_sec).copied();
+        let active = self
+            .at
+            .iter()
+            .find(|&&s| t >= s && t < s + self.burst_sec)
+            .copied();
         let s2 = 0.5f64.sqrt();
         self.block.clear();
         // white noise in the frequency domain: an inverse FFT of N complex Gaussians of variance 1 / N is white noise
@@ -262,12 +325,19 @@ impl BurstSignal {
             None => (0.0, -1.0),
         };
         for k in 0..BLK {
-            let f = if k < BLK / 2 { k as f64 } else { k as f64 - BLK as f64 } * bin_hz;
+            let f = if k < BLK / 2 {
+                k as f64
+            } else {
+                k as f64 - BLK as f64
+            } * bin_hz;
             let mut g = sg * scale;
             if half >= 0.0 && (f - c).abs() <= half && f.abs() <= 0.45 * self.rate {
                 g *= (1.0 + add).sqrt();
             }
-            self.block.push(Cd::new(g * self.rng.gauss() * s2, g * self.rng.gauss() * s2));
+            self.block.push(Cd::new(
+                g * self.rng.gauss() * s2,
+                g * self.rng.gauss() * s2,
+            ));
         }
         ifft(&mut self.block);
         if self.o.drift_hz != 0.0 {
@@ -312,58 +382,128 @@ mod tests {
 
     #[test]
     fn schumann_peaks_and_transients() {
-        let o = GenOpt { seconds: 420.0, seed: 5, ..GenOpt::default() };
+        let o = GenOpt {
+            seconds: 420.0,
+            seed: 5,
+            ..GenOpt::default()
+        };
         let (ev, st) = run(EvtKind::Schumann, &schumann(200.0, &o, 7.83), 200.0);
         let found = st.peak_hz.iter().filter(|&&f| f > 0.0).count();
         assert!(found >= 4, "{:?}", st.peak_hz);
-        assert!((st.peak_hz[0] - 7.83).abs() < 0.8 && st.peak_hz[1] > 12.5 && st.peak_hz[1] < 15.7, "{:?}", st.peak_hz);
+        assert!(
+            (st.peak_hz[0] - 7.83).abs() < 0.8 && st.peak_hz[1] > 12.5 && st.peak_hz[1] < 15.7,
+            "{:?}",
+            st.peak_hz
+        );
         assert!(ev.is_empty(), "{ev:?}");
         assert!(st.trend.len() >= 5);
         // background 6 dB up: the fundamental survives
-        let o3 = GenOpt { noise_db: 6.0, seed: 7, ..o.clone() };
+        let o3 = GenOpt {
+            noise_db: 6.0,
+            seed: 7,
+            ..o.clone()
+        };
         let (_, s3) = run(EvtKind::Schumann, &schumann(200.0, &o3, 7.83), 200.0);
-        assert!(s3.peak_hz[0] > 6.5 && s3.peak_hz[0] < 9.2, "{:?}", s3.peak_hz);
-        let o4 = GenOpt { level: 2.0, seed: 8, seconds: 330.0, ..GenOpt::default() };
+        assert!(
+            s3.peak_hz[0] > 6.5 && s3.peak_hz[0] < 9.2,
+            "{:?}",
+            s3.peak_hz
+        );
+        let o4 = GenOpt {
+            level: 2.0,
+            seed: 8,
+            seconds: 330.0,
+            ..GenOpt::default()
+        };
         let (ev, _) = run(EvtKind::Schumann, &schumann(200.0, &o4, 7.83), 200.0);
         let hit = [70.0, 130.0, 190.0, 250.0, 310.0]
             .iter()
-            .filter(|&&t0| ev.iter().any(|e| e.kind == "transient" && (e.time_sec + 0.5 - t0).abs() < 3.0))
+            .filter(|&&t0| {
+                ev.iter()
+                    .any(|e| e.kind == "transient" && (e.time_sec + 0.5 - t0).abs() < 3.0)
+            })
             .count();
         assert!(hit >= 4, "{ev:?}");
     }
 
     #[test]
     fn whistlers_and_tweeks() {
-        let o = GenOpt { seconds: 45.0, seed: 11, ..GenOpt::default() };
+        let o = GenOpt {
+            seconds: 45.0,
+            seed: 11,
+            ..GenOpt::default()
+        };
         let wh = [8.0, 24.0];
         let tw = [5.0, 16.0, 33.0, 40.0];
-        let (ev, _) = run(EvtKind::Whistler, &whistler(24000.0, &o, &wh, &tw, 60.0, 1800.0), 24000.0);
+        let (ev, _) = run(
+            EvtKind::Whistler,
+            &whistler(24000.0, &o, &wh, &tw, 60.0, 1800.0),
+            24000.0,
+        );
         let w = ev
             .iter()
-            .filter(|e| e.kind == "whistler" && wh.iter().any(|t0| (e.time_sec - (t0 + 60.0 / 4000f64.sqrt())).abs() < 0.2) && (e.aux1 / 60.0 - 1.0).abs() < 0.2)
+            .filter(|e| {
+                e.kind == "whistler"
+                    && wh
+                        .iter()
+                        .any(|t0| (e.time_sec - (t0 + 60.0 / 4000f64.sqrt())).abs() < 0.2)
+                    && (e.aux1 / 60.0 - 1.0).abs() < 0.2
+            })
             .count();
         let tk = ev
             .iter()
-            .filter(|e| e.kind == "tweek" && tw.iter().any(|t0| (e.time_sec - t0).abs() < 0.08) && e.freq_hz > 1650.0 && e.freq_hz < 2150.0)
+            .filter(|e| {
+                e.kind == "tweek"
+                    && tw.iter().any(|t0| (e.time_sec - t0).abs() < 0.08)
+                    && e.freq_hz > 1650.0
+                    && e.freq_hz < 2150.0
+            })
             .count();
         assert!(w >= 2 && tk >= 3 && ev.len() <= 7, "{ev:?}");
-        let (e0, _) = run(EvtKind::Whistler, &whistler(24000.0, &o, &[], &[], 60.0, 1800.0), 24000.0);
+        let (e0, _) = run(
+            EvtKind::Whistler,
+            &whistler(24000.0, &o, &[], &[], 60.0, 1800.0),
+            24000.0,
+        );
         assert_eq!(count(&e0, "whistler") + count(&e0, "tweek"), 0, "{e0:?}");
     }
 
     #[test]
     fn eme_echoes() {
         let tx = [10.0, 20.0, 30.0, 40.0];
-        let o = GenOpt { seconds: 56.0, seed: 21, offset_hz: 15.0, drift_hz: 10.0, ..GenOpt::default() };
-        let (ev, st) = run(EvtKind::Eme, &eme(8000.0, &o, &tx, 1.5, 2.55, 120.0, 4.0, 12.0), 8000.0);
+        let o = GenOpt {
+            seconds: 56.0,
+            seed: 21,
+            offset_hz: 15.0,
+            drift_hz: 10.0,
+            ..GenOpt::default()
+        };
+        let (ev, st) = run(
+            EvtKind::Eme,
+            &eme(8000.0, &o, &tx, 1.5, 2.55, 120.0, 4.0, 12.0),
+            8000.0,
+        );
         let echoes: Vec<_> = ev.iter().filter(|e| e.kind == "echo").collect();
         assert!(echoes.len() >= 3 && echoes.len() <= 4, "{ev:?}");
         for e in &echoes {
-            assert!((e.aux1 - 2.55).abs() < 0.08 && (e.freq_hz - 120.0).abs() < 12.0 && e.aux2 >= 3.0 && e.aux2 <= 40.0, "{e:?}");
+            assert!(
+                (e.aux1 - 2.55).abs() < 0.08
+                    && (e.freq_hz - 120.0).abs() < 12.0
+                    && e.aux2 >= 3.0
+                    && e.aux2 <= 40.0,
+                "{e:?}"
+            );
         }
         assert_eq!(st.tx_pulses, 4);
-        let o0 = GenOpt { seed: 22, ..o.clone() };
-        let (ev0, _) = run(EvtKind::Eme, &eme(8000.0, &o0, &tx, 1.5, 2.55, 120.0, 4.0, -60.0), 8000.0);
+        let o0 = GenOpt {
+            seed: 22,
+            ..o.clone()
+        };
+        let (ev0, _) = run(
+            EvtKind::Eme,
+            &eme(8000.0, &o0, &tx, 1.5, 2.55, 120.0, 4.0, -60.0),
+            8000.0,
+        );
         assert!(ev0.is_empty(), "{ev0:?}");
     }
 
@@ -378,7 +518,12 @@ mod tests {
     #[test]
     fn jove_and_callisto() {
         let r = 250_000.0;
-        let o = GenOpt { seconds: 45.0, seed: 31, drift_hz: 1.0, ..GenOpt::default() };
+        let o = GenOpt {
+            seconds: 45.0,
+            seed: 31,
+            drift_hz: 1.0,
+            ..GenOpt::default()
+        };
         let mut x = bursts(r, o.clone(), vec![12.0, 28.0], 1.5, 0.0, 200e3);
         for (i, v) in x.iter_mut().enumerate() {
             let t = i as f64 / r;
@@ -390,27 +535,76 @@ mod tests {
         let (ev, _) = run(EvtKind::Jove, &x, r);
         assert_eq!(ev.len(), 2, "{ev:?}");
         for (e, t0) in ev.iter().zip([12.0, 28.0]) {
-            assert!((e.time_sec - t0).abs() < 0.6 && (e.dur_sec - 1.5).abs() < 0.5 && e.peak_db > 3.0, "{e:?}");
+            assert!(
+                (e.time_sec - t0).abs() < 0.6 && (e.dur_sec - 1.5).abs() < 0.5 && e.peak_db > 3.0,
+                "{e:?}"
+            );
         }
-        let (e3, _) = run(EvtKind::Jove, &bursts(r, o.clone(), vec![], 1.5, 0.0, 200e3), r);
+        let (e3, _) = run(
+            EvtKind::Jove,
+            &bursts(r, o.clone(), vec![], 1.5, 0.0, 200e3),
+            r,
+        );
         assert!(e3.is_empty(), "{e3:?}");
-        let o3 = GenOpt { level: 8.0, seed: 33, offset_hz: -50e3, drift_hz: 0.0, ..o };
-        let (e4, _) = run(EvtKind::Callisto, &bursts(r, o3, vec![15.0], 2.5, 40e3, 60e3), r);
+        let o3 = GenOpt {
+            level: 8.0,
+            seed: 33,
+            offset_hz: -50e3,
+            drift_hz: 0.0,
+            ..o
+        };
+        let (e4, _) = run(
+            EvtKind::Callisto,
+            &bursts(r, o3, vec![15.0], 2.5, 40e3, 60e3),
+            r,
+        );
         assert_eq!(e4.len(), 1, "{e4:?}");
-        assert!(e4[0].kind == "drifting burst" && e4[0].aux1 > 15e3 && e4[0].aux1 < 70e3 && (e4[0].time_sec - 15.0).abs() < 0.8, "{e4:?}");
+        assert!(
+            e4[0].kind == "drifting burst"
+                && e4[0].aux1 > 15e3
+                && e4[0].aux1 < 70e3
+                && (e4[0].time_sec - 15.0).abs() < 0.8,
+            "{e4:?}"
+        );
     }
 
     #[test]
     fn beacon_openings() {
-        for (spread, flutter, level, want) in [(0.0, 0.0, 20.0, "steady carrier"), (150.0, 0.0, 28.0, "Doppler-spread"), (0.0, 6.0, 28.0, "fluttering")] {
-            let o = GenOpt { seconds: 90.0, seed: 41, offset_hz: 60.0, drift_hz: 8.0, level, ..GenOpt::default() };
-            let (ev, _) = run(EvtKind::Aurora, &beacon(8000.0, &o, &[20.0], 30.0, spread, flutter), 8000.0);
+        for (spread, flutter, level, want) in [
+            (0.0, 0.0, 20.0, "steady carrier"),
+            (150.0, 0.0, 28.0, "Doppler-spread"),
+            (0.0, 6.0, 28.0, "fluttering"),
+        ] {
+            let o = GenOpt {
+                seconds: 90.0,
+                seed: 41,
+                offset_hz: 60.0,
+                drift_hz: 8.0,
+                level,
+                ..GenOpt::default()
+            };
+            let (ev, _) = run(
+                EvtKind::Aurora,
+                &beacon(8000.0, &o, &[20.0], 30.0, spread, flutter),
+                8000.0,
+            );
             assert_eq!(ev.len(), 1, "{want}: {ev:?}");
-            assert!((ev[0].time_sec - 20.0).abs() < 4.0 && (ev[0].dur_sec - 30.0).abs() < 8.0, "{ev:?}");
+            assert!(
+                (ev[0].time_sec - 20.0).abs() < 4.0 && (ev[0].dur_sec - 30.0).abs() < 8.0,
+                "{ev:?}"
+            );
             assert!(ev[0].note.contains(want), "{want}: {}", ev[0].note);
         }
-        let o = GenOpt { seconds: 120.0, seed: 42, ..GenOpt::default() };
-        let (ev, _) = run(EvtKind::Aurora, &beacon(8000.0, &o, &[], 30.0, 0.0, 0.0), 8000.0);
+        let o = GenOpt {
+            seconds: 120.0,
+            seed: 42,
+            ..GenOpt::default()
+        };
+        let (ev, _) = run(
+            EvtKind::Aurora,
+            &beacon(8000.0, &o, &[], 30.0, 0.0, 0.0),
+            8000.0,
+        );
         assert!(ev.is_empty(), "{ev:?}");
     }
 }

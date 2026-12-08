@@ -17,15 +17,69 @@ pub struct Target {
 }
 
 pub const TARGETS: [Target; 9] = [
-    Target { name: "B0329+54", period_s: 0.714520, dm: 26.76, flux_jy: 1.5, note: "brightest northern pulsar" },
-    Target { name: "B0950+08", period_s: 0.253065, dm: 2.97, flux_jy: 0.4, note: "close, low dispersion" },
-    Target { name: "B1133+16", period_s: 1.187911, dm: 4.84, flux_jy: 0.26, note: "" },
-    Target { name: "B1929+10", period_s: 0.226518, dm: 3.18, flux_jy: 0.3, note: "" },
-    Target { name: "B0809+74", period_s: 1.292241, dm: 5.75, flux_jy: 0.56, note: "" },
-    Target { name: "B2016+28", period_s: 0.557953, dm: 14.18, flux_jy: 0.31, note: "" },
-    Target { name: "B1919+21", period_s: 1.337302, dm: 12.43, flux_jy: 0.2, note: "the first pulsar found" },
-    Target { name: "B0531+21 (Crab)", period_s: 0.033392, dm: 56.77, flux_jy: 0.65, note: "giant pulses" },
-    Target { name: "B0833-45 (Vela)", period_s: 0.089367, dm: 67.99, flux_jy: 5.0, note: "southern sky" },
+    Target {
+        name: "B0329+54",
+        period_s: 0.714520,
+        dm: 26.76,
+        flux_jy: 1.5,
+        note: "brightest northern pulsar",
+    },
+    Target {
+        name: "B0950+08",
+        period_s: 0.253065,
+        dm: 2.97,
+        flux_jy: 0.4,
+        note: "close, low dispersion",
+    },
+    Target {
+        name: "B1133+16",
+        period_s: 1.187911,
+        dm: 4.84,
+        flux_jy: 0.26,
+        note: "",
+    },
+    Target {
+        name: "B1929+10",
+        period_s: 0.226518,
+        dm: 3.18,
+        flux_jy: 0.3,
+        note: "",
+    },
+    Target {
+        name: "B0809+74",
+        period_s: 1.292241,
+        dm: 5.75,
+        flux_jy: 0.56,
+        note: "",
+    },
+    Target {
+        name: "B2016+28",
+        period_s: 0.557953,
+        dm: 14.18,
+        flux_jy: 0.31,
+        note: "",
+    },
+    Target {
+        name: "B1919+21",
+        period_s: 1.337302,
+        dm: 12.43,
+        flux_jy: 0.2,
+        note: "the first pulsar found",
+    },
+    Target {
+        name: "B0531+21 (Crab)",
+        period_s: 0.033392,
+        dm: 56.77,
+        flux_jy: 0.65,
+        note: "giant pulses",
+    },
+    Target {
+        name: "B0833-45 (Vela)",
+        period_s: 0.089367,
+        dm: 67.99,
+        flux_jy: 5.0,
+        note: "southern sky",
+    },
 ];
 
 #[derive(Clone, Debug)]
@@ -82,7 +136,14 @@ pub fn delay_sec(dm: f64, lo_mhz: f64, hi_mhz: f64) -> f64 {
 }
 
 /// Radiometer equation: effective area (m^2) needed for a given S/N.
-pub fn required_area_m2(flux_jy: f64, bw_hz: f64, tsys_k: f64, seconds: f64, duty: f64, snr: f64) -> f64 {
+pub fn required_area_m2(
+    flux_jy: f64,
+    bw_hz: f64,
+    tsys_k: f64,
+    seconds: f64,
+    duty: f64,
+    snr: f64,
+) -> f64 {
     let d = duty.clamp(1e-4, 0.5);
     let g = snr * tsys_k / (flux_jy * (2.0 * bw_hz * seconds).sqrt() * ((1.0 - d) / d).sqrt());
     g * 2.0 * 1.380649e-23 / 1e-26
@@ -132,7 +193,11 @@ impl PulsarFolder {
         let mut c = c;
         c.channels = c.channels.max(8).next_power_of_two().min(1024);
         c.bins = c.bins.clamp(8, 1024);
-        c.rate_hz = if c.rate_hz.is_finite() && c.rate_hz > 0.0 { c.rate_hz } else { 2.4e6 };
+        c.rate_hz = if c.rate_hz.is_finite() && c.rate_hz > 0.0 {
+            c.rate_hz
+        } else {
+            2.4e6
+        };
         let n = c.channels;
         self.row_target = ((c.sample_sec * c.rate_hz / n as f64).round() as usize).max(1);
         c.sample_sec = (self.row_target * n) as f64 / c.rate_hz;
@@ -181,7 +246,8 @@ impl PulsarFolder {
                 continue;
             }
             self.a.clear();
-            self.a.extend(self.fft_buf.iter().zip(&self.win).map(|(z, w)| z * w));
+            self.a
+                .extend(self.fft_buf.iter().zip(&self.win).map(|(z, w)| z * w));
             fft(&mut self.a);
             // lowest frequency first: bins N/2 .. N-1 are the negative frequencies
             for k in 0..n {
@@ -190,7 +256,11 @@ impl PulsarFolder {
             self.fft_buf.clear();
             self.row_cnt += 1;
             if self.row_cnt >= self.row_target {
-                let row: Vec<f32> = self.row_acc.iter().map(|&v| (v / self.row_cnt as f64) as f32).collect();
+                let row: Vec<f32> = self
+                    .row_acc
+                    .iter()
+                    .map(|&v| (v / self.row_cnt as f64) as f32)
+                    .collect();
                 self.push_row(&row);
                 self.row_acc.iter_mut().for_each(|v| *v = 0.0);
                 self.row_cnt = 0;
@@ -276,7 +346,10 @@ pub fn search(cfg: &PulsarConfig, series: &[f32]) -> PulsarResult {
         if dm < 0.0 {
             continue;
         }
-        let shift: Vec<usize> = f_mhz.iter().map(|&f| (delay_sec(dm, f, f_hi) / dt).round().max(0.0) as usize).collect();
+        let shift: Vec<usize> = f_mhz
+            .iter()
+            .map(|&f| (delay_sec(dm, f, f_hi) / dt).round().max(0.0) as usize)
+            .collect();
         let max_shift = shift.iter().cloned().max().unwrap_or(0);
         if max_shift + 100 >= r {
             continue;
@@ -289,7 +362,8 @@ pub fn search(cfg: &PulsarConfig, series: &[f32]) -> PulsarResult {
             let p = if n_p == 1 {
                 cfg.period_s
             } else {
-                cfg.period_s * (1.0 + cfg.period_rel_span * (2.0 * pi as f64 / (n_p - 1) as f64 - 1.0))
+                cfg.period_s
+                    * (1.0 + cfg.period_rel_span * (2.0 * pi as f64 / (n_p - 1) as f64 - 1.0))
             };
             let mut prof = vec![0f64; bins];
             let mut cnt = vec![0f64; bins];
@@ -316,7 +390,14 @@ pub fn search(cfg: &PulsarConfig, series: &[f32]) -> PulsarResult {
                 sorted.sort_by(|a, b| a.total_cmp(b));
                 let keep = bins * 3 / 4;
                 let m2 = sorted[..keep].iter().sum::<f64>() / keep as f64;
-                let sd = (sorted[..keep].iter().map(|v| (v - m2) * (v - m2)).sum::<f64>() / keep as f64 / 0.5).sqrt() + 1e-30;
+                let sd = (sorted[..keep]
+                    .iter()
+                    .map(|v| (v - m2) * (v - m2))
+                    .sum::<f64>()
+                    / keep as f64
+                    / 0.5)
+                    .sqrt()
+                    + 1e-30;
                 res.profile = vec![0.0; bins];
                 for b in 0..bins {
                     res.profile[(b + bins + bins / 2 - pk) % bins] = ((prof[b] - m2) / sd) as f32;
@@ -330,7 +411,16 @@ pub fn search(cfg: &PulsarConfig, series: &[f32]) -> PulsarResult {
 
 /// Filter bank rows (noise mean 1) with dispersed pulses, without synthesising radio samples (the C++
 /// `pulsarRenderRows`).
-pub fn render_rows(c: &PulsarConfig, seconds: f64, snr: f64, seed: u32, duty: f64, dm: f64, p: f64, sigma: f64) -> Vec<f32> {
+pub fn render_rows(
+    c: &PulsarConfig,
+    seconds: f64,
+    snr: f64,
+    seed: u32,
+    duty: f64,
+    dm: f64,
+    p: f64,
+    sigma: f64,
+) -> Vec<f32> {
     let ch = c.channels;
     let dt = c.sample_sec;
     let r = (seconds / dt) as usize;
@@ -370,7 +460,14 @@ impl PulsarSignal {
     pub fn new(cfg: PulsarConfig, snr: f64, seed: u32) -> Self {
         let mut rng = Rng::new(seed);
         let phases = (0..cfg.channels).map(|_| 2.0 * PI * rng.uni()).collect();
-        PulsarSignal { cfg, snr, duty: 0.03, rng, n: 0, phases }
+        PulsarSignal {
+            cfg,
+            snr,
+            duty: 0.03,
+            rng,
+            n: 0,
+            phases,
+        }
     }
     pub fn fill(&mut self, out: &mut [Complex32], gain: f32) {
         let c = &self.cfg;
@@ -383,7 +480,10 @@ impl PulsarSignal {
         let fs = c.rate_hz;
         let s2 = 0.5f64.sqrt();
         for (i, o) in out.iter_mut().enumerate() {
-            *o = Complex32::new((self.rng.gauss() * s2) as f32, (self.rng.gauss() * s2) as f32);
+            *o = Complex32::new(
+                (self.rng.gauss() * s2) as f32,
+                (self.rng.gauss() * s2) as f32,
+            );
             let _ = i;
         }
         let n0 = self.n;
@@ -428,11 +528,22 @@ mod tests {
     #[test]
     fn rows_detected_and_noise_not() {
         // the C++ case 1: B0329+54 like, 120 s, S/N 0.4 per channel and row, 0.6 % duty
-        let c = PulsarFolder::new(PulsarConfig { period_s: 0.714520, dm: 26.76, ..PulsarConfig::default() }).config().clone();
+        let c = PulsarFolder::new(PulsarConfig {
+            period_s: 0.714520,
+            dm: 26.76,
+            ..PulsarConfig::default()
+        })
+        .config()
+        .clone();
         let rows = render_rows(&c, 120.0, 0.4, 5, 0.006, 26.76, 0.714520, 0.05);
         let r = search(&c, &rows);
         assert!(r.ok, "S/N {}", r.snr);
-        assert!((r.dm - 26.76).abs() <= 2.5 && (r.period_s / 0.714520 - 1.0).abs() < 4e-5, "{} {}", r.dm, r.period_s);
+        assert!(
+            (r.dm - 26.76).abs() <= 2.5 && (r.period_s / 0.714520 - 1.0).abs() < 4e-5,
+            "{} {}",
+            r.dm,
+            r.period_s
+        );
         assert_eq!(r.profile.len(), 64);
         // too weak, and noise alone
         let rows = render_rows(&c, 120.0, 0.02, 7, 0.006, 26.76, 0.714520, 0.05);
@@ -448,7 +559,11 @@ mod tests {
 
     #[test]
     fn iq_front_end() {
-        let c = PulsarConfig { period_s: 0.25, dm: 10.0, ..PulsarConfig::default() };
+        let c = PulsarConfig {
+            period_s: 0.25,
+            dm: 10.0,
+            ..PulsarConfig::default()
+        };
         let mut g = PulsarSignal::new(c.clone(), 0.2, 3);
         let mut f = PulsarFolder::new(c);
         let mut buf = vec![Complex32::default(); 65536];
@@ -457,6 +572,11 @@ mod tests {
             f.feed(&buf);
         }
         let r = search(f.config(), f.series());
-        assert!(r.ok && (r.period_s / 0.25 - 1.0).abs() <= 2e-4, "S/N {} period {}", r.snr, r.period_s);
+        assert!(
+            r.ok && (r.period_s / 0.25 - 1.0).abs() <= 2e-4,
+            "S/N {} period {}",
+            r.snr,
+            r.period_s
+        );
     }
 }
