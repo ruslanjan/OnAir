@@ -2467,9 +2467,11 @@ dependencies = [
 name = "onair-mode-cell"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "log",
  "onair-core",
  "onair-dsp",
+ "rustfft",
 ]
 
 [[package]]

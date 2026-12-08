@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+encoding_rs = "0.8.44"
+rustfft = "6.4.1"
