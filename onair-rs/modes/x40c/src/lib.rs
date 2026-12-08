@@ -23,6 +23,7 @@ pub mod occupancy;
 pub mod papr;
 pub mod plnoise;
 pub mod sinad;
+pub mod speckurt;
 pub mod txstab;
 pub mod yfactor;
 
@@ -234,5 +235,18 @@ pub const MODES: &[ModeDef] = &[
         "occupancy channel duty cycle busy spectrum band usage activity monitor",
         occupancy::receiver,
         occupancy::generator,
+    ),
+    def(
+        speckurt::ID,
+        "Spectral kurtosis RFI finder",
+        HUNT,
+        "Spectral kurtosis: clean share, pulsed and steady regions",
+        145.0e6,
+        speckurt::RATE,
+        speckurt::RATE,
+        2_000_000.0,
+        "spectral kurtosis sk rfi pulsed steady carrier radio astronomy non-gaussian interference radar burst detector",
+        speckurt::receiver,
+        speckurt::generator,
     ),
 ];
