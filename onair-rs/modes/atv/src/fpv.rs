@@ -549,11 +549,6 @@ mod tests {
         assert_eq!(i.colour, "PAL B/G 625/50");
         let p = im.last().expect("picture");
         let e = bar_error(&p.rgba, p.width as usize, p.height as usize);
-        if let Ok(path) = std::env::var("ATV_PPM") {
-            let mut f = format!("P6 {} {} 255\n", p.width, p.height).into_bytes();
-            for q in p.rgba.chunks(4) { f.extend_from_slice(&q[..3]); }
-            std::fs::write(path, f).unwrap();
-        }
         assert!(e < 10.0, "bar error {e}");
         assert_eq!(rx.sub_hz, 6.5e6);
         let t = tone(&au, 1000.0);

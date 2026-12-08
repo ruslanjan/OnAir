@@ -7,6 +7,7 @@
 pub mod atv;
 pub mod fpv;
 pub mod mac;
+pub mod muse;
 pub mod util;
 
 use atv::rx::AtvRx;
@@ -73,5 +74,39 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: fpv_rx,
         generator: Some(fpv::test_generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: mac::ID,
+            name: "MAC",
+            group: "TV",
+            blurb: "MAC/packet satellite TV: picture, 4:3 / 16:9, channel name, digital sound, EuroCrypt detected",
+            default_frequency: 1200e6,
+            sample_rate: mac::RATE,
+            source_rate: mac::RATE,
+            bandwidth: 27e6,
+            band_center: 0.0,
+            audio: true,
+            keys: "mac d2-mac d2mac dmac d-mac packet satellite tv eurocrypt multiplexed analogue components",
+        },
+        receiver: mac::receiver,
+        generator: Some(mac::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: muse::ID,
+            name: "MUSE",
+            group: "TV",
+            blurb: "Japanese Hi-Vision analogue HDTV (1990s satellite)",
+            default_frequency: 1200e6,
+            sample_rate: muse::RATE,
+            source_rate: muse::RATE,
+            bandwidth: 27e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "muse hi-vision hivision hdtv 1125 japan nhk bs satellite analogue",
+        },
+        receiver: muse::receiver,
+        generator: Some(muse::generator),
     },
 ];

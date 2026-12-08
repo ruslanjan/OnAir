@@ -562,7 +562,6 @@ pub struct NicamStatus {
 #[derive(Clone, Debug)]
 pub struct NicamRx {
     dc: Downconv,
-    fs1: f64,
     sps: f64,
     mf: Vec<f32>,
     wide: bool,
@@ -601,7 +600,6 @@ impl NicamRx {
         let fs1 = dc.out_rate;
         let mut r = NicamRx {
             dc,
-            fs1,
             sps: fs1 / NICAM_RATE,
             mf: Vec::new(),
             wide,
