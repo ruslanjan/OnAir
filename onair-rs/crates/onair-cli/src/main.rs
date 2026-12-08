@@ -7,7 +7,7 @@
 
 use clap::{Parser, ValueEnum};
 use onair_core::{Decode, ModeId, SourceKind};
-use onair_engine::{Engine, EngineConfig};
+use onair_engine::{Command, Engine, EngineConfig};
 use std::io::Write;
 use std::process::ExitCode;
 use std::time::{Duration, UNIX_EPOCH};
@@ -55,12 +55,19 @@ struct Args {
     #[arg(long, value_enum, required_unless_present = "list_modes")]
     mode: Option<Mode>,
     /// IQ recording (.cu8, .cs8, .ci16, .cf32).
-    #[arg(long, conflicts_with = "test_signal", required_unless_present_any = ["test_signal", "list_modes"])]
+    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp"], required_unless_present_any = ["test_signal", "list_modes", "rtl_tcp"])]
     file: Option<String>,
+    /// rtl_tcp server, as host:port (for example 127.0.0.1:1234). Needs --duration.
+    #[arg(long, conflicts_with = "test_signal")]
+    rtl_tcp: Option<String>,
+    /// Radio gain in dB (rtl_tcp); automatic gain when not given.
+    #[arg(long)]
+    gain: Option<f32>,
     /// Sample rate of the file, in samples per second.
     #[arg(long, requires = "file")]
     rate: Option<f64>,
-    /// Centre frequency of the file, in Hz (for the output only).
+    /// Centre frequency in Hz: the radio tunes to it (rtl_tcp); for a file it is shown only.
+    /// Default for rtl_tcp: the mode's usual frequency.
     #[arg(long)]
     center: Option<f64>,
     /// Offset of the wanted channel from the centre, in Hz.
@@ -113,17 +120,25 @@ fn main() -> ExitCode {
         eprintln!("onair-cli: --duration must be a positive number of seconds");
         return ExitCode::from(2);
     }
-    let source = match &args.file {
-        Some(path) => SourceKind::File {
+    let source = match (&args.file, &args.rtl_tcp) {
+        (Some(path), _) => SourceKind::File {
             path: path.clone(),
             rate: args.rate,
             center: args.center,
             looped: args.looped,
         },
-        None => SourceKind::TestSignal(mode),
+        (None, Some(hp)) => {
+            let Some((host, port)) = parse_host_port(hp) else {
+                eprintln!("onair-cli: --rtl-tcp must be host:port, for example 127.0.0.1:1234");
+                return ExitCode::from(2);
+            };
+            SourceKind::RtlTcp { host, port }
+        }
+        (None, None) => SourceKind::TestSignal(mode),
     };
-    if args.duration.is_none() && (args.test_signal || args.looped) {
-        eprintln!("onair-cli: a test signal or a looped file needs --duration");
+    let radio = args.rtl_tcp.is_some();
+    if args.duration.is_none() && (args.test_signal || args.looped || radio) {
+        eprintln!("onair-cli: a test signal, a looped file or a radio needs --duration");
         return ExitCode::from(2);
     }
 
@@ -132,10 +147,16 @@ fn main() -> ExitCode {
         mode,
         offset: args.offset,
         audio: false,
-        unpaced: true,
+        unpaced: !radio,
         ..EngineConfig::default()
     };
     let engine = Engine::spawn(cfg, true);
+    if radio {
+        engine.send(Command::SetCenter(
+            args.center.unwrap_or(mode.default_frequency()),
+        ));
+        engine.send(Command::SetGain(args.gain));
+    }
     let stdout = std::io::stdout();
     let mut out = std::io::BufWriter::new(stdout.lock());
     let mut count: u64 = 0;
@@ -236,4 +257,31 @@ fn text_line(d: &Decode) -> String {
         s += &format!("  pos={lat:.5},{lon:.5}");
     }
     s
+}
+
+/// Split "host:port" (the host may be an IPv6 address in brackets).
+fn parse_host_port(s: &str) -> Option<(String, u16)> {
+    let (h, p) = s.rsplit_once(':')?;
+    let h = h.trim_start_matches('[').trim_end_matches(']');
+    if h.is_empty() {
+        return None;
+    }
+    Some((h.to_string(), p.parse().ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_host_port;
+
+    #[test]
+    fn host_port() {
+        assert_eq!(
+            parse_host_port("127.0.0.1:1234"),
+            Some(("127.0.0.1".into(), 1234))
+        );
+        assert_eq!(parse_host_port("[::1]:1234"), Some(("::1".into(), 1234)));
+        assert_eq!(parse_host_port("host"), None);
+        assert_eq!(parse_host_port(":1234"), None);
+        assert_eq!(parse_host_port("h:99999"), None);
+    }
 }
