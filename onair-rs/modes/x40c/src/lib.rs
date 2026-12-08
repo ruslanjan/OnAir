@@ -15,6 +15,7 @@ pub mod afsk;
 pub mod common;
 pub mod cwkeying;
 pub mod fskan;
+pub mod glitch;
 pub mod nfmdev;
 pub mod occbw;
 pub mod papr;
@@ -178,5 +179,18 @@ pub const MODES: &[ModeDef] = &[
         "occupied bandwidth 99 percent x db 26 db emission designator itu sm.328 acpr adjacent channel power spectrum width transmitter",
         occbw::receiver,
         occbw::generator,
+    ),
+    def(
+        glitch::ID,
+        "SDR stream glitch detector",
+        METERS,
+        "Glitches: dropped samples, zero runs, repeats, level steps",
+        145.0e6,
+        glitch::RATE,
+        glitch::RATE,
+        2_000_000.0,
+        "sdr glitch dropped samples overrun usb buffer repeat zero agc level step stream health debug",
+        glitch::receiver,
+        glitch::generator,
     ),
 ];
