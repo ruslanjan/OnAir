@@ -13,8 +13,10 @@ pub mod common;
 pub mod freqacc;
 pub mod inputhealth;
 pub mod ookpulse;
+pub mod phasenoise;
 pub mod pttlog;
 pub mod rcppm;
+pub mod ssbtest;
 pub mod uvb76;
 pub mod vlfmsk;
 
@@ -144,5 +146,31 @@ pub const MODES: &[ModeDef] = &[
         "sdr input health level clipping overload dc offset iq imbalance image rejection gain headroom dbfs",
         inputhealth::receiver,
         inputhealth::generator,
+    ),
+    def(
+        phasenoise::ID,
+        "Phase noise meter",
+        "Meters",
+        "Phase noise: L(f), spurs, jitter",
+        10.0e6,
+        phasenoise::RATE,
+        250_000.0,
+        200_000.0,
+        "phase noise dbc hz oscillator jitter spur reference clock lo single sideband measurement",
+        phasenoise::receiver,
+        phasenoise::generator,
+    ),
+    def(
+        ssbtest::ID,
+        "SSB transmitter test meter",
+        "Meters",
+        "SSB test: carrier, opposite sideband, IMD3/5/7",
+        14.2e6,
+        ssbtest::RATE,
+        48_000.0,
+        4_000.0,
+        "ssb transmitter test imd intermodulation two tone carrier suppression opposite sideband harmonics pep linearity ham",
+        ssbtest::receiver,
+        ssbtest::generator,
     ),
 ];
