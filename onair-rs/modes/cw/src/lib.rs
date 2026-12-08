@@ -10,6 +10,7 @@
 
 pub mod ardop;
 pub mod common;
+pub mod cp16;
 pub mod cw;
 pub mod fsq;
 pub mod js8;
@@ -152,4 +153,20 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: ardop::receiver,
     generator: Some(ardop::generator),
+}, ModeDef {
+    info: ModeInfo {
+        id: cp16::ID,
+        name: "CP16",
+        group: TEXT,
+        blurb: "CP16, the Chinese Radio Amateurs Club picture text: 16 carriers 10 to 20 Hz apart keyed by 16 x 16 dot characters, read on a waterfall (1 to 4 s a character). Finds the carriers and the rows by itself on either sideband, shows the picture and reads the characters (built-in Latin glyphs)",
+        default_frequency: 7.050e6,
+        sample_rate: common::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 8_000.0,
+        band_center: 0.0,
+        audio: false,
+        keys: "cp16 cp-16 crac chinese pattern hanzi gb2312 waterfall picture text weak signal emergency hf digital amateur",
+    },
+    receiver: cp16::receiver,
+    generator: Some(cp16::generator),
 }];
