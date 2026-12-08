@@ -5,6 +5,7 @@
 
 pub mod flex;
 pub mod mobitex;
+pub mod multitone;
 #[cfg(test)]
 mod testutil;
 pub mod util;
@@ -12,4 +13,4 @@ pub mod util;
 use onair_core::ModeDef;
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[flex::MODE, mobitex::MODE];
+pub const MODES: &[ModeDef] = &[flex::MODE, multitone::MODE, mobitex::MODE];
