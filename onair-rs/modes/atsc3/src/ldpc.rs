@@ -68,7 +68,7 @@ pub struct Ldpc {
     qb: usize,
     rows: Vec<Vec<u32>>,
     chk_start: Vec<u32>,
-    chk_var: Vec<u32>,
+    pub(crate) chk_var: Vec<u32>,
 }
 
 /// Work buffers of the decoder.
@@ -235,9 +235,30 @@ impl Ldpc {
                 }
             }
         }
+        // the checks in the order of the quasi-cyclic structure (c = r + j q): neighbouring checks read neighbouring
+        // information bits, which keeps the decoder's reads in cache; a layered decoder may take the checks in any order
+        let mut order: Vec<usize> = Vec::with_capacity(m);
+        let mut by_q = |base: usize, len: usize, q: usize| {
+            if q > 0 && len == q * 360 {
+                for r in 0..q {
+                    for j in 0..360 {
+                        order.push(base + r + j * q);
+                    }
+                }
+            } else {
+                order.extend(base..base + len);
+            }
+        };
+        if self.type_a {
+            by_q(0, self.m1, self.q1);
+            by_q(self.m1, self.m2, self.q2);
+        } else {
+            by_q(0, m, self.qb);
+        }
         self.chk_start = Vec::with_capacity(m + 1);
         self.chk_start.push(0);
-        for c in &chk {
+        for &o in &order {
+            let c = &chk[o];
             self.chk_var.extend_from_slice(c);
             self.chk_start.push(self.chk_var.len() as u32);
         }
@@ -293,45 +314,56 @@ impl Ldpc {
         let msg = &mut w.msg;
         let vbuf = &mut w.v;
         for it in 1..=max_iter {
+            // checks that held when they were processed (with the posteriors of that moment): when all of them did,
+            // the full check below decides
+            let mut unsatisfied = 0usize;
             for c in 0..self.m {
                 let (s, e) = (self.chk_start[c] as usize, self.chk_start[c + 1] as usize);
-                let d = e - s;
+                let vars = &self.chk_var[s..e];
+                let m = &mut msg[s..e];
+                let d = vars.len();
                 if vbuf.len() < d {
                     vbuf.resize(d, 0.0);
                 }
+                let vb = &mut vbuf[..d];
                 let mut min1 = f32::MAX;
                 let mut min2 = f32::MAX;
-                let mut idx = usize::MAX;
+                let mut idx = 0usize;
                 let mut neg = false;
-                for j in 0..d {
-                    let v = total[self.chk_var[s + j] as usize] - msg[s + j];
-                    vbuf[j] = v;
+                for (j, ((&var, &mj), vj)) in vars.iter().zip(m.iter()).zip(vb.iter_mut()).enumerate() {
+                    let v = total[var as usize] - mj;
+                    *vj = v;
                     let a = v.abs();
                     neg ^= v < 0.0;
-                    if a < min1 {
-                        min2 = min1;
-                        min1 = a;
-                        idx = j;
-                    } else if a < min2 {
-                        min2 = a;
-                    }
+                    let lt1 = a < min1;
+                    min2 = if lt1 { min1 } else { min2.min(a) };
+                    idx = if lt1 { j } else { idx };
+                    min1 = min1.min(a);
                 }
                 let m1 = alpha * min1;
                 let m2 = alpha * min2;
-                for j in 0..d {
-                    let v = vbuf[j];
+                let mut parity = false;
+                for (j, ((&var, mj), &v)) in vars.iter().zip(m.iter_mut()).zip(vb.iter()).enumerate() {
                     let mag = if j == idx { m2 } else { m1 };
                     let nm = if neg ^ (v < 0.0) { -mag } else { mag };
-                    total[self.chk_var[s + j] as usize] = v + nm;
-                    msg[s + j] = nm;
+                    let t = v + nm;
+                    total[var as usize] = t;
+                    *mj = nm;
+                    parity ^= t < 0.0;
+                }
+                unsatisfied += parity as usize;
+            }
+            if unsatisfied == 0 {
+                for (h, &t) in hard.iter_mut().zip(total.iter()) {
+                    *h = (t < 0.0) as u8;
+                }
+                if self.check(hard) {
+                    return Some(it);
                 }
             }
-            for (h, &t) in hard.iter_mut().zip(total.iter()) {
-                *h = (t < 0.0) as u8;
-            }
-            if self.check(hard) {
-                return Some(it);
-            }
+        }
+        for (h, &t) in hard.iter_mut().zip(total.iter()) {
+            *h = (t < 0.0) as u8;
         }
         None
     }
