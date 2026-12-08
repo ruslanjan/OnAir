@@ -17,6 +17,7 @@ pub mod fec;
 pub mod gsmr;
 pub mod lbj;
 pub mod lte;
+pub mod nbiot;
 pub mod nr;
 pub mod umts;
 pub mod util;
@@ -163,6 +164,32 @@ pub const MODES: &[ModeDef] = &[
                 lte::testsig::default_scene(),
                 lte::LTE_RATE,
                 15.0,
+                0.0,
+                0.0,
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: nbiot::NBIOT,
+            name: "NB-IoT cells",
+            group: GROUP,
+            blurb: "NB-IoT (LTE narrowband IoT) cells on one 180 kHz carrier: physical cell id from NPSS / NSSS, operation mode (standalone, guard band, in-band), antenna ports and SIB1 scheduling from the MIB-NB, and from SIB1-NB the operator, tracking area, cell identity and band. Receive only, public broadcast",
+            default_frequency: 791.1e6,
+            sample_rate: nbiot::NBIOT_RATE,
+            source_rate: 1.92e6,
+            bandwidth: 200_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "nb-iot nbiot narrowband iot lte cat-nb1 npss nsss npbch mib-nb sib1-nb cell pci band 20 8 800 900",
+        },
+        receiver: || Box::new(nbiot::rx::NbiotReceiver::new(nbiot::NBIOT_RATE)),
+        generator: Some(|| {
+            Box::new(nbiot::testsig::NbiotGen::new(
+                0,
+                nbiot::NBIOT_RATE,
+                10.0,
                 0.0,
                 0.0,
                 1,

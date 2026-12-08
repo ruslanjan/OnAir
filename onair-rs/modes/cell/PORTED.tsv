@@ -4,3 +4,4 @@ UMTS cells	umts
 GSM-R	gsmr
 5G NR cells	nr
 Cell towers (LTE/GSM cell search)	lte
+NB-IoT cells	nbiot
