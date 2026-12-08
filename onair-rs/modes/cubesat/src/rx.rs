@@ -464,6 +464,20 @@ impl CubesatReceiver {
         if let Some(e) = f.rs_errors {
             d = d.field("rs_errors", e);
         }
+        // telemetry: the GOMX-1 beacon, or a text beacon
+        let gomx = if sat.is_some_and(|s| s.norad == 39430) && f.csp.is_some() {
+            crate::telem::gomx1(&f.data)
+        } else {
+            None
+        };
+        if let Some(fields) = gomx {
+            d = d.field("telemetry", "GOMX-1 beacon A");
+            for (k, v) in fields {
+                d = d.field(k, v);
+            }
+        } else if let Some(t) = crate::telem::beacon_text(&f.payload) {
+            d = d.field("text", t);
+        }
         if let Some(s) = self.fe.snr_ema {
             d = d.field("snr_db", format!("{s:.1}"));
         }

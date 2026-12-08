@@ -11,6 +11,7 @@ pub mod fec;
 pub mod framing;
 pub mod hunter;
 pub mod rx;
+pub mod telem;
 #[cfg(test)]
 mod tests;
 pub mod tx;
