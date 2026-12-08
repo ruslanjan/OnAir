@@ -24,6 +24,23 @@ const DRONES: &str = "Drones & Light Aviation";
 pub const MODES: &[ModeDef] = &[
     ModeDef {
         info: ModeInfo {
+            id: dji::ID,
+            name: "DJI drones",
+            group: DRONES,
+            blurb: "DJI drones on 2.4 / 5.8 GHz: OcuSync / Lightbridge-like burst trains classified by their shape (a guess, with a confidence), and DroneID decoded to the serial number, position, home point and pilot position (receive only; the video link is never decoded)",
+            default_frequency: 2440e6,
+            sample_rate: dji::RATE,
+            source_rate: dji::RATE,
+            bandwidth: 20e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "dji drone drones ocusync lightbridge droneid drone id mavic mini phantom inspire dronesecurity zadoff chu turbo ofdm 2.4 ghz 5.8 ghz uav uas fpv video link hackrf pluto",
+        },
+        receiver: || Box::new(dji::rx::DjiReceiver::new()),
+        generator: Some(|| Box::new(dji::testsig::DjiGen::new(dji::testsig::GenCfg::default()))),
+    },
+    ModeDef {
+        info: ModeInfo {
             id: rid::ID,
             name: "Drone Remote ID",
             group: DRONES,

@@ -166,7 +166,9 @@ static RM_MAP: LazyLock<Vec<(usize, usize)>> = LazyLock::new(|| {
 });
 
 /// The 8-state trellis of the LTE constituent code: feedback 1 + D^2 + D^3, parity 1 + D + D^3.
-static TRELLIS: LazyLock<([[usize; 2]; 8], [[u8; 2]; 8])> = LazyLock::new(|| {
+/// (next state, parity) per state and input.
+type Trellis = ([[usize; 2]; 8], [[u8; 2]; 8]);
+static TRELLIS: LazyLock<Trellis> = LazyLock::new(|| {
     let mut next = [[0; 2]; 8];
     let mut par = [[0; 2]; 8];
     for s in 0..8 {
