@@ -15,6 +15,7 @@ use super::tx::rrc_at;
 use crate::isdbt::fec::RS;
 use onair_core::Complex32;
 use onair_dsp::ComplexFir;
+use rayon::prelude::*;
 use rustfft::FftPlanner;
 use std::f64::consts::PI;
 
@@ -499,7 +500,8 @@ impl IsdbsRx {
         let (c8, ratio) = coarse_cfo(&w);
         let mut cands = Vec::new();
         if ratio > 10.0 {
-            cands.push(c8);
+            // the 8th power folds every 1/8 cycle per symbol (3.6 MHz): the neighbours too
+            cands.extend([c8, c8 + 0.125, c8 - 0.125]);
         }
         cands.push(0.0);
         let grid = self.failures % 4 == 3;
@@ -747,10 +749,12 @@ impl IsdbsRx {
         Some(self.cfg.slot_ts[s]) == self.active && self.layout.ordinal[s].is_some()
     }
 
-    fn decode_frame(&self, fi: usize, slot_bytes: &mut [Vec<u8>]) {
+    /// The slot bytes (interleaved) of frame fi of the super-frame, wanted slots only.
+    fn decode_frame(&self, fi: usize) -> Vec<u8> {
+        let mut slot_bytes = vec![0u8; SLOTS * SLOT_BYTES];
         let f = &self.sf_data[fi];
         if f.len() < FRAME_SYMS + EXTRA {
-            return;
+            return slot_bytes;
         }
         let l = &self.layout;
         let total = l.total_steps + 6;
@@ -768,7 +772,7 @@ impl IsdbsRx {
             want.push((a, a + per));
         }
         if want.is_empty() {
-            return;
+            return slot_bytes;
         }
         for (g, gr) in l.groups.iter().enumerate() {
             let need = want
@@ -814,7 +818,7 @@ impl IsdbsRx {
             }
             let (Some(g), Some(o)) = (l.group[s], l.ordinal[s]) else { continue };
             let gr = l.groups[g];
-            let out = &mut slot_bytes[fi][s * SLOT_BYTES..(s + 1) * SLOT_BYTES];
+            let out = &mut slot_bytes[s * SLOT_BYTES..(s + 1) * SLOT_BYTES];
             if gr.modulation == TC8PSK23 {
                 let a = o * SLOT_SYMS;
                 let st = gr.step0 + a;
@@ -835,6 +839,7 @@ impl IsdbsRx {
                 }
             }
         }
+        slot_bytes
     }
 
     fn finish_super(&mut self) {
@@ -869,10 +874,10 @@ impl IsdbsRx {
         if !self.layout.ok || self.active.is_none() {
             return;
         }
-        let mut inter = vec![vec![0u8; SLOTS * SLOT_BYTES]; FRAMES_PER_SUPER];
-        for fi in 0..FRAMES_PER_SUPER {
-            self.decode_frame(fi, &mut inter);
-        }
+        let inter: Vec<Vec<u8>> = (0..FRAMES_PER_SUPER)
+            .into_par_iter()
+            .map(|fi| self.decode_frame(fi))
+            .collect();
         for fi in 0..FRAMES_PER_SUPER {
             for s in 0..SLOTS {
                 if !self.wanted(s) {
@@ -902,3 +907,4 @@ impl IsdbsRx {
         }
     }
 }
+

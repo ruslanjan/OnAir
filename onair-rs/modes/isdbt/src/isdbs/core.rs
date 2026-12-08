@@ -618,33 +618,67 @@ pub fn viterbi(
         *p = if start.is_none_or(|st| st as usize == s) { 0.0 } else { NEG };
     }
     let out_a: [u8; 32] = std::array::from_fn(|j| conv_out((j << 1) as u32, 0) as u8);
-    let mut dec = vec![[0u8; 64]; n];
+    thread_local! {
+        static DEC: std::cell::RefCell<Vec<[u8; 64]>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    DEC.with(|d| {
+        let mut d = d.borrow_mut();
+        if d.len() < n {
+            d.resize(n, [0u8; 64]);
+        }
+        viterbi_in(b, n, &mut pm, &out_a, forced, end, bits, states.as_deref_mut(), &mut d[..n])
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn viterbi_in(
+    b: &[Branch],
+    n: usize,
+    pm: &mut [f32; 64],
+    out_a: &[u8; 32],
+    forced: &[i8],
+    end: Option<u32>,
+    bits: &mut [u8],
+    mut states: Option<&mut [u8]>,
+    dec: &mut [[u8; 64]],
+) -> f32 {
+    const NEG: f32 = -1e30;
     let mut acc = 0f64;
     for t in 0..n {
         let m = &b[t].m;
-        let mut npm = [0f32; 64];
-        let d = &mut dec[t];
+        let mut ba = [0f32; 32];
+        let mut bb = [0f32; 32];
+        let mut pe = [0f32; 32];
+        let mut po = [0f32; 32];
         for j in 0..32 {
             let a = out_a[j] as usize;
-            let ba = m[a];
-            let bb = m[a ^ 3];
-            let (e, o) = (pm[2 * j], pm[2 * j + 1]);
-            let (c0, c1, c2, c3) = (e + ba, o + bb, e + bb, o + ba);
-            d[j] = (c1 > c0) as u8;
-            npm[j] = if c1 > c0 { c1 } else { c0 };
-            d[j + 32] = (c3 > c2) as u8;
-            npm[j + 32] = if c3 > c2 { c3 } else { c2 };
+            ba[j] = m[a];
+            bb[j] = m[a ^ 3];
+            pe[j] = pm[2 * j];
+            po[j] = pm[2 * j + 1];
+        }
+        let d = &mut dec[t];
+        let (d0, d1) = d.split_at_mut(32);
+        let (n0, n1) = pm.split_at_mut(32);
+        for j in 0..32 {
+            let (c0, c1, c2, c3) = (pe[j] + ba[j], po[j] + bb[j], pe[j] + bb[j], po[j] + ba[j]);
+            d0[j] = (c1 > c0) as u8;
+            n0[j] = if c1 > c0 { c1 } else { c0 };
+            d1[j] = (c3 > c2) as u8;
+            n1[j] = if c3 > c2 { c3 } else { c2 };
         }
         match forced.get(t).copied().unwrap_or(-1) {
-            0 => npm[32..].fill(NEG),
-            1 => npm[..32].fill(NEG),
+            0 => n1.fill(NEG),
+            1 => n0.fill(NEG),
             _ => {}
         }
-        let hi = npm.iter().cloned().fold(NEG, f32::max);
-        for s in 0..64 {
-            pm[s] = if npm[s] < -1e29 { NEG } else { npm[s] - hi };
+        if t % 8 == 7 || t + 1 == n {
+            let hi = pm.iter().fold(NEG, |a, &v| if v > a { v } else { a });
+            for v in pm.iter_mut() {
+                *v = (*v - hi).max(NEG);
+            }
+            acc += hi as f64;
         }
-        acc += hi as f64;
     }
     let mut s = match end {
         Some(e) => e as usize & 63,
