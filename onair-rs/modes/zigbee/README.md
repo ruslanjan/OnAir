@@ -122,6 +122,12 @@ state, schedule) and links (acks with RSL). Secured frames stay encrypted. Test 
   C++), 200 / 300 kbit/s modes of 600 kHz channels (the C++ skips them too), the pcap wire tap, the hop chart, the packets per
   second plot, saving and loading results.
 * Flipper chat: sending lines (the transmitter): the Rust receiver API has no transmit path.
-
 * Zigbee / Thread: the key store and decryption of the C++ (link keys, ZigBeeAlliance09, install codes), the PCAP writer, the wire
   tap, the topology map, the results file, the channel scan (the engine tunes one channel at a time).
+
+## Wanted changes outside this crate
+
+* `onair-mode-mesh::phy::Params`: an implicit-header mode (fixed length, coding rate and CRC flag) so LoRa (raw) can decode
+  implicit-header frames as the C++ does.
+* THIRD_PARTY.md / REUSE.toml: add `onair-rs/modes/zigbee/src/lrfhss/proto.rs` to the Semtech sx126x_driver (LR-FHSS) row
+  (The Clear BSD License, Copyright Semtech Corporation 2021), next to core/src/lrfhss/lrfhss_proto.cpp.
