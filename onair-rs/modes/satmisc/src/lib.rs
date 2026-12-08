@@ -16,6 +16,7 @@ pub mod common;
 pub mod detect;
 pub mod detect_gen;
 pub mod line_tracker;
+pub mod orbcomm;
 pub mod orbit;
 pub mod systems;
 #[cfg(test)]
@@ -68,6 +69,15 @@ det!(rx_tsikada, gen_tsikada, systems::TSIKADA);
 det!(rx_gonets, gen_gonets, systems::GONETS);
 det!(rx_tiantong, gen_tiantong, systems::TIANTONG);
 det!(rx_iss, gen_iss, systems::ISS);
+
+fn rx_orbcomm() -> Box<dyn Receiver> {
+    Box::new(orbcomm::rx::OrbcommRx::new(1e6))
+}
+fn gen_orbcomm() -> Box<dyn Generator> {
+    Box::new(orbcomm::tx::OrbcommGen::new(
+        orbcomm::tx::SignalConfig::default(),
+    ))
+}
 
 const MOB: &str = "Mobile & Data Satellites";
 const CUBE: &str = "CubeSats & Small Sats";
@@ -205,6 +215,23 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: rx_iss,
         generator: Some(gen_iss),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: ModeId("orbcomm"),
+            name: "Orbcomm",
+            group: MOB,
+            blurb: "Orbcomm satellite downlinks: satellite IDs, positions, channel assignments, messages",
+            default_frequency: 137.5e6,
+            sample_rate: 1e6,
+            source_rate: 2_400_000.0,
+            bandwidth: 600_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "orbcomm orb sdpsk 137 mhz leo satellite iot ephemeris doppler 4800",
+        },
+        receiver: rx_orbcomm,
+        generator: Some(gen_orbcomm),
     },
 ];
 
