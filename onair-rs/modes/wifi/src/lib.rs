@@ -13,25 +13,45 @@
 use onair_core::{ModeDef, ModeInfo};
 
 pub mod ble;
+pub mod bletrk;
 pub mod util;
 
 const NETS: &str = "Wireless Networks";
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
-    info: ModeInfo {
-        id: ble::ID,
-        name: "Bluetooth LE",
-        group: NETS,
-        blurb: "Bluetooth LE: the advertising packets devices broadcast openly",
-        default_frequency: 2402e6,
-        sample_rate: ble::RATE,
-        source_rate: ble::RATE,
-        bandwidth: 2e6,
-        band_center: 0.0,
-        audio: false,
-        keys: "bluetooth ble le low energy advertising beacon ibeacon eddystone nrf connect scanner 2.4 ghz 2402 exposure notification",
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: ble::ID,
+            name: "Bluetooth LE",
+            group: NETS,
+            blurb: "Bluetooth LE: the advertising packets devices broadcast openly",
+            default_frequency: 2402e6,
+            sample_rate: ble::RATE,
+            source_rate: ble::RATE,
+            bandwidth: 2e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "bluetooth ble le low energy advertising beacon ibeacon eddystone nrf connect scanner 2.4 ghz 2402 exposure notification",
+        },
+        receiver: || Box::new(ble::rx::BleReceiver::new()),
+        generator: Some(|| Box::new(ble::BleGen::default())),
     },
-    receiver: || Box::new(ble::rx::BleReceiver::new()),
-    generator: Some(|| Box::new(ble::BleGen::default())),
-}];
+    ModeDef {
+        info: ModeInfo {
+            id: bletrk::ID,
+            name: "BLE tracker detector",
+            group: NETS,
+            blurb: "BLE tracker detector: item trackers around you, and an alert for one that follows you",
+            default_frequency: 2402e6,
+            sample_rate: ble::RATE,
+            source_rate: ble::RATE,
+            bandwidth: 2e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "ble tracker airtag apple find my tile chipolo smarttag samsung google find my device unwanted tracking stalking follow bluetooth item finder 2402",
+        },
+        receiver: || Box::new(bletrk::rx::TrackerReceiver::new()),
+        generator: Some(|| Box::new(bletrk::TrackerGen::default())),
+    },
+];
