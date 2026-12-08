@@ -74,6 +74,8 @@ fn clean_signal_end_to_end() {
             .any(|s| s.id as u32 == SERVICE_ID && !s.streams.is_empty()),
         "{sv:?}"
     );
+    let sound = r.out.audio.as_ref().map(|a| a.samples.len()).unwrap_or(0);
+    assert!(sound > 0, "no sound from the player");
     assert!(r.out.tables.iter().any(|t| t.key == "atsc3_services"));
     assert!(r.out.decodes.iter().any(|d| d.summary.contains("OnAir 3")));
     assert!(r.rx.status().locked);
