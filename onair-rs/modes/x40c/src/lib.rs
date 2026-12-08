@@ -11,8 +11,11 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 #![allow(clippy::too_many_arguments)]
 
+pub mod afsk;
 pub mod common;
+pub mod nfmdev;
 pub mod sinad;
+pub mod txstab;
 
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
@@ -66,5 +69,44 @@ pub const MODES: &[ModeDef] = &[
         "sinad fm thd distortion deviation sensitivity 12 db test tone 1 khz repeater audio quality",
         sinad::receiver,
         sinad::generator,
+    ),
+    def(
+        nfmdev::ID,
+        "Narrowband FM deviation and CTCSS meter",
+        METERS,
+        "NFM meter: voice deviation, CTCSS tone and deviation",
+        146.52e6,
+        nfmdev::RATE,
+        nfmdev::RATE,
+        16_000.0,
+        "nfm deviation ctcss tone pl two-way radio repeater handheld over-deviation voice peak 12.5 khz",
+        nfmdev::receiver,
+        nfmdev::generator,
+    ),
+    def(
+        afsk::ID,
+        "AFSK (TNC) tone tuner",
+        METERS,
+        "AFSK tuner: tones, twist, deviation per burst",
+        144.39e6,
+        afsk::RATE,
+        afsk::RATE,
+        16_000.0,
+        "afsk bell 202 1200 baud aprs tnc ax.25 twist deviation tone level packet transmitter setup mark space",
+        afsk::receiver,
+        afsk::generator,
+    ),
+    def(
+        txstab::ID,
+        "Transmitter frequency stability meter",
+        METERS,
+        "Tx stability: key-up step, settling, drift, offset",
+        146.52e6,
+        txstab::RATE,
+        txstab::RATE,
+        16_000.0,
+        "transmitter frequency stability drift warm up settling key-up step ppm handheld repeater offset",
+        txstab::receiver,
+        txstab::generator,
     ),
 ];
