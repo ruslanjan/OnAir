@@ -13,6 +13,7 @@ use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
 pub mod ieee154;
 pub mod util;
+pub mod whart;
 
 const MESH: &str = "Mesh & LoRa";
 
@@ -42,6 +43,28 @@ fn thread_rx() -> Box<dyn Receiver> {
 fn thread_gen() -> Box<dyn Generator> {
     let cfg = ieee154::testsig::GenConfig::new(IEEE154_RATE, ieee154::testsig::thread_schedule());
     Box::new(ieee154::testsig::Ieee154Gen::new(THREAD, cfg))
+}
+
+pub const WHART: ModeId = ModeId("whart");
+/// WirelessHART: a 20 Msps window at 2440 MHz holds channels 17 - 19 whole.
+pub const WHART_RATE: f64 = 20.0e6;
+pub const WHART_CENTER: f64 = 2440.0e6;
+
+fn whart_rx() -> Box<dyn Receiver> {
+    Box::new(whart::rx::WhartReceiver::new(WHART, WHART_RATE))
+}
+fn whart_gen() -> Box<dyn Generator> {
+    let ch = whart::rx::WhartReceiver::channels_for(WHART_RATE, WHART_CENTER, 0xFFFF);
+    let (a, b) = (
+        ch.first().map_or(11, |c| c.0),
+        ch.last().map_or(25, |c| c.0),
+    );
+    let cfg = whart::testsig::WhartGenConfig::new(
+        WHART_RATE,
+        WHART_CENTER,
+        whart::testsig::schedule(a, b),
+    );
+    Box::new(whart::testsig::WhartGen::new(WHART, cfg))
 }
 
 /// The modes of this crate.
@@ -79,5 +102,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: thread_rx,
         generator: Some(thread_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: WHART,
+            name: "WirelessHART",
+            group: MESH,
+            blurb: "WirelessHART: networks, devices and packet types from the link and network headers (payloads encrypted)",
+            default_frequency: WHART_CENTER,
+            sample_rate: WHART_RATE,
+            source_rate: WHART_RATE,
+            bandwidth: 20.0e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "whart wirelesshart hart iec 62591 industrial process control wireless mesh 802.15.4 2.4 ghz network id nickname eui-64 advertise isa100 emerson",
+        },
+        receiver: whart_rx,
+        generator: Some(whart_gen),
     },
 ];

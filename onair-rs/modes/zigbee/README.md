@@ -23,12 +23,25 @@ fragments, IPHC, UDP ports), MLE / CoAP / TMF / Matter (clear message header) wh
 Encrypted frames show the header, frame counter and key index. Test signal: a new Thread schedule (beacon, MLE discovery,
 CoAP TMF, Matter on an unsecured session, link-encrypted data, data request).
 
+### `whart` - WirelessHART (core/src/whart)
+
+A 20 Msps capture at 2440 MHz is split into every 802.15.4 channel it holds whole (17 - 19; any centre and rate work, one
+channel of unknown number below 5 Msps), each with its own O-QPSK demodulator, so the hopping does not matter. DLPDUs (DL
+specifier, priority, network / join key, ACK, Advertise with ASN, join control and channel map, Keep-Alive, Disconnect, Data
+with the network header: TTL, graph, ASN snippet, addresses, proxy and source routes). The MIC is shown, never checked;
+payloads stay encrypted. Tables: networks, devices (nickname, EUI-64, role, joined), frames per channel, packet types.
+Setting `channels` limits the channels. Test signal: the C++ schedule (14 DLPDUs in 10 ms slots, two networks).
+Fixed: the C++ schedule hops over 11 - 25 while its own 20 Msps window at 2440 MHz holds only 17 - 19, so most test frames
+were never received; the Rust schedule hops over the channels the receiver listens to.
+
 ## Tests (`cargo test --release -p onair-mode-zigbee`)
 
 * Zigbee O-QPSK: all 12 frames at 30 dB; all but at most one at 4 dB SNR (in 2 MHz) with a +60 kHz offset and a +40 ppm clock
   error; a 5 Msps input with -40 kHz offset.
 * BPSK 868 / 915: 4 frames at 10 dB (in the chip rate) with a 2 / -4 kHz offset.
 * Thread: all 6 frames at 8 dB, +25 kHz, network name, MLE port, encrypted flag, networks table.
+* WirelessHART: all 14 DLPDUs at 6 dB SNR (in 2 MHz) with +30 kHz and +30 ppm, at 20 Msps over three channels; a 4 Msps
+  single-channel capture at 10 dB.
 * Blocks of 1, 37 and 4096 samples give the same decodes; empty, NaN, huge and random input and 20 000 random PSDUs do not panic.
 
 ## Not ported
