@@ -235,24 +235,41 @@ fn bad_input_never_panics() {
 }
 
 #[test]
-#[ignore]
-fn debug_sweep() {
-    for snr in [12.0, 16.0, 20.0, 30.0] {
-        table(Profile::Geoscan, 0, 48e3, cfg(snr, 300.0, 0.0), 2.0, 4096);
-        table(Profile::Lucky7, 0, 48e3, cfg(snr, 300.0, 0.0), 2.0, 4096);
-        table(Profile::Cda, 2, 250e3, cfg(snr, 300.0, 0.0), 6.0, 4096);
-        let i = crate::links::SBAND
-            .iter()
-            .position(|l| l.id == "falcon9_tlm")
-            .unwrap();
-        let l = crate::links::SBAND[i];
-        table(
-            Profile::Sband,
-            i,
-            4.0 * l.sym,
-            cfg(snr, 0.0, 0.0),
-            0.03,
-            4096,
-        );
+fn lora_satellite_pass() {
+    use crate::lorasat::*;
+    for (start, rate_on) in [(200.0, true), (292.0, true)] {
+        let c = LoraSatGenCfg {
+            pass_start: start,
+            rate_on,
+            snr_db: 0.0,
+            ..LoraSatGenCfg::default()
+        };
+        let mut g = LoraSatGen::new(RATE, c.clone());
+        let mut rx = LoraSatReceiver::new(RATE);
+        rx.set_tuning(436.8e6, 0.0);
+        let (d, o) = run(&mut g, &mut rx, (7.5 * RATE) as usize, 4096);
+        eprintln!("{}", rx.status().text);
+        for x in &d {
+            eprintln!("{}", x.summary);
+        }
+        assert!(d.len() >= 2, "{}", d.len());
+        for (k, x) in d.iter().enumerate() {
+            assert!(
+                x.summary.contains(&format!("SAT-BCN #{k:04}")),
+                "{}",
+                x.summary
+            );
+            let hz: f64 = x
+                .fields
+                .iter()
+                .find(|f| f.0 == "doppler_hz")
+                .unwrap()
+                .1
+                .parse()
+                .unwrap();
+            let want = c.pass.doppler(start + 0.1 + 3.0 * k as f64);
+            assert!((hz - want).abs() < 150.0, "{hz} {want}");
+        }
+        assert!(o.tables.iter().any(|t| t.key == "doppler"));
     }
 }

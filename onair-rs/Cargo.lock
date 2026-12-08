@@ -2906,6 +2906,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-mesh",
  "onair-mode-wxsat",
  "rustfft",
 ]

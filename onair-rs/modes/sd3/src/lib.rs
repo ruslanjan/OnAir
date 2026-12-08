@@ -15,6 +15,7 @@
 
 pub mod demod;
 pub mod links;
+pub mod lorasat;
 pub mod proto;
 pub mod rs;
 pub mod rx;
@@ -95,6 +96,16 @@ const fn info(
     }
 }
 
+fn rx_lorasat() -> Box<dyn Receiver> {
+    Box::new(lorasat::LoraSatReceiver::new(lorasat::RATE))
+}
+fn gen_lorasat() -> Box<dyn Generator> {
+    Box::new(lorasat::LoraSatGen::new(
+        lorasat::RATE,
+        lorasat::LoraSatGenCfg::default(),
+    ))
+}
+
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
     ModeDef {
@@ -156,6 +167,21 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: rx_erminaz,
         generator: Some(gen_erminaz),
+    },
+    ModeDef {
+        info: info(
+            "lora_satellites",
+            "LoRa satellites",
+            CUBE,
+            "LoRa satellites: LoRa frames with the Doppler shift of the pass",
+            436.8e6,
+            lorasat::RATE,
+            2e6,
+            250e3,
+            "lora satellite fossa fossasat tianqi lacuna tinygs doppler 436 437 400.45 868 915 space iot cubesat pocketqube",
+        ),
+        receiver: rx_lorasat,
+        generator: Some(gen_lorasat),
     },
     ModeDef {
         info: info(
