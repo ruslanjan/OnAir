@@ -102,3 +102,46 @@ pub fn clean(v: Complex32) -> Complex32 {
         Complex32::new(0.0, 0.0)
     }
 }
+
+/// Decode a picture (PNG or JPEG) to (width, height, RGBA). Pictures larger than 4096 x 4096 are refused.
+pub fn decode_image(b: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    if b.starts_with(&[0x89, b'P', b'N', b'G']) {
+        let mut dec = png::Decoder::new(std::io::Cursor::new(b));
+        dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut r = dec.read_info().ok()?;
+        let (w, h) = (r.info().width, r.info().height);
+        if w == 0 || h == 0 || w > 4096 || h > 4096 {
+            return None;
+        }
+        let mut buf = vec![0u8; r.output_buffer_size()?];
+        let fi = r.next_frame(&mut buf).ok()?;
+        let px = &buf[..fi.buffer_size()];
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        match fi.color_type {
+            png::ColorType::Rgb => px.chunks_exact(3).for_each(|c| rgba.extend_from_slice(&[c[0], c[1], c[2], 255])),
+            png::ColorType::Rgba => rgba.extend_from_slice(px),
+            png::ColorType::Grayscale => px.iter().for_each(|&g| rgba.extend_from_slice(&[g, g, g, 255])),
+            png::ColorType::GrayscaleAlpha => px.chunks_exact(2).for_each(|c| rgba.extend_from_slice(&[c[0], c[0], c[0], c[1]])),
+            png::ColorType::Indexed => return None,
+        }
+        return (rgba.len() == (w * h * 4) as usize).then_some((w, h, rgba));
+    }
+    if b.starts_with(&[0xFF, 0xD8]) {
+        let mut d = jpeg_decoder::Decoder::new(std::io::Cursor::new(b));
+        d.read_info().ok()?;
+        let info = d.info()?;
+        let (w, h) = (info.width as u32, info.height as u32);
+        if w == 0 || h == 0 || w > 4096 || h > 4096 {
+            return None;
+        }
+        let px = d.decode().ok()?;
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        match info.pixel_format {
+            jpeg_decoder::PixelFormat::RGB24 => px.chunks_exact(3).for_each(|c| rgba.extend_from_slice(&[c[0], c[1], c[2], 255])),
+            jpeg_decoder::PixelFormat::L8 => px.iter().for_each(|&g| rgba.extend_from_slice(&[g, g, g, 255])),
+            _ => return None,
+        }
+        return (rgba.len() == (w * h * 4) as usize).then_some((w, h, rgba));
+    }
+    None
+}
