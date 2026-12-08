@@ -278,6 +278,15 @@ impl SampleStore {
     pub fn len(&self) -> usize {
         self.buf.len()
     }
+    pub fn is_empty(&self) -> bool {
+        self.buf.is_empty()
+    }
+    /// Turns every held sample round (sign), keeping the positions.
+    pub fn negate(&mut self) {
+        for v in &mut self.buf {
+            *v = -*v;
+        }
+    }
 }
 
 /// Scales an RGBA picture to at most `max_w` wide (area average horizontally,

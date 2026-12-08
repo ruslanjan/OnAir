@@ -49,8 +49,15 @@ pub fn rgb_at(p: Pattern, x: f64, y: f64, frame: u64) -> [f32; 3] {
 /// rows of field `field` (picture row 2 r + field of 2 rows).
 pub fn render_field(p: Pattern, w: usize, rows: usize, field: usize, frame: u64) -> [Vec<f32>; 3] {
     let n = w * rows;
-    let (mut y, mut u, mut v) = (vec![0f32; n], vec![0f32; n], vec![0f32; n]);
-    for r in 0..rows {
+    let mut out = [vec![0f32; n], vec![0f32; n], vec![0f32; n]];
+    render_rows(p, w, rows, field, frame, 0, &mut out);
+    out
+}
+
+/// Renders rows `from..rows` of a field into `out` (sized `w * rows` each).
+pub fn render_rows(p: Pattern, w: usize, rows: usize, field: usize, frame: u64, from: usize, out: &mut [Vec<f32>; 3]) {
+    let [y, u, v] = out;
+    for r in from..rows {
         let yy = (2 * r + field) as f64 / (2 * rows) as f64;
         for c in 0..w {
             let xx = (c as f64 + 0.5) / w as f64;
@@ -87,10 +94,9 @@ pub fn render_field(p: Pattern, w: usize, rows: usize, field: usize, frame: u64)
         let s: f32 = v.iter().sum();
         v.into_iter().map(|a| a / s).collect()
     };
-    for r in 0..rows {
+    for r in from..rows {
         soft(&mut y[r * w..(r + 1) * w], &ky);
         soft(&mut u[r * w..(r + 1) * w], &kc);
         soft(&mut v[r * w..(r + 1) * w], &kc);
     }
-    [y, u, v]
 }
