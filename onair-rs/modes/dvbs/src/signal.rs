@@ -116,8 +116,10 @@ impl Signal {
         let mut taps = vec![0f32; phases * 2 * h];
         for p in 0..phases {
             for i in 0..2 * h {
-                taps[p * 2 * h + i] =
-                    rrc_at(p as f64 / phases as f64 + (h as f64 - 1.0 - i as f64), c.roll_off) as f32;
+                taps[p * 2 * h + i] = rrc_at(
+                    p as f64 / phases as f64 + (h as f64 - 1.0 - i as f64),
+                    c.roll_off,
+                ) as f32;
             }
         }
         let rs = c.symbol_rate * (1.0 + c.clock_ppm * 1e-6);

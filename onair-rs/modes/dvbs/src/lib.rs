@@ -43,9 +43,9 @@ pub const MODES: &[ModeDef] = &[ModeDef {
 }];
 
 pub mod demod;
+pub mod dsp;
 pub mod ip;
 pub mod receiver;
-pub mod dsp;
 pub mod signal;
 pub mod spec;
 

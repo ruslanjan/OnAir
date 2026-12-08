@@ -102,12 +102,11 @@ pub fn decode_frame(
         return r;
     };
     r.iterations = it;
-    r.raw_errors = w
-        .de
-        .iter()
-        .zip(&w.hard)
-        .filter(|(l, h)| (**l < 0.0) != (**h == 1))
-        .count();
+    r.raw_errors =
+        w.de.iter()
+            .zip(&w.hard)
+            .filter(|(l, h)| (**l < 0.0) != (**h == 1))
+            .count();
     let fixed = bch.decode(&mut w.hard[..d.kldpc]);
     if fixed < 0 {
         return r;
@@ -139,13 +138,47 @@ mod tests {
                 let Some(d) = Dims::new(m, r, short) else {
                     continue;
                 };
-                let bb: Vec<u8> = (0..d.kbch / 8).map(|i| (i * 31 + mc as usize) as u8).collect();
+                let bb: Vec<u8> = (0..d.kbch / 8)
+                    .map(|i| (i * 31 + mc as usize) as u8)
+                    .collect();
                 let mut s = Vec::new();
                 assert!(encode_frame(&bb, &d, &mut s));
                 assert_eq!(s.len(), d.xfec_symbols);
                 let res = decode_frame(&s, &d, 0.01, 30, &mut w);
                 assert_eq!(res.bb.as_deref(), Some(&bb[..]), "{}", d.name());
             }
+        }
+    }
+
+    /// FEC alone on an AWGN channel: frames decoded per MODCOD at a given Es/N0.
+    #[test]
+    #[ignore]
+    fn awgn_fec_only() {
+        let mut w = DecodeWork::default();
+        let mut noise = crate::signal::Noise::new(5);
+        for (m, r, short, es) in [
+            (0, 0, false, -1.65f64),
+            (0, 0, true, -1.4),
+            (0, 0, true, -0.6),
+            (0, 2, false, 0.4),
+            (0, 4, false, 2.93),
+            (1, 4, false, 6.2),
+        ] {
+            let d = Dims::new(m, r, short).unwrap();
+            let var = 10f64.powf(-es / 10.0) as f32;
+            let mut ok = 0;
+            for f in 0..30 {
+                let bb: Vec<u8> = (0..d.kbch / 8).map(|i| (i * 31 + f) as u8).collect();
+                let mut s = Vec::new();
+                encode_frame(&bb, &d, &mut s);
+                for x in &mut s {
+                    *x += noise.complex(var);
+                }
+                if decode_frame(&s, &d, var / 2.0, 40, &mut w).bb.as_deref() == Some(&bb[..]) {
+                    ok += 1;
+                }
+            }
+            println!("FEC {} {es} dB: {ok}/30", d.name());
         }
     }
 }

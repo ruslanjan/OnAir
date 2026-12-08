@@ -360,7 +360,9 @@ impl Demod {
                     s.vcm = t.vcm;
                     if let Some(c) = t.code() {
                         let (mc, sh, pil) = phy::pls_split(c);
-                        s.modcod = match phy::modcod_split(mc).and_then(|(m, r)| phy::Dims::new(m, r, sh)) {
+                        s.modcod = match phy::modcod_split(mc)
+                            .and_then(|(m, r)| phy::Dims::new(m, r, sh))
+                        {
                             Some(d) => format!("{}{}", d.name(), if pil { " pilots" } else { "" }),
                             None => "dummy frames".into(),
                         };
@@ -618,7 +620,8 @@ impl Demod {
                 self.hunt_buf.drain(..d);
             }
             self.since_s1 += sym.len();
-            if self.hunt_buf.len() >= S1_WINDOW && self.since_s1 >= 65536 && self.sym_total > 20_000 {
+            if self.hunt_buf.len() >= S1_WINDOW && self.since_s1 >= 65536 && self.sym_total > 20_000
+            {
                 self.since_s1 = 0;
                 if !self.try_dvbs() && self.standard == Standard::DvbS {
                     self.attempt_failed();
@@ -637,7 +640,10 @@ impl Demod {
         const D: [f64; 6] = [0.012, -0.012, 0.024, -0.024, 0.036, -0.036];
         self.hunt_fails = 0;
         if self.manual_rs.is_some() && self.dither >= 2 || self.dither >= D.len() {
-            log::info!("DVB-S/S2: no frames at {:.3} Msym/s, measuring the spectrum again", self.rs_nominal / 1e6);
+            log::info!(
+                "DVB-S/S2: no frames at {:.3} Msym/s, measuring the spectrum again",
+                self.rs_nominal / 1e6
+            );
             self.back_to_search();
             return;
         }
@@ -665,7 +671,11 @@ impl Demod {
         log::info!(
             "DVB-S: QPSK {}{}",
             crate::s1::RATE_NAMES[h.rate],
-            if h.variant & 2 != 0 { ", spectrum inverted" } else { "" }
+            if h.variant & 2 != 0 {
+                ", spectrum inverted"
+            } else {
+                ""
+            }
         );
         self.pll = p;
         self.s1.start(h, 0);

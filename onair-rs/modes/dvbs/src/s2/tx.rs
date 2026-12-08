@@ -188,7 +188,10 @@ impl S2Tx {
             })
         };
         let (b, s) = if c.vcm {
-            VCM_CYCLE.iter().map(one).fold((0.0, 0.0), |a, x| (a.0 + x.0, a.1 + x.1))
+            VCM_CYCLE
+                .iter()
+                .map(one)
+                .fold((0.0, 0.0), |a, x| (a.0 + x.0, a.1 + x.1))
         } else {
             one(&c.step)
         };
@@ -246,10 +249,11 @@ impl S2Tx {
         let dfl = (kbch - 80) / 8 * 8;
         let up_bits = if self.c.npd { 1512 } else { 1504 };
         let mut bb = vec![0u8; kbch / 8];
-        let gse_frame = self.gse.is_some() && (!self.c.mis || {
-            self.mis_toggle += 1;
-            self.mis_toggle & 1 == 0
-        });
+        let gse_frame = self.gse.is_some()
+            && (!self.c.mis || {
+                self.mis_toggle += 1;
+                self.mis_toggle & 1 == 0
+            });
         let mut h = BbHeader {
             ro: self.next_ro(),
             ccm_acm: (!self.c.vcm) as u8,
@@ -310,7 +314,8 @@ impl S2Tx {
             self.since_dummy += 1;
             if self.since_dummy > self.c.dummy_every {
                 self.since_dummy = 0;
-                self.frame.extend_from_slice(&phy::pl_header(0, false, false));
+                self.frame
+                    .extend_from_slice(&phy::pl_header(0, false, false));
                 for i in 0..36 * 90 {
                     self.frame.push(phy::rotate(phy::PILOT, self.rn[i]));
                 }
@@ -319,7 +324,8 @@ impl S2Tx {
         }
         let Some(d) = Dims::new(s.modulation, s.rate, s.short) else {
             // a bad configuration: dummy frames
-            self.frame.extend_from_slice(&phy::pl_header(0, false, false));
+            self.frame
+                .extend_from_slice(&phy::pl_header(0, false, false));
             for i in 0..36 * 90 {
                 self.frame.push(phy::rotate(phy::PILOT, self.rn[i]));
             }

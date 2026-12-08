@@ -55,7 +55,10 @@ fn ports_of(proto: u8, l4: &[u8]) -> Option<(u16, u16)> {
     if (proto != PROTO_TCP && proto != PROTO_UDP) || l4.len() < 4 {
         return None;
     }
-    Some((u16::from_be_bytes([l4[0], l4[1]]), u16::from_be_bytes([l4[2], l4[3]])))
+    Some((
+        u16::from_be_bytes([l4[0], l4[1]]),
+        u16::from_be_bytes([l4[2], l4[3]]),
+    ))
 }
 
 fn parse_v4(d: &[u8]) -> Option<IpInfo> {
@@ -165,12 +168,13 @@ pub fn blind_ipv4_search(d: &[u8]) -> Vec<(usize, IpInfo)> {
     let mut out = Vec::new();
     let mut i = 0;
     while i + 20 <= d.len() {
-        if d[i] >> 4 == 4 && d[i] & 15 >= 5 {
-            if let Some(info) = parse_v4(&d[i..]) {
-                out.push((i, info));
-                i += info.len.max(20);
-                continue;
-            }
+        if d[i] >> 4 == 4
+            && d[i] & 15 >= 5
+            && let Some(info) = parse_v4(&d[i..])
+        {
+            out.push((i, info));
+            i += info.len.max(20);
+            continue;
         }
         i += 1;
     }
@@ -204,7 +208,14 @@ pub fn protocol_name(p: u8) -> &'static str {
 }
 
 /// An IPv4 UDP datagram (for test signals).
-pub fn build_udp_v4(src: [u8; 4], dst: [u8; 4], sport: u16, dport: u16, payload: &[u8], with_checksum: bool) -> Vec<u8> {
+pub fn build_udp_v4(
+    src: [u8; 4],
+    dst: [u8; 4],
+    sport: u16,
+    dport: u16,
+    payload: &[u8],
+    with_checksum: bool,
+) -> Vec<u8> {
     let len = 28 + payload.len();
     let mut p = vec![0u8; len];
     p[0] = 0x45;
@@ -266,7 +277,11 @@ static CRC32_TABLE: std::sync::LazyLock<[u32; 256]> = std::sync::LazyLock::new(|
     for (v, e) in a.iter_mut().enumerate() {
         let mut c = (v as u32) << 24;
         for _ in 0..8 {
-            c = if c & 0x8000_0000 != 0 { (c << 1) ^ 0x04C1_1DB7 } else { c << 1 };
+            c = if c & 0x8000_0000 != 0 {
+                (c << 1) ^ 0x04C1_1DB7
+            } else {
+                c << 1
+            };
         }
         *e = c;
     }
@@ -334,7 +349,10 @@ impl Reassembler {
             return None;
         }
         let data = &ip[ihl..];
-        let (s, d) = ([ip[12], ip[13], ip[14], ip[15]], [ip[16], ip[17], ip[18], ip[19]]);
+        let (s, d) = (
+            [ip[12], ip[13], ip[14], ip[15]],
+            [ip[16], ip[17], ip[18], ip[19]],
+        );
         let id = u16::from_be_bytes([ip[4], ip[5]]);
         let now = self.packets;
         let before = self.pending.len();
@@ -350,11 +368,12 @@ impl Reassembler {
         {
             Some(i) => i,
             None => {
-                if self.pending.len() >= MAX_PENDING {
-                    if let Some(o) = (0..self.pending.len()).min_by_key(|&k| self.pending[k].touched) {
-                        self.pending.remove(o);
-                        self.dropped += 1;
-                    }
+                if self.pending.len() >= MAX_PENDING
+                    && let Some(o) =
+                        (0..self.pending.len()).min_by_key(|&k| self.pending[k].touched)
+                {
+                    self.pending.remove(o);
+                    self.dropped += 1;
                 }
                 self.pending.push(Pending {
                     src: s,
@@ -514,7 +533,8 @@ impl IpStats {
         };
         if self.flows.len() >= MAX_FLOWS && !self.flows.contains_key(&k) {
             // make room: drop the smallest quarter
-            let mut v: Vec<(u64, FlowKey)> = self.flows.iter().map(|(k, f)| (f.bytes, *k)).collect();
+            let mut v: Vec<(u64, FlowKey)> =
+                self.flows.iter().map(|(k, f)| (f.bytes, *k)).collect();
             v.sort();
             for (_, k) in v.iter().take(MAX_FLOWS / 4) {
                 self.flows.remove(k);
@@ -593,7 +613,8 @@ impl BbIp {
         self.found.clear();
         if h.ts_gs == 2 || h.hem {
             self.hem_buf.clear();
-            self.hem.data_field(f.data_field(), h.syncd, &mut self.hem_buf);
+            self.hem
+                .data_field(f.data_field(), h.syncd, &mut self.hem_buf);
             let b = std::mem::take(&mut self.hem_buf);
             self.gse.data_field(&b, &mut self.found);
             self.hem_buf = b;
@@ -663,7 +684,9 @@ impl SectionAssembler {
                 }
             }
         } else {
-            let Some(mut s) = self.partial.remove(&pid) else { return };
+            let Some(mut s) = self.partial.remove(&pid) else {
+                return;
+            };
             s.extend_from_slice(payload);
             if whole(&s) {
                 let l = 3 + section_length(&s);
@@ -718,7 +741,9 @@ impl MpeExtractor {
 
     /// One TS packet; IP datagrams it completes go to `out`.
     pub fn packet(&mut self, p: &[u8; 188], out: &mut Vec<Vec<u8>>) {
-        let Some((pid, pusi, payload)) = ts_payload(p) else { return };
+        let Some((pid, pusi, payload)) = ts_payload(p) else {
+            return;
+        };
         if self.not_mpe.contains_key(&pid) {
             return;
         }
@@ -855,7 +880,9 @@ impl UleExtractor {
     }
 
     pub fn packet(&mut self, p: &[u8; 188], out: &mut Vec<Vec<u8>>) {
-        let Some((pid, pusi, payload)) = ts_payload(p) else { return };
+        let Some((pid, pusi, payload)) = ts_payload(p) else {
+            return;
+        };
         if self.pids.len() > 64 && !self.pids.contains_key(&pid) {
             return;
         }
@@ -872,11 +899,12 @@ impl UleExtractor {
             return;
         }
         let cc = p[3] & 15;
-        if let Some(last) = st.cc {
-            if cc != (last + 1) & 15 && cc != last {
-                st.buf.clear();
-                st.synced = false;
-            }
+        if let Some(last) = st.cc
+            && cc != (last + 1) & 15
+            && cc != last
+        {
+            st.buf.clear();
+            st.synced = false;
         }
         st.cc = Some(cc);
         Self::parse(&mut self.stats, pid, st, pusi, payload, out);
@@ -951,7 +979,14 @@ impl UleExtractor {
         }
     }
 
-    fn parse(stats: &mut UleStats, pid: u16, st: &mut UlePid, pusi: bool, payload: &[u8], out: &mut Vec<Vec<u8>>) {
+    fn parse(
+        stats: &mut UleStats,
+        pid: u16,
+        st: &mut UlePid,
+        pusi: bool,
+        payload: &[u8],
+        out: &mut Vec<Vec<u8>>,
+    ) {
         if pusi {
             let Some(&pp) = payload.first() else { return };
             let pp = pp as usize;
@@ -1033,7 +1068,9 @@ mod tests {
     use super::*;
 
     fn dg(n: usize, seed: u8) -> Vec<u8> {
-        let payload: Vec<u8> = (0..n).map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed)).collect();
+        let payload: Vec<u8> = (0..n)
+            .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+            .collect();
         build_udp_v4([10, 0, 0, 1], [239, 1, 2, 3], 5000, 6000, &payload, true)
     }
 
@@ -1062,7 +1099,11 @@ mod tests {
         let mut cc = 0;
         let mut ts = Vec::new();
         for d in &dgs {
-            ts.extend(packetize_section(0x123, &mut cc, &build_mpe_section([1, 2, 3, 4, 5, 6], d)));
+            ts.extend(packetize_section(
+                0x123,
+                &mut cc,
+                &build_mpe_section([1, 2, 3, 4, 5, 6], d),
+            ));
         }
         let mut m = MpeExtractor::new();
         let mut out = Vec::new();
@@ -1070,7 +1111,10 @@ mod tests {
             m.packet(p, &mut out);
         }
         assert_eq!(out, dgs);
-        let sndus: Vec<Vec<u8>> = dgs.iter().map(|d| build_ule_sndu(0x0800, d, None)).collect();
+        let sndus: Vec<Vec<u8>> = dgs
+            .iter()
+            .map(|d| build_ule_sndu(0x0800, d, None))
+            .collect();
         let mut cc = 0;
         let ts = packetize_ule(0x200, &mut cc, &sndus);
         let mut u = UleExtractor::new();

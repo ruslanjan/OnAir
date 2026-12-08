@@ -171,12 +171,19 @@ impl Tracker {
             0.1
         };
         Tracker {
-            buf: win[h.pos.min(win.len())..].to_vec(),
+            buf: win[h.pos.min(win.len())..]
+                .iter()
+                .map(|v| if h.inverted { v.conj() } else { *v })
+                .collect(),
             pos: 0,
             inverted: h.inverted,
             ph: Complex32::from_polar(1.0, -(h.theta as f32)),
             omega: h.phi,
-            gain: if h.amp > 0.2 && h.amp < 5.0 { h.amp } else { 1.0 },
+            gain: if h.amp > 0.2 && h.amp < 5.0 {
+                h.amp
+            } else {
+                1.0
+            },
             sg2: sg2.clamp(1e-3, 2.0),
             code: None,
             last_l: 0,
@@ -572,11 +579,7 @@ pub fn acquire(h: &HuntResult, win: &[Complex32], pl_code: u32) -> Option<HuntRe
         return None;
     }
     let za = |i: usize| {
-        if h.inverted {
-            win[i].conj()
-        } else {
-            win[i]
-        }
+        if h.inverted { win[i].conj() } else { win[i] }
     };
     let rf = phy::headers()[h.code as usize];
     let header_sum = |q: usize, w: f64| {
@@ -589,7 +592,11 @@ pub fn acquire(h: &HuntResult, win: &[Complex32], pl_code: u32) -> Option<HuntRe
     let w0 = h.phi;
     let mut pq = [0usize; 2];
     for t in 0..2 {
-        let c = if t == 0 { h.pos as i64 } else { (pq[0] + l) as i64 };
+        let c = if t == 0 {
+            h.pos as i64
+        } else {
+            (pq[0] + l) as i64
+        };
         let r = if t == 0 { 2 } else { 8 };
         let mut bm = -1f32;
         let mut bq = c;
@@ -613,7 +620,14 @@ pub fn acquire(h: &HuntResult, win: &[Complex32], pl_code: u32) -> Option<HuntRe
         return None;
     }
     let psi = (s2 * s1.conj()).arg() as f64;
-    let span = if h.snr_db < 4.0 { 0.006 } else { 0.0045 };
+    // the hunt's frequency from 90-symbol headers is off by up to ~0.008 rad/symbol near 0 dB
+    let span = if h.snr_db < 1.0 {
+        0.012
+    } else if h.snr_db < 4.0 {
+        0.008
+    } else {
+        0.0045
+    };
     let step = 2.0 * std::f64::consts::PI / dd;
     let mmin = (((w0 - span) - psi / dd) / step).ceil() as i64;
     let mmax = (((w0 + span) - psi / dd) / step).floor() as i64;

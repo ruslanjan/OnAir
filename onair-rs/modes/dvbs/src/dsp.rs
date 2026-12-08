@@ -43,7 +43,8 @@ pub fn rrc_at(t: f64, a: f64) -> f64 {
     }
     if a > 0.0 && ((4.0 * a * t).abs() - 1.0).abs() < 1e-7 {
         return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
     }
     let num = (PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos();
     let den = PI * t * (1.0 - (4.0 * a * t).powi(2));
@@ -230,8 +231,7 @@ impl PolyResampler {
 
     pub fn reset(&mut self) {
         self.hist.clear();
-        self.hist
-            .resize(self.taps / 2, Complex32::new(0.0, 0.0));
+        self.hist.resize(self.taps / 2, Complex32::new(0.0, 0.0));
         self.pos = (self.taps / 2 - 1) as f64;
     }
 

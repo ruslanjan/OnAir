@@ -169,7 +169,10 @@ impl DvbsReceiver {
     fn signal_table(&self, s: &DemodStatus) -> TableOut {
         let mut rows: Vec<Vec<String>> = vec![
             vec!["State".into(), s.state.into()],
-            vec!["Symbol rate".into(), format!("{:.4} Msym/s", s.symbol_rate / 1e6)],
+            vec![
+                "Symbol rate".into(),
+                format!("{:.4} Msym/s", s.symbol_rate / 1e6),
+            ],
             vec!["Roll-off".into(), format!("{:.2}", s.roll_off)],
             vec!["Carrier".into(), format!("{:+.1} kHz", s.carrier_hz / 1e3)],
         ];
@@ -179,11 +182,17 @@ impl DvbsReceiver {
         if !s.modcod.is_empty() {
             rows.push(vec!["MODCOD".into(), s.modcod.clone()]);
         }
-        rows.push(vec!["Packets".into(), format!("{} ({} bad)", s.packets, s.packets_bad)]);
+        rows.push(vec![
+            "Packets".into(),
+            format!("{} ({} bad)", s.packets, s.packets_bad),
+        ]);
         if s.state == "DVB-S2" {
             rows.push(vec![
                 "Frames".into(),
-                format!("{} ok, {} failed, {:.1} LDPC iterations", s.frames_ok, s.frames_bad, s.ldpc_iterations),
+                format!(
+                    "{} ok, {} failed, {:.1} LDPC iterations",
+                    s.frames_ok, s.frames_bad, s.ldpc_iterations
+                ),
             ]);
             if let Some(t) = s.ts_gs {
                 rows.push(vec![
@@ -273,7 +282,11 @@ impl Receiver for DvbsReceiver {
         } else {
             format!(
                 "{} ({:.3} Msym/s, {:+.0} kHz)",
-                if s.state == "hunting" { "carrier found, looking for frames" } else { s.state },
+                if s.state == "hunting" {
+                    "carrier found, looking for frames"
+                } else {
+                    s.state
+                },
                 s.symbol_rate / 1e6,
                 s.carrier_hz / 1e3
             )
@@ -300,12 +313,46 @@ impl Receiver for DvbsReceiver {
 
     fn params(&self) -> Vec<Param> {
         let mut v = vec![
-            Param::choice("standard", "Standard", &self.standard, &["auto", "DVB-S", "DVB-S2"]),
-            Param::float("symbol_rate", "Symbol rate, ksym/s (0: automatic)", self.symbol_rate_k, 0.0, 10_000.0),
-            Param::choice("roll_off", "Roll-off", &self.roll_off, &["auto", "0.35", "0.25", "0.20", "0.15", "0.10", "0.05"]),
-            Param::int("isi", "DVB-S2 input stream (-1: the first)", self.isi, -1, 255),
-            Param::int("pl_code", "DVB-S2 PL scrambling code", self.pl_code, 0, 262_142),
-            Param::float("carrier", "Carrier offset, kHz (0: nearest the centre)", self.carrier_khz, -5000.0, 5000.0),
+            Param::choice(
+                "standard",
+                "Standard",
+                &self.standard,
+                &["auto", "DVB-S", "DVB-S2"],
+            ),
+            Param::float(
+                "symbol_rate",
+                "Symbol rate, ksym/s (0: automatic)",
+                self.symbol_rate_k,
+                0.0,
+                10_000.0,
+            ),
+            Param::choice(
+                "roll_off",
+                "Roll-off",
+                &self.roll_off,
+                &["auto", "0.35", "0.25", "0.20", "0.15", "0.10", "0.05"],
+            ),
+            Param::int(
+                "isi",
+                "DVB-S2 input stream (-1: the first)",
+                self.isi,
+                -1,
+                255,
+            ),
+            Param::int(
+                "pl_code",
+                "DVB-S2 PL scrambling code",
+                self.pl_code,
+                0,
+                262_142,
+            ),
+            Param::float(
+                "carrier",
+                "Carrier offset, kHz (0: nearest the centre)",
+                self.carrier_khz,
+                -5000.0,
+                5000.0,
+            ),
         ];
         v.extend(self.fe.params());
         v
@@ -330,8 +377,9 @@ impl Receiver for DvbsReceiver {
             }
             "symbol_rate" => {
                 self.symbol_rate_k = num(v)?;
-                self.demod
-                    .set_symbol_rate((self.symbol_rate_k > 0.0).then_some(self.symbol_rate_k * 1e3));
+                self.demod.set_symbol_rate(
+                    (self.symbol_rate_k > 0.0).then_some(self.symbol_rate_k * 1e3),
+                );
             }
             "roll_off" => {
                 self.roll_off = v.into();

@@ -93,7 +93,14 @@ struct HdrFit {
 
 /// Maximum likelihood fit of a header: every code word (or `only`), a grid of carrier frequencies around `gc`
 /// (radians per symbol) and, with `try_inv`, both senses of the spectrum.
-fn fit_header(v: &[Complex32], gc: f64, span: f64, step: f64, try_inv: bool, only: Option<u8>) -> HdrFit {
+fn fit_header(
+    v: &[Complex32],
+    gc: f64,
+    span: f64,
+    step: f64,
+    try_inv: bool,
+    only: Option<u8>,
+) -> HdrFit {
     let r = reference();
     let hd = phy::headers();
     let mut f = HdrFit::default();

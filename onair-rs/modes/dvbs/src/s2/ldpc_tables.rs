@@ -393,6 +393,30 @@ pub const S8_9: [u16; 165] = [
 
 /// `[normal, short][rate]`, rate order 1/4 1/3 2/5 1/2 3/5 2/3 3/4 4/5 5/6 8/9 9/10 (no short 9/10).
 pub static TABLES: [[&[u16]; 11]; 2] = [
-    [&data::N1_4, &data::N1_3, &data::N2_5, &data::N1_2, &data::N3_5, &data::N2_3, &data::N3_4, &data::N4_5, &data::N5_6, &data::N8_9, &data::N9_10],
-    [&data::S1_4, &data::S1_3, &data::S2_5, &data::S1_2, &data::S3_5, &data::S2_3, &data::S3_4, &data::S4_5, &data::S5_6, &data::S8_9, &[]],
+    [
+        &data::N1_4,
+        &data::N1_3,
+        &data::N2_5,
+        &data::N1_2,
+        &data::N3_5,
+        &data::N2_3,
+        &data::N3_4,
+        &data::N4_5,
+        &data::N5_6,
+        &data::N8_9,
+        &data::N9_10,
+    ],
+    [
+        &data::S1_4,
+        &data::S1_3,
+        &data::S2_5,
+        &data::S1_2,
+        &data::S3_5,
+        &data::S2_3,
+        &data::S3_4,
+        &data::S4_5,
+        &data::S5_6,
+        &data::S8_9,
+        &[],
+    ],
 ];

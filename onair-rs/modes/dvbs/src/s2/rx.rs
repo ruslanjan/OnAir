@@ -157,7 +157,11 @@ impl S2SymbolRx {
             a.code,
             a.phi,
             a.snr_db,
-            if a.inverted { ", spectrum inverted" } else { "" }
+            if a.inverted {
+                ", spectrum inverted"
+            } else {
+                ""
+            }
         );
         self.stats.locks += 1;
         self.last_hunt = Some(a);

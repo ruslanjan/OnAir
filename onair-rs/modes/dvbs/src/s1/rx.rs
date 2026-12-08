@@ -10,8 +10,8 @@ use super::{BITS, ConvInterleaver, PUNCT, RS, STEPS, SYM_PER, dispersal};
 use onair_core::Complex32;
 use rustfft::FftPlanner;
 use std::collections::VecDeque;
-use std::f64::consts::PI;
 use std::f32::consts::FRAC_1_SQRT_2;
+use std::f64::consts::PI;
 
 // ============================================================================ carrier recovery
 /// Fourth-power estimate of the carrier of timing recovered QPSK symbols.

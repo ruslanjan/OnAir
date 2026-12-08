@@ -106,7 +106,12 @@ impl SpectrumEstimator {
 
     /// Every carrier found, by frequency.
     pub fn analyse_all(&self, max: usize) -> Vec<SpectrumResult> {
-        let mut v = collect(&self.averaged(), self.fs, self.segs.max(1), max.clamp(1, 32));
+        let mut v = collect(
+            &self.averaged(),
+            self.fs,
+            self.segs.max(1),
+            max.clamp(1, 32),
+        );
         v.sort_by(|a, b| a.center_hz.total_cmp(&b.center_hz));
         v
     }
@@ -138,7 +143,12 @@ fn median5(x: &[f64]) -> Vec<f64> {
     y
 }
 
-fn analyse_one(psd: &[f64], fs: f64, segments: usize, region: &mut (usize, usize)) -> SpectrumResult {
+fn analyse_one(
+    psd: &[f64],
+    fs: f64,
+    segments: usize,
+    region: &mut (usize, usize),
+) -> SpectrumResult {
     let mut r = SpectrumResult::default();
     let n = psd.len();
     if n < 256 {
@@ -282,7 +292,9 @@ fn analyse_one(psd: &[f64], fs: f64, segments: usize, region: &mut (usize, usize
         let fit_alpha = lp > 15.0 * floor;
         let np = if fit_alpha { 5 } else { 4 };
         let a = ((th[0] + n as f64 / 2.0 - 0.62 * th[1]) as i64).max(3) as usize;
-        let b = ((th[0] + n as f64 / 2.0 + 0.62 * th[1]) as i64).min(n as i64 - 4).max(a as i64) as usize;
+        let b = ((th[0] + n as f64 / 2.0 + 0.62 * th[1]) as i64)
+            .min(n as i64 - 4)
+            .max(a as i64) as usize;
         let model = |t: &[f64; 5], k: usize| {
             let x = ((k as f64 - n as f64 / 2.0) - t[0]).abs() / t[1];
             let al = t[4].clamp(0.03, 0.6);
@@ -437,7 +449,10 @@ fn collect(psd: &[f64], fs: f64, segments: usize, max: usize) -> Vec<SpectrumRes
         let lo = r.center_hz - 0.5 * w;
         let hi = r.center_hz + 0.5 * w;
         let a = (((lo - 0.35 * w) / bin + n as f64 / 2.0).floor().max(0.0)) as usize;
-        let b = (((hi + 0.35 * w) / bin + n as f64 / 2.0).ceil().min(n as f64 - 1.0)).max(0.0) as usize;
+        let b = (((hi + 0.35 * w) / bin + n as f64 / 2.0)
+            .ceil()
+            .min(n as f64 - 1.0))
+        .max(0.0) as usize;
         let fl = 10f64.powf(r.floor_db as f64 / 10.0);
         for k in a..=b.max(a) {
             if k < n {
@@ -453,9 +468,11 @@ fn collect(psd: &[f64], fs: f64, segments: usize, max: usize) -> Vec<SpectrumRes
 pub fn analyse_psd(psd: &[f64], fs: f64, segments: usize, pick: Option<f64>) -> SpectrumResult {
     let found = collect(psd, fs, segments, if pick.is_some() { 16 } else { 4 });
     if let Some(ph) = pick
-        && let Some(b) = found
-            .iter()
-            .min_by(|a, b| (a.center_hz - ph).abs().total_cmp(&(b.center_hz - ph).abs()))
+        && let Some(b) = found.iter().min_by(|a, b| {
+            (a.center_hz - ph)
+                .abs()
+                .total_cmp(&(b.center_hz - ph).abs())
+        })
     {
         return *b;
     }
@@ -474,7 +491,15 @@ pub fn analyse_psd(psd: &[f64], fs: f64, segments: usize, pick: Option<f64>) -> 
 /// The symbol rate from the spectral line that the squared envelope of a linearly modulated carrier has at the
 /// symbol rate. `x`: at least `nfft` samples at `fs`; `centre`: the carrier; looks between `lo_f` and 1.25 times
 /// `rs0`. 0 when no clear line stands out.
-pub fn cyclic_rate(x: &[Complex32], fs: f64, centre: f64, rs0: f64, nfft: usize, min_ratio: f32, lo_f: f64) -> f64 {
+pub fn cyclic_rate(
+    x: &[Complex32],
+    fs: f64,
+    centre: f64,
+    rs0: f64,
+    nfft: usize,
+    min_ratio: f32,
+    lo_f: f64,
+) -> f64 {
     if x.len() < nfft || nfft < 1024 || !(rs0 > 0.0) {
         return 0.0;
     }
@@ -517,7 +542,8 @@ pub fn cyclic_rate(x: &[Complex32], fs: f64, centre: f64, rs0: f64, nfft: usize,
     for k in k0..=k1 {
         let m = mag[k - k0];
         let mb = mag[best - k0];
-        if m > mb * 1.0001 || (m >= mb * 0.9999 && (k as f64 - kr).abs() < (best as f64 - kr).abs()) {
+        if m > mb * 1.0001 || (m >= mb * 0.9999 && (k as f64 - kr).abs() < (best as f64 - kr).abs())
+        {
             best = k;
         }
     }

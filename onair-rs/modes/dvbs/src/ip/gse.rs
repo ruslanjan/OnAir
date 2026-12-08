@@ -7,7 +7,7 @@
 //! Ported from `core/src/dvbs/dvbs_ip.cpp`, adapted there from DecSAT by Arclamp (CasualArclamp), GPL-3.0-or-later
 //! (crate decsat-gse), which credits dontlookup's parsers (MIT) for the two GSE variants. See THIRD_PARTY.md.
 
-use super::{blind_ipv4_search, crc32_msb, crc32_mpeg2, parse_ip, IpInfo};
+use super::{IpInfo, blind_ipv4_search, crc32_mpeg2, crc32_msb, parse_ip};
 use std::collections::{BTreeMap, VecDeque};
 
 /// What GSE_LENGTH counts: the bytes after the 2-byte header (the standard), or the header too.
@@ -179,7 +179,10 @@ fn read_label(b: &[u8], lt: u8, last: &Label) -> Option<(Label, usize)> {
             if b.len() < k {
                 return None;
             }
-            let mut l = Label { kind: lt, b: [0; 6] };
+            let mut l = Label {
+                kind: lt,
+                b: [0; 6],
+            };
             l.b[..k].copy_from_slice(&b[..k]);
             Some((l, k))
         }
@@ -819,7 +822,8 @@ impl HemDeframer {
     pub fn data_field(&mut self, field: &[u8], syncd: u16, out: &mut Vec<u8>) {
         self.stats.fields += 1;
         let n = field.len();
-        let start = (syncd != 0xFFFF && syncd % 8 == 0 && (syncd / 8) as usize <= n).then_some((syncd / 8) as usize);
+        let start = (syncd != 0xFFFF && syncd.is_multiple_of(8) && (syncd / 8) as usize <= n)
+            .then_some((syncd / 8) as usize);
         let mut p = 0;
         if !self.synced {
             match start {
@@ -895,13 +899,19 @@ mod tests {
         for (vi, v) in VARIANTS.iter().enumerate() {
             let dgs: Vec<Vec<u8>> = (0..40)
                 .map(|k| {
-                    let pl: Vec<u8> = (0..(30 + 211 * k) % 3000).map(|i| (i * 7 + k) as u8).collect();
+                    let pl: Vec<u8> = (0..(30 + 211 * k) % 3000)
+                        .map(|i| (i * 7 + k) as u8)
+                        .collect();
                     build_udp_v4([10, 0, 0, 2], [239, 0, 0, k as u8], 1000, 2000, &pl, true)
                 })
                 .collect();
             let mut enc = GseEncapsulator::new(*v);
             for (k, d) in dgs.iter().enumerate() {
-                let l = if k % 3 == 0 { Label::six([2, 0, 0, 0, 0, k as u8]) } else { Label::default() };
+                let l = if k % 3 == 0 {
+                    Label::six([2, 0, 0, 0, 0, k as u8])
+                } else {
+                    Label::default()
+                };
                 enc.push(0x0800, l, d.clone());
             }
             let mut g = GseIp::new();
