@@ -13,6 +13,7 @@
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
 pub mod avroad;
+pub mod uat;
 pub mod util;
 
 use avroad::AvRx;
@@ -30,6 +31,7 @@ pub const CV2X: ModeId = ModeId("cv2x");
 pub const ERMES: ModeId = ModeId("ermes");
 pub const MRADAR: ModeId = ModeId("marine_radar");
 pub const WRADAR: ModeId = ModeId("weather_radar");
+pub const UAT: ModeId = ModeId("uat");
 
 pub const FANET_RATE: f64 = 1e6;
 pub const OGN_RATE: f64 = 1e6;
@@ -269,7 +271,33 @@ const PAGERS: &str = "Pagers";
 const ROAD: &str = "Vehicles & Roads";
 
 /// The modes of this crate.
+fn rx_uat() -> Box<dyn Receiver> {
+    Box::new(uat::UatRx::new(uat::demod::WORK_RATE))
+}
+fn gen_uat() -> Box<dyn Generator> {
+    Box::new(LoopGen::new(
+        UAT,
+        uat::signal::demo_scene(uat::demod::WORK_RATE),
+        1e-3,
+    ))
+}
+
 pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: info(
+            UAT,
+            "UAT",
+            AIR,
+            "UAT on 978 MHz: ADS-B position and identity reports, FIS-B weather text products and TIS-B traffic relay (DO-282). Receive only",
+            978e6,
+            uat::demod::WORK_RATE,
+            2.4e6,
+            1.3e6,
+            "uat 978 uat978 ads-b fis-b tis-b do-282 universal access transceiver weather metar taf nexrad",
+        ),
+        receiver: rx_uat,
+        generator: Some(gen_uat),
+    },
     ModeDef {
         info: info(
             LDACS,

@@ -142,6 +142,28 @@ impl Generator for LoopGen {
 }
 
 /// Feed `iq` to `f` in pieces of at most `n` samples.
+/// Bytes from hex text (pairs that are not hex are skipped).
+pub fn unhex(s: &str) -> Vec<u8> {
+    let b = s.as_bytes();
+    (0..b.len() / 2)
+        .filter_map(|i| {
+            std::str::from_utf8(&b[2 * i..2 * i + 2])
+                .ok()
+                .and_then(|t| u8::from_str_radix(t, 16).ok())
+        })
+        .collect()
+}
+
+/// Upper-case hex text of bytes.
+pub fn hex(d: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut s = String::with_capacity(d.len() * 2);
+    for b in d {
+        let _ = write!(s, "{b:02X}");
+    }
+    s
+}
+
 #[cfg(test)]
 pub fn chunks<F: FnMut(&[Complex32])>(iq: &[Complex32], n: usize, mut f: F) {
     for c in iq.chunks(n.max(1)) {

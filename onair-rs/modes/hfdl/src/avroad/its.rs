@@ -684,11 +684,7 @@ impl Dec for Its {
 pub const BSM_EXAMPLE: &str =
     "0014251200000A252F24E6D03FEF9CCC88740D5F7FFFFFFFF098D5F0FDFA1FA1007FFF00004B1090";
 
-pub fn unhex(s: &str) -> Vec<u8> {
-    (0..s.len() / 2)
-        .filter_map(|i| u8::from_str_radix(&s[2 * i..2 * i + 2], 16).ok())
-        .collect()
-}
+pub use crate::util::unhex;
 
 /// An 802.11 QoS data frame with LLC / SNAP and `eth`.
 pub fn data_frame(eth: u16, body: &[u8]) -> Vec<u8> {
