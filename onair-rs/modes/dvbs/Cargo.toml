@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-dvbs"
-description = "OnAir modes: dvbs"
+description = "OnAir modes: dvbs (DVB-S / DVB-S2 satellite TV, DVB-NIP, TV satellite beacon decoder) and a DVB-S2 receiver library"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,10 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-tvcore.workspace = true
 log.workspace = true
+rustfft.workspace = true
+onair_fec = { path = "../../../rust/onair_fec" }
+rayon = "1.12.0"
+roxmltree = "0.21.2"
+miniz_oxide = "0.8.9"
