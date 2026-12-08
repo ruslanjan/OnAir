@@ -11,6 +11,7 @@
 pub mod ccsds;
 pub mod demod;
 pub mod fy3;
+pub mod hrpt;
 pub mod util;
 
 use fy3::rx::Fy3Receiver;
@@ -21,6 +22,9 @@ const HIGH: &str = "Weather Sats - High Rate";
 
 pub const FY3_AHRPT: ModeId = ModeId("fy_3_ahrpt");
 pub const FY3_MPT: ModeId = ModeId("fy_3_mpt");
+pub const HRPT_AHRPT: ModeId = ModeId("hrpt_ahrpt");
+/// HRPT / AHRPT input rate (the C++ ran at 6 Msps).
+pub const HRPT_RATE: f64 = 6e6;
 /// Input rates: AHRPT as the C++ (6 Msps), MPT 28 Msps (the whole 18.7 Msym/s signal; the C++
 /// allowed 20 Msps with a reduced result).
 pub const AHRPT_RATE: f64 = 6e6;
@@ -70,6 +74,15 @@ fn mpt_gen() -> Box<dyn Generator> {
     Box::new(Fy3Gen::new(FY3_MPT, c))
 }
 
+fn hrpt_rx() -> Box<dyn Receiver> {
+    Box::new(hrpt::rx::HrptReceiver::new(HRPT_AHRPT, HRPT_RATE))
+}
+fn hrpt_gen() -> Box<dyn Generator> {
+    let mut c = hrpt::signal::HrptGenConfig::new(HRPT_RATE, hrpt::Variant::Metop);
+    c.snr_db = 12.0;
+    Box::new(hrpt::signal::HrptGen::new(HRPT_AHRPT, c))
+}
+
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
     ModeDef {
@@ -98,4 +111,36 @@ pub const MODES: &[ModeDef] = &[
         receiver: mpt_rx,
         generator: Some(mpt_gen),
     },
+    ModeDef {
+        info: info(
+            HRPT_AHRPT,
+            "HRPT / AHRPT",
+            "HRPT / AHRPT: MetOp AVHRR pictures at 1.7 GHz (needs a dish and a fast radio)",
+            1701.3e6,
+            HRPT_RATE,
+            4_500_000.0,
+            "hrpt ahrpt metop metop-b metop-c avhrr noaa noaa-15 noaa-18 noaa-19 weather satellite picture image 1701 1701.3 1698 1707 1702.5 l-band dish lna qpsk bpsk manchester polar orbit",
+        ),
+        receiver: hrpt_rx,
+        generator: Some(hrpt_gen),
+    },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modes_are_consistent() {
+        for d in MODES {
+            let rx = (d.receiver)();
+            assert_eq!(rx.mode(), d.info.id);
+            if let Some(g) = d.generator {
+                assert_eq!(g().mode(), d.info.id);
+            }
+            assert!(onair_core::GROUPS.contains(&d.info.group));
+            assert!(d.info.source_rate >= d.info.sample_rate);
+            let _ = rx.params();
+        }
+    }
+}
