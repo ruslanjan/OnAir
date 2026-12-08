@@ -2679,8 +2679,14 @@ name = "onair-mode-hfdl"
 version = "0.1.0"
 dependencies = [
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-mode-mesh",
+ "onair_acars",
+ "onair_hfdl",
+ "onair_uat",
+ "rustfft",
 ]
 
 [[package]]
@@ -3169,6 +3175,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "onair_hfdl"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
 name = "onair_mesh"
 version = "0.1.0"
 dependencies = [
@@ -3205,6 +3218,13 @@ dependencies = [
 
 [[package]]
 name = "onair_ts"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_uat"
 version = "0.1.0"
 dependencies = [
  "onair_common",
