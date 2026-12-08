@@ -24,6 +24,8 @@ pub mod phasenoise;
 pub mod pttlog;
 pub mod rcppm;
 pub mod rivet;
+pub mod scada;
+pub mod scada_proto;
 pub mod ssbtest;
 pub mod uvb76;
 pub mod vlfmsk;
@@ -298,5 +300,18 @@ pub const MODES: &[ModeDef] = &[
         "gw fsk globe wireless 100 baud 200 hz shift ship shore marine hf mmsi position channel marker rivet",
         gw::receiver,
         gw::generator,
+    ),
+    def(
+        scada::ID,
+        "SCADA radio telemetry (Modbus, DNP3)",
+        "Smart Devices & RFID",
+        "SCADA data radios: Modbus RTU and DNP3 over AFSK, 2-FSK, 4-FSK",
+        952.0125e6,
+        scada::RATE,
+        250_000.0,
+        40_000.0,
+        "scada telemetry modbus rtu dnp3 bell 202 v.23 afsk 2-fsk 4-fsk 4800 9600 19200 mas 928 952 450 900 utility pipeline data radio",
+        scada::receiver,
+        scada::generator,
     ),
 ];
