@@ -13,6 +13,7 @@
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
 pub mod avroad;
+pub mod hfdl;
 pub mod uat;
 pub mod util;
 
@@ -32,6 +33,7 @@ pub const ERMES: ModeId = ModeId("ermes");
 pub const MRADAR: ModeId = ModeId("marine_radar");
 pub const WRADAR: ModeId = ModeId("weather_radar");
 pub const UAT: ModeId = ModeId("uat");
+pub const HFDL: ModeId = ModeId("hfdl");
 
 pub const FANET_RATE: f64 = 1e6;
 pub const OGN_RATE: f64 = 1e6;
@@ -282,7 +284,29 @@ fn gen_uat() -> Box<dyn Generator> {
     ))
 }
 
+fn rx_hfdl() -> Box<dyn Receiver> {
+    Box::new(hfdl::HfdlRx::new(hfdl::chan::IN_RATE))
+}
+fn gen_hfdl() -> Box<dyn Generator> {
+    Box::new(hfdl::signal::HfdlGen::new(hfdl::chan::IN_RATE, 8.9e6))
+}
+
 pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: info(
+            HFDL,
+            "HFDL",
+            AIR,
+            "HFDL: ACARS, squitters and positions of aircraft over oceans and remote areas, on HF (ARINC 635). Every ground station channel in the band at once",
+            8.9e6,
+            hfdl::chan::IN_RATE,
+            2e6,
+            225e3,
+            "hfdl hf data link acars aircraft arinc 635 squitter oceanic",
+        ),
+        receiver: rx_hfdl,
+        generator: Some(gen_hfdl),
+    },
     ModeDef {
         info: info(
             UAT,
