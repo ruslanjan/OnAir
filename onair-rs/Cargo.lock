@@ -1414,6 +1414,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "hayro-jpeg2000"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a290bb5f51468fc428edf8099674e85ce10fdf5257d9b3cc144a3b7eb94f1776"
+
+[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2915,9 +2921,14 @@ dependencies = [
 name = "onair-mode-sd3"
 version = "0.1.0"
 dependencies = [
+ "hayro-jpeg2000",
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-dvbs",
+ "onair-mode-mesh",
+ "onair-mode-wxsat",
+ "rustfft",
 ]
 
 [[package]]
