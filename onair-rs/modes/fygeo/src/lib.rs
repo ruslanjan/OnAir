@@ -16,6 +16,7 @@ pub mod ccsds;
 pub mod demod;
 pub mod des;
 pub mod elektro;
+pub mod fy4;
 pub mod ggak;
 pub mod gk2a;
 pub mod j2k;
@@ -116,5 +117,33 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: || Box::new(svissr::SvissrReceiver::new(svissr::RATE)),
         generator: Some(svissr::default_gen),
+    },
+    ModeDef {
+        info: info(
+            "fy_4_lrit",
+            "FY-4 LRIT",
+            "FY-4 LRIT: geostationary weather pictures from FengYun-4A or 4B (needs a dish and an LNA)",
+            1697.0e6,
+            fy4::LRIT_RATE,
+            2_400_000.0,
+            200_000.0,
+            "fengyun fy-4 fy4 fy4a fy4b fy-4a fy-4b lrit agri cma china weather satellite geostationary dvb-s2 xrit l-band 1697 dish lna 风云四号",
+        ),
+        receiver: || Box::new(fy4::Fy4Receiver::new(fy4::Link::Fy4aLrit)),
+        generator: Some(fy4::lrit_gen),
+    },
+    ModeDef {
+        info: info(
+            "fy_4a_hrit_ii_iii",
+            "FY-4A HRIT-II/III",
+            "FY-4A HRIT: full-resolution geostationary pictures from FengYun-4A (needs a dish and an LNA)",
+            1679.0e6,
+            fy4::HRIT_RATE,
+            2_400_000.0,
+            1_400_000.0,
+            "fengyun fy-4 fy4 fy4a hrit agri cma china weather satellite geostationary dvb-s2 xrit l-band 1679 dish lna 风云四号",
+        ),
+        receiver: || Box::new(fy4::Fy4Receiver::new(fy4::Link::Fy4aHrit)),
+        generator: Some(fy4::hrit_gen),
     },
 ];
