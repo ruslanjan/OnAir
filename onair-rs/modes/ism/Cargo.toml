@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-ism"
-description = "OnAir modes: ism"
+description = "OnAir modes: ISM sensors, Sub-GHz sensors, Wireless M-Bus, Z-Wave, ANT+, NFC / RFID"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,4 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
