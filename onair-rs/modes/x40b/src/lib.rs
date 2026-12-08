@@ -10,7 +10,10 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod freqacc;
+pub mod inputhealth;
 pub mod ookpulse;
+pub mod pttlog;
 pub mod rcppm;
 pub mod uvb76;
 pub mod vlfmsk;
@@ -102,5 +105,44 @@ pub const MODES: &[ModeDef] = &[
         "vlf msk naval 24 khz naa nlk nml npm nwc hwu gqd dho38 submarine 200 baud long wave",
         vlfmsk::receiver,
         vlfmsk::generator,
+    ),
+    def(
+        freqacc::ID,
+        "Carrier frequency accuracy meter",
+        "Meters",
+        "Frequency meter: offset, ppm, drift, Allan deviation",
+        10.0e6,
+        freqacc::RATE,
+        48_000.0,
+        6_000.0,
+        "frequency accuracy ppm calibration reference carrier allan deviation drift offset wwv sdr error",
+        freqacc::receiver,
+        freqacc::generator,
+    ),
+    def(
+        pttlog::ID,
+        "PTT and duty-cycle logger",
+        "Meters",
+        "PTT logger: transmissions, lengths, duty cycle",
+        146.52e6,
+        pttlog::RATE,
+        48_000.0,
+        12_500.0,
+        "ptt duty cycle transmission log kerchunk stuck key repeater usage push to talk",
+        pttlog::receiver,
+        pttlog::generator,
+    ),
+    def(
+        inputhealth::ID,
+        "SDR input health meter",
+        "Meters",
+        "Input health: level, clipping, DC, IQ mismatch",
+        145.0e6,
+        inputhealth::RATE,
+        2_000_000.0,
+        250_000.0,
+        "sdr input health level clipping overload dc offset iq imbalance image rejection gain headroom dbfs",
+        inputhealth::receiver,
+        inputhealth::generator,
     ),
 ];
