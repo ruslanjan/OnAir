@@ -10,6 +10,7 @@
 
 pub mod common;
 pub mod cw;
+pub mod psk;
 
 use onair_core::{ModeDef, ModeInfo};
 
@@ -33,4 +34,20 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: cw::receiver,
     generator: Some(cw::generator),
+}, ModeDef {
+    info: ModeInfo {
+        id: psk::ID,
+        name: "PSK31",
+        group: TEXT,
+        blurb: "PSK31 / PSK63 keyboard chat (BPSK and QPSK): every signal in the 3 kHz passband at once, 14.070 MHz",
+        default_frequency: 14.070e6,
+        sample_rate: common::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 3_800.0,
+        band_center: 2_000.0,
+        audio: false,
+        keys: "psk31 psk63 bpsk qpsk psk varicode keyboard chat hf amateur digital",
+    },
+    receiver: psk::receiver,
+    generator: Some(psk::generator),
 }];
