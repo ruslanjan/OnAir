@@ -65,3 +65,36 @@ channels at 10 dB, -30 kHz, 20 ppm; FrSky D8 + D16 at 7 dB, +25 kHz, -30 ppm; Fl
 Changes against the C++: `sliceBytes` turns the bits of an inverted sync hit back (the C++ left them inverted); the input is
 collected in fixed blocks. The receiver has no `flush()` (the trait has none): a burst still open when the input stops is decoded
 once more input arrives.
+
+## Extra links — `wfb_ng_openhd`, `mioty`, `dect_nr`, `new_packet_radio_npr_70`, `winmor`
+
+Port of `core/src/xlink` (`ht_phy.cpp`, `xlink_proto.cpp`, `xlink_rx.cpp`, `mioty.cpp`, `nrplus.cpp`, `npr.cpp`, `winmor.cpp`) and
+the generators of `tests/xlink`. Each mode's input rate is its PHY's working rate (the engine resamples): 20 Msps, 114.26 kHz,
+1.728 Msps, 2 Msps, 12 kHz.
+
+* wfb-ng / OpenHD: 802.11n HT-mixed PHY, one stream, 20 MHz, BCC, MCS 0 - 7, both guard intervals (L-SIG, HT-SIG CRC, FCS);
+  wfb-ng link id, radio port, FEC block / fragment, lost-packet count, session packets; OpenHD air / ground, port, nonce. The
+  video stays encrypted. Unsupported HT features are counted, never guessed.
+* mioty: TS-UNB uplink, all 17 TSMA patterns, pilot search, pattern fit, coherent bursts, de-interleaving, Viterbi, PN9,
+  header / payload CRC-8, extension bursts; fixed-MAC fields (short address / EUI-64, counter). Payload stays encrypted.
+* DECT NR+: STF search, DRS channel, PCC (turbo code, rate matching, CRC-16 with the three masks), Type 1 / Type 2 fields.
+* NPR-70: sync word and network id at 50 / 100 / 180 / 300 / 500 ksym/s (payload whitened, not read: as the C++).
+* WINMOR: frame pilot, tuning error, raw frame-type tones (frames not readable from the specification: as the C++).
+
+Tests: every HT MCS x GI at 37 dB with +90 / -210 kHz; the wfb-ng / OpenHD scene (39 frames, 4 links, 13 lost) at 20 dB with
+45 kHz; mioty two overlapping frames (one extended) at Es/N0 7.8 dB (-9 dB per sample) with 500 Hz, and five patterns spanning the
+groups; NR+ both field types (one with the MIMO mask) at 6 dB with +12 / -40 kHz, coding round trip; NPR 500 and 100 ksym/s at 11
+dB with 2 kHz; WINMOR pilot at 13.5 dB with 42 / -83 / 150 Hz; blocks 1 / 37 / 4096 agree (NR+, NPR, WINMOR); noise alone gives
+nothing; NaN / huge / empty input.
+
+Changes against the C++: the sliding detector sums of the HT and WINMOR finders are re-summed exactly now and then; the
+receiver has `flush()` for the end of a recording (the mioty search), not part of the `Receiver` trait, so a live mioty
+frame is reported by the periodic search once all its bursts are in.
+
+## Not ported
+
+* ExpressLRS (`expresslrs`): needs implicit-header LoRa (SF6 - SF9 at 500 kHz, CR 4/7 - 4/8, no CRC, fixed 8 / 13 byte
+  payloads, inverted IQ on alternate packets), which the mesh crate's LoRa demodulator does not offer. The packet layer is
+  ported (`rclink::proto::elrs_parse`, `elrs_uid_from_phrase`, CRC-14) and tested; the mode waits for implicit-header support
+  in `onair-mode-mesh` (`Params { implicit_len: Option<usize> }` and SF6).
+* TBS Crossfire (in `core/src/rclink`, not a row of this crate).

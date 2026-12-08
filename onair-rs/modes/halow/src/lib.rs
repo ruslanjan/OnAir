@@ -17,9 +17,11 @@ pub mod halow;
 pub mod lorawan;
 pub mod rclink;
 pub mod util;
+pub mod xlink;
 
 const MESH: &str = "Mesh & LoRa";
 const RC: &str = "Radio Control & Drones";
+const NETS: &str = "Wireless Networks";
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
@@ -166,5 +168,90 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(rclink::receiver(rclink::DSM_ID)),
         generator: Some(|| Box::new(rclink::generator(rclink::DSM_ID))),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: xlink::MIOTY_ID,
+            name: "mioty",
+            group: MESH,
+            blurb: "mioty (TS-UNB, ETSI TS 103 357) uplinks: telegram splitting over 24 carriers, all 17 TSMA patterns, header and payload CRC, short address / EUI-64 and packet counter (payload stays encrypted)",
+            default_frequency: 868.18e6,
+            sample_rate: xlink::mioty::RATE,
+            source_rate: 1.0e6,
+            bandwidth: 100.0e3,
+            band_center: 0.0,
+            audio: false,
+            keys: "mioty ts-unb tsunb telegram splitting tsma lpwan iot sensor 868 915 etsi ts 103 357 uplink behrtech",
+        },
+        receiver: || Box::new(xlink::receiver(xlink::MIOTY_ID)),
+        generator: Some(|| Box::new(xlink::generator(xlink::MIOTY_ID))),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: xlink::NRPLUS_ID,
+            name: "DECT NR+",
+            group: MESH,
+            blurb: "DECT NR+ (DECT-2020 NR) packets on a 1.728 MHz channel: the physical control channel (turbo coded): network id, transmitter and receiver ids, length, MCS, HARQ",
+            default_frequency: 1881.792e6,
+            sample_rate: xlink::nrplus::RATE,
+            source_rate: 2.4e6,
+            bandwidth: 1.6e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "dect nr+ nr plus dect-2020 2020 nr etsi ts 103 636 mesh iot 1.9 ghz 1880 pcc physical control channel",
+        },
+        receiver: || Box::new(xlink::receiver(xlink::NRPLUS_ID)),
+        generator: Some(|| Box::new(xlink::generator(xlink::NRPLUS_ID))),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: xlink::WFB_ID,
+            name: "wfb-ng / OpenHD",
+            group: RC,
+            blurb: "wfb-ng and OpenHD digital FPV video links: 802.11n HT frames injected in monitor mode (MCS 0 - 7), link id, radio port, FEC block and fragment, lost packets (the video is encrypted and stays so)",
+            default_frequency: 5805e6,
+            sample_rate: xlink::ht::RATE,
+            source_rate: 20.0e6,
+            bandwidth: 18.0e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "wfb-ng wfb wifibroadcast openhd fpv digital video drone 5.8 ghz 802.11n ht monitor mode injection rtl8812au link port fec",
+        },
+        receiver: || Box::new(xlink::receiver(xlink::WFB_ID)),
+        generator: Some(|| Box::new(xlink::generator(xlink::WFB_ID))),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: xlink::NPR_ID,
+            name: "New Packet Radio (NPR-70)",
+            group: NETS,
+            blurb: "New Packet Radio (NPR-70, F4HDK) on 70 cm: 4GFSK sync words at 50 - 500 ksym/s and the radio network id (the payload is whitened and not read)",
+            default_frequency: 437.0e6,
+            sample_rate: xlink::NPR_RATE,
+            source_rate: 2.4e6,
+            bandwidth: 2.0e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "npr npr-70 new packet radio f4hdk 70 cm 430 437 ham ip si4463 4gfsk data network",
+        },
+        receiver: || Box::new(xlink::receiver(xlink::NPR_ID)),
+        generator: Some(|| Box::new(xlink::generator(xlink::NPR_ID))),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: xlink::WINMOR_ID,
+            name: "WINMOR",
+            group: NETS,
+            blurb: "WINMOR HF data (Winlink): frame pilots, the tuning error and the raw frame-type tones (frames cannot be read from the specification)",
+            default_frequency: 7.1e6,
+            sample_rate: xlink::winmor::RATE,
+            source_rate: 2.4e6,
+            bandwidth: 3.0e3,
+            band_center: 0.0,
+            audio: false,
+            keys: "winmor winlink hf data email pactor alternative kn6kb pilot 1500 hz usb",
+        },
+        receiver: || Box::new(xlink::receiver(xlink::WINMOR_ID)),
+        generator: Some(|| Box::new(xlink::generator(xlink::WINMOR_ID))),
     },
 ];
