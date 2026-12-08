@@ -7,5 +7,6 @@ pub mod bicm;
 pub mod frame;
 pub mod l1;
 mod ldpc_s2;
+pub mod mode;
 pub mod rx;
 pub mod tx;

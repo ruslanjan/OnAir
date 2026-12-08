@@ -575,7 +575,7 @@ impl C2Generator {
         }
         for s in 0..self.slices.len() {
             let depth = ti_depth(self.slices[s].cfg.ti_depth);
-            if ld % depth == 0 {
+            if ld.is_multiple_of(depth) {
                 self.ti_block(s, ld);
                 self.ti_row[s] = 0;
             }

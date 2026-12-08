@@ -94,3 +94,22 @@ fn junk_and_bad_settings() {
         let _ = rx.status();
     }
 }
+
+#[test]
+fn dvbc2_receives_its_generator() {
+    // no set_tuning: the receiver has to find the absolute carrier index itself
+    let x = generated("dvb_c2", 1.0);
+    let (d, text, locked) = receive("dvb_c2", &x, 8192, &[]);
+    let s: Vec<String> = d.iter().map(|d| d.summary.clone()).collect();
+    eprintln!("{s:#?}\n{text}");
+    assert_eq!(
+        s.iter()
+            .filter(|v| v
+                .starts_with("Signal: DVB-C2 GI 1/64, data slice 1 (Type 1) PLP 1 256-QAM 5/6"))
+            .count(),
+        1,
+        "{s:?}"
+    );
+    assert!(s.iter().any(|v| v.contains("OnAir One")), "{s:?}");
+    assert!(locked, "{text}");
+}

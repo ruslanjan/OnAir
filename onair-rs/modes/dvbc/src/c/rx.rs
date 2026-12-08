@@ -523,7 +523,7 @@ impl DvbcDemod {
             }
         }
         let man = self.manual_rs;
-        if man > 0.0 && (self.fail_cycles < 2 || self.fail_cycles % 2 == 0) {
+        if man > 0.0 && (self.fail_cycles < 2 || self.fail_cycles.is_multiple_of(2)) {
             self.rs = man;
             self.used_manual = true;
             self.rs_measured = cands[0];
