@@ -127,6 +127,7 @@ pub struct BearerDemod {
     next_mod: [bool; 16],
     next_valid: bool,
     sync_run: u32,
+    big_slope: Option<f64>,
     dec: TurboDecoder,
     fft: Option<(usize, Arc<dyn Fft<f32>>)>,
     planner: FftPlanner<f32>,
@@ -184,6 +185,7 @@ impl BearerDemod {
             next_mod: [false; 16],
             next_valid: false,
             sync_run: 0,
+            big_slope: None,
             dec: TurboDecoder::default(),
             fft: None,
             planner: FftPlanner::new(),
@@ -254,6 +256,7 @@ impl BearerDemod {
         self.layout_for = None;
         self.lines.clear();
         self.sync_run = 0;
+        self.big_slope = None;
         self.cycles_since_ok = 0;
         self.sps_est = self.sps_nom;
     }
@@ -875,12 +878,30 @@ impl BearerDemod {
         let dt_all = timing(0, k);
         let mut dt = dt_all;
         let ppm = slope * 1e6;
-        if (dt_b - dt_a).abs() > 0.2 && ppm.abs() > 10.0 && self.st.frames < 20 && self.st.esn0_db > 6.0 {
+        let usable = ppm.abs() > 10.0 && self.st.frames < 20 && esn0 > 3.0;
+        // the middle third must sit between the two (a real clock error is a straight line)
+        let mid0 = (k - third) / 2;
+        let dt_m = timing(mid0, mid0 + third);
+        let linear = (dt_m - 0.5 * (dt_a + dt_b)).abs() < 0.3 * (dt_b - dt_a).abs();
+        let big = usable && linear && (dt_b - dt_a).abs() > 0.2;
+        // the data next to the pilots disturb one frame's slope (most with QPSK at roll-off 0.13): a big
+        // clock error is believed only when two frames in a row agree (the C++ took one frame's word)
+        let prev = self.big_slope.take();
+        let agree = prev.filter(|&p| usable && linear && p * slope > 0.0 && (p / slope) > 0.5 && (p / slope) < 2.0);
+        if big && prev.is_none() {
+            self.big_slope = Some(slope);
+        }
+        if let Some(p) = agree {
             // a big clock error, early on: take the slope, and the error at the start of the frame
+            let slope = 0.5 * (p + slope);
             self.sps_est *= 1.0 + 0.7 * slope.clamp(-80e-6, 80e-6);
             dt = dt_a - pp[third / 2] as f64 * slope;
+        } else if big && prev.is_none() {
+            // not yet confirmed: half of it, enough to keep the next frame in reach
+            self.sps_est *= 1.0 + 0.35 * slope.clamp(-80e-6, 80e-6);
+            dt = dt_a - pp[third / 2] as f64 * slope * 0.5;
         } else {
-            self.sps_est *= 1.0 + 0.05 * dt_all / mos as f64;
+            self.sps_est *= 1.0 + 0.2 * dt_all / mos as f64;
         }
         self.sps_est = self
             .sps_est

@@ -217,3 +217,52 @@ fn timing_parts() {
     d.feed(&o);
     eprintln!("demod 1 s: {:.2}", t0.elapsed().as_secs_f64());
 }
+
+#[test]
+#[ignore]
+fn sweep_sensitivity() {
+    for bi in [0usize, 2, 3, 4, 8, 10, 12] {
+        let mut found = 0.0;
+        let mut c = nominal_cn0(bi) - 3.0;
+        while c <= nominal_cn0(bi) + 8.0 {
+            let r = run_demod(bi, c, 3.0, 300.0, 3.0, 11, 4096);
+            let dec = r.lines.iter().filter(|l| l.starts_with("bulletin")).count() as u64;
+            if r.frames >= 30 && dec * 10 >= r.frames * 9 {
+                found = c;
+                break;
+            }
+            c += 0.5;
+        }
+        eprintln!("{:<18} nominal {:.1} decodes from {:.1}", BEARERS[bi].name, nominal_cn0(bi), found);
+    }
+}
+
+#[test]
+#[ignore]
+fn debug_one() {
+    for c in [62.0, 70.0, 90.0] {
+        for bi in [4usize, 5] {
+            let r = run_demod(bi, c, 2.0, 300.0, 0.0, 11, 4096);
+            eprintln!("bi {bi} cn0 in {c} frames {} ok {} lines {} cn0 {:.1} bearer {}", r.frames, r.ok, r.lines.len(), r.cn0, r.bearer);
+        }
+    }
+}
+
+#[test]
+#[ignore]
+fn debug_clock() {
+    for ppm in [-50.0, -20.0, 20.0, 50.0] {
+        for bi in [0usize, 2, 4, 8, 12] {
+            let r = run_demod(bi, nominal_cn0(bi) + 4.0, 3.0, 0.0, ppm, 21, 4096);
+            let dec = r.lines.iter().filter(|l| l.starts_with("bulletin")).count();
+            eprintln!("ppm {ppm} {} frames {} bulletins {dec}", BEARERS[bi].name, r.frames);
+        }
+    }
+}
+
+#[test]
+#[ignore]
+fn debug_two() {
+    let r = run_demod(12, nominal_cn0(12) + 4.0, 1.5, 0.0, 50.0, 21, 4096);
+    eprintln!("frames {} ok {}", r.frames, r.ok);
+}

@@ -225,9 +225,9 @@ pub fn describe_satellite(lon: f64) -> String {
     const K: [(f64, &str); 6] = [
         (-98.0, "Inmarsat-4 F3 / Alphasat"),
         (-53.0, "Inmarsat-3 / Atlantic West"),
-        (24.9, "Alphasat (25 E)"),
-        (63.9, "Inmarsat-4 F1 (64 E)"),
-        (143.5, "Inmarsat-4 F2 (143.5 E)"),
+        (24.9, "Alphasat"),
+        (63.9, "Inmarsat-4 F1"),
+        (143.5, "Inmarsat-4 F2"),
         (-15.0, "Inmarsat-5 region"),
     ];
     for (l, n) in K {
