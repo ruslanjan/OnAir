@@ -187,6 +187,10 @@ impl NfmChannel {
     pub fn in_call(&self) -> bool {
         self.call.is_some()
     }
+    /// Start of the transmission going on, seconds.
+    pub fn call_start(&self) -> Option<f64> {
+        self.call.as_ref().map(|c| c.call.start)
+    }
 
     /// Samples in, the gated audio (silence while shut, 30 ms late) appended to `audio`.
     pub fn process(&mut self, x: &[Complex32], audio: &mut Vec<f32>) {
@@ -292,14 +296,8 @@ impl NfmChannel {
             c.sum += lvl;
             c.n += 1;
             c.call.mean_db = c.sum / c.n as f64;
-        } else if self
-            .call
-            .as_ref()
-            .is_some_and(|c| t - c.last_active >= CALL_HANG_SEC)
-        {
-            if let Some(c) = self.call.take() {
-                self.calls.push(c.call);
-            }
+        } else if let Some(c) = self.call.take_if(|c| t - c.last_active >= CALL_HANG_SEC) {
+            self.calls.push(c.call);
         }
         // the delayed, gated audio
         if rose {
@@ -308,13 +306,13 @@ impl NfmChannel {
             }
         }
         self.queue.push_back((self.blk, self.open));
-        if self.queue.len() > LOOK_BLOCKS {
-            if let Some((a, gate)) = self.queue.pop_front() {
-                if gate {
-                    audio.extend_from_slice(&a);
-                } else {
-                    audio.extend(std::iter::repeat_n(0.0, BLOCK));
-                }
+        if self.queue.len() > LOOK_BLOCKS
+            && let Some((a, gate)) = self.queue.pop_front()
+        {
+            if gate {
+                audio.extend_from_slice(&a);
+            } else {
+                audio.extend(std::iter::repeat_n(0.0, BLOCK));
             }
         }
     }

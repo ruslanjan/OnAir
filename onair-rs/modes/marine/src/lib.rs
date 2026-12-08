@@ -9,6 +9,7 @@
 // `!(a < b)` on purpose: NaN goes the safe way.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+pub mod atis;
 pub mod dsc;
 pub mod mmsi;
 pub mod navtex;
@@ -73,5 +74,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(wefax::WefaxReceiver::new()),
         generator: Some(|| Box::new(wefax::WefaxGen::new())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: atis::ID,
+            name: "ATIS (inland waterways)",
+            group: GROUP,
+            blurb: "ATIS, the Automatic Transmitter Identification System of the European inland waterways (not AIS): the identity a VHF radio sends after each transmission, decoded with country and call sign; narrow FM voice",
+            default_frequency: 156_500_000.0,
+            sample_rate: atis::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 16_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "atis automatic transmitter identification system inland waterways rhine danube rhone ris river ship identity call sign etsi 300 698 vhf 156 not ais",
+        },
+        receiver: || Box::new(atis::AtisReceiver::new()),
+        generator: Some(|| Box::new(atis::AtisGen::new())),
     },
 ];
