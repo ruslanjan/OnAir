@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-halow"
-description = "OnAir modes: halow"
+description = "OnAir modes: Wi-Fi HaLow, LoRaWAN wide capture, RC links (ELRS, MAVLink/SiK, FrSky, FlySky, Futaba, Spektrum), Reticulum, mioty, DECT NR+, wfb-ng, NPR-70, WINMOR"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,6 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-mesh.workspace = true
 log.workspace = true
+rustfft.workspace = true

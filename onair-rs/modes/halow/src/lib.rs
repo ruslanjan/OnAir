@@ -1,9 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: halow (not ported yet).
+//! OnAir modes of the C++ folders core/src/halow, core/src/rclink, core/src/xlink and core/src/lorawan: LoRaWAN across a whole
+//! channel plan, Wi-Fi HaLow beacons, the radio-control and mesh links (Reticulum, ExpressLRS, MAVLink on SiK radios, FrSky,
+//! FlySky, Futaba S-FHSS, Spektrum DSM) and the extra links (wfb-ng, mioty, DECT NR+, NPR-70, WINMOR). Receive only.
+//!
+//! Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
 
-use onair_core::ModeDef;
+// Ported index-heavy DSP code reads closest to its source with index loops.
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
+use onair_core::{ModeDef, ModeInfo};
+
+pub mod dsp;
+pub mod lorawan;
+pub mod util;
+
+const MESH: &str = "Mesh & LoRa";
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: lorawan::ID,
+        name: "LoRaWAN (all channels)",
+        group: MESH,
+        blurb: "LoRaWAN (all channels): every channel of a regional plan at once (EU868, US915, AU915, AS923-1..4, EU433; 125 / 250 / 500 kHz, SF7 - SF12, gateway downlinks on inverted IQ, the FSK channel), headers only",
+        default_frequency: 868.3e6,
+        sample_rate: lorawan::RATE,
+        source_rate: lorawan::RATE,
+        bandwidth: 3.5e6,
+        band_center: 0.0,
+        audio: false,
+        keys: "lorawan lora wan all channels plan eu868 us915 au915 as923 eu433 gateway devaddr deveui join iot ttn helium chirpstack wide capture multichannel fsk gfsk dr7 50 kbit 868.8",
+    },
+    receiver: || Box::new(lorawan::rx::LorawanReceiver::new(lorawan::RATE)),
+    generator: Some(|| {
+        Box::new(lorawan::testsig::LwGen::new(lorawan::testsig::GenCfg::for_plan(
+            lorawan::plan::EU868,
+            lorawan::RATE,
+        )))
+    }),
+}];

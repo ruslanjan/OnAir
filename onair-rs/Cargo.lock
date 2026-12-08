@@ -2728,6 +2728,8 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-mesh",
+ "rustfft",
 ]
 
 [[package]]
