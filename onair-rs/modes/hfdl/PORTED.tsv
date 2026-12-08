@@ -1,0 +1,14 @@
+HFDL	hfdl
+LDACS (structure)	ldacs
+AeroMACS (structure)	aeromacs
+GBAS VDB	gbas_vdb
+Marine radar (detect)	marine_radar
+Weather radar (detect)	weather_radar
+FANET	fanet
+OGN tracker	ogn_tracker
+End of train (AAR EOT/HOT)	eot
+ERMES paging	ermes
+DSRC road toll (EN 12253)	dsrc_toll
+802.11p V2X (ITS-G5, DSRC)	its_g5
+C-V2X (structure)	cv2x
+UAT	uat
