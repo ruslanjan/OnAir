@@ -13,6 +13,7 @@
 
 pub mod afsk;
 pub mod common;
+pub mod cwkeying;
 pub mod nfmdev;
 pub mod sinad;
 pub mod txstab;
@@ -108,5 +109,18 @@ pub const MODES: &[ModeDef] = &[
         "transmitter frequency stability drift warm up settling key-up step ppm handheld repeater offset",
         txstab::receiver,
         txstab::generator,
+    ),
+    def(
+        cwkeying::ID,
+        "CW keying quality meter",
+        METERS,
+        "CW keying: wpm, dah ratio, gaps, weight, rise, chirp",
+        7.03e6,
+        cwkeying::RATE,
+        cwkeying::RATE,
+        4_000.0,
+        "cw keying quality morse wpm dit dah weight spacing rise time key clicks chirp fist keyer",
+        cwkeying::receiver,
+        cwkeying::generator,
     ),
 ];
