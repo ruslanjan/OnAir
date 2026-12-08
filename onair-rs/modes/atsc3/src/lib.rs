@@ -27,6 +27,7 @@ pub mod preamble;
 pub mod remux;
 pub mod route;
 pub mod subframe;
+pub mod sync;
 pub mod tables;
 pub mod ti;
 pub mod util;
