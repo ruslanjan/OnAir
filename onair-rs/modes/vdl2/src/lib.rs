@@ -11,6 +11,7 @@ pub mod d8psk;
 pub mod modeac;
 pub mod rs;
 pub mod vdl2;
+pub mod vdl4;
 
 use onair_core::{ModeDef, ModeInfo};
 
@@ -83,5 +84,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: asterix::receiver,
         generator: Some(asterix::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: vdl4::ID,
+            name: "VDL4",
+            group: "Aircraft Datalinks",
+            blurb: "VDL Mode 4: synchronization and DLS bursts, CPR positions when decoded in the clear",
+            default_frequency: vdl4::rx::DEFAULT_CENTER,
+            sample_rate: vdl4::rx::RATE,
+            source_rate: 2_048_000.0,
+            bandwidth: 300_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "vdl vdl4 stdma gfsk sync burst dls cpr ads-b datalink experimental",
+        },
+        receiver: vdl4::receiver,
+        generator: Some(vdl4::generator),
     },
 ];
