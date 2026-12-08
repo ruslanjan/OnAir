@@ -19,8 +19,10 @@ use onair_core::ModeDef;
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[];
 
+pub mod demod;
 pub mod dsp;
 pub mod signal;
+pub mod spec;
 
 #[cfg(test)]
 mod tests;

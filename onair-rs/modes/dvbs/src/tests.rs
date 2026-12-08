@@ -103,3 +103,50 @@ fn s2_symbol_level_quick() {
         assert!(n > 5 && ok + 1 >= n, "{m} {r}: {n} {ok}");
     }
 }
+
+/// Runs a symbol source through the whole demodulator; returns the packets.
+pub(crate) fn demod_run(src: crate::signal::SymbolSource, c: SignalConfig, secs: f64, standard: crate::demod::Standard) -> (crate::demod::Collect, crate::demod::DemodStatus) {
+    let mut sig = Signal::new(c, src);
+    let mut d = crate::demod::Demod::new(c.sample_rate);
+    d.set_standard(standard);
+    let mut out = crate::demod::Collect::default();
+    let mut x = vec![Complex32::new(0.0, 0.0); 50000];
+    let total = (secs * c.sample_rate) as usize;
+    let mut done = 0;
+    while done < total {
+        sig.generate(&mut x);
+        d.process(&x, &mut out);
+        done += x.len();
+    }
+    d.flush(&mut out);
+    (out, d.status())
+}
+
+/// Checks that the packets continue the counter stream with nothing missing in between; returns the count.
+pub(crate) fn check_counter(pk: &[[u8; 188]]) -> usize {
+    let mut prev: Option<u32> = None;
+    let mut n = 0;
+    for p in pk {
+        assert_eq!(p[0], 0x47);
+        if p[1] & 0x80 != 0 { continue; }
+        let v = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
+        if let Some(q) = prev { assert_eq!(v, q + 1, "gap after {q}"); }
+        prev = Some(v);
+        n += 1;
+    }
+    n
+}
+
+#[test]
+fn demod_s2_and_s1_quick() {
+    use crate::s2::tx::{S2Tx, S2TxConfig};
+    let c = SignalConfig { sample_rate: 10e6, symbol_rate: 5e6, esn0_db: 10.0, cfo_hz: 120e3, clock_ppm: 40.0, ..Default::default() };
+    let mut tx = S2Tx::new(S2TxConfig::default(), Some(counter_ts()), None);
+    let (o, st) = demod_run(Box::new(move |s| tx.generate(s)), c, 0.6, crate::demod::Standard::Auto);
+    eprintln!("S2: {} packets, {:?}", o.packets.len(), st);
+    assert!(check_counter(&o.packets) > 1000);
+    let mut tx = S1Tx::new(2, Some(counter_ts()));
+    let (o, st) = demod_run(Box::new(move |s| tx.generate(s)), c, 0.6, crate::demod::Standard::Auto);
+    eprintln!("S1: {} packets, {:?}", o.packets.len(), st);
+    assert!(check_counter(&o.packets) > 1000);
+}
