@@ -2378,9 +2378,15 @@ dependencies = [
 name = "onair-mode-drm"
 version = "0.1.0"
 dependencies = [
+ "jpeg-decoder",
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair_dab",
+ "onair_drm",
+ "png",
+ "rustfft",
 ]
 
 [[package]]
@@ -2966,10 +2972,26 @@ name = "onair_common"
 version = "0.1.0"
 
 [[package]]
+name = "onair_dab"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+ "onair_dvbsi",
+]
+
+[[package]]
 name = "onair_dmr"
 version = "0.1.0"
 dependencies = [
  "onair_common",
+]
+
+[[package]]
+name = "onair_drm"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+ "onair_dab",
 ]
 
 [[package]]
