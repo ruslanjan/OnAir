@@ -1,9 +1,90 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: fygeo (not ported yet).
+//! OnAir modes: the geostationary weather satellites of core/src/fygeo, core/src/elektro and
+//! core/src/gk2a: FY-4 LRIT, FY-4A HRIT-II/III, FY-2 S-VISSR, Elektro-L, GK-2A LRIT and GK-2A HRIT.
 
-use onair_core::ModeDef;
+#![allow(
+    clippy::needless_range_loop,
+    clippy::too_many_arguments,
+    clippy::manual_range_contains
+)]
+
+use onair_core::{Error, ModeDef, ModeId, ModeInfo, Result};
+
+pub mod ccsds;
+pub mod demod;
+pub mod des;
+pub mod ggak;
+pub mod gk2a;
+pub mod j2k;
+pub mod util;
+pub mod xrit;
+
+const GROUP: &str = "Weather Sats - Low Rate";
+
+pub(crate) fn parse_bool(v: &str) -> Result<bool> {
+    match v {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(Error::Format(format!("\"{v}\": not true or false"))),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+const fn info(
+    id: &'static str,
+    name: &'static str,
+    blurb: &'static str,
+    freq: f64,
+    rate: f64,
+    source_rate: f64,
+    bw: f64,
+    keys: &'static str,
+) -> ModeInfo {
+    ModeInfo {
+        id: ModeId(id),
+        name,
+        group: GROUP,
+        blurb,
+        default_frequency: freq,
+        sample_rate: rate,
+        source_rate,
+        bandwidth: bw,
+        band_center: 0.0,
+        audio: false,
+        keys,
+    }
+}
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: info(
+            "gk_2a_lrit",
+            "GK-2A LRIT",
+            "GK-2A LRIT: Korean geostationary weather pictures (needs a dish and an LNA, KMA keys for the pictures)",
+            1692.14e6,
+            gk2a::LRIT_RATE,
+            2_400_000.0,
+            300_000.0,
+            "gk2a gk2a-lrit lrit geo-kompsat korea kma 128.2 1692 1692.14 l-band weather satellite geostationary dish lna xrit jpeg2000",
+        ),
+        receiver: || Box::new(gk2a::Gk2aReceiver::new(false)),
+        generator: Some(gk2a::lrit_gen),
+    },
+    ModeDef {
+        info: info(
+            "gk_2a_hrit",
+            "GK-2A HRIT",
+            "GK-2A HRIT: Korean geostationary weather pictures, 3 Msym/s QPSK (needs a dish, an LNA and a fast radio)",
+            1695.4e6,
+            gk2a::HRIT_RATE,
+            10_000_000.0,
+            5_200_000.0,
+            "gk2a gk2a-hrit hrit geo-kompsat korea kma 128.2 1695 1695.4 l-band weather satellite geostationary dish lna xrit jpeg2000 qpsk",
+        ),
+        receiver: || Box::new(gk2a::Gk2aReceiver::new(true)),
+        generator: Some(gk2a::hrit_gen),
+    },
+];
