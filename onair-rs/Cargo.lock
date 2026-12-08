@@ -2925,6 +2925,9 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair_acars",
+ "onair_adsb",
+ "onair_vdl2",
 ]
 
 [[package]]
@@ -3212,6 +3215,13 @@ dependencies = [
 
 [[package]]
 name = "onair_usb"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_vdl2"
 version = "0.1.0"
 dependencies = [
  "onair_common",
