@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-dvbsh"
-description = "OnAir modes: dvbsh"
+description = "OnAir modes: dvbsh (DVB-SH mobile TV, OFDM SH-A and TDM SH-B)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,6 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-tvcore.workspace = true
 log.workspace = true
+rustfft.workspace = true
