@@ -210,7 +210,7 @@ pub fn decode_bits(inp: &[u8; 147]) -> Word {
 /// The words of an address: the first word of type `first`, then DATA, REP, DATA ... padded with '@'.
 pub fn address_words(first: i32, addr: &str) -> Vec<u32> {
     let mut a: Vec<u8> = addr.bytes().collect();
-    while a.len() % 3 != 0 {
+    while !a.len().is_multiple_of(3) {
         a.push(b'@');
     }
     if a.is_empty() {
@@ -234,7 +234,7 @@ pub fn address_words(first: i32, addr: &str) -> Vec<u32> {
 /// AMD text (ASCII-64, padded with spaces) in CMD, DATA, REP ... words.
 pub fn amd_words(text: &str) -> Vec<u32> {
     let mut a: Vec<u8> = text.bytes().collect();
-    while a.len() % 3 != 0 || a.is_empty() {
+    while !a.len().is_multiple_of(3) || a.is_empty() {
         a.push(b' ');
     }
     a.chunks(3)
@@ -318,19 +318,19 @@ impl Assembler {
         self.words == 0
     }
     fn close(&mut self) {
-        if let Some(f) = self.cur.take() {
-            if self.fields.len() < 256 {
-                self.fields.push(f);
-            }
+        if let Some(f) = self.cur.take()
+            && self.fields.len() < 256
+        {
+            self.fields.push(f);
         }
     }
     pub fn add(&mut self, w: &Word) {
         self.words += 1;
         if w.typ == DATA || w.typ == REP {
-            if let Some(c) = self.cur.as_mut() {
-                if c.1.len() < 300 {
-                    c.1.push_str(&w.text());
-                }
+            if let Some(c) = self.cur.as_mut()
+                && c.1.len() < 300
+            {
+                c.1.push_str(&w.text());
             }
             return;
         }
@@ -826,10 +826,11 @@ impl AleReceiver {
                     }
                     break;
                 }
-                if let Some(n) = learned {
-                    if !self.is_net(&n) && self.learned_nets.len() < 100 {
-                        self.learned_nets.push(n);
-                    }
+                if let Some(n) = learned
+                    && !self.is_net(&n)
+                    && self.learned_nets.len() < 100
+                {
+                    self.learned_nets.push(n);
                 }
             }
         }

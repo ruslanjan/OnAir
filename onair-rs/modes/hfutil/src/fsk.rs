@@ -120,7 +120,11 @@ fn weight5(v: i32) -> u32 {
 }
 /// Bauer code word: 5 bits, then their repetition, inverted when the five have even parity.
 fn bauer_check(d: i32) -> i32 {
-    if weight5(d) % 2 == 0 { !d & 31 } else { d & 31 }
+    if weight5(d).is_multiple_of(2) {
+        !d & 31
+    } else {
+        d & 31
+    }
 }
 
 /// Piccolo tone pair matrix [tone1 A..F][tone2 A..F]; LTR is E/F, FIG is F/F; SYNC is D/E and E/D, MI is E/E.
@@ -400,7 +404,7 @@ pub fn gen_fsk(c: &FskGenCfg, text: &str) -> Vec<C> {
             let mut tone = |n: usize, t: &mut Vec<f64>| t.push(base + n as f64 * sp - centre);
             let idle = |i: usize, t: &mut Vec<f64>, tone: &mut dyn FnMut(usize, &mut Vec<f64>)| {
                 if picc {
-                    if i % 2 == 0 {
+                    if i.is_multiple_of(2) {
                         tone(3, t);
                         tone(4, t);
                     } else {
@@ -444,11 +448,8 @@ pub fn gen_fsk(c: &FskGenCfg, text: &str) -> Vec<C> {
                             wire |= 1 << (4 - i);
                         }
                     }
-                    let t1 = (0..8).filter(|&i| COQ1[i] == wire & 7).last().unwrap_or(0);
-                    let t2 = (0..4)
-                        .filter(|&i| COQ2[i] == (wire >> 3) & 3)
-                        .last()
-                        .unwrap_or(0);
+                    let t1 = (0..8).rfind(|&i| COQ1[i] == wire & 7).unwrap_or(0);
+                    let t2 = (0..4).rfind(|&i| COQ2[i] == (wire >> 3) & 3).unwrap_or(0);
                     tone(t1, &mut tones);
                     tone(4 + t2, &mut tones);
                 }
@@ -1173,7 +1174,7 @@ impl FskRx {
             if inv {
                 w = !w & 0x7F;
             }
-            if w.count_ones() % 2 == 0 {
+            if w.count_ones().is_multiple_of(2) {
                 self.st.bad += 1;
                 self.lock_err = self.lock_err * 0.95 + 1.0;
                 if self.lock_err > 8.0 {

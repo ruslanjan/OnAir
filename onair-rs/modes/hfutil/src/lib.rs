@@ -12,6 +12,8 @@ pub mod ale;
 pub mod common;
 pub mod fsk;
 pub mod fskmode;
+pub mod pactor;
+pub mod pactor_dsp;
 pub mod serial;
 pub mod serialmode;
 
@@ -193,9 +195,62 @@ pub const MODES: &[ModeDef] = &[
         receiver: ale::receiver,
         generator: Some(ale::generator),
     },
+    ModeDef {
+        info: ModeInfo {
+            id: pactor::ID_II,
+            name: "PACTOR-II",
+            group: HF_DATA,
+            blurb: "PACTOR-II: two D-PSK carriers 200 Hz apart, 100 baud; identification and frame structure only (the coding is proprietary)",
+            default_frequency: 14.072e6,
+            sample_rate: pactor::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_500.0,
+            audio: false,
+            keys: "pactor 2 pactor-ii p2 scs dpsk 100 baud winlink hf data",
+        },
+        receiver: pactor::receiver_ii,
+        generator: Some(pactor::generator_ii),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: pactor::ID_III,
+            name: "PACTOR-III",
+            group: HF_DATA,
+            blurb: "PACTOR-III: 2 .. 18 D-PSK carriers on a 120 Hz grid; speed level, symbols and frame structure only (the coding is proprietary)",
+            default_frequency: 14.072e6,
+            sample_rate: pactor::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_500.0,
+            audio: false,
+            keys: "pactor 3 pactor-iii p3 scs dpsk multi carrier winlink hf data",
+        },
+        receiver: pactor::receiver_iii,
+        generator: Some(pactor::generator_iii),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: pactor::ID_IV,
+            name: "PACTOR-IV",
+            group: HF_DATA,
+            blurb: "PACTOR-IV: one 1800 baud carrier at 1500 Hz; identification and constellation estimate only (the coding is proprietary)",
+            default_frequency: 14.072e6,
+            sample_rate: pactor::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_500.0,
+            audio: false,
+            keys: "pactor 4 pactor-iv p4 scs 1800 baud psk qam winlink hf data",
+        },
+        receiver: pactor::receiver_iv,
+        generator: Some(pactor::generator_iv),
+    },
 ];
 
 #[cfg(test)]
 mod tests_fsk;
+#[cfg(test)]
+mod tests_pactor;
 #[cfg(test)]
 mod tests_serial;

@@ -1755,7 +1755,7 @@ impl SerialRx {
                 self.pos += 2;
             }
             self.set_count += 1;
-            let ex = self.set_count % excep_every == 0;
+            let ex = self.set_count.is_multiple_of(excep_every);
             let mut e = [0f64; 4];
             for (v, ev) in e.iter_mut().enumerate() {
                 let t = sym75(v, ex);
@@ -1790,7 +1790,7 @@ impl SerialRx {
                 let s2 = self.eq_sigma2.max(0.005) * 32.0;
                 self.soft_ch.push(((m0 - m1) / (32.0 * s2)) as f32);
             }
-            if self.set_count % excep_every == 0 {
+            if self.set_count.is_multiple_of(excep_every) {
                 self.deinterleave_and_decode();
             }
             if self.eom_hit {
