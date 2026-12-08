@@ -1,13 +1,25 @@
 [package]
 name = "onair-mode-tvcore"
-description = "OnAir modes: tvcore"
+description = "OnAir modes: tvcore (the shared TV library: MPEG-TS, PSI/SI, EPG, subtitles, teletext, captions, player; and Internet TV)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 
+[features]
+default = []
+# H.264 pictures through the openh264 crate (it builds Cisco's bundled C source).
+video = ["dep:openh264"]
+
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+onair_ts = { path = "../../../rust/onair_ts" }
+onair_dvbsi = { path = "../../../rust/onair_dvbsi" }
+symphonia = { version = "0.6.1", default-features = false, features = ["mp1", "mp2", "mp3", "aac"] }
+ureq = "3.6.0"
+aes = "0.9.4"
+cbc = "0.2.1"
+openh264 = { version = "0.9.10", optional = true }
