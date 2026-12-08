@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
 [package]
 name = "onair-mode-sd3"
 description = "OnAir modes: sd3 (GOES GRB / GVAR / CDA / MDL, GK-2A UHRIT / CDAS, S-band CCSDS, UHF cubesats, QO-100, PSK demodulator, LoRa satellites)"
