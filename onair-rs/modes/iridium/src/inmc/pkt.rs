@@ -598,12 +598,12 @@ impl FrameParser {
                         let mut m = std::mem::take(&mut self.mfp);
                         m.resize(self.mfp_total, 0);
                         self.mfp_total = 0;
-                        if (m[0] == 0xb1 || m[0] == 0xb2) && m.len() >= 10 {
-                            // the assembled packet carries no check bytes of its own: two zero bytes stand in for them
-                            m.extend_from_slice(&[0, 0]);
-                            if let Some(x) = self.egc(&m) {
-                                done.push(x);
-                            }
+                        // the assembled packet ends in its own two check bytes (its length counts them); they are not tested
+                        if (m[0] == 0xb1 || m[0] == 0xb2)
+                            && m.len() >= 10
+                            && let Some(x) = self.egc(&m)
+                        {
+                            done.push(x);
                         }
                     }
                 }
@@ -804,5 +804,38 @@ mod tests {
         let (_, bad) = ps.parse_frame(&f);
         assert!(bad.is_empty());
         assert!(ps.packets_bad > 0);
+    }
+
+    #[test]
+    fn multiframe_packet() {
+        let inner = build_egc(&EgcPacket {
+            desc: 0xb1,
+            service: 0x31,
+            continuation: false,
+            priority: 1,
+            repetition: 0,
+            msg_id: 7,
+            packet_no: 1,
+            presentation: 0,
+            address: vec![0xc4, 9, 0, 0],
+            payload: b"NAVAREA IX 99/26 SPLIT ACROSS TWO FRAMES".to_vec(),
+        });
+        let wrap = |d: u8, body: &[u8]| {
+            let mut p = vec![d, (body.len() + 2) as u8];
+            p.extend_from_slice(body);
+            p.extend_from_slice(&[0, 0]);
+            crate::inmc::code::packet_check_set(&mut p);
+            p
+        };
+        let (a, b) = inner.split_at(20);
+        let mut ps = FrameParser::default();
+        let mut done = Vec::new();
+        for pk in [wrap(0xbd, a), wrap(0xbe, b)] {
+            let mut f = vec![0u8; FRAME_BYTES];
+            f[..pk.len()].copy_from_slice(&pk);
+            done.extend(ps.parse_frame(&f).1);
+        }
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].text, "NAVAREA IX 99/26 SPLIT ACROSS TWO FRAMES");
     }
 }
