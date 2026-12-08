@@ -620,7 +620,7 @@ impl RouteService {
                     self.mpd = d;
                     self.sls_tables += 1;
                 }
-                "UserServiceDescription" | "BundleDescription" => {
+                "UserServiceDescription" | "BundleDescription" | "BundleDescriptionROUTE" => {
                     self.usbd = d;
                     self.sls_tables += 1;
                 }
