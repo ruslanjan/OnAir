@@ -2850,6 +2850,8 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-cw",
+ "onair_proto",
 ]
 
 [[package]]
