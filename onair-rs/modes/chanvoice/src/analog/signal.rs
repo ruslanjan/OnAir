@@ -34,6 +34,8 @@ pub struct Tx {
     pub tones: Vec<f64>,
     pub mdc: Option<MdcPacket>,
     pub fsync: Option<(u32, u32, bool)>,
+    /// Clock error of the data burst (MDC-1200 / FleetSync), ppm.
+    pub clock_ppm: f64,
     pub seed: u64,
 }
 
@@ -54,6 +56,7 @@ impl Tx {
             tones: vec![1000.0],
             mdc: None,
             fsync: None,
+            clock_ppm: 0.0,
             seed: (mhz * 1000.0) as u64 & 0xFFFF,
         }
     }
@@ -164,6 +167,21 @@ impl TxState {
         }
         if let Some((f, u, fs2)) = tx.fsync {
             burst = fsync_encode(f, u, fs2, 0.2, 48);
+        }
+        if tx.clock_ppm != 0.0 && !burst.is_empty() {
+            // a transmitter clock off by `clock_ppm`: the burst is played that much faster
+            let k = 1.0 + tx.clock_ppm * 1e-6;
+            let n = (burst.len() as f64 / k) as usize;
+            burst = (0..n)
+                .map(|i| {
+                    let x = i as f64 * k;
+                    let i0 = x as usize;
+                    let f = (x - i0 as f64) as f32;
+                    let a = burst.get(i0).copied().unwrap_or(0.0);
+                    let b = burst.get(i0 + 1).copied().unwrap_or(a);
+                    a + (b - a) * f
+                })
+                .collect();
         }
         let voice_start = if burst.is_empty() {
             0

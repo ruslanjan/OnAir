@@ -65,7 +65,6 @@ fn clean_and_noisy() {
         let mut g = NxdnGen::new(ID, schedule(), snr, cfo, ppm);
         let mut r = rx::NxdnRx::new();
         let d = run(&mut g, &mut r, 12.0, 4096);
-        eprintln!("snr {snr}: {}", d.len());
         check(&d);
     }
 }

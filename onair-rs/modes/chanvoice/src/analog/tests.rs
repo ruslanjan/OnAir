@@ -7,10 +7,16 @@ use super::*;
 use onair_core::{Complex32, Decode, Generator, RxOutput};
 
 fn run(svc: Service, snr: f64, cfo: f64, secs: f64, block: usize) -> Vec<Decode> {
+    run_ppm(svc, snr, cfo, 0.0, secs, block)
+}
+
+/// `ppm`: the clock error of the data bursts.
+fn run_ppm(svc: Service, snr: f64, cfo: f64, ppm: f64, secs: f64, block: usize) -> Vec<Decode> {
     let rate = rate_of(svc);
     let mut sc = demo_scene(svc, 0, rate, snr);
     for t in &mut sc.tx {
         t.cfo_hz = cfo;
+        t.clock_ppm = ppm;
     }
     let mut g = ChvGen::new(id_of(svc), sc);
     let mut r = receiver(svc);
@@ -117,7 +123,7 @@ fn hf_voice() {
 
 #[test]
 fn mdc1200() {
-    let d = run(Service::Mdc, 20.0, 1000.0, 6.0, 4096);
+    let d = run_ppm(Service::Mdc, 16.0, 1000.0, 300.0, 6.0, 4096);
     let mut u: Vec<_> = d
         .iter()
         .filter(|d| f(d, "type") == "mdc1200")
@@ -141,7 +147,7 @@ fn mdc1200() {
 
 #[test]
 fn fleetsync() {
-    let d = run(Service::Fsync, 20.0, -1000.0, 6.0, 4096);
+    let d = run_ppm(Service::Fsync, 16.0, -1000.0, -300.0, 6.0, 4096);
     let mut u: Vec<_> = d
         .iter()
         .filter(|d| f(d, "type") == "fleetsync")
@@ -170,9 +176,6 @@ fn fleetsync() {
 fn mic_finder() {
     let d = run(Service::Mic, 20.0, 0.0, 2.5, 65536);
     let m: Vec<_> = d.iter().filter(|d| f(d, "type") == "mic").collect();
-    for x in &m {
-        eprintln!("{}", x.summary);
-    }
     assert_eq!(m.len(), 3);
     assert!(m.iter().all(|x| f(x, "fm") == "true"));
 }
