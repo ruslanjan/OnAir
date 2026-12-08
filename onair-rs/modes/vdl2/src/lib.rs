@@ -11,6 +11,7 @@ pub mod d8psk;
 pub mod modeac;
 pub mod rs;
 pub mod vdl2;
+pub mod vdl3;
 pub mod vdl4;
 
 use onair_core::{ModeDef, ModeInfo};
@@ -101,5 +102,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: vdl4::receiver,
         generator: Some(vdl4::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: vdl3::ID,
+            name: "VDL3",
+            group: "Aircraft Datalinks",
+            blurb: "VDL Mode 3: management, voice and data bursts on a 25 kHz VHF channel, receive only",
+            default_frequency: vdl3::rx::DEFAULT_CENTER,
+            sample_rate: vdl3::rx::RATE,
+            source_rate: 1_000_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "vdl vdl3 vdl mode 3 tdma d8psk nexcom voice data link golay reed-solomon airband experimental",
+        },
+        receiver: vdl3::receiver,
+        generator: Some(vdl3::generator),
     },
 ];
