@@ -323,7 +323,7 @@ pub fn receiver() -> Box<dyn Receiver> {
 pub fn qi_packet(hm: &[u8], preamble: usize) -> Vec<u8> {
     let mut b = vec![1u8; preamble];
     let mut x = 0u8;
-    let mut byte = |b: &mut Vec<u8>, v: u8| {
+    let byte = |b: &mut Vec<u8>, v: u8| {
         b.push(0);
         let mut par = 0;
         for i in 0..8 {

@@ -11,6 +11,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod uhfrfid;
 pub mod qi;
 pub mod em4100;
 pub mod darc;
@@ -247,5 +248,18 @@ pub const MODES: &[ModeDef] = &[
         "qi wireless charging wpc inductive charger phone load modulation 110 205 khz packet control error",
         qi::receiver,
         qi::generator,
+    ),
+    def(
+        uhfrfid::ID,
+        "UHF RFID reader (EPC Gen2)",
+        "Smart Devices & RFID",
+        "UHF RFID: reader commands, Tari and tag rate",
+        865.7e6,
+        uhfrfid::RATE,
+        2_000_000.0,
+        1_000_000.0,
+        "uhf rfid epc gen2 iso 18000-63 reader query ack select tari pie 865 868 902 928 mhz tag inventory",
+        uhfrfid::receiver,
+        uhfrfid::generator,
     ),
 ];
