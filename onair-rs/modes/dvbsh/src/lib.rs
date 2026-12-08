@@ -7,9 +7,11 @@
 
 pub mod fec;
 pub mod fft;
+pub mod front;
 pub mod ofdm_gen;
 pub mod ofdm;
 pub mod rx;
+pub mod tdm;
 #[cfg(test)]
 mod tests;
 

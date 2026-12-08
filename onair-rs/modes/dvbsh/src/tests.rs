@@ -90,3 +90,51 @@ fn ofdm_2k_qpsk() {
     assert!(pk.len() > 300);
     check_counter(&pk);
 }
+
+fn tdm_run(
+    p: crate::tdm::TdmParams,
+    fs: f64,
+    snr_db: f64,
+    cfo_hz: f64,
+    ppm: f64,
+    seconds: f64,
+    fixed_rate: bool,
+) -> (Vec<[u8; 188]>, crate::tdm::TdmStatus) {
+    use crate::tdm::*;
+    let mut sig = TdmSignal::new(p, counter_source(), fs, snr_db, cfo_hz, ppm, 0.25, 3);
+    let mut rx = TdmReceiver::new(fs, p.bw_mhz);
+    if fixed_rate {
+        rx.set_symbol_rate(p.symbol_rate());
+    }
+    let mut buf = vec![Complex32::new(0.0, 0.0); 8192];
+    let mut ev = Vec::new();
+    let mut done = 0.0;
+    while done < seconds * fs {
+        sig.generate(&mut buf);
+        rx.feed(&buf, &mut ev);
+        done += buf.len() as f64;
+    }
+    let pk = ev
+        .iter()
+        .filter_map(|e| match e {
+            TsEvent::Packet(p) => Some(*p),
+            _ => None,
+        })
+        .collect();
+    (pk, rx.status())
+}
+
+#[test]
+fn tdm_qpsk() {
+    let p = crate::tdm::TdmParams {
+        roll: 1,
+        ofdm_guard: 2,
+        ti: TiConfig { common_multiplier: 1, ..Default::default() },
+        ..Default::default()
+    };
+    let t = std::time::Instant::now();
+    let (pk, st) = tdm_run(p, 64e6 / 7.0, 8.0, 5000.0, 20.0, 1.2, true);
+    eprintln!("{} packets {:?} {:?}", pk.len(), st, t.elapsed());
+    assert!(pk.len() > 300);
+    check_counter(&pk);
+}
