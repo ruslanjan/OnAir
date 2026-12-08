@@ -196,7 +196,11 @@ impl RateMeter {
                 0.0
             };
             let meas = (pk as f64 + frac) * bin;
-            let rs = if (meas - r).abs() < 0.003 * r { r } else { meas };
+            let rs = if (meas - r).abs() < 0.003 * r {
+                r
+            } else {
+                meas
+            };
             if ratio > 2.5 && best.is_none_or(|b| ratio > b.2) {
                 best = Some((rs, a, ratio));
             }
@@ -417,9 +421,7 @@ impl Fy3Receiver {
         self.rs_measured
     }
     pub fn satellite(&self) -> Option<&'static str> {
-        self.scid
-            .and_then(sat_index_by_scid)
-            .map(|i| SATS[i].name)
+        self.scid.and_then(sat_index_by_scid).map(|i| SATS[i].name)
     }
     pub fn picture(&self, inst: Inst) -> Option<&Picture> {
         self.imgs.get(&inst).map(|i| &i.pic)
@@ -507,7 +509,10 @@ impl Fy3Receiver {
 
     fn rate_done(&mut self) {
         let cands = candidates(self.product, self.rate);
-        let res = self.meter.as_ref().and_then(|m| m.result(self.rate, &cands));
+        let res = self
+            .meter
+            .as_ref()
+            .and_then(|m| m.result(self.rate, &cands));
         self.meter = None;
         match res {
             Some((rs, a, _)) => {
@@ -823,14 +828,11 @@ impl Fy3Receiver {
         if !self.imgs.contains_key(&inst) {
             let sat = self.satellite().unwrap_or("FY-3");
             self.pending.push(
-                Decode::new(
-                    self.id,
-                    format!("{sat} {}: picture started", inst.name()),
-                )
-                .field("satellite", sat)
-                .field("instrument", inst.name())
-                .field("channels", inst.channels())
-                .field("width", inst.width()),
+                Decode::new(self.id, format!("{sat} {}: picture started", inst.name()))
+                    .field("satellite", sat)
+                    .field("instrument", inst.name())
+                    .field("channels", inst.channels())
+                    .field("width", inst.width()),
             );
         }
         self.imgs.entry(inst).or_insert_with(|| Img::new(inst))
@@ -955,9 +957,9 @@ impl Fy3Receiver {
             }
             Some(i) if i.is_mwri() => {
                 let mc = mwri_cfg(i);
-                let fs = s
-                    .sync
-                    .get_or_insert_with(|| FrameSync::new(mc.sync, mc.sync_bits, mc.frame_bytes * 8));
+                let fs = s.sync.get_or_insert_with(|| {
+                    FrameSync::new(mc.sync, mc.sync_bits, mc.frame_bytes * 8)
+                });
                 if let Some(g) = gap {
                     fs.gap(g * ZONE, &mut collect);
                 }
@@ -1054,7 +1056,11 @@ impl Fy3Receiver {
             ("colour", Some(ch)) => pic.composite(ch, [false; 3], "colour", "colour"),
             ("colour", None) => pic.channel_image(0, &im.inst.channel_name(0)),
             (v, _) => {
-                let c = v.parse::<usize>().unwrap_or(1).clamp(1, pic.channels.max(1)) - 1;
+                let c = v
+                    .parse::<usize>()
+                    .unwrap_or(1)
+                    .clamp(1, pic.channels.max(1))
+                    - 1;
                 pic.channel_image(c, &im.inst.channel_name(c))
             }
         };
@@ -1066,7 +1072,12 @@ impl Fy3Receiver {
 
     fn tables(&self) -> Vec<TableOut> {
         let kv = |k: &str, v: String| vec![k.to_string(), v];
-        let state = ["searching", "carrier and symbols", "frame sync", "frames good"][self.state() as usize];
+        let state = [
+            "searching",
+            "carrier and symbols",
+            "frame sync",
+            "frames good",
+        ][self.state() as usize];
         let mut rows = vec![
             kv("state", state.into()),
             kv(
@@ -1091,7 +1102,10 @@ impl Fy3Receiver {
                     }
                 ),
             ),
-            kv("carrier offset", format!("{:+.0} Hz", self.dem.current_cfo())),
+            kv(
+                "carrier offset",
+                format!("{:+.0} Hz", self.dem.current_cfo()),
+            ),
             kv("Es/N0", format!("{:.1} dB", self.dem.snr_db())),
             kv("carrier lock", format!("{:.2}", self.dem.carrier_lock)),
             kv(
@@ -1105,7 +1119,10 @@ impl Fy3Receiver {
                     "searching".into()
                 },
             ),
-            kv("frame sync", if self.frame_lock { "yes" } else { "no" }.into()),
+            kv(
+                "frame sync",
+                if self.frame_lock { "yes" } else { "no" }.into(),
+            ),
             kv("sync words", self.asm_hits.to_string()),
             kv("frames good", self.frames_ok.to_string()),
             kv("frames failed", self.frames_bad.to_string()),
@@ -1131,7 +1148,14 @@ impl Fy3Receiver {
         }
         let link = TableOut {
             key: "fy3_link".into(),
-            title: format!("{} link", if self.product == 1 { "FY-3 MPT" } else { "FY-3 AHRPT" }),
+            title: format!(
+                "{} link",
+                if self.product == 1 {
+                    "FY-3 MPT"
+                } else {
+                    "FY-3 AHRPT"
+                }
+            ),
             columns: vec!["item".into(), "value".into()],
             rows,
         };
@@ -1149,7 +1173,14 @@ impl Fy3Receiver {
                         self.scid
                             .and_then(|s| inst_for_vcid(s, v, self.product))
                             .map(|i| i.name().to_string())
-                            .unwrap_or_else(|| if v == 12 { "packets (MWHS, MWTS, ERM)" } else { "-" }.into())
+                            .unwrap_or_else(|| {
+                                if v == 12 {
+                                    "packets (MWHS, MWTS, ERM)"
+                                } else {
+                                    "-"
+                                }
+                                .into()
+                            })
                     };
                     vec![v.to_string(), n.to_string(), what]
                 })
@@ -1273,7 +1304,11 @@ impl Receiver for Fy3Receiver {
         }
     }
     fn status(&self) -> RxStatus {
-        let name = if self.product == 1 { "FY-3 MPT" } else { "FY-3 AHRPT" };
+        let name = if self.product == 1 {
+            "FY-3 MPT"
+        } else {
+            "FY-3 AHRPT"
+        };
         let sat = self.satellite().unwrap_or("FY-3");
         let text = match self.state() {
             3 => format!(
@@ -1317,7 +1352,13 @@ impl Receiver for Fy3Receiver {
         opts.extend(ps.iter().map(|p| p.label.to_string()));
         let refs: Vec<&str> = opts.iter().map(|s| s.as_str()).collect();
         let mut views = vec!["colour".to_string()];
-        let maxch = self.imgs.values().map(|i| i.pic.channels).max().unwrap_or(10).max(10);
+        let maxch = self
+            .imgs
+            .values()
+            .map(|i| i.pic.channels)
+            .max()
+            .unwrap_or(10)
+            .max(10);
         views.extend((1..=maxch).map(|c| c.to_string()));
         let vrefs: Vec<&str> = views.iter().map(|s| s.as_str()).collect();
         let view = if views.contains(&self.view) {
@@ -1326,7 +1367,12 @@ impl Receiver for Fy3Receiver {
             "colour".into()
         };
         vec![
-            Param::choice("satellite", "Satellite", &opts[self.preset.min(ps.len())], &refs),
+            Param::choice(
+                "satellite",
+                "Satellite",
+                &opts[self.preset.min(ps.len())],
+                &refs,
+            ),
             Param::float(
                 "symbol_rate",
                 "Symbol rate (Hz, 0: the preset's or measured)",
@@ -1372,9 +1418,12 @@ impl Receiver for Fy3Receiver {
                 Ok(())
             }
             "view" => {
-                let ok = value == "colour" || value.parse::<usize>().is_ok_and(|c| (1..=32).contains(&c));
+                let ok = value == "colour"
+                    || value.parse::<usize>().is_ok_and(|c| (1..=32).contains(&c));
                 if !ok {
-                    return Err(Error::Format(format!("\"{value}\": colour or a channel number")));
+                    return Err(Error::Format(format!(
+                        "\"{value}\": colour or a channel number"
+                    )));
                 }
                 self.view = value.into();
                 for i in self.imgs.values_mut() {

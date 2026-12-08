@@ -65,11 +65,20 @@ fn ahrpt_virr_pictures() {
     let (rx, out) = run(c, 6e6, 0.8, 4096);
     let pic = rx.picture(Inst::Virr).expect("VIRR picture");
     let n = good_rows(pic, 3, |ch, x, y| (test_pixel(ch, x, y) >> 2) as u8);
-    eprintln!("frames {} bad {} rows {n} rate {}", rx.frames_ok(), rx.frames_bad(), rx.measured_rate());
+    eprintln!(
+        "frames {} bad {} rows {n} rate {}",
+        rx.frames_ok(),
+        rx.frames_bad(),
+        rx.measured_rate()
+    );
     assert!(n >= 4, "{n} good rows, {} frames", rx.frames_ok());
     assert_eq!(rx.measured_rate(), 2.6e6);
     assert_eq!(rx.satellite(), Some("FY-3C"));
-    assert!(out.images.iter().any(|i| i.key == "fy3_virr" && i.is_valid()));
+    assert!(
+        out.images
+            .iter()
+            .any(|i| i.key == "fy3_virr" && i.is_valid())
+    );
     assert!(out.tables.iter().any(|t| t.key == "fy3_link"));
     assert_eq!(out.decodes.len(), 1, "{:?}", out.decodes);
 }
@@ -85,7 +94,12 @@ fn ahrpt_fy3b_rate_measured_inverted_spectrum_swapped_rails() {
     c.swap_iq = true;
     c.duty = 1.0;
     let (rx, _) = run(c, 6e6, 0.6, 4096);
-    eprintln!("frames {} bad {} rate {}", rx.frames_ok(), rx.frames_bad(), rx.measured_rate());
+    eprintln!(
+        "frames {} bad {} rate {}",
+        rx.frames_ok(),
+        rx.frames_bad(),
+        rx.measured_rate()
+    );
     assert_eq!(rx.measured_rate(), 2.8e6);
     assert!(rx.frames_ok() >= 100, "{} frames", rx.frames_ok());
     assert_eq!(rx.satellite(), Some("FY-3B"));
@@ -122,7 +136,11 @@ fn ahrpt_mersi2_of_fy3d() {
             .sum();
         assert_eq!(l[x], ((s / 16) >> 4) as u8, "x {x}");
     }
-    assert!(out.images.iter().any(|i| i.key == "fy3_mersi2" && i.partial));
+    assert!(
+        out.images
+            .iter()
+            .any(|i| i.key == "fy3_mersi2" && i.partial)
+    );
 }
 
 #[test]
@@ -166,7 +184,9 @@ fn bad_input_does_not_panic() {
         let mut junk = vec![Complex32::new(f32::NAN, f32::INFINITY); 300_000];
         let mut s = 1u64;
         for (i, v) in junk.iter_mut().enumerate().skip(1000) {
-            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             *v = Complex32::new((s >> 40) as f32 / 1e7 - 0.8, (i % 7) as f32 * 1e20);
         }
         rx.process(&junk, &mut out);

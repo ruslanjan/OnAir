@@ -149,7 +149,8 @@ impl HrptGen {
                 break z;
             }
             let l = self.make_line(self.line);
-            self.mux.add(self.c.apid, 3, self.seq, &encode_avhrr_packet(&l));
+            self.mux
+                .add(self.c.apid, 3, self.seq, &encode_avhrr_packet(&l));
             self.seq = (self.seq + 1) & 0x3FFF;
             // a housekeeping-sized packet of another APID
             self.mux.add(30, 3, self.seq, &[0x5A; 100]);

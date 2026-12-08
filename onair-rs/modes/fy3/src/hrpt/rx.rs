@@ -541,7 +541,12 @@ impl HrptReceiver {
 
     fn tables(&self) -> Vec<TableOut> {
         let kv = |k: &str, v: String| vec![k.to_string(), v];
-        let state = ["searching", "carrier and symbols", "frame sync", "frames good"][self.state() as usize];
+        let state = [
+            "searching",
+            "carrier and symbols",
+            "frame sync",
+            "frames good",
+        ][self.state() as usize];
         let mut rows = vec![
             kv("state", state.into()),
             kv(
@@ -564,8 +569,14 @@ impl HrptReceiver {
                     _ => "-".into(),
                 },
             ),
-            kv("symbol rate", format!("{:.4} Msym/s", self.var.symbol_rate() / 1e6)),
-            kv("carrier offset", format!("{:+.0} Hz", self.dem.current_cfo())),
+            kv(
+                "symbol rate",
+                format!("{:.4} Msym/s", self.var.symbol_rate() / 1e6),
+            ),
+            kv(
+                "carrier offset",
+                format!("{:+.0} Hz", self.dem.current_cfo()),
+            ),
             kv("Es/N0", format!("{:.1} dB", self.dem.snr_db())),
             kv("carrier lock", format!("{:.2}", self.dem.carrier_lock)),
             kv(
@@ -583,7 +594,10 @@ impl HrptReceiver {
             kv("frames good", self.frames_ok.to_string()),
             kv("frames failed", self.frames_bad.to_string()),
             kv("RS bytes corrected", self.rs_corrected.to_string()),
-            kv("packets", format!("{} ({} lost)", self.packets, self.packets_lost)),
+            kv(
+                "packets",
+                format!("{} ({} lost)", self.packets, self.packets_lost),
+            ),
             kv("AVHRR lines", self.lines.to_string()),
         ];
         if let Some(ms) = self.onboard_ms {
@@ -645,7 +659,8 @@ impl Receiver for HrptReceiver {
                 .max(1)
                 .min(iq.len() - at);
             syms.clear();
-            self.dem.feed(&iq[at..at + k], &mut |i, q| syms.push((i, q)));
+            self.dem
+                .feed(&iq[at..at + k], &mut |i, q| syms.push((i, q)));
             for &(i, q) in &syms {
                 self.symbol(i, q);
             }

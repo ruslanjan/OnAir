@@ -473,7 +473,8 @@ pub const VIRR_CHANNELS: usize = 10;
 pub const VIRR_WIDTH: usize = 2048;
 pub const VIRR_WORD_BIT: usize = 436 * 8 + 2;
 pub const VIRR_LINE_MS: f64 = 1000.0 / 6.0;
-pub const VIRR_SYNC: u64 = 0b1010_0001_0001_0110_1111_1101_0111_0001_1001_1101_1000_0011_1100_1001_0101;
+pub const VIRR_SYNC: u64 =
+    0b1010_0001_0001_0110_1111_1101_0111_0001_1001_1101_1000_0011_1100_1001_0101;
 const VIRR_TIME: usize = 26041 * 8 + 2;
 
 #[derive(Clone, Debug)]
@@ -618,11 +619,17 @@ pub fn decode_mwri_frame(inst: Inst, f: &[u8]) -> Option<MwriLine> {
     }
     let t = if inst == Inst::Mwri2 {
         let days = (f[18] as u32) << 8 | f[19] as u32;
-        let ms = (f[20] as u64) << 24 | (f[21] as u64) << 16 | (f[22] as u64) << 8 | (f[23] & 0xF0) as u64;
+        let ms = (f[20] as u64) << 24
+            | (f[21] as u64) << 16
+            | (f[22] as u64) << 8
+            | (f[23] & 0xF0) as u64;
         (EPOCH_2000_DAYS + days as f64) * 86400.0 + ms as f64 / 1e4 + 12.0 * 3600.0
     } else {
         let days = (f[14] as u32) << 8 | f[15] as u32;
-        let ms = (f[16] as u64) << 24 | (f[17] as u64) << 16 | (f[18] as u64) << 8 | (f[19] & 0xF0) as u64;
+        let ms = (f[16] as u64) << 24
+            | (f[17] as u64) << 16
+            | (f[18] as u64) << 8
+            | (f[19] & 0xF0) as u64;
         let sub = ((f[20] & 3) as u32) << 8 | f[21] as u32;
         (EPOCH_2000_DAYS + days as f64) * 86400.0
             + ms as f64 / 1e3
@@ -647,11 +654,10 @@ pub fn encode_mwri_frame(inst: Inst, l: &MwriLine) -> Vec<u8> {
     for ch in 0..c.channels {
         for i in 0..c.width {
             let p = c.data_byte + ch * c.ch_stride + i * 2;
-            let v = l
-                .px
-                .get(ch * c.width + (c.width - 1 - i))
-                .copied()
-                .unwrap_or(0);
+            let v =
+                l.px.get(ch * c.width + (c.width - 1 - i))
+                    .copied()
+                    .unwrap_or(0);
             if c.little_endian {
                 out[p] = v as u8;
                 out[p + 1] = (v >> 8) as u8;
@@ -724,7 +730,7 @@ impl FrameSync {
     fn bit(&mut self, bit: u8) {
         self.acc = self.acc << 1 | bit;
         self.nbits += 1;
-        if self.nbits % 8 == 0 {
+        if self.nbits.is_multiple_of(8) {
             self.cur.push(self.acc);
         }
     }
@@ -794,6 +800,7 @@ pub struct MersiCfg {
     pub time3g: bool,
 }
 
+#[allow(clippy::too_many_arguments)]
 const fn mc(
     ch250: usize,
     ch1000: usize,
@@ -906,7 +913,7 @@ impl MersiReader {
     fn take_bit(&mut self, bit: u8, out: &mut Vec<MersiRow>) {
         self.byte_acc = self.byte_acc << 1 | bit;
         self.cur_bits += 1;
-        if self.cur_bits % 8 == 0 {
+        if self.cur_bits.is_multiple_of(8) {
             self.cur.push(self.byte_acc);
         }
         if self.cur_bits == 80 && !self.was_head && self.cur.len() >= 2 {
@@ -1003,7 +1010,8 @@ impl MersiReader {
                 + 12.0 * 3600.0
         } else {
             let days = (f[9] as u32) << 8 | f[10] as u32;
-            let ms = (f[11] as u64) << 24 | (f[12] as u64) << 16 | (f[13] as u64) << 8 | f[14] as u64;
+            let ms =
+                (f[11] as u64) << 24 | (f[12] as u64) << 16 | (f[13] as u64) << 8 | f[14] as u64;
             (EPOCH_2000_DAYS + days as f64) * 86400.0 + ms as f64 / c.ms_scale + 12.0 * 3600.0
         };
         self.last_time = if t > 1.1e9 && t < 3.0e9 { t } else { 0.0 };
@@ -1083,7 +1091,12 @@ pub fn encode_mersi_scan(
     let ms = (rem * c.ms_scale).round() as u64;
     if !c.time3g {
         let (t0, t1) = ((days >> 8) as u8, days as u8);
-        let (t2, t3, t4, t5) = ((ms >> 24) as u8, (ms >> 16) as u8, (ms >> 8) as u8, ms as u8);
+        let (t2, t3, t4, t5) = (
+            (ms >> 24) as u8,
+            (ms >> 16) as u8,
+            (ms >> 8) as u8,
+            ms as u8,
+        );
         head[8] = ((t4 & 15) << 4) | (t5 >> 4);
         head[9] = ((t5 & 15) << 4) | (t3 >> 4);
         head[10] = ((t3 & 15) << 4) | (t4 >> 4);
@@ -1110,7 +1123,12 @@ pub fn encode_mersi_scan(
         let mut body = vec![0u8; bits / 8 + 2];
         put_bits(&mut body, 0, 10, marker as u32);
         for x in 0..npx {
-            put_bits(&mut body, base + x * 12, 12, (pixel(ch, x, y) & 0xFFF) as u32);
+            put_bits(
+                &mut body,
+                base + x * 12,
+                12,
+                (pixel(ch, x, y) & 0xFFF) as u32,
+            );
         }
         for i in 0..bits {
             out.put((body[i >> 3] >> (7 - (i & 7)) & 1) as u64, 1);
@@ -1135,7 +1153,8 @@ pub fn encode_mersi_scan(
 }
 
 // ------------------------------------------------------------------ test picture
-/// The test pictures' 10-bit pixel of a channel at (x, y).
+/// The test pictures' 10-bit pixel of a channel at (x, y) (the C++ constants, 6.283 included).
+#[allow(clippy::approx_constant)]
 pub fn test_pixel(c: usize, x: usize, y: usize) -> u16 {
     let fx = x as f64 / 2048.0;
     let fy = (y % 64) as f64 / 64.0;
@@ -1165,7 +1184,9 @@ mod tests {
     fn diff_coder_round_trip_under_ambiguity() {
         let mut e = DiffEncoder::default();
         let mut d = DiffDecoder::default();
-        let data: Vec<(u8, u8)> = (0..200u32).map(|i| ((i * 7 % 3 == 0) as u8, (i % 5 < 2) as u8)).collect();
+        let data: Vec<(u8, u8)> = (0..200u32)
+            .map(|i| ((i * 7 % 3 == 0) as u8, (i % 5 < 2) as u8))
+            .collect();
         let rails: Vec<(u8, u8)> = data.iter().map(|&(h, l)| e.push(h, l)).collect();
         // straight
         let back: Vec<(u8, u8)> = rails.iter().map(|&(x, y)| d.push(x, y)).collect();
@@ -1253,7 +1274,11 @@ mod tests {
                 r.push(z, &mut rows);
             }
             let c = mersi_cfg(inst);
-            assert_eq!(r.lines as usize, 2 * (c.ch250 * 40 + c.ch1000 * 10), "{inst:?}");
+            assert_eq!(
+                r.lines as usize,
+                2 * (c.ch250 * 40 + c.ch1000 * 10),
+                "{inst:?}"
+            );
             let w = inst.width();
             // the last version of each row of scan 1
             let last = |ch: usize, row: usize| {

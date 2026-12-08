@@ -6,7 +6,11 @@
 //! C++ app does; see THIRD_PARTY.md.
 
 // index loops mirror the C++ they port; nested ifs keep its structure
-#![allow(clippy::needless_range_loop, clippy::collapsible_if)]
+#![allow(
+    clippy::needless_range_loop,
+    clippy::collapsible_if,
+    clippy::should_implement_trait
+)]
 
 pub mod ccsds;
 pub mod demod;

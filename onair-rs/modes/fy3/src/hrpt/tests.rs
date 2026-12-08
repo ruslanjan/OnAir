@@ -48,10 +48,18 @@ fn metop_avhrr() {
     c.clock_ppm = 30.0;
     let (rx, out) = run(c, None, 1.0, 4096);
     let n = good_rows(rx.picture(), 5, avhrr);
-    eprintln!("MetOp frames {} bad {} rows {n}", rx.frames_ok(), rx.frames_bad());
+    eprintln!(
+        "MetOp frames {} bad {} rows {n}",
+        rx.frames_ok(),
+        rx.frames_bad()
+    );
     assert!(n >= 4, "{n} rows, {} frames", rx.frames_ok());
     assert_eq!(rx.satellite(), Some("MetOp-B"));
-    assert!(out.images.iter().any(|i| i.key == "hrpt_avhrr" && i.is_valid()));
+    assert!(
+        out.images
+            .iter()
+            .any(|i| i.key == "hrpt_avhrr" && i.is_valid())
+    );
     assert!(out.tables.iter().any(|t| t.key == "hrpt_frames"));
     assert_eq!(out.decodes.len(), 1);
 }
@@ -63,7 +71,11 @@ fn noaa_hrpt_automatic() {
     c.cfo_hz = -20_000.0;
     let (rx, _) = run(c.clone(), Some("NOAA HRPT"), 1.2, 4096);
     let n = good_rows(rx.picture(), 5, avhrr);
-    eprintln!("NOAA frames {} bad {} rows {n}", rx.frames_ok(), rx.frames_bad());
+    eprintln!(
+        "NOAA frames {} bad {} rows {n}",
+        rx.frames_ok(),
+        rx.frames_bad()
+    );
     assert!(n >= 5, "{n} rows");
     assert_eq!(rx.satellite(), Some("NOAA-19"));
     // automatic: MetOp is tried first (two turns of 3 s), then NOAA
@@ -96,7 +108,9 @@ fn bad_input_does_not_panic() {
     let mut junk = vec![Complex32::new(f32::NAN, f32::INFINITY); 200_000];
     let mut s = 7u64;
     for v in junk.iter_mut().skip(500) {
-        s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         *v = Complex32::new((s >> 40) as f32 / 1e7 - 0.8, (s >> 20 & 0xFFF) as f32);
     }
     rx.process(&junk, &mut out);
