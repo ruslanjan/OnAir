@@ -1,9 +1,235 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: sd3 (not ported yet).
+//! OnAir modes of the C++ folders core/src/sd3 (SatDump tier 3: GOES GRB, GVAR, CDA and MDL, GK-2A UHRIT and CDAS, the S-band
+//! CCSDS satellite table, the UHF cubesats Geoscan, Lucky-7, Spino and Erminaz), core/src/qo100 (QO-100), core/src/pskdsp
+//! (the experimental PSK demodulator) and core/src/lorasat (LoRa satellites).
+//!
+//! Formats and link parameters of the sd3 modes from SatDump (https://github.com/SatDump/SatDump, GPL-3.0, Copyright Aang23
+//! and contributors); see THIRD_PARTY.md.
+//!
+//! Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
 
-use onair_core::ModeDef;
+// Ported index-heavy DSP code reads closest to its source with index loops.
+#![allow(clippy::needless_range_loop)]
+
+pub mod demod;
+pub mod links;
+pub mod proto;
+pub mod rs;
+pub mod rx;
+#[cfg(test)]
+mod tests;
+pub mod tx;
+
+use links::Profile;
+use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
+
+const WX_HI: &str = "Weather Sats - High Rate";
+const CUBE: &str = "CubeSats & Small Sats";
+
+/// The receiver input rate of a table profile.
+pub const fn profile_rate(p: Profile) -> f64 {
+    match p {
+        Profile::Grb => 12e6,
+        Profile::Gvar => 6e6,
+        Profile::Cda => 250e3,
+        Profile::Mdl => 1e6,
+        Profile::Uhrit => 20e6,
+        Profile::Cdas => 8e6,
+        Profile::Sband => 10e6,
+        _ => 48e3,
+    }
+}
+
+macro_rules! table_mode {
+    ($rx:ident, $gen:ident, $id:literal, $p:expr) => {
+        fn $rx() -> Box<dyn Receiver> {
+            Box::new(rx::LinkReceiver::new(ModeId($id), $p, profile_rate($p)))
+        }
+        fn $gen() -> Box<dyn Generator> {
+            Box::new(tx::LinkGen::new(
+                ModeId($id),
+                $p,
+                profile_rate($p),
+                tx::GenCfg::default(),
+            ))
+        }
+    };
+}
+
+table_mode!(rx_gvar, gen_gvar, "goes_gvar", Profile::Gvar);
+table_mode!(rx_cda, gen_cda, "goes_cda", Profile::Cda);
+table_mode!(rx_mdl, gen_mdl, "goes_mdl", Profile::Mdl);
+table_mode!(rx_cdas, gen_cdas, "gk_2a_cdas", Profile::Cdas);
+table_mode!(rx_sband, gen_sband, "s_band_ccsds", Profile::Sband);
+table_mode!(rx_geoscan, gen_geoscan, "geoscan", Profile::Geoscan);
+table_mode!(rx_lucky7, gen_lucky7, "lucky_7", Profile::Lucky7);
+table_mode!(rx_spino, gen_spino, "spino", Profile::Spino);
+table_mode!(rx_erminaz, gen_erminaz, "erminaz", Profile::Erminaz);
+
+#[allow(clippy::too_many_arguments)]
+const fn info(
+    id: &'static str,
+    name: &'static str,
+    group: &'static str,
+    blurb: &'static str,
+    f: f64,
+    rate: f64,
+    source_rate: f64,
+    bw: f64,
+    keys: &'static str,
+) -> ModeInfo {
+    ModeInfo {
+        id: ModeId(id),
+        name,
+        group,
+        blurb,
+        default_frequency: f,
+        sample_rate: rate,
+        source_rate,
+        bandwidth: bw,
+        band_center: 0.0,
+        audio: false,
+        keys,
+    }
+}
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: info(
+            "geoscan",
+            "Geoscan",
+            CUBE,
+            "Geoscan cubesats: 9k6 FSK frames on 70 cm",
+            435.87e6,
+            48e3,
+            250e3,
+            20e3,
+            "geoscan cubesat stratosat rtu mirea tusur vizard colibri horizon 9600 fsk 70cm uhf",
+        ),
+        receiver: rx_geoscan,
+        generator: Some(gen_geoscan),
+    },
+    ModeDef {
+        info: info(
+            "lucky_7",
+            "Lucky-7",
+            CUBE,
+            "Lucky-7 cubesat: 4k8 FSK frames",
+            437.525e6,
+            48e3,
+            250e3,
+            12e3,
+            "lucky-7 lucky7 cubesat 437.525 4800 fsk si4462",
+        ),
+        receiver: rx_lucky7,
+        generator: Some(gen_lucky7),
+    },
+    ModeDef {
+        info: info(
+            "spino",
+            "Spino",
+            CUBE,
+            "Spino cubesat: 2k4 FSK frames",
+            435.2e6,
+            48e3,
+            250e3,
+            8e3,
+            "spino amsat-f cubesat 435.2 2400 fsk",
+        ),
+        receiver: rx_spino,
+        generator: Some(gen_spino),
+    },
+    ModeDef {
+        info: info(
+            "erminaz",
+            "Erminaz",
+            CUBE,
+            "Erminaz cubesat: 9k6 FSK CCSDS frames",
+            435.775e6,
+            48e3,
+            250e3,
+            20e3,
+            "erminaz cubesat 435.775 9600 fsk ccsds",
+        ),
+        receiver: rx_erminaz,
+        generator: Some(gen_erminaz),
+    },
+    ModeDef {
+        info: info(
+            "goes_gvar",
+            "GOES GVAR",
+            WX_HI,
+            "GOES GVAR: imager broadcast (retired, recordings)",
+            1685.7e6,
+            6e6,
+            6e6,
+            3.2e6,
+            "goes gvar 1685.7 bpsk imager goes-n retired",
+        ),
+        receiver: rx_gvar,
+        generator: Some(gen_gvar),
+    },
+    ModeDef {
+        info: info(
+            "goes_cda",
+            "GOES CDA",
+            WX_HI,
+            "GOES CDA: telemetry frames at 1693 MHz (needs a dish)",
+            1693e6,
+            250e3,
+            1e6,
+            80e3,
+            "goes cda telemetry 1693 1694 goes-n goes-r",
+        ),
+        receiver: rx_cda,
+        generator: Some(gen_cda),
+    },
+    ModeDef {
+        info: info(
+            "goes_mdl",
+            "GOES MDL",
+            WX_HI,
+            "GOES MDL: multi-use data link frames (needs a dish)",
+            1681.5e6,
+            1e6,
+            3e6,
+            320e3,
+            "goes mdl multi use data link 1681.5 qpsk",
+        ),
+        receiver: rx_mdl,
+        generator: Some(gen_mdl),
+    },
+    ModeDef {
+        info: info(
+            "gk_2a_cdas",
+            "GK-2A CDAS",
+            WX_HI,
+            "GK-2A CDAS: frames (needs a dish, 8 Msps)",
+            1690e6,
+            8e6,
+            8e6,
+            4.7e6,
+            "gk-2a gk2a cdas qpsk 3.096 kma",
+        ),
+        receiver: rx_cdas,
+        generator: Some(gen_cdas),
+    },
+    ModeDef {
+        info: info(
+            "s_band_ccsds",
+            "S-band CCSDS",
+            WX_HI,
+            "S-band CCSDS: satellite table, frames (needs a tracking dish)",
+            2282.5e6,
+            10e6,
+            10e6,
+            4.8e6,
+            "s-band sband ccsds telemetry falcon 9 starship crew dragon jason cloudsat formosat hinode smap dscovr iris cheops prefire swot tropics",
+        ),
+        receiver: rx_sband,
+        generator: Some(gen_sband),
+    },
+];

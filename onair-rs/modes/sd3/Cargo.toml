@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-sd3"
-description = "OnAir modes: sd3"
+description = "OnAir modes: sd3 (GOES GRB / GVAR / CDA / MDL, GK-2A UHRIT / CDAS, S-band CCSDS, UHF cubesats, QO-100, PSK demodulator, LoRa satellites)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,6 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-wxsat.workspace = true
 log.workspace = true
+rustfft.workspace = true
