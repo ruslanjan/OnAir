@@ -297,7 +297,11 @@ impl VorRx {
         }
         let (y0, y1, y2) = (at(best - 1), at(best), at(best + 1));
         let den = y0 - 2.0 * y1 + y2;
-        let frac = if den != 0.0 { 0.5 * (y0 - y2) / den } else { 0.0 };
+        let frac = if den != 0.0 {
+            0.5 * (y0 - y2) / den
+        } else {
+            0.0
+        };
         let f = (best as f64 + frac.clamp(-0.5, 0.5)) * bin;
         let pc: f64 = (best - 2..=best + 2).map(at).sum();
         let a2 = pc / (n as f64 * sw2);
@@ -423,7 +427,8 @@ impl VorRx {
             }
             if self.st.vor_valid {
                 d = d.field("radial_deg", format!("{:.1}", self.st.radial_deg));
-                d.summary.push_str(&format!(", radial {:.1}", self.st.radial_deg));
+                d.summary
+                    .push_str(&format!(", radial {:.1}", self.st.radial_deg));
             }
             if self.st.ils_valid {
                 d = d.field("ddm", format!("{:.4}", self.st.ddm));
@@ -696,7 +701,11 @@ impl VorRx {
                         MARKER_NAMES[s.marker - 1],
                         MARKER_HZ[s.marker - 1],
                         s.marker_depth * 100.0,
-                        if s.marker_keying_ok { ", keying fits" } else { "" }
+                        if s.marker_keying_ok {
+                            ", keying fits"
+                        } else {
+                            ""
+                        }
                     )
                 } else {
                     "-".into()
@@ -825,7 +834,9 @@ impl Receiver for VorRx {
                 return Ok(());
             }
         }
-        Err(onair_core::Error::Unsupported(format!("no setting \"{key}\"")))
+        Err(onair_core::Error::Unsupported(format!(
+            "no setting \"{key}\""
+        )))
     }
 
     fn set_tuning(&mut self, center: f64, offset: f64) {
@@ -1156,9 +1167,14 @@ mod tests {
         let d = run(&mut rx, &mut g, 24.0, 4096);
         assert!(rx.st.vor_valid, "no radial");
         let err = ang_diff(rx.st.radial_deg, radial).abs();
-        assert!(err < 1.5, "radial {} vs {radial} (snr {snr}, cfo {cfo})", rx.st.radial_deg);
         assert!(
-            d.iter().any(|x| x.fields.iter().any(|(k, v)| k == "ident" && v == "DXB")),
+            err < 1.5,
+            "radial {} vs {radial} (snr {snr}, cfo {cfo})",
+            rx.st.radial_deg
+        );
+        assert!(
+            d.iter()
+                .any(|x| x.fields.iter().any(|(k, v)| k == "ident" && v == "DXB")),
             "no ident: {d:?}"
         );
         rx
@@ -1186,7 +1202,11 @@ mod tests {
         rx.set_tuning(110.3e6, 0.0);
         let d = run(&mut rx, &mut g, 24.0, 4096);
         assert_eq!(rx.func(), NavFunction::Localizer);
-        assert!(rx.st.ils_valid && (rx.st.ddm - 0.05).abs() < 0.004, "ddm {}", rx.st.ddm);
+        assert!(
+            rx.st.ils_valid && (rx.st.ddm - 0.05).abs() < 0.004,
+            "ddm {}",
+            rx.st.ddm
+        );
         assert!(d.iter().any(|x| x.summary.contains("IDXB")), "{d:?}");
 
         let mut g = VorGen::new(

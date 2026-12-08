@@ -139,7 +139,9 @@ pub fn analyze(x: &[C32], fs: f64, hint: i64) -> Analysis {
     if fs < 100_000.0 || n < (0.45 * fs) as usize || n <= lh + 8 * d1 as usize {
         return res;
     }
-    let h: Vec<f32> = (0..lh).map(|t| pulse_envelope(t as f64 / fs * 1e6) as f32).collect();
+    let h: Vec<f32> = (0..lh)
+        .map(|t| pulse_envelope(t as f64 / fs * 1e6) as f32)
+        .collect();
     let sumh: f64 = h.iter().map(|&v| v as f64).sum();
     let sumh2: f64 = h.iter().map(|&v| (v as f64) * (v as f64)).sum();
     let gain_a = sumh2 / sumh;
@@ -306,7 +308,11 @@ pub fn analyze(x: &[C32], fs: f64, hint: i64) -> Analysis {
         let y1 = cc[jb] as f64;
         let y2 = cc[wrap(jb as i64 + 1)] as f64;
         let den = y0 - 2.0 * y1 + y2;
-        let delta = if den.abs() > 1e-12 { (0.5 * (y0 - y2) / den).clamp(-0.5, 0.5) } else { 0.0 };
+        let delta = if den.abs() > 1e-12 {
+            (0.5 * (y0 - y2) / den).clamp(-0.5, 0.5)
+        } else {
+            0.0
+        };
         let pos = jb as f64 + delta;
         let vmean = y1 / 8.0;
         let mut v9 = f32::MIN;
@@ -330,7 +336,11 @@ pub fn analyze(x: &[C32], fs: f64, hint: i64) -> Analysis {
                 acc += d * d;
             }
         }
-        let wt = if acc.norm() > 0.0 { 0.5 * acc.arg() } else { 0.0 };
+        let wt = if acc.norm() > 0.0 {
+            0.5 * acc.arg()
+        } else {
+            0.0
+        };
         raws.push(Raw {
             pos,
             ninth,
@@ -361,7 +371,8 @@ pub fn analyze(x: &[C32], fs: f64, hint: i64) -> Analysis {
     }
     let mut refs: Vec<Ref> = Vec::new();
     let mut qacc = vec![0f64; (2 * q + 1) as usize];
-    let pat_of = |mst: bool, a: usize, i: i64| phase_pattern(mst, (if i & 1 == 0 { a } else { 1 - a }) == 1);
+    let pat_of =
+        |mst: bool, a: usize, i: i64| phase_pattern(mst, (if i & 1 == 0 { a } else { 1 - a }) == 1);
     for r in &raws {
         let pi = r.pos.round() as i64;
         let rot: Vec<C32> = (0..8)
@@ -430,7 +441,10 @@ pub fn analyze(x: &[C32], fs: f64, hint: i64) -> Analysis {
                         mc[i1 as usize + 2],
                     );
                     let v = (p1
-                        + ((p2 - p0) + ((p0 * 2.0 - p1 * 5.0 + p2 * 4.0 - p3) + ((p1 - p2) * 3.0 + p3 - p0) * f) * f)
+                        + ((p2 - p0)
+                            + ((p0 * 2.0 - p1 * 5.0 + p2 * 4.0 - p3)
+                                + ((p1 - p2) * 3.0 + p3 - p0) * f)
+                                * f)
                             * (0.5 * f))
                         * rot[k];
                     let sg = if pat[k] == b'+' { 1.0 } else { -1.0 };
@@ -505,7 +519,11 @@ pub fn analyze(x: &[C32], fs: f64, hint: i64) -> Analysis {
             toa_us: 0.0,
             level_db: (20.0 * (pw.sqrt() / (8.0 * gain_a)).max(1e-9).log10()) as f32,
             margin_db: r.margin,
-            code: if (if last_cl == 0 { r.a } else { 1 - r.a }) == 1 { 'B' } else { 'A' },
+            code: if (if last_cl == 0 { r.a } else { 1 - r.a }) == 1 {
+                'B'
+            } else {
+                'A'
+            },
             code_score: (1.0 - r.second / r.acc).max(0.0) as f32,
             groups: mcount as usize,
             ninth: r.ninth,
@@ -536,7 +554,8 @@ pub fn analyze(x: &[C32], fs: f64, hint: i64) -> Analysis {
         s.master = rf == Some(i);
         s.toa_us = (s.abs_us - ref_pos).rem_euclid(gri as f64);
     }
-    res.stations.sort_by(|a, b| b.master.cmp(&a.master).then(a.toa_us.total_cmp(&b.toa_us)));
+    res.stations
+        .sort_by(|a, b| b.master.cmp(&a.master).then(a.toa_us.total_cmp(&b.toa_us)));
     // averaged pulse of the first station
     {
         let s0 = &res.stations[0];
@@ -575,7 +594,13 @@ pub fn analyze(x: &[C32], fs: f64, hint: i64) -> Analysis {
         }
         res.pulse_env = acc
             .iter()
-            .map(|v| if used > 0 { (v / (used * 8) as f64) as f32 } else { 0.0 })
+            .map(|v| {
+                if used > 0 {
+                    (v / (used * 8) as f64) as f32
+                } else {
+                    0.0
+                }
+            })
             .collect();
     }
     res.found = true;
@@ -635,7 +660,11 @@ impl LoranRx {
         let r = analyze(&lin, RATE, self.last_gri);
         self.analyses += 1;
         if r.found {
-            self.consec = if r.gri_us == self.last_gri { self.consec + 1 } else { 1 };
+            self.consec = if r.gri_us == self.last_gri {
+                self.consec + 1
+            } else {
+                1
+            };
             self.last_gri = r.gri_us;
         } else {
             self.consec = 0;
@@ -672,7 +701,11 @@ impl LoranRx {
                 "Loran-C GRI {} ({chain}), {} station(s), TOA {}",
                 r.gri_us / 10,
                 r.stations.len(),
-                if toas.is_empty() { "-".into() } else { toas.join(" / ") }
+                if toas.is_empty() {
+                    "-".into()
+                } else {
+                    toas.join(" / ")
+                }
             ),
         )
         .field("gri", r.gri_us / 10)
@@ -720,10 +753,18 @@ impl LoranRx {
             } else {
                 "Loran-C: searching".into()
             },
-            columns: ["Station", "TOA us", "Level dBFS", "Margin dB", "Code", "9th pulse", "CFO Hz"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            columns: [
+                "Station",
+                "TOA us",
+                "Level dBFS",
+                "Margin dB",
+                "Code",
+                "9th pulse",
+                "CFO Hz",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows,
         }
     }
@@ -761,7 +802,10 @@ impl Receiver for LoranRx {
         let hop = RATE as usize;
         for &x in iq {
             let x = clean(x, 1e3);
-            let y = self.lp.push(C64::new(x.re as f64, x.im as f64)).unwrap_or_default();
+            let y = self
+                .lp
+                .push(C64::new(x.re as f64, x.im as f64))
+                .unwrap_or_default();
             let l = self.ring.len();
             self.ring[self.wr] = C32::new(y.re as f32, y.im as f32);
             self.wr = (self.wr + 1) % l;
@@ -784,7 +828,11 @@ impl Receiver for LoranRx {
 
     fn status(&self) -> RxStatus {
         let r = &self.last;
-        let level = r.stations.iter().map(|s| s.level_db).fold(-200f32, f32::max);
+        let level = r
+            .stations
+            .iter()
+            .map(|s| s.level_db)
+            .fold(-200f32, f32::max);
         RxStatus {
             locked: self.locked,
             level_db: level,
@@ -847,9 +895,21 @@ impl Default for LoranGenConfig {
             clock_ppm: 0.0,
             first_group_us: 12_345.0,
             stations: vec![
-                GenStation { master: true, delay_us: 0.0, amp: 0.3 },
-                GenStation { master: false, delay_us: 23_456.7, amp: 0.2 },
-                GenStation { master: false, delay_us: 41_234.5, amp: 0.15 },
+                GenStation {
+                    master: true,
+                    delay_us: 0.0,
+                    amp: 0.3,
+                },
+                GenStation {
+                    master: false,
+                    delay_us: 23_456.7,
+                    amp: 0.2,
+                },
+                GenStation {
+                    master: false,
+                    delay_us: 41_234.5,
+                    amp: 0.15,
+                },
             ],
             snr_db: 10.0,
             seed: 1,
@@ -873,7 +933,12 @@ impl LoranGen {
         } else {
             0.0
         };
-        LoranGen { rng: Noise::new(c.seed), sigma, n: 0, c }
+        LoranGen {
+            rng: Noise::new(c.seed),
+            sigma,
+            n: 0,
+            c,
+        }
     }
 }
 
@@ -906,7 +971,11 @@ impl Generator for LoranGen {
                 };
                 let e = pulse_envelope(u - t0);
                 if e > 0.0 {
-                    env += if pat[kk] == b'+' { s.amp * e } else { -s.amp * e };
+                    env += if pat[kk] == b'+' {
+                        s.amp * e
+                    } else {
+                        -s.amp * e
+                    };
                 }
             }
             let ph = TWO_PI * self.c.carrier_hz * (tus * 1e-6);
@@ -957,8 +1026,16 @@ mod tests {
         assert!(r.found && r.gri_us == 99_600, "{r:?}");
         assert_eq!(r.stations.len(), 3);
         assert!(r.master_found && r.stations[0].master && r.stations[0].code_master);
-        assert!((r.stations[1].toa_us - 23_456.7).abs() < 0.3, "{}", r.stations[1].toa_us);
-        assert!((r.stations[2].toa_us - 41_234.5).abs() < 0.3, "{}", r.stations[2].toa_us);
+        assert!(
+            (r.stations[1].toa_us - 23_456.7).abs() < 0.3,
+            "{}",
+            r.stations[1].toa_us
+        );
+        assert!(
+            (r.stations[2].toa_us - 41_234.5).abs() < 0.3,
+            "{}",
+            r.stations[2].toa_us
+        );
         // the averaged pulse peaks about 65 us after its start
         let (mut bi, mut bv) = (0, f32::MIN);
         for (i, &v) in r.pulse_env.iter().enumerate() {
@@ -986,12 +1063,22 @@ mod tests {
             decs.append(&mut out.decodes);
         }
         let r = &rx.last;
-        assert!(rx.locked && r.gri_us == want_gri, "gri {} locked {}", r.gri_us, rx.locked);
+        assert!(
+            rx.locked && r.gri_us == want_gri,
+            "gri {} locked {}",
+            r.gri_us,
+            rx.locked
+        );
         assert_eq!(r.stations.len(), want.len() + 1);
         for (s, w) in r.stations.iter().skip(1).zip(want.iter()) {
             assert!((s.toa_us - w).abs() < tol_us, "toa {} want {w}", s.toa_us);
         }
-        assert_eq!(decs.len(), 1, "{:?}", decs.iter().map(|d| &d.summary).collect::<Vec<_>>());
+        assert_eq!(
+            decs.len(),
+            1,
+            "{:?}",
+            decs.iter().map(|d| &d.summary).collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -1013,8 +1100,16 @@ mod tests {
                 clock_ppm: 1.0,
                 seed: 4,
                 stations: vec![
-                    GenStation { master: true, delay_us: 0.0, amp: 0.3 },
-                    GenStation { master: false, delay_us: 31_000.0, amp: 0.3 },
+                    GenStation {
+                        master: true,
+                        delay_us: 0.0,
+                        amp: 0.3,
+                    },
+                    GenStation {
+                        master: false,
+                        delay_us: 31_000.0,
+                        amp: 0.3,
+                    },
                 ],
                 ..LoranGenConfig::default()
             },

@@ -102,7 +102,9 @@ impl Tacan {
                         return;
                     }
                     let k = (dt / Self::PERIOD).round();
-                    if (1.0..=3.0).contains(&k) && (dt - k * Self::PERIOD).abs() < 0.01 * k * Self::PERIOD {
+                    if (1.0..=3.0).contains(&k)
+                        && (dt - k * Self::PERIOD).abs() < 0.01 * k * Self::PERIOD
+                    {
                         self.good += 1;
                         self.cycles.push_back(self.cur);
                         if self.cycles.len() > 30 {
@@ -178,7 +180,7 @@ impl Tacan {
         }
         let sol: Vec<f64> = (0..5).map(|i| m[i][5] / m[i][i]).collect();
         let mean = sol[0];
-        if !(mean > 0.0) {
+        if mean.is_nan() || mean <= 0.0 {
             return;
         }
         self.d15 = sol[1].hypot(sol[2]) / mean;
@@ -255,7 +257,11 @@ impl Default for DmeRx {
 
 impl DmeRx {
     pub fn new(fs: f64) -> DmeRx {
-        let fs = if fs.is_finite() && fs >= 1e6 { fs } else { RATE };
+        let fs = if fs.is_finite() && fs >= 1e6 {
+            fs
+        } else {
+            RATE
+        };
         let dec = ((fs / 1.2e6).floor() as usize).max(1);
         let fo = fs / dec as f64;
         let sig = 1.5e-6 * fo;
@@ -422,21 +428,26 @@ impl DmeRx {
             return;
         };
         let s = |k: i64| {
-            self.pw[(k as usize) & (RING - 1)] as f64 + self.pw[((k + self.sp[ch]) as usize) & (RING - 1)] as f64
+            self.pw[(k as usize) & (RING - 1)] as f64
+                + self.pw[((k + self.sp[ch]) as usize) & (RING - 1)] as f64
         };
         let (sm, s0, sp) = (s(idx - 1), s(idx), s(idx + 1));
         let den = sm - 2.0 * s0 + sp;
-        let frac = if den < 0.0 { (0.5 * (sm - sp) / den).clamp(-0.5, 0.5) } else { 0.0 };
+        let frac = if den < 0.0 {
+            (0.5 * (sm - sp) / den).clamp(-0.5, 0.5)
+        } else {
+            0.0
+        };
         let t = (idx as f64 + frac) / self.fo;
         let mut ph = t * IDENT_PPS;
         ph -= ph.floor();
         let bin = ((ph * BINS as f64) as usize).min(BINS - 1);
         self.bins[bin] += 1;
         self.folded.push_back((t, bin));
-        if self.folded.len() > 20_000 {
-            if let Some((_, b0)) = self.folded.pop_front() {
-                self.bins[b0] -= 1;
-            }
+        if self.folded.len() > 20_000
+            && let Some((_, b0)) = self.folded.pop_front()
+        {
+            self.bins[b0] -= 1;
         }
         let (lo, hi) = (a.min(b), a.max(b));
         if z < 18.0 || lo < 1.0 || lo < 0.12 * hi {
@@ -488,7 +499,11 @@ impl DmeRx {
         let nx = self.recent.iter().filter(|r| r.1 == 0).count();
         let ny = self.recent.len() - nx;
         self.pair_rate = self.recent.len() as f64 / now.clamp(0.05, 1.0);
-        self.channel = if self.recent.len() < 5 { None } else { Some(ny > nx) };
+        self.channel = if self.recent.len() < 5 {
+            None
+        } else {
+            Some(ny > nx)
+        };
     }
 
     fn element(&mut self, dur: f64) {
@@ -644,7 +659,11 @@ impl Receiver for DmeRx {
         }
         if !iq.is_empty() {
             let l = db(pk as f64) as f32;
-            self.level = if l > self.level { l } else { self.level - 0.1 * (self.level - l) };
+            self.level = if l > self.level {
+                l
+            } else {
+                self.level - 0.1 * (self.level - l)
+            };
         }
         self.table_due += iq.len() as i64;
         out.decodes.append(&mut self.pending);
@@ -664,8 +683,16 @@ impl Receiver for DmeRx {
                 "{}, {:.0} pairs/s{}{}",
                 self.chan_text(),
                 self.pair_rate,
-                if self.ident.is_empty() { String::new() } else { format!(", ident {}", self.ident) },
-                if self.tacan.valid { format!(", TACAN {:.0} deg", self.tacan.radial) } else { String::new() }
+                if self.ident.is_empty() {
+                    String::new()
+                } else {
+                    format!(", ident {}", self.ident)
+                },
+                if self.tacan.valid {
+                    format!(", TACAN {:.0} deg", self.tacan.radial)
+                } else {
+                    String::new()
+                }
             ),
             decodes: self.decodes,
         }
@@ -753,7 +780,11 @@ impl DmeGen {
     const SIG_US: f64 = 3.5 / 2.354_820_045;
 
     pub fn new(mut c: DmeGenConfig) -> DmeGen {
-        c.rate = if c.rate.is_finite() && c.rate >= 1e6 { c.rate } else { RATE };
+        c.rate = if c.rate.is_finite() && c.rate >= 1e6 {
+            c.rate
+        } else {
+            RATE
+        };
         c.dot = c.dot.clamp(0.05, 0.3);
         c.ident_period = c.ident_period.max(1.0);
         c.reply_pps = c.reply_pps.clamp(0.0, 10_000.0);
@@ -861,8 +892,17 @@ impl DmeGen {
             }
             t = next;
             if !in_burst(t) {
-                let jit = if self.keyed(t) { 1e-6 * self.rng.gauss() } else { 0.0 };
-                let a = self.tacan_amp(t) * if self.keyed(t) { 1.0 } else { 0.6 + 0.4 * self.rng.uniform() };
+                let jit = if self.keyed(t) {
+                    1e-6 * self.rng.gauss()
+                } else {
+                    0.0
+                };
+                let a = self.tacan_amp(t)
+                    * if self.keyed(t) {
+                        1.0
+                    } else {
+                        0.6 + 0.4 * self.rng.uniform()
+                    };
                 v.push((t + jit, a));
                 v.push((t + jit + sp, a));
             }
@@ -1022,13 +1062,18 @@ mod tests {
         let secs = g.c.ident_start + g.word_len + 6.0 * dot + 0.3;
         let d = run(&mut rx, &mut g, secs, 4096);
         assert!(
-            d.iter().any(|x| x.fields.iter().any(|f| f.0 == "ident" && f.1 == id)),
+            d.iter()
+                .any(|x| x.fields.iter().any(|f| f.0 == "ident" && f.1 == id)),
             "{id} sp {sp} snr {snr}: {:?} words {:?}",
             d.iter().map(|x| &x.summary).collect::<Vec<_>>(),
             rx.words
         );
         assert_eq!(rx.channel_y(), Some(sp > 20.0), "channel");
-        assert!(rx.pair_rate() > 0.5 * rate.min(1350.0), "rate {}", rx.pair_rate());
+        assert!(
+            rx.pair_rate() > 0.5 * rate.min(1350.0),
+            "rate {}",
+            rx.pair_rate()
+        );
         if sp > 33.0 {
             assert!(rx.pair_counts()[2] > rx.pair_counts()[1]);
         }
@@ -1060,7 +1105,11 @@ mod tests {
             run(&mut rx, &mut g, 3.0, 4096);
             let t = rx.tacan();
             assert!(t.valid, "bearing {b}: no TACAN");
-            assert!(ang_diff(t.radial, b).abs() < 2.0, "bearing {b}: {}", t.radial);
+            assert!(
+                ang_diff(t.radial, b).abs() < 2.0,
+                "bearing {b}: {}",
+                t.radial
+            );
         }
         // a plain DME has none
         let mut g = test_gen();
@@ -1100,7 +1149,9 @@ mod tests {
         rx.process(&[], &mut out);
         rx.process(&vec![C32::new(f32::NAN, f32::INFINITY); 5000], &mut out);
         let mut n = Noise::new(3);
-        let v: Vec<C32> = (0..2_400_000).map(|_| C32::new(n.gauss() as f32, n.gauss() as f32)).collect();
+        let v: Vec<C32> = (0..2_400_000)
+            .map(|_| C32::new(n.gauss() as f32, n.gauss() as f32))
+            .collect();
         rx.process(&v, &mut out);
         assert!(out.decodes.is_empty());
         assert!(rx.pair_rate() < 100.0, "noise pairs {}", rx.pair_rate());

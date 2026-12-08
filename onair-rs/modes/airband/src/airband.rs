@@ -15,7 +15,8 @@
 
 use crate::common::*;
 use onair_core::{
-    AudioBlock, Decode, Error, Generator, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus, TableOut,
+    AudioBlock, Decode, Error, Generator, ModeId, Param, ParamKind, Receiver, Result, RxOutput,
+    RxStatus, TableOut,
 };
 use std::collections::VecDeque;
 
@@ -39,8 +40,18 @@ struct Spacing {
     window: f64,
     noise_bw: f64,
 }
-const SP833: Spacing = Spacing { pass: 3400.0, stop: 4900.0, window: 1000.0, noise_bw: 6800.0 };
-const SP25: Spacing = Spacing { pass: 5000.0, stop: 8000.0, window: 2500.0, noise_bw: 10000.0 };
+const SP833: Spacing = Spacing {
+    pass: 3400.0,
+    stop: 4900.0,
+    window: 1000.0,
+    noise_bw: 6800.0,
+};
+const SP25: Spacing = Spacing {
+    pass: 5000.0,
+    stop: 8000.0,
+    window: 2500.0,
+    noise_bw: 10000.0,
+};
 
 /// The channel name of a frequency ("118.705" for the 8.33 kHz channel at 118.7000 MHz).
 pub fn channel_name(f: f64, is833: bool) -> String {
@@ -81,12 +92,12 @@ pub fn parse_channel(text: &str) -> Option<(f64, bool)> {
         (k * CH833, true)
     };
     if f > 224e6 {
-        if n833 || f < 225e6 - 1.0 || f > 399.975e6 + 1.0 {
+        if n833 || !(225e6 - 1.0..=399.975e6 + 1.0).contains(&f) {
             return None;
         }
         return Some(((f / 25_000.0).round() * 25_000.0, false));
     }
-    if f < 118e6 - 1.0 || f > 136.991_667e6 + 1.0 || (!n833 && f > 136.975e6 + 1.0) {
+    if !(118e6 - 1.0..=136.991_667e6 + 1.0).contains(&f) || (!n833 && f > 136.975e6 + 1.0) {
         return None;
     }
     Some((f, n833))
@@ -167,7 +178,7 @@ impl Chan {
             lock_i: 0.0,
             lock_q: 0.0,
             car_sign: 1.0,
-            hp: Bq::highpass(300.0, 0.7071, FC),
+            hp: Bq::highpass(300.0, std::f64::consts::FRAC_1_SQRT_2, FC),
             lp1: Bq::lowpass(3000.0, 0.5412, FC),
             lp2: Bq::lowpass(3000.0, 1.3066, FC),
             aud: VecDeque::new(),
@@ -339,21 +350,33 @@ impl AirbandRx {
                 c.aud.push_back(au as f32);
             }
         }
-        if c.n_ch - born >= BLOCK as i64 && c.n_ch % HOP == 0 {
-            if let Some(ev) = block(c, sql, hang) {
-                let d = self.tx_decode(idx, ev);
-                self.pending.push(d);
-            }
+        if c.n_ch - born >= BLOCK as i64
+            && c.n_ch % HOP == 0
+            && let Some(ev) = block(c, sql, hang)
+        {
+            let d = self.tx_decode(idx, ev);
+            self.pending.push(d);
         }
     }
 
-    fn tx_decode(&self, idx: usize, (start, dur, snr, lev, het): (f64, f64, f32, f32, bool)) -> Decode {
+    fn tx_decode(
+        &self,
+        idx: usize,
+        (start, dur, snr, lev, het): (f64, f64, f32, f32, bool),
+    ) -> Decode {
         let c = &self.ch[idx];
         let name = c.name();
-        let label = if c.cfg.label.is_empty() { String::new() } else { format!(" {}", c.cfg.label) };
+        let label = if c.cfg.label.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", c.cfg.label)
+        };
         let mut d = Decode::new(
             ID,
-            format!("{name}{label}: {dur:.1} s, SNR {snr:.0} dB{}", if het { ", two carriers" } else { "" }),
+            format!(
+                "{name}{label}: {dur:.1} s, SNR {snr:.0} dB{}",
+                if het { ", two carriers" } else { "" }
+            ),
         )
         .field("channel", &name)
         .field("frequency_mhz", format!("{:.4}", c.cfg.freq / 1e6))
@@ -361,7 +384,10 @@ impl AirbandRx {
         .field("duration_s", format!("{dur:.2}"))
         .field("snr_db", format!("{snr:.1}"))
         .field("level_db", format!("{lev:.1}"))
-        .field("carrier_offset_hz", format!("{:.0}", c.car_hz + self.tune_err));
+        .field(
+            "carrier_offset_hz",
+            format!("{:.0}", c.car_hz + self.tune_err),
+        );
         if !c.cfg.label.is_empty() {
             d = d.field("label", &c.cfg.label);
         }
@@ -424,7 +450,12 @@ impl AirbandRx {
     }
 
     fn estimate_tune(&mut self) {
-        let mut v: Vec<f64> = self.ch.iter().filter(|c| c.active).map(|c| c.car_hz).collect();
+        let mut v: Vec<f64> = self
+            .ch
+            .iter()
+            .filter(|c| c.active)
+            .map(|c| c.car_hz)
+            .collect();
         if v.is_empty() {
             return;
         }
@@ -530,11 +561,22 @@ impl AirbandRx {
     fn table(&self) -> TableOut {
         TableOut {
             key: "airband".into(),
-            title: format!("Airband around {:.3} MHz (tuning error {:+.0} Hz)", self.dial / 1e6, self.tune_err),
-            columns: ["Channel", "Label", "State", "SNR dB", "Transmissions", "Source"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            title: format!(
+                "Airband around {:.3} MHz (tuning error {:+.0} Hz)",
+                self.dial / 1e6,
+                self.tune_err
+            ),
+            columns: [
+                "Channel",
+                "Label",
+                "State",
+                "SNR dB",
+                "Transmissions",
+                "Source",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows: self
                 .ch
                 .iter()
@@ -551,7 +593,11 @@ impl AirbandRx {
                         },
                         format!("{:.0}", c.snr),
                         c.tx.to_string(),
-                        if c.auto { "band watch".into() } else { "list".into() },
+                        if c.auto {
+                            "band watch".into()
+                        } else {
+                            "list".into()
+                        },
                     ]
                 })
                 .collect(),
@@ -562,7 +608,10 @@ impl AirbandRx {
 /// The squelch of one hop; Some((start s, length s, peak SNR, level dB, two carriers)) when a transmission ended.
 fn block(c: &mut Chan, sql: f64, hang: f64) -> Option<(f64, f64, f32, f32, bool)> {
     let mut b: Vec<C64> = (0..BLOCK)
-        .map(|i| c.ring[(c.n_ch as usize + i) % BLOCK] * (0.5 - 0.5 * (TWO_PI * i as f64 / BLOCK as f64).cos()))
+        .map(|i| {
+            c.ring[(c.n_ch as usize + i) % BLOCK]
+                * (0.5 - 0.5 * (TWO_PI * i as f64 / BLOCK as f64).cos())
+        })
         .collect();
     fft(&mut b);
     let win_pow = 0.375 * BLOCK as f64;
@@ -643,7 +692,13 @@ fn block(c: &mut Chan, sql: f64, hang: f64) -> Option<(f64, f64, f32, f32, bool)
             c.het = c.het_n >= 3 && c.het_n * 5 >= c.lev_n;
             let (y0, y1, y2) = (p(best - 1), p(best), p(best + 1));
             let dn = y0 - 2.0 * y1 + y2;
-            let fk = (best as f64 + if dn.abs() > 0.0 { 0.5 * (y0 - y2) / dn } else { 0.0 }) * bin;
+            let fk = (best as f64
+                + if dn.abs() > 0.0 {
+                    0.5 * (y0 - y2) / dn
+                } else {
+                    0.0
+                })
+                * bin;
             c.car_hz = fk;
             if (c.pll_f * FC / TWO_PI - fk).abs() > 0.5 * bin {
                 c.pll_f = TWO_PI * fk / FC;
@@ -661,7 +716,11 @@ fn block(c: &mut Chan, sql: f64, hang: f64) -> Option<(f64, f64, f32, f32, bool)
             c.done.push_back((c.t_open, c.last_det + hang * FC));
             c.tx += 1;
             c.last_end = c.last_det / FC;
-            let lev = if c.lev_n > 0 { db(c.lev_acc / c.lev_n as f64) as f32 } else { -200.0 };
+            let lev = if c.lev_n > 0 {
+                db(c.lev_acc / c.lev_n as f64) as f32
+            } else {
+                -200.0
+            };
             ended = Some((
                 (c.t_open / FC).max(0.0),
                 ((c.last_det - c.t_open) / FC).max(0.0),
@@ -671,7 +730,11 @@ fn block(c: &mut Chan, sql: f64, hang: f64) -> Option<(f64, f64, f32, f32, bool)
             ));
         }
     }
-    while c.done.front().is_some_and(|d| d.1 < c.n_ch as f64 - 3.0 * FC) {
+    while c
+        .done
+        .front()
+        .is_some_and(|d| d.1 < c.n_ch as f64 - 3.0 * FC)
+    {
         c.done.pop_front();
     }
     if c.done.len() > 64 {
@@ -728,15 +791,29 @@ impl Receiver for AirbandRx {
     }
 
     fn status(&self) -> RxStatus {
-        let open: Vec<String> = self.ch.iter().filter(|c| c.active).map(|c| c.name()).collect();
+        let open: Vec<String> = self
+            .ch
+            .iter()
+            .filter(|c| c.active)
+            .map(|c| c.name())
+            .collect();
         RxStatus {
             locked: !open.is_empty(),
             level_db: self.level,
-            snr_db: self.ch.iter().filter(|c| c.active).map(|c| c.snr).reduce(f32::max),
+            snr_db: self
+                .ch
+                .iter()
+                .filter(|c| c.active)
+                .map(|c| c.snr)
+                .reduce(f32::max),
             text: format!(
                 "{} channels, open: {}",
                 self.ch.len(),
-                if open.is_empty() { "none".into() } else { open.join(" ") }
+                if open.is_empty() {
+                    "none".into()
+                } else {
+                    open.join(" ")
+                }
             ),
             decodes: self.decodes,
         }
@@ -767,8 +844,18 @@ impl Receiver for AirbandRx {
             })
             .collect();
         vec![
-            Param::text("channels", "Channels (name or MHz and a label, comma separated)", &list.join(", ")),
-            Param::float("squelch", "Squelch, dB over the noise", self.sql, -5.0, 45.0),
+            Param::text(
+                "channels",
+                "Channels (name or MHz and a label, comma separated)",
+                &list.join(", "),
+            ),
+            Param::float(
+                "squelch",
+                "Squelch, dB over the noise",
+                self.sql,
+                -5.0,
+                45.0,
+            ),
             Param::float("hang", "Squelch hang, s", self.hang, 0.0, 5.0),
             Param::bool("auto", "Open channels the band watch finds", self.auto),
         ]
@@ -787,8 +874,8 @@ impl Receiver for AirbandRx {
                         Some((a, b)) => (a, b.trim()),
                         None => (item, ""),
                     };
-                    let (freq, is833) =
-                        parse_channel(f).ok_or_else(|| Error::Format(format!("\"{f}\": not an airband channel")))?;
+                    let (freq, is833) = parse_channel(f)
+                        .ok_or_else(|| Error::Format(format!("\"{f}\": not an airband channel")))?;
                     if l.len() < MAX_CH {
                         l.push(ChannelCfg {
                             freq,
@@ -802,9 +889,16 @@ impl Receiver for AirbandRx {
                 Ok(())
             }
             "squelch" | "hang" => {
-                let (lo, hi) = if key == "squelch" { (-5.0, 45.0) } else { (0.0, 5.0) };
+                let (lo, hi) = if key == "squelch" {
+                    (-5.0, 45.0)
+                } else {
+                    (0.0, 5.0)
+                };
                 ParamKind::Float { min: lo, max: hi }.check(value)?;
-                let v: f64 = value.trim().parse().map_err(|_| Error::Format(value.into()))?;
+                let v: f64 = value
+                    .trim()
+                    .parse()
+                    .map_err(|_| Error::Format(value.into()))?;
                 if key == "squelch" {
                     self.sql = v;
                 } else {
@@ -836,7 +930,11 @@ impl Receiver for AirbandRx {
 
     fn set_tuning(&mut self, center: f64, offset: f64) {
         let d = center + offset;
-        let d = if d.is_finite() && d > 0.0 { d } else { DEFAULT_DIAL };
+        let d = if d.is_finite() && d > 0.0 {
+            d
+        } else {
+            DEFAULT_DIAL
+        };
         if (d - self.dial).abs() > 0.5 {
             self.dial = d;
             self.tune_err = 0.0;
@@ -890,7 +988,14 @@ impl GenChannel {
 /// The layout of the C++ test signal: tower, approach (8.33), ground, ATIS (continuous) and a tone channel.
 pub fn test_layout() -> Vec<GenChannel> {
     vec![
-        GenChannel { label: "Tower".into(), cfo_hz: 120.0, period: 6.0, on: 2.5, phase: 0.5, ..Default::default() },
+        GenChannel {
+            label: "Tower".into(),
+            cfo_hz: 120.0,
+            period: 6.0,
+            on: 2.5,
+            phase: 0.5,
+            ..Default::default()
+        },
         GenChannel {
             offset_hz: CH833,
             is833: true,
@@ -981,7 +1086,7 @@ impl AirbandGen {
                 ph: 0.0,
                 step: TWO_PI * (g.offset_hz + g.cfo_hz + cfo_hz) / RATE,
                 rng: Noise::new(seed * 7919 + 13 + i as u64),
-                hp: Bq::highpass(300.0, 0.7071, 16_000.0),
+                hp: Bq::highpass(300.0, std::f64::consts::FRAC_1_SQRT_2, 16_000.0),
                 lp1: Bq::lowpass(2800.0, 0.5412, 16_000.0),
                 lp2: Bq::lowpass(2800.0, 1.3066, 16_000.0),
                 prev: 0.0,
@@ -1030,7 +1135,10 @@ impl Generator for AirbandGen {
                 } else {
                     let (on, ona, onb) = (g.keyed(t), g.keyed(t - RAMP), g.keyed(t + RAMP));
                     if on != ona || on != onb {
-                        (0..=20).filter(|&k| g.keyed(t - RAMP + k as f64 * RAMP / 10.0)).count() as f64 / 21.0
+                        (0..=20)
+                            .filter(|&k| g.keyed(t - RAMP + k as f64 * RAMP / 10.0))
+                            .count() as f64
+                            / 21.0
                     } else if on {
                         1.0
                     } else {
@@ -1060,7 +1168,12 @@ pub fn test_gen() -> AirbandGen {
 mod tests {
     use super::*;
 
-    fn run(rx: &mut AirbandRx, g: &mut AirbandGen, secs: f64, block: usize) -> (Vec<Decode>, usize) {
+    fn run(
+        rx: &mut AirbandRx,
+        g: &mut AirbandGen,
+        secs: f64,
+        block: usize,
+    ) -> (Vec<Decode>, usize) {
         let mut out = RxOutput::default();
         let mut v = Vec::new();
         let mut buf = vec![C32::default(); block];
@@ -1093,7 +1206,9 @@ mod tests {
     }
 
     fn count(d: &[Decode], ch: &str) -> usize {
-        d.iter().filter(|x| x.fields.iter().any(|f| f.0 == "channel" && f.1 == ch)).count()
+        d.iter()
+            .filter(|x| x.fields.iter().any(|f| f.0 == "channel" && f.1 == ch))
+            .count()
     }
 
     #[test]
@@ -1103,7 +1218,8 @@ mod tests {
             let mut g = AirbandGen::new(layout.clone(), snr, cfo, 2);
             let mut rx = AirbandRx::new();
             rx.set_param("auto", "false").unwrap();
-            rx.set_param("channels", &layout_channels(&layout, DEFAULT_DIAL)).unwrap();
+            rx.set_param("channels", &layout_channels(&layout, DEFAULT_DIAL))
+                .unwrap();
             let (d, audio) = run(&mut rx, &mut g, 12.5, 8192);
             // tower: on at 0.5, 6.5 (ends 3.0, 9.0); approach 2.0, 7.0 (ends 3.8, 8.8); ground 4.0, 11.0 (ends 6.0);
             // tone 1.0, 5.0, 9.0 (ends 2, 6, 10)
@@ -1114,7 +1230,14 @@ mod tests {
             assert_eq!(count(&d, "118.890"), 3, "snr {snr} cfo {cfo}: {s:?}");
             assert_eq!(count(&d, "118.400"), 0, "ATIS never closes: {s:?}");
             let tower = d.iter().find(|x| x.summary.starts_with("118.700")).unwrap();
-            let dur: f64 = tower.fields.iter().find(|f| f.0 == "duration_s").unwrap().1.parse().unwrap();
+            let dur: f64 = tower
+                .fields
+                .iter()
+                .find(|f| f.0 == "duration_s")
+                .unwrap()
+                .1
+                .parse()
+                .unwrap();
             assert!((dur - 2.5).abs() < 0.3, "tower length {dur}");
             assert!(audio > (10.0 * 48_000.0) as usize, "audio {audio}");
         }
@@ -1127,16 +1250,35 @@ mod tests {
         let (d, _) = run(&mut rx, &mut g, 12.5, 8192);
         let names: Vec<String> = rx.channels().into_iter().map(|c| c.0).collect();
         for want in ["118.400", "118.950"] {
-            assert!(names.iter().any(|n| n == want), "{want} not found: {names:?}");
+            assert!(
+                names.iter().any(|n| n == want),
+                "{want} not found: {names:?}"
+            );
         }
-        assert!(count(&d, "118.950") >= 1, "{:?}", d.iter().map(|x| &x.summary).collect::<Vec<_>>());
+        assert!(
+            count(&d, "118.950") >= 1,
+            "{:?}",
+            d.iter().map(|x| &x.summary).collect::<Vec<_>>()
+        );
     }
 
     #[test]
     fn two_carriers_flagged() {
         let layout = vec![
-            GenChannel { period: 4.0, on: 2.0, phase: 0.3, ..Default::default() },
-            GenChannel { cfo_hz: 1500.0, level_db: -3.0, period: 4.0, on: 1.5, phase: 0.6, ..Default::default() },
+            GenChannel {
+                period: 4.0,
+                on: 2.0,
+                phase: 0.3,
+                ..Default::default()
+            },
+            GenChannel {
+                cfo_hz: 1500.0,
+                level_db: -3.0,
+                period: 4.0,
+                on: 1.5,
+                phase: 0.6,
+                ..Default::default()
+            },
         ];
         let mut g = AirbandGen::new(layout, 25.0, 0.0, 5);
         let mut rx = AirbandRx::new();
@@ -1151,7 +1293,12 @@ mod tests {
     fn block_sizes_agree() {
         let mut res = Vec::new();
         for b in [1usize, 37, 4096] {
-            let layout = vec![GenChannel { period: 2.0, on: 0.8, phase: 0.2, ..Default::default() }];
+            let layout = vec![GenChannel {
+                period: 2.0,
+                on: 0.8,
+                phase: 0.2,
+                ..Default::default()
+            }];
             let mut g = AirbandGen::new(layout.clone(), 25.0, 0.0, 1);
             let mut rx = AirbandRx::new();
             rx.set_param("auto", "false").unwrap();

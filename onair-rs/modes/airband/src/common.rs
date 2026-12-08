@@ -413,7 +413,7 @@ impl ToAudio {
         self.prev = 0.0;
     }
     pub fn push(&mut self, x: &[f32], in_rate: f64, soft: bool, out: &mut Vec<f32>) {
-        if !(in_rate > 0.0) {
+        if in_rate.is_nan() || in_rate <= 0.0 {
             return;
         }
         let step = in_rate / 48_000.0;

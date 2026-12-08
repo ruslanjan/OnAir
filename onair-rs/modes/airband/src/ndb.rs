@@ -86,12 +86,12 @@ impl NdbRx {
             env_lp: [0.0; 2],
             c_slow: 0.0,
             pre_i: [
-                Bq::lowpass(1500.0, 0.7071, RATE),
-                Bq::lowpass(1500.0, 0.7071, RATE),
+                Bq::lowpass(1500.0, std::f64::consts::FRAC_1_SQRT_2, RATE),
+                Bq::lowpass(1500.0, std::f64::consts::FRAC_1_SQRT_2, RATE),
             ],
             pre_q: [
-                Bq::lowpass(1500.0, 0.7071, RATE),
-                Bq::lowpass(1500.0, 0.7071, RATE),
+                Bq::lowpass(1500.0, std::f64::consts::FRAC_1_SQRT_2, RATE),
+                Bq::lowpass(1500.0, std::f64::consts::FRAC_1_SQRT_2, RATE),
             ],
             cf_r: C64::new(0.0, 0.0),
             cf_prev: C64::new(0.0, 0.0),
@@ -164,7 +164,11 @@ impl NdbRx {
         if best < 0.06 {
             return;
         }
-        let margin = if self.path == Some(2) && bi != 2 { 2.5 } else { 1.3 };
+        let margin = if self.path == Some(2) && bi != 2 {
+            2.5
+        } else {
+            1.3
+        };
         if self.path.is_none() || best > cur * margin {
             if self.path != Some(bi) {
                 self.reader.reset();
@@ -306,7 +310,10 @@ impl NdbRx {
             .field("ident", &w)
             .field("keying", path)
             .field("wpm", format!("{:.1}", self.reader.wpm()))
-            .field("carrier_offset_hz", format!("{:.0}", self.cf_est + self.f_est));
+            .field(
+                "carrier_offset_hz",
+                format!("{:.0}", self.cf_est + self.f_est),
+            );
         if self.dial > 0.0 {
             d = d.field("frequency_khz", format!("{:.1}", self.dial / 1e3));
         }
@@ -323,7 +330,10 @@ impl NdbRx {
                     format!("{} (read {} times)", self.ident, self.repeats)
                 },
             ],
-            vec!["Keying".into(), self.path.map_or("-", |p| PATH_NAMES[p]).into()],
+            vec![
+                "Keying".into(),
+                self.path.map_or("-", |p| PATH_NAMES[p]).into(),
+            ],
             vec![
                 "Reading".into(),
                 format!(
@@ -444,7 +454,9 @@ impl Receiver for NdbRx {
                 self.listen = value == "true";
                 Ok(())
             }
-            _ => Err(onair_core::Error::Unsupported(format!("no setting \"{key}\""))),
+            _ => Err(onair_core::Error::Unsupported(format!(
+                "no setting \"{key}\""
+            ))),
         }
     }
 
@@ -552,7 +564,11 @@ impl Generator for NdbGen {
             let on = self.ms[((t * 1000.0) as usize) % self.ms.len()];
             let a = if self.c.tone_hz > 0.0 {
                 self.tone_ph = (self.tone_ph + d_tone) % TWO_PI;
-                1.0 + if on { self.c.depth * self.tone_ph.sin() } else { 0.0 }
+                1.0 + if on {
+                    self.c.depth * self.tone_ph.sin()
+                } else {
+                    0.0
+                }
             } else if on {
                 1.0
             } else {

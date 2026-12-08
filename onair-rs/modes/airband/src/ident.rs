@@ -100,7 +100,11 @@ impl IdentReader {
 
     /// One depth sample at the reader's rate.
     pub fn push(&mut self, m: f32) -> IdentEvent {
-        let m = if m.is_finite() { m.clamp(0.0, 100.0) } else { 0.0 };
+        let m = if m.is_finite() {
+            m.clamp(0.0, 100.0)
+        } else {
+            0.0
+        };
         let ms = (m + self.s1 + self.s2) / 3.0;
         self.s2 = self.s1;
         self.s1 = m;
