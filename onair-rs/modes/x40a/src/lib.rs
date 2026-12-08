@@ -11,6 +11,8 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod dcr;
+pub mod nxdn;
 pub mod gsc;
 pub mod rtk;
 pub mod uhfrfid;
@@ -289,5 +291,18 @@ pub const MODES: &[ModeDef] = &[
         "gsc golay sequential code pager paging motorola 300 600 baud tone numeric alphanumeric voice page",
         gsc::receiver,
         gsc::generator,
+    ),
+    def(
+        dcr::ID,
+        "DCR (Japan digital convenience radio)",
+        "Two-way Radio",
+        "DCR: user codes, call signs, calls and data (351 MHz channel scan)",
+        351.2875e6,
+        dcr::RATE,
+        250_000.0,
+        6_250.0,
+        "dcr digital convenience radio japan arib std-t98 351 mhz 4fsk nxdn48 user code call sign",
+        dcr::receiver,
+        dcr::generator,
     ),
 ];
