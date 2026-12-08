@@ -14,8 +14,57 @@
 
 pub mod arib;
 pub mod isdbt;
+pub mod receiver;
 
-use onair_core::ModeDef;
+use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
+
+fn isdbt_rx() -> Box<dyn Receiver> {
+    Box::new(receiver::IsdbtReceiver::new(receiver::ISDB_T))
+}
+fn isdbtsb_rx() -> Box<dyn Receiver> {
+    Box::new(receiver::IsdbtReceiver::new(receiver::ISDB_TSB))
+}
+fn isdbt_gen() -> Box<dyn Generator> {
+    receiver::isdbt_generator()
+}
+fn isdbtsb_gen() -> Box<dyn Generator> {
+    receiver::isdbtsb_generator()
+}
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: receiver::ISDB_T,
+            name: "ISDB-T",
+            group: "TV",
+            blurb: "ISDB-T (Japan, Brazil, South America)",
+            default_frequency: 473.142857e6,
+            sample_rate: receiver::RATE_T,
+            source_rate: receiver::RATE_T,
+            bandwidth: 5.572e6,
+            band_center: 0.0,
+            audio: true,
+            keys: "isdb isdb-t isdbt sbtvd isdb-tb japan brazil digital terrestrial television tv one-seg 1seg arib",
+        },
+        receiver: isdbt_rx,
+        generator: Some(isdbt_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: receiver::ISDB_TSB,
+            name: "ISDB-TSB",
+            group: "TV",
+            blurb: "ISDB-TSB: Japanese narrow-band broadcasting of one or three ISDB-T segments (430 kHz or 1.3 MHz). Tune the centre of the band, 2 Msps",
+            default_frequency: 100.0e6,
+            sample_rate: receiver::RATE_TSB,
+            source_rate: receiver::RATE_TSB,
+            bandwidth: 1.3e6,
+            band_center: 0.0,
+            audio: true,
+            keys: "isdb tsb isdb-tsb sb arib std-b29 one segment three segment 1seg oneseg narrow band digital radio japan v-low",
+        },
+        receiver: isdbtsb_rx,
+        generator: Some(isdbtsb_gen),
+    },
+];
