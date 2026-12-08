@@ -14,12 +14,30 @@ use onair_core::{ModeDef, ModeInfo};
 
 pub mod flarm;
 pub mod p3i;
+pub mod rid;
 pub mod util;
 
 const DRONES: &str = "Drones & Light Aviation";
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: rid::ID,
+            name: "Drone Remote ID",
+            group: DRONES,
+            blurb: "Drone Remote ID (ASTM F3411 / EN 4709-002 Open Drone ID) on 2.4 GHz from BLE advertising and Wi-Fi beacons at once: serial or session ID, UA type, position, height, speed, track, operator position and ID on a table and the map (receive only)",
+            default_frequency: 2432e6,
+            sample_rate: rid::RATE,
+            source_rate: rid::RATE,
+            bandwidth: 20e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "drone remote id rid uas uav open drone id opendroneid astm f3411 en 4709 asd-stan dji operator serial bluetooth wifi beacon 2.4 ghz faa easa",
+        },
+        receiver: || Box::new(rid::rx::RidReceiver::new()),
+        generator: Some(|| Box::new(rid::testsig::RidGen::new(rid::testsig::GenCfg::default()))),
+    },
     ModeDef {
         info: ModeInfo {
             id: flarm::ID,
