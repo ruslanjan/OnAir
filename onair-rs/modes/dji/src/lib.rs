@@ -1,9 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: dji (not ported yet).
+//! OnAir modes of the C++ folders core/src/p3i, core/src/flarm, core/src/rid and core/src/dji: drones and light aviation.
+//! PilotAware P3i and FLARM aircraft, Drone Remote ID (ASTM F3411 over BLE advertising and Wi-Fi beacons) and DJI DroneID.
+//! Receive only.
+//!
+//! Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
 
-use onair_core::ModeDef;
+// Ported index-heavy DSP code reads closest to its source with index loops.
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+
+use onair_core::{ModeDef, ModeInfo};
+
+pub mod p3i;
+pub mod util;
+
+const DRONES: &str = "Drones & Light Aviation";
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: p3i::ID,
+        name: "PilotAware P3i",
+        group: DRONES,
+        blurb: "PilotAware P3i aircraft on 869.525 MHz: ICAO address, position, altitude, speed and track on a table and the map (receive only)",
+        default_frequency: 869.525e6,
+        sample_rate: p3i::RATE,
+        source_rate: 1.0e6,
+        bandwidth: 60e3,
+        band_center: 0.0,
+        audio: false,
+        keys: "pilotaware p3i pilot aware light aircraft glider traffic awareness 869.525 869 ogn flarm adsl",
+    },
+    receiver: || Box::new(p3i::rx::P3iReceiver::new()),
+    generator: Some(|| Box::new(p3i::testsig::P3iGen::new(p3i::testsig::GenCfg::default()))),
+}];
