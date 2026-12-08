@@ -9,6 +9,7 @@ use crate::defs::*;
 use crate::fec::{bit_il_pos, byte_interleave, rs_encode};
 use crate::ldpc::LdpcCode;
 use onair_core::Complex32;
+use rayon::prelude::*;
 use rustfft::FftPlanner;
 
 /// A source of payload bytes: appends some bytes (for example one 188 byte TS packet) on every call.
@@ -159,14 +160,18 @@ impl FrameTx {
         let code = LdpcCode::get(cfg.rate);
         let ncw = cfg.codewords();
         let mut coded = vec![0u8; ncw * LDPC_N];
-        let mut info = vec![0u8; k];
-        for c in 0..ncw {
-            for (j, b) in info.iter_mut().enumerate() {
-                let i = c * k + j;
-                *b = (bytes[i >> 3] >> (i & 7)) & 1;
-            }
-            code.encode(&info, &mut coded[c * LDPC_N..(c + 1) * LDPC_N]);
-        }
+        coded
+            .par_chunks_mut(LDPC_N)
+            .enumerate()
+            .for_each(|(c, cw)| {
+                let info: Vec<u8> = (0..k)
+                    .map(|j| {
+                        let i = c * k + j;
+                        (bytes[i >> 3] >> (i & 7)) & 1
+                    })
+                    .collect();
+                code.encode(&info, cw);
+            });
         // 5.3: bps blocks of 384 x 360 bits
         let mut il = vec![0u8; coded.len()];
         for b in 0..bps {

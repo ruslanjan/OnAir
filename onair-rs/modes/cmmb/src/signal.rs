@@ -184,6 +184,25 @@ impl Signal {
         }
     }
 
+    /// The echoes and the carrier offset of one sample.
+    fn finish(&mut self, v: &mut Complex32) {
+        if !self.hist.is_empty() {
+            self.hist[self.hist_pos & (HIST - 1)] = *v;
+            let mut a = Complex32::new(0.0, 0.0);
+            for &(g, d) in &self.paths {
+                a += self.hist[self.hist_pos.wrapping_sub(d) & (HIST - 1)] * g;
+            }
+            self.hist_pos += 1;
+            *v = a;
+        }
+        *v *= self.cur;
+        self.cur *= self.rot;
+        self.produced += 1;
+        if self.produced & 4095 == 0 {
+            self.cur /= self.cur.norm();
+        }
+    }
+
     pub fn generate(&mut self, out: &mut [Complex32]) {
         let n = out.len();
         for o in out.iter_mut() {
@@ -192,6 +211,14 @@ impl Signal {
                 self.slot.clear();
                 self.tx.next_slot(&mut self.slot);
                 self.stream.extend_from_slice(&self.slot);
+            }
+            if self.step == 1.0 {
+                // the native rate without a clock offset: the samples as they are
+                let mut v = self.stream[i0 - self.base];
+                self.finish(&mut v);
+                *o = v;
+                self.tau += 1.0;
+                continue;
             }
             let p = (((self.tau - i0 as f64) * PHASES as f64).round() as usize).min(PHASES - 1);
             let w = &self.table[p * 2 * HALF..(p + 1) * 2 * HALF];
@@ -204,21 +231,7 @@ impl Signal {
                 }
             }
             let mut v = acc;
-            if !self.hist.is_empty() {
-                self.hist[self.hist_pos & (HIST - 1)] = v;
-                let mut a = Complex32::new(0.0, 0.0);
-                for &(g, d) in &self.paths {
-                    a += self.hist[self.hist_pos.wrapping_sub(d) & (HIST - 1)] * g;
-                }
-                self.hist_pos += 1;
-                v = a;
-            }
-            v *= self.cur;
-            self.cur *= self.rot;
-            self.produced += 1;
-            if self.produced & 4095 == 0 {
-                self.cur /= self.cur.norm();
-            }
+            self.finish(&mut v);
             *o = v;
             self.tau += self.step;
         }

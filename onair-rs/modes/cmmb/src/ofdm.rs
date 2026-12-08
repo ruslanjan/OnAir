@@ -23,6 +23,15 @@ const SLOT_MARGIN: usize = 96;
 /// The FFT window starts this many samples into the cyclic prefix before its nominal end, so that a clock
 /// offset never moves the window over the start of the next symbol (the C++ app sampled at the very end).
 const WINDOW_ADVANCE: usize = 32;
+/// The samples a beacon search needs, and the ones kept when it finds nothing.
+const SEARCH_MIN: usize = 4 * SYNC_LEN + FFT;
+const KEEP: usize = 3 * SYNC_LEN + 64;
+
+enum Search {
+    Found(usize, f64),
+    Wait(usize),
+    None,
+}
 
 /// One demodulated slot.
 pub struct SlotOut {
@@ -51,6 +60,7 @@ pub struct FrontEnd {
     /// Look for the scrambler option in every slot.
     pub search_scrambler: bool,
     last_sync: Option<u64>,
+    pending: Option<(usize, f64)>,
     pub clock_ppm: f64,
 }
 
@@ -89,6 +99,7 @@ impl FrontEnd {
             scrambler: 0,
             search_scrambler: false,
             last_sync: None,
+            pending: None,
             clock_ppm: 0.0,
         }
     }
@@ -97,29 +108,41 @@ impl FrontEnd {
         self.buf.clear();
         self.base = 0;
         self.last_sync = None;
+        self.pending = None;
         self.clock_ppm = 0.0;
     }
 
     /// Feeds samples (finite values at 10 MHz); calls `slot` for every slot demodulated.
     pub fn process(&mut self, x: &[Complex32], mut slot: impl FnMut(SlotOut)) {
         self.buf.extend_from_slice(x);
-        while self.buf.len() >= SLOT_SAMPLES + FFT {
-            let Some((start, cfo)) = self.search_beacon() else {
-                // no beacon: keep only the last slot's worth
-                let drop = self.buf.len() - SLOT_SAMPLES;
-                self.buf.drain(..drop);
-                self.base += drop as u64;
-                return;
+        loop {
+            let (start, cfo) = match self.pending {
+                Some(p) => p,
+                None => {
+                    if self.buf.len() < SEARCH_MIN {
+                        return;
+                    }
+                    match self.search_beacon() {
+                        Search::Found(start, cfo) => {
+                            self.pending = Some((start, cfo));
+                            (start, cfo)
+                        }
+                        Search::Wait(from) => {
+                            self.drop_front(from);
+                            return;
+                        }
+                        Search::None => {
+                            // the beacon cannot start before the samples kept
+                            self.drop_front(self.buf.len() - KEEP);
+                            return;
+                        }
+                    }
+                }
             };
             if start + SLOT_SAMPLES + GI > self.buf.len() {
-                if start > SLOT_SAMPLES {
-                    // never let the buffer grow without bound
-                    let drop = start - SLOT_SAMPLES / 2;
-                    self.buf.drain(..drop);
-                    self.base += drop as u64;
-                }
                 return;
             }
+            self.pending = None;
             let abs = self.base + start as u64;
             if let Some(last) = self.last_sync {
                 let d = abs as f64 - last as f64 - SLOT_SAMPLES as f64;
@@ -131,10 +154,16 @@ impl FrontEnd {
             if let Some(s) = self.demod_slot(start, cfo) {
                 slot(s);
             }
-            let end = start + SLOT_SAMPLES;
-            let drop = end.saturating_sub(SLOT_MARGIN).min(self.buf.len());
-            self.buf.drain(..drop);
-            self.base += drop as u64;
+            self.drop_front((start + SLOT_SAMPLES).saturating_sub(SLOT_MARGIN));
+        }
+    }
+
+    fn drop_front(&mut self, n: usize) {
+        let n = n.min(self.buf.len());
+        self.buf.drain(..n);
+        self.base += n as u64;
+        if let Some(p) = &mut self.pending {
+            p.0 = p.0.saturating_sub(n);
         }
     }
 
@@ -192,14 +221,29 @@ impl FrontEnd {
     }
 
     /// The beacon: the start of the first slot in the buffer and the carrier offset.
-    fn search_beacon(&mut self) -> Option<(usize, f64)> {
+    fn search_beacon(&mut self) -> Search {
+        match self.search_inner() {
+            Ok(Some(f)) => Search::Found(f.0, f.1),
+            Ok(None) => Search::None,
+            Err(from) => Search::Wait(from),
+        }
+    }
+
+    /// Ok(None): no beacon; Err(n): a beacon that needs more samples, the first n samples can go.
+    fn search_inner(&mut self) -> std::result::Result<Option<(usize, f64)>, usize> {
         let count = self.buf.len();
         if count < SYNC_LEN + FFT {
-            return None;
+            return Ok(None);
         }
         self.delay_multiply();
         // 1. the top of the first triangle of the delay-and-multiply that stands out of the noise
-        let first = (SYNC_LEN..count).find(|&t| self.rho[t] >= RHO_FLOOR)?;
+        let Some(first) = (SYNC_LEN..count).find(|&t| self.rho[t] >= RHO_FLOOR) else {
+            return Ok(None);
+        };
+        if first + 3 * SYNC_LEN + 2 * POS_SPAN as usize > count {
+            // the whole triangle is not in the buffer yet
+            return Err(first.saturating_sub(SYNC_BODY_AT + 2 * SYNC_LEN + 64));
+        }
         let hi = (first + 2 * SYNC_LEN).min(count);
         let mut u = first;
         for t in first..hi {
@@ -207,9 +251,12 @@ impl FrontEnd {
                 u = t;
             }
         }
-        let mut tau = u.checked_sub(SYNC_LEN)? as isize;
+        let Some(tau0) = u.checked_sub(SYNC_LEN) else {
+            return Ok(None);
+        };
+        let mut tau = tau0 as isize;
         if tau as usize + SYNC_LEN > count {
-            return None;
+            return Ok(None);
         }
         // 2. the position and the coarse offset together, on the grid of the short reference
         let grid = SAMPLE_RATE / SYNC_SHORT as f64;
@@ -232,7 +279,7 @@ impl FrontEnd {
         }
         let _ = center;
         if tau < 0 || tau as usize + SYNC_LEN > count {
-            return None;
+            return Ok(None);
         }
         // 3. the fine offset on a finer grid, interpolated
         let fine_step = SAMPLE_RATE / (4.0 * SYNC_LEN as f64);
@@ -274,11 +321,11 @@ impl FrontEnd {
             }
         }
         // 5. the slot: the sync body starts 408 samples into it
-        let start = bt.checked_sub(SYNC_BODY_AT as isize)?;
+        let start = bt - SYNC_BODY_AT as isize;
         if start < 0 || !fine_f.is_finite() {
-            return None;
+            return Ok(None);
         }
-        Some((start as usize, fine_f))
+        Ok(Some((start as usize, fine_f)))
     }
 
     /// The carriers of one symbol from a window of 4096 samples, descrambled.

@@ -28,8 +28,6 @@ pub struct LdpcCode {
     checks: Vec<u16>,
     deg: usize,
     rows: usize,
-    /// For every check entry: the edge index v*3 + slot.
-    edge: Vec<u32>,
     /// True when every column has weight three (the decoder needs it).
     pub regular: bool,
 }
@@ -68,7 +66,6 @@ impl LdpcCode {
         let mut row_info = Vec::new();
         let mut row_start = vec![0u32];
         let mut checks = Vec::with_capacity(rows * deg);
-        let mut edge = Vec::with_capacity(rows * deg);
         let mut count = vec![0u8; LDPC_N];
         let mut regular = true;
         for r in 0..rows {
@@ -86,7 +83,6 @@ impl LdpcCode {
                     regular = false;
                 }
                 count[v] = count[v].saturating_add(1);
-                edge.push((v * 3 + slot.min(2)) as u32);
             }
             row_start.push(row_info.len() as u32);
             inv[r * w + r / 64] |= 1 << (r % 64);
@@ -127,7 +123,6 @@ impl LdpcCode {
             checks,
             deg,
             rows,
-            edge,
             regular,
         }
     }
@@ -171,8 +166,9 @@ impl LdpcCode {
 
 /// The message buffers of one decoder (one per thread).
 pub struct LdpcDecoder {
-    v2c: Vec<f32>,
+    post: Vec<f32>,
     c2v: Vec<f32>,
+    t: Vec<f32>,
     pub iterations: usize,
 }
 
@@ -185,14 +181,19 @@ impl Default for LdpcDecoder {
 impl LdpcDecoder {
     pub fn new() -> Self {
         LdpcDecoder {
-            v2c: vec![0.0; LDPC_N * 3],
+            post: vec![0.0; LDPC_N],
             c2v: vec![0.0; LDPC_N * 3],
+            t: vec![0.0; 12],
             iterations: 0,
         }
     }
 
     /// Soft bits in the transmitted order (positive: a zero bit) into hard bits; true when every parity
     /// check holds.
+    ///
+    /// Layered normalised min-sum (factor 0.75): the checks are taken one after the other and every
+    /// check updates the posterior values at once, which converges in about half the iterations of the
+    /// flooding schedule of the C++ app.
     pub fn decode(
         &mut self,
         code: &LdpcCode,
@@ -205,18 +206,19 @@ impl LdpcDecoder {
         if llr.len() < LDPC_N || out.len() < LDPC_N || !code.regular {
             return false;
         }
-        let llr = &llr[..LDPC_N];
-        self.c2v.fill(0.0);
-        for (v, &l) in llr.iter().enumerate() {
+        for v in 0..LDPC_N {
+            let l = llr[v];
             let l = if l.is_finite() {
                 l.clamp(-CLIP, CLIP)
             } else {
                 0.0
             };
+            self.post[v] = l;
             out[v] = (l < 0.0) as u8;
-            self.v2c[v * 3..v * 3 + 3].fill(l);
         }
+        self.c2v.fill(0.0);
         let deg = code.deg;
+        self.t.resize(deg, 0.0);
         self.iterations = 0;
         for iter in 1..=max_iter.max(1) {
             self.iterations = iter;
@@ -226,30 +228,15 @@ impl LdpcDecoder {
             if iter == max_iter {
                 break;
             }
-            // the variable nodes
-            for v in 0..LDPC_N {
-                let c = &self.c2v[v * 3..v * 3 + 3];
-                let l = llr[v];
-                let l = if l.is_finite() {
-                    l.clamp(-CLIP, CLIP)
-                } else {
-                    0.0
-                };
-                let t = l + c[0] + c[1] + c[2];
-                for j in 0..3 {
-                    self.v2c[v * 3 + j] = (t - c[j]).clamp(-CLIP, CLIP);
-                }
-                out[v] = (t < 0.0) as u8;
-            }
-            // the check nodes: the normalised min-sum rule
             for r in 0..code.rows {
-                let e = &code.edge[r * deg..(r + 1) * deg];
-                let (mut min1, mut min2, mut neg) = (f32::MAX, f32::MAX, false);
-                let mut idx = 0;
-                for (i, &ed) in e.iter().enumerate() {
-                    let m = self.v2c[ed as usize];
-                    neg ^= m < 0.0;
-                    let a = m.abs();
+                let vars = &code.checks[r * deg..(r + 1) * deg];
+                let msg = &mut self.c2v[r * deg..(r + 1) * deg];
+                let (mut min1, mut min2, mut neg, mut idx) = (f32::MAX, f32::MAX, false, 0);
+                for i in 0..deg {
+                    let t = self.post[vars[i] as usize] - msg[i];
+                    self.t[i] = t;
+                    neg ^= t < 0.0;
+                    let a = t.abs();
                     if a < min1 {
                         min2 = min1;
                         min1 = a;
@@ -258,13 +245,16 @@ impl LdpcDecoder {
                         min2 = a;
                     }
                 }
-                for (i, &ed) in e.iter().enumerate() {
-                    let m = self.v2c[ed as usize];
-                    let mag = if i == idx { min2 } else { min1 };
-                    let s = neg ^ (m < 0.0);
-                    let y = if s { -mag } else { mag } * ALPHA;
-                    self.c2v[ed as usize] = y.clamp(-CLIP, CLIP);
+                for i in 0..deg {
+                    let t = self.t[i];
+                    let mag = if i == idx { min2 } else { min1 } * ALPHA;
+                    let m = if neg ^ (t < 0.0) { -mag } else { mag };
+                    msg[i] = m;
+                    self.post[vars[i] as usize] = (t + m).clamp(-CLIP, CLIP);
                 }
+            }
+            for v in 0..LDPC_N {
+                out[v] = (self.post[v] < 0.0) as u8;
             }
         }
         false
