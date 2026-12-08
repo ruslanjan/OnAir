@@ -12,6 +12,7 @@
 pub mod common;
 pub mod crowd36;
 pub mod evm;
+pub mod f01;
 pub mod freqacc;
 pub mod fskmodem;
 pub mod inputhealth;
@@ -256,5 +257,18 @@ pub const MODES: &[ModeDef] = &[
         "crowd36 mfsk 34 tones 40 baud russian diplomatic intelligence rivet letter groups hf",
         crowd36::receiver,
         crowd36::generator,
+    ),
+    def(
+        f01::ID,
+        "FSK200/500 (F01)",
+        "HF Telegraph & FSK",
+        "FSK200/500: 200 baud, 500 Hz shift ITA2 figure groups",
+        6.0e6,
+        rivet::RATE,
+        48_000.0,
+        3_000.0,
+        "fsk200/500 fsk200 500 f01 200 baud 500 hz shift ita2 baudot figure groups russian diplomatic intelligence rivet hf",
+        f01::receiver,
+        f01::generator,
     ),
 ];
