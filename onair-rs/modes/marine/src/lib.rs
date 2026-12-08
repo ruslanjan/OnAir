@@ -14,6 +14,7 @@ pub mod dsc;
 pub mod mmsi;
 pub mod navtex;
 pub mod util;
+pub mod vdes;
 pub mod voice;
 pub mod wefax;
 
@@ -91,5 +92,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(atis::AtisReceiver::new()),
         generator: Some(|| Box::new(atis::AtisGen::new())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: vdes::ID,
+            name: "VDES",
+            group: GROUP,
+            blurb: "VDES (VHF Data Exchange System, ITU-R M.2092): ASM messages on 161.950 / 162.000 MHz decoded (GMSK 9.6 kbit/s, AIS framing, CRC checked), AIS-like frames with their position; VDE-TER bursts on 157.2 and 161.8 MHz detected with bandwidth, level and modulation class (frames not decoded)",
+            default_frequency: vdes::DEFAULT_DIAL,
+            sample_rate: vdes::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 400_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "vdes vde-ter vde ter asm m.2092 maritime vhf data exchange 157.2 161.8 161.975 162.025 pi/4-qpsk 8psk 16qam ais",
+        },
+        receiver: || Box::new(vdes::VdesReceiver::new()),
+        generator: Some(|| Box::new(vdes::VdesGen::new())),
     },
 ];
