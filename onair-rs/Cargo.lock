@@ -3133,9 +3133,15 @@ dependencies = [
 name = "onair-mode-zigbee"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-mesh",
+ "onair_common",
+ "onair_wisun",
+ "rustfft",
+ "sha2",
 ]
 
 [[package]]
@@ -3365,6 +3371,13 @@ dependencies = [
 
 [[package]]
 name = "onair_vdl2"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_wisun"
 version = "0.1.0"
 dependencies = [
  "onair_common",
