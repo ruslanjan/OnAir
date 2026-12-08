@@ -14,9 +14,11 @@
 pub mod afsk;
 pub mod common;
 pub mod cwkeying;
+pub mod fskan;
 pub mod nfmdev;
 pub mod sinad;
 pub mod txstab;
+pub mod yfactor;
 
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
@@ -122,5 +124,31 @@ pub const MODES: &[ModeDef] = &[
         "cw keying quality morse wpm dit dah weight spacing rise time key clicks chirp fist keyer",
         cwkeying::receiver,
         cwkeying::generator,
+    ),
+    def(
+        yfactor::ID,
+        "Noise figure (Y-factor) meter",
+        METERS,
+        "Noise figure: Y-factor, NF for the source ENR",
+        145.0e6,
+        yfactor::RATE,
+        2_000_000.0,
+        200_000.0,
+        "noise figure y factor nf enr noise source lna gain measurement sdr sensitivity hot cold",
+        yfactor::receiver,
+        yfactor::generator,
+    ),
+    def(
+        fskan::ID,
+        "FSK parameter analyser",
+        METERS,
+        "FSK analyser: baud, levels, shift, index",
+        433.92e6,
+        fskan::RATE,
+        fskan::RATE,
+        100_000.0,
+        "fsk gfsk msk 4fsk symbol rate shift modulation index deviation unknown signal analyser baud",
+        fskan::receiver,
+        fskan::generator,
     ),
 ];
