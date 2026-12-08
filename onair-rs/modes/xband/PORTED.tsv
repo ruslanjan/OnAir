@@ -1,0 +1,20 @@
+JPSS HRD (NPP, NOAA-20)	jpss_hrd_npp_noaa_20
+JPSS HRD (NOAA-21)	jpss_hrd_noaa_21
+EOS DB (Aqua, Aura)	eos_db_aqua_aura
+EOS DB (Terra)	eos_db_terra
+MetOp X-band dump	metop_x_band_dump
+MetOp-SG DDB	metop_sg_ddb
+Landsat 8/9 X-band	landsat_8_9_x_band
+Landsat 8/9 S-band	landsat_8_9_s_band
+Proba S-band dump	proba_s_band_dump
+Proba-V X-band dump	proba_v_x_band_dump
+GCOM-W1	gcom_w1
+GCOM-C1	gcom_c1
+STEREO high rate	stereo_high_rate
+Oceansat-2 DB	oceansat_2_db
+Oceansat-3 L-band	oceansat_3_l_band
+Saral L-band	saral_l_band
+Oceansat-3 X-band dump	oceansat_3_x_band_dump
+Saral X-band dump	saral_x_band_dump
+Kanopus-V	kanopus_v
+DMSP RTD	dmsp_rtd
