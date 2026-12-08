@@ -47,7 +47,11 @@ struct Fir {
 impl Fir {
     fn new(h: Vec<f32>) -> Fir {
         let n = h.len();
-        Fir { h, line: vec![C::new(0.0, 0.0); 2 * n], pos: 0 }
+        Fir {
+            h,
+            line: vec![C::new(0.0, 0.0); 2 * n],
+            pos: 0,
+        }
     }
     fn clear(&mut self) {
         self.line.iter_mut().for_each(|v| *v = C::new(0.0, 0.0));
@@ -250,7 +254,11 @@ impl Framer {
         if cur + 1 < self.fmt.uw_bits as u64 {
             return false;
         }
-        let w = if self.fmt.oqpsk() { self.hard } else { self.hard & 0xffff_ffff };
+        let w = if self.fmt.oqpsk() {
+            self.hard
+        } else {
+            self.hard & 0xffff_ffff
+        };
         let (e, inv) = self.uw_errors_word(w, cur);
         if e > 3 {
             return false;
@@ -293,7 +301,11 @@ impl Framer {
         for _ in 0..df.sus_bad {
             self.dcd = (self.dcd - 3).max(0);
         }
-        self.bad_frames = if df.sus_ok > 0 { 0 } else { self.bad_frames + 1 };
+        self.bad_frames = if df.sus_ok > 0 {
+            0
+        } else {
+            self.bad_frames + 1
+        };
         self.frames += 1;
         let ev = FrameEvent {
             bit_rate: self.fmt.bit_rate,
@@ -308,7 +320,11 @@ impl Framer {
             bit_index: self.frame_start,
         };
         self.next_uw_end = self.frame_start + self.need() - 1 + self.fmt.uw_bits as u64;
-        self.st = if self.bad_frames >= 4 { FState::Search } else { FState::Expect };
+        self.st = if self.bad_frames >= 4 {
+            FState::Search
+        } else {
+            FState::Expect
+        };
         Some(ev)
     }
 }
@@ -369,31 +385,48 @@ impl Demod {
         let (decim, fs_d, dfir, mf) = if msk {
             let decim = ((fs_in / (8.0 * rate as f64)).floor() as usize).max(1);
             let fs_d = fs_in / decim as f64;
-            let dfir = if decim > 1 { Fir::new(lowpass(34 * decim + 1, 0.42 / decim as f64)) } else { Fir::default() };
+            let dfir = if decim > 1 {
+                Fir::new(lowpass(34 * decim + 1, 0.42 / decim as f64))
+            } else {
+                Fir::default()
+            };
             let sps = fs_d / rate as f64;
             let l = 2 * sps.floor() as usize + 1;
             let h = (0..l)
                 .map(|n| {
                     let t = (n as f64 - (l - 1) as f64 / 2.0) / sps;
-                    if t.abs() < 1.0 { (PI * t / 2.0).cos() as f32 } else { 0.0 }
+                    if t.abs() < 1.0 {
+                        (PI * t / 2.0).cos() as f32
+                    } else {
+                        0.0
+                    }
                 })
                 .collect();
             (decim, fs_d, dfir, Fir::new(h))
         } else {
             let sps = 2.0 * fs_in / rate as f64;
             let l = 2 * (4.0 * sps).floor() as usize + 1;
-            let h = (0..l).map(|n| rrc((n as f64 - (l - 1) as f64 / 2.0) / sps, rrc_alpha(rate)) as f32).collect();
+            let h = (0..l)
+                .map(|n| rrc((n as f64 - (l - 1) as f64 / 2.0) / sps, rrc_alpha(rate)) as f32)
+                .collect();
             (1, fs_in, Fir::default(), Fir::new(h))
         };
         let step = fs_d / rate as f64;
-        let dl = if dfir.len() > 0 { (dfir.len() - 1) as f64 / 2.0 } else { 0.0 };
-        let pipe_bits = ((dl / fs_in + (mf.len() - 1) as f64 / 2.0 / fs_d) * rate as f64).round() as i32;
+        let dl = if dfir.len() > 0 {
+            (dfir.len() - 1) as f64 / 2.0
+        } else {
+            0.0
+        };
+        let pipe_bits =
+            ((dl / fs_in + (mf.len() - 1) as f64 / 2.0 / fs_d) * rate as f64).round() as i32;
         let bin_wanted = if msk { 2.5 } else { 6.0 };
         let mut acq_n = 1usize;
         while acq_n < 1 << 16 && fs_d / acq_n as f64 > bin_wanted {
             acq_n <<= 1;
         }
-        let total_bits = frame_format(rate).map(|f| f.total_bits() as u64).unwrap_or(4200);
+        let total_bits = frame_format(rate)
+            .map(|f| f.total_bits() as u64)
+            .unwrap_or(4200);
         Demod {
             rate,
             msk,
@@ -530,7 +563,7 @@ impl Demod {
         }
         let metric = (best / (2.0 * med)) as f32;
         let thr = 2.2 + 9.8 * (ACQ_MIN_BLOCKS as f64 / self.acq_done.max(1) as f64).sqrt();
-        if !(metric as f64 >= thr) {
+        if metric.is_nan() || (metric as f64) < thr {
             self.acq_metric = if metric.is_finite() { metric } else { 0.0 };
             if self.acq_done >= ACQ_MAX_BLOCKS {
                 self.start_acq();
@@ -544,7 +577,11 @@ impl Demod {
             }
             let (a, b, c) = (p(i0 - 1), p(i0), p(i0 + 1));
             let d = a - 2.0 * b + c;
-            let off = if d.abs() > 1e-30 { 0.5 * (a - c) / d } else { 0.0 };
+            let off = if d.abs() > 1e-30 {
+                0.5 * (a - c) / d
+            } else {
+                0.0
+            };
             (i0 as f64 + off.clamp(-0.5, 0.5)) * bin
         };
         let fp = refine(bc as f64 + l);
@@ -654,12 +691,20 @@ impl Demod {
         self.amp += 0.01 * (av as f64 - self.amp);
         let amp_f = self.amp.max(1e-12);
         let sgn = |x: f32| if x >= 0.0 { 1.0 } else { -1.0 };
-        let mut eps = if q { -(r.re as f64) * sgn(r.im) } else { r.im as f64 * sgn(r.re) };
+        let mut eps = if q {
+            -(r.re as f64) * sgn(r.im)
+        } else {
+            r.im as f64 * sgn(r.re)
+        };
         eps = (eps / amp_f).clamp(-1.0, 1.0);
         if !eps.is_finite() {
             eps = 0.0;
         }
-        let bn = if self.bits_since_acq < 400 { 0.03 } else { 0.012 };
+        let bn = if self.bits_since_acq < 400 {
+            0.03
+        } else {
+            0.012
+        };
         let zeta = 0.707;
         let th = bn / (zeta + 0.25 / zeta);
         let den = 1.0 + 2.0 * zeta * th + th * th;
@@ -676,8 +721,16 @@ impl Demod {
             let m = if q { self.r1.im } else { self.r1.re };
             let pv = if q { self.r2.im } else { self.r2.re };
             let mut e = (m * (pv - v)) as f64 / (amp_f * amp_f);
-            e = if e.is_finite() { e.clamp(-1.0, 1.0) } else { 0.0 };
-            let g1 = if self.bits_since_acq < 400 { 0.04 } else { 0.015 };
+            e = if e.is_finite() {
+                e.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            let g1 = if self.bits_since_acq < 400 {
+                0.04
+            } else {
+                0.015
+            };
             let g2 = g1 * g1 / 8.0;
             self.t_rate = (self.t_rate + g2 * e).clamp(-0.002, 0.002);
             adv = self.step * (1.0 + self.t_rate) + g1 * e * self.step / 4.0;
@@ -691,7 +744,11 @@ impl Demod {
             let s = if self.k == 0 {
                 0.0
             } else {
-                (if ((self.prev_v * v) < 0.0) == q { 1.0 } else { -1.0 }) * av.min(self.prev_v.abs())
+                (if ((self.prev_v * v) < 0.0) == q {
+                    1.0
+                } else {
+                    -1.0
+                }) * av.min(self.prev_v.abs())
             };
             self.prev_v = v;
             s
@@ -799,7 +856,10 @@ impl Front {
                 self.cq[s] = b;
                 b = tb;
             }
-            out.push(C::new((a as f64 * self.gain) as f32, (b as f64 * self.gain) as f32));
+            out.push(C::new(
+                (a as f64 * self.gain) as f32,
+                (b as f64 * self.gain) as f32,
+            ));
             let g = 1.5 - 0.5 * (or * or + oi * oi);
             or *= g;
             oi *= g;
@@ -875,7 +935,11 @@ impl Modulator {
     }
     pub fn queued_bits(&self) -> usize {
         let end = (self.base + self.sym.len() as u64) as f64;
-        if end > self.u { (end - self.u) as usize } else { 0 }
+        if end > self.u {
+            (end - self.u) as usize
+        } else {
+            0
+        }
     }
     pub fn generate(&mut self, out: &mut [C]) {
         for o in out.iter_mut() {
@@ -931,7 +995,9 @@ mod tests {
         let mut m = Modulator::new(rate, fs, ppm);
         let mut sent = Vec::new();
         for k in 0..frames {
-            let mut info: Vec<u8> = (0..f.info_bytes()).map(|i| (i * 31 + k * 7) as u8).collect();
+            let mut info: Vec<u8> = (0..f.info_bytes())
+                .map(|i| (i * 31 + k * 7) as u8)
+                .collect();
             for su in info.chunks_exact_mut(12) {
                 su_set_crc(su);
             }
@@ -946,7 +1012,7 @@ mod tests {
         let w = 2.0 * PI * cfo / fs;
         for (i, v) in x.iter_mut().enumerate() {
             let ph = w * i as f64;
-            *v = *v * C::new(ph.cos() as f32, ph.sin() as f32);
+            *v *= C::new(ph.cos() as f32, ph.sin() as f32);
         }
         // N0 = 2 sigma^2 / fs; Eb = 1 / rate  =>  sigma^2 = fs / (2 rate Eb/N0)
         let s2 = fs / (2.0 * rate as f64 * 10f64.powf(ebn0 / 10.0));
@@ -956,7 +1022,10 @@ mod tests {
         for c in x.chunks(1000) {
             d.feed(c, &mut ev);
         }
-        let good = ev.iter().filter(|e| e.sus_bad == 0 && sent.contains(&e.bytes)).count();
+        let good = ev
+            .iter()
+            .filter(|e| e.sus_bad == 0 && sent.contains(&e.bytes))
+            .count();
         (good, ev.len())
     }
 
@@ -964,7 +1033,10 @@ mod tests {
     fn demod_each_rate() {
         for (rate, frames) in [(600u32, 8), (1200, 12), (10500, 30)] {
             let (good, all) = run(rate, 230.0, 30.0, 9.0, frames);
-            assert!(good + 5 >= frames, "rate {rate}: {good} good of {all}, {frames} sent");
+            assert!(
+                good + 5 >= frames,
+                "rate {rate}: {good} good of {all}, {frames} sent"
+            );
         }
     }
 }

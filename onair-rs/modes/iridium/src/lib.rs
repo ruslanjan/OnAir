@@ -14,6 +14,16 @@ pub mod aero;
 pub mod iridium;
 pub mod util;
 
+fn rx_aero() -> Box<dyn Receiver> {
+    Box::new(aero::AeroRx::new())
+}
+fn gen_aero() -> Box<dyn Generator> {
+    Box::new(aero::synth::AeroGen::new(
+        aero::ID,
+        aero::RATE,
+        aero::synth::GenConfig::default(),
+    ))
+}
 fn rx_iridium() -> Box<dyn Receiver> {
     Box::new(iridium::IridiumRx::new())
 }
@@ -26,20 +36,39 @@ fn gen_iridium() -> Box<dyn Generator> {
 }
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
-    info: ModeInfo {
-        id: iridium::ID,
-        name: "Iridium",
-        group: "Mobile & Data Satellites",
-        blurb: "Iridium satellite bursts around 1622 MHz",
-        default_frequency: iridium::DEFAULT_HZ,
-        sample_rate: iridium::RATE,
-        source_rate: iridium::RATE,
-        bandwidth: 2.4e6,
-        band_center: 0.0,
-        audio: false,
-        keys: "iridium satellite l-band 1626 ring alert pager sbd acars safetycast gmds ira ibc",
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: aero::ID,
+            name: "Inmarsat Aero",
+            group: "Mobile & Data Satellites",
+            blurb: "Inmarsat Aero satellite data link: P channels at 600 and 1200 bit/s near 1545 MHz, and 10500 bit/s near 1546 MHz",
+            default_frequency: aero::DEFAULT_HZ,
+            sample_rate: aero::RATE,
+            source_rate: 2.4e6,
+            bandwidth: aero::RATE,
+            band_center: 0.0,
+            audio: false,
+            keys: "inmarsat aero acars l-band 1545 p channel aes ges logon satcom aircraft",
+        },
+        receiver: rx_aero,
+        generator: Some(gen_aero),
     },
-    receiver: rx_iridium,
-    generator: Some(gen_iridium),
-}];
+    ModeDef {
+        info: ModeInfo {
+            id: iridium::ID,
+            name: "Iridium",
+            group: "Mobile & Data Satellites",
+            blurb: "Iridium satellite bursts around 1622 MHz",
+            default_frequency: iridium::DEFAULT_HZ,
+            sample_rate: iridium::RATE,
+            source_rate: iridium::RATE,
+            bandwidth: 2.4e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "iridium satellite l-band 1626 ring alert pager sbd acars safetycast gmds ira ibc",
+        },
+        receiver: rx_iridium,
+        generator: Some(gen_iridium),
+    },
+];

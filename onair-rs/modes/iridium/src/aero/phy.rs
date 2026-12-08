@@ -49,7 +49,15 @@ pub fn frame_format(bit_rate: u32) -> Option<FrameFormat> {
         10500 => (64, 178, 4992, 78, 1),
         _ => return None,
     };
-    Some(FrameFormat { bit_rate, uw_bits, header_bits: 16, skip_bits, coded_bits, cols, blocks })
+    Some(FrameFormat {
+        bit_rate,
+        uw_bits,
+        header_bits: 16,
+        skip_bits,
+        coded_bits,
+        cols,
+        blocks,
+    })
 }
 
 pub fn header(format_id: u16, superframe: u16, c1: u16, c2: u16) -> u16 {
@@ -138,7 +146,11 @@ impl Viterbi {
         for (sr, o) in out.iter_mut().enumerate() {
             *o = parity7(sr as u32 & POLY0) * 2 + parity7(sr as u32 & POLY1);
         }
-        Viterbi { pm: [0.0; 64], dec: Vec::new(), out }
+        Viterbi {
+            pm: [0.0; 64],
+            dec: Vec::new(),
+            out,
+        }
     }
     pub fn reset(&mut self) {
         self.pm = [0.0; 64];
@@ -192,7 +204,11 @@ pub fn crc16(p: &[u8]) -> u16 {
     for &b in p {
         c ^= b as u16;
         for _ in 0..8 {
-            c = if c & 1 != 0 { (c >> 1) ^ 0x8408 } else { c >> 1 };
+            c = if c & 1 != 0 {
+                (c >> 1) ^ 0x8408
+            } else {
+                c >> 1
+            };
         }
     }
     !c
@@ -236,7 +252,11 @@ pub struct FrameEncoder {
 
 impl FrameEncoder {
     pub fn new(fmt: FrameFormat) -> Self {
-        FrameEncoder { fmt, enc: ConvEncoder::default(), fill: 0x123_4567 }
+        FrameEncoder {
+            fmt,
+            enc: ConvEncoder::default(),
+            fill: 0x123_4567,
+        }
     }
     pub fn frame(&mut self, info: &[u8], header: u16) -> Vec<u8> {
         let f = self.fmt;
@@ -313,20 +333,30 @@ impl FrameDecoder {
     /// `coded`: coded_bits soft values in channel order (as received, interleaved)
     pub fn decode(&mut self, coded: &[f32], header: u16) -> DecodedFrame {
         let f = self.fmt;
-        let mut out = DecodedFrame { bit_rate: f.bit_rate, header, bytes: vec![0; f.info_bytes()], ..Default::default() };
+        let mut out = DecodedFrame {
+            bit_rate: f.bit_rate,
+            header,
+            bytes: vec![0; f.info_bytes()],
+            ..Default::default()
+        };
         if coded.len() < f.coded_bits {
             return out;
         }
         let bb = f.block_bits();
         for b in 0..f.blocks {
-            deinterleave(&coded[b * bb..(b + 1) * bb], &mut self.deint[b * bb..(b + 1) * bb], f.cols);
+            deinterleave(
+                &coded[b * bb..(b + 1) * bb],
+                &mut self.deint[b * bb..(b + 1) * bb],
+                f.cols,
+            );
         }
         self.vit.decode(&self.deint, &mut self.bits);
         let mut re = ConvEncoder::default();
         let mut errs = 0;
         for i in 0..f.info_bits() {
             let (c0, c1) = re.encode(self.bits[i]);
-            errs += (c0 != (self.deint[2 * i] > 0.0) as u8) as usize + (c1 != (self.deint[2 * i + 1] > 0.0) as u8) as usize;
+            errs += (c0 != (self.deint[2 * i] > 0.0) as u8) as usize
+                + (c1 != (self.deint[2 * i + 1] > 0.0) as u8) as usize;
         }
         out.channel_ber = errs as f32 / f.coded_bits as f32;
         for i in 0..f.info_bits() {
@@ -362,7 +392,9 @@ mod tests {
             let mut enc = FrameEncoder::new(f);
             let mut dec = FrameDecoder::new(f);
             for k in 0..3 {
-                let mut info: Vec<u8> = (0..f.info_bytes()).map(|i| (i * 7 + k * 13) as u8).collect();
+                let mut info: Vec<u8> = (0..f.info_bytes())
+                    .map(|i| (i * 7 + k * 13) as u8)
+                    .collect();
                 for su in info.chunks_exact_mut(12) {
                     su_set_crc(su);
                 }
@@ -378,7 +410,11 @@ mod tests {
                 let n = info.len() - 12;
                 assert_eq!(d.bytes[..n], info[..n], "rate {r}");
                 assert!(d.sus_bad <= 1);
-                assert!(d.channel_ber > 0.03 && d.channel_ber < 0.15, "{}", d.channel_ber);
+                assert!(
+                    d.channel_ber > 0.03 && d.channel_ber < 0.15,
+                    "{}",
+                    d.channel_ber
+                );
             }
         }
     }
