@@ -11,7 +11,9 @@
 
 use onair_core::{ModeDef, ModeInfo};
 
+pub mod dsp;
 pub mod ebicab;
+pub mod gsmr;
 pub mod lbj;
 pub mod umts;
 pub mod util;
@@ -81,6 +83,32 @@ pub const MODES: &[ModeDef] = &[
                 &umts::testsig::test_cells(0.0),
                 umts::UMTS_RATE,
                 10.0,
+                0.0,
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: gsmr::GSMR,
+            name: "GSM-R",
+            group: GROUP,
+            blurb: "GSM base stations, railway GSM-R (921 - 925 MHz) and the public GSM 850 / 900, DCS 1800 and PCS 1900 bands: cell identity, location area, operator, channel lists, and the paging / access load of the common control channel (message kinds only). Receive only, public broadcast",
+            default_frequency: 922.8e6,
+            sample_rate: gsmr::GSMR_RATE,
+            source_rate: gsmr::GSMR_RATE,
+            bandwidth: 4.8e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "gsm-r gsmr gsm 900 1800 dcs cell census railway train rail bcch arfcn bsic lac etcs",
+        },
+        receiver: || Box::new(gsmr::rx::GsmrReceiver::new(gsmr::GSMR_RATE)),
+        generator: Some(|| {
+            Box::new(gsmr::testsig::GsmrGen::new(
+                gsmr::testsig::test_cells(),
+                gsmr::GSMR_RATE,
+                25.0,
+                0.0,
                 0.0,
                 1,
             ))
