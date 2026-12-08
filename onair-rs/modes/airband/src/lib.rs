@@ -8,6 +8,7 @@
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::too_many_arguments)]
 
+pub mod airband;
 pub mod common;
 pub mod dme;
 pub mod eloran;
@@ -20,6 +21,23 @@ use onair_core::{ModeDef, ModeInfo};
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: airband::ID,
+            name: "Airband",
+            group: "Navaids & Radar",
+            blurb: "Airband: tower, ground and ATIS voice on several channels at once",
+            default_frequency: airband::DEFAULT_DIAL,
+            sample_rate: airband::RATE,
+            source_rate: airband::RATE,
+            bandwidth: 1_000_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "airband aviation am voice tower ground atis approach 8.33 25 khz vhf uhf military guard 121.5 243",
+        },
+        receiver: || Box::new(airband::AirbandRx::new()),
+        generator: Some(|| Box::new(airband::test_gen())),
+    },
     ModeDef {
         info: ModeInfo {
             id: vor::VOR_ID,
