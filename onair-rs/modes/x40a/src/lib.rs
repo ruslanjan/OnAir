@@ -11,6 +11,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod qi;
 pub mod em4100;
 pub mod darc;
 pub mod ammon;
@@ -233,5 +234,18 @@ pub const MODES: &[ModeDef] = &[
         "em4100 em4102 rfid lf 125 khz tag manchester proximity card access control fob",
         em4100::receiver,
         em4100::generator,
+    ),
+    def(
+        qi::ID,
+        "Qi wireless charging",
+        "Smart Devices & RFID",
+        "Qi: packets from the phone to the charger",
+        140e3,
+        qi::RATE,
+        250_000.0,
+        20_000.0,
+        "qi wireless charging wpc inductive charger phone load modulation 110 205 khz packet control error",
+        qi::receiver,
+        qi::generator,
     ),
 ];

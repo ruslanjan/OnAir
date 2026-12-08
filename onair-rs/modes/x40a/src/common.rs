@@ -312,6 +312,9 @@ impl AskSlicer {
     pub fn carrier(&self) -> f32 {
         self.mean
     }
+    pub fn seen(&self) -> bool {
+        self.init
+    }
     pub fn swing(&self) -> f32 {
         self.swing
     }
