@@ -20,7 +20,9 @@ fn digits(s: &[u8], a: usize, n: usize) -> bool {
     a + n <= s.len() && s[a..a + n].iter().all(|c| c.is_ascii_digit())
 }
 fn num(s: &[u8], a: usize, n: usize) -> i32 {
-    s[a..a + n].iter().fold(0, |v, &c| v * 10 + (c - b'0') as i32)
+    s[a..a + n]
+        .iter()
+        .fold(0, |v, &c| v * 10 + (c - b'0') as i32)
 }
 
 /// [NS]ddddd[ ][EW]dddddd at p; minutes: DDMMm (else thousandths of a degree). Returns the end.
@@ -72,7 +74,13 @@ fn time_and_level(s: &[u8], e: usize, out: &mut TextPosition) {
         f.push(&s[i + 1..j]);
         i = j;
     }
-    let is_time = |t: &[u8]| t.len() == 6 && digits(t, 0, 6) && num(t, 0, 2) < 24 && num(t, 2, 2) < 60 && num(t, 4, 2) < 60;
+    let is_time = |t: &[u8]| {
+        t.len() == 6
+            && digits(t, 0, 6)
+            && num(t, 0, 2) < 24
+            && num(t, 2, 2) < 60
+            && num(t, 4, 2) < 60
+    };
     let mut k = 0;
     if !f.is_empty() && !is_time(f[0]) {
         k = 1;
@@ -93,7 +101,11 @@ fn parse_f64(s: &[u8]) -> Option<(f64, usize)> {
     while e < s.len() && (s[e].is_ascii_digit() || s[e] == b'.') {
         e += 1;
     }
-    std::str::from_utf8(&s[..e]).ok()?.parse::<f64>().ok().map(|v| (v, e))
+    std::str::from_utf8(&s[..e])
+        .ok()?
+        .parse::<f64>()
+        .ok()
+        .map(|v| (v, e))
 }
 
 fn label16(s: &[u8]) -> Option<TextPosition> {
@@ -162,10 +174,10 @@ pub fn sanitize(lat: f64, lon: f64) -> Option<(f64, f64)> {
 /// Text position reports: label 16 / 12, "POS" and "/PS" (degrees, minutes and tenths; label 20: thousandths).
 pub fn parse_text_position(label: &str, text: &str) -> Option<TextPosition> {
     let s = text.as_bytes();
-    if label == "16" || label == "12" {
-        if let Some(p) = label16(s) {
-            return sanitize(p.lat, p.lon).map(|(lat, lon)| TextPosition { lat, lon, ..p });
-        }
+    if (label == "16" || label == "12")
+        && let Some(p) = label16(s)
+    {
+        return sanitize(p.lat, p.lon).map(|(lat, lon)| TextPosition { lat, lon, ..p });
     }
     let tenths = label != "20";
     for key in [&b"POS"[..], &b"/PS"[..]] {
@@ -175,7 +187,12 @@ pub fn parse_text_position(label: &str, text: &str) -> Option<TextPosition> {
                 && let Some((e, lat, lon)) = coords(s, f + 3, tenths)
             {
                 let mut out = TextPosition {
-                    kind: if label == "20" { "label 20 POS report" } else { "POS report" }.into(),
+                    kind: if label == "20" {
+                        "label 20 POS report"
+                    } else {
+                        "POS report"
+                    }
+                    .into(),
                     lat,
                     lon,
                     ..Default::default()
@@ -198,7 +215,11 @@ pub fn label_text(label: &str) -> String {
     if b.len() != 2 {
         return String::new();
     }
-    let l1 = if b[0] == b'_' && b[1] == b'd' { 0x7f } else { b[1] };
+    let l1 = if b[0] == b'_' && b[1] == b'd' {
+        0x7f
+    } else {
+        b[1]
+    };
     onair_acars::label::label_text(b[0], l1).to_string()
 }
 
@@ -220,11 +241,18 @@ mod tests {
     #[test]
     fn positions() {
         let p = parse_text_position("H1", "#M1BPOSN25123E056456,PARAR,125000,370,TOTOX").unwrap();
-        assert!((p.lat - (25.0 + 12.3 / 60.0)).abs() < 1e-9 && (p.lon - (56.0 + 45.6 / 60.0)).abs() < 1e-9);
+        assert!(
+            (p.lat - (25.0 + 12.3 / 60.0)).abs() < 1e-9
+                && (p.lon - (56.0 + 45.6 / 60.0)).abs() < 1e-9
+        );
         assert_eq!(p.alt_ft, Some(37000));
         assert_eq!(p.sec_of_day, Some(12 * 3600 + 50 * 60));
         let p = parse_text_position("16", "N 47.123,W 122.456,35000").unwrap();
-        assert!((p.lat - 47.123).abs() < 1e-9 && (p.lon + 122.456).abs() < 1e-9 && p.alt_ft == Some(35000));
+        assert!(
+            (p.lat - 47.123).abs() < 1e-9
+                && (p.lon + 122.456).abs() < 1e-9
+                && p.alt_ft == Some(35000)
+        );
         assert!(parse_text_position("H1", "NO POSITION HERE").is_none());
         assert!(parse_text_position("H1", "POSN99999E999999").is_none());
         assert!(!label_text("H1").is_empty());

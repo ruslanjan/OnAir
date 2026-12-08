@@ -47,7 +47,11 @@ fn dqpsk_pair(step: u8) -> u8 {
 pub fn burst_symbols(bits: &[u8], downlink: bool, preamble: usize) -> Vec<u8> {
     let mut s = Vec::with_capacity(preamble + UW_LEN + bits.len() / 2 + 1);
     for i in 0..preamble {
-        s.push(if downlink || (preamble - i) % 2 == 1 { 0 } else { 2 });
+        s.push(if downlink || (preamble - i) % 2 == 1 {
+            0
+        } else {
+            2
+        });
     }
     let uw = if downlink { &UW_DL } else { &UW_UL };
     s.extend_from_slice(uw);
@@ -150,8 +154,10 @@ impl BurstDetector {
             thr2: 24.0,
             thr_cont: 2.0,
             c_bins: ((15e3 / bin).round() as i64).max(1),
-            max_frames: ((PREAMBLE_LONG + UW_LEN + MAX_SYMBOLS_SIMPLEX + 8) as f64 / SYMBOL_RATE * rate / n as f64).ceil()
-                as u64,
+            max_frames: ((PREAMBLE_LONG + UW_LEN + MAX_SYMBOLS_SIMPLEX + 8) as f64 / SYMBOL_RATE
+                * rate
+                / n as f64)
+                .ceil() as u64,
             win,
             buf: vec![C::default(); n],
             work: vec![C::default(); n],
@@ -194,7 +200,9 @@ impl BurstDetector {
         }
         let mut v = self.noise.clone();
         let m = v.len() / 2;
-        v.select_nth_unstable_by(m, |a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        v.select_nth_unstable_by(m, |a, b| {
+            a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+        });
         let wsum: f64 = self.win.iter().map(|&w| (w as f64) * (w as f64)).sum();
         v[m] as f64 / (wsum * self.rate)
     }
@@ -232,6 +240,7 @@ impl BurstDetector {
         }
         self.fft.forward(&mut self.work);
         let mut cand = false;
+        let mut loud = 0;
         for k in 0..n {
             let p = self.work[k].norm_sqr();
             self.pow[k] = p;
@@ -239,12 +248,18 @@ impl BurstDetector {
             let one = p > self.thr * nf;
             let two = p + self.prev[k] > self.thr2 * nf && p.min(self.prev[k]) >= 4.0 * nf;
             cand |= one || two;
+            loud += (p >= 4.0 * nf) as usize;
         }
         let f = self.frames;
         self.frames += 1;
-        if f == 0 {
+        // bursts cover a few bins: when most of the band is up, the floor is wrong (a gain change, a radio that started up
+        // from silence) and is taken again from the median (the C++ crept up at 0.2 % a frame and saw bursts everywhere)
+        if f == 0 || loud > n / 2 {
+            self.act.clear();
             let mut v = self.pow.clone();
-            v.select_nth_unstable_by(n / 2, |a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            v.select_nth_unstable_by(n / 2, |a, b| {
+                a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal)
+            });
             let m = v[n / 2].max(1e-20);
             self.noise.fill(m);
             self.prev.copy_from_slice(&self.pow);
@@ -259,7 +274,9 @@ impl BurstDetector {
                 let mut use_sum = false;
                 let mut p = self.pow[k];
                 if p <= self.thr * self.noise[k] {
-                    if self.sum[k] <= self.thr2 * self.noise[k] || self.pow[k].min(self.prev[k]) < 4.0 * self.noise[k] {
+                    if self.sum[k] <= self.thr2 * self.noise[k]
+                        || self.pow[k].min(self.prev[k]) < 4.0 * self.noise[k]
+                    {
                         continue;
                     }
                     use_sum = true;
@@ -275,10 +292,23 @@ impl BurstDetector {
                 let b = (p as f64 + 1e-30).ln();
                 let c = (pr as f64 + 1e-30).ln();
                 let den = a - 2.0 * b + c;
-                let d = if den.abs() > 1e-12 { 0.5 * (a - c) / den } else { 0.0 }.clamp(-0.5, 0.5);
-                let ks = if k < n / 2 { k as f64 } else { k as f64 - n as f64 };
+                let d = if den.abs() > 1e-12 {
+                    0.5 * (a - c) / den
+                } else {
+                    0.0
+                }
+                .clamp(-0.5, 0.5);
+                let ks = if k < n / 2 {
+                    k as f64
+                } else {
+                    k as f64 - n as f64
+                };
                 let fh = (ks + d) * bin;
-                let nf = if use_sum { 2.0 * self.noise[k] } else { self.noise[k] };
+                let nf = if use_sum {
+                    2.0 * self.noise[k]
+                } else {
+                    self.noise[k]
+                };
                 let db = 10.0 * (p / nf.max(1e-30)).log10();
                 let mut known = false;
                 for ac in self.act.iter_mut() {
@@ -295,7 +325,10 @@ impl BurstDetector {
                     }
                 }
                 if !known {
-                    known = self.act.iter().any(|ac| (fh - ac.freq_hz).abs() < 110e3 && ac.peak_db > db + 25.0);
+                    known = self
+                        .act
+                        .iter()
+                        .any(|ac| (fh - ac.freq_hz).abs() < 110e3 && ac.peak_db > db + 25.0);
                 }
                 if !known && self.act.len() < 512 {
                     self.act.push(Active {
@@ -346,7 +379,11 @@ impl BurstDetector {
         for k in 0..n {
             let p = self.pow[k];
             let v = self.noise[k];
-            let r = if p < 4.0 * v { v + (p - v) * (1.0 / 64.0) } else { v * 1.002 };
+            let r = if p < 4.0 * v {
+                v + (p - v) * (1.0 / 64.0)
+            } else {
+                v * 1.002
+            };
             self.noise[k] = if r.is_finite() { r.max(1e-20) } else { 1e-20 };
         }
         std::mem::swap(&mut self.prev, &mut self.pow);
@@ -381,12 +418,23 @@ fn quadrant(y: C) -> u8 {
     }
 }
 const S2: f32 = std::f32::consts::FRAC_1_SQRT_2;
-const POINT: [C; 4] = [C::new(S2, S2), C::new(-S2, S2), C::new(-S2, -S2), C::new(S2, -S2)];
+const POINT: [C; 4] = [
+    C::new(S2, S2),
+    C::new(-S2, S2),
+    C::new(-S2, -S2),
+    C::new(S2, -S2),
+];
 
 fn cubic_at(v: &[C], t: f64) -> C {
     let i = t.floor() as i64;
     let u = (t - i as f64) as f32;
-    let g = |k: i64| if k >= 0 && (k as usize) < v.len() { v[k as usize] } else { C::default() };
+    let g = |k: i64| {
+        if k >= 0 && (k as usize) < v.len() {
+            v[k as usize]
+        } else {
+            C::default()
+        }
+    };
     let w = lagrange4(u);
     g(i - 1) * w[0] + g(i) * w[1] + g(i + 1) * w[2] + g(i + 2) * w[3]
 }
@@ -559,7 +607,9 @@ impl BurstDemod {
         }
         // 2. low pass and decimate by 2, 3. matched filter
         let n2 = n1 / 2;
-        let s2: Vec<C> = (0..n2).map(|k| fir_at(&s1, 2 * k as i64, &self.hb)).collect();
+        let s2: Vec<C> = (0..n2)
+            .map(|k| fir_at(&s1, 2 * k as i64, &self.hb))
+            .collect();
         let mf: Vec<C> = (0..n2).map(|k| fir_at(&s2, k as i64, &self.rrc)).collect();
         let m1 = self.m1 as f64;
         let cic_delay = -1.5 * (m1 - 1.0);
@@ -579,15 +629,21 @@ impl BurstDemod {
         for j in 0..PREAMBLE_SHORT {
             ref_ul[j] = if (PREAMBLE_SHORT - j) % 2 == 1 { 0 } else { 2 };
         }
-        for j in 0..UW_LEN {
-            ref_dl[PREAMBLE_SHORT + j] = UW_DL[j];
-            ref_ul[PREAMBLE_SHORT + j] = UW_UL[j];
-        }
+        ref_dl[PREAMBLE_SHORT..PREAMBLE_SHORT + UW_LEN].copy_from_slice(&UW_DL[..UW_LEN]);
+        ref_ul[PREAMBLE_SHORT..PREAMBLE_SHORT + UW_LEN].copy_from_slice(&UW_UL[..UW_LEN]);
         let mut sgn_dl = vec![0f32; nk];
         let mut sgn_ul = vec![0f32; nk];
         for j in 1..nk {
-            sgn_dl[j] = if ref_dl[j].wrapping_sub(ref_dl[j - 1]) & 3 == 0 { 1.0 } else { -1.0 };
-            sgn_ul[j] = if ref_ul[j].wrapping_sub(ref_ul[j - 1]) & 3 == 0 { 1.0 } else { -1.0 };
+            sgn_dl[j] = if ref_dl[j].wrapping_sub(ref_dl[j - 1]) & 3 == 0 {
+                1.0
+            } else {
+                -1.0
+            };
+            sgn_ul[j] = if ref_ul[j].wrapping_sub(ref_ul[j - 1]) & 3 == 0 {
+                1.0
+            } else {
+                -1.0
+            };
         }
         let last_p = (n2 as i64 - off[nk - 1] as i64 - 2 * dl as i64 - 1)
             .min(((PREAMBLE_LONG + 24) as f64 * sps + 0.6e-3 * self.fs2) as i64);
@@ -681,7 +737,9 @@ impl BurstDemod {
         if max_k < nk + 4 {
             return out;
         }
-        let mut y: Vec<C> = (0..max_k).map(|k| cubic_at(&mf, pf + k as f64 * sps)).collect();
+        let mut y: Vec<C> = (0..max_k)
+            .map(|k| cubic_at(&mf, pf + k as f64 * sps))
+            .collect();
         {
             let mut acc = C::default();
             for k in 1..nk {
@@ -742,7 +800,11 @@ impl BurstDemod {
                 let m2 = re * re + im * im;
                 let v2 = (re * re - im * im, 2.0 * re * im);
                 let v4 = (v2.0 * v2.0 - v2.1 * v2.1, 2.0 * v2.0 * v2.1);
-                let add = if m2 > 0.0 { (v4.0 / m2, v4.1 / m2) } else { (0.0, 0.0) };
+                let add = if m2 > 0.0 {
+                    (v4.0 / m2, v4.1 / m2)
+                } else {
+                    (0.0, 0.0)
+                };
                 acc[k + 1] = (acc[k].0 + add.0, acc[k].1 + add.1);
             }
             let mut prev = 0.0;
@@ -786,8 +848,16 @@ impl BurstDemod {
                 let k = nk + i;
                 let z = y[k] * y[k - 1].conj() * rot;
                 let (r0, r1) = (z.im * norm, -z.re * norm);
-                out.rel[2 * i] = if (r0 > 0.0) == (out.bits[2 * i] != 0) { r0.abs() } else { 0.0 };
-                out.rel[2 * i + 1] = if (r1 > 0.0) == (out.bits[2 * i + 1] != 0) { r1.abs() } else { 0.0 };
+                out.rel[2 * i] = if (r0 > 0.0) == (out.bits[2 * i] != 0) {
+                    r0.abs()
+                } else {
+                    0.0
+                };
+                out.rel[2 * i + 1] = if (r1 > 0.0) == (out.bits[2 * i + 1] != 0) {
+                    r1.abs()
+                } else {
+                    0.0
+                };
             }
         }
         let (mut ok, mut cnt) = (0, 0);
@@ -804,7 +874,9 @@ impl BurstDemod {
         }
         if cnt > 0 {
             out.confidence = 100.0 * ok as f32 / cnt as f32;
-            out.snr_db = (10.0 * ((amp as f64 * amp as f64).max(1e-12) / (es / cnt as f64).max(1e-12)).log10()) as f32;
+            out.snr_db = (10.0
+                * ((amp as f64 * amp as f64).max(1e-12) / (es / cnt as f64).max(1e-12)).log10())
+                as f32;
             out.level_db = (10.0 * (ps / cnt as f64).max(1e-20).log10()) as f32;
         }
         out.freq_hz = freq_hz + omega * SYMBOL_RATE / (2.0 * PI);

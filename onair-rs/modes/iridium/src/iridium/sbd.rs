@@ -252,7 +252,15 @@ pub fn parse_sbd(pk: &[u8], downlink: bool) -> Option<Sbd> {
 }
 
 /// Test signal builder: an ACARS block as an SBD packet (type 0x7608 to the aircraft, 0x7609 from it).
-pub fn build_sbd_acars(reg: &str, label: &str, block_id: u8, text: &str, from_aircraft: bool, flight: &str, crc: bool) -> Vec<u8> {
+pub fn build_sbd_acars(
+    reg: &str,
+    label: &str,
+    block_id: u8,
+    text: &str,
+    from_aircraft: bool,
+    flight: &str,
+    crc: bool,
+) -> Vec<u8> {
     let par = |c: u8| {
         let c = c & 0x7f;
         if c.count_ones() & 1 == 1 { c } else { c | 0x80 }
@@ -287,7 +295,18 @@ pub fn build_sbd_acars(reg: &str, label: &str, block_id: u8, text: &str, from_ai
         a.push(0x7f);
     }
     let ty = if from_aircraft { 0x09 } else { 0x08 };
-    let mut p = vec![0x76, ty, 0x20, 0, 0, 0, 0, 0x10, a.len().min(255) as u8, 0x01];
+    let mut p = vec![
+        0x76,
+        ty,
+        0x20,
+        0,
+        0,
+        0,
+        0,
+        0x10,
+        a.len().min(255) as u8,
+        0x01,
+    ];
     p.extend(a);
     p
 }
@@ -360,10 +379,16 @@ fn all_digits(s: &[u8], a: usize, n: usize) -> bool {
     a + n <= s.len() && s[a..a + n].iter().all(|c| c.is_ascii_digit())
 }
 fn num(s: &[u8], a: usize, n: usize) -> i32 {
-    s[a..a + n].iter().fold(0, |v, &c| v * 10 + (c - b'0') as i32)
+    s[a..a + n]
+        .iter()
+        .fold(0, |v, &c| v * 10 + (c - b'0') as i32)
 }
 fn lat_lon(s: &[u8]) -> Option<(f64, f64, i32, i32)> {
-    if !all_digits(s, 0, 2) || !(s[2] == b'N' || s[2] == b'S') || !all_digits(s, 3, 3) || !(s[6] == b'E' || s[6] == b'W') {
+    if !all_digits(s, 0, 2)
+        || !(s[2] == b'N' || s[2] == b'S')
+        || !all_digits(s, 3, 3)
+        || !(s[6] == b'E' || s[6] == b'W')
+    {
         return None;
     }
     let (la, lo) = (num(s, 0, 2), num(s, 3, 3));
@@ -400,7 +425,10 @@ fn parse_address(r: &mut SafetyCast) -> bool {
                 return false;
             }
             let n = num(a, 0, 2);
-            if !(1..=21).contains(&n) || !a[2].is_ascii_uppercase() || (a[3] != b'A' && a[3] != b'L') {
+            if !(1..=21).contains(&n)
+                || !a[2].is_ascii_uppercase()
+                || (a[3] != b'A' && a[3] != b'L')
+            {
                 return false;
             }
             r.area_kind = 2;
@@ -411,7 +439,9 @@ fn parse_address(r: &mut SafetyCast) -> bool {
             if a.len() != 12 || !all_digits(a, 7, 5) {
                 return false;
             }
-            let Some((lat, lon, la, lo)) = lat_lon(a) else { return false };
+            let Some((lat, lon, la, lo)) = lat_lon(a) else {
+                return false;
+            };
             r.lat = lat;
             r.lon = lon;
             r.ext_lat = num(a, 7, 2);
@@ -427,12 +457,17 @@ fn parse_address(r: &mut SafetyCast) -> bool {
             if a.len() != 10 || !all_digits(a, 7, 3) {
                 return false;
             }
-            let Some((lat, lon, la, lo)) = lat_lon(a) else { return false };
+            let Some((lat, lon, la, lo)) = lat_lon(a) else {
+                return false;
+            };
             r.lat = lat;
             r.lon = lon;
             r.radius_nm = num(a, 7, 3);
             r.area_kind = 4;
-            r.area = format!("{la:02}{} {lo:03}{} r{} nm", a[2] as char, a[6] as char, r.radius_nm);
+            r.area = format!(
+                "{la:02}{} {lo:03}{} r{} nm",
+                a[2] as char, a[6] as char, r.radius_nm
+            );
             true
         }
         _ => false,
@@ -464,7 +499,11 @@ pub fn parse_safetycast(s: &[u8]) -> Option<SafetyCast> {
         return None;
     }
     let tb: Vec<&[u8]> = tok.iter().map(|t| t.as_bytes()).collect();
-    if tb[0].len() != 1 || !all_digits(tb[0], 0, 1) || tb[1].len() != 1 || !(b'0'..=b'3').contains(&tb[1][0]) {
+    if tb[0].len() != 1
+        || !all_digits(tb[0], 0, 1)
+        || tb[1].len() != 1
+        || !(b'0'..=b'3').contains(&tb[1][0])
+    {
         return None;
     }
     for k in [2, 4, 5] {
@@ -492,10 +531,15 @@ pub fn parse_safetycast(s: &[u8]) -> Option<SafetyCast> {
     }
     end -= 4;
     let text = &s[p..end];
-    if text.iter().any(|&c| (c < 0x20 && c != b'\r' && c != b'\n') || c > 0x7e) {
+    if text
+        .iter()
+        .any(|&c| (c < 0x20 && c != b'\r' && c != b'\n') || c > 0x7e)
+    {
         return None;
     }
-    let text = String::from_utf8_lossy(text).trim_matches(|c| c == '\r' || c == '\n' || c == ' ').to_string();
+    let text = String::from_utf8_lossy(text)
+        .trim_matches(|c| c == '\r' || c == '\n' || c == ' ')
+        .to_string();
     if text.is_empty() {
         return None;
     }
@@ -520,10 +564,29 @@ pub fn safetycast_from_sbd(sbd: &Sbd) -> Option<SafetyCast> {
 }
 
 /// Test signal: the message as an SBD packet (type 0x7608, message header with the counter).
-pub fn build_sbd_safetycast(c1: i32, c2: i32, c3: &str, c4: i32, text: &str, msg_id: u8, colons: bool) -> Vec<u8> {
+pub fn build_sbd_safetycast(
+    c1: i32,
+    c2: i32,
+    c3: &str,
+    c4: i32,
+    text: &str,
+    msg_id: u8,
+    colons: bool,
+) -> Vec<u8> {
     let sep = if colons { ':' } else { ' ' };
     let s = format!("0{sep}{c1}{sep}{c2:02}{sep}{c3}{sep}{c4:02}{sep}00\r\n{text}\r\nNNNN");
-    let mut p = vec![0x76, 0x08, 0x20, 0, 0, 0, 0, 0x10, s.len().min(255) as u8, msg_id];
+    let mut p = vec![
+        0x76,
+        0x08,
+        0x20,
+        0,
+        0,
+        0,
+        0,
+        0x10,
+        s.len().min(255) as u8,
+        msg_id,
+    ];
     p.extend(s.bytes());
     p
 }
@@ -551,7 +614,15 @@ mod tests {
 
     #[test]
     fn acars_through_ida() {
-        let pk = build_sbd_acars("A6-EDA", "RA", b'A', "WX DXB 34C WIND 330/12KT", false, "", true);
+        let pk = build_sbd_acars(
+            "A6-EDA",
+            "RA",
+            b'A',
+            "WX DXB 34C WIND 330/12KT",
+            false,
+            "",
+            true,
+        );
         let mut asm = IdaAssembler::default();
         let mut got = Vec::new();
         for (i, f) in frames_of(&pk).iter().enumerate() {
@@ -566,7 +637,15 @@ mod tests {
         assert_eq!(a.text, "WX DXB 34C WIND 330/12KT");
         assert_eq!(acars_reg(&a.reg), (1, "A6-EDA".into(), 0));
         // from the aircraft: sequence and flight
-        let pk = build_sbd_acars("896411", "H1", b'2', "#M1BPOSN25123E056456,,125000,370", true, "EK0501", false);
+        let pk = build_sbd_acars(
+            "896411",
+            "H1",
+            b'2',
+            "#M1BPOSN25123E056456,,125000,370",
+            true,
+            "EK0501",
+            false,
+        );
         let a = parse_sbd(&pk, false).unwrap().acars.unwrap();
         assert_eq!((a.flight.as_str(), a.crc), ("EK0501", 0));
         assert_eq!(acars_reg(&a.reg).0, 2);
@@ -574,7 +653,15 @@ mod tests {
 
     #[test]
     fn safetycast() {
-        let pk = build_sbd_safetycast(2, 24, "26S054W070", 11, "SECURITE\r\nDRIFTING CONTAINER IN POSITION 26-10S 054-20W", 7, false);
+        let pk = build_sbd_safetycast(
+            2,
+            24,
+            "26S054W070",
+            11,
+            "SECURITE\r\nDRIFTING CONTAINER IN POSITION 26-10S 054-20W",
+            7,
+            false,
+        );
         let s = parse_sbd(&pk, true).unwrap();
         let m = safetycast_from_sbd(&s).unwrap();
         assert_eq!((m.area_kind, m.radius_nm, m.msg_id), (4, 70, 7));

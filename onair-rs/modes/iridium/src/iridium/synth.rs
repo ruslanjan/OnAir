@@ -7,7 +7,9 @@
 //! data (IDA) and voice-like traffic bursts, with the Doppler shift and rate of its pass. DQPSK at 25 ksym/s, root raised cosine 0.4.
 
 use super::frame::{build_ibc, build_ida, build_ira, build_isy, build_msg_parts, build_voice_like};
-use super::phy::{PREAMBLE_LONG, PREAMBLE_SHORT, RRC_ALPHA, SYMBOL_RATE, UW_LEN, burst_symbols, channel_hz};
+use super::phy::{
+    PREAMBLE_LONG, PREAMBLE_SHORT, RRC_ALPHA, SYMBOL_RATE, UW_LEN, burst_symbols, channel_hz,
+};
 use super::sbd::{build_sbd_acars, build_sbd_safetycast, split_ida};
 use crate::util::{Noise, lagrange4, rrc_taps};
 use onair_core::{Complex32 as C, Generator, ModeId};
@@ -17,7 +19,12 @@ use std::sync::OnceLock;
 const OS: usize = 32; // samples per symbol of the shaped baseband
 const FSB: f64 = SYMBOL_RATE * OS as f64;
 const S2: f32 = std::f32::consts::FRAC_1_SQRT_2;
-const PT: [C; 4] = [C::new(S2, S2), C::new(-S2, S2), C::new(-S2, -S2), C::new(S2, -S2)];
+const PT: [C; 4] = [
+    C::new(S2, S2),
+    C::new(-S2, S2),
+    C::new(-S2, -S2),
+    C::new(S2, -S2),
+];
 
 /// 2026-10-07 12:00:00 UTC: Iridium time of the generator's first sample.
 pub const SYNTH_EPOCH: f64 = 1_791_374_400.0;
@@ -26,7 +33,10 @@ fn tx_taps() -> &'static Vec<f32> {
     static T: OnceLock<Vec<f32>> = OnceLock::new();
     T.get_or_init(|| {
         let g = (OS as f32).sqrt();
-        rrc_taps(OS as f64, RRC_ALPHA, 5).into_iter().map(|v| v * g).collect()
+        rrc_taps(OS as f64, RRC_ALPHA, 5)
+            .into_iter()
+            .map(|v| v * g)
+            .collect()
     })
 }
 
@@ -111,7 +121,10 @@ fn render(sh: &Shaped, t0: f64, dt: f64, out: &mut [C]) {
         };
         out[i as usize] += v * C::new(ph.0 as f32, ph.1 as f32);
         ph = (ph.0 * step.0 - ph.1 * step.1, ph.0 * step.1 + ph.1 * step.0);
-        step = (step.0 * chirp.0 - step.1 * chirp.1, step.0 * chirp.1 + step.1 * chirp.0);
+        step = (
+            step.0 * chirp.0 - step.1 * chirp.1,
+            step.0 * chirp.1 + step.1 * chirp.0,
+        );
         if (i - i0) & 4095 == 4095 {
             let m = (ph.0 * ph.0 + ph.1 * ph.1).sqrt();
             ph = (ph.0 / m, ph.1 / m);
@@ -132,7 +145,7 @@ pub fn render_bursts(bursts: &[TestBurst], rate: f64, t0: f64, out: &mut [C], sr
 
 // ---------------------------------------------------------------- constellation model
 const RE: f64 = 6378.137;
-const MU: f64 = 398_600.4418;
+const MU: f64 = 398_600.441_8;
 const ALT_KM: f64 = 780.0;
 const WE: f64 = 7.292_115_9e-5;
 const CLIGHT: f64 = 299_792.458;
@@ -164,7 +177,11 @@ fn sat_ecef(p: i32, s: i32, t: f64) -> V3 {
 }
 fn observer() -> V3 {
     let (la, lo) = (OBS_LAT.to_radians(), OBS_LON.to_radians());
-    [RE * la.cos() * lo.cos(), RE * la.cos() * lo.sin(), RE * la.sin()]
+    [
+        RE * la.cos() * lo.cos(),
+        RE * la.cos() * lo.sin(),
+        RE * la.sin(),
+    ]
 }
 fn range_km(p: i32, s: i32, t: f64) -> f64 {
     norm(sub(sat_ecef(p, s, t), observer()))
@@ -197,7 +214,9 @@ pub fn sky(t: f64, min_elev: f64, carrier_hz: f64) -> Vec<SkySat> {
                 continue;
             }
             let e = sat_ecef(p, s, t);
-            let dop = |tt: f64| -carrier_hz * (range_km(p, s, tt + 0.5) - range_km(p, s, tt - 0.5)) / CLIGHT;
+            let dop = |tt: f64| {
+                -carrier_hz * (range_km(p, s, tt + 0.5) - range_km(p, s, tt - 0.5)) / CLIGHT
+            };
             v.push(SkySat {
                 id: 2 + p * 16 + s,
                 elev_deg: el,
@@ -209,7 +228,11 @@ pub fn sky(t: f64, min_elev: f64, carrier_hz: f64) -> Vec<SkySat> {
             });
         }
     }
-    v.sort_by(|a, b| b.elev_deg.partial_cmp(&a.elev_deg).unwrap_or(std::cmp::Ordering::Equal));
+    v.sort_by(|a, b| {
+        b.elev_deg
+            .partial_cmp(&a.elev_deg)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     v
 }
 
@@ -220,7 +243,11 @@ pub fn sky_start(seed: u32, n_sats: usize) -> f64 {
     let (mut best_t, mut best_n) = (base, 0usize);
     let mut t = base;
     while t < base + period {
-        let n = [0.0, 30.0, 60.0].iter().map(|d| sky(t + d, 3.0, 1626e6).len()).min().unwrap_or(0);
+        let n = [0.0, 30.0, 60.0]
+            .iter()
+            .map(|d| sky(t + d, 3.0, 1626e6).len())
+            .min()
+            .unwrap_or(0);
         if n >= n_sats {
             return t;
         }
@@ -264,9 +291,30 @@ pub const PAGER_TEXTS: [&str; 4] = [
 pub const PAGER_RIC: [i32; 4] = [1234567, 2201844, 3349120, 3410002];
 /// (registration, label, block id, text, from the aircraft, flight)
 pub const ACARS: [(&str, &str, u8, &str, bool, &str); 3] = [
-    ("A6-EDA", "RA", b'A', "WX DXB 34C WIND 330/12KT VIS 10KM NOSIG QNH 1006", false, ""),
-    ("A6-BLK", "H1", b'2', "#M1BPOSN25123E056456,PARAR,125000,370,TOTOX,130000,ORMAR", true, "EK0501"),
-    ("A7-BCA", "RA", b'C', "REVISED ETA 1645Z FUEL ON BOARD CONFIRM", false, ""),
+    (
+        "A6-EDA",
+        "RA",
+        b'A',
+        "WX DXB 34C WIND 330/12KT VIS 10KM NOSIG QNH 1006",
+        false,
+        "",
+    ),
+    (
+        "A6-BLK",
+        "H1",
+        b'2',
+        "#M1BPOSN25123E056456,PARAR,125000,370,TOTOX,130000,ORMAR",
+        true,
+        "EK0501",
+    ),
+    (
+        "A7-BCA",
+        "RA",
+        b'C',
+        "REVISED ETA 1645Z FUEL ON BOARD CONFIRM",
+        false,
+        "",
+    ),
 ];
 pub const SAFETYCAST_TEXT: &str = "NAVAREA IX 231/26\r\nPERSIAN GULF. DREDGING OPERATIONS IN PROGRESS NEAR 25-34N 056-24E. VESSELS KEEP CLEAR";
 
@@ -377,7 +425,16 @@ impl IridiumGen {
     }
 
     /// False when the burst would collide with one already scheduled.
-    fn add(&mut self, bits: Vec<u8>, downlink: bool, preamble: usize, ts: f64, f_abs: f64, s: &SkySat, amp: f32) -> bool {
+    fn add(
+        &mut self,
+        bits: Vec<u8>,
+        downlink: bool,
+        preamble: usize,
+        ts: f64,
+        f_abs: f64,
+        s: &SkySat,
+        amp: f32,
+    ) -> bool {
         let (fd, dr) = if self.cfg.doppler {
             (s.doppler_hz, s.doppler_rate)
         } else {
@@ -427,12 +484,21 @@ impl IridiumGen {
         {
             if self.msg_parts.is_empty() {
                 let m = self.msg_idx % 4;
-                self.msg_parts = build_msg_parts(PAGER_RIC[m], (self.msg_idx % 64) as i32, PAGER_TEXTS[m]);
+                self.msg_parts =
+                    build_msg_parts(PAGER_RIC[m], (self.msg_idx % 64) as i32, PAGER_TEXTS[m]);
                 self.msg_idx += 1;
             }
             let amp = self.sat_amp(&s);
             let bits = self.msg_parts[0].clone();
-            if self.add(bits, true, PREAMBLE_LONG, t + 0.0002, channel_hz(250), &s, amp) {
+            if self.add(
+                bits,
+                true,
+                PREAMBLE_LONG,
+                t + 0.0002,
+                channel_hz(250),
+                &s,
+                amp,
+            ) {
                 self.msg_parts.remove(0);
             }
         }
@@ -442,7 +508,15 @@ impl IridiumGen {
                 let i = self.sbd_idx % 4;
                 self.ida_down = i == 3 || !ACARS[i].4;
                 let pk = if i == 3 {
-                    build_sbd_safetycast(1, 31, "09", 1, SAFETYCAST_TEXT, (self.sbd_idx % 256) as u8, false)
+                    build_sbd_safetycast(
+                        1,
+                        31,
+                        "09",
+                        1,
+                        SAFETYCAST_TEXT,
+                        (self.sbd_idx % 256) as u8,
+                        false,
+                    )
                 } else {
                     let a = ACARS[i];
                     build_sbd_acars(a.0, a.1, a.2, a.3, a.4, a.5, i == 1)
@@ -461,7 +535,15 @@ impl IridiumGen {
                         let amp = self.sat_amp(&s);
                         let bits = build_ida(&self.ida_parts[0], self.ida_ctr, more);
                         let ch = channel_hz(self.ida_ch);
-                        if self.add(bits, self.ida_down, PREAMBLE_SHORT, t + 0.0558 + 0.00828, ch, &s, amp) {
+                        if self.add(
+                            bits,
+                            self.ida_down,
+                            PREAMBLE_SHORT,
+                            t + 0.0558 + 0.00828,
+                            ch,
+                            &s,
+                            amp,
+                        ) {
                             self.ida_parts.remove(0);
                             self.ida_ctr = (self.ida_ctr + 1) % 8;
                         }
@@ -492,7 +574,15 @@ impl IridiumGen {
             }
             const RA_CH: [i32; 4] = [246, 243, 240, 249];
             let bits = build_ira(s.id, beam, lat, lon, alt, &tmsi);
-            self.add(bits, true, PREAMBLE_LONG, t + 0.0002, channel_hz(RA_CH[j & 3]), s, amp);
+            self.add(
+                bits,
+                true,
+                PREAMBLE_LONG,
+                t + 0.0002,
+                channel_hz(RA_CH[j & 3]),
+                s,
+                amp,
+            );
             if !self.duplex.is_empty() {
                 let bc = self.duplex[(s.id as usize * 37) % self.duplex.len()];
                 let t_dl = t + 0.0558;
@@ -509,7 +599,15 @@ impl IridiumGen {
                         }
                         let ch = self.duplex[self.rng.next_u32() as usize % self.duplex.len()];
                         let bits = build_voice_like(&mut self.rng);
-                        self.add(bits, true, PREAMBLE_SHORT, t_dl + slot as f64 * 0.00828, channel_hz(ch), s, amp);
+                        self.add(
+                            bits,
+                            true,
+                            PREAMBLE_SHORT,
+                            t_dl + slot as f64 * 0.00828,
+                            channel_hz(ch),
+                            s,
+                            amp,
+                        );
                     }
                 }
             }

@@ -119,7 +119,8 @@ pub fn rrc(t: f64, a: f64) -> f64 {
     }
     if a > 0.0 && (t.abs() - 1.0 / (4.0 * a)).abs() < eps {
         return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
     }
     let num = (PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos();
     let den = PI * t * (1.0 - (4.0 * a * t) * (4.0 * a * t));
@@ -157,7 +158,8 @@ pub fn lowpass(len: usize, cutoff: f64) -> Vec<f32> {
         } else {
             (2.0 * PI * cutoff * t).sin() / (PI * t)
         };
-        let w = 0.42 - 0.5 * (2.0 * PI * n as f64 / d).cos() + 0.08 * (4.0 * PI * n as f64 / d).cos();
+        let w =
+            0.42 - 0.5 * (2.0 * PI * n as f64 / d).cos() + 0.08 * (4.0 * PI * n as f64 / d).cos();
         *hv = (s * w) as f32;
         sum += s * w;
     }

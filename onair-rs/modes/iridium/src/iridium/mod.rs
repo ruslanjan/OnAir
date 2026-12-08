@@ -8,9 +8,9 @@
 //! order, so the decodes never depend on timing or on the block size.
 
 pub mod frame;
-pub mod synth;
 pub mod phy;
 pub mod sbd;
+pub mod synth;
 
 #[cfg(test)]
 mod tests;
@@ -18,8 +18,13 @@ mod tests;
 use crate::acarspos::{decode_text, label_text, parse_text_position};
 use crate::util::{clean, cut, utc_text};
 use frame::{BurstBits, Frame, FrameType, MsgAssembler, decode_burst};
-use onair_core::{Complex32 as C, Decode, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
-use phy::{BurstDemod, BurstDetector, DetectedBurst, MAX_SYMBOLS_NORMAL, MAX_SYMBOLS_SIMPLEX, SIMPLEX_MIN_HZ};
+use onair_core::{
+    Complex32 as C, Decode, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+};
+use phy::{
+    BurstDemod, BurstDetector, DetectedBurst, MAX_SYMBOLS_NORMAL, MAX_SYMBOLS_SIMPLEX,
+    SIMPLEX_MIN_HZ,
+};
 use sbd::{IdaAssembler, IdaPacket, acars_reg, parse_sbd, safetycast_from_sbd};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -46,7 +51,6 @@ struct SatInfo {
 
 #[derive(Clone)]
 struct AcarsMsg {
-    serial: u64,
     time: f64,
     downlink: bool,
     reg: String,
@@ -119,7 +123,6 @@ pub struct IridiumRx {
     ring_alerts: VecDeque<Vec<String>>,
     pager_msgs: VecDeque<Vec<String>>,
     acars: Vec<AcarsMsg>,
-    acars_serial: u64,
     acars_repeats: u64,
     aircraft: Vec<Aircraft>,
     safetycast: Vec<(sbd::SafetyCast, u32, f64)>,
@@ -138,7 +141,11 @@ impl IridiumRx {
         Self::with_rate(RATE)
     }
     pub fn with_rate(rate: f64) -> IridiumRx {
-        let rate = if rate.is_finite() && rate >= 100e3 { rate } else { RATE };
+        let rate = if rate.is_finite() && rate >= 100e3 {
+            rate
+        } else {
+            RATE
+        };
         // 0.15 s of input or more: the longest burst with its margins and the detector's delay
         let mut n = 1usize << 16;
         while (n as f64) < 0.15 * rate {
@@ -178,7 +185,6 @@ impl IridiumRx {
             ring_alerts: VecDeque::new(),
             pager_msgs: VecDeque::new(),
             acars: Vec::new(),
-            acars_serial: 0,
             acars_repeats: 0,
             aircraft: Vec::new(),
             safetycast: Vec::new(),
@@ -203,7 +209,9 @@ impl IridiumRx {
             self.dropped += 1;
             return;
         }
-        let seg: Vec<C> = (b.start..b.end).map(|i| self.ring[(i & self.mask) as usize]).collect();
+        let seg: Vec<C> = (b.start..b.end)
+            .map(|i| self.ring[(i & self.mask) as usize])
+            .collect();
         let t_burst = b.start as f64 / self.rate;
         let abs_hz = self.center_hz + b.freq_hz;
         let max_sym = if abs_hz >= SIMPLEX_MIN_HZ - 40e3 {
@@ -221,7 +229,8 @@ impl IridiumRx {
         let t_uw = t_burst + d.uw_time;
         if self.recent.iter().any(|q| {
             (q.t - t_uw).abs() < 2e-4
-                && ((q.f - d.freq_hz).abs() < 3e3 || ((q.f - d.freq_hz).abs() < 110e3 && q.level > d.level_db + 15.0))
+                && ((q.f - d.freq_hz).abs() < 3e3
+                    || ((q.f - d.freq_hz).abs() < 110e3 && q.level > d.level_db + 15.0))
         }) {
             self.duplicates += 1;
             return;
@@ -247,7 +256,11 @@ impl IridiumRx {
             confidence: d.confidence as f64,
             snr_db: d.snr_db as f64,
             ref_unix: 0.0,
-            rel: if self.soft { std::mem::take(&mut d.rel) } else { Vec::new() },
+            rel: if self.soft {
+                std::mem::take(&mut d.rel)
+            } else {
+                Vec::new()
+            },
         };
         let f = decode_burst(&bb);
         *self.type_count.entry(f.type_name.clone()).or_insert(0) += 1;
@@ -280,7 +293,9 @@ impl IridiumRx {
         match f.ftype {
             FrameType::Ira => self.ring_alert(f, bb, out),
             FrameType::Ibc => {
-                let Some(s) = self.sats.get_mut(&f.sat_id) else { return };
+                let Some(s) = self.sats.get_mut(&f.sat_id) else {
+                    return;
+                };
                 s.ibc += 1;
                 if f.has_time {
                     self.iridium_utc = Some((f.unix_time, t));
@@ -288,7 +303,12 @@ impl IridiumRx {
                         s.last_time_decode = t;
                         let d = Decode::new(
                             ID,
-                            format!("IBC sat {} beam {}: Iridium time {} UTC", f.sat_id, f.beam_id, utc_text(f.unix_time)),
+                            format!(
+                                "IBC sat {} beam {}: Iridium time {} UTC",
+                                f.sat_id,
+                                f.beam_id,
+                                utc_text(f.unix_time)
+                            ),
                         )
                         .field("type", "IBC")
                         .field("satellite", f.sat_id)
@@ -356,7 +376,9 @@ impl IridiumRx {
         if self.ring_alerts.len() > 30 {
             self.ring_alerts.pop_front();
         }
-        let Some(s) = self.sats.get_mut(&f.sat_id) else { return };
+        let Some(s) = self.sats.get_mut(&f.sat_id) else {
+            return;
+        };
         s.ira += 1;
         if satellite {
             s.pos = Some((f.lat, f.lon, f.alt_km));
@@ -364,7 +386,11 @@ impl IridiumRx {
         // a ring alert is sent every 90 ms per beam: one decode per satellite every 5 s (all of them in the table)
         if t - s.last_decode >= 5.0 {
             s.last_decode = t;
-            let what = if satellite { "satellite" } else { "beam centre" };
+            let what = if satellite {
+                "satellite"
+            } else {
+                "beam centre"
+            };
             let mut d = Decode::new(
                 ID,
                 format!(
@@ -373,8 +399,16 @@ impl IridiumRx {
                     f.beam_id,
                     f.lat,
                     f.lon,
-                    if satellite { format!(" {:.0} km", f.alt_km) } else { String::new() },
-                    if tm.is_empty() { String::new() } else { format!(", paging {}", tm.join(" ")) }
+                    if satellite {
+                        format!(" {:.0} km", f.alt_km)
+                    } else {
+                        String::new()
+                    },
+                    if tm.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", paging {}", tm.join(" "))
+                    }
                 ),
             )
             .field("type", "IRA")
@@ -411,18 +445,21 @@ impl IridiumRx {
             return;
         }
         if let Some(m) = safetycast_from_sbd(&sbd) {
-            if let Some(e) = self
-                .safetycast
-                .iter_mut()
-                .rev()
-                .find(|e| e.0.msg_id == m.msg_id && e.0.c2 == m.c2 && e.0.c3 == m.c3 && e.0.text == m.text)
-            {
+            if let Some(e) = self.safetycast.iter_mut().rev().find(|e| {
+                e.0.msg_id == m.msg_id && e.0.c2 == m.c2 && e.0.c3 == m.c3 && e.0.text == m.text
+            }) {
                 e.1 += 1;
                 return;
             }
             let mut d = Decode::new(
                 ID,
-                format!("SafetyCast {} {} {}: {}", m.priority, m.service, m.area, cut(&m.text, 100)),
+                format!(
+                    "SafetyCast {} {} {}: {}",
+                    m.priority,
+                    m.service,
+                    m.area,
+                    cut(&m.text, 100)
+                ),
             )
             .field("type", "SafetyCast")
             .field("priority", &m.priority)
@@ -447,7 +484,11 @@ impl IridiumRx {
         }
         let d = Decode::new(
             ID,
-            format!("SBD type {:04x}, {} payload bytes", sbd.sbd_type, sbd.payload.len()),
+            format!(
+                "SBD type {:04x}, {} payload bytes",
+                sbd.sbd_type,
+                sbd.payload.len()
+            ),
         )
         .field("type", "SBD")
         .field("sbd_type", format!("{:04x}", sbd.sbd_type))
@@ -467,7 +508,12 @@ impl IridiumRx {
         let t = p.time_sec;
         // a retransmission of a listed block
         for m in self.acars.iter_mut().rev().take(120) {
-            if m.downlink == p.downlink && m.reg == reg && m.label == label && t - m.updated <= 180.0 && m.keys.contains(&key) {
+            if m.downlink == p.downlink
+                && m.reg == reg
+                && m.label == label
+                && t - m.updated <= 180.0
+                && m.keys.contains(&key)
+            {
                 m.repeats += 1;
                 self.acars_repeats += 1;
                 return;
@@ -496,9 +542,7 @@ impl IridiumRx {
                 i
             }
             None => {
-                self.acars_serial += 1;
                 self.acars.push(AcarsMsg {
-                    serial: self.acars_serial,
                     time: t,
                     downlink: p.downlink,
                     reg: reg.clone(),
@@ -547,19 +591,33 @@ impl IridiumRx {
                 if from_aircraft { "from" } else { "to" },
                 if m.reg.is_empty() { "?" } else { &m.reg },
                 m.label,
-                if m.flight.is_empty() { String::new() } else { format!(" {}", m.flight) },
+                if m.flight.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {}", m.flight)
+                },
                 cut(&m.text, 100)
             ),
         )
         .field("type", "ACARS")
-        .field("direction", if from_aircraft { "from aircraft" } else { "to aircraft" })
+        .field(
+            "direction",
+            if from_aircraft {
+                "from aircraft"
+            } else {
+                "to aircraft"
+            },
+        )
         .field("registration", &m.reg)
         .field("label", &m.label)
         .field("label_text", &lt)
         .field("block_id", m.block_id)
         .field("flight", &m.flight)
         .field("text", &m.text)
-        .field("crc", ["not present", "ok", "bad"][m.crc.clamp(0, 2) as usize])
+        .field(
+            "crc",
+            ["not present", "ok", "bad"][m.crc.clamp(0, 2) as usize],
+        )
         .field("freq_mhz", format!("{:.4}", m.freq_hz / 1e6));
         if !dec.is_empty() {
             d = d.field("decoded", &dec);
@@ -612,15 +670,31 @@ impl IridiumRx {
         let mut sats = TableOut {
             key: "iridium_sats".into(),
             title: "Iridium satellites".into(),
-            columns: ["sat", "frames", "ring alerts", "broadcasts", "beams", "lat", "lon", "alt km", "last heard s"]
-                .map(String::from)
-                .to_vec(),
+            columns: [
+                "sat",
+                "frames",
+                "ring alerts",
+                "broadcasts",
+                "beams",
+                "lat",
+                "lon",
+                "alt km",
+                "last heard s",
+            ]
+            .map(String::from)
+            .to_vec(),
             rows: Vec::new(),
         };
         for (id, s) in &self.sats {
             let (la, lo, al) = s
                 .pos
-                .map(|p| (format!("{:.2}", p.0), format!("{:.2}", p.1), format!("{:.0}", p.2)))
+                .map(|p| {
+                    (
+                        format!("{:.2}", p.0),
+                        format!("{:.2}", p.1),
+                        format!("{:.0}", p.2),
+                    )
+                })
                 .unwrap_or_default();
             sats.rows.push(vec![
                 id.to_string(),
@@ -639,7 +713,11 @@ impl IridiumRx {
             key: "iridium_types".into(),
             title: "Iridium frames".into(),
             columns: ["type", "count"].map(String::from).to_vec(),
-            rows: self.type_count.iter().map(|(k, v)| vec![k.clone(), v.to_string()]).collect(),
+            rows: self
+                .type_count
+                .iter()
+                .map(|(k, v)| vec![k.clone(), v.to_string()])
+                .collect(),
         };
         for (k, v) in [
             ("bursts", self.bursts),
@@ -658,21 +736,34 @@ impl IridiumRx {
         out.tables.push(TableOut {
             key: "iridium_ring_alerts".into(),
             title: "Ring alerts".into(),
-            columns: ["time s", "sat", "beam", "lat", "lon", "alt km", "paged"].map(String::from).to_vec(),
+            columns: ["time s", "sat", "beam", "lat", "lon", "alt km", "paged"]
+                .map(String::from)
+                .to_vec(),
             rows: self.ring_alerts.iter().rev().cloned().collect(),
         });
         out.tables.push(TableOut {
             key: "iridium_pager".into(),
             title: "Pager messages".into(),
-            columns: ["time s", "ric", "seq", "complete", "text"].map(String::from).to_vec(),
+            columns: ["time s", "ric", "seq", "complete", "text"]
+                .map(String::from)
+                .to_vec(),
             rows: self.pager_msgs.iter().rev().cloned().collect(),
         });
         out.tables.push(TableOut {
             key: "iridium_acars".into(),
             title: "Iridium ACARS".into(),
-            columns: ["time s", "dir", "registration", "label", "block", "flight", "repeats", "text"]
-                .map(String::from)
-                .to_vec(),
+            columns: [
+                "time s",
+                "dir",
+                "registration",
+                "label",
+                "block",
+                "flight",
+                "repeats",
+                "text",
+            ]
+            .map(String::from)
+            .to_vec(),
             rows: self
                 .acars
                 .iter()
@@ -695,9 +786,18 @@ impl IridiumRx {
         out.tables.push(TableOut {
             key: "iridium_aircraft".into(),
             title: "Aircraft (Iridium ACARS)".into(),
-            columns: ["registration", "icao", "flight", "messages", "last label", "lat", "lon", "alt ft"]
-                .map(String::from)
-                .to_vec(),
+            columns: [
+                "registration",
+                "icao",
+                "flight",
+                "messages",
+                "last label",
+                "lat",
+                "lon",
+                "alt ft",
+            ]
+            .map(String::from)
+            .to_vec(),
             rows: self
                 .aircraft
                 .iter()
@@ -708,7 +808,11 @@ impl IridiumRx {
                         .unwrap_or_default();
                     vec![
                         a.reg.clone(),
-                        if a.icao != 0 { format!("{:06X}", a.icao) } else { String::new() },
+                        if a.icao != 0 {
+                            format!("{:06X}", a.icao)
+                        } else {
+                            String::new()
+                        },
                         a.flight.clone(),
                         a.messages.to_string(),
                         a.last_label.clone(),
@@ -722,7 +826,11 @@ impl IridiumRx {
         out.tables.push(TableOut {
             key: "iridium_safetycast".into(),
             title: "SafetyCast (carrier inferred, not verified on air)".into(),
-            columns: ["time s", "priority", "service", "area", "id", "repeats", "text"].map(String::from).to_vec(),
+            columns: [
+                "time s", "priority", "service", "area", "id", "repeats", "text",
+            ]
+            .map(String::from)
+            .to_vec(),
             rows: self
                 .safetycast
                 .iter()
@@ -782,11 +890,14 @@ impl Receiver for IridiumRx {
                 self.next_report = self.written + self.rate as u64;
                 let t = self.now();
                 for m in self.pager.expire(t) {
-                    let d = Decode::new(ID, format!("Pager {} (incomplete): {}", m.ric, cut(&m.text, 120)))
-                        .field("type", "MSG")
-                        .field("ric", m.ric)
-                        .field("complete", false)
-                        .field("text", &m.text);
+                    let d = Decode::new(
+                        ID,
+                        format!("Pager {} (incomplete): {}", m.ric, cut(&m.text, 120)),
+                    )
+                    .field("type", "MSG")
+                    .field("ric", m.ric)
+                    .field("complete", false)
+                    .field("text", &m.text);
                     self.push_decode(out, d);
                 }
                 self.report(out);
@@ -826,7 +937,13 @@ impl Receiver for IridiumRx {
 
     fn params(&self) -> Vec<Param> {
         vec![
-            Param::float("threshold", "Burst threshold (dB over noise)", self.thr_db, 6.0, 30.0),
+            Param::float(
+                "threshold",
+                "Burst threshold (dB over noise)",
+                self.thr_db,
+                6.0,
+                30.0,
+            ),
             Param::bool("soft", "Soft repair of BCH blocks", self.soft),
         ]
     }

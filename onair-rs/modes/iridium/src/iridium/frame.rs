@@ -316,8 +316,8 @@ fn in_int3(parts: [&[u8]; 3]) -> Bits {
 }
 // de_interleave_lcw: 1-based source positions of the 46 LCW bits
 const LCW_TBL: [usize; 46] = [
-    40, 39, 36, 35, 32, 31, 28, 27, 24, 23, 20, 19, 16, 15, 12, 11, 8, 7, 4, 3, 41, 38, 37, 34, 33, 30, 29, 26, 25, 22, 21, 18,
-    17, 14, 13, 10, 9, 6, 5, 2, 1, 46, 45, 44, 43, 42,
+    40, 39, 36, 35, 32, 31, 28, 27, 24, 23, 20, 19, 16, 15, 12, 11, 8, 7, 4, 3, 41, 38, 37, 34, 33,
+    30, 29, 26, 25, 22, 21, 18, 17, 14, 13, 10, 9, 6, 5, 2, 1, 46, 45, 44, 43, 42,
 ];
 fn lcw_de_int(d: &[u8]) -> Bits {
     LCW_TBL.iter().map(|&i| d[i - 1]).collect()
@@ -365,7 +365,11 @@ const ERA_START3: f64 = 1_768_414_080.0;
 
 /// Iridium time: a 32-bit frame counter of 90 ms; the era closest to `ref_unix` wins (<= 0: this computer's clock).
 pub fn time_from_lbfc(lbfc: u32, ref_unix: f64) -> f64 {
-    let r = if ref_unix > 0.0 { ref_unix } else { crate::util::unix_now() };
+    let r = if ref_unix > 0.0 {
+        ref_unix
+    } else {
+        crate::util::unix_now()
+    };
     let mut best = 0.0;
     let mut bd = f64::MAX;
     for i in (0..3).rev() {
@@ -395,7 +399,11 @@ fn crc16_ccitt_false(v: &[u8]) -> u16 {
     for &x in v {
         c ^= (x as u16) << 8;
         for _ in 0..8 {
-            c = if c & 0x8000 != 0 { (c << 1) ^ 0x1021 } else { c << 1 };
+            c = if c & 0x8000 != 0 {
+                (c << 1) ^ 0x1021
+            } else {
+                c << 1
+            };
         }
     }
     c
@@ -412,7 +420,11 @@ fn crc24ip(v: &[u8]) -> u32 {
     for &x in v {
         reg ^= x as u32;
         for _ in 0..8 {
-            reg = if reg & 1 != 0 { (reg >> 1) ^ rp } else { reg >> 1 };
+            reg = if reg & 1 != 0 {
+                (reg >> 1) ^ rp
+            } else {
+                reg >> 1
+            };
         }
     }
     reg ^ 0x0c91b6
@@ -496,7 +508,10 @@ fn classify(d: &[u8], uplink: bool, ec_lcw: &mut i32) -> Kind {
     }
     if n >= 96 {
         let [a, b, c] = de_int3(d, 96);
-        if gf_mod(1207, rd(&a, 0, 31)) == 0 && gf_mod(1207, rd(&b, 0, 31)) == 0 && gf_mod(1207, rd(&c, 0, 31)) == 0 {
+        if gf_mod(1207, rd(&a, 0, 31)) == 0
+            && gf_mod(1207, rd(&b, 0, 31)) == 0
+            && gf_mod(1207, rd(&c, 0, 31)) == 0
+        {
             return Kind::Ra;
         }
     }
@@ -1072,8 +1087,10 @@ fn decode_lw(d: &[u8], f: &mut Frame) {
             f.ftype = FrameType::Isy;
             f.type_name = "ISY".into();
             let n = d.len() - 46;
-            let errs = (0..n).filter(|&i| d[46 + i] != if i & 1 != 0 { 0 } else { 1 }).count();
-            let sym = ((1 + errs) / 2) as i32;
+            let errs = (0..n)
+                .filter(|&i| d[46 + i] != if i & 1 != 0 { 0 } else { 1 })
+                .count();
+            let sym = errs.div_ceil(2) as i32;
             f.corrected = sym;
             f.ok = l.ok && sym == 0 && n >= 2;
         }
@@ -1113,7 +1130,9 @@ fn block_positions(d: &[u8], k: Kind) -> Vec<Vec<usize>> {
     let bits_of = |ps: &[usize]| -> Bits { ps.iter().map(|&q| d[q]).collect() };
     if k != Kind::Bc {
         let keep = if k == Kind::Ra { 5 } else { 3 };
-        while blk.len() >= keep && is_fill(&bits_of(&blk[blk.len() - 2]), &bits_of(&blk[blk.len() - 1])) {
+        while blk.len() >= keep
+            && is_fill(&bits_of(&blk[blk.len() - 2]), &bits_of(&blk[blk.len() - 1]))
+        {
             blk.pop();
             blk.pop();
         }
@@ -1125,7 +1144,11 @@ fn block_positions(d: &[u8], k: Kind) -> Vec<Vec<usize>> {
 /// smallest reliability sum wins, and only if every bit it changes is among the 7 least reliable of the block.
 fn chase_block(d: &mut [u8], rel: &[f32], ps: &[usize], bch: &Bch, changed: &mut i32) -> bool {
     let mut ord: Vec<usize> = (0..32).collect();
-    ord.sort_by(|&a, &b| rel[ps[a]].partial_cmp(&rel[ps[b]]).unwrap_or(std::cmp::Ordering::Equal));
+    ord.sort_by(|&a, &b| {
+        rel[ps[a]]
+            .partial_cmp(&rel[ps[b]])
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let mut weak = [false; 32];
     for &o in &ord[..7] {
         weak[o] = true;
@@ -1380,7 +1403,11 @@ impl MsgAssembler {
                 if let Some(old) = self
                     .buf
                     .iter()
-                    .min_by(|a, b| a.1.time.partial_cmp(&b.1.time).unwrap_or(std::cmp::Ordering::Equal))
+                    .min_by(|a, b| {
+                        a.1.time
+                            .partial_cmp(&b.1.time)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    })
                     .map(|(k, _)| *k)
                 {
                     self.buf.remove(&old);
@@ -1697,9 +1724,7 @@ fn build_msg_bits(ric: i32, seq: i32, part: i32, parts: i32, text: &[u8], csum7:
     for _ in 0..pad / 7 {
         wr(&mut r, 3, 7);
     }
-    for _ in 0..pad % 7 {
-        r.push(1);
-    }
+    r.extend(std::iter::repeat_n(1, pad % 7));
     wrap_msg(r, ric, seq, part, true)
 }
 
@@ -1708,15 +1733,21 @@ pub fn build_msg_bcd(ric: i32, seq: i32, digits: &str) -> Bits {
     let mut r = msg_head(ric, seq, 3);
     r.push(0);
     for c in digits.bytes() {
-        wr(&mut r, if c.is_ascii_digit() { (c - b'0') as u32 } else { 0 }, 4);
+        wr(
+            &mut r,
+            if c.is_ascii_digit() {
+                (c - b'0') as u32
+            } else {
+                0
+            },
+            4,
+        );
     }
     let pad = (20 - r.len() % 20) % 20;
     for _ in 0..pad / 4 {
         wr(&mut r, 0xc, 4);
     }
-    for _ in 0..pad % 4 {
-        r.push(1);
-    }
+    r.extend(std::iter::repeat_n(1, pad % 4));
     wrap_msg(r, ric, seq, 0, false)
 }
 
@@ -1759,7 +1790,11 @@ mod tests {
         assert_eq!(f.ftype, FrameType::Ira);
         assert_eq!((f.sat_id, f.beam_id, f.paged), (17, 5, 1));
         assert_eq!(f.tmsis, vec![0x1234_5678]);
-        assert!((f.lat - 25.0).abs() < 0.5 && (f.lon - 55.0).abs() < 0.5 && (f.alt_km - 780.0).abs() < 8.0);
+        assert!(
+            (f.lat - 25.0).abs() < 0.5
+                && (f.lon - 55.0).abs() < 0.5
+                && (f.alt_km - 780.0).abs() < 8.0
+        );
         assert_eq!(build_ira(1, 2, 0.0, 0.0, 0.0, &[]).len(), 864);
     }
 
@@ -1769,7 +1804,9 @@ mod tests {
         let mut b = burst(build_ibc(33, 7, t));
         b.ref_unix = t;
         let f = decode_burst(&b);
-        assert!(f.ok && f.ftype == FrameType::Ibc && f.sat_id == 33 && f.beam_id == 7 && f.has_time);
+        assert!(
+            f.ok && f.ftype == FrameType::Ibc && f.sat_id == 33 && f.beam_id == 7 && f.has_time
+        );
         assert!((f.unix_time - t).abs() < 0.1);
         let f = decode_burst(&burst(build_isy()));
         assert!(f.ok && f.ftype == FrameType::Isy);
