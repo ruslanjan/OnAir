@@ -8,6 +8,7 @@
 // Numeric code indexes several arrays with one counter, as the C++ it follows.
 #![allow(clippy::needless_range_loop)]
 
+pub mod ardop;
 pub mod common;
 pub mod cw;
 pub mod fsq;
@@ -135,4 +136,20 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: mt63::receiver,
     generator: Some(mt63::generator),
+}, ModeDef {
+    info: ModeInfo {
+        id: ardop::ID,
+        name: "ARDOP",
+        group: TEXT,
+        blurb: "ARDOP (Amateur Radio Digital Open Protocol, the HF modem of Winlink) frames on 200, 500, 1000 and 2000 Hz channels, monitor only: the two-tone leader and the 4FSK frame type of every frame, connect requests, IDs and pings with call signs and grid square, ACK / NAK quality, and the data of the 4FSK frames that pass their CRC; PSK and QAM data frames are listed by header",
+        default_frequency: 14.103e6,
+        sample_rate: common::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 3_000.0,
+        band_center: 1_500.0,
+        audio: false,
+        keys: "ardop winlink hf radio email arq fsk psk amateur digital",
+    },
+    receiver: ardop::receiver,
+    generator: Some(ardop::generator),
 }];
