@@ -94,3 +94,84 @@ pub fn level_db(x: &[Complex32]) -> f32 {
     let p: f64 = x.iter().map(|v| clean(*v).norm_sqr() as f64).sum::<f64>() / x.len() as f64;
     (10.0 * p.max(1e-12).log10()) as f32
 }
+
+/// A windowed-sinc interpolator for a small rate change (a clock offset): `step` input samples per output sample.
+pub struct FracResampler {
+    step: f64,
+    t: f64,
+    hist: Vec<Complex32>,
+    taps: Vec<f32>,
+}
+
+const FR_TAPS: usize = 48;
+const FR_PHASES: usize = 1024;
+
+impl FracResampler {
+    pub fn new(step: f64) -> Self {
+        let mut taps = vec![0f32; FR_TAPS * FR_PHASES];
+        let beta = 6.0;
+        let i0 = |x: f64| {
+            let (mut s, mut t) = (1.0, 1.0);
+            for k in 1..40 {
+                t *= x * x / 4.0 / (k * k) as f64;
+                s += t;
+            }
+            s
+        };
+        for p in 0..FR_PHASES {
+            let frac = p as f64 / FR_PHASES as f64;
+            let mut sum = 0.0;
+            for j in 0..FR_TAPS {
+                // tap j multiplies input sample (base + j - (FR_TAPS/2 - 1)); the output sits at base + frac
+                let x = j as f64 - (FR_TAPS / 2 - 1) as f64 - frac;
+                let sinc = if x.abs() < 1e-12 {
+                    1.0
+                } else {
+                    (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x)
+                };
+                let r = x / (FR_TAPS / 2) as f64;
+                let w = if r.abs() >= 1.0 {
+                    0.0
+                } else {
+                    i0(beta * (1.0 - r * r).sqrt()) / i0(beta)
+                };
+                taps[p * FR_TAPS + j] = (sinc * w) as f32;
+                sum += sinc * w;
+            }
+            for j in 0..FR_TAPS {
+                taps[p * FR_TAPS + j] /= sum as f32;
+            }
+        }
+        FracResampler {
+            step: if step.is_finite() && step > 0.5 && step < 2.0 {
+                step
+            } else {
+                1.0
+            },
+            t: (FR_TAPS / 2) as f64,
+            hist: vec![Complex32::new(0.0, 0.0); FR_TAPS],
+            taps,
+        }
+    }
+
+    pub fn process(&mut self, x: &[Complex32], out: &mut Vec<Complex32>) {
+        self.hist.extend_from_slice(x);
+        while self.t + (FR_TAPS / 2) as f64 + 1.0 < self.hist.len() as f64 {
+            let base = self.t.floor();
+            let p = (((self.t - base) * FR_PHASES as f64) as usize).min(FR_PHASES - 1);
+            let s0 = base as usize + 1 - FR_TAPS / 2;
+            let h = &self.taps[p * FR_TAPS..(p + 1) * FR_TAPS];
+            let mut acc = Complex32::new(0.0, 0.0);
+            for (a, b) in h.iter().zip(&self.hist[s0..s0 + FR_TAPS]) {
+                acc += b * *a;
+            }
+            out.push(acc);
+            self.t += self.step;
+        }
+        let drop = (self.t.floor() as usize).saturating_sub(FR_TAPS);
+        if drop > 4096 {
+            self.hist.drain(..drop);
+            self.t -= drop as f64;
+        }
+    }
+}
