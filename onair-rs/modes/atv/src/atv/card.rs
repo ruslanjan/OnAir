@@ -55,7 +55,15 @@ pub fn render_field(p: Pattern, w: usize, rows: usize, field: usize, frame: u64)
 }
 
 /// Renders rows `from..rows` of a field into `out` (sized `w * rows` each).
-pub fn render_rows(p: Pattern, w: usize, rows: usize, field: usize, frame: u64, from: usize, out: &mut [Vec<f32>; 3]) {
+pub fn render_rows(
+    p: Pattern,
+    w: usize,
+    rows: usize,
+    field: usize,
+    frame: u64,
+    from: usize,
+    out: &mut [Vec<f32>; 3],
+) {
     let [y, u, v] = out;
     for r in from..rows {
         let yy = (2 * r + field) as f64 / (2 * rows) as f64;

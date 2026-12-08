@@ -109,7 +109,8 @@ impl MacGen {
             sigma: if c.snr_db >= 99.0 {
                 0.0
             } else {
-                (c.amp * (c.rate / 27e6 / 10f64.powf(c.snr_db / 10.0)).sqrt() / std::f64::consts::SQRT_2) as f32
+                (c.amp * (c.rate / 27e6 / 10f64.powf(c.snr_db / 10.0)).sqrt()
+                    / std::f64::consts::SQRT_2) as f32
             },
             tone: Vec::new(),
             tone_at: 0,
@@ -128,9 +129,21 @@ impl MacGen {
         vec![SiCommand {
             ci: CI_NETWORK,
             params: vec![
-                SiParam { pi: PI_NWO, field: nwo, group: vec![] },
-                SiParam { pi: PI_NWNAME, field: self.c.network.bytes().collect(), group: vec![] },
-                SiParam { pi: PI_LISTX, field: vec![1, 1, (acc >> 8) as u8, acc as u8], group: vec![] },
+                SiParam {
+                    pi: PI_NWO,
+                    field: nwo,
+                    group: vec![],
+                },
+                SiParam {
+                    pi: PI_NWNAME,
+                    field: self.c.network.bytes().collect(),
+                    group: vec![],
+                },
+                SiParam {
+                    pi: PI_LISTX,
+                    field: vec![1, 1, (acc >> 8) as u8, acc as u8],
+                    group: vec![],
+                },
             ],
         }]
     }
@@ -138,15 +151,38 @@ impl MacGen {
     fn tv_cmds(&self) -> Vec<SiCommand> {
         let mut sref = vec![0x01];
         sref.extend(self.c.name.bytes());
-        let sref = SiParam { pi: PI_SREF, field: sref, group: vec![] };
+        let sref = SiParam {
+            pi: PI_SREF,
+            field: sref,
+            group: vec![],
+        };
         let vsam = if self.c.scrambled { 0x6 } else { 0x1 };
-        let vconf = SiParam { pi: PI_VCONF, field: vec![(if self.c.wide { 0x30 } else { 0x20 }) | vsam], group: vec![] };
+        let vconf = SiParam {
+            pi: PI_VCONF,
+            field: vec![(if self.c.wide { 0x30 } else { 0x20 }) | vsam],
+            group: vec![],
+        };
         let acc: u16 = 1 << 10 | SOUND_ADDRESS;
-        let snd = SiParam { pi: PI_TVSOUND, field: vec![0x09, (acc >> 8) as u8, acc as u8], group: vec![] };
+        let snd = SiParam {
+            pi: PI_TVSOUND,
+            field: vec![0x09, (acc >> 8) as u8, acc as u8],
+            group: vec![],
+        };
         let params = if self.c.scrambled {
             let a: u16 = 0x8000 | 1 << 10 | ECM_ADDRESS;
-            let accm = SiParam { pi: PI_ACCM, field: vec![(a >> 8) as u8, a as u8, CA_EUROCRYPT], group: vec![] };
-            vec![sref, SiParam { pi: PI_PG, field: vec![], group: vec![accm, vconf, snd] }]
+            let accm = SiParam {
+                pi: PI_ACCM,
+                field: vec![(a >> 8) as u8, a as u8, CA_EUROCRYPT],
+                group: vec![],
+            };
+            vec![
+                sref,
+                SiParam {
+                    pi: PI_PG,
+                    field: vec![],
+                    group: vec![accm, vconf, snd],
+                },
+            ]
         } else {
             vec![sref, vconf, snd]
         };
@@ -154,7 +190,10 @@ impl MacGen {
     }
 
     fn frame_packets(&mut self, k: usize, ct: &mut Counters) -> [Vec<Packet>; 2] {
-        let mut pk: [Vec<Packet>; 2] = [vec![Packet::default(); PACKETS_PER_FRAME], vec![Packet::default(); PACKETS_PER_FRAME]];
+        let mut pk: [Vec<Packet>; 2] = [
+            vec![Packet::default(); PACKETS_PER_FRAME],
+            vec![Packet::default(); PACKETS_PER_FRAME],
+        ];
         for s in pk.iter_mut() {
             for p in s.iter_mut() {
                 p.ci = ct.dummy & 3;
@@ -227,7 +266,12 @@ impl MacGen {
         let a = 8191.0 * 10f64.powf(self.c.tone_dbfs / 20.0);
         let w1 = 3000.0;
         let w2 = 3000.0 * 75f64.sqrt();
-        let mut pre = Iir1::shelf(w1 / (2.0 * PI), w2 / (2.0 * PI), 1.0 / 75f64.sqrt(), 32000.0);
+        let mut pre = Iir1::shelf(
+            w1 / (2.0 * PI),
+            w2 / (2.0 * PI),
+            1.0 / 75f64.sqrt(),
+            32000.0,
+        );
         self.tone = vec![0; n_tone];
         for pass in 0..2 {
             for i in 0..n_tone {
@@ -292,9 +336,17 @@ impl MacGen {
                         } else {
                             let lj = 2.0 * n as f64 - 4.0;
                             let x = (lj + 0.5) * w as f64 / LUMA_N as f64 - 0.5;
-                            let row = if is_u { &pu[rc_ * w..(rc_ + 1) * w] } else { &pv[rc_ * w..(rc_ + 1) * w] };
+                            let row = if is_u {
+                                &pu[rc_ * w..(rc_ + 1) * w]
+                            } else {
+                                &pv[rc_ * w..(rc_ + 1) * w]
+                            };
                             let e = lerp(row, x);
-                            let m = if is_u { U_SCALE * e / 0.493 } else { V_SCALE * e / 0.877 };
+                            let m = if is_u {
+                                U_SCALE * e / 0.493
+                            } else {
+                                V_SCALE * e / 0.877
+                            };
                             0.5 + m.clamp(-0.5, 0.5)
                         };
                         line_buf[CHROMA_FIRST - 1 + n] = c;
@@ -354,7 +406,8 @@ impl MacGen {
                     for s in 0..v.subframes() {
                         for i in 0..SUBFRAME_BITS {
                             let bit = 7 + s * SUBFRAME_BITS + i;
-                            a[bit] = sub[s][(l - 1) * SUBFRAME_BITS + i] ^ prbs[(l - 1) * per + (bit - 7)];
+                            a[bit] = sub[s][(l - 1) * SUBFRAME_BITS + i]
+                                ^ prbs[(l - 1) * per + (bit - 7)];
                         }
                     }
                 } else if l == 624 {
@@ -377,7 +430,12 @@ impl MacGen {
                     }
                     let sdf = Sdf {
                         chid: self.c.chid,
-                        mvscg: 0x1 | 0x2 | 0x4 | (if self.c.wide { 0 } else { 0x8 }) | 0x10 | ((if self.c.scrambled { 0x6 } else { 0x1 }) << 5),
+                        mvscg: 0x1
+                            | 0x2
+                            | 0x4
+                            | (if self.c.wide { 0 } else { 0x8 })
+                            | 0x10
+                            | ((if self.c.scrambled { 0x6 } else { 0x1 }) << 5),
                         cafcnt: (k >> 8) as u32,
                         ..Default::default()
                     };
@@ -419,9 +477,16 @@ impl MacGen {
                     self.bb[idx] = 0.5 + DATA_AMP * d[i];
                 }
                 if v.bit_spacing() == 2 {
-                    let dd = |j: i64| -> f32 { if j >= 1 && j <= nb as i64 { d[j as usize] } else { 0.0 } };
+                    let dd = |j: i64| -> f32 {
+                        if j >= 1 && j <= nb as i64 {
+                            d[j as usize]
+                        } else {
+                            0.0
+                        }
+                    };
                     for i in 0..=nb as i64 {
-                        let m = 9.0 / 16.0 * (dd(i) + dd(i + 1)) - 1.0 / 16.0 * (dd(i - 1) + dd(i + 2));
+                        let m =
+                            9.0 / 16.0 * (dd(i) + dd(i + 1)) - 1.0 / 16.0 * (dd(i - 1) + dd(i + 2));
                         let idx = at(l, v.bit_sample(i as usize) + 1, fb);
                         self.bb[idx] = 0.5 + DATA_AMP * m;
                     }
@@ -446,7 +511,11 @@ impl MacGen {
         let fr = LINE_SAMPLES * LINES;
         for (i, v) in x.iter_mut().enumerate() {
             let ph = (i % fr) as f64 / fr as f64;
-            *v += (a * if ph < 0.5 { 4.0 * ph - 1.0 } else { 3.0 - 4.0 * ph }) as f32;
+            *v += (a * if ph < 0.5 {
+                4.0 * ph - 1.0
+            } else {
+                3.0 - 4.0 * ph
+            }) as f32;
         }
         // x2 to 40.5 Msps, FM
         let h_n = 16;
@@ -467,7 +536,9 @@ impl MacGen {
                 let v = if half == 0 {
                     x[i] as f64
                 } else {
-                    (0..h_n).map(|k| h[k] * (x[(i + n - k) % n] + x[(i + 1 + k) % n]) as f64).sum()
+                    (0..h_n)
+                        .map(|k| h[k] * (x[(i + n - k) % n] + x[(i + 1 + k) % n]) as f64)
+                        .sum()
                 };
                 fm[2 * i + half] = Complex32::new(ph.cos() as f32, ph.sin() as f32);
                 ph += kph * v;

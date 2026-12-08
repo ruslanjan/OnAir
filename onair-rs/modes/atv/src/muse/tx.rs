@@ -34,7 +34,11 @@ const NL_B: f32 = 883.43;
 /// museld non-linearity, receiver side (0..255 scale).
 pub fn nl_rx(v: f32) -> f32 {
     let x = (v - 128.0) * 2.0;
-    let ell = |x: f32| (NL_B * NL_B * (1.0 - (x - NL_H) * (x - NL_H) / (NL_A * NL_A))).max(0.0).sqrt();
+    let ell = |x: f32| {
+        (NL_B * NL_B * (1.0 - (x - NL_H) * (x - NL_H) / (NL_A * NL_A)))
+            .max(0.0)
+            .sqrt()
+    };
     let y = if x > 512.0 {
         512.0
     } else if x > 224.0 {
@@ -113,7 +117,7 @@ fn fwd_gamma_c(t: f32) -> f32 {
 fn sync_line(v: &mut [f32], row: usize) {
     let s = if row == 0 {
         1.0
-    } else if row == 1 || row % 2 == 0 {
+    } else if row == 1 || row.is_multiple_of(2) {
         -1.0
     } else {
         1.0
@@ -161,7 +165,8 @@ pub fn rrc(x: f64, b: f64) -> f64 {
     }
     if (x.abs() - 1.0 / (4.0 * b)).abs() < 1e-9 {
         return b / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos());
     }
     let d = 4.0 * b * x;
     ((PI * x * (1.0 - b)).sin() + d * (PI * x * (1.0 + b)).cos()) / (PI * x * (1.0 - d * d))
@@ -216,7 +221,8 @@ pub fn generate_frame(pic: &Picture, ctrl: &Control) -> FrameOut {
         let y1 = (y0 + 1).min(ph - 1);
         let fy = (sy - y0 as f64) as f32;
         for x in 0..OUT_W {
-            let sx = ((x as f64 + 0.5) * pw as f64 / OUT_W as f64 - 0.5).clamp(0.0, pw as f64 - 1.0);
+            let sx =
+                ((x as f64 + 0.5) * pw as f64 / OUT_W as f64 - 0.5).clamp(0.0, pw as f64 - 1.0);
             let x0 = sx as usize;
             let x1 = (x0 + 1).min(pw - 1);
             let fx = (sx - x0 as f64) as f32;
@@ -275,7 +281,9 @@ pub fn generate_frame(pic: &Picture, ctrl: &Control) -> FrameOut {
             for (j, t) in tc.iter_mut().enumerate() {
                 let xc = (j as f64 + 0.5) * OUT_W as f64 / CHROMA_W as f64 - 0.5;
                 let c0 = xc.round() as isize - 6;
-                let s: f32 = (0..12).map(|i| pl[(c0 + i).clamp(0, OUT_W as isize - 1) as usize]).sum();
+                let s: f32 = (0..12)
+                    .map(|i| pl[(c0 + i).clamp(0, OUT_W as isize - 1) as usize])
+                    .sum();
                 *t = 128.0 + 222.0 * s / 12.0;
             }
             let rl = LUMA_ROW0[f] + r;
@@ -323,7 +331,10 @@ pub fn generate_frame(pic: &Picture, ctrl: &Control) -> FrameOut {
             target[o..o + CHROMA_W].copy_from_slice(&tgt[o..o + CHROMA_W]);
         }
     }
-    FrameOut { baseband: bb, target }
+    FrameOut {
+        baseband: bb,
+        target,
+    }
 }
 
 fn luma_row(r: usize) -> bool {
@@ -357,7 +368,11 @@ pub fn emulate_rx(frame: &[f32], out: &mut [f32]) {
             if pl || pc {
                 let rd = |i: isize| -> f32 {
                     if pl {
-                        if i < LUMA_COL0 as isize || i >= W as isize { 128.0 } else { a[i as usize] }
+                        if i < LUMA_COL0 as isize || i >= W as isize {
+                            128.0
+                        } else {
+                            a[i as usize]
+                        }
                     } else if i >= 105 {
                         128.0
                     } else {
@@ -396,7 +411,15 @@ pub struct MuseGenConfig {
 
 impl Default for MuseGenConfig {
     fn default() -> Self {
-        MuseGenConfig { rate: super::RATE, snr_db: 30.0, cfo_hz: 0.0, ppm: 0.0, dev_hz: 1.9e6, amp: 0.5, seed: 5 }
+        MuseGenConfig {
+            rate: super::RATE,
+            snr_db: 30.0,
+            cfo_hz: 0.0,
+            ppm: 0.0,
+            dev_hz: 1.9e6,
+            amp: 0.5,
+            seed: 5,
+        }
     }
 }
 
@@ -420,7 +443,11 @@ pub struct MuseGen {
 
 impl MuseGen {
     pub fn new(c: MuseGenConfig) -> MuseGen {
-        let rate = if c.rate.is_finite() && c.rate >= 1e6 { c.rate } else { super::RATE };
+        let rate = if c.rate.is_finite() && c.rate >= 1e6 {
+            c.rate
+        } else {
+            super::RATE
+        };
         let mut tab = vec![0f32; (PHASES + 1) * 2 * HALF];
         for p in 0..=PHASES {
             for m in 0..2 * HALF {
@@ -460,14 +487,20 @@ impl Generator for MuseGen {
             let pf = fr * PHASES as f64;
             let p = (pf as usize).min(PHASES - 1);
             let a = (pf - p as f64) as f32;
-            let (r0, r1) = (&self.tab[p * 2 * HALF..(p + 1) * 2 * HALF], &self.tab[(p + 1) * 2 * HALF..(p + 2) * 2 * HALF]);
+            let (r0, r1) = (
+                &self.tab[p * 2 * HALF..(p + 1) * 2 * HALF],
+                &self.tab[(p + 1) * 2 * HALF..(p + 2) * 2 * HALF],
+            );
             let k0 = fl as i64 - HALF as i64 + 1;
             let mut s = 0f32;
             for m in 0..2 * HALF {
                 let k = (k0 + m as i64).rem_euclid(n) as usize;
                 s += self.bb[k] * (r0[m] + (r1[m] - r0[m]) * a);
             }
-            *o = Complex32::new((self.ph.cos() * self.c.amp) as f32, (self.ph.sin() * self.c.amp) as f32);
+            *o = Complex32::new(
+                (self.ph.cos() * self.c.amp) as f32,
+                (self.ph.sin() * self.c.amp) as f32,
+            );
             self.ph += k_ph * (self.c.cfo_hz + self.c.dev_hz * (s as f64 - 128.0) / 112.0);
             if self.ph.abs() > 1e3 {
                 self.ph = self.ph.rem_euclid(2.0 * PI);

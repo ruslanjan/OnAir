@@ -310,8 +310,16 @@ impl A2Rx {
                 let nz = self.noi_dc / self.win_n as f64;
                 let w0: Vec<f32> = self.win.iter().map(|&v| (v as f64 - dc) as f32).collect();
                 let norm = self.win_n as f64 * dc;
-                let m117 = if dc > 0.0 { 2.0 * goertzel(&w0, A2_STEREO_HZ, self.fsr) / norm } else { 0.0 };
-                let m274 = if dc > 0.0 { 2.0 * goertzel(&w0, A2_DUAL_HZ, self.fsr) / norm } else { 0.0 };
+                let m117 = if dc > 0.0 {
+                    2.0 * goertzel(&w0, A2_STEREO_HZ, self.fsr) / norm
+                } else {
+                    0.0
+                };
+                let m274 = if dc > 0.0 {
+                    2.0 * goertzel(&w0, A2_DUAL_HZ, self.fsr) / norm
+                } else {
+                    0.0
+                };
                 let present = dc > 1.8 * nz && dc > 0.004;
                 let mode = if !present {
                     -1
@@ -342,7 +350,14 @@ impl A2Rx {
     }
     /// `a1`: the first carrier's 48 kHz audio of the same input block. Writes
     /// left / right (stereo: L, R; dual: A on `dual`=0 else B on both).
-    pub fn process(&mut self, x: &[Complex32], a1: &[f32], dual: usize, l: &mut Vec<f32>, r: &mut Vec<f32>) {
+    pub fn process(
+        &mut self,
+        x: &[Complex32],
+        a1: &[f32],
+        dual: usize,
+        l: &mut Vec<f32>,
+        r: &mut Vec<f32>,
+    ) {
         self.a2.clear();
         let mut a2 = std::mem::take(&mut self.a2);
         self.c2.process(x, &mut a2);
@@ -423,7 +438,11 @@ impl A2Tx {
             let t = self.n as f64 / self.rate;
             let sr = self.amp * gr * (2.0 * PI * self.tone_r * t).sin();
             let m2 = if self.mode == 0 { 0.0 } else { sr };
-            let pa = if self.mode == 0 { 1.0 } else { 1.0 + 0.5 * (2.0 * PI * fm * t).sin() };
+            let pa = if self.mode == 0 {
+                1.0
+            } else {
+                1.0 + 0.5 * (2.0 * PI * fm * t).sin()
+            };
             let pil = 0.05 * pa * (2.0 * PI * A2_PILOT_HZ * t).sin();
             self.ph2 = (self.ph2 + w2 + dk * (m2 + pil)) % (2.0 * PI);
             let (s, c) = self.ph2.sin_cos();
@@ -541,7 +560,9 @@ pub fn rrc(t: f64, b: f64) -> f64 {
         return 1.0 - b + 4.0 * b / PI;
     }
     if b > 0.0 && ((4.0 * b * t).abs() - 1.0).abs() < 1e-9 {
-        return b / 2f64.sqrt() * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos());
+        return b / 2f64.sqrt()
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos());
     }
     ((PI * t * (1.0 - b)).sin() + 4.0 * b * t * (PI * t * (1.0 + b)).cos())
         / (PI * t * (1.0 - (4.0 * b * t) * (4.0 * b * t)))
@@ -632,7 +653,10 @@ impl NicamRx {
                 AudioResampler::new(32_000.0, 48_000.0),
             ],
             a32: [Vec::new(), Vec::new()],
-            st: NicamStatus { mode: -1, ..Default::default() },
+            st: NicamStatus {
+                mode: -1,
+                ..Default::default()
+            },
         };
         r.design();
         r
@@ -641,7 +665,9 @@ impl NicamRx {
         let b = if self.wide { 1.0 } else { 0.4 };
         let half = (4.0 * self.sps).ceil() as i64;
         let mut e = 0.0;
-        let mut v: Vec<f64> = (-half..=half).map(|i| rrc(i as f64 / self.sps, b)).collect();
+        let mut v: Vec<f64> = (-half..=half)
+            .map(|i| rrc(i as f64 / self.sps, b))
+            .collect();
         for x in &v {
             e += x * x;
         }
@@ -674,7 +700,10 @@ impl NicamRx {
         self.misses = 0;
         self.frame_no = 0;
         self.last_c0 = -1;
-        self.st = NicamStatus { mode: -1, ..Default::default() };
+        self.st = NicamStatus {
+            mode: -1,
+            ..Default::default()
+        };
         self.wide = !wide;
         self.set_carrier(self.dc.carrier, wide);
         for r in &mut self.rs {
@@ -743,7 +772,13 @@ impl NicamRx {
         let mut rb = [0u8; 64];
         for blk in 0..2 {
             for q in 0..3 {
-                let idx = |j: usize| if mode == 0 { 2 * q + blk + 6 * j } else { blk * 27 + q + 3 * j };
+                let idx = |j: usize| {
+                    if mode == 0 {
+                        2 * q + blk + 6 * j
+                    } else {
+                        blk * 27 + q + 3 * j
+                    }
+                };
                 let ones: u32 = (0..9).map(|j| par[idx(j)] as u32).sum();
                 sf[blk][q] = (ones >= 5) as u8;
                 for j in 0..9 {
@@ -761,7 +796,11 @@ impl NicamRx {
         for w in 0..64 {
             ok[w] = par[w] == rb[w];
             let blk = if mode == 0 { w & 1 } else { (w >= 32) as usize };
-            let v = if val[w] >= 512 { val[w] as i32 - 1024 } else { val[w] as i32 };
+            let v = if val[w] >= 512 {
+                val[w] as i32 - 1024
+            } else {
+                val[w] as i32
+            };
             out[w] = (v << shift[blk]) as i16;
             self.st.samples += 1;
             if !ok[w] {
@@ -784,7 +823,7 @@ impl NicamRx {
             }
         } else {
             let m1 = self.frame_no & 1 == 1;
-            let want = if mode == 2 { m1 } else if dual == 0 { m1 } else { !m1 };
+            let want = if mode == 2 || dual == 0 { m1 } else { !m1 };
             if !want {
                 return;
             }
@@ -918,7 +957,11 @@ impl NicamRx {
             let s0 = Self::cubic(&self.m, self.pos);
             let mid = Self::cubic(&self.m, self.pos - half);
             let ab = s0.norm() as f64;
-            self.amp = if self.amp > 0.0 { self.amp + (ab - self.amp) * 0.002 } else { ab };
+            self.amp = if self.amp > 0.0 {
+                self.amp + (ab - self.amp) * 0.002
+            } else {
+                ab
+            };
             let g = 1.0 / self.amp.max(1e-9) as f32;
             let s = s0 * g;
             let mid = mid * g;
@@ -981,7 +1024,9 @@ impl NicamTx {
     pub fn new(rate: f64, wide: bool, mode: u8, level: f32) -> NicamTx {
         let beta = if wide { 1.0 } else { 0.4 };
         // the pulse at 1/64 symbol steps over -5..5 symbols, unit peak power
-        let tab: Vec<f32> = (0..=10 * NTAB).map(|i| rrc(i as f64 / NTAB as f64 - 5.0, beta) as f32).collect();
+        let tab: Vec<f32> = (0..=10 * NTAB)
+            .map(|i| rrc(i as f64 / NTAB as f64 - 5.0, beta) as f32)
+            .collect();
         let peak = rrc(0.0, beta) as f32;
         NicamTx {
             rate,
@@ -1134,10 +1179,17 @@ impl NicamTx {
 
 /// The 1 kHz tone of the analogue sound carrier, with a short break every 1.5 s.
 pub fn programme_tone(t: f64, continuous: bool) -> f64 {
-    let gap = if continuous { false } else { (t / 1.5).fract() * 1.5 >= 1.3 };
-    if gap { 0.0 } else { (2.0 * PI * 1000.0 * t).sin() }
+    let gap = if continuous {
+        false
+    } else {
+        (t / 1.5).fract() * 1.5 >= 1.3
+    };
+    if gap {
+        0.0
+    } else {
+        (2.0 * PI * 1000.0 * t).sin()
+    }
 }
-
 
 #[cfg(test)]
 mod tests {

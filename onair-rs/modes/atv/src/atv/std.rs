@@ -308,7 +308,9 @@ impl Format {
             let d = (h - start).rem_euclid(n);
             let len = 2 * self.eq_pulses as i64 + self.broad_pulses as i64;
             if d < len {
-                return if d >= self.eq_pulses as i64 && d < (self.eq_pulses + self.broad_pulses) as i64 {
+                return if d >= self.eq_pulses as i64
+                    && d < (self.eq_pulses + self.broad_pulses) as i64
+                {
                     3
                 } else {
                     2
@@ -330,7 +332,11 @@ impl Format {
             }
             _ if self.lines == 625 => {
                 let i = self.sys == Sys::I;
-                let (s1, e1, s2, e2) = if i { (623, 6, 311, 319) } else { (622, 5, 310, 318) };
+                let (s1, e1, s2, e2) = if i {
+                    (623, 6, 311, 319)
+                } else {
+                    (622, 5, 310, 318)
+                };
                 !(line >= s1 || line <= e1 || (line >= s2 && line <= e2))
             }
             _ => !(line >= 522 || line <= 7 || (260..=270).contains(&line)),

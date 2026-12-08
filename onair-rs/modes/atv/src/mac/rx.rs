@@ -228,7 +228,11 @@ impl MacRx {
 
     fn raw(&self, x: f64) -> f32 {
         let i = x.round() as i64 - self.base;
-        if i >= 0 && i < self.buf.len() as i64 { self.buf[i as usize] } else { 0.5 }
+        if i >= 0 && i < self.buf.len() as i64 {
+            self.buf[i as usize]
+        } else {
+            0.5
+        }
     }
 
     fn acquire(&mut self) -> bool {
@@ -255,7 +259,10 @@ impl MacRx {
         let mut q = vec![0f32; LINE_SAMPLES + 2 * PAD as usize];
         let mut acc = vec![vec![vec![0f64; LINE_SAMPLES]; 2]; 2];
         let vs = [Variant::D2, Variant::D];
-        let offs: Vec<[i64; 6]> = vs.iter().map(|v| std::array::from_fn(|b| v.bit_sample(b + 1))).collect();
+        let offs: Vec<[i64; 6]> = vs
+            .iter()
+            .map(|v| std::array::from_fn(|b| v.bit_sample(b + 1)))
+            .collect();
         let tm: [f32; 6] = std::array::from_fn(|b| if lsw_bit(true, b) == 1 { 1.0 } else { -1.0 });
         for l in 0..ACQ_LINES {
             let lb = a + l as f64 * line_len;
@@ -317,7 +324,12 @@ impl MacRx {
             let y0 = v[(km + n - 1) % n].abs();
             let y2 = v[(km + 1) % n].abs();
             let den = y0 - 2.0 * mx + y2;
-            let mut k = km as f64 + if den < 0.0 { 0.5 * (y0 - y2) / den } else { 0.0 };
+            let mut k = km as f64
+                + if den < 0.0 {
+                    0.5 * (y0 - y2) / den
+                } else {
+                    0.0
+                };
             if k - around as f64 > n as f64 / 2.0 {
                 k -= n as f64;
             }
@@ -338,7 +350,8 @@ impl MacRx {
         let lm = ACQ_LINES / 2;
         let line_len2 = LINE_SAMPLES as f64 * self.step;
         let pos = |l: usize, fr: f64, i: usize| -> f64 {
-            a + l as f64 * line_len2 - lm as f64 * (line_len2 - line_len) + (best_k as f64 + fr + v.bit_sample(i) as f64) * self.step
+            a + l as f64 * line_len2 - lm as f64 * (line_len2 - line_len)
+                + (best_k as f64 + fr + v.bit_sample(i) as f64) * self.step
         };
         let (mut m1, mut n1) = (0f64, 0);
         for l in lm..lm + 8 {
@@ -408,14 +421,19 @@ impl MacRx {
         let mut a = vec![0i8; maxb];
         let mut bits = vec![0u8; maxb];
         let mut y = vec![0f32; maxb];
-        let decide = |this: &Self, i0: usize, i1: usize, a: &mut [i8], bits: &mut [u8], y: &mut [f32]| {
-            for i in i0..=i1 {
-                let x = (this.val(v.bit_sample(i) as f64) - 0.5) / DATA_AMP;
-                y[i] = x;
-                a[i] = if x.abs() > 0.5 { if x > 0.0 { 1 } else { -1 } } else { 0 };
-                bits[i] = (a[i] != 0) as u8;
-            }
-        };
+        let decide =
+            |this: &Self, i0: usize, i1: usize, a: &mut [i8], bits: &mut [u8], y: &mut [f32]| {
+                for i in i0..=i1 {
+                    let x = (this.val(v.bit_sample(i) as f64) - 0.5) / DATA_AMP;
+                    y[i] = x;
+                    a[i] = if x.abs() > 0.5 {
+                        if x > 0.0 { 1 } else { -1 }
+                    } else {
+                        0
+                    };
+                    bits[i] = (a[i] != 0) as u8;
+                }
+            };
         decide(self, 1, nbn, &mut a, &mut bits, &mut y);
         let (mut e1, mut e2) = (0, 0);
         for b in 0..6 {
@@ -463,7 +481,9 @@ impl MacRx {
                 let tau = e / ne as f64 / TIMING_SLOPE * sp;
                 self.o += -0.25 * tau * self.step;
                 self.step *= 1.0 - 0.004 * tau / LINE_SAMPLES as f64;
-                self.step = self.step.clamp(self.step_nom * 0.999, self.step_nom * 1.001);
+                self.step = self
+                    .step
+                    .clamp(self.step_nom * 0.999, self.step_nom * 1.001);
             }
             let (mut amp_acc, mut an) = (0f32, 0);
             for i in 7..=nb {
@@ -525,7 +545,11 @@ impl MacRx {
                 decide(self, nbn + 1, v.line625_bits(), &mut a, &mut bits, &mut y);
                 let (sdf, _good) = line625_decode(&bits[103..103 + 546]);
                 if let Some(s) = sdf {
-                    if self.info.sdf.is_none_or(|o| o.mvscg != s.mvscg || o.chid != s.chid) {
+                    if self
+                        .info
+                        .sdf
+                        .is_none_or(|o| o.mvscg != s.mvscg || o.chid != s.chid)
+                    {
                         self.decodes += 1;
                         self.pending.push(
                             Decode::new(
@@ -598,14 +622,23 @@ impl MacRx {
             return;
         }
         self.frame_n += 1;
-        if self.frame_n % 3 != 0 {
+        if !self.frame_n.is_multiple_of(3) {
             return;
         }
-        let wide = self.info.sdf.map(|s| s.wide()).or(self.vconf_wide).unwrap_or(false);
+        let wide = self
+            .info
+            .sdf
+            .map(|s| s.wide())
+            .or(self.vconf_wide)
+            .unwrap_or(false);
         let (w, h) = (768usize, 576usize);
         let mut rgba = vec![255u8; w * h * 4];
         let bl = if self.calib { self.black } else { 0.0 };
-        let sc = if self.calib { 1.0 / (self.white - self.black).max(0.3) } else { 1.0 };
+        let sc = if self.calib {
+            1.0 / (self.white - self.black).max(0.3)
+        } else {
+            1.0
+        };
         let neutral = vec![0.5f32; CHROMA_N];
         let row = |l: usize| &self.chroma[l * CHROMA_N..(l + 1) * CHROMA_N];
         let (su, sv) = (sc / U_SCALE, sc / V_SCALE);
@@ -642,7 +675,11 @@ impl MacRx {
                 let bv = 0.5 * (b0 + b1) - 0.5;
                 let by = (if a_is_u { av } else { bv }) * su;
                 let ry = (if a_is_u { bv } else { av }) * sv;
-                let yy = if ok_y { (yr[j0] + (yr[j0 + 1] - yr[j0]) * jf - bl) * sc } else { 0.0 };
+                let yy = if ok_y {
+                    (yr[j0] + (yr[j0 + 1] - yr[j0]) * jf - bl) * sc
+                } else {
+                    0.0
+                };
                 let gy = -(0.299 * ry + 0.114 * by) / 0.587;
                 let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
                 px[4 * x] = q(yy + ry);
@@ -653,9 +690,21 @@ impl MacRx {
         let title = format!(
             "{} {}",
             self.variant.name(),
-            if self.info.channel_name.is_empty() { "" } else { &self.info.channel_name }
+            if self.info.channel_name.is_empty() {
+                ""
+            } else {
+                &self.info.channel_name
+            }
         );
-        self.images.push(picture("video", title.trim(), w, h, &rgba, 960, if wide { 16.0 / 9.0 } else { 4.0 / 3.0 }));
+        self.images.push(picture(
+            "video",
+            title.trim(),
+            w,
+            h,
+            &rgba,
+            960,
+            if wide { 16.0 / 9.0 } else { 4.0 / 3.0 },
+        ));
     }
 
     fn packet(&mut self, bits: &[u8]) {
@@ -693,10 +742,10 @@ impl MacRx {
             return;
         }
         self.info.sound_packets += 1;
-        if let Some(l) = self.last_sound_ci {
-            if p.ci != (l + 1) & 3 {
-                self.info.sound_errors += 1;
-            }
+        if let Some(l) = self.last_sound_ci
+            && p.ci != (l + 1) & 3
+        {
+            self.info.sound_errors += 1;
         }
         self.last_sound_ci = Some(p.ci);
         if self.info.sound_scrambled || (!self.sound_from_si && self.info.frames < 50) {
@@ -717,11 +766,16 @@ impl MacRx {
             if c.ci == CI_NETWORK {
                 for p in &c.params {
                     if p.pi == PI_NWO && p.field.len() >= 3 {
-                        self.info.sat_channel = (p.field[0] >> 4) as i32 * 10 + (p.field[0] & 15) as i32;
+                        self.info.sat_channel =
+                            (p.field[0] >> 4) as i32 * 10 + (p.field[0] & 15) as i32;
                         self.info.country = si_text(&p.field, 3);
                     } else if p.pi == PI_NWNAME {
                         self.info.network_name = si_text(&p.field, 0);
-                    } else if p.pi == PI_LISTX && p.field.len() >= 4 && p.field[0] == 1 && !self.sound_from_si {
+                    } else if p.pi == PI_LISTX
+                        && p.field.len() >= 4
+                        && p.field[0] == 1
+                        && !self.sound_from_si
+                    {
                         let acc = (p.field[2] as u16) << 8 | p.field[3] as u16;
                         if acc & 0x3FF != 0 {
                             self.sound_addr = Some(acc & 0x3FF);
@@ -765,7 +819,10 @@ impl MacRx {
                     self.decodes += 1;
                     self.pending.push(Decode::new(
                         self.id,
-                        format!("Conditional access: {}", ca.map_or("conditional access", ca_system_name)),
+                        format!(
+                            "Conditional access: {}",
+                            ca.map_or("conditional access", ca_system_name)
+                        ),
                     ));
                 }
                 self.accm = true;
@@ -790,7 +847,9 @@ impl MacRx {
                     }
                 }
                 Mode::Track => {
-                    let end = self.o + ((self.variant.line625_bits() * 2 + 16) as f64) * self.step + TAPS as f64;
+                    let end = self.o
+                        + ((self.variant.line625_bits() * 2 + 16) as f64) * self.step
+                        + TAPS as f64;
                     if end >= self.total() as f64 {
                         return;
                     }
@@ -812,7 +871,9 @@ impl MacRx {
 
     fn update_info(&mut self) {
         self.info.tracking = self.mode == Mode::Track;
-        self.info.framed = self.info.tracking && self.line_no.is_some() && self.line_counter - self.last_fsw_line < 2 * LINES as i64;
+        self.info.framed = self.info.tracking
+            && self.line_no.is_some()
+            && self.line_counter - self.last_fsw_line < 2 * LINES as i64;
         self.info.variant = self.info.tracking.then_some(self.variant);
         if self.lsw_win > 200 {
             self.info.sync_quality = self.lsw_ok_win as f32 / self.lsw_win as f32;
@@ -828,7 +889,9 @@ impl MacRx {
         self.info.sound_address = self.sound_addr;
         let scr = self.info.sdf.is_some_and(|s| s.scrambled()) || self.accm;
         self.info.ca_system = if self.accm {
-            self.ca_byte.map_or("conditional access", ca_system_name).to_owned()
+            self.ca_byte
+                .map_or("conditional access", ca_system_name)
+                .to_owned()
         } else if scr {
             "conditional access".to_owned()
         } else {
@@ -847,14 +910,22 @@ impl Receiver for MacRx {
             return;
         }
         let mut scratch = std::mem::take(&mut self.scratch);
-        let x: &[Complex32] = if sanitize(iq, &mut scratch) { &scratch } else { iq };
+        let x: &[Complex32] = if sanitize(iq, &mut scratch) {
+            &scratch
+        } else {
+            iq
+        };
         let lv = power_db(x);
         self.level_db += 0.1 * (lv - self.level_db);
         self.t += x.len() as f64 / self.fs;
         for &z in x {
             let d = z * self.prev.conj();
             self.prev = z;
-            let mut f = if d.norm_sqr() > 0.0 { d.im.atan2(d.re) * self.hz_scale } else { 0.0 };
+            let mut f = if d.norm_sqr() > 0.0 {
+                d.im.atan2(d.re) * self.hz_scale
+            } else {
+                0.0
+            };
             if self.invert {
                 f = -f;
             }
@@ -887,25 +958,40 @@ impl Receiver for MacRx {
             self.tbl_t = self.t;
             let i = &self.info;
             let mut rows = vec![
-                vec!["System".into(), i.variant.map_or("-".into(), |v| format!("{}/packet", v.name()))],
+                vec![
+                    "System".into(),
+                    i.variant
+                        .map_or("-".into(), |v| format!("{}/packet", v.name())),
+                ],
                 vec!["Frame sync".into(), i.framed.to_string()],
                 vec!["Data eye SNR".into(), format!("{:.1} dB", i.snr_db)],
                 vec!["Channel".into(), i.channel_name.clone()],
                 vec!["Network".into(), i.network_name.clone()],
                 vec!["Country".into(), i.country.clone()],
-                vec!["Packets".into(), format!("{} ({} corrected)", i.packets, i.packets_corrected)],
+                vec![
+                    "Packets".into(),
+                    format!("{} ({} corrected)", i.packets, i.packets_corrected),
+                ],
                 vec![
                     "Sound".into(),
                     match i.sound_address {
                         None => "-".into(),
-                        Some(a) if i.sound_scrambled => format!("address {a}, scrambled (not played)"),
-                        Some(a) => format!("address {a}, companded 14/10, 32 kHz ({} errors)", i.sound_errors),
+                        Some(a) if i.sound_scrambled => {
+                            format!("address {a}, scrambled (not played)")
+                        }
+                        Some(a) => format!(
+                            "address {a}, companded 14/10, 32 kHz ({} errors)",
+                            i.sound_errors
+                        ),
                     },
                 ],
                 vec!["Conditional access".into(), i.ca_system.clone()],
             ];
             if let Some(s) = i.sdf {
-                rows.push(vec!["Aspect".into(), if s.wide() { "16:9" } else { "4:3" }.into()]);
+                rows.push(vec![
+                    "Aspect".into(),
+                    if s.wide() { "16:9" } else { "4:3" }.into(),
+                ]);
                 rows.push(vec!["Scrambling".into(), s.vsam_text()]);
             }
             out.tables.push(TableOut {

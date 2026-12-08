@@ -105,7 +105,9 @@ pub fn lsw_bit(w1: bool, i: usize) -> u8 {
 
 /// The 96-bit frame synchronising sequence of line 625 (inverted on odd frames).
 pub fn fsd_bit(i: usize) -> u8 {
-    const SEQ: [u8; 12] = [0x55, 0x55, 0x55, 0x55, 0x65, 0xAE, 0xF3, 0x15, 0x3F, 0x41, 0xC2, 0x46];
+    const SEQ: [u8; 12] = [
+        0x55, 0x55, 0x55, 0x55, 0x65, 0xAE, 0xF3, 0x15, 0x3F, 0x41, 0xC2, 0x46,
+    ];
     (SEQ[(i >> 3) % 12] >> (7 - (i & 7))) & 1
 }
 
@@ -163,7 +165,10 @@ pub fn golay23_encode(info: &[u8; 12]) -> [u8; 23] {
 
 /// Decodes (always: the code is perfect); returns the corrected errors.
 pub fn golay23_decode(inp: &[u8]) -> ([u8; 12], u32) {
-    let mut c = inp.iter().take(23).fold(0u32, |c, &b| (c << 1) | (b & 1) as u32);
+    let mut c = inp
+        .iter()
+        .take(23)
+        .fold(0u32, |c, &b| (c << 1) | (b & 1) as u32);
     let s = poly_mod(c, 23, GOLAY_G, 11) as usize;
     let e = golay_table()[s];
     let e = if e == u32::MAX { 0 } else { e };
@@ -177,7 +182,8 @@ pub fn golay23_decode(inp: &[u8]) -> ([u8; 12], u32) {
 
 // ---------------------------------------------------------------- BCH (127,113) shortened
 
-const BCH_G: u32 = (1 << 14) | (1 << 9) | (1 << 8) | (1 << 6) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | 1;
+const BCH_G: u32 =
+    (1 << 14) | (1 << 9) | (1 << 8) | (1 << 6) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | 1;
 
 fn bch_rem(bits: &[u8]) -> u32 {
     let mut r = 0u32;
@@ -384,7 +390,11 @@ fn coding_range_of(code: u32) -> u32 {
 fn sf_samples(stereo: bool, fe: usize, bit: usize) -> [usize; 9] {
     let mut idx = [0usize; 9];
     for (k, x) in idx.iter_mut().enumerate() {
-        *x = if stereo { 1 + 6 * k + fe + 2 * bit } else { (if fe == 1 { 28 } else { 1 }) + 3 * k + bit };
+        *x = if stereo {
+            1 + 6 * k + fe + 2 * bit
+        } else {
+            (if fe == 1 { 28 } else { 1 }) + 3 * k + bit
+        };
     }
     idx
 }
@@ -404,7 +414,11 @@ pub fn sound_encode(x: &[i16; 64], stereo: bool) -> [u8; 90] {
                 peak = peak.max((v as i32).abs());
             }
         }
-        let lvl = if peak > 0 { 20.0 * (peak as f64 / 8192.0).log10() } else { -100.0 };
+        let lvl = if peak > 0 {
+            20.0 * (peak as f64 / 8192.0).log10()
+        } else {
+            -100.0
+        };
         let mut pr = 1;
         for (k, th) in [-6.0, -12.0, -18.0, -24.0, -30.0, -36.0].iter().enumerate() {
             if lvl < *th {
@@ -462,7 +476,10 @@ pub fn sound_decode(block: &[u8], stereo: bool, x: &mut [i16; 64]) -> usize {
     let mut code = [0u32; 2];
     for (fe, c) in code.iter_mut().enumerate() {
         for bit in 0..3 {
-            let ones: u16 = sf_samples(stereo, fe, bit).iter().map(|&k| sig(k - 1)).sum();
+            let ones: u16 = sf_samples(stereo, fe, bit)
+                .iter()
+                .map(|&k| sig(k - 1))
+                .sum();
             *c |= ((ones >= 5) as u32) << (2 - bit);
         }
     }
@@ -570,7 +587,10 @@ fn get_params(b: &[u8], depth: u32) -> Option<Vec<SiParam>> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < b.len() {
-        let mut p = SiParam { pi: b[i], ..Default::default() };
+        let mut p = SiParam {
+            pi: b[i],
+            ..Default::default()
+        };
         i += 1;
         let li = read_li(b, &mut i)?;
         if p.pi == PI_PG && depth == 0 {
@@ -617,14 +637,26 @@ pub fn si_data_group(tg: u8, continuity: u8, cmds: &[SiCommand]) -> Vec<Packet> 
     let total = 8 + body.len() + 2;
     let s = total.div_ceil(88);
     let f = total - (s - 1) * 88;
-    let hdr = [tg & 15, continuity & 15, 0, ((s >> 4) & 15) as u8, (s & 15) as u8, ((f >> 4) & 15) as u8, (f & 15) as u8, 1];
+    let hdr = [
+        tg & 15,
+        continuity & 15,
+        0,
+        ((s >> 4) & 15) as u8,
+        (s & 15) as u8,
+        ((f >> 4) & 15) as u8,
+        (f & 15) as u8,
+        1,
+    ];
     let mut g: Vec<u8> = hdr.iter().map(|&h| ham84(h)).collect();
     g.extend_from_slice(&body);
     g.push((dgs >> 8) as u8);
     g.push(dgs as u8);
     (0..s)
         .map(|k| {
-            let mut p = Packet { address: 0, ..Default::default() };
+            let mut p = Packet {
+                address: 0,
+                ..Default::default()
+            };
             p.data[0] = if k == 0 { PT_BC2 } else { PT_BC1 };
             for j in 0..88 {
                 p.data[1 + j] = *g.get(k * 88 + j).unwrap_or(&0);
@@ -697,13 +729,13 @@ impl SiAssembler {
             if self.want == 0 {
                 return None;
             }
-            if let Some(l) = self.last_ci {
-                if p.ci != (l + 1) & 3 {
-                    self.groups_bad += 1;
-                    self.want = 0;
-                    self.last_ci = Some(p.ci);
-                    return None;
-                }
+            if let Some(l) = self.last_ci
+                && p.ci != (l + 1) & 3
+            {
+                self.groups_bad += 1;
+                self.want = 0;
+                self.last_ci = Some(p.ci);
+                return None;
             }
             if self.buf.len() < 88 * 64 {
                 self.buf.extend_from_slice(&p.data[1..89]);
@@ -753,7 +785,11 @@ pub fn si_text(f: &[u8], from: usize) -> String {
 }
 
 pub fn ca_system_name(ca: u8) -> &'static str {
-    if ca == CA_EUROCRYPT { "EuroCrypt" } else { "conditional access" }
+    if ca == CA_EUROCRYPT {
+        "EuroCrypt"
+    } else {
+        "conditional access"
+    }
 }
 
 // ---------------------------------------------------------------- line 625
@@ -801,8 +837,16 @@ impl Sdf {
         }
         format!(
             "{}{}",
-            if self.controlled() { "controlled access, " } else { "free access, " },
-            if self.single_cut() { "single-cut line rotation" } else { "double-cut component rotation" }
+            if self.controlled() {
+                "controlled access, "
+            } else {
+                "free access, "
+            },
+            if self.single_cut() {
+                "single-cut line rotation"
+            } else {
+                "double-cut component rotation"
+            }
         )
     }
 }
@@ -880,7 +924,13 @@ pub fn line625_decode(inp: &[u8]) -> (Option<Sdf>, usize) {
         let cafcnt = get_bits(&cw, &mut at, 20);
         get_bits(&cw, &mut at, 4);
         let sift = get_bits(&cw, &mut at, 1) != 0;
-        Sdf { chid, sdfscr, mvscg, cafcnt, sift }
+        Sdf {
+            chid,
+            sdfscr,
+            mvscg,
+            cafcnt,
+            sift,
+        }
     });
     let mut good = 0;
     for k in 0..5 {
@@ -926,7 +976,11 @@ mod tests {
             assert_eq!(unham84(ham84(d) ^ 0x10), Some(d));
         }
         // packets
-        let mut p = Packet { address: 224, ci: 2, ..Default::default() };
+        let mut p = Packet {
+            address: 224,
+            ci: 2,
+            ..Default::default()
+        };
         for (i, b) in p.data.iter_mut().enumerate() {
             *b = (i * 37) as u8;
         }
@@ -948,7 +1002,11 @@ mod tests {
         // SI data group
         let cmds = vec![SiCommand {
             ci: CI_TV,
-            params: vec![SiParam { pi: PI_SREF, field: b"\x00ONAIR TV".to_vec(), group: vec![] }],
+            params: vec![SiParam {
+                pi: PI_SREF,
+                field: b"\x00ONAIR TV".to_vec(),
+                group: vec![],
+            }],
         }];
         let pk = si_data_group(1, 0, &cmds);
         let mut asm = SiAssembler::default();
@@ -959,7 +1017,11 @@ mod tests {
         }
         assert_eq!(got, Some((1, cmds)));
         // line 625
-        let s = Sdf { chid: 0x1A2B, mvscg: 0b1111_0111, ..Default::default() };
+        let s = Sdf {
+            chid: 0x1A2B,
+            mvscg: 0b1111_0111,
+            ..Default::default()
+        };
         let mut bits = line625_encode(&s, &[Rdf::default(); 5], 0);
         assert_eq!(bits.len(), 546);
         bits[40] ^= 1;

@@ -16,7 +16,8 @@ use super::std::*;
 use super::video::{ColourMode, VideoDecoder};
 use crate::util::{design_complex, picture, power_db, sanitize};
 use onair_core::{
-    AudioBlock, Complex32, Decode, Error, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut, TextOut,
+    AudioBlock, Complex32, Decode, Error, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+    TableOut, TextOut,
 };
 use rustfft::FftPlanner;
 use std::collections::BTreeMap;
@@ -125,7 +126,10 @@ pub struct Found {
 impl Search {
     /// Returns the averaged power spectrum (FFT order) when enough samples came.
     fn feed(&mut self, x: &[Complex32]) -> Option<Vec<f32>> {
-        let fft = self.fft_plan.get_or_insert_with(|| FftPlanner::<f32>::new().plan_fft_forward(FFT_N)).clone();
+        let fft = self
+            .fft_plan
+            .get_or_insert_with(|| FftPlanner::<f32>::new().plan_fft_forward(FFT_N))
+            .clone();
         if self.acc.len() != FFT_N {
             self.acc = vec![0.0; FFT_N];
         }
@@ -137,7 +141,10 @@ impl Search {
                     .buf
                     .iter()
                     .enumerate()
-                    .map(|(i, v)| v * (0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / FFT_N as f32).cos()))
+                    .map(|(i, v)| {
+                        v * (0.5
+                            - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / FFT_N as f32).cos())
+                    })
                     .collect();
                 fft.process(&mut b);
                 for (a, v) in self.acc.iter_mut().zip(&b) {
@@ -156,14 +163,25 @@ impl Search {
 }
 
 /// Finds the vision carrier and the sound spacing in a power spectrum.
-pub fn find_carriers(p: &[f32], fs: f64, lo_hz: f64, hi_hz: f64, spacings: &[f64]) -> Option<Found> {
+pub fn find_carriers(
+    p: &[f32],
+    fs: f64,
+    lo_hz: f64,
+    hi_hz: f64,
+    spacings: &[f64],
+) -> Option<Found> {
     let n = p.len();
     if n == 0 {
         return None;
     }
-    let bin = |f: f64| -> usize { ((f / fs * n as f64).round() as i64).rem_euclid(n as i64) as usize };
+    let bin =
+        |f: f64| -> usize { ((f / fs * n as f64).round() as i64).rem_euclid(n as i64) as usize };
     let hz = |k: usize| -> f64 {
-        let k = if k >= n / 2 { k as f64 - n as f64 } else { k as f64 };
+        let k = if k >= n / 2 {
+            k as f64 - n as f64
+        } else {
+            k as f64
+        };
         k * fs / n as f64
     };
     let mut sorted: Vec<f32> = p.to_vec();
@@ -333,21 +351,29 @@ impl AtvRx {
     fn apply_system(&mut self, sys: Sys, spacing: Option<f64>) {
         self.sys = sys;
         let colour = Format::default_colour(sys);
-        self.fmt = Format::new(sys, colour).or_else(|| Format::new(sys, Colour::Mono)).expect("format");
+        self.fmt = Format::new(sys, colour)
+            .or_else(|| Format::new(sys, Colour::Mono))
+            .expect("format");
         let f = &self.fmt;
         let trap = (f.sound_spacing_mhz * 1e6 < self.fs / 2.0).then_some(f.sound_spacing_mhz * 1e6);
         self.nyq = Nyquist::new(self.fs, f.vestigial_mhz * 1e6, f.video_bw_mhz * 1e6, trap);
         self.video.sys_hint = sys;
         self.video.polarity = if f.positive { 1.0 } else { -1.0 };
-        self.video.set_allow_flip(self.sys_set.is_none() && spacing == Some(6.5));
+        self.video
+            .set_allow_flip(self.sys_set.is_none() && spacing == Some(6.5));
         let sp = f.sound_spacing_mhz * 1e6;
         self.fm.set_carrier(sp);
-        self.fm.set_system(f.sound_dev_khz, f.pre_emph_us, f.am_sound);
+        self.fm
+            .set_system(f.sound_dev_khz, f.pre_emph_us, f.am_sound);
         self.fm.reset();
         self.a2.set_carrier1(sp);
         self.a2.reset();
         let wide = sys == Sys::I;
-        let ns = if wide { NICAM_SPACING_I_MHZ } else { NICAM_SPACING_MHZ } * 1e6;
+        let ns = if wide {
+            NICAM_SPACING_I_MHZ
+        } else {
+            NICAM_SPACING_MHZ
+        } * 1e6;
         self.nicam.set_carrier(ns, wide);
         self.nicam.reset();
     }
@@ -357,10 +383,13 @@ impl AtvRx {
     fn switch_sound_system(&mut self, sys: Sys) {
         self.sys = sys;
         let colour = Format::default_colour(sys);
-        self.fmt = Format::new(sys, colour).or_else(|| Format::new(sys, Colour::Mono)).expect("format");
+        self.fmt = Format::new(sys, colour)
+            .or_else(|| Format::new(sys, Colour::Mono))
+            .expect("format");
         self.video.sys_hint = sys;
         let f = &self.fmt;
-        self.fm.set_system(f.sound_dev_khz, f.pre_emph_us, f.am_sound);
+        self.fm
+            .set_system(f.sound_dev_khz, f.pre_emph_us, f.am_sound);
         self.fm.reset();
         self.a2.reset();
         self.nicam.reset();
@@ -408,7 +437,11 @@ impl AtvRx {
             self.acc_n += 1;
             if self.acc_n == blk {
                 let a = self.acc;
-                let e = if a.norm_sqr() > 0.0 { a.im.atan2(a.re) as f64 } else { 0.0 };
+                let e = if a.norm_sqr() > 0.0 {
+                    a.im.atan2(a.re) as f64
+                } else {
+                    0.0
+                };
                 // phase step and frequency
                 let kp = 0.2;
                 let ki = 0.004;
@@ -436,23 +469,47 @@ impl AtvRx {
         self.l.clear();
         self.r.clear();
         let fm_ok = self.fm.level_db > -90.0;
-        let a2_on = !self.fmt.am_sound && self.sound_pick != SoundPick::Mono && self.sound_pick != SoundPick::Nicam;
+        let a2_on = !self.fmt.am_sound
+            && self.sound_pick != SoundPick::Mono
+            && self.sound_pick != SoundPick::Nicam;
         if a2_on {
-            self.a2.process(&y, &self.a1, self.dual, &mut self.l, &mut self.r);
+            self.a2
+                .process(&y, &self.a1, self.dual, &mut self.l, &mut self.r);
         }
         self.nl.clear();
         self.nr.clear();
         let nicam_on = self.sound_pick != SoundPick::Mono && self.sound_pick != SoundPick::A2;
         if nicam_on {
-            self.nicam.process(&y, self.dual, &mut self.nl, &mut self.nr);
+            self.nicam
+                .process(&y, self.dual, &mut self.nl, &mut self.nr);
         }
         self.y = y;
         let (l, r, what): (&[f32], &[f32], &'static str) = if nicam_on && self.nicam.audio_valid() {
-            (&self.nl, &self.nr, if self.nicam.st.mode == 0 { "NICAM stereo" } else { "NICAM" })
+            (
+                &self.nl,
+                &self.nr,
+                if self.nicam.st.mode == 0 {
+                    "NICAM stereo"
+                } else {
+                    "NICAM"
+                },
+            )
         } else if a2_on && self.a2.carrier2 && self.a2.mode >= 0 && !self.l.is_empty() {
-            (&self.l, &self.r, ["A2 mono", "A2 stereo", "A2 dual"][self.a2.mode.clamp(0, 2) as usize])
+            (
+                &self.l,
+                &self.r,
+                ["A2 mono", "A2 stereo", "A2 dual"][self.a2.mode.clamp(0, 2) as usize],
+            )
         } else if fm_ok {
-            (&self.a1, &self.a1, if self.fmt.am_sound { "AM mono" } else { "FM mono" })
+            (
+                &self.a1,
+                &self.a1,
+                if self.fmt.am_sound {
+                    "AM mono"
+                } else {
+                    "FM mono"
+                },
+            )
         } else {
             (&[], &[], "")
         };
@@ -485,14 +542,15 @@ impl AtvRx {
         }
         for (rgba, w, h) in ev.frames {
             self.frame_n += 1;
-            if self.frame_n % self.every != 0 {
+            if !self.frame_n.is_multiple_of(self.every) {
                 continue;
             }
             let aspect = match self.wss {
                 Some(a) if matches!(a & 7, 1 | 2 | 4 | 7) => 16.0 / 9.0,
                 _ => 4.0 / 3.0,
             };
-            out.images.push(picture("video", &info.colour, w, h, &rgba, 960, aspect));
+            out.images
+                .push(picture("video", &info.colour, w, h, &rgba, 960, aspect));
         }
         if let Some(a) = ev.wss {
             self.wss = Some(a);
@@ -537,7 +595,10 @@ impl AtvRx {
             if c != self.caption {
                 if !c.trim().is_empty() {
                     self.decodes += 1;
-                    out.decodes.push(Decode::new(self.id, format!("Caption: {}", c.replace('\n', " / "))));
+                    out.decodes.push(Decode::new(
+                        self.id,
+                        format!("Caption: {}", c.replace('\n', " / ")),
+                    ));
                     out.text.push(TextOut {
                         channel: "captions".into(),
                         text: format!("{c}\n"),
@@ -553,14 +614,32 @@ impl AtvRx {
                 vec!["System".into(), info.colour.clone()],
                 vec![
                     "Line lock".into(),
-                    format!("{} ({:.0} % of syncs)", info.line_locked, info.sync_quality * 100.0),
+                    format!(
+                        "{} ({:.0} % of syncs)",
+                        info.line_locked,
+                        info.sync_quality * 100.0
+                    ),
                 ],
                 vec!["Line rate".into(), format!("{:.2} Hz", info.line_hz)],
                 vec!["Video SNR".into(), format!("{:.1} dB", info.snr_db)],
-                vec!["Colour".into(), format!("{} (burst {:.2})", info.colour_on, info.burst_level)],
-                vec!["Modulation".into(), if info.positive { "positive" } else { "negative" }.into()],
+                vec![
+                    "Colour".into(),
+                    format!("{} (burst {:.2})", info.colour_on, info.burst_level),
+                ],
+                vec![
+                    "Modulation".into(),
+                    if info.positive {
+                        "positive"
+                    } else {
+                        "negative"
+                    }
+                    .into(),
+                ],
                 vec!["Sound".into(), self.sound_now.into()],
-                vec!["Sound carrier".into(), format!("{:.1} dBFS", self.fm.level_db)],
+                vec![
+                    "Sound carrier".into(),
+                    format!("{:.1} dBFS", self.fm.level_db),
+                ],
                 vec![
                     "NICAM".into(),
                     format!(
@@ -614,7 +693,11 @@ impl Receiver for AtvRx {
             return;
         }
         let mut scratch = std::mem::take(&mut self.scratch);
-        let x: &[Complex32] = if sanitize(iq, &mut scratch) { &scratch } else { iq };
+        let x: &[Complex32] = if sanitize(iq, &mut scratch) {
+            &scratch
+        } else {
+            iq
+        };
         let lv = power_db(x);
         self.level_db += 0.1 * (lv - self.level_db);
         self.t += x.len() as f64 / self.fs;
@@ -658,7 +741,11 @@ impl Receiver for AtvRx {
         } else if !i.line_locked {
             "no line sync".to_owned()
         } else {
-            format!("{} {}", i.colour, if i.colour_on { "colour" } else { "no colour" })
+            format!(
+                "{} {}",
+                i.colour,
+                if i.colour_on { "colour" } else { "no colour" }
+            )
         };
         if !self.sound_now.is_empty() {
             text.push_str(", ");
@@ -707,11 +794,33 @@ impl Receiver for AtvRx {
         };
         vec![
             Param::choice("system", "System", sys_v, &sys),
-            Param::choice("colour", "Colour", col, &["Auto", "PAL", "NTSC", "SECAM", "Mono"]),
-            Param::float("saturation", "Saturation", self.video.saturation as f64, 0.0, 3.0),
-            Param::float("hue", "Hue (degrees)", self.video.hue_deg as f64, -180.0, 180.0),
+            Param::choice(
+                "colour",
+                "Colour",
+                col,
+                &["Auto", "PAL", "NTSC", "SECAM", "Mono"],
+            ),
+            Param::float(
+                "saturation",
+                "Saturation",
+                self.video.saturation as f64,
+                0.0,
+                3.0,
+            ),
+            Param::float(
+                "hue",
+                "Hue (degrees)",
+                self.video.hue_deg as f64,
+                -180.0,
+                180.0,
+            ),
             Param::choice("sound", "Sound", snd, &["Auto", "Mono", "A2", "NICAM"]),
-            Param::choice("dual", "Dual sound", if self.dual == 0 { "A" } else { "B" }, &["A", "B"]),
+            Param::choice(
+                "dual",
+                "Dual sound",
+                if self.dual == 0 { "A" } else { "B" },
+                &["A", "B"],
+            ),
         ]
     }
 
@@ -788,7 +897,8 @@ pub mod tests {
             out.clear();
             rx.process(&buf, &mut out);
             r.images.append(&mut out.images);
-            r.decodes.extend(out.decodes.iter().map(|d| d.summary.clone()));
+            r.decodes
+                .extend(out.decodes.iter().map(|d| d.summary.clone()));
             if let Some(a) = out.audio.take() {
                 assert_eq!(a.channels, 2);
                 for c in a.samples.chunks(2) {
@@ -846,8 +956,16 @@ pub mod tests {
         assert!(has(&r, "Teletext P101"));
         assert!(has(&r, "WSS: box 14:9 centre"));
         assert_eq!(r.rx.sound_now, "NICAM stereo");
-        let (l1, l15, r1, r15) = (tone(&r.left, 1000.0), tone(&r.left, 1500.0), tone(&r.right, 1000.0), tone(&r.right, 1500.0));
-        assert!(l1 > 0.1 && l15 < 0.02 && r15 > 0.1 && r1 < 0.02, "{l1} {l15} {r1} {r15}");
+        let (l1, l15, r1, r15) = (
+            tone(&r.left, 1000.0),
+            tone(&r.left, 1500.0),
+            tone(&r.right, 1000.0),
+            tone(&r.right, 1500.0),
+        );
+        assert!(
+            l1 > 0.1 && l15 < 0.02 && r15 > 0.1 && r1 < 0.02,
+            "{l1} {l15} {r1} {r15}"
+        );
         // pictures at most about 10 per second
         assert!(r.images.len() <= 8, "{}", r.images.len());
         let st = r.rx.status();
@@ -914,7 +1032,10 @@ pub mod tests {
         assert!(e < 6.0, "bar error {e}");
         assert_eq!(r.rx.sound_now, "A2 stereo");
         let (l1, r15) = (tone(&r.left, 1000.0), tone(&r.right, 1500.0));
-        assert!(l1 > 3.0 * tone(&r.left, 1500.0) && r15 > 3.0 * tone(&r.right, 1000.0), "{l1} {r15}");
+        assert!(
+            l1 > 3.0 * tone(&r.left, 1500.0) && r15 > 3.0 * tone(&r.right, 1000.0),
+            "{l1} {r15}"
+        );
     }
 
     #[test]
@@ -947,7 +1068,11 @@ pub mod tests {
             d.sort();
             sets.push(d);
         }
-        assert!(sets[0].iter().any(|d| d.starts_with("Teletext P100")), "{:?}", sets[0]);
+        assert!(
+            sets[0].iter().any(|d| d.starts_with("Teletext P100")),
+            "{:?}",
+            sets[0]
+        );
         assert_eq!(sets[0], sets[1]);
         assert_eq!(sets[1], sets[2]);
     }
@@ -985,7 +1110,9 @@ pub mod tests {
         let mut ny = Nyquist::new(fs, fmt.vestigial_mhz * 1e6, fmt.video_bw_mhz * 1e6, None);
         for fm in [0.2, 0.6, 0.9, 1.5, 3.0, 4.0, 4.43] {
             let n = 3000;
-            let e: Vec<f32> = (0..n).map(|i| 1.0 + 0.1 * (2.0 * PI * fm * 1e6 * i as f64 / fs).cos() as f32).collect();
+            let e: Vec<f32> = (0..n)
+                .map(|i| 1.0 + 0.1 * (2.0 * PI * fm * 1e6 * i as f64 / fs).cos() as f32)
+                .collect();
             let y: Vec<Complex32> = (0..n)
                 .map(|i| {
                     let mut z = Complex32::new(0.0, 0.0);
@@ -1003,7 +1130,9 @@ pub mod tests {
             ny.process(&y, &mut v);
             let s = &v[500..];
             let m = s.iter().sum::<f32>() / s.len() as f32;
-            let a = (2.0 * s.iter().map(|x| (x - m) * (x - m)).sum::<f32>() / s.len() as f32).sqrt() / 0.1;
+            let a = (2.0 * s.iter().map(|x| (x - m) * (x - m)).sum::<f32>() / s.len() as f32)
+                .sqrt()
+                / 0.1;
             assert!((a - 1.0).abs() < 0.05, "{fm} MHz: {a}");
         }
     }

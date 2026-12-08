@@ -134,7 +134,9 @@ pub fn design_odd(half: usize, q: impl Fn(f64) -> f64, beta: f64) -> Vec<f32> {
 pub fn design_complex(half: usize, d: impl Fn(f64) -> f64, beta: f64) -> Vec<Complex32> {
     let n = 2 * half + 1;
     let grid = 4096;
-    let dv: Vec<f64> = (0..grid).map(|g| d((g as f64 + 0.5) / grid as f64 - 0.5)).collect();
+    let dv: Vec<f64> = (0..grid)
+        .map(|g| d((g as f64 + 0.5) / grid as f64 - 0.5))
+        .collect();
     let mut taps = vec![Complex32::new(0.0, 0.0); n];
     for (i, t) in taps.iter_mut().enumerate() {
         let k = i as f64 - half as f64;
@@ -276,7 +278,9 @@ impl SampleStore {
                 self.buf[k + 1],
                 self.buf[k + 2],
             );
-            b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
+            b + 0.5
+                * t
+                * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a)))
         } else {
             self.get(i)
         }

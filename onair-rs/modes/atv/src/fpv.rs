@@ -18,7 +18,8 @@ use crate::atv::tx::Composite;
 use crate::atv::video::VideoDecoder;
 use crate::util::{Prng, design_even, picture, power_db, sanitize};
 use onair_core::{
-    AudioBlock, Complex32, Decode, Error, Generator, Hz, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+    AudioBlock, Complex32, Decode, Error, Generator, Hz, ModeId, Param, Receiver, Result, RxOutput,
+    RxStatus, TableOut,
 };
 use rustfft::FftPlanner;
 use std::f64::consts::PI;
@@ -34,13 +35,55 @@ pub struct FpvBand {
 }
 
 pub const BANDS: [FpvBand; 7] = [
-    FpvBand { letter: 'A', name: "A (Boscam A)", mhz: [5865.0, 5845.0, 5825.0, 5805.0, 5785.0, 5765.0, 5745.0, 5725.0] },
-    FpvBand { letter: 'B', name: "B (Boscam B)", mhz: [5733.0, 5752.0, 5771.0, 5790.0, 5809.0, 5828.0, 5847.0, 5866.0] },
-    FpvBand { letter: 'E', name: "E (Boscam E, Lumenier)", mhz: [5705.0, 5685.0, 5665.0, 5645.0, 5885.0, 5905.0, 5925.0, 5945.0] },
-    FpvBand { letter: 'F', name: "F (Fatshark)", mhz: [5740.0, 5760.0, 5780.0, 5800.0, 5820.0, 5840.0, 5860.0, 5880.0] },
-    FpvBand { letter: 'R', name: "R (Raceband)", mhz: [5658.0, 5695.0, 5732.0, 5769.0, 5806.0, 5843.0, 5880.0, 5917.0] },
-    FpvBand { letter: 'L', name: "L (Low race)", mhz: [5362.0, 5399.0, 5436.0, 5473.0, 5510.0, 5547.0, 5584.0, 5621.0] },
-    FpvBand { letter: 'G', name: "1.2 GHz", mhz: [1080.0, 1120.0, 1160.0, 1200.0, 1240.0, 1280.0, 1320.0, 1360.0] },
+    FpvBand {
+        letter: 'A',
+        name: "A (Boscam A)",
+        mhz: [
+            5865.0, 5845.0, 5825.0, 5805.0, 5785.0, 5765.0, 5745.0, 5725.0,
+        ],
+    },
+    FpvBand {
+        letter: 'B',
+        name: "B (Boscam B)",
+        mhz: [
+            5733.0, 5752.0, 5771.0, 5790.0, 5809.0, 5828.0, 5847.0, 5866.0,
+        ],
+    },
+    FpvBand {
+        letter: 'E',
+        name: "E (Boscam E, Lumenier)",
+        mhz: [
+            5705.0, 5685.0, 5665.0, 5645.0, 5885.0, 5905.0, 5925.0, 5945.0,
+        ],
+    },
+    FpvBand {
+        letter: 'F',
+        name: "F (Fatshark)",
+        mhz: [
+            5740.0, 5760.0, 5780.0, 5800.0, 5820.0, 5840.0, 5860.0, 5880.0,
+        ],
+    },
+    FpvBand {
+        letter: 'R',
+        name: "R (Raceband)",
+        mhz: [
+            5658.0, 5695.0, 5732.0, 5769.0, 5806.0, 5843.0, 5880.0, 5917.0,
+        ],
+    },
+    FpvBand {
+        letter: 'L',
+        name: "L (Low race)",
+        mhz: [
+            5362.0, 5399.0, 5436.0, 5473.0, 5510.0, 5547.0, 5584.0, 5621.0,
+        ],
+    },
+    FpvBand {
+        letter: 'G',
+        name: "1.2 GHz",
+        mhz: [
+            1080.0, 1120.0, 1160.0, 1200.0, 1240.0, 1280.0, 1320.0, 1360.0,
+        ],
+    },
 ];
 
 /// All channels: (name "R5", Hz).
@@ -270,7 +313,10 @@ impl FpvRx {
     }
 
     fn spectrum(&mut self, x: &[Complex32], out: &mut RxOutput) {
-        let fft = self.fft_plan.get_or_insert_with(|| FftPlanner::<f32>::new().plan_fft_forward(FFT_N)).clone();
+        let fft = self
+            .fft_plan
+            .get_or_insert_with(|| FftPlanner::<f32>::new().plan_fft_forward(FFT_N))
+            .clone();
         // one FFT in every 64 blocks of 1024 is enough
         for chunk in x.chunks(FFT_N) {
             self.fft_buf.extend_from_slice(chunk);
@@ -278,7 +324,10 @@ impl FpvRx {
                 let mut b: Vec<Complex32> = self.fft_buf[..FFT_N]
                     .iter()
                     .enumerate()
-                    .map(|(i, v)| v * (0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / FFT_N as f32).cos()))
+                    .map(|(i, v)| {
+                        v * (0.5
+                            - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / FFT_N as f32).cos())
+                    })
                     .collect();
                 fft.process(&mut b);
                 for (a, v) in self.acc.iter_mut().zip(&b) {
@@ -301,7 +350,8 @@ impl FpvRx {
         let mut s: Vec<f32> = self.acc.clone();
         s.sort_by(|a, b| a.total_cmp(b));
         let floor = s[n / 10].max(1e-30);
-        let bin = |hz: f64| ((hz / self.fs * n as f64).round() as i64).rem_euclid(n as i64) as usize;
+        let bin =
+            |hz: f64| ((hz / self.fs * n as f64).round() as i64).rem_euclid(n as i64) as usize;
         let mut rows = Vec::new();
         let mut present = Vec::new();
         for (name, f) in all_channels() {
@@ -332,7 +382,10 @@ impl FpvRx {
         for p in &present {
             if !self.present.contains(p) {
                 self.decodes += 1;
-                let f = all_channels().into_iter().find(|c| &c.0 == p).map_or(0.0, |c| c.1);
+                let f = all_channels()
+                    .into_iter()
+                    .find(|c| &c.0 == p)
+                    .map_or(0.0, |c| c.1);
                 out.decodes.push(
                     Decode::new(ID, format!("Transmitter on {}", names_near(f, 2e6)))
                         .field("channel", p)
@@ -344,7 +397,12 @@ impl FpvRx {
         let t = TableOut {
             key: "fpv_channels".into(),
             title: "FPV channels in the capture".into(),
-            columns: vec!["Channel".into(), "MHz".into(), "Over floor (dB)".into(), "Signal".into()],
+            columns: vec![
+                "Channel".into(),
+                "MHz".into(),
+                "Over floor (dB)".into(),
+                "Signal".into(),
+            ],
             rows,
         };
         self.table = Some(t.clone());
@@ -362,7 +420,11 @@ impl Receiver for FpvRx {
             return;
         }
         let mut scratch = std::mem::take(&mut self.scratch);
-        let x: &[Complex32] = if sanitize(iq, &mut scratch) { &scratch } else { iq };
+        let x: &[Complex32] = if sanitize(iq, &mut scratch) {
+            &scratch
+        } else {
+            iq
+        };
         let lv = power_db(x);
         self.level_db += 0.1 * (lv - self.level_db);
         self.t += x.len() as f64 / self.fs;
@@ -374,7 +436,11 @@ impl Receiver for FpvRx {
         for &z in x {
             let p = z * self.prev.conj();
             self.prev = z;
-            let mut ph = if p.norm_sqr() > 0.0 { p.im.atan2(p.re) } else { 0.0 };
+            let mut ph = if p.norm_sqr() > 0.0 {
+                p.im.atan2(p.re)
+            } else {
+                0.0
+            };
             // white is near the Nyquist frequency (+-8 MHz at 20 Msps): take the
             // turn nearest to the frequency of the samples before (no clicks)
             let r = self.ref_ph;
@@ -419,7 +485,11 @@ impl Receiver for FpvRx {
         let (l0, l1) = (self.snd[0].level_db, self.snd[1].level_db);
         let pick = if l1 >= l0 { 1 } else { 0 };
         self.sound_on = (l0 - l1).abs() > 10.0;
-        self.sub_hz = if self.sound_on { [6.0e6, 6.5e6][pick] } else { 0.0 };
+        self.sub_hz = if self.sound_on {
+            [6.0e6, 6.5e6][pick]
+        } else {
+            0.0
+        };
         if self.sound_on {
             let s = if pick == 0 { &self.a } else { &self.b };
             out.audio = Some(AudioBlock {
@@ -433,9 +503,10 @@ impl Receiver for FpvRx {
         let info = self.video.info();
         for (rgba, w, h) in ev.frames {
             self.frame_n += 1;
-            if self.frame_n % 3 == 0 {
+            if self.frame_n.is_multiple_of(3) {
                 let title = format!("FPV {} {:.0} MHz", info.colour, self.centre / 1e6);
-                out.images.push(picture("video", &title, w, h, &rgba, 960, 4.0 / 3.0));
+                out.images
+                    .push(picture("video", &title, w, h, &rgba, 960, 4.0 / 3.0));
             }
         }
     }
@@ -443,7 +514,11 @@ impl Receiver for FpvRx {
     fn status(&self) -> RxStatus {
         let i = self.video.info();
         let mut text = if i.line_locked {
-            format!("{} {}", i.colour, if i.colour_on { "colour" } else { "no colour" })
+            format!(
+                "{} {}",
+                i.colour,
+                if i.colour_on { "colour" } else { "no colour" }
+            )
         } else {
             "no picture".to_owned()
         };
@@ -477,8 +552,20 @@ impl Receiver for FpvRx {
 
     fn params(&self) -> Vec<Param> {
         vec![
-            Param::float("deviation", "Deviation (MHz, sync to white / 2)", self.dev_hz / 1e6, 2.0, 15.0),
-            Param::float("saturation", "Saturation", self.video.saturation as f64, 0.0, 3.0),
+            Param::float(
+                "deviation",
+                "Deviation (MHz, sync to white / 2)",
+                self.dev_hz / 1e6,
+                2.0,
+                15.0,
+            ),
+            Param::float(
+                "saturation",
+                "Saturation",
+                self.video.saturation as f64,
+                0.0,
+                3.0,
+            ),
         ]
     }
 
@@ -511,7 +598,11 @@ mod tests {
     use crate::atv::rx::tests::tone;
     use crate::atv::video::tests::bar_error;
 
-    fn run(c: FpvGenConfig, secs: f64, block: usize) -> (FpvRx, Vec<onair_core::ImageOut>, Vec<f32>, Vec<String>) {
+    fn run(
+        c: FpvGenConfig,
+        secs: f64,
+        block: usize,
+    ) -> (FpvRx, Vec<onair_core::ImageOut>, Vec<f32>, Vec<String>) {
         let mut g = FpvGen::new(c);
         let mut rx = FpvRx::default();
         rx.set_tuning(5806e6, 0.0);
@@ -542,7 +633,11 @@ mod tests {
 
     #[test]
     fn pal_picture_and_sound_cnr20() {
-        let c = FpvGenConfig { cnr_db: 20.0, cfo_hz: 300e3, ..Default::default() };
+        let c = FpvGenConfig {
+            cnr_db: 20.0,
+            cfo_hz: 300e3,
+            ..Default::default()
+        };
         let (rx, im, au, de) = run(c, 0.6, 8192);
         let i = rx.video.info();
         assert!(i.line_locked && i.field_locked && i.colour_on, "{i:?}");
@@ -558,7 +653,13 @@ mod tests {
 
     #[test]
     fn ntsc_sync_high_and_6_mhz_sound() {
-        let c = FpvGenConfig { ntsc: true, sync_low: false, sound: 2, cnr_db: 25.0, ..Default::default() };
+        let c = FpvGenConfig {
+            ntsc: true,
+            sync_low: false,
+            sound: 2,
+            cnr_db: 25.0,
+            ..Default::default()
+        };
         let (rx, im, au, _) = run(c, 0.6, 4096);
         let i = rx.video.info();
         assert!(i.line_locked && i.lines == 525 && i.colour_on, "{i:?}");
@@ -573,7 +674,14 @@ mod tests {
     fn block_sizes_and_bad_input() {
         let mut first: Option<(bool, u32)> = None;
         for b in [1usize, 37, 4096] {
-            let (rx, _, _, _) = run(FpvGenConfig { pattern: Pattern::Bars, ..Default::default() }, 0.2, b);
+            let (rx, _, _, _) = run(
+                FpvGenConfig {
+                    pattern: Pattern::Bars,
+                    ..Default::default()
+                },
+                0.2,
+                b,
+            );
             let i = rx.video.info();
             let k = (i.field_locked, i.lines);
             assert!(k.0, "block {b}");

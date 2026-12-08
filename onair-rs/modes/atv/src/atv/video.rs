@@ -326,9 +326,17 @@ impl VideoDecoder {
         match self.colour_mode {
             ColourMode::Auto if l525 => vec![(Colour::Ntsc, false), (Colour::Pal, true)],
             ColourMode::Auto if Format::default_colour(self.sys_hint) == Colour::Secam => {
-                vec![(Colour::Secam, false), (Colour::Pal, false), (Colour::Pal, true)]
+                vec![
+                    (Colour::Secam, false),
+                    (Colour::Pal, false),
+                    (Colour::Pal, true),
+                ]
             }
-            ColourMode::Auto => vec![(Colour::Pal, false), (Colour::Secam, false), (Colour::Pal, true)],
+            ColourMode::Auto => vec![
+                (Colour::Pal, false),
+                (Colour::Secam, false),
+                (Colour::Pal, true),
+            ],
             ColourMode::Pal => vec![(Colour::Pal, l525)],
             ColourMode::Ntsc => vec![(Colour::Ntsc, false)],
             ColourMode::Secam => vec![(Colour::Secam, false)],
@@ -347,13 +355,19 @@ impl VideoDecoder {
         } else {
             self.sys_hint
         };
-        if colour == Colour::Pal && !alt && lines == 625 && self.ntsc443 && self.colour_mode == ColourMode::Auto {
+        if colour == Colour::Pal
+            && !alt
+            && lines == 625
+            && self.ntsc443
+            && self.colour_mode == ColourMode::Auto
+        {
             colour = Colour::Ntsc;
         }
         let f = Format::new(sys, colour)
             .or_else(|| Format::new(sys, Colour::Mono))
             .expect("format");
-        let changed = f.lines != self.fmt.lines || f.colour != self.fmt.colour || f.sys != self.fmt.sys;
+        let changed =
+            f.lines != self.fmt.lines || f.colour != self.fmt.colour || f.sys != self.fmt.sys;
         self.lines = f.lines;
         if f.fsc_hz > 0.0 && (f.fsc_hz - self.floc_hz()).abs() > 2e3 {
             self.floc = f.fsc_hz / self.fs;
@@ -390,13 +404,18 @@ impl VideoDecoder {
     pub fn process(&mut self, v: &[f32]) {
         let pol = self.polarity;
         for &x in v {
-            let x = if x.is_finite() { x.clamp(-1e3, 1e3) } else { 0.0 };
+            let x = if x.is_finite() {
+                x.clamp(-1e3, 1e3)
+            } else {
+                0.0
+            };
             let x = x * pol;
             self.store.push(x);
             self.ring_sum += (x - self.ring[self.ring_pos]) as f64;
             self.ring[self.ring_pos] = x;
             self.ring_pos = (self.ring_pos + 1) % self.ring.len();
-            self.slow.push((self.ring_sum / self.ring.len() as f64) as f32);
+            self.slow
+                .push((self.ring_sum / self.ring.len() as f64) as f32);
         }
         self.t_sec += v.len() as f64 / self.fs;
         for _ in 0..4000 {
@@ -416,7 +435,11 @@ impl VideoDecoder {
             }
         }
         // bounded memory
-        let keep = if self.mode == Mode::Track { self.pos as i64 - 2 * self.period as i64 } else { self.scan_from - 64 };
+        let keep = if self.mode == Mode::Track {
+            self.pos as i64 - 2 * self.period as i64
+        } else {
+            self.scan_from - 64
+        };
         self.store.trim(keep);
         self.slow.trim(keep);
         if self.store.len() > 8 << 20 {
@@ -435,11 +458,23 @@ impl VideoDecoder {
         VideoInfo {
             line_locked: self.mode == Mode::Track,
             field_locked: self.line_no.is_some() && self.mode == Mode::Track,
-            lines: if self.mode == Mode::Track { self.lines } else { 0 },
-            line_hz: if self.mode == Mode::Track { self.fs / self.period } else { 0.0 },
+            lines: if self.mode == Mode::Track {
+                self.lines
+            } else {
+                0
+            },
+            line_hz: if self.mode == Mode::Track {
+                self.fs / self.period
+            } else {
+                0.0
+            },
             colour: self.fmt.name(),
             colour_on: self.colour_on,
-            burst_level: if self.fmt.burst_amp > 0.0 { self.burst_amp / self.fmt.burst_amp as f32 } else { 0.0 },
+            burst_level: if self.fmt.burst_amp > 0.0 {
+                self.burst_amp / self.fmt.burst_amp as f32
+            } else {
+                0.0
+            },
             snr_db: self.snr_db,
             sync_quality: self.sync_quality,
             fields: self.fields,
@@ -464,7 +499,10 @@ impl VideoDecoder {
         let a = self.scan_from;
         // levels from the distribution
         let sd0 = self.slow_delay() as i64;
-        let mut s: Vec<f32> = (0..win).step_by(7).map(|i| self.slow.get(a + i + sd0)).collect();
+        let mut s: Vec<f32> = (0..win)
+            .step_by(7)
+            .map(|i| self.slow.get(a + i + sd0))
+            .collect();
         s.sort_by(|x, y| x.total_cmp(y));
         let lo = s[s.len() * 3 / 100];
         let hi = s[s.len() * 97 / 100];
@@ -515,12 +553,16 @@ impl VideoDecoder {
         if best.0 < 20 || hi - lo < 1e-6 {
             self.scan_from += win / 2;
             self.fails += 1;
-            if self.allow_flip && self.fails % 2 == 0 {
+            if self.allow_flip && self.fails.is_multiple_of(2) {
                 self.flip();
             }
             return true;
         }
-        let p = if best.2 == 0 { p625 } else { self.fs / (4.5e6 / 286.0) };
+        let p = if best.2 == 0 {
+            p625
+        } else {
+            self.fs / (4.5e6 / 286.0)
+        };
         // refine the period with a straight line through the matching edges
         let e0 = best.1;
         let pts: Vec<(f64, f64)> = edges
@@ -531,14 +573,20 @@ impl VideoDecoder {
             })
             .collect();
         let n = pts.len() as f64;
-        let (sx, sy) = pts.iter().fold((0.0, 0.0), |acc, q| (acc.0 + q.0, acc.1 + q.1));
+        let (sx, sy) = pts
+            .iter()
+            .fold((0.0, 0.0), |acc, q| (acc.0 + q.0, acc.1 + q.1));
         let (mx, my) = (sx / n, sy / n);
         let (mut num, mut den) = (0.0, 0.0);
         for q in &pts {
             num += (q.0 - mx) * (q.1 - my);
             den += (q.0 - mx) * (q.0 - mx);
         }
-        let period = if den > 0.0 { (num / den).clamp(p * 0.995, p * 1.005) } else { p };
+        let period = if den > 0.0 {
+            (num / den).clamp(p * 0.995, p * 1.005)
+        } else {
+            p
+        };
         let first = pts.iter().map(|q| q.0).fold(f64::MAX, f64::min);
         self.period = period;
         self.pos = my + (first - mx) * period;
@@ -645,7 +693,11 @@ impl VideoDecoder {
                 found = true;
             }
         }
-        let nominal = if self.lines == 525 { self.fs / (4.5e6 / 286.0) } else { self.fs / 15625.0 };
+        let nominal = if self.lines == 525 {
+            self.fs / (4.5e6 / 286.0)
+        } else {
+            self.fs / 15625.0
+        };
         self.period = self.period.clamp(nominal * 0.998, nominal * 1.002);
         self.sync_win += 1;
         if found {
@@ -669,7 +721,11 @@ impl VideoDecoder {
         for (k, &br) in broad.iter().enumerate() {
             if br && !self.prev_broad {
                 let bs = self.fmt.broad_start;
-                let want = if k == 0 { bs.iter().find(|&&h| h % 2 == 0) } else { bs.iter().find(|&&h| h % 2 == 1) };
+                let want = if k == 0 {
+                    bs.iter().find(|&&h| h % 2 == 0)
+                } else {
+                    bs.iter().find(|&&h| h % 2 == 1)
+                };
                 if let Some(&h) = want {
                     vstart = Some(h / 2 + 1);
                 }
@@ -697,7 +753,11 @@ impl VideoDecoder {
         }
         // levels: sync tip and back porch on ordinary lines
         let ordinary = !broad[0] && !broad[1] && found;
-        let (pa, pb) = if self.lines == 525 { (7.9, 9.0) } else { (8.2, 10.0) };
+        let (pa, pb) = if self.lines == 525 {
+            (7.9, 9.0)
+        } else {
+            (8.2, 10.0)
+        };
         if ordinary {
             let t = self.mean(0.6, 2.0);
             let bl = self.mean(pa, pb);
@@ -797,11 +857,11 @@ impl VideoDecoder {
                 } else if let Some(u) = vbi::read_teletext(&lvl) {
                     self.ttx.feed_pes(&vbi::unit_pes(&u));
                 }
-            } else if l == 21 {
-                if let Some(p) = vbi::read_cc(&lvl) {
-                    self.events.caption_pairs.push(p);
-                    self.captions.feed(&[0x04, p.0, p.1], self.t_sec);
-                }
+            } else if l == 21
+                && let Some(p) = vbi::read_cc(&lvl)
+            {
+                self.events.caption_pairs.push(p);
+                self.captions.feed(&[0x04, p.0, p.1], self.t_sec);
             }
         }
         let Some(fd) = field else { return };
@@ -814,7 +874,9 @@ impl VideoDecoder {
                 self.frames += 1;
                 let good = self.rows_done[0] > rows / 2 && self.rows_done[1] > rows / 2;
                 if good {
-                    self.events.frames.push((self.frame.clone(), f.pic_w, f.pic_h));
+                    self.events
+                        .frames
+                        .push((self.frame.clone(), f.pic_w, f.pic_h));
                     if self.events.frames.len() > 2 {
                         self.events.frames.remove(0);
                     }
@@ -842,7 +904,10 @@ impl VideoDecoder {
         if ok {
             self.trial_fails = 0;
             // PAL or NTSC on 625 lines: the burst phase says
-            if self.colour_mode == ColourMode::Auto && self.lines == 625 && matches!(self.fmt.colour, Colour::Pal | Colour::Ntsc) {
+            if self.colour_mode == ColourMode::Auto
+                && self.lines == 625
+                && matches!(self.fmt.colour, Colour::Pal | Colour::Ntsc)
+            {
                 let ntsc = self.palness < 0.35;
                 if ntsc != self.ntsc443 && self.fmt.sys != Sys::N {
                     self.ntsc443 = ntsc;
@@ -871,7 +936,9 @@ impl VideoDecoder {
             let fs = self.fs;
             let (lo, hi) = ((fc - 1.5e6) / fs, ((fc + 1.5e6) / fs).min(0.47));
             let edge = 0.4e6 / fs;
-            let d = move |f: f64| -> f64 { (((f - lo) / edge + 1.0).min((hi - f) / edge + 1.0)).clamp(0.0, 1.0) };
+            let d = move |f: f64| -> f64 {
+                (((f - lo) / edge + 1.0).min((hi - f) / edge + 1.0)).clamp(0.0, 1.0)
+            };
             self.band = design_complex(16, d, 5.0);
             self.band_fc = fc;
         }
@@ -913,7 +980,9 @@ impl VideoDecoder {
         self.urow.resize(w, 0.0);
         self.vrow.resize(w, 0.0);
         let lpos = self.pos;
-        let px_pos = |x: usize| -> f64 { (lpos + (a0 + (x as f64 + 0.5) / w as f64 * (a1 - a0)) * us) - s0 as f64 };
+        let px_pos = |x: usize| -> f64 {
+            (lpos + (a0 + (x as f64 + 0.5) / w as f64 * (a1 - a0)) * us) - s0 as f64
+        };
         let colour = f.colour;
         let mut luma: Vec<f32> = self.xs.clone();
         let mut have_chroma = false;
@@ -932,7 +1001,8 @@ impl VideoDecoder {
                     let p = ph0 + wl * k as f64;
                     let (s, c) = p.sin_cos();
                     let (s, c) = (s as f32, c as f32);
-                    self.prod.push((2.0 * (a.0 * c + a.1 * s), 2.0 * (a.1 * c - a.0 * s)));
+                    self.prod
+                        .push((2.0 * (a.0 * c + a.1 * s), 2.0 * (a.1 * c - a.0 * s)));
                 }
                 let mut zl = std::mem::take(&mut self.zl);
                 mean2(&self.prod, 1.0 / self.floc, &mut zl);
@@ -980,7 +1050,10 @@ impl VideoDecoder {
                 self.colour_on = self.burst_amp > 0.25 * nominal && self.burst_lock > 0.5;
                 if self.colour_on {
                     let g = nominal / self.burst_amp.max(1e-6) * self.saturation;
-                    let (hs, hc) = (self.hue_deg.to_radians().sin(), self.hue_deg.to_radians().cos());
+                    let (hs, hc) = (
+                        self.hue_deg.to_radians().sin(),
+                        self.hue_deg.to_radians().cos(),
+                    );
                     let sw = if colour == Colour::Pal { self.sw } else { 1.0 };
                     // luminance: the composite less the chroma put back on its carrier
                     for (k, y) in luma.iter_mut().enumerate() {
@@ -1023,7 +1096,8 @@ impl VideoDecoder {
                     let p = ph0 + wl * k as f64;
                     let (s, c) = p.sin_cos();
                     let (s, c) = (s as f32, c as f32);
-                    self.prod.push((2.0 * (a.0 * c + a.1 * s), 2.0 * (a.1 * c - a.0 * s)));
+                    self.prod
+                        .push((2.0 * (a.0 * c + a.1 * s), 2.0 * (a.1 * c - a.0 * s)));
                 }
                 let mut zl = std::mem::take(&mut self.zl);
                 mean2(&self.prod, self.fs / fc, &mut zl);
@@ -1036,7 +1110,9 @@ impl VideoDecoder {
                     let im = a.1 * b.0 - a.0 * b.1;
                     fr[k] = (fc + (im as f64).atan2(re as f64) * self.fs / (2.0 * PI)) as f32;
                 }
-                let at = |k: f64| fr[((k + d as f64).round().clamp(1.0, (fr.len() - 1) as f64)) as usize];
+                let at = |k: f64| {
+                    fr[((k + d as f64).round().clamp(1.0, (fr.len() - 1) as f64)) as usize]
+                };
                 // the lead-in tells the line's component
                 let (mut lf, mut ln) = (0f64, 0);
                 let mut t = 6.5;
@@ -1046,7 +1122,8 @@ impl VideoDecoder {
                     t += 0.1;
                 }
                 let lead = lf / ln.max(1) as f64;
-                let mag: f32 = zl.iter().map(|z| z.0.hypot(z.1)).sum::<f32>() / zl.len().max(1) as f32;
+                let mag: f32 =
+                    zl.iter().map(|z| z.0.hypot(z.1)).sum::<f32>() / zl.len().max(1) as f32;
                 self.burst_amp += 0.05 * (mag - self.burst_amp);
                 self.colour_on = self.secam_alt > 0.6;
                 let is_r = (lead - SECAM_F0R).abs() < (lead - SECAM_F0B).abs();
@@ -1056,7 +1133,11 @@ impl VideoDecoder {
                 let alt = matches!(self.sec_prev_r, Some((pl, pr)) if pl + 1 == l && pr != is_r);
                 self.secam_alt += 0.02 * (if near && alt { 1.0 } else { 0.0 } - self.secam_alt);
                 self.sec_prev_r = Some((l, is_r));
-                let (f0, dev) = if is_r { (SECAM_F0R, SECAM_DEV_R) } else { (SECAM_F0B, SECAM_DEV_B) };
+                let (f0, dev) = if is_r {
+                    (SECAM_F0R, SECAM_DEV_R)
+                } else {
+                    (SECAM_F0B, SECAM_DEV_B)
+                };
                 // D' along the line, LF de-emphasis
                 let mut de = Iir1::shelf(3.0 * SECAM_LF1_HZ, SECAM_LF1_HZ, 1.0, self.fs);
                 de.settle(0.0);
@@ -1136,7 +1217,11 @@ impl VideoDecoder {
         let out = &mut self.frame[r * w * 4..(r + 1) * w * 4];
         for x in 0..w {
             let y = (self.yrow[x] - setup) / (1.0 - setup);
-            let (u, v) = if have_chroma { (self.urow[x], self.vrow[x]) } else { (0.0, 0.0) };
+            let (u, v) = if have_chroma {
+                (self.urow[x], self.vrow[x])
+            } else {
+                (0.0, 0.0)
+            };
             let (rr, gg, bb) = yuv_to_rgb(y, u, v);
             out[4 * x] = q8(rr);
             out[4 * x + 1] = q8(gg);
@@ -1175,7 +1260,13 @@ pub mod tests {
         err / 24.0
     }
 
-    fn run(sys: Sys, colour: Colour, fs: f64, secs: f64, noise: f32) -> (VideoDecoder, Vec<(Vec<u8>, usize, usize)>) {
+    fn run(
+        sys: Sys,
+        colour: Colour,
+        fs: f64,
+        secs: f64,
+        noise: f32,
+    ) -> (VideoDecoder, Vec<(Vec<u8>, usize, usize)>) {
         let fmt = Format::new(sys, colour).unwrap();
         let mut c = Composite::new(fmt, Pattern::Card, fs, true, Some(8), true);
         let mut d = VideoDecoder::new(fs);

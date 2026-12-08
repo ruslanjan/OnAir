@@ -75,8 +75,16 @@ pub fn control_decode_bits(rows: [&[f32]; 5]) -> [Option<u8>; 32] {
         for k in 0..5 {
             let mut bits = [0u8; 8];
             for (b, bit) in bits.iter_mut().enumerate() {
-                let a = rows[r].get(16 * k + 2 * b).copied().unwrap_or(128.0).clamp(0.0, 255.0);
-                let c = rows[r].get(16 * k + 2 * b + 1).copied().unwrap_or(128.0).clamp(0.0, 255.0);
+                let a = rows[r]
+                    .get(16 * k + 2 * b)
+                    .copied()
+                    .unwrap_or(128.0)
+                    .clamp(0.0, 255.0);
+                let c = rows[r]
+                    .get(16 * k + 2 * b + 1)
+                    .copied()
+                    .unwrap_or(128.0)
+                    .clamp(0.0, 255.0);
                 *bit = (a + c > 256.0) as u8;
             }
             let mut syn = [0u8; 4];
@@ -212,7 +220,8 @@ mod tests {
             out.clear();
             rx.process(&buf, &mut out);
             r.images.append(&mut out.images);
-            r.decodes.extend(out.decodes.iter().map(|d| d.summary.clone()));
+            r.decodes
+                .extend(out.decodes.iter().map(|d| d.summary.clone()));
             n += block;
         }
     }
@@ -220,7 +229,11 @@ mod tests {
     fn run(c: MuseGenConfig, secs: f64, block: usize) -> Run {
         let mut g = MuseGen::new(c);
         let mut rx = MuseRx::new(ID, RATE);
-        let mut r = Run { rx: MuseRx::new(ID, RATE), images: Vec::new(), decodes: Vec::new() };
+        let mut r = Run {
+            rx: MuseRx::new(ID, RATE),
+            images: Vec::new(),
+            decodes: Vec::new(),
+        };
         feed(&mut rx, &mut g, secs, block, &mut r);
         r.rx = rx;
         r
@@ -233,7 +246,9 @@ mod tests {
             return 0.0;
         }
         let (mut e, mut n) = (0f64, 0usize);
-        let l = |p: &[u8], i: usize| 0.212 * p[i] as f64 + 0.701 * p[i + 1] as f64 + 0.087 * p[i + 2] as f64;
+        let l = |p: &[u8], i: usize| {
+            0.212 * p[i] as f64 + 0.701 * p[i + 1] as f64 + 0.087 * p[i + 2] as f64
+        };
         for y in 24..1008 {
             for x in 24..1098 {
                 let i = (y * OUT_W + x) * 4;
@@ -255,7 +270,10 @@ mod tests {
         let p = psnr(&r.rx.last_rgba);
         assert!(p >= min_psnr, "luma PSNR {p:.1} dB < {min_psnr}");
         let im = r.images.last().expect("picture");
-        assert!(im.key == "video" && im.width == 960 && im.height == 540, "{im:?}");
+        assert!(
+            im.key == "video" && im.width == 960 && im.height == 540,
+            "{im:?}"
+        );
         p
     }
 
@@ -286,34 +304,76 @@ mod tests {
     #[test]
     fn clean_picture_and_seamless_loop() {
         // 7 frames: the generator's frame loop wraps six times
-        let r = run(MuseGenConfig { snr_db: 40.0, ..Default::default() }, 0.235, 4096);
+        let r = run(
+            MuseGenConfig {
+                snr_db: 40.0,
+                ..Default::default()
+            },
+            0.235,
+            4096,
+        );
         let p = check(&r, 28.0);
         let i = &r.rx.info;
         assert_eq!(i.frames_bad, 0, "{i:?}");
-        assert!(r.rx.sync.st.missed == 0 && r.rx.sync.st.reanchors == 0, "{:?}", r.rx.sync.st);
+        assert!(
+            r.rx.sync.st.missed == 0 && r.rx.sync.st.reanchors == 0,
+            "{:?}",
+            r.rx.sync.st
+        );
         assert!(i.snr_db > 30.0, "{i:?}");
-        assert!(r.images.len() == 2, "{} pictures (every third frame)", r.images.len());
-        assert!(r.decodes.iter().any(|d| d.starts_with("MUSE frame lock")), "{:?}", r.decodes);
-        eprintln!("MUSE clean: luma PSNR {p:.1} dB, picture SNR {:.1} dB", i.snr_db);
+        assert!(
+            r.images.len() == 2,
+            "{} pictures (every third frame)",
+            r.images.len()
+        );
+        assert!(
+            r.decodes.iter().any(|d| d.starts_with("MUSE frame lock")),
+            "{:?}",
+            r.decodes
+        );
+        eprintln!(
+            "MUSE clean: luma PSNR {p:.1} dB, picture SNR {:.1} dB",
+            i.snr_db
+        );
     }
 
     #[test]
     fn cnr_20_with_frequency_and_clock_offset() {
-        let c = MuseGenConfig { snr_db: 20.0, cfo_hz: 400e3, ppm: 50.0, seed: 9, ..Default::default() };
+        let c = MuseGenConfig {
+            snr_db: 20.0,
+            cfo_hz: 400e3,
+            ppm: 50.0,
+            seed: 9,
+            ..Default::default()
+        };
         let r = run(c, 0.135, 4096);
         let p = check(&r, 26.0);
         let i = &r.rx.info;
         assert!((i.afc_hz - 400e3).abs() < 60e3, "afc {}", i.afc_hz);
-        eprintln!("MUSE CNR 20: luma PSNR {p:.1} dB, picture SNR {:.1} dB, afc {:.0} Hz", i.snr_db, i.afc_hz);
+        eprintln!(
+            "MUSE CNR 20: luma PSNR {p:.1} dB, picture SNR {:.1} dB, afc {:.0} Hz",
+            i.snr_db, i.afc_hz
+        );
     }
 
     #[test]
     fn block_sizes_give_the_same_frames() {
         let mut res = Vec::new();
         for block in [1usize, 37, 4096] {
-            let r = run(MuseGenConfig { snr_db: 35.0, ..Default::default() }, 0.105, block);
+            let r = run(
+                MuseGenConfig {
+                    snr_db: 35.0,
+                    ..Default::default()
+                },
+                0.105,
+                block,
+            );
             check(&r, 26.0);
-            res.push((r.rx.sync.st.lines, r.rx.info.frames_ok, psnr(&r.rx.last_rgba)));
+            res.push((
+                r.rx.sync.st.lines,
+                r.rx.info.frames_ok,
+                psnr(&r.rx.last_rgba),
+            ));
         }
         for w in res.windows(2) {
             assert!(w[0].1 == w[1].1 && w[0].0.abs_diff(w[1].0) <= 5, "{res:?}");
@@ -338,7 +398,11 @@ mod tests {
         assert!(out.images.is_empty());
         // and it still locks on a signal after the garbage
         let mut g = MuseGen::new(MuseGenConfig::default());
-        let mut r = Run { rx: MuseRx::new(ID, RATE), images: Vec::new(), decodes: Vec::new() };
+        let mut r = Run {
+            rx: MuseRx::new(ID, RATE),
+            images: Vec::new(),
+            decodes: Vec::new(),
+        };
         feed(&mut rx, &mut g, 0.105, 4096, &mut r);
         r.rx = rx;
         check(&r, 26.0);

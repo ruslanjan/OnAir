@@ -111,10 +111,20 @@ pub struct Composite {
 }
 
 impl Composite {
-    pub fn new(fmt: Format, pattern: Pattern, rate: f64, teletext: bool, wss: Option<u8>, captions: bool) -> Composite {
+    pub fn new(
+        fmt: Format,
+        pattern: Pattern,
+        rate: f64,
+        teletext: bool,
+        wss: Option<u8>,
+        captions: bool,
+    ) -> Composite {
         let rows = fmt.field_rows;
         let w = fmt.pic_w;
-        let planes = [render_field(pattern, w, rows, 0, 0), render_field(pattern, w, rows, 1, 0)];
+        let planes = [
+            render_field(pattern, w, rows, 0, 0),
+            render_field(pattern, w, rows, 1, 0),
+        ];
         let ttx = if teletext && fmt.lines == 625 {
             let mut v = ttx_test_page(
                 100,
@@ -139,7 +149,11 @@ impl Composite {
             ttx,
             ttx_next: 0,
             ttx_line: None,
-            wss: if fmt.lines == 625 { wss.map(wss_line) } else { None },
+            wss: if fmt.lines == 625 {
+                wss.map(wss_line)
+            } else {
+                None
+            },
             cc_queue: Default::default(),
             cc_count: 0,
             cc_line: None,
@@ -155,7 +169,15 @@ impl Composite {
         if self.pattern == Pattern::Card && self.field_key[field] != (frame, true) {
             let rows = self.fmt.field_rows;
             let from = ((RAMP_END * 2.0 * rows as f64) as usize / 2).min(rows);
-            render_rows(self.pattern, self.fmt.pic_w, rows, field, frame, from, &mut self.planes[field]);
+            render_rows(
+                self.pattern,
+                self.fmt.pic_w,
+                rows,
+                field,
+                frame,
+                from,
+                &mut self.planes[field],
+            );
             self.field_key[field] = (frame, true);
         }
         &self.planes[field]
@@ -165,7 +187,14 @@ impl Composite {
         self.cc_count += 1;
         let text = format!("ONAIR CAPTION {}", self.cc_count);
         let q = &mut self.cc_queue;
-        for p in [(0x14, 0x20), (0x14, 0x20), (0x14, 0x2E), (0x14, 0x2E), (0x14, 0x70), (0x14, 0x70)] {
+        for p in [
+            (0x14, 0x20),
+            (0x14, 0x20),
+            (0x14, 0x2E),
+            (0x14, 0x2E),
+            (0x14, 0x70),
+            (0x14, 0x70),
+        ] {
             q.push_back(p);
         }
         let b = text.as_bytes();
@@ -225,19 +254,19 @@ impl Composite {
         let sw = if vsw && line_abs % 2 == 1 { -1.0 } else { 1.0 };
         let mut u = 0.0f64;
         let mut vv = 0.0f64;
-        if let (Some(fd), false) = (field, wss_line) {
-            if gate > 0.0 {
-                let pl = self.plane(fd, frame);
-                let xx = ((pos - a0) / (a1 - a0) * pic_w as f64 - 0.5).clamp(0.0, (pic_w - 1) as f64);
-                let i0 = (xx as usize).min(pic_w - 2);
-                let fr = (xx - i0 as f64) as f32;
-                let r = row as usize * pic_w;
-                let lerp = |p: &Vec<f32>| p[r + i0] + (p[r + i0 + 1] - p[r + i0]) * fr;
-                let y = lerp(&pl[0]) as f64;
-                u = lerp(&pl[1]) as f64 * gate;
-                vv = lerp(&pl[2]) as f64 * gate;
-                v += gate * (setup + (1.0 - setup) * y);
-            }
+        if let (Some(fd), false) = (field, wss_line)
+            && gate > 0.0
+        {
+            let pl = self.plane(fd, frame);
+            let xx = ((pos - a0) / (a1 - a0) * pic_w as f64 - 0.5).clamp(0.0, (pic_w - 1) as f64);
+            let i0 = (xx as usize).min(pic_w - 2);
+            let fr = (xx - i0 as f64) as f32;
+            let r = row as usize * pic_w;
+            let lerp = |p: &Vec<f32>| p[r + i0] + (p[r + i0 + 1] - p[r + i0]) * fr;
+            let y = lerp(&pl[0]) as f64;
+            u = lerp(&pl[1]) as f64 * gate;
+            vv = lerp(&pl[2]) as f64 * gate;
+            v += gate * (setup + (1.0 - setup) * y);
         }
         // VBI data
         if field.is_none() || wss_line {
@@ -245,7 +274,9 @@ impl Composite {
                 if let Some(w) = &self.wss {
                     v += w.level(pos) as f64;
                 }
-            } else if !self.ttx.is_empty() && ((7..=15).contains(&line) || (320..=328).contains(&line)) {
+            } else if !self.ttx.is_empty()
+                && ((7..=15).contains(&line) || (320..=328).contains(&line))
+            {
                 if self.ttx_line.as_ref().map(|(l, _)| *l) != Some(line_abs) {
                     let p = self.ttx[self.ttx_next % self.ttx.len()].clone();
                     self.ttx_next += 1;
@@ -295,9 +326,13 @@ impl Composite {
                         self.sec_line = line_abs;
                         self.sec_pre.settle(0.0);
                     }
-                    let is_r = line_abs % 2 == 0;
+                    let is_r = line_abs.is_multiple_of(2);
                     let g0 = edge(pos - SECAM_LEAD_IN_US, 0.4) * (1.0 - edge(pos - a1, 0.4));
-                    let d = if is_r { -1.902 * vv / 0.877 } else { 1.505 * u / 0.493 };
+                    let d = if is_r {
+                        -1.902 * vv / 0.877
+                    } else {
+                        1.505 * u / 0.493
+                    };
                     let d = self.sec_pre.run(d as f32) as f64;
                     let (f0, dev, lo, hi) = if is_r {
                         (SECAM_F0R, SECAM_DEV_R, SECAM_F0R - 506e3, SECAM_F0R + 350e3)
@@ -356,12 +391,25 @@ impl AtvGen {
         let lam = move |f: f64| ((vest + ramp - f) / ramp).clamp(0.0, 1.0);
         let cut = move |f: f64| ((bw + edge - f) / edge).clamp(0.0, 1.0);
         // upper sideband whole, the lower one to the vestige
-        let mut vsb = design_complex(24, move |f| if f >= 0.0 { cut(f) } else { lam(-f) * cut(-f) }, 5.0);
+        let mut vsb = design_complex(
+            24,
+            move |f| if f >= 0.0 { cut(f) } else { lam(-f) * cut(-f) },
+            5.0,
+        );
         vsb.reverse();
         let vis = fmt.vision_offset_hz() + cfg.cfo_hz;
         let sound_off = vis + fmt.sound_spacing_mhz * 1e6;
-        let nicam_off = vis + if fmt.sys == Sys::I { NICAM_SPACING_I_MHZ } else { NICAM_SPACING_MHZ } * 1e6;
-        let snd_amp = if cfg.sound == 3 { 0.0 } else { cfg.level * 10f64.powf(fmt.sound_rel_db / 20.0) };
+        let nicam_off = vis
+            + if fmt.sys == Sys::I {
+                NICAM_SPACING_I_MHZ
+            } else {
+                NICAM_SPACING_MHZ
+            } * 1e6;
+        let snd_amp = if cfg.sound == 3 {
+            0.0
+        } else {
+            cfg.level * 10f64.powf(fmt.sound_rel_db / 20.0)
+        };
         let a2 = match cfg.sound2 {
             Sound2::A2Stereo => Some(A2Tx::new(rate, 1, snd_amp * 0.45)),
             Sound2::A2Dual => Some(A2Tx::new(rate, 2, snd_amp * 0.45)),
@@ -369,8 +417,18 @@ impl AtvGen {
             _ => None,
         };
         let nicam = match cfg.sound2 {
-            Sound2::NicamStereo => Some(NicamTx::new(rate, fmt.sys == Sys::I, 0, (cfg.level * 0.1) as f32)),
-            Sound2::NicamDual => Some(NicamTx::new(rate, fmt.sys == Sys::I, 1, (cfg.level * 0.1) as f32)),
+            Sound2::NicamStereo => Some(NicamTx::new(
+                rate,
+                fmt.sys == Sys::I,
+                0,
+                (cfg.level * 0.1) as f32,
+            )),
+            Sound2::NicamDual => Some(NicamTx::new(
+                rate,
+                fmt.sys == Sys::I,
+                1,
+                (cfg.level * 0.1) as f32,
+            )),
             _ => None,
         };
         let sigma = if cfg.cnr_db >= 100.0 {
@@ -378,7 +436,14 @@ impl AtvGen {
         } else {
             (cfg.level / (2.0 * 10f64.powf(cfg.cnr_db / 10.0) * 5e6 / rate).sqrt()) as f32
         };
-        let comp = Composite::new(fmt.clone(), cfg.pattern, rate, cfg.teletext, cfg.wss, cfg.captions);
+        let comp = Composite::new(
+            fmt.clone(),
+            cfg.pattern,
+            rate,
+            cfg.teletext,
+            cfg.wss,
+            cfg.captions,
+        );
         Some(AtvGen {
             id,
             dt: 1.0 / (rate * (1.0 + cfg.sro_ppm * 1e-6)),

@@ -4,6 +4,9 @@
 //! OnAir modes: analog TV (PAL, SECAM, NTSC with FM, A2 or NICAM-728 sound),
 //! analog FPV video, MAC (D2-MAC / D-MAC) and MUSE.
 
+// Signal code indexes several arrays with one counter; ranges read clearer there.
+#![allow(clippy::needless_range_loop)]
+
 pub mod atv;
 pub mod fpv;
 pub mod mac;

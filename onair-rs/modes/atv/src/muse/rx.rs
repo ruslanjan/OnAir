@@ -31,7 +31,12 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
             acc[k] += x[k] * y[k];
         }
     }
-    let mut s: f32 = ca.remainder().iter().zip(cb.remainder()).map(|(x, y)| x * y).sum();
+    let mut s: f32 = ca
+        .remainder()
+        .iter()
+        .zip(cb.remainder())
+        .map(|(x, y)| x * y)
+        .sum();
     for v in acc {
         s += v;
     }
@@ -45,7 +50,11 @@ fn lowpass(ntaps: usize, cutoff: f64, fs: f64) -> Vec<f32> {
     let mut h: Vec<f64> = (0..ntaps)
         .map(|i| {
             let x = i as f64 - m;
-            let s = if x.abs() < 1e-9 { 2.0 * fc } else { (2.0 * PI * fc * x).sin() / (PI * x) };
+            let s = if x.abs() < 1e-9 {
+                2.0 * fc
+            } else {
+                (2.0 * PI * fc * x).sin() / (PI * x)
+            };
             s * (0.54 - 0.46 * (2.0 * PI * i as f64 / (ntaps - 1) as f64).cos())
         })
         .collect();
@@ -62,7 +71,10 @@ struct Fir {
 
 impl Fir {
     fn new(h: &[f32]) -> Fir {
-        Fir { hr: h.iter().rev().copied().collect(), hist: vec![0.0; h.len().saturating_sub(1)] }
+        Fir {
+            hr: h.iter().rev().copied().collect(),
+            hist: vec![0.0; h.len().saturating_sub(1)],
+        }
     }
     fn run(&mut self, x: &[f32], out: &mut Vec<f32>) {
         let nt = self.hr.len();
@@ -96,8 +108,9 @@ impl Demod {
         let pre = lowpass(41, (12e6f64).min(0.45 * fs), fs);
         let post = lowpass(65, (9.8e6f64).min(0.45 * fs), fs);
         let n = (10.0 * fs / PIXEL_HZ).ceil() as i64;
-        let g: Vec<f32> =
-            (-n..=n).map(|i| (super::tx::rrc(i as f64 * PIXEL_HZ / fs, 0.1) * PIXEL_HZ / fs) as f32).collect();
+        let g: Vec<f32> = (-n..=n)
+            .map(|i| (super::tx::rrc(i as f64 * PIXEL_HZ / fs, 0.1) * PIXEL_HZ / fs) as f32)
+            .collect();
         // the 9.8 MHz low-pass and the receive RRC in one filter
         let mut both = vec![0f32; post.len() + g.len() - 1];
         for (i, a) in post.iter().enumerate() {
@@ -136,7 +149,11 @@ impl Demod {
             let z = Complex32::new(a, b);
             let d = z * self.prev.conj();
             self.prev = z;
-            let f = if d.norm_sqr() > 0.0 { d.im.atan2(d.re) } else { 0.0 };
+            let f = if d.norm_sqr() > 0.0 {
+                d.im.atan2(d.re)
+            } else {
+                0.0
+            };
             self.fm.push(128.0 + self.k * f);
         }
         self.post.run(&self.fm, out);
@@ -214,7 +231,10 @@ impl Sync {
             l,
             buf: SampleStore::default(),
             out: Vec::new(),
-            st: SyncStats { period_ratio: 1.0, ..Default::default() },
+            st: SyncStats {
+                period_ratio: 1.0,
+                ..Default::default()
+            },
             track: false,
             search_start: 0.0,
             ph: 0.0,
@@ -346,10 +366,19 @@ impl Sync {
     }
 
     fn finish_frame(&mut self) {
-        let mut f = SyncFrame { levels: std::mem::take(&mut self.fr), gain: 1.0, picture: self.keep, ..Default::default() };
+        let mut f = SyncFrame {
+            levels: std::mem::take(&mut self.fr),
+            gain: 1.0,
+            picture: self.keep,
+            ..Default::default()
+        };
         let lv = &f.levels;
         let mean = |r: usize, c0: usize, c1: usize| -> f64 {
-            lv[r * W + c0..=r * W + c1].iter().map(|&v| v as f64).sum::<f64>() / (c1 - c0 + 1) as f64
+            lv[r * W + c0..=r * W + c1]
+                .iter()
+                .map(|&v| v as f64)
+                .sum::<f64>()
+                / (c1 - c0 + 1) as f64
         };
         let (m0, m1) = (mean(0, 19, 258), mean(1, 19, 258));
         let m2 = 0.5 * (mean(562, 127, 382) + mean(1124, 127, 382));
@@ -364,7 +393,11 @@ impl Sync {
         }
         let den = 3.0 * sxx - sx * sx;
         let var = |r: usize, m: f64| -> f64 {
-            lv[r * W + 19..=r * W + 258].iter().map(|&v| (v as f64 - m).powi(2)).sum::<f64>() / 240.0
+            lv[r * W + 19..=r * W + 258]
+                .iter()
+                .map(|&v| (v as f64 - m).powi(2))
+                .sum::<f64>()
+                / 240.0
         };
         let raw_noise = (0.5 * (var(0, m0) + var(1, m1))).sqrt();
         if m0 - m1 > 60.0 && den > 1.0 {
@@ -375,10 +408,14 @@ impl Sync {
             f.levels.iter_mut().for_each(|v| *v = g * *v + o);
         }
         f.noise = (raw_noise * f.gain as f64) as f32;
-        let mean2 = |lv: &[f32], r: usize| lv[r * W + 312..=r * W + 477].iter().sum::<f32>() / 166.0;
+        let mean2 =
+            |lv: &[f32], r: usize| lv[r * W + 312..=r * W + 477].iter().sum::<f32>() / 166.0;
         f.pulse_ok = mean2(&f.levels, 0) - mean2(&f.levels, 1) > 100.0;
         for fld in 0..2 {
-            let row = |i: usize| &f.levels[(CTRL_ROW0[fld] + i) * W + CTRL_COL0..(CTRL_ROW0[fld] + i) * W + CTRL_COL0 + 80];
+            let row = |i: usize| {
+                &f.levels[(CTRL_ROW0[fld] + i) * W + CTRL_COL0
+                    ..(CTRL_ROW0[fld] + i) * W + CTRL_COL0 + 80]
+            };
             let rows = [row(0), row(1), row(2), row(3), row(4)];
             f.ctrl[fld] = control_from_bits(&control_decode_bits(rows));
         }
@@ -403,7 +440,12 @@ impl Sync {
             return;
         }
         // rows of a skipped frame are only counted (the reference and control rows still fill)
-        let needed = self.keep || r < 2 || r == 562 || r == 1124 || (CTRL_ROW0[0]..CTRL_ROW0[0] + 5).contains(&r) || r >= CTRL_ROW0[1];
+        let needed = self.keep
+            || r < 2
+            || r == 562
+            || r == 1124
+            || (CTRL_ROW0[0]..CTRL_ROW0[0] + 5).contains(&r)
+            || r >= CTRL_ROW0[1];
         if needed {
             let step = (p1 - p0) / W as f64;
             for j in 0..W {
@@ -484,7 +526,11 @@ impl Sync {
     pub fn process(&mut self, x: &[f32]) {
         self.buf.push_slice(x);
         loop {
-            let go = if self.track { self.track_line() } else { self.acquire() };
+            let go = if self.track {
+                self.track_line()
+            } else {
+                self.acquire()
+            };
             if !go {
                 break;
             }
@@ -511,9 +557,13 @@ struct Tap {
 
 /// 46-tap diamond kernel: rows dy = -3..3, taps where dx + dy is odd.
 fn diamond() -> Vec<Tap> {
-    const R3: [f32; 7] = [-0.000629, -0.006550, 0.014445, 0.009211, 0.014445, -0.006550, -0.000629];
+    const R3: [f32; 7] = [
+        -0.000629, -0.006550, 0.014445, 0.009211, 0.014445, -0.006550, -0.000629,
+    ];
     const R2: [f32; 6] = [0.003963, 0.032534, -0.072104, -0.072104, 0.032534, 0.003963];
-    const R1: [f32; 7] = [-0.002064, -0.012998, -0.102378, 0.352523, -0.102378, -0.012998, -0.002064];
+    const R1: [f32; 7] = [
+        -0.002064, -0.012998, -0.102378, 0.352523, -0.102378, -0.012998, -0.002064,
+    ];
     const R0: [f32; 6] = [0.006019, 0.032681, 0.391126, 0.391126, 0.032681, 0.006019];
     let mut v = Vec::new();
     for dy in -3isize..=3 {
@@ -525,7 +575,11 @@ fn diamond() -> Vec<Tap> {
             _ => &R0,
         };
         for (i, &w) in k.iter().enumerate() {
-            let dx = if a & 1 == 1 { 2 * i as isize - 6 } else { 2 * i as isize - 5 };
+            let dx = if a & 1 == 1 {
+                2 * i as isize - 6
+            } else {
+                2 * i as isize - 5
+            };
             v.push(Tap { dy, dx, w });
         }
     }
@@ -569,7 +623,8 @@ pub fn decode_picture(levels: &[f32], ctrl: &[Control; 2]) -> Vec<u8> {
         pl.iter_mut().for_each(|v| *v = 128.0);
         for r in 0..FIELD_ROWS {
             let par = (fp_y + r + 1) & 1;
-            let s = &rx[(LUMA_ROW0[f] + r) * W + LUMA_COL0..(LUMA_ROW0[f] + r) * W + LUMA_COL0 + LUMA_W];
+            let s = &rx
+                [(LUMA_ROW0[f] + r) * W + LUMA_COL0..(LUMA_ROW0[f] + r) * W + LUMA_COL0 + LUMA_W];
             for (c, &v) in s.iter().enumerate() {
                 pl[r * pw + 2 * c + par] = v;
             }
@@ -580,7 +635,9 @@ pub fn decode_picture(levels: &[f32], ctrl: &[Control; 2]) -> Vec<u8> {
             while x < pw {
                 let mut s = 0.0;
                 for t in &taps {
-                    s += t.w * pl[refl(r as isize + t.dy, FIELD_ROWS) * pw + refl(x as isize + t.dx, pw)];
+                    s += t.w
+                        * pl[refl(r as isize + t.dy, FIELD_ROWS) * pw
+                            + refl(x as isize + t.dx, pw)];
                 }
                 fl[r * pw + x] = s;
                 x += 2;
@@ -615,7 +672,8 @@ pub fn decode_picture(levels: &[f32], ctrl: &[Control; 2]) -> Vec<u8> {
                 let o = if want_pr { &mut pr } else { &mut pb };
                 let o = &mut o[(2 * r + f) * OUT_W..(2 * r + f + 1) * OUT_W];
                 for (xx, v) in o.iter_mut().enumerate() {
-                    let p = ((xx as f64 + 0.5) * CHROMA_W as f64 / OUT_W as f64 - 0.5).clamp(0.0, CHROMA_W as f64 - 1.0);
+                    let p = ((xx as f64 + 0.5) * CHROMA_W as f64 / OUT_W as f64 - 0.5)
+                        .clamp(0.0, CHROMA_W as f64 - 1.0);
                     let j = (p as usize).min(CHROMA_W - 2);
                     let t = (p - j as f64) as f32;
                     *v = line[j] + (line[j + 1] - line[j]) * t;
@@ -673,7 +731,11 @@ pub struct MuseRx {
 
 impl MuseRx {
     pub fn new(id: ModeId, fs: f64) -> MuseRx {
-        let fs = if fs.is_finite() && fs >= 20e6 { fs } else { super::RATE };
+        let fs = if fs.is_finite() && fs >= 20e6 {
+            fs
+        } else {
+            super::RATE
+        };
         let mut sync = Sync::new(fs);
         sync.keep_every = 3;
         MuseRx {
@@ -716,7 +778,11 @@ impl MuseRx {
             if std::mem::take(&mut self.afc_skip) {
             } else if err.is_finite() {
                 self.afc_skip = true;
-                let k = if self.info.frames_ok + self.info.frames_bad <= 1 { 1.0 } else { 0.5 };
+                let k = if self.info.frames_ok + self.info.frames_bad <= 1 {
+                    1.0
+                } else {
+                    0.5
+                };
                 self.info.afc_hz = (self.info.afc_hz + k * err).clamp(-3e6, 3e6);
             }
         }
@@ -724,7 +790,15 @@ impl MuseRx {
             return;
         }
         let rgba = decode_picture(&f.levels, &f.ctrl);
-        out.images.push(picture("video", "MUSE", OUT_W, OUT_H, &rgba, 960, 16.0 / 9.0));
+        out.images.push(picture(
+            "video",
+            "MUSE",
+            OUT_W,
+            OUT_H,
+            &rgba,
+            960,
+            16.0 / 9.0,
+        ));
         self.last_rgba = rgba;
         if !self.announced && f.ctrl[0].field_phase_y.is_some() {
             self.announced = true;
@@ -732,10 +806,13 @@ impl MuseRx {
             let c = &f.ctrl[0];
             let mi = c.motion_info.map_or("-".to_owned(), |v| v.to_string());
             out.decodes.push(
-                Decode::new(self.id, format!("MUSE frame lock, 1125 lines, motion info {mi}"))
-                    .field("snr_db", format!("{:.1}", self.info.snr_db))
-                    .field("field_phase_y", c.field_phase_y.map_or(-1, |v| v as i32))
-                    .field("frame_phase_c", c.frame_phase_c.map_or(-1, |v| v as i32)),
+                Decode::new(
+                    self.id,
+                    format!("MUSE frame lock, 1125 lines, motion info {mi}"),
+                )
+                .field("snr_db", format!("{:.1}", self.info.snr_db))
+                .field("field_phase_y", c.field_phase_y.map_or(-1, |v| v as i32))
+                .field("frame_phase_c", c.frame_phase_c.map_or(-1, |v| v as i32)),
             );
         }
     }
@@ -751,7 +828,11 @@ impl Receiver for MuseRx {
             return;
         }
         let mut scratch = std::mem::take(&mut self.scratch);
-        let x: &[Complex32] = if sanitize(iq, &mut scratch) { &scratch } else { iq };
+        let x: &[Complex32] = if sanitize(iq, &mut scratch) {
+            &scratch
+        } else {
+            iq
+        };
         let lv = power_db(x);
         self.level_db += 0.1 * (lv - self.level_db);
         self.t += x.len() as f64 / self.fs;
@@ -785,18 +866,44 @@ impl Receiver for MuseRx {
             let i = &self.info;
             let c = &i.ctrl[0];
             let opt = |v: Option<u8>| v.map_or("-".to_owned(), |v| v.to_string());
-            let q = if s.lines > 0 { 100.0 * (1.0 - s.missed as f64 / s.lines as f64) } else { 0.0 };
+            let q = if s.lines > 0 {
+                100.0 * (1.0 - s.missed as f64 / s.lines as f64)
+            } else {
+                0.0
+            };
             out.tables.push(TableOut {
                 key: "muse".into(),
                 title: "MUSE".into(),
                 columns: vec!["Item".into(), "Value".into()],
                 rows: vec![
-                    vec!["Line sync".into(), format!("{} ({q:.1} % of lines seen)", if s.locked { "locked" } else { "searching" })],
-                    vec!["Frames".into(), format!("{} ok, {} bad", i.frames_ok, i.frames_bad)],
-                    vec!["Line period".into(), format!("{:+.1} ppm", (s.period_ratio - 1.0) * 1e6)],
+                    vec![
+                        "Line sync".into(),
+                        format!(
+                            "{} ({q:.1} % of lines seen)",
+                            if s.locked { "locked" } else { "searching" }
+                        ),
+                    ],
+                    vec![
+                        "Frames".into(),
+                        format!("{} ok, {} bad", i.frames_ok, i.frames_bad),
+                    ],
+                    vec![
+                        "Line period".into(),
+                        format!("{:+.1} ppm", (s.period_ratio - 1.0) * 1e6),
+                    ],
                     vec!["Picture SNR".into(), format!("{:.1} dB", i.snr_db)],
-                    vec!["Carrier offset".into(), format!("{:+.0} kHz", i.afc_hz / 1e3)],
-                    vec!["Field phase Y".into(), format!("{} / {}", opt(c.field_phase_y), opt(i.ctrl[1].field_phase_y))],
+                    vec![
+                        "Carrier offset".into(),
+                        format!("{:+.0} kHz", i.afc_hz / 1e3),
+                    ],
+                    vec![
+                        "Field phase Y".into(),
+                        format!(
+                            "{} / {}",
+                            opt(c.field_phase_y),
+                            opt(i.ctrl[1].field_phase_y)
+                        ),
+                    ],
                     vec!["Motion info".into(), opt(c.motion_info)],
                     vec!["Sound".into(), "not decoded".into()],
                 ],

@@ -66,7 +66,10 @@ impl BitLine {
 pub fn ttx_packet(mag: u8, row: u8, data: &[u8; 40]) -> BitLine {
     let m = mag & 7;
     let addr = m | (row << 3);
-    let mut bytes = vec![HAMMING84[(addr & 15) as usize], HAMMING84[(addr >> 4) as usize]];
+    let mut bytes = vec![
+        HAMMING84[(addr & 15) as usize],
+        HAMMING84[(addr >> 4) as usize],
+    ];
     bytes.extend_from_slice(data);
     let mut bits: Vec<u8> = TTX_START_PAT.iter().map(|&c| c - b'0').collect();
     for b in bytes {
@@ -99,7 +102,11 @@ pub fn ttx_test_page(page: u16, sub: u16, rows: &[String]) -> Vec<BitLine> {
 
 /// The elements (5 MHz) of a WSS line for the four aspect bits b0..b3.
 pub fn wss_line(aspect: u8) -> BitLine {
-    let mut e: Vec<u8> = WSS_RUN_IN.bytes().chain(WSS_START.bytes()).map(|c| c - b'0').collect();
+    let mut e: Vec<u8> = WSS_RUN_IN
+        .bytes()
+        .chain(WSS_START.bytes())
+        .map(|c| c - b'0')
+        .collect();
     for b in 0..14 {
         let v = if b < 4 { (aspect >> (3 - b)) & 1 } else { 0 };
         for _ in 0..3 {
@@ -121,7 +128,11 @@ pub fn wss_line(aspect: u8) -> BitLine {
 /// Odd parity in bit 7.
 pub fn odd_parity(c: u8) -> u8 {
     let c = c & 0x7F;
-    if c.count_ones() % 2 == 0 { c | 0x80 } else { c }
+    if c.count_ones().is_multiple_of(2) {
+        c | 0x80
+    } else {
+        c
+    }
 }
 
 /// Line 21: clock run-in (7 cycles of 32 fH), start bits 001, two bytes with odd parity, LSB first.
@@ -171,7 +182,9 @@ pub fn read_teletext(v: &dyn Fn(f64) -> f32) -> Option<[u8; 44]> {
         TTX_START_PAT
             .iter()
             .enumerate()
-            .map(|(i, &c)| (if c == b'1' { 1.0 } else { -1.0 }) * v(t + (i as f64 + 0.5) * TTX_BIT_US) as f64)
+            .map(|(i, &c)| {
+                (if c == b'1' { 1.0 } else { -1.0 }) * v(t + (i as f64 + 0.5) * TTX_BIT_US) as f64
+            })
             .sum()
     };
     let (mut best, mut t0) = (f64::MIN, base);
@@ -229,14 +242,20 @@ pub fn unit_pes(unit: &[u8; 44]) -> Vec<u8> {
 
 /// The WSS aspect bits of a line 23, or None.
 pub fn read_wss(v: &dyn Fn(f64) -> f32) -> Option<u8> {
-    let pre: Vec<u8> = WSS_RUN_IN.bytes().chain(WSS_START.bytes()).map(|c| c - b'0').collect();
+    let pre: Vec<u8> = WSS_RUN_IN
+        .bytes()
+        .chain(WSS_START.bytes())
+        .map(|c| c - b'0')
+        .collect();
     let (mut best, mut t0) = (f64::MIN, 11.0);
     let mut t = 10.4;
     while t <= 11.6 {
         let s: f64 = pre
             .iter()
             .enumerate()
-            .map(|(i, &b)| (if b == 1 { 1.0 } else { -1.0 }) * v(t + (i as f64 + 0.5) * WSS_US) as f64)
+            .map(|(i, &b)| {
+                (if b == 1 { 1.0 } else { -1.0 }) * v(t + (i as f64 + 0.5) * WSS_US) as f64
+            })
             .sum();
         if s > best {
             best = s;
@@ -279,7 +298,7 @@ pub fn read_wss(v: &dyn Fn(f64) -> f32) -> Option<u8> {
         bits = (bits << 1) | (s > 0.0) as u32;
     }
     let a = ((bits >> 10) & 15) as u8;
-    if a.count_ones() % 2 == 0 {
+    if a.count_ones().is_multiple_of(2) {
         return None;
     }
     Some(a)
@@ -288,7 +307,12 @@ pub fn read_wss(v: &dyn Fn(f64) -> f32) -> Option<u8> {
 /// The two bytes (parity checked, parity bit kept) of a line 21, or None.
 pub fn read_cc(raw: &dyn Fn(f64) -> f32) -> Option<(u8, u8)> {
     // each read is the mean over the middle half of a bit (against noise)
-    let v = |t: f64| -> f32 { (-2..=2).map(|k| raw(t + k as f64 * 0.125 * CC_BIT_US)).sum::<f32>() / 5.0 };
+    let v = |t: f64| -> f32 {
+        (-2..=2)
+            .map(|k| raw(t + k as f64 * 0.125 * CC_BIT_US))
+            .sum::<f32>()
+            / 5.0
+    };
     let nominal = CC_START_US + 7.0 * CC_BIT_US;
     let (mut best, mut t0) = (f64::MIN, nominal);
     let mut t = nominal - 1.5;
@@ -313,7 +337,7 @@ pub fn read_cc(raw: &dyn Fn(f64) -> f32) -> Option<(u8, u8)> {
                 val |= 1 << i;
             }
         }
-        if val.count_ones() % 2 == 0 {
+        if val.count_ones().is_multiple_of(2) {
             return None;
         }
         *cb = val;
