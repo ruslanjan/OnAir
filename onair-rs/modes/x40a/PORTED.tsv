@@ -1,0 +1,19 @@
+FM modulation monitor	fmmon
+STL link (studio-to-transmitter)	stl
+DARC	darc
+AM modulation monitor	ammon
+ILS marker beacons (75 MHz)	ils_marker
+GRAVES meteor echoes	graves
+Radar pulse analyser	radar_pulse
+SSR interrogations (1030 MHz)	ssr_int
+GNSS interference detector	gnss_jam
+RTK radio (RTCM3)	rtk
+Satellite Doppler curve logger	doppler_log
+Radio Jove bursts	jove_bursts
+Beacon propagation monitor	beacon_prop
+Fading analyser	fading
+DCR (Japan digital convenience radio)	dcr
+Golay paging (GSC)	gsc
+EM4100 LF RFID (125 kHz)	em4100
+UHF RFID reader (EPC Gen2)	uhf_rfid
+Qi wireless charging	qi
