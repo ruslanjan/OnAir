@@ -11,6 +11,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod gsc;
 pub mod rtk;
 pub mod uhfrfid;
 pub mod qi;
@@ -275,5 +276,18 @@ pub const MODES: &[ModeDef] = &[
         "rtk rtcm rtcm3 gnss correction base station rover survey uhf 430 440 mhz gmsk 4fsk pacific crest satel trimble",
         rtk::receiver,
         rtk::generator,
+    ),
+    def(
+        gsc::ID,
+        "Golay paging (GSC)",
+        "Pagers",
+        "GSC pager messages (simulated only)",
+        929.6125e6,
+        gsc::RATE,
+        250_000.0,
+        12_500.0,
+        "gsc golay sequential code pager paging motorola 300 600 baud tone numeric alphanumeric voice page",
+        gsc::receiver,
+        gsc::generator,
     ),
 ];
