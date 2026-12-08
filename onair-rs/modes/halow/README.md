@@ -43,3 +43,25 @@ window, so the decodes do not depend on how the input is cut (the C++ results di
 exactly every 2^20 samples (the C++ let them drift); a frame seen by a main chain and a sub-channel chain is reported once; the
 test schedule's 8 MHz beacon really uses the S1G_LONG preamble as its comment said (the C++ sent S1G_SHORT). The OUI vendor table
 is the C++ one (`wifi_oui.cpp`).
+
+## Radio-control and mesh links — `reticulum_rnode`, `mavlink_sik_radio`, `frsky_rc_d8_d16`, `flysky_rc_afhds_2a`, `futaba_rc_s_fhss`, `spektrum_rc_dsm2_dsmx`
+
+Port of `core/src/rclink` (`rc_rx.cpp`, `rc_proto.cpp`, `rc_fsk.cpp`, `rc_dsm.cpp`, `rc_mav_table.inc`) and the generators of
+`tests/rclink`. One receiver, one protocol per mode (the C++ protocol mask). Reticulum: one channel filter per bandwidth (62.5 /
+125 / 250 kHz, or the one set) and a LoRa demodulator per SF 7 - 11 (mesh crate), RNode split-packet reassembly, packet header,
+announces with the Ed25519 signature checked (public key in the packet). FSK links: an FFT burst finder over the whole capture, a
+discriminator, sync search and slicer per air rate: SiK (every air speed, plain and Golay, net id, MAVLink v1 / v2 frames with
+CRC_EXTRA, message names, GPS position, battery, altitude), FrSky D8 / D16, FlySky AFHDS / 2A, Futaba S-FHSS (hop channel, hop
+code). Spektrum: DSSS 1 Mchip/s, all 40 code sets searched, 8DR symbols despread, DSM2 / DSMX from the hop channel when the
+frequency is known. Output: one decode per frame (position on the map), a links table. Settings: Reticulum bandwidth and SF, SiK
+air speed.
+
+Tests (SNR per sample over the capture: 2.4 Msps for SiK, 1 Msps for Reticulum, 8 Msps for the rest): SiK 3 packets on 3 hop
+channels at 10 dB, -30 kHz, 20 ppm; FrSky D8 + D16 at 7 dB, +25 kHz, -30 ppm; FlySky AFHDS + 2A at 4 dB, -40 kHz, 30 ppm; S-FHSS at
+1 dB, +-300 kHz, 50 ppm; DSMX x 2 + DSM2 at 7 dB, at -2 MHz and +1.5 MHz with 100 ppm; Reticulum SF8 / 125 kHz announce at -4 dB
+(+9 dB in 125 kHz), 900 Hz, all SF / bandwidths searched; each exact count, no false frames; noise alone gives nothing; blocks 1 /
+37 / 4096 agree; NaN / huge / empty input.
+
+Changes against the C++: `sliceBytes` turns the bits of an inverted sync hit back (the C++ left them inverted); the input is
+collected in fixed blocks. The receiver has no `flush()` (the trait has none): a burst still open when the input stops is decoded
+once more input arrives.

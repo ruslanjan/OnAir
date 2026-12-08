@@ -1,2 +1,8 @@
 LoRaWAN (all channels)	lorawan_all_channels
 Wi-Fi HaLow (802.11ah)	wi_fi_halow_802_11ah
+Reticulum (RNode)	reticulum_rnode
+MAVLink (SiK radio)	mavlink_sik_radio
+FrSky RC (D8 / D16)	frsky_rc_d8_d16
+FlySky RC (AFHDS / 2A)	flysky_rc_afhds_2a
+Futaba RC (S-FHSS)	futaba_rc_s_fhss
+Spektrum RC (DSM2 / DSMX)	spektrum_rc_dsm2_dsmx
