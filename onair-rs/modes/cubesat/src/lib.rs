@@ -9,11 +9,11 @@
 pub mod demod;
 pub mod fec;
 pub mod framing;
-pub mod tx;
 pub mod hunter;
 pub mod rx;
 #[cfg(test)]
 mod tests;
+pub mod tx;
 
 use framing::Framing;
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
@@ -23,7 +23,12 @@ pub const RATE: f64 = demod::RATE;
 
 const GROUP: &str = "CubeSats & Small Sats";
 
-const fn info(id: &'static str, name: &'static str, blurb: &'static str, keys: &'static str) -> ModeInfo {
+const fn info(
+    id: &'static str,
+    name: &'static str,
+    blurb: &'static str,
+    keys: &'static str,
+) -> ModeInfo {
     ModeInfo {
         id: ModeId(id),
         name,

@@ -421,7 +421,9 @@ impl MoreHunter {
         if cfg.u482c {
             let early = |v: &[f32]| -> usize {
                 match golay_decode(word24(v)) {
-                    Some(lf) if lf & U482C_RS != 0 && (lf & 0xFF) > 32 => (3 + (lf & 0xFF) as usize) * 8,
+                    Some(lf) if lf & U482C_RS != 0 && (lf & 0xFF) > 32 => {
+                        (3 + (lf & 0xFF) as usize) * 8
+                    }
                     _ => 0,
                 }
             };
@@ -433,8 +435,16 @@ impl MoreHunter {
                 };
                 let how = format!(
                     "Golay{}{}",
-                    if fl & U482C_CONV != 0 { " + Viterbi" } else { "" },
-                    if fl & U482C_RS != 0 { " + Reed-Solomon" } else { "" }
+                    if fl & U482C_CONV != 0 {
+                        " + Viterbi"
+                    } else {
+                        ""
+                    },
+                    if fl & U482C_RS != 0 {
+                        " + Reed-Solomon"
+                    } else {
+                        ""
+                    }
                 );
                 let used = golay_decode(word24(v)).map_or(0, |lf| (3 + (lf & 0xFF) as usize) * 8);
                 Self::emit(
@@ -456,7 +466,8 @@ impl MoreHunter {
             });
         }
         if cfg.ngham {
-            let early = |v: &[f32]| -> usize { ngham_size(word24(v)).map_or(0, |i| (3 + NGH_CW[i]) * 8) };
+            let early =
+                |v: &[f32]| -> usize { ngham_size(word24(v)).map_or(0, |i| (3 + NGH_CW[i]) * 8) };
             self.ngham.push(h, &early, &mut |v, inv, st| {
                 let b = hard_bytes(v);
                 let Some((pl, rs, _)) = ngham_decode(&b) else {
@@ -497,7 +508,9 @@ impl MoreHunter {
                 } else {
                     (MobitexVariant::Default, true)
                 };
-                let early = move |v: &[f32]| -> usize { mobitex_early(&hard_bytes(v), ev, check).unwrap_or(0) };
+                let early = move |v: &[f32]| -> usize {
+                    mobitex_early(&hard_bytes(v), ev, check).unwrap_or(0)
+                };
                 let mut done = |v: &[f32], inv: bool, st: u64| -> usize {
                     let b = hard_bytes(v);
                     let mut variant = if nx { cv } else { MobitexVariant::Default };

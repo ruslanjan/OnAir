@@ -243,7 +243,10 @@ pub fn rs_decode(block: &mut [u8]) -> Option<usize> {
 /// RS(255,223) parity in the CCSDS dual basis.
 pub fn rs_parity_dual(data: &[u8]) -> Vec<u8> {
     let d: Vec<u8> = data.iter().map(|&v| GF.tal1[v as usize]).collect();
-    rs_parity(&d).into_iter().map(|v| GF.tal[v as usize]).collect()
+    rs_parity(&d)
+        .into_iter()
+        .map(|v| GF.tal[v as usize])
+        .collect()
 }
 /// RS(255,223) decoding in the CCSDS dual basis.
 pub fn rs_decode_dual(block: &mut [u8]) -> Option<usize> {
@@ -446,7 +449,11 @@ pub fn conv_viterbi(soft: &[f32], kind: ConvKind, terminated: bool) -> Option<Ve
 
 #[inline]
 fn clean(v: f32) -> f32 {
-    if v.is_finite() { v.clamp(-1e6, 1e6) } else { 0.0 }
+    if v.is_finite() {
+        v.clamp(-1e6, 1e6)
+    } else {
+        0.0
+    }
 }
 
 /// A continuous Viterbi decoder (trace-back 96 bits): push symbol pairs, take the decided bits from `out` as they become final.
@@ -673,7 +680,10 @@ mod tests {
         ] {
             let mut st = 0;
             let sym = conv_encode(&bits, kind, &mut st);
-            let mut soft: Vec<f32> = sym.iter().map(|&s| if s != 0 { 1.0 } else { -1.0 }).collect();
+            let mut soft: Vec<f32> = sym
+                .iter()
+                .map(|&s| if s != 0 { 1.0 } else { -1.0 })
+                .collect();
             for i in (0..soft.len()).step_by(23) {
                 soft[i] = -soft[i];
             }

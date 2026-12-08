@@ -2478,6 +2478,8 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair_ax25",
+ "onair_common",
 ]
 
 [[package]]

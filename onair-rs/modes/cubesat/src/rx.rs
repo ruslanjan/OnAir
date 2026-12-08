@@ -86,11 +86,20 @@ pub fn sats_from_text(s: &str) -> Vec<SatDef> {
             if f.len() < 5 || f[0].trim().is_empty() {
                 return None;
             }
-            let fi = f[3].trim().parse::<usize>().unwrap_or(0).min(NUM_FRAMINGS - 1);
+            let fi = f[3]
+                .trim()
+                .parse::<usize>()
+                .unwrap_or(0)
+                .min(NUM_FRAMINGS - 1);
             Some(SatDef {
                 name: f[0].trim().to_string(),
                 norad: f[1].trim().parse().unwrap_or(0),
-                mhz: f[2].trim().parse().ok().filter(|m: &f64| m.is_finite()).unwrap_or(0.0),
+                mhz: f[2]
+                    .trim()
+                    .parse()
+                    .ok()
+                    .filter(|m: &f64| m.is_finite())
+                    .unwrap_or(0.0),
                 framing: Framing::from_index(fi)?,
                 baud: f[4].trim().parse().unwrap_or(0),
                 call: f.get(5).map(|c| c.trim().to_string()).unwrap_or_default(),
@@ -126,7 +135,13 @@ fn hash(d: &[u8]) -> u64 {
 
 fn ascii(d: &[u8]) -> String {
     d.iter()
-        .map(|&c| if (32..127).contains(&c) { c as char } else { '.' })
+        .map(|&c| {
+            if (32..127).contains(&c) {
+                c as char
+            } else {
+                '.'
+            }
+        })
         .collect()
 }
 
@@ -135,7 +150,11 @@ fn hex(d: &[u8]) -> String {
 }
 
 fn base_call(s: &str) -> String {
-    s.split('-').next().unwrap_or("").trim().to_ascii_uppercase()
+    s.split('-')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase()
 }
 
 fn addr_text(a: &onair_ax25::frame::Addr) -> String {
@@ -205,7 +224,11 @@ impl CubesatReceiver {
     pub fn new(id: ModeId, mask: u32) -> Self {
         let mut r = CubesatReceiver {
             id,
-            mask: if mask == 0 { (1 << NUM_FRAMINGS) - 1 } else { mask },
+            mask: if mask == 0 {
+                (1 << NUM_FRAMINGS) - 1
+            } else {
+                mask
+            },
             fe: FmFront::new(),
             audio48: RealFir::new(lp(3300.0, 8000.0, RATE)),
             afsk: [
@@ -248,8 +271,16 @@ impl CubesatReceiver {
             self.paths
                 .push(FskPath::new(self.extra_baud, 0.0, &[true, false]));
         }
-        self.framers = self.paths.iter().map(|_| AsmFramer::new(self.ccsds_len)).collect();
-        self.more = self.paths.iter().map(|_| MoreHunter::new(self.more_cfg)).collect();
+        self.framers = self
+            .paths
+            .iter()
+            .map(|_| AsmFramer::new(self.ccsds_len))
+            .collect();
+        self.more = self
+            .paths
+            .iter()
+            .map(|_| MoreHunter::new(self.more_cfg))
+            .collect();
     }
 
     fn wanted(&self, f: Framing) -> bool {
@@ -257,7 +288,9 @@ impl CubesatReceiver {
     }
 
     fn fail(&mut self, t: u64) {
-        if self.fe.carrier_recent(0.2) && t.saturating_sub(self.fe.carrier_since) > (0.05 * RATE) as u64 {
+        if self.fe.carrier_recent(0.2)
+            && t.saturating_sub(self.fe.carrier_since) > (0.05 * RATE) as u64
+        {
             self.fails.push_back(t);
             if self.fails.len() > 10_000 {
                 self.fails.pop_front();
@@ -289,7 +322,12 @@ impl CubesatReceiver {
             let rows = ALL_FRAMINGS
                 .iter()
                 .filter(|&&f| self.wanted(f))
-                .map(|&f| vec![f.name().to_string(), self.per_framing[f as usize].to_string()])
+                .map(|&f| {
+                    vec![
+                        f.name().to_string(),
+                        self.per_framing[f as usize].to_string(),
+                    ]
+                })
                 .collect();
             out.tables.push(TableOut {
                 key: "cubesat_frames".into(),
@@ -325,23 +363,22 @@ impl CubesatReceiver {
         }
         self.recent.push_back((h, t));
         // one frame from two demodulators that lost different parts of it: keep the better copy
-        if fr == Framing::Mobitex || fr == Framing::Ax100Mode6 {
-            if let Some(o) = self
+        if (fr == Framing::Mobitex || fr == Framing::Ax100Mode6)
+            && let Some(o) = self
                 .pending
                 .iter_mut()
                 .find(|o| o.framing == f.framing && o.t.abs_diff(t) <= DUP_WINDOW)
-            {
-                let better = if fr == Framing::Mobitex {
-                    f.data.len() > o.data.len()
-                } else {
-                    f.rs_errors.unwrap_or(99) < o.rs_errors.unwrap_or(99)
-                };
-                if better {
-                    f.t = o.t;
-                    *o = f;
-                }
-                return;
+        {
+            let better = if fr == Framing::Mobitex {
+                f.data.len() > o.data.len()
+            } else {
+                f.rs_errors.unwrap_or(99) < o.rs_errors.unwrap_or(99)
+            };
+            if better {
+                f.t = o.t;
+                *o = f;
             }
+            return;
         }
         if self.pending.len() < 256 {
             self.pending.push(f);
@@ -633,7 +670,7 @@ impl Receiver for CubesatReceiver {
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
         for &x in iq {
             self.sample(x);
-            if self.fe.n % 960 == 0 {
+            if self.fe.n.is_multiple_of(960) {
                 self.flush(out);
             }
         }
@@ -696,24 +733,51 @@ impl Receiver for CubesatReceiver {
         let c = &self.more_cfg.concat_params;
         vec![
             Param::bool("afc", "AFC (follow the Doppler shift)", self.fe.afc_on),
-            Param::int("ccsds_len", "CCSDS block length (bytes)", self.ccsds_len as i64, 33, 255),
+            Param::int(
+                "ccsds_len",
+                "CCSDS block length (bytes)",
+                self.ccsds_len as i64,
+                33,
+                255,
+            ),
             Param::choice(
                 "extra_baud",
                 "Extra FSK demodulator (baud)",
                 &self.extra_baud.to_string(),
                 &["0", "1200", "2400", "19200"],
             ),
-            Param::int("concat_frame", "CCSDS concatenated frame size", c.frame_size as i64, 1, 1784),
-            Param::int("concat_interleave", "CCSDS concatenated RS interleave", c.interleave as i64, 1, 8),
+            Param::int(
+                "concat_frame",
+                "CCSDS concatenated frame size",
+                c.frame_size as i64,
+                1,
+                1784,
+            ),
+            Param::int(
+                "concat_interleave",
+                "CCSDS concatenated RS interleave",
+                c.interleave as i64,
+                1,
+                8,
+            ),
             Param::choice(
                 "concat_code",
                 "CCSDS concatenated convolutional code",
                 self.concat_code_name(),
-                &["CCSDS", "NASA-DSN", "CCSDS uninverted", "NASA-DSN uninverted"],
+                &[
+                    "CCSDS",
+                    "NASA-DSN",
+                    "CCSDS uninverted",
+                    "NASA-DSN uninverted",
+                ],
             ),
             Param::bool("concat_dual", "CCSDS concatenated dual basis", c.dual_basis),
             Param::bool("concat_diff", "CCSDS concatenated NRZ-M", c.differential),
-            Param::bool("concat_scrambler", "CCSDS concatenated scrambler", c.scrambler),
+            Param::bool(
+                "concat_scrambler",
+                "CCSDS concatenated scrambler",
+                c.scrambler,
+            ),
             Param::choice(
                 "mobitex_variant",
                 "Mobitex-NX variant",

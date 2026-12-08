@@ -89,23 +89,83 @@ fn items() -> Vec<Item> {
         })
     };
     let a = ax25_frame("RS0ISS", "CQ", ">CubeSat test: 1200 baud AFSK packet");
-    push(Framing::Ax25Afsk1200, 1200, "RS0ISS", a[..a.len() - 2].to_vec(), a, vec![], 0.0);
+    push(
+        Framing::Ax25Afsk1200,
+        1200,
+        "RS0ISS",
+        a[..a.len() - 2].to_vec(),
+        a,
+        vec![],
+        0.0,
+    );
     let a = ax25_frame(
         "TSTSAT-1",
         "BEACON",
         "TLM bat=7.92V temp=+12.5C mode=nominal uptime=123456",
     );
-    push(Framing::Ax25G3ruh, 9600, "TSTSAT-1", a[..a.len() - 2].to_vec(), a, vec![], 0.0);
-    let d = csp(1, 10, 31, 0, "AX100 mode 5 beacon: obc ok, eps 8.1 V, 4 boots");
-    push(Framing::Ax100Mode5, 9600, "", d.clone(), ax100_mode5_encode(&d), vec![], 0.0);
+    push(
+        Framing::Ax25G3ruh,
+        9600,
+        "TSTSAT-1",
+        a[..a.len() - 2].to_vec(),
+        a,
+        vec![],
+        0.0,
+    );
+    let d = csp(
+        1,
+        10,
+        31,
+        0,
+        "AX100 mode 5 beacon: obc ok, eps 8.1 V, 4 boots",
+    );
+    push(
+        Framing::Ax100Mode5,
+        9600,
+        "",
+        d.clone(),
+        ax100_mode5_encode(&d),
+        vec![],
+        0.0,
+    );
     let d = csp(5, 10, 8, 1, "AX100 mode 6: RS inside HDLC, G3RUH scrambled");
-    push(Framing::Ax100Mode6, 9600, "", d.clone(), ax100_mode6_encode(&d), vec![], 0.0);
+    push(
+        Framing::Ax100Mode6,
+        9600,
+        "",
+        d.clone(),
+        ax100_mode6_encode(&d),
+        vec![],
+        0.0,
+    );
     let mut d = b"CCSDS frame: virtual channel 0, housekeeping".to_vec();
     d.resize(223, 0);
-    push(Framing::CcsdsRs, 9600, "", d.clone(), ccsds_encode(&d, 255), vec![], 0.0);
+    push(
+        Framing::CcsdsRs,
+        9600,
+        "",
+        d.clone(),
+        ccsds_encode(&d, 255),
+        vec![],
+        0.0,
+    );
     let d = csp(1, 10, 31, 0, "AX100 at 4800 baud");
-    push(Framing::Ax100Mode5, 4800, "", d.clone(), ax100_mode5_encode(&d), vec![], 0.0);
-    let d = csp(3, 10, 31, 0, "U482C beacon: AFSK 4800 on 3600 Hz, RS + scrambler");
+    push(
+        Framing::Ax100Mode5,
+        4800,
+        "",
+        d.clone(),
+        ax100_mode5_encode(&d),
+        vec![],
+        0.0,
+    );
+    let d = csp(
+        3,
+        10,
+        31,
+        0,
+        "U482C beacon: AFSK 4800 on 3600 Hz, RS + scrambler",
+    );
     push(
         Framing::U482c,
         4800,
@@ -119,12 +179,24 @@ fn items() -> Vec<Item> {
     d.resize(223, 0x5A);
     let bits = ccsds_concat_encode(&d, &ConcatParams::default());
     push(Framing::CcsdsConcat, 9600, "", d, vec![], bits, 0.0);
-    let mut ax = ax25_frame("RS20S", "CQ", "USP test frame: PLS, CCSDS conv + RS, AX.25 inside");
+    let mut ax = ax25_frame(
+        "RS20S",
+        "CQ",
+        "USP test frame: PLS, CCSDS conv + RS, AX.25 inside",
+    );
     ax.truncate(ax.len() - 2); // the RS code protects it
     let bits = usp_encode(&ax);
     push(Framing::Usp, 9600, "RS20S", ax, vec![], bits, 0.0);
     let d = b"NGHam test payload: size tag, RS(47,31), CRC-16".to_vec();
-    push(Framing::Ngham, 4800, "", d.clone(), ngham_encode(&d, 0, true), vec![], 0.0);
+    push(
+        Framing::Ngham,
+        4800,
+        "",
+        d.clone(),
+        ngham_encode(&d, 0, true),
+        vec![],
+        0.0,
+    );
     let mut mf = MobitexFrame {
         control: [0x20, 0x01],
         callsign: "DP0TST".into(),
@@ -202,8 +274,10 @@ struct Mod {
 
 impl Mod {
     fn silence(&mut self, sec: f64) {
-        self.out
-            .extend(std::iter::repeat_n(Complex32::default(), (sec * RATE) as usize));
+        self.out.extend(std::iter::repeat_n(
+            Complex32::default(),
+            (sec * RATE) as usize,
+        ));
     }
     fn push(&mut self, dev: f64) {
         self.theta += 2.0 * PI * dev / RATE;
@@ -212,8 +286,10 @@ impl Mod {
         } else if self.theta < -PI {
             self.theta += 2.0 * PI;
         }
-        self.out
-            .push(Complex32::new(self.theta.cos() as f32, self.theta.sin() as f32));
+        self.out.push(Complex32::new(
+            self.theta.cos() as f32,
+            self.theta.sin() as f32,
+        ));
     }
     fn afsk(&mut self, levels: &[u8]) {
         let mut ph = 0.0f64;
@@ -340,7 +416,13 @@ impl CubesatGen {
         Self::with_options(id, only, 0.0, 0.0, 0.0)
     }
     /// `cfo_hz` carrier offset, `drift_hz_s` a Doppler ramp, `ppm` the transmitter clock error.
-    pub fn with_options(id: ModeId, only: Option<Framing>, cfo_hz: f64, drift_hz_s: f64, ppm: f64) -> Self {
+    pub fn with_options(
+        id: ModeId,
+        only: Option<Framing>,
+        cfo_hz: f64,
+        drift_hz_s: f64,
+        ppm: f64,
+    ) -> Self {
         let (_, bb) = cycle(only);
         CubesatGen {
             id,

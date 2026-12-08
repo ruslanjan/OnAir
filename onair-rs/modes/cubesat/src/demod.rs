@@ -166,7 +166,9 @@ impl FmFront {
             if self.afc_on {
                 // fast while far off (two blocks in a row agree), slowly once close, so FM clicks of a weak signal do not move it. Only an
                 // error of more than 1.5 kHz is mixed out (released below 1 kHz): a small one does no harm to the demodulators
-                let far = cfo.abs() > 1500.0 && self.last_blk_cfo.abs() > 1500.0 && cfo * self.last_blk_cfo > 0.0;
+                let far = cfo.abs() > 1500.0
+                    && self.last_blk_cfo.abs() > 1500.0
+                    && cfo * self.last_blk_cfo > 0.0;
                 self.afc_est = (self.afc_est
                     + if far { 0.6 } else { 0.03 } * (self.afc_hz + cfo - self.afc_est))
                     .clamp(-self.afc_max, self.afc_max);

@@ -369,7 +369,10 @@ impl ConcatParams {
     }
     pub fn valid(&self) -> bool {
         let i = self.interleave.max(1);
-        self.frame_size >= i && self.frame_size % i == 0 && self.frame_size / i <= 223 && i <= 8
+        self.frame_size >= i
+            && self.frame_size.is_multiple_of(i)
+            && self.frame_size / i <= 223
+            && i <= 8
     }
 }
 
@@ -919,7 +922,11 @@ mod tests {
             MobitexVariant::Beesat1,
             MobitexVariant::Beesat9,
         ] {
-            let nb = if variant == MobitexVariant::Beesat9 { 32 } else { 5 };
+            let nb = if variant == MobitexVariant::Beesat9 {
+                32
+            } else {
+                5
+            };
             let f = MobitexFrame {
                 control: [0x20, 0x02],
                 callsign: if variant == MobitexVariant::Beesat1 {
