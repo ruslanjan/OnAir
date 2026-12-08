@@ -2743,9 +2743,13 @@ dependencies = [
 name = "onair-mode-hdr"
 version = "0.1.0"
 dependencies = [
+ "jpeg-decoder",
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "png",
+ "rustfft",
 ]
 
 [[package]]
