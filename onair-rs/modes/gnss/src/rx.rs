@@ -17,6 +17,8 @@ const MAX_CHANNELS: usize = 12;
 const SEARCH_EVERY_MS: u64 = 4;
 /// PRNs searched in one captured block.
 const SEARCHES_PER_BLOCK: u32 = 4;
+/// Seconds between two searches of the whole sky once four or more satellites are tracked.
+const SWEEP_PAUSE_S: u64 = 5;
 /// Samples per second (an integer at 2.048 MS/s).
 const SECOND: u64 = 2_048_000;
 
@@ -169,8 +171,8 @@ impl GpsRx {
             }
         }
         self.n += x.len() as u64;
-        self.collect(out);
         if self.n % N as u64 == 0 {
+            self.collect(out);
             self.millisecond();
             if self.n % SECOND == 0 {
                 self.epoch(out);
@@ -228,9 +230,14 @@ impl GpsRx {
         }
         // the next PRN that no channel has
         let mut prn = None;
+        let mut pause = false;
         for _ in 0..32 {
             let p = self.next_prn;
             self.next_prn = if p >= 32 { 1 } else { p + 1 };
+            if p == 32 && self.channels.len() >= 4 {
+                // a whole sweep done with a fix possible: look again later
+                pause = true;
+            }
             if !self.channels.iter().any(|c| c.prn == p) {
                 prn = Some(p);
                 break;
@@ -246,7 +253,10 @@ impl GpsRx {
             }
         }
         self.searches_left = self.searches_left.saturating_sub(1);
-        if self.searches_left == 0 || self.channels.len() >= MAX_CHANNELS {
+        if pause {
+            self.next_search = self.n + SWEEP_PAUSE_S * SECOND;
+        }
+        if pause || self.searches_left == 0 || self.channels.len() >= MAX_CHANNELS {
             self.captured_at = None;
         }
     }

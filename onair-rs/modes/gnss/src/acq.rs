@@ -131,9 +131,13 @@ impl Acquirer {
             self.power.iter_mut().for_each(|p| *p = 0.0);
             for ms in 0..ACQ_MS {
                 let s = &self.spectra[h * ACQ_MS + ms];
-                for (m, w) in self.work.iter_mut().enumerate() {
-                    let idx = (m as i64 + i64::from(k)).rem_euclid(N as i64) as usize;
-                    *w = s[idx] * code[m];
+                let k = (i64::from(k)).rem_euclid(N as i64) as usize;
+                let (head, tail) = self.work.split_at_mut(N - k);
+                for ((w, &x), &c) in head.iter_mut().zip(&s[k..]).zip(&code[..N - k]) {
+                    *w = x * c;
+                }
+                for ((w, &x), &c) in tail.iter_mut().zip(&s[..k]).zip(&code[N - k..]) {
+                    *w = x * c;
                 }
                 self.ifft.process_with_scratch(&mut self.work, &mut self.scratch);
                 for (p, w) in self.power.iter_mut().zip(self.work.iter()) {

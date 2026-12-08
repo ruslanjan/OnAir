@@ -77,18 +77,58 @@ pub struct SimSat {
 struct Chan {
     sat: SimSat,
     words: [[u32; 10]; 3],
-    code: [f32; CA_LEN],
+    /// The code three times over, times the amplitude.
+    code3: Vec<f32>,
     amp: f32,
-    // running state over one segment
-    chip_abs: i64,
-    ci: usize,
-    frac: f64,
-    dchip: f64,
-    rot: Complex32,
-    drot: Complex32,
-    bit: f32,
+    // running state over one segment: code phase (chips << 32 from the start of
+    // the code period the segment began in) and its step, the chip where the
+    // data bit changes and the bits before and after it
+    phase: u64,
+    step: u64,
+    edge: u64,
+    bits: [f32; 2],
+    /// Carrier phase and its step per sample (turns << 32).
+    cphase: u32,
+    cstep: u32,
     sf_cache: (i64, [u8; 300]),
 }
+
+/// 65536 samples of a unit Gaussian (inverse of the normal distribution at
+/// evenly spaced probabilities), picked by random 16 bit indexes.
+static GAUSS: std::sync::LazyLock<Vec<f32>> = std::sync::LazyLock::new(|| {
+    (0..65_536)
+        .map(|k| inv_normal((f64::from(k) + 0.5) / 65_536.0) as f32)
+        .collect()
+});
+
+/// The inverse of the standard normal distribution (Acklam's rational
+/// approximation, relative error below 1.2e-9).
+fn inv_normal(p: f64) -> f64 {
+    const A: [f64; 6] = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.383577518672690e2, -3.066479806614716e1, 2.506628277459239];
+    const B: [f64; 5] = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1];
+    const C: [f64; 6] = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const D: [f64; 4] = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416];
+    let tail = |q: f64| (((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5]) / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0);
+    if p < 0.02425 {
+        tail((-2.0 * p.ln()).sqrt())
+    } else if p > 1.0 - 0.02425 {
+        -tail((-2.0 * (1.0 - p).ln()).sqrt())
+    } else {
+        let q = p - 0.5;
+        let r = q * q;
+        (((((A[0] * r + A[1]) * r + A[2]) * r + A[3]) * r + A[4]) * r + A[5]) * q / (((((B[0] * r + B[1]) * r + B[2]) * r + B[3]) * r + B[4]) * r + 1.0)
+    }
+}
+
+/// exp(+j 2 pi k / 4096).
+static CARRIER: std::sync::LazyLock<Vec<Complex32>> = std::sync::LazyLock::new(|| {
+    (0..4096)
+        .map(|k| {
+            let a = 2.0 * std::f64::consts::PI * f64::from(k) / 4096.0;
+            Complex32::new(a.cos() as f32, a.sin() as f32)
+        })
+        .collect()
+});
 
 struct Rng(u64);
 
@@ -114,21 +154,13 @@ fn sim_position(e: &Ephemeris, t: f64) -> ([f64; 3], f64) {
     let n = (MU / (a * a * a)).sqrt() + e.dn;
     let tk = t - e.toe;
     let m = e.m0 + n * tk;
-    // Kepler by bisection, then Newton
+    // Kepler by fixed-point steps (e < 0.03: 12 steps reach 1e-18), then one Newton step
     let mr = m - 2.0 * GPS_PI * (m / (2.0 * GPS_PI) + 0.5).floor();
-    let (mut lo, mut hi) = (mr - 1.0, mr + 1.0);
-    for _ in 0..60 {
-        let mid = 0.5 * (lo + hi);
-        if mid - e.e * mid.sin() - mr > 0.0 {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
+    let mut ea = mr;
+    for _ in 0..12 {
+        ea = mr + e.e * ea.sin();
     }
-    let mut ea = 0.5 * (lo + hi);
-    for _ in 0..3 {
-        ea -= (ea - e.e * ea.sin() - mr) / (1.0 - e.e * ea.cos());
-    }
+    ea -= (ea - e.e * ea.sin() - mr) / (1.0 - e.e * ea.cos());
     let nu = 2.0 * ((1.0 + e.e).sqrt() * (ea / 2.0).sin()).atan2((1.0 - e.e).sqrt() * (ea / 2.0).cos());
     let phi = nu + e.omega;
     let u = phi + e.cus * (2.0 * phi).sin() + e.cuc * (2.0 * phi).cos();
@@ -170,7 +202,6 @@ pub struct GpsSim {
     n: u64,
     rng: Rng,
     noise_sigma: f32,
-    spare: Option<f32>,
     rate: f64,
 }
 
@@ -229,28 +260,28 @@ impl GpsSim {
         cands.sort_by(|a, b| b.el.total_cmp(&a.el));
         cands.truncate(cfg.max_sats);
         let rate = FS * (1.0 + cfg.sro_ppm * 1e-6);
-        let noise_sigma = (cfg.noise_power / 2.0).sqrt() as f32;
+        let noise_sigma = (cfg.noise_power / 4.0).sqrt() as f32;
         let chans = cands
             .into_iter()
             .map(|s| {
                 let amp = (10f64.powf(s.cn0 / 10.0) * cfg.noise_power / FS).sqrt() as f32;
+                let code = ca_code_f32(s.eph.prn).unwrap_or([1.0; CA_LEN]);
                 Chan {
                     words: encode_ephemeris(&s.eph),
-                    code: ca_code_f32(s.eph.prn).unwrap_or([1.0; CA_LEN]),
+                    code3: (0..3 * CA_LEN).map(|i| code[i % CA_LEN] * amp).collect(),
                     sat: s,
                     amp,
-                    chip_abs: 0,
-                    ci: 0,
-                    frac: 0.0,
-                    dchip: 0.0,
-                    rot: Complex32::new(1.0, 0.0),
-                    drot: Complex32::new(1.0, 0.0),
-                    bit: 1.0,
+                    phase: 0,
+                    step: 0,
+                    edge: u64::MAX,
+                    bits: [1.0; 2],
+                    cphase: 0,
+                    cstep: 0,
                     sf_cache: (-1, [0; 300]),
                 }
             })
             .collect();
-        GpsSim { cfg, rx, iono, utc, chans, n: 0, rng, noise_sigma, spare: None, rate }
+        GpsSim { cfg, rx, iono, utc, chans, n: 0, rng, noise_sigma, rate }
     }
 
     /// The satellites in the sky.
@@ -286,8 +317,8 @@ impl GpsSim {
         encode_subframe(&w)
     }
 
-    fn bit_value(&mut self, k: usize) -> f32 {
-        let chip = self.chans[k].chip_abs;
+    /// The data bit (+1 / -1) of channel `k` at absolute chip `chip`.
+    fn bit_value(&mut self, k: usize, chip: i64) -> f32 {
         let bit = chip.div_euclid(20_460);
         let s = bit.div_euclid(300);
         if self.chans[k].sf_cache.0 != s {
@@ -315,31 +346,19 @@ impl GpsSim {
             let rel1 = t1 - cfg.start_tow;
             let cyc0 = -L1_HZ * g0.1 + cfg.cfo_hz * rel0;
             let cyc1 = -L1_HZ * g1.1 + cfg.cfo_hz * rel1;
+            let chip = c0.floor() as i64;
+            let base = chip - chip.rem_euclid(CA_LEN as i64);
+            let next_edge = (chip.div_euclid(20_460) + 1) * 20_460;
+            let b0 = self.bit_value(k, chip);
+            let b1 = self.bit_value(k, next_edge);
             let ch = &mut self.chans[k];
-            ch.chip_abs = c0.floor() as i64;
-            ch.frac = c0 - c0.floor();
-            ch.ci = ch.chip_abs.rem_euclid(CA_LEN as i64) as usize;
-            ch.dchip = (c1 - c0) / len as f64;
-            let ph = (cyc0 - cyc0.floor()) * 2.0 * std::f64::consts::PI;
-            ch.rot = Complex32::new(ph.cos() as f32, ph.sin() as f32);
-            let dph = (cyc1 - cyc0) / len as f64 * 2.0 * std::f64::consts::PI;
-            ch.drot = Complex32::new(dph.cos() as f32, dph.sin() as f32);
-            ch.bit = 0.0;
+            ch.phase = ((c0 - base as f64) * 4_294_967_296.0) as u64;
+            ch.step = ((c1 - c0) / len as f64 * 4_294_967_296.0) as u64;
+            ch.edge = (next_edge - base) as u64;
+            ch.bits = [b0, b1];
+            ch.cphase = ((cyc0 - cyc0.floor()) * 4_294_967_296.0) as u64 as u32;
+            ch.cstep = ((cyc1 - cyc0) / len as f64 * 4_294_967_296.0).round() as i64 as u32;
         }
-        for k in 0..self.chans.len() {
-            self.chans[k].bit = self.bit_value(k);
-        }
-    }
-
-    fn gauss(&mut self) -> f32 {
-        if let Some(v) = self.spare.take() {
-            return v;
-        }
-        let (u1, u2) = (self.rng.u(), self.rng.u());
-        let r = (-2.0 * u1.ln()).sqrt();
-        let a = 2.0 * std::f64::consts::PI * u2;
-        self.spare = Some((r * a.sin()) as f32);
-        (r * a.cos()) as f32
     }
 
     /// Next samples.
@@ -351,28 +370,29 @@ impl GpsSim {
                 self.segment(self.n, 2048);
             }
             let len = (2048 - pos).min(out.len() - i);
+            let g = &*GAUSS;
+            let tab = &*CARRIER;
             for o in out[i..i + len].iter_mut() {
-                let (a, b) = (self.gauss(), self.gauss());
-                *o = Complex32::new(a * self.noise_sigma, b * self.noise_sigma);
+                let r = self.rng.next();
+                let (a, b) = (g[(r >> 48) as usize], g[((r >> 32) & 0xFFFF) as usize]);
+                let (c, d) = (g[((r >> 16) & 0xFFFF) as usize], g[(r & 0xFFFF) as usize]);
+                // two table values each: closer to a Gaussian than one
+                *o = Complex32::new((a + c) * self.noise_sigma, (b + d) * self.noise_sigma);
             }
-            for k in 0..self.chans.len() {
+            for ch in self.chans.iter_mut() {
+                let (mut ph, mut cp) = (ch.phase, ch.cphase);
+                let (step, cstep, edge, bits) = (ch.step, ch.cstep, ch.edge, ch.bits);
+                let code = &ch.code3[..];
                 for o in out[i..i + len].iter_mut() {
-                    let ch = &mut self.chans[k];
-                    *o += ch.rot * (ch.code[ch.ci] * ch.bit * ch.amp);
-                    ch.rot *= ch.drot;
-                    ch.frac += ch.dchip;
-                    if ch.frac >= 1.0 {
-                        ch.frac -= 1.0;
-                        ch.chip_abs += 1;
-                        ch.ci += 1;
-                        if ch.ci == CA_LEN {
-                            ch.ci = 0;
-                            if ch.chip_abs.rem_euclid(20_460) == 0 {
-                                self.chans[k].bit = self.bit_value(k);
-                            }
-                        }
-                    }
+                    let idx = (ph >> 32) as usize;
+                    let b = if (idx as u64) < edge { bits[0] } else { bits[1] };
+                    let c = code.get(idx).copied().unwrap_or(0.0);
+                    *o += tab[(cp >> 20) as usize] * (c * b);
+                    cp = cp.wrapping_add(cstep);
+                    ph += step;
                 }
+                ch.phase = ph;
+                ch.cphase = cp;
             }
             i += len;
             self.n += len as u64;
