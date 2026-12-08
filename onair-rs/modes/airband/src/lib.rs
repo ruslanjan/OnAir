@@ -9,6 +9,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod dme;
 pub mod ident;
 pub mod ndb;
 pub mod vor;
@@ -67,5 +68,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(ndb::NdbRx::new()),
         generator: Some(|| Box::new(ndb::test_gen())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: dme::ID,
+            name: "DME",
+            group: "Navaids & Radar",
+            blurb: "DME: distance measuring equipment beacons, pulse pairs and ident",
+            default_frequency: 1104.0e6,
+            sample_rate: dme::RATE,
+            source_rate: dme::RATE,
+            bandwidth: 1_000_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "dme distance measuring equipment navigation ils vor tacan x y channel ident beacon aviation",
+        },
+        receiver: || Box::new(dme::DmeRx::default()),
+        generator: Some(|| Box::new(dme::test_gen())),
     },
 ];
