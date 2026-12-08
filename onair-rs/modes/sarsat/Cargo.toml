@@ -11,3 +11,6 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
+onair_ax25 = { path = "../../../rust/onair_ax25" }
