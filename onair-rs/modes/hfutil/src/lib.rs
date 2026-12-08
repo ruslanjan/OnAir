@@ -8,6 +8,7 @@
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::too_many_arguments)]
 
+pub mod ale;
 pub mod common;
 pub mod fsk;
 pub mod fskmode;
@@ -139,6 +140,23 @@ pub const MODES: &[ModeDef] = &[
         rx_coquelet,
         gen_coquelet
     ),
+    ModeDef {
+        info: ModeInfo {
+            id: ale::ID,
+            name: "HF ALE",
+            group: HF_DATA,
+            blurb: "HF ALE: who calls whom, soundings and AMD messages",
+            default_frequency: 14.109e6,
+            sample_rate: ale::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_500.0,
+            audio: false,
+            keys: "ale 2g hf automatic link establishment 188-141 fed-std-1045 hfn sounding amd lqa amateur digital",
+        },
+        receiver: ale::receiver,
+        generator: Some(ale::generator),
+    },
 ];
 
 #[cfg(test)]
