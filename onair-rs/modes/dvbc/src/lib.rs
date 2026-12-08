@@ -6,6 +6,7 @@
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
 pub mod c;
+pub mod c2;
 pub mod scope;
 pub mod util;
 
