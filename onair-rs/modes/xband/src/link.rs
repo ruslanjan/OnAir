@@ -173,7 +173,7 @@ const fn l(
 use Fec as F;
 use Mod as M;
 
-const LINKS: [Link; 20] = [
+pub const LINKS: [Link; 20] = [
     l("jpss_hrd_npp_noaa_20", "JPSS HRD (NPP, NOAA-20)", 7812.0, 25e6, 18e6, 15e6, 0.5, M::Qpsk, F::Conv, 1024, (4, 16, 0), true, false, (true, 4, false), false, false, 884, 0, false, "VIIRS, ATMS", DISH8),
     l("jpss_hrd_noaa_21", "JPSS HRD (NOAA-21)", 7812.0, 40e6, 32e6, 25e6, 0.5, M::Oqpsk, F::Conv, 1279, (5, 16, 0), true, false, (true, 4, false), false, false, 1094, 9, false, "VIIRS, ATMS", DISH8),
     l("eos_db_aqua_aura", "EOS DB (Aqua, Aura)", 8160.0, 15e6, 10e6, 7.5e6, 0.5, M::Oqpsk, F::None, 1024, (4, 16, 0), false, true, (true, 4, false), false, false, 884, 0, false, "MODIS", DISH8),
