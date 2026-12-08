@@ -18,6 +18,7 @@ pub mod cwkeying;
 pub mod fskan;
 pub mod glitch;
 pub mod hop;
+pub mod intermod;
 pub mod nfmdev;
 pub mod noisefloor;
 pub mod occbw;
@@ -26,6 +27,7 @@ pub mod papr;
 pub mod plnoise;
 pub mod sinad;
 pub mod speckurt;
+pub mod tracks;
 pub mod txstab;
 pub mod yfactor;
 
@@ -276,5 +278,18 @@ pub const MODES: &[ModeDef] = &[
         "burst transient short transmission key fob sensor repetition period tdma wide capture",
         burst::receiver,
         burst::generator,
+    ),
+    def(
+        intermod::ID,
+        "Intermodulation finder",
+        HUNT,
+        "Intermod finder: products of strong signals and their verdict",
+        145.0e6,
+        intermod::RATE,
+        intermod::RATE,
+        2_000_000.0,
+        "intermodulation intermod imd third order product overload front end sdr attenuator ghost signal",
+        intermod::receiver,
+        intermod::generator,
     ),
 ];
