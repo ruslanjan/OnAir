@@ -2431,8 +2431,11 @@ name = "onair-mode-bgan"
 version = "0.1.0"
 dependencies = [
  "log",
+ "miniz_oxide 0.8.9",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "rustfft",
 ]
 
 [[package]]

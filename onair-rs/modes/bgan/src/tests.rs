@@ -134,3 +134,86 @@ fn every_bearer_decodes() {
         assert!(r.ok >= 8 && r.bearer == bi as i32 && r.spot == 77 && r.mcc == 901, "{}", b.name);
     }
 }
+
+pub fn run_rx(
+    carriers: &[crate::generator::SynthCarrier],
+    cn0: f64,
+    secs: f64,
+    chunk: usize,
+) -> (crate::rx::BganReceiver, Vec<onair_core::Decode>, Vec<onair_core::TableOut>) {
+    use onair_core::{Receiver, RxOutput};
+    let mut synth = crate::generator::BganSynth::new(crate::RATE, cn0, carriers, 9);
+    let mut rx = crate::rx::BganReceiver::new();
+    rx.set_tuning(1545.5e6, 0.0);
+    let mut buf = vec![Complex32::default(); 100_000];
+    let mut out = RxOutput::default();
+    let mut decodes = Vec::new();
+    let mut tables = Vec::new();
+    let total = (crate::RATE * secs) as usize;
+    let mut done = 0;
+    while done < total {
+        let n = (total - done).min(buf.len());
+        synth.fill(&mut buf[..n]);
+        for c in buf[..n].chunks(chunk) {
+            out.clear();
+            rx.process(c, &mut out);
+            decodes.append(&mut out.decodes);
+            if !out.tables.is_empty() {
+                tables = std::mem::take(&mut out.tables);
+            }
+        }
+        done += n;
+    }
+    (rx, decodes, tables)
+}
+
+#[test]
+fn receiver_finds_and_decodes_five_carriers() {
+    let t0 = std::time::Instant::now();
+    let (rx, decodes, tables) = run_rx(&crate::generator::DEFAULT_CARRIERS, 72.0, 8.0, 50_000);
+    eprintln!("{:.1} s", t0.elapsed().as_secs_f64());
+    let rows = rx.rows();
+    for r in &rows {
+        eprintln!("{:.4} MHz w {:.0} kind {} {} {} state {} cn0 {:.1} spot {} beam {} plmn {} sat {} load {:.0}%",
+            r.freq_hz / 1e6, r.width_hz, r.kind, r.bearer, r.subtype, r.state, r.cn0_dbhz, r.spot_beam, r.beam_type, r.plmn, r.satellite, r.load * 100.0);
+    }
+    for d in decodes.iter().take(12) {
+        eprintln!("{} {:?}", d.summary, d.fields);
+    }
+    eprintln!("{} decodes; status {}", decodes.len(), onair_core::Receiver::status(&rx).text);
+    for t in &tables {
+        eprintln!("table {} {:?}", t.key, t.rows);
+    }
+    let decoded = rows.iter().filter(|r| r.kind == 1 && r.state == 2).count();
+    assert!(decoded >= 5, "decoded {decoded}");
+    let expect = [("F80T0.25Q-1B", 0, 0), ("F80T1Q-4B", 12, 1), ("F80T1X-4B", 77, 2), ("F80T4.5X-8B", 112, 2), ("FR80T5X16-9B", 113, 2)];
+    for (b, spot, beam) in expect {
+        assert!(rows.iter().any(|r| r.bearer == b && r.spot_beam == spot && r.beam_type == beam), "{b}");
+    }
+    assert!(rows.iter().all(|r| r.plmn == "901-11" || r.kind != 1));
+    assert!(!decodes.is_empty() && decodes.len() < 200);
+    assert!(tables.iter().any(|t| t.key == "beams" && t.rows.len() >= 5));
+    assert!(onair_core::Receiver::status(&rx).locked);
+}
+
+#[test]
+#[ignore]
+fn timing_parts() {
+    let mut synth = crate::generator::BganSynth::new(crate::RATE, 72.0, &crate::generator::DEFAULT_CARRIERS, 9);
+    let mut buf = vec![Complex32::default(); 2_000_000];
+    let t0 = std::time::Instant::now();
+    synth.fill(&mut buf);
+    eprintln!("gen 1 s: {:.2}", t0.elapsed().as_secs_f64());
+    let mut m = onair_dsp::Mixer::new(2e6, 1e5);
+    let mut r = onair_dsp::Resampler::with_passband(2e6, 500e3, 0.7);
+    let mut o = Vec::new();
+    let t0 = std::time::Instant::now();
+    let mut w = buf.clone();
+    m.process_in_place(&mut w);
+    r.process(&w, &mut o);
+    eprintln!("mix+resample 1 s: {:.2}", t0.elapsed().as_secs_f64());
+    let mut d = crate::demod::BearerDemod::new(500e3, 168000).unwrap();
+    let t0 = std::time::Instant::now();
+    d.feed(&o);
+    eprintln!("demod 1 s: {:.2}", t0.elapsed().as_secs_f64());
+}

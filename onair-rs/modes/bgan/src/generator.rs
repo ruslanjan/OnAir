@@ -67,6 +67,8 @@ pub struct BearerGen {
     ph_fade: f64,
     since_start: u64,
     rng: u32,
+    phasor: num_complex::Complex64,
+    step: num_complex::Complex64,
 }
 
 impl BearerGen {
@@ -87,6 +89,8 @@ impl BearerGen {
             ph_fade: 0.0,
             since_start: 0,
             rng: c.seed.wrapping_mul(2_654_435_761) | 1,
+            phasor: num_complex::Complex64::new(1.0, 0.0),
+            step: num_complex::Complex64::from_polar(1.0, 2.0 * PI * c.offset_hz / c.fs),
             c,
         };
         g.next_frame();
@@ -157,31 +161,47 @@ impl BearerGen {
             let ci = r.floor() as i64;
             let frac = r - ci as f64;
             let mut v = Complex32::default();
+            let pos0 = (frac + HALF as f64) * TAB_PER_SYM as f64;
+            let ip0 = pos0 as usize;
+            let f = (pos0 - ip0 as f64) as f32;
             for k in -HALF + 1..=HALF {
                 let si = ci + k;
                 if si < 0 || si >= self.stream.len() as i64 {
                     continue;
                 }
-                let pos = (frac - k as f64 + HALF as f64) * TAB_PER_SYM as f64;
-                let ip = pos as usize;
-                if pos < 0.0 || ip + 1 >= self.rrc.len() {
+                // floor((frac - k + HALF) * TAB_PER_SYM)
+                let ip = ip0 as i64 - k * TAB_PER_SYM as i64;
+                if ip < 0 {
                     continue;
                 }
-                let f = (pos - ip as f64) as f32;
+                let ip = ip as usize;
+                if ip + 1 >= self.rrc.len() {
+                    continue;
+                }
                 v += self.stream[si as usize] * (self.rrc[ip] * (1.0 - f) + self.rrc[ip + 1] * f);
             }
-            let t = self.since_start as f64 / fs;
-            let f_hz = self.c.offset_hz + self.c.drift_hz_per_sec * t;
-            self.ph += 2.0 * PI * f_hz / fs;
-            if self.ph > 2.0 * PI {
-                self.ph -= 2.0 * PI;
-            } else if self.ph < -2.0 * PI {
-                self.ph += 2.0 * PI;
-            }
-            let mut g = Complex32::new(
-                (self.ph.cos() * self.c.amplitude) as f32,
-                (self.ph.sin() * self.c.amplitude) as f32,
-            );
+            let mut g = if self.c.drift_hz_per_sec == 0.0 {
+                // a phasor, renormalised now and then (the same as the phase below, cheaper)
+                let p = self.phasor;
+                self.phasor *= self.step;
+                if self.since_start % 1024 == 0 {
+                    self.phasor /= self.phasor.norm();
+                }
+                Complex32::new((p.re * self.c.amplitude) as f32, (p.im * self.c.amplitude) as f32)
+            } else {
+                let t = self.since_start as f64 / fs;
+                let f_hz = self.c.offset_hz + self.c.drift_hz_per_sec * t;
+                self.ph += 2.0 * PI * f_hz / fs;
+                if self.ph > 2.0 * PI {
+                    self.ph -= 2.0 * PI;
+                } else if self.ph < -2.0 * PI {
+                    self.ph += 2.0 * PI;
+                }
+                Complex32::new(
+                    (self.ph.cos() * self.c.amplitude) as f32,
+                    (self.ph.sin() * self.c.amplitude) as f32,
+                )
+            };
             if self.c.fade_hz > 0.0 && self.c.fade_depth > 0.0 {
                 self.ph_fade += 2.0 * PI * self.c.fade_hz / fs;
                 let a = 1.0 - self.c.fade_depth * 0.5 * (1.0 + self.ph_fade.sin());

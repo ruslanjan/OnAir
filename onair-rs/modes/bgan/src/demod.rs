@@ -258,10 +258,6 @@ impl BearerDemod {
         self.sps_est = self.sps_nom;
     }
 
-    fn y_end(&self) -> i64 {
-        self.y_base + self.y.len() as i64
-    }
-
     fn at(&self, t: f64) -> Complex32 {
         let r = t - self.y_base as f64;
         if !r.is_finite() {
