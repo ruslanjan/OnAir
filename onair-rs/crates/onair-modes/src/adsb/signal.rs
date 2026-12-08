@@ -329,7 +329,7 @@ impl AdsbGen {
 
 impl Generator for AdsbGen {
     fn mode(&self) -> ModeId {
-        ModeId::Adsb
+        crate::adsb::ID
     }
 
     fn generate(&mut self, out: &mut [Complex32]) {

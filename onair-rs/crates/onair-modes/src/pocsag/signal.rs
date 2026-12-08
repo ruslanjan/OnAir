@@ -291,7 +291,7 @@ impl PocsagGen {
 
 impl Generator for PocsagGen {
     fn mode(&self) -> ModeId {
-        ModeId::Pocsag
+        crate::pocsag::ID
     }
 
     fn generate(&mut self, out: &mut [Complex32]) {

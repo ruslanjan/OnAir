@@ -2,11 +2,11 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! The app's hold on the engine. The UI only calls the non-blocking parts of
-//! the engine API (`send`, `snapshot`, `take_decodes`). If the engine fails
+//! the engine API (`send`, `snapshot`, `take_decodes`, `take_text`). If the engine fails
 //! (a panic), the slot keeps the message for the status bar and the app goes
 //! on without an engine until the user starts it again.
 
-use onair_core::Decode;
+use onair_core::{Decode, TextOut};
 use onair_engine::{Command, Engine, EngineConfig, Snapshot};
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -81,6 +81,11 @@ impl EngineSlot {
             .unwrap_or_default()
     }
 
+    pub fn take_text(&mut self, max: usize) -> Vec<TextOut> {
+        self.guard("take_text", |e| e.take_text(max))
+            .unwrap_or_default()
+    }
+
     /// Ask the engine thread to stop and drop the handle.
     pub fn shutdown(&mut self) {
         self.send(Command::Shutdown);
@@ -111,6 +116,7 @@ mod tests {
         assert!(!s.send(Command::Start));
         assert!(s.snapshot().is_none());
         assert!(s.take_decodes(10).is_empty());
+        assert!(s.take_text(10).is_empty());
         s.shutdown();
     }
 }

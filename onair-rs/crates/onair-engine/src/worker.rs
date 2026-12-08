@@ -7,13 +7,17 @@
 
 use crate::audio::{AudioCtl, AudioOut};
 use crate::deps::{self, AudioResampler, Mixer, Resampler, Spectrum};
-use crate::{Command, EngineConfig, Snapshot};
+use crate::{
+    Command, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TEXT_PIECE, Snapshot,
+};
 use crossbeam_channel::{
     Receiver as ChanRx, RecvTimeoutError, Sender as ChanTx, TryRecvError, TrySendError,
 };
 use onair_core::{
-    Complex32, Decode, Error, Hz, ModeId, Receiver, Result, RxOutput, RxStatus, Source, SourceKind,
+    Complex32, Decode, Error, Hz, ImageOut, ModeId, ModeInfo, Param, Receiver, Result, RxOutput,
+    RxStatus, Source, SourceKind, TableOut, TextOut,
 };
+use onair_modes::registry;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -32,7 +36,8 @@ const PACE_SLACK: Duration = Duration::from_millis(500);
 
 /// Opens a source; the mode tells a radio which sample rate to use.
 pub(crate) type OpenFn = Box<dyn Fn(&SourceKind, ModeId) -> Result<Box<dyn Source>> + Send>;
-pub(crate) type RxFn = Box<dyn Fn(ModeId) -> Box<dyn Receiver> + Send>;
+/// Makes the receiver of a mode; None for an unknown mode.
+pub(crate) type RxFn = Box<dyn Fn(ModeId) -> Option<Box<dyn Receiver>> + Send>;
 
 /// How the engine makes sources and receivers (the tests give fakes).
 pub(crate) struct Factories {
@@ -107,10 +112,10 @@ struct Pipeline {
 }
 
 impl Pipeline {
-    fn new(rx: Box<dyn Receiver>, mode: ModeId, in_rate: f64, offset: Hz) -> Pipeline {
+    fn new(rx: Box<dyn Receiver>, info: &ModeInfo, in_rate: f64, offset: Hz) -> Pipeline {
         Pipeline {
             mixer: Mixer::new(in_rate, -offset),
-            resampler: Resampler::new(in_rate, mode.sample_rate()),
+            resampler: Resampler::new(in_rate, info.sample_rate),
             rx,
             mixed: Vec::new(),
             resampled: Vec::new(),
@@ -124,12 +129,20 @@ enum Flow {
     Quit,
 }
 
+/// The output queues to the handle (both ends: the engine drops the oldest
+/// item itself when a queue is full).
+pub(crate) struct Queues {
+    pub dec_tx: ChanTx<Decode>,
+    pub dec_rx: ChanRx<Decode>,
+    pub text_tx: ChanTx<TextOut>,
+    pub text_rx: ChanRx<TextOut>,
+}
+
 pub(crate) struct Worker {
     cfg: EngineConfig,
     f: Factories,
     cmd_rx: ChanRx<Command>,
-    dec_tx: ChanTx<Decode>,
-    dec_rx: ChanRx<Decode>,
+    q: Queues,
     shared: Arc<Shared>,
 
     kind: SourceKind,
@@ -163,6 +176,16 @@ pub(crate) struct Worker {
     audio_tried: bool,
     audio_frames: Vec<[f32; 2]>,
 
+    /// The receiver's settings (read after each build and `SetParam`).
+    params: Vec<Param>,
+    /// Settings the user changed for the current mode, applied again after
+    /// the receiver is rebuilt.
+    param_values: Vec<(String, String)>,
+    images: Vec<Arc<ImageOut>>,
+    tables: Vec<Arc<TableOut>>,
+    images_out: Arc<Vec<Arc<ImageOut>>>,
+    tables_out: Arc<Vec<Arc<TableOut>>>,
+
     dirty: bool,
     last_publish: Instant,
 }
@@ -173,11 +196,13 @@ impl Worker {
         start_now: bool,
         f: Factories,
         cmd_rx: ChanRx<Command>,
-        dec_tx: ChanTx<Decode>,
-        dec_rx: ChanRx<Decode>,
+        q: Queues,
         shared: Arc<Shared>,
     ) -> Worker {
         let fft = fft_size(cfg.fft_size);
+        let error = registry::info(cfg.mode)
+            .is_none()
+            .then(|| format!("unknown mode \"{}\"", cfg.mode));
         Worker {
             kind: cfg.source.clone(),
             mode: cfg.mode,
@@ -189,7 +214,7 @@ impl Worker {
             source: None,
             retry_at: None,
             backoff: BACKOFF_FIRST,
-            error: None,
+            error,
             source_name: describe_kind(&cfg.source),
             rate: 0.0,
             pipeline: None,
@@ -209,13 +234,18 @@ impl Worker {
             audio_error: None,
             audio_tried: false,
             audio_frames: Vec::new(),
+            params: Vec::new(),
+            param_values: Vec::new(),
+            images: Vec::new(),
+            tables: Vec::new(),
+            images_out: Arc::default(),
+            tables_out: Arc::default(),
             dirty: true,
             last_publish: Instant::now(),
             cfg,
             f,
             cmd_rx,
-            dec_tx,
-            dec_rx,
+            q,
             shared,
         }
     }
@@ -293,11 +323,21 @@ impl Worker {
                 self.error = None;
                 self.pipeline = None;
                 self.status = RxStatus::default();
+                self.params.clear();
+                self.param_values.clear();
+                self.images.clear();
+                self.tables.clear();
+                self.images_out = Arc::default();
+                self.tables_out = Arc::default();
+                self.audio_tried = false;
+                if registry::info(m).is_none() {
+                    self.error = Some(format!("unknown mode \"{m}\""));
+                }
                 let reopen = (self.f.rate_follows_mode)(&self.kind)
                     && self
                         .source
                         .as_ref()
-                        .is_some_and(|s| (s.sample_rate() - m.source_rate()).abs() > 0.5);
+                        .is_some_and(|s| (s.sample_rate() - deps::source_rate(m)).abs() > 0.5);
                 if reopen {
                     // the radio needs another rate: open() asks for it and
                     // rebuilds the pipeline
@@ -318,6 +358,7 @@ impl Worker {
                             if let Some(p) = self.pipeline.as_mut() {
                                 p.rx.reset();
                             }
+                            self.tune_receiver();
                         }
                         Err(e) => self.error = Some(format!("tune: {e}")),
                     }
@@ -332,7 +373,9 @@ impl Worker {
                     p.mixer.set_shift(-o);
                     p.rx.reset();
                 }
+                self.tune_receiver();
             }
+            Command::SetParam { key, value } => self.set_param(key, value),
             Command::SetGain(g) => {
                 self.gain = g;
                 if let Some(s) = self.source.as_mut()
@@ -418,6 +461,11 @@ impl Worker {
                     }
                     let block = (rate * 0.01).clamp(256.0, 131_072.0) as usize;
                     self.buf.resize(block, Complex32::default());
+                    let center = s.center_frequency();
+                    if let Some(p) = self.pipeline.as_mut() {
+                        let o = self.offset;
+                        let _ = catch_unwind(AssertUnwindSafe(|| p.rx.set_tuning(center, o)));
+                    }
                     if self
                         .error
                         .as_deref()
@@ -447,29 +495,170 @@ impl Worker {
         }
     }
 
-    /// Make the receiver of the current mode. A constructor that panics (a
-    /// mode not written yet) leaves no receiver and an error.
+    /// Make the receiver of the current mode, apply the settings the user
+    /// changed and the tuning, and read its settings. An unknown mode, or a
+    /// constructor that panics (a mode not written yet), leaves no receiver
+    /// and an error.
     fn new_receiver(&mut self) -> Option<Box<dyn Receiver>> {
         let make = &self.f.make_receiver;
         let mode = self.mode;
-        match guarded(mode, || make(mode)) {
-            Ok(rx) => Some(rx),
+        let made = guarded(mode, || make(mode));
+        let mut rx = match made {
+            Ok(Some(rx)) => rx,
+            Ok(None) => {
+                self.error = Some(format!("unknown mode \"{mode}\""));
+                self.dirty = true;
+                return None;
+            }
             Err(e) => {
                 self.error = Some(e);
                 self.dirty = true;
-                None
+                return None;
+            }
+        };
+        let center = self.tuned_center();
+        let offset = self.offset;
+        let values = &mut self.param_values;
+        let mut refused = None;
+        let applied = catch_unwind(AssertUnwindSafe(|| {
+            values.retain(|(k, v)| match rx.set_param(k, v) {
+                Ok(()) => true,
+                Err(e) => {
+                    refused = Some(format!("setting {k}: {e}"));
+                    false
+                }
+            });
+            rx.set_tuning(center, offset);
+            rx.params()
+        }));
+        match applied {
+            Ok(p) => {
+                self.params = p;
+                if refused.is_some() {
+                    self.error = refused;
+                }
+            }
+            Err(e) => {
+                self.error = Some(format!(
+                    "{}: settings failed ({})",
+                    registry::name(mode),
+                    panic_text(e.as_ref())
+                ));
+                self.params.clear();
+            }
+        }
+        self.dirty = true;
+        Some(rx)
+    }
+
+    fn build_pipeline(&mut self) {
+        let Some(info) = registry::info(self.mode) else {
+            self.pipeline = None;
+            self.params.clear();
+            self.error = Some(format!("unknown mode \"{}\"", self.mode));
+            self.dirty = true;
+            return;
+        };
+        self.pipeline = self
+            .new_receiver()
+            .map(|rx| Pipeline::new(rx, info, self.rate, self.offset));
+    }
+
+    /// The centre frequency in use: the source's, or the one asked for.
+    fn tuned_center(&self) -> Hz {
+        match (self.source.as_ref(), self.center) {
+            (Some(s), _) => s.center_frequency(),
+            (None, Some(c)) => c,
+            (None, None) => 0.0,
+        }
+    }
+
+    /// Tell the receiver the centre and the offset (after a retune).
+    fn tune_receiver(&mut self) {
+        let (center, offset) = (self.tuned_center(), self.offset);
+        if let Some(p) = self.pipeline.as_mut() {
+            let rx = &mut p.rx;
+            let _ = catch_unwind(AssertUnwindSafe(|| rx.set_tuning(center, offset)));
+        }
+    }
+
+    /// `Command::SetParam`: change it in the receiver and remember it.
+    fn set_param(&mut self, key: String, value: String) {
+        let Some(p) = self.pipeline.as_mut() else {
+            // no receiver now: keep it for the next one
+            self.param_values.retain(|(k, _)| *k != key);
+            self.param_values.push((key, value));
+            return;
+        };
+        let rx = &mut p.rx;
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            let r = rx.set_param(&key, &value);
+            (r, rx.params())
+        }));
+        match r {
+            Ok((Ok(()), params)) => {
+                self.params = params;
+                self.param_values.retain(|(k, _)| *k != key);
+                self.param_values.push((key, value));
+                if self
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.starts_with("setting"))
+                {
+                    self.error = None;
+                }
+            }
+            Ok((Err(e), params)) => {
+                self.params = params;
+                self.error = Some(format!("setting {key}: {e}"));
+            }
+            Err(e) => {
+                self.error = Some(format!(
+                    "{}: setting {key} failed ({})",
+                    registry::name(self.mode),
+                    panic_text(e.as_ref())
+                ));
             }
         }
     }
 
-    fn build_pipeline(&mut self) {
-        self.pipeline = self
-            .new_receiver()
-            .map(|rx| Pipeline::new(rx, self.mode, self.rate, self.offset));
+    /// Keep the latest image and table of each key; queue the text.
+    fn collect_outputs(&mut self, out: &mut RxOutput) {
+        for t in out.text.drain(..) {
+            let mut t = t;
+            if t.text.len() > MAX_TEXT_PIECE {
+                let mut end = MAX_TEXT_PIECE;
+                while !t.text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                t.text.truncate(end);
+            }
+            push_drop_oldest(&self.q.text_tx, &self.q.text_rx, &self.shared.dropped, t);
+        }
+        if !out.images.is_empty() {
+            for img in out.images.drain(..) {
+                if !img.is_valid() {
+                    self.shared.dropped.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+                keep_latest(&mut self.images, Arc::new(img), MAX_IMAGES, |i| &i.key);
+            }
+            self.images_out = Arc::new(self.images.clone());
+            self.dirty = true;
+        }
+        if !out.tables.is_empty() {
+            for mut t in out.tables.drain(..) {
+                t.rows.truncate(MAX_TABLE_ROWS);
+                keep_latest(&mut self.tables, Arc::new(t), MAX_TABLES, |t| &t.key);
+            }
+            self.tables_out = Arc::new(self.tables.clone());
+            self.dirty = true;
+        }
     }
 
     fn ensure_audio(&mut self) {
-        if !self.cfg.audio || self.audio_tried || !self.mode.has_audio() {
+        let audio = registry::info(self.mode).is_some_and(|i| i.audio);
+        if !self.cfg.audio || self.audio_tried || !audio {
             return;
         }
         self.audio_tried = true;
@@ -547,7 +736,7 @@ impl Worker {
                 Err(e) => {
                     self.error = Some(format!(
                         "receiver {} failed ({}); restarted it",
-                        self.mode.name(),
+                        registry::name(self.mode),
                         panic_text(e.as_ref())
                     ));
                     p.out.clear();
@@ -556,7 +745,7 @@ impl Worker {
                 }
             }
             for d in p.out.decodes.drain(..) {
-                push_drop_oldest(&self.dec_tx, &self.dec_rx, &self.shared.dropped, d);
+                push_drop_oldest(&self.q.dec_tx, &self.q.dec_rx, &self.shared.dropped, d);
             }
             if let (Some(a), Some((dev, rs))) = (p.out.audio.as_ref(), self.audio.as_mut()) {
                 self.audio_frames.clear();
@@ -564,6 +753,14 @@ impl Worker {
                 if !dev.push(&self.audio_frames) {
                     self.shared.dropped.fetch_add(1, Ordering::Relaxed);
                 }
+            }
+        }
+
+        if let Some(p) = self.pipeline.as_mut() {
+            let mut out = std::mem::take(&mut p.out);
+            self.collect_outputs(&mut out);
+            if let Some(p) = self.pipeline.as_mut() {
+                p.out = out;
             }
         }
 
@@ -625,7 +822,9 @@ impl Worker {
                 SourceKind::File {
                     center: Some(c), ..
                 } => *c,
-                SourceKind::TestSignal(m) => m.default_frequency(),
+                SourceKind::TestSignal(m) => {
+                    registry::info(*m).map_or(0.0, |i| i.default_frequency)
+                }
                 _ => 0.0,
             },
         };
@@ -642,6 +841,9 @@ impl Worker {
             error: self.error.clone().or_else(|| self.audio_error.clone()),
             dropped: self.shared.dropped.load(Ordering::Relaxed),
             finished: self.finished,
+            params: self.params.clone(),
+            images: self.images_out.clone(),
+            tables: self.tables_out.clone(),
         };
         self.shared.publish(snap);
         self.dirty = false;
@@ -655,10 +857,10 @@ fn guarded<T>(mode: ModeId, f: impl FnOnce() -> T) -> std::result::Result<T, Str
     catch_unwind(AssertUnwindSafe(f)).map_err(|e| {
         log::warn!(
             "{}: constructor panicked: {}",
-            mode.name(),
+            registry::name(mode),
             panic_text(e.as_ref())
         );
-        format!("{}: mode not available yet", mode.name())
+        format!("{}: mode not available yet", registry::name(mode))
     })
 }
 
@@ -669,8 +871,21 @@ fn panic_text(e: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
-/// Queue a decode; when the queue is full, drop the oldest one and count it.
-fn push_drop_oldest(tx: &ChanTx<Decode>, rx: &ChanRx<Decode>, dropped: &AtomicU64, d: Decode) {
+/// Put `item` in `list`, replacing the item with the same key; when the list
+/// is full, the oldest key goes.
+fn keep_latest<T>(list: &mut Vec<Arc<T>>, item: Arc<T>, max: usize, key: impl Fn(&T) -> &String) {
+    if let Some(slot) = list.iter_mut().find(|x| key(x) == key(&item)) {
+        *slot = item;
+        return;
+    }
+    if list.len() >= max.max(1) {
+        list.remove(0);
+    }
+    list.push(item);
+}
+
+/// Queue an item; when the queue is full, drop the oldest one and count it.
+fn push_drop_oldest<T>(tx: &ChanTx<T>, rx: &ChanRx<T>, dropped: &AtomicU64, d: T) {
     match tx.try_send(d) {
         Ok(()) | Err(TrySendError::Disconnected(_)) => {}
         Err(TrySendError::Full(d)) => {
@@ -691,7 +906,7 @@ fn fft_size(n: usize) -> usize {
 
 fn describe_kind(k: &SourceKind) -> String {
     match k {
-        SourceKind::TestSignal(m) => format!("Test signal ({})", m.name()),
+        SourceKind::TestSignal(m) => format!("Test signal ({})", registry::name(*m)),
         SourceKind::File { path, .. } => format!("File {path}"),
         SourceKind::RtlTcp { host, port } => format!("rtl_tcp {host}:{port}"),
         SourceKind::RtlUsb { index } => format!("RTL-SDR USB #{index}"),

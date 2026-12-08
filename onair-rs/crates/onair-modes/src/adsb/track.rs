@@ -5,7 +5,7 @@
 //! position; identity, altitude and velocity so that every decode line shows the whole picture.
 
 use onair_adsb::{bits, cpr, msg};
-use onair_core::{Decode, ModeId};
+use onair_core::Decode;
 use std::collections::HashMap;
 
 /// An aircraft is forgotten after this long without a message.
@@ -228,7 +228,7 @@ fn make_decode(
     if let Some(sq) = a.squawk {
         s.push_str(&format!(" sq {sq:04}"));
     }
-    let mut d = Decode::new(ModeId::Adsb, s)
+    let mut d = Decode::new(crate::adsb::ID, s)
         .field("icao", format!("{:06X}", a.icao))
         .field("df", m.df)
         .field("message", kind_of(m));

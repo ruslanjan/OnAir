@@ -28,17 +28,20 @@ pub use rtlusb::{RtlUsbConfig, RtlUsbSource, list_rtl_devices};
 pub use test_signal::TestSignalSource;
 pub use writer::{IqWriter, write_sigmf_meta};
 
-use onair_core::{Generator, ModeId, Result, Source, SourceKind};
+use onair_core::{Generator, ModeId, ModeInfo, Result, Source, SourceKind};
+
+/// Makes the test-signal generator of a mode, with the mode's description
+/// (the engine looks both up in `onair_modes::registry`). An unknown mode or
+/// a mode without a generator is an `Err`.
+pub type MakeGenerator = dyn Fn(ModeId) -> Result<(Box<dyn Generator>, ModeInfo)>;
 
 /// Opens the source that `kind` describes. `make_gen` makes the generator of
-/// a mode for the test signal (the engine passes `onair_modes::generator`).
-pub fn open(
-    kind: &SourceKind,
-    make_gen: &dyn Fn(ModeId) -> Box<dyn Generator>,
-) -> Result<Box<dyn Source>> {
+/// a mode for the test signal.
+pub fn open(kind: &SourceKind, make_gen: &MakeGenerator) -> Result<Box<dyn Source>> {
     Ok(match kind {
         SourceKind::TestSignal(mode) => {
-            Box::new(TestSignalSource::new(make_gen(*mode), mode.sample_rate()))
+            let (generator, info) = make_gen(*mode)?;
+            Box::new(TestSignalSource::new(generator, &info))
         }
         SourceKind::File {
             path,

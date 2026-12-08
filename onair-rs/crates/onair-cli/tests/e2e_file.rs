@@ -7,14 +7,15 @@
 
 use onair_core::{Complex32, ModeId};
 use onair_dsp::{Mixer, Resampler};
+use onair_modes::registry;
 use onair_source::{IqFormat, IqWriter};
 use std::process::Command;
 
 const RATE: f64 = 2_400_000.0;
 
 fn record(mode: ModeId, seconds: f64, offset: f64, path: &std::path::Path) {
-    let mut generator = onair_modes::generator(mode);
-    let in_rate = mode.sample_rate();
+    let mut generator = registry::generator(mode).unwrap();
+    let in_rate = registry::info(mode).unwrap().sample_rate;
     let mut up = Resampler::new(in_rate, RATE);
     let mut mix = Mixer::new(RATE, offset);
     let mut w = IqWriter::create(path, IqFormat::Cu8).unwrap();
@@ -54,39 +55,42 @@ fn decode(mode: ModeId, name: &str, seconds: f64, offset: f64) -> usize {
     std::fs::remove_dir_all(&dir).ok();
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(o.status.success(), "{err}");
-    let n = String::from_utf8_lossy(&o.stdout).lines().count();
+    let n = String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .filter(|l| l.contains("\"type\":\"decode\""))
+        .count();
     eprintln!("{name}: {n} decodes; {err}");
     n
 }
 
 #[test]
 fn ais_file_at_offset() {
-    assert!(decode(ModeId::Ais, "ais", 4.0, 300_000.0) >= 30);
+    assert!(decode(ModeId("ais"), "ais", 4.0, 300_000.0) >= 30);
 }
 
 #[test]
 fn aprs_file_at_offset() {
-    assert!(decode(ModeId::Aprs, "aprs", 10.0, -200_000.0) >= 6);
+    assert!(decode(ModeId("aprs"), "aprs", 10.0, -200_000.0) >= 6);
 }
 
 #[test]
 fn pocsag_file_at_offset() {
-    assert!(decode(ModeId::Pocsag, "pocsag", 10.0, 150_000.0) >= 5);
+    assert!(decode(ModeId("pocsag"), "pocsag", 10.0, 150_000.0) >= 5);
 }
 
 #[test]
 fn acars_file_at_offset() {
-    assert!(decode(ModeId::Acars, "acars", 10.0, -450_000.0) >= 5);
+    assert!(decode(ModeId("acars"), "acars", 10.0, -450_000.0) >= 5);
 }
 
 #[test]
 fn fm_rds_file_at_offset() {
     // RDS PS and RT each give one decode when complete
-    assert!(decode(ModeId::FmBroadcast, "fm", 10.0, 500_000.0) >= 1);
+    assert!(decode(ModeId("fm"), "fm", 10.0, 500_000.0) >= 1);
 }
 
 #[test]
 fn adsb_file_resampled() {
     // 2 MS/s signal in a 2.4 MS/s file: the engine resamples 2.4 -> 2 MS/s
-    assert!(decode(ModeId::Adsb, "adsb", 4.0, 0.0) >= 40);
+    assert!(decode(ModeId("adsb"), "adsb", 4.0, 0.0) >= 40);
 }

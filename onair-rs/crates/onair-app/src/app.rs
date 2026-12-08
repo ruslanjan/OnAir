@@ -12,10 +12,11 @@ use crate::engine_slot::EngineSlot;
 use crate::format::{
     format_rate, mode_band, offset_from_pixel, pixel_from_offset, snap_offset, tuning_step,
 };
-use crate::settings::{FFT_SIZES, STORAGE_KEY, Settings, SourceType, Theme};
+use crate::settings::{FFT_SIZES, STORAGE_KEY, Settings, SourceType, Theme, default_frequency};
 use crate::shot::Shot;
 use crate::widgets::about::about_window;
 use crate::widgets::decodes::DecodePanel;
+use crate::widgets::outputs::{ImagesPanel, ParamsPanel, TablesPanel, TextPanel};
 use crate::widgets::spectrum::{Band, SpectrumParams, SpectrumView};
 use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar};
 use crate::widgets::waterfall::{MAX_COLUMNS, Waterfall};
@@ -51,6 +52,19 @@ struct Sent {
 
 /// Most decodes taken from the engine per frame.
 const DECODES_PER_FRAME: usize = 1000;
+/// Most pieces of running text taken from the engine per frame.
+const TEXT_PER_FRAME: usize = 2000;
+
+/// The tabs of the right panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Tab {
+    #[default]
+    Decodes,
+    Params,
+    Text,
+    Images,
+    Tables,
+}
 /// Repaint period while the receiver runs (about 30 frames per second).
 const FRAME: Duration = Duration::from_millis(33);
 /// After a command, poll this long even when stopped (to see the engine react).
@@ -66,6 +80,11 @@ pub struct OnAirApp {
     spectrum: SpectrumView,
     waterfall: Waterfall,
     decodes: DecodePanel,
+    tab: Tab,
+    params: ParamsPanel,
+    text: TextPanel,
+    images: ImagesPanel,
+    tables: TablesPanel,
     toolbar_text: ToolbarText,
     about_open: bool,
     theme_applied: Option<Theme>,
@@ -93,6 +112,11 @@ impl OnAirApp {
             spectrum: SpectrumView::default(),
             waterfall: Waterfall::default(),
             decodes: DecodePanel::default(),
+            tab: Tab::default(),
+            params: ParamsPanel::default(),
+            text: TextPanel::default(),
+            images: ImagesPanel::default(),
+            tables: TablesPanel::default(),
             toolbar_text: ToolbarText::default(),
             about_open: false,
             theme_applied: None,
@@ -132,7 +156,31 @@ impl OnAirApp {
         };
         self.waterfall.clear();
         self.spectrum.reset_peak();
+        self.send_saved_params();
         self.poke();
+    }
+
+    /// Send the settings the user changed earlier for the current mode.
+    fn send_saved_params(&mut self) {
+        let saved = self
+            .s
+            .params
+            .get(self.s.mode.0)
+            .cloned()
+            .unwrap_or_default();
+        for (key, value) in saved {
+            self.send(Command::SetParam { key, value });
+        }
+    }
+
+    /// A setting changed in the Settings tab: remember it and send it.
+    fn set_param(&mut self, key: String, value: String) {
+        self.s
+            .params
+            .entry(self.s.mode.0.to_owned())
+            .or_default()
+            .insert(key.clone(), value.clone());
+        self.send(Command::SetParam { key, value });
     }
 
     /// Poll the engine for a short while (after a command).
@@ -191,7 +239,10 @@ impl OnAirApp {
                 }
             };
         }
-        push!(mode, s.mode, Command::SetMode(s.mode));
+        if self.sent.mode != Some(s.mode) && self.send(Command::SetMode(s.mode)) {
+            self.sent.mode = Some(s.mode);
+            self.send_saved_params();
+        }
         push!(center, s.center, Command::SetCenter(s.center));
         push!(offset, s.offset, Command::SetOffset(s.offset));
         push!(gain, s.gain(), Command::SetGain(s.gain()));
@@ -211,6 +262,7 @@ impl OnAirApp {
             self.snap = snap;
             let d = self.engine.take_decodes(DECODES_PER_FRAME);
             self.decodes.log.extend(d);
+            self.text.push(self.engine.take_text(TEXT_PER_FRAME));
         } else if had_engine {
             // the engine failed just now: show it as stopped
             self.snap = Arc::new(Snapshot::default());
@@ -227,7 +279,7 @@ impl OnAirApp {
         let rate = if snap.sample_rate > 0.0 && snap.sample_rate.is_finite() {
             snap.sample_rate
         } else {
-            self.s.mode.source_rate()
+            onair_modes::registry::info(self.s.mode).map_or(2.4e6, |i| i.source_rate)
         };
         Band { center, rate }
     }
@@ -404,6 +456,49 @@ impl OnAirApp {
         });
     }
 
+    /// The decode table and the other outputs of the receiver, as tabs.
+    fn right_panel(&mut self, ui: &mut Ui) {
+        let snap = Arc::clone(&self.snap);
+        let count = |n: usize| {
+            if n > 0 {
+                format!(" ({n})")
+            } else {
+                String::new()
+            }
+        };
+        ui.horizontal_wrapped(|ui| {
+            let tabs = [
+                (
+                    Tab::Decodes,
+                    format!("Decodes{}", count(self.decodes.log.len())),
+                ),
+                (Tab::Params, format!("Settings{}", count(snap.params.len()))),
+                (
+                    Tab::Text,
+                    format!("Text{}", if self.text.is_empty() { "" } else { " *" }),
+                ),
+                (Tab::Images, format!("Images{}", count(snap.images.len()))),
+                (Tab::Tables, format!("Tables{}", count(snap.tables.len()))),
+            ];
+            for (t, label) in tabs {
+                ui.selectable_value(&mut self.tab, t, label);
+            }
+        });
+        ui.separator();
+        match self.tab {
+            Tab::Decodes => self.decodes.ui(ui),
+            Tab::Params => {
+                let mode = snap.mode.unwrap_or(self.s.mode);
+                for (k, v) in self.params.ui(ui, mode, &snap.params) {
+                    self.set_param(k, v);
+                }
+            }
+            Tab::Text => self.text.ui(ui),
+            Tab::Images => self.images.ui(ui, &snap.images),
+            Tab::Tables => self.tables.ui(ui, &snap.tables),
+        }
+    }
+
     fn central(&mut self, ui: &mut Ui) {
         let band = self.band();
         let snap = Arc::clone(&self.snap);
@@ -500,9 +595,10 @@ impl eframe::App for OnAirApp {
             .show(ui, |ui| toolbar(ui, s, &st, text))
             .inner;
         if tb.mode_changed {
-            self.s.center = self.s.mode.default_frequency();
+            self.s.center = default_frequency(self.s.mode);
             self.s.offset = 0.0;
             self.spectrum.reset_peak();
+            self.text.clear();
             if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
                 self.s.source.test_mode = self.s.mode;
                 self.apply_source();
@@ -527,7 +623,7 @@ impl eframe::App for OnAirApp {
                 .resizable(true)
                 .default_size(430.0)
                 .min_size(260.0)
-                .show(ui, |ui| self.decodes.ui(ui));
+                .show(ui, |ui| self.right_panel(ui));
         }
         egui::CentralPanel::default().show(ui, |ui| self.central(ui));
         about_window(&ctx, &mut self.about_open);
@@ -565,7 +661,7 @@ impl OnAirApp {
 mod tests {
     use super::*;
     use eframe::App as _;
-    use onair_core::{Decode, RxStatus};
+    use onair_core::{Decode, ImageOut, Param, RxStatus, TableOut, TextOut};
 
     fn input() -> egui::RawInput {
         egui::RawInput {
@@ -600,7 +696,7 @@ mod tests {
                     source: "test".into(),
                     center: 100e6,
                     sample_rate: 2.4e6,
-                    mode: Some(ModeId::FmBroadcast),
+                    mode: Some(ModeId("fm")),
                     spectrum,
                     spectrum_seq: i,
                     status: RxStatus {
@@ -613,10 +709,53 @@ mod tests {
                     ..Snapshot::default()
                 });
                 app.decodes.log.extend(
-                    (0..50).map(|k| Decode::new(ModeId::Ais, format!("ship {k}")).field("mmsi", k)),
+                    (0..50)
+                        .map(|k| Decode::new(ModeId("ais"), format!("ship {k}")).field("mmsi", k)),
                 );
                 app.decodes.selected = Some(3);
                 app.s.peak_hold = true;
+                let snap = Arc::make_mut(&mut app.snap);
+                snap.params = vec![
+                    Param::bool("stereo", "Stereo", true),
+                    Param::int("bw", "Bandwidth", 200, 50, 300),
+                    Param::float("deemph", "De-emphasis", 50.0, 0.0, 100.0),
+                    Param::choice("region", "Region", "EU", &["EU", "US"]),
+                    Param::text("pi", "PI code", ""),
+                ];
+                snap.images = Arc::new(vec![Arc::new(ImageOut {
+                    key: "pic".into(),
+                    title: "Picture".into(),
+                    width: 64,
+                    height: 32,
+                    rgba: vec![128; 64 * 32 * 4],
+                    partial: true,
+                })]);
+                snap.tables = Arc::new(vec![Arc::new(TableOut {
+                    key: "stations".into(),
+                    title: "Stations".into(),
+                    columns: vec!["PI".into(), "Name".into()],
+                    rows: (0..300)
+                        .map(|k| vec![format!("{k:04X}"), "RADIO".into()])
+                        .collect(),
+                })]);
+                app.text.push(vec![TextOut {
+                    channel: "RT".into(),
+                    text: "radiotext\n".into(),
+                }]);
+            }
+            match i {
+                12 => app.tab = Tab::Params,
+                14 => app.tab = Tab::Text,
+                16 => app.tab = Tab::Images,
+                18 => app.tab = Tab::Tables,
+                19 => {
+                    // a picture of the same key replaces the old one
+                    let mut img = (*app.snap.images[0]).clone();
+                    img.partial = false;
+                    Arc::make_mut(&mut app.snap).images = Arc::new(vec![Arc::new(img)]);
+                }
+                22 => app.tab = Tab::Decodes,
+                _ => {}
             }
             if i == 20 {
                 app.s.theme = Theme::Light;

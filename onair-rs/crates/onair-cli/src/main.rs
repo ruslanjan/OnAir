@@ -5,43 +5,16 @@
 //! Decodes go to stdout (JSON lines with `--json`, text otherwise); a status
 //! line goes to stderr at the end.
 
-use clap::{Parser, ValueEnum};
-use onair_core::{Decode, ModeId, SourceKind};
+use clap::Parser;
+use onair_core::{Decode, ImageOut, ModeInfo, SourceKind, TableOut, TextOut};
 use onair_engine::{Command, Engine, EngineConfig};
+use onair_modes::registry;
+use std::collections::HashMap;
 use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
-enum Mode {
-    Fm,
-    Nfm,
-    Am,
-    Usb,
-    Lsb,
-    Ais,
-    Adsb,
-    Pocsag,
-    Acars,
-    Aprs,
-}
-
-impl Mode {
-    fn id(self) -> ModeId {
-        match self {
-            Mode::Fm => ModeId::FmBroadcast,
-            Mode::Nfm => ModeId::Nfm,
-            Mode::Am => ModeId::Am,
-            Mode::Usb => ModeId::Usb,
-            Mode::Lsb => ModeId::Lsb,
-            Mode::Ais => ModeId::Ais,
-            Mode::Adsb => ModeId::Adsb,
-            Mode::Pocsag => ModeId::Pocsag,
-            Mode::Acars => ModeId::Acars,
-            Mode::Aprs => ModeId::Aprs,
-        }
-    }
-}
 
 #[derive(Parser, Debug)]
 #[command(
@@ -51,9 +24,16 @@ impl Mode {
     after_help = onair_core::ATTRIBUTION
 )]
 struct Args {
-    /// Receive mode.
-    #[arg(long, value_enum, required_unless_present_any = ["list_modes", "list_rtl"])]
-    mode: Option<Mode>,
+    /// Receive mode: a mode id (see --list-modes), for example fm, ais, adsb.
+    #[arg(long, required_unless_present_any = ["list_modes", "list_rtl"])]
+    mode: Option<String>,
+    /// A setting of the mode's receiver, as key=value (may be repeated).
+    #[arg(long = "param", value_name = "KEY=VALUE")]
+    params: Vec<String>,
+    /// Write each picture the receiver makes as <DIR>/<key>.png (the latest
+    /// picture of each key).
+    #[arg(long, value_name = "DIR")]
+    save_images: Option<PathBuf>,
     /// IQ recording (.cu8, .cs8, .ci16, .cf32).
     #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb"], required_unless_present_any = ["test_signal", "list_modes", "list_rtl", "rtl_tcp", "rtl_usb"])]
     file: Option<String>,
@@ -89,7 +69,7 @@ struct Args {
     /// Stop after this many seconds of signal (needed for a test signal or a looped file).
     #[arg(long)]
     duration: Option<f64>,
-    /// Print decodes as JSON lines.
+    /// Print decodes, running text and tables as JSON lines.
     #[arg(long)]
     json: bool,
     /// List the modes and exit.
@@ -104,18 +84,21 @@ fn main() -> ExitCode {
     env_logger::init();
     let args = Args::parse();
     if args.list_modes {
-        for m in Mode::value_variants() {
-            let id = m.id();
-            let name = m
-                .to_possible_value()
-                .map(|v| v.get_name().to_string())
-                .unwrap_or_default();
+        for d in registry::all() {
+            let i = &d.info;
             println!(
-                "{name:<8} {:<14} {:>10.3} MHz  {:>9} S/s{}",
-                id.name(),
-                id.default_frequency() / 1e6,
-                id.sample_rate(),
-                if id.has_audio() { "  audio" } else { "" }
+                "{:<12} {:<26} {:<20} {:>9} S/s {:>11.3} MHz{}{}",
+                i.id,
+                i.group,
+                i.name,
+                i.sample_rate,
+                i.default_frequency / 1e6,
+                if i.audio { "  audio" } else { "" },
+                if d.generator.is_some() {
+                    "  test-signal"
+                } else {
+                    ""
+                }
             );
         }
         return ExitCode::SUCCESS;
@@ -130,10 +113,30 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    let Some(mode) = args.mode.map(Mode::id) else {
+    let Some(key) = args.mode.as_deref() else {
         eprintln!("onair-cli: --mode is required");
         return ExitCode::from(2);
     };
+    let Some(def) = registry::lookup(key) else {
+        eprintln!("onair-cli: unknown mode \"{key}\" (see --list-modes)");
+        return ExitCode::from(2);
+    };
+    let info: &ModeInfo = &def.info;
+    let mode = info.id;
+    let mut params = Vec::new();
+    for p in &args.params {
+        let Some((k, v)) = p.split_once('=') else {
+            eprintln!("onair-cli: --param must be key=value, not \"{p}\"");
+            return ExitCode::from(2);
+        };
+        params.push((k.trim().to_owned(), v.trim().to_owned()));
+    }
+    if let Some(dir) = &args.save_images
+        && let Err(e) = std::fs::create_dir_all(dir)
+    {
+        eprintln!("onair-cli: cannot make {}: {e}", dir.display());
+        return ExitCode::from(2);
+    }
     if let Some(d) = args.duration
         && !(d.is_finite() && d > 0.0)
     {
@@ -172,9 +175,12 @@ fn main() -> ExitCode {
         ..EngineConfig::default()
     };
     let engine = Engine::spawn(cfg, true);
+    for (key, value) in params {
+        engine.send(Command::SetParam { key, value });
+    }
     if radio {
         engine.send(Command::SetCenter(
-            args.center.unwrap_or(mode.default_frequency()),
+            args.center.unwrap_or(info.default_frequency),
         ));
         engine.send(Command::SetGain(args.gain));
     }
@@ -182,6 +188,7 @@ fn main() -> ExitCode {
     let mut out = std::io::BufWriter::new(stdout.lock());
     let mut count: u64 = 0;
     let mut write_ok = true;
+    let mut images = ImageSaver::new(args.save_images.clone());
     let started = std::time::Instant::now();
     loop {
         let idle = engine.is_idle();
@@ -193,6 +200,8 @@ fn main() -> ExitCode {
             && engine.stream_seconds() == 0.0
             && engine.snapshot().error.is_some();
         write_ok &= emit(engine.take_decodes(10_000), args.json, &mut count, &mut out);
+        write_ok &= emit_text(engine.take_text(10_000), args.json, &mut out);
+        images.save(&engine.snapshot().images);
         if idle || done || gave_up || !write_ok {
             break;
         }
@@ -205,7 +214,10 @@ fn main() -> ExitCode {
             &mut count,
             &mut out,
         );
+        emit_text(engine.take_text(usize::MAX), args.json, &mut out);
+        emit_tables(&engine.snapshot().tables, args.json, &mut out);
     }
+    images.save(&engine.snapshot().images);
     let _ = out.flush();
     drop(out);
 
@@ -214,13 +226,7 @@ fn main() -> ExitCode {
     drop(engine);
     let mut status = format!(
         "onair-cli: {} | {} | {:.0} S/s | offset {:.0} Hz | {:.2} s of signal | {} decodes | {} dropped",
-        s.source,
-        mode.name(),
-        s.sample_rate,
-        s.offset,
-        seconds,
-        count,
-        s.dropped
+        s.source, info.name, s.sample_rate, s.offset, seconds, count, s.dropped
     );
     if !s.status.text.is_empty() {
         status += &format!(" | {}", s.status.text);
@@ -228,7 +234,10 @@ fn main() -> ExitCode {
     if s.finished {
         status += " | end of file";
     }
-    if let Some(e) = &s.error {
+    if images.written > 0 {
+        status += &format!(" | {} images saved", images.written);
+    }
+    if let Some(e) = images.error.as_ref().or(s.error.as_ref()) {
         status += &format!(" | error: {e}");
     }
     eprintln!("{status}");
@@ -264,7 +273,9 @@ fn json_line(d: &Decode) -> String {
         .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
         .collect();
     let mut v = serde_json::json!({
-        "mode": d.mode.name(),
+        "type": "decode",
+        "mode": registry::name(d.mode),
+        "id": d.mode.0,
         "time": time,
         "summary": d.summary,
         "fields": fields,
@@ -277,7 +288,7 @@ fn json_line(d: &Decode) -> String {
 }
 
 fn text_line(d: &Decode) -> String {
-    let mut s = format!("[{}] {}", d.mode.name(), d.summary);
+    let mut s = format!("[{}] {}", registry::name(d.mode), d.summary);
     for (k, v) in &d.fields {
         s += &format!("  {k}={v}");
     }
@@ -285,6 +296,111 @@ fn text_line(d: &Decode) -> String {
         s += &format!("  pos={lat:.5},{lon:.5}");
     }
     s
+}
+
+/// Print running text; false when stdout is closed.
+fn emit_text(ts: Vec<TextOut>, json: bool, out: &mut dyn Write) -> bool {
+    for t in ts {
+        let line = if json {
+            serde_json::json!({"type": "text", "channel": t.channel, "text": t.text}).to_string()
+        } else {
+            format!("[{}] {}", t.channel, t.text.trim_end_matches(['\r', '\n']))
+        };
+        if writeln!(out, "{line}").is_err() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Print the latest version of each table.
+fn emit_tables(tables: &[Arc<TableOut>], json: bool, out: &mut dyn Write) -> bool {
+    for t in tables {
+        let ok = if json {
+            let v = serde_json::json!({
+                "type": "table",
+                "key": t.key,
+                "title": t.title,
+                "columns": t.columns,
+                "rows": t.rows,
+            });
+            writeln!(out, "{v}").is_ok()
+        } else {
+            writeln!(out, "== {} ({} rows)", t.title, t.rows.len()).is_ok()
+                && writeln!(out, "{}", t.columns.join(" | ")).is_ok()
+                && t.rows
+                    .iter()
+                    .all(|r| writeln!(out, "{}", r.join(" | ")).is_ok())
+        };
+        if !ok {
+            return false;
+        }
+    }
+    true
+}
+
+/// Writes each new image of the snapshot as `<dir>/<key>.png`.
+struct ImageSaver {
+    dir: Option<PathBuf>,
+    /// The image last written for each key.
+    last: HashMap<String, Arc<ImageOut>>,
+    written: u64,
+    error: Option<String>,
+}
+
+impl ImageSaver {
+    fn new(dir: Option<PathBuf>) -> ImageSaver {
+        ImageSaver {
+            dir,
+            last: HashMap::new(),
+            written: 0,
+            error: None,
+        }
+    }
+
+    fn save(&mut self, images: &[Arc<ImageOut>]) {
+        let Some(dir) = &self.dir else { return };
+        for img in images {
+            if self.last.get(&img.key).is_some_and(|o| Arc::ptr_eq(o, img)) {
+                continue;
+            }
+            self.last.insert(img.key.clone(), img.clone());
+            let path = dir.join(format!("{}.png", file_stem(&img.key)));
+            match write_png(&path, img) {
+                Ok(()) => self.written += 1,
+                Err(e) => self.error = Some(format!("{}: {e}", path.display())),
+            }
+        }
+    }
+}
+
+/// A file name from an image key: letters, digits, '-' and '_' only.
+fn file_stem(key: &str) -> String {
+    let s: String = key
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(100)
+        .collect();
+    if s.is_empty() { "image".into() } else { s }
+}
+
+fn write_png(path: &Path, img: &ImageOut) -> Result<(), String> {
+    if !img.is_valid() {
+        return Err("bad image size".into());
+    }
+    let f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(f), img.width, img.height);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut w = enc.write_header().map_err(|e| e.to_string())?;
+    w.write_image_data(&img.rgba).map_err(|e| e.to_string())?;
+    w.finish().map_err(|e| e.to_string())
 }
 
 /// Split "host:port" (the host may be an IPv6 address in brackets).
@@ -299,7 +415,37 @@ fn parse_host_port(s: &str) -> Option<(String, u16)> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_host_port;
+    use super::*;
+
+    #[test]
+    fn png_and_file_names() {
+        assert_eq!(file_stem("noaa 19/ch A"), "noaa_19_ch_A");
+        assert_eq!(file_stem(""), "image");
+        let dir = std::env::temp_dir().join(format!("onair-cli-png-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut saver = ImageSaver::new(Some(dir.clone()));
+        let img = Arc::new(ImageOut {
+            key: "a/b".into(),
+            title: "t".into(),
+            width: 3,
+            height: 2,
+            rgba: vec![200; 24],
+            partial: false,
+        });
+        saver.save(std::slice::from_ref(&img));
+        saver.save(&[img]);
+        assert_eq!(saver.written, 1);
+        let bytes = std::fs::read(dir.join("a_b.png")).unwrap();
+        assert_eq!(&bytes[1..4], b"PNG");
+        let bad = Arc::new(ImageOut {
+            key: "bad".into(),
+            width: 9,
+            ..ImageOut::default()
+        });
+        saver.save(&[bad]);
+        assert!(saver.error.is_some());
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn host_port() {

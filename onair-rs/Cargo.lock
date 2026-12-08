@@ -2028,6 +2028,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-engine",
+ "onair-modes",
  "onair-source",
  "png",
  "rfd",
@@ -2047,6 +2048,7 @@ dependencies = [
  "onair-engine",
  "onair-modes",
  "onair-source",
+ "png",
  "serde_json",
 ]
 
@@ -2056,6 +2058,7 @@ version = "0.1.0"
 dependencies = [
  "num-complex",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

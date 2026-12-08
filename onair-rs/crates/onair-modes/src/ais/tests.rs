@@ -3,7 +3,7 @@
 
 use super::rx::{AisReceiver, to_nmea};
 use super::tx::{AisGenerator, CYCLE_BURSTS, burst_line_bits, put_u};
-use onair_core::{Complex32, Decode, Generator, ModeId, Receiver, RxOutput};
+use onair_core::{Complex32, Decode, Generator, Receiver, RxOutput};
 use onair_proto::nmea;
 
 /// xorshift64* and Box-Muller: deterministic white Gaussian noise.
@@ -123,7 +123,7 @@ fn check_cycle(d: &[Decode], cycles: usize) {
 #[test]
 fn clean_signal_decodes_every_burst() {
     let mut g = AisGenerator::new();
-    assert_eq!(g.mode(), ModeId::Ais);
+    assert_eq!(g.mode(), crate::ais::ID);
     let x = signal(&mut g, 2);
     let peak = x.iter().map(|v| v.norm()).fold(0.0f32, f32::max);
     assert!(peak > 0.45 && peak < 0.55, "{peak}");

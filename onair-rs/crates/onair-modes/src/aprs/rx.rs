@@ -209,7 +209,7 @@ pub(crate) fn describe(bytes: &[u8]) -> Option<Decode> {
         let s = a.since(0);
         span_str(&b, s)
     };
-    let mut d = Decode::new(ModeId::Aprs, tnc2)
+    let mut d = Decode::new(crate::aprs::ID, tnc2)
         .field("from", &from_s)
         .field("to", &to_s)
         .field("path", &path_s)
@@ -275,7 +275,7 @@ pub(crate) fn describe(bytes: &[u8]) -> Option<Decode> {
 
 impl Receiver for AprsReceiver {
     fn mode(&self) -> ModeId {
-        ModeId::Aprs
+        crate::aprs::ID
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {

@@ -3,7 +3,7 @@
 
 use super::rx::{AprsReceiver, describe};
 use super::tx::{AprsGenerator, FRAMES, build_frame};
-use onair_core::{Complex32, Decode, Generator, ModeId, Receiver, RxOutput};
+use onair_core::{Complex32, Decode, Generator, Receiver, RxOutput};
 
 /// xorshift64* and Box-Muller: deterministic white Gaussian noise.
 struct Rng(u64);
@@ -110,7 +110,7 @@ fn check(d: &[Decode], cycles: usize) {
 #[test]
 fn clean_signal() {
     let mut g = AprsGenerator::new();
-    assert_eq!(g.mode(), ModeId::Aprs);
+    assert_eq!(g.mode(), crate::aprs::ID);
     let x = signal(&mut g, 2);
     let peak = x.iter().map(|v| v.norm()).fold(0.0f32, f32::max);
     assert!((peak - 0.5).abs() < 0.01);

@@ -339,7 +339,7 @@ impl WfmReceiver {
 
 impl Receiver for WfmReceiver {
     fn mode(&self) -> ModeId {
-        ModeId::FmBroadcast
+        crate::analog::FM
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
@@ -405,7 +405,7 @@ impl Receiver for WfmReceiver {
             let d = match ev {
                 RdsEvent::Ps { pi, ps } => {
                     let mut d = Decode::new(
-                        ModeId::FmBroadcast,
+                        crate::analog::FM,
                         format!("RDS PS \"{}\"{}", ps.trim_end(), pi_text(pi)),
                     );
                     if let Some(pi) = pi {
@@ -414,10 +414,8 @@ impl Receiver for WfmReceiver {
                     d.field("ps", ps)
                 }
                 RdsEvent::Rt { pi, rt } => {
-                    let mut d = Decode::new(
-                        ModeId::FmBroadcast,
-                        format!("RDS RT \"{rt}\"{}", pi_text(pi)),
-                    );
+                    let mut d =
+                        Decode::new(crate::analog::FM, format!("RDS RT \"{rt}\"{}", pi_text(pi)));
                     if let Some(pi) = pi {
                         d = d.field("pi", format!("{pi:04X}"));
                     }

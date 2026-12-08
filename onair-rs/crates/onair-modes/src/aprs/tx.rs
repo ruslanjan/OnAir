@@ -198,7 +198,7 @@ impl Default for AprsGenerator {
 
 impl Generator for AprsGenerator {
     fn mode(&self) -> ModeId {
-        ModeId::Aprs
+        crate::aprs::ID
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         let mut i = 0;

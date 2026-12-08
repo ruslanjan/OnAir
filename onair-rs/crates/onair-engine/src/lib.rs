@@ -5,19 +5,20 @@
 //! moves the wanted channel to baseband, resamples it to the receiver rate,
 //! runs the receiver and plays the audio.
 //!
-//! THE API IN THIS FILE IS FIXED (the UI and the CLI are written against it).
-//! Only the bodies change.
+//! The UI and the CLI are written against the API in this file: change it
+//! only together with them. Modes are found through `onair_modes::registry`;
+//! the engine never matches on a mode id.
 //!
 //! Design rules (they fix bugs of the C++ app):
 //! * The UI never takes a lock that the engine thread holds for long. The
 //!   engine publishes an immutable `Arc<Snapshot>`; the UI reads the latest one.
-//! * Commands go in through a bounded channel; decodes come out through a
-//!   bounded channel. When the UI is slow, the engine drops the oldest data and
+//! * Commands go in through a bounded channel; decodes and running text come
+//!   out through bounded channels; images and tables are in the snapshot. When the UI is slow, the engine drops the oldest data and
 //!   counts it (`Snapshot::dropped`), it never waits.
 //! * Source errors do not end the thread: the engine reports them in
 //!   `Snapshot::error` and retries a radio after a delay.
 
-use onair_core::{Decode, Hz, ModeId, RxStatus, SourceKind};
+use onair_core::{Decode, Hz, ImageOut, ModeId, Param, RxStatus, SourceKind, TableOut, TextOut};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
@@ -33,14 +34,32 @@ use worker::{Factories, Shared};
 
 /// Most decodes waiting for `take_decodes`; older ones are dropped and counted.
 pub const DECODE_QUEUE: usize = 10_000;
+/// Most text pieces waiting for `take_text`; older ones are dropped and counted.
+pub const TEXT_QUEUE: usize = 10_000;
 /// Most commands waiting for the engine thread.
 pub const COMMAND_QUEUE: usize = 256;
+/// Most images kept in the snapshot (by key); the oldest key goes first.
+pub const MAX_IMAGES: usize = 32;
+/// Most tables kept in the snapshot (by key); the oldest key goes first.
+pub const MAX_TABLES: usize = 32;
+/// Most rows kept of one table.
+pub const MAX_TABLE_ROWS: usize = 10_000;
+/// Longest piece of text kept (bytes); longer pieces are cut.
+pub const MAX_TEXT_PIECE: usize = 64 * 1024;
 
 /// Commands to the engine thread.
 #[derive(Debug, Clone)]
 pub enum Command {
     SetSource(SourceKind),
+    /// A mode id from `onair_modes::registry`; an unknown id gives an error
+    /// in the snapshot (the spectrum keeps running).
     SetMode(ModeId),
+    /// Change a setting of the current receiver (`Snapshot::params`). It is
+    /// kept until the mode changes (also over a receiver restart).
+    SetParam {
+        key: String,
+        value: String,
+    },
     /// Centre frequency of the source (radios retune; files ignore it).
     SetCenter(Hz),
     /// Offset of the wanted channel from the centre, in Hz.
@@ -76,8 +95,8 @@ pub struct EngineConfig {
 impl Default for EngineConfig {
     fn default() -> Self {
         EngineConfig {
-            source: SourceKind::TestSignal(ModeId::FmBroadcast),
-            mode: ModeId::FmBroadcast,
+            source: SourceKind::TestSignal(ModeId("fm")),
+            mode: ModeId("fm"),
             offset: 0.0,
             fft_size: 2048,
             spectrum_fps: 25.0,
@@ -106,12 +125,20 @@ pub struct Snapshot {
     pub dropped: u64,
     /// True when a file source reached its end (no loop).
     pub finished: bool,
+    /// The settings of the current receiver, with their values.
+    pub params: Vec<Param>,
+    /// The latest image of each key (in order of first arrival). A new image
+    /// is a new `Arc`, so the UI can compare with `Arc::ptr_eq`.
+    pub images: Arc<Vec<Arc<ImageOut>>>,
+    /// The latest table of each key (in order of first arrival).
+    pub tables: Arc<Vec<Arc<TableOut>>>,
 }
 
 /// Handle to the engine thread. Dropping it stops the thread.
 pub struct Engine {
     cmd_tx: Option<crossbeam_channel::Sender<Command>>,
     dec_rx: crossbeam_channel::Receiver<Decode>,
+    text_rx: crossbeam_channel::Receiver<TextOut>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
@@ -126,14 +153,19 @@ impl Engine {
     pub(crate) fn spawn_with(cfg: EngineConfig, start_now: bool, f: Factories) -> Engine {
         let (cmd_tx, cmd_rx) = crossbeam_channel::bounded(COMMAND_QUEUE);
         let (dec_tx, dec_rx) = crossbeam_channel::bounded(DECODE_QUEUE);
+        let (text_tx, text_rx) = crossbeam_channel::bounded(TEXT_QUEUE);
         let shared = Arc::new(Shared::new(&cfg, start_now));
         let w = worker::Worker::new(
             cfg,
             start_now,
             f,
             cmd_rx,
-            dec_tx,
-            dec_rx.clone(),
+            worker::Queues {
+                dec_tx,
+                dec_rx: dec_rx.clone(),
+                text_tx,
+                text_rx: text_rx.clone(),
+            },
             shared.clone(),
         );
         let thread = std::thread::Builder::new()
@@ -149,6 +181,7 @@ impl Engine {
         Engine {
             cmd_tx: Some(cmd_tx),
             dec_rx,
+            text_rx,
             shared,
             thread,
         }
@@ -169,6 +202,11 @@ impl Engine {
     /// Take the decodes that arrived since the last call (at most `max`).
     pub fn take_decodes(&self, max: usize) -> Vec<Decode> {
         self.dec_rx.try_iter().take(max).collect()
+    }
+
+    /// Take the running text that arrived since the last call (at most `max` pieces).
+    pub fn take_text(&self, max: usize) -> Vec<TextOut> {
+        self.text_rx.try_iter().take(max).collect()
     }
 
     /// True when the engine is not running and not waiting to retry: it was

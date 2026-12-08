@@ -11,10 +11,33 @@ mod rx;
 mod tests;
 mod tx;
 
-use onair_core::{Generator, Receiver};
+use crate::ModeDef;
+use onair_core::{Generator, ModeId, ModeInfo, Receiver};
 
 pub use rx::AisReceiver;
 pub use tx::AisGenerator;
+
+pub const ID: ModeId = ModeId("ais");
+/// Complex input rate of the receiver and output rate of the generator.
+pub const RATE: f64 = 96_000.0;
+
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: ID,
+        name: "AIS",
+        group: "Maritime",
+        blurb: "AIS ship transponders on 161.975 and 162.025 MHz",
+        default_frequency: 162.0e6,
+        sample_rate: RATE,
+        source_rate: 2_400_000.0,
+        bandwidth: 25_000.0,
+        band_center: 0.0,
+        audio: false,
+        keys: "ais ship ships vessel marine transponder mmsi vhf",
+    },
+    receiver,
+    generator: Some(generator),
+}];
 
 pub fn receiver() -> Box<dyn Receiver> {
     Box::new(AisReceiver::new())

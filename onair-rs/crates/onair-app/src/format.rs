@@ -135,29 +135,15 @@ pub fn snap_offset(offset: Hz, step: Hz) -> Hz {
     }
 }
 
-/// Tuning step of a mode when clicking on the spectrum.
+/// Tuning step of a mode when clicking on the spectrum (from its bandwidth).
 pub fn tuning_step(mode: ModeId) -> Hz {
-    match mode {
-        ModeId::FmBroadcast => 10_000.0,
-        ModeId::Usb | ModeId::Lsb => 100.0,
-        ModeId::Adsb => 100_000.0,
-        _ => 1_000.0,
-    }
+    onair_modes::registry::info(mode).map_or(1_000.0, |i| i.tuning_step())
 }
 
 /// The channel the mode listens to, as (low, high) edges relative to the
 /// channel offset, in Hz. Used for the marker on the spectrum.
 pub fn mode_band(mode: ModeId) -> (Hz, Hz) {
-    match mode {
-        ModeId::FmBroadcast => (-100_000.0, 100_000.0),
-        ModeId::Nfm | ModeId::Aprs | ModeId::Pocsag => (-6_250.0, 6_250.0),
-        ModeId::Am => (-5_000.0, 5_000.0),
-        ModeId::Usb => (0.0, 2_800.0),
-        ModeId::Lsb => (-2_800.0, 0.0),
-        ModeId::Ais => (-12_500.0, 12_500.0),
-        ModeId::Adsb => (-1_000_000.0, 1_000_000.0),
-        ModeId::Acars => (-4_000.0, 4_000.0),
-    }
+    onair_modes::registry::info(mode).map_or((-5_000.0, 5_000.0), |i| i.band())
 }
 
 /// Days since 1970-01-01 to (year, month, day), proleptic Gregorian
@@ -276,11 +262,17 @@ mod tests {
 
     #[test]
     fn bands_are_ordered() {
-        for m in ModeId::ALL {
+        for d in onair_modes::registry::all() {
+            let m = d.info.id;
             let (lo, hi) = mode_band(m);
             assert!(lo < hi, "{m:?}");
             assert!(tuning_step(m) > 0.0);
         }
+        assert_eq!(tuning_step(ModeId("fm")), 10_000.0);
+        assert_eq!(tuning_step(ModeId("usb")), 100.0);
+        assert_eq!(tuning_step(ModeId("adsb")), 100_000.0);
+        assert_eq!(mode_band(ModeId("lsb")), (-2_800.0, 0.0));
+        assert_eq!(mode_band(ModeId("no-such-mode")), (-5_000.0, 5_000.0));
     }
 
     #[test]

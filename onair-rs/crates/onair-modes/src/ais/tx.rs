@@ -385,7 +385,7 @@ impl Default for AisGenerator {
 
 impl Generator for AisGenerator {
     fn mode(&self) -> ModeId {
-        ModeId::Ais
+        crate::ais::ID
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         let mut i = 0;

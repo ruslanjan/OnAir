@@ -5,23 +5,31 @@
 //! for sources, `onair-modes` for receivers and generators, `onair-dsp` for
 //! the spectrum, mixer and resamplers.
 
-use onair_core::{AudioBlock, Generator, ModeId, Receiver, Result, Source, SourceKind};
+use onair_core::{
+    AudioBlock, Error, Generator, ModeId, ModeInfo, Receiver, Result, Source, SourceKind,
+};
+use onair_modes::registry;
 use onair_source::{RtlTcpSource, RtlUsbConfig, RtlUsbSource};
 
 pub use onair_dsp::{Mixer, Resampler, Spectrum};
 
+/// The rate a radio is set to for `mode` (2.4 MS/s for an unknown mode).
+pub fn source_rate(mode: ModeId) -> f64 {
+    registry::info(mode).map_or(2_400_000.0, |i| i.source_rate)
+}
+
 /// Open a source. A radio that can choose its rate (rtl_tcp, RTL-SDR on USB)
-/// is set to `mode.source_rate()`.
+/// is set to the mode's `source_rate`.
 pub fn open_source(kind: &SourceKind, mode: ModeId) -> Result<Box<dyn Source>> {
     match kind {
         SourceKind::RtlTcp { host, port } => {
             let mut s = RtlTcpSource::connect(host, *port)?;
-            s.set_sample_rate(mode.source_rate())?;
+            s.set_sample_rate(source_rate(mode))?;
             Ok(Box::new(s))
         }
         SourceKind::RtlUsb { index } => {
             let cfg = RtlUsbConfig {
-                sample_rate: mode.source_rate().round() as u32,
+                sample_rate: source_rate(mode).round() as u32,
                 ..RtlUsbConfig::default()
             };
             Ok(Box::new(RtlUsbSource::open_with(*index, cfg)?))
@@ -31,17 +39,24 @@ pub fn open_source(kind: &SourceKind, mode: ModeId) -> Result<Box<dyn Source>> {
 }
 
 /// True when the source of `kind` sets its rate from the mode, so a mode
-/// change with another `source_rate()` must reopen it.
+/// change with another `source_rate` must reopen it.
 pub fn rate_follows_mode(kind: &SourceKind) -> bool {
     matches!(kind, SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. })
 }
 
-pub fn make_receiver(mode: ModeId) -> Box<dyn Receiver> {
-    onair_modes::receiver(mode)
+/// The receiver of a mode; None for a mode that is not registered.
+pub fn make_receiver(mode: ModeId) -> Option<Box<dyn Receiver>> {
+    registry::receiver(mode)
 }
 
-pub fn make_generator(mode: ModeId) -> Box<dyn Generator> {
-    onair_modes::generator(mode)
+/// The test-signal generator of a mode, with its description.
+pub fn make_generator(mode: ModeId) -> Result<(Box<dyn Generator>, ModeInfo)> {
+    let def =
+        registry::get(mode).ok_or_else(|| Error::Unsupported(format!("unknown mode {mode}")))?;
+    let make = def
+        .generator
+        .ok_or_else(|| Error::Unsupported(format!("{}: no test signal", def.info.name)))?;
+    Ok((make(), def.info))
 }
 
 /// Audio blocks (any rate, mono or stereo) to stereo frames at the device
@@ -158,7 +173,7 @@ mod tests {
             center: None,
             looped: false,
         };
-        let mut s = open_source(&kind, ModeId::Ais).unwrap();
+        let mut s = open_source(&kind, ModeId("ais")).unwrap();
         assert_eq!(s.sample_rate(), 1000.0);
         let mut b = [onair_core::Complex32::default(); 8];
         assert_eq!(s.read(&mut b).unwrap(), 3);
@@ -171,20 +186,35 @@ mod tests {
     }
 
     #[test]
+    fn test_signals_from_the_registry() {
+        let mut s = open_source(&SourceKind::TestSignal(ModeId("ais")), ModeId("ais")).unwrap();
+        assert_eq!(s.sample_rate(), 96_000.0);
+        let mut b = [onair_core::Complex32::default(); 64];
+        assert_eq!(s.read(&mut b).unwrap(), 64);
+        let unknown = SourceKind::TestSignal(ModeId("no-such-mode"));
+        assert!(matches!(
+            open_source(&unknown, ModeId("ais")),
+            Err(Error::Unsupported(_))
+        ));
+        assert_eq!(source_rate(ModeId("adsb")), 2e6);
+        assert_eq!(source_rate(ModeId("no-such-mode")), 2.4e6);
+    }
+
+    #[test]
     fn rtl_tcp_without_a_server_is_an_error() {
         // port 9 on localhost: nothing listens there in CI
         let kind = SourceKind::RtlTcp {
             host: "127.0.0.1".into(),
             port: 9,
         };
-        assert!(open_source(&kind, ModeId::Adsb).is_err());
+        assert!(open_source(&kind, ModeId("adsb")).is_err());
     }
 
     #[test]
     fn rtl_usb_without_a_dongle_is_an_error() {
         // no dongle has this number
         let kind = SourceKind::RtlUsb { index: 999 };
-        assert!(open_source(&kind, ModeId::Adsb).is_err());
+        assert!(open_source(&kind, ModeId("adsb")).is_err());
         assert!(rate_follows_mode(&kind));
     }
 }

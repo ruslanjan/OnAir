@@ -92,7 +92,7 @@ pub struct FmGenerator {
 
 impl FmGenerator {
     pub fn new(cfg: FmGenConfig) -> Self {
-        let fs = ModeId::FmBroadcast.sample_rate();
+        let fs = crate::analog::FM_RATE;
         let tau = cfg.preemph_us.max(0.0) * 1e-6;
         let mk = |v: &[(f64, f64)]| {
             v.iter()
@@ -175,7 +175,7 @@ impl FmGenerator {
 
 impl Generator for FmGenerator {
     fn mode(&self) -> ModeId {
-        ModeId::FmBroadcast
+        crate::analog::FM
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         let k = TAU * 75_000.0 / self.fs;
@@ -218,7 +218,7 @@ impl NfmGenerator {
 
 impl Generator for NfmGenerator {
     fn mode(&self) -> ModeId {
-        ModeId::Nfm
+        crate::analog::NFM
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         let fs = 48_000.0;
@@ -263,7 +263,7 @@ impl Default for AmGenerator {
 
 impl Generator for AmGenerator {
     fn mode(&self) -> ModeId {
-        ModeId::Am
+        crate::analog::AM
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         for o in out {
@@ -295,7 +295,11 @@ impl SsbGenerator {
 
 impl Generator for SsbGenerator {
     fn mode(&self) -> ModeId {
-        if self.lower { ModeId::Lsb } else { ModeId::Usb }
+        if self.lower {
+            crate::analog::LSB
+        } else {
+            crate::analog::USB
+        }
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         let fs = 48_000.0;

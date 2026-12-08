@@ -245,7 +245,7 @@ impl AcarsGen {
 
 impl Generator for AcarsGen {
     fn mode(&self) -> ModeId {
-        ModeId::Acars
+        crate::acars::ID
     }
 
     fn generate(&mut self, out: &mut [Complex32]) {

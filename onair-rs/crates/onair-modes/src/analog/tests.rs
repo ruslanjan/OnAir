@@ -5,7 +5,15 @@
 //! input band (240 kHz for FM broadcast, 48 kHz for the others).
 
 use super::*;
-use onair_core::{Complex32, Decode, RxOutput, RxStatus};
+use onair_core::{Complex32, Decode, Generator, Receiver, RxOutput, RxStatus};
+
+fn receiver(mode: ModeId) -> Box<dyn Receiver> {
+    crate::registry::receiver(mode).expect("analog mode")
+}
+
+fn generator(mode: ModeId) -> Box<dyn Generator> {
+    crate::registry::generator(mode).expect("analog mode")
+}
 use onair_dsp::goertzel::tone_amplitude;
 
 const PS: &str = "ONAIR RS";
@@ -32,7 +40,7 @@ impl Rng {
 }
 
 fn generate(g: &mut dyn Generator, secs: f64) -> Vec<Complex32> {
-    let n = (secs * g.mode().sample_rate()) as usize;
+    let n = (secs * crate::registry::info(g.mode()).map_or(0.0, |i| i.sample_rate)) as usize;
     let mut v = vec![Complex32::default(); n];
     for c in v.chunks_mut(4096) {
         g.generate(c);
@@ -368,7 +376,7 @@ fn am_tone_recovered() {
 
 #[test]
 fn ssb_two_tones_recovered() {
-    for (mode, lower) in [(ModeId::Usb, false), (ModeId::Lsb, true)] {
+    for (mode, lower) in [(crate::analog::USB, false), (crate::analog::LSB, true)] {
         let x = noisy(generate(&mut SsbGenerator::new(lower), 2.0), 20.0, 12);
         let r = run(&mut *receiver(mode), &x, 4096);
         let tail = &r.audio[r.audio.len() - 24_000..];
@@ -387,7 +395,11 @@ fn ssb_two_tones_recovered() {
             r.status.snr_db
         );
         // the opposite sideband is rejected
-        let other = if lower { ModeId::Usb } else { ModeId::Lsb };
+        let other = if lower {
+            crate::analog::USB
+        } else {
+            crate::analog::LSB
+        };
         let w = run(&mut *receiver(other), &x, 4096);
         let wt = &w.audio[w.audio.len() - 24_000..];
         let leak = tone_amplitude(wt, 48_000.0, SSB_TONES_HZ[0] as f32);
@@ -414,11 +426,11 @@ fn bad_input_never_panics_or_gives_nan() {
         }
     }
     for mode in [
-        ModeId::FmBroadcast,
-        ModeId::Nfm,
-        ModeId::Am,
-        ModeId::Usb,
-        ModeId::Lsb,
+        crate::analog::FM,
+        crate::analog::NFM,
+        crate::analog::AM,
+        crate::analog::USB,
+        crate::analog::LSB,
     ] {
         let mut rx = receiver(mode);
         assert_eq!(rx.mode(), mode);
@@ -453,11 +465,11 @@ fn bad_input_never_panics_or_gives_nan() {
 #[test]
 fn generators_are_block_size_independent() {
     for mode in [
-        ModeId::FmBroadcast,
-        ModeId::Nfm,
-        ModeId::Am,
-        ModeId::Usb,
-        ModeId::Lsb,
+        crate::analog::FM,
+        crate::analog::NFM,
+        crate::analog::AM,
+        crate::analog::USB,
+        crate::analog::LSB,
     ] {
         let a = generate(&mut *generator(mode), 0.2);
         let mut g = generator(mode);

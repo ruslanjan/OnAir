@@ -5,6 +5,8 @@
 
 pub mod about;
 pub mod decodes;
+pub mod mode_picker;
+pub mod outputs;
 pub mod spectrum;
 pub mod toolbar;
 pub mod waterfall;

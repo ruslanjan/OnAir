@@ -12,7 +12,7 @@
 
 use super::signal::{DEL, ETB, ETX, SOH, SYN};
 use onair_acars::{block, crc, label};
-use onair_core::{Complex32, Decode, ModeId, RxOutput, RxStatus};
+use onair_core::{Complex32, Decode, RxOutput, RxStatus};
 use onair_dsp::{ComplexFir, FirDecimator, Nco, fir};
 
 const RATE: f32 = 48_000.0;
@@ -457,7 +457,7 @@ impl AcarsReceiver {
         let label_name = label::label_text(f.label[0], f.label[1])
             .trim_end_matches('\0')
             .to_string();
-        let mut d = Decode::new(ModeId::Acars, summary)
+        let mut d = Decode::new(crate::acars::ID, summary)
             .field("mode", f.mode as char)
             .field("reg", reg)
             .field("label", &lab)

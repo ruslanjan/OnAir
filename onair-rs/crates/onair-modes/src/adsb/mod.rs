@@ -13,7 +13,8 @@ mod track;
 #[cfg(test)]
 mod tests;
 
-use onair_core::{Complex32, Generator, ModeId, Receiver, RxOutput, RxStatus};
+use crate::ModeDef;
+use onair_core::{Complex32, Generator, ModeId, ModeInfo, Receiver, RxOutput, RxStatus};
 
 pub use signal::{AdsbGen, GenOptions};
 
@@ -53,7 +54,7 @@ impl AdsbReceiver {
 
 impl Receiver for AdsbReceiver {
     fn mode(&self) -> ModeId {
-        ModeId::Adsb
+        crate::adsb::ID
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
@@ -90,7 +91,7 @@ impl Receiver for AdsbReceiver {
         };
         demod.feed(iq, &mut sink);
         self.samples += iq.len() as u64;
-        self.now = self.samples as f64 / ModeId::Adsb.sample_rate();
+        self.now = self.samples as f64 / crate::adsb::RATE;
     }
 
     fn status(&self) -> RxStatus {
@@ -114,6 +115,28 @@ impl Receiver for AdsbReceiver {
         *self = Self::new();
     }
 }
+
+pub const ID: ModeId = ModeId("adsb");
+/// Complex input rate of the receiver and output rate of the generator.
+pub const RATE: f64 = 2_000_000.0;
+
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: ID,
+        name: "ADS-B",
+        group: "Aircraft Datalinks",
+        blurb: "ADS-B / Mode S: aircraft on 1090 MHz",
+        default_frequency: 1090.0e6,
+        sample_rate: RATE,
+        source_rate: 2_000_000.0,
+        bandwidth: 2_000_000.0,
+        band_center: 0.0,
+        audio: false,
+        keys: "adsb ads-b mode s aircraft planes 1090 transponder icao squawk",
+    },
+    receiver,
+    generator: Some(generator),
+}];
 
 pub fn receiver() -> Box<dyn Receiver> {
     Box::new(AdsbReceiver::new())

@@ -165,7 +165,7 @@ impl NfmReceiver {
 
 impl Receiver for NfmReceiver {
     fn mode(&self) -> ModeId {
-        ModeId::Nfm
+        crate::analog::NFM
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
@@ -267,7 +267,7 @@ impl AmReceiver {
 
 impl Receiver for AmReceiver {
     fn mode(&self) -> ModeId {
-        ModeId::Am
+        crate::analog::AM
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
@@ -321,12 +321,12 @@ const SSB_LOW: f32 = 200.0;
 const SSB_HIGH: f32 = 3_000.0;
 
 impl SsbReceiver {
-    /// `mode` is `ModeId::Usb` or `ModeId::Lsb` (anything else gives USB).
+    /// `mode` is `crate::analog::USB` or `crate::analog::LSB` (anything else gives USB).
     pub fn new(mode: ModeId) -> Self {
-        let (mode, sb) = if mode == ModeId::Lsb {
-            (ModeId::Lsb, Sideband::Lower)
+        let (mode, sb) = if mode == crate::analog::LSB {
+            (crate::analog::LSB, Sideband::Lower)
         } else {
-            (ModeId::Usb, Sideband::Upper)
+            (crate::analog::USB, Sideband::Upper)
         };
         SsbReceiver {
             mode,

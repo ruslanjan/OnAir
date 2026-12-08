@@ -46,10 +46,12 @@ Crate versions were checked on crates.io on 2026-12-07. Edition 2024, Rust 1.95 
 
 ```
 onair-rs/
-  crates/onair-core    types and traits: ModeId, Decode, Receiver, Generator, Source, RxStatus, ATTRIBUTION
+  crates/onair-core    types and traits: ModeId (a string key), ModeInfo, GROUPS, Decode, Receiver, Generator, Source,
+                       RxOutput (decodes, audio, images, text, tables), Param, RxStatus, ATTRIBUTION
   crates/onair-dsp     FFT spectrum, FIR design, decimator, resampler, NCO/mixer, FM/AM/SSB demod, AGC, PLL, clock recovery
   crates/onair-source  IQ file reader, SigMF, rtl_tcp client, test-signal source
-  crates/onair-modes   one module per mode: receiver + generator + tests
+  crates/onair-modes   one module per mode: receiver + generator + tests, each with `pub const MODES: &[ModeDef]`;
+                       `registry.rs` lists the modules (the only list of modes)
   crates/onair-engine  engine thread, audio output
   crates/onair-app     egui app (binary `onair`)
   crates/onair-cli     headless receiver (binary `onair-cli`)
@@ -104,5 +106,7 @@ GPL-3.0-or-later with the attribution term of `ADDITIONAL-TERMS.md`. The About s
 * Engine load (release, 2.4 MS/s, idle receiver): 6 to 12 % of one core.
 * Not ported in these modes: RDS error correction and EBU character sets, AIS collision cancelling and satellite mode, APRS 9600 Bd,
   ADS-B coherent slicer, FLEX, ACARS multi-block reassembly. See each module's header comment.
+* Modes are registered (`onair_modes::registry`), so all 409 C++ modes can be ported in parallel, one module each; see README.md
+  "Adding a mode" and PORT_STATUS.md.
 * Next steps: a real-hardware test of the RTL-SDR USB source, other USB radios, audio-device selection, a map panel, then more modes
   (DMR, P25, TETRA, DAB) reusing the other `rust/onair_*` protocol crates.

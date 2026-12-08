@@ -10,8 +10,10 @@ use crate::format::{
     step_digit,
 };
 use crate::settings::{Settings, SourceType};
+use crate::widgets::mode_picker::mode_picker;
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Rect, RichText, Sense, Ui, pos2, vec2};
-use onair_core::{Hz, ModeId, RxStatus};
+use onair_core::{Hz, RxStatus};
+use onair_modes::registry;
 
 /// What the top bar asks the app to do this frame.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
@@ -42,6 +44,9 @@ pub struct ToolbarState<'a> {
 #[derive(Default)]
 pub struct ToolbarText {
     center: Option<String>,
+    /// Search text of the mode picker and of the test-signal picker.
+    mode_search: String,
+    test_search: String,
     /// The RTL-SDR dongles on USB (index, name); None = not looked yet.
     rtl_devices: Option<Vec<(u32, String)>>,
 }
@@ -86,7 +91,8 @@ pub fn toolbar(
         ui.add_space(8.0);
 
         ui.vertical(|ui| {
-            ui.label(RichText::new(s.mode.name()).strong().size(15.0));
+            ui.label(RichText::new(registry::name(s.mode)).strong().size(15.0))
+                .on_hover_text(registry::info(s.mode).map_or("", |i| i.blurb));
             ui.horizontal(|ui| {
                 let ok = Color32::from_rgb(110, 200, 120);
                 if st.running {
@@ -121,16 +127,7 @@ pub fn toolbar(
 
     ui.horizontal_wrapped(|ui| {
         ui.label("Mode");
-        let before = s.mode;
-        egui::ComboBox::from_id_salt("mode-picker")
-            .selected_text(s.mode.name())
-            .width(120.0)
-            .show_ui(ui, |ui| {
-                for m in ModeId::ALL {
-                    ui.selectable_value(&mut s.mode, m, m.name());
-                }
-            });
-        if s.mode != before {
+        if mode_picker(ui, "mode-picker", &mut s.mode, &mut text.mode_search, false) {
             out.mode_changed = true;
         }
 
@@ -200,7 +197,7 @@ pub fn toolbar(
                 .suffix(" dB")
                 .step_by(0.5),
         );
-        if s.mode.has_audio() {
+        if registry::info(s.mode).is_some_and(|i| i.audio) {
             ui.separator();
             ui.label("Volume");
             ui.add_enabled(
@@ -226,13 +223,13 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut ToolbarOut, text: &mut
             if f.test_follows_mode {
                 f.test_mode = s.mode;
             } else {
-                egui::ComboBox::from_id_salt("test-mode-picker")
-                    .selected_text(f.test_mode.name())
-                    .show_ui(ui, |ui| {
-                        for m in ModeId::ALL {
-                            ui.selectable_value(&mut f.test_mode, m, m.name());
-                        }
-                    });
+                mode_picker(
+                    ui,
+                    "test-mode-picker",
+                    &mut f.test_mode,
+                    &mut text.test_search,
+                    true,
+                );
             }
         }
         SourceType::File => {

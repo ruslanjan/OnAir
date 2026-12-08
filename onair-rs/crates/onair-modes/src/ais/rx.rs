@@ -357,7 +357,7 @@ fn describe(m: &Msg, bits: &[u8]) -> Decode {
     let call = text(&m.callsign[..(m.callsign_len as usize).min(m.callsign.len())]);
     let dest = text(&m.destination[..(m.destination_len as usize).min(m.destination.len())]);
     let mut summary = format!("MMSI {}", m.mmsi);
-    let mut d = Decode::new(ModeId::Ais, "");
+    let mut d = Decode::new(crate::ais::ID, "");
     match m.typ {
         5 | 19 | 24 if !name.is_empty() || !call.is_empty() || m.ship_type >= 0 => {
             if m.typ == 24 {
@@ -479,7 +479,7 @@ pub(crate) fn to_nmea(bits: &[u8], ch: char, seq: u32) -> Vec<String> {
 
 impl Receiver for AisReceiver {
     fn mode(&self) -> ModeId {
-        ModeId::Ais
+        crate::ais::ID
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {

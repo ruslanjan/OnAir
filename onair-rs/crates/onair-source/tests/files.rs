@@ -3,7 +3,7 @@
 
 //! IQ files: round trips through IqWriter + IqFileSource, WAV, SigMF, loop and end.
 
-use onair_core::{Complex32, Error, Generator, ModeId, Source, SourceKind};
+use onair_core::{Complex32, Error, Generator, ModeId, ModeInfo, Source, SourceKind};
 use onair_source::{FileOptions, IqFileSource, IqFormat, IqWriter, open, wav, write_sigmf_meta};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -338,10 +338,24 @@ fn sigmf_files() {
     std::fs::remove_dir_all(d).ok();
 }
 
+const AIS: ModeInfo = ModeInfo {
+    id: ModeId("ais"),
+    name: "AIS",
+    group: "Maritime",
+    blurb: "",
+    default_frequency: 162e6,
+    sample_rate: 96_000.0,
+    source_rate: 2.4e6,
+    bandwidth: 50e3,
+    band_center: 0.0,
+    audio: false,
+    keys: "",
+};
+
 struct Ramp(f32);
 impl Generator for Ramp {
     fn mode(&self) -> ModeId {
-        ModeId::Ais
+        AIS.id
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         for s in out {
@@ -353,12 +367,16 @@ impl Generator for Ramp {
 
 #[test]
 fn open_by_kind() {
-    let make = |m: ModeId| -> Box<dyn Generator> {
-        assert_eq!(m, ModeId::Ais);
-        Box::new(Ramp(0.0))
+    let make = |m: ModeId| -> onair_core::Result<(Box<dyn Generator>, ModeInfo)> {
+        if m != AIS.id {
+            return Err(Error::Unsupported(format!("unknown mode {m}")));
+        }
+        Ok((Box::new(Ramp(0.0)), AIS))
     };
-    let mut s = open(&SourceKind::TestSignal(ModeId::Ais), &make).unwrap();
-    assert_eq!(s.sample_rate(), ModeId::Ais.sample_rate());
+    assert!(open(&SourceKind::TestSignal(ModeId("nope")), &make).is_err());
+    let mut s = open(&SourceKind::TestSignal(AIS.id), &make).unwrap();
+    assert_eq!(s.sample_rate(), AIS.sample_rate);
+    assert_eq!(s.center_frequency(), 162e6);
     let mut b = [Complex32::default(); 3];
     assert_eq!(s.read(&mut b).unwrap(), 3);
     assert_eq!(b[2].re, 3.0);

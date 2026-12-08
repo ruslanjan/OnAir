@@ -13,6 +13,7 @@ Rust 1.95 or later. On Linux you also need the ALSA, xkbcommon and GL developmen
 cargo run --release -p onair-app                      # the window (binary `onair`)
 cargo run --release -p onair-cli -- --list-modes
 cargo run --release -p onair-cli -- --mode ais --test-signal --duration 10 --json
+cargo run --release -p onair-cli -- --mode <id> --file rec.cu8 --rate 2.4e6 --param key=value --save-images out/
 cargo run --release -p onair-cli -- --mode adsb --file rec.cu8 --rate 2400000
 cargo run --release -p onair-cli -- --mode fm --file rec.cu8 --rate 2400000 --offset 500000
 cargo run --release -p onair-cli -- --list-rtl
@@ -34,13 +35,28 @@ Sources: built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16/.ci16 .cu
 | ACARS | AM-MSK 2400 Bd, strict CRC repair | `rust/onair_acars` |
 
 Each mode has a test-signal generator and tests that send it through the receiver with noise, frequency and clock offsets.
+[PORT_STATUS.md](PORT_STATUS.md) lists all 409 modes of the C++ app and which are ported (`python3 tools/port_status.py` writes it).
+
+## Adding a mode
+
+Modes are found through a registry (`crates/onair-modes/src/registry.rs`); the engine, the CLI and the app never match on a mode.
+A mode is identified by `ModeId("dmr")`, a short stable key, and described by a `ModeInfo` (name, group, rates, bandwidth, audio, search words).
+
+1. Make one folder `crates/onair-modes/src/<module>/` with `mod.rs`. In it, the receiver (`impl Receiver`, its `mode()` returns the id) and,
+   if possible, a generator, and
+   `pub const MODES: &[ModeDef] = &[ModeDef { info: ModeInfo { id: ModeId("dmr"), group: "Two-way Radio", .. }, receiver: || Box::new(DmrRx::new()), generator: Some(|| Box::new(DmrGen::new())) }];`.
+   `group` is one of `onair_core::GROUPS` (the headings of `../MODES.md`).
+2. Receivers report decodes, audio, images (`ImageOut`, latest per key), running text (`TextOut`) and tables (`TableOut`) through `RxOutput`;
+   their own settings through `params()` / `set_param()`; `set_tuning()` gives the absolute frequency.
+3. The integrator adds `pub mod <module>;` to `crates/onair-modes/src/lib.rs` and `crate::<module>::MODES,` to `MODULES` in `registry.rs`.
+   The registry tests then check the id is unique, the info is sane, and the generator's output goes through the receiver without a panic.
 `crates/onair-cli/tests/e2e_file.rs` writes each test signal into a 2.4 MS/s cu8 file at an offset and decodes it through the whole engine.
 
 ## Check
 
 ```
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --release        # 174 tests
+cargo test --workspace --release        # 202 tests
 ```
 
 Do not run `cargo fmt --all` here: it also formats the path dependencies in `../rust`. Run `cargo fmt` in each crate folder.

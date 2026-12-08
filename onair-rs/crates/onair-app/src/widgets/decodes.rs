@@ -52,7 +52,11 @@ impl DecodeLog {
             self.rows.pop_front();
             self.dropped += 1;
         }
-        let mut search = format!("{} {}", decode.mode.name(), decode.summary);
+        let mut search = format!(
+            "{} {}",
+            onair_modes::registry::name(decode.mode),
+            decode.summary
+        );
         for (k, v) in &decode.fields {
             search.push(' ');
             search.push_str(k);
@@ -132,7 +136,7 @@ pub fn to_json(d: &Decode) -> Value {
     let mut o = json!({
         "time": iso_utc(d.time),
         "unix": unix_seconds(d.time),
-        "mode": d.mode.name(),
+        "mode": onair_modes::registry::name(d.mode),
         "summary": d.summary,
         "fields": fields,
     });
@@ -364,7 +368,7 @@ fn table(
                     rect,
                     COL_TIME,
                     COL_MODE,
-                    row.decode.mode.name(),
+                    onair_modes::registry::name(row.decode.mode),
                     &font,
                     mode_color(row.decode.mode, dark),
                 );
@@ -396,22 +400,61 @@ fn cell(p: &egui::Painter, row: Rect, x: f32, w: f32, t: &str, font: &FontId, c:
     );
 }
 
-/// A colour per mode family (like the coloured mode groups of the C++ app),
-/// darker on the light theme.
-pub fn mode_color(m: onair_core::ModeId, dark: bool) -> Color32 {
-    use onair_core::ModeId::*;
-    let c = match m {
-        FmBroadcast | Nfm | Am | Usb | Lsb => Color32::from_rgb(120, 190, 255),
-        Ais => Color32::from_rgb(90, 200, 170),
-        Adsb | Acars => Color32::from_rgb(240, 180, 80),
-        Pocsag => Color32::from_rgb(220, 120, 200),
-        Aprs => Color32::from_rgb(150, 210, 90),
-    };
+/// The accent of each group of the mode list, in `onair_core::GROUPS` order
+/// (`kGroupCols` of the C++ app's `app/ui/mode_table.cpp`).
+const GROUP_COLORS: [(u8, u8, u8); 36] = [
+    (95, 196, 221),
+    (115, 201, 163),
+    (152, 179, 245),
+    (135, 176, 237),
+    (237, 155, 151),
+    (170, 181, 251),
+    (119, 189, 238),
+    (207, 160, 222),
+    (203, 170, 237),
+    (209, 151, 205),
+    (231, 161, 205),
+    (182, 168, 239),
+    (163, 166, 236),
+    (200, 170, 239),
+    (201, 157, 221),
+    (149, 196, 133),
+    (236, 157, 136),
+    (180, 187, 111),
+    (99, 200, 194),
+    (99, 194, 175),
+    (104, 205, 212),
+    (118, 203, 172),
+    (96, 193, 213),
+    (226, 154, 196),
+    (226, 162, 214),
+    (225, 147, 177),
+    (236, 153, 166),
+    (204, 177, 116),
+    (205, 167, 112),
+    (201, 187, 123),
+    (175, 181, 188),
+    (168, 175, 181),
+    (182, 187, 195),
+    (169, 178, 219),
+    (233, 163, 101),
+    (147, 191, 179),
+];
+
+/// The colour of a group heading, darker on the light theme.
+pub fn group_color(group: &str, dark: bool) -> Color32 {
+    let i = onair_modes::registry::group_index(group);
+    let (r, g, b) = GROUP_COLORS.get(i).copied().unwrap_or((170, 170, 170));
     if dark {
-        c
+        Color32::from_rgb(r, g, b)
     } else {
-        Color32::from_rgb(c.r() / 2, c.g() / 2, c.b() / 2)
+        Color32::from_rgb(r / 2, g / 2, b / 2)
     }
+}
+
+/// A colour per mode: the colour of its group (like the C++ app's mode list).
+pub fn mode_color(m: onair_core::ModeId, dark: bool) -> Color32 {
+    group_color(onair_modes::registry::info(m).map_or("", |i| i.group), dark)
 }
 
 fn details(ui: &mut Ui, row: &DecodeRow) {
@@ -429,7 +472,7 @@ fn details(ui: &mut Ui, row: &DecodeRow) {
                     ui.monospace(iso_utc(d.time));
                     ui.end_row();
                     ui.weak("mode");
-                    ui.label(d.mode.name());
+                    ui.label(onair_modes::registry::name(d.mode));
                     ui.end_row();
                     if let Some((lat, lon)) = d.position {
                         ui.weak("position");
@@ -461,7 +504,7 @@ mod tests {
     fn ring_drops_oldest() {
         let mut log = DecodeLog::new(3);
         for i in 0..5 {
-            log.push(dec(ModeId::Ais, &format!("ship {i}")));
+            log.push(dec(ModeId("ais"), &format!("ship {i}")));
         }
         assert_eq!(log.len(), 3);
         assert_eq!(log.dropped, 2);
@@ -478,7 +521,7 @@ mod tests {
     #[test]
     fn default_cap_is_5000() {
         let mut log = DecodeLog::new(MAX_ROWS);
-        log.extend((0..5003).map(|i| dec(ModeId::Adsb, &i.to_string())));
+        log.extend((0..5003).map(|i| dec(ModeId("adsb"), &i.to_string())));
         assert_eq!(log.len(), 5000);
         assert_eq!(log.dropped, 3);
     }
@@ -486,9 +529,9 @@ mod tests {
     #[test]
     fn filter() {
         let mut log = DecodeLog::new(10);
-        log.push(dec(ModeId::Ais, "MMSI 244123456 TITANIC"));
-        log.push(dec(ModeId::Adsb, "KLM123 FL350"));
-        log.push(dec(ModeId::Pocsag, "Hello pager"));
+        log.push(dec(ModeId("ais"), "MMSI 244123456 TITANIC"));
+        log.push(dec(ModeId("adsb"), "KLM123 FL350"));
+        log.push(dec(ModeId("pocsag"), "Hello pager"));
         assert_eq!(log.filtered(""), vec![0, 1, 2]);
         assert_eq!(log.filtered("klm"), vec![1]);
         assert_eq!(log.filtered("ADS-B fl350"), vec![1]);
@@ -500,9 +543,9 @@ mod tests {
 
     #[test]
     fn json_lines() {
-        let d = dec(ModeId::Ais, "ship \"A\"").at(54.5, 25.25);
+        let d = dec(ModeId("ais"), "ship \"A\"").at(54.5, 25.25);
         let mut out = Vec::new();
-        let n = write_json_lines(&mut out, [&d, &dec(ModeId::Nfm, "x")]).unwrap();
+        let n = write_json_lines(&mut out, [&d, &dec(ModeId("nfm"), "x")]).unwrap();
         assert_eq!(n, 2);
         let text = String::from_utf8(out).unwrap();
         let lines: Vec<&str> = text.lines().collect();

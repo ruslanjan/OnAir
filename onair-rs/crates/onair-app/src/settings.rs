@@ -8,6 +8,21 @@ use crate::colormap::ColorMap;
 use crate::format::{parse_freq_mhz, parse_rate};
 use onair_core::{Hz, ModeId, SourceKind};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The mode the app starts in.
+pub const DEFAULT_MODE: ModeId = ModeId("fm");
+
+/// The registered mode for an id from a settings file: the id itself, the
+/// mode an old id (an enum name such as "FmBroadcast") stands for, or None.
+pub fn known_mode(id: ModeId) -> Option<ModeId> {
+    onair_modes::registry::lookup(id.0).map(|d| d.info.id)
+}
+
+/// The default frequency of a mode (100 MHz for an unknown one).
+pub fn default_frequency(id: ModeId) -> Hz {
+    onair_modes::registry::info(id).map_or(100e6, |i| i.default_frequency)
+}
 
 /// The key in eframe's storage.
 pub const STORAGE_KEY: &str = "onair-settings";
@@ -74,7 +89,7 @@ impl Default for SourceForm {
     fn default() -> Self {
         SourceForm {
             kind: SourceType::TestSignal,
-            test_mode: ModeId::FmBroadcast,
+            test_mode: DEFAULT_MODE,
             test_follows_mode: true,
             file_path: String::new(),
             file_rate: String::new(),
@@ -157,14 +172,16 @@ pub struct Settings {
     pub wf_max_db: f32,
     /// Show the decode panel.
     pub show_decodes: bool,
+    /// Receiver settings the user changed: mode id -> key -> value.
+    pub params: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             source: SourceForm::default(),
-            mode: ModeId::FmBroadcast,
-            center: ModeId::FmBroadcast.default_frequency(),
+            mode: DEFAULT_MODE,
+            center: default_frequency(DEFAULT_MODE),
             offset: 0.0,
             gain_auto: true,
             gain_db: 30.0,
@@ -180,6 +197,7 @@ impl Default for Settings {
             wf_min_db: -100.0,
             wf_max_db: -40.0,
             show_decodes: true,
+            params: BTreeMap::new(),
         }
     }
 }
@@ -188,11 +206,20 @@ impl Settings {
     /// Repair values that a hand-edited or old settings file may hold.
     pub fn sanitized(mut self) -> Self {
         let d = Settings::default();
+        // old files hold the old enum names ("FmBroadcast"); unknown ids
+        // (a mode of a newer build) fall back to the default mode
+        let mode = known_mode(self.mode);
+        if mode.is_none() {
+            self.center = f64::NAN;
+        }
+        self.mode = mode.unwrap_or(DEFAULT_MODE);
+        self.source.test_mode = known_mode(self.source.test_mode).unwrap_or(self.mode);
+        self.params.retain(|_, v| !v.is_empty());
         if !FFT_SIZES.contains(&self.fft_size) {
             self.fft_size = d.fft_size;
         }
         if !self.center.is_finite() || self.center < 0.0 {
-            self.center = self.mode.default_frequency();
+            self.center = default_frequency(self.mode);
         }
         if !self.offset.is_finite() {
             self.offset = 0.0;
@@ -239,7 +266,7 @@ mod tests {
     #[test]
     fn source_kinds() {
         let mut f = SourceForm::default();
-        assert_eq!(f.to_kind(), Ok(SourceKind::TestSignal(ModeId::FmBroadcast)));
+        assert_eq!(f.to_kind(), Ok(SourceKind::TestSignal(ModeId("fm"))));
         f.kind = SourceType::File;
         assert!(f.to_kind().is_err());
         f.file_path = "/tmp/a.cu8".into();
@@ -285,7 +312,9 @@ mod tests {
     fn old_settings_without_usb_fields_load() {
         // a settings file written before the USB source existed
         let old = r#"{"source":{"kind":"RtlTcp","test_mode":"Ais","test_follows_mode":false,"file_path":"","file_rate":"","file_center":"","file_loop":true,"rtl_host":"10.0.0.2","rtl_port":1235},"mode":"Ais"}"#;
-        let s: Settings = serde_json::from_str(old).unwrap();
+        let s: Settings = serde_json::from_str::<Settings>(old).unwrap().sanitized();
+        assert_eq!(s.mode, ModeId("ais"));
+        assert_eq!(s.source.test_mode, ModeId("ais"));
         assert_eq!(s.source.kind, SourceType::RtlTcp);
         assert_eq!(s.source.rtl_port, 1235);
         assert_eq!(s.source.rtl_usb_index, 0);
@@ -299,8 +328,12 @@ mod tests {
     #[test]
     fn round_trip_and_defaults() {
         let s = Settings {
-            mode: ModeId::Ais,
+            mode: ModeId("ais"),
             offset: 25_000.0,
+            params: BTreeMap::from([(
+                "ais".to_owned(),
+                BTreeMap::from([("k".to_owned(), "v".to_owned())]),
+            )]),
             ..Settings::default()
         };
         let json = serde_json::to_string(&s).unwrap();
@@ -308,8 +341,15 @@ mod tests {
         assert_eq!(back, s);
         // missing fields take their defaults
         let partial: Settings = serde_json::from_str(r#"{"mode":"Adsb"}"#).unwrap();
-        assert_eq!(partial.mode, ModeId::Adsb);
+        assert_eq!(partial.clone().sanitized().mode, ModeId("adsb"));
         assert_eq!(partial.fft_size, 2048);
+        let new: Settings = serde_json::from_str(r#"{"mode":"pocsag"}"#).unwrap();
+        assert_eq!(new.sanitized().mode, ModeId("pocsag"));
+        // a mode this build does not have: the default mode at its frequency
+        let unknown: Settings = serde_json::from_str(r#"{"mode":"dvbt9","center":5e6}"#).unwrap();
+        let unknown = unknown.sanitized();
+        assert_eq!(unknown.mode, DEFAULT_MODE);
+        assert_eq!(unknown.center, 98e6);
     }
 
     #[test]

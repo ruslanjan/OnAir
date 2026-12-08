@@ -13,7 +13,36 @@ fn list_modes() {
     assert!(o.status.success());
     let s = String::from_utf8_lossy(&o.stdout);
     assert_eq!(s.lines().count(), 10);
-    assert!(s.contains("ais") && s.contains("ADS-B"));
+    assert!(s.contains("ais") && s.contains("ADS-B") && s.contains("Maritime"));
+}
+
+#[test]
+fn unknown_mode_is_a_usage_error() {
+    let o = cli()
+        .args(["--mode", "no-such-mode", "--test-signal", "--duration", "1"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("unknown mode"));
+    // a bad setting is reported, not fatal
+    let o = cli()
+        .args([
+            "--mode",
+            "ADS-B",
+            "--test-signal",
+            "--duration",
+            "0.2",
+            "--param",
+            "nope=1",
+        ])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert!(o.status.success(), "{err}");
+    assert!(
+        err.contains("ADS-B") && err.contains("setting nope"),
+        "{err}"
+    );
 }
 
 #[test]

@@ -9,8 +9,13 @@ use onair_core::{
     AudioBlock, Complex32, Decode, Error, Generator, Hz, ModeId, Receiver, Result, RxOutput,
     RxStatus, Source, SourceKind,
 };
+use onair_modes::registry;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+fn info(id: ModeId) -> &'static onair_core::ModeInfo {
+    registry::info(id).expect("registered mode")
+}
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -97,13 +102,13 @@ impl Receiver for FakeRx {
         for w in iq[32..].windows(2) {
             acc += w[1] * w[0].conj();
         }
-        self.freq = acc.arg() / std::f32::consts::TAU * self.mode.sample_rate() as f32;
+        self.freq = acc.arg() / std::f32::consts::TAU * info(self.mode).sample_rate as f32;
         for _ in 0..self.per_block {
             self.count += 1;
             out.decodes
                 .push(Decode::new(self.mode, format!("n={}", self.count)).field("freq", self.freq));
         }
-        if self.mode.has_audio() {
+        if info(self.mode).audio {
             out.audio = Some(AudioBlock {
                 rate: 48_000,
                 channels: 1,
@@ -145,13 +150,14 @@ fn factories(
             }) as Box<dyn Source>)
         }),
         make_receiver: Box::new(move |mode| {
-            Box::new(FakeRx {
+            registry::info(mode)?;
+            Some(Box::new(FakeRx {
                 mode,
                 per_block,
                 freq: 0.0,
                 count: 0,
                 panic_now: panic_mode == Some(mode),
-            }) as Box<dyn Receiver>
+            }) as Box<dyn Receiver>)
         }),
         rate_follows_mode: |_| false,
     };
@@ -205,7 +211,7 @@ fn tone_src(tone: Hz) -> FakeCfg {
 fn spectrum_peak_at_the_right_bin() {
     // tone at +rate/8 -> bin 512 + 128 of 1024
     let (f, _) = factories(tone_src(RATE / 8.0), 0, None);
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, true), true, f);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
     let s = wait_for(&e, 5.0, |s| s.spectrum_seq >= 2 && s.spectrum.len() == 1024);
     let peak = s
         .spectrum
@@ -223,7 +229,7 @@ fn spectrum_peak_at_the_right_bin() {
 fn decodes_flow_and_mixer_moves_channel_to_baseband() {
     // tone at +25 kHz, offset +25 kHz: the receiver sees about 0 Hz
     let (f, _) = factories(tone_src(25_000.0), 1, None);
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 25_000.0, true), true, f);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 25_000.0, true), true, f);
     let t0 = Instant::now();
     let mut got = Vec::new();
     while got.len() < 20 && t0.elapsed() < Duration::from_secs(5) {
@@ -240,7 +246,7 @@ fn decodes_flow_and_mixer_moves_channel_to_baseband() {
 #[test]
 fn commands_work() {
     let (f, _) = factories(tone_src(10_000.0), 1, None);
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, false), false, f);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), false, f);
     assert!(e.is_idle());
     std::thread::sleep(Duration::from_millis(50));
     assert!(!e.snapshot().running);
@@ -252,9 +258,9 @@ fn commands_work() {
     assert!(e.send(Command::SetOffset(4_000.0)));
     wait_for(&e, 5.0, |s| s.offset == 4_000.0 && s.status.text == "6000");
     // the mode change rebuilds the pipeline; the thread lives on
-    assert!(e.send(Command::SetMode(ModeId::Nfm)));
+    assert!(e.send(Command::SetMode(ModeId("nfm"))));
     let s = wait_for(&e, 5.0, |s| {
-        s.mode == Some(ModeId::Nfm) && s.status.decodes > 0
+        s.mode == Some(ModeId("nfm")) && s.status.decodes > 0
     });
     assert_eq!(s.status.text, "6000");
     assert!(e.send(Command::SetFftSize(4096)));
@@ -266,7 +272,7 @@ fn commands_work() {
             && e.send(Command::SetMute(true))
             && e.send(Command::SetGain(Some(20.0)))
     );
-    assert!(e.send(Command::SetSource(SourceKind::TestSignal(ModeId::Nfm))));
+    assert!(e.send(Command::SetSource(SourceKind::TestSignal(ModeId("nfm")))));
     wait_for(&e, 5.0, |s| s.running && s.source == "fake");
     assert!(e.send(Command::Stop));
     wait_for(&e, 5.0, |s| !s.running);
@@ -278,7 +284,7 @@ fn commands_work() {
 #[test]
 fn paced_source_runs_at_real_time() {
     let (f, _) = factories(tone_src(0.0), 0, None);
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, false), true, f);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
     std::thread::sleep(Duration::from_millis(500));
     let s = e.stream_seconds();
     assert!((0.3..0.7).contains(&s), "{s} s of signal in 0.5 s");
@@ -289,7 +295,7 @@ fn file_end_sets_finished_and_join_returns() {
     let mut src = tone_src(1000.0);
     src.len = Some(RATE as u64); // one second
     let (f, _) = factories(src, 1, None);
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, true), true, f);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
     let s = wait_for(&e, 10.0, |s| s.finished);
     assert!(!s.running);
     assert!(s.error.is_none(), "{:?}", s.error);
@@ -303,7 +309,7 @@ fn file_end_sets_finished_and_join_returns() {
 #[test]
 fn slow_consumer_drops_not_blocks() {
     let (f, _) = factories(tone_src(1000.0), 500, None);
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, true), true, f);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
     let s = wait_for(&e, 20.0, |s| s.dropped > 1000);
     let seq = s.spectrum_seq;
     wait_for(&e, 5.0, |s| s.spectrum_seq > seq + 5); // still running
@@ -322,7 +328,7 @@ fn source_error_triggers_retry_with_backoff() {
     src.realtime = true;
     src.fail_read = true;
     let (f, counts) = factories(src, 1, None);
-    let mut c = cfg(ModeId::Ais, 0.0, true);
+    let mut c = cfg(ModeId("ais"), 0.0, true);
     c.source = SourceKind::RtlTcp {
         host: "127.0.0.1".into(),
         port: 1234,
@@ -354,7 +360,7 @@ fn file_open_failure_is_reported_and_idle() {
         make_receiver: Box::new(|_m| panic!("not called: the source does not open")),
         rate_follows_mode: |_| false,
     };
-    let mut c = cfg(ModeId::Ais, 0.0, true);
+    let mut c = cfg(ModeId("ais"), 0.0, true);
     c.source = SourceKind::File {
         path: "/nope.cu8".into(),
         rate: Some(1e6),
@@ -369,8 +375,8 @@ fn file_open_failure_is_reported_and_idle() {
 
 #[test]
 fn receiver_panic_is_an_error_not_a_crash() {
-    let (f, _) = factories(tone_src(1000.0), 1, Some(ModeId::Ais));
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, true), true, f);
+    let (f, _) = factories(tone_src(1000.0), 1, Some(ModeId("ais")));
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
     let s = wait_for(&e, 5.0, |s| s.error.is_some());
     assert!(
         s.error
@@ -381,9 +387,9 @@ fn receiver_panic_is_an_error_not_a_crash() {
         s.error
     );
     // the thread lives: a mode change gives a working receiver
-    assert!(e.send(Command::SetMode(ModeId::Pocsag)));
+    assert!(e.send(Command::SetMode(ModeId("pocsag"))));
     wait_for(&e, 5.0, |s| {
-        s.mode == Some(ModeId::Pocsag) && s.error.is_none() && s.status.decodes > 0
+        s.mode == Some(ModeId("pocsag")) && s.error.is_none() && s.status.decodes > 0
     });
 }
 
@@ -392,7 +398,7 @@ fn audio_failure_is_soft() {
     // With a sound device this plays silence; without one (CI), the error goes
     // into the snapshot and the engine keeps decoding.
     let (f, _) = factories(tone_src(1000.0), 1, None);
-    let mut c = cfg(ModeId::Nfm, 0.0, false);
+    let mut c = cfg(ModeId("nfm"), 0.0, false);
     c.audio = true;
     let e = Engine::spawn_with(c, true, f);
     wait_for(&e, 10.0, |s| s.status.decodes > 5);
@@ -423,16 +429,16 @@ impl Generator for FakeGen {
     }
 }
 
-fn fake_gen(mode: ModeId) -> Box<dyn Generator> {
-    Box::new(FakeGen { mode, n: 0 })
+fn fake_gen(mode: ModeId) -> Result<(Box<dyn Generator>, onair_core::ModeInfo)> {
+    Ok((Box::new(FakeGen { mode, n: 0 }), *info(mode)))
 }
 
 #[test]
 fn real_test_signal_source_with_fake_modes() {
     let (mut f, _) = factories(tone_src(0.0), 1, None);
     f.open_source = Box::new(|k: &SourceKind, _m: ModeId| onair_source::open(k, &fake_gen));
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, true), true, f);
-    let rate = ModeId::Ais.sample_rate();
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
+    let rate = info(ModeId("ais")).sample_rate;
     let s = wait_for(&e, 5.0, |s| s.spectrum_seq > 2 && s.status.decodes > 0);
     assert_eq!(s.sample_rate, rate);
     assert!(s.error.is_none(), "{:?}", s.error);
@@ -462,7 +468,7 @@ fn real_file_source_with_fake_receiver() {
     std::fs::write(&p, &b).unwrap();
     let (mut f, _) = factories(tone_src(0.0), 1, None);
     f.open_source = Box::new(crate::deps::open_source);
-    let mut c = cfg(ModeId::Ais, 20_000.0, true);
+    let mut c = cfg(ModeId("ais"), 20_000.0, true);
     c.source = SourceKind::File {
         path: p.to_string_lossy().into_owned(),
         rate: Some(RATE),
@@ -484,23 +490,23 @@ fn real_file_source_with_fake_receiver() {
 fn receiver_constructor_panic_is_reported() {
     let (mut f, _) = factories(tone_src(1000.0), 1, None);
     f.make_receiver = Box::new(|m| {
-        if m == ModeId::Ais {
+        if m == ModeId("ais") {
             todo!()
         }
-        Box::new(FakeRx {
+        Some(Box::new(FakeRx {
             mode: m,
             per_block: 1,
             freq: 0.0,
             count: 0,
             panic_now: false,
-        }) as Box<dyn Receiver>
+        }) as Box<dyn Receiver>)
     });
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, true), true, f);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
     let s = wait_for(&e, 5.0, |s| s.error.is_some() && s.spectrum_seq > 2);
     assert_eq!(s.error.as_deref(), Some("AIS: mode not available yet"));
     assert!(s.running, "the spectrum keeps running");
     // another mode works
-    assert!(e.send(Command::SetMode(ModeId::Nfm)));
+    assert!(e.send(Command::SetMode(ModeId("nfm"))));
     wait_for(&e, 5.0, |s| s.error.is_none() && s.status.decodes > 0);
 }
 
@@ -508,9 +514,12 @@ fn receiver_constructor_panic_is_reported() {
 fn generator_constructor_panic_is_reported() {
     let (mut f, _) = factories(tone_src(1000.0), 1, None);
     f.open_source = Box::new(|k: &SourceKind, _m: ModeId| {
-        onair_source::open(k, &|_m: ModeId| -> Box<dyn Generator> { todo!() })
+        onair_source::open(k, &|_m: ModeId| -> Result<(
+            Box<dyn Generator>,
+            onair_core::ModeInfo,
+        )> { todo!() })
     });
-    let e = Engine::spawn_with(cfg(ModeId::Adsb, 0.0, true), true, f);
+    let e = Engine::spawn_with(cfg(ModeId("adsb"), 0.0, true), true, f);
     let s = wait_for(&e, 5.0, |s| s.error.is_some() && !s.running);
     assert_eq!(
         s.error.as_deref(),
@@ -528,7 +537,7 @@ fn radio_rate_follows_the_mode() {
     f.open_source = Box::new(move |_k: &SourceKind, m: ModeId| {
         m2.lock().unwrap().push(m);
         let mut c = tone_src(0.0);
-        c.rate = m.source_rate();
+        c.rate = info(m).source_rate;
         Ok(Box::new(FakeSource {
             c,
             n: 0,
@@ -536,7 +545,7 @@ fn radio_rate_follows_the_mode() {
         }) as Box<dyn Source>)
     });
     f.rate_follows_mode = crate::deps::rate_follows_mode;
-    let mut c = cfg(ModeId::Ais, 0.0, false);
+    let mut c = cfg(ModeId("ais"), 0.0, false);
     c.source = SourceKind::RtlTcp {
         host: "127.0.0.1".into(),
         port: 1234,
@@ -544,15 +553,15 @@ fn radio_rate_follows_the_mode() {
     let e = Engine::spawn_with(c, true, f);
     wait_for(&e, 5.0, |s| s.sample_rate == 2.4e6);
     // same source rate: no reopen
-    assert!(e.send(Command::SetMode(ModeId::Nfm)));
+    assert!(e.send(Command::SetMode(ModeId("nfm"))));
     wait_for(&e, 5.0, |s| {
-        s.mode == Some(ModeId::Nfm) && s.status.decodes > 0
+        s.mode == Some(ModeId("nfm")) && s.status.decodes > 0
     });
-    assert_eq!(*modes.lock().unwrap(), [ModeId::Ais]);
+    assert_eq!(*modes.lock().unwrap(), [ModeId("ais")]);
     // ADS-B wants 2 MS/s: the radio is reopened at that rate
-    assert!(e.send(Command::SetMode(ModeId::Adsb)));
+    assert!(e.send(Command::SetMode(ModeId("adsb"))));
     wait_for(&e, 5.0, |s| s.sample_rate == 2e6 && s.running);
-    assert_eq!(*modes.lock().unwrap(), [ModeId::Ais, ModeId::Adsb]);
+    assert_eq!(*modes.lock().unwrap(), [ModeId("ais"), ModeId("adsb")]);
 }
 
 /// Release-mode CPU check: `cargo test --release -p onair-engine cpu_load -- --ignored --nocapture`.
@@ -560,7 +569,7 @@ fn radio_rate_follows_the_mode() {
 #[test]
 #[ignore]
 fn cpu_load_at_2_4_msps() {
-    for mode in [ModeId::Nfm, ModeId::FmBroadcast, ModeId::Adsb] {
+    for mode in [ModeId("nfm"), ModeId("fm"), ModeId("adsb")] {
         let mut src = tone_src(30_000.0);
         src.rate = 2.4e6;
         let (f, _) = factories(src, 0, None);
@@ -570,7 +579,7 @@ fn cpu_load_at_2_4_msps() {
         let (sig, wall) = (e.stream_seconds(), t0.elapsed().as_secs_f64());
         println!(
             "{}: {sig:.1} s of 2.4 MS/s signal in {wall:.1} s: {:.1}x real time, {:.0} % of a core",
-            mode.name(),
+            mode,
             sig / wall,
             100.0 * wall / sig
         );
@@ -580,9 +589,141 @@ fn cpu_load_at_2_4_msps() {
 #[test]
 fn drop_stops_the_thread() {
     let (f, _) = factories(tone_src(1000.0), 1, None);
-    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, false), true, f);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
     std::thread::sleep(Duration::from_millis(50));
     let t0 = Instant::now();
     drop(e);
     assert!(t0.elapsed() < Duration::from_secs(1));
+}
+
+#[test]
+fn unknown_mode_is_an_error_not_a_panic() {
+    let (f, _) = factories(tone_src(1000.0), 1, None);
+    let mut c = cfg(ModeId("no-such-mode"), 0.0, true);
+    c.source = SourceKind::TestSignal(ModeId("ais"));
+    let e = Engine::spawn_with(c, true, f);
+    let s = wait_for(&e, 5.0, |s| s.error.is_some() && s.spectrum_seq > 2);
+    assert!(
+        s.error.as_deref().unwrap().contains("unknown mode"),
+        "{s:?}"
+    );
+    assert!(s.running, "the spectrum keeps running");
+    // a known mode works again
+    assert!(e.send(Command::SetMode(ModeId("nfm"))));
+    wait_for(&e, 5.0, |s| s.error.is_none() && s.status.decodes > 0);
+    assert!(e.send(Command::SetMode(ModeId::intern("still-unknown"))));
+    wait_for(&e, 5.0, |s| {
+        s.error
+            .as_deref()
+            .is_some_and(|e| e.contains("still-unknown"))
+    });
+}
+
+/// A receiver with one setting that sends images, tables and text.
+struct OutRx {
+    level: i64,
+    n: u64,
+    tune: (Hz, Hz),
+}
+
+impl Receiver for OutRx {
+    fn mode(&self) -> ModeId {
+        ModeId("ais")
+    }
+    fn process(&mut self, _iq: &[Complex32], out: &mut RxOutput) {
+        self.n += 1;
+        out.text.push(onair_core::TextOut {
+            channel: "rx".into(),
+            text: format!("{} ", self.n),
+        });
+        out.images.push(onair_core::ImageOut {
+            key: format!("img{}", self.n % 2),
+            title: "picture".into(),
+            width: 2,
+            height: 2,
+            rgba: vec![self.level as u8; 16],
+            partial: false,
+        });
+        // a broken image is dropped
+        out.images.push(onair_core::ImageOut {
+            key: "bad".into(),
+            width: 100,
+            height: 100,
+            ..Default::default()
+        });
+        out.tables.push(onair_core::TableOut {
+            key: "t".into(),
+            title: "table".into(),
+            columns: vec!["n".into(), "level".into(), "center".into()],
+            rows: vec![vec![
+                self.n.to_string(),
+                self.level.to_string(),
+                format!("{}", self.tune.0 + self.tune.1),
+            ]],
+        });
+    }
+    fn status(&self) -> RxStatus {
+        RxStatus::default()
+    }
+    fn reset(&mut self) {}
+    fn params(&self) -> Vec<onair_core::Param> {
+        vec![onair_core::Param::int("level", "Level", self.level, 0, 9)]
+    }
+    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
+        match key {
+            "level" => {
+                onair_core::ParamKind::Int { min: 0, max: 9 }.check(value)?;
+                self.level = value.parse().map_err(|_| Error::Format(value.into()))?;
+                Ok(())
+            }
+            _ => Err(Error::Unsupported(key.into())),
+        }
+    }
+    fn set_tuning(&mut self, center: Hz, offset: Hz) {
+        self.tune = (center, offset);
+    }
+}
+
+#[test]
+fn params_images_tables_and_text() {
+    let (mut f, _) = factories(tone_src(1000.0), 1, None);
+    f.make_receiver = Box::new(|_m| {
+        Some(Box::new(OutRx {
+            level: 1,
+            n: 0,
+            tune: (0.0, 0.0),
+        }) as Box<dyn Receiver>)
+    });
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 25_000.0, false), true, f);
+    let s = wait_for(&e, 5.0, |s| s.images.len() == 2 && !s.tables.is_empty());
+    assert_eq!(s.params.len(), 1);
+    assert_eq!(s.params[0].value, "1");
+    assert!(s.images.iter().all(|i| i.is_valid() && i.key != "bad"));
+    assert!(s.dropped > 0, "the bad image is counted");
+    // the receiver knows the absolute channel frequency: 100 MHz + 25 kHz
+    assert_eq!(s.tables[0].rows[0][2], "100025000");
+
+    assert!(e.send(Command::SetParam {
+        key: "level".into(),
+        value: "7".into()
+    }));
+    let s = wait_for(&e, 5.0, |s| {
+        s.params.first().is_some_and(|p| p.value == "7") && s.tables[0].rows[0][1] == "7"
+    });
+    assert!(s.error.is_none());
+    assert!(e.send(Command::SetParam {
+        key: "level".into(),
+        value: "70".into()
+    }));
+    let s = wait_for(&e, 5.0, |s| s.error.is_some());
+    assert!(s.error.as_deref().unwrap().starts_with("setting level"));
+    assert_eq!(s.params[0].value, "7");
+    let t = e.take_text(1000);
+    assert!(!t.is_empty() && t.iter().all(|t| t.channel == "rx"));
+
+    // a new mode forgets the settings of the old one
+    assert!(e.send(Command::SetMode(ModeId("nfm"))));
+    wait_for(&e, 5.0, |s| {
+        s.mode == Some(ModeId("nfm")) && s.params.first().is_some_and(|p| p.value == "1")
+    });
 }

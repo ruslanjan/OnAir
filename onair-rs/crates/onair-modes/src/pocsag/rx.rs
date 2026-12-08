@@ -11,7 +11,7 @@
 //! has ended. The BCH(31,21) correction, word classes and text are `onair_pager`.
 
 use super::signal::SYNC;
-use onair_core::{Complex32, Decode, ModeId, RxOutput, RxStatus};
+use onair_core::{Complex32, Decode, RxOutput, RxStatus};
 use onair_dsp::{ComplexFir, FmDemod, fir};
 use onair_pager::pocsag::{Word, classify};
 use onair_pager::text;
@@ -439,7 +439,7 @@ impl PocsagReceiver {
         };
         self.decodes += 1;
         out.decodes.push(
-            Decode::new(ModeId::Pocsag, summary)
+            Decode::new(crate::pocsag::ID, summary)
                 .field("ric", m.ric)
                 .field("function", m.func)
                 .field("type", kind)
