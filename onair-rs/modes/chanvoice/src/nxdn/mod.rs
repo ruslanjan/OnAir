@@ -8,7 +8,7 @@
 pub mod rx;
 pub mod signal;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use onair_core::{Generator, ModeId, Receiver};
 

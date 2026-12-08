@@ -8,6 +8,7 @@
 
 pub mod analog;
 pub mod common;
+pub mod dpmr;
 pub mod fsk;
 pub mod nxdn;
 
@@ -122,5 +123,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: nxdn::receiver,
         generator: Some(nxdn::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: dpmr::ID,
+            name: "dPMR / PMR446",
+            group: "Two-way Radio",
+            blurb: "dPMR (ETSI TS 102 490) digital two-way radio, 6.25 kHz: own and called IDs, colour codes, status, short messages and packet data (PMR446 digital channels 1 to 16 and the licensed bands; voice frames counted, not decoded)",
+            default_frequency: 446.103_125e6,
+            sample_rate: 48_000.0,
+            source_rate: 2_000_000.0,
+            bandwidth: 6_250.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "dpmr pmr446 pmr 446 digital pmr walkie talkie icom kenwood dpmr446 two-way radio colour color code ambe",
+        },
+        receiver: dpmr::receiver,
+        generator: Some(dpmr::generator),
     },
 ];
