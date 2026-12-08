@@ -447,6 +447,7 @@ impl LdpcDecoder {
             self.emit(info);
             return res;
         }
+        self.r.iter_mut().for_each(|v| *v = 0.0);
         let mut min1 = [0f32; L];
         let mut min2 = [0f32; L];
         let mut sg = [0u32; L];
@@ -470,14 +471,14 @@ impl LdpcDecoder {
                     let ro = &self.r[(eb + b) * L..(eb + b) * L + L];
                     if b == 0 {
                         for i in 0..L {
-                            let q = qb[i] - if iter == 1 { 0.0 } else { ro[i] };
+                            let q = qb[i] - ro[i];
                             min1[i] = q.abs();
                             min2[i] = f32::MAX;
                             sg[i] = q.to_bits() & 0x8000_0000;
                         }
                     } else {
                         for i in 0..L {
-                            let q = qb[i] - if iter == 1 { 0.0 } else { ro[i] };
+                            let q = qb[i] - ro[i];
                             let a = q.abs();
                             min2[i] = min2[i].min(a.max(min1[i]));
                             min1[i] = min1[i].min(a);
@@ -490,7 +491,7 @@ impl LdpcDecoder {
                     let qb = &mut self.q[b * L..b * L + L];
                     let rn = &mut self.r[(eb + b) * L..(eb + b) * L + L];
                     for i in 0..L {
-                        let q = qb[i] - if iter == 1 { 0.0 } else { rn[i] };
+                        let q = qb[i] - rn[i];
                         let a = q.abs();
                         let m = if a == min1[i] { min2[i] } else { min1[i] } * alpha;
                         let sign = sg[i] ^ (q.to_bits() & 0x8000_0000);

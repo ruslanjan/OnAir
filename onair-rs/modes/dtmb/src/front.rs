@@ -204,7 +204,7 @@ impl SrrcResampler {
             self.pos += self.step;
         }
         let keep_from = (self.pos >> 32) - (self.half as i64 - 1) - 1 - HISTORY;
-        if keep_from > 16384 {
+        if keep_from > 16384 && keep_from as usize > self.re.len() / 2 {
             let d = keep_from as usize;
             self.re.drain(..d);
             self.im.drain(..d);

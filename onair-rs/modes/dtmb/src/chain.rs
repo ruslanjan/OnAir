@@ -75,6 +75,7 @@ pub struct FecChain {
     sym_de: ConvInterleaver<SymVar>,
     sync_dec: LdpcDecoder,
     jobs: Vec<Job>,
+    decoders: Vec<LdpcDecoder>,
     st: ChainStats,
     pending_secs: f64,
     scratch_in: Vec<SymVar>,
@@ -111,6 +112,7 @@ impl FecChain {
             sym_de,
             sync_dec: LdpcDecoder::new(code),
             jobs: Vec::new(),
+            decoders: Vec::new(),
             st: ChainStats::default(),
             pending_secs: 0.0,
             scratch_in: Vec::new(),
@@ -347,16 +349,23 @@ impl FecChain {
             return out;
         }
         let jobs = std::mem::take(&mut self.jobs);
-        let code = self.code;
+        let mut decs = std::mem::take(&mut self.decoders);
+        let k = rayon::current_num_threads().clamp(1, 16);
+        while decs.len() < k {
+            decs.push(LdpcDecoder::new(self.code));
+        }
+        let chunk = jobs.len().div_ceil(k).max(1);
         let this = &*self;
-        let res: Vec<Outcome> = if jobs.len() >= 4 {
-            jobs.par_iter()
-                .map_init(|| LdpcDecoder::new(code), |dec, j| this.decode_job(j, dec))
-                .collect()
-        } else {
-            let mut dec = LdpcDecoder::new(code);
-            jobs.iter().map(|j| this.decode_job(j, &mut dec)).collect()
-        };
+        let res: Vec<Outcome> = jobs
+            .par_chunks(chunk)
+            .zip(decs.par_iter_mut())
+            .flat_map_iter(|(js, dec)| {
+                js.iter()
+                    .map(|j| this.decode_job(j, dec))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        self.decoders = decs;
         for r in res {
             if r.skipped {
                 self.st.cw_skipped += 1;

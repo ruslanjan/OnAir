@@ -103,13 +103,57 @@ pub fn demap_block(m: Mapping, x: &[Complex32], var: &[f32], llr: &mut [f32]) {
         }
         return;
     }
-    let ax = axis_of(m);
-    let n = 2 * ax.bits;
+    let t = axis_tables(m);
+    let bits = t.bits;
+    let n = 2 * bits;
     for (i, (s, &v)) in x.iter().zip(var.iter()).enumerate() {
         let inv = 1.0 / v.max(1e-12);
+        let ix = (((s.re + AXIS_RANGE) * t.inv) as i32).clamp(0, AXIS_BINS as i32 - 1) as usize;
+        let iy = (((s.im + AXIS_RANGE) * t.inv) as i32).clamp(0, AXIS_BINS as i32 - 1) as usize;
         let o = &mut llr[i * n..i * n + n];
-        axis_llr(ax, s.re.clamp(-1.6, 1.6), inv, &mut o[..ax.bits]);
-        axis_llr(ax, s.im.clamp(-1.6, 1.6), inv, &mut o[ax.bits..]);
+        for b in 0..bits {
+            o[b] = t.t[b][ix] * inv;
+            o[bits + b] = t.t[b][iy] * inv;
+        }
+    }
+}
+
+const AXIS_BINS: usize = 1024;
+const AXIS_RANGE: f32 = 1.6; // levels beyond +-range clamp (unit power constellations reach 1.2)
+
+/// Max-log LLR of every axis bit at unit noise variance, tabulated over the received level.
+struct AxisTables {
+    bits: usize,
+    t: Vec<Vec<f32>>,
+    inv: f32,
+}
+
+fn axis_tables(m: Mapping) -> &'static AxisTables {
+    static T: OnceLock<[AxisTables; 3]> = OnceLock::new();
+    let t = T.get_or_init(|| {
+        [Mapping::Qam4, Mapping::Qam16, Mapping::Qam64].map(|m| {
+            let ax = axis_of(m);
+            let inv = AXIS_BINS as f32 / (2.0 * AXIS_RANGE);
+            let mut t = vec![vec![0f32; AXIS_BINS]; ax.bits];
+            for i in 0..AXIS_BINS {
+                let y = (i as f32 + 0.5) / inv - AXIS_RANGE;
+                let mut l = [0f32; 3];
+                axis_llr(ax, y, 1.0, &mut l);
+                for b in 0..ax.bits {
+                    t[b][i] = l[b];
+                }
+            }
+            AxisTables {
+                bits: ax.bits,
+                t,
+                inv,
+            }
+        })
+    });
+    match m {
+        Mapping::Qam16 => &t[1],
+        Mapping::Qam64 => &t[2],
+        _ => &t[0],
     }
 }
 

@@ -402,3 +402,76 @@ fn lost_samples_and_gap() {
     assert_eq!(wrong, 0);
     assert!(late > 500, "{late}");
 }
+
+/// Speed against real time (run with --ignored --nocapture).
+#[test]
+#[ignore]
+fn speed() {
+    let mut g = DtmbGen::default();
+    let mut rx = DtmbReceiver::new();
+    let mut out = RxOutput::default();
+    let n = (1.0 * RATE) as usize;
+    let mut buf = vec![Complex32::new(0.0, 0.0); n];
+    let t = std::time::Instant::now();
+    g.generate(&mut buf);
+    let tg = t.elapsed();
+    rx.process(&buf, &mut out);
+    let t = std::time::Instant::now();
+    for _ in 0..2 {
+        g.generate(&mut buf);
+        rx.process(&buf, &mut out);
+    }
+    println!(
+        "generator {tg:?} per s of signal; generator + receiver {:?} per s",
+        t.elapsed() / 2
+    );
+}
+
+#[test]
+#[ignore]
+fn speed_parts() {
+    use crate::front::SrrcResampler;
+    let x = vec![Complex32::new(0.1, 0.2); 10_000_000];
+    let mut f = SrrcResampler::default();
+    f.configure(RATE, SYMBOL_RATE);
+    let t = std::time::Instant::now();
+    let mut out = Vec::new();
+    for c in x.chunks(65536) {
+        f.push(c);
+        out.clear();
+        f.pull(&mut out, usize::MAX);
+    }
+    println!("front end {:?}", t.elapsed());
+    let mut core = DtmbCore::new();
+    core.configure(RATE, 8.0);
+    let mut g = DtmbGen::default();
+    let mut buf = vec![Complex32::new(0.0, 0.0); 10_000_000];
+    g.generate(&mut buf);
+    core.feed(&buf);
+    g.generate(&mut buf);
+    let t = std::time::Instant::now();
+    core.feed(&buf);
+    println!("core {:?}", t.elapsed());
+    g.generate(&mut buf);
+    let t = std::time::Instant::now();
+    for c in buf.chunks(65536) {
+        core.feed(c);
+    }
+    println!("core in blocks {:?}", t.elapsed());
+    let t = std::time::Instant::now();
+    core.flush();
+    println!("flush {:?}", t.elapsed());
+}
+
+#[test]
+#[ignore]
+fn profile_core() {
+    let mut core = DtmbCore::new();
+    core.configure(RATE, 8.0);
+    let mut g = DtmbGen::default();
+    let mut buf = vec![Complex32::new(0.0, 0.0); 65536];
+    for _ in 0..60 {
+        g.generate(&mut buf);
+        core.feed(&buf);
+    }
+}

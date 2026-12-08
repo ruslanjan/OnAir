@@ -67,7 +67,9 @@ The test signal (`signal.rs`, `tx.rs`) is the transmitter model:
 
 ## Tests
 
-All tests are run with `cargo test --release -p onair-mode-dtmb`: 14 tests in about 15 s. Numbered test packets are
+All tests are run with `cargo test --release -p onair-mode-dtmb`: 14 tests in 15–25 s. Three more are ignored: `speed`, `speed_parts` and `profile_core`.
+
+Speed on a 4-core machine: the demodulator needs about 0.8–1.0 s of CPU time per second of a 64QAM 0.6 signal, with LDPC on all cores. The generator needs about 0.75–0.9 s. Numbered test packets are
 checked bit for bit.
 
 - **Profiles at threshold**, each at the C/N where the C++ receiver is still clean (1 dB above its cliff):
