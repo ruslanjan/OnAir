@@ -10,7 +10,10 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod ookpulse;
 pub mod rcppm;
+pub mod uvb76;
+pub mod vlfmsk;
 
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
@@ -49,6 +52,19 @@ const fn def(
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
     def(
+        ookpulse::ID,
+        "OOK / ASK pulse analyser",
+        "Smart Devices & RFID",
+        "OOK analyser: modulation, bits, timings, repeats",
+        433.92e6,
+        ookpulse::RATE,
+        250_000.0,
+        200_000.0,
+        "ook ask pulse analyser key fob remote pwm ppm manchester pt2262 ev1527 timing bits 433 315 868 rtl_433",
+        ookpulse::receiver,
+        ookpulse::generator,
+    ),
+    def(
         rcppm::ID,
         "RC model PPM (72 MHz)",
         "Radio Control & Drones",
@@ -60,5 +76,31 @@ pub const MODES: &[ModeDef] = &[
         "rc model ppm radio control transmitter channels servo 72 mhz 35 mhz 27 mhz aircraft futaba jr",
         rcppm::receiver,
         rcppm::generator,
+    ),
+    def(
+        uvb76::ID,
+        "UVB-76 buzzer monitor",
+        "HF Monitoring",
+        "UVB-76: buzz rate and breaks",
+        4.625e6,
+        uvb76::RATE,
+        250_000.0,
+        12_000.0,
+        "uvb-76 uvb76 buzzer the buzzer 4625 khz russia numbers station mdz",
+        uvb76::receiver,
+        uvb76::generator,
+    ),
+    def(
+        vlfmsk::ID,
+        "VLF MSK transmitter monitor",
+        "HF Monitoring",
+        "VLF MSK: carrier, bit rate, on / off",
+        24.0e3,
+        vlfmsk::RATE,
+        48_000.0,
+        3_000.0,
+        "vlf msk naval 24 khz naa nlk nml npm nwc hwu gqd dho38 submarine 200 baud long wave",
+        vlfmsk::receiver,
+        vlfmsk::generator,
     ),
 ];
