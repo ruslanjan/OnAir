@@ -19,7 +19,6 @@ use std::collections::VecDeque;
 
 pub const ID: ModeId = ModeId("ndb");
 pub const RATE: f64 = 8000.0;
-const TONES: [f64; 2] = [400.0, 1020.0];
 const PATH_NAMES: [&str; 3] = ["400 Hz tone", "1020 Hz tone", "keyed carrier"];
 const READ_RATE: f64 = 200.0;
 
@@ -222,8 +221,14 @@ impl NdbRx {
         } else {
             env
         };
-        self.carr_pwr += (cm * cm - self.carr_pwr) * 0.0005;
-        let tref = self.cmag.max(1e-9);
+        // carrier presence: fast attack, slow (6 s) release, so that a keyed carrier's gaps do not close the gate
+        if cm * cm > self.carr_pwr {
+            self.carr_pwr += (cm * cm - self.carr_pwr) * 0.0005;
+        } else {
+            self.carr_pwr *= 1.0 - 1.0 / (6.0 * RATE);
+        }
+        // the tone depth is relative to the carrier held over its gaps (a keyed carrier would make noise look like tone)
+        let tref = self.cmag.max(self.carr_pwr.sqrt()).max(1e-9);
         let mut depths = [0f64; 3];
         let mut tone_aud = [0f64; 2];
         for i in 0..2 {
@@ -609,7 +614,7 @@ mod tests {
 
     #[test]
     fn tones_and_keyed_carrier() {
-        case(400.0, 15.0, 0.0, 7.0, 0.0);
+        case(400.0, 10.0, 0.0, 7.0, 0.0);
         case(1020.0, 15.0, 0.0, 7.0, 0.0);
         case(0.0, 15.0, 0.0, 7.0, 0.0);
     }
