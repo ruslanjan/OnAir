@@ -4,6 +4,7 @@
 //! OnAir modes: HD Radio (NRSC-5), CDR (China Digital Radio, GY/T 268) and AM stereo (C-QUAM). Port of `core/src/hdr`, `core/src/cdr`
 //! and `core/src/cquam`. See README.md for what is ported and what is not.
 
+pub mod cdr;
 pub mod cquam;
 pub mod hd;
 pub mod util;
