@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-atsc"
-description = "OnAir modes: atsc"
+description = "OnAir modes: atsc (ATSC 1.0, 8-VSB terrestrial television)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,7 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-tvcore.workspace = true
 log.workspace = true
+rustfft.workspace = true
+onair_fec = { path = "../../../rust/onair_fec" }
