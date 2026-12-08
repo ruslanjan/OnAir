@@ -10,6 +10,7 @@
 
 pub mod common;
 pub mod cw;
+pub mod js8;
 pub mod psk;
 
 use onair_core::{ModeDef, ModeInfo};
@@ -50,4 +51,20 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: psk::receiver,
     generator: Some(psk::generator),
+}, ModeDef {
+    info: ModeInfo {
+        id: js8::ID,
+        name: "JS8Call",
+        group: TEXT,
+        blurb: "JS8Call keyboard messaging (8-FSK, normal / fast / turbo slots): heartbeats, directed messages, relays, 14.078 MHz",
+        default_frequency: 14.078e6,
+        sample_rate: common::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 3_000.0,
+        band_center: 1_700.0,
+        audio: false,
+        keys: "js8 js8call ft8 weak signal messaging heartbeat relay grid hf amateur digital",
+    },
+    receiver: js8::receiver,
+    generator: Some(js8::generator),
 }];
