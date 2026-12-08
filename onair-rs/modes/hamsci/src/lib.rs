@@ -5,6 +5,11 @@
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
 pub mod fsk441;
+pub mod iscat;
+pub mod jt6m;
+pub mod pi4;
+pub mod qrss;
+pub mod throb;
 pub mod util;
 
 use onair_core::ModeDef;
