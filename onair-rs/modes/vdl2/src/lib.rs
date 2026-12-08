@@ -5,6 +5,7 @@
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
 pub mod adsl;
+pub mod asterix;
 pub mod common;
 pub mod d8psk;
 pub mod modeac;
@@ -65,5 +66,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: adsl::receiver,
         generator: Some(adsl::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: asterix::ID,
+            name: "ASTERIX",
+            group: "Aircraft Datalinks",
+            blurb: "ASTERIX: radar and ADS-B surveillance data from UDP or a file",
+            default_frequency: 1090e6,
+            sample_rate: asterix::rx::RATE,
+            source_rate: 250_000.0,
+            bandwidth: 10_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "asterix eurocontrol radar surveillance cat021 cat048 cat062 cat 21 48 62 psr ssr mode s track tracks udp multicast pcap sdps atc",
+        },
+        receiver: asterix::receiver,
+        generator: Some(asterix::generator),
     },
 ];
