@@ -1,9 +1,145 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: hfutil (not ported yet).
+//! OnAir modes: HF utility (port of core/src/hfutil, core/src/ale and core/src/pactorhf). Every receiver takes complex
+//! baseband centred on the dial (suppressed carrier) frequency and reads its upper sideband (positive frequencies).
 
-use onair_core::ModeDef;
+// Numeric code indexes several arrays with one counter, as the C++ it follows.
+#![allow(clippy::needless_range_loop)]
+#![allow(clippy::too_many_arguments)]
+
+pub mod common;
+pub mod fsk;
+pub mod fskmode;
+
+use common::{RATE24, SRC_RATE};
+use fsk::FskKind;
+use fskmode::{FskReceiver, default_gen};
+use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
+
+const HF_DATA: &str = "HF Data";
+const HF_FSK: &str = "HF Telegraph & FSK";
+const HF_MON: &str = "HF Monitoring";
+
+macro_rules! fsk_row {
+    ($id:literal, $name:literal, $group:expr, $blurb:literal, $freq:expr, $keys:literal, $kind:expr, $rx:ident, $gen:ident) => {{
+        fn $rx() -> Box<dyn Receiver> {
+            Box::new(FskReceiver::new(ModeId($id), $kind))
+        }
+        fn $gen() -> Box<dyn Generator> {
+            default_gen(ModeId($id), $kind)
+        }
+        ModeDef {
+            info: ModeInfo {
+                id: ModeId($id),
+                name: $name,
+                group: $group,
+                blurb: $blurb,
+                default_frequency: $freq,
+                sample_rate: RATE24,
+                source_rate: SRC_RATE,
+                bandwidth: 3_000.0,
+                band_center: 1_500.0,
+                audio: false,
+                keys: $keys,
+            },
+            receiver: $rx,
+            generator: Some($gen),
+        }
+    }};
+}
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[
+    fsk_row!(
+        "arq_e",
+        "ARQ-E",
+        HF_DATA,
+        "ARQ-E: HF duplex ARQ teleprinter (simulated signals only)",
+        7.0e6,
+        "arq-e arqe arq-1000 duplex siemens ita2 fsk hf utility",
+        FskKind::ArqE,
+        rx_arqe,
+        gen_arqe
+    ),
+    fsk_row!(
+        "arq_n",
+        "ARQ-N",
+        HF_DATA,
+        "ARQ-N: HF duplex ARQ teleprinter (simulated signals only)",
+        7.0e6,
+        "arq-n arqn arq-1000 duplex ita2 fsk hf utility",
+        FskKind::ArqN,
+        rx_arqn,
+        gen_arqn
+    ),
+    fsk_row!(
+        "autospec",
+        "AUTOSPEC",
+        HF_DATA,
+        "AUTOSPEC: HF FEC teleprinter (simulated signals only)",
+        7.0e6,
+        "autospec bauer fsk hf fec ita2 utility",
+        FskKind::Autospec,
+        rx_autospec,
+        gen_autospec
+    ),
+    fsk_row!(
+        "spread",
+        "SPREAD",
+        HF_DATA,
+        "SPREAD: HF FEC teleprinter with bit spreading (simulated signals only)",
+        7.0e6,
+        "spread 11 21 51 autospec bauer fsk hf fec utility",
+        FskKind::Spread,
+        rx_spread,
+        gen_spread
+    ),
+    fsk_row!(
+        "g_tor",
+        "G-TOR",
+        HF_DATA,
+        "G-TOR: HF ARQ monitor (simulated signals only)",
+        14.0e6,
+        "g-tor gtor golay kantronics hf arq amateur fsk",
+        FskKind::GTor,
+        rx_gtor,
+        gen_gtor
+    ),
+    fsk_row!(
+        "efr_teleswitch",
+        "EFR teleswitch",
+        HF_MON,
+        "EFR: DCF49 / DCF39 radio teleswitch telegrams (simulated signals only)",
+        127_600.0,
+        "efr dcf49 dcf39 teleswitch ripple control semagyr versacom 200 baud lf fsk din 19244 europe",
+        FskKind::Efr,
+        rx_efr,
+        gen_efr
+    ),
+    fsk_row!(
+        "piccolo_mk_vi",
+        "Piccolo Mk VI",
+        HF_FSK,
+        "Piccolo Mk VI: HF MFSK teleprinter (simulated signals only)",
+        7.0e6,
+        "piccolo mk6 mk vi mfsk hf utility",
+        FskKind::Piccolo6,
+        rx_piccolo,
+        gen_piccolo
+    ),
+    fsk_row!(
+        "coquelet_8",
+        "Coquelet-8",
+        HF_FSK,
+        "Coquelet-8: HF MFSK teleprinter (simulated signals only)",
+        7.0e6,
+        "coquelet 8 coq-8 mfsk hf utility",
+        FskKind::Coquelet8,
+        rx_coquelet,
+        gen_coquelet
+    ),
+];
+
+#[cfg(test)]
+mod tests_fsk;

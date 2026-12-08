@@ -2789,6 +2789,8 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-fldigi",
+ "rustfft",
 ]
 
 [[package]]
