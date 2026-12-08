@@ -201,7 +201,15 @@ pub fn tmcc_pack(t: &Tmcc) -> [u8; TMCC_BITS] {
     put(&mut o, (t.change & 31) as u32, 5);
     for g in 0..MAX_GROUPS {
         let used = is_mod(t.mode[g]) && t.count[g] > 0;
-        put(&mut o, if used { t.mode[g] as u32 } else { DUMMY_WORD as u32 }, 4);
+        put(
+            &mut o,
+            if used {
+                t.mode[g] as u32
+            } else {
+                DUMMY_WORD as u32
+            },
+            4,
+        );
         put(&mut o, if used { t.count[g] as u32 } else { 0 }, 6);
     }
     for s in 0..SLOTS {
@@ -363,7 +371,7 @@ pub fn burst_sequence() -> &'static [f32] {
 /// (x << 1) | y of a step.
 pub fn conv_out(state: u32, input: u32) -> u32 {
     let w = (input << 6) | (state & 63);
-    ((((w & 0o171).count_ones() & 1) << 1) | ((w & 0o133).count_ones() & 1)) as u32
+    (((w & 0o171).count_ones() & 1) << 1) | ((w & 0o133).count_ones() & 1)
 }
 pub fn conv_next(state: u32, input: u32) -> u32 {
     ((state >> 1) | (input << 5)) & 63
@@ -411,11 +419,31 @@ struct Punct {
 }
 fn punct(m: u8) -> Punct {
     match m {
-        QPSK23 => Punct { k: 2, x: b"10", y: b"11" },
-        QPSK34 => Punct { k: 3, x: b"101", y: b"110" },
-        QPSK56 => Punct { k: 5, x: b"10101", y: b"11010" },
-        QPSK78 => Punct { k: 7, x: b"1000101", y: b"1111010" },
-        _ => Punct { k: 1, x: b"1", y: b"1" },
+        QPSK23 => Punct {
+            k: 2,
+            x: b"10",
+            y: b"11",
+        },
+        QPSK34 => Punct {
+            k: 3,
+            x: b"101",
+            y: b"110",
+        },
+        QPSK56 => Punct {
+            k: 5,
+            x: b"10101",
+            y: b"11010",
+        },
+        QPSK78 => Punct {
+            k: 7,
+            x: b"1000101",
+            y: b"1111010",
+        },
+        _ => Punct {
+            k: 1,
+            x: b"1",
+            y: b"1",
+        },
     }
 }
 
@@ -575,8 +603,9 @@ impl FrameEncoder {
         frame[..HEADER_SYMS].copy_from_slice(&data[..HEADER_SYMS]);
         for j in 0..BLOCKS {
             let b = HEADER_SYMS + j * BLOCK_SYMS;
-            frame[b..b + BLOCK_DATA]
-                .copy_from_slice(&data[HEADER_SYMS + j * BLOCK_DATA..HEADER_SYMS + (j + 1) * BLOCK_DATA]);
+            frame[b..b + BLOCK_DATA].copy_from_slice(
+                &data[HEADER_SYMS + j * BLOCK_DATA..HEADER_SYMS + (j + 1) * BLOCK_DATA],
+            );
             for i in 0..BURST_SYMS {
                 frame[b + BLOCK_DATA + i] =
                     Complex32::new(burst.get(j * BURST_SYMS + i).copied().unwrap_or(1.0), 0.0);
@@ -609,13 +638,17 @@ pub fn viterbi(
     end: Option<u32>,
     forced: &[i8],
     bits: &mut [u8],
-    mut states: Option<&mut [u8]>,
+    states: Option<&mut [u8]>,
 ) -> f32 {
     const NEG: f32 = -1e30;
     let n = b.len().min(bits.len());
     let mut pm = [0f32; 64];
     for (s, p) in pm.iter_mut().enumerate() {
-        *p = if start.is_none_or(|st| st as usize == s) { 0.0 } else { NEG };
+        *p = if start.is_none_or(|st| st as usize == s) {
+            0.0
+        } else {
+            NEG
+        };
     }
     let out_a: [u8; 32] = std::array::from_fn(|j| conv_out((j << 1) as u32, 0) as u8);
     thread_local! {
@@ -626,7 +659,17 @@ pub fn viterbi(
         if d.len() < n {
             d.resize(n, [0u8; 64]);
         }
-        viterbi_in(b, n, &mut pm, &out_a, forced, end, bits, states.as_deref_mut(), &mut d[..n])
+        viterbi_in(
+            b,
+            n,
+            &mut pm,
+            &out_a,
+            forced,
+            end,
+            bits,
+            states,
+            &mut d[..n],
+        )
     })
 }
 
@@ -715,7 +758,12 @@ pub fn header_branches(frame: &[Complex32], out: &mut [Branch], nbits: usize) {
 pub fn group_branches(l: &Layout, g: usize, frame: &[Complex32], out: &mut [Branch]) {
     let gr = l.groups[g];
     let nsym = gr.count * SLOT_SYMS;
-    let at = |i: usize| frame.get(data_pos(gr.sym0 + i)).copied().unwrap_or_default();
+    let at = |i: usize| {
+        frame
+            .get(data_pos(gr.sym0 + i))
+            .copied()
+            .unwrap_or_default()
+    };
     if gr.modulation == TC8PSK23 {
         let p0: [Complex32; 4] =
             std::array::from_fn(|xy| psk8_point((((xy & 1) << 1) | (xy >> 1)) as u32).conj());
@@ -772,7 +820,10 @@ pub fn tc8_uncoded(
     for i in from..to {
         let o = conv_out(states[i - from] as u32, bits[i - from] as u32);
         let p = psk8_point(((o & 1) << 1) | (o >> 1));
-        let r = frame.get(data_pos(gr.sym0 + i)).copied().unwrap_or_default();
+        let r = frame
+            .get(data_pos(gr.sym0 + i))
+            .copied()
+            .unwrap_or_default();
         w[i - from] = ((r * p.conj()).re < 0.0) as u8;
     }
 }
@@ -786,7 +837,10 @@ pub struct StreamCfg {
 }
 
 /// The TMCC of a list of streams (sorted most efficient first, stable); the order of the streams as sent.
-pub fn tmcc_from_streams(input: &[StreamCfg], change: u8) -> Result<(Tmcc, Vec<usize>), &'static str> {
+pub fn tmcc_from_streams(
+    input: &[StreamCfg],
+    change: u8,
+) -> Result<(Tmcc, Vec<usize>), &'static str> {
     if input.is_empty() || input.len() > MAX_STREAMS {
         return Err("1 to 8 streams");
     }
@@ -841,9 +895,21 @@ mod tests {
     #[test]
     fn tmcc_round_trip_and_rs() {
         let s = [
-            StreamCfg { modulation: TC8PSK23, slots: 36, ts_id: 0x4010 },
-            StreamCfg { modulation: QPSK34, slots: 8, ts_id: 0x4011 },
-            StreamCfg { modulation: BPSK12, slots: 4, ts_id: 0x4012 },
+            StreamCfg {
+                modulation: TC8PSK23,
+                slots: 36,
+                ts_id: 0x4010,
+            },
+            StreamCfg {
+                modulation: QPSK34,
+                slots: 8,
+                ts_id: 0x4011,
+            },
+            StreamCfg {
+                modulation: BPSK12,
+                slots: 4,
+                ts_id: 0x4012,
+            },
         ];
         let (t, _) = tmcc_from_streams(&s, 0).unwrap();
         let bits = tmcc_pack(&t);
@@ -858,9 +924,21 @@ mod tests {
     #[test]
     fn frame_code_round_trip() {
         let s = [
-            StreamCfg { modulation: TC8PSK23, slots: 40, ts_id: 1 },
-            StreamCfg { modulation: QPSK34, slots: 4, ts_id: 2 },
-            StreamCfg { modulation: BPSK12, slots: 4, ts_id: 3 },
+            StreamCfg {
+                modulation: TC8PSK23,
+                slots: 40,
+                ts_id: 1,
+            },
+            StreamCfg {
+                modulation: QPSK34,
+                slots: 4,
+                ts_id: 2,
+            },
+            StreamCfg {
+                modulation: BPSK12,
+                slots: 4,
+                ts_id: 3,
+            },
         ];
         let (t, _) = tmcc_from_streams(&s, 0).unwrap();
         let l = Layout::build(&t);
@@ -890,7 +968,11 @@ mod tests {
         let g = 1;
         let s0 = l.groups[g].step0;
         let by: Vec<u8> = (0..20)
-            .map(|k| bits[s0 + 8 * k..s0 + 8 * k + 8].iter().fold(0, |v, &b| (v << 1) | b))
+            .map(|k| {
+                bits[s0 + 8 * k..s0 + 8 * k + 8]
+                    .iter()
+                    .fold(0, |v, &b| (v << 1) | b)
+            })
             .collect();
         assert_eq!(&by[..], &gb[g][..20]);
         // TC8PSK: coded bits and the uncoded ones

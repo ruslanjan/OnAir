@@ -763,7 +763,14 @@ impl IsdbtRx {
         false
     }
 
-    fn all_segments_agree(&self, s: i64, f: usize, info: &[u8; TMCC_INFO_BITS], even: bool, q: &Params) -> bool {
+    fn all_segments_agree(
+        &self,
+        s: i64,
+        f: usize,
+        info: &[u8; TMCC_INFO_BITS],
+        even: bool,
+        q: &Params,
+    ) -> bool {
         let Some(seg) = segment_layout(q) else {
             return false;
         };

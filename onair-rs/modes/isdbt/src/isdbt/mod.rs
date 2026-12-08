@@ -6,8 +6,8 @@
 pub mod core;
 pub mod demod;
 pub mod fec;
-pub mod tx;
 pub mod ofdm;
 pub mod resample;
 pub mod rx;
 pub mod tables;
+pub mod tx;

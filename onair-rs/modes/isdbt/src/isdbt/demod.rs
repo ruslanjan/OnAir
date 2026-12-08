@@ -10,8 +10,8 @@
 
 use super::core::*;
 use super::fec::{ConvInterleaver, Prbs, RS, depuncture, viterbi};
-use super::tx::branch_delay;
 use super::ofdm::GridInterp;
+use super::tx::branch_delay;
 use onair_core::Complex32;
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -214,7 +214,10 @@ impl LayerDecoder {
         }
         let frame_bytes = (self.k * 204) as u64;
         let bits = std::mem::take(&mut self.bits);
-        let mut deint = self.deint.take().unwrap_or_else(|| ConvInterleaver::new(true));
+        let mut deint = self
+            .deint
+            .take()
+            .unwrap_or_else(|| ConvInterleaver::new(true));
         for i in 0..nb {
             let by = bits[8 * i..8 * i + 8]
                 .iter()
@@ -501,7 +504,8 @@ impl Demod {
                 continue;
             }
             for k in tmcc_carriers(mode, pos, self.seg[s].diff) {
-                self.tmcc_car.push((k, if self.seg[s].diff { 0 } else { 1 }));
+                self.tmcc_car
+                    .push((k, if self.seg[s].diff { 0 } else { 1 }));
             }
         }
         self.started = false;
@@ -573,7 +577,9 @@ impl Demod {
         self.data_idx = (0..SEGMENTS).map(|_| Default::default()).collect();
         let mut roles = vec![0u8; self.cps];
         for s in 0..SEGMENTS {
-            let Some(li) = self.seg[s].layer else { continue };
+            let Some(li) = self.seg[s].layer else {
+                continue;
+            };
             let ii = interleaving_length(mode, p.layer[li].ti);
             for i in 0..dps {
                 let d = ii * (95 - (i * 5) % 96);
@@ -664,7 +670,11 @@ impl Demod {
         }
         if self.have_tmcc && self.prev_valid && sym >= 17 {
             for &(k, ty) in &self.tmcc_car {
-                let f = if self.tmcc_bits[ty][sym] != 0 { -1.0 } else { 1.0 };
+                let f = if self.tmcc_bits[ty][sym] != 0 {
+                    -1.0
+                } else {
+                    1.0
+                };
                 collect(k, yraw[k], self.prev_y[k] * f, true);
             }
         }
@@ -787,7 +797,13 @@ impl Demod {
         let topv: Vec<f32> = self
             .runs
             .iter()
-            .map(|r| if r.top != 0 { self.cp_pilot(r.top) } else { 1.0 })
+            .map(|r| {
+                if r.top != 0 {
+                    self.cp_pilot(r.top)
+                } else {
+                    1.0
+                }
+            })
             .collect();
         for (ri, r) in self.runs.iter_mut().enumerate() {
             let k0 = r.p0 * cps;
@@ -908,8 +924,7 @@ impl Demod {
             }
             acc *= 1.2;
             if cnt > 0 {
-                self.sigma2 =
-                    0.9 * self.sigma2 + 0.1 * (acc / cnt as f64 * (16.0 / 9.0)).max(1e-9);
+                self.sigma2 = 0.9 * self.sigma2 + 0.1 * (acc / cnt as f64 * (16.0 / 9.0)).max(1e-9);
             }
             let (mut pw, mut n) = (0.0, 0);
             let mut k = first_position(self.p.tsb) * cps;
@@ -920,7 +935,9 @@ impl Demod {
             }
             if n > 0 {
                 self.snr = 10.0
-                    * ((pw / n as f64 - self.sigma2) / self.sigma2).max(1e-9).log10();
+                    * ((pw / n as f64 - self.sigma2) / self.sigma2)
+                        .max(1e-9)
+                        .log10();
             }
         }
         if !self.sigma2.is_finite() {
@@ -1086,7 +1103,9 @@ impl Demod {
             }
         }
         for s in 0..SEGMENTS {
-            let Some(li) = self.seg[s].layer else { continue };
+            let Some(li) = self.seg[s].layer else {
+                continue;
+            };
             let local = s - first_seg[li];
             for i in 0..dps {
                 let mut v = self.dv[s].get(i).copied().unwrap_or_default();

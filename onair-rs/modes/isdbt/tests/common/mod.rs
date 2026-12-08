@@ -35,7 +35,14 @@ impl Noise {
 }
 
 /// Adds white noise for `snr_db` (signal of unit power over the whole band), a carrier offset `cfo_hz` at `rate`.
-pub fn impair(x: &mut [Complex32], rate: f64, snr_db: f64, cfo_hz: f64, noise: &mut Noise, phase: &mut f64) {
+pub fn impair(
+    x: &mut [Complex32],
+    rate: f64,
+    snr_db: f64,
+    cfo_hz: f64,
+    noise: &mut Noise,
+    phase: &mut f64,
+) {
     let sigma = (10f64.powf(-snr_db / 10.0) / 2.0).sqrt();
     let w = 2.0 * std::f64::consts::PI * cfo_hz / rate;
     for v in x.iter_mut() {

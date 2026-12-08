@@ -29,7 +29,10 @@ fn run_mode(idx: usize, seconds: f64, block: usize) -> (Vec<String>, Box<dyn Rec
 fn isdbt_test_signal_gives_services() {
     let (d, rx) = run_mode(0, 2.2, 65536);
     eprintln!("{d:#?}\n{:?}", rx.status());
-    assert!(d.iter().any(|s| s.starts_with("Signal: ISDB-T, mode 3, GI 1/8")));
+    assert!(
+        d.iter()
+            .any(|s| s.starts_with("Signal: ISDB-T, mode 3, GI 1/8"))
+    );
     assert!(d.iter().any(|s| s.contains("OnAir One")), "{d:?}");
     assert!(d.iter().any(|s| s.contains("OnAir Two")), "{d:?}");
     assert!(rx.status().locked);
@@ -39,7 +42,10 @@ fn isdbt_test_signal_gives_services() {
 fn isdbtsb_test_signal_gives_services() {
     let (d, rx) = run_mode(1, 3.0, 4096);
     eprintln!("{d:#?}\n{:?}", rx.status());
-    assert!(d.iter().any(|s| s.starts_with("Signal: ISDB-TSB 3 segments")));
+    assert!(
+        d.iter()
+            .any(|s| s.starts_with("Signal: ISDB-TSB 3 segments"))
+    );
     assert!(d.iter().any(|s| s.contains("OnAir One")), "{d:?}");
 }
 
@@ -48,7 +54,9 @@ fn isdbs_test_signal_gives_services() {
     let t = std::time::Instant::now();
     let (d, rx) = run_mode(2, 0.6, 65536);
     eprintln!("{d:#?}\n{:?}\n{:?}", rx.status(), t.elapsed());
-    assert!(d.iter().any(|s| s.starts_with("Signal: ISDB-S, 3 stream(s): *TS 0 id 0x4010 TC8PSK 2/3 36 slots")));
+    assert!(d.iter().any(|s| {
+        s.starts_with("Signal: ISDB-S, 3 stream(s): *TS 0 id 0x4010 TC8PSK 2/3 36 slots")
+    }));
     assert!(d.iter().any(|s| s.contains("OnAir One")), "{d:?}");
     assert!(rx.status().locked);
 }

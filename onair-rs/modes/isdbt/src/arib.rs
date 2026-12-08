@@ -290,10 +290,10 @@ impl SdtNames {
                     let prov = d.get(2..2 + pl).unwrap_or(&[]);
                     let nl = d.get(2 + pl).copied().unwrap_or(0) as usize;
                     let name = d.get(3 + pl..3 + pl + nl).unwrap_or(&[]);
-                    if looks_arib(name) || looks_arib(prov) {
-                        if self.names.len() < 1024 || self.names.contains_key(&sid) {
-                            self.names.insert(sid, (decode(prov), decode(name)));
-                        }
+                    if (looks_arib(name) || looks_arib(prov))
+                        && (self.names.len() < 1024 || self.names.contains_key(&sid))
+                    {
+                        self.names.insert(sid, (decode(prov), decode(name)));
                     }
                 }
                 j += 2 + l;
@@ -367,7 +367,9 @@ mod tests {
         assert!(!looks_arib(b"OnAir One"));
         // junk never panics
         for n in 0..300u32 {
-            let v: Vec<u8> = (0..n).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+            let v: Vec<u8> = (0..n)
+                .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+                .collect();
             let _ = decode(&v);
         }
     }

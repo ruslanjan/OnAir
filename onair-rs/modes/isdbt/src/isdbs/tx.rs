@@ -52,7 +52,8 @@ pub fn rrc_at(t: f64, a: f64) -> f64 {
     }
     if a > 0.0 && ((4.0 * a * t).abs() - 1.0).abs() < 1e-7 {
         return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
     }
     let num = (PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos();
     let den = PI * t * (1.0 - (4.0 * a * t) * (4.0 * a * t));
@@ -101,7 +102,10 @@ impl Generator {
         let (sigma, scale) = if cfg.snr_db < 150.0 {
             let esn0 = 10f64.powf(cfg.snr_db / 10.0);
             let var = (cfg.sample_rate / cfg.symbol_rate) / esn0;
-            ((var / 2.0).sqrt() as f32, (cfg.level / (1.0 + var).sqrt()) as f32)
+            (
+                (var / 2.0).sqrt() as f32,
+                (cfg.level / (1.0 + var).sqrt()) as f32,
+            )
         } else {
             (0.0, cfg.level as f32)
         };
@@ -177,7 +181,8 @@ impl Generator {
             for s in 0..SLOTS {
                 for j in 0..SLOT_BYTES {
                     let (ff, k) = interleave_pos(f, j);
-                    inter[(ff * SLOTS + s) * SLOT_BYTES + k] = orig[(f * SLOTS + s) * SLOT_BYTES + j];
+                    inter[(ff * SLOTS + s) * SLOT_BYTES + k] =
+                        orig[(f * SLOTS + s) * SLOT_BYTES + j];
                 }
             }
         }
@@ -191,7 +196,9 @@ impl Generator {
                     let mut v = Vec::new();
                     for s in g.first_slot..g.first_slot + g.count {
                         if l.ordinal[s].is_some() {
-                            v.extend_from_slice(&inter[(f * SLOTS + s) * SLOT_BYTES..][..SLOT_BYTES]);
+                            v.extend_from_slice(
+                                &inter[(f * SLOTS + s) * SLOT_BYTES..][..SLOT_BYTES],
+                            );
                         }
                     }
                     v

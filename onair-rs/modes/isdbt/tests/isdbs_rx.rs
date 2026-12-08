@@ -61,7 +61,15 @@ struct Case {
 
 impl Default for Case {
     fn default() -> Self {
-        Case { snr: 200.0, cfo: 0.0, ppm: 0.0, secs: 0.12, block: 65536, select: None, rate: 2.0 * SYMBOL_RATE }
+        Case {
+            snr: 200.0,
+            cfo: 0.0,
+            ppm: 0.0,
+            secs: 0.12,
+            block: 65536,
+            select: None,
+            rate: 2.0 * SYMBOL_RATE,
+        }
     }
 }
 
@@ -75,9 +83,21 @@ fn run(c: Case) -> (usize, usize, Vec<u8>, IsdbsRx) {
         clock_ppm: c.ppm,
         seed: 5,
         streams: vec![
-            StreamCfg { modulation: TC8PSK23, slots: 36, ts_id: 0x4010 },
-            StreamCfg { modulation: QPSK34, slots: 8, ts_id: 0x4011 },
-            StreamCfg { modulation: BPSK12, slots: 4, ts_id: 0x4012 },
+            StreamCfg {
+                modulation: TC8PSK23,
+                slots: 36,
+                ts_id: 0x4010,
+            },
+            StreamCfg {
+                modulation: QPSK34,
+                slots: 8,
+                ts_id: 0x4011,
+            },
+            StreamCfg {
+                modulation: BPSK12,
+                slots: 4,
+                ts_id: 0x4012,
+            },
         ],
         sources: vec![source(1, seed), source(2, seed), source(3, seed)],
         ..Default::default()
@@ -121,18 +141,31 @@ fn run(c: Case) -> (usize, usize, Vec<u8>, IsdbsRx) {
 #[test]
 fn clean_tc8psk() {
     let (good, bad, ids, rx) = run(Case::default());
-    eprintln!("good {good} bad {bad} ids {ids:?} tmcc {} sf {} snr {:.1}", rx.tmcc_good, rx.super_frames, rx.snr_db());
+    eprintln!(
+        "good {good} bad {bad} ids {ids:?} tmcc {} sf {} snr {:.1}",
+        rx.tmcc_good,
+        rx.super_frames,
+        rx.snr_db()
+    );
     assert!(good > 1000);
     assert_eq!(bad, 0);
     assert_eq!(ids, vec![1]);
 }
 
 fn expect_all(c: Case, min_good: usize, stream: u8) {
-    let label = format!("snr {} cfo {} ppm {} block {} rate {}", c.snr, c.cfo, c.ppm, c.block, c.rate);
+    let label = format!(
+        "snr {} cfo {} ppm {} block {} rate {}",
+        c.snr, c.cfo, c.ppm, c.block, c.rate
+    );
     let (good, bad, ids, rx) = run(c);
     eprintln!(
         "{label}: good {good} bad {bad} rs {}/{} tmcc {}/{} est snr {:.1} dB cfo {:.0} Hz",
-        rx.rs_ok, rx.rs_failed, rx.tmcc_good, rx.tmcc_bad, rx.snr_db(), rx.cfo_hz()
+        rx.rs_ok,
+        rx.rs_failed,
+        rx.tmcc_good,
+        rx.tmcc_bad,
+        rx.snr_db(),
+        rx.cfo_hz()
     );
     assert!(good >= min_good, "{label}: {good} good packets");
     assert_eq!(bad, 0, "{label}");
@@ -142,26 +175,51 @@ fn expect_all(c: Case, min_good: usize, stream: u8) {
 #[test]
 fn tc8psk_noise_positive_offsets_other_rate() {
     // 10 dB Es/N0, +1.5 MHz, clock +20 ppm, 50 Msps
-    let c = Case { snr: 10.0, cfo: 1.5e6, ppm: 20.0, block: 4096, rate: 50.0e6, ..Default::default() };
+    let c = Case {
+        snr: 10.0,
+        cfo: 1.5e6,
+        ppm: 20.0,
+        block: 4096,
+        rate: 50.0e6,
+        ..Default::default()
+    };
     expect_all(c, 2500, 1);
 }
 
 #[test]
 fn tc8psk_noise_negative_offsets_block_37() {
     // -3 MHz is beyond the 8th power's +-1.8 MHz: found on the folded neighbour
-    let c = Case { snr: 11.0, cfo: -3.0e6, ppm: -30.0, block: 37, ..Default::default() };
+    let c = Case {
+        snr: 11.0,
+        cfo: -3.0e6,
+        ppm: -30.0,
+        block: 37,
+        ..Default::default()
+    };
     expect_all(c, 2500, 1);
 }
 
 #[test]
 fn qpsk34_stream_selected() {
-    let c = Case { snr: 6.5, cfo: 0.4e6, ppm: 5.0, select: Some(1), ..Default::default() };
+    let c = Case {
+        snr: 6.5,
+        cfo: 0.4e6,
+        ppm: 5.0,
+        select: Some(1),
+        ..Default::default()
+    };
     expect_all(c, 400, 2);
 }
 
 #[test]
 fn bpsk12_stream_selected() {
-    let c = Case { snr: 4.0, cfo: -0.2e6, select: Some(2), secs: 0.15, ..Default::default() };
+    let c = Case {
+        snr: 4.0,
+        cfo: -0.2e6,
+        select: Some(2),
+        secs: 0.15,
+        ..Default::default()
+    };
     expect_all(c, 64, 3);
 }
 
@@ -172,7 +230,11 @@ fn block_sizes_give_the_same_packets() {
         let cfg = GenConfig {
             snr_db: 12.0,
             cfo_hz: 0.3e6,
-            streams: vec![StreamCfg { modulation: TC8PSK23, slots: 48, ts_id: 1 }],
+            streams: vec![StreamCfg {
+                modulation: TC8PSK23,
+                slots: 48,
+                ts_id: 1,
+            }],
             sources: vec![source(1, 9)],
             ..Default::default()
         };
@@ -201,7 +263,10 @@ fn junk_does_not_panic() {
             s ^= s << 13;
             s ^= s >> 7;
             s ^= s << 17;
-            Complex32::new((s as u32 as f32 / 4e9) - 0.5, ((s >> 32) as u32 as f32 / 4e9) - 0.5)
+            Complex32::new(
+                (s as u32 as f32 / 4e9) - 0.5,
+                ((s >> 32) as u32 as f32 / 4e9) - 0.5,
+            )
         })
         .collect();
     rx.feed(&v);
@@ -226,11 +291,23 @@ fn junk_does_not_panic() {
 #[test]
 #[ignore]
 fn snr_sweep() {
-    for (sel, name, from) in [(None, "TC8PSK 2/3", 7.0), (Some(1), "QPSK 3/4", 4.0), (Some(2), "BPSK 1/2", 0.0)] {
+    for (sel, name, from) in [
+        (None, "TC8PSK 2/3", 7.0),
+        (Some(1), "QPSK 3/4", 4.0),
+        (Some(2), "BPSK 1/2", 0.0),
+    ] {
         let mut snr = from;
         loop {
-            let (good, bad, _, rx) = run(Case { snr, select: sel, secs: 0.12, ..Default::default() });
-            eprintln!("{name} {snr} dB: good {good} bad {bad} rs fail {}", rx.rs_failed);
+            let (good, bad, _, rx) = run(Case {
+                snr,
+                select: sel,
+                secs: 0.12,
+                ..Default::default()
+            });
+            eprintln!(
+                "{name} {snr} dB: good {good} bad {bad} rs fail {}",
+                rx.rs_failed
+            );
             if good > 0 && bad == 0 && rx.rs_failed == 0 {
                 eprintln!("{name}: threshold {snr} dB");
                 break;
@@ -247,7 +324,11 @@ fn bench_split() {
     let cfg = GenConfig {
         sample_rate: rate,
         snr_db: 15.0,
-        streams: vec![StreamCfg { modulation: TC8PSK23, slots: 48, ts_id: 1 }],
+        streams: vec![StreamCfg {
+            modulation: TC8PSK23,
+            slots: 48,
+            ts_id: 1,
+        }],
         sources: vec![source(1, 1)],
         ..Default::default()
     };
@@ -268,7 +349,11 @@ fn bench_split() {
 #[ignore]
 fn bench_viterbi() {
     let n = 40000;
-    let b: Vec<Branch> = (0..n).map(|i| { let mut x = Branch::default(); x.m = [(i % 7) as f32, 1.0, -0.5, (i % 3) as f32]; x }).collect();
+    let b: Vec<Branch> = (0..n)
+        .map(|i| Branch {
+            m: [(i % 7) as f32, 1.0, -0.5, (i % 3) as f32],
+        })
+        .collect();
     let forced = vec![-1i8; n];
     let mut bits = vec![0u8; n];
     let mut st = vec![0u8; n + 1];

@@ -104,7 +104,11 @@ fn coarse_cfo(z: &[Complex32]) -> (f64, f64) {
         .iter()
         .map(|&x| {
             let a = x.norm();
-            let mut u = if a > 1e-9 && a.is_finite() { x / a } else { Complex32::new(1.0, 0.0) };
+            let mut u = if a > 1e-9 && a.is_finite() {
+                x / a
+            } else {
+                Complex32::new(1.0, 0.0)
+            };
             u = u * u;
             u = u * u;
             u * u
@@ -153,7 +157,14 @@ fn decode_header(f: &[Complex32]) -> ([u8; 64], bool, f32) {
         }
         let es = (0..16).fold(0, |s, i| conv_next(s, ((end >> (15 - i)) & 1) as u32));
         let mut bits = [0u8; HEADER_BITS];
-        let m = viterbi(&br[6..], Some(w1_state()), Some(es), &forced[6..], &mut bits[6..], None);
+        let m = viterbi(
+            &br[6..],
+            Some(w1_state()),
+            Some(es),
+            &forced[6..],
+            &mut bits[6..],
+            None,
+        );
         if m > best.2 {
             let mut t = [0u8; 64];
             t.copy_from_slice(&bits[16..80]);
@@ -248,7 +259,8 @@ impl Front {
         self.fir.process(x, &mut self.tmp);
         self.fb.extend_from_slice(&self.tmp);
         if self.power <= 0.0 && !self.tmp.is_empty() {
-            let p: f64 = self.tmp.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / self.tmp.len() as f64;
+            let p: f64 =
+                self.tmp.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / self.tmp.len() as f64;
             self.power = if p.is_finite() && p > 0.0 { p } else { 0.0 };
         }
         let half = 0.5 * self.period;
@@ -259,14 +271,19 @@ impl Front {
             }
             let y = self.interp(self.t);
             let mid = self.interp(self.t - 0.5 * self.period);
-            let g = if self.power > 1e-20 { 1.0 / self.power.sqrt() } else { 1.0 };
+            let g = if self.power > 1e-20 {
+                1.0 / self.power.sqrt()
+            } else {
+                1.0
+            };
             let (yn, mn) = (y * g as f32, mid * g as f32);
             let mut step = self.period;
             if self.have_prev {
                 let d = self.prev - yn;
                 let e = (d.re * mn.re + d.im * mn.im) as f64;
                 let e = e.clamp(-2.0, 2.0);
-                self.period = (self.period + self.ki * e * self.sps).clamp(0.99 * self.sps, 1.01 * self.sps);
+                self.period =
+                    (self.period + self.ki * e * self.sps).clamp(0.99 * self.sps, 1.01 * self.sps);
                 step = self.period + self.kp * e * self.sps;
             }
             self.prev = yn;
@@ -275,7 +292,11 @@ impl Front {
             if p.is_finite() {
                 self.power *= 1.0 + 0.0005 * (p - 1.0).clamp(-1.0, 3.0);
             }
-            out.push(if yn.re.is_finite() && yn.im.is_finite() { yn } else { Complex32::default() });
+            out.push(if yn.re.is_finite() && yn.im.is_finite() {
+                yn
+            } else {
+                Complex32::default()
+            });
             self.t += step;
         }
         let drop = (self.t.floor() as usize).saturating_sub(8);
@@ -414,7 +435,11 @@ impl IsdbsRx {
                 }
                 self.front.reset();
             }
-            let k = if self.locked { x.len() } else { x.len().min(32768) };
+            let k = if self.locked {
+                x.len()
+            } else {
+                x.len().min(32768)
+            };
             let (a, b) = x.split_at(k);
             x = b;
             self.syms.clear();
@@ -444,7 +469,11 @@ impl IsdbsRx {
             if !self.locked && self.idle_skip > 0 {
                 break;
             }
-            let progressed = if self.locked { self.frame() } else { self.search() };
+            let progressed = if self.locked {
+                self.frame()
+            } else {
+                self.search()
+            };
             if !progressed {
                 break;
             }
@@ -488,7 +517,11 @@ impl IsdbsRx {
                 best_f = fr;
             }
         }
-        let coh = if total > 1e-9 { best_v / (BLOCKS as f64 * total) } else { 0.0 };
+        let coh = if total > 1e-9 {
+            best_v / (BLOCKS as f64 * total)
+        } else {
+            0.0
+        };
         (best_f, coh)
     }
 
@@ -515,7 +548,9 @@ impl IsdbsRx {
         let mut d = Vec::new();
         for f in cands {
             derotate(&w, f, &mut d);
-            let Some((pos, _)) = find_sync(&d) else { continue };
+            let Some((pos, _)) = find_sync(&d) else {
+                continue;
+            };
             let (fres, coh) = Self::refine_cfo(&d[pos..pos + FRAME_SYMS]);
             if coh < 0.2 {
                 continue;
@@ -523,7 +558,8 @@ impl IsdbsRx {
             let (mut q, mut fb) = (f64::NEG_INFINITY, 0.0);
             for k in -8i32..=8 {
                 let ff = fres + k as f64 / (2.0 * BLOCK_SYMS as f64);
-                let v = Self::header_at(&d[pos..], ff) + Self::header_at(&d[pos + FRAME_SYMS..], ff);
+                let v =
+                    Self::header_at(&d[pos..], ff) + Self::header_at(&d[pos + FRAME_SYMS..], ff);
                 if v > q {
                     q = v;
                     fb = ff;
@@ -569,7 +605,11 @@ impl IsdbsRx {
             if st < 0 {
                 continue;
             }
-            derotate(&self.sy[st as usize..st as usize + HEADER_SYMS], self.cfo, &mut t);
+            derotate(
+                &self.sy[st as usize..st as usize + HEADER_SYMS],
+                self.cfo,
+                &mut t,
+            );
             let m = sync_metric(&t).0;
             if d == 0 {
                 m0 = m;
@@ -597,7 +637,11 @@ impl IsdbsRx {
         self.misses = 0;
         self.head = (self.head as i64 + shift) as usize;
         let mut f = std::mem::take(&mut self.work);
-        derotate(&self.sy[self.head..self.head + FRAME_SYMS + EXTRA], self.cfo, &mut f);
+        derotate(
+            &self.sy[self.head..self.head + FRAME_SYMS + EXTRA],
+            self.cfo,
+            &mut f,
+        );
         // carrier phase: W1 (known), then W2 / W3 and the bursts squared, each moved by half turns next to the one before
         let np = BLOCKS + 2;
         let mut pos = vec![0f64; np];
@@ -682,7 +726,11 @@ impl IsdbsRx {
                 let s = sq.sqrt();
                 let nn = m2 - s;
                 let v = if nn > 1e-9 { (s / nn) as f32 } else { 1e4 };
-                self.snr_lin = if self.snr_lin > 0.0 { 0.8 * self.snr_lin + 0.2 * v } else { v };
+                self.snr_lin = if self.snr_lin > 0.0 {
+                    0.8 * self.snr_lin + 0.2 * v
+                } else {
+                    v
+                };
             }
         }
         let (t64, first, _) = decode_header(&f);
@@ -765,9 +813,15 @@ impl IsdbsRx {
             if !self.wanted(s) {
                 continue;
             }
-            let (Some(g), Some(o)) = (l.group[s], l.ordinal[s]) else { continue };
+            let (Some(g), Some(o)) = (l.group[s], l.ordinal[s]) else {
+                continue;
+            };
             let gr = l.groups[g];
-            let per = if gr.modulation == TC8PSK23 { SLOT_SYMS } else { SLOT_BYTES * 8 };
+            let per = if gr.modulation == TC8PSK23 {
+                SLOT_SYMS
+            } else {
+                SLOT_BYTES * 8
+            };
             let a = gr.step0 + o * per;
             want.push((a, a + per));
         }
@@ -816,13 +870,24 @@ impl IsdbsRx {
             if !self.wanted(s) {
                 continue;
             }
-            let (Some(g), Some(o)) = (l.group[s], l.ordinal[s]) else { continue };
+            let (Some(g), Some(o)) = (l.group[s], l.ordinal[s]) else {
+                continue;
+            };
             let gr = l.groups[g];
             let out = &mut slot_bytes[s * SLOT_BYTES..(s + 1) * SLOT_BYTES];
             if gr.modulation == TC8PSK23 {
                 let a = o * SLOT_SYMS;
                 let st = gr.step0 + a;
-                tc8_uncoded(l, g, f, &states[st..], &bits[st..], a, a + SLOT_SYMS, &mut wb);
+                tc8_uncoded(
+                    l,
+                    g,
+                    f,
+                    &states[st..],
+                    &bits[st..],
+                    a,
+                    a + SLOT_SYMS,
+                    &mut wb,
+                );
                 for (k, ob) in out.iter_mut().enumerate() {
                     let mut v = 0u32;
                     for q in 0..4 {
@@ -907,4 +972,3 @@ impl IsdbsRx {
         }
     }
 }
-

@@ -139,12 +139,15 @@ impl LayerTx {
             byte_delay: vec![0; packets.saturating_sub(11) * 204],
             bit_delay: vec![
                 0;
-                ((if two_symbols { 2 } else { SYMBOLS_PER_FRAME }) * nc).saturating_sub(120)
+                ((if two_symbols { 2 } else { SYMBOLS_PER_FRAME }) * nc)
+                    .saturating_sub(120)
                     * m
             ],
             sym_delay: vec![Complex32::new(0.0, 0.0); time_interleave_adjust(mode, l.ti) * nc],
             prbs,
-            lut: (0..(1u32 << m)).map(|i| map_label(l.modulation, i)).collect(),
+            lut: (0..(1u32 << m))
+                .map(|i| map_label(l.modulation, i))
+                .collect(),
         }
     }
 
@@ -194,7 +197,10 @@ impl LayerTx {
         if self.cfg.modulation == DQPSK {
             let p4 = std::f32::consts::FRAC_PI_4;
             let theta = [p4, -p4, 3.0 * p4, -3.0 * p4];
-            let rot: Vec<Complex32> = theta.iter().map(|&t| Complex32::from_polar(1.0, t)).collect();
+            let rot: Vec<Complex32> = theta
+                .iter()
+                .map(|&t| Complex32::from_polar(1.0, t))
+                .collect();
             for k in 0..total {
                 let idx = (coded[k * m] * 2 + coded[k * m + 1]) as usize;
                 let st = &mut self.dq[k % self.nc];
@@ -403,7 +409,9 @@ impl Generator {
         let cps = carriers_per_segment(mode);
         let mut cells: [Vec<Complex32>; 3] = Default::default();
         for li in 0..3 {
-            let Some(tx) = self.tx[li].as_mut() else { continue };
+            let Some(tx) = self.tx[li].as_mut() else {
+                continue;
+            };
             let mut pk = vec![0u8; tx.packets * 188];
             let mut one = [0u8; 188];
             for i in 0..tx.packets {
@@ -422,8 +430,7 @@ impl Generator {
         let mut time_inter = vec![Complex32::new(0.0, 0.0); SEGMENTS * dps];
         let mut car = vec![Complex32::new(0.0, 0.0); self.k];
         let mut x = vec![Complex32::new(0.0, 0.0); self.n];
-        let mut scratch =
-            vec![Complex32::new(0.0, 0.0); self.ifft.get_inplace_scratch_len()];
+        let mut scratch = vec![Complex32::new(0.0, 0.0); self.ifft.get_inplace_scratch_len()];
         for sym in 0..SYMBOLS_PER_FRAME {
             // time interleaving
             for s in 0..SEGMENTS {

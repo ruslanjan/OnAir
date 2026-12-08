@@ -8,7 +8,9 @@ use super::core::*;
 use super::rx::IsdbsRx;
 use super::tx::{GenConfig, Generator as Tx, StreamSource};
 use crate::arib::SdtNames;
-use onair_core::{Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus};
+use onair_core::{
+    Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+};
 use onair_mode_tvcore::frontend::TvFrontEnd;
 use onair_mode_tvcore::ts::TsSink;
 use onair_mode_tvcore::tsgen::{TsGen, TsGenConfig};
@@ -56,7 +58,11 @@ impl IsdbsReceiver {
             }
             s += &format!(
                 "{}TS {} id 0x{:04X} {}{} {} slots {:.2} Mbit/s",
-                if self.rx.active == Some(r.rel) { "*" } else { "" },
+                if self.rx.active == Some(r.rel) {
+                    "*"
+                } else {
+                    ""
+                },
                 r.rel,
                 r.ts_id,
                 mod_name(r.modulation),
@@ -82,7 +88,11 @@ impl Receiver for IsdbsReceiver {
                 .filter(|e| e.is_finite())
                 .sum();
             let db = (10.0 * (p / iq.len() as f64).max(1e-12).log10()) as f32;
-            self.level = if self.level <= -99.0 { db } else { 0.9 * self.level + 0.1 * db };
+            self.level = if self.level <= -99.0 {
+                db
+            } else {
+                0.9 * self.level + 0.1 * db
+            };
         }
         self.rx.feed(iq);
         for p in self.rx.packets.drain(..) {
@@ -105,18 +115,28 @@ impl Receiver for IsdbsReceiver {
                 self.own_decodes += 1;
                 let mut d = Decode::new(
                     ISDB_S,
-                    format!("Signal: ISDB-S, {} stream(s): {}", self.rx.rows.len(), self.streams_text()),
+                    format!(
+                        "Signal: ISDB-S, {} stream(s): {}",
+                        self.rx.rows.len(),
+                        self.streams_text()
+                    ),
                 )
                 .field("streams", self.rx.rows.len())
                 .field("ews", self.rx.cfg.ews);
                 if let Some(a) = self.rx.active {
-                    d = d.field("selected", a).field("ts_id", format!("0x{:04X}", self.rx.cfg.ts_id[a as usize]));
+                    d = d
+                        .field("selected", a)
+                        .field("ts_id", format!("0x{:04X}", self.rx.cfg.ts_id[a as usize]));
                 }
                 out.decodes.push(d);
             }
         }
         let dt = self.rx.take_time();
-        self.fe.advance(if dt > 0.0 { dt } else { iq.len() as f64 / RATE_S });
+        self.fe.advance(if dt > 0.0 {
+            dt
+        } else {
+            iq.len() as f64 / RATE_S
+        });
         let from = out.decodes.len();
         self.fe.output(out);
         crate::receiver::replace_names(&self.names, out, from);
@@ -130,7 +150,10 @@ impl Receiver for IsdbsReceiver {
         } else if !self.rx.locked {
             "searching for a BS transponder".to_string()
         } else if !self.rx.cfg.valid {
-            format!("frame sync, waiting for the TMCC (Es/N0 {:.1} dB)", self.rx.snr_db())
+            format!(
+                "frame sync, waiting for the TMCC (Es/N0 {:.1} dB)",
+                self.rx.snr_db()
+            )
         } else {
             format!(
                 "{} | RS {} ok {} failed | Es/N0 {:.1} dB | CFO {:.1} kHz",
@@ -203,9 +226,21 @@ pub fn isdbs_generator() -> Box<dyn Generator> {
     let cfg = GenConfig {
         sample_rate: RATE_S,
         streams: vec![
-            StreamCfg { modulation: TC8PSK23, slots: 36, ts_id: 0x4010 },
-            StreamCfg { modulation: QPSK34, slots: 8, ts_id: 0x4011 },
-            StreamCfg { modulation: BPSK12, slots: 4, ts_id: 0x4012 },
+            StreamCfg {
+                modulation: TC8PSK23,
+                slots: 36,
+                ts_id: 0x4010,
+            },
+            StreamCfg {
+                modulation: QPSK34,
+                slots: 8,
+                ts_id: 0x4011,
+            },
+            StreamCfg {
+                modulation: BPSK12,
+                slots: 4,
+                ts_id: 0x4012,
+            },
         ],
         sources: vec![src],
         ..GenConfig::default()

@@ -32,7 +32,11 @@ pub const PILOT_AMP: f32 = 4.0 / 3.0;
 
 /// The IFFT rate of a 6, 7 or 8 MHz channel (every time quantity scales with the width).
 pub fn sample_rate_for(bw_mhz: u32) -> f64 {
-    let w = if bw_mhz == 7 || bw_mhz == 8 { bw_mhz } else { 6 };
+    let w = if bw_mhz == 7 || bw_mhz == 8 {
+        bw_mhz
+    } else {
+        6
+    };
     SAMPLE_RATE * w as f64 / 6.0
 }
 
@@ -186,7 +190,11 @@ pub fn last_position(tsb: u8) -> usize {
 }
 /// Hz occupied by the carriers of `tsb` segments (0: 13).
 pub fn occupied_hz(tsb: u8, bw_mhz: u32) -> f64 {
-    let w = if bw_mhz == 7 || bw_mhz == 8 { bw_mhz } else { 6 };
+    let w = if bw_mhz == 7 || bw_mhz == 8 {
+        bw_mhz
+    } else {
+        6
+    };
     let seg = w as f64 * 1e6 / 14.0;
     seg * (if tsb != 0 { tsb as f64 } else { 13.0 }) + seg / 108.0
 }
@@ -206,7 +214,8 @@ pub fn guard_samples(mode: u8, guard: u8) -> usize {
     fft_n(mode) >> (5 - guard.min(3))
 }
 pub fn frame_seconds(mode: u8, guard: u8, bw_mhz: u32) -> f64 {
-    ((fft_n(mode) + guard_samples(mode, guard)) * SYMBOLS_PER_FRAME) as f64 / sample_rate_for(bw_mhz)
+    ((fft_n(mode) + guard_samples(mode, guard)) * SYMBOLS_PER_FRAME) as f64
+        / sample_rate_for(bw_mhz)
 }
 /// The carrier above the band (always a pilot).
 pub fn edge_carrier(mode: u8, tsb: u8) -> usize {
@@ -262,7 +271,8 @@ pub fn packets_per_frame(mode: u8, l: &Layer) -> usize {
 }
 /// Net bit rate of one layer.
 pub fn layer_bitrate(p: &Params, i: usize) -> f64 {
-    (packets_per_frame(p.mode, &p.layer[i]) * 188 * 8) as f64 / frame_seconds(p.mode, p.guard, p.bw_mhz)
+    (packets_per_frame(p.mode, &p.layer[i]) * 188 * 8) as f64
+        / frame_seconds(p.mode, p.guard, p.bw_mhz)
 }
 
 // ---- segments
@@ -667,7 +677,8 @@ pub fn tmcc_correct(bits: &mut [u8; 184], rel: &[f32; 184]) -> bool {
     for (bi, b) in subs.iter().enumerate() {
         if let Some(&ai) = map.get(&(s ^ b.0)) {
             let a = &subs[ai];
-            let overlap = (a.1 >= 0 && (a.1 == b.1 || a.1 == b.2)) || (a.2 >= 0 && (a.2 == b.1 || a.2 == b.2));
+            let overlap = (a.1 >= 0 && (a.1 == b.1 || a.1 == b.2))
+                || (a.2 >= 0 && (a.2 == b.1 || a.2 == b.2));
             let n = count(a) + count(b);
             if !overlap && n > 0 && best.is_none_or(|x| n < x.0) {
                 best = Some((n, ai, bi));
@@ -686,10 +697,18 @@ pub fn tmcc_correct(bits: &mut [u8; 184], rel: &[f32; 184]) -> bool {
 }
 
 /// The 204 bits B0..B203 of a frame.
-pub fn tmcc_frame_bits(info: &[u8; TMCC_INFO_BITS], even: bool, diff: bool) -> [u8; SYMBOLS_PER_FRAME] {
+pub fn tmcc_frame_bits(
+    info: &[u8; TMCC_INFO_BITS],
+    even: bool,
+    diff: bool,
+) -> [u8; SYMBOLS_PER_FRAME] {
     let mut b = [0u8; SYMBOLS_PER_FRAME];
     for i in 0..16 {
-        b[1 + i] = if even { TMCC_SYNC0[i] } else { TMCC_SYNC0[i] ^ 1 };
+        b[1 + i] = if even {
+            TMCC_SYNC0[i]
+        } else {
+            TMCC_SYNC0[i] ^ 1
+        };
     }
     for x in b[17..20].iter_mut() {
         *x = diff as u8;
@@ -879,7 +898,11 @@ mod tests {
     fn tmcc_code_and_correction() {
         let p = Params {
             partial: true,
-            layer: [Layer::new(1, QPSK, R23, 2), Layer::new(12, QAM64, R34, 1), Layer::default()],
+            layer: [
+                Layer::new(1, QPSK, R23, 2),
+                Layer::new(12, QAM64, R34, 1),
+                Layer::default(),
+            ],
             ..Params::default()
         };
         let info = tmcc_pack(&tmcc_from_params(&p));
@@ -888,7 +911,10 @@ mod tests {
         w.copy_from_slice(&fb[20..]);
         assert!(tmcc_valid(&w));
         let t = tmcc_unpack(&w[..102]);
-        assert_eq!(params_from_tmcc(&t, &Params::default()).unwrap(), Params { ..p });
+        assert_eq!(
+            params_from_tmcc(&t, &Params::default()).unwrap(),
+            Params { ..p }
+        );
         // four errors on the least reliable bits are corrected
         let mut rel = [1.0f32; 184];
         for &k in &[3usize, 50, 120, 170] {
@@ -920,11 +946,18 @@ mod tests {
     fn layouts() {
         let p = Params {
             partial: true,
-            layer: [Layer::new(1, QPSK, R23, 2), Layer::new(12, QAM64, R34, 1), Layer::default()],
+            layer: [
+                Layer::new(1, QPSK, R23, 2),
+                Layer::new(12, QAM64, R34, 1),
+                Layer::default(),
+            ],
             ..Params::default()
         };
         assert!(p.valid());
-        assert_eq!(packets_per_frame(3, &p.layer[1]), 12 * 384 * 204 * 6 * 3 / 4 / 1632);
+        assert_eq!(
+            packets_per_frame(3, &p.layer[1]),
+            12 * 384 * 204 * 6 * 3 / 4 / 1632
+        );
         assert_eq!(prbs_w(3, 0).len(), 432);
     }
 }

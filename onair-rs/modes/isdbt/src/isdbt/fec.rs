@@ -217,7 +217,13 @@ fn decode_chunk(soft: &[i8], bits: &mut [u8], dec: &mut Vec<[u8; 64]>) -> i64 {
     let mut nn = [0i16; 64];
     let mut off = 0i64;
     for t in 0..steps {
-        step(&n, soft[2 * t] as i16, soft[2 * t + 1] as i16, &mut nn, &mut dec[t]);
+        step(
+            &n,
+            soft[2 * t] as i16,
+            soft[2 * t + 1] as i16,
+            &mut nn,
+            &mut dec[t],
+        );
         let r = nn[0];
         for (x, y) in n.iter_mut().zip(nn.iter()) {
             *x = y.wrapping_sub(r);
@@ -283,7 +289,10 @@ mod tests {
             let mut enc = InnerEncoder::new(rate);
             let mut coded = Vec::new();
             enc.encode(&bits, &mut coded);
-            let llr: Vec<f32> = coded.iter().map(|&c| if c != 0 { -1.0 } else { 1.0 }).collect();
+            let llr: Vec<f32> = coded
+                .iter()
+                .map(|&c| if c != 0 { -1.0 } else { 1.0 })
+                .collect();
             let mut soft = Vec::new();
             depuncture(&llr, rate, 20.0, &mut soft);
             let mut out = Vec::new();

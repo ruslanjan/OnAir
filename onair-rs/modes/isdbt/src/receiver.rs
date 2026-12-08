@@ -74,7 +74,11 @@ impl IsdbtReceiver {
     fn describe(&self) -> String {
         let p = self.rx.params();
         let mut s = if p.tsb != 0 {
-            format!("ISDB-TSB {} segment{}", p.tsb, if p.tsb > 1 { "s" } else { "" })
+            format!(
+                "ISDB-TSB {} segment{}",
+                p.tsb,
+                if p.tsb > 1 { "s" } else { "" }
+            )
         } else {
             "ISDB-T".to_string()
         };
@@ -159,7 +163,11 @@ impl Receiver for IsdbtReceiver {
                 }
             }
             let db = (10.0 * (p / iq.len() as f64).max(1e-12).log10()) as f32;
-            self.level = if self.level <= -99.0 { db } else { 0.9 * self.level + 0.1 * db };
+            self.level = if self.level <= -99.0 {
+                db
+            } else {
+                0.9 * self.level + 0.1 * db
+            };
         }
         self.rx.feed(iq);
         let pk = std::mem::take(&mut self.rx.packets);
@@ -176,7 +184,10 @@ impl Receiver for IsdbtReceiver {
         }
         if self.rx.tmcc_ok() {
             let key = (*self.rx.params(), self.rx.tmcc().switching);
-            if self.last_sig.is_none_or(|k| !k.0.same(&key.0) || k.0.tsb != key.0.tsb) {
+            if self
+                .last_sig
+                .is_none_or(|k| !k.0.same(&key.0) || k.0.tsb != key.0.tsb)
+            {
                 self.last_sig = Some(key);
                 self.own_decodes += 1;
                 let p = key.0;
@@ -208,7 +219,12 @@ impl Receiver for IsdbtReceiver {
         self.fe.advance(if dt > 0.0 {
             dt
         } else {
-            iq.len() as f64 / if self.mode == ISDB_TSB { RATE_TSB } else { RATE_T }
+            iq.len() as f64
+                / if self.mode == ISDB_TSB {
+                    RATE_TSB
+                } else {
+                    RATE_T
+                }
         });
         let from = out.decodes.len();
         self.fe.output(out);
@@ -229,7 +245,10 @@ impl Receiver for IsdbtReceiver {
             }
             1 => {
                 let (m, g) = self.rx.mode_guard();
-                text = format!("guard interval found (mode {m}, GI {}), looking for the TMCC", guard_name(g));
+                text = format!(
+                    "guard interval found (mode {m}, GI {}), looking for the TMCC",
+                    guard_name(g)
+                );
             }
             _ => {
                 text = self.describe();
