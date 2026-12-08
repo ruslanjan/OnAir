@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-bgan"
-description = "OnAir modes: bgan"
+description = "OnAir modes: bgan (Inmarsat BGAN forward bearers: carriers, bearer types, broadcast signalling)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,6 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
+miniz_oxide = "0.8.9"
