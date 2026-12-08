@@ -11,3 +11,6 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+onair-mode-tvcore.workspace = true
+rustfft.workspace = true
+rayon = "1.12.0"
