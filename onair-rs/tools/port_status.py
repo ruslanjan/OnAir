@@ -32,6 +32,15 @@ PORTED = {
     "APRS (AFSK)": ("aprs", "1200 Bd only, no 9600 Bd"),
 }
 
+# Each mode crate lists its ported C++ rows in modes/<crate>/PORTED.tsv ("<C++ row name>\t<rust id>").
+for _crate in sorted(os.listdir(os.path.join(RS, "modes"))):
+    _tsv = os.path.join(RS, "modes", _crate, "PORTED.tsv")
+    if os.path.exists(_tsv):
+        for _line in open(_tsv, encoding="utf-8"):
+            _parts = _line.rstrip("\n").split("\t")
+            if len(_parts) >= 2 and _parts[0].strip():
+                PORTED.setdefault(_parts[0].strip(), (_parts[1].strip(), "modes/" + _crate))
+
 
 # families the scans above cannot place (no test-signal or screen entry of their own)
 FIXED_FOLDERS = {0: "dvbt"}
@@ -255,10 +264,22 @@ def slug(name):
 def rust_ids():
     """Ids of the ModeInfo consts in onair-modes (ModeId("..."))."""
     ids = set()
-    for dirpath, _, files in os.walk(os.path.join(RS, "crates", "onair-modes", "src")):
-        for fn in files:
-            if fn.endswith(".rs"):
-                ids.update(re.findall(r'ModeId\("([a-z0-9_]+)"\)', read(os.path.join(dirpath, fn))))
+    for top in (os.path.join(RS, "crates", "onair-modes", "src"), os.path.join(RS, "modes")):
+        for dirpath, _, files in os.walk(top):
+            for fn in files:
+                if fn.endswith(".rs"):
+                    ids.update(re.findall(r'ModeId\("([a-z0-9_]+)"\)', read(os.path.join(dirpath, fn))))
+    # ids built by macros are not visible to the regex: ask the CLI when it is built
+    import subprocess
+    tdir = os.environ.get("CARGO_TARGET_DIR", os.path.join(RS, "target"))
+    for exe in (os.path.join(tdir, "release", "onair-cli"), os.path.join(tdir, "debug", "onair-cli")):
+        if os.path.exists(exe):
+            try:
+                out = subprocess.run([exe, "--list-modes"], capture_output=True, text=True, timeout=60).stdout
+                ids.update(line.split()[0] for line in out.splitlines() if line.strip())
+            except (OSError, subprocess.SubprocessError):
+                pass
+            break
     return ids
 
 

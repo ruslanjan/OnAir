@@ -12,7 +12,7 @@ fn list_modes() {
     let o = cli().arg("--list-modes").output().unwrap();
     assert!(o.status.success());
     let s = String::from_utf8_lossy(&o.stdout);
-    assert_eq!(s.lines().count(), 10);
+    assert_eq!(s.lines().count(), onair_modes::registry::all().len());
     assert!(s.contains("ais") && s.contains("ADS-B") && s.contains("Maritime"));
 }
 

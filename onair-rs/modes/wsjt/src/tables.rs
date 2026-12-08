@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+// Copyright (C) Joe Taylor K1JT and the WSJT Development Group (WSJT-X)
 
 //! Code tables of the WSJT-X modes, generated from the C++ app's core/src/hfdig/hfdig_ftx_tables.cpp,
 //! hfdig_wsjt_tables.cpp and hfdig_q65_tables.cpp (themselves from WSJT-X, K1JT et al., GPL-3: lib/ft8/ldpc_174_91_c_*.f90,
