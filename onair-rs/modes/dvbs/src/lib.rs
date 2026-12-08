@@ -13,6 +13,7 @@
 
 pub mod s1;
 pub mod s2;
+pub mod satbeacon;
 
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
@@ -25,6 +26,10 @@ fn dvbs_gen() -> Box<dyn Generator> {
 
 fn nip_rx() -> Box<dyn Receiver> {
     Box::new(nip::NipReceiver::new())
+}
+
+fn satbeacon_rx() -> Box<dyn Receiver> {
+    Box::new(satbeacon::SatBeaconReceiver::new())
 }
 
 /// The modes of this crate.
@@ -62,6 +67,23 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: nip_rx,
         generator: Some(nip::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: satbeacon::SATBEACON,
+            name: "TV sat beacon decoder",
+            group: "TV",
+            blurb: "TV sat beacon decoder: carrier level, offset and drift, with telemetry frames and a decoded view when the beacon carries data",
+            default_frequency: 11705.25e6,
+            sample_rate: satbeacon::RATE,
+            source_rate: satbeacon::RATE,
+            bandwidth: 1.75e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "tv sat beacon decoder satellite beacon carrier cw ku band lnb telemetry tracking beacon propagation drift c/n0 geostationary subcarrier bpsk frames pm phase modulation reference carrier 11.7 ghz",
+        },
+        receiver: satbeacon_rx,
+        generator: Some(satbeacon::generator),
     },
 ];
 
