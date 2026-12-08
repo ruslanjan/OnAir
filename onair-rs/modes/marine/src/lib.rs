@@ -15,6 +15,7 @@ pub mod mmsi;
 pub mod navtex;
 pub mod util;
 pub mod vdes;
+pub mod vhf;
 pub mod voice;
 pub mod wefax;
 
@@ -109,5 +110,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(vdes::VdesReceiver::new()),
         generator: Some(|| Box::new(vdes::VdesGen::new())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: vhf::ID,
+            name: "Marine VHF",
+            group: GROUP,
+            blurb: "Marine VHF voice, channels 1 to 88 at 156 to 162 MHz: narrow FM with squelch, every channel of the span at once with names and uses (16 distress, 70 DSC, 13 bridge to bridge ...), scan, priority watch on 16, a call log; regional plans (ITU, Europe, Baltic, USA, Canada)",
+            default_frequency: vhf::DEFAULT_DIAL,
+            sample_rate: vhf::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 1_000_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "marine vhf channel 16 channel 70 voice fm ship coast guard bridge to bridge sar 156 157 160 161 162 mhz usa canada baltic ch scan",
+        },
+        receiver: || Box::new(vhf::MarineVhfReceiver::new()),
+        generator: Some(|| Box::new(vhf::MarineVhfGen::new())),
     },
 ];
