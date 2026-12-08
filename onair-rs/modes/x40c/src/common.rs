@@ -991,3 +991,66 @@ pub mod testutil {
         v
     }
 }
+
+/// Noise shaped to a band of `bw` Hz at `offset` Hz with power `power` (flat in the band, steep edges): a stand-in for a
+/// digital signal (OFDM, a wide data carrier) in the test signals. Made in the frequency domain, blocks of 8192 with half
+/// overlap and power-complementary sine windows, so the edges are sharp to a few bins of fs / 8192.
+pub struct BandNoise {
+    mask: Vec<bool>,
+    gain: f32,
+    rng: Rng,
+    cur: Vec<C32>,
+    prev: Vec<C32>,
+    win: Vec<f32>,
+    pos: usize,
+}
+
+impl BandNoise {
+    const M: usize = 8192;
+    pub fn new(fs: f64, bw: f64, offset: f64, power: f64, seed: u64) -> Self {
+        let m = Self::M;
+        let mask: Vec<bool> = (0..m)
+            .map(|k| {
+                let f = if k < m / 2 { k as f64 } else { k as f64 - m as f64 } * fs / m as f64;
+                (f - offset).abs() <= bw / 2.0
+            })
+            .collect();
+        let nb = mask.iter().filter(|&&b| b).count().max(1);
+        BandNoise {
+            mask,
+            // the unnormalised transform of nb unit-variance bins has variance nb per sample
+            gain: (power / nb as f64).sqrt() as f32,
+            rng: Rng::new(seed),
+            cur: vec![C32::default(); m],
+            prev: vec![C32::default(); m],
+            win: (0..m).map(|n| (PI * (n as f64 + 0.5) / m as f64).sin() as f32).collect(),
+            pos: m / 2,
+        }
+    }
+    fn block(&mut self) {
+        let m = Self::M;
+        std::mem::swap(&mut self.cur, &mut self.prev);
+        for k in 0..m {
+            self.cur[k] = if self.mask[k] {
+                self.rng.cnoise(0.5f64.sqrt())
+            } else {
+                C32::default()
+            };
+        }
+        fftx(&mut self.cur);
+        let g = self.gain;
+        for (v, w) in self.cur.iter_mut().zip(&self.win) {
+            // conjugated: the forward transform puts bin k at -k
+            *v = v.conj() * (g * w);
+        }
+        self.pos = 0;
+    }
+    pub fn next(&mut self) -> C32 {
+        if self.pos >= Self::M / 2 {
+            self.block();
+        }
+        let v = self.cur[self.pos] + self.prev[self.pos + Self::M / 2];
+        self.pos += 1;
+        v
+    }
+}

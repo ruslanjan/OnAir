@@ -16,6 +16,8 @@ pub mod common;
 pub mod cwkeying;
 pub mod fskan;
 pub mod nfmdev;
+pub mod occbw;
+pub mod papr;
 pub mod sinad;
 pub mod txstab;
 pub mod yfactor;
@@ -150,5 +152,31 @@ pub const MODES: &[ModeDef] = &[
         "fsk gfsk msk 4fsk symbol rate shift modulation index deviation unknown signal analyser baud",
         fskan::receiver,
         fskan::generator,
+    ),
+    def(
+        papr::ID,
+        "Crest factor (PAPR / CCDF) meter",
+        METERS,
+        "PAPR: crest factor and CCDF against Gaussian",
+        145.0e6,
+        papr::RATE,
+        papr::RATE,
+        500_000.0,
+        "papr crest factor ccdf peak to average power ofdm headroom amplifier backoff clipping gaussian",
+        papr::receiver,
+        papr::generator,
+    ),
+    def(
+        occbw::ID,
+        "Occupied bandwidth meter",
+        METERS,
+        "Occupied bandwidth: 99 %, x dB, centre, adjacent power",
+        145.0e6,
+        occbw::RATE,
+        occbw::RATE,
+        500_000.0,
+        "occupied bandwidth 99 percent x db 26 db emission designator itu sm.328 acpr adjacent channel power spectrum width transmitter",
+        occbw::receiver,
+        occbw::generator,
     ),
 ];
