@@ -744,11 +744,11 @@ impl Receiver for X40Rx {
 
 /// Deterministic random numbers for the test signals (xorshift64*).
 #[derive(Clone)]
-pub struct Rng(u64);
+pub struct Rng(u64, Option<f64>);
 
 impl Rng {
     pub fn new(seed: u64) -> Self {
-        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1, None)
     }
     pub fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
@@ -767,9 +767,15 @@ impl Rng {
     }
     /// Standard normal.
     pub fn gauss(&mut self) -> f64 {
+        if let Some(v) = self.1.take() {
+            return v;
+        }
         let u1 = self.uniform().max(1e-300);
         let u2 = self.uniform();
-        (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos()
+        let r = (-2.0 * u1.ln()).sqrt();
+        let (s, c) = (2.0 * PI * u2).sin_cos();
+        self.1 = Some(r * s);
+        r * c
     }
     /// Complex Gaussian noise of the given sigma per quadrature.
     pub fn cnoise(&mut self, sigma: f64) -> C32 {

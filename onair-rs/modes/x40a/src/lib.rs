@@ -16,10 +16,13 @@ pub mod ammon;
 pub mod beacon;
 pub mod dopplerlog;
 pub mod fading;
+pub mod gnssjam;
 pub mod graves;
 pub mod jove;
 pub mod fmmon;
 pub mod marker;
+pub mod radar;
+pub mod ssrint;
 
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
@@ -176,5 +179,45 @@ pub const MODES: &[ModeDef] = &[
         "fading analyser rician k factor rayleigh fade rate doppler spread multipath level distribution beacon path",
         fading::receiver,
         fading::generator,
+    ),
+
+    def(
+        radar::ID,
+        "Radar pulse analyser",
+        "Radar",
+        "Radar pulses: PRI, width, stagger, antenna turn",
+        9410.0e6,
+        radar::RATE,
+        2_000_000.0,
+        1_500_000.0,
+        "radar pulse analyser pri prf pulse width stagger jitter marine radar x band s band weather radar atc scan period antenna rotation",
+        radar::receiver,
+        radar::generator,
+    ),
+    def(
+        ssrint::ID,
+        "SSR interrogations (1030 MHz)",
+        "Radar",
+        "SSR interrogations: which modes the radars around you ask, and how often",
+        1030.0e6,
+        ssrint::RATE,
+        4_000_000.0,
+        2_000_000.0,
+        "ssr secondary surveillance radar interrogation 1030 mhz mode a mode c mode s p1 p2 p3 p4 p6 sidelobe suppression iff transponder",
+        ssrint::receiver,
+        ssrint::generator,
+    ),
+    def(
+        gnssjam::ID,
+        "GNSS interference detector",
+        "Navigation",
+        "GNSS interference: class, level, sweep",
+        1575.42e6,
+        gnssjam::RATE,
+        4_000_000.0,
+        2_000_000.0,
+        "gnss gps jammer interference chirp jamming spoofing l1 1575 l2 1227 glonass galileo beidou detector sawtooth",
+        gnssjam::receiver,
+        gnssjam::generator,
     ),
 ];
