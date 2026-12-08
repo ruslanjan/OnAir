@@ -9,6 +9,10 @@ pub mod defs;
 pub mod fec;
 pub mod ldpc;
 pub mod tables;
+pub mod tx;
+pub mod signal;
+pub mod ofdm;
+pub mod chain;
 
 use onair_core::ModeDef;
 
