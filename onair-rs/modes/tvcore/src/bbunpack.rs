@@ -15,7 +15,11 @@ const CRC8: [u8; 256] = {
         let mut c = v as u8;
         let mut b = 0;
         while b < 8 {
-            c = if c & 0x80 != 0 { (c << 1) ^ 0xD5 } else { c << 1 };
+            c = if c & 0x80 != 0 {
+                (c << 1) ^ 0xD5
+            } else {
+                c << 1
+            };
             b += 1;
         }
         t[v] = c;
@@ -112,7 +116,12 @@ impl BbHeader {
     /// The 10 header bytes (normal mode unless `hem`).
     pub fn build(&self) -> [u8; 10] {
         let mut b = [0u8; 10];
-        b[0] = (self.ts_gs << 6) | (self.sis_mis << 5) | (self.ccm_acm << 4) | (self.issyi << 3) | (self.npd << 2) | (self.ro & 3);
+        b[0] = (self.ts_gs << 6)
+            | (self.sis_mis << 5)
+            | (self.ccm_acm << 4)
+            | (self.issyi << 3)
+            | (self.npd << 2)
+            | (self.ro & 3);
         b[1] = self.isi;
         b[2..4].copy_from_slice(&self.upl.to_be_bytes());
         b[4..6].copy_from_slice(&self.dfl.to_be_bytes());
@@ -148,7 +157,13 @@ pub struct BbUnpacker {
 
 impl Default for BbUnpacker {
     fn default() -> Self {
-        BbUnpacker { stats: BbStats::default(), partial: Vec::new(), gap: true, last_crc: None, isi: None }
+        BbUnpacker {
+            stats: BbStats::default(),
+            partial: Vec::new(),
+            gap: true,
+            last_crc: None,
+            isi: None,
+        }
     }
 }
 
@@ -209,7 +224,7 @@ impl BbUnpacker {
             }
         }
         let dfl = h.dfl as usize;
-        if dfl == 0 || dfl % 8 != 0 || 10 + dfl / 8 > frame.len() {
+        if dfl == 0 || !dfl.is_multiple_of(8) || 10 + dfl / 8 > frame.len() {
             self.stats.unsupported += 1;
             return;
         }
@@ -222,7 +237,11 @@ impl BbUnpacker {
         if h.issyi != 0 && !h.hem {
             stride += 2;
         }
-        let sd = if h.syncd == 0xFFFF { None } else { Some(h.syncd as usize / 8) };
+        let sd = if h.syncd == 0xFFFF {
+            None
+        } else {
+            Some(h.syncd as usize / 8)
+        };
         let head = sd.map_or(len, |s| s.min(len));
         if !self.partial.is_empty() && !self.gap {
             self.partial.extend_from_slice(&data[..head]);
@@ -292,7 +311,11 @@ pub fn pack_bbframes(packets: &[[u8; TS_PACKET]], kbch: usize) -> Vec<Vec<u8>> {
         // the first packet start in this data field
         let rel = (188 - pos % 188) % 188;
         let syncd = if rel < n { (rel * 8) as u16 } else { 0xFFFF };
-        let h = BbHeader { dfl: (n * 8) as u16, syncd, ..Default::default() };
+        let h = BbHeader {
+            dfl: (n * 8) as u16,
+            syncd,
+            ..Default::default()
+        };
         let mut f = h.build().to_vec();
         f.extend_from_slice(&stream[pos..pos + n]);
         f.resize(kbch.max(f.len()), 0);

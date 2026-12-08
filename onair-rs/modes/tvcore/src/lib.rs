@@ -12,6 +12,7 @@ pub mod demux;
 pub mod dvbsub;
 pub mod epg;
 pub mod frontend;
+pub mod iptv;
 pub mod mp2enc;
 pub mod output;
 pub mod player;
@@ -31,4 +32,4 @@ pub use ts::TsSink;
 use onair_core::ModeDef;
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[iptv::MODE];

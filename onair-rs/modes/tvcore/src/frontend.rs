@@ -133,7 +133,9 @@ impl TvFrontEnd {
             u.update(&self.snap);
         }
         let now = self.snap.utc_now;
-        let n = self.epg.ingest_demux(self.snap.onid, self.snap.tsid, &self.demux.epg(), now);
+        let n = self
+            .epg
+            .ingest_demux(self.snap.onid, self.snap.tsid, &self.demux.epg(), now);
         if n > 0 && now > 0 {
             self.epg.prune(now);
         }
@@ -141,7 +143,8 @@ impl TvFrontEnd {
 
     /// Hand out what was decoded since the last call.
     pub fn output(&mut self, out: &mut RxOutput) {
-        self.player.output(&mut out.audio, &mut out.images, &mut out.text);
+        self.player
+            .output(&mut out.audio, &mut out.images, &mut out.text);
         // a decode per service found (and again when its name changes)
         for sv in &self.snap.services {
             if !sv.have_sdt && !sv.have_pmt {
@@ -153,26 +156,33 @@ impl TvFrontEnd {
             }
             self.announced.insert(key);
             self.decodes += 1;
-            let streams: Vec<String> = sv.streams.iter().map(|s| format!("{} {} (PID {})", s.kind.as_str(), s.codec, s.pid)).collect();
+            let streams: Vec<String> = sv
+                .streams
+                .iter()
+                .map(|s| format!("{} {} (PID {})", s.kind.as_str(), s.codec, s.pid))
+                .collect();
             out.decodes.push(
-                Decode::new(self.mode, format!("Service {}: {} ({})", sv.id, sv.name, sv.type_name()))
-                    .field("service_id", sv.id)
-                    .field("name", &sv.name)
-                    .field("provider", &sv.provider)
-                    .field("type", sv.type_name())
-                    .field("lcn", sv.lcn)
-                    .field("tsid", self.snap.tsid)
-                    .field("onid", self.snap.onid)
-                    .field("pmt_pid", sv.pmt_pid)
-                    .field("scrambled", sv.scrambled)
-                    .field("streams", streams.join(", ")),
+                Decode::new(
+                    self.mode,
+                    format!("Service {}: {} ({})", sv.id, sv.name, sv.type_name()),
+                )
+                .field("service_id", sv.id)
+                .field("name", &sv.name)
+                .field("provider", &sv.provider)
+                .field("type", sv.type_name())
+                .field("lcn", sv.lcn)
+                .field("tsid", self.snap.tsid)
+                .field("onid", self.snap.onid)
+                .field("pmt_pid", sv.pmt_pid)
+                .field("scrambled", sv.scrambled)
+                .field("streams", streams.join(", ")),
             );
         }
         if self.since_tables >= TABLE_PERIOD {
             self.since_tables = 0.0;
             let tables = self.tables();
             for t in tables {
-                if !self.last_tables.iter().any(|o| *o == t) {
+                if !self.last_tables.contains(&t) {
                     self.last_tables.retain(|o| o.key != t.key);
                     self.last_tables.push(t.clone());
                     out.tables.push(t);
@@ -186,22 +196,52 @@ impl TvFrontEnd {
         let sn = &self.snap;
         let services = TableOut {
             key: "services".into(),
-            title: if sn.network_name.is_empty() { "Services".into() } else { format!("Services - {}", sn.network_name) },
-            columns: ["No.", "SID", "Name", "Provider", "Type", "Now", "Next", "Streams", "Scrambled"].map(String::from).to_vec(),
+            title: if sn.network_name.is_empty() {
+                "Services".into()
+            } else {
+                format!("Services - {}", sn.network_name)
+            },
+            columns: [
+                "No.",
+                "SID",
+                "Name",
+                "Provider",
+                "Type",
+                "Now",
+                "Next",
+                "Streams",
+                "Scrambled",
+            ]
+            .map(String::from)
+            .to_vec(),
             rows: sn
                 .services
                 .iter()
                 .map(|s| {
                     vec![
-                        if s.lcn > 0 { s.lcn.to_string() } else { String::new() },
+                        if s.lcn > 0 {
+                            s.lcn.to_string()
+                        } else {
+                            String::new()
+                        },
                         s.id.to_string(),
                         s.display_name(),
                         s.provider.clone(),
                         s.type_name().into(),
                         s.now.clone(),
                         s.next.clone(),
-                        s.streams.iter().map(|t| t.codec.clone()).collect::<Vec<_>>().join(", "),
-                        if s.scrambled { "yes".into() } else if s.ca_flag { "CA signalled".into() } else { String::new() },
+                        s.streams
+                            .iter()
+                            .map(|t| t.codec.clone())
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        if s.scrambled {
+                            "yes".into()
+                        } else if s.ca_flag {
+                            "CA signalled".into()
+                        } else {
+                            String::new()
+                        },
                     ]
                 })
                 .collect(),
@@ -209,13 +249,24 @@ impl TvFrontEnd {
         let mut epg = TableOut {
             key: "epg".into(),
             title: "Programme guide".into(),
-            columns: ["Start (UTC)", "Length", "Title", "Description"].map(String::from).to_vec(),
+            columns: ["Start (UTC)", "Length", "Title", "Description"]
+                .map(String::from)
+                .to_vec(),
             rows: Vec::new(),
         };
         if let Some(sid) = self.player.service() {
-            let name = sn.services.iter().find(|s| s.id == sid).map(|s| s.display_name()).unwrap_or_default();
+            let name = sn
+                .services
+                .iter()
+                .find(|s| s.id == sid)
+                .map(|s| s.display_name())
+                .unwrap_or_default();
             epg.title = format!("Programme guide - {name}");
-            let k = ServiceKey { onid: sn.onid, tsid: sn.tsid, sid };
+            let k = ServiceKey {
+                onid: sn.onid,
+                tsid: sn.tsid,
+                sid,
+            };
             for e in self.epg.events(&k).iter().take(200) {
                 let mut d = e.text.clone();
                 if !e.extended.is_empty() {
@@ -224,13 +275,31 @@ impl TvFrontEnd {
                     }
                     d.push_str(&e.extended);
                 }
-                epg.rows.push(vec![format_utc(e.start), format!("{} min", e.duration / 60), e.title.clone(), d]);
+                epg.rows.push(vec![
+                    format_utc(e.start),
+                    format!("{} min", e.duration / 60),
+                    e.title.clone(),
+                    d,
+                ]);
             }
         }
         let pids = TableOut {
             key: "pids".into(),
-            title: format!("PIDs - {:.2} Mbit/s, {} continuity errors", sn.mux_kbps / 1000.0, sn.cc_errors),
-            columns: ["PID", "Packets", "kbit/s", "CC errors", "Scrambled", "Contents"].map(String::from).to_vec(),
+            title: format!(
+                "PIDs - {:.2} Mbit/s, {} continuity errors",
+                sn.mux_kbps / 1000.0,
+                sn.cc_errors
+            ),
+            columns: [
+                "PID",
+                "Packets",
+                "kbit/s",
+                "CC errors",
+                "Scrambled",
+                "Contents",
+            ]
+            .map(String::from)
+            .to_vec(),
             rows: sn
                 .pids
                 .iter()
@@ -241,7 +310,11 @@ impl TvFrontEnd {
                         p.packets.to_string(),
                         format!("{:.0}", p.kbps),
                         p.cc_errors.to_string(),
-                        if p.scrambled { "yes".into() } else { String::new() },
+                        if p.scrambled {
+                            "yes".into()
+                        } else {
+                            String::new()
+                        },
                         p.label.clone(),
                     ]
                 })
@@ -282,14 +355,39 @@ impl TvFrontEnd {
             SubtitleChoice::Track(n) => (n + 1).to_string(),
         };
         vec![
-            Param::int("service", "Service id (0: automatic)", sel.service.map_or(0, |s| s as i64), 0, 65535),
+            Param::int(
+                "service",
+                "Service id (0: automatic)",
+                sel.service.map_or(0, |s| s as i64),
+                0,
+                65535,
+            ),
             Param::int("audio", "Audio track", sel.audio as i64 + 1, 1, 16),
-            Param::choice("subtitles", "Subtitles", &subs, &["off", "auto", "1", "2", "3", "4", "5", "6", "7", "8"]),
-            Param::int("teletext_page", "Teletext page", sel.teletext_page as i64, 100, 899),
+            Param::choice(
+                "subtitles",
+                "Subtitles",
+                &subs,
+                &["off", "auto", "1", "2", "3", "4", "5", "6", "7", "8"],
+            ),
+            Param::int(
+                "teletext_page",
+                "Teletext page",
+                sel.teletext_page as i64,
+                100,
+                899,
+            ),
             Param::bool("video", "Show pictures", sel.video),
             Param::text("record", "Record to .ts file", &self.rec_path),
-            Param::bool("record_service", "Record only the service played", self.rec_service),
-            Param::text("stream_out", "Stream out (udp:// or rtp://host:port)", &self.udp_url),
+            Param::bool(
+                "record_service",
+                "Record only the service played",
+                self.rec_service,
+            ),
+            Param::text(
+                "stream_out",
+                "Stream out (udp:// or rtp://host:port)",
+                &self.udp_url,
+            ),
         ]
     }
 
@@ -302,18 +400,31 @@ impl TvFrontEnd {
         let v = value.trim();
         match key {
             "service" => {
-                let n: u16 = v.parse().map_err(|_| Error::Format(format!("\"{v}\": not a service id")))?;
+                let n: u16 = v
+                    .parse()
+                    .map_err(|_| Error::Format(format!("\"{v}\": not a service id")))?;
                 sel.service = (n != 0).then_some(n);
             }
-            "audio" => sel.audio = v.parse::<usize>().map_err(|_| Error::Format(v.into()))?.saturating_sub(1),
+            "audio" => {
+                sel.audio = v
+                    .parse::<usize>()
+                    .map_err(|_| Error::Format(v.into()))?
+                    .saturating_sub(1)
+            }
             "subtitles" => {
                 sel.subtitles = match v {
                     "off" => SubtitleChoice::Off,
                     "auto" => SubtitleChoice::Auto,
-                    n => SubtitleChoice::Track(n.parse::<usize>().map_err(|_| Error::Format(n.into()))?.saturating_sub(1)),
+                    n => SubtitleChoice::Track(
+                        n.parse::<usize>()
+                            .map_err(|_| Error::Format(n.into()))?
+                            .saturating_sub(1),
+                    ),
                 }
             }
-            "teletext_page" => sel.teletext_page = v.parse().map_err(|_| Error::Format(v.into()))?,
+            "teletext_page" => {
+                sel.teletext_page = v.parse().map_err(|_| Error::Format(v.into()))?
+            }
             "video" => sel.video = v == "true",
             "record" => {
                 self.set_record(v, self.rec_service)?;
@@ -348,7 +459,11 @@ impl TvFrontEnd {
         if path.is_empty() {
             return Ok(());
         }
-        let sid = if service_only { self.player.service() } else { None };
+        let sid = if service_only {
+            self.player.service()
+        } else {
+            None
+        };
         let mut r = TsRecorder::open(path, 32 << 20, sid)?;
         r.update(&self.snap);
         self.rec = Some(r);

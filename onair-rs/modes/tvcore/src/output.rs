@@ -39,37 +39,43 @@ pub struct TsRecorder {
 impl TsRecorder {
     /// Create (truncate) the file; `max_queue_bytes` bounds what may wait for the disk. `service`: record one
     /// service only (its own PIDs and a one-programme PAT).
-    pub fn open(path: &str, max_queue_bytes: usize, service: Option<u16>) -> std::io::Result<TsRecorder> {
+    pub fn open(
+        path: &str,
+        max_queue_bytes: usize,
+        service: Option<u16>,
+    ) -> std::io::Result<TsRecorder> {
         let f = std::fs::File::create(path)?;
         let slots = (max_queue_bytes / CHUNK).max(2);
         let (tx, rx) = sync_channel::<Vec<u8>>(slots);
         let shared = Arc::new(RecShared::default());
         let sh = shared.clone();
-        let th = std::thread::Builder::new().name("onair-ts-record".into()).spawn(move || {
-            let mut w = std::io::BufWriter::new(f);
-            for chunk in rx {
-                if sh.failed.load(Ordering::Relaxed) {
-                    continue;
-                }
-                match w.write_all(&chunk) {
-                    Ok(()) => {
-                        sh.written.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+        let th = std::thread::Builder::new()
+            .name("onair-ts-record".into())
+            .spawn(move || {
+                let mut w = std::io::BufWriter::new(f);
+                for chunk in rx {
+                    if sh.failed.load(Ordering::Relaxed) {
+                        continue;
                     }
-                    Err(e) => {
-                        sh.failed.store(true, Ordering::Relaxed);
-                        if let Ok(mut s) = sh.error.lock() {
-                            *s = e.to_string();
+                    match w.write_all(&chunk) {
+                        Ok(()) => {
+                            sh.written.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+                        }
+                        Err(e) => {
+                            sh.failed.store(true, Ordering::Relaxed);
+                            if let Ok(mut s) = sh.error.lock() {
+                                *s = e.to_string();
+                            }
                         }
                     }
                 }
-            }
-            if let Err(e) = w.flush() {
-                sh.failed.store(true, Ordering::Relaxed);
-                if let Ok(mut s) = sh.error.lock() {
-                    *s = e.to_string();
+                if let Err(e) = w.flush() {
+                    sh.failed.store(true, Ordering::Relaxed);
+                    if let Ok(mut s) = sh.error.lock() {
+                        *s = e.to_string();
+                    }
                 }
-            }
-        })?;
+            })?;
         Ok(TsRecorder {
             path: path.to_owned(),
             tx: Some(tx),
@@ -92,7 +98,9 @@ impl TsRecorder {
 
     /// One packet.
     pub fn write(&mut self, p: &[u8; TS_PACKET]) {
-        let Some(p) = self.filter.process(p) else { return };
+        let Some(p) = self.filter.process(p) else {
+            return;
+        };
         self.buf.extend_from_slice(&p);
         if self.buf.len() >= CHUNK {
             self.send();
@@ -107,7 +115,9 @@ impl TsRecorder {
         if let Some(tx) = &self.tx {
             match tx.try_send(chunk) {
                 Ok(()) => {}
-                Err(TrySendError::Full(c)) | Err(TrySendError::Disconnected(c)) => self.dropped += (c.len() / TS_PACKET) as u64,
+                Err(TrySendError::Full(c)) | Err(TrySendError::Disconnected(c)) => {
+                    self.dropped += (c.len() / TS_PACKET) as u64
+                }
             }
         }
     }
@@ -125,7 +135,13 @@ impl TsRecorder {
     /// A write failed (the message).
     pub fn error(&self) -> Option<String> {
         if self.shared.failed.load(Ordering::Relaxed) {
-            Some(self.shared.error.lock().map(|s| s.clone()).unwrap_or_default())
+            Some(
+                self.shared
+                    .error
+                    .lock()
+                    .map(|s| s.clone())
+                    .unwrap_or_default(),
+            )
         } else {
             None
         }
@@ -163,11 +179,15 @@ pub fn parse_stream_url(url: &str) -> Result<StreamTarget, String> {
     } else if let Some(r) = url.strip_prefix("rtp://") {
         (true, r)
     } else {
-        return Err(format!("\"{url}\" is not udp://host:port or rtp://host:port"));
+        return Err(format!(
+            "\"{url}\" is not udp://host:port or rtp://host:port"
+        ));
     };
     let rest = rest.trim_start_matches('@').trim_end_matches('/');
     let (host, port) = if let Some(r) = rest.strip_prefix('[') {
-        let Some(e) = r.find(']') else { return Err("missing ]".into()) };
+        let Some(e) = r.find(']') else {
+            return Err("missing ]".into());
+        };
         (r[..e].to_owned(), r[e + 1..].trim_start_matches(':'))
     } else {
         match rest.rfind(':') {
@@ -179,7 +199,15 @@ pub fn parse_stream_url(url: &str) -> Result<StreamTarget, String> {
     if port == 0 {
         return Err("the port must be 1..65535".into());
     }
-    Ok(StreamTarget { rtp, host: if host.is_empty() { "127.0.0.1".into() } else { host }, port })
+    Ok(StreamTarget {
+        rtp,
+        host: if host.is_empty() {
+            "127.0.0.1".into()
+        } else {
+            host
+        },
+        port,
+    })
 }
 
 /// Sends the stream over UDP (7 packets per datagram), with an RTP header (payload type 33) when asked.
@@ -199,12 +227,20 @@ pub struct UdpOut {
 
 impl UdpOut {
     /// `service`: one service only; `drop_null`: leave null packets out.
-    pub fn open(target: &StreamTarget, service: Option<u16>, drop_null: bool) -> std::io::Result<UdpOut> {
+    pub fn open(
+        target: &StreamTarget,
+        service: Option<u16>,
+        drop_null: bool,
+    ) -> std::io::Result<UdpOut> {
         let dst = (target.host.as_str(), target.port)
             .to_socket_addrs()?
             .next()
             .ok_or_else(|| std::io::Error::other("the address has no IP"))?;
-        let sock = if dst.is_ipv4() { UdpSocket::bind("0.0.0.0:0")? } else { UdpSocket::bind("[::]:0")? };
+        let sock = if dst.is_ipv4() {
+            UdpSocket::bind("0.0.0.0:0")?
+        } else {
+            UdpSocket::bind("[::]:0")?
+        };
         sock.set_nonblocking(true)?;
         if let SocketAddr::V4(a) = dst {
             if a.ip().is_multicast() {
@@ -214,7 +250,10 @@ impl UdpOut {
                 let _ = sock.set_broadcast(true);
             }
         }
-        let ssrc = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(1);
+        let ssrc = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(1);
         Ok(UdpOut {
             sock,
             dst,
@@ -238,7 +277,9 @@ impl UdpOut {
         if self.drop_null && pid_of(p) == NULL_PID {
             return;
         }
-        let Some(p) = self.filter.process(p) else { return };
+        let Some(p) = self.filter.process(p) else {
+            return;
+        };
         if self.building.is_empty() && self.rtp {
             let ts = (self.start.elapsed().as_secs_f64() * 90000.0) as u64 as u32;
             self.building.extend_from_slice(&[0x80, 33]);
@@ -273,7 +314,14 @@ mod tests {
 
     #[test]
     fn urls() {
-        assert_eq!(parse_stream_url("udp://239.1.1.1:5000").unwrap(), StreamTarget { rtp: false, host: "239.1.1.1".into(), port: 5000 });
+        assert_eq!(
+            parse_stream_url("udp://239.1.1.1:5000").unwrap(),
+            StreamTarget {
+                rtp: false,
+                host: "239.1.1.1".into(),
+                port: 5000
+            }
+        );
         assert!(parse_stream_url("rtp://@:1234").unwrap().rtp);
         assert!(parse_stream_url("http://x:1").is_err());
         assert!(parse_stream_url("udp://x:0").is_err());
@@ -283,9 +331,15 @@ mod tests {
     #[test]
     fn udp_and_record() {
         let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
-        rx.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+        rx.set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .unwrap();
         let port = rx.local_addr().unwrap().port();
-        let mut out = UdpOut::open(&parse_stream_url(&format!("rtp://127.0.0.1:{port}")).unwrap(), None, false).unwrap();
+        let mut out = UdpOut::open(
+            &parse_stream_url(&format!("rtp://127.0.0.1:{port}")).unwrap(),
+            None,
+            false,
+        )
+        .unwrap();
         let mut p = [0xFFu8; 188];
         p[0] = 0x47;
         p[1] = 0x01;

@@ -40,28 +40,58 @@ fn front_end_plays_the_test_multiplex() {
     let mut g = TsGen::new(TsGenConfig::default());
     let out = run(&mut fe, &mut g, 8.0, 50);
     let names: Vec<&str> = out.decodes.iter().map(|d| d.summary.as_str()).collect();
-    assert_eq!(names, ["Service 1: OnAir One (TV)", "Service 2: OnAir Two (radio)"]);
+    assert_eq!(
+        names,
+        ["Service 1: OnAir One (TV)", "Service 2: OnAir Two (radio)"]
+    );
     let a = out.audio.expect("sound");
     assert_eq!((a.rate, a.channels), (48000, 1));
     assert!(a.samples.len() > 48000 * 6, "{}", a.samples.len());
     let tail = &a.samples[a.samples.len() - 24000..];
     let amp = onair_dsp::goertzel::tone_amplitude(tail, 48000.0, 400.0);
     assert!(amp > 0.02, "{amp}");
-    let services = out.tables.iter().rev().find(|t| t.key == "services").unwrap();
+    let services = out
+        .tables
+        .iter()
+        .rev()
+        .find(|t| t.key == "services")
+        .unwrap();
     assert_eq!(services.rows.len(), 2);
     assert_eq!(services.rows[0][2], "OnAir One");
     let epg = out.tables.iter().rev().find(|t| t.key == "epg").unwrap();
     assert!(epg.rows.len() >= 8, "{epg:?}");
-    let txt = |ch: &str| out.text.iter().filter(|t| t.channel == ch).map(|t| t.text.clone()).collect::<Vec<_>>();
+    let txt = |ch: &str| {
+        out.text
+            .iter()
+            .filter(|t| t.channel == ch)
+            .map(|t| t.text.clone())
+            .collect::<Vec<_>>()
+    };
     let captions = txt("captions");
-    assert!(captions.iter().any(|c| c.starts_with("CAPTION 2")), "{captions:?}");
+    assert!(
+        captions.iter().any(|c| c.starts_with("CAPTION 2")),
+        "{captions:?}"
+    );
     let ttx = txt("teletext");
-    assert!(ttx.iter().any(|t| t.contains("OnAir test teletext")), "{ttx:?}");
+    assert!(
+        ttx.iter().any(|t| t.contains("OnAir test teletext")),
+        "{ttx:?}"
+    );
     let subs: Vec<_> = out.images.iter().filter(|i| i.key == "subtitles").collect();
-    assert!(subs.iter().any(|i| i.width == 720 && i.is_valid()), "{subs:?}");
-    assert!(subs.iter().any(|i| i.width == 1), "the subtitles are cleared");
+    assert!(
+        subs.iter().any(|i| i.width == 720 && i.is_valid()),
+        "{subs:?}"
+    );
+    assert!(
+        subs.iter().any(|i| i.width == 1),
+        "the subtitles are cleared"
+    );
     assert!(fe.status().locked, "{:?}", fe.status());
-    assert!(fe.status().text.contains("OnAir One"), "{}", fe.status().text);
+    assert!(
+        fe.status().text.contains("OnAir One"),
+        "{}",
+        fe.status().text
+    );
 }
 
 #[test]
@@ -70,8 +100,15 @@ fn teletext_subtitles_and_service_choice() {
     fe.set_param("subtitles", "2").unwrap(); // the teletext track (DVB first)
     let mut g = TsGen::new(TsGenConfig::default());
     let out = run(&mut fe, &mut g, 3.0, 37);
-    let subs: Vec<_> = out.text.iter().filter(|t| t.channel == "subtitles").collect();
-    assert!(subs.iter().any(|t| t.text.starts_with("Teletext subtitle")), "{subs:?}");
+    let subs: Vec<_> = out
+        .text
+        .iter()
+        .filter(|t| t.channel == "subtitles")
+        .collect();
+    assert!(
+        subs.iter().any(|t| t.text.starts_with("Teletext subtitle")),
+        "{subs:?}"
+    );
     fe.set_param("service", "2").unwrap();
     let out = run(&mut fe, &mut g, 2.0, 1);
     assert!(out.audio.is_some());
@@ -117,4 +154,29 @@ fn front_end_survives_junk() {
     fe.advance(f64::NAN);
     fe.output(&mut RxOutput::default());
     let _ = fe.status();
+}
+
+/// With the `video` feature: the H.264 colour bars of the test multiplex come out as pictures.
+#[cfg(feature = "video")]
+#[test]
+fn h264_pictures() {
+    let mut fe = TvFrontEnd::new(ModeId("test"));
+    let mut g = TsGen::new(TsGenConfig::default());
+    let out = run(&mut fe, &mut g, 3.0, 50);
+    let pics: Vec<_> = out.images.iter().filter(|i| i.key == "video").collect();
+    assert!(!pics.is_empty(), "no pictures");
+    let p = pics.last().unwrap();
+    assert_eq!((p.width, p.height), (320, 240));
+    assert!(p.is_valid());
+    // the first bar is white-ish, the last black-ish (the bars move; look at a whole row's spread)
+    let row: Vec<u8> = p.rgba[(120 * 320) * 4..(121 * 320) * 4]
+        .chunks(4)
+        .map(|c| c[1])
+        .collect();
+    assert!(
+        row.iter().any(|&v| v > 200) && row.iter().any(|&v| v < 50),
+        "{row:?}"
+    );
+    // about 10 pictures a second at most
+    assert!(pics.len() <= 35, "{}", pics.len());
 }

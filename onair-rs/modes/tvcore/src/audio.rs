@@ -7,8 +7,12 @@
 
 use onair_dsp::AudioResampler;
 use symphonia::core::audio::Channels;
-use symphonia::core::codecs::audio::well_known::{CODEC_ID_AAC, CODEC_ID_MP1, CODEC_ID_MP2, CODEC_ID_MP3};
-use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder as SymDecoder, AudioDecoderOptions};
+use symphonia::core::codecs::audio::well_known::{
+    CODEC_ID_AAC, CODEC_ID_MP1, CODEC_ID_MP2, CODEC_ID_MP3,
+};
+use symphonia::core::codecs::audio::{
+    AudioCodecParameters, AudioDecoder as SymDecoder, AudioDecoderOptions,
+};
 use symphonia::core::packet::Packet;
 use symphonia::core::units::{Duration, Timestamp};
 use symphonia::default::codecs::{AacDecoder, MpaDecoder};
@@ -70,12 +74,20 @@ pub fn mpa_header(h: &[u8]) -> Option<MpaHeader> {
         return None;
     }
     const V1: [[u32; 15]; 3] = [
-        [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
-        [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
-        [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+        [
+            0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448,
+        ],
+        [
+            0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384,
+        ],
+        [
+            0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320,
+        ],
     ];
     const V2: [[u32; 15]; 2] = [
-        [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+        [
+            0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256,
+        ],
         [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
     ];
     let (version, kbps) = match ver {
@@ -83,11 +95,12 @@ pub fn mpa_header(h: &[u8]) -> Option<MpaHeader> {
         2 => (2, V2[(layer != 1) as usize][bi]),
         _ => (25, V2[(layer != 1) as usize][bi]),
     };
-    let rate = [44100, 48000, 32000][si] >> match version {
-        1 => 0,
-        2 => 1,
-        _ => 2,
-    };
+    let rate = [44100, 48000, 32000][si]
+        >> match version {
+            1 => 0,
+            2 => 1,
+            _ => 2,
+        };
     let pad = ((h[2] >> 1) & 1) as usize;
     let br = kbps as usize * 1000;
     let frame_len = match layer {
@@ -95,7 +108,14 @@ pub fn mpa_header(h: &[u8]) -> Option<MpaHeader> {
         3 if version != 1 => 72 * br / rate as usize + pad,
         _ => 144 * br / rate as usize + pad,
     };
-    Some(MpaHeader { layer, version, rate, kbps, channels: if h[3] >> 6 == 3 { 1 } else { 2 }, frame_len })
+    Some(MpaHeader {
+        layer,
+        version,
+        rate,
+        kbps,
+        channels: if h[3] >> 6 == 3 { 1 } else { 2 },
+        frame_len,
+    })
 }
 
 /// An ADTS header: (frame length, header length, AudioSpecificConfig, sample rate, channels, raw blocks).
@@ -108,7 +128,9 @@ fn adts_header(h: &[u8]) -> Option<(usize, usize, [u8; 2], u32, u8, u8)> {
     let sfi = (h[2] >> 2) & 15;
     let cc = ((h[2] & 1) << 2) | (h[3] >> 6);
     let len = (((h[3] & 3) as usize) << 11) | ((h[4] as usize) << 3) | (h[5] >> 5) as usize;
-    const RATES: [u32; 13] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+    const RATES: [u32; 13] = [
+        96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350,
+    ];
     if sfi as usize >= RATES.len() || len < hdr || cc == 0 {
         return None;
     }
@@ -190,14 +212,17 @@ impl AudioDecoder {
                 break;
             }
             let found = match self.codec {
-                AudioCodec::Mpeg => mpa_header(rest).map(|h| (h.frame_len, 0, None, (h.rate, h.channels, h.layer))),
-                _ => adts_header(rest).map(|(l, hdr, asc, r, c, blocks)| (l, hdr, Some((asc, blocks)), (r, c, 0))),
+                AudioCodec::Mpeg => {
+                    mpa_header(rest).map(|h| (h.frame_len, 0, None, (h.rate, h.channels, h.layer)))
+                }
+                _ => adts_header(rest)
+                    .map(|(l, hdr, asc, r, c, blocks)| (l, hdr, Some((asc, blocks)), (r, c, 0))),
             };
             let Some((len, hdr, asc, key)) = found else {
                 pos += 1;
                 continue;
             };
-            if len < 4 || len > 8192 {
+            if !(4..=8192).contains(&len) {
                 pos += 1;
                 continue;
             }
@@ -227,13 +252,19 @@ impl AudioDecoder {
         if self.dec.is_none() || self.dec_key != key {
             let mut p = AudioCodecParameters::new();
             p.sample_rate = Some(key.0);
-            p.channels = Some(if key.1 == 1 { Channels::Positioned(symphonia::core::audio::Position::FRONT_CENTER) } else { stereo() });
+            p.channels = Some(if key.1 == 1 {
+                Channels::Positioned(symphonia::core::audio::Position::FRONT_CENTER)
+            } else {
+                stereo()
+            });
             let opts = AudioDecoderOptions::default();
             let d: Option<Box<dyn SymDecoder>> = match asc {
                 Some(a) => {
                     p.codec = CODEC_ID_AAC;
                     p.extra_data = Some(Box::new(a));
-                    AacDecoder::try_new(&p, &opts).ok().map(|d| Box::new(d) as Box<dyn SymDecoder>)
+                    AacDecoder::try_new(&p, &opts)
+                        .ok()
+                        .map(|d| Box::new(d) as Box<dyn SymDecoder>)
                 }
                 None => {
                     p.codec = match key.2 {
@@ -241,7 +272,9 @@ impl AudioDecoder {
                         3 => CODEC_ID_MP3,
                         _ => CODEC_ID_MP2,
                     };
-                    MpaDecoder::try_new(&p, &opts).ok().map(|d| Box::new(d) as Box<dyn SymDecoder>)
+                    MpaDecoder::try_new(&p, &opts)
+                        .ok()
+                        .map(|d| Box::new(d) as Box<dyn SymDecoder>)
                 }
             };
             self.dec = d;
@@ -276,13 +309,21 @@ impl AudioDecoder {
             self.out.clear();
             self.channels = out_ch;
             self.rs_rate = rate;
-            self.rs = (0..out_ch).map(|_| AudioResampler::new(rate as f64, OUT_RATE as f64)).collect();
+            self.rs = (0..out_ch)
+                .map(|_| AudioResampler::new(rate as f64, OUT_RATE as f64))
+                .collect();
         }
         // down-mix to mono or stereo (more channels: front left / right with the centre)
         let frames = self.scratch.len() / ch;
         let mut planes: Vec<Vec<f32>> = vec![Vec::with_capacity(frames); out_ch as usize];
         for f in self.scratch.chunks_exact(ch) {
-            let clean = |v: f32| if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 };
+            let clean = |v: f32| {
+                if v.is_finite() {
+                    v.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
+            };
             if ch == 1 {
                 planes[0].push(clean(f[0]));
             } else if ch == 2 {
@@ -345,10 +386,14 @@ mod tests {
     fn mpa_headers() {
         // MPEG-1 layer II, 128 kbps, 48 kHz, mono
         let h = mpa_header(&[0xFF, 0xFD, 0x84, 0xC0]).unwrap();
-        assert_eq!((h.layer, h.version, h.rate, h.kbps, h.channels, h.frame_len), (2, 1, 48000, 128, 1, 384));
+        assert_eq!(
+            (h.layer, h.version, h.rate, h.kbps, h.channels, h.frame_len),
+            (2, 1, 48000, 128, 1, 384)
+        );
         assert!(mpa_header(&[0xFF, 0xFD, 0xF4, 0xC0]).is_none());
         assert!(mpa_header(&[0, 0, 0, 0]).is_none());
-        let (len, hdr, asc, rate, cc, blocks) = adts_header(&[0xFF, 0xF1, 0x4C, 0x80, 0x2E, 0x7F, 0xFC]).unwrap();
+        let (len, hdr, asc, rate, cc, blocks) =
+            adts_header(&[0xFF, 0xF1, 0x4C, 0x80, 0x2E, 0x7F, 0xFC]).unwrap();
         assert_eq!((hdr, rate, cc, blocks), (7, 48000, 2, 1));
         assert_eq!(asc, [0x11, 0x90]);
         assert_eq!(len, 0x2E << 3 | 3);
@@ -364,7 +409,7 @@ mod tests {
                     x ^= x << 13;
                     x ^= x >> 17;
                     x ^= x << 5;
-                    if x % 7 == 0 { 0xFF } else { x as u8 }
+                    if x.is_multiple_of(7) { 0xFF } else { x as u8 }
                 })
                 .collect();
             for ch in junk.chunks(1000) {

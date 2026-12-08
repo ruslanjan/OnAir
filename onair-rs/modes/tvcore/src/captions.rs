@@ -90,7 +90,9 @@ fn map608(c: u8) -> char {
 }
 
 fn special608(c: u8) -> char {
-    const T: [char; 16] = ['®', '°', '½', '¿', '™', '¢', '£', '♪', 'à', ' ', 'è', 'â', 'ê', 'î', 'ô', 'û'];
+    const T: [char; 16] = [
+        '®', '°', '½', '¿', '™', '¢', '£', '♪', 'à', ' ', 'è', 'â', 'ê', 'î', 'ô', 'û',
+    ];
     T[(c.wrapping_sub(0x30) & 15) as usize]
 }
 
@@ -136,7 +138,11 @@ impl CaptionDecoder {
         if t.is_empty() {
             return;
         }
-        let c = Cue { start, end, text: t.to_owned() };
+        let c = Cue {
+            start,
+            end,
+            text: t.to_owned(),
+        };
         if is708 {
             self.shown708.push(c.clone());
             if self.shown708.len() > MAX_CUES {
@@ -165,7 +171,11 @@ impl CaptionDecoder {
 
     /// Close what is showing (the end of the stream).
     pub fn finish(&mut self) {
-        let t = if self.disp_start >= 0.0 { self.disp_start + 3.0 } else { 0.0 };
+        let t = if self.disp_start >= 0.0 {
+            self.disp_start + 3.0
+        } else {
+            0.0
+        };
         if self.disp_start >= 0.0 && !self.disp.is_empty() {
             let d = std::mem::take(&mut self.disp);
             self.emit(&d, self.disp_start, t, false);
@@ -200,7 +210,11 @@ impl CaptionDecoder {
             self.last = (0, 0); // control codes are sent twice
             return;
         }
-        self.last = if (0x10..=0x1F).contains(&b1) { (b1, b2) } else { (0, 0) };
+        self.last = if (0x10..=0x1F).contains(&b1) {
+            (b1, b2)
+        } else {
+            (0, 0)
+        };
         if b1 >= 0x20 {
             let to = self.target(t);
             push_bounded(to, map608(b1));
@@ -259,7 +273,11 @@ impl CaptionDecoder {
                     }
                 }
                 0x21 => {
-                    let to = if self.mode == Mode::Pop { &mut self.nd } else { &mut self.cur };
+                    let to = if self.mode == Mode::Pop {
+                        &mut self.nd
+                    } else {
+                        &mut self.cur
+                    };
                     to.pop();
                 }
                 _ => {}
@@ -333,7 +351,10 @@ impl CaptionDecoder {
                     0x19..=0x1F => q += 2,
                     0x00..=0x1F => {}
                     0x80..=0x9F => {
-                        const ARGS: [usize; 32] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 2, 3, 2, 0, 0, 0, 0, 4, 6, 6, 6, 6, 6, 6, 6, 6];
+                        const ARGS: [usize; 32] = [
+                            0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 2, 3, 2, 0, 0, 0, 0, 4,
+                            6, 6, 6, 6, 6, 6, 6, 6,
+                        ];
                         q += ARGS[(c - 0x80) as usize];
                         if c == 0x89 || c >= 0x98 {
                             self.end708(t);
@@ -392,7 +413,11 @@ impl CaptionDecoder {
                     return c.text.clone();
                 }
             }
-            return if self.line708_start >= 0.0 && self.line708_start <= t { self.line708.clone() } else { String::new() };
+            return if self.line708_start >= 0.0 && self.line708_start <= t {
+                self.line708.clone()
+            } else {
+                String::new()
+            };
         }
         let cues = &self.shown608;
         let rolled_up = |k: usize| cues[k].1 && cues[k].0.end <= t && t - cues[k].0.end < 10.0;
@@ -475,7 +500,11 @@ pub fn nal_units(es: &[u8]) -> Vec<&[u8]> {
     }
     let mut out = Vec::new();
     for (k, &s) in starts.iter().enumerate() {
-        let mut e = if k + 1 < starts.len() { starts[k + 1] - 3 } else { es.len() };
+        let mut e = if k + 1 < starts.len() {
+            starts[k + 1] - 3
+        } else {
+            es.len()
+        };
         while e > s && es[e - 1] == 0 {
             e -= 1;
         }
@@ -564,14 +593,34 @@ pub fn cc_from_mpeg2(es: &[u8]) -> Vec<u8> {
 
 /// cc_data triplets of CEA-608 field 1 pairs (for test signals): bytes with odd parity.
 pub fn cc608_triplets(pairs: &[(u8, u8)]) -> Vec<u8> {
-    let par = |b: u8| if (b & 0x7F).count_ones() % 2 == 0 { (b & 0x7F) | 0x80 } else { b & 0x7F };
-    pairs.iter().flat_map(|&(a, b)| [0xFC, par(a), par(b)]).collect()
+    let par = |b: u8| {
+        if (b & 0x7F).count_ones().is_multiple_of(2) {
+            (b & 0x7F) | 0x80
+        } else {
+            b & 0x7F
+        }
+    };
+    pairs
+        .iter()
+        .flat_map(|&(a, b)| [0xFC, par(a), par(b)])
+        .collect()
 }
 
 /// An H.264 SEI NAL unit (with start code) carrying cc_data triplets as A/53 user data.
 pub fn cc_sei_nal(cc: &[u8]) -> Vec<u8> {
     let n = cc.len() / 3;
-    let mut payload = vec![0xB5, 0x00, 0x31, b'G', b'A', b'9', b'4', 3, 0x40 | n as u8, 0xFF];
+    let mut payload = vec![
+        0xB5,
+        0x00,
+        0x31,
+        b'G',
+        b'A',
+        b'9',
+        b'4',
+        3,
+        0x40 | n as u8,
+        0xFF,
+    ];
     payload.extend_from_slice(&cc[..n * 3]);
     payload.push(0xFF);
     let mut rbsp = vec![4u8];

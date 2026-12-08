@@ -30,7 +30,12 @@ pub struct EpgLimits {
 
 impl Default for EpgLimits {
     fn default() -> Self {
-        EpgLimits { max_per_service: 3000, max_services: 400, keep_past_sec: 3600, max_future_sec: 7 * 86400 }
+        EpgLimits {
+            max_per_service: 3000,
+            max_services: 400,
+            keep_past_sec: 3600,
+            max_future_sec: 7 * 86400,
+        }
     }
 }
 
@@ -43,7 +48,10 @@ pub struct EpgDb {
 
 impl EpgDb {
     pub fn new(limits: EpgLimits) -> Self {
-        EpgDb { limits, map: BTreeMap::new() }
+        EpgDb {
+            limits,
+            map: BTreeMap::new(),
+        }
     }
 
     pub fn limits(&self) -> EpgLimits {
@@ -56,17 +64,20 @@ impl EpgDb {
         if ev.duration == 0 {
             return false;
         }
-        if now > 0 && (ev.end() < now - self.limits.keep_past_sec || ev.start > now + self.limits.max_future_sec) {
+        if now > 0
+            && (ev.end() < now - self.limits.keep_past_sec
+                || ev.start > now + self.limits.max_future_sec)
+        {
             return false;
         }
         if !self.map.contains_key(&k) && self.map.len() >= self.limits.max_services {
             return false;
         }
         let v = self.map.entry(k).or_default();
-        if let Some(old) = v.iter().find(|e| e.event_id == ev.event_id) {
-            if old == ev {
-                return false;
-            }
+        if let Some(old) = v.iter().find(|e| e.event_id == ev.event_id)
+            && old == ev
+        {
+            return false;
         }
         v.retain(|e| e.event_id != ev.event_id && (e.end() <= ev.start || e.start >= ev.end()));
         let at = v.partition_point(|e| e.start < ev.start);
@@ -78,7 +89,13 @@ impl EpgDb {
     }
 
     /// Take the guide of a demultiplexer (service id -> events). Returns the events that changed the store.
-    pub fn ingest_demux(&mut self, onid: u16, tsid: u16, epg: &BTreeMap<u16, Vec<EpgEvent>>, now: i64) -> usize {
+    pub fn ingest_demux(
+        &mut self,
+        onid: u16,
+        tsid: u16,
+        epg: &BTreeMap<u16, Vec<EpgEvent>>,
+        now: i64,
+    ) -> usize {
         let mut n = 0;
         for (&sid, evs) in epg {
             let k = ServiceKey { onid, tsid, sid };
@@ -117,14 +134,22 @@ impl EpgDb {
 
     /// Events overlapping `[from, to)`.
     pub fn events_between(&self, k: &ServiceKey, from: i64, to: i64) -> Vec<EpgEvent> {
-        self.events(k).iter().filter(|e| e.start < to && e.end() > from).cloned().collect()
+        self.events(k)
+            .iter()
+            .filter(|e| e.start < to && e.end() > from)
+            .cloned()
+            .collect()
     }
 
     /// The event on at `now` and the one after it.
     pub fn now_next(&self, k: &ServiceKey, now: i64) -> (Option<&EpgEvent>, Option<&EpgEvent>) {
         let v = self.events(k);
         let i = v.partition_point(|e| e.start <= now);
-        let cur = if i > 0 && v[i - 1].end() > now { Some(&v[i - 1]) } else { None };
+        let cur = if i > 0 && v[i - 1].end() > now {
+            Some(&v[i - 1])
+        } else {
+            None
+        };
         (cur, v.get(i))
     }
 
@@ -169,7 +194,11 @@ pub fn format_utc(t: i64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + (m <= 2) as i64;
-    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}", secs / 3600, secs / 60 % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}",
+        secs / 3600,
+        secs / 60 % 60
+    )
 }
 
 #[cfg(test)]
@@ -177,19 +206,33 @@ mod tests {
     use super::*;
 
     fn ev(id: u16, start: i64, dur: u32, t: &str) -> EpgEvent {
-        EpgEvent { event_id: id, start, duration: dur, title: t.into(), genre: -1, ..Default::default() }
+        EpgEvent {
+            event_id: id,
+            start,
+            duration: dur,
+            title: t.into(),
+            genre: -1,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn store() {
         let mut db = EpgDb::default();
-        let k = ServiceKey { onid: 1, tsid: 2, sid: 3 };
+        let k = ServiceKey {
+            onid: 1,
+            tsid: 2,
+            sid: 3,
+        };
         let now = 1_800_000_000;
         assert!(db.ingest(k, &ev(1, now - 100, 1800, "A"), now));
         assert!(db.ingest(k, &ev(2, now + 1700, 1800, "B"), now));
         assert!(!db.ingest(k, &ev(2, now + 1700, 1800, "B"), now));
         let (c, n) = db.now_next(&k, now);
-        assert_eq!((c.unwrap().title.as_str(), n.unwrap().title.as_str()), ("A", "B"));
+        assert_eq!(
+            (c.unwrap().title.as_str(), n.unwrap().title.as_str()),
+            ("A", "B")
+        );
         // rescheduled: C overlaps B
         assert!(db.ingest(k, &ev(3, now + 1750, 600, "C"), now));
         assert_eq!(db.events(&k).len(), 2);

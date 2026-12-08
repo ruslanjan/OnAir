@@ -61,7 +61,11 @@ pub fn pcr_seconds(p: &[u8]) -> Option<f64> {
         return None;
     }
     let b = &p[6..12];
-    let base = ((b[0] as u64) << 25) | ((b[1] as u64) << 17) | ((b[2] as u64) << 9) | ((b[3] as u64) << 1) | ((b[4] >> 7) as u64);
+    let base = ((b[0] as u64) << 25)
+        | ((b[1] as u64) << 17)
+        | ((b[2] as u64) << 9)
+        | ((b[3] as u64) << 1)
+        | ((b[4] >> 7) as u64);
     let ext = (((b[4] & 1) as u64) << 8) | b[5] as u64;
     Some((base * 300 + ext) as f64 / 27e6)
 }
@@ -95,7 +99,11 @@ pub fn parse_pes_header(p: &[u8]) -> Option<PesHeader> {
     let sid = p[3];
     // streams without the optional header (program stream map, padding, private 2, ECM/EMM, directory)
     if matches!(sid, 0xBC | 0xBE | 0xBF | 0xF0 | 0xF1 | 0xF2 | 0xF8 | 0xFF) {
-        return Some(PesHeader { stream_id: sid, payload: 6, ..Default::default() });
+        return Some(PesHeader {
+            stream_id: sid,
+            payload: 6,
+            ..Default::default()
+        });
     }
     if p.len() < 9 || p[6] & 0xC0 != 0x80 {
         return None;
@@ -105,7 +113,11 @@ pub fn parse_pes_header(p: &[u8]) -> Option<PesHeader> {
         return None;
     }
     let flags = p[7] >> 6;
-    let mut h = PesHeader { stream_id: sid, payload: 9 + hl, ..Default::default() };
+    let mut h = PesHeader {
+        stream_id: sid,
+        payload: 9 + hl,
+        ..Default::default()
+    };
     if flags & 2 != 0 && hl >= 5 {
         h.pts = Some(ts33(&p[9..14]));
         if flags == 3 && hl >= 10 {
@@ -132,7 +144,15 @@ pub struct PesAssembler {
 impl PesAssembler {
     /// Follow `pid`; `max` bounds one PES packet (a video access unit can be a few MB).
     pub fn new(pid: u16, max: usize) -> Self {
-        PesAssembler { pid, buf: Vec::new(), active: false, need: 0, cc: -1, max: max.max(188), dropped: 0 }
+        PesAssembler {
+            pid,
+            buf: Vec::new(),
+            active: false,
+            need: 0,
+            cc: -1,
+            max: max.max(188),
+            dropped: 0,
+        }
     }
 
     pub fn pid(&self) -> u16 {
@@ -192,7 +212,12 @@ impl PesAssembler {
             return;
         }
         self.buf.extend_from_slice(&p[off..TS_PACKET]);
-        if self.need == 0 && self.buf.len() >= 6 && self.buf[0] == 0 && self.buf[1] == 0 && self.buf[2] == 1 {
+        if self.need == 0
+            && self.buf.len() >= 6
+            && self.buf[0] == 0
+            && self.buf[1] == 0
+            && self.buf[2] == 1
+        {
             let l = ((self.buf[4] as usize) << 8) | self.buf[5] as usize;
             if l > 0 {
                 self.need = l + 6;
@@ -320,7 +345,11 @@ pub struct ServiceFilter {
 impl ServiceFilter {
     /// `None` passes the whole multiplex. `strict`: only the service's own PIDs (no SDT, EIT, TDT).
     pub fn new(sid: Option<u16>, strict: bool) -> Self {
-        ServiceFilter { sid, strict, ..Default::default() }
+        ServiceFilter {
+            sid,
+            strict,
+            ..Default::default()
+        }
     }
 
     pub fn selected(&self) -> Option<u16> {
@@ -355,7 +384,13 @@ impl ServiceFilter {
                 return None;
             }
             let mut out = [0u8; TS_PACKET];
-            onair_ts::packet::pat_packet(self.pat_tsid as i32, sid as i32, self.pat_pmt as i32, self.pat_cc as i32, &mut out);
+            onair_ts::packet::pat_packet(
+                self.pat_tsid as i32,
+                sid as i32,
+                self.pat_pmt as i32,
+                self.pat_cc as i32,
+                &mut out,
+            );
             self.pat_cc = (self.pat_cc + 1) & 15;
             return Some(out);
         }
@@ -365,7 +400,14 @@ impl ServiceFilter {
 
 /// Build a packet: header with the PID, PUSI, continuity counter, payload, stuffed with an adaptation field when the
 /// payload is shorter than 184 bytes. Returns the number of payload bytes used.
-pub fn build_packet(pid: u16, pusi: bool, cc: u8, pcr: Option<u64>, payload: &[u8], out: &mut [u8; TS_PACKET]) -> usize {
+pub fn build_packet(
+    pid: u16,
+    pusi: bool,
+    cc: u8,
+    pcr: Option<u64>,
+    payload: &[u8],
+    out: &mut [u8; TS_PACKET],
+) -> usize {
     out[0] = 0x47;
     out[1] = ((pid >> 8) as u8 & 0x1F) | if pusi { 0x40 } else { 0 };
     out[2] = pid as u8;
@@ -373,7 +415,14 @@ pub fn build_packet(pid: u16, pusi: bool, cc: u8, pcr: Option<u64>, payload: &[u
     if let Some(base) = pcr {
         af.push(0x10);
         let b = base & ((1 << 33) - 1);
-        af.extend_from_slice(&[(b >> 25) as u8, (b >> 17) as u8, (b >> 9) as u8, (b >> 1) as u8, ((b & 1) << 7) as u8 | 0x7E, 0]);
+        af.extend_from_slice(&[
+            (b >> 25) as u8,
+            (b >> 17) as u8,
+            (b >> 9) as u8,
+            (b >> 1) as u8,
+            ((b & 1) << 7) as u8 | 0x7E,
+            0,
+        ]);
     }
     let room_no_af = 184;
     let af_len_min = if af.is_empty() { 0 } else { 1 + af.len() };
@@ -439,12 +488,25 @@ pub fn finish_section(mut s: Vec<u8>) -> Vec<u8> {
 }
 
 /// Packetise a PES packet on `pid`; the first packet may carry a PCR (90 kHz base).
-pub fn pes_packets(pid: u16, pes: &[u8], cc: &mut u8, pcr: Option<u64>, out: &mut Vec<[u8; TS_PACKET]>) {
+pub fn pes_packets(
+    pid: u16,
+    pes: &[u8],
+    cc: &mut u8,
+    pcr: Option<u64>,
+    out: &mut Vec<[u8; TS_PACKET]>,
+) {
     let mut i = 0;
     let mut first = true;
     while i < pes.len() || first {
         let mut p = [0u8; TS_PACKET];
-        let n = build_packet(pid, first, *cc, if first { pcr } else { None }, &pes[i..], &mut p);
+        let n = build_packet(
+            pid,
+            first,
+            *cc,
+            if first { pcr } else { None },
+            &pes[i..],
+            &mut p,
+        );
         *cc = (*cc + 1) & 15;
         i += n;
         first = false;

@@ -101,7 +101,7 @@ pub fn dvb_text(p: &[u8], encoding: Encoding) -> String {
         return String::new();
     }
     let mut out = vec![0u8; p.len() * 4 + 16];
-    let conv: &dyn Fn(&[u8], &[u8], &mut [u8]) -> Option<usize> = &convert;
+    let conv: onair_dvbsi::charset::Convert = &convert;
     let n = onair_dvbsi::charset::dvb_text(p, encoding, Some(conv), &mut out);
     if n == usize::MAX || n > out.len() {
         return String::from_utf8_lossy(p).into_owned();
@@ -198,8 +198,14 @@ mod tests {
     #[test]
     fn texts() {
         assert_eq!(dvb_text(b"News 24", Encoding::Dvb), "News 24");
-        assert_eq!(dvb_text(&[0x01, 0xBF, 0xD5, 0xE0, 0xD2, 0xEB, 0xD9], Encoding::Dvb), "Первый");
-        assert_eq!(dvb_text(&[0x11, 0x00, 0x41, 0x04, 0x10], Encoding::Dvb), "AА");
+        assert_eq!(
+            dvb_text(&[0x01, 0xBF, 0xD5, 0xE0, 0xD2, 0xEB, 0xD9], Encoding::Dvb),
+            "Первый"
+        );
+        assert_eq!(
+            dvb_text(&[0x11, 0x00, 0x41, 0x04, 0x10], Encoding::Dvb),
+            "AА"
+        );
         assert_eq!(dvb_text(&[0x15, b'h', 0xC3, 0xA9], Encoding::Dvb), "hé");
         assert_eq!(dvb_text(&[0x10, 0, 15, 0xA4], Encoding::Dvb), "€");
         assert_eq!(language_name("ENG"), "English");

@@ -20,7 +20,7 @@ struct Bits {
 impl Bits {
     fn put(&mut self, val: u32, bits: u32) {
         for k in (0..bits).rev() {
-            if self.n % 8 == 0 {
+            if self.n.is_multiple_of(8) {
                 self.v.push(0);
             }
             if (val >> k) & 1 != 0 {
@@ -43,12 +43,19 @@ pub struct Mp2ToneEncoder {
 impl Mp2ToneEncoder {
     /// A tone of `freq` Hz (0 .. 700) at amplitude `amp` (0 .. 1) of the sub-band; 0 Hz or amplitude 0 is silence.
     pub fn new(freq: f64, amp: f64) -> Self {
-        Mp2ToneEncoder { freq: freq.clamp(0.0, 700.0), amp: amp.clamp(0.0, 1.0), phase: 0.0 }
+        Mp2ToneEncoder {
+            freq: freq.clamp(0.0, 700.0),
+            amp: amp.clamp(0.0, 1.0),
+            phase: 0.0,
+        }
     }
 
     /// The next frame.
     pub fn frame(&mut self) -> Vec<u8> {
-        let mut b = Bits { v: Vec::with_capacity(FRAME_BYTES), n: 0 };
+        let mut b = Bits {
+            v: Vec::with_capacity(FRAME_BYTES),
+            n: 0,
+        };
         // header: sync, MPEG-1, layer II, no CRC, 128 kbit/s, 48 kHz, no padding, mono
         b.put(0xFFF, 12);
         b.put(1, 1);

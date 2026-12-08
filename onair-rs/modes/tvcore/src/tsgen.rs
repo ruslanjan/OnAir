@@ -7,7 +7,7 @@
 //! and a subtitle page) and DVB subtitles. For the tests of this crate and as the payload of the test signals of the
 //! TV receivers (the role of `demoTsSource` in the C++ app): pull packets with [`TsGen::next_packet`].
 
-use crate::captions::{cc608_triplets, cc_sei_nal};
+use crate::captions::{cc_sei_nal, cc608_triplets};
 use crate::mp2enc::{FRAME_SEC, Mp2ToneEncoder};
 use crate::teletext::{encode_unit, header_data, row_data, teletext_pes};
 use crate::ts::{NULL_PID, TS_PACKET, finish_section, make_pes, pes_packets, section_packets};
@@ -52,8 +52,24 @@ impl Default for TsGenConfig {
             network: "OnAir test network".into(),
             provider: "OnAir".into(),
             services: vec![
-                GenService { sid: 1, name: "OnAir One".into(), lcn: 1, tone_hz: 400.0, video: true, teletext: true, dvb_subtitles: true },
-                GenService { sid: 2, name: "OnAir Two".into(), lcn: 2, tone_hz: 250.0, video: false, teletext: false, dvb_subtitles: false },
+                GenService {
+                    sid: 1,
+                    name: "OnAir One".into(),
+                    lcn: 1,
+                    tone_hz: 400.0,
+                    video: true,
+                    teletext: true,
+                    dvb_subtitles: true,
+                },
+                GenService {
+                    sid: 2,
+                    name: "OnAir Two".into(),
+                    lcn: 2,
+                    tone_hz: 250.0,
+                    video: false,
+                    teletext: false,
+                    dvb_subtitles: false,
+                },
             ],
             mux_rate: 0.0,
             start_utc: 1_796_688_000, // 2026-12-08 00:00 UTC
@@ -100,7 +116,12 @@ impl TsGen {
         let svcs = cfg
             .services
             .iter()
-            .map(|s| Svc { cfg: s.clone(), enc: Mp2ToneEncoder::new(s.tone_hz, 0.8), cc: [0; 5], video: VideoGen::new(s.sid) })
+            .map(|s| Svc {
+                cfg: s.clone(),
+                enc: Mp2ToneEncoder::new(s.tone_hz, 0.8),
+                cc: [0; 5],
+                video: VideoGen::new(s.sid),
+            })
             .collect();
         TsGen {
             cfg,
@@ -164,7 +185,8 @@ impl TsGen {
         let t = self.t;
         let mut out: Vec<[u8; TS_PACKET]> = Vec::new();
         let first = self.tick == 0;
-        let every = |period: f64| (t / period).floor() != ((t - FRAME_SEC) / period).floor() || first;
+        let every =
+            |period: f64| (t / period).floor() != ((t - FRAME_SEC) / period).floor() || first;
         if every(0.1) {
             self.pat(&mut out);
             for i in 0..self.svcs.len() {
@@ -199,9 +221,18 @@ impl TsGen {
             if s.cfg.teletext && (t / 0.5).floor() != ((t - FRAME_SEC) / 0.5).floor() {
                 let n = (t / 2.0).floor() as i64;
                 let utc = self.cfg.start_utc + t as i64;
-                let clock = format!("{:02}:{:02}:{:02}", utc / 3600 % 24, utc / 60 % 60, utc % 60);
+                let clock = format!(
+                    "{:02}:{:02}:{:02}",
+                    utc / 3600 % 24,
+                    utc / 60 % 60,
+                    utc % 60
+                );
                 let mut units = vec![
-                    encode_unit(1, 0, &header_data(100, 0, false, false, &format!("{:<20}{clock}", s.cfg.name))),
+                    encode_unit(
+                        1,
+                        0,
+                        &header_data(100, 0, false, false, &format!("{:<20}{clock}", s.cfg.name)),
+                    ),
                     encode_unit(1, 1, &row_data(b"OnAir test teletext")),
                     encode_unit(1, 2, &row_data(s.cfg.name.as_bytes())),
                 ];
@@ -216,8 +247,14 @@ impl TsGen {
             }
             if s.cfg.dvb_subtitles && (t / 2.0).floor() != ((t - FRAME_SEC) / 2.0).floor() {
                 let n = (t / 2.0).floor() as u64;
-                let bmp: Vec<Vec<u8>> = if n % 2 == 0 {
-                    (0..20).map(|y| (0..200).map(|x| (((x / 10) + (y / 10)) % 2 == 0) as u8).collect()).collect()
+                let bmp: Vec<Vec<u8>> = if n.is_multiple_of(2) {
+                    (0..20)
+                        .map(|y| {
+                            (0..200)
+                                .map(|x| (((x / 10) + (y / 10)) % 2 == 0) as u8)
+                                .collect()
+                        })
+                        .collect()
                 } else {
                     Vec::new()
                 };
@@ -226,7 +263,8 @@ impl TsGen {
             }
         }
         if self.cfg.mux_rate > 0.0 {
-            self.null_credit += self.cfg.mux_rate * FRAME_SEC / (TS_PACKET as f64 * 8.0) - out.len() as f64;
+            self.null_credit +=
+                self.cfg.mux_rate * FRAME_SEC / (TS_PACKET as f64 * 8.0) - out.len() as f64;
             self.null_credit = self.null_credit.max(-1000.0);
             while self.null_credit >= 1.0 {
                 self.null_credit -= 1.0;
@@ -244,11 +282,25 @@ impl TsGen {
     }
 
     fn pat(&mut self, out: &mut Vec<[u8; TS_PACKET]>) {
-        let mut s = vec![0x00, 0xB0, 0, (self.cfg.tsid >> 8) as u8, self.cfg.tsid as u8, 0xC1 | (self.version << 1), 0, 0];
+        let mut s = vec![
+            0x00,
+            0xB0,
+            0,
+            (self.cfg.tsid >> 8) as u8,
+            self.cfg.tsid as u8,
+            0xC1 | (self.version << 1),
+            0,
+            0,
+        ];
         s.extend_from_slice(&[0, 0, 0xE0, 0x10]); // network PID
         for sv in &self.svcs {
             let (pmt, ..) = service_pids(sv.cfg.sid);
-            s.extend_from_slice(&[(sv.cfg.sid >> 8) as u8, sv.cfg.sid as u8, 0xE0 | (pmt >> 8) as u8, pmt as u8]);
+            s.extend_from_slice(&[
+                (sv.cfg.sid >> 8) as u8,
+                sv.cfg.sid as u8,
+                0xE0 | (pmt >> 8) as u8,
+                pmt as u8,
+            ]);
         }
         section_packets(0, &finish_section(s), &mut self.cc_pat, out);
     }
@@ -256,9 +308,28 @@ impl TsGen {
     fn pmt(&mut self, i: usize, out: &mut Vec<[u8; TS_PACKET]>) {
         let c = self.svcs[i].cfg.clone();
         let (pmt, apid, vpid, tpid, spid) = service_pids(c.sid);
-        let mut s = vec![0x02, 0xB0, 0, (c.sid >> 8) as u8, c.sid as u8, 0xC1, 0, 0, 0xE0 | (apid >> 8) as u8, apid as u8, 0xF0, 0];
+        let mut s = vec![
+            0x02,
+            0xB0,
+            0,
+            (c.sid >> 8) as u8,
+            c.sid as u8,
+            0xC1,
+            0,
+            0,
+            0xE0 | (apid >> 8) as u8,
+            apid as u8,
+            0xF0,
+            0,
+        ];
         let es = |s: &mut Vec<u8>, st: u8, pid: u16, desc: &[u8]| {
-            s.extend_from_slice(&[st, 0xE0 | (pid >> 8) as u8, pid as u8, 0xF0 | (desc.len() >> 8) as u8, desc.len() as u8]);
+            s.extend_from_slice(&[
+                st,
+                0xE0 | (pid >> 8) as u8,
+                pid as u8,
+                0xF0 | (desc.len() >> 8) as u8,
+                desc.len() as u8,
+            ]);
             s.extend_from_slice(desc);
         };
         if c.video {
@@ -267,10 +338,33 @@ impl TsGen {
         es(&mut s, 0x03, apid, &[0x0A, 4, b'e', b'n', b'g', 0]);
         if c.teletext {
             // teletext descriptor: page 100 initial (type 1), page 888 subtitles (type 2)
-            es(&mut s, 0x06, tpid, &[0x56, 10, b'e', b'n', b'g', (1 << 3) | 1, 0x00, b'e', b'n', b'g', (2 << 3), 0x88]);
+            es(
+                &mut s,
+                0x06,
+                tpid,
+                &[
+                    0x56,
+                    10,
+                    b'e',
+                    b'n',
+                    b'g',
+                    (1 << 3) | 1,
+                    0x00,
+                    b'e',
+                    b'n',
+                    b'g',
+                    (2 << 3),
+                    0x88,
+                ],
+            );
         }
         if c.dvb_subtitles {
-            es(&mut s, 0x06, spid, &[0x59, 8, b'e', b'n', b'g', 0x10, 0, 1, 0, 1]);
+            es(
+                &mut s,
+                0x06,
+                spid,
+                &[0x59, 8, b'e', b'n', b'g', 0x10, 0, 1, 0, 1],
+            );
         }
         let mut cc = self.svcs[i].cc[4];
         section_packets(pmt, &finish_section(s), &mut cc, out);
@@ -279,16 +373,39 @@ impl TsGen {
 
     fn sdt(&mut self, out: &mut Vec<[u8; TS_PACKET]>) {
         let (ts, on) = (self.cfg.tsid, self.cfg.onid);
-        let mut s = vec![0x42, 0xF0, 0, (ts >> 8) as u8, ts as u8, 0xC1, 0, 0, (on >> 8) as u8, on as u8, 0xFF];
+        let mut s = vec![
+            0x42,
+            0xF0,
+            0,
+            (ts >> 8) as u8,
+            ts as u8,
+            0xC1,
+            0,
+            0,
+            (on >> 8) as u8,
+            on as u8,
+            0xFF,
+        ];
         for sv in &self.svcs {
             let p = self.cfg.provider.as_bytes();
             let n = sv.cfg.name.as_bytes();
-            let mut d = vec![0x48, (3 + p.len() + n.len()) as u8, if sv.cfg.video { 0x01 } else { 0x02 }, p.len() as u8];
+            let mut d = vec![
+                0x48,
+                (3 + p.len() + n.len()) as u8,
+                if sv.cfg.video { 0x01 } else { 0x02 },
+                p.len() as u8,
+            ];
             d.extend_from_slice(p);
             d.push(n.len() as u8);
             d.extend_from_slice(n);
             // EIT schedule and present/following flags, running, free
-            s.extend_from_slice(&[(sv.cfg.sid >> 8) as u8, sv.cfg.sid as u8, 0xFF, 0x80 | (d.len() >> 8) as u8, d.len() as u8]);
+            s.extend_from_slice(&[
+                (sv.cfg.sid >> 8) as u8,
+                sv.cfg.sid as u8,
+                0xFF,
+                0x80 | (d.len() >> 8) as u8,
+                d.len() as u8,
+            ]);
             s.extend_from_slice(&d);
         }
         section_packets(0x11, &finish_section(s), &mut self.cc_sdt, out);
@@ -297,16 +414,41 @@ impl TsGen {
     fn nit(&mut self, out: &mut Vec<[u8; TS_PACKET]>) {
         let net = self.cfg.network.as_bytes();
         let nid = self.cfg.onid;
-        let mut s = vec![0x40, 0xF0, 0, (nid >> 8) as u8, nid as u8, 0xC1, 0, 0, 0xF0 | ((net.len() + 2) >> 8) as u8, (net.len() + 2) as u8, 0x40, net.len() as u8];
+        let mut s = vec![
+            0x40,
+            0xF0,
+            0,
+            (nid >> 8) as u8,
+            nid as u8,
+            0xC1,
+            0,
+            0,
+            0xF0 | ((net.len() + 2) >> 8) as u8,
+            (net.len() + 2) as u8,
+            0x40,
+            net.len() as u8,
+        ];
         s.extend_from_slice(net);
         let mut lcn = vec![0x83, (4 * self.svcs.len()) as u8];
         for sv in &self.svcs {
-            lcn.extend_from_slice(&[(sv.cfg.sid >> 8) as u8, sv.cfg.sid as u8, 0xFC | (sv.cfg.lcn >> 8) as u8 & 3, sv.cfg.lcn as u8]);
+            lcn.extend_from_slice(&[
+                (sv.cfg.sid >> 8) as u8,
+                sv.cfg.sid as u8,
+                0xFC | (sv.cfg.lcn >> 8) as u8 & 3,
+                sv.cfg.lcn as u8,
+            ]);
         }
         let tsl = 6 + lcn.len();
         s.extend_from_slice(&[0xF0 | (tsl >> 8) as u8, tsl as u8]);
         let (ts, on) = (self.cfg.tsid, self.cfg.onid);
-        s.extend_from_slice(&[(ts >> 8) as u8, ts as u8, (on >> 8) as u8, on as u8, 0xF0 | (lcn.len() >> 8) as u8, lcn.len() as u8]);
+        s.extend_from_slice(&[
+            (ts >> 8) as u8,
+            ts as u8,
+            (on >> 8) as u8,
+            on as u8,
+            0xF0 | (lcn.len() >> 8) as u8,
+            lcn.len() as u8,
+        ]);
         s.extend_from_slice(&lcn);
         section_packets(0x10, &finish_section(s), &mut self.cc_nit, out);
     }
@@ -314,7 +456,14 @@ impl TsGen {
     fn event(sid: u16, id: u16, start: i64, dur: u32, running: u8) -> Vec<u8> {
         let title = event_title(sid, start / 1800);
         let text = format!("Test programme at {}", crate::epg::format_utc(start));
-        let mut d = vec![0x4D, (5 + title.len() + text.len()) as u8, b'e', b'n', b'g', title.len() as u8];
+        let mut d = vec![
+            0x4D,
+            (5 + title.len() + text.len()) as u8,
+            b'e',
+            b'n',
+            b'g',
+            title.len() as u8,
+        ];
         d.extend_from_slice(title.as_bytes());
         d.push(text.len() as u8);
         d.extend_from_slice(text.as_bytes());
@@ -329,7 +478,22 @@ impl TsGen {
 
     fn eit_section(&self, tid: u8, sid: u16, sec: u8, last: u8, events: &[Vec<u8>]) -> Vec<u8> {
         let (ts, on) = (self.cfg.tsid, self.cfg.onid);
-        let mut s = vec![tid, 0xF0, 0, (sid >> 8) as u8, sid as u8, 0xC1, sec, last, (ts >> 8) as u8, ts as u8, (on >> 8) as u8, on as u8, last, tid];
+        let mut s = vec![
+            tid,
+            0xF0,
+            0,
+            (sid >> 8) as u8,
+            sid as u8,
+            0xC1,
+            sec,
+            last,
+            (ts >> 8) as u8,
+            ts as u8,
+            (on >> 8) as u8,
+            on as u8,
+            last,
+            tid,
+        ];
         for e in events {
             s.extend_from_slice(e);
         }
@@ -342,7 +506,13 @@ impl TsGen {
             let sid = self.svcs[i].cfg.sid;
             for sec in 0..2u8 {
                 let start = (slot + sec as i64) * 1800;
-                let ev = Self::event(sid, (start / 1800) as u16, start, 1800, if sec == 0 { 4 } else { 1 });
+                let ev = Self::event(
+                    sid,
+                    (start / 1800) as u16,
+                    start,
+                    1800,
+                    if sec == 0 { 4 } else { 1 },
+                );
                 let s = self.eit_section(0x4E, sid, sec, 1, &[ev]);
                 section_packets(0x12, &s, &mut self.cc_eit, out);
             }
@@ -353,10 +523,12 @@ impl TsGen {
         let slot = self.utc().div_euclid(1800);
         for i in 0..self.svcs.len() {
             let sid = self.svcs[i].cfg.sid;
-            let evs: Vec<Vec<u8>> = (0..8).map(|k| {
-                let start = (slot + k) * 1800;
-                Self::event(sid, (start / 1800) as u16, start, 1800, 0)
-            }).collect();
+            let evs: Vec<Vec<u8>> = (0..8)
+                .map(|k| {
+                    let start = (slot + k) * 1800;
+                    Self::event(sid, (start / 1800) as u16, start, 1800, 0)
+                })
+                .collect();
             let s = self.eit_section(0x50, sid, 0, 0, &evs);
             section_packets(0x12, &s, &mut self.cc_eit, out);
         }
@@ -377,7 +549,13 @@ fn bcd(v: u32) -> u8 {
 pub fn dvb_time(t: i64) -> [u8; 5] {
     let mjd = (t.div_euclid(86400) + 40587) as u16;
     let s = t.rem_euclid(86400) as u32;
-    [(mjd >> 8) as u8, mjd as u8, bcd(s / 3600), bcd(s / 60 % 60), bcd(s % 60)]
+    [
+        (mjd >> 8) as u8,
+        mjd as u8,
+        bcd(s / 3600),
+        bcd(s / 60 % 60),
+        bcd(s % 60),
+    ]
 }
 
 /// The H.264 access units of the video PID: captions in SEI, and pictures with the `video` feature.
@@ -404,7 +582,14 @@ impl VideoGen {
         let k = (t / 2.0).floor() as u64;
         if (t - k as f64 * 2.0) < 0.2 {
             let text = format!("CAPTION {k}");
-            let mut pairs = vec![(0x14, 0x20), (0x14, 0x20), (0x14, 0x2E), (0x14, 0x2E), (0x14, 0x70), (0x14, 0x70)];
+            let mut pairs = vec![
+                (0x14, 0x20),
+                (0x14, 0x20),
+                (0x14, 0x2E),
+                (0x14, 0x2E),
+                (0x14, 0x70),
+                (0x14, 0x70),
+            ];
             let b = text.as_bytes();
             for c in b.chunks(2) {
                 pairs.push((c[0], *c.get(1).unwrap_or(&0)));
@@ -417,7 +602,16 @@ impl VideoGen {
         if let Some(enc) = self.enc.as_mut() {
             let (w, h) = (320usize, 240usize);
             let mut rgb = vec![0u8; w * h * 3];
-            let bars: [[u8; 3]; 8] = [[255, 255, 255], [255, 255, 0], [0, 255, 255], [0, 255, 0], [255, 0, 255], [255, 0, 0], [0, 0, 255], [0, 0, 0]];
+            let bars: [[u8; 3]; 8] = [
+                [255, 255, 255],
+                [255, 255, 0],
+                [0, 255, 255],
+                [0, 255, 0],
+                [255, 0, 255],
+                [255, 0, 0],
+                [0, 0, 255],
+                [0, 0, 0],
+            ];
             let shift = (self.n as usize * 4 + self.sid as usize * 40) % w;
             for y in 0..h {
                 for x in 0..w {
@@ -425,7 +619,9 @@ impl VideoGen {
                     rgb[(y * w + x) * 3..(y * w + x) * 3 + 3].copy_from_slice(&c);
                 }
             }
-            let yuv = openh264::formats::YUVBuffer::from_rgb8_source(openh264::formats::RgbSliceU8::new(&rgb, (w, h)));
+            let yuv = openh264::formats::YUVBuffer::from_rgb8_source(
+                openh264::formats::RgbSliceU8::new(&rgb, (w, h)),
+            );
             if let Ok(bs) = enc.encode(&yuv) {
                 au.extend_from_slice(&bs.to_vec());
             }
@@ -455,9 +651,22 @@ mod tests {
         assert_eq!(sn.cc_errors, 0);
         assert_eq!(sn.services.len(), 2);
         let s1 = &sn.services[0];
-        assert_eq!((s1.id, s1.name.as_str(), s1.provider.as_str(), s1.lcn), (1, "OnAir One", "OnAir", 1));
-        assert!(s1.have_pmt && s1.streams.iter().any(|s| s.kind == StreamKind::Teletext && s.subs.len() == 2));
-        assert!(s1.streams.iter().any(|s| s.kind == StreamKind::Subtitles && s.subs[0].page == 1));
+        assert_eq!(
+            (s1.id, s1.name.as_str(), s1.provider.as_str(), s1.lcn),
+            (1, "OnAir One", "OnAir", 1)
+        );
+        assert!(
+            s1.have_pmt
+                && s1
+                    .streams
+                    .iter()
+                    .any(|s| s.kind == StreamKind::Teletext && s.subs.len() == 2)
+        );
+        assert!(
+            s1.streams
+                .iter()
+                .any(|s| s.kind == StreamKind::Subtitles && s.subs[0].page == 1)
+        );
         assert_eq!(sn.network_name, "OnAir test network");
         assert!(sn.utc.starts_with("2026-12-08 00:00:0"), "{}", sn.utc);
         let utc = g.config().start_utc;

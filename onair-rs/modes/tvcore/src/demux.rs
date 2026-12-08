@@ -71,7 +71,10 @@ impl SubEntry {
             };
             (format!("{t} {}", self.page), self.typ == 5)
         } else {
-            ("DVB subtitles".to_owned(), (0x20..=0x24).contains(&self.typ))
+            (
+                "DVB subtitles".to_owned(),
+                (0x20..=0x24).contains(&self.typ),
+            )
         };
         let l = crate::text::language_name(&self.lang);
         format!(
@@ -138,11 +141,17 @@ impl TsService {
 
     /// The name, or "service N".
     pub fn display_name(&self) -> String {
-        if self.name.is_empty() { format!("service {}", self.id) } else { self.name.clone() }
+        if self.name.is_empty() {
+            format!("service {}", self.id)
+        } else {
+            self.name.clone()
+        }
     }
 
     pub fn has_av(&self) -> bool {
-        self.streams.iter().any(|s| matches!(s.kind, StreamKind::Audio | StreamKind::Video))
+        self.streams
+            .iter()
+            .any(|s| matches!(s.kind, StreamKind::Audio | StreamKind::Video))
     }
 }
 
@@ -314,7 +323,8 @@ impl TsDemux {
             st.kbps = st.kbps * (1.0 - a) + k * a;
             st.bytes_win = 0;
         }
-        self.mux_kbps = self.mux_kbps * (1.0 - a) + (self.total_win as f64 * 188.0 * 8.0 / dt / 1000.0) * a;
+        self.mux_kbps =
+            self.mux_kbps * (1.0 - a) + (self.total_win as f64 * 188.0 * 8.0 / dt / 1000.0) * a;
         self.total_win = 0;
     }
 
@@ -346,15 +356,19 @@ impl TsDemux {
     }
 
     fn is_psi_pid(&self, pid: u16) -> bool {
-        matches!(pid, 0 | 1 | 0x10 | 0x11 | 0x12 | 0x14 | 0x1FFB | 0x1FC8..=0x1FCF)
-            || self.pmt_to_service.contains_key(&pid)
+        matches!(
+            pid,
+            0 | 1 | 0x10 | 0x11 | 0x12 | 0x14 | 0x1FFB | 0x1FC8..=0x1FCF
+        ) || self.pmt_to_service.contains_key(&pid)
             || self.psip.eit_pids.contains(&pid)
             || self.psip.ett_pids.contains(&pid)
     }
 
     fn drain_sections(&mut self, pid: u16) {
         loop {
-            let Some(sb) = self.sec.get_mut(&pid) else { return };
+            let Some(sb) = self.sec.get_mut(&pid) else {
+                return;
+            };
             if sb.data.len() < 3 {
                 return;
             }
@@ -408,7 +422,9 @@ impl TsDemux {
 
     fn parse_pat(&mut self, s: &[u8]) {
         let mut e = vec![si::PatEntry::default(); s.len() / 4 + 1];
-        let Some((tsid, n)) = si::parse_pat(s, &mut e) else { return };
+        let Some((tsid, n)) = si::parse_pat(s, &mut e) else {
+            return;
+        };
         self.note_ids(tsid as u16, 0);
         for pe in &e[..n] {
             let (prog, pid) = (pe.prog as u16, pe.pid as u16);
@@ -417,7 +433,9 @@ impl TsDemux {
                     sv.pmt_pid = pid;
                     self.generation += 1;
                 }
-                if self.pmt_to_service.len() < MAX_SERVICES || self.pmt_to_service.contains_key(&pid) {
+                if self.pmt_to_service.len() < MAX_SERVICES
+                    || self.pmt_to_service.contains_key(&pid)
+                {
                     self.pmt_to_service.insert(pid, prog);
                 }
             }
@@ -427,7 +445,9 @@ impl TsDemux {
     fn parse_pmt(&mut self, pid: u16, s: &[u8]) {
         let mut streams = vec![si::PmtStream::default(); s.len() / 5 + 1];
         let mut subs = vec![si::PmtSub::default(); s.len() / 5 + 8];
-        let Some(info) = si::parse_pmt(s, &mut streams, &mut subs) else { return };
+        let Some(info) = si::parse_pmt(s, &mut streams, &mut subs) else {
+            return;
+        };
         let prog = info.prog as u16;
         let sid = match self.pmt_to_service.get(&pid) {
             Some(&sid) => sid,
@@ -436,10 +456,10 @@ impl TsDemux {
                 if !(0x1FC8..=0x1FCF).contains(&pid) {
                     return;
                 }
-                if let Some(sv) = self.service(prog) {
-                    if sv.pmt_pid == 0 {
-                        sv.pmt_pid = pid;
-                    }
+                if let Some(sv) = self.service(prog)
+                    && sv.pmt_pid == 0
+                {
+                    sv.pmt_pid = pid;
                 }
                 self.pmt_to_service.insert(pid, prog);
                 prog
@@ -465,7 +485,11 @@ impl TsDemux {
                         _ => StreamKind::Data,
                     },
                     codec: String::from_utf8_lossy(&ps.codec[..ps.codec_len as usize]).into_owned(),
-                    lang: if ps.has_lang != 0 { lang3(&ps.lang) } else { String::new() },
+                    lang: if ps.has_lang != 0 {
+                        lang3(&ps.lang)
+                    } else {
+                        String::new()
+                    },
                     subs: subs[first..last]
                         .iter()
                         .map(|e| SubEntry {
@@ -481,8 +505,12 @@ impl TsDemux {
             })
             .collect();
         let Some(sv) = self.service(sid) else { return };
-        let changed = !sv.have_pmt || sv.pcr_pid != info.pcr_pid as u16 || sv.streams.len() != list.len()
-            || sv.streams.iter().zip(&list).any(|(a, b)| a.pid != b.pid || a.codec != b.codec || a.subs != b.subs || a.lang != b.lang);
+        let changed = !sv.have_pmt
+            || sv.pcr_pid != info.pcr_pid as u16
+            || sv.streams.len() != list.len()
+            || sv.streams.iter().zip(&list).any(|(a, b)| {
+                a.pid != b.pid || a.codec != b.codec || a.subs != b.subs || a.lang != b.lang
+            });
         sv.pcr_pid = info.pcr_pid as u16;
         sv.have_pmt = true;
         sv.ca_flag |= info.ca != 0;
@@ -494,13 +522,17 @@ impl TsDemux {
 
     fn parse_sdt(&mut self, s: &[u8]) {
         let mut v = vec![si::SdtService::default(); s.len() / 5 + 1];
-        let Some((tsid, onid, n)) = si::parse_sdt(s, &mut v) else { return };
+        let Some((tsid, onid, n)) = si::parse_sdt(s, &mut v) else {
+            return;
+        };
         self.note_ids(tsid as u16, onid as u16);
         let enc = self.encoding;
         for e in &v[..n] {
             let provider = (e.has_provider != 0).then(|| dvb_text(span(s, e.provider), enc));
             let name = (e.has_name != 0).then(|| dvb_text(span(s, e.name), enc));
-            let Some(sv) = self.service(e.sid as u16) else { continue };
+            let Some(sv) = self.service(e.sid as u16) else {
+                continue;
+            };
             let before = (sv.name.clone(), sv.provider.clone(), sv.typ, sv.have_sdt);
             sv.have_sdt = true;
             sv.ca_flag |= e.free_ca != 0;
@@ -521,28 +553,36 @@ impl TsDemux {
 
     fn parse_nit(&mut self, s: &[u8]) {
         let mut lcn = vec![si::NitLcn::default(); s.len() / 4 + 1];
-        let Some(info) = si::parse_nit(s, &mut lcn) else { return };
+        let Some(info) = si::parse_nit(s, &mut lcn) else {
+            return;
+        };
         if info.has_name != 0 {
             self.network = dvb_text(span(s, info.name), self.encoding);
         }
         let n = (info.n_lcn as usize).min(lcn.len());
         for e in &lcn[..n] {
-            if let Some(sv) = self.service(e.sid as u16) {
-                if sv.lcn != e.lcn as u16 {
-                    sv.lcn = e.lcn as u16;
-                    self.generation += 1;
-                }
+            if let Some(sv) = self.service(e.sid as u16)
+                && sv.lcn != e.lcn as u16
+            {
+                sv.lcn = e.lcn as u16;
+                self.generation += 1;
             }
         }
     }
 
     fn parse_eit(&mut self, s: &[u8]) {
         let mut evs = vec![eit::EitEvent::default(); s.len() / 12 + 1];
-        let Some(info) = eit::parse_eit(s, &mut evs) else { return };
+        let Some(info) = eit::parse_eit(s, &mut evs) else {
+            return;
+        };
         let sid = info.sid as u16;
         let enc = self.encoding;
         if info.legacy != 0 {
-            let nm = if info.has_name != 0 { dvb_text(span(s, info.now_next_name), enc) } else { String::new() };
+            let nm = if info.has_name != 0 {
+                dvb_text(span(s, info.now_next_name), enc)
+            } else {
+                String::new()
+            };
             let sec = info.sec_num;
             if let Some(sv) = self.service(sid) {
                 let slot = if sec == 0 { &mut sv.now } else { &mut sv.next };
@@ -563,7 +603,11 @@ impl TsDemux {
                 duration: pe.duration.max(0) as u32,
                 running: pe.running as u8,
                 genre: pe.genre as i8,
-                lang: if pe.has_lang != 0 { lang3(&pe.lang) } else { String::new() },
+                lang: if pe.has_lang != 0 {
+                    lang3(&pe.lang)
+                } else {
+                    String::new()
+                },
                 ..Default::default()
             };
             if pe.has_title != 0 {
@@ -600,11 +644,15 @@ impl TsDemux {
 
     fn parse_tvct(&mut self, s: &[u8]) {
         let mut ch = vec![si::Tvct::default(); s.len() / 32 + 1];
-        let Some((tsid, n)) = si::parse_tvct(s, &mut ch) else { return };
+        let Some((tsid, n)) = si::parse_tvct(s, &mut ch) else {
+            return;
+        };
         self.note_ids(tsid as u16, 0);
         for c in &ch[..n] {
             let name = String::from_utf8_lossy(&c.name[..c.name_len as usize]).into_owned();
-            let Some(sv) = self.service(c.prog as u16) else { continue };
+            let Some(sv) = self.service(c.prog as u16) else {
+                continue;
+            };
             let before = sv.clone();
             sv.name = name;
             sv.have_sdt = true;
@@ -627,13 +675,22 @@ impl TsDemux {
             return;
         }
         for e in ev {
-            let Some(&prog) = self.psip.source_to_program.get(&e.source_id) else { continue };
+            let Some(&prog) = self.psip.source_to_program.get(&e.source_id) else {
+                continue;
+            };
             if !self.epg.contains_key(&prog) && self.epg.len() >= MAX_SERVICES {
                 continue;
             }
             let etm = (e.source_id as u32) << 16 | (e.event_id as u32) << 2 | 2;
             let table = self.epg.entry(prog).or_default();
-            let mut n = EpgEvent { event_id: e.event_id, start: e.start, duration: e.duration, genre: -1, title: e.title, ..Default::default() };
+            let mut n = EpgEvent {
+                event_id: e.event_id,
+                start: e.start,
+                duration: e.duration,
+                genre: -1,
+                title: e.title,
+                ..Default::default()
+            };
             if let Some(old) = table.get(&e.event_id) {
                 n.extended = old.extended.clone();
             }
@@ -649,18 +706,22 @@ impl TsDemux {
     }
 
     fn psip_ett(&mut self, s: &[u8]) {
-        let Some((id, t)) = psip::parse_ett(s, &mut self.psip) else { return };
+        let Some((id, t)) = psip::parse_ett(s, &mut self.psip) else {
+            return;
+        };
         if id & 3 != 2 {
             return; // not an event ETM
         }
         let src = (id >> 16) as u16;
         let evn = ((id >> 2) & 0x3FFF) as u16;
-        let Some(&prog) = self.psip.source_to_program.get(&src) else { return };
-        if let Some(e) = self.epg.get_mut(&prog).and_then(|m| m.get_mut(&evn)) {
-            if e.extended != t {
-                e.extended = t;
-                self.generation += 1;
-            }
+        let Some(&prog) = self.psip.source_to_program.get(&src) else {
+            return;
+        };
+        if let Some(e) = self.epg.get_mut(&prog).and_then(|m| m.get_mut(&evn))
+            && e.extended != t
+        {
+            e.extended = t;
+            self.generation += 1;
         }
     }
 
@@ -678,7 +739,11 @@ impl TsDemux {
 
     /// The guide of one service, sorted by start time.
     pub fn epg_of(&self, sid: u16) -> Vec<EpgEvent> {
-        let mut v: Vec<EpgEvent> = self.epg.get(&sid).map(|m| m.values().cloned().collect()).unwrap_or_default();
+        let mut v: Vec<EpgEvent> = self
+            .epg
+            .get(&sid)
+            .map(|m| m.values().cloned().collect())
+            .unwrap_or_default();
         v.sort_by_key(|e| e.start);
         v
     }
@@ -693,7 +758,11 @@ impl TsDemux {
         let mut sn = TsSnapshot {
             network_name: self.network.clone(),
             utc: self.utc.clone(),
-            utc_now: if self.tdt_unix != 0 { self.tdt_unix + (self.stream_clock - self.tdt_at) as i64 } else { 0 },
+            utc_now: if self.tdt_unix != 0 {
+                self.tdt_unix + (self.stream_clock - self.tdt_at) as i64
+            } else {
+                0
+            },
             onid: self.onid,
             tsid: self.tsid.unwrap_or(0),
             total_packets: self.total,
@@ -705,11 +774,18 @@ impl TsDemux {
         };
         // A declared PID that carries next to nothing while its inverse (XOR 0x1FFF) carries a stream is read as the
         // inverse (DPRK DVB-T2 sends every PMT PID inverted).
-        let declared: BTreeSet<u16> = self.services.values().flat_map(|s| s.streams.iter().map(|t| t.pid)).collect();
+        let declared: BTreeSet<u16> = self
+            .services
+            .values()
+            .flat_map(|s| s.streams.iter().map(|t| t.pid))
+            .collect();
         let packets_on = |pid: u16| self.pids.get(&pid).map_or(0, |p| p.packets);
         let inverse = |pid: u16| -> Option<u16> {
             let inv = pid ^ 0x1FFF;
-            if pid < 0x20 || pid >= 0x1FFF || inv < 0x20 || inv >= 0x1FFF || declared.contains(&inv) {
+            if !(0x20..0x1FFF).contains(&pid)
+                || !(0x20..0x1FFF).contains(&inv)
+                || declared.contains(&inv)
+            {
                 return None;
             }
             let (have, there) = (packets_on(pid), packets_on(inv));
@@ -736,7 +812,10 @@ impl TsDemux {
                         clr += p.clr_win as u64;
                     }
                 }
-                label.insert(st.pid, format!("{name} {} ({})", st.kind.as_str(), st.codec));
+                label.insert(
+                    st.pid,
+                    format!("{name} {} ({})", st.kind.as_str(), st.codec),
+                );
             }
             sv.scrambled = scr > clr;
             label.insert(sv.pmt_pid, format!("PMT {}", sv.display_name()));
@@ -744,8 +823,18 @@ impl TsDemux {
                 sn.services.push(sv);
             }
         }
-        sn.services.sort_by_key(|s| (if s.lcn == 0 { u32::MAX } else { s.lcn as u32 }, s.id));
-        for (p, l) in [(0, "PAT"), (1, "CAT"), (0x10, "NIT"), (0x11, "SDT/BAT"), (0x12, "EIT"), (0x14, "TDT/TOT"), (0x1FFB, "PSIP"), (NULL_PID, "null")] {
+        sn.services
+            .sort_by_key(|s| (if s.lcn == 0 { u32::MAX } else { s.lcn as u32 }, s.id));
+        for (p, l) in [
+            (0, "PAT"),
+            (1, "CAT"),
+            (0x10, "NIT"),
+            (0x11, "SDT/BAT"),
+            (0x12, "EIT"),
+            (0x14, "TDT/TOT"),
+            (0x1FFB, "PSIP"),
+            (NULL_PID, "null"),
+        ] {
             label.insert(p, l.to_owned());
         }
         for &p in self.psip.eit_pids.iter().chain(self.psip.ett_pids.iter()) {
@@ -769,7 +858,10 @@ impl TsDemux {
 }
 
 fn lang3(b: &[u8; 3]) -> String {
-    b.iter().filter(|c| c.is_ascii_graphic()).map(|&c| c as char).collect()
+    b.iter()
+        .filter(|c| c.is_ascii_graphic())
+        .map(|&c| c as char)
+        .collect()
 }
 
 fn span(s: &[u8], sp: onair_ts::Span) -> &[u8] {
@@ -780,19 +872,27 @@ fn span(s: &[u8], sp: onair_ts::Span) -> &[u8] {
 
 fn bound_events(evs: &mut BTreeMap<u16, EpgEvent>) {
     while evs.len() > MAX_EVENTS_PER_SERVICE {
-        let Some(oldest) = evs.iter().min_by_key(|(_, e)| e.start).map(|(k, _)| *k) else { break };
+        let Some(oldest) = evs.iter().min_by_key(|(_, e)| e.start).map(|(k, _)| *k) else {
+            break;
+        };
         evs.remove(&oldest);
     }
 }
 
 impl TsSink for TsDemux {
     fn push_packet(&mut self, p: &[u8; TS_PACKET]) {
-        let Some(hd) = onair_ts::packet::packet_header(p) else { return };
+        let Some(hd) = onair_ts::packet::packet_header(p) else {
+            return;
+        };
         let pid = hd.pid as u16;
         self.total += 1;
         self.total_win += 1;
         let psi = self.is_psi_pid(pid);
-        let st = self.pids.entry(pid).or_insert_with(|| PidState { last_cc: -1, resync: true, ..Default::default() });
+        let st = self.pids.entry(pid).or_insert_with(|| PidState {
+            last_cc: -1,
+            resync: true,
+            ..Default::default()
+        });
         st.packets += 1;
         st.bytes_win += 188;
         if pid == NULL_PID {

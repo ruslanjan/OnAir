@@ -55,7 +55,11 @@ struct Clut {
 
 impl Default for Clut {
     fn default() -> Self {
-        let mut c = Clut { e2: [0; 4], e4: [0; 16], e8: [0; 256] };
+        let mut c = Clut {
+            e2: [0; 4],
+            e4: [0; 16],
+            e8: [0; 256],
+        };
         subpix::default_clut(&mut c.e2, &mut c.e4, &mut c.e8);
         c
     }
@@ -145,7 +149,9 @@ impl DvbSubDecoder {
     }
 
     pub fn feed_pes(&mut self, pes: &[u8]) {
-        let Some(info) = subs::pes_info(pes) else { return };
+        let Some(info) = subs::pes_info(pes) else {
+            return;
+        };
         let off = (info.payload_off as usize).min(pes.len());
         self.feed_segments(&pes[off..], (info.has_pts != 0).then_some(info.pts));
     }
@@ -181,7 +187,9 @@ impl DvbSubDecoder {
 
     fn page_composition(&mut self, d: &[u8]) {
         let mut regs = vec![subs::PageRegion::default(); d.len() / 6 + 1];
-        let Some(pi) = subs::page_composition(d, &mut regs) else { return };
+        let Some(pi) = subs::page_composition(d, &mut regs) else {
+            return;
+        };
         self.timeout = pi.timeout;
         if pi.state == 1 || pi.state == 2 {
             self.regions.clear();
@@ -195,7 +203,9 @@ impl DvbSubDecoder {
 
     fn region_composition(&mut self, d: &[u8]) {
         let mut objs = vec![subs::RegionObject::default(); d.len() / 6 + 1];
-        let Some(ri) = subs::region_composition(d, &mut objs) else { return };
+        let Some(ri) = subs::region_composition(d, &mut objs) else {
+            return;
+        };
         let (w, h) = (ri.w, ri.h);
         let fresh = match self.regions.get(&ri.id) {
             Some(r) => r.version != ri.version || r.w != w || r.h != h || r.pix.is_empty(),
@@ -204,7 +214,12 @@ impl DvbSubDecoder {
         if !fresh {
             return;
         }
-        if w <= 0 || h <= 0 || w > 4096 || h > 4096 || (self.regions.len() >= 64 && !self.regions.contains_key(&ri.id)) {
+        if w <= 0
+            || h <= 0
+            || w > 4096
+            || h > 4096
+            || (self.regions.len() >= 64 && !self.regions.contains_key(&ri.id))
+        {
             self.regions.remove(&ri.id);
             return;
         }
@@ -233,7 +248,9 @@ impl DvbSubDecoder {
 
     fn clut_definition(&mut self, d: &[u8]) {
         let mut e = vec![subs::ClutEntry::default(); d.len() / 4 + 1];
-        let Some((id, n)) = subs::clut_definition(d, &mut e) else { return };
+        let Some((id, n)) = subs::clut_definition(d, &mut e) else {
+            return;
+        };
         if self.cluts.len() >= 256 && !self.cluts.contains_key(&id) {
             return;
         }
@@ -253,9 +270,18 @@ impl DvbSubDecoder {
     }
 
     fn object_data(&mut self, d: &[u8]) {
-        let Some(oi) = subs::object_data(d) else { return };
-        let get = |o: u32, l: u32| d.get(o as usize..(o + l) as usize).map(|s| s.to_vec()).unwrap_or_default();
-        let od = ObjData { top: get(oi.top_off, oi.top_len), bottom: get(oi.bot_off, oi.bot_len) };
+        let Some(oi) = subs::object_data(d) else {
+            return;
+        };
+        let get = |o: u32, l: u32| {
+            d.get(o as usize..(o + l) as usize)
+                .map(|s| s.to_vec())
+                .unwrap_or_default()
+        };
+        let od = ObjData {
+            top: get(oi.top_off, oi.top_len),
+            bottom: get(oi.bot_off, oi.bot_len),
+        };
         for r in self.regions.values_mut() {
             for o in r.objs.clone() {
                 if o.id == oi.id {
@@ -275,11 +301,19 @@ impl DvbSubDecoder {
         let dflt = Clut::default();
         let mut regions = Vec::new();
         for pr in &self.page_regs {
-            let Some(r) = self.regions.get(&pr.id) else { continue };
+            let Some(r) = self.regions.get(&pr.id) else {
+                continue;
+            };
             let c = self.cluts.get(&r.clut).unwrap_or(&dflt);
             let mut rgba = vec![0u8; r.pix.len() * 4];
             subpix::region_rgba(&r.pix, r.depth, &c.e2, &c.e4, &c.e8, &mut rgba);
-            regions.push(SubRegion { x: pr.x, y: pr.y, w: r.w, h: r.h, rgba });
+            regions.push(SubRegion {
+                x: pr.x,
+                y: pr.y,
+                w: r.w,
+                h: r.h,
+                rgba,
+            });
         }
         self.seq += 1;
         self.queue.push_back(Arc::new(SubDisplay {
@@ -304,7 +338,9 @@ impl DvbSubDecoder {
             }
         }
         if let Some(b) = &best {
-            let expired = b.pts.is_some_and(|p| b.timeout > 0.0 && subpix::pts_delta(clock, p) > b.timeout);
+            let expired = b
+                .pts
+                .is_some_and(|p| b.timeout > 0.0 && subpix::pts_delta(clock, p) > b.timeout);
             if b.regions.is_empty() || expired {
                 best = None;
             }
@@ -333,7 +369,17 @@ fn draw(r: &mut Region, o: &subs::RegionObject, od: &ObjData) {
     let dbl = od.bottom.is_empty();
     subpix::decode_field(&od.top, o.x, o.y, 2, dbl, r.w, r.h, r.depth, &mut r.pix);
     if !dbl {
-        subpix::decode_field(&od.bottom, o.x, o.y + 1, 2, false, r.w, r.h, r.depth, &mut r.pix);
+        subpix::decode_field(
+            &od.bottom,
+            o.x,
+            o.y + 1,
+            2,
+            false,
+            r.w,
+            r.h,
+            r.depth,
+            &mut r.pix,
+        );
     }
 }
 
@@ -367,18 +413,46 @@ pub fn encode_field_8bit(lines: &[Vec<u8>]) -> Vec<u8> {
 }
 
 fn segment(typ: u8, page: u16, body: &[u8], out: &mut Vec<u8>) {
-    out.extend_from_slice(&[0x0F, typ, (page >> 8) as u8, page as u8, (body.len() >> 8) as u8, body.len() as u8]);
+    out.extend_from_slice(&[
+        0x0F,
+        typ,
+        (page >> 8) as u8,
+        page as u8,
+        (body.len() >> 8) as u8,
+        body.len() as u8,
+    ]);
     out.extend_from_slice(body);
 }
 
 /// A complete display set PES (page, one 8-bit region at (x, y) with one object, a CLUT with entry 1 = opaque
 /// white, the bitmap) for test signals. `bitmap`: rows of palette indices (0 transparent, 1 white).
-pub fn display_set_pes(page: u16, version: u8, pts: f64, x: u16, y: u16, bitmap: &[Vec<u8>]) -> Vec<u8> {
+pub fn display_set_pes(
+    page: u16,
+    version: u8,
+    pts: f64,
+    x: u16,
+    y: u16,
+    bitmap: &[Vec<u8>],
+) -> Vec<u8> {
     let h = bitmap.len() as u16;
     let w = bitmap.iter().map(|r| r.len()).max().unwrap_or(0) as u16;
     let mut d = vec![0x20, 0x00];
     // page composition: timeout 10 s, version, state 1 (acquisition point), region 0 at (x, y)
-    segment(0x10, page, &[10, (version << 4) | (1 << 2), 0, 0xFF, (x >> 8) as u8, x as u8, (y >> 8) as u8, y as u8], &mut d);
+    segment(
+        0x10,
+        page,
+        &[
+            10,
+            (version << 4) | (1 << 2),
+            0,
+            0xFF,
+            (x >> 8) as u8,
+            x as u8,
+            (y >> 8) as u8,
+            y as u8,
+        ],
+        &mut d,
+    );
     if w > 0 && h > 0 {
         // region 0: version, fill, w x h, level 8 bit, depth 8 bit (3), CLUT 0, bg 0, one object 1 at (0, 0)
         let rc = [
@@ -401,11 +475,24 @@ pub fn display_set_pes(page: u16, version: u8, pts: f64, x: u16, y: u16, bitmap:
         ];
         segment(0x11, page, &rc, &mut d);
         // CLUT 0: entry 1 of the 8-bit table = white (Y 235, Cr 128, Cb 128, T 0), full range
-        segment(0x12, page, &[0, version << 4, 1, 0x21, 235, 128, 128, 0], &mut d);
+        segment(
+            0x12,
+            page,
+            &[0, version << 4, 1, 0x21, 235, 128, 128, 0],
+            &mut d,
+        );
         let top: Vec<Vec<u8>> = bitmap.iter().step_by(2).cloned().collect();
         let bot: Vec<Vec<u8>> = bitmap.iter().skip(1).step_by(2).cloned().collect();
         let (t, b) = (encode_field_8bit(&top), encode_field_8bit(&bot));
-        let mut od = vec![0, 1, version << 4, (t.len() >> 8) as u8, t.len() as u8, (b.len() >> 8) as u8, b.len() as u8];
+        let mut od = vec![
+            0,
+            1,
+            version << 4,
+            (t.len() >> 8) as u8,
+            t.len() as u8,
+            (b.len() >> 8) as u8,
+            b.len() as u8,
+        ];
         od.extend_from_slice(&t);
         od.extend_from_slice(&b);
         segment(0x13, page, &od, &mut d);
@@ -423,7 +510,9 @@ mod tests {
 
     #[test]
     fn display_roundtrip() {
-        let bmp: Vec<Vec<u8>> = (0..10).map(|y| (0..40).map(|x| ((x + y) % 7 == 0) as u8).collect()).collect();
+        let bmp: Vec<Vec<u8>> = (0..10)
+            .map(|y| (0..40).map(|x| ((x + y) % 7 == 0) as u8).collect())
+            .collect();
         let pes = display_set_pes(1, 0, 5.0, 100, 400, &bmp);
         let mut d = DvbSubDecoder::new(0x300, 1, 1);
         d.feed_pes(&pes);

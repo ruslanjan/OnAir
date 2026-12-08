@@ -5,7 +5,9 @@
 //! (`core/src/tv/teletext.cpp`) over the data unit decoder and renderer of `onair_dvbsi`.
 
 use crate::ts::{PesAssembler, TS_PACKET};
-use onair_dvbsi::teletext::{UNIT_FASTEXT, UNIT_HEADER, UNIT_IGNORE, UNIT_ROW, decode_unit, pes_units};
+use onair_dvbsi::teletext::{
+    UNIT_FASTEXT, UNIT_HEADER, UNIT_IGNORE, UNIT_ROW, decode_unit, pes_units,
+};
 use onair_dvbsi::ttxrender::{COLS, Cell, ROWS, render};
 use std::collections::BTreeMap;
 
@@ -73,7 +75,13 @@ impl TtxPage {
 
     /// The visible text of a subtitle page: the boxed cells of rows 1..23, empty rows left out.
     pub fn subtitle_text(&self) -> String {
-        self.lines(true).into_iter().skip(1).take(23).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+        self.lines(true)
+            .into_iter()
+            .skip(1)
+            .take(23)
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn lines(&self, boxed_only: bool) -> Vec<String> {
@@ -83,7 +91,11 @@ impl TtxPage {
                 let s: String = g[r * COLS..(r + 1) * COLS]
                     .iter()
                     .map(|c| {
-                        if c.mosaic != 0 || c.conceal != 0 || (boxed_only && c.boxed == 0) || c.dh == 2 {
+                        if c.mosaic != 0
+                            || c.conceal != 0
+                            || (boxed_only && c.boxed == 0)
+                            || c.dh == 2
+                        {
                             ' '
                         } else {
                             char::from_u32(c.ch).unwrap_or(' ')
@@ -91,7 +103,11 @@ impl TtxPage {
                     })
                     .collect();
                 let s = s.trim_end().to_owned();
-                if boxed_only { s.trim_start().to_owned() } else { s }
+                if boxed_only {
+                    s.trim_start().to_owned()
+                } else {
+                    s
+                }
             })
             .collect()
     }
@@ -155,7 +171,10 @@ impl TeletextDecoder {
         let n = pes_units(pes, &mut off).min(off.len());
         for &o in &off[..n] {
             let o = o as usize;
-            if let Some(u) = pes.get(o..o + 44).and_then(|s| <&[u8; 44]>::try_from(s).ok()) {
+            if let Some(u) = pes
+                .get(o..o + 44)
+                .and_then(|s| <&[u8; 44]>::try_from(s).ok())
+            {
                 self.data_unit(u);
             }
         }
@@ -192,7 +211,11 @@ impl TeletextDecoder {
                 }
                 let key = (d.number as u32) << 16 | d.subcode as u32;
                 if self.pages.len() >= MAX_PAGES && !self.pages.contains_key(&key) {
-                    let mut age: Vec<(u64, u32)> = self.pages.iter().map(|(k, e)| (e.live.version, *k)).collect();
+                    let mut age: Vec<(u64, u32)> = self
+                        .pages
+                        .iter()
+                        .map(|(k, e)| (e.live.version, *k))
+                        .collect();
                     age.sort_unstable();
                     for (_, k) in age.iter().take(512) {
                         self.pages.remove(k);
@@ -280,17 +303,26 @@ impl TeletextDecoder {
     /// Subcodes held for a page number.
     pub fn subpages(&self, number: u16) -> Vec<u16> {
         let lo = (number as u32) << 16;
-        self.pages.range(lo..lo + 0x10000).map(|(k, _)| (k & 0xFFFF) as u16).collect()
+        self.pages
+            .range(lo..lo + 0x10000)
+            .map(|(k, _)| (k & 0xFFFF) as u16)
+            .collect()
     }
 }
 
 /// Hamming 8/4 code words of the nibbles 0..15 (transmission order, EN 300 706 8.2).
-pub const HAMMING84: [u8; 16] = [0x15, 0x02, 0x49, 0x5E, 0x64, 0x73, 0x38, 0x2F, 0xD0, 0xC7, 0x8C, 0x9B, 0xA1, 0xB6, 0xFD, 0xEA];
+pub const HAMMING84: [u8; 16] = [
+    0x15, 0x02, 0x49, 0x5E, 0x64, 0x73, 0x38, 0x2F, 0xD0, 0xC7, 0x8C, 0x9B, 0xA1, 0xB6, 0xFD, 0xEA,
+];
 
 /// A 7 bit character with odd parity.
 pub fn odd_parity(c: u8) -> u8 {
     let c = c & 0x7F;
-    if c.count_ones() % 2 == 0 { c | 0x80 } else { c }
+    if c.count_ones().is_multiple_of(2) {
+        c | 0x80
+    } else {
+        c
+    }
 }
 
 /// Build the 44 byte data unit payload of a packet (as it is in the PES: bit reversed), for test signals.
@@ -334,8 +366,8 @@ pub fn header_data(page: u16, subcode: u16, erase: bool, subtitle: bool, text: &
 /// The data of a display row.
 pub fn row_data(text: &[u8]) -> [u8; 40] {
     let mut d = [0u8; 40];
-    for i in 0..40 {
-        d[i] = odd_parity(*text.get(i).unwrap_or(&b' '));
+    for (i, b) in d.iter_mut().enumerate() {
+        *b = odd_parity(*text.get(i).unwrap_or(&b' '));
     }
     d
 }
@@ -356,7 +388,7 @@ pub fn teletext_pes(units: &[[u8; 44]], pts: Option<f64>) -> Vec<u8> {
     pes.extend(std::iter::repeat_n(0xFF, pad));
     pes.extend_from_slice(&body);
     // 45 header bytes + data_identifier = 46, then 46 per unit: stuffing units make it a multiple of 184
-    while pes.len() % 184 != 0 {
+    while !pes.len().is_multiple_of(184) {
         pes.extend_from_slice(&[0xFF, 44]);
         pes.extend(std::iter::repeat_n(0xFF, 44));
     }
@@ -381,7 +413,11 @@ mod tests {
     #[test]
     fn page_roundtrip() {
         let units = [
-            encode_unit(1, 0, &header_data(100, 0, true, false, "OnAir 100 Tue 08 Dec")),
+            encode_unit(
+                1,
+                0,
+                &header_data(100, 0, true, false, "OnAir 100 Tue 08 Dec"),
+            ),
             encode_unit(1, 1, &row_data(b"Hello teletext")),
             encode_unit(1, 0, &header_data(101, 0, true, false, "next")),
         ];

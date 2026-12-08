@@ -41,7 +41,13 @@ pub struct PlayerSelection {
 
 impl Default for PlayerSelection {
     fn default() -> Self {
-        PlayerSelection { service: None, audio: 0, subtitles: SubtitleChoice::Auto, teletext_page: 100, video: true }
+        PlayerSelection {
+            service: None,
+            audio: 0,
+            subtitles: SubtitleChoice::Auto,
+            teletext_page: 100,
+            video: true,
+        }
     }
 }
 
@@ -51,7 +57,12 @@ pub fn subtitle_tracks(sv: &TsService) -> Vec<(u16, SubEntry)> {
         .streams
         .iter()
         .filter(|s| matches!(s.kind, StreamKind::Subtitles | StreamKind::Teletext))
-        .flat_map(|s| s.subs.iter().filter(|e| e.is_subtitle()).map(move |e| (s.pid, e.clone())))
+        .flat_map(|s| {
+            s.subs
+                .iter()
+                .filter(|e| e.is_subtitle())
+                .map(move |e| (s.pid, e.clone()))
+        })
         .collect();
     v.sort_by_key(|(_, e)| e.teletext);
     v
@@ -138,7 +149,10 @@ impl Player {
     pub fn select(&mut self, sel: PlayerSelection) {
         if sel != self.sel {
             self.sel = sel;
-            self.plan = Plan { sid: Some(u16::MAX), ..Default::default() }; // force a rebuild
+            self.plan = Plan {
+                sid: Some(u16::MAX),
+                ..Default::default()
+            }; // force a rebuild
         }
     }
 
@@ -153,14 +167,22 @@ impl Player {
         if let Some(sv) = pick_service(snap, self.sel.service) {
             plan.sid = Some(sv.id);
             plan.name = sv.display_name();
-            let audios: Vec<_> = sv.streams.iter().filter(|s| s.kind == StreamKind::Audio).collect();
+            let audios: Vec<_> = sv
+                .streams
+                .iter()
+                .filter(|s| s.kind == StreamKind::Audio)
+                .collect();
             if let Some(a) = audios.get(self.sel.audio).or(audios.first()) {
                 plan.audio = Some((a.pid, a.codec.clone()));
             }
             if let Some(v) = sv.streams.iter().find(|s| s.kind == StreamKind::Video) {
                 plan.video = Some((v.pid, v.codec.clone()));
             }
-            plan.teletext = sv.streams.iter().find(|s| s.kind == StreamKind::Teletext).map(|s| s.pid);
+            plan.teletext = sv
+                .streams
+                .iter()
+                .find(|s| s.kind == StreamKind::Teletext)
+                .map(|s| s.pid);
             let tracks = subtitle_tracks(sv);
             plan.sub = match self.sel.subtitles {
                 SubtitleChoice::Off => None,
@@ -172,13 +194,28 @@ impl Player {
             return;
         }
         if plan.audio != self.plan.audio {
-            self.audio_pes = plan.audio.as_ref().map(|(pid, _)| PesAssembler::new(*pid, 256 * 1024));
-            self.audio = plan.audio.as_ref().map(|(_, c)| AudioDecoder::new(AudioCodec::from_codec_name(c)));
+            self.audio_pes = plan
+                .audio
+                .as_ref()
+                .map(|(pid, _)| PesAssembler::new(*pid, 256 * 1024));
+            self.audio = plan
+                .audio
+                .as_ref()
+                .map(|(_, c)| AudioDecoder::new(AudioCodec::from_codec_name(c)));
         }
         if plan.video != self.plan.video {
-            self.video_codec = plan.video.as_ref().map_or(VideoCodec::Other, |(_, c)| VideoCodec::from_codec_name(c));
-            self.video_pes = plan.video.as_ref().map(|(pid, _)| PesAssembler::new(*pid, 4 << 20));
-            self.video = plan.video.as_ref().map(|_| VideoDecoder::new(self.video_codec));
+            self.video_codec = plan
+                .video
+                .as_ref()
+                .map_or(VideoCodec::Other, |(_, c)| VideoCodec::from_codec_name(c));
+            self.video_pes = plan
+                .video
+                .as_ref()
+                .map(|(pid, _)| PesAssembler::new(*pid, 4 << 20));
+            self.video = plan
+                .video
+                .as_ref()
+                .map(|_| VideoDecoder::new(self.video_codec));
             self.captions.reset();
             self.last_caption.clear();
         }
@@ -202,7 +239,10 @@ impl Player {
 
     /// Data was lost before the next packet.
     pub fn loss(&mut self) {
-        for p in [&mut self.audio_pes, &mut self.video_pes].into_iter().flatten() {
+        for p in [&mut self.audio_pes, &mut self.video_pes]
+            .into_iter()
+            .flatten()
+        {
             p.loss();
         }
         if let Some(a) = &mut self.audio {
@@ -239,7 +279,9 @@ impl Player {
     }
 
     fn pes(&mut self, is_audio: bool, pes: &[u8]) {
-        let Some(h) = parse_pes_header(pes) else { return };
+        let Some(h) = parse_pes_header(pes) else {
+            return;
+        };
         let es = &pes[h.payload.min(pes.len())..];
         if is_audio {
             if let Some(a) = &mut self.audio {
@@ -263,12 +305,11 @@ impl Player {
         if self.audio.as_ref().is_none_or(|a| a.frames == 0) {
             self.clock = h.pts.or(self.clock);
         }
-        if self.sel.video {
-            if let Some(v) = &mut self.video {
-                if let Some(img) = v.push(es, h.pts, &self.plan.name) {
-                    self.pending_image = Some(img);
-                }
-            }
+        if self.sel.video
+            && let Some(v) = &mut self.video
+            && let Some(img) = v.push(es, h.pts, &self.plan.name)
+        {
+            self.pending_image = Some(img);
         }
     }
 
@@ -279,11 +320,15 @@ impl Player {
 
     /// One line about what plays.
     pub fn describe(&self) -> String {
-        let Some(sid) = self.plan.sid else { return "no service to play".into() };
+        let Some(sid) = self.plan.sid else {
+            return "no service to play".into();
+        };
         let mut s = format!("{} ({sid})", self.plan.name);
         if let Some((_, c)) = &self.plan.audio {
             match &self.audio {
-                Some(a) if a.codec() == AudioCodec::Unsupported => s += &format!(", {c} sound: no decoder"),
+                Some(a) if a.codec() == AudioCodec::Unsupported => {
+                    s += &format!(", {c} sound: no decoder")
+                }
                 Some(a) if a.frames > 0 => s += &format!(", {c} {} Hz", a.stream_rate),
                 _ => s += &format!(", {c}"),
             }
@@ -312,14 +357,27 @@ impl Player {
     }
 
     /// Hand out what was decoded since the last call.
-    pub fn output(&mut self, audio: &mut Option<AudioBlock>, images: &mut Vec<ImageOut>, text: &mut Vec<TextOut>) {
-        if let Some(a) = &mut self.audio {
-            if a.pending() > 0 {
-                let ch = a.channels().max(1);
-                let s = a.take();
-                match audio {
-                    Some(b) if b.channels == ch && b.rate == OUT_RATE => b.samples.extend_from_slice(&s),
-                    _ => *audio = Some(AudioBlock { rate: OUT_RATE, channels: ch, samples: s }),
+    pub fn output(
+        &mut self,
+        audio: &mut Option<AudioBlock>,
+        images: &mut Vec<ImageOut>,
+        text: &mut Vec<TextOut>,
+    ) {
+        if let Some(a) = &mut self.audio
+            && a.pending() > 0
+        {
+            let ch = a.channels().max(1);
+            let s = a.take();
+            match audio {
+                Some(b) if b.channels == ch && b.rate == OUT_RATE => {
+                    b.samples.extend_from_slice(&s)
+                }
+                _ => {
+                    *audio = Some(AudioBlock {
+                        rate: OUT_RATE,
+                        channels: ch,
+                        samples: s,
+                    })
                 }
             }
         }
@@ -332,7 +390,10 @@ impl Player {
             let c = self.captions.at(clock);
             if c != self.last_caption {
                 if !c.is_empty() {
-                    text.push(TextOut { channel: "captions".into(), text: format!("{c}\n") });
+                    text.push(TextOut {
+                        channel: "captions".into(),
+                        text: format!("{c}\n"),
+                    });
                 }
                 self.last_caption = c;
             }
@@ -345,26 +406,46 @@ impl Player {
                 self.last_sub_seq = seq;
                 let img = match shown {
                     Some(s) => {
-                        let (w, h) = (s.disp_w.clamp(1, 4096) as usize, s.disp_h.clamp(1, 4096) as usize);
+                        let (w, h) = (
+                            s.disp_w.clamp(1, 4096) as usize,
+                            s.disp_h.clamp(1, 4096) as usize,
+                        );
                         let (w, h, rgba) = crate::video::scale(w, h, &s.composite());
-                        ImageOut { key: "subtitles".into(), title: "Subtitles".into(), width: w, height: h, rgba, partial: false }
+                        ImageOut {
+                            key: "subtitles".into(),
+                            title: "Subtitles".into(),
+                            width: w,
+                            height: h,
+                            rgba,
+                            partial: false,
+                        }
                     }
-                    None => ImageOut { key: "subtitles".into(), title: "Subtitles".into(), width: 1, height: 1, rgba: vec![0; 4], partial: false },
+                    None => ImageOut {
+                        key: "subtitles".into(),
+                        title: "Subtitles".into(),
+                        width: 1,
+                        height: 1,
+                        rgba: vec![0; 4],
+                        partial: false,
+                    },
                 };
                 images.push(img);
             }
         }
         // teletext: the subtitle page and the page asked for
         if let Some(t) = &self.teletext {
-            if let Some((_, e)) = self.plan.sub.as_ref().filter(|(_, e)| e.teletext) {
-                if let Some(p) = t.page(e.page, None).filter(|p| p.complete) {
-                    let s = p.subtitle_text();
-                    if s != self.last_ttx_sub {
-                        if !s.is_empty() {
-                            text.push(TextOut { channel: "subtitles".into(), text: format!("{s}\n") });
-                        }
-                        self.last_ttx_sub = s;
+            if let Some((_, e)) = self.plan.sub.as_ref().filter(|(_, e)| e.teletext)
+                && let Some(p) = t.page(e.page, None).filter(|p| p.complete)
+            {
+                let s = p.subtitle_text();
+                if s != self.last_ttx_sub {
+                    if !s.is_empty() {
+                        text.push(TextOut {
+                            channel: "subtitles".into(),
+                            text: format!("{s}\n"),
+                        });
                     }
+                    self.last_ttx_sub = s;
                 }
             }
             if let Some(p) = t.page(self.sel.teletext_page, None).filter(|p| p.complete) {
@@ -372,7 +453,10 @@ impl Player {
                 let body: String = full.lines().skip(1).collect::<Vec<_>>().join("\n");
                 if body != self.last_ttx_page {
                     self.last_ttx_page = body;
-                    text.push(TextOut { channel: "teletext".into(), text: format!("--- page {} ---\n{full}\n", p.number) });
+                    text.push(TextOut {
+                        channel: "teletext".into(),
+                        text: format!("--- page {} ---\n{full}\n", p.number),
+                    });
                 }
             }
         }

@@ -59,7 +59,11 @@ impl VideoDecoder {
         VideoDecoder {
             codec,
             #[cfg(feature = "video")]
-            dec: if codec == VideoCodec::H264 { openh264::decoder::Decoder::new().ok() } else { None },
+            dec: if codec == VideoCodec::H264 {
+                openh264::decoder::Decoder::new().ok()
+            } else {
+                None
+            },
             last_out: None,
             au_count: 0,
             frames: 0,
@@ -109,7 +113,14 @@ impl VideoDecoder {
             let (w, h, rgba) = pic?;
             self.last_out = pts.or(self.last_out);
             let (ow, oh, out) = scale(w, h, &rgba);
-            return Some(ImageOut { key: "video".into(), title: title.into(), width: ow, height: oh, rgba: out, partial: false });
+            Some(ImageOut {
+                key: "video".into(),
+                title: title.into(),
+                width: ow,
+                height: oh,
+                rgba: out,
+                partial: false,
+            })
         }
         #[cfg(not(feature = "video"))]
         {

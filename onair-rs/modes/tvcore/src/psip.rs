@@ -71,8 +71,11 @@ fn rd(s: &[u8], i: usize) -> usize {
 }
 
 /// The two code sets: (table 1 title / 2 description) -> prior symbol -> code (bit string) -> symbol.
+/// Code (length, bits) -> symbol.
+type CodeMap = HashMap<(u8, u32), u8>;
+
 struct Huff {
-    trees: [HashMap<u8, HashMap<(u8, u32), u8>>; 2],
+    trees: [HashMap<u8, CodeMap>; 2],
 }
 
 static HUFF: LazyLock<Huff> = LazyLock::new(|| {
@@ -86,14 +89,18 @@ static HUFF: LazyLock<Huff> = LazyLock::new(|| {
             continue;
         }
         let t = if f[0] == "T" { 0 } else { 1 };
-        let (Ok(p), Ok(sym)) = (f[1].parse::<u8>(), f[2].parse::<u8>()) else { continue };
+        let (Ok(p), Ok(sym)) = (f[1].parse::<u8>(), f[2].parse::<u8>()) else {
+            continue;
+        };
         let code = f[3];
         if code.is_empty() || code.len() > 32 {
             continue;
         }
         let v = u32::from_str_radix(code, 2).unwrap_or(0);
         let tree: &mut HashMap<u8, HashMap<(u8, u32), u8>> = &mut trees[t];
-        tree.entry(p).or_default().insert((code.len() as u8, v), sym);
+        tree.entry(p)
+            .or_default()
+            .insert((code.len() as u8, v), sym);
     }
     Huff { trees }
 });
@@ -108,7 +115,9 @@ pub fn huffman(p: &[u8], comp: u8) -> (String, bool) {
     let mut prior = 0u8;
     let mut out = String::new();
     loop {
-        let Some(tr) = h.get(&prior) else { return (out, false) };
+        let Some(tr) = h.get(&prior) else {
+            return (out, false);
+        };
         let mut sym = None;
         let (mut len, mut v) = (0u8, 0u32);
         while bit < total && len < 32 {
@@ -183,7 +192,10 @@ pub fn mss(p: &[u8]) -> (String, bool) {
         } else if comp != 0 {
             bad = true;
         } else if mode == 0x3F {
-            let u: Vec<u16> = d.chunks_exact(2).map(|c| ((c[0] as u16) << 8) | c[1] as u16).collect();
+            let u: Vec<u16> = d
+                .chunks_exact(2)
+                .map(|c| ((c[0] as u16) << 8) | c[1] as u16)
+                .collect();
             out.push_str(&String::from_utf16_lossy(&u));
         } else if mode <= 0x33 {
             for &b in d {
@@ -256,7 +268,8 @@ pub fn parse_eit(s: &[u8], st: &mut PsipState, out: &mut Vec<PsipEvent>) -> bool
             return false;
         }
         let eid = (((rd(s, i) & 0x3F) << 8) | rd(s, i + 1)) as u16;
-        let gps = ((rd(s, i + 2) << 24) | (rd(s, i + 3) << 16) | (rd(s, i + 4) << 8) | rd(s, i + 5)) as i64;
+        let gps = ((rd(s, i + 2) << 24) | (rd(s, i + 3) << 16) | (rd(s, i + 4) << 8) | rd(s, i + 5))
+            as i64;
         let dur = (((rd(s, i + 6) & 0x0F) << 16) | (rd(s, i + 7) << 8) | rd(s, i + 8)) as u32;
         let tl = rd(s, i + 9);
         if i + 10 + tl + 2 > end {
@@ -316,7 +329,18 @@ mod tests {
         let title = [1u8, b'e', b'n', b'g', 1, 0, 0, 4, b'N', b'e', b'w', b's'];
         assert_eq!(mss(&title), ("News".to_owned(), false));
         let mut s = vec![0xCB, 0xF0, 0, 0x00, 0x05, 0xC1, 0, 0, 0, 1];
-        s.extend_from_slice(&[0xC0, 0x07, 0x50, 0, 0, 0, 0xC0, 0x0E, 0x10, title.len() as u8]);
+        s.extend_from_slice(&[
+            0xC0,
+            0x07,
+            0x50,
+            0,
+            0,
+            0,
+            0xC0,
+            0x0E,
+            0x10,
+            title.len() as u8,
+        ]);
         s.extend_from_slice(&title);
         s.extend_from_slice(&[0xF0, 0]);
         let s = finish_section(s);
@@ -335,7 +359,11 @@ mod tests {
         // title table, prior 0: escape is 11001011, then 'A' plain, then from prior 'A' ... use escape + 0 to end.
         // prior 65 ('A') must have an escape code; find it in the table.
         let tr = &HUFF.trees[0];
-        let esc_a = tr[&65].iter().find(|(_, s)| **s == 27).map(|(k, _)| *k).unwrap();
+        let esc_a = tr[&65]
+            .iter()
+            .find(|(_, s)| **s == 27)
+            .map(|(k, _)| *k)
+            .unwrap();
         let mut bits: Vec<u8> = "11001011".bytes().map(|b| b - b'0').collect();
         bits.extend((0..8).rev().map(|k| (b'A' >> k) & 1));
         bits.extend((0..esc_a.0).rev().map(|k| ((esc_a.1 >> k) & 1) as u8));
