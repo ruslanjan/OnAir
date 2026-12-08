@@ -4,6 +4,7 @@
 //! OnAir modes: the VHF data links of aviation (VDL Modes 2, 3 and 4), ADS-L, Mode A/C replies and ASTERIX surveillance data.
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
+pub mod adsl;
 pub mod common;
 pub mod d8psk;
 pub mod modeac;
@@ -47,5 +48,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: modeac::receiver,
         generator: Some(modeac::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: adsl::ID,
+            name: "ADS-L",
+            group: "Aircraft Datalinks",
+            blurb: "ADS-L: light aircraft conspicuity on 868 and 869.5 MHz",
+            default_frequency: adsl::rx::DEFAULT_CENTER,
+            sample_rate: adsl::rx::RATE,
+            source_rate: adsl::rx::RATE,
+            bandwidth: 1_750_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "adsl ads-l adsl4 srd860 iconspicuity ogn flarm glider paraglider easa sesar 868 aviation",
+        },
+        receiver: adsl::receiver,
+        generator: Some(adsl::generator),
     },
 ];
