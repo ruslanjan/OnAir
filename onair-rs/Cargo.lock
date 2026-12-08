@@ -2613,6 +2613,9 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-dvbt",
+ "onair-mode-tvcore",
+ "rustfft",
 ]
 
 [[package]]
