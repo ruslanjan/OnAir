@@ -899,6 +899,14 @@ pub mod testutil {
         t.parse().unwrap_or(-999.0)
     }
 
+    /// The event lines without their time stamps (the time is that of the block the event was found in).
+    pub fn events(o: &RxOutput) -> Vec<String> {
+        o.text
+            .iter()
+            .map(|t| t.text.split_once(" s  ").map(|x| x.1).unwrap_or(&t.text).to_owned())
+            .collect()
+    }
+
     pub fn status_text(o: &RxOutput) -> String {
         fact(o, "status")
     }

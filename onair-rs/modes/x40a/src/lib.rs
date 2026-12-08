@@ -13,6 +13,11 @@
 pub mod common;
 pub mod darc;
 pub mod ammon;
+pub mod beacon;
+pub mod dopplerlog;
+pub mod fading;
+pub mod graves;
+pub mod jove;
 pub mod fmmon;
 pub mod marker;
 
@@ -105,5 +110,71 @@ pub const MODES: &[ModeDef] = &[
         "darc data radio channel fm 76 khz subcarrier msk 16 kbit/s multiplex japan broadcast vics traffic",
         darc::receiver,
         darc::generator,
+    ),
+
+    def(
+        graves::ID,
+        "GRAVES meteor echoes",
+        "Radar",
+        "GRAVES: meteor echo list",
+        143.050e6,
+        graves::RATE,
+        250_000.0,
+        4_000.0,
+        "graves radar 143.050 mhz meteor scatter echo doppler space surveillance france",
+        graves::receiver,
+        graves::generator,
+    ),
+    def(
+        dopplerlog::ID,
+        "Satellite Doppler curve logger",
+        "CubeSats & Small Sats",
+        "Doppler logger: TCA, Doppler span, slope, carrier",
+        435.0e6,
+        dopplerlog::RATE,
+        250_000.0,
+        30_000.0,
+        "doppler curve satellite beacon pass tca closest approach cubesat carrier frequency fit",
+        dopplerlog::receiver,
+        dopplerlog::generator,
+    ),
+    def(
+        jove::ID,
+        "Radio Jove bursts",
+        "Science & Sensing",
+        "Radio Jove: burst list",
+        20.1e6,
+        jove::RATE,
+        250_000.0,
+        12_000.0,
+        "radio jove jupiter sun solar burst 20.1 mhz s-burst l-burst radio astronomy",
+        jove::receiver,
+        jove::generator,
+    ),
+    def(
+        beacon::ID,
+        "Beacon propagation monitor",
+        "Science & Sensing",
+        "Beacon monitor: path class, level, Doppler spread",
+        144.4e6,
+        beacon::RATE,
+        250_000.0,
+        4_000.0,
+        "beacon propagation monitor aurora sporadic-e es tropo fading doppler spread cw 144 mhz 50 mhz 28 mhz ncdxf",
+        beacon::receiver,
+        beacon::generator,
+    ),
+    def(
+        fading::ID,
+        "Fading analyser",
+        "Science & Sensing",
+        "Fading: K-factor, fade rate and depth, Doppler spread",
+        144.4e6,
+        fading::RATE,
+        250_000.0,
+        6_000.0,
+        "fading analyser rician k factor rayleigh fade rate doppler spread multipath level distribution beacon path",
+        fading::receiver,
+        fading::generator,
     ),
 ];
