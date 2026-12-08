@@ -40,7 +40,15 @@ struct MeterDef {
     wize: bool,
 }
 
-const fn m(mfr: &'static str, id: u32, ver: u8, typ: u8, phy: Phy, enc: bool, wize: bool) -> MeterDef {
+const fn m(
+    mfr: &'static str,
+    id: u32,
+    ver: u8,
+    typ: u8,
+    phy: Phy,
+    enc: bool,
+    wize: bool,
+) -> MeterDef {
     MeterDef {
         mfr,
         id,
@@ -60,8 +68,8 @@ const METERS: [MeterDef; 9] = [
     m("SEN", 72004711, 0x0C, 0x16, Phy::C1B, false, false), // cold water, a long frame in format B
     m("QDS", 83001234, 0x05, 0x08, Phy::R2, false, false), // heat cost allocator
     m("ITW", 94005566, 0x02, 0x07, Phy::N1, false, false), // water on 169 MHz
-    m("SAG", 21436587, 0x01, 0x03, Phy::N24, true, true),  // Wize gas meter, 2.4 kbit/s, L7 encrypted
-    m("ITW", 13572468, 0x01, 0x07, Phy::N1, false, true),  // Wize water meter, key selector 0
+    m("SAG", 21436587, 0x01, 0x03, Phy::N24, true, true), // Wize gas meter, 2.4 kbit/s, L7 encrypted
+    m("ITW", 13572468, 0x01, 0x07, Phy::N1, false, true), // Wize water meter, key selector 0
 ];
 
 pub fn meter_count() -> usize {

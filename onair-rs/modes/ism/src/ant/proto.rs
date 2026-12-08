@@ -136,20 +136,134 @@ pub fn device_type_name(t: u8) -> &'static str {
 /// The ANT+ manufacturer ids that matter in practice, or "".
 pub fn manufacturer_name(id: i32) -> &'static str {
     const NAMES: [&str; 128] = [
-        "", "Garmin", "Garmin (FR405)", "Zephyr", "Dayton", "IDT", "SRM", "Quarq", "iBike", "Saris", "Spark HK", "Tanita",
-        "Echowell", "Dynastream OEM", "Nautilus", "Dynastream", "Timex", "Metrigear", "Xelic", "Beurer", "Cardiosport", "A&D",
-        "HMM", "Suunto", "Thita Elektronik", "G.Pulse", "Clean Mobile", "Pedal Brain", "Peaksware", "Saxonar",
-        "Lemond Fitness", "Dexcom", "Wahoo Fitness", "Octane Fitness", "Archinoetics", "The Hurt Box", "Citizen Systems",
-        "Magellan", "Osynce", "Holux", "Concept2", "", "One Giant Leap", "Ace Sensor", "Brim Brothers", "Xplova",
-        "Perception Digital", "BF1 Systems", "Pioneer", "Spantec", "Metalogics", "4iiii", "Seiko Epson", "Seiko Epson OEM",
-        "IFOR Powell", "Maxwell Guider", "StarTrac", "Breakaway", "Alatech", "MIO Technology", "Rotor", "Geonaute", "ID Bike",
-        "Specialized", "Wtek", "Physical Enterprises", "North Pole Engineering", "BKool", "Cateye", "Stages Cycling",
-        "Sigma Sport", "TomTom", "Peripedal", "Wattbike", "", "", "Moxy", "CicloSport", "Powerbahn", "Acorn Projects",
-        "Lifebeam", "Bontrager", "Wellgo", "Scosche", "Magura", "Woodway", "Elite", "Nielsen-Kellerman", "DK City", "Tacx",
-        "Direction Technology", "Magtonic", "1partcarbon", "Inside Ride", "Sound of Motion", "Stryd", "ICG", "DK City",
-        "Giant", "Look", "Polar", "Ritchey", "Schwinn", "LiveRider", "Grantham", "Sigma Sport", "Favero", "Trainingpeaks",
-        "Bryton", "SRAM", "Navman", "COBI", "Spivi", "Mio Magellan", "Mio Magellan", "Coros", "Shimano", "Mio Technology",
-        "Zwift", "JetBlack", "Lezyne", "Saris", "iFit", "Johnson Health Tech", "Keiser", "Precor", "Sole Fitness", "Zwift",
+        "",
+        "Garmin",
+        "Garmin (FR405)",
+        "Zephyr",
+        "Dayton",
+        "IDT",
+        "SRM",
+        "Quarq",
+        "iBike",
+        "Saris",
+        "Spark HK",
+        "Tanita",
+        "Echowell",
+        "Dynastream OEM",
+        "Nautilus",
+        "Dynastream",
+        "Timex",
+        "Metrigear",
+        "Xelic",
+        "Beurer",
+        "Cardiosport",
+        "A&D",
+        "HMM",
+        "Suunto",
+        "Thita Elektronik",
+        "G.Pulse",
+        "Clean Mobile",
+        "Pedal Brain",
+        "Peaksware",
+        "Saxonar",
+        "Lemond Fitness",
+        "Dexcom",
+        "Wahoo Fitness",
+        "Octane Fitness",
+        "Archinoetics",
+        "The Hurt Box",
+        "Citizen Systems",
+        "Magellan",
+        "Osynce",
+        "Holux",
+        "Concept2",
+        "",
+        "One Giant Leap",
+        "Ace Sensor",
+        "Brim Brothers",
+        "Xplova",
+        "Perception Digital",
+        "BF1 Systems",
+        "Pioneer",
+        "Spantec",
+        "Metalogics",
+        "4iiii",
+        "Seiko Epson",
+        "Seiko Epson OEM",
+        "IFOR Powell",
+        "Maxwell Guider",
+        "StarTrac",
+        "Breakaway",
+        "Alatech",
+        "MIO Technology",
+        "Rotor",
+        "Geonaute",
+        "ID Bike",
+        "Specialized",
+        "Wtek",
+        "Physical Enterprises",
+        "North Pole Engineering",
+        "BKool",
+        "Cateye",
+        "Stages Cycling",
+        "Sigma Sport",
+        "TomTom",
+        "Peripedal",
+        "Wattbike",
+        "",
+        "",
+        "Moxy",
+        "CicloSport",
+        "Powerbahn",
+        "Acorn Projects",
+        "Lifebeam",
+        "Bontrager",
+        "Wellgo",
+        "Scosche",
+        "Magura",
+        "Woodway",
+        "Elite",
+        "Nielsen-Kellerman",
+        "DK City",
+        "Tacx",
+        "Direction Technology",
+        "Magtonic",
+        "1partcarbon",
+        "Inside Ride",
+        "Sound of Motion",
+        "Stryd",
+        "ICG",
+        "DK City",
+        "Giant",
+        "Look",
+        "Polar",
+        "Ritchey",
+        "Schwinn",
+        "LiveRider",
+        "Grantham",
+        "Sigma Sport",
+        "Favero",
+        "Trainingpeaks",
+        "Bryton",
+        "SRAM",
+        "Navman",
+        "COBI",
+        "Spivi",
+        "Mio Magellan",
+        "Mio Magellan",
+        "Coros",
+        "Shimano",
+        "Mio Technology",
+        "Zwift",
+        "JetBlack",
+        "Lezyne",
+        "Saris",
+        "iFit",
+        "Johnson Health Tech",
+        "Keiser",
+        "Precor",
+        "Sole Fitness",
+        "Zwift",
     ];
     match id {
         255 => "development",
@@ -233,7 +347,12 @@ fn common_page(r: &mut Reading, p: &[u8]) {
             r.hw_rev = Some(p[3] as i32);
             r.manufacturer = Some(u16le(&p[4..]));
             r.model = Some(u16le(&p[6..]));
-            r.text = format!("{}, model {}, hardware rev {}", mfr_text(u16le(&p[4..])), u16le(&p[6..]), p[3]);
+            r.text = format!(
+                "{}, model {}, hardware rev {}",
+                mfr_text(u16le(&p[4..])),
+                u16le(&p[6..]),
+                p[3]
+            );
         }
         Some(81) => {
             r.page_name = "Product".into();
@@ -333,7 +452,10 @@ pub fn decode_payload(typ: u8, p: &[u8; PAYLOAD]) -> Reading {
             r.text = if p[7] > 0 {
                 format!("{} bpm, beat {} at {:.3} s{}", p[7], p[6], bt, extra)
             } else {
-                format!("no heart rate (sensor not on the skin?), beat {}{}", p[6], extra)
+                format!(
+                    "no heart rate (sensor not on the skin?), beat {}{}",
+                    p[6], extra
+                )
             };
         }
         BIKE_SPEED_CADENCE => {
@@ -398,12 +520,20 @@ pub fn decode_payload(typ: u8, p: &[u8; PAYLOAD]) -> Reading {
                     t += &format!(", {c} rpm");
                 }
                 if let Some(b) = r.pedal_power_pct {
-                    t += &format!(", {b}% {}", if p[2] & 0x80 != 0 { "right" } else { "pedal" });
+                    t += &format!(
+                        ", {b}% {}",
+                        if p[2] & 0x80 != 0 { "right" } else { "pedal" }
+                    );
                 }
                 r.text = t;
             }
             0x11 | 0x12 => {
-                r.page_name = if page == 0x12 { "Crank torque" } else { "Wheel torque" }.into();
+                r.page_name = if page == 0x12 {
+                    "Crank torque"
+                } else {
+                    "Wheel torque"
+                }
+                .into();
                 r.inst_cadence_rpm = (p[3] != 0xFF).then_some(p[3] as i32);
                 r.text = format!(
                     "{} torque page, {} rpm",

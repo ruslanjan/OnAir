@@ -62,7 +62,11 @@ fn check(r: &Run, encrypted: bool) -> BTreeSet<String> {
     }
     let mut ids = BTreeSet::new();
     for d in &r.decodes {
-        assert!(want.contains(field(d, "hex")), "unknown frame {}", d.summary);
+        assert!(
+            want.contains(field(d, "hex")),
+            "unknown frame {}",
+            d.summary
+        );
         ids.insert(format!("{} {}", field(d, "manufacturer"), field(d, "id")));
     }
     ids
@@ -88,8 +92,9 @@ fn protocol_vectors() {
     }
     // hand-made records: types, extension bytes, negative BCD, date, variable length, special DIFs
     let d = [
-        0x01, 0x13, 0x7F, 0x82, 0x01, 0x13, 0x10, 0x00, 0x0A, 0x5A, 0x34, 0x12, 0x0B, 0x2D, 0x99, 0x99, 0xF9, 0x02, 0x6C, 0x21,
-        0x3A, 0x0D, 0x78, 0x03, b'A', b'B', b'C', 0x2F, 0x2F, 0x0F, 0x01, 0x02,
+        0x01, 0x13, 0x7F, 0x82, 0x01, 0x13, 0x10, 0x00, 0x0A, 0x5A, 0x34, 0x12, 0x0B, 0x2D, 0x99,
+        0x99, 0xF9, 0x02, 0x6C, 0x21, 0x3A, 0x0D, 0x78, 0x03, b'A', b'B', b'C', 0x2F, 0x2F, 0x0F,
+        0x01, 0x02,
     ];
     let (mut r, mut m) = (Vec::new(), false);
     assert!(parse_records(&d, &mut r, &mut m) && m);
@@ -101,19 +106,23 @@ fn protocol_vectors() {
     assert_eq!(r[4].value, "2025-10-01");
     assert_eq!(r[5].value, "CBA");
     // long DIFE chains keep every storage bit
-    let d9 = [0x84, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x0F, 0x13, 0x01, 0, 0, 0];
+    let d9 = [
+        0x84, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x0F, 0x13, 0x01, 0, 0, 0,
+    ];
     r.clear();
     assert!(parse_records(&d9, &mut r, &mut m));
     assert_eq!((r.len(), r[0].storage), (1, 0x1FFFFFFFFE));
     assert_eq!(r[0].note, "storage 137438953470");
-    let d10 = [0xC4, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x0F, 0x13, 0x01, 0, 0, 0];
+    let d10 = [
+        0xC4, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x0F, 0x13, 0x01, 0, 0, 0,
+    ];
     r.clear();
     assert!(parse_records(&d10, &mut r, &mut m));
     assert_eq!(r[0].storage, 0x1FFFFFFFFFF);
     // ELL: the encryption mode is bits 29-31 of the session number
     let mut body = vec![
-        0x44, 0x2D, 0x2C, 0x78, 0x56, 0x34, 0x12, 0x01, 0x07, 0x8D, 0x20, 0x01, 0xE0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7A, 0x01,
-        0x00, 0x00, 0x00, 0x04, 0x13, 0x10, 0x27, 0x00, 0x00,
+        0x44, 0x2D, 0x2C, 0x78, 0x56, 0x34, 0x12, 0x01, 0x07, 0x8D, 0x20, 0x01, 0xE0, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x7A, 0x01, 0x00, 0x00, 0x00, 0x04, 0x13, 0x10, 0x27, 0x00, 0x00,
     ];
     let (f, ok) = parse_frame(&build_frame(&body, false), false);
     assert!(ok && !f.encrypted && !f.records.is_empty());
@@ -127,7 +136,10 @@ fn protocol_vectors() {
         let fb = ph == Phy::C1B || meter_is_wize(mi);
         assert_eq!(air_length(air[0], fb), air.len());
         let (f, ok) = parse_frame(&air, fb);
-        assert!(ok && f.crc_ok && f.mfr.len() == 3 && f.id.len() == 8, "meter {mi}");
+        assert!(
+            ok && f.crc_ok && f.mfr.len() == 3 && f.id.len() == 8,
+            "meter {mi}"
+        );
         if meter_is_wize(mi) {
             assert!(f.wize.is_some() && f.records.is_empty());
         } else if mi == 2 {
@@ -140,7 +152,10 @@ fn protocol_vectors() {
         bad[k] ^= 0x10;
         assert!(!parse_frame(&bad, fb).1, "meter {mi}: damaged frame passes");
         if mi == 0 {
-            assert_eq!((f.mfr.as_str(), f.id.as_str(), f.type_name), ("KAM", "12345678", "water"));
+            assert_eq!(
+                (f.mfr.as_str(), f.id.as_str(), f.type_name),
+                ("KAM", "12345678", "water")
+            );
             assert!(f.records.iter().any(|r| r.value == "123.465 m3"));
         }
         if ph == Phy::C1B {
@@ -293,6 +308,9 @@ fn snr_sweep() {
                 *m.entry(phy_name(*p).to_string()).or_default() += 1;
                 m
             });
-        println!("{snr} dB: meters {} decoded {per:?} sent {sent:?}", ids.len());
+        println!(
+            "{snr} dB: meters {} decoded {per:?} sent {sent:?}",
+            ids.len()
+        );
     }
 }

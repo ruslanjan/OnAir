@@ -14,7 +14,15 @@ pub enum Phy {
     N24,
 }
 
-pub const ALL_PHYS: [Phy; 7] = [Phy::S1, Phy::T1, Phy::C1A, Phy::C1B, Phy::R2, Phy::N1, Phy::N24];
+pub const ALL_PHYS: [Phy; 7] = [
+    Phy::S1,
+    Phy::T1,
+    Phy::C1A,
+    Phy::C1B,
+    Phy::R2,
+    Phy::N1,
+    Phy::N24,
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Coding {
@@ -536,13 +544,25 @@ pub fn parse_records(d: &[u8], out: &mut Vec<Record>, mfr_data: &mut bool) -> bo
             note = format!("storage {}", r.storage);
         }
         if r.tariff != 0 {
-            note += &format!("{}tariff {}", if note.is_empty() { "" } else { ", " }, r.tariff);
+            note += &format!(
+                "{}tariff {}",
+                if note.is_empty() { "" } else { ", " },
+                r.tariff
+            );
         }
         if r.subunit != 0 {
-            note += &format!("{}subunit {}", if note.is_empty() { "" } else { ", " }, r.subunit);
+            note += &format!(
+                "{}subunit {}",
+                if note.is_empty() { "" } else { ", " },
+                r.subunit
+            );
         }
         if r.func != 0 {
-            note += &format!("{}{}", if note.is_empty() { "" } else { ", " }, FN[r.func as usize]);
+            note += &format!(
+                "{}{}",
+                if note.is_empty() { "" } else { ", " },
+                FN[r.func as usize]
+            );
         }
         r.note = note;
         out.push(r);

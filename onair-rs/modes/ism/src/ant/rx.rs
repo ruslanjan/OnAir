@@ -135,7 +135,12 @@ impl AntReceiver {
         let dec = (self.rate / OUT).round();
         self.ddc = if self.rate.is_finite() && dec >= 1.0 && (dec * OUT - self.rate).abs() < 1.0 {
             let l = ((6.5 * self.rate / 1e6).ceil() as usize).max(15) | 1;
-            Some(Ddc::new(self.rate, 0.0, dec as usize, lowpass(l, 650e3 / self.rate)))
+            Some(Ddc::new(
+                self.rate,
+                0.0,
+                dec as usize,
+                lowpass(l, 650e3 / self.rate),
+            ))
         } else {
             None
         };
@@ -202,7 +207,11 @@ impl AntReceiver {
         self.g += 1;
         let g = self.g;
         // a sync pattern only counts with a signal under it
-        if g >= self.skip_until && g >= MEAN as i64 && p_avg > 6.0 * self.noise_floor && self.cands.len() < CAND_MAX {
+        if g >= self.skip_until
+            && g >= MEAN as i64
+            && p_avg > 6.0 * self.noise_floor
+            && self.cands.len() < CAND_MAX
+        {
             // the ANT+ sync: correlation of the 24 smoothed bit values with the known pattern
             let mut v = [0f32; 24];
             let mut m = 0f32;
@@ -214,7 +223,11 @@ impl AntReceiver {
             let (mut dot, mut en) = (0f32, 0f32);
             for k in 0..24 {
                 let d = v[k] - m;
-                dot += if (SYNC_PLUS >> (23 - k)) & 1 != 0 { d } else { -d };
+                dot += if (SYNC_PLUS >> (23 - k)) & 1 != 0 {
+                    d
+                } else {
+                    -d
+                };
                 en += d.abs();
             }
             if en > 24.0 * 20e3 && dot > 0.72 * en {
@@ -317,7 +330,11 @@ impl AntReceiver {
         let dev = (m1b - m0b) / 2.0;
         let mut var = 0f64;
         for k in 0..24 {
-            let want = if (known >> (23 - k)) & 1 != 0 { m1b } else { m0b };
+            let want = if (known >> (23 - k)) & 1 != 0 {
+                m1b
+            } else {
+                m0b
+            };
             let v = self.at(best - (23 - k) * sps) as f64 - want;
             var += v * v;
         }
@@ -395,10 +412,9 @@ impl AntReceiver {
             Some(s) => 0.8 * s + 0.2 * snr,
         });
         let r = proto::decode_payload(f.typ(), &f.payload);
-        let pos = self
-            .devices
-            .iter()
-            .position(|d| d.number == f.device_number && d.typ == f.typ() && d.trans == f.trans_type);
+        let pos = self.devices.iter().position(|d| {
+            d.number == f.device_number && d.typ == f.typ() && d.trans == f.trans_type
+        });
         let idx = match pos {
             Some(i) => i,
             None => {
@@ -480,7 +496,12 @@ impl AntReceiver {
             }
             proto::BIKE_SPEED_CADENCE | proto::BIKE_SPEED | proto::BIKE_CADENCE => {
                 let delta = |now: (i32, i32), last: Option<(i32, i32)>| {
-                    last.map(|(lt, lr)| ((now.0 - lt).rem_euclid(65536), (now.1 - lr).rem_euclid(65536)))
+                    last.map(|(lt, lr)| {
+                        (
+                            (now.0 - lt).rem_euclid(65536),
+                            (now.1 - lr).rem_euclid(65536),
+                        )
+                    })
                 };
                 if let (Some(t), Some(n)) = (r.cadence_event_time, r.cadence_revs) {
                     if let Some((dt, dr)) = delta((t, n), d.last_cad)
@@ -488,7 +509,8 @@ impl AntReceiver {
                         && dr > 0
                         && dr < 50
                     {
-                        d.cadence_rpm = Some((dr as f64 * 60.0 * 1024.0 / dt as f64).round() as i32);
+                        d.cadence_rpm =
+                            Some((dr as f64 * 60.0 * 1024.0 / dt as f64).round() as i32);
                     }
                     d.last_cad = Some((t, n));
                 }
@@ -514,10 +536,8 @@ impl AntReceiver {
                     d.cadence_rpm = r.sdm_cadence_spm;
                 }
             }
-            proto::ENVIRONMENT => {
-                if r.temperature_c.is_some() {
-                    d.temperature_c = r.temperature_c;
-                }
+            proto::ENVIRONMENT if r.temperature_c.is_some() => {
+                d.temperature_c = r.temperature_c;
             }
             _ => {}
         }
@@ -539,7 +559,10 @@ impl AntReceiver {
         };
         let mut dec = Decode::new(
             self.mode,
-            format!("{type_name} {}: {}: {}", f.device_number, r.page_name, r.text),
+            format!(
+                "{type_name} {}: {}: {}",
+                f.device_number, r.page_name, r.text
+            ),
         )
         .field("model", type_name)
         .field("id", f.device_number)
@@ -669,7 +692,10 @@ impl Receiver for AntReceiver {
             ddc.process(&[x], &mut self.tmp);
             if let Some(&y) = self.tmp.first() {
                 self.demod(y);
-                if self.cands.front().is_some_and(|c| c.0 + NEED < self.base + self.fb.len() as i64)
+                if self
+                    .cands
+                    .front()
+                    .is_some_and(|c| c.0 + NEED < self.base + self.fb.len() as i64)
                     || self.fb.len() > 2 * 65536
                 {
                     self.process_cands(out);
@@ -710,8 +736,18 @@ impl Receiver for AntReceiver {
 
     fn params(&self) -> Vec<Param> {
         vec![
-            Param::bool("any_network", "Other ANT networks too (not only ANT+)", self.any_net),
-            Param::float("wheel_mm", "Wheel circumference, mm", self.wheel_mm, 1000.0, 3000.0),
+            Param::bool(
+                "any_network",
+                "Other ANT networks too (not only ANT+)",
+                self.any_net,
+            ),
+            Param::float(
+                "wheel_mm",
+                "Wheel circumference, mm",
+                self.wheel_mm,
+                1000.0,
+                3000.0,
+            ),
             Param::bool("clear", "Clear the sensor list", false),
         ]
     }

@@ -20,6 +20,7 @@ use onair_core::{ModeDef, ModeInfo};
 
 pub mod ant;
 pub mod ism;
+pub mod nfc;
 pub mod util;
 pub mod wmbus;
 pub mod zwave;
@@ -112,5 +113,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: ant::receiver,
         generator: Some(ant::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: nfc::ID,
+            name: "NFC / RFID 13.56 MHz",
+            group: GROUP,
+            blurb: "NFC and 13.56 MHz RFID: ISO 14443 Type A reader and tag frames, REQB / ATQB, ISO 15693 inventory, tag UIDs and NDEF (receive only)",
+            default_frequency: nfc::DEFAULT_HZ,
+            sample_rate: nfc::RATE,
+            source_rate: nfc::RATE,
+            bandwidth: 2.4e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "nfc rfid 13.56 iso 14443 15693 mifare ntag type a type b reqa atqa sak uid ndef tag reader contactless",
+        },
+        receiver: nfc::receiver,
+        generator: Some(nfc::generator),
     },
 ];

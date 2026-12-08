@@ -191,7 +191,7 @@ impl WmbusReceiver {
         self.n_in = 0;
         self.done.clear();
         self.changed = true;
-        if !(self.rate >= super::MIN_RATE - 1.0) {
+        if self.rate.is_nan() || self.rate < super::MIN_RATE - 1.0 {
             return;
         }
         for mut d in proto::channel_plan(self.centre, self.rate) {
@@ -352,9 +352,7 @@ impl WmbusReceiver {
             .field("ci", format!("{:02X} {}", f.ci, f.ci_name))
             .field("encrypted", f.encrypted);
             if f.short_header || f.long_header {
-                dec = dec
-                    .field("access", f.acc)
-                    .field("status", &f.status_text);
+                dec = dec.field("access", f.acc).field("status", &f.status_text);
             }
             if let Some(w) = &f.wize {
                 dec = dec
@@ -831,9 +829,7 @@ impl Receiver for WmbusReceiver {
                         before
                             .iter()
                             .chain(after.iter())
-                            .filter(|o| {
-                                !o.def.wide && (o.def.freq_hz - c.def.freq_hz).abs() < 15e3
-                            })
+                            .filter(|o| !o.def.wide && (o.def.freq_hz - c.def.freq_hz).abs() < 15e3)
                             .map(|o| o.p_fast)
                             .fold(0.0, f64::max)
                     };
