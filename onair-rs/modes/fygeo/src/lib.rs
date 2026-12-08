@@ -7,7 +7,9 @@
 #![allow(
     clippy::needless_range_loop,
     clippy::too_many_arguments,
-    clippy::manual_range_contains
+    clippy::manual_range_contains,
+    clippy::collapsible_if,
+    clippy::should_implement_trait
 )]
 
 use onair_core::{Error, ModeDef, ModeId, ModeInfo, Result};

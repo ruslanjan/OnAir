@@ -113,7 +113,7 @@ pub fn test_files(encrypt_visible: bool) -> Vec<TestFile> {
             if c == 1 && encrypt_visible {
                 hd.key_no = 1;
                 // 64 bit alignment of DES, counted in the data field length
-                while data.len() % 8 != 0 {
+                while !data.len().is_multiple_of(8) {
                     data.push(0);
                 }
                 crate::des::Des::new(&TEST_KEY).ecb(&mut data, false);
