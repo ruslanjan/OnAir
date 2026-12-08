@@ -180,42 +180,47 @@ const SY: [i16; 32] = {
     t
 };
 
-/// Viterbi over `soft.len() / 2` steps with the trace-back from the best final state. Returns the best metric.
-/// The i16 metrics wrap; their spread stays far below 2^15, so the comparisons of differences are exact.
-pub fn viterbi(soft: &[i8], bits: &mut Vec<u8>, dec: &mut Vec<u64>) -> i64 {
-    let steps = soft.len() / 2;
-    bits.clear();
-    bits.resize(steps, 0);
+#[inline(always)]
+fn step(n: &[i16; 64], a: i16, b: i16, nn: &mut [i16; 64], d: &mut [u8; 64]) {
+    let mut ev = [0i16; 32];
+    let mut od = [0i16; 32];
+    for j in 0..32 {
+        ev[j] = n[2 * j];
+        od[j] = n[2 * j + 1];
+    }
+    let mut lo = [0i16; 32];
+    let mut hi = [0i16; 32];
+    for j in 0..32 {
+        let m = SX[j].wrapping_mul(a).wrapping_add(SY[j].wrapping_mul(b));
+        let p0 = ev[j].wrapping_add(m);
+        let p1 = od[j].wrapping_sub(m);
+        let r0 = ev[j].wrapping_sub(m);
+        let r1 = od[j].wrapping_add(m);
+        let c0 = p1.wrapping_sub(p0) > 0;
+        let c1 = r1.wrapping_sub(r0) > 0;
+        lo[j] = if c0 { p1 } else { p0 };
+        hi[j] = if c1 { r1 } else { r0 };
+        d[j] = c0 as u8;
+        d[j + 32] = c1 as u8;
+    }
+    nn[..32].copy_from_slice(&lo);
+    nn[32..].copy_from_slice(&hi);
+}
+
+/// One chunk: the trace-back from the best final state. Returns the best metric. The i16 metrics wrap; their
+/// spread stays far below 2^15, so the comparisons of differences are exact.
+fn decode_chunk(soft: &[i8], bits: &mut [u8], dec: &mut Vec<[u8; 64]>) -> i64 {
+    let steps = (soft.len() / 2).min(bits.len());
     dec.clear();
-    dec.resize(steps, 0);
+    dec.resize(steps, [0; 64]);
     let mut n = [0i16; 64];
+    let mut nn = [0i16; 64];
     let mut off = 0i64;
     for t in 0..steps {
-        let a = soft[2 * t] as i16;
-        let b = soft[2 * t + 1] as i16;
-        let mut lo = [0i16; 32];
-        let mut hi = [0i16; 32];
-        let mut d = 0u64;
-        for j in 0..32 {
-            let m = SX[j].wrapping_mul(a).wrapping_add(SY[j].wrapping_mul(b));
-            let ev = n[2 * j];
-            let od = n[2 * j + 1];
-            let p0 = ev.wrapping_add(m);
-            let p1 = od.wrapping_sub(m);
-            let r0 = ev.wrapping_sub(m);
-            let r1 = od.wrapping_add(m);
-            let c0 = p1.wrapping_sub(p0) > 0;
-            let c1 = r1.wrapping_sub(r0) > 0;
-            lo[j] = if c0 { p1 } else { p0 };
-            hi[j] = if c1 { r1 } else { r0 };
-            d |= (c0 as u64) << j;
-            d |= (c1 as u64) << (j + 32);
-        }
-        dec[t] = d;
-        let r = lo[0];
-        for j in 0..32 {
-            n[j] = lo[j].wrapping_sub(r);
-            n[j + 32] = hi[j].wrapping_sub(r);
+        step(&n, soft[2 * t] as i16, soft[2 * t + 1] as i16, &mut nn, &mut dec[t]);
+        let r = nn[0];
+        for (x, y) in n.iter_mut().zip(nn.iter()) {
+            *x = y.wrapping_sub(r);
         }
         off += r as i64;
     }
@@ -228,10 +233,37 @@ pub fn viterbi(soft: &[i8], bits: &mut Vec<u8>, dec: &mut Vec<u64>) -> i64 {
     let best = off + n[state] as i64;
     for t in (0..steps).rev() {
         bits[t] = (state >> 5) as u8;
-        let b = ((dec[t] >> state) & 1) as usize;
-        state = ((state & 31) << 1) | b;
+        state = ((state & 31) << 1) | dec[t][state] as usize;
     }
     best
+}
+
+/// Viterbi over `soft.len() / 2` steps, in chunks of 16384 steps with 192 steps of overlap each way, decoded in
+/// parallel. Returns the summed best metrics.
+pub fn viterbi(soft: &[i8], bits: &mut Vec<u8>) -> i64 {
+    use rayon::prelude::*;
+    const C: usize = 16384;
+    const L: usize = 192;
+    let steps = soft.len() / 2;
+    bits.clear();
+    bits.resize(steps, 0);
+    if steps == 0 {
+        return 0;
+    }
+    bits.par_chunks_mut(C)
+        .enumerate()
+        .map(|(ci, out)| {
+            let a = ci * C;
+            let b = a + out.len();
+            let lo = a.saturating_sub(L);
+            let hi = (b + L).min(steps);
+            let mut tmp = vec![0u8; hi - lo];
+            let mut dec = Vec::new();
+            let m = decode_chunk(&soft[2 * lo..2 * hi], &mut tmp, &mut dec);
+            out.copy_from_slice(&tmp[a - lo..b - lo]);
+            m
+        })
+        .sum()
 }
 
 #[cfg(test)]
@@ -254,8 +286,8 @@ mod tests {
             let llr: Vec<f32> = coded.iter().map(|&c| if c != 0 { -1.0 } else { 1.0 }).collect();
             let mut soft = Vec::new();
             depuncture(&llr, rate, 20.0, &mut soft);
-            let (mut out, mut dec) = (Vec::new(), Vec::new());
-            viterbi(&soft, &mut out, &mut dec);
+            let mut out = Vec::new();
+            viterbi(&soft, &mut out);
             assert_eq!(&out[..2900], &bits[..2900], "rate {rate}");
         }
     }

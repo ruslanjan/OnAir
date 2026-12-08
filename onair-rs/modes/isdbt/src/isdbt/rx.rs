@@ -350,13 +350,6 @@ impl IsdbtRx {
         self.rs_out.clear();
         self.resampler.process(src, &mut self.rs_out);
         self.buf.extend_from_slice(&self.rs_out);
-        if !self.tmcc_ok {
-            self.searched_since += x.len() as i64;
-            if self.searched_since > (3.0 * self.in_rate) as i64 {
-                self.next_candidate();
-                return;
-            }
-        }
         for _ in 0..100_000 {
             if self.state == State::Searching {
                 let need = (6 * (8192 + 2048) + 8192 + 2048) / self.dec();
@@ -364,10 +357,10 @@ impl IsdbtRx {
                     break;
                 }
                 if !self.acquire() {
-                    let drop = self.buf.len() - need / 2;
+                    // the analysis window is the start of the buffer: move on by half of what it needs
+                    let drop = (need / 2).min(self.buf.len());
                     self.buf.drain(..drop);
                     self.base += drop as i64;
-                    break;
                 }
             } else {
                 if !self.step() {
@@ -382,6 +375,12 @@ impl IsdbtRx {
                     self.buf.drain(..drop);
                     self.base += drop as i64;
                 }
+            }
+        }
+        if !self.tmcc_ok {
+            self.searched_since += x.len() as i64;
+            if self.searched_since > (3.0 * self.in_rate) as i64 {
+                self.next_candidate();
             }
         }
         // bounded memory whatever happens
@@ -417,7 +416,7 @@ impl IsdbtRx {
             }
             let b = avail.min((if self.tsb != 0 { 32 } else { 8 }) * (n + n / 4) + n);
             let dn = b - n;
-            let off = avail - b;
+            let off = 0;
             let mut cum = vec![(0.0f64, 0.0f64); dn + 1];
             let mut en = vec![0.0f64; dn + 1];
             let (mut ar, mut ai, mut ea) = (0.0, 0.0, 0.0);

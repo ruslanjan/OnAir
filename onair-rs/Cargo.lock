@@ -2719,6 +2719,7 @@ dependencies = [
  "onair-dsp",
  "onair-mode-tvcore",
  "onair_fec",
+ "rayon",
  "rustfft",
 ]
 

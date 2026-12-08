@@ -82,3 +82,60 @@ fn mode3_partial_64qam_clean() {
     eprintln!("{c:?} snr {:.1} {:?}", rx.snr_db(), rx.params());
     expect(&c, &p, 2);
 }
+
+#[test]
+fn mode3_offsets_cfo_plus_clock() {
+    let p = default_params();
+    let (c, rx) = run(&Case { p, frames: 10, snr: 24.0, cfo: 31_300.0, ppm: 5.0, block: 4096 });
+    eprintln!("{c:?} cfo {:.0} sro {:.1} snr {:.1}", rx.cfo_hz(), rx.sro_ppm(), rx.snr_db());
+    expect(&c, &p, 2);
+}
+
+#[test]
+fn mode2_three_layers_dqpsk_negative_offsets() {
+    let p = Params {
+        mode: 2,
+        guard: GI16,
+        partial: false,
+        layer: [
+            Layer::new(2, DQPSK, R12, 1),
+            Layer::new(8, QAM16, R23, 1),
+            Layer::new(3, QPSK, R34, 0),
+        ],
+        ..Params::default()
+    };
+    let (c, rx) = run(&Case { p, frames: 9, snr: 20.0, cfo: -12_300.0, ppm: -4.0, block: 37 });
+    eprintln!("{c:?} cfo {:.0} sro {:.1}", rx.cfo_hz(), rx.sro_ppm());
+    expect(&c, &p, 2);
+}
+
+#[test]
+fn mode1_gi4_qpsk_low_snr() {
+    let p = Params {
+        mode: 1,
+        guard: GI4,
+        partial: false,
+        layer: [Layer::new(13, QPSK, R12, 1), Layer::default(), Layer::default()],
+        ..Params::default()
+    };
+    let (c, rx) = run(&Case { p, frames: 12, snr: 5.0, cfo: 2_000.0, ppm: 0.0, block: 4096 });
+    eprintln!("{c:?} snr {:.1}", rx.snr_db());
+    expect(&c, &p, 2);
+}
+
+#[test]
+#[ignore]
+fn bench_split() {
+    let p = default_params();
+    let mut g = Generator::new(p, counting_source(1)).unwrap();
+    let t = std::time::Instant::now();
+    let mut f = Vec::new();
+    for _ in 0..8 {
+        g.next_frame(&mut f);
+    }
+    eprintln!("gen 8 frames {:?}", t.elapsed());
+    let mut rx = IsdbtRx::new(g.sample_rate(), 6, 0);
+    let t = std::time::Instant::now();
+    rx.feed(&f);
+    eprintln!("rx 8 frames {:?} packets {}", t.elapsed(), rx.packets.len());
+}

@@ -33,6 +33,9 @@ pub struct TrackingResampler {
     im: Vec<f32>,
     pos: f64,
     ok: bool,
+    /// Equal rates and no correction yet: the samples go straight through (the last few are kept so that the
+    /// filter can take over seamlessly at the first correction).
+    pass: bool,
 }
 
 impl Default for TrackingResampler {
@@ -46,6 +49,7 @@ impl Default for TrackingResampler {
             im: Vec::new(),
             pos: 0.0,
             ok: false,
+            pass: false,
         }
     }
 }
@@ -88,6 +92,7 @@ impl TrackingResampler {
             }
         }
         self.ok = true;
+        self.pass = (ratio - 1.0).abs() < 1e-12;
         self.reset();
         true
     }
@@ -100,8 +105,13 @@ impl TrackingResampler {
 
     /// Scales the step (input samples per output sample).
     pub fn scale_step(&mut self, f: f64) {
-        if f.is_finite() && f > 0.5 && f < 2.0 {
+        if f.is_finite() && f > 0.5 && f < 2.0 && f != 1.0 {
             self.step *= f;
+            if self.pass {
+                // the history holds the last input samples: the next output falls on the next input sample
+                self.pass = false;
+                self.pos = self.re.len() as f64;
+            }
         }
     }
 
@@ -112,6 +122,19 @@ impl TrackingResampler {
     /// Appends the resampled samples to `out`.
     pub fn process(&mut self, input: &[Complex32], out: &mut Vec<Complex32>) {
         if !self.ok || input.is_empty() {
+            return;
+        }
+        if self.pass {
+            out.extend_from_slice(input);
+            let keep = self.half + 2;
+            let tail = &input[input.len().saturating_sub(keep)..];
+            let drop = (self.re.len() + tail.len()).saturating_sub(keep);
+            self.re.drain(..drop);
+            self.im.drain(..drop);
+            for v in tail {
+                self.re.push(v.re);
+                self.im.push(v.im);
+            }
             return;
         }
         for v in input {

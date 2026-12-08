@@ -80,7 +80,6 @@ struct LayerDecoder {
     soft: Vec<i8>,
     window: Vec<i8>,
     dec_bits: Vec<u8>,
-    dec_work: Vec<u64>,
     index: usize,
 }
 
@@ -194,7 +193,7 @@ impl LayerDecoder {
         self.window.extend_from_slice(&self.carry);
         self.window.extend_from_slice(&self.soft);
         let steps = self.window.len() / 2;
-        let metric = viterbi(&self.window, &mut self.dec_bits, &mut self.dec_work);
+        let metric = viterbi(&self.window, &mut self.dec_bits);
         self.st.viterbi_margin = if steps > 0 {
             metric as f64 / (steps as f64 * 2.0 * 22.0)
         } else {
