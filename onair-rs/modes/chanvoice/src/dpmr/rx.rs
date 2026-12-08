@@ -221,7 +221,6 @@ impl DpmrRx {
             if best.is_none_or(|b| x.rho.abs() > b.2) {
                 best = Some((kind, x.pos, x.rho.abs(), s));
             }
-            let _ = s;
         }
         self.hits = h;
         let Some((kind, e, _, s)) = best else { return };
@@ -515,19 +514,15 @@ impl DpmrRx {
                 let (fx, _) = self.block_at(s + 48.0 * SPS, 144, 24, &mut info);
                 if fx.is_some()
                     && let Some((blk, txt)) = data_parse(&info)
+                    && let Some(d) = &mut self.data
                 {
-                    let mut done = false;
-                    if let Some(d) = &mut self.data {
-                        let at = blk.max(0) as usize * 21;
-                        if at >= d.text.len() {
-                            while d.text.len() < at {
-                                d.text.push('?');
-                            }
-                            d.text += &txt;
-                            done = blk + 1 >= d.blocks;
+                    let at = blk.max(0) as usize * 21;
+                    if at >= d.text.len() {
+                        while d.text.len() < at {
+                            d.text.push('?');
                         }
+                        d.text += &txt;
                     }
-                    let _ = done;
                 }
             }
             Some(_) => {
@@ -651,6 +646,7 @@ impl DpmrRx {
             .field("src", sd.src)
             .field("dst", sd.dst)
             .field("text", sd.text)
+            .field("blocks", sd.blocks)
             .field("cc", self.cc);
             self.emit(d);
         }
