@@ -6,26 +6,46 @@
 
 pub mod common;
 pub mod d8psk;
+pub mod modeac;
 pub mod rs;
 pub mod vdl2;
 
 use onair_core::{ModeDef, ModeInfo};
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
-    info: ModeInfo {
-        id: vdl2::ID,
-        name: "VDL2",
-        group: "Aircraft Datalinks",
-        blurb: "VDL Mode 2: ACARS and ATN messages between aircraft and ground stations, positions on a map",
-        default_frequency: vdl2::rx::DEFAULT_CENTER,
-        sample_rate: vdl2::rx::RATE,
-        source_rate: 2_000_000.0,
-        bandwidth: 400_000.0,
-        band_center: 0.0,
-        audio: false,
-        keys: "vdl vdl2 avlc acars atn cpdlc ads-c x.25 clnp datalink",
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: vdl2::ID,
+            name: "VDL2",
+            group: "Aircraft Datalinks",
+            blurb: "VDL Mode 2: ACARS and ATN messages between aircraft and ground stations, positions on a map",
+            default_frequency: vdl2::rx::DEFAULT_CENTER,
+            sample_rate: vdl2::rx::RATE,
+            source_rate: 2_000_000.0,
+            bandwidth: 400_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "vdl vdl2 avlc acars atn cpdlc ads-c x.25 clnp datalink",
+        },
+        receiver: vdl2::receiver,
+        generator: Some(vdl2::generator),
     },
-    receiver: vdl2::receiver,
-    generator: Some(vdl2::generator),
-}];
+    ModeDef {
+        info: ModeInfo {
+            id: modeac::ID,
+            name: "Mode A/C",
+            group: "Aircraft Datalinks",
+            blurb: "Mode A/C: squawks and altitudes of aircraft answering secondary radar",
+            default_frequency: modeac::rx::DEFAULT_FREQ,
+            sample_rate: modeac::rx::RATE,
+            source_rate: modeac::rx::RATE,
+            bandwidth: 2_000_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "mode a mode c modeac squawk transponder altitude gillham secondary radar ssr spi ident 7700 7600 7500 1200 1090 aircraft adsb",
+        },
+        receiver: modeac::receiver,
+        generator: Some(modeac::generator),
+    },
+];
