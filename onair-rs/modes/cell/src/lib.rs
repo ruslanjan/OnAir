@@ -13,6 +13,7 @@ use onair_core::{ModeDef, ModeInfo};
 
 pub mod dsp;
 pub mod ebicab;
+pub mod fec;
 pub mod gsmr;
 pub mod lbj;
 pub mod umts;
