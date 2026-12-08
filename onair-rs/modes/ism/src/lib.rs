@@ -20,6 +20,7 @@ use onair_core::{ModeDef, ModeInfo};
 
 pub mod ism;
 pub mod util;
+pub mod zwave;
 
 const GROUP: &str = "Smart Devices & RFID";
 
@@ -58,5 +59,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: ism::sub_receiver,
         generator: Some(ism::sub_generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: zwave::ID,
+            name: "Z-Wave",
+            group: GROUP,
+            blurb: "Z-Wave smart home networks, nodes and commands (G.9959 R1 / R2 / R3; receive only, S0 / S2 payloads stay encrypted)",
+            default_frequency: zwave::DEFAULT_HZ,
+            sample_rate: zwave::RATE,
+            source_rate: zwave::RATE,
+            bandwidth: 1.8e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "z-wave zwave g.9959 smart home 868 908 921 home id node controller switch dimmer sensor lock thermostat r1 r2 r3 s0 s2",
+        },
+        receiver: zwave::receiver,
+        generator: Some(zwave::generator),
     },
 ];
