@@ -13,6 +13,7 @@ pub mod dsc;
 pub mod mmsi;
 pub mod navtex;
 pub mod util;
+pub mod voice;
 pub mod wefax;
 
 use onair_core::{ModeDef, ModeInfo};
