@@ -1,9 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: cw (not ported yet).
+//! OnAir HF text modes: CW (skimmer), JS8Call, CP16, PSK31, FSQ, ARDOP (monitor), MT63, SITOR and the ROS detector.
+//! The sideband modes take complex baseband at 12 kHz centred on the dial (suppressed carrier) frequency and read its
+//! upper sideband (positive frequencies); CW takes 48 kHz and reads both sides of the dial.
 
-use onair_core::ModeDef;
+// Numeric code indexes several arrays with one counter, as the C++ it follows.
+#![allow(clippy::needless_range_loop)]
+
+pub mod common;
+pub mod cw;
+
+use onair_core::{ModeDef, ModeInfo};
+
+const SRC_RATE: f64 = 2_400_000.0;
+const TEXT: &str = "Amateur - Text Modes";
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: cw::ID,
+        name: "CW",
+        group: TEXT,
+        blurb: "CW (Morse) skimmer: every signal in a 14 kHz window, 5 to 50 WPM, on the HF CW segments",
+        default_frequency: 14.020e6,
+        sample_rate: cw::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 14_000.0,
+        band_center: 0.0,
+        audio: false,
+        keys: "cw morse skimmer hf amateur telegraphy",
+    },
+    receiver: cw::receiver,
+    generator: Some(cw::generator),
+}];
