@@ -14,6 +14,7 @@ use onair_core::{ModeDef, ModeInfo};
 
 pub mod ble;
 pub mod bletrk;
+pub mod espnow;
 pub mod util;
 pub mod wifi;
 
@@ -71,5 +72,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(wifi::rx::WifiReceiver::new()),
         generator: Some(|| Box::new(wifi::WifiNetGen::default())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: espnow::ID,
+            name: "ESP-NOW",
+            group: NETS,
+            blurb: "ESP-NOW: ESP8266 / ESP32 packets on a 2.4 GHz Wi-Fi channel, devices and payloads (receive only; needs 20 MHz of bandwidth)",
+            default_frequency: 2412e6,
+            sample_rate: wifi::RATE,
+            source_rate: wifi::RATE,
+            bandwidth: 20e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "espnow esp-now esp now espressif esp32 esp8266 esp32-c3 esp32-s3 arduino iot 2.4 ghz wifi wi-fi action frame vendor 18:fe:34 mesh sensor maker diy",
+        },
+        receiver: || Box::new(espnow::rx::EspnowReceiver::new()),
+        generator: Some(|| Box::new(espnow::EspnowGen::default())),
     },
 ];
