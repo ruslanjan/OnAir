@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-wsjt"
-description = "OnAir modes: wsjt"
+description = "OnAir modes: wsjt (FT8, FT4, FT2, WSPR, JT65, JT9, JT4, Q65, FST4 / FST4W, MSK144)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
