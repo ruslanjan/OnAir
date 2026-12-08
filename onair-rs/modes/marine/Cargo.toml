@@ -13,3 +13,4 @@ onair-dsp.workspace = true
 log.workspace = true
 onair-mode-cw.workspace = true
 onair_proto = { path = "../../../rust/onair_proto" }
+regex = "1"

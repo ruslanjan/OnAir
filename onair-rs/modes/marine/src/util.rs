@@ -4,5 +4,6 @@
 //! only, by path dependency), and a few of our own.
 
 pub use onair_mode_cw::common::{
-    Collected, Rng, abuse, add_noise, clean, db, feed_blocks, generate, keep_tail, push_text, sigma_for,
+    Collected, Rng, abuse, add_noise, clean, db, feed_blocks, generate, keep_tail, push_text,
+    sigma_for,
 };

@@ -15,9 +15,10 @@ pub mod tone;
 #[cfg(test)]
 mod tests;
 
-use crate::util::{db, sigma_for, Rng};
+use crate::util::{Rng, db, sigma_for};
 use onair_core::{
-    Complex32, Decode, Error, Generator, Hz, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+    Complex32, Decode, Error, Generator, Hz, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+    TableOut,
 };
 use onair_dsp::FirDecimator;
 use onair_mode_cw::sitor::fsk::FskFront;
@@ -139,7 +140,8 @@ impl DscReceiver {
             }
             // the same call from both polarities or the second copy of a repeated call within 2 s
             let now = self.samples;
-            self.recent.retain(|(_, t)| now.saturating_sub(*t) < 2 * RATE as u64);
+            self.recent
+                .retain(|(_, t)| now.saturating_sub(*t) < 2 * RATE as u64);
             if self.recent.iter().any(|(t, _)| *t == c.text) {
                 continue;
             }
@@ -149,7 +151,11 @@ impl DscReceiver {
             self.log.insert(
                 0,
                 (
-                    if c.vhf { "VHF 70".into() } else { "MF/HF".into() },
+                    if c.vhf {
+                        "VHF 70".into()
+                    } else {
+                        "MF/HF".into()
+                    },
                     c.kind.clone(),
                     c.from_mmsi.clone(),
                     c.text.clone(),
@@ -299,9 +305,21 @@ pub fn demo_bursts(vhf: bool) -> Vec<Burst> {
         gap,
     };
     vec![
-        mk(proto::build_distress("232123456", 103, pos, Some((12, 34)), tc1), 127, dots_dist),
-        mk(proto::build_all_ships("235012345", 108, tc1, 126, freq, -1), 127, dots_dist),
-        mk(proto::build_individual("002320064", 100, "232123456", tc1, 126, freq, freq), 117, 20),
+        mk(
+            proto::build_distress("232123456", 103, pos, Some((12, 34)), tc1),
+            127,
+            dots_dist,
+        ),
+        mk(
+            proto::build_all_ships("235012345", 108, tc1, 126, freq, -1),
+            127,
+            dots_dist,
+        ),
+        mk(
+            proto::build_individual("002320064", 100, "232123456", tc1, 126, freq, freq),
+            117,
+            20,
+        ),
         mk(
             proto::build_distress_ack("002320064", "232123456", 103, pos, Some((12, 34)), tc1),
             127,
@@ -354,7 +372,10 @@ pub fn modulate(bits: &[u8], vhf: bool, cfg: &TxCfg) -> Vec<Complex32> {
             85.0
         };
         ph = (ph + 2.0 * PI * f / cfg.rate + w0) % (2.0 * PI);
-        out.push(Complex32::new(cfg.amp * ph.cos() as f32, cfg.amp * ph.sin() as f32));
+        out.push(Complex32::new(
+            cfg.amp * ph.cos() as f32,
+            cfg.amp * ph.sin() as f32,
+        ));
     }
     out
 }
@@ -414,7 +435,11 @@ impl Generator for DscGen {
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         for o in out.iter_mut() {
-            let s = if self.pos < self.vhf_from { self.sig_hf } else { self.sig_vhf };
+            let s = if self.pos < self.vhf_from {
+                self.sig_hf
+            } else {
+                self.sig_vhf
+            };
             *o = self.loop_[self.pos]
                 + Complex32::new(self.rng.gauss() as f32 * s, self.rng.gauss() as f32 * s);
             self.pos = (self.pos + 1) % self.loop_.len();

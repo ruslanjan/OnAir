@@ -16,14 +16,25 @@ fn run(x: &[Complex32], block: usize, band: &str) -> Collected {
 fn signal(vhf: bool, cfg: &TxCfg, snr: f64, bw: f64, seed: u64) -> Vec<Complex32> {
     let mut v = vec![Complex32::default(); RATE as usize];
     v.extend(render(&demo_bursts(vhf), cfg));
-    add_noise(&mut v, sigma_for(f64::from(cfg.amp * cfg.amp), snr, bw, RATE), &mut Rng::new(seed));
+    add_noise(
+        &mut v,
+        sigma_for(f64::from(cfg.amp * cfg.amp), snr, bw, RATE),
+        &mut Rng::new(seed),
+    );
     v
 }
 
 fn kinds(c: &Collected) -> Vec<String> {
     c.decodes
         .iter()
-        .map(|d| d.fields.iter().find(|(k, _)| k == "kind").unwrap().1.clone())
+        .map(|d| {
+            d.fields
+                .iter()
+                .find(|(k, _)| k == "kind")
+                .unwrap()
+                .1
+                .clone()
+        })
         .collect()
 }
 
@@ -46,7 +57,10 @@ fn hf_calls_with_noise_and_offset() {
     let c = run(&x, 4096, "MF/HF");
     assert_eq!(kinds(&c), ALL4, "{:?}", c.decodes);
     let d = &c.decodes[0];
-    assert_eq!(d.position.map(|(a, b)| (a.round(), b.round())), Some((51.0, -1.0)));
+    assert_eq!(
+        d.position.map(|(a, b)| (a.round(), b.round())),
+        Some((51.0, -1.0))
+    );
 }
 
 #[test]
@@ -67,10 +81,18 @@ fn block_sizes_agree() {
     let cfg = TxCfg::default();
     let mut x = signal(true, &cfg, 25.0, 12_500.0, 3);
     x.truncate(RATE as usize * 4);
-    let want: Vec<String> = run(&x, 4096, "auto").decodes.iter().map(|d| d.summary.clone()).collect();
+    let want: Vec<String> = run(&x, 4096, "auto")
+        .decodes
+        .iter()
+        .map(|d| d.summary.clone())
+        .collect();
     assert!(!want.is_empty());
     for b in [1, 37] {
-        let got: Vec<String> = run(&x, b, "auto").decodes.iter().map(|d| d.summary.clone()).collect();
+        let got: Vec<String> = run(&x, b, "auto")
+            .decodes
+            .iter()
+            .map(|d| d.summary.clone())
+            .collect();
         assert_eq!(got, want, "block {b}");
     }
 }

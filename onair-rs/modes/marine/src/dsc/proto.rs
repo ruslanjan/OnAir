@@ -251,7 +251,11 @@ pub fn position_to_symbols(lat: f64, lon: f64) -> [i32; 5] {
         lon_m = 0;
     }
     let q = i32::from(south) * 2 + i32::from(west);
-    let d = format!("{q}{:02}{lat_m:02}{:03}{lon_m:02}", lat_d % 100, lon_d % 1000);
+    let d = format!(
+        "{q}{:02}{lat_m:02}{:03}{lon_m:02}",
+        lat_d % 100,
+        lon_d % 1000
+    );
     let b = d.as_bytes();
     let mut out = [0; 5];
     for (i, o) in out.iter_mut().enumerate() {
@@ -262,7 +266,8 @@ pub fn position_to_symbols(lat: f64, lon: f64) -> [i32; 5] {
 
 /// (hour, minute); None for 8888 or out of range.
 pub fn time_from_symbols(a: i32, b: i32) -> Option<(i32, i32)> {
-    if !(0..=99).contains(&a) || !(0..=99).contains(&b) || (a == 88 && b == 88) || a > 23 || b > 59 {
+    if !(0..=99).contains(&a) || !(0..=99).contains(&b) || (a == 88 && b == 88) || a > 23 || b > 59
+    {
         return None;
     }
     Some((a, b))
@@ -315,7 +320,13 @@ fn put_mmsi(v: &mut Vec<i32>, m: &str) {
     v.extend(mmsi_to_symbols(m).unwrap_or([126; 5]));
 }
 
-fn put_distress_block(v: &mut Vec<i32>, nature: i32, pos: Option<(f64, f64)>, time: Option<(i32, i32)>, sub: i32) {
+fn put_distress_block(
+    v: &mut Vec<i32>,
+    nature: i32,
+    pos: Option<(f64, f64)>,
+    time: Option<(i32, i32)>,
+    sub: i32,
+) {
     v.push(nature);
     match pos {
         Some((la, lo)) => v.extend(position_to_symbols(la, lo)),
@@ -328,7 +339,13 @@ fn put_distress_block(v: &mut Vec<i32>, nature: i32, pos: Option<(f64, f64)>, ti
     v.push(sub);
 }
 
-pub fn build_distress(mmsi: &str, nature: i32, pos: Option<(f64, f64)>, time: Option<(i32, i32)>, sub: i32) -> Vec<i32> {
+pub fn build_distress(
+    mmsi: &str,
+    nature: i32,
+    pos: Option<(f64, f64)>,
+    time: Option<(i32, i32)>,
+    sub: i32,
+) -> Vec<i32> {
     let mut v = vec![112];
     put_mmsi(&mut v, mmsi);
     put_distress_block(&mut v, nature, pos, time, sub);
@@ -345,7 +362,15 @@ pub fn build_all_ships(mmsi: &str, cat: i32, tc1: i32, tc2: i32, rx: i64, tx: i6
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn build_individual(to: &str, cat: i32, from: &str, tc1: i32, tc2: i32, rx: i64, tx: i64) -> Vec<i32> {
+pub fn build_individual(
+    to: &str,
+    cat: i32,
+    from: &str,
+    tc1: i32,
+    tc2: i32,
+    rx: i64,
+    tx: i64,
+) -> Vec<i32> {
     let mut v = vec![120];
     put_mmsi(&mut v, to);
     v.push(cat);
@@ -523,13 +548,23 @@ pub fn call_kind(c: &DscCall) -> String {
         _ => return c.format_name.clone(),
     };
     if c.telecmd1 == 118 {
-        return if ack { "Test acknowledgement" } else { "Test call" }.into();
+        return if ack {
+            "Test acknowledgement"
+        } else {
+            "Test call"
+        }
+        .into();
     }
     if c.telecmd1 == 121 {
         return "Position update".into();
     }
     if c.telecmd1 == 103 {
-        return if ack { "Position reply" } else { "Position request (polling)" }.into();
+        return if ack {
+            "Position reply"
+        } else {
+            "Position request (polling)"
+        }
+        .into();
     }
     if ack && c.pos.is_some() {
         return "Position reply".into();
@@ -575,7 +610,12 @@ pub fn parse_call(b: &[i32], eos: i32, ecc_ok: bool, erasures: i32) -> DscCall {
                 if s5.iter().all(|v| (0..=99).contains(v)) {
                     let d: Vec<char> = s5
                         .iter()
-                        .flat_map(|v| [(b'0' + (v / 10) as u8) as char, (b'0' + (v % 10) as u8) as char])
+                        .flat_map(|v| {
+                            [
+                                (b'0' + (v / 10) as u8) as char,
+                                (b'0' + (v % 10) as u8) as char,
+                            ]
+                        })
                         .collect();
                     let q = d[0] as u8 - b'0';
                     // quadrant, latitude (2), longitude (3), latitude span (2), longitude span (2); NW corner
@@ -700,7 +740,11 @@ pub fn parse_call(b: &[i32], eos: i32, ecc_ok: bool, erasures: i32) -> DscCall {
     c.text = format!(
         "{} from {} to {}{}{}{}{}",
         c.format_name,
-        if c.from_mmsi.is_empty() { "?" } else { &c.from_mmsi },
+        if c.from_mmsi.is_empty() {
+            "?"
+        } else {
+            &c.from_mmsi
+        },
         if c.to.is_empty() { "?" } else { &c.to },
         if c.nature >= 0 {
             format!(" - {}", c.nature_name)
@@ -787,7 +831,11 @@ impl DscDecoder {
         if self.invert {
             bit ^= 1;
         }
-        let conf = if soft.is_finite() { soft.abs().min(1.0) } else { 0.0 };
+        let conf = if soft.is_finite() {
+            soft.abs().min(1.0)
+        } else {
+            0.0
+        };
         self.reg = ((self.reg << 1) | bit) & 0x3FF;
         self.reg_conf.copy_within(1.., 0);
         self.reg_conf[9] = conf;
@@ -983,7 +1031,8 @@ impl DscDecoder {
             let mut done = false;
             if unk.is_empty() {
                 // the changes that may be made, the least certain positions first; at most three
-                let mut order: Vec<usize> = (0..=ecc_pos).filter(|&k| cands[k].v.len() > 1).collect();
+                let mut order: Vec<usize> =
+                    (0..=ecc_pos).filter(|&k| cands[k].v.len() > 1).collect();
                 order.sort_by(|&x, &y| cands[x].conf.total_cmp(&cands[y].conf));
                 let mut alts: Vec<(usize, i32)> = Vec::new();
                 for &k in &order {
@@ -1148,7 +1197,14 @@ mod tests {
         let c = parse_call(&ind, 117, true, 0);
         assert_eq!(c.kind, "Individual call");
         assert_eq!(c.to_type, "coast station");
-        let ack = build_distress_ack("002320064", "232123456", 103, Some((50.85, -1.3)), Some((12, 34)), 109);
+        let ack = build_distress_ack(
+            "002320064",
+            "232123456",
+            103,
+            Some((50.85, -1.3)),
+            Some((12, 34)),
+            109,
+        );
         let c = parse_call(&ack, 127, true, 0);
         assert_eq!(c.kind, "Distress alert acknowledgement");
         assert_eq!(c.distress_mmsi, "232123456");

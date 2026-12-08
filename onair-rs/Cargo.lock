@@ -2852,6 +2852,7 @@ dependencies = [
  "onair-dsp",
  "onair-mode-cw",
  "onair_proto",
+ "regex",
 ]
 
 [[package]]
