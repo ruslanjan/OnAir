@@ -4,6 +4,8 @@
 //! OnAir modes: ham science (hamsci).
 #![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
+pub mod evt;
+pub mod evt_gen;
 pub mod fsk441;
 pub mod iscat;
 pub mod jt6m;
