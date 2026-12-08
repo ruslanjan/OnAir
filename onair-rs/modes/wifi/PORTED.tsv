@@ -2,3 +2,4 @@ Bluetooth LE	bluetooth_le
 BLE tracker detector	ble_tracker_detector
 Wi-Fi networks	wi_fi_networks
 ESP-NOW	esp_now
+Bluetooth Classic	bluetooth_classic

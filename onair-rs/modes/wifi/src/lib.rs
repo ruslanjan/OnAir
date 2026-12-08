@@ -14,6 +14,7 @@ use onair_core::{ModeDef, ModeInfo};
 
 pub mod ble;
 pub mod bletrk;
+pub mod btc;
 pub mod espnow;
 pub mod util;
 pub mod wifi;
@@ -89,5 +90,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(espnow::rx::EspnowReceiver::new()),
         generator: Some(|| Box::new(espnow::EspnowGen::default())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: btc::ID,
+            name: "Bluetooth Classic",
+            group: NETS,
+            blurb: "Bluetooth Classic: devices and piconets from their access codes, discoverable devices with address and class (receive only)",
+            default_frequency: 2441e6,
+            sample_rate: btc::RATE,
+            source_rate: btc::RATE,
+            bandwidth: 20e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "bluetooth classic br edr bt lap uap inquiry giac fhs class of device piconet headset phone 2.4 ghz 2441 ubertooth libbtbb",
+        },
+        receiver: || Box::new(btc::rx::BtcReceiver::new()),
+        generator: Some(|| Box::new(btc::BtcTestGen::default())),
     },
 ];
