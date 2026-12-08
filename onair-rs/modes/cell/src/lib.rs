@@ -16,6 +16,7 @@ pub mod ebicab;
 pub mod fec;
 pub mod gsmr;
 pub mod lbj;
+pub mod lte;
 pub mod nr;
 pub mod umts;
 pub mod util;
@@ -136,6 +137,32 @@ pub const MODES: &[ModeDef] = &[
                 nr::testsig::default_scene(),
                 nr::NR_RATE,
                 10.0,
+                0.0,
+                0.0,
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: lte::LTE,
+            name: "Cell towers",
+            group: GROUP,
+            blurb: "LTE cells on the dial frequency from what every cell broadcasts to all phones: physical cell id, bandwidth and antenna ports (MIB), and from SIB1 on SI-RNTI the operator (MCC / MNC), tracking area, eNB and cell identity, band and barring, with RSRP / RSRQ / SINR and the carrier and clock offsets. GSM cells are in the GSM-R mode. Receive only, public broadcast",
+            default_frequency: 1842.5e6,
+            sample_rate: lte::LTE_RATE,
+            source_rate: lte::LTE_RATE,
+            bandwidth: 10.0e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "lte 4g cell tower enodeb pci mib sib1 plmn mcc mnc tac cell id rsrp band 3 1800 800 2600 operator",
+        },
+        receiver: || Box::new(lte::rx::LteReceiver::new(lte::LTE_RATE)),
+        generator: Some(|| {
+            Box::new(lte::testsig::LteGen::new(
+                lte::testsig::default_scene(),
+                lte::LTE_RATE,
+                15.0,
                 0.0,
                 0.0,
                 1,
