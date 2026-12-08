@@ -13,4 +13,5 @@ onair-dsp.workspace = true
 onair-mode-tvcore.workspace = true
 log.workspace = true
 rustfft.workspace = true
+num-complex.workspace = true
 rayon = "1.12.0"
