@@ -4,10 +4,10 @@
 //! The GPS L1 C/A receiver: acquisition, channels, navigation data base,
 //! measurements once a second, the fix and the outputs.
 
-use crate::acq::{Acquirer, ACQ_MS, FS, N};
-use crate::nav::{decode_page18, EphAssembler, Ephemeris, Iono, Utc, C, WEEK_S};
+use crate::acq::{ACQ_MS, Acquirer, FS, N};
+use crate::nav::{C, EphAssembler, Ephemeris, Iono, Utc, WEEK_S, decode_page18};
 use crate::sky::{self, SkySat};
-use crate::solve::{solve, Fix, Obs};
+use crate::solve::{Fix, Obs, solve};
 use crate::track::{Channel, Stage};
 use onair_core::{Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
 
@@ -94,7 +94,11 @@ fn utc_text(week: u32, tow: f64, leap: f64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    let (h, mi, s) = ((sod / 3600.0) as u32, ((sod / 60.0) as u32) % 60, sod % 60.0);
+    let (h, mi, s) = (
+        (sod / 3600.0) as u32,
+        ((sod / 60.0) as u32) % 60,
+        sod % 60.0,
+    );
     format!("{y:04}-{m:02}-{d:02} {h:02}:{mi:02}:{s:04.1} UTC")
 }
 
@@ -143,7 +147,10 @@ impl GpsRx {
 
     /// (PRN, C/N0, Doppler, stage) of every channel.
     pub fn channels(&self) -> Vec<(u8, f64, f64, Stage)> {
-        self.channels.iter().map(|c| (c.prn, c.cn0, c.doppler(), c.stage())).collect()
+        self.channels
+            .iter()
+            .map(|c| (c.prn, c.cn0, c.doppler(), c.stage()))
+            .collect()
     }
 
     /// One chunk that never crosses a millisecond boundary.
@@ -156,8 +163,11 @@ impl GpsRx {
             ch.noise_var = nv;
             ch.process(x);
         }
-        if self.captured_at.is_none() && self.n >= self.next_search && self.channels.len() < MAX_CHANNELS {
-            if self.capture.is_empty() && self.n % N as u64 != 0 {
+        if self.captured_at.is_none()
+            && self.n >= self.next_search
+            && self.channels.len() < MAX_CHANNELS
+        {
+            if self.capture.is_empty() && !self.n.is_multiple_of(N as u64) {
                 // start on a millisecond boundary
             } else {
                 self.capture.extend_from_slice(x);
@@ -171,10 +181,10 @@ impl GpsRx {
             }
         }
         self.n += x.len() as u64;
-        if self.n % N as u64 == 0 {
+        if self.n.is_multiple_of(N as u64) {
             self.collect(out);
             self.millisecond();
-            if self.n % SECOND == 0 {
+            if self.n.is_multiple_of(SECOND) {
                 self.epoch(out);
             }
         }
@@ -197,16 +207,19 @@ impl GpsRx {
                 if old.as_ref().map(|o| (o.iode, o.toe)) != Some((e.iode, e.toe)) {
                     let week = full_week(e.week10, self.week_ref);
                     out.decodes.push(
-                        Decode::new(crate::ID, format!("PRN {prn:02} ephemeris IODE {} (week {week})", e.iode))
-                            .field("prn", prn)
-                            .field("iode", e.iode)
-                            .field("week", week)
-                            .field("toe", e.toe)
-                            .field("health", e.health)
-                            .field("sqrt_a", format!("{:.4}", e.sqrt_a))
-                            .field("e", format!("{:.6}", e.e))
-                            .field("i0_deg", format!("{:.4}", e.i0.to_degrees()))
-                            .field("af0_us", format!("{:.3}", e.af0 * 1e6)),
+                        Decode::new(
+                            crate::ID,
+                            format!("PRN {prn:02} ephemeris IODE {} (week {week})", e.iode),
+                        )
+                        .field("prn", prn)
+                        .field("iode", e.iode)
+                        .field("week", week)
+                        .field("toe", e.toe)
+                        .field("health", e.health)
+                        .field("sqrt_a", format!("{:.4}", e.sqrt_a))
+                        .field("e", format!("{:.6}", e.e))
+                        .field("i0_deg", format!("{:.4}", e.i0.to_degrees()))
+                        .field("af0_us", format!("{:.3}", e.af0 * 1e6)),
                     );
                     self.decodes += 1;
                 }
@@ -220,7 +233,11 @@ impl GpsRx {
         let p = self.ms_pow / N as f64;
         self.ms_pow = 0.0;
         if p.is_finite() && p > 0.0 {
-            self.noise_var = if self.noise_var > 0.0 { 0.98 * self.noise_var + 0.02 * p } else { p };
+            self.noise_var = if self.noise_var > 0.0 {
+                0.98 * self.noise_var + 0.02 * p
+            } else {
+                p
+            };
         }
         let Some(at) = self.captured_at else {
             return;
@@ -244,13 +261,16 @@ impl GpsRx {
             }
         }
         self.next_search = self.n + SEARCH_EVERY_MS * N as u64;
-        if let Some(prn) = prn {
-            if let Some(hit) = self.acq.search(prn) {
-                if let Some(ch) = Channel::new(&hit, self.n - at) {
-                    log::debug!("gnss: PRN {prn} found, {:.0} Hz, ratio {:.1}", hit.doppler_hz, hit.ratio);
-                    self.channels.push(ch);
-                }
-            }
+        if let Some(prn) = prn
+            && let Some(hit) = self.acq.search(prn)
+            && let Some(ch) = Channel::new(&hit, self.n - at)
+        {
+            log::debug!(
+                "gnss: PRN {prn} found, {:.0} Hz, ratio {:.1}",
+                hit.doppler_hz,
+                hit.ratio
+            );
+            self.channels.push(ch);
         }
         self.searches_left = self.searches_left.saturating_sub(1);
         if pause {
@@ -269,7 +289,12 @@ impl GpsRx {
             .filter_map(|c| {
                 let tx = c.tx_time()?;
                 let eph = self.eph.get(usize::from(c.prn))?.clone()?;
-                Some(Obs { prn: c.prn, tx, doppler: c.doppler(), eph })
+                Some(Obs {
+                    prn: c.prn,
+                    tx,
+                    doppler: c.doppler(),
+                    eph,
+                })
             })
             .collect();
         let t_samp = self.n as f64 / FS;
@@ -288,7 +313,9 @@ impl GpsRx {
         }
         if let Some(f) = fix {
             self.fixes += 1;
-            let due = self.last_fix_decode.is_none_or(|t| self.n >= t + self.fix_every * SECOND);
+            let due = self
+                .last_fix_decode
+                .is_none_or(|t| self.n >= t + self.fix_every * SECOND);
             if due {
                 self.last_fix_decode = Some(self.n);
                 out.decodes.push(self.fix_decode(&f));
@@ -307,7 +334,11 @@ impl GpsRx {
                 prn: s.prn,
                 az: s.az,
                 el: s.el,
-                cn0: self.channels.iter().find(|c| c.prn == s.prn).map_or(f64::NAN, |c| c.cn0),
+                cn0: self
+                    .channels
+                    .iter()
+                    .find(|c| c.prn == s.prn)
+                    .map_or(f64::NAN, |c| c.cn0),
                 used: s.used,
             })
             .collect();
@@ -315,13 +346,22 @@ impl GpsRx {
     }
 
     fn fix_decode(&self, f: &Fix) -> Decode {
-        let week = self.eph.iter().flatten().next().map(|e| full_week(e.week10, self.week_ref)).unwrap_or(self.week_ref);
+        let week = self
+            .eph
+            .iter()
+            .flatten()
+            .next()
+            .map(|e| full_week(e.week10, self.week_ref))
+            .unwrap_or(self.week_ref);
         let leap = self.utc.map_or(18.0, |u| f64::from(u.dt_ls));
         let speed = (f.vel[0].powi(2) + f.vel[1].powi(2) + f.vel[2].powi(2)).sqrt();
         let when = utc_text(week, f.tow, leap);
         Decode::new(
             crate::ID,
-            format!("Fix {:.6}, {:.6}, {:.0} m, {} sats, PDOP {:.1}", f.lat, f.lon, f.height, f.used, f.pdop),
+            format!(
+                "Fix {:.6}, {:.6}, {:.0} m, {} sats, PDOP {:.1}",
+                f.lat, f.lon, f.height, f.used, f.pdop
+            ),
         )
         .at(f.lat, f.lon)
         .field("lat", format!("{:.7}", f.lat))
@@ -335,7 +375,14 @@ impl GpsRx {
         .field("gps_week", week)
         .field("gps_tow", format!("{:.3}", f.tow))
         .field("utc", when)
-        .field("iono", if self.iono.is_some() { "Klobuchar" } else { "none" })
+        .field(
+            "iono",
+            if self.iono.is_some() {
+                "Klobuchar"
+            } else {
+                "none"
+            },
+        )
     }
 
     fn table(&self) -> TableOut {
@@ -343,8 +390,14 @@ impl GpsRx {
             .channels
             .iter()
             .map(|c| {
-                let s = self.fix.as_ref().and_then(|f| f.sats.iter().find(|s| s.prn == c.prn));
-                let opt = |v: Option<f64>, d: usize| v.filter(|x| x.is_finite()).map_or(String::new(), |x| format!("{x:.d$}"));
+                let s = self
+                    .fix
+                    .as_ref()
+                    .and_then(|f| f.sats.iter().find(|s| s.prn == c.prn));
+                let opt = |v: Option<f64>, d: usize| {
+                    v.filter(|x| x.is_finite())
+                        .map_or(String::new(), |x| format!("{x:.d$}"))
+                };
                 vec![
                     format!("{:02}", c.prn),
                     c.stage().name().to_string(),
@@ -352,8 +405,16 @@ impl GpsRx {
                     opt(Some(c.cn0), 1),
                     opt(s.map(|s| s.el), 1),
                     opt(s.map(|s| s.az), 1),
-                    if self.eph[usize::from(c.prn)].is_some() { "yes".into() } else { String::new() },
-                    if s.is_some_and(|s| s.used) { "yes".into() } else { String::new() },
+                    if self.eph[usize::from(c.prn)].is_some() {
+                        "yes".into()
+                    } else {
+                        String::new()
+                    },
+                    if s.is_some_and(|s| s.used) {
+                        "yes".into()
+                    } else {
+                        String::new()
+                    },
                     opt(s.map(|s| s.residual), 1),
                 ]
             })
@@ -362,10 +423,20 @@ impl GpsRx {
         TableOut {
             key: "gnss_sats".into(),
             title: "GNSS satellites".into(),
-            columns: ["PRN", "State", "Doppler Hz", "C/N0 dB-Hz", "Elev deg", "Azim deg", "Ephemeris", "In fix", "Residual m"]
-                .iter()
-                .map(|s| (*s).to_string())
-                .collect(),
+            columns: [
+                "PRN",
+                "State",
+                "Doppler Hz",
+                "C/N0 dB-Hz",
+                "Elev deg",
+                "Azim deg",
+                "Ephemeris",
+                "In fix",
+                "Residual m",
+            ]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect(),
             rows,
         }
     }
@@ -397,8 +468,17 @@ impl Receiver for GpsRx {
     }
 
     fn status(&self) -> RxStatus {
-        let tracked = self.channels.iter().filter(|c| c.stage() >= Stage::Tracking).count();
-        let cn0: Vec<f64> = self.channels.iter().map(|c| c.cn0).filter(|v| v.is_finite()).collect();
+        let tracked = self
+            .channels
+            .iter()
+            .filter(|c| c.stage() >= Stage::Tracking)
+            .count();
+        let cn0: Vec<f64> = self
+            .channels
+            .iter()
+            .map(|c| c.cn0)
+            .filter(|v| v.is_finite())
+            .collect();
         let text = match &self.fix {
             Some(f) => format!(
                 "{tracked} tracked, {} in fix: {:.5} {:.5} {:.0} m, PDOP {:.1}",
@@ -406,20 +486,29 @@ impl Receiver for GpsRx {
             ),
             None => format!(
                 "{tracked} tracked, {} with ephemeris, no fix",
-                self.channels.iter().filter(|c| self.eph[usize::from(c.prn)].is_some()).count()
+                self.channels
+                    .iter()
+                    .filter(|c| self.eph[usize::from(c.prn)].is_some())
+                    .count()
             ),
         };
         RxStatus {
             locked: self.fix.is_some(),
-            level_db: if self.noise_var > 0.0 { (10.0 * self.noise_var.log10()) as f32 } else { -120.0 },
-            snr_db: (!cn0.is_empty()).then(|| (cn0.iter().fold(f64::MIN, |a, &b| a.max(b)) - 63.1) as f32),
+            level_db: if self.noise_var > 0.0 {
+                (10.0 * self.noise_var.log10()) as f32
+            } else {
+                -120.0
+            },
+            snr_db: (!cn0.is_empty())
+                .then(|| (cn0.iter().fold(f64::MIN, |a, &b| a.max(b)) - 63.1) as f32),
             text,
             decodes: self.decodes,
         }
     }
 
     fn reset(&mut self) {
-        let (mask, every, week, range) = (self.mask, self.fix_every, self.week_ref, self.acq.range_hz);
+        let (mask, every, week, range) =
+            (self.mask, self.fix_every, self.week_ref, self.acq.range_hz);
         *self = GpsRx::new();
         self.mask = mask;
         self.fix_every = every;
@@ -430,9 +519,27 @@ impl Receiver for GpsRx {
     fn params(&self) -> Vec<Param> {
         vec![
             Param::float("mask", "Elevation mask (deg)", self.mask, 0.0, 45.0),
-            Param::int("fix_every", "Fix decode every (s)", self.fix_every as i64, 1, 3600),
-            Param::float("search_hz", "Doppler search half width (Hz)", self.acq.range_hz, 1000.0, 20_000.0),
-            Param::int("week", "A GPS week near today (for the 10 bit week)", i64::from(self.week_ref), 2000, 9999),
+            Param::int(
+                "fix_every",
+                "Fix decode every (s)",
+                self.fix_every as i64,
+                1,
+                3600,
+            ),
+            Param::float(
+                "search_hz",
+                "Doppler search half width (Hz)",
+                self.acq.range_hz,
+                1000.0,
+                20_000.0,
+            ),
+            Param::int(
+                "week",
+                "A GPS week near today (for the 10 bit week)",
+                i64::from(self.week_ref),
+                2000,
+                9999,
+            ),
         ]
     }
 
@@ -443,7 +550,10 @@ impl Receiver for GpsRx {
             .find(|p| p.key == key)
             .ok_or_else(|| Error::Unsupported(format!("no setting \"{key}\"")))?;
         p.kind.check(value)?;
-        let v: f64 = value.trim().parse().map_err(|_| Error::Format(value.into()))?;
+        let v: f64 = value
+            .trim()
+            .parse()
+            .map_err(|_| Error::Format(value.into()))?;
         match key {
             "mask" => self.mask = v,
             "fix_every" => self.fix_every = v as u64,

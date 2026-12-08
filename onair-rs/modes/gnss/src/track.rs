@@ -6,8 +6,8 @@
 //! synchronisation and LNAV subframes, and the transmit time of the signal.
 
 use crate::acq::{AcqHit, FS};
-use crate::codes::{ca_code_f32, CA_LEN};
-use crate::nav::{decode_subframe, Subframe, CHIP_RATE, L1_HZ, PREAMBLE};
+use crate::codes::{CA_LEN, ca_code_f32};
+use crate::nav::{CHIP_RATE, L1_HZ, PREAMBLE, Subframe, decode_subframe};
 use onair_core::Complex32;
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -194,7 +194,8 @@ impl Channel {
         let table = &*CARRIER;
         let mut i = 0;
         while i < x.len() {
-            let cstep = ((self.code_rate / FS) * 4_294_967_296.0).clamp(1.0, 4.0 * 4_294_967_296.0) as u64;
+            let cstep =
+                ((self.code_rate / FS) * 4_294_967_296.0).clamp(1.0, 4.0 * 4_294_967_296.0) as u64;
             let pstep = ((self.carr_freq / FS) * 4_294_967_296.0).round() as i64 as u32;
             let left = (PERIOD - self.code_phase).div_ceil(cstep) as usize;
             let n = left.min(x.len() - i);
@@ -233,7 +234,8 @@ impl Channel {
         self.acc_n = 0;
         let k = self.ms;
         self.ms += 1;
-        let finite = p.re.is_finite() && p.im.is_finite() && e.norm().is_finite() && l.norm().is_finite();
+        let finite =
+            p.re.is_finite() && p.im.is_finite() && e.norm().is_finite() && l.norm().is_finite();
         if self.first || n < 100 || !finite {
             self.first = false;
             self.prev_p = if finite { p } else { Complex32::new(0.0, 0.0) };
@@ -242,11 +244,19 @@ impl Channel {
         let t = f64::from(n) / FS;
         let (pi, pq) = (f64::from(p.re), f64::from(p.im));
         // carrier
-        let pll = if pi.abs() > 1e-30 { (pq / pi).atan() } else { 0.0 };
+        let pll = if pi.abs() > 1e-30 {
+            (pq / pi).atan()
+        } else {
+            0.0
+        };
         let (qi, qq) = (f64::from(self.prev_p.re), f64::from(self.prev_p.im));
         let cross = qi * pq - qq * pi;
         let dot = qi * pi + qq * pq;
-        let fll = if dot.abs() > 1e-30 { (cross / dot).atan() / (2.0 * PI * t) } else { 0.0 };
+        let fll = if dot.abs() > 1e-30 {
+            (cross / dot).atan() / (2.0 * PI * t)
+        } else {
+            0.0
+        };
         let (k_fll, bn_pll, bn_dll) = if k < FLL_MS {
             (0.08, 0.0, 4.0)
         } else if k < NARROW_MS {
@@ -264,11 +274,17 @@ impl Channel {
         }
         // code
         let (ea, la) = (f64::from(e.norm()), f64::from(l.norm()));
-        let dll = if ea + la > 0.0 { 0.5 * (ea - la) / (ea + la) } else { 0.0 };
+        let dll = if ea + la > 0.0 {
+            0.5 * (ea - la) / (ea + la)
+        } else {
+            0.0
+        };
         let (kp, ki) = loop2(bn_dll);
         self.code_int += ki * t * dll;
         self.code_rate = CHIP_RATE * (1.0 + self.carr_freq / L1_HZ) + self.code_int + kp * dll;
-        if !(self.carr_freq.is_finite() && self.code_rate.is_finite()) || self.carr_freq.abs() > 50e3 {
+        if !(self.carr_freq.is_finite() && self.code_rate.is_finite())
+            || self.carr_freq.abs() > 50e3
+        {
             self.dead = true;
             return;
         }
@@ -282,8 +298,16 @@ impl Channel {
             let len = self.pow_len / m;
             let sig = (self.pow_sum / m - len * self.noise_var) / (len * len);
             let n0 = self.noise_var / FS;
-            let cn0 = if sig > 0.0 && n0 > 0.0 { 10.0 * (sig / n0).log10() } else { 10.0 };
-            self.cn0 = if self.cn0.is_finite() { 0.6 * self.cn0 + 0.4 * cn0 } else { cn0 };
+            let cn0 = if sig > 0.0 && n0 > 0.0 {
+                10.0 * (sig / n0).log10()
+            } else {
+                10.0
+            };
+            self.cn0 = if self.cn0.is_finite() {
+                0.6 * self.cn0 + 0.4 * cn0
+            } else {
+                cn0
+            };
             self.pow_sum = 0.0;
             self.pow_len = 0.0;
             self.pow_n = 0;
@@ -311,7 +335,12 @@ impl Channel {
                 self.trans += 1;
             }
             self.prev_sign = sign;
-            let (bin, &max) = self.hist.iter().enumerate().max_by_key(|(_, v)| **v).unwrap_or((0, &0));
+            let (bin, &max) = self
+                .hist
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, v)| **v)
+                .unwrap_or((0, &0));
             if self.trans >= 12 && f64::from(max) >= 0.75 * f64::from(self.trans) {
                 self.edge = Some(bin as u8);
             } else if self.trans > 80 {
@@ -379,7 +408,12 @@ impl Channel {
         if s + len > self.bits.len() {
             return None;
         }
-        Some(self.bits.range(s..s + len).map(|&(b, _)| b ^ u8::from(inv)).collect())
+        Some(
+            self.bits
+                .range(s..s + len)
+                .map(|&(b, _)| b ^ u8::from(inv))
+                .collect(),
+        )
     }
 
     fn word(bits: &[u8]) -> u32 {
@@ -406,7 +440,8 @@ impl Channel {
         let Some(tlm) = crate::nav::check_word(Self::word(&b[2..32]), d29, d30) else {
             return;
         };
-        let Some(how) = crate::nav::check_word(Self::word(&b[32..62]), b[30] == 1, b[31] == 1) else {
+        let Some(how) = crate::nav::check_word(Self::word(&b[32..62]), b[30] == 1, b[31] == 1)
+        else {
             return;
         };
         let id = (how >> 2) & 7;
@@ -417,7 +452,10 @@ impl Channel {
         let ms0 = self.bits[(idx - self.bits_base) as usize].1;
         self.frame = Some((idx, inv));
         self.frame_fail = 0;
-        self.set_anchor(ms0, (f64::from(tow) * 6.0 - 6.0).rem_euclid(crate::nav::WEEK_S));
+        self.set_anchor(
+            ms0,
+            (f64::from(tow) * 6.0 - 6.0).rem_euclid(crate::nav::WEEK_S),
+        );
     }
 
     fn set_anchor(&mut self, ms0: u64, tow: f64) {

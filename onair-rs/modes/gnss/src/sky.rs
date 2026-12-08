@@ -31,7 +31,12 @@ const DIGITS: [[u8; 5]; 10] = [
     [7, 5, 7, 1, 7],
 ];
 /// N, E, S, W.
-const LETTERS: [[u8; 5]; 4] = [[5, 7, 7, 7, 5], [7, 4, 6, 4, 7], [7, 4, 7, 1, 7], [5, 5, 5, 7, 5]];
+const LETTERS: [[u8; 5]; 4] = [
+    [5, 7, 7, 7, 5],
+    [7, 4, 6, 4, 7],
+    [7, 4, 7, 1, 7],
+    [5, 5, 5, 7, 5],
+];
 
 struct Canvas {
     px: Vec<u8>,
@@ -71,7 +76,9 @@ impl Canvas {
 
 /// Draw the plot.
 pub fn draw(sats: &[SkySat]) -> ImageOut {
-    let mut cv = Canvas { px: vec![0; (SIZE * SIZE * 4) as usize] };
+    let mut cv = Canvas {
+        px: vec![0; (SIZE * SIZE * 4) as usize],
+    };
     let c = SIZE as f64 / 2.0;
     let rmax = c - 14.0;
     for y in 0..SIZE as i32 {
@@ -81,7 +88,9 @@ pub fn draw(sats: &[SkySat]) -> ImageOut {
             let col = if r <= rmax { [16, 22, 34] } else { [8, 10, 14] };
             cv.set(x, y, col);
             // rings at 0, 30 and 60 degrees of elevation, and the four directions
-            let ring = [rmax, rmax * 2.0 / 3.0, rmax / 3.0].iter().any(|&rr| (r - rr).abs() < 0.6);
+            let ring = [rmax, rmax * 2.0 / 3.0, rmax / 3.0]
+                .iter()
+                .any(|&rr| (r - rr).abs() < 0.6);
             let cross = r <= rmax && (dx.abs() < 0.5 || dy.abs() < 0.5);
             if ring || cross {
                 cv.set(x, y, [60, 72, 92]);
@@ -116,7 +125,12 @@ pub fn draw(sats: &[SkySat]) -> ImageOut {
                 }
             }
         }
-        cv.number(u32::from(s.prn), x as i32 + 8, y as i32 - 5, [235, 235, 240]);
+        cv.number(
+            u32::from(s.prn),
+            x as i32 + 8,
+            y as i32 - 5,
+            [235, 235, 240],
+        );
     }
     ImageOut {
         key: "gnss_sky".into(),

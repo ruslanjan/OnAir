@@ -6,6 +6,7 @@
 //! UTC), the satellite orbit and clock, and the atmosphere models.
 
 /// The value of pi that IS-GPS-200 fixes for the orbit computations.
+#[allow(clippy::approx_constant)]
 pub const GPS_PI: f64 = 3.141_592_653_589_8;
 /// WGS 84 earth's gravitational constant, m^3/s^2.
 pub const MU: f64 = 3.986_005e14;
@@ -113,7 +114,11 @@ impl Ephemeris {
     pub fn velocity(&self, t: f64) -> [f64; 3] {
         let a = self.position(t - 0.05);
         let b = self.position(t + 0.05);
-        [(b[0] - a[0]) * 10.0, (b[1] - a[1]) * 10.0, (b[2] - a[2]) * 10.0]
+        [
+            (b[0] - a[0]) * 10.0,
+            (b[1] - a[1]) * 10.0,
+            (b[2] - a[2]) * 10.0,
+        ]
     }
 
     /// The IS-GPS-200 Table 20-IV algorithm: the position and the eccentric anomaly.
@@ -137,7 +142,10 @@ impl Ephemeris {
         let om = self.omega0 + (self.omega_dot - OMEGA_E) * tk - OMEGA_E * self.toe;
         let (so, co) = om.sin_cos();
         let (si, ci) = ik.sin_cos();
-        ([xp * co - yp * ci * so, xp * so + yp * ci * co, yp * si], ek)
+        (
+            [xp * co - yp * ci * so, xp * so + yp * ci * co, yp * si],
+            ek,
+        )
     }
 }
 
@@ -187,11 +195,7 @@ pub fn klobuchar(io: &Iono, lat_deg: f64, lon_deg: f64, az_deg: f64, el_deg: f64
     } else {
         f * 5e-9
     };
-    if d.is_finite() {
-        d
-    } else {
-        0.0
-    }
+    if d.is_finite() { d } else { 0.0 }
 }
 
 /// The troposphere delay (metres): Saastamoinen with the standard atmosphere
@@ -220,7 +224,11 @@ pub fn lla_to_ecef(lat_deg: f64, lon_deg: f64, h: f64) -> [f64; 3] {
     let e2 = WGS_F * (2.0 - WGS_F);
     let (sl, cl) = la.sin_cos();
     let n = WGS_A / (1.0 - e2 * sl * sl).sqrt();
-    [(n + h) * cl * lo.cos(), (n + h) * cl * lo.sin(), (n * (1.0 - e2) + h) * sl]
+    [
+        (n + h) * cl * lo.cos(),
+        (n + h) * cl * lo.sin(),
+        (n * (1.0 - e2) + h) * sl,
+    ]
 }
 
 /// ECEF (m) to geodetic latitude, longitude (degrees) and height (m).
@@ -263,11 +271,26 @@ pub fn az_el(r: &[f64; 3], s: &[f64; 3]) -> (f64, f64) {
 /// Parity masks over d1..d24 (bit 23 = d1) for D25..D30, and whether each
 /// starts from D29* (true) or D30* (false): IS-GPS-200 Table 20-XIV.
 const PARITY: [(u32, bool); 6] = [
-    (mask(&[1, 2, 3, 5, 6, 10, 11, 12, 13, 14, 17, 18, 20, 23]), true),
-    (mask(&[2, 3, 4, 6, 7, 11, 12, 13, 14, 15, 18, 19, 21, 24]), false),
-    (mask(&[1, 3, 4, 5, 7, 8, 12, 13, 14, 15, 16, 19, 20, 22]), true),
-    (mask(&[2, 4, 5, 6, 8, 9, 13, 14, 15, 16, 17, 20, 21, 23]), false),
-    (mask(&[1, 3, 5, 6, 7, 9, 10, 14, 15, 16, 17, 18, 21, 22, 24]), false),
+    (
+        mask(&[1, 2, 3, 5, 6, 10, 11, 12, 13, 14, 17, 18, 20, 23]),
+        true,
+    ),
+    (
+        mask(&[2, 3, 4, 6, 7, 11, 12, 13, 14, 15, 18, 19, 21, 24]),
+        false,
+    ),
+    (
+        mask(&[1, 3, 4, 5, 7, 8, 12, 13, 14, 15, 16, 19, 20, 22]),
+        true,
+    ),
+    (
+        mask(&[2, 4, 5, 6, 8, 9, 13, 14, 15, 16, 17, 20, 21, 23]),
+        false,
+    ),
+    (
+        mask(&[1, 3, 5, 6, 7, 9, 10, 14, 15, 16, 17, 18, 21, 22, 24]),
+        false,
+    ),
     (mask(&[3, 5, 6, 8, 9, 10, 11, 13, 15, 19, 22, 23, 24]), true),
 ];
 
@@ -331,7 +354,10 @@ impl Subframe {
         for k in 0..len {
             let p = first + k - 1;
             let (w, off) = (p / 30, p % 30);
-            let b = self.words.get(w).map_or(0, |x| (x >> (23 - off.min(23))) & 1);
+            let b = self
+                .words
+                .get(w)
+                .map_or(0, |x| (x >> (23 - off.min(23))) & 1);
             v = (v << 1) | b;
         }
         v
@@ -739,7 +765,9 @@ mod tests {
     fn coordinates_round_trip() {
         let x = lla_to_ecef(54.687, 25.28, 140.0);
         let (la, lo, h) = ecef_to_lla(&x);
-        assert!((la - 54.687).abs() < 1e-9 && (lo - 25.28).abs() < 1e-9 && (h - 140.0).abs() < 1e-3);
+        assert!(
+            (la - 54.687).abs() < 1e-9 && (lo - 25.28).abs() < 1e-9 && (h - 140.0).abs() < 1e-3
+        );
         let up = lla_to_ecef(54.687, 25.28, 20_000_000.0);
         let (_, el) = az_el(&x, &up);
         assert!(el > 89.9);

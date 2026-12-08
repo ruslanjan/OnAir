@@ -9,9 +9,9 @@
 
 pub mod acq;
 pub mod codes;
-pub mod sim;
 pub mod nav;
 pub mod rx;
+pub mod sim;
 pub mod sky;
 pub mod solve;
 pub mod track;

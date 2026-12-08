@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
+#![allow(clippy::needless_range_loop)]
 //! Least-squares position, clock, velocity and clock drift from GPS pseudoranges
 //! and Dopplers.
 
-use crate::nav::{az_el, ecef_to_lla, klobuchar, troposphere, wrap_week, Ephemeris, Iono, C, L1_HZ, OMEGA_E};
+use crate::nav::{
+    C, Ephemeris, Iono, L1_HZ, OMEGA_E, az_el, ecef_to_lla, klobuchar, troposphere, wrap_week,
+};
 
 /// One satellite's measurement at the epoch.
 #[derive(Clone, Debug)]
@@ -51,8 +54,10 @@ pub struct Fix {
 /// partial pivoting). False when singular.
 fn solve_lin<const K: usize>(a: &mut [[f64; K]; K], b: &mut [f64; K]) -> bool {
     for c in 0..K {
-        let piv = (c..K).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs())).unwrap_or(c);
-        if !(a[piv][c].abs() > 1e-12) {
+        let piv = (c..K)
+            .max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))
+            .unwrap_or(c);
+        if a[piv][c].abs().partial_cmp(&1e-12) != Some(std::cmp::Ordering::Greater) {
             return false;
         }
         a.swap(c, piv);
@@ -97,7 +102,6 @@ struct Prepared {
     drift: f64,
     pr: f64,
     doppler: f64,
-    t: f64,
 }
 
 /// Solve at the receiver time `rx_time` (seconds of week, any offset: the bias
@@ -119,7 +123,6 @@ pub fn solve(obs: &[Obs], rx_time: f64, iono: Option<&Iono>, mask: f64) -> Optio
                 drift: o.eph.clock_drift(t),
                 pr: C * wrap_week(rx_time - o.tx),
                 doppler: o.doppler,
-                t,
             }
         })
         .filter(|p| p.pr.abs() < 0.5 * C)
@@ -145,7 +148,13 @@ pub fn solve(obs: &[Obs], rx_time: f64, iono: Option<&Iono>, mask: f64) -> Optio
     None
 }
 
-fn solve_set(prep: &[Prepared], use_: &[bool], rx_time: f64, iono: Option<&Iono>, mask: f64) -> Option<Fix> {
+fn solve_set(
+    prep: &[Prepared],
+    use_: &[bool],
+    rx_time: f64,
+    iono: Option<&Iono>,
+    mask: f64,
+) -> Option<Fix> {
     let mut x = [0.0f64; 4];
     let n = prep.len();
     let mut el = vec![90.0; n];
@@ -156,7 +165,11 @@ fn solve_set(prep: &[Prepared], use_: &[bool], rx_time: f64, iono: Option<&Iono>
     let mut converged = false;
     for _iter in 0..20 {
         let have_pos = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt() > 6.0e6;
-        let (lat, lon, h) = if have_pos { ecef_to_lla(&[x[0], x[1], x[2]]) } else { (0.0, 0.0, 0.0) };
+        let (lat, lon, h) = if have_pos {
+            ecef_to_lla(&[x[0], x[1], x[2]])
+        } else {
+            (0.0, 0.0, 0.0)
+        };
         let mut hth = [[0.0; 4]; 4];
         let mut hty = [0.0; 4];
         let mut cnt = 0;
@@ -164,7 +177,11 @@ fn solve_set(prep: &[Prepared], use_: &[bool], rx_time: f64, iono: Option<&Iono>
             let p = &prep[i];
             let d0 = dist(&p.sat, &[x[0], x[1], x[2]]);
             let a = OMEGA_E * d0 / C;
-            let s = [p.sat[0] * a.cos() + p.sat[1] * a.sin(), -p.sat[0] * a.sin() + p.sat[1] * a.cos(), p.sat[2]];
+            let s = [
+                p.sat[0] * a.cos() + p.sat[1] * a.sin(),
+                -p.sat[0] * a.sin() + p.sat[1] * a.cos(),
+                p.sat[2],
+            ];
             rot[i] = s;
             let r = dist(&s, &[x[0], x[1], x[2]]);
             let mut corr = 0.0;
@@ -174,7 +191,14 @@ fn solve_set(prep: &[Prepared], use_: &[bool], rx_time: f64, iono: Option<&Iono>
                 el[i] = e_;
                 corr += troposphere(lat, h, e_.max(1.0));
                 if let Some(io) = iono {
-                    corr += C * klobuchar(io, lat, lon, a_, e_.max(0.0), wrap_week(rx_time - x[3] / C).rem_euclid(86_400.0 * 7.0));
+                    corr += C * klobuchar(
+                        io,
+                        lat,
+                        lon,
+                        a_,
+                        e_.max(0.0),
+                        wrap_week(rx_time - x[3] / C).rem_euclid(86_400.0 * 7.0),
+                    );
                 }
             }
             let model = r + x[3] - C * p.clk + corr;
@@ -216,7 +240,12 @@ fn solve_set(prep: &[Prepared], use_: &[bool], rx_time: f64, iono: Option<&Iono>
     let mut hth = [[0.0; 4]; 4];
     for i in (0..n).filter(|&i| used[i]) {
         let r = dist(&rot[i], &pos);
-        let g = [(pos[0] - rot[i][0]) / r, (pos[1] - rot[i][1]) / r, (pos[2] - rot[i][2]) / r, 1.0];
+        let g = [
+            (pos[0] - rot[i][0]) / r,
+            (pos[1] - rot[i][1]) / r,
+            (pos[2] - rot[i][2]) / r,
+            1.0,
+        ];
         for a in 0..4 {
             for b in 0..4 {
                 hth[a][b] += g[a] * g[b];
@@ -247,7 +276,11 @@ fn solve_set(prep: &[Prepared], use_: &[bool], rx_time: f64, iono: Option<&Iono>
     for i in (0..n).filter(|&i| used[i]) {
         let p = &prep[i];
         let r = dist(&rot[i], &pos);
-        let u = [(rot[i][0] - pos[0]) / r, (rot[i][1] - pos[1]) / r, (rot[i][2] - pos[2]) / r];
+        let u = [
+            (rot[i][0] - pos[0]) / r,
+            (rot[i][1] - pos[1]) / r,
+            (rot[i][2] - pos[2]) / r,
+        ];
         let vs = p.vel[0] * u[0] + p.vel[1] * u[1] + p.vel[2] * u[2];
         let y = -lambda * p.doppler - vs + C * p.drift;
         let g = [-u[0], -u[1], -u[2], 1.0];
@@ -265,9 +298,14 @@ fn solve_set(prep: &[Prepared], use_: &[bool], rx_time: f64, iono: Option<&Iono>
         ([0.0; 3], 0.0)
     };
     let sats = (0..n)
-        .map(|i| SatSol { prn: prep[i].prn, az: az[i], el: el[i], used: used[i], residual: res[i] })
+        .map(|i| SatSol {
+            prn: prep[i].prn,
+            az: az[i],
+            el: el[i],
+            used: used[i],
+            residual: res[i],
+        })
         .collect();
-    let _ = prep.iter().map(|p| p.t).count();
     Some(Fix {
         pos,
         lat,

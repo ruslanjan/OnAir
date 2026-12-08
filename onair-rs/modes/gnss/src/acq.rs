@@ -10,7 +10,7 @@
 //! Doppler bin of each satellite one product and one inverse FFT. Four
 //! milliseconds are summed without phase (data bits may change in between).
 
-use crate::codes::{ca_code_f32, CA_LEN};
+use crate::codes::{CA_LEN, ca_code_f32};
 use crate::nav::CHIP_RATE;
 use onair_core::Complex32;
 use rustfft::{Fft, FftPlanner};
@@ -65,7 +65,11 @@ impl Acquirer {
         let mut planner = FftPlanner::<f32>::new();
         let fft = planner.plan_fft_forward(N);
         let ifft = planner.plan_fft_inverse(N);
-        let mut scratch = vec![Complex32::new(0.0, 0.0); fft.get_inplace_scratch_len().max(ifft.get_inplace_scratch_len())];
+        let mut scratch = vec![
+            Complex32::new(0.0, 0.0);
+            fft.get_inplace_scratch_len()
+                .max(ifft.get_inplace_scratch_len())
+        ];
         let codes = (1..=32u8)
             .map(|prn| {
                 let c = ca_code_f32(prn).unwrap_or([1.0; CA_LEN]);
@@ -139,7 +143,8 @@ impl Acquirer {
                 for ((w, &x), &c) in tail.iter_mut().zip(&s[..k]).zip(&code[N - k..]) {
                     *w = x * c;
                 }
-                self.ifft.process_with_scratch(&mut self.work, &mut self.scratch);
+                self.ifft
+                    .process_with_scratch(&mut self.work, &mut self.scratch);
                 for (p, w) in self.power.iter_mut().zip(self.work.iter()) {
                     *p += w.norm_sqr();
                 }
@@ -155,7 +160,7 @@ impl Acquirer {
             grid.push(self.power.clone());
         }
         let mean = (total / (nb * N) as f64) as f32;
-        if !(mean > 0.0) || !best.0.is_finite() {
+        if mean.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) || !best.0.is_finite() {
             return None;
         }
         let ratio = best.0 / mean;

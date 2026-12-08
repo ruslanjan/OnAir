@@ -12,10 +12,11 @@
 //! receiver's code, so a mistake in one shows in the test.
 
 use crate::acq::FS;
-use crate::codes::{ca_code_f32, CA_LEN};
+use crate::codes::{CA_LEN, ca_code_f32};
 use crate::nav::{
-    encode_ephemeris, encode_page18, encode_subframe, klobuchar, lla_to_ecef, put_bits, quantise, tlm_how,
-    troposphere, Ephemeris, Iono, Utc, CHIP_RATE, C, F_REL, GPS_PI, L1_HZ, MU, OMEGA_E,
+    C, CHIP_RATE, Ephemeris, F_REL, GPS_PI, Iono, L1_HZ, MU, OMEGA_E, Utc, encode_ephemeris,
+    encode_page18, encode_subframe, klobuchar, lla_to_ecef, put_bits, quantise, tlm_how,
+    troposphere,
 };
 use onair_core::{Complex32, Generator, ModeId};
 
@@ -79,7 +80,6 @@ struct Chan {
     words: [[u32; 10]; 3],
     /// The code three times over, times the amplitude.
     code3: Vec<f32>,
-    amp: f32,
     // running state over one segment: code phase (chips << 32 from the start of
     // the code period the segment began in) and its step, the chip where the
     // data bit changes and the bits before and after it
@@ -103,12 +103,41 @@ static GAUSS: std::sync::LazyLock<Vec<f32>> = std::sync::LazyLock::new(|| {
 
 /// The inverse of the standard normal distribution (Acklam's rational
 /// approximation, relative error below 1.2e-9).
+#[allow(clippy::excessive_precision)]
 fn inv_normal(p: f64) -> f64 {
-    const A: [f64; 6] = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.383577518672690e2, -3.066479806614716e1, 2.506628277459239];
-    const B: [f64; 5] = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1];
-    const C: [f64; 6] = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
-    const D: [f64; 4] = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416];
-    let tail = |q: f64| (((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5]) / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0);
+    const A: [f64; 6] = [
+        -3.969683028665376e1,
+        2.209460984245205e2,
+        -2.759285104469687e2,
+        1.383577518672690e2,
+        -3.066479806614716e1,
+        2.506628277459239,
+    ];
+    const B: [f64; 5] = [
+        -5.447609879822406e1,
+        1.615858368580409e2,
+        -1.556989798598866e2,
+        6.680131188771972e1,
+        -1.328068155288572e1,
+    ];
+    const C: [f64; 6] = [
+        -7.784894002430293e-3,
+        -3.223964580411365e-1,
+        -2.400758277161838,
+        -2.549732539343734,
+        4.374664141464968,
+        2.938163982698783,
+    ];
+    const D: [f64; 4] = [
+        7.784695709041462e-3,
+        3.224671290700398e-1,
+        2.445134137142996,
+        3.754408661907416,
+    ];
+    let tail = |q: f64| {
+        (((((C[0] * q + C[1]) * q + C[2]) * q + C[3]) * q + C[4]) * q + C[5])
+            / ((((D[0] * q + D[1]) * q + D[2]) * q + D[3]) * q + 1.0)
+    };
     if p < 0.02425 {
         tail((-2.0 * p.ln()).sqrt())
     } else if p > 1.0 - 0.02425 {
@@ -116,7 +145,8 @@ fn inv_normal(p: f64) -> f64 {
     } else {
         let q = p - 0.5;
         let r = q * q;
-        (((((A[0] * r + A[1]) * r + A[2]) * r + A[3]) * r + A[4]) * r + A[5]) * q / (((((B[0] * r + B[1]) * r + B[2]) * r + B[3]) * r + B[4]) * r + 1.0)
+        (((((A[0] * r + A[1]) * r + A[2]) * r + A[3]) * r + A[4]) * r + A[5]) * q
+            / (((((B[0] * r + B[1]) * r + B[2]) * r + B[3]) * r + B[4]) * r + 1.0)
     }
 }
 
@@ -161,7 +191,8 @@ fn sim_position(e: &Ephemeris, t: f64) -> ([f64; 3], f64) {
         ea = mr + e.e * ea.sin();
     }
     ea -= (ea - e.e * ea.sin() - mr) / (1.0 - e.e * ea.cos());
-    let nu = 2.0 * ((1.0 + e.e).sqrt() * (ea / 2.0).sin()).atan2((1.0 - e.e).sqrt() * (ea / 2.0).cos());
+    let nu =
+        2.0 * ((1.0 + e.e).sqrt() * (ea / 2.0).sin()).atan2((1.0 - e.e).sqrt() * (ea / 2.0).cos());
     let phi = nu + e.omega;
     let u = phi + e.cus * (2.0 * phi).sin() + e.cuc * (2.0 * phi).cos();
     let r = a * (1.0 - e.e * ea.cos()) + e.crs * (2.0 * phi).sin() + e.crc * (2.0 * phi).cos();
@@ -169,11 +200,26 @@ fn sim_position(e: &Ephemeris, t: f64) -> ([f64; 3], f64) {
     let node = e.omega0 + e.omega_dot * tk - OMEGA_E * (tk + e.toe);
     let (px, py) = (r * u.cos(), r * u.sin());
     let (y1, z1) = (py * inc.cos(), py * inc.sin());
-    ([px * node.cos() - y1 * node.sin(), px * node.sin() + y1 * node.cos(), z1], ea.sin())
+    (
+        [
+            px * node.cos() - y1 * node.sin(),
+            px * node.sin() + y1 * node.cos(),
+            z1,
+        ],
+        ea.sin(),
+    )
 }
 
 /// Delays of a satellite at receiver time `t`: (code delay s, carrier delay s, satellite clock s, az, el).
-fn geometry(e: &Ephemeris, rx: &[f64; 3], lat: f64, lon: f64, h: f64, io: &Iono, t: f64) -> (f64, f64, f64, f64, f64) {
+fn geometry(
+    e: &Ephemeris,
+    rx: &[f64; 3],
+    lat: f64,
+    lon: f64,
+    h: f64,
+    io: &Iono,
+    t: f64,
+) -> (f64, f64, f64, f64, f64) {
     let mut tau = 0.075;
     let mut p = [0.0; 3];
     let mut se = 0.0;
@@ -181,7 +227,11 @@ fn geometry(e: &Ephemeris, rx: &[f64; 3], lat: f64, lon: f64, h: f64, io: &Iono,
         let (q, s) = sim_position(e, t - tau);
         se = s;
         let a = OMEGA_E * tau;
-        p = [q[0] * a.cos() + q[1] * a.sin(), -q[0] * a.sin() + q[1] * a.cos(), q[2]];
+        p = [
+            q[0] * a.cos() + q[1] * a.sin(),
+            -q[0] * a.sin() + q[1] * a.cos(),
+            q[2],
+        ];
         tau = ((p[0] - rx[0]).powi(2) + (p[1] - rx[1]).powi(2) + (p[2] - rx[2]).powi(2)).sqrt() / C;
     }
     let (az, el) = crate::nav::az_el(rx, &p);
@@ -213,7 +263,16 @@ impl GpsSim {
             alpha: [1.1176e-8, 7.4506e-9, -5.9605e-8, -5.9605e-8],
             beta: [90_112.0, 0.0, -196_608.0, -65_536.0],
         };
-        let utc = Utc { a0: 1.9e-9, a1: 2.7e-15, tot: 405_504.0, wnt: (SIM_WEEK & 0xFF) as u8, dt_ls: 18, wn_lsf: 137, dn: 7, dt_lsf: 18 };
+        let utc = Utc {
+            a0: 1.9e-9,
+            a1: 2.7e-15,
+            tot: 405_504.0,
+            wnt: (SIM_WEEK & 0xFF) as u8,
+            dt_ls: 18,
+            wn_lsf: 137,
+            dn: 7,
+            dt_lsf: 18,
+        };
         // a 24 satellite constellation: six planes of four
         let node_off = rng.r(0.0, 1.0);
         let mut cands = Vec::new();
@@ -226,7 +285,7 @@ impl GpsSim {
                 ura: 0,
                 health: 0,
                 iodc: u16::from(k) * 3 + 40,
-                iode: (k * 3 + 40) as u8,
+                iode: k * 3 + 40,
                 tgd: rng.r(-1.2e-8, 1.2e-8),
                 toc: TOE,
                 af0: rng.r(-3e-4, 3e-4),
@@ -251,10 +310,16 @@ impl GpsSim {
                 fit_interval: false,
             };
             let e = quantise(&e);
-            let (_, _, _, az, el) = geometry(&e, &rx, cfg.lat, cfg.lon, cfg.height, &iono, cfg.start_tow);
+            let (_, _, _, az, el) =
+                geometry(&e, &rx, cfg.lat, cfg.lon, cfg.height, &iono, cfg.start_tow);
             if el >= cfg.min_el {
                 let cn0 = cfg.cn0_top - 6.0 * (1.0 - el.to_radians().sin());
-                cands.push(SimSat { eph: e, cn0, el, az });
+                cands.push(SimSat {
+                    eph: e,
+                    cn0,
+                    el,
+                    az,
+                });
             }
         }
         cands.sort_by(|a, b| b.el.total_cmp(&a.el));
@@ -270,7 +335,6 @@ impl GpsSim {
                     words: encode_ephemeris(&s.eph),
                     code3: (0..3 * CA_LEN).map(|i| code[i % CA_LEN] * amp).collect(),
                     sat: s,
-                    amp,
                     phase: 0,
                     step: 0,
                     edge: u64::MAX,
@@ -281,7 +345,17 @@ impl GpsSim {
                 }
             })
             .collect();
-        GpsSim { cfg, rx, iono, utc, chans, n: 0, rng, noise_sigma, rate }
+        GpsSim {
+            cfg,
+            rx,
+            iono,
+            utc,
+            chans,
+            n: 0,
+            rng,
+            noise_sigma,
+            rate,
+        }
     }
 
     /// The satellites in the sky.
@@ -385,7 +459,11 @@ impl GpsSim {
                 let code = &ch.code3[..];
                 for o in out[i..i + len].iter_mut() {
                     let idx = (ph >> 32) as usize;
-                    let b = if (idx as u64) < edge { bits[0] } else { bits[1] };
+                    let b = if (idx as u64) < edge {
+                        bits[0]
+                    } else {
+                        bits[1]
+                    };
                     let c = code.get(idx).copied().unwrap_or(0.0);
                     *o += tab[(cp >> 20) as usize] * (c * b);
                     cp = cp.wrapping_add(cstep);
@@ -407,11 +485,15 @@ pub struct GpsGen {
 
 impl GpsGen {
     pub fn new() -> Self {
-        GpsGen { sim: GpsSim::new(SimConfig::default()) }
+        GpsGen {
+            sim: GpsSim::new(SimConfig::default()),
+        }
     }
 
     pub fn with(cfg: SimConfig) -> Self {
-        GpsGen { sim: GpsSim::new(cfg) }
+        GpsGen {
+            sim: GpsSim::new(cfg),
+        }
     }
 
     pub fn sim(&self) -> &GpsSim {
