@@ -2479,6 +2479,7 @@ dependencies = [
  "onair-core",
  "onair-dsp",
  "onair_nxdn",
+ "onair_p25",
  "rustfft",
 ]
 

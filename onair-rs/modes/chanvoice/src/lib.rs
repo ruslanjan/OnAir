@@ -12,6 +12,7 @@ pub mod dpmr;
 pub mod edacs;
 pub mod fsk;
 pub mod nxdn;
+pub mod p25p2;
 pub mod smartnet;
 pub mod tetrapol;
 
@@ -194,5 +195,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: tetrapol::receiver,
         generator: Some(tetrapol::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: p25p2::ID,
+            name: "P25 Phase 2",
+            group: "Two-way Radio",
+            blurb: "APCO P25 Phase 2 TDMA, 6000 symbols/s H-DQPSK: burst sync and I-ISCH, the two time slots, descrambling (WACN, system and NAC as settings), the encryption sync (algorithm and key ID) and the MAC PDUs: PTT and end of call, voice channel users, grants, site, network, adjacent sites and channel identifiers. Voice frames counted, not decoded",
+            default_frequency: 851.0e6,
+            sample_rate: 48_000.0,
+            source_rate: 2_000_000.0,
+            bandwidth: 12_500.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "p25 phase 2 phase ii apco project 25 tdma hdqpsk trunking public safety ambe+2 talkgroup",
+        },
+        receiver: p25p2::receiver,
+        generator: Some(p25p2::generator),
     },
 ];
