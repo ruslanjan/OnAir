@@ -6,11 +6,14 @@
 
 // Numeric code indexes several arrays with one counter, as the C++ it follows.
 #![allow(clippy::needless_range_loop)]
+// `!(a < b)` on purpose: NaN goes the safe way.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod dsc;
 pub mod mmsi;
 pub mod navtex;
 pub mod util;
+pub mod wefax;
 
 use onair_core::{ModeDef, ModeInfo};
 
@@ -52,5 +55,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(dsc::DscReceiver::new()),
         generator: Some(|| Box::new(dsc::DscGen::new())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: wefax::ID,
+            name: "Weather fax",
+            group: GROUP,
+            blurb: "HF weather fax (radiofax): weather charts for ships on upper sideband",
+            default_frequency: 7_878_100.0,
+            sample_rate: wefax::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 3_600.0,
+            band_center: 2_000.0,
+            audio: false,
+            keys: "wefax weather fax radiofax hf fax marine chart ioc 576 288 lpm 120 hamfax",
+        },
+        receiver: || Box::new(wefax::WefaxReceiver::new()),
+        generator: Some(|| Box::new(wefax::WefaxGen::new())),
     },
 ];

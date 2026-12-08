@@ -346,7 +346,12 @@ impl Fader {
     const STEP: usize = 480;
     pub fn new(seed: u64) -> Fader {
         let mut rng = Rng::new(seed);
-        let mut c = || Complex32::new((rng.gauss() * 0.7071) as f32, (rng.gauss() * 0.7071) as f32);
+        let mut c = || {
+            Complex32::new(
+                (rng.gauss() * std::f64::consts::FRAC_1_SQRT_2) as f32,
+                (rng.gauss() * std::f64::consts::FRAC_1_SQRT_2) as f32,
+            )
+        };
         let g = [c(), c()];
         Fader {
             rng,
@@ -365,8 +370,8 @@ impl Fader {
                     let rho = 0.9695f32;
                     let s = (1.0 - rho * rho).sqrt();
                     let n = Complex32::new(
-                        (self.rng.gauss() * 0.7071) as f32,
-                        (self.rng.gauss() * 0.7071) as f32,
+                        (self.rng.gauss() * std::f64::consts::FRAC_1_SQRT_2) as f32,
+                        (self.rng.gauss() * std::f64::consts::FRAC_1_SQRT_2) as f32,
                     );
                     self.g[p] = self.g[p] * rho + n * s;
                 }
