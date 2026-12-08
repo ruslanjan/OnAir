@@ -30,7 +30,11 @@ impl Pll {
     /// PLL at `centre_hz` with loop bandwidth `loop_bw_hz` (for example 10 Hz
     /// for the pilot) that may pull `max_dev_hz` away from the centre.
     pub fn new(sample_rate: f32, centre_hz: f32, loop_bw_hz: f32, max_dev_hz: f32) -> Self {
-        let fs = if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate as f64 } else { 1.0 };
+        let fs = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate as f64
+        } else {
+            1.0
+        };
         let fin = |v: f32, d: f64| if v.is_finite() { v as f64 } else { d };
         let centre = TAU * fin(centre_hz, 0.0) / fs;
         let dev = TAU * fin(max_dev_hz, 0.0).abs() / fs;
@@ -55,7 +59,11 @@ impl Pll {
     }
 
     fn step(&mut self, err: f64) {
-        let err = if err.is_finite() { err.clamp(-PI, PI) } else { 0.0 };
+        let err = if err.is_finite() {
+            err.clamp(-PI, PI)
+        } else {
+            0.0
+        };
         self.freq = (self.freq + self.beta * err).clamp(self.fmin, self.fmax);
         self.phase = (self.phase + self.freq + self.alpha * err).rem_euclid(TAU);
         if !self.phase.is_finite() {
@@ -98,7 +106,11 @@ impl Pll {
         let r = re * c + im * s;
         let i = im * c - re * s;
         let mag = r.hypot(i);
-        let (err, li) = if mag > 1e-20 && mag.is_finite() { (i.atan2(r), (r / mag) as f32) } else { (0.0, 0.0) };
+        let (err, li) = if mag > 1e-20 && mag.is_finite() {
+            (i.atan2(r), (r / mag) as f32)
+        } else {
+            (0.0, 0.0)
+        };
         self.lock += self.k_avg * (li - self.lock);
         self.step(err);
         ph as f32
@@ -150,7 +162,11 @@ mod tests {
             last_err = (true_ph - ph + PI).rem_euclid(TAU) - PI;
         }
         assert!(pll.is_locked(), "lock {}", pll.lock_level());
-        assert!((pll.frequency_hz() - 19_004.0).abs() < 0.5, "{}", pll.frequency_hz());
+        assert!(
+            (pll.frequency_hz() - 19_004.0).abs() < 0.5,
+            "{}",
+            pll.frequency_hz()
+        );
         assert!(last_err.abs() < 0.1, "phase error {last_err}");
         // Silence then NaN: no poison.
         for _ in 0..100_000 {

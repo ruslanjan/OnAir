@@ -44,8 +44,16 @@ impl<S: Sample> Resampler<S> {
     /// `min(in, out) / 2`.
     pub fn with_passband(in_rate: f64, out_rate: f64, passband: f32) -> Self {
         let ok = |r: f64| r.is_finite() && r > 0.0;
-        let (in_rate, out_rate) = if ok(in_rate) && ok(out_rate) { (in_rate, out_rate) } else { (1.0, 1.0) };
-        let p = if passband.is_finite() { passband.clamp(0.1, 0.95) } else { DEFAULT_PASSBAND } as f64;
+        let (in_rate, out_rate) = if ok(in_rate) && ok(out_rate) {
+            (in_rate, out_rate)
+        } else {
+            (1.0, 1.0)
+        };
+        let p = if passband.is_finite() {
+            passband.clamp(0.1, 0.95)
+        } else {
+            DEFAULT_PASSBAND
+        } as f64;
         let ratio = in_rate / out_rate;
         let mut stages = Vec::new();
         let mut rate = in_rate;
@@ -66,8 +74,19 @@ impl<S: Sample> Resampler<S> {
             }
         }
         let rest = if stages.is_empty() { ratio } else { rest };
-        let frac = if (rest - 1.0).abs() > 1e-12 { Some(Polyphase::new(rate, out_rate, p)) } else { None };
-        Resampler { in_rate, out_rate, stages, frac, scratch_a: Vec::new(), scratch_b: Vec::new() }
+        let frac = if (rest - 1.0).abs() > 1e-12 {
+            Some(Polyphase::new(rate, out_rate, p))
+        } else {
+            None
+        };
+        Resampler {
+            in_rate,
+            out_rate,
+            stages,
+            frac,
+            scratch_a: Vec::new(),
+            scratch_b: Vec::new(),
+        }
     }
 
     /// Input rate in Hz.
@@ -105,7 +124,10 @@ impl<S: Sample> Resampler<S> {
         let src: &[S] = if self.stages.is_empty() { input } else { &a };
         match &mut self.frac {
             Some(f) => f.process(src, out),
-            None => out.extend(src.iter().map(|&x| if x.finite() { x } else { S::default() })),
+            None => out.extend(
+                src.iter()
+                    .map(|&x| if x.finite() { x } else { S::default() }),
+            ),
         }
         self.scratch_a = a;
         self.scratch_b = b;
@@ -177,7 +199,14 @@ impl<S: Sample> Polyphase<S> {
                 bank[ph * k + j] = proto.get(idx).copied().unwrap_or(0.0);
             }
         }
-        Polyphase { bank, k, hist: vec![S::default(); 2 * k], pos: 0, mu: 0.0, step: in_rate / out_rate }
+        Polyphase {
+            bank,
+            k,
+            hist: vec![S::default(); 2 * k],
+            pos: 0,
+            mu: 0.0,
+            step: in_rate / out_rate,
+        }
     }
 
     fn process(&mut self, input: &[S], out: &mut Vec<S>) {
@@ -242,7 +271,8 @@ mod tests {
         let mut acc = num_complex::Complex64::new(0.0, 0.0);
         for (i, v) in x.iter().enumerate() {
             let ph = -TAU * f * i as f64 / fs;
-            acc += num_complex::Complex64::new(v.re as f64, v.im as f64) * num_complex::Complex64::new(ph.cos(), ph.sin());
+            acc += num_complex::Complex64::new(v.re as f64, v.im as f64)
+                * num_complex::Complex64::new(ph.cos(), ph.sin());
         }
         acc.norm() / x.len() as f64
     }
@@ -282,7 +312,11 @@ mod tests {
             let n = (fin * 0.1) as usize;
             let y = run(&mut r, &tone(f, fin, n), 4099);
             let want = n as f64 * fout / fin;
-            assert!((y.len() as f64 - want).abs() <= 2.0, "{fin}->{fout}: {} vs {want}", y.len());
+            assert!(
+                (y.len() as f64 - want).abs() <= 2.0,
+                "{fin}->{fout}: {} vs {want}",
+                y.len()
+            );
             let tail = &y[y.len() / 4..];
             let a = amp(tail, f, fout);
             assert!((a - 1.0).abs() < 0.02, "{fin}->{fout}: amplitude {a}");
@@ -294,7 +328,11 @@ mod tests {
 
     #[test]
     fn aliases_rejected() {
-        for (fin, fout, f) in [(2.4e6, 48e3, 100e3), (2.4e6, 240e3, 300e3), (2.4e6, 44.1e3, 70e3)] {
+        for (fin, fout, f) in [
+            (2.4e6, 48e3, 100e3),
+            (2.4e6, 240e3, 300e3),
+            (2.4e6, 44.1e3, 70e3),
+        ] {
             let mut r = Resampler::new(fin, fout);
             let y = run(&mut r, &tone(f, fin, (fin * 0.05) as usize), 10_000);
             let p = crate::util::power_db(&y[y.len() / 2..]);
@@ -318,7 +356,9 @@ mod tests {
     #[test]
     fn audio_resampler() {
         let mut r = AudioResampler::new(48e3, 44.1e3);
-        let x: Vec<f32> = (0..48_000).map(|i| (TAU * 1000.0 * i as f64 / 48e3).sin() as f32).collect();
+        let x: Vec<f32> = (0..48_000)
+            .map(|i| (TAU * 1000.0 * i as f64 / 48e3).sin() as f32)
+            .collect();
         let mut y = Vec::new();
         r.process(&x, &mut y);
         assert!((y.len() as i64 - 44_100).abs() <= 2);

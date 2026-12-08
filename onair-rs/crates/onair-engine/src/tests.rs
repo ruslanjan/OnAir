@@ -6,8 +6,8 @@
 use crate::worker::Factories;
 use crate::{Command, DECODE_QUEUE, Engine, EngineConfig};
 use onair_core::{
-    AudioBlock, Complex32, Decode, Error, Hz, ModeId, Receiver, Result, RxOutput, RxStatus, Source,
-    SourceKind,
+    AudioBlock, Complex32, Decode, Error, Generator, Hz, ModeId, Receiver, Result, RxOutput,
+    RxStatus, Source, SourceKind,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -136,7 +136,7 @@ fn factories(
     });
     let c2 = counts.clone();
     let f = Factories {
-        open_source: Box::new(move |_k: &SourceKind| {
+        open_source: Box::new(move |_k: &SourceKind, _m: ModeId| {
             c2.opens.fetch_add(1, Ordering::SeqCst);
             Ok(Box::new(FakeSource {
                 c: src.clone(),
@@ -153,6 +153,7 @@ fn factories(
                 panic_now: panic_mode == Some(mode),
             }) as Box<dyn Receiver>
         }),
+        rate_follows_mode: |_| false,
     };
     (f, counts)
 }
@@ -347,8 +348,11 @@ fn source_error_triggers_retry_with_backoff() {
 #[test]
 fn file_open_failure_is_reported_and_idle() {
     let f = Factories {
-        open_source: Box::new(|_k: &SourceKind| Err(Error::Format("no such file".into()))),
-        make_receiver: Box::new(crate::deps::make_receiver),
+        open_source: Box::new(|_k: &SourceKind, _m: ModeId| {
+            Err(Error::Format("no such file".into()))
+        }),
+        make_receiver: Box::new(|_m| panic!("not called: the source does not open")),
+        rate_follows_mode: |_| false,
     };
     let mut c = cfg(ModeId::Ais, 0.0, true);
     c.source = SourceKind::File {
@@ -400,12 +404,177 @@ fn audio_failure_is_soft() {
     }
 }
 
+/// A carrier at a quarter of the mode rate, for the real test-signal source.
+struct FakeGen {
+    mode: ModeId,
+    n: u64,
+}
+
+impl Generator for FakeGen {
+    fn mode(&self) -> ModeId {
+        self.mode
+    }
+    fn generate(&mut self, out: &mut [Complex32]) {
+        for o in out {
+            let p = std::f64::consts::TAU * 0.25 * self.n as f64;
+            *o = Complex32::new(0.5 * p.cos() as f32, 0.5 * p.sin() as f32);
+            self.n += 1;
+        }
+    }
+}
+
+fn fake_gen(mode: ModeId) -> Box<dyn Generator> {
+    Box::new(FakeGen { mode, n: 0 })
+}
+
 #[test]
-fn default_factories_run_the_test_signal() {
-    let e = Engine::spawn(cfg(ModeId::Ais, 0.0, true), true);
-    let s = wait_for(&e, 5.0, |s| s.spectrum_seq > 2);
-    assert_eq!(s.sample_rate, ModeId::Ais.sample_rate());
+fn real_test_signal_source_with_fake_modes() {
+    let (mut f, _) = factories(tone_src(0.0), 1, None);
+    f.open_source = Box::new(|k: &SourceKind, _m: ModeId| onair_source::open(k, &fake_gen));
+    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, true), true, f);
+    let rate = ModeId::Ais.sample_rate();
+    let s = wait_for(&e, 5.0, |s| s.spectrum_seq > 2 && s.status.decodes > 0);
+    assert_eq!(s.sample_rate, rate);
     assert!(s.error.is_none(), "{:?}", s.error);
+    // the carrier at rate/4 is at bin 512 + 256 of 1024
+    let peak = s
+        .spectrum
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .map(|p| p.0);
+    assert_eq!(peak, Some(768));
+}
+
+#[test]
+fn real_file_source_with_fake_receiver() {
+    let dir = std::env::temp_dir().join(format!("onair-engine-file-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("x.cf32");
+    // 0.25 s at 192 kS/s: a tone at +20 kHz
+    let n = (RATE / 4.0) as usize;
+    let mut b = Vec::with_capacity(8 * n);
+    for i in 0..n {
+        let ph = std::f64::consts::TAU * 20_000.0 * i as f64 / RATE;
+        b.extend_from_slice(&(ph.cos() as f32).to_le_bytes());
+        b.extend_from_slice(&(ph.sin() as f32).to_le_bytes());
+    }
+    std::fs::write(&p, &b).unwrap();
+    let (mut f, _) = factories(tone_src(0.0), 1, None);
+    f.open_source = Box::new(crate::deps::open_source);
+    let mut c = cfg(ModeId::Ais, 20_000.0, true);
+    c.source = SourceKind::File {
+        path: p.to_string_lossy().into_owned(),
+        rate: Some(RATE),
+        center: Some(162e6),
+        looped: false,
+    };
+    let e = Engine::spawn_with(c, true, f);
+    let s = wait_for(&e, 10.0, |s| s.finished);
+    assert!(s.error.is_none(), "{:?}", s.error);
+    assert_eq!(s.center, 162e6);
+    assert!((e.stream_seconds() - 0.25).abs() < 1e-6);
+    let ds = e.take_decodes(1000);
+    let freq: f32 = ds[ds.len() / 2].fields[0].1.parse().unwrap();
+    assert!(freq.abs() < 50.0, "receiver saw {freq} Hz");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn receiver_constructor_panic_is_reported() {
+    let (mut f, _) = factories(tone_src(1000.0), 1, None);
+    f.make_receiver = Box::new(|m| {
+        if m == ModeId::Ais {
+            todo!()
+        }
+        Box::new(FakeRx {
+            mode: m,
+            per_block: 1,
+            freq: 0.0,
+            count: 0,
+            panic_now: false,
+        }) as Box<dyn Receiver>
+    });
+    let e = Engine::spawn_with(cfg(ModeId::Ais, 0.0, true), true, f);
+    let s = wait_for(&e, 5.0, |s| s.error.is_some() && s.spectrum_seq > 2);
+    assert_eq!(s.error.as_deref(), Some("AIS: mode not available yet"));
+    assert!(s.running, "the spectrum keeps running");
+    // another mode works
+    assert!(e.send(Command::SetMode(ModeId::Nfm)));
+    wait_for(&e, 5.0, |s| s.error.is_none() && s.status.decodes > 0);
+}
+
+#[test]
+fn generator_constructor_panic_is_reported() {
+    let (mut f, _) = factories(tone_src(1000.0), 1, None);
+    f.open_source = Box::new(|k: &SourceKind, _m: ModeId| {
+        onair_source::open(k, &|_m: ModeId| -> Box<dyn Generator> { todo!() })
+    });
+    let e = Engine::spawn_with(cfg(ModeId::Adsb, 0.0, true), true, f);
+    let s = wait_for(&e, 5.0, |s| s.error.is_some() && !s.running);
+    assert_eq!(
+        s.error.as_deref(),
+        Some("source: ADS-B: mode not available yet"),
+        "{s:?}"
+    );
+    e.join();
+}
+
+#[test]
+fn radio_rate_follows_the_mode() {
+    let modes = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let m2 = modes.clone();
+    let (mut f, _) = factories(tone_src(0.0), 1, None);
+    f.open_source = Box::new(move |_k: &SourceKind, m: ModeId| {
+        m2.lock().unwrap().push(m);
+        let mut c = tone_src(0.0);
+        c.rate = m.source_rate();
+        Ok(Box::new(FakeSource {
+            c,
+            n: 0,
+            center: 100e6,
+        }) as Box<dyn Source>)
+    });
+    f.rate_follows_mode = crate::deps::rate_follows_mode;
+    let mut c = cfg(ModeId::Ais, 0.0, false);
+    c.source = SourceKind::RtlTcp {
+        host: "127.0.0.1".into(),
+        port: 1234,
+    };
+    let e = Engine::spawn_with(c, true, f);
+    wait_for(&e, 5.0, |s| s.sample_rate == 2.4e6);
+    // same source rate: no reopen
+    assert!(e.send(Command::SetMode(ModeId::Nfm)));
+    wait_for(&e, 5.0, |s| {
+        s.mode == Some(ModeId::Nfm) && s.status.decodes > 0
+    });
+    assert_eq!(*modes.lock().unwrap(), [ModeId::Ais]);
+    // ADS-B wants 2 MS/s: the radio is reopened at that rate
+    assert!(e.send(Command::SetMode(ModeId::Adsb)));
+    wait_for(&e, 5.0, |s| s.sample_rate == 2e6 && s.running);
+    assert_eq!(*modes.lock().unwrap(), [ModeId::Ais, ModeId::Adsb]);
+}
+
+/// Release-mode CPU check: `cargo test --release -p onair-engine cpu_load -- --ignored --nocapture`.
+/// A 2.4 MS/s source and an idle receiver, unpaced: signal seconds per wall second.
+#[test]
+#[ignore]
+fn cpu_load_at_2_4_msps() {
+    for mode in [ModeId::Nfm, ModeId::FmBroadcast, ModeId::Adsb] {
+        let mut src = tone_src(30_000.0);
+        src.rate = 2.4e6;
+        let (f, _) = factories(src, 0, None);
+        let e = Engine::spawn_with(cfg(mode, 100_000.0, true), true, f);
+        let t0 = Instant::now();
+        std::thread::sleep(Duration::from_secs(3));
+        let (sig, wall) = (e.stream_seconds(), t0.elapsed().as_secs_f64());
+        println!(
+            "{}: {sig:.1} s of 2.4 MS/s signal in {wall:.1} s: {:.1}x real time, {:.0} % of a core",
+            mode.name(),
+            sig / wall,
+            100.0 * wall / sig
+        );
+    }
 }
 
 #[test]

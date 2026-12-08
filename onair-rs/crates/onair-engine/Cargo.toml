@@ -9,12 +9,10 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
-# SEAM: onair-dsp.workspace = true   (off until the crate is written; see onair-engine/src/deps.rs)
-# SEAM: onair-source.workspace = true   (off until the crate is written; see onair-engine/src/deps.rs)
-# SEAM: onair-modes.workspace = true   (off until the crate is written; see onair-engine/src/deps.rs)
+onair-dsp.workspace = true
+onair-source.workspace = true
+onair-modes.workspace = true
 crossbeam-channel.workspace = true
-# SEAM: rustfft is used by the engine's own fallback spectrum (src/fallback/dsp.rs) until onair-dsp has one.
-rustfft.workspace = true
 cpal = { workspace = true, optional = true }
 log.workspace = true
 

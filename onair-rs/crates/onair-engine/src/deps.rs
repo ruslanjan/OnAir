@@ -1,33 +1,175 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! SEAM: the only place where the engine reaches the other crates.
-//!
-//! Today every item here points at the engine's own small fallback code in
-//! `src/fallback/` because `onair-source`, `onair-modes` and `onair-dsp` are
-//! still empty. To integrate, change the bodies / aliases below to the real
-//! crates and delete `src/fallback/`. Nothing else in the engine needs to change.
+//! The only place where the engine reaches the other crates: `onair-source`
+//! for sources, `onair-modes` for receivers and generators, `onair-dsp` for
+//! the spectrum, mixer and resamplers.
 
-use onair_core::{Generator, ModeId, Receiver, Result, Source, SourceKind};
+use onair_core::{AudioBlock, Generator, ModeId, Receiver, Result, Source, SourceKind};
+use onair_source::RtlTcpSource;
 
-// SEAM: onair_source::open(kind, &make_generator)
-pub fn open_source(kind: &SourceKind) -> Result<Box<dyn Source>> {
-    crate::fallback::source::open(kind, &make_generator)
+pub use onair_dsp::{Mixer, Resampler, Spectrum};
+
+/// Open a source. A radio that can choose its rate (rtl_tcp) is set to
+/// `mode.source_rate()`.
+pub fn open_source(kind: &SourceKind, mode: ModeId) -> Result<Box<dyn Source>> {
+    match kind {
+        SourceKind::RtlTcp { host, port } => {
+            let mut s = RtlTcpSource::connect(host, *port)?;
+            s.set_sample_rate(mode.source_rate())?;
+            Ok(Box::new(s))
+        }
+        _ => onair_source::open(kind, &make_generator),
+    }
 }
 
-// SEAM: onair_modes::receiver(mode)
+/// True when the source of `kind` sets its rate from the mode, so a mode
+/// change with another `source_rate()` must reopen it.
+pub fn rate_follows_mode(kind: &SourceKind) -> bool {
+    matches!(kind, SourceKind::RtlTcp { .. })
+}
+
 pub fn make_receiver(mode: ModeId) -> Box<dyn Receiver> {
-    crate::fallback::rx::receiver(mode)
+    onair_modes::receiver(mode)
 }
 
-// SEAM: onair_modes::generator(mode)
 pub fn make_generator(mode: ModeId) -> Box<dyn Generator> {
-    crate::fallback::rx::generator(mode)
+    onair_modes::generator(mode)
 }
 
-// SEAM: onair-dsp blocks. Interfaces the engine uses:
-//   Spectrum::new(fft_size, rate, fps), size(), set_rate(rate), push(&[C]) -> bool (new frame), frame() -> &[f32] (dBFS, DC centred)
-//   Mixer::new(shift_hz, rate), process(&mut [C])
-//   Resampler::new(in_rate, out_rate), process(&[C], &mut Vec<C>)
-//   AudioResampler::new(device_rate), process(&AudioBlock, &mut Vec<[f32; 2]>)
-pub use crate::fallback::dsp::{AudioResampler, Mixer, Resampler, Spectrum};
+/// Audio blocks (any rate, mono or stereo) to stereo frames at the device
+/// rate, with one `onair_dsp::AudioResampler` per channel.
+pub struct AudioResampler {
+    out_rate: u32,
+    in_rate: u32,
+    channels: [onair_dsp::AudioResampler; 2],
+    input: [Vec<f32>; 2],
+    output: [Vec<f32>; 2],
+}
+
+impl AudioResampler {
+    pub fn new(out_rate: u32) -> AudioResampler {
+        let out_rate = out_rate.max(1);
+        let r = || onair_dsp::AudioResampler::new(f64::from(out_rate), f64::from(out_rate));
+        AudioResampler {
+            out_rate,
+            in_rate: 0,
+            channels: [r(), r()],
+            input: [Vec::new(), Vec::new()],
+            output: [Vec::new(), Vec::new()],
+        }
+    }
+
+    /// Append the frames of `block` to `out`.
+    pub fn process(&mut self, block: &AudioBlock, out: &mut Vec<[f32; 2]>) {
+        let ch = block.channels as usize;
+        if block.rate == 0 || ch == 0 {
+            return;
+        }
+        if block.rate != self.in_rate {
+            self.in_rate = block.rate;
+            let r =
+                || onair_dsp::AudioResampler::new(f64::from(block.rate), f64::from(self.out_rate));
+            self.channels = [r(), r()];
+        }
+        let clean = |v: f32| {
+            if v.is_finite() {
+                v.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        let stereo = ch > 1;
+        for (c, buf) in self.input.iter_mut().enumerate() {
+            buf.clear();
+            if c == 0 || stereo {
+                buf.extend(block.samples.chunks_exact(ch).map(|f| clean(f[c])));
+            }
+        }
+        let used = if stereo { 2 } else { 1 };
+        for c in 0..used {
+            self.channels[c].process(&self.input[c], &mut self.output[c]);
+        }
+        let (l, r) = (&self.output[0], &self.output[if stereo { 1 } else { 0 }]);
+        out.extend(l.iter().zip(r).map(|(&l, &r)| [l, r]));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audio_resampler_ratio_and_level() {
+        let mut a = AudioResampler::new(48_000);
+        let mut out = Vec::new();
+        let b = AudioBlock {
+            rate: 24_000,
+            channels: 1,
+            samples: vec![0.5; 2400],
+        };
+        for _ in 0..10 {
+            a.process(&b, &mut out);
+        }
+        assert!((out.len() as i64 - 48_000).abs() < 64, "{}", out.len());
+        assert!(
+            out[4000..]
+                .iter()
+                .all(|f| (f[0] - 0.5).abs() < 1e-2 && (f[1] - 0.5).abs() < 1e-2)
+        );
+    }
+
+    #[test]
+    fn audio_resampler_keeps_stereo_channels_apart() {
+        let mut a = AudioResampler::new(44_100);
+        let mut out = Vec::new();
+        let samples: Vec<f32> = (0..9600).flat_map(|_| [0.25, -0.75]).collect();
+        let b = AudioBlock {
+            rate: 48_000,
+            channels: 2,
+            samples,
+        };
+        for _ in 0..5 {
+            a.process(&b, &mut out);
+        }
+        assert!(
+            out[4000..]
+                .iter()
+                .all(|f| (f[0] - 0.25).abs() < 1e-2 && (f[1] + 0.75).abs() < 1e-2)
+        );
+    }
+
+    #[test]
+    fn files_open_through_onair_source() {
+        let dir = std::env::temp_dir().join(format!("onair-engine-src-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("t.cu8");
+        std::fs::write(&p, [255u8, 0, 128, 128, 0, 255]).unwrap();
+        let kind = SourceKind::File {
+            path: p.to_string_lossy().into_owned(),
+            rate: Some(1000.0),
+            center: None,
+            looped: false,
+        };
+        let mut s = open_source(&kind, ModeId::Ais).unwrap();
+        assert_eq!(s.sample_rate(), 1000.0);
+        let mut b = [onair_core::Complex32::default(); 8];
+        assert_eq!(s.read(&mut b).unwrap(), 3);
+        assert!(b[0].re > 0.99 && b[0].im < -0.99);
+        assert!(matches!(
+            s.read(&mut b),
+            Err(onair_core::Error::EndOfStream)
+        ));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn rtl_tcp_without_a_server_is_an_error() {
+        // port 9 on localhost: nothing listens there in CI
+        let kind = SourceKind::RtlTcp {
+            host: "127.0.0.1".into(),
+            port: 9,
+        };
+        assert!(open_source(&kind, ModeId::Adsb).is_err());
+    }
+}

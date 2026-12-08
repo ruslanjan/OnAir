@@ -1,6 +1,6 @@
 # OnAir Rust port: plan
 
-Status: first slice. This folder is self-contained. It does not change the C++ app or the `rust/` FFI workspace.
+Status: the first slice is done (174 tests pass, clippy clean). See README.md. This folder is self-contained. It does not change the C++ app or the `rust/` FFI workspace.
 
 ## 1. Scope
 
@@ -95,3 +95,14 @@ Each mode must have: a generator, a receiver, and a test that sends the generato
 ## 6. Licence
 
 GPL-3.0-or-later with the attribution term of `ADDITIONAL-TERMS.md`. The About screen shows `onair_core::ATTRIBUTION`.
+
+## 7. Result of the first slice
+
+* All ten modes decode their test signals through the whole engine, also from 2.4 MS/s cu8 files at an offset (`onair-cli/tests/e2e_file.rs`).
+* Sensitivity (from the mode tests): AIS 100 % at Eb/N0 12 dB; APRS 100 % at 10 dB CNR; ADS-B 90 % at 20 dB; POCSAG all pages at 0 dB;
+  ACARS all blocks at 4 dB; RDS PS from 11 dB.
+* Engine load (release, 2.4 MS/s, idle receiver): 6 to 12 % of one core.
+* Not ported in these modes: RDS error correction and EBU character sets, AIS collision cancelling and satellite mode, APRS 9600 Bd,
+  ADS-B coherent slicer, FLEX, ACARS multi-block reassembly. See each module's header comment.
+* Next steps: a USB radio source (librtlsdr through `rusb`, or SoapySDR), audio-device selection, a map panel, then more modes
+  (DMR, P25, TETRA, DAB) reusing the other `rust/onair_*` protocol crates.

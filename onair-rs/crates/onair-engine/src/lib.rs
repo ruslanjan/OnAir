@@ -25,7 +25,6 @@ use std::time::Duration;
 
 mod audio;
 mod deps;
-mod fallback;
 #[cfg(test)]
 mod tests;
 mod worker;

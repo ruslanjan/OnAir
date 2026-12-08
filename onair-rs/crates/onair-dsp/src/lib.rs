@@ -41,7 +41,7 @@ pub use onair_core::Complex32;
 
 pub use biquad::Biquad;
 pub use clock::ClockRecovery;
-pub use demod::{AmDemod, Agc, DcBlocker, Deemphasis, FmDemod, Sideband, SsbDemod, Squelch};
+pub use demod::{Agc, AmDemod, DcBlocker, Deemphasis, FmDemod, Sideband, Squelch, SsbDemod};
 pub use fir::{ComplexFir, ComplexTapFir, Fir, FirDecimator, RealFir, Window};
 pub use goertzel::Goertzel;
 pub use nco::{Mixer, Nco};

@@ -239,7 +239,12 @@ pub enum SourceKind {
     /// Built-in test signal of a mode.
     TestSignal(ModeId),
     /// IQ recording on disk; the format comes from the extension or a SigMF file.
-    File { path: String, rate: Option<f64>, center: Option<Hz>, looped: bool },
+    File {
+        path: String,
+        rate: Option<f64>,
+        center: Option<Hz>,
+        looped: bool,
+    },
     /// rtl_tcp server.
     RtlTcp { host: String, port: u16 },
 }

@@ -49,7 +49,9 @@ impl std::fmt::Debug for Spectrum {
 
 /// Round to a power of two in `MIN_SIZE ..= MAX_SIZE`.
 pub fn sane_size(size: usize) -> usize {
-    size.clamp(MIN_SIZE, MAX_SIZE).next_power_of_two().min(MAX_SIZE)
+    size.clamp(MIN_SIZE, MAX_SIZE)
+        .next_power_of_two()
+        .min(MAX_SIZE)
 }
 
 impl Spectrum {
@@ -64,7 +66,8 @@ impl Spectrum {
         let window: Vec<f32> = (0..size)
             .map(|i| {
                 let x = std::f64::consts::TAU * i as f64 / n;
-                (0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos() - 0.01168 * (3.0 * x).cos()) as f32
+                (0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos()
+                    - 0.01168 * (3.0 * x).cos()) as f32
             })
             .collect();
         let sum: f32 = window.iter().sum();
@@ -93,14 +96,26 @@ impl Spectrum {
 
     /// Change the input rate and the frame rate (frames per second, 0.1 ..= 1000).
     pub fn set_rate(&mut self, sample_rate: f64, fps: f32) {
-        self.sample_rate = if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 1.0 };
-        self.fps = if fps.is_finite() { fps.clamp(0.1, 1000.0) } else { 25.0 };
+        self.sample_rate = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate
+        } else {
+            1.0
+        };
+        self.fps = if fps.is_finite() {
+            fps.clamp(0.1, 1000.0)
+        } else {
+            25.0
+        };
         self.hop = ((self.sample_rate / self.fps as f64).round() as usize).max(1);
     }
 
     /// Weight of a new frame in the average: 1.0 = no averaging, 0.05 = heavy.
     pub fn set_averaging(&mut self, alpha: f32) {
-        self.alpha = if alpha.is_finite() { alpha.clamp(0.001, 1.0) } else { 0.3 };
+        self.alpha = if alpha.is_finite() {
+            alpha.clamp(0.001, 1.0)
+        } else {
+            0.3
+        };
     }
 
     /// FFT size (bins per frame).
@@ -130,7 +145,11 @@ impl Spectrum {
             // Only the newest `size` samples can matter.
             let keep = &chunk[chunk.len().saturating_sub(self.size)..];
             for &x in keep {
-                self.ring[self.wpos] = if x.re.is_finite() && x.im.is_finite() { x } else { Complex32::default() };
+                self.ring[self.wpos] = if x.re.is_finite() && x.im.is_finite() {
+                    x
+                } else {
+                    Complex32::default()
+                };
                 self.wpos += 1;
                 if self.wpos == self.size {
                     self.wpos = 0;
@@ -151,10 +170,16 @@ impl Spectrum {
         let n = self.size;
         // Oldest sample is at wpos.
         let (new, old) = self.ring.split_at(self.wpos);
-        for ((b, &x), &w) in self.buf.iter_mut().zip(old.iter().chain(new)).zip(&self.window) {
+        for ((b, &x), &w) in self
+            .buf
+            .iter_mut()
+            .zip(old.iter().chain(new))
+            .zip(&self.window)
+        {
             *b = x * w;
         }
-        self.fft.process_with_scratch(&mut self.buf, &mut self.scratch);
+        self.fft
+            .process_with_scratch(&mut self.buf, &mut self.scratch);
         let half = n / 2;
         for (k, v) in self.buf.iter().enumerate() {
             let p = v.norm_sqr() * self.norm;
@@ -221,7 +246,11 @@ mod tests {
             let frame = s.take().expect("frame");
             assert!(s.take().is_none());
             assert_eq!(frame.len(), size);
-            let (imax, &pmax) = frame.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap();
+            let (imax, &pmax) = frame
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.total_cmp(b.1))
+                .unwrap();
             assert_eq!(imax as i64, size as i64 / 2 + bin);
             assert!(pmax.abs() < 0.1, "peak {pmax} dBFS");
             assert!((s.bin_offset_hz(imax) - f).abs() < 1e-6);

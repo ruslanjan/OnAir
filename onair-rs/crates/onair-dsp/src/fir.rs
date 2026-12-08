@@ -102,15 +102,27 @@ fn order(a: f32, b: f32) -> (f32, f32) {
 }
 
 fn sane_cutoff(c: f32) -> f32 {
-    if c.is_finite() { c.clamp(1e-6, 0.5) } else { 0.25 }
+    if c.is_finite() {
+        c.clamp(1e-6, 0.5)
+    } else {
+        0.25
+    }
 }
 
 fn sane_transition(t: f32) -> f32 {
-    if t.is_finite() { t.clamp(1e-4, 0.5) } else { 0.05 }
+    if t.is_finite() {
+        t.clamp(1e-4, 0.5)
+    } else {
+        0.05
+    }
 }
 
 fn sane_atten(a: f32) -> f32 {
-    if a.is_finite() { a.clamp(20.0, 140.0) } else { 70.0 }
+    if a.is_finite() {
+        a.clamp(20.0, 140.0)
+    } else {
+        70.0
+    }
 }
 
 fn bessel_i0(x: f64) -> f64 {
@@ -189,11 +201,19 @@ struct DelayLine<S> {
 impl<S: Sample> DelayLine<S> {
     fn new(n: usize) -> Self {
         let n = n.max(1);
-        DelayLine { buf: vec![S::default(); 2 * n], pos: 0, n }
+        DelayLine {
+            buf: vec![S::default(); 2 * n],
+            pos: 0,
+            n,
+        }
     }
     #[inline]
     fn push(&mut self, x: S) {
-        self.pos = if self.pos == 0 { self.n - 1 } else { self.pos - 1 };
+        self.pos = if self.pos == 0 {
+            self.n - 1
+        } else {
+            self.pos - 1
+        };
         self.buf[self.pos] = x;
         self.buf[self.pos + self.n] = x;
     }
@@ -232,7 +252,11 @@ pub type ComplexFir = Fir<Complex32>;
 impl<S: Sample> Fir<S> {
     /// New filter. Empty or non-finite taps become a pass-through.
     pub fn new(taps: Vec<f32>) -> Self {
-        let taps = if taps.is_empty() || taps.iter().any(|t| !t.is_finite()) { vec![1.0] } else { taps };
+        let taps = if taps.is_empty() || taps.iter().any(|t| !t.is_finite()) {
+            vec![1.0]
+        } else {
+            taps
+        };
         let line = DelayLine::new(taps.len());
         Fir { taps, line }
     }
@@ -294,7 +318,8 @@ impl ComplexTapFir {
     /// Filter one sample.
     #[inline]
     pub fn process_sample(&mut self, x: Complex32) -> Complex32 {
-        self.line.push(if x.finite() { x } else { Complex32::default() });
+        self.line
+            .push(if x.finite() { x } else { Complex32::default() });
         let mut acc = Complex32::default();
         for (&s, &h) in self.line.window().iter().zip(&self.taps) {
             acc += s * h;
@@ -338,19 +363,36 @@ impl<S: Sample> FirDecimator<S> {
     /// aliases by 70 dB.
     pub fn new(factor: usize, passband: f32) -> Self {
         let factor = factor.max(1);
-        let p = if passband.is_finite() { passband.clamp(0.05, 0.98) } else { 0.8 };
+        let p = if passband.is_finite() {
+            passband.clamp(0.05, 0.98)
+        } else {
+            0.8
+        };
         let m = factor as f32;
         // Pass to p * fs_out / 2, stop at fs_out - p * fs_out / 2 (aliases land outside the pass band).
         let cutoff = 0.5 / m;
         let transition = (1.0 - p) / m;
-        let taps = if factor == 1 { vec![1.0] } else { lowpass_taps(cutoff, transition) };
+        let taps = if factor == 1 {
+            vec![1.0]
+        } else {
+            lowpass_taps(cutoff, transition)
+        };
         Self::with_taps(factor, taps)
     }
     /// Decimator with given taps.
     pub fn with_taps(factor: usize, taps: Vec<f32>) -> Self {
-        let taps = if taps.is_empty() || taps.iter().any(|t| !t.is_finite()) { vec![1.0] } else { taps };
+        let taps = if taps.is_empty() || taps.iter().any(|t| !t.is_finite()) {
+            vec![1.0]
+        } else {
+            taps
+        };
         let line = DelayLine::new(taps.len());
-        FirDecimator { taps, line, factor: factor.max(1), count: 0 }
+        FirDecimator {
+            taps,
+            line,
+            factor: factor.max(1),
+            count: 0,
+        }
     }
     /// Decimation factor.
     pub fn factor(&self) -> usize {
@@ -406,7 +448,11 @@ mod tests {
         assert!(db(response(&taps, 0.07)).abs() < 0.1);
         assert!((db(response(&taps, 0.1)) + 6.0).abs() < 0.5);
         for f in [0.13, 0.2, 0.3, 0.45] {
-            assert!(db(response(&taps, f)) < -65.0, "f={f} {}", db(response(&taps, f)));
+            assert!(
+                db(response(&taps, f)) < -65.0,
+                "f={f} {}",
+                db(response(&taps, f))
+            );
         }
         let b = lowpass_taps_with(0.1, 0.05, Window::Blackman);
         assert!(db(response(&b, 0.02)).abs() < 0.1);
@@ -451,7 +497,9 @@ mod tests {
     #[test]
     fn fir_streaming_and_nan() {
         let taps = lowpass_taps(0.2, 0.1);
-        let x: Vec<f32> = (0..1000).map(|i| ((i * 7919) % 101) as f32 / 50.0 - 1.0).collect();
+        let x: Vec<f32> = (0..1000)
+            .map(|i| ((i * 7919) % 101) as f32 / 50.0 - 1.0)
+            .collect();
         let mut a = RealFir::new(taps.clone());
         let mut whole = Vec::new();
         a.process(&x, &mut whole);

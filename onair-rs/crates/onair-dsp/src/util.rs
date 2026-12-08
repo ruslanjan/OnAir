@@ -77,7 +77,11 @@ pub fn rms(x: &[f32]) -> f32 {
 
 /// Power ratio to dB, clamped at [`FLOOR_DB`].
 pub fn power_to_db(p: f32) -> f32 {
-    if p.is_finite() && p > 0.0 { (10.0 * p.log10()).max(FLOOR_DB) } else { FLOOR_DB }
+    if p.is_finite() && p > 0.0 {
+        (10.0 * p.log10()).max(FLOOR_DB)
+    } else {
+        FLOOR_DB
+    }
 }
 
 /// dB to power ratio.
@@ -87,7 +91,11 @@ pub fn db_to_power(db: f32) -> f32 {
 
 /// Amplitude ratio to dB, clamped at [`FLOOR_DB`].
 pub fn amplitude_to_db(a: f32) -> f32 {
-    if a.is_finite() && a > 0.0 { (20.0 * a.log10()).max(FLOOR_DB) } else { FLOOR_DB }
+    if a.is_finite() && a > 0.0 {
+        (20.0 * a.log10()).max(FLOOR_DB)
+    } else {
+        FLOOR_DB
+    }
 }
 
 /// dB to amplitude ratio.
@@ -111,7 +119,11 @@ pub fn sanitize<S: Sample>(x: &mut [S]) -> usize {
 /// Returns a value in (0, 1]; 1 means no smoothing.
 pub fn one_pole_alpha(sample_rate: f32, tau_s: f32) -> f32 {
     let n = sample_rate * tau_s;
-    if !n.is_finite() || n <= 0.0 { 1.0 } else { (1.0 - (-1.0 / n).exp()).clamp(1e-9, 1.0) }
+    if !n.is_finite() || n <= 0.0 {
+        1.0
+    } else {
+        (1.0 - (-1.0 / n).exp()).clamp(1e-9, 1.0)
+    }
 }
 
 /// Clamp a value that may be NaN: NaN becomes `default`.

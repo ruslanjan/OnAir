@@ -34,8 +34,18 @@ impl ClockRecovery {
     /// Like [`ClockRecovery::new`] with loop gains and the largest relative
     /// symbol-rate error the loop may follow.
     pub fn with_gains(samples_per_symbol: f32, kp: f32, ki: f32, max_rate_error: f32) -> Self {
-        let sps = if samples_per_symbol.is_finite() { samples_per_symbol.clamp(2.0, 10_000.0) } else { 2.0 } as f64;
-        let fin = |v: f32, d: f64, hi: f64| if v.is_finite() { (v as f64).clamp(0.0, hi) } else { d };
+        let sps = if samples_per_symbol.is_finite() {
+            samples_per_symbol.clamp(2.0, 10_000.0)
+        } else {
+            2.0
+        } as f64;
+        let fin = |v: f32, d: f64, hi: f64| {
+            if v.is_finite() {
+                (v as f64).clamp(0.0, hi)
+            } else {
+                d
+            }
+        };
         ClockRecovery {
             nominal: sps,
             period: sps,
@@ -67,7 +77,10 @@ impl ClockRecovery {
         let [p0, p1, p2, p3] = self.hist;
         let t2 = t * t;
         let t3 = t2 * t;
-        0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
+        0.5 * ((2.0 * p1)
+            + (-p0 + p2) * t
+            + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+            + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3)
     }
 
     /// Process a block; symbol samples go into `out` (cleared first).
@@ -83,13 +96,22 @@ impl ClockRecovery {
                 let y = if y.is_finite() { y } else { 0.0 };
                 if self.on_time {
                     let a = y.abs();
-                    self.amp = if self.amp <= 0.0 { a } else { self.amp + 0.02 * (a - self.amp) };
+                    self.amp = if self.amp <= 0.0 {
+                        a
+                    } else {
+                        self.amp + 0.02 * (a - self.amp)
+                    };
                     if !self.amp.is_finite() {
                         self.amp = 0.0;
                     }
                     let norm = self.amp.max(1e-12);
-                    let e = ((y - self.prev_on) as f64 * self.mid as f64) / (norm as f64 * norm as f64);
-                    let e = if e.is_finite() { e.clamp(-1.0, 1.0) } else { 0.0 };
+                    let e =
+                        ((y - self.prev_on) as f64 * self.mid as f64) / (norm as f64 * norm as f64);
+                    let e = if e.is_finite() {
+                        e.clamp(-1.0, 1.0)
+                    } else {
+                        0.0
+                    };
                     // e > 0: we sample late; move the next strobes earlier.
                     self.period = (self.period - self.ki * e * self.nominal)
                         .clamp(self.nominal - self.max_dev, self.nominal + self.max_dev);
@@ -107,7 +129,12 @@ impl ClockRecovery {
 
     /// Clear the state (keeps the nominal rate).
     pub fn reset(&mut self) {
-        *self = Self::with_gains(self.nominal as f32, self.kp as f32, self.ki as f32, (self.max_dev / self.nominal) as f32);
+        *self = Self::with_gains(
+            self.nominal as f32,
+            self.kp as f32,
+            self.ki as f32,
+            (self.max_dev / self.nominal) as f32,
+        );
     }
 }
 
@@ -154,7 +181,11 @@ mod tests {
             cr.process(c, &mut out);
             all.extend_from_slice(&out);
         }
-        assert!((all.len() as i64 - 3000).abs() < 80, "{} symbols", all.len());
+        assert!(
+            (all.len() as i64 - 3000).abs() < 80,
+            "{} symbols",
+            all.len()
+        );
         let got: Vec<f32> = all.iter().map(|v| v.signum()).collect();
         // Compare the last 2000 symbols at the best alignment.
         let tail = &got[got.len() - 2000..];

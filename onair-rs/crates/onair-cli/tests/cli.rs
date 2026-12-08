@@ -30,10 +30,12 @@ fn test_signal_runs_for_duration() {
         .output()
         .unwrap();
     let err = String::from_utf8_lossy(&o.stderr);
+    assert!(err.contains("Test signal: AIS"), "{err}");
     assert!(o.status.success(), "{err}");
-    assert!(err.contains("Test signal (AIS)"), "{err}");
     assert!(err.contains("s of signal"), "{err}");
-    for line in String::from_utf8_lossy(&o.stdout).lines() {
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(out.lines().count() >= 10, "too few AIS decodes: {out}");
+    for line in out.lines() {
         let v: serde_json::Value = serde_json::from_str(line).unwrap();
         assert!(v["summary"].is_string());
     }

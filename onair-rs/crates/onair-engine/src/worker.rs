@@ -25,16 +25,21 @@ const BACKOFF_MAX: Duration = Duration::from_secs(10);
 const PUBLISH_EVERY: Duration = Duration::from_millis(100);
 /// Wait for commands at most this long when idle.
 const IDLE_WAIT: Duration = Duration::from_millis(100);
+/// Weight of a new FFT frame in the published spectrum (onair-dsp averaging).
+const SPECTRUM_AVERAGING: f32 = 0.5;
 /// A paced source that is this far behind real time restarts its clock.
 const PACE_SLACK: Duration = Duration::from_millis(500);
 
-pub(crate) type OpenFn = Box<dyn Fn(&SourceKind) -> Result<Box<dyn Source>> + Send>;
+/// Opens a source; the mode tells a radio which sample rate to use.
+pub(crate) type OpenFn = Box<dyn Fn(&SourceKind, ModeId) -> Result<Box<dyn Source>> + Send>;
 pub(crate) type RxFn = Box<dyn Fn(ModeId) -> Box<dyn Receiver> + Send>;
 
 /// How the engine makes sources and receivers (the tests give fakes).
 pub(crate) struct Factories {
     pub open_source: OpenFn,
     pub make_receiver: RxFn,
+    /// True when a mode change must reopen the source to change its rate.
+    pub rate_follows_mode: fn(&SourceKind) -> bool,
 }
 
 impl Default for Factories {
@@ -42,6 +47,7 @@ impl Default for Factories {
         Factories {
             open_source: Box::new(deps::open_source),
             make_receiver: Box::new(deps::make_receiver),
+            rate_follows_mode: deps::rate_follows_mode,
         }
     }
 }
@@ -92,7 +98,6 @@ impl Shared {
 
 /// Mixer + resampler + receiver for one mode at one input rate.
 struct Pipeline {
-    in_rate: f64,
     mixer: Mixer,
     resampler: Resampler,
     rx: Box<dyn Receiver>,
@@ -104,8 +109,7 @@ struct Pipeline {
 impl Pipeline {
     fn new(rx: Box<dyn Receiver>, mode: ModeId, in_rate: f64, offset: Hz) -> Pipeline {
         Pipeline {
-            in_rate,
-            mixer: Mixer::new(-offset, in_rate),
+            mixer: Mixer::new(in_rate, -offset),
             resampler: Resampler::new(in_rate, mode.sample_rate()),
             rx,
             mixed: Vec::new(),
@@ -189,7 +193,11 @@ impl Worker {
             source_name: describe_kind(&cfg.source),
             rate: 0.0,
             pipeline: None,
-            spectrum: Spectrum::new(fft, 1.0, cfg.spectrum_fps),
+            spectrum: {
+                let mut s = Spectrum::new(fft, 1.0, cfg.spectrum_fps);
+                s.set_averaging(SPECTRUM_AVERAGING);
+                s
+            },
             spec_out: Vec::new(),
             spec_seq: 0,
             status: RxStatus::default(),
@@ -283,9 +291,18 @@ impl Worker {
             Command::SetMode(m) => {
                 self.mode = m;
                 self.error = None;
-                self.pipeline = None; // rebuilt for the new mode on the next block
+                self.pipeline = None;
                 self.status = RxStatus::default();
-                if self.rate > 0.0 {
+                let reopen = (self.f.rate_follows_mode)(&self.kind)
+                    && self
+                        .source
+                        .as_ref()
+                        .is_some_and(|s| (s.sample_rate() - m.source_rate()).abs() > 0.5);
+                if reopen {
+                    // the radio needs another rate: open() asks for it and
+                    // rebuilds the pipeline
+                    self.close_source();
+                } else if self.rate > 0.0 {
                     self.build_pipeline();
                 }
             }
@@ -312,7 +329,7 @@ impl Worker {
                 }
                 self.offset = o;
                 if let Some(p) = self.pipeline.as_mut() {
-                    p.mixer = Mixer::new(-o, p.in_rate);
+                    p.mixer.set_shift(-o);
                     p.rx.reset();
                 }
             }
@@ -344,6 +361,7 @@ impl Worker {
                 let n = fft_size(n);
                 if n != self.spectrum.size() {
                     self.spectrum = Spectrum::new(n, self.rate.max(1.0), self.cfg.spectrum_fps);
+                    self.spectrum.set_averaging(SPECTRUM_AVERAGING);
                     self.spec_out.clear();
                 }
             }
@@ -368,7 +386,10 @@ impl Worker {
 
     fn open(&mut self) {
         self.dirty = true;
-        match (self.f.open_source)(&self.kind) {
+        let (open, mode) = (&self.f.open_source, self.mode);
+        let opened =
+            guarded(mode, || open(&self.kind, mode)).unwrap_or_else(|e| Err(Error::Unsupported(e)));
+        match opened {
             Ok(mut s) => {
                 if let Some(c) = self.center {
                     match s.set_center_frequency(c) {
@@ -389,7 +410,7 @@ impl Worker {
                 if rate.is_finite() && rate > 0.0 {
                     if rate != self.rate || self.pipeline.is_none() {
                         self.rate = rate;
-                        self.spectrum.set_rate(rate);
+                        self.spectrum.set_rate(rate, self.cfg.spectrum_fps);
                         self.build_pipeline();
                     }
                     let block = (rate * 0.01).clamp(256.0, 131_072.0) as usize;
@@ -407,6 +428,11 @@ impl Worker {
                     self.running = false;
                 }
             }
+            Err(Error::Unsupported(e)) => {
+                // a generator that does not exist yet: retrying cannot help
+                self.error = Some(format!("source: {e}"));
+                self.running = false;
+            }
             Err(e) => {
                 self.error = Some(format!("source: {e}"));
                 if self.retryable() {
@@ -418,9 +444,25 @@ impl Worker {
         }
     }
 
+    /// Make the receiver of the current mode. A constructor that panics (a
+    /// mode not written yet) leaves no receiver and an error.
+    fn new_receiver(&mut self) -> Option<Box<dyn Receiver>> {
+        let make = &self.f.make_receiver;
+        let mode = self.mode;
+        match guarded(mode, || make(mode)) {
+            Ok(rx) => Some(rx),
+            Err(e) => {
+                self.error = Some(e);
+                self.dirty = true;
+                None
+            }
+        }
+    }
+
     fn build_pipeline(&mut self) {
-        let rx = (self.f.make_receiver)(self.mode);
-        self.pipeline = Some(Pipeline::new(rx, self.mode, self.rate, self.offset));
+        self.pipeline = self
+            .new_receiver()
+            .map(|rx| Pipeline::new(rx, self.mode, self.rate, self.offset));
     }
 
     fn ensure_audio(&mut self) {
@@ -480,18 +522,16 @@ impl Worker {
             .seconds
             .store(self.seconds.to_bits(), Ordering::Relaxed);
 
-        if self.spectrum.push(block) {
-            self.spec_out.clear();
-            self.spec_out.extend_from_slice(self.spectrum.frame());
+        self.spectrum.push(block);
+        if let Some(frame) = self.spectrum.take() {
+            self.spec_out = frame;
             self.spec_seq += 1;
             self.dirty = true;
         }
 
+        let mut restart = false;
         if let Some(p) = self.pipeline.as_mut() {
-            p.mixed.clear();
-            p.mixed.extend_from_slice(block);
-            p.mixer.process(&mut p.mixed);
-            p.resampled.clear();
+            p.mixer.process(block, &mut p.mixed);
             p.resampler.process(&p.mixed, &mut p.resampled);
             p.out.clear();
             let (rx, iq, out) = (&mut p.rx, &p.resampled, &mut p.out);
@@ -502,17 +542,13 @@ impl Worker {
                         catch_unwind(AssertUnwindSafe(|| p.rx.status())).unwrap_or_default();
                 }
                 Err(e) => {
-                    let msg = e
-                        .downcast_ref::<&str>()
-                        .map(|s| s.to_string())
-                        .or_else(|| e.downcast_ref::<String>().cloned())
-                        .unwrap_or_else(|| "unknown".into());
                     self.error = Some(format!(
-                        "receiver {} failed ({msg}); restarted it",
-                        self.mode.name()
+                        "receiver {} failed ({}); restarted it",
+                        self.mode.name(),
+                        panic_text(e.as_ref())
                     ));
                     p.out.clear();
-                    p.rx = (self.f.make_receiver)(self.mode);
+                    restart = true;
                     self.dirty = true;
                 }
             }
@@ -525,6 +561,19 @@ impl Worker {
                 if !dev.push(&self.audio_frames) {
                     self.shared.dropped.fetch_add(1, Ordering::Relaxed);
                 }
+            }
+        }
+
+        if restart {
+            let err = self.error.take();
+            match self.new_receiver() {
+                Some(rx) => {
+                    if let Some(p) = self.pipeline.as_mut() {
+                        p.rx = rx;
+                    }
+                    self.error = err;
+                }
+                None => self.pipeline = None,
             }
         }
 
@@ -595,6 +644,26 @@ impl Worker {
         self.dirty = false;
         self.last_publish = Instant::now();
     }
+}
+
+/// Run a receiver or generator constructor. A panic (`todo!()` in a mode that
+/// is not written yet) becomes an error text for `Snapshot::error`.
+fn guarded<T>(mode: ModeId, f: impl FnOnce() -> T) -> std::result::Result<T, String> {
+    catch_unwind(AssertUnwindSafe(f)).map_err(|e| {
+        log::warn!(
+            "{}: constructor panicked: {}",
+            mode.name(),
+            panic_text(e.as_ref())
+        );
+        format!("{}: mode not available yet", mode.name())
+    })
+}
+
+fn panic_text(e: &(dyn std::any::Any + Send)) -> String {
+    e.downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| e.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown".into())
 }
 
 /// Queue a decode; when the queue is full, drop the oldest one and count it.

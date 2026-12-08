@@ -1991,7 +1991,10 @@ dependencies = [
  "clap",
  "env_logger",
  "onair-core",
+ "onair-dsp",
  "onair-engine",
+ "onair-modes",
+ "onair-source",
  "serde_json",
 ]
 
@@ -2021,7 +2024,9 @@ dependencies = [
  "crossbeam-channel",
  "log",
  "onair-core",
- "rustfft",
+ "onair-dsp",
+ "onair-modes",
+ "onair-source",
 ]
 
 [[package]]

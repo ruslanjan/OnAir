@@ -18,7 +18,13 @@ impl Goertzel {
     pub fn new(sample_rate: f32, freq_hz: f32, block_len: usize) -> Self {
         let w = TAU * freq_hz as f64 / sample_rate as f64;
         let w = if w.is_finite() { w } else { 0.0 };
-        Goertzel { coeff: 2.0 * w.cos(), s1: 0.0, s2: 0.0, len: block_len.max(1), count: 0 }
+        Goertzel {
+            coeff: 2.0 * w.cos(),
+            s1: 0.0,
+            s2: 0.0,
+            len: block_len.max(1),
+            count: 0,
+        }
     }
     /// Push one sample; at the end of each block return the tone amplitude
     /// (a sine of amplitude A at the frequency gives about A).
@@ -67,7 +73,9 @@ mod tests {
     #[test]
     fn detects_tone() {
         let fs = 8000.0;
-        let x: Vec<f32> = (0..800).map(|i| 0.7 * (TAU as f32 * 1000.0 * i as f32 / fs).sin()).collect();
+        let x: Vec<f32> = (0..800)
+            .map(|i| 0.7 * (TAU as f32 * 1000.0 * i as f32 / fs).sin())
+            .collect();
         assert!((tone_amplitude(&x, fs, 1000.0) - 0.7).abs() < 0.01);
         assert!(tone_amplitude(&x, fs, 1500.0) < 0.01);
         assert_eq!(tone_amplitude(&[], fs, 1000.0), 0.0);

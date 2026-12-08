@@ -24,9 +24,20 @@ impl FmDemod {
     /// Discriminator for `sample_rate`; an instantaneous offset of
     /// `deviation_hz` gives output 1.0.
     pub fn new(sample_rate: f32, deviation_hz: f32) -> Self {
-        let fs = if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 1.0 };
-        let dev = if deviation_hz.is_finite() && deviation_hz > 0.0 { deviation_hz } else { fs / 4.0 };
-        FmDemod { prev: Complex32::default(), scale: fs / (2.0 * PI * dev) }
+        let fs = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate
+        } else {
+            1.0
+        };
+        let dev = if deviation_hz.is_finite() && deviation_hz > 0.0 {
+            deviation_hz
+        } else {
+            fs / 4.0
+        };
+        FmDemod {
+            prev: Complex32::default(),
+            scale: fs / (2.0 * PI * dev),
+        }
     }
     /// Demodulate one sample.
     #[inline]
@@ -63,7 +74,10 @@ pub struct AmDemod {
 impl AmDemod {
     /// New detector; the carrier level follows with a 50 ms time constant.
     pub fn new(sample_rate: f32) -> Self {
-        AmDemod { carrier: 0.0, alpha: one_pole_alpha(sample_rate, 0.05) }
+        AmDemod {
+            carrier: 0.0,
+            alpha: one_pole_alpha(sample_rate, 0.05),
+        }
     }
     /// Demodulate one sample.
     #[inline]
@@ -124,7 +138,11 @@ pub struct SsbDemod {
 impl SsbDemod {
     /// Demodulator passing `low_hz ..= high_hz` of audio (for example 300 .. 3000).
     pub fn new(sample_rate: f32, sideband: Sideband, low_hz: f32, high_hz: f32) -> Self {
-        let fs = if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 48_000.0 };
+        let fs = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate
+        } else {
+            48_000.0
+        };
         let lo = finite_or(low_hz, 300.0).clamp(0.0, fs * 0.45);
         let hi = finite_or(high_hz, 3000.0).clamp(lo + 10.0, fs * 0.49);
         let centre = (lo + hi) / 2.0;
@@ -134,7 +152,11 @@ impl SsbDemod {
             Sideband::Lower => -centre,
         } as f64;
         let taps = lowpass_taps(half / fs, (250.0 / fs).max(0.002));
-        SsbDemod { down: Nco::new(fs as f64, -c), up: Nco::new(fs as f64, c), filter: ComplexFir::new(taps) }
+        SsbDemod {
+            down: Nco::new(fs as f64, -c),
+            up: Nco::new(fs as f64, c),
+            filter: ComplexFir::new(taps),
+        }
     }
     /// Demodulate one sample.
     #[inline]
@@ -165,7 +187,10 @@ pub struct Deemphasis {
 impl Deemphasis {
     /// New filter, for example `Deemphasis::new(48_000.0, TAU_50US)`.
     pub fn new(sample_rate: f32, tau_s: f32) -> Self {
-        Deemphasis { alpha: one_pole_alpha(sample_rate, tau_s), y: 0.0 }
+        Deemphasis {
+            alpha: one_pole_alpha(sample_rate, tau_s),
+            y: 0.0,
+        }
     }
     /// Filter one sample.
     #[inline]
@@ -198,8 +223,16 @@ impl<S: Sample> DcBlocker<S> {
     /// DC blocker with a -3 dB corner near `cutoff_hz`.
     pub fn new(sample_rate: f32, cutoff_hz: f32) -> Self {
         let w = 2.0 * PI * cutoff_hz / sample_rate;
-        let r = if w.is_finite() && w > 0.0 { (-w).exp().clamp(0.5, 0.999_999) } else { 0.999 };
-        DcBlocker { r, x1: S::default(), y1: S::default() }
+        let r = if w.is_finite() && w > 0.0 {
+            (-w).exp().clamp(0.5, 0.999_999)
+        } else {
+            0.999
+        };
+        DcBlocker {
+            r,
+            x1: S::default(),
+            y1: S::default(),
+        }
     }
     /// Filter one sample.
     #[inline]
@@ -257,7 +290,11 @@ impl Agc {
             return 0.0;
         }
         let a = x.abs();
-        let k = if a > self.peak { self.attack } else { self.decay };
+        let k = if a > self.peak {
+            self.attack
+        } else {
+            self.decay
+        };
         self.peak += k * (a - self.peak);
         if !self.peak.is_finite() {
             self.peak = 0.0;
@@ -313,7 +350,11 @@ impl Squelch {
             return self.open;
         }
         let db = power_to_db(mean_power(block));
-        self.level_db = if self.level_db <= crate::util::FLOOR_DB { db } else { self.level_db + 0.3 * (db - self.level_db) };
+        self.level_db = if self.level_db <= crate::util::FLOOR_DB {
+            db
+        } else {
+            self.level_db + 0.3 * (db - self.level_db)
+        };
         if self.open {
             if self.level_db < self.threshold_db - self.hysteresis_db {
                 self.open = false;
@@ -405,7 +446,9 @@ mod tests {
         let fs = 48_000.0f32;
         let mut d = Deemphasis::new(fs, TAU_50US);
         let fc = 1.0 / (2.0 * PI * TAU_50US); // 3183 Hz
-        let mut x: Vec<f32> = (0..48_000).map(|i| (2.0 * PI * fc * i as f32 / fs).sin()).collect();
+        let mut x: Vec<f32> = (0..48_000)
+            .map(|i| (2.0 * PI * fc * i as f32 / fs).sin())
+            .collect();
         d.process_in_place(&mut x);
         let a = tone_amplitude(&x[1000..], fs, fc);
         assert!((a - 0.707).abs() < 0.05, "{a}");
@@ -414,7 +457,9 @@ mod tests {
     #[test]
     fn dc_blocker_and_agc() {
         let mut dc = DcBlocker::<f32>::new(48_000.0, 10.0);
-        let mut x: Vec<f32> = (0..48_000).map(|i| 0.5 + 0.1 * (i as f32 * 0.1).sin()).collect();
+        let mut x: Vec<f32> = (0..48_000)
+            .map(|i| 0.5 + 0.1 * (i as f32 * 0.1).sin())
+            .collect();
         dc.process_in_place(&mut x);
         let mean: f32 = x[40_000..].iter().sum::<f32>() / 8000.0;
         assert!(mean.abs() < 1e-3);
@@ -425,7 +470,10 @@ mod tests {
         assert!((peak - 0.5).abs() < 0.05, "{peak}");
         assert_eq!(agc.process_sample(f32::NAN), 0.0);
         let mut c = DcBlocker::<Complex32>::new(f32::NAN, f32::NAN);
-        assert_eq!(c.process_sample(Complex32::new(f32::NAN, 1.0)), Complex32::default());
+        assert_eq!(
+            c.process_sample(Complex32::new(f32::NAN, 1.0)),
+            Complex32::default()
+        );
     }
 
     #[test]

@@ -33,7 +33,11 @@ fn cis(ph: f64) -> Complex64 {
 impl Nco {
     /// Oscillator at `freq_hz` (may be negative). A bad sample rate becomes 1 Hz.
     pub fn new(sample_rate: f64, freq_hz: f64) -> Self {
-        let sample_rate = if sample_rate.is_finite() && sample_rate > 0.0 { sample_rate } else { 1.0 };
+        let sample_rate = if sample_rate.is_finite() && sample_rate > 0.0 {
+            sample_rate
+        } else {
+            1.0
+        };
         let mut n = Nco {
             sample_rate,
             freq_hz: 0.0,
@@ -68,7 +72,11 @@ impl Nco {
     }
     /// Set the phase (radians).
     pub fn set_phase(&mut self, phase: f64) {
-        self.phase = if phase.is_finite() { phase.rem_euclid(TAU) } else { 0.0 };
+        self.phase = if phase.is_finite() {
+            phase.rem_euclid(TAU)
+        } else {
+            0.0
+        };
         self.rot = cis(self.phase);
         self.count = 0;
     }
@@ -104,7 +112,9 @@ pub struct Mixer {
 impl Mixer {
     /// New shifter.
     pub fn new(sample_rate: f64, shift_hz: f64) -> Self {
-        Mixer { nco: Nco::new(sample_rate, shift_hz) }
+        Mixer {
+            nco: Nco::new(sample_rate, shift_hz),
+        }
     }
     /// Change the shift (phase continuous).
     pub fn set_shift(&mut self, shift_hz: f64) {
@@ -126,7 +136,11 @@ impl Mixer {
         }
         for x in buf.iter_mut() {
             let r = self.nco.next_sample();
-            *x = if x.re.is_finite() && x.im.is_finite() { *x * r } else { Complex32::default() };
+            *x = if x.re.is_finite() && x.im.is_finite() {
+                *x * r
+            } else {
+                Complex32::default()
+            };
         }
     }
     /// Shift a block into `out` (cleared first).

@@ -19,8 +19,15 @@ pub struct Biquad<S: Sample = f32> {
 impl<S: Sample> Biquad<S> {
     fn from_coeffs(b: [f32; 3], a: [f32; 3]) -> Self {
         let a0 = a[0];
-        let ok = [b[0], b[1], b[2], a[1], a[2], a0].iter().all(|v| v.is_finite()) && a0.abs() > 1e-20;
-        let (b, a) = if ok { (b, a) } else { ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]) };
+        let ok = [b[0], b[1], b[2], a[1], a[2], a0]
+            .iter()
+            .all(|v| v.is_finite())
+            && a0.abs() > 1e-20;
+        let (b, a) = if ok {
+            (b, a)
+        } else {
+            ([1.0, 0.0, 0.0], [1.0, 0.0, 0.0])
+        };
         let a0 = a[0];
         Biquad {
             b0: b[0] / a0,
@@ -35,8 +42,16 @@ impl<S: Sample> Biquad<S> {
 
     fn params(fs: f32, f0: f32, q: f32) -> (f32, f32) {
         let fs = if fs.is_finite() && fs > 0.0 { fs } else { 1.0 };
-        let f0 = if f0.is_finite() { f0.clamp(fs * 1e-6, fs * 0.499) } else { fs / 4.0 };
-        let q = if q.is_finite() { q.max(0.01) } else { std::f32::consts::FRAC_1_SQRT_2 };
+        let f0 = if f0.is_finite() {
+            f0.clamp(fs * 1e-6, fs * 0.499)
+        } else {
+            fs / 4.0
+        };
+        let q = if q.is_finite() {
+            q.max(0.01)
+        } else {
+            std::f32::consts::FRAC_1_SQRT_2
+        };
         let w0 = 2.0 * PI * f0 / fs;
         (w0.cos(), w0.sin() / (2.0 * q))
     }
@@ -44,12 +59,18 @@ impl<S: Sample> Biquad<S> {
     /// Low-pass at `f0` Hz with quality `q` (0.707 = Butterworth).
     pub fn lowpass(sample_rate: f32, f0: f32, q: f32) -> Self {
         let (c, al) = Self::params(sample_rate, f0, q);
-        Self::from_coeffs([(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al])
+        Self::from_coeffs(
+            [(1.0 - c) / 2.0, 1.0 - c, (1.0 - c) / 2.0],
+            [1.0 + al, -2.0 * c, 1.0 - al],
+        )
     }
     /// High-pass at `f0` Hz.
     pub fn highpass(sample_rate: f32, f0: f32, q: f32) -> Self {
         let (c, al) = Self::params(sample_rate, f0, q);
-        Self::from_coeffs([(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al])
+        Self::from_coeffs(
+            [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0],
+            [1.0 + al, -2.0 * c, 1.0 - al],
+        )
     }
     /// Band-pass centred on `f0` Hz with 0 dB peak gain; bandwidth is `f0 / q`.
     pub fn bandpass(sample_rate: f32, f0: f32, q: f32) -> Self {
@@ -96,7 +117,9 @@ mod tests {
     use crate::goertzel::tone_amplitude;
 
     fn gain(mut f: Biquad<f32>, fs: f32, tone: f32) -> f32 {
-        let mut x: Vec<f32> = (0..48_000).map(|i| (2.0 * PI * tone * i as f32 / fs).sin()).collect();
+        let mut x: Vec<f32> = (0..48_000)
+            .map(|i| (2.0 * PI * tone * i as f32 / fs).sin())
+            .collect();
         f.process_in_place(&mut x);
         tone_amplitude(&x[8000..], fs, tone)
     }
