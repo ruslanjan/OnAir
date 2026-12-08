@@ -18,6 +18,7 @@ pub mod j2kenc;
 pub mod links;
 pub mod lorasat;
 pub mod proto;
+pub mod qo100;
 pub mod rs;
 pub mod rx;
 pub mod s2;
@@ -99,6 +100,13 @@ fn gen_uhrit() -> Box<dyn Generator> {
         Profile::Uhrit,
         profile_rate(Profile::Uhrit),
     ))
+}
+
+fn rx_qo100() -> Box<dyn Receiver> {
+    Box::new(qo100::Qo100Receiver::new(10e6))
+}
+fn gen_qo100() -> Box<dyn Generator> {
+    Box::new(qo100::Qo100Gen::new(10e6, qo100::Qo100GenCfg::default()))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -319,5 +327,23 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: rx_sband,
         generator: Some(gen_sband),
+    },
+    ModeDef {
+        info: ModeInfo {
+            audio: true,
+            ..info(
+                "qo_100",
+                "QO-100",
+                CUBE,
+                "QO-100 (Es'hail-2): beacon lock and LNB correction, narrowband signals, USB listening, DATV carriers",
+                744e6,
+                10e6,
+                10e6,
+                10e6,
+                "qo-100 qo100 es'hail-2 eshail oscar-100 geostationary lnb 10489 10 ghz ku datv ssb beacon",
+            )
+        },
+        receiver: rx_qo100,
+        generator: Some(gen_qo100),
     },
 ];
