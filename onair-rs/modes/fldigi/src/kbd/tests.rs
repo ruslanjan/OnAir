@@ -259,7 +259,7 @@ fn hell_rows(img: &ImageOut) -> (f64, f64) {
         let row = r - 1;
         for x in 0..w {
             let v = 255.0 - img.rgba[(y * w + x) * 4] as f64;
-            if row < 2 || row >= 12 {
+            if !(2..12).contains(&row) {
                 blank += v;
                 nb += 1;
             } else {
@@ -377,62 +377,4 @@ fn params() {
             .iter()
             .any(|p| p.key == "variant" && p.value == "THOR 22")
     );
-}
-
-#[test]
-#[ignore]
-fn debug_mfsk_pic() {
-    let mut g = KbdGen::family(Family::Mfsk);
-    let mut r = KbdReceiver::new(Family::Mfsk);
-    let res = run(
-        &mut g,
-        &mut r,
-        &Opt {
-            seconds: 60.0,
-            ..Opt::default()
-        },
-    );
-    for (i, o) in res.out.iter().enumerate() {
-        for im in &o.images {
-            eprintln!("t={:.1} {:?}", i as f64 * 4096.0 / 12000.0, im);
-        }
-        for t in &o.text {
-            eprint!("{}", t.text);
-        }
-    }
-    eprintln!();
-}
-
-#[test]
-#[ignore]
-fn debug_hell() {
-    let mut g = tx(Family::Hell, Some(0), 0.0, 0.0);
-    let mut r = rx(Family::Hell, Some("Feld Hell"));
-    let res = run(
-        &mut g,
-        &mut r,
-        &Opt {
-            seconds: 25.0,
-            snr_db: Some(0.0),
-            ..Opt::default()
-        },
-    );
-    let img = res
-        .out
-        .iter()
-        .flat_map(|o| o.images.iter())
-        .next_back()
-        .unwrap();
-    for y in 16..img.height as usize {
-        let s: String = (0..120)
-            .map(|x| {
-                if img.rgba[(y * img.width as usize + x) * 4] < 128 {
-                    '#'
-                } else {
-                    '.'
-                }
-            })
-            .collect();
-        eprintln!("{s}");
-    }
 }

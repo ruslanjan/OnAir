@@ -339,7 +339,7 @@ impl Modulator for MfskMod {
                     }
                     self.pic_stage = 1;
                 } else {
-                    let c = src.next();
+                    let c = src.next_char();
                     self.queue_char(c);
                 }
             }

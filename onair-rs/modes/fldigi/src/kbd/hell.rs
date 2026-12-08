@@ -101,7 +101,7 @@ const DRAW: [(u32, [u8; 5]); 29] = [
 pub fn hell_glyph(cp: u32, out: &mut [u16; 14]) -> bool {
     const BASE: &[u8] = b"AAAAAAACEEEEIIIIDNOOOOO*OUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
     const ACC: &[u8] = b"gactdr--gacdgacd-tgactd--gacda--gactdr--gacdgacd-tgactd--gacda-d";
-    let mut base = cp;
+    let mut base: u32;
     let mut acc = b'-';
     let mut ok = true;
     if (0xC0..=0xFF).contains(&cp) {
@@ -143,22 +143,20 @@ pub fn hell_glyph(cp: u32, out: &mut [u16; 14]) -> bool {
             base = l.1 as u32;
             ok = true;
         }
-        if !ok {
-            if let Some(d) = DRAW.iter().find(|d| d.0 == u) {
-                *out = [0; 14];
-                for i in 0..5 {
-                    out[2 + 2 * i] = (d.1[i] as u16) << 11;
-                    out[3 + 2 * i] = (d.1[i] as u16) << 11;
-                }
-                let m = match acc {
-                    b'd' => 0x5000,
-                    b'r' => 0x6000,
-                    _ => 0,
-                };
-                out[0] |= m;
-                out[1] |= m;
-                return true;
+        if !ok && let Some(d) = DRAW.iter().find(|d| d.0 == u) {
+            *out = [0; 14];
+            for i in 0..5 {
+                out[2 + 2 * i] = (d.1[i] as u16) << 11;
+                out[3 + 2 * i] = (d.1[i] as u16) << 11;
             }
+            let m = match acc {
+                b'd' => 0x5000,
+                b'r' => 0x6000,
+                _ => 0,
+            };
+            out[0] |= m;
+            out[1] |= m;
+            return true;
         }
     }
     let idx = (base.clamp(0x20, 0x7E) - 0x20) as usize;
@@ -286,7 +284,7 @@ impl HellMod {
 impl Modulator for HellMod {
     fn next(&mut self, out: &mut Vec<f32>, src: &mut TextSrc) {
         if self.pix.is_empty() {
-            let mut c = src.next();
+            let mut c = src.next_char();
             if c >= 0x80 {
                 let n = if c >= 0xF0 {
                     3
@@ -303,7 +301,7 @@ impl Modulator for HellMod {
                     _ => c & 31,
                 };
                 for _ in 0..n {
-                    cp = (cp << 6) | (src.next() & 63);
+                    cp = (cp << 6) | (src.next_char() & 63);
                 }
                 c = if n > 0 { cp } else { b'?' as u32 };
             }
@@ -462,7 +460,7 @@ impl HellEngine {
         let m = (self.count % 14) as usize;
         self.count += 1;
         self.prof[m] += (ink - self.prof[m]) * 0.02;
-        if self.count % 14 == 0 {
+        if self.count.is_multiple_of(14) {
             self.realign();
         }
         self.col.push((ink * 255.0).round() as u8);

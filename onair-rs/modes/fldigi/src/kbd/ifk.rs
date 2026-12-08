@@ -203,7 +203,7 @@ impl IfkMod {
 impl Modulator for IfkMod {
     fn next(&mut self, out: &mut Vec<f32>, src: &mut TextSrc) {
         if self.pending.is_empty() {
-            let c = src.next();
+            let c = src.next_char();
             self.send_char(c);
         }
         let v = std::mem::take(&mut self.pending);
@@ -396,7 +396,7 @@ impl IfkEngine {
         self.ref_pos = self.prev_pos;
         self.prev_pos = pos;
         let mut c = (fdiff + 0.5).floor() as i64;
-        let out_of_range = fdiff.abs() > 17.5 || c == 0 || c == 1 || c > 17 || c < -16;
+        let out_of_range = fdiff.abs() > 17.5 || c == 0 || c == 1 || !(-16..=17).contains(&c);
         c -= 2;
         if c < 0 {
             c += TONES as i64;

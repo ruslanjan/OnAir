@@ -235,7 +235,7 @@ pub struct TextSrc {
 }
 
 impl TextSrc {
-    pub fn next(&mut self) -> u32 {
+    pub fn next_char(&mut self) -> u32 {
         if self.text.is_empty() {
             return 0;
         }

@@ -12,3 +12,4 @@ onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
 rustfft.workspace = true
+jpeg-decoder = { version = "0.3.2", default-features = false }

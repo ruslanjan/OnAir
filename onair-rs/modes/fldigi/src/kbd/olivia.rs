@@ -193,7 +193,11 @@ impl Modulator for OliviaMod {
         if self.sym == 0 {
             let mut inp = [0u32; 8];
             for (i, v) in inp.iter_mut().enumerate().take(self.p.bits) {
-                *v = if self.first && i == 0 { 0 } else { src.next() };
+                *v = if self.first && i == 0 {
+                    0
+                } else {
+                    src.next_char()
+                };
             }
             self.first = false;
             self.encode_block(&inp);

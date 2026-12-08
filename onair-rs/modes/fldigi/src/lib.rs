@@ -5,9 +5,14 @@
 //! HamDRM and FreeDV. Every receiver takes complex baseband at 12 kHz centred on the dial (suppressed carrier) frequency and
 //! decodes its upper sideband, as the C++ HF digital receiver does.
 
+// Numeric code indexes several arrays with one counter, as the C++ it follows.
+#![allow(clippy::needless_range_loop)]
+
 pub mod common;
+pub mod hamdrm;
 pub mod kbd;
 pub mod rtty;
+pub mod sstv;
 
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
@@ -60,7 +65,15 @@ kbd_fns!(thor_rx, thor_gen, kbd::Family::Thor);
 kbd_fns!(dominoex_rx, dominoex_gen, kbd::Family::Dominoex);
 kbd_fns!(hell_rx, hell_gen, kbd::Family::Hell);
 
+fn sstv_rx() -> Box<dyn Receiver> {
+    Box::new(sstv::SstvReceiver::new())
+}
+fn sstv_gen() -> Box<dyn Generator> {
+    Box::new(sstv::SstvGen::default())
+}
+
 const TEXT: &str = "Amateur - Text Modes";
+const IMAGES: &str = "Amateur - Images & Data";
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
@@ -147,5 +160,17 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: hell_rx,
         generator: Some(hell_gen),
+    },
+    ModeDef {
+        info: usb_info(
+            sstv::ID,
+            "SSTV",
+            IMAGES,
+            "SSTV slow-scan TV pictures (Martin, Scottie, Robot, PD) on upper sideband",
+            14.230e6,
+            "sstv hf digital pictures",
+        ),
+        receiver: sstv_rx,
+        generator: Some(sstv_gen),
     },
 ];
