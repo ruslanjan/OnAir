@@ -12,6 +12,8 @@ pub mod ale;
 pub mod common;
 pub mod fsk;
 pub mod fskmode;
+pub mod serial;
+pub mod serialmode;
 
 use common::{RATE24, SRC_RATE};
 use fsk::FskKind;
@@ -52,6 +54,40 @@ macro_rules! fsk_row {
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: serialmode::ID_110,
+            name: "MIL-STD-188-110 serial",
+            group: HF_DATA,
+            blurb: "MIL-STD-188-110: serial tone HF data modem with STANAG 5066 framing (simulated signals only)",
+            default_frequency: 7.0e6,
+            sample_rate: RATE24,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_500.0,
+            audio: false,
+            keys: "mil-std-188-110 milstd 110a 110b 110c serial tone hf modem military stanag 5066 8psk 2400 baud utility",
+        },
+        receiver: serialmode::receiver_110,
+        generator: Some(serialmode::generator_110),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: serialmode::ID_4285,
+            name: "STANAG 4285",
+            group: HF_DATA,
+            blurb: "STANAG 4285: NATO HF data modem with STANAG 5066 framing (simulated signals only)",
+            default_frequency: 7.0e6,
+            sample_rate: RATE24,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_500.0,
+            audio: false,
+            keys: "stanag 4285 nato hf modem 2400 baud psk 5066 data utility",
+        },
+        receiver: serialmode::receiver_4285,
+        generator: Some(serialmode::generator_4285),
+    },
     fsk_row!(
         "arq_e",
         "ARQ-E",
@@ -161,3 +197,5 @@ pub const MODES: &[ModeDef] = &[
 
 #[cfg(test)]
 mod tests_fsk;
+#[cfg(test)]
+mod tests_serial;
