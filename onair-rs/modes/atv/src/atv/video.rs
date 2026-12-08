@@ -17,7 +17,8 @@
 
 use super::std::*;
 use super::vbi;
-use crate::util::{Iir1, SampleStore, q8};
+use crate::util::{Iir1, SampleStore, design_complex, q8};
+use onair_core::Complex32;
 use onair_mode_tvcore::captions::CaptionDecoder;
 use onair_mode_tvcore::teletext::TeletextDecoder;
 use std::f64::consts::PI;
@@ -156,6 +157,9 @@ pub struct VideoDecoder {
     // line arrays
     xs: Vec<f32>,
     prod: Vec<(f32, f32)>,
+    xa: Vec<(f32, f32)>,
+    band: Vec<Complex32>,
+    band_fc: f64,
     zl: Vec<(f32, f32)>,
     yrow: Vec<f32>,
     urow: Vec<f32>,
@@ -232,6 +236,9 @@ impl VideoDecoder {
             hue_deg: 0.0,
             xs: Vec::new(),
             prod: Vec::new(),
+            xa: Vec::new(),
+            band: Vec::new(),
+            band_fc: 0.0,
             zl: Vec::new(),
             yrow: Vec::new(),
             urow: Vec::new(),
@@ -399,7 +406,7 @@ impl VideoDecoder {
             frames: self.frames,
             wss: self.wss,
             ttx_packets: self.ttx.packets,
-            positive: self.polarity < 0.0,
+            positive: self.polarity > 0.0,
         }
     }
 
@@ -660,7 +667,7 @@ impl VideoDecoder {
                     let rel = self.noise_acc / self.noise_n as f64;
                     // white is 1 / |sync| of the sync height above the blanking
                     let s = -self.fmt.sync_level;
-                    self.snr_db = (20.0 * (s / rel.max(1e-6)).log10()) as f32;
+                    self.snr_db = (-20.0 * (rel * s).max(1e-6).log10()) as f32;
                     self.noise_acc = 0.0;
                     self.noise_n = 0;
                 }
@@ -781,6 +788,7 @@ impl VideoDecoder {
         if self.det_n >= 64 {
             let n = self.det_n as f32;
             let (b0, b1, s) = (self.det_burst[0] / n, self.det_burst[1] / n, self.det_secam / n);
+            if std::env::var("ATV_DBG").is_ok() { eprintln!("det {b0} {b1} {s}"); }
             let old = self.detected;
             let found = if self.lines == 625 && s > 0.04 && s > 0.6 * b0.max(b1) {
                 Colour::Secam
@@ -808,6 +816,38 @@ impl VideoDecoder {
         }
     }
 
+    /// The chroma band of the line as an analytic signal (positive
+    /// frequencies only): the product with the oscillator then has no
+    /// double-frequency image, which aliases into the band at low rates.
+    fn analytic(&mut self, fc: f64) {
+        if self.band.is_empty() || (fc - self.band_fc).abs() > 50e3 {
+            let fs = self.fs;
+            let (lo, hi) = ((fc - 1.5e6) / fs, ((fc + 1.5e6) / fs).min(0.47));
+            let edge = 0.4e6 / fs;
+            let d = move |f: f64| -> f64 { (((f - lo) / edge + 1.0).min((hi - f) / edge + 1.0)).clamp(0.0, 1.0) };
+            self.band = design_complex(16, d, 5.0);
+            self.band_fc = fc;
+        }
+        let h = &self.band;
+        let half = h.len() / 2;
+        let n = self.xs.len();
+        self.xa.clear();
+        for k in 0..n {
+            let (mut re, mut im) = (0f32, 0f32);
+            for (i, c) in h.iter().enumerate() {
+                // tap i multiplies x[k + half - i]
+                let j = k + half;
+                if j < i || j - i >= n {
+                    continue;
+                }
+                let x = self.xs[j - i];
+                re += c.re * x;
+                im += c.im * x;
+            }
+            self.xa.push((re, im));
+        }
+    }
+
     fn picture_line(&mut self, f: &Format, l: u32, field: usize, row: usize) {
         let us = self.us();
         let w = f.pic_w;
@@ -825,7 +865,8 @@ impl VideoDecoder {
         self.yrow.resize(w, 0.0);
         self.urow.resize(w, 0.0);
         self.vrow.resize(w, 0.0);
-        let px_pos = |x: usize| -> f64 { (self.pos + (a0 + (x as f64 + 0.5) / w as f64 * (a1 - a0)) * us) - s0 as f64 };
+        let lpos = self.pos;
+        let px_pos = |x: usize| -> f64 { (lpos + (a0 + (x as f64 + 0.5) / w as f64 * (a1 - a0)) * us) - s0 as f64 };
         let colour = f.colour;
         let mut luma: Vec<f32> = self.xs.clone();
         let mut have_chroma = false;
@@ -833,15 +874,18 @@ impl VideoDecoder {
             Colour::Pal | Colour::Ntsc if self.floc > 0.0 => {
                 // product demodulation against the local subcarrier
                 let wl = 2.0 * PI * self.floc;
+                let fc_hz = self.floc_hz();
                 // the oscillator runs on from the line before
                 let ph0 = (self.phi + wl * (s0 - self.phi_at) as f64).rem_euclid(2.0 * PI);
                 self.phi = ph0;
                 self.phi_at = s0;
+                self.analytic(fc_hz);
                 self.prod.clear();
-                for (k, &x) in self.xs.iter().enumerate() {
+                for (k, a) in self.xa.iter().enumerate() {
                     let p = ph0 + wl * k as f64;
                     let (s, c) = p.sin_cos();
-                    self.prod.push((2.0 * x * c as f32, -2.0 * x * s as f32));
+                    let (s, c) = (s as f32, c as f32);
+                    self.prod.push((2.0 * (a.0 * c + a.1 * s), 2.0 * (a.1 * c - a.0 * s)));
                 }
                 let mut zl = std::mem::take(&mut self.zl);
                 mean2(&self.prod, 1.0 / self.floc, &mut zl);
@@ -905,18 +949,33 @@ impl VideoDecoder {
                         self.vrow[x] = zr * g * sw;
                     }
                     have_chroma = true;
+                    // what is left of the subcarrier (the upper sideband is cut
+                    // by the channel): a notch at the subcarrier, +-1/4 period
+                    let q = 0.25 / self.floc;
+                    let lin = |l: &[f32], p: f64| -> f32 {
+                        let i = p.floor().clamp(0.0, (l.len() - 2) as f64) as usize;
+                        let t = (p - i as f64).clamp(0.0, 1.0) as f32;
+                        l[i] + (l[i + 1] - l[i]) * t
+                    };
+                    let src = luma.clone();
+                    for (k, y) in luma.iter_mut().enumerate() {
+                        *y = 0.5 * (lin(&src, k as f64 - q) + lin(&src, k as f64 + q));
+                    }
                 }
                 self.zl = zl;
             }
             Colour::Secam => {
                 let fc = SECAM_BELL_HZ;
+                let fc_hz = fc;
                 let wl = 2.0 * PI * fc / self.fs;
                 let ph0 = 2.0 * PI * (fc / self.fs * s0 as f64).fract();
+                self.analytic(fc_hz);
                 self.prod.clear();
-                for (k, &x) in self.xs.iter().enumerate() {
+                for (k, a) in self.xa.iter().enumerate() {
                     let p = ph0 + wl * k as f64;
                     let (s, c) = p.sin_cos();
-                    self.prod.push((2.0 * x * c as f32, -2.0 * x * s as f32));
+                    let (s, c) = (s as f32, c as f32);
+                    self.prod.push((2.0 * (a.0 * c + a.1 * s), 2.0 * (a.1 * c - a.0 * s)));
                 }
                 let mut zl = std::mem::take(&mut self.zl);
                 mean2(&self.prod, self.fs / fc, &mut zl);
@@ -1034,7 +1093,7 @@ impl VideoDecoder {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::atv::card::{BARS_END, Pattern};
     use crate::atv::tx::Composite;
@@ -1058,7 +1117,6 @@ mod tests {
             for c in 0..3 {
                 err += (acc[c] / n as f32 - want[c] * 255.0).abs();
             }
-            eprintln!("bar {b}: {:?}", acc.map(|a| (a / n as f32) as i32));
         }
         err / 24.0
     }
@@ -1086,11 +1144,11 @@ mod tests {
     #[test]
     fn composite_pal_bars() {
         for (sys, col) in [(Sys::G, Colour::Pal), (Sys::M, Colour::Ntsc), (Sys::L, Colour::Secam), (Sys::I, Colour::Pal), (Sys::M, Colour::Mono), (Sys::N, Colour::Pal)] {
-            let (d, pics) = run(sys, col, 13.5e6, 0.3, 0.0);
+            let (d, pics) = run(sys, col, 10e6, if sys == Sys::M { 0.8 } else { 0.3 }, 0.0);
             let i = d.info();
             let (p, w, h) = pics.last().expect("picture");
             let e = bar_error(p, *w, *h);
-            eprintln!("cc {:?} {:?}", d.captions.cues().len(), d.captions.at(d.t_sec));
+            eprintln!("cc {} {:?} {:?}", d.captions.cc608_pairs(), d.captions.cues().len(), d.captions.at(d.t_sec));
             eprintln!("{sys:?} {col:?} {:?} err {e}", (i.lines, i.colour.clone(), i.colour_on, i.burst_level, i.snr_db, i.wss, i.ttx_packets));
         }
     }

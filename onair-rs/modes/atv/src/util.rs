@@ -128,6 +128,29 @@ pub fn design_odd(half: usize, q: impl Fn(f64) -> f64, beta: f64) -> Vec<f32> {
     taps
 }
 
+/// A complex odd-length FIR whose response is the real function `d(f)`,
+/// f in cycles per sample over -0.5..0.5 (any shape: one-sided filters),
+/// Kaiser window. Taps in time order (tap i multiplies x[n - i]).
+pub fn design_complex(half: usize, d: impl Fn(f64) -> f64, beta: f64) -> Vec<Complex32> {
+    let n = 2 * half + 1;
+    let grid = 4096;
+    let dv: Vec<f64> = (0..grid).map(|g| d((g as f64 + 0.5) / grid as f64 - 0.5)).collect();
+    let mut taps = vec![Complex32::new(0.0, 0.0); n];
+    for (i, t) in taps.iter_mut().enumerate() {
+        let k = i as f64 - half as f64;
+        let (mut re, mut im) = (0.0, 0.0);
+        for (g, &v) in dv.iter().enumerate() {
+            let f = (g as f64 + 0.5) / grid as f64 - 0.5;
+            let p = 2.0 * PI * f * k;
+            re += v * p.cos();
+            im += v * p.sin();
+        }
+        let w = kaiser(k / (half as f64 + 1.0), beta) / grid as f64;
+        *t = Complex32::new((re * w) as f32, (im * w) as f32);
+    }
+    taps
+}
+
 /// Windowed-sinc low-pass, unit DC gain, `cutoff` in cycles per sample.
 pub fn lowpass(half: usize, cutoff: f64, beta: f64) -> Vec<f32> {
     let mut v: Vec<f64> = (0..=2 * half)

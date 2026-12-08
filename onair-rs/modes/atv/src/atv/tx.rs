@@ -14,7 +14,7 @@ use super::card::{Pattern, RAMP_END, render_field, render_rows};
 use super::sound::{A2Tx, NICAM_SPACING_I_MHZ, NICAM_SPACING_MHZ, NicamTx, programme_tone};
 use super::std::*;
 use super::vbi::{BitLine, cc_line, cc_run_in, ttx_test_page, wss_line};
-use crate::util::{Iir1, Prng, design_even, design_odd};
+use crate::util::{Iir1, Prng, design_complex};
 use onair_core::{Complex32, Generator, ModeId};
 use std::f64::consts::PI;
 
@@ -326,8 +326,7 @@ pub struct AtvGen {
     pub comp: Composite,
     n: u64,
     dt: f64,
-    lp: Vec<f32>,
-    q: Vec<f32>,
+    vsb: Vec<Complex32>,
     hist: Vec<f32>,
     hpos: usize,
     car_ph: f64,
@@ -350,14 +349,15 @@ impl AtvGen {
             return None;
         }
         let rate = cfg.rate;
-        let half = 24;
         let vest = fmt.vestigial_mhz * 1e6 / rate;
         let ramp = 0.5e6 / rate;
-        let bw = fmt.video_bw_mhz * 1e6 / rate;
+        let edge = 0.3e6 / rate;
+        let bw = (fmt.video_bw_mhz * 1e6 / rate).min(0.5 - edge);
         let lam = move |f: f64| ((vest + ramp - f) / ramp).clamp(0.0, 1.0);
-        let cut = move |f: f64| ((bw + 0.3e6 / rate - f) / (0.3e6 / rate)).clamp(0.0, 1.0);
-        let lp = design_even(half, move |f| 0.5 * (1.0 + lam(f)) * cut(f), 5.0);
-        let q = design_odd(half, move |f| 0.5 * (1.0 - lam(f)) * cut(f), 5.0);
+        let cut = move |f: f64| ((bw + edge - f) / edge).clamp(0.0, 1.0);
+        // upper sideband whole, the lower one to the vestige
+        let mut vsb = design_complex(24, move |f| if f >= 0.0 { cut(f) } else { lam(-f) * cut(-f) }, 5.0);
+        vsb.reverse();
         let vis = fmt.vision_offset_hz() + cfg.cfo_hz;
         let sound_off = vis + fmt.sound_spacing_mhz * 1e6;
         let nicam_off = vis + if fmt.sys == Sys::I { NICAM_SPACING_I_MHZ } else { NICAM_SPACING_MHZ } * 1e6;
@@ -383,10 +383,9 @@ impl AtvGen {
             id,
             dt: 1.0 / (rate * (1.0 + cfg.sro_ppm * 1e-6)),
             n: 0,
-            hist: vec![0.0; 2 * lp.len()],
+            hist: vec![0.0; 2 * vsb.len()],
             hpos: 0,
-            lp,
-            q,
+            vsb,
             car_ph: 0.0,
             car_w: 2.0 * PI * vis / rate,
             snd_ph: 0.0,
@@ -427,8 +426,7 @@ impl Generator for AtvGen {
         self.id
     }
     fn generate(&mut self, out: &mut [Complex32]) {
-        let nt = self.lp.len();
-        let half = nt / 2;
+        let nt = self.vsb.len();
         let lvl = self.cfg.level as f32;
         let fmt_am = self.comp.fmt.am_sound;
         let dev = self.comp.fmt.sound_dev_khz * 1e3;
@@ -446,11 +444,10 @@ impl Generator for AtvGen {
             self.hpos = (self.hpos + 1) % nt;
             let w = &self.hist[self.hpos..self.hpos + nt];
             let (mut re, mut im) = (0f32, 0f32);
-            for k in 0..nt {
-                re += self.lp[k] * w[k];
-                im += self.q[k] * w[k];
+            for (c, &x) in self.vsb.iter().zip(w) {
+                re += c.re * x;
+                im += c.im * x;
             }
-            let _ = half;
             let (s, c) = self.car_ph.sin_cos();
             let mut z = Complex32::new(re, im) * Complex32::new(c as f32, s as f32) * lvl;
             self.car_ph = (self.car_ph + self.car_w) % (2.0 * PI);
