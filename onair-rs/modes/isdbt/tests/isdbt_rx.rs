@@ -186,3 +186,94 @@ fn tsb_three_segments_with_dqpsk() {
     eprintln!("{c:?} snr {:.1}", rx.snr_db());
     expect(&c, &p, 2);
 }
+
+#[test]
+fn block_sizes_give_the_same_packets() {
+    let p = Params {
+        mode: 2,
+        guard: GI8,
+        partial: true,
+        layer: [Layer::new(1, QAM16, R12, 1), Layer::default(), Layer::default()],
+        tsb: 1,
+        ..Params::default()
+    };
+    let mut g = Generator::new(p, counting_source(3)).unwrap();
+    let fs = g.sample_rate();
+    let mut sig = Vec::new();
+    for _ in 0..8 {
+        g.next_frame(&mut sig);
+    }
+    let mut noise = Noise::new(5);
+    let mut ph = 0.0;
+    impair(&mut sig, fs, 18.0, 700.0, &mut noise, &mut ph);
+    let mut results = Vec::new();
+    for b in [1usize, 37, 4096] {
+        let mut rx = IsdbtRx::new(fs, 6, 1);
+        for blk in sig.chunks(b) {
+            rx.feed(blk);
+        }
+        let pk: Vec<(usize, bool, [u8; 188])> =
+            rx.packets.iter().map(|p| (p.layer, p.ok, p.data)).collect();
+        results.push(pk);
+    }
+    assert!(results[0].iter().filter(|p| p.1).count() >= 96, "{}", results[0].len());
+    assert!(results[0] == results[1] && results[1] == results[2]);
+}
+
+#[test]
+fn one_seg_receiver_takes_layer_a_out_of_isdbt() {
+    let p = default_params();
+    let mut g = Generator::new(p, counting_source(7)).unwrap();
+    let fs = g.sample_rate();
+    let rate = 2.048e6;
+    let mut down = onair_mode_isdbt::isdbt::resample::TrackingResampler::default();
+    down.configure(fs, rate);
+    let mut rx = IsdbtRx::new(rate, 6, 1);
+    let mut f = Vec::new();
+    let mut o = Vec::new();
+    let mut noise = Noise::new(9);
+    let mut ph = 0.0;
+    for _ in 0..8 {
+        f.clear();
+        o.clear();
+        g.next_frame(&mut f);
+        impair(&mut f, fs, 25.0, 0.0, &mut noise, &mut ph);
+        down.process(&f, &mut o);
+        rx.feed(&o);
+    }
+    let c = check(&rx.packets, 7);
+    eprintln!("{c:?} {:?}", rx.params());
+    assert_eq!(rx.params().tsb, 1);
+    assert!(c[0].exact && c[0].bad_after == 0 && c[0].good >= 2 * 31, "{c:?}");
+}
+
+/// The first SNR (0.5 dB steps) at which every packet after the first good one is correct, over 8 frames.
+#[test]
+#[ignore]
+fn snr_sweep() {
+    let cases: Vec<(&str, Layer)> = vec![
+        ("QPSK 1/2", Layer::new(13, QPSK, R12, 1)),
+        ("QPSK 2/3", Layer::new(13, QPSK, R23, 1)),
+        ("16QAM 1/2", Layer::new(13, QAM16, R12, 1)),
+        ("16QAM 3/4", Layer::new(13, QAM16, R34, 1)),
+        ("64QAM 3/4", Layer::new(13, QAM64, R34, 1)),
+        ("64QAM 7/8", Layer::new(13, QAM64, R78, 1)),
+        ("DQPSK 1/2", Layer::new(13, DQPSK, R12, 1)),
+    ];
+    for (name, l) in cases {
+        let p = Params { mode: 3, guard: GI8, layer: [l, Layer::default(), Layer::default()], ..Params::default() };
+        let mut snr = 1.0;
+        loop {
+            let (c, _) = run(&Case { p, frames: 8, snr, cfo: 0.0, ppm: 0.0, block: 65536 });
+            if c[0].exact && c[0].bad_after == 0 && c[0].good > 0 {
+                eprintln!("{name}: {snr} dB");
+                break;
+            }
+            snr += 0.5;
+            if snr > 30.0 {
+                eprintln!("{name}: > 30 dB");
+                break;
+            }
+        }
+    }
+}
