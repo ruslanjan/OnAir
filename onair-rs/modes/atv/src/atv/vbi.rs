@@ -286,7 +286,9 @@ pub fn read_wss(v: &dyn Fn(f64) -> f32) -> Option<u8> {
 }
 
 /// The two bytes (parity checked, parity bit kept) of a line 21, or None.
-pub fn read_cc(v: &dyn Fn(f64) -> f32) -> Option<(u8, u8)> {
+pub fn read_cc(raw: &dyn Fn(f64) -> f32) -> Option<(u8, u8)> {
+    // each read is the mean over the middle half of a bit (against noise)
+    let v = |t: f64| -> f32 { (-2..=2).map(|k| raw(t + k as f64 * 0.125 * CC_BIT_US)).sum::<f32>() / 5.0 };
     let nominal = CC_START_US + 7.0 * CC_BIT_US;
     let (mut best, mut t0) = (f64::MIN, nominal);
     let mut t = nominal - 1.5;

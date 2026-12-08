@@ -206,7 +206,7 @@ pub fn find_carriers(p: &[f32], fs: f64, lo_hz: f64, hi_hz: f64, spacings: &[f64
         let m = peak(f0, 60e3);
         // a sound carrier stands alone (the colour subcarrier near 4.43 MHz
         // has its sidebands around it)
-        let around = peak(f0 - 250e3, 100e3).max(peak(f0 + 250e3, 100e3));
+        let around = peak(f0 - 500e3, 80e3).max(peak(f0 + 500e3, 80e3));
         if m > 100.0 * floor && m > 30.0 * around && m > sbest {
             sbest = m;
             sp = Some(s);
@@ -352,6 +352,20 @@ impl AtvRx {
         self.nicam.reset();
     }
 
+    /// Changes the system without touching the picture chain (it found the
+    /// polarity itself).
+    fn switch_sound_system(&mut self, sys: Sys) {
+        self.sys = sys;
+        let colour = Format::default_colour(sys);
+        self.fmt = Format::new(sys, colour).or_else(|| Format::new(sys, Colour::Mono)).expect("format");
+        self.video.sys_hint = sys;
+        let f = &self.fmt;
+        self.fm.set_system(f.sound_dev_khz, f.pre_emph_us, f.am_sound);
+        self.fm.reset();
+        self.a2.reset();
+        self.nicam.reset();
+    }
+
     fn start_search(&mut self) {
         self.searching = true;
         self.search = Search::default();
@@ -461,9 +475,13 @@ impl AtvRx {
     fn outputs(&mut self, out: &mut RxOutput) {
         let ev = self.video.take_events();
         let info = self.video.info();
-        if info.lines == 525 && !matches!(self.sys, Sys::M) && self.sys_set.is_none() {
-            // a 525-line picture with a 4.5 MHz sound: M
-            self.sys = Sys::M;
+        if self.sys_set.is_none() && info.field_locked {
+            // 6.5 MHz sound: D/K (negative) or L (positive, AM sound)
+            let sp = self.found.and_then(|f| f.spacing_mhz);
+            if sp == Some(6.5) && info.positive != self.fmt.positive {
+                let s = if info.positive { Sys::L } else { Sys::DK };
+                self.switch_sound_system(s);
+            }
         }
         for (rgba, w, h) in ev.frames {
             self.frame_n += 1;
@@ -617,7 +635,6 @@ impl Receiver for AtvRx {
         let y = std::mem::take(&mut self.y);
         self.nyq.process(&y, &mut v);
         self.y = y;
-        if std::env::var("ATV_DBG").is_ok() && v.len() > 2000 { let mut q = v.clone(); q.sort_by(|a,b| a.total_cmp(b)); eprintln!("v {:?} lockerr {} w {}", [q[0], q[q.len()/100], q[q.len()/2], q[q.len()*99/100], q[q.len()-1]], self.lock_err, (self.w-self.w0)*self.fs/6.283); }
         self.video.process(&v);
         self.v = v;
         self.sound(out);
@@ -716,7 +733,8 @@ impl Receiver for AtvRx {
                     "SECAM" => ColourMode::Secam,
                     "Mono" => ColourMode::Mono,
                     _ => ColourMode::Auto,
-                }
+                };
+                self.video.colour_changed();
             }
             "saturation" => self.video.saturation = value.trim().parse().unwrap_or(1.0),
             "hue" => self.video.hue_deg = value.trim().parse().unwrap_or(0.0),
@@ -736,16 +754,19 @@ impl Receiver for AtvRx {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+    use crate::atv::card::Pattern;
     use crate::atv::tx::{AtvGen, AtvGenConfig, Sound2};
-    use onair_core::Generator;
+    use crate::atv::video::tests::bar_error;
+    use onair_core::{Generator, ImageOut};
 
     pub struct Run {
         pub rx: AtvRx,
-        pub images: Vec<onair_core::ImageOut>,
+        pub images: Vec<ImageOut>,
         pub decodes: Vec<String>,
-        pub audio: Vec<f32>,
+        pub left: Vec<f32>,
+        pub right: Vec<f32>,
     }
 
     pub fn run(cfg: AtvGenConfig, secs: f64, block: usize) -> Run {
@@ -754,114 +775,236 @@ mod tests {
         let mut rx = AtvRx::new(ModeId("analog_tv"), fs);
         let mut buf = vec![Complex32::new(0.0, 0.0); block];
         let mut out = RxOutput::default();
-        let (mut images, mut decodes, mut audio) = (Vec::new(), Vec::new(), Vec::new());
+        let mut r = Run {
+            rx: AtvRx::new(ModeId("analog_tv"), fs),
+            images: Vec::new(),
+            decodes: Vec::new(),
+            left: Vec::new(),
+            right: Vec::new(),
+        };
         let mut n = 0;
         while (n as f64) < secs * fs {
             g.generate(&mut buf);
             out.clear();
             rx.process(&buf, &mut out);
-            images.append(&mut out.images);
-            decodes.extend(out.decodes.iter().map(|d| d.summary.clone()));
+            r.images.append(&mut out.images);
+            r.decodes.extend(out.decodes.iter().map(|d| d.summary.clone()));
             if let Some(a) = out.audio.take() {
-                audio.extend(a.samples);
+                assert_eq!(a.channels, 2);
+                for c in a.samples.chunks(2) {
+                    r.left.push(c[0]);
+                    r.right.push(c[1]);
+                }
             }
             n += block;
         }
-        Run { rx, images, decodes, audio }
+        r.rx = rx;
+        r
+    }
+
+    /// Amplitude of a tone in the last half second of 48 kHz audio.
+    pub fn tone(x: &[f32], f: f64) -> f64 {
+        let x = &x[x.len().saturating_sub(24_000)..];
+        if x.is_empty() {
+            return 0.0;
+        }
+        let w = 2.0 * PI * f / 48_000.0;
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, &v) in x.iter().enumerate() {
+            re += v as f64 * (w * i as f64).cos();
+            im += v as f64 * (w * i as f64).sin();
+        }
+        2.0 * re.hypot(im) / x.len() as f64
+    }
+
+    fn last_bars(r: &Run) -> f32 {
+        let im = r.images.last().expect("a picture");
+        assert!(im.is_valid() && im.width <= 960);
+        bar_error(&im.rgba, im.width as usize, im.height as usize)
+    }
+
+    fn has(r: &Run, s: &str) -> bool {
+        r.decodes.iter().any(|d| d.contains(s))
     }
 
     #[test]
-    fn rf_pal_bg() {
-        let mut cfg = AtvGenConfig { teletext: true, wss: Some(8), sound2: Sound2::NicamStereo, ..Default::default() };
-        if std::env::var("NOSND").is_ok() { cfg.sound = 3; cfg.sound2 = Sound2::None; cfg.cnr_db = 200.0; }
-        if std::env::var("NONOISE").is_ok() { cfg.cnr_db = 200.0; }
-        if std::env::var("NONICAM").is_ok() { cfg.sound2 = Sound2::None; }
+    fn pal_bg_nicam_teletext_cnr30() {
+        let cfg = AtvGenConfig {
+            cnr_db: 30.0,
+            teletext: true,
+            wss: Some(8),
+            sound2: Sound2::NicamStereo,
+            ..Default::default()
+        };
+        let r = run(cfg, 0.8, 4096);
+        let i = r.rx.video.info();
+        assert!(i.line_locked && i.field_locked && i.lines == 625, "{i:?}");
+        assert_eq!(i.colour, "PAL B/G 625/50");
+        let e = last_bars(&r);
+        assert!(e < 6.0, "bar error {e}");
+        assert!(has(&r, "Teletext P100: ONAIR TELETEXT"), "{:?}", r.decodes);
+        assert!(has(&r, "Teletext P101"));
+        assert!(has(&r, "WSS: box 14:9 centre"));
+        assert_eq!(r.rx.sound_now, "NICAM stereo");
+        let (l1, l15, r1, r15) = (tone(&r.left, 1000.0), tone(&r.left, 1500.0), tone(&r.right, 1000.0), tone(&r.right, 1500.0));
+        assert!(l1 > 0.1 && l15 < 0.02 && r15 > 0.1 && r1 < 0.02, "{l1} {l15} {r1} {r15}");
+        // pictures at most about 10 per second
+        assert!(r.images.len() <= 8, "{}", r.images.len());
+        let st = r.rx.status();
+        assert!(st.locked && st.snr_db.unwrap_or(0.0) > 20.0, "{st:?}");
+    }
+
+    #[test]
+    fn ntsc_m_captions_fm_cnr30() {
+        let cfg = AtvGenConfig {
+            sys: Sys::M,
+            colour: Colour::Ntsc,
+            cnr_db: 30.0,
+            captions: true,
+            sound: 1,
+            ..Default::default()
+        };
+        let r = run(cfg, 0.8, 4096);
+        let i = r.rx.video.info();
+        assert!(i.line_locked && i.lines == 525, "{i:?}");
+        assert_eq!(i.colour, "NTSC M 525/59.94");
+        let e = last_bars(&r);
+        assert!(e < 8.0, "bar error {e}");
+        assert!(has(&r, "Caption: ONAIR CAPTION 1"), "{:?}", r.decodes);
+        assert_eq!(r.rx.sound_now, "FM mono");
+        let t = tone(&r.left, 1000.0);
+        assert!(t > 0.2, "{t}");
+    }
+
+    #[test]
+    fn secam_l_positive_am_sound() {
+        let cfg = AtvGenConfig {
+            sys: Sys::L,
+            colour: Colour::Secam,
+            cnr_db: 35.0,
+            sound: 1,
+            ..Default::default()
+        };
+        let r = run(cfg, 0.8, 4096);
+        let i = r.rx.video.info();
+        assert!(i.line_locked && i.positive, "{i:?}");
+        assert_eq!(i.colour, "SECAM L 625/50");
+        let e = last_bars(&r);
+        assert!(e < 8.0, "bar error {e}");
+        assert_eq!(r.rx.sound_now, "AM mono");
+        let t = tone(&r.left, 1000.0);
+        assert!(t > 0.2, "{t}");
+    }
+
+    #[test]
+    fn pal_dk_a2_frequency_and_clock_offset() {
+        let cfg = AtvGenConfig {
+            sys: Sys::DK,
+            cnr_db: 35.0,
+            cfo_hz: 150e3,
+            sro_ppm: 40.0,
+            sound2: Sound2::A2Stereo,
+            ..Default::default()
+        };
         let r = run(cfg, 1.0, 4096);
         let i = r.rx.video.info();
-        eprintln!("{:?} found {:?} st {:?}", i, r.rx.found, r.rx.status());
-        eprintln!("decodes {:?} audio {}", r.decodes, r.audio.len());
-        let im = r.images.last().expect("image");
-        let e = crate::atv::video::tests::bar_error(&im.rgba, im.width as usize, im.height as usize);
-        eprintln!("bar err {e}");
-        if let Ok(path) = std::env::var("ATV_PPM") {
-            let mut f = format!("P6 {} {} 255\n", im.width, im.height).into_bytes();
-            for p in im.rgba.chunks(4) { f.extend_from_slice(&p[..3]); }
-            std::fs::write(path, f).unwrap();
-        }
+        assert!(i.line_locked && !i.positive, "{i:?}");
+        assert_eq!(i.colour, "PAL D/K 625/50");
+        let e = last_bars(&r);
+        assert!(e < 6.0, "bar error {e}");
+        assert_eq!(r.rx.sound_now, "A2 stereo");
+        let (l1, r15) = (tone(&r.left, 1000.0), tone(&r.right, 1500.0));
+        assert!(l1 > 3.0 * tone(&r.left, 1500.0) && r15 > 3.0 * tone(&r.right, 1000.0), "{l1} {r15}");
     }
-}
-#[cfg(test)]
-mod resp_dbg {
-    use super::*;
+
     #[test]
-    fn chain_response() {
+    fn locks_at_cnr_20() {
+        let cfg = AtvGenConfig {
+            sys: Sys::I,
+            cnr_db: 20.0,
+            pattern: Pattern::Bars,
+            ..Default::default()
+        };
+        let r = run(cfg, 0.6, 4096);
+        let i = r.rx.video.info();
+        assert!(i.line_locked && i.colour_on, "{i:?}");
+        let e = last_bars(&r);
+        assert!(e < 20.0, "bar error {e}");
+    }
+
+    #[test]
+    fn block_sizes_give_the_same_decodes() {
+        let mut sets = Vec::new();
+        for b in [1usize, 37, 4096] {
+            let cfg = AtvGenConfig {
+                sys: Sys::I,
+                teletext: true,
+                wss: Some(3),
+                ..Default::default()
+            };
+            let r = run(cfg, 0.35, b);
+            let mut d = r.decodes.clone();
+            d.sort();
+            sets.push(d);
+        }
+        assert!(sets[0].iter().any(|d| d.starts_with("Teletext P100")), "{:?}", sets[0]);
+        assert_eq!(sets[0], sets[1]);
+        assert_eq!(sets[1], sets[2]);
+    }
+
+    #[test]
+    fn bad_input_does_not_panic() {
+        let mut rx = AtvRx::new(ModeId("analog_tv"), 10e6);
+        let mut out = RxOutput::default();
+        rx.process(&[], &mut out);
+        let mut rng = crate::util::Prng::new(9);
+        let mut v = vec![Complex32::new(0.0, 0.0); 100_000];
+        for _ in 0..8 {
+            rng.add_noise(&mut v, 1.0);
+            rx.process(&v, &mut out);
+        }
+        let nan = vec![Complex32::new(f32::NAN, f32::INFINITY); 70_000];
+        rx.process(&nan, &mut out);
+        let big = vec![Complex32::new(1e30, -1e30); 70_000];
+        rx.process(&big, &mut out);
+        assert!(!rx.status().locked);
+        for p in rx.params() {
+            assert!(rx.set_param(&p.key, &p.value).is_ok());
+        }
+        assert!(rx.set_param("system", "nonsense").is_err());
+        assert!(rx.set_param("system", "M").is_ok());
+        rx.process(&v, &mut out);
+    }
+
+    #[test]
+    fn vsb_chain_is_flat() {
         let fs: f64 = 10e6;
-        let vest = 0.75e6 / fs;
-        let ramp = 0.5e6 / fs;
-        let edge = 0.3e6 / fs;
-        let bw = (5e6 / fs).min(0.5 - edge);
-        let lam = move |f: f64| ((vest + ramp - f) / ramp).clamp(0.0, 1.0);
-        let cut = move |f: f64| ((bw + edge - f) / edge).clamp(0.0, 1.0);
-        let mut vsb = design_complex(24, move |f| if f >= 0.0 { cut(f) } else { lam(-f) * cut(-f) }, 5.0);
-        vsb.reverse();
-        let mut ny = Nyquist::new(fs, 0.75e6, 5e6, Some(5.5e6));
-        for fm in [0.0, 0.3, 0.6, 0.9, 1.5, 3.0, 3.6, 4.0, 4.43, 4.8] {
-            let n = 4000;
+        let fmt = Format::new(Sys::G, Colour::Pal).unwrap();
+        let g = AtvGen::new(ModeId("x"), AtvGenConfig::default()).unwrap();
+        let vsb = g.vsb_taps();
+        let mut ny = Nyquist::new(fs, fmt.vestigial_mhz * 1e6, fmt.video_bw_mhz * 1e6, None);
+        for fm in [0.2, 0.6, 0.9, 1.5, 3.0, 4.0, 4.43] {
+            let n = 3000;
             let e: Vec<f32> = (0..n).map(|i| 1.0 + 0.1 * (2.0 * PI * fm * 1e6 * i as f64 / fs).cos() as f32).collect();
-            let mut y = Vec::new();
-            for i in 0..n {
-                let mut z = Complex32::new(0.0, 0.0);
-                for (k, c) in vsb.iter().enumerate() {
-                    let j = i as i64 - (vsb.len() - 1 - k) as i64;
-                    if j >= 0 { z += c * e[j as usize]; }
-                }
-                y.push(z);
-            }
+            let y: Vec<Complex32> = (0..n)
+                .map(|i| {
+                    let mut z = Complex32::new(0.0, 0.0);
+                    for (k, c) in vsb.iter().enumerate() {
+                        let j = i as i64 - (vsb.len() - 1 - k) as i64;
+                        if j >= 0 {
+                            z += c * e[j as usize];
+                        }
+                    }
+                    z
+                })
+                .collect();
             let mut v = Vec::new();
             ny.reset();
             ny.process(&y, &mut v);
-            let s = &v[1000..];
+            let s = &v[500..];
             let m = s.iter().sum::<f32>() / s.len() as f32;
-            let a = s.iter().map(|x| (x - m) * (x - m)).sum::<f32>() / s.len() as f32;
-            eprintln!("f {fm} dc {m} ac {}", (2.0 * a).sqrt() / 0.1);
-        }
-    }
-}
-#[cfg(test)]
-mod rf_dbg {
-    use super::*;
-    use crate::atv::tx::{AtvGen, AtvGenConfig, Composite};
-    use onair_core::Generator;
-    #[test]
-    fn rf_vs_composite() {
-        let fs: f64 = 10e6;
-        let cfg = AtvGenConfig { sound: 3, cnr_db: 200.0, ..Default::default() };
-        let fmt = Format::new(Sys::G, Colour::Pal).unwrap();
-        let mut comp = Composite::new(fmt.clone(), cfg.pattern, fs, false, None, false);
-        let mut g = AtvGen::new(ModeId("x"), cfg).unwrap();
-        let n = 200_000;
-        let mut x = vec![Complex32::new(0.0, 0.0); n];
-        g.generate(&mut x);
-        let w0 = 2.0 * PI * fmt.vision_offset_hz() / fs;
-        let y: Vec<Complex32> = x.iter().enumerate().map(|(i, z)| z * Complex32::from_polar(1.0, (-w0 * i as f64) as f32)).collect();
-        let mut ny = Nyquist::new(fs, 0.75e6, 5e6, Some(5.5e6));
-        let mut v = Vec::new();
-        ny.process(&y, &mut v);
-        let e: Vec<f32> = (0..n).map(|i| comp.value(i as f64 / fs)).collect();
-        // best delay and gain
-        for d in [62usize, 63, 64, 65, 66] {
-            let (mut sxy, mut sxx, mut syy) = (0f64, 0f64, 0f64);
-            let me = e[1000..n - 100].iter().sum::<f32>() as f64 / (n - 1100) as f64;
-            let mv = v[1000 + d..n - 100 + d.min(100)].iter().take(n - 1100).sum::<f32>() as f64 / (n - 1100) as f64;
-            for i in 1000..n - 100 {
-                if i + d >= n { break; }
-                let a = e[i] as f64 - me;
-                let b = v[i + d] as f64 - mv;
-                sxy += a * b; sxx += a * a; syy += b * b;
-            }
-            let k = sxy / sxx;
-            let res = syy - k * sxy;
-            eprintln!("d {d} gain {k} snr {}", 10.0 * (k * k * sxx / res).log10());
+            let a = (2.0 * s.iter().map(|x| (x - m) * (x - m)).sum::<f32>() / s.len() as f32).sqrt() / 0.1;
+            assert!((a - 1.0).abs() < 0.05, "{fm} MHz: {a}");
         }
     }
 }

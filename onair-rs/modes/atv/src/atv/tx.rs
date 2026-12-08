@@ -406,6 +406,11 @@ impl AtvGen {
         &self.comp.fmt
     }
 
+    /// The VSB filter (taps in the order of the history, newest last).
+    pub fn vsb_taps(&self) -> &[Complex32] {
+        &self.vsb
+    }
+
     /// Carrier amplitude of a composite level.
     fn envelope(&self, v: f32) -> f32 {
         let f = &self.comp.fmt;

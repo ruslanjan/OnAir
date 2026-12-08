@@ -107,6 +107,11 @@ pub struct VideoEvents {
 pub struct VideoDecoder {
     fs: f64,
     store: SampleStore,
+    /// The video smoothed over about 0.35 us (trailing), for the sync slicer.
+    slow: SampleStore,
+    ring: Vec<f32>,
+    ring_pos: usize,
+    ring_sum: f64,
     mode: Mode,
     /// Absolute position of 0H of the next line to decode.
     pos: f64,
@@ -128,6 +133,7 @@ pub struct VideoDecoder {
     vmismatch: u32,
     lines_since_vsync: u32,
     misses: u32,
+    no_field: u32,
     sync_ok_win: u32,
     sync_win: u32,
     sync_quality: f32,
@@ -135,13 +141,14 @@ pub struct VideoDecoder {
     pub sys_hint: Sys,
     pub colour_mode: ColourMode,
     fmt: Format,
-    detected: Colour,
-    det_secam: f32,
-    det_burst: [f32; 2],
-    det_n: u32,
+    trial: usize,
+    trial_lines: u32,
+    trial_fails: u32,
+    ntsc443: bool,
+    burst_lock: f32,
+    secam_alt: f32,
+    sec_prev_r: Option<(u32, bool)>,
     // colour (PAL / NTSC)
-    fsc_cand: [f64; 2],
-    fsc_idx: usize,
     floc: f64,
     /// Oscillator phase at sample `phi_at`.
     phi: f64,
@@ -193,6 +200,10 @@ impl VideoDecoder {
         let mut d = VideoDecoder {
             fs,
             store: SampleStore::default(),
+            slow: SampleStore::default(),
+            ring: vec![0.0; ((0.8e-6 * fs).round() as usize).clamp(1, 128)],
+            ring_pos: 0,
+            ring_sum: 0.0,
             mode: Mode::Search,
             pos: 0.0,
             period: fs / 15625.0,
@@ -211,18 +222,20 @@ impl VideoDecoder {
             vmismatch: 0,
             lines_since_vsync: 0,
             misses: 0,
+            no_field: 0,
             sync_ok_win: 0,
             sync_win: 0,
             sync_quality: 0.0,
             sys_hint: Sys::G,
             colour_mode: ColourMode::Auto,
             fmt,
-            detected: Colour::Mono,
-            det_secam: 0.0,
-            det_burst: [0.0; 2],
-            det_n: 0,
-            fsc_cand: [0.0; 2],
-            fsc_idx: 0,
+            trial: 0,
+            trial_lines: 0,
+            trial_fails: 0,
+            ntsc443: false,
+            burst_lock: 0.0,
+            secam_alt: 0.0,
+            sec_prev_r: None,
             floc: 0.0,
             phi: 0.0,
             phi_at: 0,
@@ -306,47 +319,67 @@ impl VideoDecoder {
         &self.fmt
     }
 
-    fn colour_wanted(&self) -> Colour {
+    /// The colour decodings tried in turn: (encoding, the other subcarrier:
+    /// PAL-N on 625 lines, PAL-M on 525).
+    fn candidates(&self) -> Vec<(Colour, bool)> {
+        let l525 = self.lines == 525;
         match self.colour_mode {
-            ColourMode::Auto => self.detected,
-            ColourMode::Pal => Colour::Pal,
-            ColourMode::Ntsc => Colour::Ntsc,
-            ColourMode::Secam => Colour::Secam,
-            ColourMode::Mono => Colour::Mono,
+            ColourMode::Auto if l525 => vec![(Colour::Ntsc, false), (Colour::Pal, true)],
+            ColourMode::Auto if Format::default_colour(self.sys_hint) == Colour::Secam => {
+                vec![(Colour::Secam, false), (Colour::Pal, false), (Colour::Pal, true)]
+            }
+            ColourMode::Auto => vec![(Colour::Pal, false), (Colour::Secam, false), (Colour::Pal, true)],
+            ColourMode::Pal => vec![(Colour::Pal, l525)],
+            ColourMode::Ntsc => vec![(Colour::Ntsc, false)],
+            ColourMode::Secam => vec![(Colour::Secam, false)],
+            ColourMode::Mono => vec![(Colour::Mono, false)],
         }
     }
 
     fn set_format(&mut self, lines: u32) {
+        self.lines = lines;
+        let cands = self.candidates();
+        let (mut colour, alt) = cands[self.trial % cands.len()];
         let sys = if lines == 525 {
             Sys::M
-        } else if self.sys_hint == Sys::M {
+        } else if alt || self.sys_hint == Sys::M {
             Sys::N
         } else {
             self.sys_hint
         };
-        let colour = self.colour_wanted();
+        if colour == Colour::Pal && !alt && lines == 625 && self.ntsc443 && self.colour_mode == ColourMode::Auto {
+            colour = Colour::Ntsc;
+        }
         let f = Format::new(sys, colour)
-            .or_else(|| Format::new(sys, Colour::Pal))
             .or_else(|| Format::new(sys, Colour::Mono))
             .expect("format");
         let changed = f.lines != self.fmt.lines || f.colour != self.fmt.colour || f.sys != self.fmt.sys;
         self.lines = f.lines;
-        self.fsc_cand = if f.lines == 525 {
-            [455.0 / 2.0 * f.line_hz, 909.0 / 4.0 * f.line_hz]
-        } else {
-            [(1135.0 / 4.0 + 1.0 / 625.0) * f.line_hz, (917.0 / 4.0 + 1.0 / 625.0) * f.line_hz]
-        };
         if f.fsc_hz > 0.0 && (f.fsc_hz - self.floc_hz()).abs() > 2e3 {
             self.floc = f.fsc_hz / self.fs;
         }
-        if changed || self.frame.len() != f.pic_w * f.pic_h * 4 {
+        if self.frame.len() != f.pic_w * f.pic_h * 4 {
             self.frame = vec![0u8; f.pic_w * f.pic_h * 4];
             for p in self.frame.chunks_exact_mut(4) {
                 p[3] = 255;
             }
             self.rows_done = [0; 2];
         }
+        if changed {
+            self.burst_lock = 0.0;
+            self.secam_alt = 0.0;
+            self.burst_amp = 0.0;
+        }
         self.fmt = f;
+    }
+
+    /// Sets the colour decoding again (after a change of the setting).
+    pub fn colour_changed(&mut self) {
+        self.trial = 0;
+        self.trial_lines = 0;
+        self.ntsc443 = false;
+        let l = self.lines;
+        self.set_format(l);
     }
 
     fn floc_hz(&self) -> f64 {
@@ -358,7 +391,12 @@ impl VideoDecoder {
         let pol = self.polarity;
         for &x in v {
             let x = if x.is_finite() { x.clamp(-1e3, 1e3) } else { 0.0 };
-            self.store.push(x * pol);
+            let x = x * pol;
+            self.store.push(x);
+            self.ring_sum += (x - self.ring[self.ring_pos]) as f64;
+            self.ring[self.ring_pos] = x;
+            self.ring_pos = (self.ring_pos + 1) % self.ring.len();
+            self.slow.push((self.ring_sum / self.ring.len() as f64) as f32);
         }
         self.t_sec += v.len() as f64 / self.fs;
         for _ in 0..4000 {
@@ -380,8 +418,10 @@ impl VideoDecoder {
         // bounded memory
         let keep = if self.mode == Mode::Track { self.pos as i64 - 2 * self.period as i64 } else { self.scan_from - 64 };
         self.store.trim(keep);
+        self.slow.trim(keep);
         if self.store.len() > 8 << 20 {
             self.store.keep_last(1 << 20);
+            self.slow.keep_last(1 << 20);
             self.mode = Mode::Search;
             self.scan_from = self.store.base();
         }
@@ -423,16 +463,18 @@ impl VideoDecoder {
         }
         let a = self.scan_from;
         // levels from the distribution
-        let mut s: Vec<f32> = (0..win).step_by(7).map(|i| self.store.get(a + i)).collect();
+        let sd0 = self.slow_delay() as i64;
+        let mut s: Vec<f32> = (0..win).step_by(7).map(|i| self.slow.get(a + i + sd0)).collect();
         s.sort_by(|x, y| x.total_cmp(y));
-        let lo = s[s.len() / 100];
-        let hi = s[s.len() * 99 / 100];
+        let lo = s[s.len() * 3 / 100];
+        let hi = s[s.len() * 97 / 100];
         let thr = lo + 0.15 * (hi - lo);
         // falling edges and the time below
         let us = self.us();
         let mut edges = Vec::new();
         let mut i = a + 2;
-        let sm = |k: i64| (self.store.get(k - 1) + self.store.get(k) + self.store.get(k + 1)) / 3.0;
+        let sd = self.slow_delay() as i64;
+        let sm = |k: i64| self.slow.get(k + sd);
         let mut prev = sm(a + 1);
         while i < a + win {
             let c = sm(i);
@@ -515,6 +557,16 @@ impl VideoDecoder {
     fn flip(&mut self) {
         self.polarity = -self.polarity;
         self.store.negate();
+        self.slow.negate();
+        self.ring_sum = -self.ring_sum;
+        for r in &mut self.ring {
+            *r = -*r;
+        }
+    }
+
+    /// Delay of the smoothed copy, samples.
+    fn slow_delay(&self) -> f64 {
+        (self.ring.len() as f64 - 1.0) / 2.0
     }
 
     fn mean(&self, from_us: f64, to_us: f64) -> f32 {
@@ -551,7 +603,7 @@ impl VideoDecoder {
         let mut t = from_us;
         while t < to_us {
             n += 1;
-            if self.store.at(self.pos + t * us) < self.thr {
+            if self.slow.at(self.pos + t * us + self.slow_delay()) < self.thr {
                 lo += 1;
             }
             t += 0.5;
@@ -564,7 +616,8 @@ impl VideoDecoder {
     fn line(&mut self) {
         let us = self.us();
         // the leading edge near the prediction
-        let sm = |x: f64| (self.store.at(x - 1.0) + self.store.at(x) + self.store.at(x + 1.0)) / 3.0;
+        let sd = self.slow_delay();
+        let sm = |x: f64| self.slow.at(x + sd);
         let (a, b) = (self.pos - 1.2 * us, self.pos + 1.2 * us);
         let mut best: Option<f64> = None;
         let mut x = a.floor();
@@ -681,6 +734,19 @@ impl VideoDecoder {
             self.line_no = Some(next);
         }
         self.pos += self.period;
+        // no field sync for three fields: perhaps the polarity is wrong
+        if self.line_no.is_none() {
+            self.no_field += 1;
+        } else {
+            self.no_field = 0;
+        }
+        if self.allow_flip && self.no_field > 3 * self.lines / 2 {
+            self.no_field = 0;
+            self.flip();
+            self.mode = Mode::Search;
+            self.scan_from = self.pos as i64;
+            return;
+        }
         if self.misses > 60 {
             self.mode = Mode::Search;
             self.scan_from = self.pos as i64;
@@ -758,61 +824,42 @@ impl VideoDecoder {
         }
     }
 
+    /// Judges the colour decoding being tried, every 150 picture lines; on
+    /// failure the next one is tried (as a TV set's automatic system).
     fn detect_colour(&mut self) {
-        let us = self.us();
-        let f = &self.fmt;
-        let bs = f.burst_start_us.max(5.3);
-        // burst energy at the two candidate subcarriers, and SECAM energy after the burst
-        let amp = |fc: f64, t0: f64, t1: f64| -> f32 {
-            let a = (self.pos + t0 * us).round() as i64;
-            let b = (self.pos + t1 * us).round() as i64;
-            let w = 2.0 * PI * fc / self.fs;
-            let (mut sr, mut si) = (0.0f64, 0.0f64);
-            for k in a..b {
-                let v = self.store.get(k) as f64;
-                let p = w * (k - a) as f64;
-                sr += v * p.cos();
-                si -= v * p.sin();
+        self.trial_lines += 1;
+        if self.trial_lines < 150 {
+            return;
+        }
+        self.trial_lines = 0;
+        let ok = match self.fmt.colour {
+            Colour::Pal | Colour::Ntsc => {
+                self.burst_lock > 0.6 && self.burst_amp > 0.3 * self.fmt.burst_amp as f32
             }
-            let g = (self.blank - self.tip).max(1e-9) as f64 / (-self.fmt.sync_level);
-            (2.0 * sr.hypot(si) / (b - a).max(1) as f64 / g) as f32
+            Colour::Secam => self.secam_alt > 0.7,
+            Colour::Mono => false,
         };
-        let e0 = amp(self.fsc_cand[0], bs + 0.2, bs + 2.0);
-        let e1 = amp(self.fsc_cand[1], bs + 0.2, bs + 2.0);
-        let (pa, pb) = if self.lines == 525 { (7.9, 9.2) } else { (8.0, 10.0) };
-        let es = amp(4.33e6, pa, pb);
-        self.det_burst[0] += e0;
-        self.det_burst[1] += e1;
-        self.det_secam += es;
-        self.det_n += 1;
-        if self.det_n >= 64 {
-            let n = self.det_n as f32;
-            let (b0, b1, s) = (self.det_burst[0] / n, self.det_burst[1] / n, self.det_secam / n);
-            if std::env::var("ATV_DBG").is_ok() { eprintln!("det {b0} {b1} {s}"); }
-            let old = self.detected;
-            let found = if self.lines == 625 && s > 0.04 && s > 0.6 * b0.max(b1) {
-                Colour::Secam
-            } else if b0.max(b1) > 0.05 {
-                let idx = if b1 > b0 * 1.3 && self.lines == 625 { 1 } else { 0 };
-                if idx != self.fsc_idx || self.floc == 0.0 || (self.floc_hz() - self.fsc_cand[idx]).abs() > 8e3 {
-                    self.fsc_idx = idx;
-                    self.floc = self.fsc_cand[idx] / self.fs;
-                }
-                if self.palness > 0.35 { Colour::Pal } else { Colour::Ntsc }
-            } else {
-                Colour::Mono
-            };
-            self.detected = found;
-            if found != old || self.colour_wanted() != self.fmt.colour {
-                let lines = self.lines;
-                self.set_format(lines);
-                if self.fmt.fsc_hz > 0.0 && (self.fmt.fsc_hz - self.floc_hz()).abs() > 8e3 {
-                    self.floc = self.fmt.fsc_hz / self.fs;
+        if ok {
+            self.trial_fails = 0;
+            // PAL or NTSC on 625 lines: the burst phase says
+            if self.colour_mode == ColourMode::Auto && self.lines == 625 && matches!(self.fmt.colour, Colour::Pal | Colour::Ntsc) {
+                let ntsc = self.palness < 0.35;
+                if ntsc != self.ntsc443 && self.fmt.sys != Sys::N {
+                    self.ntsc443 = ntsc;
+                    let l = self.lines;
+                    self.set_format(l);
                 }
             }
-            self.det_burst = [0.0; 2];
-            self.det_secam = 0.0;
-            self.det_n = 0;
+            return;
+        }
+        self.trial_fails += 1;
+        let n = self.candidates().len();
+        if n > 1 && self.trial_fails >= 2 {
+            self.trial_fails = 0;
+            self.trial = (self.trial + 1) % n;
+            self.ntsc443 = false;
+            let l = self.lines;
+            self.set_format(l);
         }
     }
 
@@ -916,6 +963,7 @@ impl VideoDecoder {
                     let e = (za.1 as f64).atan2(za.0 as f64) - PI / 2.0;
                     let e = (e + PI).rem_euclid(2.0 * PI) - PI;
                     self.phi += 0.25 * e;
+                    self.burst_lock += 0.02 * (e.cos() as f32 - self.burst_lock);
                     self.floc += 0.004 * e / (2.0 * PI * self.period);
                     self.palness += 0.02 * ((zb.0.abs() / mag) - self.palness);
                     // PAL switch: alternates; the burst says which
@@ -929,7 +977,7 @@ impl VideoDecoder {
                 }
                 self.zb_prev = zb;
                 let nominal = f.burst_amp as f32;
-                self.colour_on = self.burst_amp > 0.25 * nominal;
+                self.colour_on = self.burst_amp > 0.25 * nominal && self.burst_lock > 0.5;
                 if self.colour_on {
                     let g = nominal / self.burst_amp.max(1e-6) * self.saturation;
                     let (hs, hc) = (self.hue_deg.to_radians().sin(), self.hue_deg.to_radians().cos());
@@ -1000,8 +1048,14 @@ impl VideoDecoder {
                 let lead = lf / ln.max(1) as f64;
                 let mag: f32 = zl.iter().map(|z| z.0.hypot(z.1)).sum::<f32>() / zl.len().max(1) as f32;
                 self.burst_amp += 0.05 * (mag - self.burst_amp);
-                self.colour_on = mag > 0.03;
+                self.colour_on = self.secam_alt > 0.6;
                 let is_r = (lead - SECAM_F0R).abs() < (lead - SECAM_F0B).abs();
+                // a SECAM signal: the lead-in on one of the two rest
+                // frequencies, alternating line by line
+                let near = (lead - if is_r { SECAM_F0R } else { SECAM_F0B }).abs() < 50e3;
+                let alt = matches!(self.sec_prev_r, Some((pl, pr)) if pl + 1 == l && pr != is_r);
+                self.secam_alt += 0.02 * (if near && alt { 1.0 } else { 0.0 } - self.secam_alt);
+                self.sec_prev_r = Some((l, is_r));
                 let (f0, dev) = if is_r { (SECAM_F0R, SECAM_DEV_R) } else { (SECAM_F0B, SECAM_DEV_B) };
                 // D' along the line, LF de-emphasis
                 let mut de = Iir1::shelf(3.0 * SECAM_LF1_HZ, SECAM_LF1_HZ, 1.0, self.fs);
@@ -1142,14 +1196,34 @@ pub mod tests {
     }
 
     #[test]
-    fn composite_pal_bars() {
-        for (sys, col) in [(Sys::G, Colour::Pal), (Sys::M, Colour::Ntsc), (Sys::L, Colour::Secam), (Sys::I, Colour::Pal), (Sys::M, Colour::Mono), (Sys::N, Colour::Pal)] {
-            let (d, pics) = run(sys, col, 10e6, if sys == Sys::M { 0.8 } else { 0.3 }, 0.0);
+    fn composite_decodes_every_colour_system() {
+        let cases = [
+            (Sys::G, Colour::Pal, "PAL B/G 625/50"),
+            (Sys::M, Colour::Ntsc, "NTSC M 525/59.94"),
+            (Sys::L, Colour::Secam, "SECAM L 625/50"),
+            (Sys::N, Colour::Pal, "PAL-N 625/50"),
+            (Sys::M, Colour::Pal, "PAL-M 525/59.94"),
+            (Sys::G, Colour::Ntsc, "NTSC 4.43 B/G 625/50"),
+        ];
+        for (sys, col, name) in cases {
+            let (d, pics) = run(sys, col, 10e6, if sys == Sys::M { 0.6 } else { 0.4 }, 0.0);
             let i = d.info();
+            assert_eq!(i.colour, name);
+            assert!(i.colour_on && i.field_locked, "{i:?}");
             let (p, w, h) = pics.last().expect("picture");
             let e = bar_error(p, *w, *h);
-            eprintln!("cc {} {:?} {:?}", d.captions.cc608_pairs(), d.captions.cues().len(), d.captions.at(d.t_sec));
-            eprintln!("{sys:?} {col:?} {:?} err {e}", (i.lines, i.colour.clone(), i.colour_on, i.burst_level, i.snr_db, i.wss, i.ttx_packets));
+            assert!(e < 3.0, "{name}: bar error {e}");
+            if sys == Sys::M && col == Colour::Ntsc {
+                assert!(d.captions.at(d.t_sec).contains("ONAIR CAPTION 1"));
+            }
+            if sys == Sys::G {
+                assert_eq!(i.wss, Some(8));
+                assert!(i.ttx_packets > 50);
+            }
         }
+        // a black and white picture stays grey
+        let (d, pics) = run(Sys::M, Colour::Mono, 10e6, 0.3, 0.0);
+        assert!(!d.info().colour_on);
+        assert!(!pics.is_empty());
     }
 }
