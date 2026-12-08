@@ -2,14 +2,21 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 use super::Profile;
-use super::signal::WxGen;
 use super::proto::*;
 use super::rx::WxReceiver;
+use super::signal::WxGen;
 use crate::apt::test_pixel;
 use crate::util::Picture;
 use onair_core::{Complex32, Receiver, RxOutput};
 
-fn run(p: Profile, snr: f64, cfo: f64, ppm: f64, secs: f64, block: usize) -> (WxReceiver, RxOutput) {
+fn run(
+    p: Profile,
+    snr: f64,
+    cfo: f64,
+    ppm: f64,
+    secs: f64,
+    block: usize,
+) -> (WxReceiver, RxOutput) {
     let rate = p.info().rate;
     let mut g = WxGen::new(p, rate, snr, cfo, ppm, 7);
     let mut rx = WxReceiver::new(p);
@@ -54,16 +61,24 @@ fn good_lines(pic: &Picture, f: impl Fn(usize, usize, usize) -> u8) -> usize {
 #[test]
 fn noaa_hrpt_avhrr_and_hirs() {
     let (rx, out) = run(Profile::NoaaHrpt, 10.0, 25_000.0, 30.0, 1.3, 4096);
-    let n = good_lines(&rx.pictures()[0], |c, x, y| (test_pixel(c, x, y) >> 2) as u8);
+    let n = good_lines(&rx.pictures()[0], |c, x, y| {
+        (test_pixel(c, x, y) >> 2) as u8
+    });
     assert!(n >= 6, "{n} good lines, {} frames", rx.frames_ok());
     assert_eq!(rx.scid(), Some(15));
-    assert!(out.images.iter().any(|i| i.key == "avhrr_colour" && i.is_valid()));
+    assert!(
+        out.images
+            .iter()
+            .any(|i| i.key == "avhrr_colour" && i.is_valid())
+    );
 }
 
 #[test]
 fn noaa_gac() {
     let (rx, _) = run(Profile::NoaaGac, 9.0, -40_000.0, 0.0, 0.12, 4096);
-    let n = good_lines(&rx.pictures()[0], |c, x, y| (test_pixel(c, x, y) >> 2) as u8);
+    let n = good_lines(&rx.pictures()[0], |c, x, y| {
+        (test_pixel(c, x, y) >> 2) as u8
+    });
     assert!(n >= 6, "{n} good lines, {} frames", rx.frames_ok());
 }
 
@@ -75,20 +90,27 @@ fn noaa_dsb_hirs() {
     assert!(p.height() >= 1);
     // HIRS channel 1 (index 0), element 9 of line 1: 4096 + pixel, shifted by 5
     let line = p.lines.iter().flatten().nth(1).expect("two HIRS lines");
-    assert_eq!(line[55 - 9], ((4096 + test_pixel(0, 9, 1) as u32) >> 5) as u8);
+    assert_eq!(
+        line[55 - 9],
+        ((4096 + test_pixel(0, 9, 1) as u32) >> 5) as u8
+    );
 }
 
 #[test]
 fn meteor_hrpt_msumr() {
     let (rx, _) = run(Profile::MeteorHrpt, 10.0, 15_000.0, -40.0, 1.0, 4096);
-    let n = good_lines(&rx.pictures()[0], |c, x, y| (test_pixel(c, x, y) >> 2) as u8);
+    let n = good_lines(&rx.pictures()[0], |c, x, y| {
+        (test_pixel(c, x, y) >> 2) as u8
+    });
     assert!(n >= 4, "{n} good lines, {} frames", rx.frames_ok());
 }
 
 #[test]
 fn elektro_rdas_ir() {
     let (rx, _) = run(Profile::ElektroRdas, 10.0, 100_000.0, 0.0, 0.08, 4096);
-    let n = good_lines(&rx.pictures()[0], |c, x, y| (test_pixel(c, 2 * x, 2 * y) >> 2) as u8);
+    let n = good_lines(&rx.pictures()[0], |c, x, y| {
+        (test_pixel(c, 2 * x, 2 * y) >> 2) as u8
+    });
     assert!(n >= 2, "{n} good lines, {} frames", rx.frames_ok());
 }
 
@@ -140,12 +162,18 @@ fn bad_input_does_not_panic() {
         let mut rx = WxReceiver::new(p);
         let mut out = RxOutput::default();
         rx.process(&[], &mut out);
-        rx.process(&vec![Complex32::new(f32::NAN, f32::INFINITY); 70_000], &mut out);
+        rx.process(
+            &vec![Complex32::new(f32::NAN, f32::INFINITY); 70_000],
+            &mut out,
+        );
         let mut s = 1u64;
         let junk: Vec<Complex32> = (0..70_000)
             .map(|_| {
                 s = s.wrapping_mul(6364136223846793005).wrapping_add(1);
-                Complex32::new((s >> 40) as f32 / 1e7 - 0.8, (s >> 20 & 0xFFFF) as f32 / 3e4 - 1.0)
+                Complex32::new(
+                    (s >> 40) as f32 / 1e7 - 0.8,
+                    (s >> 20 & 0xFFFF) as f32 / 3e4 - 1.0,
+                )
             })
             .collect();
         rx.process(&junk, &mut out);

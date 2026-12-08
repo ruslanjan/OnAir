@@ -11,7 +11,9 @@ use crate::apt::parse_bool;
 use crate::ccsds::{self, Deframer, Packet, PacketDemux, Viterbi, xform};
 use crate::demod::Demod;
 use crate::util::{Picture, sat8};
-use onair_core::{Complex32, Decode, Error, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus};
+use onair_core::{
+    Complex32, Decode, Error, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+};
 
 const PUB_SEC: f64 = 1.0;
 
@@ -80,7 +82,9 @@ impl WxReceiver {
             Profile::NoaaDsb => Deframer::new(DSB_SYNC, 16, DSB_BYTES * 8, 0, 4, true),
             Profile::MeteorHrpt => Deframer::new(ccsds::ASM as u64, 32, CADU * 8, 3, 10, true),
             Profile::NoaaGac => Deframer::new(GAC_SYNC, 32, GAC_BITS, 3, 10, true),
-            Profile::ElektroRdas | Profile::ArktikaRdas => Deframer::new(ccsds::ASM as u64, 32, CADU * 8, 2, 8, true),
+            Profile::ElektroRdas | Profile::ArktikaRdas => {
+                Deframer::new(ccsds::ASM as u64, 32, CADU * 8, 2, 8, true)
+            }
             _ => Deframer::new(ccsds::ASM as u64, 32, CADU * 8, 3, 10, true),
         };
         let pics = match p {
@@ -92,16 +96,52 @@ impl WxReceiver {
                 Picture::new("avhrr_gac", "AVHRR GAC", GAC_WIDTH, HRPT_CHANNELS, 12000),
                 Picture::new("hirs", "HIRS", HIRS_WIDTH, HIRS_CHANNELS, 4000),
             ],
-            Profile::NoaaDsb => vec![Picture::new("hirs", "HIRS", HIRS_WIDTH, HIRS_CHANNELS, 4000)],
-            Profile::MeteorHrpt => vec![Picture::new("msumr", "MSU-MR", MSU_MR_WIDTH, MSU_MR_CHANNELS, 5000)],
+            Profile::NoaaDsb => vec![Picture::new(
+                "hirs",
+                "HIRS",
+                HIRS_WIDTH,
+                HIRS_CHANNELS,
+                4000,
+            )],
+            Profile::MeteorHrpt => vec![Picture::new(
+                "msumr",
+                "MSU-MR",
+                MSU_MR_WIDTH,
+                MSU_MR_CHANNELS,
+                5000,
+            )],
             Profile::ElektroRdas | Profile::ArktikaRdas => vec![
-                Picture::new("msugs_ir", "MSU-GS IR (2:1)", MSU_GS_IR_WIDTH / 2, MSU_GS_IR_CHANNELS, MSU_GS_IR_LINES / 2),
-                Picture::new("msugs_vis", "MSU-GS visible (4:1)", MSU_GS_VIS_WIDTH, 3, MSU_GS_VIS_LINES / MSU_GS_VIS_DECIM),
+                Picture::new(
+                    "msugs_ir",
+                    "MSU-GS IR (2:1)",
+                    MSU_GS_IR_WIDTH / 2,
+                    MSU_GS_IR_CHANNELS,
+                    MSU_GS_IR_LINES / 2,
+                ),
+                Picture::new(
+                    "msugs_vis",
+                    "MSU-GS visible (4:1)",
+                    MSU_GS_VIS_WIDTH,
+                    3,
+                    MSU_GS_VIS_LINES / MSU_GS_VIS_DECIM,
+                ),
             ],
             Profile::Aws => vec![Picture::new("mwr", "MWR", MWR_WIDTH, MWR_CHANNELS, 20000)],
             Profile::MsgRaw => vec![
-                Picture::new("seviri", "SEVIRI (2:1)", SEVIRI_NRM_OUT_W, SEVIRI_NRM_CHANNELS, SEVIRI_NRM_OUT_H),
-                Picture::new("seviri_hrv", "SEVIRI HRV (3:1)", SEVIRI_HRV_OUT_W, 1, SEVIRI_HRV_OUT_H),
+                Picture::new(
+                    "seviri",
+                    "SEVIRI (2:1)",
+                    SEVIRI_NRM_OUT_W,
+                    SEVIRI_NRM_CHANNELS,
+                    SEVIRI_NRM_OUT_H,
+                ),
+                Picture::new(
+                    "seviri_hrv",
+                    "SEVIRI HRV (3:1)",
+                    SEVIRI_HRV_OUT_W,
+                    1,
+                    SEVIRI_HRV_OUT_H,
+                ),
             ],
         };
         let msu_def = |len: usize| Deframer::new(MSU_SYNC, 64, len * 8, 10, 14, true);
@@ -122,7 +162,11 @@ impl WxReceiver {
             vit: Viterbi::new(),
             def_ccsds: Deframer::new(ccsds::ASM as u64, 32, AWS_CADU * 8, 3, 10, true),
             msu: msu_def(MSU_MR_FRAME),
-            vis_def: [msu_def(MSU_GS_VIS_FRAME), msu_def(MSU_GS_VIS_FRAME), msu_def(MSU_GS_VIS_FRAME)],
+            vis_def: [
+                msu_def(MSU_GS_VIS_FRAME),
+                msu_def(MSU_GS_VIS_FRAME),
+                msu_def(MSU_GS_VIS_FRAME),
+            ],
             ir_def: msu_def(MSU_GS_IR_FRAME),
             demux: vec![PacketDemux::default(); 64],
             mwr: MwrDecoder::default(),
@@ -217,7 +261,9 @@ impl WxReceiver {
     fn symbol(&mut self, i: f32, q: f32) {
         match self.p {
             Profile::NoaaHrpt | Profile::NoaaDsb | Profile::MeteorHrpt => self.chip(i),
-            Profile::NoaaGac | Profile::ElektroRdas | Profile::ArktikaRdas => self.bit((i > 0.0) as u8),
+            Profile::NoaaGac | Profile::ElektroRdas | Profile::ArktikaRdas => {
+                self.bit((i > 0.0) as u8)
+            }
             Profile::Aws | Profile::MsgRaw => self.qpsk_pair(sat8(i * 40.0), sat8(q * 40.0)),
         }
     }
@@ -351,7 +397,11 @@ impl WxReceiver {
                     d += 86_400_000.0;
                 }
                 let n = (d / LINE_MS).round() as i64;
-                if n <= 0 || n > 20000 { self.last_idx + 1 } else { self.last_idx + n as usize }
+                if n <= 0 || n > 20000 {
+                    self.last_idx + 1
+                } else {
+                    self.last_idx + n as usize
+                }
             }
             None => 0,
         };
@@ -425,7 +475,9 @@ impl WxReceiver {
         }
         let w = MSU_GS_IR_WIDTH / 2;
         let seg = o.segment / 2;
-        let Some(ln) = self.pics[0].line_mut(o.counter / 2) else { return };
+        let Some(ln) = self.pics[0].line_mut(o.counter / 2) else {
+            return;
+        };
         for c in 0..MSU_GS_IR_CHANNELS {
             for x in 0..183 {
                 let src = seg * 183 + x;
@@ -437,11 +489,15 @@ impl WxReceiver {
     }
 
     fn vis(&mut self, v: usize, f: &[u8]) {
-        let Some((counter, a, _)) = msu_gs_vis_decode(f) else { return };
+        let Some((counter, a, _)) = msu_gs_vis_decode(f) else {
+            return;
+        };
         if counter % MSU_GS_VIS_DECIM != 0 {
             return;
         }
-        let Some(ln) = self.pics[1].line_mut(counter / MSU_GS_VIS_DECIM) else { return };
+        let Some(ln) = self.pics[1].line_mut(counter / MSU_GS_VIS_DECIM) else {
+            return;
+        };
         for x in 0..MSU_GS_VIS_WIDTH {
             ln[v * MSU_GS_VIS_WIDTH + x] = (a[x * MSU_GS_VIS_DECIM] >> 2).min(255) as u8;
         }
@@ -487,7 +543,9 @@ impl WxReceiver {
             self.mwr_hi[c] = (self.mwr_hi[c] * 0.98 + hi * 0.02).max(hi);
             let r = (self.mwr_hi[c] - self.mwr_lo[c]).max(1.0);
             for x in 0..MWR_WIDTH {
-                out[c * MWR_WIDTH + x] = ((row[x] as f32 - self.mwr_lo[c]) / r * 255.0).round().clamp(0.0, 255.0) as u8;
+                out[c * MWR_WIDTH + x] = ((row[x] as f32 - self.mwr_lo[c]) / r * 255.0)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
             }
         }
         let idx = self.line_count;
@@ -496,7 +554,9 @@ impl WxReceiver {
     }
 
     fn msg_packet(&mut self, scid: u16, p: &Packet) {
-        let Some(s) = seviri_decode(scid, p) else { return };
+        let Some(s) = seviri_decode(scid, p) else {
+            return;
+        };
         self.sat = seviri_sat_name(scid);
         if s.chunk == 0 {
             if let Some(last) = self.msg_last {
@@ -513,12 +573,17 @@ impl WxReceiver {
                     continue;
                 }
                 let y = SEVIRI_NRM_OUT_H - 1 - row / 2;
-                let c = if seviri_channel_swapped(s.chunk) { 2 - k } else { k };
+                let c = if seviri_channel_swapped(s.chunk) {
+                    2 - k
+                } else {
+                    k
+                };
                 let chunk = s.chunk;
                 if let Some(ln) = self.pics[0].line_mut(y) {
                     let o = &mut ln[chunk * SEVIRI_NRM_OUT_W..(chunk + 1) * SEVIRI_NRM_OUT_W];
                     for x in 0..SEVIRI_NRM_OUT_W {
-                        o[SEVIRI_NRM_OUT_W - 1 - x] = (s.px[c * SEVIRI_NRM_WIDTH + x * 2] >> 2).min(255) as u8;
+                        o[SEVIRI_NRM_OUT_W - 1 - x] =
+                            (s.px[c * SEVIRI_NRM_WIDTH + x * 2] >> 2).min(255) as u8;
                     }
                 }
             }
@@ -532,7 +597,8 @@ impl WxReceiver {
                 let y = SEVIRI_HRV_OUT_H - 1 - row / 3;
                 if let Some(ln) = self.pics[1].line_mut(y) {
                     for x in 0..SEVIRI_HRV_OUT_W {
-                        ln[SEVIRI_HRV_OUT_W - 1 - x] = (s.px[k * SEVIRI_HRV_WIDTH + x * 3] >> 2).min(255) as u8;
+                        ln[SEVIRI_HRV_OUT_W - 1 - x] =
+                            (s.px[k * SEVIRI_HRV_WIDTH + x * 3] >> 2).min(255) as u8;
                     }
                 }
             }
@@ -549,9 +615,12 @@ impl WxReceiver {
             self.pics[k].clear();
         }
         self.pending.push(
-            Decode::new(self.info.id, format!("{} SEVIRI disc {} finished", self.sat, self.discs))
-                .field("satellite", self.sat)
-                .field("disc", self.discs),
+            Decode::new(
+                self.info.id,
+                format!("{} SEVIRI disc {} finished", self.sat, self.discs),
+            )
+            .field("satellite", self.sat)
+            .field("disc", self.discs),
         );
     }
 
@@ -562,9 +631,17 @@ impl WxReceiver {
         if v == "colour" && pic.channels >= 3 {
             let c0 = 1.min(pic.channels - 1);
             let c2 = 3.min(pic.channels - 1);
-            return pic.composite([c0, 0, c2], [false, false, true], "colour (2, 1, 4)", "colour");
+            return pic.composite(
+                [c0, 0, c2],
+                [false, false, true],
+                "colour (2, 1, 4)",
+                "colour",
+            );
         }
-        let c = v.parse::<usize>().unwrap_or(1).clamp(1, pic.channels.max(1));
+        let c = v
+            .parse::<usize>()
+            .unwrap_or(1)
+            .clamp(1, pic.channels.max(1));
         pic.channel_image(c - 1, &format!("channel {c}"))
     }
 
@@ -626,7 +703,11 @@ impl Receiver for WxReceiver {
         let mut text = format!(
             "{}{}: {} frames ({} bad), {} lines, carrier {:+.0} Hz",
             if self.sat.is_empty() { "" } else { self.sat },
-            if self.sat.is_empty() { self.info.product } else { "" },
+            if self.sat.is_empty() {
+                self.info.product
+            } else {
+                ""
+            },
             self.frames_ok,
             self.frames_bad,
             lines,
@@ -658,7 +739,11 @@ impl Receiver for WxReceiver {
             for c in 1..=pic.channels {
                 opts.push(c.to_string());
             }
-            let cur = if opts.contains(&self.views[k.min(1)]) { self.views[k.min(1)].clone() } else { opts[0].clone() };
+            let cur = if opts.contains(&self.views[k.min(1)]) {
+                self.views[k.min(1)].clone()
+            } else {
+                opts[0].clone()
+            };
             let refs: Vec<&str> = opts.iter().map(|s| s.as_str()).collect();
             v.push(Param::choice(
                 if k == 0 { "view" } else { "view2" },

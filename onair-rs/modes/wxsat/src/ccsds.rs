@@ -253,7 +253,11 @@ pub fn rs_decode(cw: &mut [u8; 255], dual: bool) -> Option<usize> {
     }
     let e = rs_decode_conv(&mut c)?;
     if e > 0 {
-        *cw = if dual { c.map(|v| g.tal[v as usize]) } else { c };
+        *cw = if dual {
+            c.map(|v| g.tal[v as usize])
+        } else {
+            c
+        };
     }
     Some(e)
 }
@@ -319,7 +323,10 @@ impl ConvEncoder {
     }
     pub fn push(&mut self, bit: u8) -> (u8, u8) {
         self.sr = ((self.sr << 1) | (bit as u32 & 1)) & 0x7F;
-        (parity(self.sr & POLY_A), parity(self.sr & POLY_B) ^ self.invert_b as u8)
+        (
+            parity(self.sr & POLY_A),
+            parity(self.sr & POLY_B) ^ self.invert_b as u8,
+        )
     }
 }
 
@@ -428,7 +435,7 @@ impl Viterbi {
             }
         }
         let mx = nm.iter().copied().max().unwrap_or(0);
-        if mx > (1 << 28) || mx < -(1 << 28) {
+        if !(-(1 << 28)..=(1 << 28)).contains(&mx) {
             for v in nm.iter_mut() {
                 *v -= mx;
             }
@@ -494,10 +501,21 @@ pub struct Deframer {
 }
 
 impl Deframer {
-    pub fn new(sync: u64, sync_bits: usize, frame_bits: usize, tol_acq: u32, tol_track: u32, allow_inv: bool) -> Self {
+    pub fn new(
+        sync: u64,
+        sync_bits: usize,
+        frame_bits: usize,
+        tol_acq: u32,
+        tol_track: u32,
+        allow_inv: bool,
+    ) -> Self {
         let mut d = Deframer {
             sync,
-            mask: if sync_bits >= 64 { !0 } else { (1u64 << sync_bits) - 1 },
+            mask: if sync_bits >= 64 {
+                !0
+            } else {
+                (1u64 << sync_bits) - 1
+            },
             sync_bits,
             frame_bits,
             tol_acq,
@@ -589,7 +607,11 @@ pub fn crc16(p: &[u8]) -> u16 {
     for &b in p {
         c ^= (b as u16) << 8;
         for _ in 0..8 {
-            c = if c & 0x8000 != 0 { (c << 1) ^ 0x1021 } else { c << 1 };
+            c = if c & 0x8000 != 0 {
+                (c << 1) ^ 0x1021
+            } else {
+                c << 1
+            };
         }
     }
     c
@@ -676,7 +698,14 @@ impl PacketDemux {
         }
     }
     /// One zone: the frame counter, the first header pointer (0x7FF none) and the zone bytes.
-    pub fn push(&mut self, counter: u32, counter_mod: u32, fhp: usize, zone: &[u8], out: &mut Vec<Packet>) {
+    pub fn push(
+        &mut self,
+        counter: u32,
+        counter_mod: u32,
+        fhp: usize,
+        zone: &[u8],
+        out: &mut Vec<Packet>,
+    ) {
         if let Some(l) = self.last {
             if counter != (l + 1) % counter_mod {
                 if self.have && !self.buf.is_empty() {
@@ -760,9 +789,19 @@ impl PacketMux {
         if self.q.len() < z {
             return None;
         }
-        let fhp = self.starts.iter().copied().find(|&s| s < z).unwrap_or(0x7FF);
+        let fhp = self
+            .starts
+            .iter()
+            .copied()
+            .find(|&s| s < z)
+            .unwrap_or(0x7FF);
         let zone: Vec<u8> = self.q.drain(..z).collect();
-        self.starts = self.starts.iter().filter(|&&s| s >= z).map(|s| s - z).collect();
+        self.starts = self
+            .starts
+            .iter()
+            .filter(|&&s| s >= z)
+            .map(|s| s - z)
+            .collect();
         Some((fhp, zone))
     }
 }
@@ -815,7 +854,11 @@ fn unmap_residual(m: u32, xhat: i64, xmax: i64) -> i64 {
         }
     } else {
         let a = m as i64 - theta;
-        if xhat - theta == 0 { xhat + a } else { xhat - a }
+        if xhat - theta == 0 {
+            xhat + a
+        } else {
+            xhat - a
+        }
     }
 }
 
@@ -979,7 +1022,11 @@ pub fn rice_decode(input: &[u8], p: &RiceParams, samples: usize) -> Vec<u16> {
                 }
                 for i in i0..j {
                     let f = br.fs();
-                    res[base + i] = if k < 32 { f.checked_shl(k).unwrap_or(0) } else { 0 };
+                    res[base + i] = if k < 32 {
+                        f.checked_shl(k).unwrap_or(0)
+                    } else {
+                        0
+                    };
                 }
                 if k > 0 {
                     for i in i0..j {
@@ -1077,7 +1124,10 @@ pub fn rice_encode(input: &[u16], p: &RiceParams) -> Vec<u8> {
             let mut opt: i32 = -2;
             let mut k = 0;
             while k <= k_max && k < bps {
-                let mut c: u64 = o[i0..].iter().map(|&x| (x >> k) as u64 + 1 + k as u64).sum();
+                let mut c: u64 = o[i0..]
+                    .iter()
+                    .map(|&x| (x >> k) as u64 + 1 + k as u64)
+                    .sum();
                 if reference {
                     c += bps as u64;
                 }
@@ -1102,7 +1152,7 @@ pub fn rice_encode(input: &[u16], p: &RiceParams) -> Vec<u8> {
                     }
                     i += 2;
                 }
-                if ok && c < best && j % 2 == 0 {
+                if ok && c < best && j.is_multiple_of(2) {
                     opt = -1;
                 }
             }
@@ -1208,8 +1258,21 @@ mod tests {
             v.push(na as i32, nc as i32);
         }
         v.flush();
-        let errs = v.out().iter().zip(&bits).take(3950).filter(|(a, b)| a != b).count();
-        let pos: Vec<usize> = v.out().iter().zip(&bits).enumerate().filter(|(_, (a, b))| a != b).map(|(i, _)| i).collect();
+        let errs = v
+            .out()
+            .iter()
+            .zip(&bits)
+            .take(3950)
+            .filter(|(a, b)| a != b)
+            .count();
+        let pos: Vec<usize> = v
+            .out()
+            .iter()
+            .zip(&bits)
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+            .map(|(i, _)| i)
+            .collect();
         assert!(errs < 5, "{errs} {pos:?} {}", v.out().len());
     }
 
@@ -1241,7 +1304,13 @@ mod tests {
         };
         let mut rng = Rng::new(1);
         let line: Vec<u16> = (0..100)
-            .map(|x| if x < 40 { 0 } else { (x * 2 + (rng.next_u64() % 5) as usize) as u16 })
+            .map(|x| {
+                if x < 40 {
+                    0
+                } else {
+                    (x * 2 + (rng.next_u64() % 5) as usize) as u16
+                }
+            })
             .collect();
         let enc = rice_encode(&line, &p);
         let dec = rice_decode(&enc, &p, 100);

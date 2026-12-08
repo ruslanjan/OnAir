@@ -62,8 +62,16 @@ pub struct Demod {
 
 impl Demod {
     pub fn new(rate: f64, sym: f64, md: Mod, alpha: f64) -> Self {
-        let rate = if rate.is_finite() && rate > 0.0 { rate } else { 1.0 };
-        let sym = if sym.is_finite() && sym > 0.0 { sym } else { 1.0 };
+        let rate = if rate.is_finite() && rate > 0.0 {
+            rate
+        } else {
+            1.0
+        };
+        let sym = if sym.is_finite() && sym > 0.0 {
+            sym
+        } else {
+            1.0
+        };
         let mut ratio = (rate / (4.0 * sym)).floor() as usize;
         if ratio < 2 {
             ratio = 1;
@@ -163,7 +171,9 @@ impl Demod {
         if self.mean_abs == 0.0 && self.var_abs == 0.0 {
             return 0.0;
         }
-        10.0 * (self.mean_abs * self.mean_abs / (2.0 * self.var_abs).max(1e-6)).max(1e-3).log10()
+        10.0 * (self.mean_abs * self.mean_abs / (2.0 * self.var_abs).max(1e-6))
+            .max(1e-3)
+            .log10()
     }
 
     fn update_step(&mut self) {
@@ -188,7 +198,11 @@ impl Demod {
             self.renorm = self.renorm.wrapping_add(1);
             if self.renorm & 4095 == 0 {
                 let n = self.rot.norm();
-                self.rot = if n > 0.0 && n.is_finite() { self.rot / n } else { Complex32::new(1.0, 0.0) };
+                self.rot = if n > 0.0 && n.is_finite() {
+                    self.rot / n
+                } else {
+                    Complex32::new(1.0, 0.0)
+                };
             }
             let v = xi * self.rot;
             let y = match &mut self.fir {
@@ -225,7 +239,9 @@ impl Demod {
             })
             .collect();
         buf.resize(n, rustfft::num_complex::Complex::new(0.0, 0.0));
-        FftPlanner::<f32>::new().plan_fft_forward(n).process(&mut buf);
+        FftPlanner::<f32>::new()
+            .plan_fft_forward(n)
+            .process(&mut buf);
         let pow: Vec<f32> = buf.iter().map(|c| c.norm_sqr()).collect();
         let max_hz = (0.45 * self.dec_rate / mult).min(if self.md == Mod::Pm {
             0.45 * self.sym
@@ -245,7 +261,11 @@ impl Demod {
         }
         self.acq_peak = bv as f64 / (total / (2 * max_bin + 1) as f64).max(1e-9);
         if self.line_gate && self.acq_peak < LINE_MIN {
-            let ratio = self.fir.as_ref().map(|_| (self.in_rate / self.dec_rate).round() as u64).unwrap_or(1);
+            let ratio = self
+                .fir
+                .as_ref()
+                .map(|_| (self.in_rate / self.dec_rate).round() as u64)
+                .unwrap_or(1);
             self.skip = GATE_SKIP * ACQ as u64 * ratio;
             return;
         }
@@ -340,8 +360,13 @@ impl Demod {
         };
         e /= (self.agc * self.agc).max(1e-6);
         self.last_strobe = a;
-        let e = if e.is_finite() { e.clamp(-1.0, 1.0) } else { 0.0 } as f64;
-        self.sps = (self.sps + self.t_b * e * self.sps_nom).clamp(self.sps_nom * 0.992, self.sps_nom * 1.008);
+        let e = if e.is_finite() {
+            e.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        } as f64;
+        self.sps = (self.sps + self.t_b * e * self.sps_nom)
+            .clamp(self.sps_nom * 0.992, self.sps_nom * 1.008);
         self.t += self.sps * 0.5 + self.t_a * e * self.sps_nom * 0.5;
         let i = a.re / self.agc;
         let q = a.im / self.agc;
@@ -357,11 +382,15 @@ impl Demod {
             self.phase += self.c_a * ec as f64;
             self.carrier_lock += 0.002 * ((1.0 - ec.abs()) - self.carrier_lock);
         }
-        let ab = if qpsk { 0.5 * (i.abs() + q.abs()) } else { i.abs() };
+        let ab = if qpsk {
+            0.5 * (i.abs() + q.abs())
+        } else {
+            i.abs()
+        };
         if ab.is_finite() {
             self.mean_abs += 0.003 * (ab - self.mean_abs);
             self.var_abs += 0.003 * ((ab - self.mean_abs) * (ab - self.mean_abs) - self.var_abs);
         }
-        sink(i, if qpsk { q } else { q });
+        sink(i, q);
     }
 }

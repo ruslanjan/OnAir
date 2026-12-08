@@ -1,0 +1,14 @@
+NOAA APT	noaa_apt
+NOAA DSB	noaa_dsb
+Elektro-L RDAS	elektro_l_rdas
+Arktika-M RDAS	arktika_m_rdas
+Arktika-M GGAK	arktika_m_ggak
+NOAA HRPT	noaa_hrpt
+NOAA GAC	noaa_gac
+Meteor HRPT	meteor_hrpt
+AWS L-band	aws_l_band
+MSG Raw Data	msg_raw_data
+HimawariCast	himawaricast
+GeoNetCast	geonetcast
+GOES HRIT	goes_hrit
+Meteor-M LRPT	meteor_m_lrpt

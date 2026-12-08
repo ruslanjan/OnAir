@@ -5,9 +5,20 @@
 //! the shared CCSDS pieces they use. Formats and parameters of the wxsat links follow SatDump
 //! (GPL-3.0, Copyright Aang23 and contributors), as the C++ app does; see THIRD_PARTY.md.
 
+// index loops mirror the C++ they port; nested ifs keep its structure
+#![allow(
+    clippy::needless_range_loop,
+    clippy::collapsible_if,
+    clippy::should_implement_trait
+)]
+
 pub mod apt;
 pub mod ccsds;
 pub mod demod;
+pub mod filecast;
+pub mod ggak;
+pub mod goes;
+pub mod lrpt;
 pub mod util;
 pub mod wx;
 
@@ -57,7 +68,14 @@ macro_rules! wx_mode {
             Box::new(wx::rx::WxReceiver::new($p))
         }
         fn $gen() -> Box<dyn Generator> {
-            Box::new(wx::signal::WxGen::new($p, $p.info().rate, $snr, 0.0, 0.0, 1))
+            Box::new(wx::signal::WxGen::new(
+                $p,
+                $p.info().rate,
+                $snr,
+                0.0,
+                0.0,
+                1,
+            ))
         }
     };
 }
@@ -69,6 +87,50 @@ wx_mode!(elektro_rx, elektro_gen, Profile::ElektroRdas, 20.0);
 wx_mode!(arktika_rx, arktika_gen, Profile::ArktikaRdas, 20.0);
 wx_mode!(aws_rx, aws_gen, Profile::Aws, 15.0);
 wx_mode!(msg_rx, msg_gen, Profile::MsgRaw, 15.0);
+
+fn lrpt_rx() -> Box<dyn Receiver> {
+    Box::new(lrpt::rx::LrptReceiver::new(lrpt::rx::RATE))
+}
+fn lrpt_gen() -> Box<dyn Generator> {
+    Box::new(lrpt::signal::LrptGen::new(
+        lrpt::rx::RATE,
+        1,
+        15.0,
+        0.0,
+        0.0,
+        1,
+    ))
+}
+fn ggak_rx() -> Box<dyn Receiver> {
+    Box::new(ggak::GgakReceiver::new(ggak::RATE))
+}
+fn ggak_gen() -> Box<dyn Generator> {
+    Box::new(ggak::GgakGen::new(ggak::RATE, 20.0, 0.0, 0.0, 1))
+}
+fn goes_rx() -> Box<dyn Receiver> {
+    Box::new(goes::rx::GoesReceiver::new(goes::rx::RATE))
+}
+fn goes_gen() -> Box<dyn Generator> {
+    Box::new(goes::signal::GoesGen::new(
+        goes::rx::RATE,
+        10.0,
+        0.0,
+        0.0,
+        1,
+    ))
+}
+fn himawari_rx() -> Box<dyn Receiver> {
+    Box::new(filecast::FilecastStub::new(
+        ModeId("himawaricast"),
+        "HimawariCast",
+    ))
+}
+fn gnc_rx() -> Box<dyn Receiver> {
+    Box::new(filecast::FilecastStub::new(
+        ModeId("geonetcast"),
+        "GeoNetCast",
+    ))
+}
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
@@ -131,6 +193,81 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: arktika_rx,
         generator: Some(arktika_gen),
+    },
+    ModeDef {
+        info: info(
+            "meteor_m_lrpt",
+            "Meteor-M LRPT",
+            LOW,
+            "Meteor-M LRPT: weather satellite pictures as the satellite passes",
+            137.9e6,
+            lrpt::rx::RATE,
+            1_024_000.0,
+            150_000.0,
+            "meteor meteor-m m2 n2-3 n2-4 lrpt msu-mr weather satellite picture image 137 137.1 137.9 oqpsk qpsk",
+        ),
+        receiver: lrpt_rx,
+        generator: Some(lrpt_gen),
+    },
+    ModeDef {
+        info: info(
+            "arktika_m_ggak",
+            "Arktika-M GGAK",
+            LOW,
+            "Arktika-M GGAK (experimental): space-weather telemetry on 1703 MHz",
+            1703.0e6,
+            ggak::RATE,
+            1_024_000.0,
+            50_000.0,
+            "arktika ggak sem 1703 magnetometer heo space weather",
+        ),
+        receiver: ggak_rx,
+        generator: Some(ggak_gen),
+    },
+    ModeDef {
+        info: info(
+            "goes_hrit",
+            "GOES HRIT",
+            HIGH,
+            "GOES HRIT: geostationary weather images and EMWIN text (needs a dish and an LNA)",
+            1694.1e6,
+            goes::rx::RATE,
+            2_400_000.0,
+            1_400_000.0,
+            "goes goes-16 goes-18 goes-19 goes-r hrit lrit emwin full disk mesoscale abi weather satellite geostationary image 1694 1694.1 l-band dish lna noaa",
+        ),
+        receiver: goes_rx,
+        generator: Some(goes_gen),
+    },
+    ModeDef {
+        info: info(
+            "himawaricast",
+            "HimawariCast",
+            HIGH,
+            "HimawariCast: Himawari full-disc pictures by C-band DVB-S2 (needs DVB-S2: not decoded yet)",
+            1002.0e6,
+            6e6,
+            6e6,
+            3_200_000.0,
+            "himawari himawaricast jma jcsat hrit c-band 4148 dvb-s2 fazzt ahi geostationary",
+        ),
+        receiver: himawari_rx,
+        generator: None,
+    },
+    ModeDef {
+        info: info(
+            "geonetcast",
+            "GeoNetCast",
+            HIGH,
+            "GeoNetCast: weather product files by C-band DVB-S2 (needs DVB-S2: not decoded yet)",
+            1070.0e6,
+            52e6,
+            52e6,
+            36_000_000.0,
+            "geonetcast gnc americas noaa c-band 4080 dvb-s2 fazzt files weather products",
+        ),
+        receiver: gnc_rx,
+        generator: None,
     },
     ModeDef {
         info: info(
@@ -225,7 +362,11 @@ mod tests {
             assert!(d.info.source_rate >= d.info.sample_rate);
         }
         for p in [Profile::NoaaHrpt, Profile::Aws] {
-            assert!(MODES.iter().any(|d| d.info.id == p.info().id && d.info.sample_rate == p.info().rate));
+            assert!(
+                MODES
+                    .iter()
+                    .any(|d| d.info.id == p.info().id && d.info.sample_rate == p.info().rate)
+            );
         }
     }
 }

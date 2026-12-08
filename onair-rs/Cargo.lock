@@ -2797,7 +2797,9 @@ dependencies = [
 name = "onair-mode-wxsat"
 version = "0.1.0"
 dependencies = [
+ "jpeg-decoder",
  "log",
+ "miniz_oxide 0.8.9",
  "onair-core",
  "onair-dsp",
  "rustfft",

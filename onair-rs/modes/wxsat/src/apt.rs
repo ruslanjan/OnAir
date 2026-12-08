@@ -6,7 +6,9 @@
 //! 2080 words a line, the noise-adaptive line filter (on by default), the picture line by line.
 
 use crate::util::{FirDec, Picture, Rng, finite};
-use onair_core::{Complex32, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus};
+use onair_core::{
+    Complex32, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+};
 use std::f64::consts::PI;
 
 pub const ID: ModeId = ModeId("noaa_apt");
@@ -18,7 +20,8 @@ const DEV: f64 = 17_000.0;
 const MAX_LINES: usize = 1500;
 
 const SYNC_PAT: [u8; SYNC] = [
-    0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1,
+    0, 0, 0, 0, 0, 0, 0,
 ];
 
 /// APT below the FM discriminator: real audio in, 2080-word lines out.
@@ -91,7 +94,11 @@ impl AptDecoder {
             e += v * v;
             t2 += (self.sync_t[i] as f64).powi(2);
         }
-        if e > 0.0 { (dot / (e * t2).sqrt()) as f32 } else { 0.0 }
+        if e > 0.0 {
+            (dot / (e * t2).sqrt()) as f32
+        } else {
+            0.0
+        }
     }
 
     fn emit(&mut self, at: usize, out: &mut Vec<(usize, Vec<u8>)>) {
@@ -119,7 +126,11 @@ impl AptDecoder {
             let s1: f64 = sp.iter().map(|&v| v as f64).sum();
             let s2: f64 = sp.iter().map(|&v| (v as f64) * (v as f64)).sum();
             let var = ((s2 - s1 * s1 / k) / (k - 1.0)).max(0.0);
-            self.noise_var = if self.noise_var < 0.0 { var } else { self.noise_var + 0.1 * (var - self.noise_var) };
+            self.noise_var = if self.noise_var < 0.0 {
+                var
+            } else {
+                self.noise_var + 0.1 * (var - self.noise_var)
+            };
             let med = median(&sp);
             let dv: Vec<f32> = sp.iter().map(|&v| (v - med).abs()).collect();
             let r = 1.4826 * median(&dv) as f64;
@@ -153,7 +164,11 @@ impl AptDecoder {
                     let n = (2 * R + 1) as f64;
                     let mu = a1 / n;
                     let lv = (a2 / n - mu * mu).max(0.0);
-                    let g = if lv > 1e-12 { (lv - self.noise_var).max(0.0) / lv } else { 0.0 };
+                    let g = if lv > 1e-12 {
+                        (lv - self.noise_var).max(0.0) / lv
+                    } else {
+                        0.0
+                    };
                     f[i as usize] = (mu + g * (line[seg0 + i as usize] as f64 - mu)) as f32;
                 }
                 line[seg0..seg0 + 909].copy_from_slice(&f);
@@ -163,7 +178,11 @@ impl AptDecoder {
             .iter()
             .map(|&v| {
                 let p = ((v - self.low) / range * 255.0).round();
-                if p.is_finite() { p.clamp(0.0, 255.0) as u8 } else { 0 }
+                if p.is_finite() {
+                    p.clamp(0.0, 255.0) as u8
+                } else {
+                    0
+                }
             })
             .collect();
         self.lines += 1;
@@ -240,7 +259,11 @@ impl AptDecoder {
     /// Audio samples (1.0 = full deviation); finished lines into `out`.
     pub fn push(&mut self, x: &[f32], out: &mut Vec<(usize, Vec<u8>)>) {
         for &xi in x {
-            let xi = if xi.is_finite() { xi.clamp(-10.0, 10.0) } else { 0.0 };
+            let xi = if xi.is_finite() {
+                xi.clamp(-10.0, 10.0)
+            } else {
+                0.0
+            };
             let (s, c) = self.phase.sin_cos();
             let m = Complex32::new(xi * c as f32, -xi * s as f32);
             self.phase += self.dphase;
@@ -256,7 +279,8 @@ impl AptDecoder {
             if self.take >= self.ratio {
                 self.take -= self.ratio;
                 let f = self.take as f32;
-                self.env.push(self.last_env + (1.0 - f) * (v - self.last_env));
+                self.env
+                    .push(self.last_env + (1.0 - f) * (v - self.last_env));
                 if self.env.len() >= SEARCH * 3 {
                     self.process(out);
                 }
@@ -326,8 +350,10 @@ impl AptReceiver {
         full.key = "apt".into();
         full.title = "APT (full line)".into();
         out.images.push(full);
-        out.images.push(self.pic.crop_image(86, 909, "channel A", "a"));
-        out.images.push(self.pic.crop_image(1126, 909, "channel B", "b"));
+        out.images
+            .push(self.pic.crop_image(86, 909, "channel A", "a"));
+        out.images
+            .push(self.pic.crop_image(1126, 909, "channel B", "b"));
     }
 
     pub fn flush(&mut self, out: &mut RxOutput) {
@@ -373,7 +399,11 @@ impl Receiver for AptReceiver {
             }
         }
         let m = self.rot.norm();
-        self.rot = if m > 0.0 && m.is_finite() { self.rot / m } else { Complex32::new(1.0, 0.0) };
+        self.rot = if m > 0.0 && m.is_finite() {
+            self.rot / m
+        } else {
+            Complex32::new(1.0, 0.0)
+        };
         self.n_in += iq.len() as u64;
         if self.n_in >= self.next_pub {
             self.next_pub = self.n_in + (2.0 * self.rate) as u64;
@@ -387,7 +417,11 @@ impl Receiver for AptReceiver {
             snr_db: None,
             text: format!(
                 "{}, {} lines, carrier {:+.0} Hz",
-                if self.dec.lock { "sync A locked" } else { "searching for sync A" },
+                if self.dec.lock {
+                    "sync A locked"
+                } else {
+                    "searching for sync A"
+                },
                 self.pic.height(),
                 self.cfo
             ),
@@ -402,7 +436,11 @@ impl Receiver for AptReceiver {
         self.set_tuning(0.0, off);
     }
     fn params(&self) -> Vec<Param> {
-        vec![Param::bool("noise_filter", "Noise-adaptive line filter", self.dec.noise_filter)]
+        vec![Param::bool(
+            "noise_filter",
+            "Noise-adaptive line filter",
+            self.dec.noise_filter,
+        )]
     }
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
         match key {
@@ -435,7 +473,7 @@ pub fn test_pixel(c: usize, x: usize, y: usize) -> u16 {
     let fx = x as f64 / 512.0;
     let fy = (y % 64) as f64 / 64.0;
     let v = match c % 3 {
-        0 => 150.0 + 500.0 * (fx % 1.0) + 100.0 * (fy * 6.283).sin(),
+        0 => 150.0 + 500.0 * (fx % 1.0) + 100.0 * (fy * std::f64::consts::TAU).sin(),
         1 => 200.0 + 500.0 * fy + 100.0 * (fx * 25.13).cos(),
         _ => 512.0 + 350.0 * ((x % 256) as f64 / 40.0 + (y % 64) as f64 / 10.0).cos(),
     };
@@ -508,7 +546,8 @@ impl AptGen {
     pub fn set_snr(&mut self, snr_db: f64) {
         self.snr_db = snr_db;
         self.sigma = if snr_db < 99.0 {
-            (self.amp / (2.0 * 10f64.powf(snr_db / 10.0)).sqrt() * (self.rate / 40_000.0).sqrt()) as f32
+            (self.amp / (2.0 * 10f64.powf(snr_db / 10.0)).sqrt() * (self.rate / 40_000.0).sqrt())
+                as f32
         } else {
             0.0
         };
@@ -526,7 +565,8 @@ impl AptGen {
                 self.audio_phase -= 2.0 * PI;
             }
             self.audio_t += (1.0 + self.clock_ppm * 1e-6) / self.rate;
-            self.fm_phase += 2.0 * PI * DEV * m / self.rate + 2.0 * PI * (self.cfo_hz + self.freq) / self.rate;
+            self.fm_phase +=
+                2.0 * PI * DEV * m / self.rate + 2.0 * PI * (self.cfo_hz + self.freq) / self.rate;
             self.freq += self.drift_hz_s / self.rate;
             self.fm_phase = self.fm_phase.rem_euclid(2.0 * PI);
             let mut v = Complex32::new(
@@ -586,11 +626,18 @@ mod tests {
             for y in 0..64 {
                 let xs: Vec<f64> = (0..909).map(|x| expected(x, y, 0)).collect();
                 let ys: Vec<f64> = (0..909).map(|x| l[86 + x] as f64).collect();
-                let (mx, my) = (xs.iter().sum::<f64>() / 909.0, ys.iter().sum::<f64>() / 909.0);
+                let (mx, my) = (
+                    xs.iter().sum::<f64>() / 909.0,
+                    ys.iter().sum::<f64>() / 909.0,
+                );
                 let sxy: f64 = xs.iter().zip(&ys).map(|(a, b)| (a - mx) * (b - my)).sum();
                 let sxx: f64 = xs.iter().map(|a| (a - mx) * (a - mx)).sum();
                 let k = sxy / sxx.max(1e-9);
-                let r: f64 = xs.iter().zip(&ys).map(|(a, b)| (b - my - k * (a - mx)).abs()).sum();
+                let r: f64 = xs
+                    .iter()
+                    .zip(&ys)
+                    .map(|(a, b)| (b - my - k * (a - mx)).abs())
+                    .sum();
                 best = best.min(r);
             }
             e += best;

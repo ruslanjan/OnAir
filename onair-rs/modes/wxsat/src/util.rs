@@ -56,7 +56,8 @@ pub fn rrc(t: f64, a: f64) -> f64 {
     }
     if a > 0.0 && (t.abs() - 1.0 / (4.0 * a)).abs() < 1e-9 {
         return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
     }
     ((PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos())
         / (PI * t * (1.0 - 16.0 * a * a * t * t))
@@ -174,7 +175,11 @@ pub struct RrcFilter {
 
 impl RrcFilter {
     pub fn new(sps: f64, alpha: f64) -> Self {
-        let sps = if sps.is_finite() && sps > 0.5 { sps } else { 2.0 };
+        let sps = if sps.is_finite() && sps > 0.5 {
+            sps
+        } else {
+            2.0
+        };
         let half = ((4.0 * sps).ceil() as usize).max(4);
         let n = 2 * half + 1;
         let np = n.div_ceil(8) * 8;
@@ -312,7 +317,11 @@ impl Picture {
         }
         let n = self.width * self.channels;
         self.dirty = true;
-        Some(self.lines[idx].get_or_insert_with(|| vec![0u8; n]).as_mut_slice())
+        Some(
+            self.lines[idx]
+                .get_or_insert_with(|| vec![0u8; n])
+                .as_mut_slice(),
+        )
     }
     /// A whole line from 8-bit values.
     pub fn set_line(&mut self, idx: usize, px: &[u8]) {
@@ -332,7 +341,12 @@ impl Picture {
         }
     }
 
-    fn rgba_from(&self, title: String, key: String, f: impl Fn(&[u8], usize) -> [u8; 3]) -> ImageOut {
+    fn rgba_from(
+        &self,
+        title: String,
+        key: String,
+        f: impl Fn(&[u8], usize) -> [u8; 3],
+    ) -> ImageOut {
         let h = self.lines.len().max(1);
         let w = self.width.max(1);
         let mut rgba = vec![0u8; w * h * 4];
@@ -387,14 +401,18 @@ impl Picture {
         let w = self.width;
         let last = self.channels.saturating_sub(1);
         let ch = ch.map(|c| c.min(last));
-        self.rgba_from(format!("{} {}", self.name, label), format!("{}_{}", self.key, key), |px, x| {
-            let mut o = [0u8; 3];
-            for k in 0..3 {
-                let v = px.get(ch[k] * w + x).copied().unwrap_or(0);
-                o[k] = if invert[k] { 255 - v } else { v };
-            }
-            o
-        })
+        self.rgba_from(
+            format!("{} {}", self.name, label),
+            format!("{}_{}", self.key, key),
+            |px, x| {
+                let mut o = [0u8; 3];
+                for k in 0..3 {
+                    let v = px.get(ch[k] * w + x).copied().unwrap_or(0);
+                    o[k] = if invert[k] { 255 - v } else { v };
+                }
+                o
+            },
+        )
     }
 
     /// A crop of the line (APT's channels A and B) in grey.
@@ -405,17 +423,25 @@ impl Picture {
             .iter()
             .map(|l| {
                 l.as_ref()
-                    .map(|v| v.get(from..(from + width).min(v.len())).unwrap_or(&[]).to_vec())
+                    .map(|v| {
+                        v.get(from..(from + width).min(v.len()))
+                            .unwrap_or(&[])
+                            .to_vec()
+                    })
                     .map(|mut v| {
                         v.resize(width, 0);
                         v
                     })
             })
             .collect();
-        p.rgba_from(format!("{} {}", self.name, label), format!("{}_{}", self.key, key), |px, x| {
-            let v = px.get(x).copied().unwrap_or(0);
-            [v, v, v]
-        })
+        p.rgba_from(
+            format!("{} {}", self.name, label),
+            format!("{}_{}", self.key, key),
+            |px, x| {
+                let v = px.get(x).copied().unwrap_or(0);
+                [v, v, v]
+            },
+        )
     }
 }
 

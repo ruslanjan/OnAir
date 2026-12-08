@@ -54,13 +54,21 @@ impl WxGen {
     pub fn new(p: Profile, rate: f64, snr_db: f64, cfo_hz: f64, clock_ppm: f64, seed: u64) -> Self {
         let info = p.info();
         let two = matches!(p, Profile::Aws | Profile::MsgRaw);
-        let pm = matches!(p, Profile::NoaaHrpt | Profile::MeteorHrpt | Profile::NoaaDsb);
+        let pm = matches!(
+            p,
+            Profile::NoaaHrpt | Profile::MeteorHrpt | Profile::NoaaDsb
+        );
         let pulse = PulseTable::new(info.alpha, SPAN);
         let amp = 0.4;
         let scale = if pm {
             1.0 / pulse.energy.sqrt() * (67.5 * PI / 180.0)
         } else {
-            amp / (if two { 2.0 * pulse.energy } else { pulse.energy }).sqrt()
+            amp / (if two {
+                2.0 * pulse.energy
+            } else {
+                pulse.energy
+            })
+            .sqrt()
         };
         let sigma = if snr_db < 99.0 {
             let n0 = amp * amp / (10f64.powf(snr_db / 10.0) * info.sym_rate);
@@ -125,7 +133,9 @@ impl WxGen {
     }
 
     fn tip_block(&mut self) -> [u8; DSB_BYTES] {
-        let h: Vec<u16> = (0..HIRS_CHANNELS).map(|k| 0x1000 | test_pixel(k, self.hirs_el, self.line)).collect();
+        let h: Vec<u16> = (0..HIRS_CHANNELS)
+            .map(|k| 0x1000 | test_pixel(k, self.hirs_el, self.line))
+            .collect();
         let t = encode_hirs_tip(15, self.minor, self.hirs_el, &h);
         self.minor = (self.minor + 1) % 320;
         self.hirs_el = (self.hirs_el + 1) % HIRS_WIDTH;
@@ -184,7 +194,7 @@ impl WxGen {
                 self.push_manchester(&c, CADU * 8);
             }
             Profile::ElektroRdas | Profile::ArktikaRdas => {
-                let (vcid, st) = if self.counter % 3 != 0 {
+                let (vcid, st) = if !self.counter.is_multiple_of(3) {
                     while self.rdas_ir.len() < RDAS_PAYLOAD {
                         let f = msu_gs_ir_build(self.line, self.rdas_seg);
                         self.rdas_seg += 2;
@@ -257,7 +267,10 @@ impl WxGen {
     }
 
     pub fn fill(&mut self, out: &mut [Complex32]) {
-        let pm = matches!(self.p, Profile::NoaaHrpt | Profile::MeteorHrpt | Profile::NoaaDsb);
+        let pm = matches!(
+            self.p,
+            Profile::NoaaHrpt | Profile::MeteorHrpt | Profile::NoaaDsb
+        );
         for o in out.iter_mut() {
             while self.sym_n - SPAN - 2 < self.s_time as i64 {
                 self.next_sym();
@@ -299,4 +312,3 @@ impl Generator for WxGen {
         self.fill(out);
     }
 }
-

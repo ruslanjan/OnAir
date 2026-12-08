@@ -63,7 +63,10 @@ pub fn unpack10(input: &[u8], n: usize) -> Vec<u16> {
     for v in w.iter_mut() {
         let mut x = 0u16;
         for _ in 0..10 {
-            let b = input.get(bit >> 3).map(|&b| (b >> (7 - (bit & 7))) & 1).unwrap_or(0);
+            let b = input
+                .get(bit >> 3)
+                .map(|&b| (b >> (7 - (bit & 7))) & 1)
+                .unwrap_or(0);
             x = x << 1 | b as u16;
             bit += 1;
         }
@@ -117,7 +120,9 @@ pub fn decode_noaa_frame(w: &[u16]) -> Option<NoaaLine> {
     if w.len() < NOAA_WORDS {
         return None;
     }
-    let err: u32 = (0..6).map(|i| ((w[i] ^ NOAA_SYNC[i]) & 0x3FF).count_ones()).sum();
+    let err: u32 = (0..6)
+        .map(|i| ((w[i] ^ NOAA_SYNC[i]) & 0x3FF).count_ones())
+        .sum();
     if err > 12 {
         return None;
     }
@@ -219,7 +224,9 @@ pub fn gac_build_frame(line: usize, scid: u32) -> Vec<u8> {
     for i in 0..5 {
         let minor = (line * 5 + i) % 320;
         let el = (line * 5 + i) % HIRS_WIDTH;
-        let h: Vec<u16> = (0..HIRS_CHANNELS).map(|k| 0x1000 | test_pixel(k, el, line)).collect();
+        let h: Vec<u16> = (0..HIRS_CHANNELS)
+            .map(|k| 0x1000 | test_pixel(k, el, line))
+            .collect();
         let tip = encode_hirs_tip(scid, minor, el, &h);
         for (j, &t) in tip.iter().enumerate() {
             w[104 * (i + 1) + j - 1] = (t as u16) << 2;
@@ -233,10 +240,12 @@ pub fn gac_build_frame(line: usize, scid: u32) -> Vec<u8> {
 
 // ------------------------------------------------------------------ TIP / HIRS
 const HIRS_POS: [usize; 36] = [
-    16, 17, 22, 23, 26, 27, 30, 31, 34, 35, 38, 39, 42, 43, 54, 55, 58, 59, 62, 63, 66, 67, 70, 71, 74, 75, 78, 79, 82, 83,
-    84, 85, 88, 89, 92, 93,
+    16, 17, 22, 23, 26, 27, 30, 31, 34, 35, 38, 39, 42, 43, 54, 55, 58, 59, 62, 63, 66, 67, 70, 71,
+    74, 75, 78, 79, 82, 83, 84, 85, 88, 89, 92, 93,
 ];
-const HIRS_CH: [usize; 20] = [0, 16, 1, 2, 12, 3, 17, 10, 18, 6, 7, 19, 9, 13, 5, 4, 14, 11, 15, 8];
+const HIRS_CH: [usize; 20] = [
+    0, 16, 1, 2, 12, 3, 17, 10, 18, 6, 7, 19, 9, 13, 5, 4, 14, 11, 15, 8,
+];
 
 /// TIP minor frames -> HIRS lines.
 #[derive(Clone, Debug)]
@@ -281,7 +290,11 @@ impl HirsDecoder {
                     bit += 1;
                 }
                 if enc < 57 || enc == 68 || enc == 156 || enc == 59 || enc == 99 {
-                    v = if (v >> 12) == 1 { (v & 0xFFF) + 4096 } else { 4096 - (v & 0xFFF) };
+                    v = if (v >> 12) == 1 {
+                        (v & 0xFFF) + 4096
+                    } else {
+                        4096 - (v & 0xFFF)
+                    };
                 }
                 self.cur[ch * HIRS_WIDTH + (55 - el)] = v.clamp(0, 65535) as u16;
             }
@@ -427,7 +440,7 @@ pub struct MsuGsIr {
 pub fn msu_gs_ir_decode(f: &[u8]) -> Option<MsuGsIr> {
     let counter = ((f[8] & 31) as usize) << 8 | f[9] as usize;
     let segment = (f[10] & 63) as usize;
-    if segment % 2 != 0 || segment >= 36 || counter >= MSU_GS_IR_LINES {
+    if !segment.is_multiple_of(2) || segment >= 36 || counter >= MSU_GS_IR_LINES {
         return None;
     }
     let mut w = vec![0u16; 1548];
@@ -442,7 +455,11 @@ pub fn msu_gs_ir_decode(f: &[u8]) -> Option<MsuGsIr> {
     for ch in 0..MSU_GS_IR_CHANNELS {
         seg[ch * 183..ch * 183 + 183].copy_from_slice(&w[IR_OFF[ch]..IR_OFF[ch] + 183]);
     }
-    Some(MsuGsIr { counter, segment, seg })
+    Some(MsuGsIr {
+        counter,
+        segment,
+        seg,
+    })
 }
 
 pub fn msu_gs_ir_build(counter: usize, segment: usize) -> Vec<u8> {
@@ -714,7 +731,9 @@ pub fn msg_scid(v: &[u8]) -> u16 {
 
 /// One step (16 packets) for a scan position, into the mux.
 pub fn seviri_build_step(scid: u16, line: usize, seq_count: &mut u16, mux: &mut ccsds::PacketMux) {
-    let Some((offset, extra)) = seviri_clock(scid) else { return };
+    let Some((offset, extra)) = seviri_clock(scid) else {
+        return;
+    };
     let base = (offset * 86400.0 + extra).rem_euclid(900.0);
     let want = (line as f64 + 0.25) * (300.0 / 1494.0);
     let s = (want - base + 900.0 * 4.0).rem_euclid(900.0);
@@ -728,7 +747,11 @@ pub fn seviri_build_step(scid: u16, line: usize, seq_count: &mut u16, mux: &mut 
             let v = if chunk < 11 {
                 let k = i / SEVIRI_NRM_WIDTH;
                 let x = i % SEVIRI_NRM_WIDTH;
-                let c = if seviri_channel_swapped(chunk) { 2 - k } else { k };
+                let c = if seviri_channel_swapped(chunk) {
+                    2 - k
+                } else {
+                    k
+                };
                 test_pixel(chunk, x, (line + c) % 400) & 1023
             } else {
                 let k = i / SEVIRI_HRV_WIDTH;
@@ -758,8 +781,14 @@ mod tests {
 
     #[test]
     fn noaa_frame_round_trip() {
-        let px: Vec<u16> = (0..HRPT_CHANNELS * HRPT_WIDTH).map(|i| (i % 1024) as u16).collect();
-        let l = NoaaLine { day: 100, ms: 36_000_000, px: px.clone() };
+        let px: Vec<u16> = (0..HRPT_CHANNELS * HRPT_WIDTH)
+            .map(|i| (i % 1024) as u16)
+            .collect();
+        let l = NoaaLine {
+            day: 100,
+            ms: 36_000_000,
+            px: px.clone(),
+        };
         let w = encode_noaa_frame(&l);
         let mut b = vec![0u8; NOAA_WORDS * 10 / 8 + 1];
         pack10(&w, &mut b);
