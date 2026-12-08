@@ -18,6 +18,7 @@
 
 use onair_core::{ModeDef, ModeInfo};
 
+pub mod ant;
 pub mod ism;
 pub mod util;
 pub mod wmbus;
@@ -94,5 +95,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: wmbus::receiver,
         generator: Some(wmbus::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: ant::ID,
+            name: "ANT+ sensors",
+            group: GROUP,
+            blurb: "ANT+ heart rate straps, power meters, speed / cadence sensors and footpods on 2457 MHz (1 Mbit/s GFSK)",
+            default_frequency: ant::proto::CHANNEL_HZ,
+            sample_rate: ant::RATE,
+            source_rate: ant::RATE,
+            bandwidth: 2e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "ant+ ant plus sensor heart rate strap hrm power meter cadence speed footpod garmin wahoo 2457 2.4 ghz fitness cycling",
+        },
+        receiver: ant::receiver,
+        generator: Some(ant::generator),
     },
 ];
