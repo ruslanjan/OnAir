@@ -12,6 +12,7 @@ pub mod common;
 pub mod cw;
 pub mod fsq;
 pub mod js8;
+pub mod mt63;
 pub mod psk;
 pub mod roshf;
 pub mod sitor;
@@ -118,4 +119,20 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: roshf::receiver,
     generator: Some(roshf::generator),
+}, ModeDef {
+    info: ModeInfo {
+        id: mt63::ID,
+        name: "MT63",
+        group: TEXT,
+        blurb: "MT63 keyboard chat (500 / 1000 / 2000 Hz, short or long interleave, found automatically): 64 carriers with Walsh-Hadamard coded characters that survive fades and interference, 14.1095 MHz",
+        default_frequency: 14.1095e6,
+        sample_rate: common::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 3_800.0,
+        band_center: 2_000.0,
+        audio: false,
+        keys: "mt63 olivia walsh hadamard keyboard chat hf amateur digital",
+    },
+    receiver: mt63::receiver,
+    generator: Some(mt63::generator),
 }];
