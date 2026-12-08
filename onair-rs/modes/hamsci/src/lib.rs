@@ -8,7 +8,10 @@ pub mod fsk441;
 pub mod iscat;
 pub mod jt6m;
 pub mod pi4;
+pub mod pulsar;
 pub mod qrss;
+pub mod rio;
+pub mod sid;
 pub mod throb;
 pub mod util;
 
