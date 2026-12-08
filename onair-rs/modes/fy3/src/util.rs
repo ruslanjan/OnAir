@@ -5,7 +5,7 @@
 //! deterministic noise source, the root raised cosine, streaming filters and
 //! the pictures (channel planes kept line by line, turned into `ImageOut`).
 
-use onair_core::{Complex32, ImageOut};
+use onair_core::{Complex32, Error, ImageOut, Result};
 use std::f64::consts::PI;
 
 /// Deterministic PRNG (xorshift64*), with Gaussian samples (Box-Muller).
@@ -466,6 +466,15 @@ impl Every {
         } else {
             false
         }
+    }
+}
+
+/// "true" or "false".
+pub fn parse_bool(v: &str) -> Result<bool> {
+    match v {
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(Error::Format(format!("\"{v}\": not true or false"))),
     }
 }
 
