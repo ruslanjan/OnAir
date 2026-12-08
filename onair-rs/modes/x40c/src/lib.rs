@@ -12,6 +12,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod afsk;
+pub mod burst;
 pub mod common;
 pub mod cwkeying;
 pub mod fskan;
@@ -262,5 +263,18 @@ pub const MODES: &[ModeDef] = &[
         "frequency hopping hopper fhss hop rate dwell channels spacing spread spectrum analyser",
         hop::receiver,
         hop::generator,
+    ),
+    def(
+        burst::ID,
+        "Burst finder",
+        HUNT,
+        "Burst finder: frequency, length, bandwidth, repetition",
+        433.92e6,
+        burst::RATE,
+        burst::RATE,
+        2_000_000.0,
+        "burst transient short transmission key fob sensor repetition period tdma wide capture",
+        burst::receiver,
+        burst::generator,
     ),
 ];
