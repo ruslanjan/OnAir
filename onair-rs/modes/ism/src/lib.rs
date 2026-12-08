@@ -20,6 +20,7 @@ use onair_core::{ModeDef, ModeInfo};
 
 pub mod ism;
 pub mod util;
+pub mod wmbus;
 pub mod zwave;
 
 const GROUP: &str = "Smart Devices & RFID";
@@ -76,5 +77,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: zwave::receiver,
         generator: Some(zwave::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: wmbus::ID,
+            name: "Wireless M-Bus (meters)",
+            group: GROUP,
+            blurb: "Wireless M-Bus water, heat, gas and electricity meters (EN 13757-4 S1 / T1 / C1 / R2 at 868 MHz, N and Wize at 169 MHz; AES payloads stay encrypted)",
+            default_frequency: wmbus::DEFAULT_HZ,
+            sample_rate: wmbus::RATE,
+            source_rate: wmbus::RATE,
+            bandwidth: 1.6e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "wireless m-bus wmbus mbus en 13757 meter water heat gas electricity heat cost allocator 868 169 s1 t1 c1 r2 n1 wize oms smart meter",
+        },
+        receiver: wmbus::receiver,
+        generator: Some(wmbus::generator),
     },
 ];
