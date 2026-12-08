@@ -6,6 +6,7 @@
 
 pub mod atv;
 pub mod fpv;
+pub mod mac;
 pub mod util;
 
 use atv::rx::AtvRx;
