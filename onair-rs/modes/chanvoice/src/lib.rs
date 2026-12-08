@@ -12,6 +12,7 @@ pub mod dpmr;
 pub mod edacs;
 pub mod fsk;
 pub mod nxdn;
+pub mod smartnet;
 
 use analog::plan::Service;
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
@@ -158,5 +159,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: edacs::receiver,
         generator: Some(edacs::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: smartnet::ID,
+            name: "Motorola Type II",
+            group: "Two-way Radio",
+            blurb: "Motorola Type II (SmartNet / SmartZone) control channel, 3600 bit/s: the 84-bit outbound words with parity repair and CRC check, system ID, site and adjacent sites, group, private and digital grants, patches, affiliations and the talkgroups (voice channels not followed, nothing encrypted decoded)",
+            default_frequency: 851.5125e6,
+            sample_rate: 36_000.0,
+            source_rate: 2_000_000.0,
+            bandwidth: 12_500.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "motorola type ii smartnet smartzone trunking control channel osw 3600 talkgroup",
+        },
+        receiver: smartnet::receiver,
+        generator: Some(smartnet::generator),
     },
 ];
