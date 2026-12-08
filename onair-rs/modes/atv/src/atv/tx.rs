@@ -484,3 +484,15 @@ impl Generator for AtvGen {
         self.rng.add_noise(out, self.sigma);
     }
 }
+
+/// A generator of nothing (when a configuration is refused).
+pub struct Silence(pub ModeId);
+
+impl Generator for Silence {
+    fn mode(&self) -> ModeId {
+        self.0
+    }
+    fn generate(&mut self, out: &mut [Complex32]) {
+        out.iter_mut().for_each(|z| *z = Complex32::new(0.0, 0.0));
+    }
+}

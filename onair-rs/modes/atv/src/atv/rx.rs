@@ -108,6 +108,7 @@ impl Nyquist {
 /// Spectrum search for the carriers.
 #[derive(Default)]
 struct Search {
+    fft_plan: Option<std::sync::Arc<dyn rustfft::Fft<f32>>>,
     buf: Vec<Complex32>,
     acc: Vec<f32>,
     n: usize,
@@ -124,8 +125,7 @@ pub struct Found {
 impl Search {
     /// Returns the averaged power spectrum (FFT order) when enough samples came.
     fn feed(&mut self, x: &[Complex32]) -> Option<Vec<f32>> {
-        let mut planner = FftPlanner::<f32>::new();
-        let fft = planner.plan_fft_forward(FFT_N);
+        let fft = self.fft_plan.get_or_insert_with(|| FftPlanner::<f32>::new().plan_fft_forward(FFT_N)).clone();
         if self.acc.len() != FFT_N {
             self.acc = vec![0.0; FFT_N];
         }

@@ -5,9 +5,72 @@
 //! analog FPV video, MAC (D2-MAC / D-MAC) and MUSE.
 
 pub mod atv;
+pub mod fpv;
 pub mod util;
 
-use onair_core::ModeDef;
+use atv::rx::AtvRx;
+use atv::tx::{AtvGen, AtvGenConfig, Sound2};
+use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
+
+pub const ANALOG_TV: ModeId = ModeId("analog_tv");
+pub const ATV_RATE: f64 = 10e6;
+
+fn atv_rx() -> Box<dyn Receiver> {
+    Box::new(AtvRx::new(ANALOG_TV, ATV_RATE))
+}
+
+fn atv_gen() -> Box<dyn Generator> {
+    let cfg = AtvGenConfig {
+        rate: ATV_RATE,
+        teletext: true,
+        wss: Some(8),
+        sound2: Sound2::NicamStereo,
+        ..Default::default()
+    };
+    match AtvGen::new(ANALOG_TV, cfg) {
+        Some(g) => Box::new(g),
+        None => Box::new(atv::tx::Silence(ANALOG_TV)),
+    }
+}
+
+fn fpv_rx() -> Box<dyn Receiver> {
+    Box::new(fpv::FpvRx::default())
+}
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: ANALOG_TV,
+            name: "Analog TV",
+            group: "TV",
+            blurb: "Analogue TV: PAL, SECAM and NTSC with FM, NICAM-728 or A2 stereo sound",
+            default_frequency: 600e6,
+            sample_rate: ATV_RATE,
+            source_rate: ATV_RATE,
+            bandwidth: 8e6,
+            band_center: 0.0,
+            audio: true,
+            keys: "atv pal secam ntsc nicam a2 zweikanalton teletext wss closed captions television analogue",
+        },
+        receiver: atv_rx,
+        generator: Some(atv_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: fpv::ID,
+            name: "FPV video (analog)",
+            group: "TV",
+            blurb: "Analog FPV video links (drones, 5.8 GHz bands A, B, E, F, R, L and 1.2 GHz): scan the channels, watch the picture live, record it",
+            default_frequency: 5806e6,
+            sample_rate: fpv::RATE,
+            source_rate: fpv::RATE,
+            bandwidth: 17e6,
+            band_center: 0.0,
+            audio: true,
+            keys: "fpv fpv video drone first person view analog video vtx race raceband fatshark boscam 5.8 5.8ghz 1.2 1.2ghz 1.3 goggles osd",
+        },
+        receiver: fpv_rx,
+        generator: Some(fpv::test_generator),
+    },
+];
