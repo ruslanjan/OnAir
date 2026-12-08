@@ -23,6 +23,7 @@ use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 const SARSAT: ModeId = ModeId("cospas_sarsat_406_mhz");
 const ARGOS: ModeId = ModeId("argos");
 const GOES_DCS: ModeId = ModeId("goes_dcs");
+const HRDCP: ModeId = ModeId("meteosat_hrdcp");
 
 fn sarsat_rx() -> Box<dyn Receiver> {
     Box::new(sarsat::rx::SarsatReceiver::new(SARSAT, sarsat::RATE))
@@ -58,6 +59,20 @@ fn goes_dcs_gen() -> Box<dyn Generator> {
         GOES_DCS,
         goesdcs::RATE,
         &goesdcs::tx::GenOptions::default(),
+    ))
+}
+
+fn hrdcp_rx() -> Box<dyn Receiver> {
+    Box::new(goesdcs::hrdcp_rx::HrdcpReceiver::new(
+        HRDCP,
+        goesdcs::HRDCP_RATE,
+    ))
+}
+fn hrdcp_gen() -> Box<dyn Generator> {
+    Box::new(goesdcs::hrdcp_tx::HrdcpGen::new(
+        HRDCP,
+        goesdcs::HRDCP_RATE,
+        &goesdcs::hrdcp_tx::GenOptions::default(),
     ))
 }
 
@@ -113,5 +128,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: goes_dcs_rx,
         generator: Some(goes_dcs_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: HRDCP,
+            name: "Meteosat HRDCP",
+            group: "Rescue & Tracking",
+            blurb: "Meteosat High Rate DCP: 1200 symbol/s offset QPSK platform messages, Viterbi, Reed-Solomon and CRC checked (receive only)",
+            default_frequency: goesdcs::HRDCP_DEFAULT_HZ,
+            sample_rate: goesdcs::HRDCP_RATE,
+            source_rate: 960_000.0,
+            bandwidth: 240_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "meteosat hrdcp high rate dcp dcs data collection platform eumetsat 402.2 402.3 402.4 oqpsk synop weather station hydrology",
+        },
+        receiver: hrdcp_rx,
+        generator: Some(hrdcp_gen),
     },
 ];
