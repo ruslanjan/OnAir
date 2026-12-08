@@ -1,0 +1,8 @@
+Airband	airband
+VOR	vor
+ILS	ils
+NDB	ndb
+SELCAL (aircraft tone call)	selcal
+Tone decoders (CTCSS, DCS, DTMF, selcall)	tones
+DME	dme
+eLoran / Loran-C	eloran
