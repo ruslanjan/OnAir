@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+use crate::dsp::{Front, FrontConfig};
+use crate::s1::{S1Tx, rx};
+use crate::signal::{Signal, SignalConfig};
+use onair_core::Complex32;
+
+fn counter_ts() -> crate::s1::PacketSource {
+    let mut n = 0u32;
+    Box::new(move || {
+        let mut p = [0u8; 188];
+        p[0] = 0x47;
+        p[1] = 0x01;
+        p[3] = 0x10 | (n & 15) as u8;
+        p[4..8].copy_from_slice(&n.to_be_bytes());
+        n += 1;
+        p
+    })
+}
+
+#[test]
+fn s1_chain_symbol_level() {
+    for rate in 0..5 {
+        let mut tx = S1Tx::new(rate, Some(counter_ts()));
+        let c = SignalConfig {
+            sample_rate: 4e6,
+            symbol_rate: 1e6,
+            esn0_db: 12.0,
+            cfo_hz: 3000.0,
+            clock_ppm: 20.0,
+            ..Default::default()
+        };
+        let mut sig = Signal::new(c, Box::new(move |o| tx.generate(o)));
+        let mut x = vec![Complex32::new(0.0, 0.0); 600_000];
+        sig.generate(&mut x);
+        let mut fe = Front::new(FrontConfig { fs: 4e6, symbol_rate: 1e6, center_hz: 0.0, roll_off: 0.35 });
+        fe.timer().set_loop(0.02, 0.707);
+        let mut sym = Vec::new();
+        fe.process(&x, &mut sym);
+        let w = &sym[20000..];
+        let e = rx::qpsk_estimate(&w[..16384]);
+        assert!(e.ok, "rate {rate}: {e:?}");
+        let mut pll = rx::QpskPll::default();
+        pll.start(e.freq, e.phase, 0.02);
+        let mut y = vec![Complex32::new(0.0, 0.0); w.len()];
+        pll.process(&w[..16384], &mut y[..16384]);
+        pll.set_bandwidth(0.005);
+        pll.process(&w[16384..], &mut y[16384..]);
+        let h = rx::search(&y[16384..16384 + 32768], None);
+        assert!(h.ok && h.rate == rate, "rate {rate}: {h:?}");
+        let mut d = rx::S1Decoder::new();
+        d.start(h, 0);
+        d.push(&y[16384..]);
+        d.flush();
+        let mut pk = Vec::new();
+        d.take_packets(&mut pk);
+        assert!(pk.len() > 50, "rate {rate}: {}", pk.len());
+        let mut prev: Option<u32> = None;
+        for p in &pk {
+            assert_eq!(p[1] & 0x80, 0);
+            let n = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
+            if let Some(q) = prev { assert_eq!(n, q + 1); }
+            prev = Some(n);
+        }
+    }
+}
