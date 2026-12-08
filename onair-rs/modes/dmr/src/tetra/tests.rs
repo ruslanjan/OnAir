@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+//! TETRA tests: generator -> noise -> receiver; offsets; bad input; block sizes.
+
+use super::phy::RATE;
+use super::signal::{CARRIER, CC, LA, MCC, MNC, TIME_TEXT, TRAFFIC_TS};
+use super::{GenOptions, TetraGen, TetraReceiver};
+use crate::common::{Rng, add_noise};
+use onair_core::{Complex32, Decode, Generator, Receiver, RxOutput};
+
+/// SNR in the 25 kHz channel.
+pub fn run(
+    opt: GenOptions,
+    seconds: f64,
+    snr_db: f32,
+    block: usize,
+) -> (Vec<Decode>, TetraReceiver) {
+    let amp = opt.amp;
+    let mut g = TetraGen::new(opt);
+    let mut rx = TetraReceiver::new();
+    let mut rng = Rng::new(5);
+    let var = amp * amp / 10f32.powf(snr_db / 10.0) * (RATE as f32 / 25_000.0);
+    let total = (seconds * RATE) as usize;
+    let mut buf = vec![Complex32::default(); block];
+    let mut out = RxOutput::default();
+    let mut dec = Vec::new();
+    let mut done = 0;
+    while done < total {
+        let n = block.min(total - done);
+        g.generate(&mut buf[..n]);
+        add_noise(&mut rng, &mut buf[..n], var);
+        out.clear();
+        Receiver::process(&mut rx, &buf[..n], &mut out);
+        dec.append(&mut out.decodes);
+        done += n;
+    }
+    (dec, rx)
+}
+
+fn has(d: &[Decode], s: &str) -> bool {
+    d.iter().any(|x| x.summary.contains(s))
+}
+
+fn check(d: &[Decode], rx: &TetraReceiver) {
+    let s: Vec<&str> = d.iter().map(|x| x.summary.as_str()).collect();
+    assert!(
+        has(
+            d,
+            &format!("TETRA cell MCC {MCC} MNC {MNC}, colour code {CC}")
+        ),
+        "{s:#?}"
+    );
+    assert!(
+        has(d, &format!("TETRA SYSINFO: LA {LA}, carrier {CARRIER} (")),
+        "{s:#?}"
+    );
+    assert!(has(d, "air interface encryption"), "{s:#?}");
+    assert!(has(d, "TETRA neighbour cell 1: carrier 3704"), "{s:#?}");
+    assert!(has(d, "TETRA neighbour cell 2: carrier 3710"), "{s:#?}");
+    assert!(has(d, &format!("TETRA network time {TIME_TEXT}")), "{s:#?}");
+    for x in d {
+        let t = &x.summary;
+        let ok = t.contains(&format!("MCC {MCC} MNC {MNC}"))
+            || t.contains(&format!("LA {LA}, carrier {CARRIER}"))
+            || t.contains("neighbour cell 1: carrier 3704")
+            || t.contains("neighbour cell 2: carrier 3710")
+            || t.contains(TIME_TEXT);
+        assert!(ok, "unexpected {t}");
+    }
+    let (ok, _bad, enc, traffic) = rx.counts();
+    assert!(ok > 20, "{:?}", rx.counts());
+    assert!(enc > 0, "{:?}", rx.counts());
+    assert!(
+        traffic[TRAFFIC_TS - 1] > 0
+            && traffic
+                .iter()
+                .enumerate()
+                .all(|(i, &n)| i == TRAFFIC_TS - 1 || n == 0),
+        "{traffic:?}"
+    );
+    assert!(rx.status().locked);
+}
+
+#[test]
+fn clean() {
+    let (d, rx) = run(GenOptions::default(), 5.0, 30.0, 4096);
+    check(&d, &rx);
+    assert_eq!(rx.counts().1, 0, "{:?}", rx.counts());
+}
+
+#[test]
+fn noise() {
+    let (d, rx) = run(GenOptions::default(), 5.0, 6.0, 4096);
+    check(&d, &rx);
+}
+
+#[test]
+fn offsets() {
+    let (d, rx) = run(
+        GenOptions {
+            offset_hz: 1200.0,
+            ppm: 50.0,
+            ..GenOptions::default()
+        },
+        5.0,
+        20.0,
+        4096,
+    );
+    check(&d, &rx);
+    let (d, rx) = run(
+        GenOptions {
+            offset_hz: -800.0,
+            ppm: -50.0,
+            ..GenOptions::default()
+        },
+        5.0,
+        20.0,
+        4096,
+    );
+    check(&d, &rx);
+}
+
+#[test]
+fn low_snr_nothing_wrong() {
+    let (d, _) = run(GenOptions::default(), 4.0, 2.0, 4096);
+    for x in &d {
+        let t = &x.summary;
+        assert!(
+            t.contains(&format!("MCC {MCC} MNC {MNC}"))
+                || t.contains(&format!("LA {LA}"))
+                || t.contains("neighbour cell")
+                || t.contains(TIME_TEXT),
+            "{t}"
+        );
+    }
+}
+
+#[test]
+fn block_sizes_same() {
+    let key = |d: &[Decode]| d.iter().map(|x| x.summary.clone()).collect::<Vec<_>>();
+    let a = key(&run(GenOptions::default(), 3.0, 15.0, 1).0);
+    let b = key(&run(GenOptions::default(), 3.0, 15.0, 37).0);
+    let c = key(&run(GenOptions::default(), 3.0, 15.0, 4096).0);
+    assert!(!a.is_empty());
+    assert_eq!(a, b);
+    assert_eq!(a, c);
+}
+
+#[test]
+fn bad_input() {
+    let mut rx = TetraReceiver::new();
+    let mut out = RxOutput::default();
+    rx.process(&[], &mut out);
+    let mut rng = Rng::new(3);
+    let v: Vec<Complex32> = (0..300_000)
+        .map(|_| Complex32::new(rng.gauss(), rng.gauss()))
+        .collect();
+    rx.process(&v, &mut out);
+    let w: Vec<Complex32> = (0..200_000)
+        .map(|i| match i % 5 {
+            0 => Complex32::new(f32::NAN, 0.0),
+            1 => Complex32::new(f32::INFINITY, -1.0),
+            2 => Complex32::new(1e30, 1e30),
+            _ => Complex32::new(0.0, 0.0),
+        })
+        .collect();
+    rx.process(&w, &mut out);
+    assert!(!rx.status().locked || out.decodes.is_empty());
+}
