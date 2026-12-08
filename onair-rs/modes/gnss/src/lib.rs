@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: gnss (not ported yet).
+//! OnAir modes: GNSS (GPS L1 C/A receiver: acquisition, tracking, LNAV,
+//! ephemeris, pseudoranges and a least-squares position fix).
+
+pub mod codes;
+pub mod nav;
 
 use onair_core::ModeDef;
 
