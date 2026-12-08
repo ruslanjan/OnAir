@@ -2407,6 +2407,7 @@ name = "onair-mode-airband"
 version = "0.1.0"
 dependencies = [
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
 ]

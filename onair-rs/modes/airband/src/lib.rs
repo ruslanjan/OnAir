@@ -1,9 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: airband (not ported yet).
+//! OnAir modes: airband and aviation navaids. Airband AM voice (several channels at once), SELCAL, the tone decoders
+//! (CTCSS, DCS, DTMF, five-tone selcall, two-tone pages), VOR, ILS, NDB, DME and Loran-C (ports of `core/src/airband`,
+//! `core/src/tones`, `core/src/selcal`, `core/src/vor`, `core/src/ndb`, `core/src/dme`, `core/src/eloran`).
 
-use onair_core::ModeDef;
+#![allow(clippy::needless_range_loop)]
+#![allow(clippy::too_many_arguments)]
+
+pub mod common;
+pub mod ident;
+pub mod vor;
+
+use onair_core::{ModeDef, ModeInfo};
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: vor::VOR_ID,
+            name: "VOR",
+            group: "Navaids & Radar",
+            blurb: "VOR: your bearing from a navigation beacon, its Morse identification and voice",
+            default_frequency: 113.0e6,
+            sample_rate: vor::RATE,
+            source_rate: 1_000_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "vor dvor navaid radial bearing beacon navigation",
+        },
+        receiver: || Box::new(vor::VorRx::new(false)),
+        generator: Some(|| Box::new(vor::vor_test_gen())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: vor::ILS_ID,
+            name: "ILS",
+            group: "Navaids & Radar",
+            blurb: "ILS: left / right of the runway centreline and above / below the glide path",
+            default_frequency: 110.3e6,
+            sample_rate: vor::RATE,
+            source_rate: 1_000_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "ils localizer glideslope glide slope marker approach landing",
+        },
+        receiver: || Box::new(vor::VorRx::new(true)),
+        generator: Some(|| Box::new(vor::ils_test_gen())),
+    },
+];
