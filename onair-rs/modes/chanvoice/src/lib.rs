@@ -9,6 +9,7 @@
 pub mod analog;
 pub mod common;
 pub mod dpmr;
+pub mod edacs;
 pub mod fsk;
 pub mod nxdn;
 
@@ -140,5 +141,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: dpmr::receiver,
         generator: Some(dpmr::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: edacs::ID,
+            name: "EDACS trunking",
+            group: "Two-way Radio",
+            blurb: "EDACS control channel, 9600 bit/s: the outbound frames framed by the dotting, three copies voted, the 12 BCH check bits verified, the Barker sync word, and the calls, talkgroups and site read in the Standard / Networked layout (or Extended Addressing). No ProVoice decoding, nothing encrypted (receive only)",
+            default_frequency: 856.0e6,
+            sample_rate: 76_800.0,
+            source_rate: 2_000_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "edacs trunking control channel 9600 gfsk ge harris m/a-com",
+        },
+        receiver: edacs::receiver,
+        generator: Some(edacs::generator),
     },
 ];
