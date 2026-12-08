@@ -10,6 +10,7 @@
 
 pub mod common;
 pub mod cw;
+pub mod fsq;
 pub mod js8;
 pub mod psk;
 pub mod sitor;
@@ -84,4 +85,20 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: sitor::receiver,
     generator: Some(sitor::generator),
+}, ModeDef {
+    info: ModeInfo {
+        id: fsq::ID,
+        name: "FSQ",
+        group: TEXT,
+        blurb: "FSQ (Fast Simple QSO) keyboard chat: 33 tones, speeds 1.5 to 6 baud found automatically, directed messages with sender, addressee and command, 14.105 MHz",
+        default_frequency: 14.105e6,
+        sample_rate: common::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 3_800.0,
+        band_center: 2_000.0,
+        audio: false,
+        keys: "fsq fast simple qso fldigi directed keyboard chat mfsk hf amateur digital",
+    },
+    receiver: fsq::receiver,
+    generator: Some(fsq::generator),
 }];
