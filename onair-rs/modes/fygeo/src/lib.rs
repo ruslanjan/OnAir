@@ -19,6 +19,7 @@ pub mod elektro;
 pub mod ggak;
 pub mod gk2a;
 pub mod j2k;
+pub mod svissr;
 pub mod util;
 pub mod xrit;
 
@@ -101,5 +102,19 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: || Box::new(gk2a::Gk2aReceiver::new(true)),
         generator: Some(gk2a::hrit_gen),
+    },
+    ModeDef {
+        info: info(
+            "fy_2_s_vissr",
+            "FY-2 S-VISSR",
+            "FY-2 S-VISSR: full-disk scan-line pictures from FengYun-2 (needs a dish and an LNA)",
+            1687.5e6,
+            svissr::RATE,
+            2_400_000.0,
+            1_000_000.0,
+            "fengyun fy-2 fy2 fy2g fy2h svissr s-vissr vissr cma china weather satellite geostationary bpsk l-band 1687.5 dish lna 风云二号",
+        ),
+        receiver: || Box::new(svissr::SvissrReceiver::new(svissr::RATE)),
+        generator: Some(svissr::default_gen),
     },
 ];
