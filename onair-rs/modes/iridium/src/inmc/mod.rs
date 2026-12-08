@@ -47,6 +47,8 @@ pub struct InmcCore {
     next_no: u32,
     rows: VecDeque<Row>,
     pub decodes: u64,
+    /// a message heard complete on another channel within the hour: counted, decoded once
+    pub repeats: u64,
 }
 
 impl InmcCore {
@@ -68,6 +70,7 @@ impl InmcCore {
             next_no: 0,
             rows: VecDeque::new(),
             decodes: 0,
+            repeats: 0,
         }
     }
 
@@ -106,6 +109,15 @@ impl InmcCore {
                 let no = *no;
                 for msg in done {
                     let t = self.samples as f64 / self.rate;
+                    if self.rows.iter().any(|r| {
+                        r.chan != no
+                            && t - r.time < 3600.0
+                            && r.msg.service == msg.service
+                            && r.msg.text == msg.text
+                    }) {
+                        self.repeats += 1;
+                        continue;
+                    }
                     let d = decode_of(self.id, &msg, no);
                     self.decodes += 1;
                     out.decodes.push(d);

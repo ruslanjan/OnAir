@@ -188,6 +188,8 @@ pub struct GenConfig {
     pub sig_scale: f64,
     /// start this many symbols into the first frame
     pub start_skip: usize,
+    /// > 0: the noise level (per component) the Eb/N0 refers to, and no noise is added (the caller adds it)
+    pub ref_sigma: f64,
 }
 
 impl Default for GenConfig {
@@ -207,6 +209,7 @@ impl Default for GenConfig {
             channel_type: 1,
             sig_scale: 0.0,
             start_skip: 0,
+            ref_sigma: 0.0,
         }
     }
 }
@@ -252,6 +255,11 @@ impl InmcGen {
         let (mut sigma, mut scale) = ((pn / 2.0).sqrt() as f32, (c.rms / (ps + pn).sqrt()) as f32);
         if c.sig_scale > 0.0 {
             scale = c.sig_scale as f32;
+            sigma = 0.0;
+        } else if c.ref_sigma > 0.0 {
+            // Es / N0 with N0 = 2 ref_sigma^2 / rate: scale^2 ps / Rs = esn0 2 ref_sigma^2 / rate
+            scale =
+                (esn0 * 2.0 * c.ref_sigma * c.ref_sigma / rate * SYMBOL_RATE / ps).sqrt() as f32;
             sigma = 0.0;
         }
         InmcGen {

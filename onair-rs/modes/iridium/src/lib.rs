@@ -12,6 +12,7 @@ use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 pub mod acarspos;
 pub mod aero;
 pub mod inmc;
+pub mod inmsat;
 pub mod iridium;
 pub mod util;
 
@@ -33,6 +34,16 @@ fn gen_inmc() -> Box<dyn Generator> {
         inmc::ID,
         inmc::RATE,
         inmc::synth::GenConfig::default(),
+    ))
+}
+fn rx_inmsat() -> Box<dyn Receiver> {
+    Box::new(inmsat::InmsatRx::new())
+}
+fn gen_inmsat() -> Box<dyn Generator> {
+    Box::new(inmsat::synth::InmsatGen::new(
+        inmsat::ID,
+        inmsat::RATE,
+        inmsat::synth::GenConfig::default(),
     ))
 }
 fn rx_iridium() -> Box<dyn Receiver> {
@@ -81,6 +92,23 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: rx_inmc,
         generator: Some(gen_inmc),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: inmsat::ID,
+            name: "Inmarsat (all carriers)",
+            group: "Mobile & Data Satellites",
+            blurb: "Inmarsat: all Aero P and Inmarsat-C carriers at once, needs an L-band antenna and a wide radio (needs a user test)",
+            default_frequency: inmsat::DEFAULT_HZ,
+            sample_rate: inmsat::RATE,
+            source_rate: inmsat::RATE,
+            bandwidth: inmsat::RATE,
+            band_center: 0.0,
+            audio: false,
+            keys: "inmarsat all carriers wideband aero inmarsat-c egc acars l-band 1545 satellite scan",
+        },
+        receiver: rx_inmsat,
+        generator: Some(gen_inmsat),
     },
     ModeDef {
         info: ModeInfo {

@@ -139,6 +139,10 @@ pub struct AeroCore {
     pub dc_hz: Option<f64>,
     /// 0 = whole input; else the band search only looks within +-hz of 0
     pub search_limit_hz: f64,
+    /// most channels at once
+    pub max_channels: usize,
+    /// carriers that another decoder holds (input coordinates): no Aero channel is started within 3 kHz of them
+    pub exclude: Vec<f64>,
     // band search
     nfft: usize,
     fft: FftF,
@@ -172,6 +176,8 @@ pub struct AeroCore {
     pub sus_ok: u64,
     pub sus_bad: u64,
     pub decodes: u64,
+    /// the same message heard on two channels (or again within two minutes): counted, decoded once
+    pub repeats: u64,
 }
 
 impl AeroCore {
@@ -195,6 +201,8 @@ impl AeroCore {
             samples: 0,
             dc_hz: None,
             search_limit_hz: 0.0,
+            max_channels: MAX_CHANNELS,
+            exclude: Vec::new(),
             nfft,
             fft: FftF::new(nfft),
             win,
@@ -225,6 +233,7 @@ impl AeroCore {
             sus_ok: 0,
             sus_bad: 0,
             decodes: 0,
+            repeats: 0,
         };
         a.set_period();
         a
@@ -232,6 +241,16 @@ impl AeroCore {
 
     pub fn now(&self) -> f64 {
         self.samples as f64 / self.rate
+    }
+
+    /// band searches done so far
+    pub fn searches(&self) -> i64 {
+        self.period
+    }
+
+    /// samples until the end of the current band-search period
+    pub fn samples_to_boundary(&self) -> usize {
+        (self.period_len.saturating_sub(self.period_pos)).max(1) as usize
     }
 
     /// forget the signal (after a retune); the decoded tables stay
@@ -407,7 +426,9 @@ impl AeroCore {
                     let f = r.freq;
                     self.retune(i, f);
                 }
-            } else if self.chans.len() < MAX_CHANNELS || r.width >= 6000.0 {
+            } else if (self.chans.len() < self.max_channels || r.width >= 6000.0)
+                && !self.exclude.iter().any(|&f| (f - r.freq).abs() < 3000.0)
+            {
                 let reach = (r.width / 2.0).max(1500.0);
                 let seen = self
                     .pending
@@ -417,7 +438,7 @@ impl AeroCore {
                 if !seen {
                     continue;
                 }
-                if self.chans.len() >= MAX_CHANNELS && !self.free_slot() {
+                if self.chans.len() >= self.max_channels && !self.free_slot() {
                     continue;
                 }
                 let id = self.next_id;
@@ -448,6 +469,10 @@ impl AeroCore {
         self.pending = new_pending;
         self.regions = regs;
         let period = self.period;
+        let exclude = std::mem::take(&mut self.exclude);
+        self.chans
+            .retain(|c| !(!c.synced() && exclude.iter().any(|&f| (f - c.freq).abs() < 3000.0)));
+        self.exclude = exclude;
         self.chans.retain(|c| {
             let gone = period - c.last_seen > 8 && !c.synced();
             let useless = !c.synced() && now - c.last_sync > 40.0;
@@ -637,6 +662,16 @@ impl AeroCore {
 
     fn logon(&mut self, l: Logon, ci: usize, out: &mut RxOutput) {
         let now = self.now();
+        if self
+            .logons
+            .iter()
+            .rev()
+            .take_while(|e| now - e.0 <= 30.0)
+            .any(|e| e.1 == l)
+        {
+            self.repeats += 1;
+            return;
+        }
         self.logons.push_back((now, l, ci));
         while self.logons.len() > MAX_LOGONS {
             self.logons.pop_front();
@@ -722,6 +757,21 @@ impl AeroCore {
 
     fn message(&mut self, m: Acars, offset: f64, bit_rate: u32, out: &mut RxOutput) {
         let now = self.now();
+        if self
+            .messages
+            .iter()
+            .rev()
+            .take_while(|e| now - e.time <= 120.0)
+            .any(|e| {
+                e.msg.aes_id == m.aes_id
+                    && e.msg.uplink == m.uplink
+                    && e.msg.label == m.label
+                    && e.msg.text == m.text
+            })
+        {
+            self.repeats += 1;
+            return;
+        }
         let pos = if m.crc_ok && !m.non_acars {
             parse_text_position(&m.label, &m.text)
         } else {

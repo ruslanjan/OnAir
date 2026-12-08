@@ -197,6 +197,10 @@ pub struct GenConfig {
     pub cfo_hz: f64,
     pub drift_hz_per_s: f64,
     pub sro_ppm: f64,
+    /// > 0: the noise level the Eb/N0 refers to (per component), and no noise is added (the caller adds it)
+    pub ref_sigma: f64,
+    /// where the loop of uplink messages and position reports starts
+    pub first_script: usize,
 }
 
 impl Default for GenConfig {
@@ -209,6 +213,8 @@ impl Default for GenConfig {
             cfo_hz: 0.0,
             drift_hz_per_s: 0.0,
             sro_ppm: 0.0,
+            ref_sigma: 0.0,
+            first_script: 0,
         }
     }
 }
@@ -308,8 +314,8 @@ impl AeroGen {
                 queue: VecDeque::new(),
                 next_msg: 3.0 + n as f64,
                 next_pos: 4.5 + n as f64,
-                pos_no: n * 2,
-                script: n * 5,
+                pos_no: n * 2 + cfg.first_script,
+                script: n * 5 + cfg.first_script,
                 table_part: 0,
                 next_logon: n * 3,
                 next_logon_at: 1.0,
@@ -317,7 +323,11 @@ impl AeroGen {
                 rng: Noise::new(cfg.seed.wrapping_mul(1000).wrapping_add(r as u64)),
             });
         }
-        let sigma = (0.85 / (1.6 * s + 4.0)).min(0.12);
+        let sigma = if cfg.ref_sigma > 0.0 {
+            cfg.ref_sigma
+        } else {
+            (0.85 / (1.6 * s + 4.0)).min(0.12)
+        };
         for c in ch.iter_mut() {
             c.amp *= sigma;
         }
@@ -470,19 +480,28 @@ impl AeroGen {
         }
     }
 
-    fn gen_block(&mut self, k: usize, n: usize, mut o: (f64, f64), rot: (f64, f64)) {
-        for j in 0..n {
-            let i0 = self.ch[k].pos.floor() as i64;
-            if i0 + 5 - self.ch[k].in_base > self.ch[k].inp.len() as i64 {
-                let add = 2048;
-                let need = (add as f64 / (self.ch[k].fs_g / self.ch[k].rate as f64)) as usize + 64;
-                self.refill(k, need);
-                let c = &mut self.ch[k];
-                let old = c.inp.len();
-                c.inp.resize(old + add, C::new(0.0, 0.0));
-                c.modu.generate(&mut c.inp[old..]);
+    fn gen_block(&mut self, k: usize, n: usize, o: (f64, f64), rot: (f64, f64)) {
+        // the modulator samples the whole block needs, made first, so the loop below has no branch
+        loop {
+            let c = &self.ch[k];
+            let last = (c.pos + c.step * n as f64).floor() as i64;
+            if last + 5 - c.in_base <= c.inp.len() as i64 {
+                break;
             }
+            let add = 2048;
+            let need = (add as f64 / (c.fs_g / c.rate as f64)) as usize + 64;
+            self.refill(k, need);
             let c = &mut self.ch[k];
+            let old = c.inp.len();
+            c.inp.resize(old + add, C::new(0.0, 0.0));
+            c.modu.generate(&mut c.inp[old..]);
+        }
+        let c = &mut self.ch[k];
+        let amp = c.amp as f32;
+        let (mut or, mut oi) = (o.0 as f32 * amp, o.1 as f32 * amp);
+        let (rr, ri) = (rot.0 as f32, rot.1 as f32);
+        for j in 0..n {
+            let i0 = c.pos.floor() as i64;
             let ph = (((c.pos - i0 as f64) * PHASES as f64) as usize).min(PHASES - 1);
             let h = &self.tab[ph * TAPS..ph * TAPS + TAPS];
             let st = (i0 - 3 - c.in_base) as usize;
@@ -492,15 +511,12 @@ impl AeroGen {
                 re += h[q] * x[q].re;
                 im += h[q] * x[q].im;
             }
-            let (re, im) = (re as f64, im as f64);
-            self.tmp[j] += C::new(
-                ((re * o.0 - im * o.1) * c.amp) as f32,
-                ((re * o.1 + im * o.0) * c.amp) as f32,
-            );
-            o = (o.0 * rot.0 - o.1 * rot.1, o.0 * rot.1 + o.1 * rot.0);
+            self.tmp[j] += C::new(re * or - im * oi, re * oi + im * or);
+            let nr = or * rr - oi * ri;
+            oi = or * ri + oi * rr;
+            or = nr;
             c.pos += c.step;
         }
-        let c = &mut self.ch[k];
         let keep = c.pos.floor() as i64 - 8 - c.in_base;
         if keep > 4096 {
             c.inp.drain(..keep as usize);
@@ -541,7 +557,9 @@ impl Generator for AeroGen {
                 done += m;
             }
         }
-        self.noise.add_sigma(out, self.sigma);
+        if self.cfg.ref_sigma <= 0.0 {
+            self.noise.add_sigma(out, self.sigma);
+        }
         self.out_count += n as u64;
     }
 }
