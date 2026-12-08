@@ -37,7 +37,11 @@ fn s(b: &[u8]) -> String {
 pub fn read(p: &[u8]) -> Acars {
     let mut a = Acars::default();
     let p = if p.first() == Some(&0x01) { &p[1..] } else { p };
-    let end = if p.last() == Some(&0x7F) { p.len() - 1 } else { p.len() };
+    let end = if p.last() == Some(&0x7F) {
+        p.len() - 1
+    } else {
+        p.len()
+    };
     if end < 15 {
         a.summary = "ACARS: cut short".into();
         a.detail = format!("ACARS: {} octets, too short\n", p.len());
@@ -75,7 +79,11 @@ pub fn read(p: &[u8]) -> Acars {
     if !a.flight.is_empty() {
         let _ = write!(sm, " {}", a.flight);
     }
-    let one: String = a.text.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
+    let one: String = a
+        .text
+        .chars()
+        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+        .collect();
     if !one.is_empty() {
         if one.chars().count() > 80 {
             let _ = write!(sm, ": {}...", one.chars().take(80).collect::<String>());
@@ -93,13 +101,21 @@ pub fn read(p: &[u8]) -> Acars {
         if a.label_text.is_empty() { "" } else { " " },
         a.label_text,
         if f.block_id != 0 { a.block_id } else { '-' },
-        if a.crc_ok { "" } else { ", check sequence FAILED" }
+        if a.crc_ok {
+            ""
+        } else {
+            ", check sequence FAILED"
+        }
     );
     if !a.msg_num.is_empty() || !a.flight.is_empty() {
         let _ = writeln!(
             a.detail,
             "  message {}, flight {}",
-            if a.msg_num.is_empty() { "-" } else { &a.msg_num },
+            if a.msg_num.is_empty() {
+                "-"
+            } else {
+                &a.msg_num
+            },
             if a.flight.is_empty() { "-" } else { &a.flight }
         );
     }
@@ -136,7 +152,9 @@ fn digits(s: &[u8], a: usize, n: usize) -> bool {
     a + n <= s.len() && s[a..a + n].iter().all(u8::is_ascii_digit)
 }
 fn num(s: &[u8], a: usize, n: usize) -> i32 {
-    s[a..a + n].iter().fold(0, |v, &c| v * 10 + (c - b'0') as i32)
+    s[a..a + n]
+        .iter()
+        .fold(0, |v, &c| v * 10 + (c - b'0') as i32)
 }
 
 /// `[NS]ddddd[ ][EW]dddddd` at p (DDMMm when `minutes`, else thousandths of a degree); the end.
@@ -187,8 +205,18 @@ fn time_and_level(s: &[u8], e: usize, out: &mut TextPos) {
         f.push(&s[i + 1..j]);
         i = j;
     }
-    let is_time = |t: &[u8]| t.len() == 6 && digits(t, 0, 6) && num(t, 0, 2) < 24 && num(t, 2, 2) < 60 && num(t, 4, 2) < 60;
-    let k = if !f.is_empty() && !is_time(f[0]) { 1 } else { 0 };
+    let is_time = |t: &[u8]| {
+        t.len() == 6
+            && digits(t, 0, 6)
+            && num(t, 0, 2) < 24
+            && num(t, 2, 2) < 60
+            && num(t, 4, 2) < 60
+    };
+    let k = if !f.is_empty() && !is_time(f[0]) {
+        1
+    } else {
+        0
+    };
     if k < f.len() && is_time(f[k]) {
         out.sec_of_day = Some(num(f[k], 0, 2) * 3600 + num(f[k], 2, 2) * 60 + num(f[k], 4, 2));
         if let Some(fl) = f.get(k + 1)

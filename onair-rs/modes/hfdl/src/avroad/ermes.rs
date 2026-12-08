@@ -351,10 +351,10 @@ impl Ermes {
     fn word(&mut self, pi: usize, w: u32, s: &mut Sink) {
         self.ph[pi].words_done += 1;
         let dec = ermes_decode(w);
-        if let Some((_, f)) = dec {
-            if f > 0 {
-                self.repaired += 1;
-            }
+        if let Some((_, f)) = dec
+            && f > 0
+        {
+            self.repaired += 1;
         }
         let p = &mut self.ph[pi];
         if p.stage == 0 {
@@ -468,11 +468,7 @@ impl Ermes {
                     p.mstate = 2;
                     p.mdata.clear();
                 }
-                2 => {
-                    if p.mdata.len() < 64 {
-                        p.mdata.push(info);
-                    }
-                }
+                2 if p.mdata.len() < 64 => p.mdata.push(info),
                 _ => {}
             }
         }

@@ -38,7 +38,8 @@ fn is_pilot(k: i32) -> bool {
 }
 static DATA_K: LazyLock<Vec<i32>> =
     LazyLock::new(|| (-26..=26).filter(|&k| k != 0 && !is_pilot(k)).collect());
-static FFTS: LazyLock<(Arc<dyn Fft<f32>>, Arc<dyn Fft<f32>>)> = LazyLock::new(|| {
+type FftPair = (Arc<dyn Fft<f32>>, Arc<dyn Fft<f32>>);
+static FFTS: LazyLock<FftPair> = LazyLock::new(|| {
     let mut p = FftPlanner::new();
     (p.plan_fft_forward(FFT), p.plan_fft_inverse(FFT))
 });
@@ -593,7 +594,7 @@ impl OfdmRx {
             hp += self.h[k].norm_sqr() as f64;
         }
         self.havg = (hp / 52.0) as f32;
-        if !(self.havg >= 1e-12) {
+        if self.havg.is_nan() || self.havg < 1e-12 {
             self.st.no_sync += 1;
             return false;
         }

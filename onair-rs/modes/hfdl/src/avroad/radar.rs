@@ -241,7 +241,7 @@ impl Radar {
             *bins.entry((p as f64 * 2e5).round() as i64).or_insert(0) += 1; // 5 us bins
         }
         let mut v: Vec<(i64, i32)> = bins.into_iter().collect();
-        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v.sort_by_key(|a| std::cmp::Reverse(a.1));
         self.prf_text.clear();
         if let Some(&(b0, c0)) = v.first() {
             self.prf_now = (1.0 / (b0.max(1) as f64 / 2e5)) as f32;

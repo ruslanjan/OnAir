@@ -89,7 +89,7 @@ pub fn long_payload(a: &Aircraft) -> Vec<u8> {
         cs[i] = c;
     }
     let c: Vec<u16> = cs.iter().map(|&c| b40(c)).collect();
-    let w0 = 1 * 1600 + c[0] * 40 + c[1]; // emitter category 1 (light)
+    let w0 = 1600 + c[0] * 40 + c[1]; // emitter category 1 (light)
     let w1 = c[2] * 1600 + c[3] * 40 + c[4];
     let w2 = c[5] * 1600 + c[6] * 40 + c[7];
     f[17..19].copy_from_slice(&w0.to_be_bytes());

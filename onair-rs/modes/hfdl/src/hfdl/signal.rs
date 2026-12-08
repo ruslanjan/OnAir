@@ -97,7 +97,17 @@ pub fn make_wave(m1: usize, pdu: &[u8], paths: &[Path], seed: u64) -> Wave {
 
 /// Adds the wave to `out` (at `fs`, `out[0]` is sample `out_start` of the signal): the first prekey symbol at
 /// `start_sec`, the carrier at `car_hz`, amplitude `amp`, the symbol clock off by `ppm`.
-pub fn render(w: &Wave, out: &mut [C], out_start: u64, fs: f64, start_sec: f64, car_hz: f64, amp: f32, phase: f64, ppm: f64) {
+pub fn render(
+    w: &Wave,
+    out: &mut [C],
+    out_start: u64,
+    fs: f64,
+    start_sec: f64,
+    car_hz: f64,
+    amp: f32,
+    phase: f64,
+    ppm: f64,
+) {
     let rate = SPS as f64 * BAUD * (1.0 + ppm * 1e-6);
     let step = rate / fs;
     let off = (start_sec - SPAN as f64 / (BAUD * (1.0 + ppm * 1e-6))) * fs - out_start as f64;
@@ -159,13 +169,21 @@ pub struct Traffic {
 }
 
 fn full_mask(gs: u8) -> u32 {
-    stations::station(gs as i32).map(|s| (1u32 << s.khz.len()) - 1).unwrap_or(1)
+    stations::station(gs as i32)
+        .map(|s| (1u32 << s.khz.len()) - 1)
+        .unwrap_or(1)
 }
 
 impl Traffic {
     pub fn new(chans: &[(f64, u8)], aircraft: usize, seed: u64, cfo_spread: f64) -> Traffic {
-        const REGS: [&str; 12] = ["N123UA", "G-VIIA", "C-FIUA", "EI-DUO", "D-AIMA", "A6-EUA", "JA736J", "VH-OQA", "B-LRA", "TF-FIA", "PH-BHA", "9V-SKA"];
-        const FLS: [&str; 12] = ["UA0901", "BA0117", "AC0848", "EI0105", "LH0400", "EK0201", "JL0006", "QF0011", "CX0888", "FI0615", "KL0641", "SQ0026"];
+        const REGS: [&str; 12] = [
+            "N123UA", "G-VIIA", "C-FIUA", "EI-DUO", "D-AIMA", "A6-EUA", "JA736J", "VH-OQA",
+            "B-LRA", "TF-FIA", "PH-BHA", "9V-SKA",
+        ];
+        const FLS: [&str; 12] = [
+            "UA0901", "BA0117", "AC0848", "EI0105", "LH0400", "EK0201", "JL0006", "QF0011",
+            "CX0888", "FI0615", "KL0641", "SQ0026",
+        ];
         let mut r = Noise::new(seed);
         let air = (0..aircraft.max(1))
             .map(|i| Air {
@@ -256,7 +274,11 @@ impl Traffic {
                     0 => (mpdu_down(gs, 0, &[logon_request(a.icao)]), 0, true),
                     1 => (mpdu_up(gs, 0, &[logon_confirm(a.icao, a.ac_id)]), 1, false),
                     2 => (
-                        mpdu_down(gs, a.ac_id, &[unnumbered(&perf_data(&a.flight, a.lat, a.lon, ut, gs, 0))]),
+                        mpdu_down(
+                            gs,
+                            a.ac_id,
+                            &[unnumbered(&perf_data(&a.flight, a.lat, a.lon, ut, gs, 0))],
+                        ),
                         2,
                         true,
                     ),
@@ -301,7 +323,16 @@ impl Traffic {
                         true,
                     ),
                     5 => (
-                        mpdu_up(gs, a.ac_id, &[unnumbered(&acars_hfnpdu(&a.reg, "QA", b'A', "WX OK. CONTINUE AS FILED"))]),
+                        mpdu_up(
+                            gs,
+                            a.ac_id,
+                            &[unnumbered(&acars_hfnpdu(
+                                &a.reg,
+                                "QA",
+                                b'A',
+                                "WX OK. CONTINUE AS FILED",
+                            ))],
+                        ),
                         6,
                         false,
                     ),
@@ -313,14 +344,23 @@ impl Traffic {
                                 &a.reg,
                                 "5Z",
                                 b'3',
-                                &format!("M02A{}/B6 POSN{:05}W{:06},,120000,350", a.flight, ddmm(a.lat), ddmm(-a.lon)),
+                                &format!(
+                                    "M02A{}/B6 POSN{:05}W{:06},,120000,350",
+                                    a.flight,
+                                    ddmm(a.lat),
+                                    ddmm(-a.lon)
+                                ),
                             ))],
                         ),
                         3,
                         true,
                     ),
                     _ => (
-                        mpdu_up(gs, a.ac_id, &[unnumbered(&acars_hfnpdu(&a.reg, "C1", b'B', "MSG RCVD"))]),
+                        mpdu_up(
+                            gs,
+                            a.ac_id,
+                            &[unnumbered(&acars_hfnpdu(&a.reg, "C1", b'B', "MSG RCVD"))],
+                        ),
                         4,
                         false,
                     ),
@@ -373,7 +413,16 @@ fn ddmm(v: f64) -> i32 {
 
 /// Bursts as a capture at `fs` centred on `center_hz`, `secs` long: carriers at dial + 1440 Hz plus `cfo`, the
 /// symbol clock off by `ppm`, through `paths`, amplitude 0.1 at 0 dB.
-pub fn render_bursts(bursts: &[TxBurst], chans: &[(f64, u8)], fs: f64, center_hz: f64, secs: f64, cfo: f64, ppm: f64, paths: &[Path]) -> Vec<C> {
+pub fn render_bursts(
+    bursts: &[TxBurst],
+    chans: &[(f64, u8)],
+    fs: f64,
+    center_hz: f64,
+    secs: f64,
+    cfo: f64,
+    ppm: f64,
+    paths: &[Path],
+) -> Vec<C> {
     let mut out = vec![C::default(); (secs * fs) as usize];
     for (n, b) in bursts.iter().enumerate() {
         if b.t >= secs {
@@ -382,13 +431,30 @@ pub fn render_bursts(bursts: &[TxBurst], chans: &[(f64, u8)], fs: f64, center_hz
         let w = make_wave(b.m1, &b.pdu, paths, n as u64 + 1);
         let car = chans[b.chan].0 + CARRIER_HZ - center_hz + b.car_off_hz + cfo;
         let amp = 0.1 * 10f64.powf(b.level_db / 20.0) as f32;
-        render(&w, &mut out, 0, fs, b.t, car, amp, (n as f64 * 1.234) % (2.0 * PI), ppm);
+        render(
+            &w,
+            &mut out,
+            0,
+            fs,
+            b.t,
+            car,
+            amp,
+            (n as f64 * 1.234) % (2.0 * PI),
+            ppm,
+        );
     }
     out
 }
 
 /// `secs` of the traffic.
-pub fn traffic_scene(chans: &[(f64, u8)], aircraft: usize, seed: u64, fs: f64, center_hz: f64, secs: f64) -> (Vec<C>, Vec<TxBurst>) {
+pub fn traffic_scene(
+    chans: &[(f64, u8)],
+    aircraft: usize,
+    seed: u64,
+    fs: f64,
+    center_hz: f64,
+    secs: f64,
+) -> (Vec<C>, Vec<TxBurst>) {
     let mut t = Traffic::new(chans, aircraft, seed, 30.0);
     let mut v = Vec::new();
     loop {
@@ -398,7 +464,10 @@ pub fn traffic_scene(chans: &[(f64, u8)], aircraft: usize, seed: u64, fs: f64, c
         }
         v.push(b);
     }
-    (render_bursts(&v, chans, fs, center_hz, secs, 0.0, 0.0, &[]), v)
+    (
+        render_bursts(&v, chans, fs, center_hz, secs, 0.0, 0.0, &[]),
+        v,
+    )
 }
 
 struct Live {
@@ -462,7 +531,9 @@ impl onair_core::Generator for HfdlGen {
             });
         }
         for l in &self.live {
-            render(&l.w, out, self.pos, self.fs, l.start, l.car, l.amp, l.phase, 0.0);
+            render(
+                &l.w, out, self.pos, self.fs, l.start, l.car, l.amp, l.phase, 0.0,
+            );
         }
         self.pos += out.len() as u64;
         let (fs, pos) = (self.fs, self.pos as f64);

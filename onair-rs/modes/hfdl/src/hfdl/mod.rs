@@ -199,7 +199,8 @@ pub struct HfdlRx {
 
 impl HfdlRx {
     pub fn new(fs: f64) -> HfdlRx {
-        let rs = ((fs / IN_RATE - 1.0).abs() > 1e-9 && fs > 0.0).then(|| Resampler::with_passband(fs, IN_RATE, 0.9));
+        let rs = ((fs / IN_RATE - 1.0).abs() > 1e-9 && fs > 0.0)
+            .then(|| Resampler::with_passband(fs, IN_RATE, 0.9));
         HfdlRx {
             rs,
             tmp: Vec::new(),
@@ -294,9 +295,7 @@ impl HfdlRx {
             let s = stations::station(id);
             Station {
                 id,
-                name: s
-                    .map(|s| text(stations::name_of(s)))
-                    .unwrap_or_default(),
+                name: s.map(|s| text(stations::name_of(s))).unwrap_or_default(),
                 pos: s.map(|s| (s.lat, s.lon)),
                 ..Default::default()
             }
@@ -328,12 +327,15 @@ impl HfdlRx {
             }
         }
         let slot = ((m.gs_id as u32) << 8) | (m.ac_id as u32 & 0xFF);
-        if (m.kind == "Logon confirm" || m.kind == "Logon resume confirm") && m.icao != 0 && m.ac_id >= 0 {
-            if self.ac_icao.len() < MAX_AIRCRAFT {
-                self.ac_icao.insert(slot, m.icao);
-            }
+        if (m.kind == "Logon confirm" || m.kind == "Logon resume confirm")
+            && m.icao != 0
+            && m.ac_id >= 0
+            && self.ac_icao.len() < MAX_AIRCRAFT
+        {
+            self.ac_icao.insert(slot, m.icao);
         }
-        if m.icao == 0 && m.ac_id > 0
+        if m.icao == 0
+            && m.ac_id > 0
             && let Some(&ic) = self.ac_icao.get(&slot)
         {
             m.icao = ic;
@@ -344,10 +346,17 @@ impl HfdlRx {
         if m.icao == 0 && m.ac_id <= 0 && m.reg.is_empty() {
             return;
         }
-        let key = if m.icao != 0 { m.icao } else { 0x100_0000 | slot };
+        let key = if m.icao != 0 {
+            m.icao
+        } else {
+            0x100_0000 | slot
+        };
         let mut idx = self.aircraft.iter().position(|a| a.key == key);
         if idx.is_none() && m.icao != 0 {
-            idx = self.aircraft.iter().position(|a| a.key == 0x100_0000 | slot);
+            idx = self
+                .aircraft
+                .iter()
+                .position(|a| a.key == 0x100_0000 | slot);
             if let Some(i) = idx {
                 self.aircraft[i].key = key;
             }
@@ -491,7 +500,17 @@ impl HfdlRx {
         out.tables.push(TableOut {
             key: "messages".into(),
             title: "HFDL messages".into(),
-            columns: cols(&["time s", "kHz", "ground station", "dir", "kind", "aircraft", "summary", "bit/s", "SNR dB"]),
+            columns: cols(&[
+                "time s",
+                "kHz",
+                "ground station",
+                "dir",
+                "kind",
+                "aircraft",
+                "summary",
+                "bit/s",
+                "SNR dB",
+            ]),
             rows: self
                 .messages
                 .iter()
@@ -520,14 +539,36 @@ impl HfdlRx {
         out.tables.push(TableOut {
             key: "aircraft".into(),
             title: "Aircraft".into(),
-            columns: cols(&["ICAO", "id", "registration", "flight", "ground station", "logged on", "position", "altitude ft", "position from", "messages", "kHz", "level dB", "age s"]),
+            columns: cols(&[
+                "ICAO",
+                "id",
+                "registration",
+                "flight",
+                "ground station",
+                "logged on",
+                "position",
+                "altitude ft",
+                "position from",
+                "messages",
+                "kHz",
+                "level dB",
+                "age s",
+            ]),
             rows: self
                 .aircraft
                 .iter()
                 .map(|a| {
                     vec![
-                        if a.icao != 0 { format!("{:06X}", a.icao) } else { String::new() },
-                        if a.ac_id > 0 { a.ac_id.to_string() } else { String::new() },
+                        if a.icao != 0 {
+                            format!("{:06X}", a.icao)
+                        } else {
+                            String::new()
+                        },
+                        if a.ac_id > 0 {
+                            a.ac_id.to_string()
+                        } else {
+                            String::new()
+                        },
                         a.reg.clone(),
                         a.flight.clone(),
                         a.gs_id.to_string(),
@@ -546,7 +587,19 @@ impl HfdlRx {
         out.tables.push(TableOut {
             key: "stations".into(),
             title: "Ground stations".into(),
-            columns: cols(&["id", "name", "position", "heard on kHz", "squitters", "messages", "UTC", "frame", "frequencies in use", "level dB", "age s"]),
+            columns: cols(&[
+                "id",
+                "name",
+                "position",
+                "heard on kHz",
+                "squitters",
+                "messages",
+                "UTC",
+                "frame",
+                "frequencies in use",
+                "level dB",
+                "age s",
+            ]),
             rows: self
                 .stations
                 .values()
@@ -555,14 +608,35 @@ impl HfdlRx {
                         g.id.to_string(),
                         g.name.clone(),
                         opt(g.pos.map(|(la, lo)| format!("{la:.1} {lo:.1}"))),
-                        if g.freq_hz > 0.0 { format!("{:.0}", g.freq_hz / 1e3) } else { String::new() },
+                        if g.freq_hz > 0.0 {
+                            format!("{:.0}", g.freq_hz / 1e3)
+                        } else {
+                            String::new()
+                        },
                         g.squitters.to_string(),
                         g.messages.to_string(),
-                        if g.squitters > 0 { if g.utc_sync { "yes" } else { "no" } } else { "" }.into(),
-                        if g.squitters > 0 { g.frame_index.to_string() } else { String::new() },
-                        g.active_khz.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(" "),
+                        if g.squitters > 0 {
+                            if g.utc_sync { "yes" } else { "no" }
+                        } else {
+                            ""
+                        }
+                        .into(),
+                        if g.squitters > 0 {
+                            g.frame_index.to_string()
+                        } else {
+                            String::new()
+                        },
+                        g.active_khz
+                            .iter()
+                            .map(|k| k.to_string())
+                            .collect::<Vec<_>>()
+                            .join(" "),
                         format!("{:.1}", g.level_db),
-                        if g.last > 0.0 { format!("{:.0}", now - g.last) } else { String::new() },
+                        if g.last > 0.0 {
+                            format!("{:.0}", now - g.last)
+                        } else {
+                            String::new()
+                        },
                     ]
                 })
                 .collect(),
@@ -570,14 +644,29 @@ impl HfdlRx {
         out.tables.push(TableOut {
             key: "channels".into(),
             title: "Channels".into(),
-            columns: cols(&["kHz", "ground station", "bursts", "good", "bad", "level dB", "SNR dB", "offset Hz", "noise dB", "last bit/s"]),
+            columns: cols(&[
+                "kHz",
+                "ground station",
+                "bursts",
+                "good",
+                "bad",
+                "level dB",
+                "SNR dB",
+                "offset Hz",
+                "noise dB",
+                "last bit/s",
+            ]),
             rows: self
                 .chans
                 .iter()
                 .map(|c| {
                     vec![
                         format!("{:.0}", c.dial / 1e3),
-                        if c.gs_id > 0 { c.gs_id.to_string() } else { String::new() },
+                        if c.gs_id > 0 {
+                            c.gs_id.to_string()
+                        } else {
+                            String::new()
+                        },
                         c.info.bursts.to_string(),
                         c.info.good.to_string(),
                         c.info.bad.to_string(),
@@ -585,7 +674,11 @@ impl HfdlRx {
                         format!("{:.1}", c.info.snr_db),
                         format!("{:.1}", c.info.cfo_hz),
                         format!("{:.1}", c.info.noise_db),
-                        if c.info.last_bps > 0 { c.info.last_bps.to_string() } else { String::new() },
+                        if c.info.last_bps > 0 {
+                            c.info.last_bps.to_string()
+                        } else {
+                            String::new()
+                        },
                     ]
                 })
                 .collect(),
@@ -604,7 +697,12 @@ impl Receiver for HfdlRx {
         self.setup();
         self.buf.clear();
         self.buf.extend(iq.iter().map(|&v| clean(v)));
-        let e: f64 = self.buf.iter().step_by(16).map(|v| v.norm_sqr() as f64).sum();
+        let e: f64 = self
+            .buf
+            .iter()
+            .step_by(16)
+            .map(|v| v.norm_sqr() as f64)
+            .sum();
         self.level = db(e / self.buf.len().div_ceil(16) as f64);
         let x = if let Some(r) = &mut self.rs {
             r.process(&self.buf, &mut self.tmp);
@@ -669,10 +767,24 @@ impl Receiver for HfdlRx {
         self.last_burst = -1e9;
     }
     fn params(&self) -> Vec<Param> {
-        let ch: Vec<String> = self.want.iter().map(|f| format!("{:.0}", f / 1e3)).collect();
+        let ch: Vec<String> = self
+            .want
+            .iter()
+            .map(|f| format!("{:.0}", f / 1e3))
+            .collect();
         vec![
-            Param::text("channels", "Channels (kHz, empty: every station channel in band)", &ch.join(" ")),
-            Param::float("expiry_s", "Aircraft leave the table after (s)", self.expiry, 60.0, 7.0 * 86400.0),
+            Param::text(
+                "channels",
+                "Channels (kHz, empty: every station channel in band)",
+                &ch.join(" "),
+            ),
+            Param::float(
+                "expiry_s",
+                "Aircraft leave the table after (s)",
+                self.expiry,
+                60.0,
+                7.0 * 86400.0,
+            ),
         ]
     }
     fn set_param(&mut self, key: &str, value: &str) -> onair_core::Result<()> {
@@ -681,7 +793,9 @@ impl Receiver for HfdlRx {
                 let mut v = Vec::new();
                 for t in value.split([' ', ',', ';']).filter(|t| !t.is_empty()) {
                     match t.parse::<f64>() {
-                        Ok(k) if k.is_finite() && (1000.0..=30000.0).contains(&k) => v.push(k * 1e3),
+                        Ok(k) if k.is_finite() && (1000.0..=30000.0).contains(&k) => {
+                            v.push(k * 1e3)
+                        }
                         _ => {
                             return Err(onair_core::Error::Format(format!(
                                 "\"{t}\": not a frequency in kHz (1000 to 30000)"
@@ -697,7 +811,9 @@ impl Receiver for HfdlRx {
                 self.expiry = value.trim().parse().unwrap_or(self.expiry);
                 Ok(())
             }
-            _ => Err(onair_core::Error::Unsupported(format!("no setting \"{key}\""))),
+            _ => Err(onair_core::Error::Unsupported(format!(
+                "no setting \"{key}\""
+            ))),
         }
     }
     fn set_tuning(&mut self, center: f64, offset: f64) {

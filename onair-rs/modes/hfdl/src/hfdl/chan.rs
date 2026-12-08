@@ -62,7 +62,9 @@ pub struct ChanInfo {
 
 static MF: LazyLock<Vec<f32>> = LazyLock::new(|| {
     let n = 6 * SPS as i32;
-    let mut v: Vec<f32> = (-n..=n).map(|i| rrc(i as f64 / SPS as f64, RRC_ALPHA) as f32).collect();
+    let mut v: Vec<f32> = (-n..=n)
+        .map(|i| rrc(i as f64 / SPS as f64, RRC_ALPHA) as f32)
+        .collect();
     let s: f32 = v.iter().sum();
     v.iter_mut().for_each(|x| *x /= s);
     v
@@ -92,7 +94,8 @@ pub fn rrc(t: f64, a: f64) -> f64 {
     }
     if (t.abs() - 1.0 / (4.0 * a)).abs() < 1e-9 {
         return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
     }
     let num = (PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos();
     num / (PI * t * (1.0 - (4.0 * a * t).powi(2)))
@@ -434,7 +437,11 @@ impl Chan {
         for sc in 0..8 {
             let sum: f64 = (0..M1_LEN)
                 .map(|j| {
-                    let s = if phy::m_bit(sc as i32, j as i32) != 0 { -1.0 } else { 1.0 };
+                    let s = if phy::m_bit(sc as i32, j as i32) != 0 {
+                        -1.0
+                    } else {
+                        1.0
+                    };
                     s * ms[j].re as f64
                 })
                 .sum();
@@ -483,15 +490,42 @@ impl Chan {
             let mut data = vec![C::default(); blocks * DATA_LEN];
             let mut probe_err = vec![1.0f64; blocks + 1];
             if mode == 2 {
-                sig2 = known_only(&mut u, uoff, t0, bf, &self.x, self.x_base, m1, &mut data, &mut probe_err, &scr);
+                sig2 = known_only(
+                    &mut u,
+                    uoff,
+                    t0,
+                    bf,
+                    &self.x,
+                    self.x_base,
+                    m1,
+                    &mut data,
+                    &mut probe_err,
+                    &scr,
+                );
             } else {
-                sig2 = equalise(&u, uoff, h, mode == 0, bps, blocks, pre, &scr, &mut data, &mut probe_err);
+                sig2 = equalise(
+                    &u,
+                    uoff,
+                    h,
+                    mode == 0,
+                    bps,
+                    blocks,
+                    pre,
+                    &scr,
+                    &mut data,
+                    &mut probe_err,
+                );
             }
             let mut soft = vec![0f32; ncoded];
             for s in 0..data.len() {
                 let blk = s / DATA_LEN;
                 let e = (0.5 * (probe_err[blk] + probe_err[blk + 1])).max(1e-4);
-                soft_bits(bps, data[s], (1.0 / e) as f32, &mut soft[s * bps..s * bps + bps]);
+                soft_bits(
+                    bps,
+                    data[s],
+                    (1.0 / e) as f32,
+                    &mut soft[s * bps..s * bps + bps],
+                );
             }
             pdu = decode_soft(m1, &soft);
             let mut msgs = vec![onair_hfdl::parse::Msg::default(); 2];
@@ -549,15 +583,15 @@ fn equalise(
     let mut err_known = 0f64;
     let mut n_known = 0usize;
     let run = |i: usize,
-                   known: Option<C>,
-                   mu: f32,
-                   di: usize,
-                   w: &mut Vec<C>,
-                   b: &mut [C; NB],
-                   dp: &mut [C; NB],
-                   theta: &mut f32,
-                   ek: &mut f64,
-                   nk: &mut usize|
+               known: Option<C>,
+               mu: f32,
+               di: usize,
+               w: &mut Vec<C>,
+               b: &mut [C; NB],
+               dp: &mut [C; NB],
+               theta: &mut f32,
+               ek: &mut f64,
+               nk: &mut usize|
      -> C {
         let v = &u[uoff + 2 * i - KL..uoff + 2 * i - KL + nf];
         let mut yv = C::default();
@@ -629,8 +663,18 @@ fn equalise(
     let mut di = 0;
     for blk in 0..blocks {
         for _ in 0..DATA_LEN {
-            data[di] = run(i, None, 0.15, di, &mut w, &mut b, &mut dp, &mut theta, &mut err_known, &mut n_known)
-                * scr[di] as f32;
+            data[di] = run(
+                i,
+                None,
+                0.15,
+                di,
+                &mut w,
+                &mut b,
+                &mut dp,
+                &mut theta,
+                &mut err_known,
+                &mut n_known,
+            ) * scr[di] as f32;
             i += 1;
             di += 1;
         }
@@ -756,6 +800,10 @@ fn known_only(
         e_all += e;
         n_all += T_LEN;
     }
-    probe_err[0] = if probe_err.len() > 1 { probe_err[1] } else { 1.0 };
+    probe_err[0] = if probe_err.len() > 1 {
+        probe_err[1]
+    } else {
+        1.0
+    };
     (e_all / n_all.max(1) as f64).max(1e-4)
 }

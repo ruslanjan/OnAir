@@ -675,6 +675,7 @@ fn generators_decode() {
             "marine_radar" => 9.0,
             "weather_radar" => 20.0,
             "ermes" | "eot" | "fanet" | "gbas_vdb" => 2.0,
+            "hfdl" => 3.0,
             _ => 0.5,
         };
         let n = (secs * d.info.sample_rate) as usize;

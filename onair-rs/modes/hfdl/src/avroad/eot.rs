@@ -235,7 +235,7 @@ impl Eot {
         self.m12 += self.rot12[k] * (a - old);
         self.m18 += self.rot18[k] * (a + old);
         self.n += 1;
-        if self.n % HOP == 0 {
+        if self.n.is_multiple_of(HOP) {
             let p = ((self.n / HOP) % PHASES as u64) as usize;
             let b = if self.m12.norm() > self.m18.norm() {
                 1
@@ -407,7 +407,7 @@ pub fn eot_data_bits(f: &EotFields) -> Vec<u8> {
 pub fn eot_frame_bits(d: &[u8], preamble: usize) -> Vec<u8> {
     let gpoly = b"1111001101000001111";
     let key = b"101011011101110000";
-    let mut r = vec![0u8; 63];
+    let mut r = [0u8; 63];
     for i in 0..45 {
         r[i] = d[44 - i];
     }

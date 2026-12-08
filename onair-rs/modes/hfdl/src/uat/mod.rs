@@ -346,7 +346,7 @@ impl UatRx {
             self.station(la, lo, slot, site, t);
         }
         for (id, name, text) in &d.products {
-            dec = dec.field(&format!("product_{id}"), text.clone());
+            dec = dec.field(format!("product_{id}"), text.clone());
             self.fisb.push_back((t, name.clone(), text.clone()));
             if self.fisb.len() > MAX_FISB {
                 self.fisb.pop_front();

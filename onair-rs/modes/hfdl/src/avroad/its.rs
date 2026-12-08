@@ -318,8 +318,7 @@ fn ivi(u: &mut Uper) -> String {
 
 fn cpm_vam(u: &mut Uper, kind: u64, o: &mut ItsMsg) -> String {
     u.skip(16);
-    let present;
-    if kind == 14 {
+    let present = if kind == 14 {
         if u.b() {
             return String::new();
         }
@@ -328,7 +327,7 @@ fn cpm_vam(u: &mut Uper, kind: u64, o: &mut ItsMsg) -> String {
             return String::new();
         }
         u.skip(2);
-        present = [
+        [
             (st, " station"),
             (se, " sensors"),
             (po, " objects"),
@@ -337,7 +336,7 @@ fn cpm_vam(u: &mut Uper, kind: u64, o: &mut ItsMsg) -> String {
         .iter()
         .filter(|x| x.0)
         .map(|x| x.1)
-        .collect::<String>();
+        .collect::<String>()
     } else {
         if u.b() {
             return String::new();
@@ -346,7 +345,7 @@ fn cpm_vam(u: &mut Uper, kind: u64, o: &mut ItsMsg) -> String {
         if u.b() {
             return String::new();
         }
-        present = [
+        [
             (lo, " low-freq"),
             (cl, " cluster"),
             (co, " cluster-op"),
@@ -355,8 +354,8 @@ fn cpm_vam(u: &mut Uper, kind: u64, o: &mut ItsMsg) -> String {
         .iter()
         .filter(|x| x.0)
         .map(|x| x.1)
-        .collect::<String>();
-    }
+        .collect::<String>()
+    };
     let st = u.get(8) as i32;
     let la = u.get(31) as i64 - 900000000;
     let lo = u.get(32) as i64 - 1800000000;

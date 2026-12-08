@@ -185,7 +185,9 @@ pub fn decode_soft(m1: usize, chan: &[f32]) -> Vec<u8> {
     let r = phy::rate(m1 as i32);
     let n = phy::coded_bits(m1 as i32) as usize;
     let pos = interleaver(m1);
-    let mut d: Vec<f32> = (0..n).map(|j| chan.get(pos[j] as usize).copied().unwrap_or(0.0)).collect();
+    let mut d: Vec<f32> = (0..n)
+        .map(|j| chan.get(pos[j] as usize).copied().unwrap_or(0.0))
+        .collect();
     if r.quarter != 0 {
         d = (0..n / 2).map(|j| d[2 * j] + d[2 * j + 1]).collect();
     }
@@ -302,7 +304,14 @@ fn put_pos_time(o: &mut Vec<u8>, flight: &str, lat: f64, lon: f64, utc_sec: i32)
 }
 
 /// Performance data HFNPDU (FF D1) with a position.
-pub fn perf_data(flight: &str, lat: f64, lon: f64, utc_sec: i32, gs_id: u8, freq_id: u8) -> Vec<u8> {
+pub fn perf_data(
+    flight: &str,
+    lat: f64,
+    lon: f64,
+    utc_sec: i32,
+    gs_id: u8,
+    freq_id: u8,
+) -> Vec<u8> {
     let mut o = vec![0xFF, 0xD1];
     put_pos_time(&mut o, flight, lat, lon, utc_sec);
     o.extend([2, 1, gs_id & 0x7F, freq_id]);
@@ -332,7 +341,11 @@ pub fn freq_data(flight: &str, lat: f64, lon: f64, utc_sec: i32, heard: &[GsMask
 
 fn with_parity(c: u8) -> u8 {
     let c = c & 0x7F;
-    if c.count_ones() % 2 == 0 { c | 0x80 } else { c }
+    if c.count_ones().is_multiple_of(2) {
+        c | 0x80
+    } else {
+        c
+    }
 }
 
 /// An ACARS block as ARINC 618 sends it, from SOH to DEL (odd parity, CRC-16 KERMIT low octet first).
@@ -370,7 +383,14 @@ pub fn acars_hfnpdu(reg: &str, label: &str, block_id: u8, text: &str) -> Vec<u8>
 
 /// A downlink MPDU from aircraft `ac_id` with its LPDUs.
 pub fn mpdu_down(gs_id: u8, ac_id: u8, l: &[Vec<u8>]) -> Vec<u8> {
-    let mut o = vec![0x03 | (((l.len() & 0xF) as u8) << 2), gs_id & 0x7F, ac_id, 0, 0, 0];
+    let mut o = vec![
+        0x03 | (((l.len() & 0xF) as u8) << 2),
+        gs_id & 0x7F,
+        ac_id,
+        0,
+        0,
+        0,
+    ];
     o.extend(l.iter().map(|x| (x.len() - 1) as u8));
     fcs_push(&mut o);
     for x in l {
