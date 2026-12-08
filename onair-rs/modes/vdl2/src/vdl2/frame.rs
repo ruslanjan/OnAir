@@ -89,12 +89,24 @@ pub fn frame(dst: Addr, src: Addr, control: u8, info: &[u8]) -> Vec<u8> {
 
 fn odd_parity(c: u8) -> u8 {
     let c = c & 0x7F;
-    if c.count_ones() % 2 == 0 { c | 0x80 } else { c }
+    if c.count_ones().is_multiple_of(2) {
+        c | 0x80
+    } else {
+        c
+    }
 }
 
 /// The information field of an ACARS frame: 0xFF 0xFF, SOH, mode, address, technical acknowledgement, label, block id, STX, text,
 /// ETX (or ETB when more blocks follow), the check sequence and DEL. Every character carries odd parity.
-pub fn acars_info(reg: &str, label: &str, block_id: u8, text: &str, ack: u8, mode: u8, last: bool) -> Vec<u8> {
+pub fn acars_info(
+    reg: &str,
+    label: &str,
+    block_id: u8,
+    text: &str,
+    ack: u8,
+    mode: u8,
+    last: bool,
+) -> Vec<u8> {
     let mut b = vec![mode];
     let r: Vec<u8> = reg.bytes().take(7).collect();
     b.extend(std::iter::repeat_n(b'.', 7 - r.len()));
@@ -121,7 +133,11 @@ pub fn acars_info(reg: &str, label: &str, block_id: u8, text: &str, ack: u8, mod
 
 /// An X.25 data packet carrying a CLNP data PDU with a COTP DT TPDU around `user`.
 pub fn x25_clnp_data(lcn: u16, ps: u8, pr: u8, src: &[u8], dst: &[u8], user: &[u8]) -> Vec<u8> {
-    let mut o = vec![0x10 | ((lcn >> 8) & 0xF) as u8, lcn as u8, ((pr & 7) << 5) | ((ps & 7) << 1)];
+    let mut o = vec![
+        0x10 | ((lcn >> 8) & 0xF) as u8,
+        lcn as u8,
+        ((pr & 7) << 5) | ((ps & 7) << 1),
+    ];
     let mut h = vec![0x81, 0, 0x01, 60, 0x1C, 0, 0, 0, 0];
     h.push(dst.len() as u8);
     h.extend_from_slice(dst);
@@ -140,8 +156,17 @@ pub fn x25_clnp_data(lcn: u16, ps: u8, pr: u8, src: &[u8], dst: &[u8], user: &[u
 
 /// An X.25 call request (BCD addresses, no facilities, the ICAO SNDCF call user data).
 pub fn x25_call_request(lcn: u16, called: &str, calling: &str) -> Vec<u8> {
-    let mut o = vec![0x10 | ((lcn >> 8) & 0xF) as u8, lcn as u8, 0x0B, ((calling.len() as u8) << 4) | (called.len() as u8 & 0xF)];
-    let all: Vec<u8> = called.bytes().chain(calling.bytes()).map(|c| c.wrapping_sub(b'0') & 0xF).collect();
+    let mut o = vec![
+        0x10 | ((lcn >> 8) & 0xF) as u8,
+        lcn as u8,
+        0x0B,
+        ((calling.len() as u8) << 4) | (called.len() as u8 & 0xF),
+    ];
+    let all: Vec<u8> = called
+        .bytes()
+        .chain(calling.bytes())
+        .map(|c| c.wrapping_sub(b'0') & 0xF)
+        .collect();
     for p in all.chunks(2) {
         o.push((p[0] << 4) | p.get(1).copied().unwrap_or(0));
     }

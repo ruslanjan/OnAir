@@ -97,7 +97,10 @@ fn read_acars(p: &[u8], m: &mut Msg) {
     }
     if end < 1 + 13 + 2 {
         m.summary = "ACARS: cut short".into();
-        line(&mut m.detail, &format!("ACARS: {} octets, too short", p.len()));
+        line(
+            &mut m.detail,
+            &format!("ACARS: {} octets, too short", p.len()),
+        );
         return;
     }
     let blk = &p[1..end];
@@ -106,7 +109,9 @@ fn read_acars(p: &[u8], m: &mut Msg) {
     let t7: Vec<u8> = blk[..bl].iter().map(|c| c & 0x7F).collect();
     let mut dec = vec![0u8; onair_acars::block::DECODED_CAP];
     let (a, dl) = onair_acars::block::parse(&t7, &mut dec);
-    if a.stage == onair_acars::block::Stage::Rejected || a.stage == onair_acars::block::Stage::Header {
+    if a.stage == onair_acars::block::Stage::Rejected
+        || a.stage == onair_acars::block::Stage::Header
+    {
         m.summary = "ACARS: not a valid block".into();
         line(&mut m.detail, "ACARS: the block layout is not valid");
         return;
@@ -120,7 +125,9 @@ fn read_acars(p: &[u8], m: &mut Msg) {
         m.flight = s(&a.flight_id).trim().to_string();
     }
     m.label = s(&a.label);
-    m.label_text = onair_acars::text::strip_nul(onair_acars::label::label_text(a.label[0], a.label[1])).to_string();
+    m.label_text =
+        onair_acars::text::strip_nul(onair_acars::label::label_text(a.label[0], a.label[1]))
+            .to_string();
     m.acars_text = s(&a.text[..a.text_len]);
     m.block_id = a.block_id;
     m.summary = acars_summary(m);
@@ -133,20 +140,39 @@ fn read_acars(p: &[u8], m: &mut Msg) {
             m.label,
             if m.label_text.is_empty() { "" } else { " " },
             m.label_text,
-            if a.block_id != 0 { a.block_id as char } else { '-' },
-            if m.acars_crc_ok { "" } else { ", check sequence FAILED" }
+            if a.block_id != 0 {
+                a.block_id as char
+            } else {
+                '-'
+            },
+            if m.acars_crc_ok {
+                ""
+            } else {
+                ", check sequence FAILED"
+            }
         ),
     );
     if !m.msg_num.is_empty() || !m.flight.is_empty() {
-        let ms = if m.msg_num.is_empty() { "-".to_string() } else { m.msg_num.clone() };
-        let fl = if m.flight.is_empty() { "-".to_string() } else { m.flight.clone() };
+        let ms = if m.msg_num.is_empty() {
+            "-".to_string()
+        } else {
+            m.msg_num.clone()
+        };
+        let fl = if m.flight.is_empty() {
+            "-".to_string()
+        } else {
+            m.flight.clone()
+        };
         line(&mut m.detail, &format!("  message {ms}, flight {fl}"));
     }
     if dl > 0 {
         line(&mut m.detail, &format!("  reading: {}", s(&dec[..dl])));
     }
     if !m.acars_text.is_empty() {
-        line(&mut m.detail, &format!("  text: {}", one_line(&m.acars_text, 400)));
+        line(
+            &mut m.detail,
+            &format!("  text: {}", one_line(&m.acars_text, 400)),
+        );
     }
     if m.acars_crc_ok {
         let (label, text) = (m.label.clone(), m.acars_text.clone());
@@ -180,7 +206,11 @@ pub fn reanalyse_joined(m: &mut Msg) {
         &format!(
             "Joined message of {} blocks{}:",
             m.acars_blocks,
-            if m.acars_incomplete { " (the last block did not arrive)" } else { "" }
+            if m.acars_incomplete {
+                " (the last block did not arrive)"
+            } else {
+                ""
+            }
         ),
     );
     m.summary = acars_summary(m);
@@ -251,12 +281,22 @@ fn analyse_text(m: &mut Msg, label: &str, text: &str) {
                 if c.crc_ok { "" } else { ", CRC FAILED" }
             ),
         );
-        line(&mut m.detail, &format!("  body (ASN.1 PER, not decoded): {}", c.body_hex));
+        line(
+            &mut m.detail,
+            &format!("  body (ASN.1 PER, not decoded): {}", c.body_hex),
+        );
         m.summary = format!("ACARS {label} FANS-1/A {what}");
     }
     if m.has_pos {
-        let alt = if m.has_alt { format!(" {} ft", m.alt_ft) } else { String::new() };
-        line(&mut m.detail, &format!("  position {:.4} {:.4}{alt} ({})", m.lat, m.lon, m.pos_kind));
+        let alt = if m.has_alt {
+            format!(" {} ft", m.alt_ft)
+        } else {
+            String::new()
+        };
+        line(
+            &mut m.detail,
+            &format!("  position {:.4} {:.4}{alt} ({})", m.lat, m.lon, m.pos_kind),
+        );
     }
 }
 
@@ -275,7 +315,9 @@ fn digits(s: &[u8], a: usize, n: usize) -> bool {
     a + n <= s.len() && s[a..a + n].iter().all(|c| c.is_ascii_digit())
 }
 fn num(s: &[u8], a: usize, n: usize) -> i32 {
-    s[a..a + n].iter().fold(0, |v, &c| v * 10 + (c - b'0') as i32)
+    s[a..a + n]
+        .iter()
+        .fold(0, |v, &c| v * 10 + (c - b'0') as i32)
 }
 
 /// [NS]ddddd[ ][EW]dddddd at `p`; `minutes`: DDMMm (else thousandths of a degree). Returns the end.
@@ -295,7 +337,10 @@ fn coords(s: &[u8], p: usize, minutes: bool) -> Option<(usize, f64, f64)> {
         if a % 1000 >= 600 || b % 1000 >= 600 {
             return None;
         }
-        ((a / 1000) as f64 + (a % 1000) as f64 / 600.0, (b / 1000) as f64 + (b % 1000) as f64 / 600.0)
+        (
+            (a / 1000) as f64 + (a % 1000) as f64 / 600.0,
+            (b / 1000) as f64 + (b % 1000) as f64 / 600.0,
+        )
     } else {
         (a as f64 / 1000.0, b as f64 / 1000.0)
     };
@@ -323,8 +368,18 @@ fn level_after(s: &[u8], e: usize) -> Option<i32> {
         f.push(&s[i + 1..j]);
         i = j;
     }
-    let is_time = |t: &[u8]| t.len() == 6 && digits(t, 0, 6) && num(t, 0, 2) < 24 && num(t, 2, 2) < 60 && num(t, 4, 2) < 60;
-    let k = if !f.is_empty() && !is_time(f[0]) { 1 } else { 0 };
+    let is_time = |t: &[u8]| {
+        t.len() == 6
+            && digits(t, 0, 6)
+            && num(t, 0, 2) < 24
+            && num(t, 2, 2) < 60
+            && num(t, 4, 2) < 60
+    };
+    let k = if !f.is_empty() && !is_time(f[0]) {
+        1
+    } else {
+        0
+    };
     if k < f.len() && is_time(f[k]) && k + 1 < f.len() {
         let fl = f[k + 1];
         if !fl.is_empty() && fl.len() <= 3 && digits(fl, 0, fl.len()) {
@@ -347,7 +402,11 @@ fn number(s: &[u8]) -> Option<(f64, usize)> {
     if n == d0 {
         return None;
     }
-    std::str::from_utf8(&s[..n]).ok()?.parse().ok().map(|v| (v, n))
+    std::str::from_utf8(&s[..n])
+        .ok()?
+        .parse()
+        .ok()
+        .map(|v| (v, n))
 }
 
 fn label16(s: &[u8]) -> Option<TextPos> {
@@ -394,10 +453,10 @@ fn label16(s: &[u8]) -> Option<TextPos> {
 /// A position in the text of an ACARS message: label 16 / 12 "N 51.470,W 0.450,35000", or a "POS" / "/PS" report.
 pub fn text_position(label: &str, text: &str) -> Option<TextPos> {
     let s = text.as_bytes();
-    if label == "16" || label == "12" {
-        if let Some(p) = label16(s) {
-            return Some(p);
-        }
+    if (label == "16" || label == "12")
+        && let Some(p) = label16(s)
+    {
+        return Some(p);
     }
     let tenths = label != "20";
     for key in [&b"POS"[..], &b"/PS"[..]] {
@@ -413,7 +472,11 @@ pub fn text_position(label: &str, text: &str) -> Option<TextPos> {
                     lat,
                     lon,
                     alt_ft: level_after(s, e),
-                    kind: if label == "20" { "label 20 POS report" } else { "POS report" },
+                    kind: if label == "20" {
+                        "label 20 POS report"
+                    } else {
+                        "POS report"
+                    },
                 });
             }
             f += 1;
@@ -430,14 +493,19 @@ pub fn arinc_crc(p: &[u8], init: u16) -> u16 {
     for &b in p {
         crc ^= (b as u16) << 8;
         for _ in 0..8 {
-            crc = if crc & 0x8000 != 0 { (crc << 1) ^ 0x1021 } else { crc << 1 };
+            crc = if crc & 0x8000 != 0 {
+                (crc << 1) ^ 0x1021
+            } else {
+                crc << 1
+            };
         }
     }
     crc
 }
 
 fn upper_or_digit(s: &[u8]) -> bool {
-    s.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+    s.iter()
+        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 fn hex_val(c: u8) -> Option<u8> {
     (c as char).to_digit(16).map(|v| v as u8)
@@ -517,7 +585,10 @@ impl Bits<'_> {
     fn get(&mut self, k: usize) -> u32 {
         let mut v = 0u32;
         for _ in 0..k {
-            let b = self.p.get(self.pos >> 3).map_or(0, |o| (o >> (7 - (self.pos & 7))) & 1);
+            let b = self
+                .p
+                .get(self.pos >> 3)
+                .map_or(0, |o| (o >> (7 - (self.pos & 7))) & 1);
             v = (v << 1) | b as u32;
             self.pos += 1;
         }
@@ -555,7 +626,11 @@ fn parse_groups(p: &[u8], out: &mut Adsc) -> bool {
         let tag = p[i];
         i += 1;
         let len = if tag == 4 {
-            if i + 1 < p.len() && matches!(p[i + 1], 1 | 2 | 7) { 3 } else { 2 }
+            if i + 1 < p.len() && matches!(p[i + 1], 1 | 2 | 7) {
+                3
+            } else {
+                2
+            }
         } else {
             match group_len(tag) {
                 Some(l) => l,
@@ -612,7 +687,11 @@ fn parse_groups(p: &[u8], out: &mut Adsc) -> bool {
                 let r = AdscRef {
                     valid: !invalid,
                     track_deg: h,
-                    ground_kt: if tag == 14 { spd as f64 / 2.0 } else { spd as f64 / 2000.0 },
+                    ground_kt: if tag == 14 {
+                        spd as f64 / 2.0
+                    } else {
+                        spd as f64 / 2000.0
+                    },
                     vs_fpm: vs,
                 };
                 if tag == 14 {
@@ -668,7 +747,9 @@ pub fn decode_adsc(text: &str, uplink: bool) -> Option<Adsc> {
     }
     let mut out = Adsc {
         ground: String::from_utf8_lossy(&s[st..st + gl]).into_owned(),
-        reg: String::from_utf8_lossy(&s[reg..reg + 7]).trim_start_matches('.').to_string(),
+        reg: String::from_utf8_lossy(&s[reg..reg + 7])
+            .trim_start_matches('.')
+            .to_string(),
         disconnect: which == 1,
         uplink,
         ..Adsc::default()
@@ -711,10 +792,23 @@ pub fn describe_adsc(m: &Adsc) -> String {
         m.reg,
         m.ground,
         if m.crc_ok { "good" } else { "FAILED" },
-        if m.complete || m.uplink { "" } else { ", groups cut short or unknown" }
+        if m.complete || m.uplink {
+            ""
+        } else {
+            ", groups cut short or unknown"
+        }
     );
     if let Some(p) = &m.pos {
-        const ACC: [&str; 8] = ["navigation lost", "< 30 nm", "< 15 nm", "< 8 nm", "< 4 nm", "< 1 nm", "< 0.25 nm", "< 0.05 nm"];
+        const ACC: [&str; 8] = [
+            "navigation lost",
+            "< 30 nm",
+            "< 15 nm",
+            "< 8 nm",
+            "< 4 nm",
+            "< 1 nm",
+            "< 0.25 nm",
+            "< 0.05 nm",
+        ];
         let mm = (p.time_sec / 60.0) as i32;
         s += &format!(
             "  {}: {:.5} {:.5}, {} ft, at {:02}:{:06.3} past the hour, accuracy {}{}{}\n",
@@ -725,8 +819,16 @@ pub fn describe_adsc(m: &Adsc) -> String {
             mm,
             p.time_sec - mm as f64 * 60.0,
             ACC[(p.accuracy & 7) as usize],
-            if p.redundancy_ok { "" } else { ", navigation redundancy lost" },
-            if p.tcas_ok { "" } else { ", TCAS not available" }
+            if p.redundancy_ok {
+                ""
+            } else {
+                ", navigation redundancy lost"
+            },
+            if p.tcas_ok {
+                ""
+            } else {
+                ", TCAS not available"
+            }
         );
     }
     if !m.flight_id.is_empty() {
@@ -774,7 +876,10 @@ pub struct Cpdlc {
 
 /// Finds the envelope of a CPDLC message (IMI AT1, CR1, CC1, DR1) and checks its CRC; the ASN.1 body is kept as hex.
 pub fn cpdlc_envelope(text: &str) -> Option<Cpdlc> {
-    let at = [".AT1", ".CR1", ".CC1", ".DR1"].iter().filter_map(|i| text.find(i)).min()?;
+    let at = [".AT1", ".CR1", ".CC1", ".DR1"]
+        .iter()
+        .filter_map(|i| text.find(i))
+        .min()?;
     let s = text.as_bytes();
     let gl = if at >= 7 && upper_or_digit(&s[at - 7..at]) {
         7
@@ -825,7 +930,10 @@ struct BitOut {
 }
 impl BitOut {
     fn new(n: usize) -> BitOut {
-        BitOut { b: vec![0; n], pos: 0 }
+        BitOut {
+            b: vec![0; n],
+            pos: 0,
+        }
     }
     fn put(&mut self, v: u32, k: usize) {
         for i in (0..k).rev() {
@@ -845,7 +953,10 @@ fn from_angle(mut deg: f64, bits: u32, msb: f64) -> u32 {
     if deg > 180.0 {
         deg -= 360.0;
     }
-    to_field((deg * (1u32 << (bits - 2)) as f64 / msb).round() as i64, bits)
+    to_field(
+        (deg * (1u32 << (bits - 2)) as f64 / msb).round() as i64,
+        bits,
+    )
 }
 
 /// Basic report group (tag 7).
@@ -919,7 +1030,14 @@ pub const REASM_TIMEOUT: f64 = 60.0;
 
 impl Reassembler {
     fn key(m: &Msg) -> String {
-        format!("{}@{:06X}/{}/{}/{}", m.reg, m.src, m.label, m.from_air, m.msg_num.get(..3).unwrap_or(""))
+        format!(
+            "{}@{:06X}/{}/{}/{}",
+            m.reg,
+            m.src,
+            m.label,
+            m.from_air,
+            m.msg_num.get(..3).unwrap_or("")
+        )
     }
 
     /// One good ACARS block.
@@ -927,9 +1045,14 @@ impl Reassembler {
         let k = Self::key(&m);
         let pos = self.held.iter().position(|h| h.0 == k);
         if m.acars_final {
-            let Some(i) = pos else { return Fed::Single(Box::new(m)) };
+            let Some(i) = pos else {
+                return Fed::Single(Box::new(m));
+            };
             let (_, _, mut parts) = self.held.remove(i);
-            if parts.iter().any(|p| p.block_id == m.block_id && p.acars_text == m.acars_text) {
+            if parts
+                .iter()
+                .any(|p| p.block_id == m.block_id && p.acars_text == m.acars_text)
+            {
                 return Fed::Single(Box::new(m));
             }
             parts.push(m);
@@ -938,7 +1061,12 @@ impl Reassembler {
         match pos {
             Some(i) => {
                 let h = &mut self.held[i];
-                if !h.2.iter().any(|p| p.block_id == m.block_id && p.acars_text == m.acars_text) && h.2.len() < 32 {
+                if !h
+                    .2
+                    .iter()
+                    .any(|p| p.block_id == m.block_id && p.acars_text == m.acars_text)
+                    && h.2.len() < 32
+                {
                     h.2.push(m);
                 }
                 h.1 = t;
@@ -992,9 +1120,15 @@ mod tests {
     #[test]
     fn text_positions() {
         let p = text_position("16", "N 51.470,W 0.450,35000,6, 290").unwrap();
-        assert!((p.lat - 51.47).abs() < 1e-9 && (p.lon + 0.45).abs() < 1e-9 && p.alt_ft == Some(35000));
+        assert!(
+            (p.lat - 51.47).abs() < 1e-9 && (p.lon + 0.45).abs() < 1e-9 && p.alt_ft == Some(35000)
+        );
         let p = text_position("H1", "POSN51283W001234,ABC,123456,350").unwrap();
-        assert!((p.lat - (51.0 + 283.0 / 600.0)).abs() < 1e-9 && (p.lon + 1.0 + 234.0 / 600.0).abs() < 1e-9 && p.alt_ft == Some(35000));
+        assert!(
+            (p.lat - (51.0 + 283.0 / 600.0)).abs() < 1e-9
+                && (p.lon + 1.0 + 234.0 / 600.0).abs() < 1e-9
+                && p.alt_ft == Some(35000)
+        );
         let p = text_position("20", "/PSN51300 E002300,,101010,240").unwrap();
         assert!((p.lat - 51.3).abs() < 1e-9 && (p.lon - 2.3).abs() < 1e-9);
         assert!(text_position("H1", "nothing here").is_none());
@@ -1018,7 +1152,11 @@ mod tests {
         let mut bad = t.into_bytes();
         let n = bad.len();
         bad[n - 6] = if bad[n - 6] == b'0' { b'1' } else { b'0' };
-        assert!(!decode_adsc(std::str::from_utf8(&bad).unwrap(), false).unwrap().crc_ok);
+        assert!(
+            !decode_adsc(std::str::from_utf8(&bad).unwrap(), false)
+                .unwrap()
+                .crc_ok
+        );
     }
 
     #[test]

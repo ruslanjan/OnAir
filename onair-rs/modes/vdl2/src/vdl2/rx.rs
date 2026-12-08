@@ -8,7 +8,7 @@
 
 use super::acars::{Fed, Msg, Reassembler, parse_frame};
 use super::frame::{HEADER_BITS, PREAMBLE};
-use crate::common::{Channelizer, channels_text, dist_nm, parse_channels, pos_plausible};
+use crate::common::{Channelizer, channels_text, dist_nm, parse_channels, pos_plausible_within};
 use crate::d8psk::{GRAY_BITS, SYMBOL_RATE};
 use onair_core::{Complex32, Decode, Hz, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
 use onair_dsp::fir::{Window, lowpass_taps_with};
@@ -28,7 +28,9 @@ pub const DEFAULT_CENTER: f64 = 136.85e6;
 
 /// The channels in use in Europe now.
 pub fn europe() -> Vec<f64> {
-    vec![136.675e6, 136.725e6, 136.775e6, 136.825e6, 136.850e6, 136.875e6, 136.900e6, 136.975e6]
+    vec![
+        136.675e6, 136.725e6, 136.775e6, 136.825e6, 136.850e6, 136.875e6, 136.900e6, 136.975e6,
+    ]
 }
 /// Europe from 2027: 136.700 to 136.975 MHz in 25 kHz steps.
 pub fn europe2027() -> Vec<f64> {
@@ -37,8 +39,9 @@ pub fn europe2027() -> Vec<f64> {
 /// Every VDL2 channel in use worldwide.
 pub fn world() -> Vec<f64> {
     vec![
-        131.250e6, 131.425e6, 131.450e6, 131.475e6, 131.525e6, 131.550e6, 131.725e6, 131.825e6, 136.650e6, 136.675e6, 136.700e6,
-        136.725e6, 136.750e6, 136.775e6, 136.800e6, 136.825e6, 136.850e6, 136.875e6, 136.900e6, 136.925e6, 136.950e6, 136.975e6,
+        131.250e6, 131.425e6, 131.450e6, 131.475e6, 131.525e6, 131.550e6, 131.725e6, 131.825e6,
+        136.650e6, 136.675e6, 136.700e6, 136.725e6, 136.750e6, 136.775e6, 136.800e6, 136.825e6,
+        136.850e6, 136.875e6, 136.900e6, 136.925e6, 136.950e6, 136.975e6,
     ]
 }
 
@@ -102,6 +105,7 @@ struct Aircraft {
     alt_ft: Option<i32>,
     pos_kind: String,
     rejects: u32,
+    pos_coarse: bool,
     kin: Option<(f64, f64)>,
     kin_adsc: bool,
     track_pts: Vec<(f64, f64, f64)>,
@@ -163,9 +167,13 @@ impl Default for Vdl2Rx {
 impl Vdl2Rx {
     pub fn new() -> Vdl2Rx {
         let h2 = lowpass_taps_with((15e3 / FS1) as f32, (6e3 / FS1) as f32, Window::Blackman);
-        let h3 = lowpass_taps_with((7.5e3 / FS1) as f32, (4e3 / FS1) as f32, Window::Blackman);
+        let h3 = lowpass_taps_with((6.5e3 / FS1) as f32, (4e3 / FS1) as f32, Window::Blackman);
         // first stage: pass 15 kHz, stop where the alias of a neighbour would fall into the channel (105 - 15 kHz)
-        let dec_taps = lowpass_taps_with((52.5e3 / RATE) as f32, (75e3 / RATE) as f32, Window::Kaiser { atten_db: 60.0 });
+        let dec_taps = lowpass_taps_with(
+            (52.5e3 / RATE) as f32,
+            (75e3 / RATE) as f32,
+            Window::Kaiser { atten_db: 60.0 },
+        );
         Vdl2Rx {
             center: DEFAULT_CENTER,
             offset: 0.0,
@@ -211,9 +219,22 @@ impl Vdl2Rx {
                     freq: f,
                     off,
                     in_band,
-                    cz: Channelizer::new(RATE, FS1, off + self.tune_err, Some(self.dec_taps.clone())),
-                    x1: if in_band { vec![Complex32::default(); RING] } else { Vec::new() },
-                    x2: if in_band { vec![Complex32::default(); RING] } else { Vec::new() },
+                    cz: Channelizer::new(
+                        RATE,
+                        FS1,
+                        off + self.tune_err,
+                        Some(self.dec_taps.clone()),
+                    ),
+                    x1: if in_band {
+                        vec![Complex32::default(); RING]
+                    } else {
+                        Vec::new()
+                    },
+                    x2: if in_band {
+                        vec![Complex32::default(); RING]
+                    } else {
+                        Vec::new()
+                    },
                     n1: 0,
                     n2: 0,
                     floor: 0.0,
@@ -241,7 +262,12 @@ impl Vdl2Rx {
             let x1 = std::mem::take(&mut k.x1);
             let x2 = std::mem::take(&mut k.x2);
             let n = k.n1;
-            k.cz = Channelizer::new(RATE, FS1, k.off + self.tune_err, Some(self.dec_taps.clone()));
+            k.cz = Channelizer::new(
+                RATE,
+                FS1,
+                k.off + self.tune_err,
+                Some(self.dec_taps.clone()),
+            );
             k.x1 = x1;
             k.x2 = x2;
             k.n1 = n;
@@ -285,7 +311,6 @@ impl Vdl2Rx {
     fn search(k: &mut Chan, h3_len: usize) {
         let span = (15.0 * T).ceil() as u64 + 1;
         const DET_THR: f32 = 0.56;
-        const DET_DROP: f32 = 0.88;
         while k.state == 0 && k.search_at + span < k.n2 {
             let t = k.search_at;
             if (t as f64) < 10.0 * T + h3_len as f64 {
@@ -309,7 +334,7 @@ impl Vdl2Rx {
                 eh += s[q].norm_sqr() as f64;
                 et += s[PRE - 1 - q].norm_sqr() as f64;
             }
-            let ener = k.floor > 0.0 && e > 3.0 * k.floor as f64 && eh.min(et) > 4.0 * 0.3 * e;
+            let ener = k.floor > 0.0 && e > 3.0 * k.floor as f64 && eh.min(et) > 4.0 * 0.45 * e;
             let mut m = 0.0f32;
             let mut d = (0.0f64, 0.0f64);
             if ener {
@@ -332,7 +357,9 @@ impl Vdl2Rx {
                 k.peak_at = t;
                 k.peak_d = d;
             }
-            if k.peak_on && (t + 1 >= k.peak_end || (m < k.peak_m * DET_DROP && m < DET_THR)) {
+            // the whole window is searched: a burst's own training sequence can follow a weaker find on its ramp or in the noise
+            // before it (the C++ ended the window early when the metric dropped, and so kept the false find)
+            if k.peak_on && t + 1 >= k.peak_end {
                 k.peak_on = false;
                 if k.peak_m >= DET_THR {
                     k.state = 1;
@@ -473,7 +500,8 @@ impl Vdl2Rx {
             if q >= PRE {
                 let stp = (idx - prev_idx).rem_euclid(8) as usize;
                 let b = GRAY_BITS[stp];
-                out.bits.extend_from_slice(&[(b >> 2) & 1, (b >> 1) & 1, b & 1]);
+                out.bits
+                    .extend_from_slice(&[(b >> 2) & 1, (b >> 1) & 1, b & 1]);
             }
             prev_idx = idx;
         }
@@ -505,7 +533,9 @@ impl Vdl2Rx {
             k.info.bad += 1;
         }
         k.state = 0;
-        k.search_at = k.search_at.max(k.b_at + ((PRE as f64 + 4.0) * T).ceil() as u64);
+        k.search_at = k
+            .search_at
+            .max(k.b_at + ((PRE as f64 + 4.0) * T).ceil() as u64);
         k.peak_on = false;
     }
 
@@ -521,7 +551,10 @@ impl Vdl2Rx {
                 Some((_, _, l)) => {
                     let bits = HEADER_BITS + 8 * (l.data_oct + l.fec_oct) as usize;
                     k.b_syms = bits.div_ceil(3);
-                    k.b_need = k.b_at + ((PRE + k.b_syms + 4) as f64 * T).ceil() as u64 + h3.len() as u64 + 8;
+                    k.b_need = k.b_at
+                        + ((PRE + k.b_syms + 4) as f64 * T).ceil() as u64
+                        + h3.len() as u64
+                        + 8;
                     if (k.b_need - k.b_at) as f64 > RING as f64 - 8192.0 {
                         Self::fail(k, false);
                     } else {
@@ -561,7 +594,14 @@ impl Vdl2Rx {
                 match parse_frame(&f[..f.len() - 2]) {
                     Some(m) => {
                         good += 1;
-                        out.push((m, k.freq, o.level_db, o.snr_db, o.cfo_hz + self.tune_err, t_sec));
+                        out.push((
+                            m,
+                            k.freq,
+                            o.level_db,
+                            o.snr_db,
+                            o.cfo_hz + self.tune_err,
+                            t_sec,
+                        ));
                     }
                     None => bad += 1,
                 }
@@ -593,7 +633,16 @@ impl Vdl2Rx {
 
     // ---------------------------------------------------------------- bookkeeping
 
-    fn add_message(&mut self, m: Msg, freq: f64, lvl: f32, snr: f32, cfo: f64, t: f64, out: &mut RxOutput) {
+    fn add_message(
+        &mut self,
+        m: Msg,
+        freq: f64,
+        lvl: f32,
+        snr: f32,
+        cfo: f64,
+        t: f64,
+        out: &mut RxOutput,
+    ) {
         if m.acars && m.acars_crc_ok {
             match self.reasm.feed(m, t) {
                 Fed::Held => {}
@@ -605,7 +654,16 @@ impl Vdl2Rx {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn finish(&mut self, m: Msg, freq: f64, lvl: f32, snr: f32, cfo: f64, t: f64, out: &mut RxOutput) {
+    fn finish(
+        &mut self,
+        m: Msg,
+        freq: f64,
+        lvl: f32,
+        snr: f32,
+        cfo: f64,
+        t: f64,
+        out: &mut RxOutput,
+    ) {
         self.dirty = true;
         let src_air = m.src_type == 1;
         let dst_air = m.dst_type == 1;
@@ -615,7 +673,10 @@ impl Vdl2Rx {
             let a = if src_air { m.src } else { m.dst };
             let mut c = match self.aircraft.iter().position(|x| x.icao == a) {
                 Some(i) => self.aircraft.remove(i),
-                None => Aircraft { icao: a, ..Aircraft::default() },
+                None => Aircraft {
+                    icao: a,
+                    ..Aircraft::default()
+                },
             };
             c.messages += 1;
             c.freq = freq;
@@ -642,17 +703,27 @@ impl Vdl2Rx {
             if m.has_pos && src_air {
                 // a position that needs an impossible speed from the last one is a bad decode: ignored (twice at most, then
                 // the new place is believed, so a real jump of a track does not lock the aircraft out)
-                let implausible = c.pos.is_some_and(|(la, lo, pt)| !pos_plausible(la, lo, pt, m.lat, m.lon, t));
-                if implausible && c.rejects < 2 {
+                // an XID location is given to a tenth of a degree: it is only a coarse reference, and never replaces a finer fix
+                let coarse = m.pos_kind.starts_with("XID");
+                let slack = if coarse || c.pos_coarse { 4.0 } else { 0.0 };
+                let implausible = c.pos.is_some_and(|(la, lo, pt)| {
+                    !pos_plausible_within(la, lo, pt, m.lat, m.lon, t, slack)
+                });
+                if coarse && c.pos.is_some_and(|p| !c.pos_coarse && t - p.2 < 300.0) {
+                    shown_pos = None;
+                } else if implausible && c.rejects < 2 {
                     c.rejects += 1;
                 } else {
                     c.rejects = 0;
                     c.pos = Some((m.lat, m.lon, t));
+                    c.pos_coarse = coarse;
                     if m.has_alt {
                         c.alt_ft = Some(m.alt_ft);
                     }
                     c.pos_kind = m.pos_kind.clone();
-                    c.track_pts.push((m.lat, m.lon, t));
+                    if !coarse {
+                        c.track_pts.push((m.lat, m.lon, t));
+                    }
                     if c.track_pts.len() > 24 {
                         c.track_pts.remove(0);
                     }
@@ -663,7 +734,8 @@ impl Vdl2Rx {
                         if seg > 3.0 && seg < 7200.0 {
                             let kt = dist_nm(p0.0, p0.1, p1.0, p1.1) / (seg / 3600.0);
                             if kt >= 15.0 {
-                                let (_, brg) = crate::common::dist_bearing_km(p0.0, p0.1, p1.0, p1.1);
+                                let (_, brg) =
+                                    crate::common::dist_bearing_km(p0.0, p0.1, p1.0, p1.1);
                                 c.kin = Some((kt, brg));
                             }
                         }
@@ -679,7 +751,10 @@ impl Vdl2Rx {
             let a = if src { m.src } else { m.dst };
             let mut g = match self.stations.iter().position(|x| x.addr == a) {
                 Some(i) => self.stations.remove(i),
-                None => Station { addr: a, ..Station::default() },
+                None => Station {
+                    addr: a,
+                    ..Station::default()
+                },
             };
             g.kind = if src { m.src_type } else { m.dst_type };
             g.last = t;
@@ -704,18 +779,21 @@ impl Vdl2Rx {
             shown_pos = Some((m.lat, m.lon));
         }
         self.decodes += 1;
-        let mut d = Decode::new(super::ID, format!("{:06X} > {:06X} {}", m.src, m.dst, m.summary))
-            .field("freq_mhz", format!("{:.3}", freq / 1e6))
-            .field("src", format!("{:06X}", m.src))
-            .field("src_type", onair_vdl2::avlc::addr_type_name(m.src_type))
-            .field("dst", format!("{:06X}", m.dst))
-            .field("dst_type", onair_vdl2::avlc::addr_type_name(m.dst_type))
-            .field("frame", &m.frame_name)
-            .field("proto", &m.proto)
-            .field("level_db", format!("{lvl:.1}"))
-            .field("snr_db", format!("{snr:.1}"))
-            .field("cfo_hz", format!("{cfo:.0}"))
-            .field("time_s", format!("{t:.3}"));
+        let mut d = Decode::new(
+            super::ID,
+            format!("{:06X} > {:06X} {}", m.src, m.dst, m.summary),
+        )
+        .field("freq_mhz", format!("{:.3}", freq / 1e6))
+        .field("src", format!("{:06X}", m.src))
+        .field("src_type", onair_vdl2::avlc::addr_type_name(m.src_type))
+        .field("dst", format!("{:06X}", m.dst))
+        .field("dst_type", onair_vdl2::avlc::addr_type_name(m.dst_type))
+        .field("frame", &m.frame_name)
+        .field("proto", &m.proto)
+        .field("level_db", format!("{lvl:.1}"))
+        .field("snr_db", format!("{snr:.1}"))
+        .field("cfo_hz", format!("{cfo:.0}"))
+        .field("time_s", format!("{t:.3}"));
         if !m.reg.is_empty() {
             d = d.field("reg", &m.reg);
         }
@@ -726,7 +804,9 @@ impl Vdl2Rx {
             d = d.field("label", &m.label);
         }
         if m.acars_blocks > 1 || m.acars_incomplete {
-            d = d.field("blocks", m.acars_blocks).field("incomplete", m.acars_incomplete);
+            d = d
+                .field("blocks", m.acars_blocks)
+                .field("incomplete", m.acars_incomplete);
         }
         if m.has_pos {
             d = d.field("pos_kind", &m.pos_kind);
@@ -762,11 +842,19 @@ impl Vdl2Rx {
                     opt(a.alt_ft.map(|v| v.to_string())),
                     opt(a.kin.map(|k| format!("{:.0}", k.0))),
                     opt(a.kin.map(|k| format!("{:.0}", k.1))),
-                    if a.station != 0 { format!("{:06X}", a.station) } else { String::new() },
+                    if a.station != 0 {
+                        format!("{:06X}", a.station)
+                    } else {
+                        String::new()
+                    },
                     a.messages.to_string(),
                     format!("{:.1}", a.level_db),
                     format!("{:.0}", now - a.last),
-                    if a.on_ground { "ground".into() } else { "air".into() },
+                    if a.on_ground {
+                        "ground".into()
+                    } else {
+                        "air".into()
+                    },
                 ]
             })
             .collect();
@@ -774,7 +862,8 @@ impl Vdl2Rx {
             key: "vdl2_aircraft".into(),
             title: "VDL2 aircraft".into(),
             columns: [
-                "ICAO", "Reg", "Flight", "MHz", "Lat", "Lon", "Alt ft", "GS kt", "Track", "Station", "Msgs", "dB", "Age s", "State",
+                "ICAO", "Reg", "Flight", "MHz", "Lat", "Lon", "Alt ft", "GS kt", "Track",
+                "Station", "Msgs", "dB", "Age s", "State",
             ]
             .iter()
             .map(|s| s.to_string())
@@ -800,7 +889,12 @@ impl Vdl2Rx {
         out.tables.push(TableOut {
             key: "vdl2_stations".into(),
             title: "VDL2 ground stations".into(),
-            columns: ["Address", "Type", "MHz", "Lat", "Lon", "Airports", "Msgs", "Age s"].iter().map(|s| s.to_string()).collect(),
+            columns: [
+                "Address", "Type", "MHz", "Lat", "Lon", "Airports", "Msgs", "Age s",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows,
         });
         let rows = self
@@ -809,25 +903,40 @@ impl Vdl2Rx {
             .map(|k| {
                 vec![
                     format!("{:.3}", k.freq / 1e6),
-                    if k.in_band { "yes".into() } else { "outside the capture".into() },
+                    if k.in_band {
+                        "yes".into()
+                    } else {
+                        "outside the capture".into()
+                    },
                     k.info.bursts.to_string(),
                     k.info.good.to_string(),
                     k.info.bad.to_string(),
                     k.info.frames.to_string(),
                     format!("{:.1}", k.info.snr_db),
                     format!("{:.0}", k.info.cfo_hz),
-                    if k.floor > 0.0 { format!("{:.1}", 10.0 * k.floor.log10()) } else { String::new() },
-                    if k.info.last_heard > 0.0 && now - k.info.last_heard < 2.0 { "active".into() } else { String::new() },
+                    if k.floor > 0.0 {
+                        format!("{:.1}", 10.0 * k.floor.log10())
+                    } else {
+                        String::new()
+                    },
+                    if k.info.last_heard > 0.0 && now - k.info.last_heard < 2.0 {
+                        "active".into()
+                    } else {
+                        String::new()
+                    },
                 ]
             })
             .collect();
         out.tables.push(TableOut {
             key: "vdl2_channels".into(),
             title: "VDL2 channels".into(),
-            columns: ["MHz", "In band", "Bursts", "Good", "Bad", "Frames", "SNR dB", "CFO Hz", "Noise dB", ""]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            columns: [
+                "MHz", "In band", "Bursts", "Good", "Bad", "Frames", "SNR dB", "CFO Hz",
+                "Noise dB", "",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows,
         });
     }
@@ -859,7 +968,11 @@ impl Receiver for Vdl2Rx {
                 let mut buf = std::mem::take(&mut self.scratch);
                 self.ch[ci].cz.process(part, &mut buf);
                 for &v in &buf {
-                    let v = if v.re.is_finite() && v.im.is_finite() { v } else { Complex32::default() };
+                    let v = if v.re.is_finite() && v.im.is_finite() {
+                        v
+                    } else {
+                        Complex32::default()
+                    };
                     Self::push(&mut self.ch[ci], &self.h2, v);
                 }
                 self.scratch = buf;
@@ -896,8 +1009,17 @@ impl Receiver for Vdl2Rx {
         let inb = self.ch.iter().filter(|k| k.in_band).count();
         RxStatus {
             locked: now - self.last_good < 30.0,
-            level_db: self.ch.iter().filter(|k| k.floor > 0.0).map(|k| 10.0 * k.floor.log10()).fold(-120.0, f32::max),
-            snr_db: if self.decodes > 0 { Some(self.last_snr) } else { None },
+            level_db: self
+                .ch
+                .iter()
+                .filter(|k| k.floor > 0.0)
+                .map(|k| 10.0 * k.floor.log10())
+                .fold(-120.0, f32::max),
+            snr_db: if self.decodes > 0 {
+                Some(self.last_snr)
+            } else {
+                None
+            },
             text: format!(
                 "{inb} of {} channels in the capture, {} aircraft, {} ground stations, tuning error {:.0} Hz, {} bad FCS",
                 self.ch.len().max(self.want.len()),
@@ -919,9 +1041,19 @@ impl Receiver for Vdl2Rx {
 
     fn params(&self) -> Vec<Param> {
         vec![
-            Param::text("channels", "Channels (MHz, or europe / europe2027 / world)", &channels_text(&self.want)),
+            Param::text(
+                "channels",
+                "Channels (MHz, or europe / europe2027 / world)",
+                &channels_text(&self.want),
+            ),
             Param::bool("track", "Follow the tuning error", self.track),
-            Param::float("tune_error", "Tuning error (Hz)", self.tune_err, -20_000.0, 20_000.0),
+            Param::float(
+                "tune_error",
+                "Tuning error (Hz)",
+                self.tune_err,
+                -20_000.0,
+                20_000.0,
+            ),
         ]
     }
 
@@ -950,16 +1082,95 @@ impl Receiver for Vdl2Rx {
                 Ok(v) if v.is_finite() && v.abs() <= 20_000.0 => self.pending_tune = Some(v),
                 _ => return bad("a number of Hz within 20 kHz"),
             },
-            _ => return Err(onair_core::Error::Unsupported(format!("no setting \"{key}\""))),
+            _ => {
+                return Err(onair_core::Error::Unsupported(format!(
+                    "no setting \"{key}\""
+                )));
+            }
         }
         Ok(())
     }
 
     fn set_tuning(&mut self, center: Hz, offset: Hz) {
-        if center.is_finite() && offset.is_finite() && center > 0.0 && (center != self.center || offset != self.offset) {
+        if center.is_finite()
+            && offset.is_finite()
+            && center > 0.0
+            && (center != self.center || offset != self.offset)
+        {
             self.center = center;
             self.offset = offset;
             self.rebuild = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod exp {
+    use super::*;
+    use crate::common::{Rng, add_noise};
+    use crate::d8psk::{PulseTable, Wave};
+
+    #[test]
+    #[ignore]
+    fn ser() {
+        let table = PulseTable::new();
+        for snr in [20.0, 15.0, 12.0, 10.0] {
+            let mut errs = 0;
+            let mut tot = 0;
+            let mut hdr_ok = 0;
+            let mut rng = Rng::new(9);
+            for trial in 0..40 {
+                let bits: Vec<u8> = (0..600).map(|_| rng.below(2) as u8).collect();
+                let mut w = Wave::new(&PREAMBLE, &bits);
+                w.start = 23000.0 + rng.uni() * 10.0;
+                w.amp = 0.08;
+                w.car_hz = 200.0 * (rng.uni() - 0.5) + 0.0;
+                w.phase = rng.uni() * 6.0;
+                let mut x = vec![Complex32::default(); 50000];
+                let sigma = (0.08f64 * 0.08 * 0.85 / 10f64.powf(snr / 10.0) * (RATE / SYMBOL_RATE)
+                    / 2.0)
+                    .sqrt() as f32;
+                add_noise(&mut x, sigma, &mut rng);
+                w.render(&table, &mut x, 0, RATE);
+                let mut rx = Vdl2Rx::new();
+                rx.set_tuning(DEFAULT_CENTER, 0.0);
+                rx.want = vec![DEFAULT_CENTER];
+                rx.setup();
+                let k = &mut rx.ch[0];
+                let mut buf = Vec::new();
+                k.cz.process(&x, &mut buf);
+                for &v in &buf {
+                    Vdl2Rx::push(k, &rx.h2, v);
+                }
+                Vdl2Rx::search(k, rx.h3.len());
+                if k.state != 1 {
+                    eprintln!("trial {trial}: no detect");
+                    continue;
+                }
+                let exp_at = (w.start / 5.0) as i64;
+                let o = Vdl2Rx::demod(k, &rx.h3, 200);
+                let Some(o) = o else {
+                    eprintln!("demod none at {} vs {}", k.b_at, exp_at);
+                    continue;
+                };
+                if (k.b_at as i64 - exp_at).abs() > 3 {
+                    eprintln!("at {} vs {}", k.b_at, exp_at);
+                }
+                for (a, b) in o.bits.iter().zip(&bits) {
+                    tot += 1;
+                    if a != b {
+                        errs += 1;
+                    }
+                }
+                let _ = trial;
+                if o.bits[..25] == bits[..25] {
+                    hdr_ok += 1;
+                }
+            }
+            eprintln!(
+                "snr {snr}: BER {:.4} hdr exact {hdr_ok}/40",
+                errs as f64 / tot.max(1) as f64
+            );
         }
     }
 }

@@ -36,8 +36,18 @@ impl Rs {
         for i in 255..512 {
             exp[i] = exp[i - 255];
         }
-        let mut rs = Rs { exp, log, nroots, gpoly: Vec::new(), roots: Vec::new(), fcr, prim };
-        rs.roots = (0..nroots).map(|i| rs.pow_a(prim * (fcr + i as i32))).collect();
+        let mut rs = Rs {
+            exp,
+            log,
+            nroots,
+            gpoly: Vec::new(),
+            roots: Vec::new(),
+            fcr,
+            prim,
+        };
+        rs.roots = (0..nroots)
+            .map(|i| rs.pow_a(prim * (fcr + i as i32)))
+            .collect();
         // generator: product of (x + root), coefficients lowest degree first while building
         let mut p = vec![1u8];
         for &r in &rs.roots {

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! OnAir modes: the VHF data links of aviation (VDL Modes 2, 3 and 4), ADS-L, Mode A/C replies and ASTERIX surveillance data.
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
 pub mod common;
 pub mod d8psk;

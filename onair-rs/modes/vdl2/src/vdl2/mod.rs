@@ -5,10 +5,10 @@
 
 pub mod acars;
 pub mod frame;
-pub mod tx;
 pub mod rx;
 #[cfg(test)]
 mod tests;
+pub mod tx;
 
 use onair_core::{Generator, ModeId, Receiver};
 

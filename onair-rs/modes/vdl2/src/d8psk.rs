@@ -47,7 +47,9 @@ impl Wave {
         }
         let mut cur = *w.ph.last().unwrap_or(&0);
         for c in bits.chunks(3) {
-            let b = (c[0] << 2) | (c.get(1).copied().unwrap_or(0) << 1) | c.get(2).copied().unwrap_or(0);
+            let b = (c[0] << 2)
+                | (c.get(1).copied().unwrap_or(0) << 1)
+                | c.get(2).copied().unwrap_or(0);
             cur = (cur + step_for_bits(b)) % 8;
             w.ph.push(cur);
             w.env.push(1.0);
@@ -90,7 +92,8 @@ impl Wave {
             let k1 = ((u + SPAN).floor() as i64).min(ns - 1);
             let mut acc = Complex32::new(0.0, 0.0);
             for k in k0..=k1 {
-                acc += pts[self.ph[k as usize] as usize] * (self.env[k as usize] * table.at(u - k as f64));
+                acc += pts[self.ph[k as usize] as usize]
+                    * (self.env[k as usize] * table.at(u - k as f64));
             }
             let ph = w * (i as f64 - self.start) + self.phase;
             out[(i - out_start) as usize] += acc * Complex32::new(ph.cos() as f32, ph.sin() as f32);
@@ -114,9 +117,17 @@ impl PulseTable {
         let v = (0..n)
             .map(|i| {
                 let x = i as f64 / RES as f64 - SPAN;
-                let s = if x.abs() < 1e-9 { 1.0 } else { (PI * x).sin() / (PI * x) };
+                let s = if x.abs() < 1e-9 {
+                    1.0
+                } else {
+                    (PI * x).sin() / (PI * x)
+                };
                 let d = 1.0 - 4.0 * a * a * x * x;
-                let c = if d.abs() < 1e-9 { PI / 4.0 } else { (PI * a * x).cos() / d };
+                let c = if d.abs() < 1e-9 {
+                    PI / 4.0
+                } else {
+                    (PI * a * x).cos() / d
+                };
                 let w = 0.5 + 0.5 * (PI * x / SPAN).cos();
                 (s * c * w) as f32
             })

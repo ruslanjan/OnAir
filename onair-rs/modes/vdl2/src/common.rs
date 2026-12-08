@@ -83,18 +83,41 @@ pub const MAX_POS_KT: f64 = 1500.0;
 
 /// A new position is plausible when getting there from the last one needs no more than [`MAX_POS_KT`]. Gaps shorter than 5 s count as
 /// 5 s, so two reports of the same moment cannot divide by zero.
-pub fn pos_plausible(prev_lat: f64, prev_lon: f64, prev_t: f64, lat: f64, lon: f64, t: f64) -> bool {
+pub fn pos_plausible(
+    prev_lat: f64,
+    prev_lon: f64,
+    prev_t: f64,
+    lat: f64,
+    lon: f64,
+    t: f64,
+) -> bool {
+    pos_plausible_within(prev_lat, prev_lon, prev_t, lat, lon, t, 0.0)
+}
+
+/// [`pos_plausible`] when the last position is only known to `slack_nm` (a coarse XID location).
+pub fn pos_plausible_within(
+    prev_lat: f64,
+    prev_lon: f64,
+    prev_t: f64,
+    lat: f64,
+    lon: f64,
+    t: f64,
+    slack_nm: f64,
+) -> bool {
     if !(lat.abs() <= 90.0 && lon.abs() <= 180.0) {
         return false;
     }
     let dt = (t - prev_t).abs().max(5.0);
-    dist_nm(prev_lat, prev_lon, lat, lon) / (dt / 3600.0) <= MAX_POS_KT
+    (dist_nm(prev_lat, prev_lon, lat, lon) - slack_nm).max(0.0) / (dt / 3600.0) <= MAX_POS_KT
 }
 
 /// Parses a channel list: frequencies in MHz (or Hz when above 1e5) separated by commas, spaces or semicolons. Bad entries are refused.
 pub fn parse_channels(s: &str, lo_mhz: f64, hi_mhz: f64) -> Option<Vec<f64>> {
     let mut v = Vec::new();
-    for w in s.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|w| !w.is_empty()) {
+    for w in s
+        .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
+        .filter(|w| !w.is_empty())
+    {
         let x: f64 = w.parse().ok()?;
         let mhz = if x > 1e5 { x / 1e6 } else { x };
         if !(mhz.is_finite() && mhz >= lo_mhz && mhz <= hi_mhz) {
@@ -112,7 +135,10 @@ pub fn parse_channels(s: &str, lo_mhz: f64, hi_mhz: f64) -> Option<Vec<f64>> {
 
 /// Channel list as text (MHz, three decimals).
 pub fn channels_text(v: &[f64]) -> String {
-    v.iter().map(|f| format!("{:.3}", f / 1e6)).collect::<Vec<_>>().join(" ")
+    v.iter()
+        .map(|f| format!("{:.3}", f / 1e6))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// One channel of a wide capture: a mixer to bring it to 0 Hz and a decimator (or resampler) to the channel rate.
@@ -141,7 +167,14 @@ impl Channelizer {
         } else {
             (None, Some(Resampler::with_passband(in_rate, out_rate, 0.9)))
         };
-        Channelizer { rot: (1.0, 0.0), step: (w.cos(), w.sin()), renorm: 0, dec, rs, mix: Vec::new() }
+        Channelizer {
+            rot: (1.0, 0.0),
+            step: (w.cos(), w.sin()),
+            renorm: 0,
+            dec,
+            rs,
+            mix: Vec::new(),
+        }
     }
 
     /// Mixes and decimates `x` into `out` (cleared first). Non-finite input samples count as zero.
@@ -151,8 +184,15 @@ impl Channelizer {
         let (mut a, mut b) = self.rot;
         let (s, t) = self.step;
         for v in x {
-            let (re, im) = if v.re.is_finite() && v.im.is_finite() { (v.re as f64, v.im as f64) } else { (0.0, 0.0) };
-            self.mix.push(Complex32::new((re * a - im * b) as f32, (re * b + im * a) as f32));
+            let (re, im) = if v.re.is_finite() && v.im.is_finite() {
+                (v.re as f64, v.im as f64)
+            } else {
+                (0.0, 0.0)
+            };
+            self.mix.push(Complex32::new(
+                (re * a - im * b) as f32,
+                (re * b + im * a) as f32,
+            ));
             let na = a * s - b * t;
             b = a * t + b * s;
             a = na;
@@ -233,7 +273,10 @@ pub fn hex(p: &[u8]) -> String {
 
 /// A short one-line form of a text: line breaks as spaces, at most `max` characters, "..." when cut.
 pub fn one_line(s: &str, max: usize) -> String {
-    let t: String = s.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
+    let t: String = s
+        .chars()
+        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+        .collect();
     if t.chars().count() > max {
         let cut: String = t.chars().take(max).collect();
         format!("{cut}...")
@@ -247,7 +290,13 @@ pub mod testutil {
     use onair_core::{Complex32, Decode, Generator, Receiver, RxOutput};
 
     /// Runs `seconds` of the generator through the receiver in blocks of `block` samples; returns every decode.
-    pub fn run(g: &mut dyn Generator, rx: &mut dyn Receiver, rate: f64, seconds: f64, block: usize) -> (Vec<Decode>, RxOutput) {
+    pub fn run(
+        g: &mut dyn Generator,
+        rx: &mut dyn Receiver,
+        rate: f64,
+        seconds: f64,
+        block: usize,
+    ) -> (Vec<Decode>, RxOutput) {
         let total = (seconds * rate) as usize;
         let mut buf = vec![Complex32::default(); block.max(1)];
         let mut all = Vec::new();
@@ -290,7 +339,9 @@ pub mod testutil {
         let mut out = RxOutput::default();
         rx.process(&[], &mut out);
         let mut r = super::Rng::new(5);
-        let noise: Vec<Complex32> = (0..50_000).map(|_| Complex32::new(r.gauss() as f32, r.gauss() as f32)).collect();
+        let noise: Vec<Complex32> = (0..50_000)
+            .map(|_| Complex32::new(r.gauss() as f32, r.gauss() as f32))
+            .collect();
         rx.process(&noise, &mut out);
         let mut junk = vec![Complex32::new(f32::NAN, f32::INFINITY); 5000];
         junk[100] = Complex32::new(1e30, -1e30);
