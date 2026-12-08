@@ -4,3 +4,4 @@ WirelessHART	whart
 Sigfox	sigfox
 Amazon Sidewalk	sidewalk
 Flipper Zero Sub-GHz chat	flipper_chat
+LoRa (raw)	lora_raw

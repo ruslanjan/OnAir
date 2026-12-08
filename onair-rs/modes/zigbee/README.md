@@ -61,6 +61,14 @@ decrypted (as the Flipper app does) with the replay guard; plain lines are shown
 text and a table. Test signal: the C++ conversation (two Flippers, plain and encrypted lines with the password "onair", one
 of three packets).
 
+### `lora_raw` - LoRa (raw) (core/src/loraraw)
+
+Plain LoRa at 1.2 Msps (the channel at 0 Hz): one channel filter per bandwidth searched (125 / 250 / 500 kHz or 62.5 kHz when
+set), a demodulator per spreading factor (SF7 - SF12, or SF5 - SF12 when set), sync words 0x12 (or 0x12 / 0x34 / 0x2B), LDRO
+automatic or set. The LoRa PHY is the mesh crate's (`onair-mode-mesh::phy`, after gr-lora_sdr). Each frame with a good CRC
+(or none) is one decode: bytes as hex and text, SF, bandwidth, coding rate, sync word, SNR, level, offset; a frame locked by two
+settings is reported once. Test signal: the C++ schedule of nine frames.
+
 ## Tests (`cargo test --release -p onair-mode-zigbee`)
 
 * Zigbee O-QPSK: all 12 frames at 30 dB; all but at most one at 4 dB SNR (in 2 MHz) with a +60 kHz offset and a +40 ppm clock
@@ -75,10 +83,15 @@ of three packets).
   200 kHz) with +3 kHz over a 2 Msps capture; a 1.2 Msps capture with the centre unknown.
 * Flipper chat: AES-256-GCM matches NIST test case 16; two passes of the conversation (12 lines, decrypted) at 12 dB (in
   100 kHz) with +8 kHz offset; without a key at 1 Msps and -10 kHz the encrypted lines show as not readable.
+* LoRa (raw): the whole nine-frame schedule found by the automatic search at 0 dB SNR (in 125 kHz) with +5 kHz and 20 ppm;
+  SF9 / 125 kHz with sync word 0x34 at -8 dB; a sync word not searched gives nothing.
 * Blocks of 1, 37 and 4096 samples give the same decodes; empty, NaN, huge and random input and 20 000 random PSDUs do not panic.
 
 ## Not ported
 
+* LoRa (raw): implicit-header frames (the mesh crate's `Params` has no implicit header mode: wanted change below), the
+  frequency-domain channeliser for three bandwidths (the time-domain one is used), the Signal Lab search and the wideband survey
+  (loraraw_lab.cpp, loraraw_survey.cpp), the channel offset setting (the engine tunes the channel).
 * Flipper chat: sending lines (the transmitter): the Rust receiver API has no transmit path.
 
 * Zigbee / Thread: the key store and decryption of the C++ (link keys, ZigBeeAlliance09, install codes), the PCAP writer, the wire

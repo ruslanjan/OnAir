@@ -121,7 +121,10 @@ fn ghash(h: u128, aad: &[u8], c: &[u8]) -> u128 {
             s = gmul(s ^ u128::from_be_bytes(b), h);
         }
     }
-    gmul(s ^ (((aad.len() as u128 * 8) << 64) | (c.len() as u128 * 8)), h)
+    gmul(
+        s ^ (((aad.len() as u128 * 8) << 64) | (c.len() as u128 * 8)),
+        h,
+    )
 }
 
 fn ctr(aes: &Aes256, iv: &[u8; 12], data: &mut [u8]) {

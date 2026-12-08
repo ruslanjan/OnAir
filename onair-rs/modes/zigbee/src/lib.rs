@@ -13,6 +13,7 @@ use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
 pub mod flipper;
 pub mod ieee154;
+pub mod loraraw;
 pub mod sidewalk;
 pub mod sigfox;
 pub mod util;
@@ -119,6 +120,18 @@ fn flipper_gen() -> Box<dyn Generator> {
     ))
 }
 
+pub const LORARAW: ModeId = ModeId("lora_raw");
+/// LoRa (raw): 1.2 Msps holds a 500 kHz channel at 0 Hz.
+pub const LORARAW_RATE: f64 = 1.2e6;
+
+fn loraraw_rx() -> Box<dyn Receiver> {
+    Box::new(loraraw::rx::LoraRawReceiver::new(LORARAW, LORARAW_RATE))
+}
+fn loraraw_gen() -> Box<dyn Generator> {
+    let c = loraraw::testsig::GenConfig::new(LORARAW_RATE, loraraw::testsig::schedule(0x12));
+    Box::new(loraraw::testsig::LoraRawGen::new(LORARAW, c))
+}
+
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
     ModeDef {
@@ -212,7 +225,7 @@ pub const MODES: &[ModeDef] = &[
             name: "Flipper Zero Sub-GHz chat",
             group: MESH,
             blurb: "Flipper Zero Sub-GHz chat: the lines Flippers send on 433.92 MHz, plain or AES-encrypted with your chat password (receive only here)",
-            default_frequency: proto_default_hz(),
+            default_frequency: flipper::proto::DEFAULT_HZ,
             sample_rate: FLIPPER_RATE,
             source_rate: 2.0e6,
             bandwidth: 100.0e3,
@@ -223,8 +236,21 @@ pub const MODES: &[ModeDef] = &[
         receiver: flipper_rx,
         generator: Some(flipper_gen),
     },
+    ModeDef {
+        info: ModeInfo {
+            id: LORARAW,
+            name: "LoRa (raw)",
+            group: MESH,
+            blurb: "LoRa (raw): point-to-point LoRa frames as hex and text, SF / bandwidth set or searched (receive only, no decryption)",
+            default_frequency: 868.1e6,
+            sample_rate: LORARAW_RATE,
+            source_rate: 2.0e6,
+            bandwidth: 250.0e3,
+            band_center: 0.0,
+            audio: false,
+            keys: "lora raw p2p point to point sx127x sx126x sx1276 sx1262 rfm95 ra-02 chirp spread spectrum css 433 868 915 eu868 us915 sf7 sf12 spreading factor implicit header sync word 0x12 arduino esp32 heltec ttgo",
+        },
+        receiver: loraraw_rx,
+        generator: Some(loraraw_gen),
+    },
 ];
-
-const fn proto_default_hz() -> f64 {
-    flipper::proto::DEFAULT_HZ
-}
