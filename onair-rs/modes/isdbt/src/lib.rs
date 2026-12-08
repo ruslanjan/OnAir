@@ -12,6 +12,7 @@
 // `!(x > y)` is meant: it is also true for NaN
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+pub mod arib;
 pub mod isdbt;
 
 use onair_core::ModeDef;

@@ -139,3 +139,50 @@ fn bench_split() {
     rx.feed(&f);
     eprintln!("rx 8 frames {:?} packets {}", t.elapsed(), rx.packets.len());
 }
+
+#[test]
+fn bit_delay_two_symbols_model_and_8mhz() {
+    let p = Params {
+        mode: 2,
+        guard: GI8,
+        partial: false,
+        layer: [Layer::new(13, QAM16, R12, 1), Layer::default(), Layer::default()],
+        bit_delay_two_symbols: true,
+        bw_mhz: 8,
+        ..Params::default()
+    };
+    let (c, rx) = run(&Case { p, frames: 13, snr: 20.0, cfo: 5_000.0, ppm: 0.0, block: 4096 });
+    eprintln!("{c:?} width {}", rx.channel_width());
+    assert_eq!(rx.channel_width(), 8);
+    expect(&c, &p, 2);
+}
+
+#[test]
+fn tsb_one_segment() {
+    let p = Params {
+        mode: 3,
+        guard: GI8,
+        partial: true,
+        layer: [Layer::new(1, QPSK, R12, 2), Layer::default(), Layer::default()],
+        tsb: 1,
+        ..Params::default()
+    };
+    let (c, rx) = run(&Case { p, frames: 9, snr: 12.0, cfo: 1_500.0, ppm: 3.0, block: 1000 });
+    eprintln!("{c:?} snr {:.1}", rx.snr_db());
+    expect(&c, &p, 2);
+}
+
+#[test]
+fn tsb_three_segments_with_dqpsk() {
+    let p = Params {
+        mode: 3,
+        guard: GI16,
+        partial: true,
+        layer: [Layer::new(1, DQPSK, R12, 1), Layer::new(2, QAM16, R12, 1), Layer::default()],
+        tsb: 3,
+        ..Params::default()
+    };
+    let (c, rx) = run(&Case { p, frames: 9, snr: 20.0, cfo: -2_500.0, ppm: 0.0, block: 4096 });
+    eprintln!("{c:?} snr {:.1}", rx.snr_db());
+    expect(&c, &p, 2);
+}
