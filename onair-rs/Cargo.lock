@@ -2085,12 +2085,682 @@ dependencies = [
 ]
 
 [[package]]
+name = "onair-mode-airband"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-atsc"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-atsc3"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-atv"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-bgan"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-cell"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-chanvoice"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-cishf"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-cmmb"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-cubesat"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-cw"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dab"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dect"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dgps"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dji"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dmr"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-drm"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dtmb"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dvbc"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dvbs"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dvbsh"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-dvbt"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-fldigi"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-fy3"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-fygeo"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-general"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-globalstar"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-gnss"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-halow"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-hamsci"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-hdr"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-hfbeacon"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-hfdl"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-hfutil"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-ifkp"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-iridium"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-isdbt"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-ism"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-kaal"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-kaws"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-marine"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-mesh"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-modebuilder"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-mpt1327"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-nrf24"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-pactor"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-pager"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-plugins"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-sarsat"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-satmisc"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-sd3"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-sferics"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-sonde"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-ssdv"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-tdscdma"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-tvcore"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-uplink"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-vdl2"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-wb"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-wifi"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-wsjt"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-wxsat"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-x40a"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-x40b"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-x40c"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-xband"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
+name = "onair-mode-zigbee"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "onair-core",
+ "onair-dsp",
+]
+
+[[package]]
 name = "onair-modes"
 version = "0.1.0"
 dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-airband",
+ "onair-mode-atsc",
+ "onair-mode-atsc3",
+ "onair-mode-atv",
+ "onair-mode-bgan",
+ "onair-mode-cell",
+ "onair-mode-chanvoice",
+ "onair-mode-cishf",
+ "onair-mode-cmmb",
+ "onair-mode-cubesat",
+ "onair-mode-cw",
+ "onair-mode-dab",
+ "onair-mode-dect",
+ "onair-mode-dgps",
+ "onair-mode-dji",
+ "onair-mode-dmr",
+ "onair-mode-drm",
+ "onair-mode-dtmb",
+ "onair-mode-dvbc",
+ "onair-mode-dvbs",
+ "onair-mode-dvbsh",
+ "onair-mode-dvbt",
+ "onair-mode-fldigi",
+ "onair-mode-fy3",
+ "onair-mode-fygeo",
+ "onair-mode-general",
+ "onair-mode-globalstar",
+ "onair-mode-gnss",
+ "onair-mode-halow",
+ "onair-mode-hamsci",
+ "onair-mode-hdr",
+ "onair-mode-hfbeacon",
+ "onair-mode-hfdl",
+ "onair-mode-hfutil",
+ "onair-mode-ifkp",
+ "onair-mode-iridium",
+ "onair-mode-isdbt",
+ "onair-mode-ism",
+ "onair-mode-kaal",
+ "onair-mode-kaws",
+ "onair-mode-marine",
+ "onair-mode-mesh",
+ "onair-mode-modebuilder",
+ "onair-mode-mpt1327",
+ "onair-mode-nrf24",
+ "onair-mode-pactor",
+ "onair-mode-pager",
+ "onair-mode-plugins",
+ "onair-mode-sarsat",
+ "onair-mode-satmisc",
+ "onair-mode-sd3",
+ "onair-mode-sferics",
+ "onair-mode-sonde",
+ "onair-mode-ssdv",
+ "onair-mode-tdscdma",
+ "onair-mode-tvcore",
+ "onair-mode-uplink",
+ "onair-mode-vdl2",
+ "onair-mode-wb",
+ "onair-mode-wifi",
+ "onair-mode-wsjt",
+ "onair-mode-wxsat",
+ "onair-mode-x40a",
+ "onair-mode-x40b",
+ "onair-mode-x40c",
+ "onair-mode-xband",
+ "onair-mode-zigbee",
  "onair_acars",
  "onair_adsb",
  "onair_ax25",

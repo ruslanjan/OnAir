@@ -25,15 +25,4 @@ pub mod analog; // FM broadcast, NFM, AM, USB, LSB
 pub mod aprs;
 pub mod pocsag;
 
-use onair_core::{Generator, ModeInfo, Receiver};
-
-/// One mode: what it is, and how to make its receiver and test signal.
-#[derive(Clone, Copy, Debug)]
-pub struct ModeDef {
-    pub info: ModeInfo,
-    /// Makes a new receiver (complex input at `info.sample_rate`).
-    pub receiver: fn() -> Box<dyn Receiver>,
-    /// Makes the test-signal generator (output at `info.sample_rate`), if the
-    /// mode has one.
-    pub generator: Option<fn() -> Box<dyn Generator>>,
-}
+pub use onair_core::ModeDef;

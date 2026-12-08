@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "modes/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +16,73 @@ onair-dsp = { path = "crates/onair-dsp" }
 onair-source = { path = "crates/onair-source" }
 onair-modes = { path = "crates/onair-modes" }
 onair-engine = { path = "crates/onair-engine" }
+onair-mode-cmmb = { path = "modes/cmmb" }
+onair-mode-atv = { path = "modes/atv" }
+onair-mode-dvbc = { path = "modes/dvbc" }
+onair-mode-dvbsh = { path = "modes/dvbsh" }
+onair-mode-dtmb = { path = "modes/dtmb" }
+onair-mode-dvbs = { path = "modes/dvbs" }
+onair-mode-isdbt = { path = "modes/isdbt" }
+onair-mode-atsc3 = { path = "modes/atsc3" }
+onair-mode-atsc = { path = "modes/atsc" }
+onair-mode-dvbt = { path = "modes/dvbt" }
+onair-mode-tvcore = { path = "modes/tvcore" }
+onair-mode-modebuilder = { path = "modes/modebuilder" }
+onair-mode-kaws = { path = "modes/kaws" }
+onair-mode-kaal = { path = "modes/kaal" }
+onair-mode-plugins = { path = "modes/plugins" }
+onair-mode-wb = { path = "modes/wb" }
+onair-mode-hfbeacon = { path = "modes/hfbeacon" }
+onair-mode-cishf = { path = "modes/cishf" }
+onair-mode-pactor = { path = "modes/pactor" }
+onair-mode-hfutil = { path = "modes/hfutil" }
+onair-mode-general = { path = "modes/general" }
+onair-mode-ifkp = { path = "modes/ifkp" }
+onair-mode-cw = { path = "modes/cw" }
+onair-mode-fldigi = { path = "modes/fldigi" }
+onair-mode-wsjt = { path = "modes/wsjt" }
+onair-mode-wifi = { path = "modes/wifi" }
+onair-mode-nrf24 = { path = "modes/nrf24" }
+onair-mode-zigbee = { path = "modes/zigbee" }
+onair-mode-halow = { path = "modes/halow" }
+onair-mode-mesh = { path = "modes/mesh" }
+onair-mode-dect = { path = "modes/dect" }
+onair-mode-ism = { path = "modes/ism" }
+onair-mode-pager = { path = "modes/pager" }
+onair-mode-tdscdma = { path = "modes/tdscdma" }
+onair-mode-cell = { path = "modes/cell" }
+onair-mode-mpt1327 = { path = "modes/mpt1327" }
+onair-mode-chanvoice = { path = "modes/chanvoice" }
+onair-mode-dmr = { path = "modes/dmr" }
+onair-mode-sferics = { path = "modes/sferics" }
+onair-mode-hamsci = { path = "modes/hamsci" }
+onair-mode-ssdv = { path = "modes/ssdv" }
+onair-mode-sonde = { path = "modes/sonde" }
+onair-mode-fy3 = { path = "modes/fy3" }
+onair-mode-xband = { path = "modes/xband" }
+onair-mode-fygeo = { path = "modes/fygeo" }
+onair-mode-wxsat = { path = "modes/wxsat" }
+onair-mode-sarsat = { path = "modes/sarsat" }
+onair-mode-sd3 = { path = "modes/sd3" }
+onair-mode-cubesat = { path = "modes/cubesat" }
+onair-mode-globalstar = { path = "modes/globalstar" }
+onair-mode-satmisc = { path = "modes/satmisc" }
+onair-mode-iridium = { path = "modes/iridium" }
+onair-mode-bgan = { path = "modes/bgan" }
+onair-mode-dgps = { path = "modes/dgps" }
+onair-mode-gnss = { path = "modes/gnss" }
+onair-mode-marine = { path = "modes/marine" }
+onair-mode-dji = { path = "modes/dji" }
+onair-mode-uplink = { path = "modes/uplink" }
+onair-mode-airband = { path = "modes/airband" }
+onair-mode-vdl2 = { path = "modes/vdl2" }
+onair-mode-hfdl = { path = "modes/hfdl" }
+onair-mode-hdr = { path = "modes/hdr" }
+onair-mode-drm = { path = "modes/drm" }
+onair-mode-dab = { path = "modes/dab" }
+onair-mode-x40c = { path = "modes/x40c" }
+onair-mode-x40b = { path = "modes/x40b" }
+onair-mode-x40a = { path = "modes/x40a" }
 # Protocol layers that already exist in Rust (safe code, no FFI needed).
 onair_proto = { path = "../rust/onair_proto" }
 onair_adsb = { path = "../rust/onair_adsb" }

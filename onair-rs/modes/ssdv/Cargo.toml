@@ -1,0 +1,13 @@
+[package]
+name = "onair-mode-ssdv"
+description = "OnAir modes: ssdv"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true
+onair-dsp.workspace = true
+log.workspace = true

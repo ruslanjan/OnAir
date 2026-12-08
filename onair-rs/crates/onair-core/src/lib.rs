@@ -565,3 +565,16 @@ mod tests {
         assert!(!ImageOut::default().is_valid());
     }
 }
+
+/// One mode: what it is, and how to make its receiver and test signal.
+/// Each mode crate exposes `pub const MODES: &[ModeDef]`; the registry in
+/// `onair-modes` lists the crates.
+#[derive(Clone, Copy, Debug)]
+pub struct ModeDef {
+    pub info: ModeInfo,
+    /// Makes a new receiver (complex input at `info.sample_rate`).
+    pub receiver: fn() -> Box<dyn Receiver>,
+    /// Makes the test-signal generator (output at `info.sample_rate`), if the
+    /// mode has one.
+    pub generator: Option<fn() -> Box<dyn Generator>>,
+}
