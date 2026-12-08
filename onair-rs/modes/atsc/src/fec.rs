@@ -470,6 +470,17 @@ impl FieldDecoder {
         }
     }
 
+    /// The de-interleaver and randomiser state (without the scratch buffers), for a second try of a field.
+    pub fn save(&self) -> (ByteInterleaver, Randomizer, usize) {
+        (self.dil.clone(), self.rnd.clone(), self.warm)
+    }
+
+    pub fn restore(&mut self, s: (ByteInterleaver, Randomizer, usize)) {
+        self.dil = s.0;
+        self.rnd = s.1;
+        self.warm = s.2;
+    }
+
     /// After losing field sync: flush the de-interleaver.
     pub fn reset(&mut self) {
         self.dil.reset();
