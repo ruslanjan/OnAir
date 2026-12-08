@@ -10,6 +10,7 @@
 
 pub mod common;
 pub mod ident;
+pub mod ndb;
 pub mod vor;
 
 use onair_core::{ModeDef, ModeInfo};
@@ -49,5 +50,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(vor::VorRx::new(true)),
         generator: Some(|| Box::new(vor::ils_test_gen())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: ndb::ID,
+            name: "NDB",
+            group: "Navaids & Radar",
+            blurb: "NDB: the Morse identification of a long-wave navigation beacon",
+            default_frequency: 382.0e3,
+            sample_rate: ndb::RATE,
+            source_rate: 250_000.0,
+            bandwidth: 3_000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "ndb non-directional beacon navaid morse ident long wave lw lf beacon band 190 535 khz 400 hz 1020 hz locator",
+        },
+        receiver: || Box::new(ndb::NdbRx::new()),
+        generator: Some(|| Box::new(ndb::test_gen())),
     },
 ];
