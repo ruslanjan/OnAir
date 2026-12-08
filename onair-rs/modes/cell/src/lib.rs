@@ -11,26 +11,53 @@
 
 use onair_core::{ModeDef, ModeInfo};
 
+pub mod ebicab;
 pub mod lbj;
 pub mod util;
 
 const GROUP: &str = "Cellular & Rail";
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
-    info: ModeInfo {
-        id: lbj::LBJ,
-        name: "LBJ",
-        group: GROUP,
-        blurb: "LBJ (Chinese railway train proximity warning) on about 821.2375 MHz: FM voice channel with 1200 bit/s FSK data for train number, kilometre marker, locomotive ID, direction and speed (receive only)",
-        default_frequency: 821.2375e6,
-        sample_rate: 48_000.0,
-        source_rate: 960_000.0,
-        bandwidth: 25_000.0,
-        band_center: 0.0,
-        audio: false,
-        keys: "lbj chinese railway train warning 821 821.2375 cr-lbj locomotive km marker kilometre 列车接近预警",
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: lbj::LBJ,
+            name: "LBJ",
+            group: GROUP,
+            blurb: "LBJ (Chinese railway train proximity warning) on about 821.2375 MHz: FM voice channel with 1200 bit/s FSK data for train number, kilometre marker, locomotive ID, direction and speed (receive only)",
+            default_frequency: 821.2375e6,
+            sample_rate: 48_000.0,
+            source_rate: 960_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "lbj chinese railway train warning 821 821.2375 cr-lbj locomotive km marker kilometre 列车接近预警",
+        },
+        receiver: || Box::new(lbj::rx::LbjReceiver::new()),
+        generator: Some(|| Box::new(lbj::testsig::LbjGen::new(48_000.0, 25.0, 0.0, false, 1))),
     },
-    receiver: || Box::new(lbj::rx::LbjReceiver::new()),
-    generator: Some(|| Box::new(lbj::testsig::LbjGen::new(48_000.0, 25.0, 0.0, false, 1))),
-}];
+    ModeDef {
+        info: ModeInfo {
+            id: ebicab::EBICAB,
+            name: "EBICab / Eurobalise (needs a user test)",
+            group: GROUP,
+            blurb: "Railway balise up-link, receive only and untested on air: the Eurobalise FSK up-link around 4.234 MHz (3.951 / 4.516 MHz, 564.48 kbit/s) decoded to the long (1023 bit) and short (341 bit) telegrams of UNISIG SUBSET-036 with the header fields NID_C, NID_BG, N_PIG. EBICab 700 / 900 bursts are listed with their length and first bits only",
+            default_frequency: 4.234e6,
+            sample_rate: ebicab::EBICAB_RATE,
+            source_rate: 10.0e6,
+            bandwidth: 1.8e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "ebicab eurobalise balise etcs ertms atp sweden norway finland jkv bombardier alstom subset-036 4.234 mhz 27.095 mhz train",
+        },
+        receiver: || Box::new(ebicab::rx::EbicabReceiver::new(ebicab::EBICAB_RATE)),
+        generator: Some(|| {
+            Box::new(ebicab::testsig::EbicabGen::new(
+                ebicab::testsig::EbicabGenConfig {
+                    ebn0_db: 25.0,
+                    ..ebicab::testsig::EbicabGenConfig::new(ebicab::EBICAB_RATE)
+                },
+            ))
+        }),
+    },
+];
