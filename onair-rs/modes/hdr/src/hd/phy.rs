@@ -306,7 +306,7 @@ impl FmRx {
             let fc = 110.0 / FFT_FM as f64;
             let pi = std::f64::consts::PI;
             let mut sum = 0.0;
-            for k in 0..31 {
+            for (k, tap) in taps.iter_mut().enumerate().take(31) {
                 let x = k as f64 - FILTER_DELAY as f64;
                 let lp = if x == 0.0 {
                     2.0 * fc
@@ -314,7 +314,7 @@ impl FmRx {
                     (2.0 * pi * fc * x).sin() / (pi * x)
                 };
                 let w = 0.54 + 0.46 * (pi * x / 16.0).cos();
-                taps[k] = polar((2.0 * pi * f0 * x) as f32) * (lp * w) as f32;
+                *tap = polar((2.0 * pi * f0 * x) as f32) * (lp * w) as f32;
                 sum += lp * w;
             }
             for t in taps.iter_mut() {
@@ -596,9 +596,9 @@ impl FmRx {
 
     fn decode_ref(&self, r: usize, rsid: usize) -> Option<(usize, usize)> {
         let nd = Self::needle_for(rsid);
-        for n in 0..BLK {
+        for (n, &want) in nd.iter().enumerate().take(BLK) {
             let b = (self.sb[Self::si(r, n)].re > 0.0) as i8;
-            if nd[n] >= 0 && nd[n] != b {
+            if want >= 0 && want != b {
                 return None;
             }
         }
@@ -716,8 +716,8 @@ impl FmRx {
                 }
             }
             if good >= 4 {
-                let mb = (0..16).filter(|&b| seen_bc[b] > good / 2).last();
-                let mp = (0..64).filter(|&p| seen_psmi[p] > good / 2).last();
+                let mb = (0..16).rfind(|&b| seen_bc[b] > good / 2);
+                let mp = (0..64).rfind(|&p| seen_psmi[p] > good / 2);
                 if let (Some(mb), Some(mp)) = (mb, mp) {
                     self.bc = mb;
                     self.psmi = mp as i32;
@@ -918,7 +918,7 @@ impl FmRx {
             x.dei.reset(frame_len);
             x.started = false;
         }
-        if bc % 2 == 0 {
+        if bc.is_multiple_of(2) {
             x.started = true;
         }
         if !x.started {
@@ -928,7 +928,7 @@ impl FmRx {
         let off = frame_len * (bc % 2);
         let n = x.blk.len().min(frame_len);
         x.buf[off..off + n].copy_from_slice(&x.blk[..n]);
-        if bc % 2 == 0 {
+        if bc.is_multiple_of(2) {
             return;
         }
         if !x.dei.push(&x.buf, &mut self.soft) {

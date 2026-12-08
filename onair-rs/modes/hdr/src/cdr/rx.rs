@@ -263,7 +263,7 @@ impl AutoCorr {
             if i < n as i64 {
                 acc += self.ms[i as usize] as f64;
             }
-            if i - 2 * w - 1 >= 0 {
+            if i - 2 * w > 0 {
                 acc -= self.ms[(i - 2 * w - 1) as usize] as f64;
             }
             let c = i - w;

@@ -1628,7 +1628,7 @@ impl L2Decoder {
                 let u32at = |i: usize| u32::from_le_bytes([q[i], q[i + 1], q[i + 2], q[i + 3]]);
                 if t == 0x69 && l >= 2 {
                     cur.name = latin1(&q[1..]);
-                } else if t == 0x67 && l - 1 >= 12 {
+                } else if t == 0x67 && l > 12 {
                     cur.comps.push(SigComp {
                         audio: false,
                         id: q[0] as i32,
@@ -1637,7 +1637,7 @@ impl L2Decoder {
                         mime: u32at(8),
                         sd_type: q[3] as i32 | (q[4] as i32) << 8,
                     });
-                } else if t == 0x66 && l - 1 >= 11 {
+                } else if t == 0x66 && l > 11 {
                     cur.comps.push(SigComp {
                         audio: true,
                         id: q[0] as i32,
@@ -1898,7 +1898,7 @@ impl L2Decoder {
                     .iter()
                     .filter(|c| c.audio)
                     .map(|c| c.port)
-                    .last()
+                    .next_back()
                     .unwrap_or(-1)
             } else {
                 -1

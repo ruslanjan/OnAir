@@ -374,16 +374,15 @@ impl SisEncoder {
                 let mut b = Vec::new();
                 put_bits(&mut b, f as u32, 4);
                 put_bits(&mut b, 1, 1);
-                let first;
-                if f == 0 {
+                let first = if f == 0 {
                     put_bits(&mut b, 0, 3);
                     put_bits(&mut b, 0, 3);
                     put_bits(&mut b, len as u32, 7);
-                    first = 0;
+                    0
                 } else {
                     put_bits(&mut b, 0, 5);
-                    first = f * 6 - 1;
-                }
+                    f * 6 - 1
+                };
                 let cnt = if f == 0 { 5 } else { 6 };
                 for j in 0..cnt {
                     put_bits(&mut b, byte_at(s, first + j), 8);

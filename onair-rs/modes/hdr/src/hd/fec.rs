@@ -338,14 +338,12 @@ fn gf() -> &'static Gf {
         }
         let mut p = [0u8; 9];
         p[0] = 1;
-        let mut deg = 0;
-        for r in 1..=8 {
+        for (deg, r) in (1..=8).enumerate() {
             let mut q = [0u8; 9];
             for i in 0..=deg {
                 q[i + 1] ^= p[i];
                 q[i] ^= g.mul(p[i], g.exp[r]);
             }
-            deg += 1;
             p = q;
         }
         g.g = p;
