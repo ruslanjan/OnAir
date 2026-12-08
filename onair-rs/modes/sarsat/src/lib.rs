@@ -4,6 +4,7 @@
 //! OnAir modes: rescue and tracking beacons and platforms, and the W1A voiceband modes.
 //!
 //! * COSPAS-SARSAT 406 MHz (first and second generation beacons) - `core/src/sarsat/`
+//! * Argos (uplink PTT-A2 and downlink) - `core/src/argos/`
 
 #![allow(
     clippy::needless_range_loop,
@@ -11,12 +12,14 @@
     clippy::neg_cmp_op_on_partial_ord
 )]
 
+pub mod argos;
 pub mod sarsat;
 pub mod util;
 
 use onair_core::{Generator, ModeDef, ModeId, ModeInfo, Receiver};
 
 const SARSAT: ModeId = ModeId("cospas_sarsat_406_mhz");
+const ARGOS: ModeId = ModeId("argos");
 
 fn sarsat_rx() -> Box<dyn Receiver> {
     Box::new(sarsat::rx::SarsatReceiver::new(SARSAT, sarsat::RATE))
@@ -29,21 +32,51 @@ fn sarsat_gen() -> Box<dyn Generator> {
     ))
 }
 
+fn argos_rx() -> Box<dyn Receiver> {
+    Box::new(argos::rx::ArgosReceiver::new(ARGOS))
+}
+fn argos_gen() -> Box<dyn Generator> {
+    Box::new(argos::tx::ArgosGen::new(
+        ARGOS,
+        argos::RATE,
+        &argos::tx::GenOptions::default(),
+    ))
+}
+
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
-    info: ModeInfo {
-        id: SARSAT,
-        name: "COSPAS-SARSAT 406 MHz",
-        group: "Rescue & Tracking",
-        blurb: "COSPAS-SARSAT: 406 MHz distress beacon messages decoded, with the country and position on a map (receive only)",
-        default_frequency: 406.028e6,
-        sample_rate: sarsat::RATE,
-        source_rate: 1_536_000.0,
-        bandwidth: 100_000.0,
-        band_center: 20_000.0,
-        audio: false,
-        keys: "sarsat cospas-sarsat cospas 406 406.025 406.028 406.037 406.040 406.050 406.076 epirb elt plb beacon distress emergency sos hex id mid mmsi 121.5 homing t.001 t.018 sgb second generation search and rescue sar maritime aviation personal locator",
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: SARSAT,
+            name: "COSPAS-SARSAT 406 MHz",
+            group: "Rescue & Tracking",
+            blurb: "COSPAS-SARSAT: 406 MHz distress beacon messages decoded, with the country and position on a map (receive only)",
+            default_frequency: 406.028e6,
+            sample_rate: sarsat::RATE,
+            source_rate: 1_536_000.0,
+            bandwidth: 100_000.0,
+            band_center: 20_000.0,
+            audio: false,
+            keys: "sarsat cospas-sarsat cospas 406 406.025 406.028 406.037 406.040 406.050 406.076 epirb elt plb beacon distress emergency sos hex id mid mmsi 121.5 homing t.001 t.018 sgb second generation search and rescue sar maritime aviation personal locator",
+        },
+        receiver: sarsat_rx,
+        generator: Some(sarsat_gen),
     },
-    receiver: sarsat_rx,
-    generator: Some(sarsat_gen),
-}];
+    ModeDef {
+        info: ModeInfo {
+            id: ARGOS,
+            name: "Argos",
+            group: "Rescue & Tracking",
+            blurb: "Argos: PTT-A2 platform bursts at 401.65 MHz (ID, data, Doppler curve) and the 465.9875 MHz satellite downlink HDLC frames (receive only)",
+            default_frequency: 401.65e6,
+            sample_rate: argos::RATE,
+            source_rate: 1_024_000.0,
+            bandwidth: 100_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "argos ptt ptt-a2 platform transmitter terminal 401.65 401.650 465.9875 cls cnes noaa metop wildlife buoy drifter tracking doppler satellite data collection dcs",
+        },
+        receiver: argos_rx,
+        generator: Some(argos_gen),
+    },
+];
