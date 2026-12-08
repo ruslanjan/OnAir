@@ -65,3 +65,41 @@ fn s1_chain_symbol_level() {
         }
     }
 }
+
+fn s2_run(step: crate::s2::tx::Step, esn0: f64, cfo: f64, ppm: f64, secs: f64) -> (usize, usize, usize) {
+    use crate::s2::rx::S2SymbolRx;
+    use crate::s2::tx::{S2Tx, S2TxConfig};
+    let cfg = S2TxConfig { step, ..Default::default() };
+    let mut tx = S2Tx::new(cfg, Some(counter_ts()), None);
+    let fs = 4e6;
+    let rs = 2e6;
+    let c = SignalConfig { sample_rate: fs, symbol_rate: rs, esn0_db: esn0, cfo_hz: cfo, clock_ppm: ppm, ..Default::default() };
+    let mut sig = Signal::new(c, Box::new(move |o| tx.generate(o)));
+    let mut fe = Front::new(FrontConfig { fs, symbol_rate: rs, center_hz: 0.0, roll_off: 0.35 });
+    fe.timer().set_loop(0.004, 0.707);
+    let mut rx = S2SymbolRx::new(0);
+    let mut x = vec![Complex32::new(0.0, 0.0); 65536];
+    let mut sym = Vec::new();
+    let mut frames = Vec::new();
+    let total = (secs * fs) as usize;
+    let mut done = 0;
+    while done < total {
+        sig.generate(&mut x);
+        sym.clear();
+        fe.process(&x, &mut sym);
+        rx.push(&sym, &mut frames);
+        done += x.len();
+    }
+    let ok = frames.iter().filter(|f| f.bbframe.is_some()).count();
+    eprintln!("{step:?} esn0 {esn0}: hunt {:?} frames {} ok {ok} stats {:?}", rx.last_hunt.map(|h| (h.code, h.phi)), frames.len(), rx.stats);
+    (frames.len(), ok, rx.stats.hunts as usize)
+}
+
+#[test]
+fn s2_symbol_level_quick() {
+    use crate::s2::tx::Step;
+    for (m, r, short, pil, es) in [(0, 5, false, false, 8.0), (1, 5, false, true, 10.0), (2, 7, true, false, 14.0), (3, 8, false, true, 18.0)] {
+        let (n, ok, _) = s2_run(Step { modulation: m, rate: r, short, pilots: pil }, es, 15000.0, 30.0, 1.0);
+        assert!(n > 5 && ok + 1 >= n, "{m} {r}: {n} {ok}");
+    }
+}
