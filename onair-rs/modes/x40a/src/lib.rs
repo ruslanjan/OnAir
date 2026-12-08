@@ -11,6 +11,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod rtk;
 pub mod uhfrfid;
 pub mod qi;
 pub mod em4100;
@@ -261,5 +262,18 @@ pub const MODES: &[ModeDef] = &[
         "uhf rfid epc gen2 iso 18000-63 reader query ack select tari pie 865 868 902 928 mhz tag inventory",
         uhfrfid::receiver,
         uhfrfid::generator,
+    ),
+    def(
+        rtk::ID,
+        "RTK radio (RTCM3)",
+        "Navigation",
+        "RTK radio links: RTCM 3 corrections, base position and message counts (receive only; simulated only)",
+        439.5e6,
+        rtk::RATE,
+        250_000.0,
+        25_000.0,
+        "rtk rtcm rtcm3 gnss correction base station rover survey uhf 430 440 mhz gmsk 4fsk pacific crest satel trimble",
+        rtk::receiver,
+        rtk::generator,
     ),
 ];
