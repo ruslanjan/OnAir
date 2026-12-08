@@ -18,7 +18,11 @@ pub fn crc_x25(d: &[u8]) -> u16 {
     for &b in d {
         c ^= u16::from(b);
         for _ in 0..8 {
-            c = if c & 1 != 0 { (c >> 1) ^ 0x8408 } else { c >> 1 };
+            c = if c & 1 != 0 {
+                (c >> 1) ^ 0x8408
+            } else {
+                c >> 1
+            };
         }
     }
     !c
@@ -300,11 +304,7 @@ fn parse_avp_list(d: &[u8], s: &mut CarrierSig, line: &mut String) {
                     }
                 };
                 let _ = write!(line, " network {}", pl.text());
-                if !s
-                    .plmns
-                    .iter()
-                    .any(|o| o.mcc == pl.mcc && o.mnc == pl.mnc)
-                    && s.plmns.len() < 16
+                if !s.plmns.iter().any(|o| o.mcc == pl.mcc && o.mnc == pl.mnc) && s.plmns.len() < 16
                 {
                     s.plmns.push(pl);
                 }
@@ -760,7 +760,10 @@ pub fn build_block(tx: &TxSig, frame_no: i32, block: usize, bytes: usize) -> Vec
     if block == 0 {
         let mut avps = Vec::new();
         let loc = ((tx.lon_deg * 10.0).round() as i32) & 0xFFF;
-        put(&mut avps, &[0xA9, (tx.sat_id & 15) << 4 | (loc >> 8), loc & 255]);
+        put(
+            &mut avps,
+            &[0xA9, (tx.sat_id & 15) << 4 | (loc >> 8), loc & 255],
+        );
         put(&mut avps, &[0x21, tx.beam_type & 7, tx.spot_beam]);
         let (m1, m2, m3) = (tx.mcc / 100, tx.mcc / 10 % 10, tx.mcc % 10);
         let (n1, n2) = (tx.mnc / 10, tx.mnc % 10);
@@ -779,7 +782,14 @@ pub fn build_block(tx: &TxSig, frame_no: i32, block: usize, bytes: usize) -> Vec
         );
         put(
             &mut avps,
-            &[0xD4, 26 << 1 | (11 >> 3), (11 & 7) << 5 | 9, 12 << 3 | (20 >> 3), (20 & 7) << 5 | (30 >> 1), (30 & 1) << 7],
+            &[
+                0xD4,
+                26 << 1 | (11 >> 3),
+                (11 & 7) << 5 | 9,
+                12 << 3 | (20 >> 3),
+                (20 & 7) << 5 | (30 >> 1),
+                (30 & 1) << 7,
+            ],
         );
         let mut bb = Vec::new();
         put(
@@ -798,7 +808,17 @@ pub fn build_block(tx: &TxSig, frame_no: i32, block: usize, bytes: usize) -> Vec
         // plan 12: 3 reserved slots, 3 connection slots
         put(
             &mut rs,
-            &[rch >> 8, rch & 255, 0x80 | 11, tx.spot_beam, 0xC1, 0x23, 0x45, 0x67, 0x89],
+            &[
+                rch >> 8,
+                rch & 255,
+                0x80 | 11,
+                tx.spot_beam,
+                0xC1,
+                0x23,
+                0x45,
+                0x67,
+                0x89,
+            ],
         );
         let mut body = Vec::new();
         sdu(&mut body, true, 1, &bb);

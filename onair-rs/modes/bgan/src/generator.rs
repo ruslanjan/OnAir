@@ -6,7 +6,10 @@
 //! carriers of different bearer types in a 2 MS/s capture.
 
 use crate::demod::rrc;
-use crate::phy::{BEARERS, Bearer, FrameLayout, UW, constellation, data_symbol_of, encode_block, frame_layout, table};
+use crate::phy::{
+    BEARERS, Bearer, FrameLayout, UW, constellation, data_symbol_of, encode_block, frame_layout,
+    table,
+};
 use crate::sig::{TxSig, build_block};
 use onair_core::{Complex32, Generator, ModeId};
 use std::f64::consts::PI;
@@ -184,10 +187,13 @@ impl BearerGen {
                 // a phasor, renormalised now and then (the same as the phase below, cheaper)
                 let p = self.phasor;
                 self.phasor *= self.step;
-                if self.since_start % 1024 == 0 {
+                if self.since_start.is_multiple_of(1024) {
                     self.phasor /= self.phasor.norm();
                 }
-                Complex32::new((p.re * self.c.amplitude) as f32, (p.im * self.c.amplitude) as f32)
+                Complex32::new(
+                    (p.re * self.c.amplitude) as f32,
+                    (p.im * self.c.amplitude) as f32,
+                )
             } else {
                 let t = self.since_start as f64 / fs;
                 let f_hz = self.c.offset_hz + self.c.drift_hz_per_sec * t;

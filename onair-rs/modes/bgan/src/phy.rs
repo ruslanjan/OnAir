@@ -240,7 +240,11 @@ pub fn soft_demap(m: Mod, y: Complex32, nvar: f32, llr: &mut [f32]) {
     };
     for b in 0..bps.min(llr.len()) {
         let v = (m1[b] - m0[b]) / nv;
-        llr[b] = if v.is_finite() { v.clamp(-1e4, 1e4) } else { 0.0 };
+        llr[b] = if v.is_finite() {
+            v.clamp(-1e4, 1e4)
+        } else {
+            0.0
+        };
     }
 }
 
@@ -439,9 +443,7 @@ pub fn encode_block(t: &Table, bytes: &[u8]) -> Vec<Complex32> {
         p[i] = pb;
         s = nx;
     }
-    for i in 0..4 {
-        d[dl + i] = FLUSH[s][i];
-    }
+    d[dl..dl + 4].copy_from_slice(&FLUSH[s]);
     for i in 0..4 {
         let (nx, pb) = TRELLIS[s][usize::from(d[dl + i])];
         p[dl + i] = pb;
@@ -475,6 +477,9 @@ pub fn encode_block(t: &Table, bytes: &[u8]) -> Vec<Complex32> {
 }
 
 const NEG: f32 = -1e30;
+
+/// Early-stop test of the turbo decoder on the current decision.
+pub type StopTest<'a> = &'a dyn Fn(&[u8]) -> bool;
 
 /// Max-log-MAP over the 16-state trellis: systematic LLR `ls`, parity `lp`; extrinsic into `ext`;
 /// `terminated`: the last state is 0.
@@ -578,7 +583,7 @@ impl TurboDecoder {
         t: &Table,
         llr: &[f32],
         max_iter: usize,
-        ok: Option<&dyn Fn(&[u8]) -> bool>,
+        ok: Option<StopTest>,
     ) -> Vec<u8> {
         let n = t.n;
         self.ld.clear();

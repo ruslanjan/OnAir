@@ -6,9 +6,7 @@
 //! subtype, then every frame is demodulated with a pilot-based channel estimate and its FEC blocks are
 //! turbo decoded and parsed.
 
-use crate::phy::{
-    BEARERS, Bearer, FrameLayout, TurboDecoder, UW, frame_layout, soft_demap, table,
-};
+use crate::phy::{BEARERS, Bearer, FrameLayout, TurboDecoder, UW, frame_layout, soft_demap, table};
 use crate::sig::{BlockKind, CarrierSig, block_looks_valid, parse_block};
 use onair_core::Complex32;
 use rustfft::{Fft, FftPlanner};
@@ -23,8 +21,7 @@ pub fn rrc(t: f64, alpha: f64) -> f64 {
     }
     if alpha > 0.0 && (t.abs() - 1.0 / (4.0 * alpha)).abs() < eps {
         let a = PI / (4.0 * alpha);
-        return alpha / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * a.sin() + (1.0 - 2.0 / PI) * a.cos());
+        return alpha / 2f64.sqrt() * ((1.0 + 2.0 / PI) * a.sin() + (1.0 - 2.0 / PI) * a.cos());
     }
     let n = (PI * t * (1.0 - alpha)).sin() + 4.0 * alpha * t * (PI * t * (1.0 + alpha)).cos();
     let d = PI * t * (1.0 - 16.0 * alpha * alpha * t * t);
@@ -237,7 +234,8 @@ impl BearerDemod {
         self.y.clear();
         self.y_base = 0;
         self.hist.clear();
-        self.hist.resize(self.mf.len().saturating_sub(1), Complex32::default());
+        self.hist
+            .resize(self.mf.len().saturating_sub(1), Complex32::default());
         self.locked = false;
         self.decided = self.force;
         self.misses = 0;
@@ -470,7 +468,11 @@ impl BearerDemod {
                 for (wi, &word) in UW.iter().enumerate() {
                     let (mut re, mut im) = (0f64, 0f64);
                     for (k, v) in r.iter().enumerate() {
-                        let sgn = if (word >> (39 - k)) & 1 == 1 { 1.0 } else { -1.0 };
+                        let sgn = if (word >> (39 - k)) & 1 == 1 {
+                            1.0
+                        } else {
+                            -1.0
+                        };
                         re += sgn * f64::from(v.re);
                         im += sgn * f64::from(v.im);
                     }
@@ -553,7 +555,11 @@ impl BearerDemod {
             acc += pil[i] * pil[i - 1].conj();
         }
         let df = f64::from(acc.arg()) / (2.0 * PI * l as f64);
-        self.f_cyc += if self.st.frames < 4 { df * 0.8 } else { df * 0.1 };
+        self.f_cyc += if self.st.frames < 4 {
+            df * 0.8
+        } else {
+            df * 0.1
+        };
         // and finer: the frequency that maximises the coherent sum of the frame's pilots
         let mut step = 0.25 / mos as f64;
         let coh_at = |f: f64| -> f64 {
@@ -676,7 +682,9 @@ impl BearerDemod {
             .sum::<f64>()
             / n.max(1) as f64;
         let f1 = 1.0 / (2 * w + 1) as f64;
-        let noise_var = (res / (1.0 - f1).max(0.05)).max(pilot_power * 1e-5).max(1e-30);
+        let noise_var = (res / (1.0 - f1).max(0.05))
+            .max(pilot_power * 1e-5)
+            .max(1e-30);
         let es = if pilot_power > noise_var {
             pilot_power
         } else {
@@ -727,7 +735,9 @@ impl BearerDemod {
                 .copied()
                 .filter(|&c| {
                     let b = &BEARERS[c];
-                    self.same_structure(b, &bp) && b.family >= 0 && b.uw_zero_is_plus == bp.uw_zero_is_plus
+                    self.same_structure(b, &bp)
+                        && b.family >= 0
+                        && b.uw_zero_is_plus == bp.uw_zero_is_plus
                 })
                 .collect()
         };
@@ -761,7 +771,11 @@ impl BearerDemod {
                 {
                     sub = trial.next_code_rate[blk];
                 }
-                let fam = if b.dynamic && m16 { b.family16 } else { b.family };
+                let fam = if b.dynamic && m16 {
+                    b.family16
+                } else {
+                    b.family
+                };
                 let Some(t) = table(fam, sub) else {
                     bad += 1;
                     continue;
@@ -769,7 +783,11 @@ impl BearerDemod {
                 let m = t.modulation();
                 let mut llr = vec![0f32; t.symbols * t.bps];
                 for i in 0..t.symbols {
-                    let idx = if b.outer { i * b.blocks + blk } else { blk * b.teo + i };
+                    let idx = if b.outer {
+                        i * b.blocks + blk
+                    } else {
+                        blk * b.teo + i
+                    };
                     if idx >= eq.len() {
                         break;
                     }
@@ -860,7 +878,8 @@ impl BearerDemod {
             for (t, dt) in [-sp, 0.0, sp].iter().enumerate() {
                 let mut c = Complex32::default();
                 for &p in &pp[from..to] {
-                    c += self.at(self.frame_start + self.sps_est * (p as f64 + dt)) * derot(f_cyc, p);
+                    c += self.at(self.frame_start + self.sps_est * (p as f64 + dt))
+                        * derot(f_cyc, p);
                 }
                 e[t] = f64::from(c.norm());
             }
@@ -887,7 +906,9 @@ impl BearerDemod {
         // the data next to the pilots disturb one frame's slope (most with QPSK at roll-off 0.13): a big
         // clock error is believed only when two frames in a row agree (the C++ took one frame's word)
         let prev = self.big_slope.take();
-        let agree = prev.filter(|&p| usable && linear && p * slope > 0.0 && (p / slope) > 0.5 && (p / slope) < 2.0);
+        let agree = prev.filter(|&p| {
+            usable && linear && p * slope > 0.0 && (p / slope) > 0.5 && (p / slope) < 2.0
+        });
         if big && prev.is_none() {
             self.big_slope = Some(slope);
         }

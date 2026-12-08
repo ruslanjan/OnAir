@@ -137,7 +137,15 @@ struct Chan {
 }
 
 impl Chan {
-    fn new(id: i32, rate: f64, offset_hz: f64, width_hz: f64, snr_db: f32, rates: Vec<i32>, now: f64) -> Self {
+    fn new(
+        id: i32,
+        rate: f64,
+        offset_hz: f64,
+        width_hz: f64,
+        snr_db: f32,
+        rates: Vec<i32>,
+        now: f64,
+    ) -> Self {
         // the rate stays at 2 bandwidths or more, a power-of-two decimation (as the C++ channeliser)
         let bw = (width_hz * 1.25).max(6000.0);
         let mut d = 1.0;
@@ -276,7 +284,11 @@ impl BganReceiver {
             r.structure_only = st.structure_only;
             r.kind = i32::from(st.state >= 1 && st.bearer >= 0);
             let s = &st.sig;
-            r.spot_beam = if s.beam_spot >= 0 { s.beam_spot } else { s.spot_beam };
+            r.spot_beam = if s.beam_spot >= 0 {
+                s.beam_spot
+            } else {
+                s.spot_beam
+            };
             r.beam_type = s.beam_type;
             if let Some(p) = s.plmns.first() {
                 r.plmn = p.text();
@@ -452,9 +464,7 @@ impl BganReceiver {
                 // hold back a repeat of the same content (the frame number aside) for 30 s
                 let key_text: String = strip_frame(&l);
                 let key = (c.id, key_text);
-                if !self.every_pdu
-                    && self.recent.get(&key).is_some_and(|&t| now - t < 30.0)
-                {
+                if !self.every_pdu && self.recent.get(&key).is_some_and(|&t| now - t < 30.0) {
                     continue;
                 }
                 self.recent.insert(key, now);
@@ -551,7 +561,13 @@ impl BganReceiver {
         text += &format!(", FEC blocks {ok} good / {bad} bad");
         self.status_text = text;
 
-        let dash = |s: &str| if s.is_empty() { "-".to_string() } else { s.to_string() };
+        let dash = |s: &str| {
+            if s.is_empty() {
+                "-".to_string()
+            } else {
+                s.to_string()
+            }
+        };
         let state_text = |s: i32| match s {
             2 => "decoded",
             1 => "frame sync",
@@ -567,9 +583,19 @@ impl BganReceiver {
         out.tables.push(TableOut {
             key: "carriers".into(),
             title: "BGAN carriers".into(),
-            columns: ["MHz", "Bearer", "State", "C/N0", "Spot", "Beam", "Satellite", "Network", "Load"]
-                .map(String::from)
-                .to_vec(),
+            columns: [
+                "MHz",
+                "Bearer",
+                "State",
+                "C/N0",
+                "Spot",
+                "Beam",
+                "Satellite",
+                "Network",
+                "Load",
+            ]
+            .map(String::from)
+            .to_vec(),
             rows: rows
                 .iter()
                 .map(|r| {
@@ -582,8 +608,16 @@ impl BganReceiver {
                             _ => "not identified".into(),
                         },
                         state_text(r.state).into(),
-                        if r.cn0_dbhz > 0.0 { format!("{:.1}", r.cn0_dbhz) } else { "-".into() },
-                        if r.spot_beam >= 0 { r.spot_beam.to_string() } else { "-".into() },
+                        if r.cn0_dbhz > 0.0 {
+                            format!("{:.1}", r.cn0_dbhz)
+                        } else {
+                            "-".into()
+                        },
+                        if r.spot_beam >= 0 {
+                            r.spot_beam.to_string()
+                        } else {
+                            "-".into()
+                        },
                         match r.beam_type {
                             0 => "global".into(),
                             1 => "regional".into(),
@@ -592,7 +626,11 @@ impl BganReceiver {
                         },
                         dash(&r.satellite),
                         dash(&r.plmn),
-                        if r.load >= 0.0 { format!("{:.0}%", r.load * 100.0) } else { "-".into() },
+                        if r.load >= 0.0 {
+                            format!("{:.0}%", r.load * 100.0)
+                        } else {
+                            "-".into()
+                        },
                     ]
                 })
                 .collect(),
@@ -611,8 +649,17 @@ impl BganReceiver {
             key: "signalling".into(),
             title: "What each carrier broadcasts".into(),
             columns: [
-                "MHz", "RNC", "BCT", "Frame", "Return MHz", "Return bearer", "Reserved slots",
-                "Connections", "PDUs bcast/conn/addr/bad", "GPS time", "System information",
+                "MHz",
+                "RNC",
+                "BCT",
+                "Frame",
+                "Return MHz",
+                "Return bearer",
+                "Reserved slots",
+                "Connections",
+                "PDUs bcast/conn/addr/bad",
+                "GPS time",
+                "System information",
             ]
             .map(String::from)
             .to_vec(),
@@ -625,17 +672,31 @@ impl BganReceiver {
                         s.rnc.to_string(),
                         s.bct_id.to_string(),
                         s.frame_no.to_string(),
-                        if s.return_mhz > 0.0 { format!("{:.4}", s.return_mhz) } else { "-".into() },
-                        if s.return_bearer >= 0 { return_bearer_type_name(s.return_bearer).into() } else { "-".into() },
+                        if s.return_mhz > 0.0 {
+                            format!("{:.4}", s.return_mhz)
+                        } else {
+                            "-".into()
+                        },
+                        if s.return_bearer >= 0 {
+                            return_bearer_type_name(s.return_bearer).into()
+                        } else {
+                            "-".into()
+                        },
                         if s.sched_slots_sum > 0 {
                             format!("{}/{}", s.sched_reserved_sum, s.sched_slots_sum)
                         } else {
                             "-".into()
                         },
                         s.connections_listed.to_string(),
-                        format!("{}/{}/{}/{}", s.broadcast_pdus, s.connection_pdus, s.addressed_pdus, s.bad_pdus),
+                        format!(
+                            "{}/{}/{}/{}",
+                            s.broadcast_pdus, s.connection_pdus, s.addressed_pdus, s.bad_pdus
+                        ),
                         s.utc.map_or("-".into(), |u| {
-                            format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", u[0], u[1], u[2], u[3], u[4], u[5])
+                            format!(
+                                "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                                u[0], u[1], u[2], u[3], u[4], u[5]
+                            )
                         }),
                         dash(&s.sys_info_index),
                     ]
@@ -716,9 +777,23 @@ impl Receiver for BganReceiver {
 
     fn params(&self) -> Vec<Param> {
         vec![
-            Param::int("max_carriers", "Carriers demodulated at once", self.max_carriers as i64, 1, 16),
-            Param::bool("every_pdu", "Log every broadcast PDU (not only changes)", self.every_pdu),
-            Param::bool("decode_all", "Decode every FEC block (off: only the first of each frame)", self.decode_all),
+            Param::int(
+                "max_carriers",
+                "Carriers demodulated at once",
+                self.max_carriers as i64,
+                1,
+                16,
+            ),
+            Param::bool(
+                "every_pdu",
+                "Log every broadcast PDU (not only changes)",
+                self.every_pdu,
+            ),
+            Param::bool(
+                "decode_all",
+                "Decode every FEC block (off: only the first of each frame)",
+                self.decode_all,
+            ),
             Param::text("clear", "Clear results (type yes)", ""),
         ]
     }

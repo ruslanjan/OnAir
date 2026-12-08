@@ -68,7 +68,9 @@ impl CarrierDetector {
         let period_len = ((cfg.search_sec * cfg.rate) as u64).max(nfft as u64);
         let slice_gap = (nfft as u64).max(period_len / cfg.slices.max(1) as u64);
         let win = (0..nfft)
-            .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * (i as f32 + 0.5) / nfft as f32).cos())
+            .map(|i| {
+                0.5 - 0.5 * (2.0 * std::f32::consts::PI * (i as f32 + 0.5) / nfft as f32).cos()
+            })
             .collect();
         CarrierDetector {
             bin: cfg.rate / nfft as f64,
@@ -138,7 +140,11 @@ impl CarrierDetector {
                 let take = ((nfft - in_slice) as usize).min(x.len() - i);
                 for k in 0..take {
                     let v = x[i + k];
-                    let v = if v.re.is_finite() && v.im.is_finite() { v } else { Complex32::default() };
+                    let v = if v.re.is_finite() && v.im.is_finite() {
+                        v
+                    } else {
+                        Complex32::default()
+                    };
                     self.fbuf[self.fpos + k] = v * self.win[self.fpos + k];
                 }
                 self.fpos += take;
@@ -180,7 +186,12 @@ impl CarrierDetector {
     fn evaluate(&mut self) {
         self.searches += 1;
         let nfft = self.nfft;
-        let p: Vec<f32> = self.acc.iter().zip(&self.acc_prev).map(|(a, b)| a + b).collect();
+        let p: Vec<f32> = self
+            .acc
+            .iter()
+            .zip(&self.acc_prev)
+            .map(|(a, b)| a + b)
+            .collect();
         std::mem::swap(&mut self.acc, &mut self.acc_prev);
         self.acc.fill(0.0);
         // frequency order (j = 0 is -fs/2), smoothed over 3 bins
@@ -196,7 +207,10 @@ impl CarrierDetector {
         let mut used = Vec::with_capacity(nfft);
         for j in 0..nfft {
             let f = f_of(j);
-            if f.abs() > self.cfg.edge_fraction * self.cfg.rate || f.abs() < self.cfg.dc_exclude_hz || !s[j].is_finite() {
+            if f.abs() > self.cfg.edge_fraction * self.cfg.rate
+                || f.abs() < self.cfg.dc_exclude_hz
+                || !s[j].is_finite()
+            {
                 continue;
             }
             ok[j] = true;
@@ -210,7 +224,10 @@ impl CarrierDetector {
         let floor_p = used[mid].max(1e-30);
         self.floor_db = 10.0 * f64::from(floor_p).log10();
         let thr = floor_p * 10f32.powf(self.cfg.threshold_db as f32 / 10.0);
-        let spec_db: Vec<f32> = s.iter().map(|&v| 10.0 * (v.max(1e-30) / floor_p).log10()).collect();
+        let spec_db: Vec<f32> = s
+            .iter()
+            .map(|&v| 10.0 * (v.max(1e-30) / floor_p).log10())
+            .collect();
         let gap_max = ((1500.0 / bin).round() as usize).max(2);
         let mut regs: Vec<Region> = Vec::new();
         let mut j = 0;
