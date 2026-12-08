@@ -296,6 +296,19 @@ pub fn le64(d: &[u8], i: usize) -> u64 {
     }
 }
 
+/// The error function (Abramowitz and Stegun 7.1.26, error under 1.5e-7).
+pub fn erf(x: f64) -> f64 {
+    let s = if x < 0.0 { -1.0 } else { 1.0 };
+    let x = x.abs();
+    let t = 1.0 / (1.0 + 0.327_591_1 * x);
+    let y = 1.0
+        - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t
+            + 0.254_829_592)
+            * t
+            * (-x * x).exp();
+    s * y
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

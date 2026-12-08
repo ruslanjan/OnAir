@@ -19,6 +19,7 @@ pub mod sidewalk;
 pub mod sigfox;
 pub mod util;
 pub mod whart;
+pub mod wisun;
 
 const MESH: &str = "Mesh & LoRa";
 
@@ -144,6 +145,26 @@ fn lrfhss_gen() -> Box<dyn Generator> {
     Box::new(lrfhss::testsig::LrfhssGen::new(
         LRFHSS,
         lrfhss::testsig::GenConfig::new(LRFHSS_RATE),
+    ))
+}
+
+pub const WISUN: ModeId = ModeId("wisun");
+/// Wi-SUN FAN: 20 Msps at 921.5 MHz covers the whole 915 - 928 MHz band (the nodes hop over every channel).
+pub const WISUN_RATE: f64 = 20.0e6;
+pub const WISUN_CENTER: f64 = 921.5e6;
+
+fn wisun_rx() -> Box<dyn Receiver> {
+    Box::new(wisun::rx::WisunReceiver::new(
+        WISUN,
+        WISUN_RATE,
+        WISUN_CENTER,
+    ))
+}
+fn wisun_gen() -> Box<dyn Generator> {
+    let frames = wisun::testsig::test_schedule(WISUN_CENTER / 1e6, 6.0);
+    Box::new(wisun::testsig::WisunGen::new(
+        WISUN,
+        wisun::testsig::GenConfig::new(WISUN_RATE, WISUN_CENTER / 1e6, frames),
     ))
 }
 
@@ -284,5 +305,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: lrfhss_rx,
         generator: Some(lrfhss_gen),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: WISUN,
+            name: "Wi-SUN FAN",
+            group: MESH,
+            blurb: "Wi-SUN FAN: smart meter and street light networks (802.15.4g SUN FSK): PANs, nodes, schedules, joins and links from every channel at once (receive only, no decryption)",
+            default_frequency: WISUN_CENTER,
+            sample_rate: WISUN_RATE,
+            source_rate: WISUN_RATE,
+            bandwidth: 18.0e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "wi-sun wisun fan field area network smart meter street light 802.15.4g sun fsk itron landis gyr silicon labs ti pan advert eapol border router anz 915 920 902 868 863 utility ami",
+        },
+        receiver: wisun_rx,
+        generator: Some(wisun_gen),
     },
 ];

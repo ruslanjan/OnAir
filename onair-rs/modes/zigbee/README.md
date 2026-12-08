@@ -78,6 +78,15 @@ fragment is cut at its known carrier, one inter-hop gap fitted to all fragments,
 decodes once. Framing, codes and hop generator follow Semtech's sx126x driver (The Clear BSD License, Copyright Semtech
 Corporation 2021). Test signal: the C++ four LoRaWAN uplinks with three headers each.
 
+### `wisun` - Wi-SUN FAN (core/src/wisun)
+
+802.15.4g SUN FSK at 20 Msps around 921.5 MHz (2 Msps and up work, with fewer channels): a polyphase filter bank of ~300 kHz
+bins, a burst detector per bin, then every band-plan channel of the bin at each FSK mode it carries (50 kbit/s h 1, 100 and
+150 kbit/s h 0.5): FM discriminator, preamble + SFD search at eight phases, decision-directed slicing, PN9, FCS (CRC-32 with a
+14-bit syndrome search over the weakest bits, or CRC-16), then the MAC header and Wi-SUN IEs with rust/onair_wisun. Band plans
+of all regions (auto from the frequency or set). One decode per frame; tables of frames, PANs, nodes (role, vendor, EAPOL
+state, schedule) and links (acks with RSL). Secured frames stay encrypted. Test signal: the C++ 16-frame FAN network.
+
 ## Tests (`cargo test --release -p onair-mode-zigbee`)
 
 * Zigbee O-QPSK: all 12 frames at 30 dB; all but at most one at 4 dB SNR (in 2 MHz) with a +60 kHz offset and a +40 ppm clock
@@ -97,6 +106,9 @@ Corporation 2021). Test signal: the C++ four LoRaWAN uplinks with three headers 
 * LR-FHSS: header and payload round trip for all four coding rates with symbol errors; hop positions in range for every
   sequence; all four uplinks at 10 dB (in 488 Hz) with +1.2 kHz and 10 ppm at 0.5 Msps; at 6 dB with two noise seeds (5 dB
   fails sometimes); CR 2/3 at 2 Msps with -3 kHz.
+* Wi-SUN: the builder's frames parse; all 16 frames at 20 dB (in 400 kHz) at 4 Msps, at 16 dB at 20 Msps over the whole ANZ
+  band with +4 kHz and 30 ppm, at 18 dB with two noise seeds (the meter's frames then at 10 dB), at least 9 at 12 dB; a bad
+  FCS gives nothing.
 * Blocks of 1, 37 and 4096 samples give the same decodes; empty, NaN, huge and random input and 20 000 random PSDUs do not panic.
 
 ## Not ported
@@ -106,6 +118,9 @@ Corporation 2021). Test signal: the C++ four LoRaWAN uplinks with three headers 
   (loraraw_lab.cpp, loraraw_survey.cpp), the channel offset setting (the engine tunes the channel).
 * LR-FHSS: input rates other than 0.5 / 1 / 2 Msps (the C++ resamples; the engine always delivers 2 Msps), the signal offset
   and the level history plot.
+* Wi-SUN: decryption with a user-imported key (the C++ key store; AES-CCM*), the coded (FEC) PHY (counted only, as in the
+  C++), 200 / 300 kbit/s modes of 600 kHz channels (the C++ skips them too), the pcap wire tap, the hop chart, the packets per
+  second plot, saving and loading results.
 * Flipper chat: sending lines (the transmitter): the Rust receiver API has no transmit path.
 
 * Zigbee / Thread: the key store and decryption of the C++ (link keys, ZigBeeAlliance09, install codes), the PCAP writer, the wire

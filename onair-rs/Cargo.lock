@@ -3124,6 +3124,8 @@ dependencies = [
  "onair-core",
  "onair-dsp",
  "onair-mode-mesh",
+ "onair_common",
+ "onair_wisun",
  "rustfft",
  "sha2",
 ]
@@ -3348,6 +3350,13 @@ dependencies = [
 
 [[package]]
 name = "onair_vdl2"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_wisun"
 version = "0.1.0"
 dependencies = [
  "onair_common",
