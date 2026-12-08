@@ -281,10 +281,16 @@ impl Noise {
         if let Some(v) = self.spare.take() {
             return v;
         }
-        let r = (-2.0 * self.uniform().ln()).sqrt();
-        let a = 2.0 * PI * self.uniform();
-        self.spare = Some(r * a.sin());
-        r * a.cos()
+        loop {
+            let u = 2.0 * self.uniform() - 1.0;
+            let v = 2.0 * self.uniform() - 1.0;
+            let s = u * u + v * v;
+            if s > 0.0 && s < 1.0 {
+                let f = (-2.0 * s.ln() / s).sqrt();
+                self.spare = Some(v * f);
+                return u * f;
+            }
+        }
     }
 }
 
@@ -303,8 +309,8 @@ pub struct AtscGen {
     ts: AtscTs,
     enc: FieldEncoder,
     fields: u64,
-    /// The shaping pulse at 2 samples per symbol, index 2 d + p + 2 SHAPE_HALF.
-    pulse: Vec<f32>,
+    /// The shaping pulse per output phase p, against the symbols k - H .. k + H.
+    shape: [Vec<f32>; 2],
     /// Signed symbol levels (with the pilot and the (-j)^m rotation's sign) and the index of the first.
     syms: Vec<f32>,
     syms_base: u64,
@@ -333,6 +339,10 @@ impl AtscGen {
             let w = (0.5 * PI * n / (2.0 * SHAPE_HALF as f64 + 2.0)).cos();
             *v = (rrc_value(n / fs2) * w * w) as f32;
         }
+        let h = SHAPE_HALF as i64;
+        let shape = [0usize, 1].map(|p| {
+            (0..2 * h + 1).map(|i| pulse[(2 * (h - i) + p as i64 + 2 * h) as usize]).collect::<Vec<f32>>()
+        });
         let fc = (0.46 * rate / fs2).min(0.46);
         let mut sinc = vec![0f32; RS_PH * 2 * RS_J];
         for p in 0..RS_PH {
@@ -370,7 +380,7 @@ impl AtscGen {
             ts: AtscTs::new(),
             enc: FieldEncoder::new(),
             fields: 0,
-            pulse,
+            shape,
             syms: Vec::new(),
             syms_base: 0,
             next_k: 0,
@@ -431,23 +441,26 @@ impl AtscGen {
         let end = self.syms_base + self.syms.len() as u64;
         let h = SHAPE_HALF as u64;
         let mut x = Vec::with_capacity(2 * FIELD_SYMS);
+        let n = 2 * SHAPE_HALF + 1;
         while self.next_k + h < end {
             let k = self.next_k;
+            if k < h + self.syms_base {
+                // the very start: no symbols before the first
+                self.next_k += 1;
+                x.push(Complex32::new(0.0, 0.0));
+                x.push(Complex32::new(0.0, 0.0));
+                continue;
+            }
+            let c = &self.syms[(k - h - self.syms_base) as usize..][..n];
             for p in 0..2 {
-                let mut re = 0f32;
-                let mut im = 0f32;
-                let m0 = k.saturating_sub(h).max(self.syms_base);
-                for m in m0..=k + h {
-                    let c = self.syms[(m - self.syms_base) as usize];
-                    let idx = (2 * (k as i64 - m as i64) + p as i64 + 2 * SHAPE_HALF as i64) as usize;
-                    let r = self.pulse[idx];
-                    if m & 1 == 0 {
-                        re += c * r;
-                    } else {
-                        im += c * r;
-                    }
+                let w = &self.shape[p];
+                let mut acc = [0f32; 2];
+                for (i, (cv, wv)) in c.iter().zip(w.iter()).enumerate() {
+                    acc[i & 1] += cv * wv;
                 }
-                x.push(Complex32::new(re, im));
+                // the symbols at even i have the parity of k - h
+                let (even, odd) = if (k - h) & 1 == 0 { (acc[0], acc[1]) } else { (acc[1], acc[0]) };
+                x.push(Complex32::new(even, odd));
             }
             self.next_k += 1;
         }

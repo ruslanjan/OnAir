@@ -9,8 +9,9 @@
 
 use crate::fec::{FIELD_SEGS, FIELD_SYMS, SEG_SYMS};
 
-/// Feed-forward taps after the cursor (future samples).
+/// Feed-forward taps after the cursor (future samples): plain equaliser and decision feedback equaliser.
 pub const NF: usize = 24;
+pub const NF_DFE: usize = 48;
 /// Known symbols at the start of the field sync segment.
 pub const FS_KNOWN: usize = 728;
 const SYNC_LV: [f32; 4] = [5.0, -5.0, -5.0, 5.0];
@@ -18,6 +19,7 @@ const SYNC_LV: [f32; 4] = [5.0, -5.0, -5.0, 5.0];
 /// Equaliser taps.
 #[derive(Clone, Default, Debug)]
 pub struct Taps {
+    pub nf: usize,
     pub np: usize,
     pub b: usize,
     pub ff: Vec<f32>,
@@ -28,7 +30,7 @@ pub struct Taps {
 
 impl Taps {
     pub fn len_ff(&self) -> usize {
-        NF + self.np + 1
+        self.nf + self.np + 1
     }
 }
 
@@ -161,13 +163,13 @@ fn unpack(sol: &[f64], tp: &mut Taps) {
 
 /// Plain feed-forward taps from the field sync and the segment syncs.
 pub fn train_ff(v: &View, fs_lv: &[f32]) -> Option<Taps> {
-    let mut tp = Taps { np: 103, b: 0, ..Default::default() };
+    let mut tp = Taps { nf: NF, np: 103, b: 0, ..Default::default() };
     let l = tp.len_ff();
     let mut ls = Ls::new(l + 1, FS_KNOWN + FIELD_SEGS * 4);
     let mut add = |t: i64, target: f32| {
         let x = ls.row(target);
         for k in 0..l {
-            x[k] = v.at(t + NF as i64 - k as i64);
+            x[k] = v.at(t + tp.nf as i64 - k as i64);
         }
         x[l] = 1.0;
     };
@@ -188,14 +190,15 @@ pub fn train_ff(v: &View, fs_lv: &[f32]) -> Option<Taps> {
 /// empty, from the data of `dv` with its decided levels `lvl` (rows where the decision and the soft value `y` differ
 /// by more than one are left out).
 pub fn train_dfe(v: &View, dv: &View, fs_lv: &[f32], lvl: &[f32], y: &[f32], ridge: f64) -> Option<Taps> {
-    let mut tp = Taps { np: 40, b: 128, ..Default::default() };
+    let mut tp = Taps { nf: NF_DFE, np: 40, b: 128, ..Default::default() };
+    let nf = tp.nf;
     let (l, b) = (tp.len_ff(), tp.b);
     let n = l + b + 1;
     let mut ls = Ls::new(n, 4000);
     for i in b..FS_KNOWN {
         let x = ls.row(fs_lv[i]);
         for k in 0..l {
-            x[k] = v.at(v.f0 + (i + NF) as i64 - k as i64);
+            x[k] = v.at(v.f0 + (i + nf) as i64 - k as i64);
         }
         for j in 0..b {
             x[l + j] = fs_lv[i - 1 - j];
@@ -211,7 +214,7 @@ pub fn train_dfe(v: &View, dv: &View, fs_lv: &[f32], lvl: &[f32], y: &[f32], rid
             if (y[p] - lvl[p]).abs() <= 1.0 {
                 let x = ls.row(lvl[p]);
                 for k in 0..l {
-                    x[k] = dv.at(dv.f0 + (p + NF) as i64 - k as i64);
+                    x[k] = dv.at(dv.f0 + (p + nf) as i64 - k as i64);
                 }
                 for j in 0..b {
                     x[l + j] = lvl[p - 1 - j];
@@ -241,7 +244,7 @@ pub fn equalize(v: &View, fs_lv: &[f32], tp: &Taps, hist: Option<&[f32]>, lv: &m
         hv[..b].copy_from_slice(&h[h.len() - b..]);
     }
     // the feed-forward part as a correlation over a contiguous copy
-    let first = v.f0 + NF as i64 - (l as i64 - 1);
+    let first = v.f0 + tp.nf as i64 - (l as i64 - 1);
     let xr: Vec<f32> = (0..FIELD_SYMS + l - 1).map(|k| v.at(first + k as i64)).collect();
     let wr: Vec<f32> = (0..l).map(|k| tp.ff[l - 1 - k]).collect();
     let mut mse = 0f64;

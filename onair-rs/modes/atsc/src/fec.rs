@@ -552,6 +552,9 @@ impl FieldDecoder {
             match r {
                 0 => st.rs_clean += 1,
                 r if r > 0 => {
+                    if std::env::var_os("ATSC_DBG4").is_some() {
+                        eprintln!("   rs fix seg {j} bytes {r}");
+                    }
                     st.rs_corrected += 1;
                     st.bytes_corrected += r as u32;
                 }
