@@ -12,6 +12,7 @@ pub mod common;
 pub mod cw;
 pub mod js8;
 pub mod psk;
+pub mod sitor;
 
 use onair_core::{ModeDef, ModeInfo};
 
@@ -67,4 +68,20 @@ pub const MODES: &[ModeDef] = &[ModeDef {
     },
     receiver: js8::receiver,
     generator: Some(js8::generator),
+}, ModeDef {
+    info: ModeInfo {
+        id: sitor::ID,
+        name: "SITOR",
+        group: TEXT,
+        blurb: "SITOR-B (FEC) and SITOR-A / AMTOR (ARQ) teletype, CCIR 476, 100 baud FSK with 170 Hz shift: NAVTEX and HF coast stations",
+        default_frequency: 518.0e3,
+        sample_rate: common::RATE,
+        source_rate: SRC_RATE,
+        bandwidth: 3_000.0,
+        band_center: 1_700.0,
+        audio: false,
+        keys: "sitor ccir 476 fec-b navtex teletype hf marine coast station sitor-a amtor arq selcall",
+    },
+    receiver: sitor::receiver,
+    generator: Some(sitor::generator),
 }];
