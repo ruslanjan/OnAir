@@ -12,26 +12,50 @@
 
 use onair_core::{ModeDef, ModeInfo};
 
+pub mod flarm;
 pub mod p3i;
 pub mod util;
 
 const DRONES: &str = "Drones & Light Aviation";
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
-    info: ModeInfo {
-        id: p3i::ID,
-        name: "PilotAware P3i",
-        group: DRONES,
-        blurb: "PilotAware P3i aircraft on 869.525 MHz: ICAO address, position, altitude, speed and track on a table and the map (receive only)",
-        default_frequency: 869.525e6,
-        sample_rate: p3i::RATE,
-        source_rate: 1.0e6,
-        bandwidth: 60e3,
-        band_center: 0.0,
-        audio: false,
-        keys: "pilotaware p3i pilot aware light aircraft glider traffic awareness 869.525 869 ogn flarm adsl",
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: flarm::ID,
+            name: "FLARM",
+            group: DRONES,
+            blurb: "FLARM gliders and light aircraft on 868.2 / 868.4 MHz: old-protocol positions (set the receiver position), type, altitude, speed, track, climb; newer protocol counted; no-track and stealth aircraft never shown (receive only)",
+            default_frequency: 868.3e6,
+            sample_rate: flarm::RATE,
+            source_rate: 1.0e6,
+            bandwidth: 400e3,
+            band_center: 0.0,
+            audio: false,
+            keys: "flarm glider gliders soaring light aircraft collision avoidance ogn open glider network 868 868.2 868.4 sailplane",
+        },
+        receiver: || Box::new(flarm::rx::FlarmReceiver::new()),
+        generator: Some(|| {
+            Box::new(flarm::testsig::FlarmGen::new(
+                flarm::testsig::GenCfg::default(),
+            ))
+        }),
     },
-    receiver: || Box::new(p3i::rx::P3iReceiver::new()),
-    generator: Some(|| Box::new(p3i::testsig::P3iGen::new(p3i::testsig::GenCfg::default()))),
-}];
+    ModeDef {
+        info: ModeInfo {
+            id: p3i::ID,
+            name: "PilotAware P3i",
+            group: DRONES,
+            blurb: "PilotAware P3i aircraft on 869.525 MHz: ICAO address, position, altitude, speed and track on a table and the map (receive only)",
+            default_frequency: 869.525e6,
+            sample_rate: p3i::RATE,
+            source_rate: 1.0e6,
+            bandwidth: 60e3,
+            band_center: 0.0,
+            audio: false,
+            keys: "pilotaware p3i pilot aware light aircraft glider traffic awareness 869.525 869 ogn flarm adsl",
+        },
+        receiver: || Box::new(p3i::rx::P3iReceiver::new()),
+        generator: Some(|| Box::new(p3i::testsig::P3iGen::new(p3i::testsig::GenCfg::default()))),
+    },
+];
