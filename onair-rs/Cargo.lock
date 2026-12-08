@@ -2886,8 +2886,11 @@ name = "onair-mode-sarsat"
 version = "0.1.0"
 dependencies = [
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair_ax25",
+ "rustfft",
 ]
 
 [[package]]
