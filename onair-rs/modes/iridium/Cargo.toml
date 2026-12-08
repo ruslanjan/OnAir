@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-iridium"
-description = "OnAir modes: iridium"
+description = "OnAir modes: Iridium, Inmarsat Aero, Inmarsat-C and Inmarsat (all carriers)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+onair_acars = { path = "../../../rust/onair_acars" }
