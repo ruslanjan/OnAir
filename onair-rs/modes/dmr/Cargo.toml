@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-dmr"
-description = "OnAir modes: dmr"
+description = "OnAir modes: DMR, P25 phase 1, TETRA network information and digital voice auto-detection"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,6 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+onair_dmr = { path = "../../../rust/onair_dmr" }
+onair_p25 = { path = "../../../rust/onair_p25" }
+onair_tetra = { path = "../../../rust/onair_tetra" }
