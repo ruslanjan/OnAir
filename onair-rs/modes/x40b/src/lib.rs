@@ -10,6 +10,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod common;
+pub mod crowd36;
 pub mod evm;
 pub mod freqacc;
 pub mod fskmodem;
@@ -242,5 +243,18 @@ pub const MODES: &[ModeDef] = &[
         "xpa2 mfsk 16 tone number station 7.8 baud russian intelligence rivet five figure groups",
         xpa::receiver2,
         xpa::generator2,
+    ),
+    def(
+        crowd36::ID,
+        "CROWD36",
+        "HF Telegraph & FSK",
+        "CROWD36 34-tone MFSK, 40 baud, raw characters",
+        6.0e6,
+        rivet::RATE,
+        48_000.0,
+        3_000.0,
+        "crowd36 mfsk 34 tones 40 baud russian diplomatic intelligence rivet letter groups hf",
+        crowd36::receiver,
+        crowd36::generator,
     ),
 ];
