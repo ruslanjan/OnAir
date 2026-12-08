@@ -632,6 +632,8 @@ pub struct TdmStatus {
     pub level: u8,
     pub modulation: Option<u8>,
     pub symbol_rate: f64,
+    /// The symbol rate of table 5.13 (or the one set) nearest to what the timing loop follows.
+    pub nominal_rate: f64,
     pub cfo_hz: f64,
     pub snr_db: f64,
     pub clock_ppm: f64,
@@ -1123,6 +1125,7 @@ impl TdmReceiver {
                 }
             }
         }
+        self.st.nominal_rate = nominal;
         let secs = (self.samples_in - self.lock_samples) as f64 / self.fs;
         if nominal > 0.0 && secs > 0.05 {
             self.st.clock_ppm =
