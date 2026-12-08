@@ -10,4 +10,8 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+num-complex.workspace = true
 log.workspace = true
+onair-mode-cw.workspace = true
+onair_proto = { path = "../../../rust/onair_proto" }
+regex = "1"
