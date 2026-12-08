@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Arktika-M GGAK space-weather telemetry (port of core/src/elektro/elektro_ggak.cpp as used by the
-//! wxsat "Arktika-M GGAK" profile). BPSK (PCM/PM) at 5 ksym/s, 224-byte frames after the CCSDS sync
+//! Elektro-L GGAK space-weather telemetry (port of core/src/elektro/elektro_ggak.cpp; copied from the
+//! wxsat crate, which uses it for Arktika-M, with the mode id made a field). BPSK (PCM/PM) at 5 ksym/s, 224-byte frames after the CCSDS sync
 //! word, no convolutional code and no Reed-Solomon: each frame is sent twice (FEC-ski) and carries a
 //! CRC-16 (0x8005, init 0xFFFF) over bytes 4 .. 221 in its last two bytes. The C++ app calls this link
 //! experimental (the format comes from public reverse-engineering notes); a frame is reported only when
@@ -91,6 +91,7 @@ pub fn build_test_frame(
 }
 
 pub struct GgakReceiver {
+    pub id: ModeId,
     rate: f64,
     dem: Demod,
     reg: u32,
@@ -117,6 +118,7 @@ impl GgakReceiver {
             RATE
         };
         GgakReceiver {
+            id: ID,
             rate,
             dem: Demod::new(rate, SYM_RATE, Mod::Bpsk, ALPHA),
             reg: 0,
@@ -184,7 +186,7 @@ impl GgakReceiver {
         self.last_ok_at = self.now();
         let p = parse(f);
         let mut d = Decode::new(
-            ID,
+            self.id,
             format!(
                 "GGAK frame, marker {} sub {}, time {}",
                 p.marker, p.sub, p.timestamp
@@ -203,7 +205,7 @@ impl GgakReceiver {
 
 impl Receiver for GgakReceiver {
     fn mode(&self) -> ModeId {
-        ID
+        self.id
     }
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
         let mut syms = std::mem::take(&mut self.syms);
@@ -250,7 +252,9 @@ impl Receiver for GgakReceiver {
         }
     }
     fn reset(&mut self) {
+        let id = self.id;
         *self = GgakReceiver::new(self.rate);
+        self.id = id;
     }
     fn params(&self) -> Vec<Param> {
         Vec::new()
@@ -262,6 +266,7 @@ impl Receiver for GgakReceiver {
 
 /// BPSK test signal: each frame twice, marker counting 0 .. 7.
 pub struct GgakGen {
+    pub id: ModeId,
     pulse: PulseTable,
     ring: [f32; 64],
     sym_n: i64,
@@ -290,6 +295,7 @@ impl GgakGen {
             0.0
         };
         let mut g = GgakGen {
+            id: ID,
             pulse,
             ring: [0.0; 64],
             sym_n: 0,
@@ -358,7 +364,7 @@ impl GgakGen {
 
 impl Generator for GgakGen {
     fn mode(&self) -> ModeId {
-        ID
+        self.id
     }
     fn generate(&mut self, out: &mut [Complex32]) {
         self.fill(out);

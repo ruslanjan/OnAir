@@ -15,6 +15,7 @@ use onair_core::{Error, ModeDef, ModeId, ModeInfo, Result};
 pub mod ccsds;
 pub mod demod;
 pub mod des;
+pub mod elektro;
 pub mod ggak;
 pub mod gk2a;
 pub mod j2k;
@@ -59,6 +60,20 @@ const fn info(
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: info(
+            "elektro_l",
+            "Elektro-L",
+            "Elektro-L: geostationary weather images (HRIT / LRIT) and GGAK (needs a dish and an LNA)",
+            1691.0e6,
+            elektro::RATE,
+            2_400_000.0,
+            1_000_000.0,
+            "elektro elektro-l elektrol n3 n4 n5 roscosmos hrit lrit ggak 1691 1693 l-band weather satellite geostationary dish lna",
+        ),
+        receiver: || Box::new(elektro::ElektroReceiver::new(elektro::RATE)),
+        generator: Some(elektro::default_gen),
+    },
     ModeDef {
         info: info(
             "gk_2a_lrit",
