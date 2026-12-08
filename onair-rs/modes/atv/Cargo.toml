@@ -1,6 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
 [package]
 name = "onair-mode-atv"
-description = "OnAir modes: atv"
+description = "OnAir modes: atv (analog TV PAL / SECAM / NTSC with FM, A2 and NICAM sound; analog FPV video; D2-MAC / D-MAC; MUSE)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +13,8 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-tvcore.workspace = true
+onair_dvbsi = { path = "../../../rust/onair_dvbsi" }
 log.workspace = true
+num-complex.workspace = true
+rustfft.workspace = true
