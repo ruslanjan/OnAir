@@ -16,6 +16,7 @@ pub mod common;
 pub mod cwkeying;
 pub mod fskan;
 pub mod glitch;
+pub mod hop;
 pub mod nfmdev;
 pub mod noisefloor;
 pub mod occbw;
@@ -248,5 +249,18 @@ pub const MODES: &[ModeDef] = &[
         "spectral kurtosis sk rfi pulsed steady carrier radio astronomy non-gaussian interference radar burst detector",
         speckurt::receiver,
         speckurt::generator,
+    ),
+    def(
+        hop::ID,
+        "Frequency-hopper analyser",
+        HUNT,
+        "Hopper analyser: hop rate, channels, spacing, dwell",
+        433.9e6,
+        hop::RATE,
+        hop::RATE,
+        2_000_000.0,
+        "frequency hopping hopper fhss hop rate dwell channels spacing spread spectrum analyser",
+        hop::receiver,
+        hop::generator,
     ),
 ];
