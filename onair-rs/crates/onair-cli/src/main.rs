@@ -52,22 +52,29 @@ impl Mode {
 )]
 struct Args {
     /// Receive mode.
-    #[arg(long, value_enum, required_unless_present = "list_modes")]
+    #[arg(long, value_enum, required_unless_present_any = ["list_modes", "list_rtl"])]
     mode: Option<Mode>,
     /// IQ recording (.cu8, .cs8, .ci16, .cf32).
-    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp"], required_unless_present_any = ["test_signal", "list_modes", "rtl_tcp"])]
+    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb"], required_unless_present_any = ["test_signal", "list_modes", "list_rtl", "rtl_tcp", "rtl_usb"])]
     file: Option<String>,
     /// rtl_tcp server, as host:port (for example 127.0.0.1:1234). Needs --duration.
-    #[arg(long, conflicts_with = "test_signal")]
+    #[arg(long, conflicts_with_all = ["test_signal", "rtl_usb"])]
     rtl_tcp: Option<String>,
-    /// Radio gain in dB (rtl_tcp); automatic gain when not given.
+    /// RTL-SDR on USB, by number (0 = the first; see --list-rtl), opened
+    /// directly without rtl_tcp. Needs --duration.
+    #[arg(long, value_name = "INDEX", conflicts_with = "test_signal")]
+    rtl_usb: Option<u32>,
+    /// List the RTL-SDR dongles on USB and exit.
+    #[arg(long)]
+    list_rtl: bool,
+    /// Radio gain in dB (rtl_tcp, RTL-SDR on USB); automatic gain when not given.
     #[arg(long)]
     gain: Option<f32>,
     /// Sample rate of the file, in samples per second.
     #[arg(long, requires = "file")]
     rate: Option<f64>,
-    /// Centre frequency in Hz: the radio tunes to it (rtl_tcp); for a file it is shown only.
-    /// Default for rtl_tcp: the mode's usual frequency.
+    /// Centre frequency in Hz: the radio tunes to it (rtl_tcp, RTL-SDR on USB); for a file it is shown only.
+    /// Default for a radio: the mode's usual frequency.
     #[arg(long)]
     center: Option<f64>,
     /// Offset of the wanted channel from the centre, in Hz.
@@ -90,6 +97,9 @@ struct Args {
     list_modes: bool,
 }
 
+/// How long a radio may fail to deliver anything before the CLI gives up.
+const NO_RADIO_TIMEOUT: Duration = Duration::from_secs(5);
+
 fn main() -> ExitCode {
     env_logger::init();
     let args = Args::parse();
@@ -110,6 +120,16 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+    if args.list_rtl {
+        let v = onair_source::list_rtl_devices();
+        if v.is_empty() {
+            eprintln!("onair-cli: no RTL-SDR found on USB");
+        }
+        for (i, name) in v {
+            println!("{i}  {name}");
+        }
+        return ExitCode::SUCCESS;
+    }
     let Some(mode) = args.mode.map(Mode::id) else {
         eprintln!("onair-cli: --mode is required");
         return ExitCode::from(2);
@@ -120,23 +140,24 @@ fn main() -> ExitCode {
         eprintln!("onair-cli: --duration must be a positive number of seconds");
         return ExitCode::from(2);
     }
-    let source = match (&args.file, &args.rtl_tcp) {
-        (Some(path), _) => SourceKind::File {
+    let source = match (&args.file, &args.rtl_tcp, args.rtl_usb) {
+        (Some(path), _, _) => SourceKind::File {
             path: path.clone(),
             rate: args.rate,
             center: args.center,
             looped: args.looped,
         },
-        (None, Some(hp)) => {
+        (None, Some(hp), _) => {
             let Some((host, port)) = parse_host_port(hp) else {
                 eprintln!("onair-cli: --rtl-tcp must be host:port, for example 127.0.0.1:1234");
                 return ExitCode::from(2);
             };
             SourceKind::RtlTcp { host, port }
         }
-        (None, None) => SourceKind::TestSignal(mode),
+        (None, None, Some(index)) => SourceKind::RtlUsb { index },
+        (None, None, None) => SourceKind::TestSignal(mode),
     };
-    let radio = args.rtl_tcp.is_some();
+    let radio = args.rtl_tcp.is_some() || args.rtl_usb.is_some();
     if args.duration.is_none() && (args.test_signal || args.looped || radio) {
         eprintln!("onair-cli: a test signal, a looped file or a radio needs --duration");
         return ExitCode::from(2);
@@ -161,11 +182,18 @@ fn main() -> ExitCode {
     let mut out = std::io::BufWriter::new(stdout.lock());
     let mut count: u64 = 0;
     let mut write_ok = true;
+    let started = std::time::Instant::now();
     loop {
         let idle = engine.is_idle();
         let done = args.duration.is_some_and(|d| engine.stream_seconds() >= d);
+        // A radio that never delivered and keeps failing to open: give up
+        // (the engine would retry for ever).
+        let gave_up = radio
+            && started.elapsed() > NO_RADIO_TIMEOUT
+            && engine.stream_seconds() == 0.0
+            && engine.snapshot().error.is_some();
         write_ok &= emit(engine.take_decodes(10_000), args.json, &mut count, &mut out);
-        if idle || done || !write_ok {
+        if idle || done || gave_up || !write_ok {
             break;
         }
         std::thread::sleep(Duration::from_millis(5));

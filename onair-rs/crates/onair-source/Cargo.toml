@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 log.workspace = true
 serde_json.workspace = true
+onair_usb.workspace = true
+nusb.workspace = true

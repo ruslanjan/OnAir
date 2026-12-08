@@ -247,6 +247,9 @@ pub enum SourceKind {
     },
     /// rtl_tcp server.
     RtlTcp { host: String, port: u16 },
+    /// RTL-SDR on USB, opened directly (no rtl_tcp); `index` counts the
+    /// RTL2832U dongles found, from 0.
+    RtlUsb { index: u32 },
 }
 
 /// A source of complex samples.

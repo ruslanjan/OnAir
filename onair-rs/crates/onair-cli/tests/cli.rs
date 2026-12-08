@@ -89,3 +89,25 @@ fn missing_file_fails_softly() {
     assert_eq!(o.status.code(), Some(1), "{err}");
     assert!(err.contains("error: source"), "{err}");
 }
+
+#[test]
+fn list_rtl_never_fails() {
+    let o = cli().arg("--list-rtl").output().unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
+#[test]
+fn rtl_usb_needs_duration_and_a_dongle() {
+    let o = cli()
+        .args(["--mode", "fm", "--rtl-usb", "999"])
+        .output()
+        .unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    let o = cli()
+        .args(["--mode", "fm", "--rtl-usb", "999", "--duration", "1"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8_lossy(&o.stderr);
+    assert_eq!(o.status.code(), Some(1), "{err}");
+    assert!(err.contains("RTL-SDR"), "{err}");
+}

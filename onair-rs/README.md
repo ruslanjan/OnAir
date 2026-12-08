@@ -15,9 +15,11 @@ cargo run --release -p onair-cli -- --list-modes
 cargo run --release -p onair-cli -- --mode ais --test-signal --duration 10 --json
 cargo run --release -p onair-cli -- --mode adsb --file rec.cu8 --rate 2400000
 cargo run --release -p onair-cli -- --mode fm --file rec.cu8 --rate 2400000 --offset 500000
+cargo run --release -p onair-cli -- --list-rtl
+cargo run --release -p onair-cli -- --mode fm --rtl-usb 0 --center 100e6 --duration 30
 ```
 
-Sources: built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16/.ci16 .cu16 .cf32/.fc32`, two-channel WAV, SigMF) and rtl_tcp.
+Sources: built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16/.ci16 .cu16 .cf32/.fc32`, two-channel WAV, SigMF), rtl_tcp and an RTL-SDR on USB (own driver, no librtlsdr; Windows: install WinUSB with Zadig).
 
 ## Modes
 

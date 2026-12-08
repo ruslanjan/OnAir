@@ -14,12 +14,12 @@
 //! When the connection drops, the thread reconnects with back-off and sends
 //! all settings again; `read` returns `Error::Device` while it is down.
 
+use crate::queue::{Cu8Converter, SampleQueue, lock};
 use onair_core::{Complex32, Error, Hz, Result, Source};
-use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -85,18 +85,8 @@ impl Greeting {
     }
 }
 
-const fn build_lut() -> [f32; 256] {
-    let mut t = [0f32; 256];
-    let mut i = 0;
-    while i < 256 {
-        t[i] = (i as f32 - 127.4) / 128.0;
-        i += 1;
-    }
-    t
-}
-
 /// Unsigned 8-bit rtl_tcp sample to float.
-pub static U8_LUT: [f32; 256] = build_lut();
+pub use crate::queue::U8_LUT;
 
 /// Connection and buffer settings.
 #[derive(Debug, Clone, PartialEq)]
@@ -170,18 +160,12 @@ enum Link {
 struct Shared {
     addr: String,
     cfg: RtlTcpConfig,
-    queue: Mutex<VecDeque<Complex32>>,
-    dropped: AtomicU64,
+    queue: SampleQueue,
     link: Mutex<Link>,
     /// The socket, for commands (a clone of the reader's).
     ctrl: Mutex<Option<TcpStream>>,
     settings: Mutex<Settings>,
     stop: AtomicBool,
-}
-
-/// A poisoned lock only means another thread panicked while holding it; the data is still usable.
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Shared {
@@ -222,24 +206,6 @@ impl Shared {
         let s = *lock(&self.settings);
         let bytes: Vec<u8> = s.commands().concat();
         self.send_raw(&bytes)
-    }
-
-    fn push(&self, samples: &[Complex32]) {
-        let cap = self.cfg.buffer_samples.max(1);
-        let samples = if samples.len() > cap {
-            self.dropped
-                .fetch_add((samples.len() - cap) as u64, Ordering::Relaxed);
-            &samples[samples.len() - cap..]
-        } else {
-            samples
-        };
-        let mut q = lock(&self.queue);
-        let over = (q.len() + samples.len()).saturating_sub(cap);
-        if over > 0 {
-            q.drain(..over);
-            self.dropped.fetch_add(over as u64, Ordering::Relaxed);
-        }
-        q.extend(samples.iter().copied());
     }
 
     fn sleep_unless_stopped(&self, d: Duration) {
@@ -299,31 +265,14 @@ fn stream_loop(sh: &Shared, mut s: TcpStream) -> String {
         return format!("socket error: {e}");
     }
     let mut buf = vec![0u8; 1 << 18];
-    let mut conv: Vec<Complex32> = Vec::with_capacity(buf.len() / 2);
-    let mut carry: Option<u8> = None;
+    let mut conv = Cu8Converter::default();
     let mut last_data = Instant::now();
     while !sh.stop.load(Ordering::Relaxed) {
-        let start = usize::from(carry.is_some());
-        if let Some(c) = carry {
-            buf[0] = c;
-        }
-        match s.read(&mut buf[start..]) {
+        match s.read(&mut buf) {
             Ok(0) => return "the server closed the connection".into(),
             Ok(n) => {
                 last_data = Instant::now();
-                let mut len = start + n;
-                carry = None;
-                if len % 2 == 1 {
-                    carry = Some(buf[len - 1]);
-                    len -= 1;
-                }
-                conv.clear();
-                conv.extend(
-                    buf[..len].chunks_exact(2).map(|p| {
-                        Complex32::new(U8_LUT[usize::from(p[0])], U8_LUT[usize::from(p[1])])
-                    }),
-                );
-                sh.push(&conv);
+                sh.queue.push(conv.convert(&buf[..n]));
             }
             Err(e)
                 if matches!(
@@ -429,11 +378,8 @@ impl RtlTcpSource {
         let ctrl = stream.try_clone()?;
         let shared = Arc::new(Shared {
             addr,
-            queue: Mutex::new(VecDeque::with_capacity(
-                cfg.buffer_samples.clamp(1, 1 << 22),
-            )),
+            queue: SampleQueue::new(cfg.buffer_samples),
             cfg,
-            dropped: AtomicU64::new(0),
             link: Mutex::new(Link::Connected(greeting)),
             ctrl: Mutex::new(Some(ctrl)),
             settings: Mutex::new(settings),
@@ -454,7 +400,7 @@ impl RtlTcpSource {
 
     /// Samples dropped because `read` did not keep up.
     pub fn dropped_samples(&self) -> u64 {
-        self.shared.dropped.load(Ordering::Relaxed)
+        self.shared.queue.dropped()
     }
 
     pub fn is_connected(&self) -> bool {
@@ -471,7 +417,7 @@ impl RtlTcpSource {
 
     /// Samples waiting in the queue.
     pub fn buffered(&self) -> usize {
-        lock(&self.shared.queue).len()
+        self.shared.queue.len()
     }
 
     fn update(&self, f: impl FnOnce(&mut Settings), bytes: &[u8]) -> Result<()> {
@@ -487,7 +433,7 @@ impl RtlTcpSource {
         }
         let r = rate.round() as u32;
         self.update(|s| s.rate = r, &command_bytes(cmd::SAMPLE_RATE, r))?;
-        lock(&self.shared.queue).clear();
+        self.shared.queue.clear();
         Ok(f64::from(r))
     }
 
@@ -554,14 +500,7 @@ impl Source for RtlTcpSource {
     }
 
     fn read(&mut self, out: &mut [Complex32]) -> Result<usize> {
-        let n = {
-            let mut q = lock(&self.shared.queue);
-            let n = q.len().min(out.len());
-            for (o, s) in out.iter_mut().zip(q.drain(..n)) {
-                *o = s;
-            }
-            n
-        };
+        let n = self.shared.queue.pop_into(out);
         if n == 0
             && let Link::Down(why) = &*lock(&self.shared.link)
         {

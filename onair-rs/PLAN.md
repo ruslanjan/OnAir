@@ -38,7 +38,7 @@ transmit, map tiles, scanner, transcripts, Android and iOS.
 | Settings storage (`platform.h`) | **Replace** with eframe persistence (`serde`) | |
 | File dialogs | **Replace** with `rfd` 0.18 | |
 | CLI argument parsing | **Replace** with `clap` 4.6 | |
-| librtlsdr / USB drivers | **Later**; use rtl_tcp now | Cannot test hardware here. |
+| librtlsdr / USB drivers | RTL-SDR: **replace** librtlsdr with `rust/onair_usb` over `nusb` 0.2.9 (`onair-source/src/rtlusb.rs`); others later | Tested against `onair_usb`'s fake dongle only; no hardware here. |
 
 Crate versions were checked on crates.io on 2026-12-07. Edition 2024, Rust 1.95 or later (eframe 0.38 needs 1.95).
 
@@ -104,5 +104,5 @@ GPL-3.0-or-later with the attribution term of `ADDITIONAL-TERMS.md`. The About s
 * Engine load (release, 2.4 MS/s, idle receiver): 6 to 12 % of one core.
 * Not ported in these modes: RDS error correction and EBU character sets, AIS collision cancelling and satellite mode, APRS 9600 Bd,
   ADS-B coherent slicer, FLEX, ACARS multi-block reassembly. See each module's header comment.
-* Next steps: a USB radio source (librtlsdr through `rusb`, or SoapySDR), audio-device selection, a map panel, then more modes
+* Next steps: a real-hardware test of the RTL-SDR USB source, other USB radios, audio-device selection, a map panel, then more modes
   (DMR, P25, TETRA, DAB) reusing the other `rust/onair_*` protocol crates.

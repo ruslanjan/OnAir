@@ -6,18 +6,25 @@
 //! the spectrum, mixer and resamplers.
 
 use onair_core::{AudioBlock, Generator, ModeId, Receiver, Result, Source, SourceKind};
-use onair_source::RtlTcpSource;
+use onair_source::{RtlTcpSource, RtlUsbConfig, RtlUsbSource};
 
 pub use onair_dsp::{Mixer, Resampler, Spectrum};
 
-/// Open a source. A radio that can choose its rate (rtl_tcp) is set to
-/// `mode.source_rate()`.
+/// Open a source. A radio that can choose its rate (rtl_tcp, RTL-SDR on USB)
+/// is set to `mode.source_rate()`.
 pub fn open_source(kind: &SourceKind, mode: ModeId) -> Result<Box<dyn Source>> {
     match kind {
         SourceKind::RtlTcp { host, port } => {
             let mut s = RtlTcpSource::connect(host, *port)?;
             s.set_sample_rate(mode.source_rate())?;
             Ok(Box::new(s))
+        }
+        SourceKind::RtlUsb { index } => {
+            let cfg = RtlUsbConfig {
+                sample_rate: mode.source_rate().round() as u32,
+                ..RtlUsbConfig::default()
+            };
+            Ok(Box::new(RtlUsbSource::open_with(*index, cfg)?))
         }
         _ => onair_source::open(kind, &make_generator),
     }
@@ -26,7 +33,7 @@ pub fn open_source(kind: &SourceKind, mode: ModeId) -> Result<Box<dyn Source>> {
 /// True when the source of `kind` sets its rate from the mode, so a mode
 /// change with another `source_rate()` must reopen it.
 pub fn rate_follows_mode(kind: &SourceKind) -> bool {
-    matches!(kind, SourceKind::RtlTcp { .. })
+    matches!(kind, SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. })
 }
 
 pub fn make_receiver(mode: ModeId) -> Box<dyn Receiver> {
@@ -171,5 +178,13 @@ mod tests {
             port: 9,
         };
         assert!(open_source(&kind, ModeId::Adsb).is_err());
+    }
+
+    #[test]
+    fn rtl_usb_without_a_dongle_is_an_error() {
+        // no dongle has this number
+        let kind = SourceKind::RtlUsb { index: 999 };
+        assert!(open_source(&kind, ModeId::Adsb).is_err());
+        assert!(rate_follows_mode(&kind));
     }
 }

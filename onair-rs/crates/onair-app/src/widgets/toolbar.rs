@@ -38,10 +38,12 @@ pub struct ToolbarState<'a> {
     pub band_center: Hz,
 }
 
-/// Text buffers of the editable fields (kept between frames).
+/// Text buffers of the editable fields, and the RTL-SDR list (kept between frames).
 #[derive(Default)]
 pub struct ToolbarText {
     center: Option<String>,
+    /// The RTL-SDR dongles on USB (index, name); None = not looked yet.
+    rtl_devices: Option<Vec<(u32, String)>>,
 }
 
 pub fn toolbar(
@@ -168,7 +170,7 @@ pub fn toolbar(
                     ui.selectable_value(&mut s.source.kind, k, k.name());
                 }
             });
-        source_fields(ui, s, &mut out);
+        source_fields(ui, s, &mut out, text);
         if (
             s.source.kind,
             s.source.test_mode,
@@ -213,7 +215,7 @@ pub fn toolbar(
     out
 }
 
-fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut ToolbarOut) {
+fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut ToolbarOut, text: &mut ToolbarText) {
     let f = &mut s.source;
     let enter =
         |r: &egui::Response| r.lost_focus() && r.ctx.input(|i| i.key_pressed(egui::Key::Enter));
@@ -272,6 +274,45 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut ToolbarOut) {
             out.apply_source |= enter(&r);
             ui.label(":");
             ui.add(egui::DragValue::new(&mut f.rtl_port).range(1..=65535));
+        }
+        SourceType::RtlUsb => {
+            let devices = text
+                .rtl_devices
+                .get_or_insert_with(onair_source::list_rtl_devices);
+            let current = devices
+                .iter()
+                .find(|d| d.0 == f.rtl_usb_index)
+                .map(|d| d.1.clone())
+                .unwrap_or_else(|| format!("#{} (not found)", f.rtl_usb_index));
+            let before = f.rtl_usb_index;
+            egui::ComboBox::from_id_salt("rtl-usb-picker")
+                .selected_text(current)
+                .width(220.0)
+                .show_ui(ui, |ui| {
+                    if devices.is_empty() {
+                        ui.weak("No RTL-SDR found");
+                    }
+                    for (i, name) in devices.iter() {
+                        ui.selectable_value(&mut f.rtl_usb_index, *i, name);
+                    }
+                });
+            if f.rtl_usb_index != before {
+                out.apply_source = true;
+            }
+            if ui
+                .button("Refresh")
+                .on_hover_text("Look for RTL-SDR dongles on USB again")
+                .clicked()
+            {
+                text.rtl_devices = Some(onair_source::list_rtl_devices());
+            }
+            if text.rtl_devices.as_ref().is_some_and(Vec::is_empty) {
+                ui.weak("none found").on_hover_text(if cfg!(windows) {
+                    "Plug the dongle in. On Windows, install the WinUSB driver for it with Zadig."
+                } else {
+                    "Plug the dongle in. On Linux, install the udev rules (packaging/linux/60-onair-sdr.rules)."
+                });
+            }
         }
     }
 }

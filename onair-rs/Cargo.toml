@@ -23,6 +23,7 @@ onair_pager = { path = "../rust/onair_pager" }
 onair_acars = { path = "../rust/onair_acars" }
 onair_ax25 = { path = "../rust/onair_ax25" }
 onair_common = { path = "../rust/onair_common" }
+onair_usb = { path = "../rust/onair_usb" }
 # External crates (versions checked on crates.io, 2026-12-07).
 num-complex = "0.4.6"
 rustfft = "6.4.1"
@@ -38,6 +39,7 @@ egui = "0.38.0"
 egui_plot = "0.39.0"
 rfd = "0.18.0"
 directories = "6.0.0"
+nusb = "0.2.9"
 log = "0.4"
 env_logger = "0.11"
 

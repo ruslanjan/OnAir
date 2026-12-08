@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-engine.workspace = true
+onair-source.workspace = true
 eframe.workspace = true
 egui.workspace = true
 egui_plot.workspace = true

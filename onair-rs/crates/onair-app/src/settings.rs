@@ -28,16 +28,24 @@ pub enum SourceType {
     TestSignal,
     File,
     RtlTcp,
+    /// RTL-SDR on USB, without rtl_tcp.
+    RtlUsb,
 }
 
 impl SourceType {
-    pub const ALL: [SourceType; 3] = [SourceType::TestSignal, SourceType::File, SourceType::RtlTcp];
+    pub const ALL: [SourceType; 4] = [
+        SourceType::TestSignal,
+        SourceType::File,
+        SourceType::RtlUsb,
+        SourceType::RtlTcp,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             SourceType::TestSignal => "Test signal",
             SourceType::File => "IQ file",
             SourceType::RtlTcp => "rtl_tcp",
+            SourceType::RtlUsb => "RTL-SDR (USB)",
         }
     }
 }
@@ -58,6 +66,8 @@ pub struct SourceForm {
     pub file_loop: bool,
     pub rtl_host: String,
     pub rtl_port: u16,
+    /// Number of the RTL-SDR on USB (0 = the first found).
+    pub rtl_usb_index: u32,
 }
 
 impl Default for SourceForm {
@@ -72,6 +82,7 @@ impl Default for SourceForm {
             file_loop: true,
             rtl_host: "127.0.0.1".to_owned(),
             rtl_port: 1234,
+            rtl_usb_index: 0,
         }
     }
 }
@@ -116,6 +127,9 @@ impl SourceForm {
                     port: self.rtl_port,
                 })
             }
+            SourceType::RtlUsb => Ok(SourceKind::RtlUsb {
+                index: self.rtl_usb_index,
+            }),
         }
     }
 }
@@ -262,6 +276,24 @@ mod tests {
         );
         f.rtl_host = " ".into();
         assert!(f.to_kind().is_err());
+        f.kind = SourceType::RtlUsb;
+        f.rtl_usb_index = 1;
+        assert_eq!(f.to_kind(), Ok(SourceKind::RtlUsb { index: 1 }));
+    }
+
+    #[test]
+    fn old_settings_without_usb_fields_load() {
+        // a settings file written before the USB source existed
+        let old = r#"{"source":{"kind":"RtlTcp","test_mode":"Ais","test_follows_mode":false,"file_path":"","file_rate":"","file_center":"","file_loop":true,"rtl_host":"10.0.0.2","rtl_port":1235},"mode":"Ais"}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s.source.kind, SourceType::RtlTcp);
+        assert_eq!(s.source.rtl_port, 1235);
+        assert_eq!(s.source.rtl_usb_index, 0);
+        let mut n = s.clone();
+        n.source.kind = SourceType::RtlUsb;
+        n.source.rtl_usb_index = 2;
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&n).unwrap()).unwrap();
+        assert_eq!(back, n);
     }
 
     #[test]

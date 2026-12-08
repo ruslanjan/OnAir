@@ -376,7 +376,10 @@ impl Worker {
     }
 
     fn retryable(&self) -> bool {
-        matches!(self.kind, SourceKind::RtlTcp { .. })
+        matches!(
+            self.kind,
+            SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. }
+        )
     }
 
     fn schedule_retry(&mut self) {
@@ -691,5 +694,6 @@ fn describe_kind(k: &SourceKind) -> String {
         SourceKind::TestSignal(m) => format!("Test signal ({})", m.name()),
         SourceKind::File { path, .. } => format!("File {path}"),
         SourceKind::RtlTcp { host, port } => format!("rtl_tcp {host}:{port}"),
+        SourceKind::RtlUsb { index } => format!("RTL-SDR USB #{index}"),
     }
 }
