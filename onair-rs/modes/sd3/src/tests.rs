@@ -273,3 +273,101 @@ fn lora_satellite_pass() {
         assert!(o.tables.iter().any(|t| t.key == "doppler"));
     }
 }
+
+/// A slower copy of a DVB-S2 link (1 Msym/s at 2 Msample/s): `secs` of signal in blocks of `block`.
+fn s2(
+    p: Profile,
+    esn0: f64,
+    cfo: f64,
+    ppm: f64,
+    secs: f64,
+    block: usize,
+) -> (u64, Vec<Decode>, RxOutput) {
+    use crate::s2::{S2Gen, S2Receiver};
+    let (fs, sym) = (2e6, 1e6);
+    let id = ModeId("test");
+    let mut g = S2Gen::with(id, p, fs, sym, esn0, cfo, ppm);
+    let mut rx = S2Receiver::with_symbol_rate(id, p, fs, sym);
+    let (d, o) = run(&mut g, &mut rx, (secs * fs) as usize, block);
+    eprintln!("{p:?}: {} CADUs, {}", rx.cadus(), rx.status().text);
+    (rx.cadus(), d, o)
+}
+
+#[test]
+fn grb_dvbs2() {
+    let (n, d, o) = s2(Profile::Grb, 8.0, 30e3, 30.0, 1.5, 4096);
+    assert!(n > 100, "{n} CADUs");
+    let blocks = d
+        .iter()
+        .filter(|d| d.summary.contains("ABI CONUS channel 13: block"))
+        .count();
+    let meta = d
+        .iter()
+        .filter(|d| d.summary.contains("GRB information"))
+        .count();
+    assert!(blocks >= 5 && meta >= 5, "{blocks} blocks, {meta} metadata");
+    let img = o
+        .images
+        .iter()
+        .rev()
+        .find(|i| i.key == "grb_0bc")
+        .expect("CONUS picture");
+    assert_eq!((img.width, img.height), (1250, 750));
+    // the generator's pattern, every other pixel of the full-resolution block
+    let v = |x: usize, y: usize| ((((x ^ y) * 91) & 0xFFF) >> 4) as u8;
+    let mut near = 0;
+    for (x, y) in [(1usize, 1usize), (5, 3), (20, 7), (31, 2)] {
+        let got = img.rgba[(y * img.width as usize + x) * 4];
+        near += (got.abs_diff(v(2 * x, 2 * y)) <= 1) as usize;
+    }
+    assert_eq!(near, 4, "picture content");
+    assert!(o.tables.iter().any(|t| t.key == "apids"));
+}
+
+#[test]
+fn uhrit_dvbs2() {
+    let (n, d, _) = s2(Profile::Uhrit, 10.0, -40e3, -30.0, 1.0, 4096);
+    assert!(n > 60, "{n} CADUs");
+    let files: Vec<_> = d
+        .iter()
+        .filter_map(|d| d.fields.iter().find(|f| f.0 == "file").map(|f| f.1.clone()))
+        .collect();
+    assert!(files.len() >= 10, "{files:?}");
+    assert!(
+        files.iter().all(|f| f.starts_with("IMG_TEST_")),
+        "{files:?}"
+    );
+}
+
+#[test]
+fn s2_block_sizes() {
+    let mut res = Vec::new();
+    for b in [1usize, 37, 4096] {
+        let (_, d, _) = s2(Profile::Uhrit, 12.0, 0.0, 0.0, 0.5, b);
+        res.push(d.iter().map(|d| d.fields.clone()).collect::<Vec<_>>());
+    }
+    assert!(!res[0].is_empty());
+    assert_eq!(res[0], res[1]);
+    assert_eq!(res[0], res[2]);
+}
+
+#[test]
+fn j2k_round_trip() {
+    let (w, h) = (64, 16);
+    let px: Vec<u16> = (0..w * h)
+        .map(|i| ((((i % w) ^ (i / w)) * 91) & 0xFFF) as u16)
+        .collect();
+    let code = crate::j2kenc::encode_lossless(&px, w, h, 12, 3);
+    let (dw, dh, d) = crate::s2::j2k_decode(&code).expect("decodes");
+    assert_eq!((dw, dh), (w, h));
+    for i in 0..w * h {
+        assert!(
+            d[i].abs_diff((px[i] >> 4) as u8) <= 1,
+            "pixel {i}: {} vs {}",
+            d[i],
+            px[i] >> 4
+        );
+    }
+    let _ = crate::s2::j2k_decode(&code[..code.len() / 2]);
+    assert!(crate::s2::j2k_decode(&[0xFF, 0x4F, 0xFF, 0x51, 0, 0]).is_none());
+}

@@ -14,11 +14,13 @@
 #![allow(clippy::needless_range_loop)]
 
 pub mod demod;
+pub mod j2kenc;
 pub mod links;
 pub mod lorasat;
 pub mod proto;
 pub mod rs;
 pub mod rx;
+pub mod s2;
 #[cfg(test)]
 mod tests;
 pub mod tx;
@@ -32,11 +34,11 @@ const CUBE: &str = "CubeSats & Small Sats";
 /// The receiver input rate of a table profile.
 pub const fn profile_rate(p: Profile) -> f64 {
     match p {
-        Profile::Grb => 12e6,
+        Profile::Grb => 16e6,
         Profile::Gvar => 6e6,
         Profile::Cda => 250e3,
         Profile::Mdl => 1e6,
-        Profile::Uhrit => 20e6,
+        Profile::Uhrit => 30e6,
         Profile::Cdas => 8e6,
         Profile::Sband => 10e6,
         _ => 48e3,
@@ -68,6 +70,36 @@ table_mode!(rx_geoscan, gen_geoscan, "geoscan", Profile::Geoscan);
 table_mode!(rx_lucky7, gen_lucky7, "lucky_7", Profile::Lucky7);
 table_mode!(rx_spino, gen_spino, "spino", Profile::Spino);
 table_mode!(rx_erminaz, gen_erminaz, "erminaz", Profile::Erminaz);
+
+#[allow(clippy::too_many_arguments)]
+fn rx_grb() -> Box<dyn Receiver> {
+    Box::new(s2::S2Receiver::new(
+        ModeId("goes_grb"),
+        Profile::Grb,
+        profile_rate(Profile::Grb),
+    ))
+}
+fn gen_grb() -> Box<dyn Generator> {
+    Box::new(s2::S2Gen::new(
+        ModeId("goes_grb"),
+        Profile::Grb,
+        profile_rate(Profile::Grb),
+    ))
+}
+fn rx_uhrit() -> Box<dyn Receiver> {
+    Box::new(s2::S2Receiver::new(
+        ModeId("gk_2a_uhrit"),
+        Profile::Uhrit,
+        profile_rate(Profile::Uhrit),
+    ))
+}
+fn gen_uhrit() -> Box<dyn Generator> {
+    Box::new(s2::S2Gen::new(
+        ModeId("gk_2a_uhrit"),
+        Profile::Uhrit,
+        profile_rate(Profile::Uhrit),
+    ))
+}
 
 #[allow(clippy::too_many_arguments)]
 const fn info(
@@ -182,6 +214,36 @@ pub const MODES: &[ModeDef] = &[
         ),
         receiver: rx_lorasat,
         generator: Some(gen_lorasat),
+    },
+    ModeDef {
+        info: info(
+            "goes_grb",
+            "GOES GRB",
+            WX_HI,
+            "GOES-R GRB: DVB-S2 rebroadcast of ABI, GLM and SUVI at 1686.6 MHz (needs a dish)",
+            1686.6e6,
+            16e6,
+            16e6,
+            11e6,
+            "goes grb 1686.6 dvb-s2 abi glm suvi goes-16 goes-18 goes-19 jpeg2000",
+        ),
+        receiver: rx_grb,
+        generator: Some(gen_grb),
+    },
+    ModeDef {
+        info: info(
+            "gk_2a_uhrit",
+            "GK-2A UHRIT",
+            WX_HI,
+            "GK-2A UHRIT: DVB-S2 8PSK image files at 8070 MHz (X band dish)",
+            8070e6,
+            30e6,
+            30e6,
+            19.6e6,
+            "gk-2a geo-kompsat uhrit 8070 dvb-s2 8psk xrit",
+        ),
+        receiver: rx_uhrit,
+        generator: Some(gen_uhrit),
     },
     ModeDef {
         info: info(
