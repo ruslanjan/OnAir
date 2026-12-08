@@ -12,6 +12,7 @@
 pub mod common;
 pub mod evm;
 pub mod freqacc;
+pub mod fskmodem;
 pub mod inputhealth;
 pub mod ookpulse;
 pub mod passband;
@@ -200,5 +201,18 @@ pub const MODES: &[ModeDef] = &[
         "mer evm modulation error ratio quality constellation bpsk qpsk 8psk symbol rate blind",
         evm::receiver,
         evm::generator,
+    ),
+    def(
+        fskmodem::ID,
+        "FSK modems (Bell 103, V.21, V.23, Bell 202)",
+        "HF Telegraph & FSK",
+        "FSK modems: Bell 103, V.21, V.23 and Bell 202 bytes",
+        7.85e6,
+        fskmodem::RATE,
+        48_000.0,
+        6_800.0,
+        "bell 103 v.21 v.23 bell 202 fsk modem afsk async 300 baud 1200 baud chu time signal 7850 3330 14670 telephone",
+        fskmodem::receiver,
+        fskmodem::generator,
     ),
 ];
