@@ -121,7 +121,8 @@ impl FastPanel {
         p.rect_filled(area, 0.0, BG);
         let cols = area.width().max(1.0) as usize;
         let s = &self.saved;
-        let show = [(s.show_max, &t.max, MAX_COLOR), (s.show_avg, &t.avg, AVG_COLOR), (s.show_min, &t.min, MIN_COLOR), (s.show_cur, &t.cur, CUR_COLOR), (s.show_floor, &t.floor, FLOOR_COLOR)];
+        // the max-hold last, so it is on top
+        let show = [(s.show_min, &t.min, MIN_COLOR), (s.show_floor, &t.floor, FLOOR_COLOR), (s.show_avg, &t.avg, AVG_COLOR), (s.show_cur, &t.cur, CUR_COLOR), (s.show_max, &t.max, MAX_COLOR)];
         let lines: Vec<(Vec<f32>, Color32)> = show.iter().filter(|x| x.0).map(|x| (columns(t, x.1, lo, hi, cols), x.2)).collect();
         // the dB range: from the lowest floor to the highest max-hold
         let (mut y0, mut y1) = (f32::MAX, f32::MIN);
