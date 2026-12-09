@@ -8,3 +8,4 @@ Measurement modes ported from `core/src/specx`, `core/src/specan` and `core/src/
 | C++ row | id |
 |---|---|
 | Spectrum explorer | `spectrum_explorer` |
+| Spectrum analyser | `spectrum_analyser` |
