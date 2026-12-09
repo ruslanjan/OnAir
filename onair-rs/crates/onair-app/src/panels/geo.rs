@@ -833,6 +833,8 @@ struct PassesPanel {
     list_for: Option<(u64, f64, f64, f64)>,
     follower: Option<DopplerFollower>,
     message: String,
+    /// The one-radio plan of the satellites on the map (made on request).
+    plan: Option<onair_geo::sched::SchedPlan>,
 }
 
 impl PassesPanel {
@@ -845,6 +847,7 @@ impl PassesPanel {
             list_for: None,
             follower: None,
             message: String::new(),
+            plan: None,
         }
     }
 
@@ -858,6 +861,63 @@ impl PassesPanel {
         sh.sats = v;
         sh.sats_on_map = self.s.on_map.iter().copied().collect();
         self.list_for = None;
+    }
+
+    /// One radio for the satellites ticked for the map: which passes it
+    /// can take without overlap (see `onair_geo::sched`).
+    fn plan_ui(&mut self, ui: &mut Ui, o: &Observer, now: f64) {
+        use onair_geo::sched;
+        ui.collapsing("Plan for one radio (the satellites on the map)", |ui| {
+            if ui.button("Make the plan").clicked() {
+                let sh = self.sh.borrow();
+                let mut v = Vec::new();
+                for (i, s) in sh.sats.iter().enumerate() {
+                    if !self.s.on_map.contains(&s.norad) {
+                        continue;
+                    }
+                    let t1 = now + self.s.hours * 3600.0;
+                    for pass in passes::find_passes(s, o, now, t1, 0.0) {
+                        v.push(sched::SchedPass {
+                            sat: i,
+                            priority: 0,
+                            pass,
+                        });
+                    }
+                }
+                let prm = sched::SchedParams {
+                    min_el_deg: self.s.min_peak_deg,
+                    ..Default::default()
+                };
+                self.plan = Some(sched::plan_passes(&v, &[], now, &prm));
+            }
+            let Some(plan) = &self.plan else { return };
+            let sh = self.sh.borrow();
+            let name = |i: usize| sh.sats.get(i).map(|s| s.name.as_str()).unwrap_or("?");
+            egui::Grid::new("geo-plan-grid")
+                .striped(true)
+                .show(ui, |ui| {
+                    for h in ["Satellite", "From (UTC)", "To", "Max el", "Note"] {
+                        ui.strong(h);
+                    }
+                    ui.end_row();
+                    for s in &plan.slots {
+                        ui.label(name(s.sp.sat));
+                        ui.label(utc_hms(s.start));
+                        ui.label(utc_hms(s.end));
+                        ui.label(format!("{:.0}°", s.sp.pass.max_el_deg));
+                        ui.label(if s.trimmed { "part of the pass" } else { "" });
+                        ui.end_row();
+                    }
+                    for d in &plan.dropped {
+                        ui.weak(name(d.sp.sat));
+                        ui.weak(utc_hms(d.sp.pass.aos));
+                        ui.weak(utc_hms(d.sp.pass.los));
+                        ui.weak(format!("{:.0}°", d.sp.pass.max_el_deg));
+                        ui.weak(format!("not taken: {}", d.why.text()));
+                        ui.end_row();
+                    }
+                });
+        });
     }
 
     fn downlink(&self, norad: u64) -> Option<f64> {
@@ -1012,6 +1072,7 @@ impl Panel for PassesPanel {
                     });
             });
         self.sh.borrow_mut().sats_on_map = self.s.on_map.iter().copied().collect();
+        self.plan_ui(ui, &o, now);
         let Some(sel) = self.s.selected else { return };
         let key = (sel, self.s.min_peak_deg, self.s.hours, (now / 60.0).floor());
         if self.list_for != Some(key) {
