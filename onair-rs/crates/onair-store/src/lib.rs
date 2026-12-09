@@ -15,6 +15,7 @@ pub mod bandplan;
 pub mod export;
 pub mod freqdb;
 pub mod history;
+pub mod known;
 pub mod listfmt;
 pub mod memory;
 pub mod packs;

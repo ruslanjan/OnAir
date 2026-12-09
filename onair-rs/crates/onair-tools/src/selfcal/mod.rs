@@ -26,6 +26,10 @@ use std::f64::consts::PI;
 mod drift;
 mod live;
 mod meters;
+#[cfg(feature = "engine")]
+mod tap;
+#[cfg(feature = "engine")]
+pub use tap::{CalibrateHandle, CalibrateStatus, CalibrateTap};
 
 pub use drift::{
     all_references, am_carrier, atsc_channels, check_ppm, dab_blocks, dvbt_channels,

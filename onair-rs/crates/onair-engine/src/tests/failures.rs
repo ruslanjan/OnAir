@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn generator_constructor_panic_is_reported() {
     let (mut f, _) = factories(tone_src(1000.0), 1, None);
-    f.open_source = Box::new(|k: &SourceKind, _m: ModeId| {
+    f.open_source = Box::new(|k: &SourceKind, _r: &crate::deps::OpenRequest| {
         onair_source::open(k, &|_m: ModeId| -> Result<(
             Box<dyn Generator>,
             onair_core::ModeInfo,
@@ -27,10 +27,10 @@ fn radio_rate_follows_the_mode() {
     let modes = Arc::new(std::sync::Mutex::new(Vec::new()));
     let m2 = modes.clone();
     let (mut f, _) = factories(tone_src(0.0), 1, None);
-    f.open_source = Box::new(move |_k: &SourceKind, m: ModeId| {
-        m2.lock().unwrap().push(m);
+    f.open_source = Box::new(move |_k: &SourceKind, r: &crate::deps::OpenRequest| {
+        m2.lock().unwrap().push(r.mode);
         let mut c = tone_src(0.0);
-        c.rate = info(m).source_rate;
+        c.rate = r.rate;
         Ok(Box::new(FakeSource {
             c,
             n: 0,

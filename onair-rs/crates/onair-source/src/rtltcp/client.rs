@@ -66,6 +66,12 @@ impl Settings {
         if self.bias_tee {
             c.push(command_bytes(cmd::BIAS_TEE, 1));
         }
+        if let Some(d) = self.direct {
+            c.push(command_bytes(cmd::DIRECT_SAMPLING, d));
+        }
+        if self.offset_tuning {
+            c.push(command_bytes(cmd::OFFSET_TUNING, 1));
+        }
         c
     }
 }
@@ -270,6 +276,8 @@ impl RtlTcpSource {
             ppm: cfg.ppm,
             agc: false,
             bias_tee: false,
+            direct: None,
+            offset_tuning: false,
         };
         let ctrl = stream.try_clone()?;
         let shared = Arc::new(Shared {
@@ -416,11 +424,48 @@ impl Source for RtlTcpSource {
         onair_core::SourceControls {
             bias_tee: true,
             ppm: true,
+            rtl: true,
+            offset_tuning: true,
         }
     }
 
     fn set_bias_tee(&mut self, on: bool) -> Result<()> {
         RtlTcpSource::set_bias_tee(self, on)
+    }
+
+    /// RTL AGC, direct sampling (Auto leaves the server's choice; the others
+    /// are sent as they are) and offset tuning.
+    fn apply_radio_settings(&mut self, r: &onair_core::RadioSettings) -> Result<()> {
+        use onair_core::DirectSampling as Ds;
+        let direct = match r.direct_sampling {
+            Ds::Auto => None,
+            Ds::Off => Some(0),
+            Ds::I => Some(1),
+            Ds::Q => Some(2),
+        };
+        let old = *lock(&self.shared.settings);
+        if old.agc != r.rtl_agc {
+            self.set_rtl_agc(r.rtl_agc)?;
+        }
+        if old.direct != direct {
+            let d = direct.unwrap_or(0);
+            self.update(
+                |s| s.direct = direct,
+                &command_bytes(cmd::DIRECT_SAMPLING, d),
+            )?;
+        }
+        if old.offset_tuning != r.offset_tuning {
+            let on = r.offset_tuning;
+            self.update(
+                |s| s.offset_tuning = on,
+                &command_bytes(cmd::OFFSET_TUNING, u32::from(on)),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn sample_rates(&self) -> Vec<f64> {
+        crate::rtlusb::RTL_RATES.to_vec()
     }
 
     fn set_ppm(&mut self, ppm: f64) -> Result<()> {

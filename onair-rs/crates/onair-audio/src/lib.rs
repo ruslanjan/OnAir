@@ -12,12 +12,15 @@ pub mod device;
 pub mod wav;
 
 pub use device::{AudioOutput, OutputCtl, OutputDevice, output_devices};
+/// The clean-up chain lives in `onair-dsp` (the engine applies it too).
+pub use onair_dsp::cleanup;
 pub use wav::{WavAudio, WavWriter, read_wav, wav_info};
-pub mod cleanup;
 pub mod recorder;
 pub mod timefmt;
 
-pub use cleanup::{AudioProfile, CleanupChain, CleanupSettings, CleanupStats};
+pub use cleanup::{
+    AudioProfile, CleanupBank, CleanupChain, CleanupChoice, CleanupSettings, CleanupStats,
+};
 pub use recorder::{AudioRecOptions, AudioRecStats, AudioRecorder, audio_file_name};
 pub mod iqrec;
 pub use iqrec::{IqRecOptions, IqRecStats, IqRecorder, IqTapPoint, iq_file_name};

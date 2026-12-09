@@ -41,10 +41,26 @@ impl RtlUsbSource {
             })?;
         }
         let freq = freq_u32(cfg.center);
+        let tuner = dev.get_tuner_type();
+        let (vendor, product) = {
+            let (v, p) = dev.usb_strings();
+            (
+                String::from_utf8_lossy(v).trim().to_owned(),
+                String::from_utf8_lossy(p).trim().to_owned(),
+            )
+        };
+        let mut radio = RtlRadio {
+            base: model::model_from_strings(&vendor, &product),
+            settings: cfg.radio.clone(),
+            ds: 0,
+            agc: true, // written once at open: the chip may start either way
+            offset: false,
+            notes: Vec::new(),
+        };
+        apply_radio(&mut dev, &mut radio, tuner, f64::from(freq))?;
         retry_once(&mut dev, "tune", |d| d.set_center_freq(freq))?;
         apply_gain(&mut dev, cfg.gain)?;
         dev.reset_buffer();
-        let tuner = dev.get_tuner_type();
         log::info!(
             "{name}: opened ({}), {} S/s, {:.3} MHz",
             tuner_name(tuner),
@@ -62,6 +78,7 @@ impl RtlUsbSource {
             queue: SampleQueue::new(cfg.buffer_samples),
             dev: Mutex::new(Some(dev)),
             settings: Mutex::new(settings),
+            radio: Mutex::new(radio),
             down: Mutex::new(None),
             stop: AtomicBool::new(false),
             stall_timeout: cfg.stall_timeout,
@@ -142,6 +159,37 @@ impl RtlUsbSource {
     }
 }
 
+/// Direct sampling, offset tuning and the RTL AGC for frequency `f` (port
+/// of the C++ `RtlSource::configure`). Only what changed is written.
+fn apply_radio(d: &mut Dev, r: &mut RtlRadio, tuner: Tuner, f: f64) -> Result<()> {
+    let m = model::effective_model(r.base, tuner, &r.settings);
+    let ds = model::direct_mode(m, tuner, r.settings.direct_sampling, f);
+    if ds != r.ds {
+        retry_once(d, "direct sampling", |d| d.set_direct_sampling(ds))?;
+        log::info!(
+            "RTL-SDR: direct sampling {} at {:.3} MHz",
+            ["off", "on (I input)", "on (Q input)"][ds.clamp(0, 2) as usize],
+            f / 1e6
+        );
+        r.ds = ds;
+        if ds != 0 {
+            r.offset = false; // refused while direct sampling is on
+        }
+    }
+    let want_offset = r.settings.offset_tuning && model::offset_capable(tuner) && ds == 0;
+    if want_offset != r.offset {
+        retry_once(d, "offset tuning", |d| d.set_offset_tuning(want_offset))?;
+        r.offset = want_offset;
+    }
+    if r.settings.rtl_agc != r.agc {
+        let on = r.settings.rtl_agc;
+        retry_once(d, "RTL AGC", |d| d.set_agc_mode(on))?;
+        r.agc = on;
+    }
+    r.notes = model::notes(tuner, m, ds, f);
+    Ok(())
+}
+
 /// A ppm value for the RTL2832 (whole ppm, -1000..=1000).
 fn ppm_i32(ppm: f64) -> i32 {
     if ppm.is_finite() {
@@ -162,7 +210,10 @@ impl Source for RtlUsbSource {
 
     fn set_center_frequency(&mut self, f: Hz) -> Result<Hz> {
         let hz = freq_u32(f);
+        let tuner = self.shared.tuner;
+        let mut radio = lock(&self.shared.radio);
         let used = self.with_dev(|d| {
+            apply_radio(d, &mut radio, tuner, f64::from(hz))?;
             retry_once(d, "tune", |d| d.set_center_freq(hz))?;
             Ok(d.get_center_freq())
         })?;
@@ -195,6 +246,8 @@ impl Source for RtlUsbSource {
         onair_core::SourceControls {
             bias_tee: true,
             ppm: true,
+            rtl: true,
+            offset_tuning: true,
         }
     }
 
@@ -206,8 +259,31 @@ impl Source for RtlUsbSource {
         RtlUsbSource::set_ppm(self, ppm_i32(ppm))
     }
 
+    fn apply_radio_settings(&mut self, s: &onair_core::RadioSettings) -> Result<()> {
+        let tuner = self.shared.tuner;
+        let f = f64::from(lock(&self.shared.settings).freq);
+        let mut radio = lock(&self.shared.radio);
+        radio.settings = s.clone();
+        self.with_dev(|d| apply_radio(d, &mut radio, tuner, f))
+    }
+
+    fn sample_rates(&self) -> Vec<f64> {
+        RTL_RATES.to_vec()
+    }
+
+    fn notes(&self) -> Vec<String> {
+        lock(&self.shared.radio).notes.clone()
+    }
+
     fn describe(&self) -> String {
         let t = tuner_name(self.shared.tuner);
+        let t = {
+            let r = lock(&self.shared.radio);
+            match model::effective_model(r.base, self.shared.tuner, &r.settings) {
+                RtlModel::Generic => t.to_owned(),
+                m => format!("{t}, {}", m.label()),
+            }
+        };
         match lock(&self.shared.down).as_ref() {
             None => format!("{} ({t})", self.shared.name),
             Some(w) => format!("{} ({t}, stopped: {w})", self.shared.name),

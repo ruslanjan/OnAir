@@ -194,3 +194,29 @@ fn bad_input_does_not_panic() {
     assert!(!l.estimate().valid);
     assert!(!fit_tone_by_phase(&[Cf::new(f32::NAN, 0.0); 100], 1e3, 0.0, 0).valid);
 }
+
+#[cfg(feature = "engine")]
+#[test]
+fn calibrate_tap_measures_a_carrier_from_the_engine_blocks() {
+    use onair_engine::{Tap, TapCtx, TapEvent, Tuning};
+    let fs = 48_000.0;
+    let x = radio_tone(20 * 48_000, fs, 9.99e6, 10e6, 7.5, 20.0);
+    let (mut tap, h) = CalibrateTap::new(LiveKind::Carrier, 10e6, true, 2.0);
+    assert_eq!(h.status().stage, Stage::Searching);
+    let t = Tuning {
+        mode: onair_core::ModeId("cw"),
+        center: 9.99e6,
+        offset: 0.0,
+        source_rate: fs,
+        channel_rate: fs,
+    };
+    let mut ctx = TapCtx::default();
+    for c in x.chunks(4800) {
+        tap.event(&TapEvent::Iq { samples: c, tuning: &t }, &mut ctx);
+    }
+    let s = h.status();
+    assert_eq!(s.stage, Stage::Done, "{s:?}");
+    assert!((s.estimate.ppm - 7.5).abs() < 0.3, "{s:?}");
+    let p = s.new_ppm().unwrap();
+    assert!((p - 9.5).abs() < 0.3);
+}

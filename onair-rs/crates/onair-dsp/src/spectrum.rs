@@ -107,6 +107,8 @@ impl Spectrum {
             25.0
         };
         self.hop = ((self.sample_rate / self.fps as f64).round() as usize).max(1);
+        // a lower rate gives a shorter hop: the count of the old one must not pass it
+        self.since = self.since.min(self.hop - 1);
     }
 
     /// Weight of a new frame in the average: 1.0 = no averaging, 0.05 = heavy.
@@ -258,6 +260,15 @@ mod tests {
             let far = (imax + size / 4) % size;
             assert!(frame[far] < -90.0, "{}", frame[far]);
         }
+    }
+
+    #[test]
+    fn lower_rate_in_the_middle_of_a_hop() {
+        let mut s = Spectrum::new(512, 2.4e6, 25.0);
+        s.push(&vec![Complex32::new(0.5, 0.0); 90_000]);
+        s.set_rate(1.024e6, 25.0);
+        s.push(&[Complex32::new(0.5, 0.0); 50_000]);
+        assert!(s.take().is_some());
     }
 
     #[test]

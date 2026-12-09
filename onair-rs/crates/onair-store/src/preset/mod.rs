@@ -61,8 +61,11 @@ macro_rules! spec {
     };
 }
 
+mod radio;
 mod store;
 mod values;
+
+pub use radio::{put_radio, radio_from};
 
 pub use store::builtin_presets;
 pub use values::{
@@ -70,7 +73,7 @@ pub use values::{
     suggested_file_name, to_json, validate,
 };
 
-pub const SETTING_SPECS: [SettingSpec; 29] = [
+pub const SETTING_SPECS: [SettingSpec; 42] = [
     spec!("freqMhz", Num, 0.001, 1_000_000.0, Tuning, false),
     spec!("bandwidthMhz", Num, 0.0001, 100.0, Tuning, false),
     spec!("sampleRate", Num, 10e3, 1e9, Radio, false),
@@ -82,6 +85,20 @@ pub const SETTING_SPECS: [SettingSpec; 29] = [
     spec!("biasTee", Flag, 0.0, 1.0, Radio, false),
     spec!("antenna", Text, 0.0, 0.0, Radio, false),
     spec!("radio", Text, 0.0, 0.0, Radio, false),
+    // the radio settings (onair_core::RadioSettings, see radio.rs)
+    spec!("ppm", Num, -1000.0, 1000.0, Radio, false),
+    spec!("radio.ds", Text, 0.0, 0.0, Radio, false),
+    spec!("radio.rtlAgc", Flag, 0.0, 1.0, Radio, false),
+    spec!("radio.offsetTuning", Flag, 0.0, 1.0, Radio, false),
+    spec!("radio.v4", Flag, 0.0, 1.0, Radio, false),
+    spec!("radio.dxp", Flag, 0.0, 1.0, Radio, false),
+    spec!("radio.conv", Text, 0.0, 0.0, Radio, false),
+    spec!("radio.conv.loMhz", Num, 0.0, 1_000_000.0, Radio, false),
+    spec!("radio.conv.mode", Text, 0.0, 0.0, Radio, false),
+    spec!("radio.conv.ppm", Num, -1000.0, 1000.0, Radio, false),
+    spec!("radio.conv.inv", Flag, 0.0, 1.0, Radio, false),
+    spec!("radio.decim", Num, 1.0, 16.0, Radio, false),
+    spec!("radio.dbmOffset", Num, -200.0, 200.0, Radio, false),
     spec!("squelchDb", Num, -140.0, 20.0, Audio, false),
     spec!("audio.volume", Num, 0.0, 2.0, Audio, false),
     spec!("audio.muted", Flag, 0.0, 1.0, Audio, false),

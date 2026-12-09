@@ -28,8 +28,11 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+mod model;
 mod source;
 mod transfer;
+
+pub use model::{RTL_RATES, RtlModel, model_from_strings};
 
 pub use source::list_rtl_devices;
 use transfer::{apply_gain, freq_u32, reader, reported_rate, retry_once, tuner_name};
@@ -147,6 +150,22 @@ pub struct RtlUsbConfig {
     pub transfer_size: usize,
     /// No samples for this long: the dongle is taken as lost.
     pub stall_timeout: Duration,
+    /// Direct sampling, RTL AGC, offset tuning, model overrides (applied at
+    /// open, before the first tune).
+    pub radio: onair_core::RadioSettings,
+}
+
+/// The radio settings in use and what they gave.
+#[derive(Debug, Clone)]
+struct RtlRadio {
+    /// The model the USB strings say.
+    base: RtlModel,
+    settings: onair_core::RadioSettings,
+    /// Direct sampling asked of the driver (0 off, 1 I, 2 Q).
+    ds: i32,
+    agc: bool,
+    offset: bool,
+    notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -164,6 +183,7 @@ struct Shared {
     queue: SampleQueue,
     dev: Mutex<Option<Dev>>,
     settings: Mutex<Settings>,
+    radio: Mutex<RtlRadio>,
     /// Why streaming stopped (None while it runs).
     down: Mutex<Option<String>>,
     stop: AtomicBool,

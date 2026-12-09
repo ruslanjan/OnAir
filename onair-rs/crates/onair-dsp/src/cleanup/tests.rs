@@ -4,9 +4,9 @@
 use super::*;
 
 /// Deterministic white noise.
-struct Lcg(u64);
+pub(super) struct Lcg(pub(super) u64);
 impl Lcg {
-    fn next(&mut self) -> f32 {
+    pub(super) fn next(&mut self) -> f32 {
         self.0 = self
             .0
             .wrapping_mul(6364136223846793005)
@@ -15,16 +15,16 @@ impl Lcg {
     }
 }
 
-fn rms(x: &[f32]) -> f32 {
+pub(super) fn rms(x: &[f32]) -> f32 {
     (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
 }
 
-fn mono_to_st(x: &[f32]) -> Vec<f32> {
+pub(super) fn mono_to_st(x: &[f32]) -> Vec<f32> {
     x.iter().flat_map(|&v| [v, v]).collect()
 }
 
 /// Power of a tone at `hz` in `x` (Goertzel-like projection).
-fn tone_amp(x: &[f32], hz: f32, rate: f32) -> f32 {
+pub(super) fn tone_amp(x: &[f32], hz: f32, rate: f32) -> f32 {
     let (mut c, mut s) = (0.0f32, 0.0f32);
     for (i, v) in x.iter().enumerate() {
         let p = 2.0 * PI * hz * i as f32 / rate;

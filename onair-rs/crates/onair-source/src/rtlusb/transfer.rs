@@ -260,6 +260,7 @@ impl Default for RtlUsbConfig {
             // in small, even pieces (262 144 bytes came in steps of 55 ms)
             transfer_size: 3 * 32 * 512,
             stall_timeout: Duration::from_secs(3),
+            radio: onair_core::RadioSettings::default(),
         }
     }
 }

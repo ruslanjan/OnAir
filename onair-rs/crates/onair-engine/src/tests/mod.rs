@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod commands;
 mod failures;
+mod radio;
 
 fn info(id: ModeId) -> &'static onair_core::ModeInfo {
     registry::info(id).expect("registered mode")
@@ -149,7 +150,7 @@ fn factories(
     });
     let c2 = counts.clone();
     let f = Factories {
-        open_source: Box::new(move |_k: &SourceKind, _m: ModeId| {
+        open_source: Box::new(move |_k: &SourceKind, _r: &crate::deps::OpenRequest| {
             c2.opens.fetch_add(1, Ordering::SeqCst);
             Ok(Box::new(FakeSource {
                 c: src.clone(),
