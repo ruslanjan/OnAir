@@ -157,3 +157,29 @@ fn junk_does_not_panic() {
     assert!(r.set_param("x", "1").is_err());
     let _ = r.status();
 }
+
+#[test]
+fn voice_to_codec_clear_calls_only() {
+    let n = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let _g = crate::common::test_codec::install("ambe2", 12, n.clone());
+    let sc = demo_scene();
+    let mut g = P25p2Gen::new(ID, &sc, 30.0, 0.0, 0.0);
+    let mut r = rx::P25p2Rx::new();
+    let secs = g.len() as f64 / RATE;
+    let d = run(&mut g, &mut r, secs, 4096);
+    let frames = |enc: &str| -> u64 {
+        d.iter()
+            .filter(|x| f(x, "encrypted") == enc)
+            .filter_map(|x| f(x, "voice_frames").parse::<u64>().ok())
+            .sum()
+    };
+    let (clear, enc) = (frames("false"), frames("true"));
+    let got = n.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(clear > 0 && enc > 0, "clear {clear}, encrypted {enc}");
+    // frames before the ESS / MAC said "clear" are not played
+    assert!(
+        got > 0 && got <= clear,
+        "decoded {got}, clear {clear}, encrypted {enc}"
+    );
+    assert_eq!(r.voice_frames_decoded(), got);
+}

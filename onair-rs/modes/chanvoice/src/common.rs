@@ -148,3 +148,47 @@ pub fn clean(x: Complex32) -> Complex32 {
 pub fn cstr(s: &'static str) -> &'static str {
     s.trim_end_matches('\0')
 }
+
+/// The codec plug-in frame (12 bytes, id `ambe2`) of 72 AMBE+2 voice bits in
+/// the NXDN / dPMR / DMR order: the bits are put in mbelib's code words
+/// C0..C3 (`fr[4][24]`) and packed row by row, MSB first (as the C++
+/// `NxdnAmbe::decode` and `packCodeWords`).
+pub fn ambe72_plugin_frame(bits: &[u8; 72]) -> Vec<u8> {
+    let mut fr = [0u8; 96];
+    onair_nxdn::msg::ambe_frame(bits, &mut fr);
+    onair_core::codec::pack_code_words(&fr)
+}
+
+/// A codec for the tests: 160 samples of silence per frame; it counts the frames and checks their size.
+#[cfg(test)]
+pub mod test_codec {
+    use onair_core::codec::{LocalCodecs, SpeechCodecs, SpeechDecoder, install_local};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct Count(Arc<AtomicU64>, usize);
+    impl SpeechDecoder for Count {
+        fn sample_rate(&self) -> u32 {
+            8000
+        }
+        fn decode(&mut self, coded: &[u8]) -> Vec<i16> {
+            assert_eq!(coded.len(), self.1);
+            self.0.fetch_add(1, Ordering::Relaxed);
+            vec![0; 160]
+        }
+    }
+    struct Set(&'static str, usize, Arc<AtomicU64>);
+    impl SpeechCodecs for Set {
+        fn decoder(&self, id: &str) -> Option<Box<dyn SpeechDecoder>> {
+            (id == self.0).then(|| Box::new(Count(self.2.clone(), self.1)) as _)
+        }
+        fn available(&self, id: &str) -> bool {
+            id == self.0
+        }
+    }
+
+    /// Installs the codec `id` (frames of `size` bytes) for this thread; `n` counts the frames.
+    pub fn install(id: &'static str, size: usize, n: Arc<AtomicU64>) -> LocalCodecs {
+        install_local(Arc::new(Set(id, size, n)))
+    }
+}

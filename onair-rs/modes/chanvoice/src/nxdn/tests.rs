@@ -104,3 +104,24 @@ fn junk() {
     assert!(out.decodes.is_empty());
     let _ = r.status();
 }
+
+#[test]
+fn voice_to_codec() {
+    let n = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let _g = crate::common::test_codec::install("ambe2", 12, n.clone());
+    let mut g = super::generator();
+    let mut r = super::rx::NxdnRx::new();
+    let d = run(g.as_mut(), &mut r, 10.0, 4096);
+    let counted: u64 = d
+        .iter()
+        .filter_map(|x| {
+            x.fields
+                .iter()
+                .find(|f| f.0 == "voice_frames")
+                .and_then(|f| f.1.parse::<u64>().ok())
+        })
+        .sum();
+    let got = n.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(counted > 0 && got > 0, "counted {counted}, decoded {got}");
+    assert_eq!(r.voice_frames_decoded(), got);
+}

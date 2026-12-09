@@ -113,3 +113,27 @@ fn p25_voice_through_the_fake_codec() {
     let r = run(onair_mode_dmr::MODES, "p25", 12.0);
     check_tone(&r, 23, 0.5);
 }
+
+#[test]
+fn nxdn_voice_through_the_fake_codec() {
+    let c = fake_codecs("nxdn", &["ambe2"]);
+    let _g = onair_core::codec::install_local(c);
+    let r = run(onair_mode_chanvoice::MODES, "nxdn", 10.0);
+    check_tone(&r, 12, 0.5);
+}
+
+#[test]
+fn dpmr_voice_through_the_fake_codec() {
+    let c = fake_codecs("dpmr", &["ambe2"]);
+    let _g = onair_core::codec::install_local(c);
+    let r = run(onair_mode_chanvoice::MODES, "dpmr_pmr446", 10.0);
+    check_tone(&r, 12, 0.5);
+}
+
+#[test]
+fn p25p2_voice_through_the_fake_codec() {
+    let c = fake_codecs("p25p2", &["ambe2"]);
+    let _g = onair_core::codec::install_local(c);
+    let r = run(onair_mode_chanvoice::MODES, "p25_phase_2", 10.0);
+    check_tone(&r, 12, 0.3);
+}
