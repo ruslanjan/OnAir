@@ -88,6 +88,29 @@ impl Ring {
         self.stored_row((self.head + age) % self.height)
     }
 
+    /// Moves every row `cols` columns to the right (to the left when
+    /// negative). The columns that become free are -inf.
+    pub fn shift(&mut self, cols: isize) {
+        let w = self.width;
+        if cols == 0 {
+            return;
+        }
+        if cols.unsigned_abs() >= w {
+            self.db.fill(f32::NEG_INFINITY);
+            return;
+        }
+        let k = cols.unsigned_abs();
+        for row in self.db.chunks_exact_mut(w) {
+            if cols > 0 {
+                row.copy_within(..w - k, k);
+                row[..k].fill(f32::NEG_INFINITY);
+            } else {
+                row.copy_within(k.., 0);
+                row[w - k..].fill(f32::NEG_INFINITY);
+            }
+        }
+    }
+
     /// Change the count of rows, keeping the newest ones.
     pub fn set_height(&mut self, height: usize) {
         let height = height.max(1);
@@ -138,10 +161,19 @@ impl Default for Waterfall {
 }
 
 impl Waterfall {
-    /// Columns of the history (tests).
-    #[cfg(test)]
+    /// Columns of the history.
     pub fn width(&self) -> usize {
         self.ring.width()
+    }
+
+    /// Moves the history `cols` columns to the right (the view moved to
+    /// lower frequencies) or to the left (negative), so the old rows stay
+    /// at their frequencies after a pan or a retune.
+    pub fn shift(&mut self, cols: isize) {
+        if cols != 0 {
+            self.ring.shift(cols);
+            self.full_upload = true;
+        }
     }
 
     /// Forget the history (new source or FFT size).
@@ -295,6 +327,22 @@ mod tests {
         assert_eq!(r.row_by_age(0), &[9.0, f32::NEG_INFINITY]);
         r.push(&[1.0, 2.0, 3.0]);
         assert_eq!(r.row_by_age(0), &[1.0, 2.0]);
+    }
+
+    #[test]
+    fn ring_shift() {
+        let n = f32::NEG_INFINITY;
+        let mut r = Ring::new(4, 2);
+        r.push(&[1.0, 2.0, 3.0, 4.0]);
+        r.shift(1);
+        assert_eq!(r.row_by_age(0), &[n, 1.0, 2.0, 3.0]);
+        r.shift(-2);
+        assert_eq!(r.row_by_age(0), &[2.0, 3.0, n, n]);
+        assert_eq!(r.row_by_age(1), &[n, n, n, n]);
+        r.shift(0);
+        assert_eq!(r.row_by_age(0), &[2.0, 3.0, n, n]);
+        r.shift(-9);
+        assert_eq!(r.row_by_age(0), &[n, n, n, n]);
     }
 
     #[test]

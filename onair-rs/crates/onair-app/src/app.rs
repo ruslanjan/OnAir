@@ -15,10 +15,11 @@ mod right;
 mod settings_window;
 mod side;
 mod status;
+mod view;
 
 use crate::colormap::ColorMap;
 use crate::engine_slot::EngineSlot;
-use crate::format::{format_rate, mode_band, offset_from_pixel, pixel_from_offset, snap_offset};
+use crate::format::{format_rate, mode_band, pixel_from_offset, snap_offset};
 use crate::panels::{EngineHost, Panel as PlatformPanel, PanelCtx, PanelGroup, Requests, Slot, storage_key};
 use crate::settings::{FFT_SIZES, MAX_ZOOM, STORAGE_KEY, Settings, SourceType, Theme, default_frequency};
 use crate::shot::Shot;
@@ -26,7 +27,7 @@ use crate::widgets::about::about_window;
 use crate::widgets::decodes::DecodePanel;
 use crate::widgets::outputs::{ImagesPanel, ParamsPanel, TablesPanel, TextPanel};
 use crate::widgets::source::SourceUi;
-use crate::widgets::spectrum::{Band, SpectrumParams, SpectrumView, zoom_window};
+use crate::widgets::spectrum::{Band, SpectrumParams, SpectrumView};
 use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar};
 use crate::widgets::waterfall::{MAX_COLUMNS, Waterfall};
 use egui::{Align2, Color32, Panel, RichText, Sense, Stroke, Ui, ViewportCommand, pos2};
@@ -124,8 +125,8 @@ pub struct OnAirApp {
     cpu: status::CpuMeter,
     /// When the last device command of a slider (gain, ppm) went out.
     last_device_send: Option<Instant>,
-    /// The frequency a zoomed spectrum keeps in view.
-    zoom_focus: Option<Hz>,
+    /// The zoom, the pan and the drag of the spectrum and the waterfall.
+    view: view::ViewState,
     /// The visible bins of the spectrum last frame (the waterfall restarts
     /// when they change).
     zoom_bins: Option<std::ops::Range<usize>>,
@@ -172,7 +173,7 @@ impl OnAirApp {
             settings_window: settings_window::SettingsWindow::default(),
             cpu: status::CpuMeter::default(),
             last_device_send: None,
-            zoom_focus: None,
+            view: view::ViewState::default(),
             zoom_bins: None,
             save_message: None,
         };
@@ -644,7 +645,7 @@ impl OnAirApp {
     fn mode_changed(&mut self) {
         self.s.center = default_frequency(self.s.mode);
         self.s.offset = 0.0;
-        self.zoom_focus = None;
+        self.view.focus = None;
         self.spectrum.reset_peak();
         self.text.clear();
         if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
@@ -733,26 +734,12 @@ impl OnAirApp {
         let snap = Arc::clone(&self.snap);
         self.state_line(ui);
         ui.separator();
-        // the zoomed part of the band, around the channel
+        // the visible part of the band (zoom and pan)
         let channel = band.center + self.s.offset;
         let n = snap.spectrum.len();
-        let focus = match self.zoom_focus {
-            Some(f) if self.s.zoom > 1.0 => f,
-            _ => channel,
-        };
-        let (mut vis, mut bins) = zoom_window(band, n, self.s.zoom, focus);
-        if self.s.zoom > 1.0 && !(vis.lo()..=vis.hi()).contains(&channel) {
-            // the channel left the view: centre it again
-            (vis, bins) = zoom_window(band, n, self.s.zoom, channel);
-            self.zoom_focus = Some(channel);
-        } else if self.s.zoom > 1.0 {
-            self.zoom_focus = Some(focus);
-        } else {
-            self.zoom_focus = None;
-        }
+        let (vis, bins) = self.visible(band, n, channel);
         if self.zoom_bins.as_ref() != Some(&bins) {
             if self.zoom_bins.is_some() {
-                self.waterfall.clear();
                 self.spectrum.reset_peak();
             }
             self.zoom_bins = Some(bins.clone());
@@ -785,10 +772,11 @@ impl OnAirApp {
                         labels: self.s.show_labels,
                     },
                 );
-                if let Some(o) = out.tune {
-                    self.set_offset(o + shift);
-                }
-                self.waterfall_area(ui, &snap, shown, vis, vis_offset, shift, &out);
+                self.view.input = out.input;
+                self.view.plot_rect = Some(out.plot_rect);
+                self.waterfall_area(ui, &snap, shown, vis, vis_offset, &out);
+                let input = self.view.input;
+                self.view_input(input, band, vis, out.x_range.1 - out.x_range.0);
             });
             ui.allocate_ui_with_layout(egui::vec2(slider_w, full_h), egui::Layout::top_down(egui::Align::Center), |ui| {
                 self.level_sliders(ui, full_h)
@@ -805,7 +793,6 @@ impl OnAirApp {
         shown: &[f32],
         vis: Band,
         vis_offset: Hz,
-        shift: Hz,
         out: &crate::widgets::spectrum::SpectrumOut,
     ) {
         let avail = ui.available_rect_before_wrap();
@@ -813,15 +800,13 @@ impl OnAirApp {
         let rect = egui::Rect::from_min_max(pos2(x0.max(avail.left()), avail.top() + 2.0), pos2(x1.min(avail.right()), avail.bottom()));
         ui.allocate_rect(avail, Sense::hover());
         let cols = ((rect.width() * ui.ctx().pixels_per_point()) as usize).clamp(64, MAX_COLUMNS);
+        self.follow_waterfall(vis);
         self.waterfall.feed(shown, snap.spectrum_seq, cols);
         self.waterfall.paint(ui, rect, self.s.colormap, out.wf_range.0, out.wf_range.1);
 
         let resp = ui.interact(rect, ui.make_persistent_id("waterfall"), Sense::click_and_drag());
-        if (resp.clicked() || resp.dragged())
-            && let Some(p) = resp.interact_pointer_pos()
-        {
-            self.set_offset(offset_from_pixel(p.x, x0, x1 - x0, vis.rate) + shift);
-        }
+        let wf = crate::widgets::spectrum::ViewInput::read(ui, &resp, x0, x1);
+        self.view.input = view::merge(self.view.input, wf);
 
         // channel marker on the waterfall
         let painter = ui.painter_at(rect);
@@ -879,12 +864,16 @@ impl eframe::App for OnAirApp {
             status: &self.snap.status,
             recording: self.recording(),
             adc_peak_db: self.snap.adc_peak_db,
+            listen: self.band().center + self.s.offset,
         };
         let s = &mut self.s;
         let text = &mut self.toolbar_text;
         let tb = Panel::top("toolbar").show(ui, |ui| toolbar(ui, s, &st, text)).inner;
         if tb.mode_changed {
             self.mode_changed();
+        }
+        if let Some(f) = tb.tune {
+            self.tune_to(f, false);
         }
         if tb.workspace_changed {
             for id in self.s.workspace.panels() {

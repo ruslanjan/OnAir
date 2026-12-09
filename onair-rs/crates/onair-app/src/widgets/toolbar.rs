@@ -27,6 +27,10 @@ pub struct ToolbarOut {
     pub open_memories: bool,
     /// Open the settings window.
     pub open_settings: bool,
+    /// The user changed the big frequency readout: tune to this frequency
+    /// (Hz, absolute). The app moves the channel inside the band and retunes
+    /// the radio outside it.
+    pub tune: Option<Hz>,
 }
 
 /// Read-only state the top bar shows.
@@ -38,6 +42,9 @@ pub struct ToolbarState<'a> {
     pub recording: bool,
     /// Peak level of the radio's samples in dBFS (None: no samples).
     pub adc_peak_db: Option<f32>,
+    /// The tuned frequency (radio centre plus channel offset) that the big
+    /// readout shows.
+    pub listen: Hz,
 }
 
 /// Text of the editable fields (kept between frames).
@@ -120,7 +127,10 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
         }
         ui.add_space(6.0);
 
-        freq_display(ui, &mut s.center, ui.make_persistent_id("center-digits"));
+        let mut listen = st.listen;
+        if freq_display(ui, &mut listen, ui.make_persistent_id("center-digits")) {
+            out.tune = Some(listen);
+        }
         ui.vertical(|ui| {
             ui.label(RichText::new("Hz").weak());
             let step = s.step();
@@ -256,8 +266,9 @@ fn adc_meter(ui: &mut Ui, db: Option<f32>, hold: &mut Option<(f32, f64)>) {
     });
 }
 
-/// The big frequency readout. Scroll on a digit, or click its upper or lower
-/// half, to step it. Leading zeros are dim, like the C++ app.
+/// The big frequency readout. Scroll on a digit, click its upper or lower
+/// half, or push the Up or Down arrow key while the pointer is on it, to step
+/// it. Leading zeros are dim, like the C++ app.
 pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
     let digits = freq_digits(*hz);
     let first = first_significant(&digits);
@@ -288,6 +299,11 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
                     })
                     .sum()
             });
+            let keys = ui.input_mut(|inp| {
+                i32::from(inp.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp))
+                    - i32::from(inp.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown))
+            });
+            let steps = steps + keys;
             if steps != 0 {
                 *hz = step_digit(*hz, i, steps);
                 changed = true;

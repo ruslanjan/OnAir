@@ -2,10 +2,13 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! The spectrum plot (egui_plot): power in dBFS against frequency in MHz,
-//! optional peak hold, the channel marker, and click or drag to tune.
+//! optional peak hold and the channel marker. The plot reports the mouse
+//! ([`ViewInput`]); the app tunes, zooms and pans with the functions here
+//! (as the C++ spectrum: wheel zoom around the pointer, drag to pan, a pan
+//! past the band retunes the radio, a click tunes).
 
 use super::waterfall::reduce_max;
-use crate::format::{format_freq, mode_band, offset_from_pixel};
+use crate::format::{format_freq, mode_band};
 use egui::{Color32, Stroke, Ui};
 use egui_plot::{HoverPosition, Line, Plot, PlotPoint, PlotPoints, Span, Text, VLine};
 use onair_core::{Hz, ModeId};
@@ -94,6 +97,171 @@ pub fn zoom_window(band: Band, n: usize, zoom: f32, focus: Hz) -> (Band, std::op
     (Band { center: lo + rate / 2.0, rate }, i0..i0 + width)
 }
 
+/// Part of the band on each side of the centre where a click only moves the
+/// channel (as the C++ `tunedrag::clickPlan`). A click farther out retunes
+/// the radio.
+pub const INSIDE_FRAC: f64 = 0.45;
+
+/// What a click or a typed frequency does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TunePlan {
+    /// Only the channel moves: the new offset from the radio's centre.
+    Offset(Hz),
+    /// The radio retunes: the new centre (the offset becomes 0).
+    Center(Hz),
+}
+
+/// Where a click on `target` (Hz, absolute) tunes, as the C++
+/// `spectrumTune`: inside [`INSIDE_FRAC`] of the band only the channel
+/// moves; outside it, the radio centre goes to the target. A source that
+/// cannot retune (a file) always moves the channel only.
+pub fn tune_plan(target: Hz, center: Hz, rate: f64, can_retune: bool) -> TunePlan {
+    let offset = target - center;
+    if !can_retune || !rate.is_finite() || offset.abs() < rate * INSIDE_FRAC { TunePlan::Offset(offset) } else { TunePlan::Center(target) }
+}
+
+/// The zoom and the focus after a zoom by `factor` (> 1 zooms in) around the
+/// frequency at `frac` (0 = left edge, 1 = right edge) of the visible part
+/// `vis`. That frequency stays under the pointer. `band` is the whole band.
+pub fn zoom_about(band: Band, vis: Band, zoom: f32, factor: f32, frac: f64, max_zoom: f32) -> (f32, Hz) {
+    let new_zoom = (zoom * factor).clamp(1.0, max_zoom.max(1.0));
+    if !new_zoom.is_finite() || !band.rate.is_finite() || band.rate <= 0.0 {
+        return (1.0, band.center);
+    }
+    let frac = frac.clamp(0.0, 1.0);
+    let anchor = vis.lo() + frac * vis.rate;
+    let rate = band.rate / f64::from(new_zoom);
+    let lo = anchor - frac * rate;
+    (new_zoom, lo + rate / 2.0)
+}
+
+/// A pan of the visible part `vis` by `dhz` (positive: to higher
+/// frequencies). Returns the new focus (the centre of the view) and the part
+/// of `dhz` that goes past the edge of the band (0 inside the band). The
+/// caller retunes the radio by that part.
+pub fn pan(band: Band, vis: Band, dhz: Hz) -> (Hz, Hz) {
+    if !dhz.is_finite() {
+        return (vis.center, 0.0);
+    }
+    let want = vis.lo() + dhz;
+    let hi = (band.hi() - vis.rate).max(band.lo());
+    let lo = want.clamp(band.lo(), hi);
+    (lo + vis.rate / 2.0, want - lo)
+}
+
+/// A drag that goes past the band: the radio centre moves by `delta`; the
+/// channel stays at its frequency, but not nearer to the edge of the new
+/// band than [`INSIDE_FRAC`] (as the C++ `tunedrag::dragWithMarker`).
+/// Returns the new centre and the new offset.
+pub fn drag_retune(center: Hz, channel: Hz, delta: Hz, rate: f64) -> (Hz, Hz) {
+    let c = (center + delta).max(0.0);
+    let e = rate * INSIDE_FRAC;
+    (c, (channel - c).clamp(-e, e))
+}
+
+/// The display range after Shift+wheel: the span changes by `1 / factor`
+/// around its middle (10 dB to 200 dB).
+pub fn zoom_levels(range: (f32, f32), factor: f32) -> (f32, f32) {
+    let mid = (range.0 + range.1) / 2.0;
+    let span = ((range.1 - range.0) / factor.max(1e-3)).clamp(10.0, 200.0);
+    (mid - span / 2.0, mid + span / 2.0)
+}
+
+/// Zoom factor of one notch of the mouse wheel.
+pub const WHEEL_ZOOM: f32 = 1.25;
+
+/// What the mouse and the keys did on the spectrum or the waterfall in this
+/// frame. Positions are fractions of the plot width (0 = left edge).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct ViewInput {
+    /// The pointer is over the plot: its position.
+    pub hover: Option<f64>,
+    /// A click (press and release without a drag).
+    pub click: Option<f64>,
+    pub double_click: bool,
+    /// A drag started at this position (where the button went down).
+    pub drag_start: Option<f64>,
+    /// Movement of the drag in this frame, as a fraction of the plot width.
+    pub drag_dx: f64,
+    pub dragging: bool,
+    /// Wheel notches without a modifier (positive: up, away from the user).
+    pub wheel: f32,
+    /// Wheel notches with Ctrl (or Cmd).
+    pub wheel_ctrl: f32,
+    /// Wheel notches with Shift.
+    pub wheel_shift: f32,
+    /// The Home key while the pointer is over the plot.
+    pub home: bool,
+}
+
+impl ViewInput {
+    /// Reads the input of the plot `r`, whose frequency axis runs from
+    /// screen x `x0` to `x1`.
+    pub fn read(ui: &Ui, r: &egui::Response, x0: f32, x1: f32) -> ViewInput {
+        let w = (x1 - x0).max(1.0);
+        let frac = |p: egui::Pos2| f64::from(((p.x - x0) / w).clamp(0.0, 1.0));
+        let mut v = ViewInput::default();
+        let hovered = r.contains_pointer();
+        v.hover = if hovered { r.hover_pos().map(frac) } else { None };
+        if r.clicked() {
+            v.click = r.interact_pointer_pos().map(frac);
+        }
+        v.double_click = r.double_clicked();
+        if r.drag_started() {
+            v.drag_start = ui.input(|i| i.pointer.press_origin()).or_else(|| r.interact_pointer_pos()).map(frac);
+        }
+        if r.dragged() {
+            v.dragging = true;
+            // the first frame of a drag counts the movement from the press
+            // (egui starts a drag only after a few points)
+            let origin = ui.input(|i| i.pointer.press_origin());
+            let dx = match (r.drag_started(), origin, r.interact_pointer_pos()) {
+                (true, Some(o), Some(p)) => p.x - o.x,
+                _ => r.drag_delta().x,
+            };
+            v.drag_dx = f64::from(dx / w);
+        }
+        if hovered {
+            ui.input(|i| {
+                for e in &i.events {
+                    match e {
+                        egui::Event::MouseWheel { unit, delta, modifiers, .. } => {
+                            let d = if delta.y != 0.0 { delta.y } else { delta.x };
+                            let notches = match unit {
+                                egui::MouseWheelUnit::Line => d,
+                                egui::MouseWheelUnit::Point => d / 50.0,
+                                egui::MouseWheelUnit::Page => d * 4.0,
+                            };
+                            if modifiers.shift {
+                                v.wheel_shift += notches;
+                            } else if modifiers.command || modifiers.ctrl {
+                                v.wheel_ctrl += notches;
+                            } else {
+                                v.wheel += notches;
+                            }
+                        }
+                        egui::Event::Key { key: egui::Key::Home, pressed: true, .. } => v.home = true,
+                        _ => {}
+                    }
+                }
+            });
+        }
+        v
+    }
+
+    /// True when something happened.
+    pub fn any(&self) -> bool {
+        self.click.is_some()
+            || self.double_click
+            || self.drag_start.is_some()
+            || self.dragging
+            || self.wheel != 0.0
+            || self.wheel_ctrl != 0.0
+            || self.wheel_shift != 0.0
+            || self.home
+    }
+}
+
 #[derive(Default)]
 pub struct SpectrumView {
     pub peak: Vec<f32>,
@@ -104,12 +272,14 @@ pub struct SpectrumView {
 
 /// What the spectrum reports back to the app.
 pub struct SpectrumOut {
-    /// The user clicked or dragged here (offset from centre, Hz).
-    pub tune: Option<Hz>,
+    /// The mouse and the keys on the plot.
+    pub input: ViewInput,
     /// Screen x of the low and high band edges (the waterfall lines up with them).
     pub x_range: (f32, f32),
     /// The waterfall range to use (auto or fixed).
     pub wf_range: (f32, f32),
+    /// The plot area: from the low to the high band edge, full height.
+    pub plot_rect: egui::Rect,
 }
 
 pub struct SpectrumParams<'a> {
@@ -214,13 +384,9 @@ impl SpectrumView {
         let t = &resp.transform;
         let x0 = t.position_from_point_x(lo);
         let x1 = t.position_from_point_x(hi);
-        let r = &resp.response;
-        let tune = if r.clicked() || r.dragged() {
-            r.interact_pointer_pos().map(|pos| offset_from_pixel(pos.x, x0, x1 - x0, band.rate))
-        } else {
-            None
-        };
-        SpectrumOut { tune, x_range: (x0, x1), wf_range }
+        let input = ViewInput::read(ui, &resp.response, x0, x1);
+        let plot_rect = egui::Rect::from_x_y_ranges(x0..=x1, resp.response.rect.y_range());
+        SpectrumOut { input, x_range: (x0, x1), wf_range, plot_rect }
     }
 }
 
@@ -257,6 +423,72 @@ mod tests {
         assert_eq!(r.len(), MIN_ZOOM_BINS);
         let (_, r) = zoom_window(b, 0, 4.0, 100e6);
         assert_eq!(r, 0..0);
+    }
+
+    #[test]
+    fn click_plan() {
+        // inside 45 % of the band: only the channel moves
+        assert_eq!(tune_plan(100.5e6, 100e6, 2.4e6, true), TunePlan::Offset(0.5e6));
+        assert_eq!(tune_plan(98.93e6, 100e6, 2.4e6, true), TunePlan::Offset(98.93e6 - 100e6));
+        // near the edge or past it: the radio goes there
+        assert_eq!(tune_plan(101.1e6, 100e6, 2.4e6, true), TunePlan::Center(101.1e6));
+        assert_eq!(tune_plan(145e6, 100e6, 2.4e6, true), TunePlan::Center(145e6));
+        // a recording never retunes
+        assert_eq!(tune_plan(145e6, 100e6, 2.4e6, false), TunePlan::Offset(45e6));
+    }
+
+    #[test]
+    fn wheel_zoom_keeps_the_pointer_frequency() {
+        let b = Band { center: 100e6, rate: 2e6 };
+        // zoom 1 to 2 with the pointer at 3/4 of the width (100.5 MHz)
+        let (z, f) = zoom_about(b, b, 1.0, 2.0, 0.75, 64.0);
+        assert_eq!(z, 2.0);
+        // the new view is 1 MHz wide, 100.5 MHz at 3/4: 99.75 .. 100.75 MHz
+        assert!((f - 100.25e6).abs() < 1e-3);
+        let (vis, _) = zoom_window(b, 2000, z, f);
+        assert!((vis.lo() + 0.75 * vis.rate - 100.5e6).abs() < 1e3);
+        // and back out: the whole band again
+        let (z, _) = zoom_about(b, vis, z, 0.5, 0.75, 64.0);
+        assert_eq!(z, 1.0);
+        // the limits
+        assert_eq!(zoom_about(b, b, 60.0, 2.0, 0.5, 64.0).0, 64.0);
+        assert_eq!(zoom_about(b, b, 1.0, 0.1, 0.5, 64.0).0, 1.0);
+    }
+
+    #[test]
+    fn pan_and_overflow() {
+        let b = Band { center: 100e6, rate: 2e6 };
+        let vis = Band { center: 100e6, rate: 0.5e6 };
+        // inside the band: the view moves, nothing overflows
+        assert_eq!(pan(b, vis, 0.2e6), (100.2e6, 0.0));
+        // past the upper edge: the view stops at the edge, the rest overflows
+        let (f, over) = pan(b, vis, 1.0e6);
+        assert_eq!(f, 100.75e6);
+        assert!((over - 0.25e6).abs() < 1e-3);
+        let (f, over) = pan(b, vis, -1.0e6);
+        assert_eq!(f, 99.25e6);
+        assert!((over + 0.25e6).abs() < 1e-3);
+        // the whole band in view: every pan overflows
+        assert_eq!(pan(b, b, -3e3), (100e6, -3e3));
+        assert_eq!(pan(b, vis, f64::NAN), (100e6, 0.0));
+    }
+
+    #[test]
+    fn drag_past_the_band_keeps_the_channel() {
+        // the channel stays at its frequency while the centre moves
+        assert_eq!(drag_retune(100e6, 100.2e6, 0.1e6, 2e6), (100.1e6, 0.1e6));
+        // but not nearer the edge of the new band than 45 %
+        let (c, o) = drag_retune(100e6, 99.2e6, 0.5e6, 2e6);
+        assert_eq!(c, 100.5e6);
+        assert!((o + 0.9e6).abs() < 1e-3);
+        assert_eq!(drag_retune(1e3, 0.0, -5e3, 2e6).0, 0.0);
+    }
+
+    #[test]
+    fn level_zoom() {
+        assert_eq!(zoom_levels((-100.0, -20.0), 2.0), (-80.0, -40.0));
+        assert_eq!(zoom_levels((-100.0, -20.0), 0.5), (-140.0, 20.0));
+        assert_eq!(zoom_levels((-100.0, -20.0), 100.0), (-65.0, -55.0));
     }
 
     #[test]

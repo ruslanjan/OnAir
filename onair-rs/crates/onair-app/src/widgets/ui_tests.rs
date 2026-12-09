@@ -44,7 +44,14 @@ fn top_bar_tabs_step_and_mute() {
     let status = RxStatus::default();
     let mut harness = Harness::builder().with_size(egui::vec2(1800.0, 300.0)).build_ui_state(
         |ui, (s, text, out): &mut (Settings, ToolbarText, Vec<crate::widgets::toolbar::ToolbarOut>)| {
-            let st = ToolbarState { running: false, engine_ok: true, status: &status, recording: false, adc_peak_db: Some(-12.0) };
+            let st = ToolbarState {
+                running: false,
+                engine_ok: true,
+                status: &status,
+                recording: false,
+                adc_peak_db: Some(-12.0),
+                listen: 100e6,
+            };
             out.push(toolbar(ui, s, &st, text));
         },
         (Settings::default(), ToolbarText::default(), Vec::new()),
@@ -62,4 +69,38 @@ fn top_bar_tabs_step_and_mute() {
     harness.get_by_label("Start").click();
     harness.run();
     assert!(harness.state().2.iter().any(|o| o.start));
+}
+
+#[test]
+fn arrow_keys_step_the_hovered_digit() {
+    let mut harness = Harness::builder().with_size(egui::vec2(600.0, 80.0)).build_ui_state(
+        |ui, (hz, changed): &mut (f64, u32)| {
+            if crate::widgets::toolbar::freq_display(ui, hz, egui::Id::unique("digits")) {
+                *changed += 1;
+            }
+        },
+        (100e6, 0u32),
+    );
+    // the pointer on the last digit (1 Hz)
+    let r = harness.ctx.content_rect();
+    let p = egui::pos2(r.left() + 1.0, r.top() + 1.0);
+    harness.run();
+    let last = {
+        // the readout starts at the left margin; find the 1 Hz digit by its width
+        let font = egui::FontId::monospace(30.0);
+        let dw = harness.ctx.fonts_mut(|f| f.glyph_width(&font, '0'));
+        let sep = dw * 0.45;
+        let n = crate::format::FREQ_DIGITS as f32;
+        egui::pos2(p.x + 7.0 + dw * (n - 0.5) + sep * (n / 3.0 - 1.0), p.y + 20.0)
+    };
+    harness.input_mut().events.push(egui::Event::PointerMoved(last));
+    harness.run();
+    harness.key_press(egui::Key::ArrowUp);
+    harness.run();
+    assert_eq!(harness.state().0, 100e6 + 1.0);
+    harness.key_press(egui::Key::ArrowDown);
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run();
+    assert_eq!(harness.state().0, 100e6 - 1.0);
+    assert!(harness.state().1 >= 2);
 }

@@ -110,6 +110,7 @@ pub fn step_digit(hz: Hz, index: usize, steps: i32) -> Hz {
 
 /// Map a pixel x inside `[left, left + width]` to an offset from the centre
 /// in Hz, for a spectrum that spans `rate` Hz. Clamped to the span.
+#[cfg(test)]
 pub fn offset_from_pixel(x: f32, left: f32, width: f32, rate: f64) -> Hz {
     if width <= 0.0 || !rate.is_finite() || rate <= 0.0 {
         return 0.0;
