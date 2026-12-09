@@ -14,6 +14,7 @@
 pub mod astro;
 pub mod iono;
 pub mod ltpos;
+pub mod mscatter;
 pub mod sferics;
 pub mod util;
 
@@ -110,6 +111,25 @@ pub const MODES: &[ModeDef] = &[
                 Some(astro::SYNTH_LINE_DB),
                 1,
             ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: mscatter::ID,
+            name: "Meteor scatter",
+            group: "Science & Sensing",
+            blurb: "Meteor scatter: echoes of a beacon (GRAVES 143.050 MHz) from meteor trails, counted per hour and day",
+            default_frequency: 143.050e6,
+            sample_rate: mscatter::RATE,
+            source_rate: 2e6,
+            bandwidth: 12_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "meteor scatter graves radar 143.050 ping echo trail underdense overdense shower perseids geminids quadrantids forward scatter doppler count",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(mscatter::MscatterRx::new(mscatter::RATE)) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(mscatter::MscatterGen::new(mscatter::GenConfig::default()))
         }),
     },
 ];

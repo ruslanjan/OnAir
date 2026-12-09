@@ -61,3 +61,30 @@ Tests: the C++ test line (-20 dB per bin, 20 km/s FWHM at -42 km/s on a sloped b
 within 3 km/s, S/N >= 5, height 1 % +- 0.35; -13 dB with the radio 50 kHz off the rest frequency: within 3 km/s;
 off-source reference stored then on - off without a baseline fit: within 3 km/s, CSV round trip; noise only: no line;
 blocks 1 / 37 / 4096 give identical spectra; NaN / huge input.
+
+### `meteor_scatter` — Meteor scatter
+48 ksps in (any rate >= 3 kHz works), a CIC front to the 12 kHz work rate (3 .. 48 kHz), a 1024 .. 8192-bin
+spectrogram, the beacon line (GRAVES 143.050 MHz or any CW beacon) found and followed, a per-bin background and an
+echo tracker next to the line: each ping gives its start, duration, peak over the background, Doppler, drift and
+underdense / overdense type (one decode each); broadband bursts are rejected. Tables of the state, the newest pings
+and the meteor showers around today; images of the pings per hour (24 h) and day (30 d) and an echo waterfall
+(+-500 Hz around the beacon); `MscatterRx::csv` for the CSV log. The generator gives the beacon, echoes (10 ms rise,
+exponential decay, flat top for overdense), noise and optional bursts, with its list of pings.
+
+Tests (the C++ scenarios): at 240 ksps, the beacon 40 dB over the noise in 100 Hz moved 37.5 Hz, four pings of 18 .. 30 dB
+(one overdense) and 40 ms bursts: all four found (start -0.35 / +0.25 s, Doppler +-9 Hz, peak -7 / +4 dB, duration
+0.6x .. 1.8x + 0.4 s, type), beacon SNR 52.3 +- 3.5 dB, >= 2 bursts rejected; 48 ksps with the beacon at 30 dB and
+1234 Hz below the centre: 18 and 26 dB pings found; random default signal for 60 s: >= 80 % of pings; 150 s of noise
+and beacon: no pings; no beacon: nothing; beacon at -3200 Hz; 2 Msps; blocks 1 / 37 / 4096 identical; NaN / huge
+input; counts per hour / day, shower calendar, CSV line.
+
+## Not ported
+- Lightning position: the UDP transport (sending packets, station / server roles, the server running inside the
+  receiver; `ServerCore`, the packets and the HMAC are ported and tested as pure code), the hardware GPS time board and
+  GNSS marks from the engine (`add_mark` exists for them). No HTTP service is involved, so there is no ureq client.
+- Ionospheric sounders: ionogram scaling (iono_scale.cpp: traces, foF2, MUF, known-sounder identification), the
+  observation log fed by other modes (iono_obs) and saving / loading results.
+- Radio astronomy: frequency switching (needs the receiver to retune the radio), the H-line toolkit (Y-factor
+  calibration, LSR correction, sky position / sidereal time, Gaussian fits, LV map, FITS export) and EME.
+- Meteor scatter: GRAVES satellite echo matching (line tracker with TLEs) and writing the CSV log file (the lines are
+  built by `MscatterRx::csv` / `dsp::csv_line`).
