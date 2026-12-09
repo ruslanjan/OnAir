@@ -48,7 +48,48 @@ Changes from the C++ (bugs and improvements):
 * Processing is in fixed 6 ms chunks, so the block size of the input never changes the result.
 * The aircraft table is bounded (2000, oldest dropped).
 
+### `codar_hf_ocean_radar` — CODAR / HF ocean radar
+
+Coastal FMCW ocean radars (SeaSonde, WERA and similar) at 2 Msps (1.8 MHz of a band at once; any rate from 100 ksps
+works in the core). A ~1 ms Hann FFT (2048 at 2 Msps) every half frame against a slow per-bin noise floor; the 8
+strongest narrow peaks of a frame (10 dB over their floor) are linked frame to frame into tracks; an ended track is
+fitted with a line: rate and direction, sweep width, centre. Tracks that are not linear, narrower than 4 kHz, slower
+than 10 kHz/s, faster than 3 MHz/s or wider than 500 kHz are rejected (carriers, ionosondes); broadband frames are
+skipped. Sweeps with the same centre and width are one radar, with its repetition from the sweep starts, SNR history,
+band (from the tuning) and a "possible ..." hint. The ID: the power in each radar's sweep width at 5 ms steps, on /
+off runs between long silences through the CW timing decoder of `onair-mode-cw`; a word of 4 - 10 characters seen
+twice is the call sign, always labelled unverified.
+
+Outputs: one decode when a radar is heard (and again after more than 60 s without it), one when its ID
+is read; tables `stations`, `events`; image `codar_waterfall` (256 x 160, 25 ms rows, 0 - 30 dB over the floor,
+the fitted sweeps marked); text `log`. `proto::scan_plan` gives the radio centres that cover every radar band.
+
+The test signal is the C++ one: three radars (50 kHz up / 0.5 s at -300 kHz with the Morse ID "AB1CD" in the second
+half of a 14 s cycle; 100 kHz down / 1 s at +250 kHz, 4 dB down; 25 kHz up / 0.5 s at +550 kHz, 2 dB down), SNR per
+bin of the receiver's FFT; optionally a carrier and a 200 kHz/s ionosonde chirp only.
+
+Tests (release, ~20 s in all):
+* 20 dB, 19.5 s: exactly the three radars, width within 6 %, rate within 8 %, direction, period within 10 ms,
+  centre 13.200 MHz in the 12 - 14 MHz band, the ID "AB1CD" decoded, one "heard" decode per radar, the image.
+* 12 dB (the weakest radar 8 dB per bin), every signal +17 kHz, generator clock +80 ppm, 6 s: the three radars as above
+  (at 8 dB the 4 dB radar is lost: the peaks must stand 10 dB over the floor).
+* 500 ksps receiver: one radar found with width and period.
+* Carrier plus ionosonde chirp, and noise only: no radar, no decode.
+* Blocks of 1, 37 and 4096 samples give the same decodes and stations; NaN / huge / random input.
+
+Changes from the C++:
+* A radar is reported ("heard") once its repetition is known: the C++ reported the pieces of a sweep seen before
+  the first whole sweep (two pieces made a radar).
+* The margin for joining a piece of a sweep to its radar is 15 % of the width (at least 3 kHz; the C++ 3 kHz left the
+  fitted end of a short piece just outside a 50 kHz sweep, giving a fourth radar).
+* NaN / infinite samples are zeroed before the FFT (the C++ only guarded its power meter, so one NaN poisoned the
+  noise floor for good); a track that never ends is cut so memory stays bounded.
+* Times are signal time; the C++ wall-clock first / last heard is not kept (the decode carries its own time).
+
 ## Not ported
 
 * Mode S uplink: the results file (save / load of the tables), the UI's interrogator group view (Mode S / Mode A/C /
   both) beyond the table's Type column, the clear-results button (tables are kept until the receiver is rebuilt).
+* CODAR: the results file, the band presets and the scan over the bands driving the radio (only `scan_plan` is
+  ported), the radial-vector map geometry of `codar_geo.h` (nothing in the receiver produces radial currents), the
+  timeline panel; wall-clock first / last heard times.
