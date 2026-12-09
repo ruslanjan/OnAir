@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-nrf24"
-description = "OnAir modes: nrf24"
+description = "OnAir modes: nRF24L01 Enhanced ShockBurst sniffer, TBS Crossfire identification"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,4 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+onair-mode-halow.workspace = true
