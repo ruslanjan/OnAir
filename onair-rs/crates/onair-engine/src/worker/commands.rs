@@ -18,6 +18,7 @@ impl Worker {
             }
             Command::SetMode(m) => {
                 self.mode = m;
+                self.sync_cleanup();
                 self.error = None;
                 self.pipeline = None;
                 self.status = RxStatus::default();
@@ -126,6 +127,18 @@ impl Worker {
                         self.error = Some(format!("frequency correction: {e}"));
                     }
                 }
+            }
+            Command::SetCleanup { profile, settings } => {
+                self.cleanup_bank.set(profile, settings);
+                self.sync_cleanup();
+            }
+            Command::SetCleanupChoice { mode, choice } => {
+                self.cleanup_bank.choose(mode.0, choice);
+                self.sync_cleanup();
+            }
+            Command::SetCleanupBank(b) => {
+                self.cleanup_bank = b;
+                self.sync_cleanup();
             }
             Command::SetVolume(v) => self.audio_ctl.set_volume(v),
             Command::SetMute(m) => self.audio_ctl.set_muted(m),
@@ -384,6 +397,9 @@ impl Worker {
             if let Some((dev, rs)) = self.audio.as_mut() {
                 self.audio_frames.clear();
                 rs.process(a, &mut self.audio_frames);
+                if let Some(c) = self.cleanup.as_mut() {
+                    c.process(self.audio_frames.as_flattened_mut());
+                }
                 if !dev.push(&self.audio_frames) {
                     self.shared.dropped.fetch_add(1, Ordering::Relaxed);
                 }

@@ -18,6 +18,10 @@
 //! * Source errors do not end the thread: the engine reports them in
 //!   `Snapshot::error` and retries a radio after a delay.
 
+pub use onair_dsp::cleanup::{
+    AudioProfile, CleanupBank, CleanupChoice, CleanupSettings, CleanupStats,
+};
+
 use onair_core::{
     Decode, Hz, ImageOut, ModeId, Param, RxStatus, SourceControls, SourceKind, Station, TableOut,
     TextOut,
@@ -92,6 +96,22 @@ pub enum Command {
     SetBiasTee(bool),
     /// Frequency correction of the radio's clock, in ppm (kept, as above).
     SetPpm(f64),
+    /// Audio clean-up: the settings of one kind of sound. They apply to the
+    /// sound played (never to the decoders or the taps) of every mode whose
+    /// kind it is.
+    SetCleanup {
+        profile: AudioProfile,
+        settings: CleanupSettings,
+    },
+    /// Audio clean-up "Settings for" of a mode: automatic (the kind follows
+    /// the mode, `AudioProfile::auto_for`) or a chosen kind.
+    SetCleanupChoice {
+        mode: ModeId,
+        choice: CleanupChoice,
+    },
+    /// All audio clean-up settings at once (the UI loads them from its
+    /// preferences at start).
+    SetCleanupBank(CleanupBank),
     /// Engine stops the thread.
     Shutdown,
 }
@@ -166,6 +186,25 @@ pub struct Snapshot {
     pub adc_peak_db: Option<f32>,
     /// The engine removes the DC spike (`Command::SetDcRemoval`).
     pub dc_removal: bool,
+    /// The audio clean-up of the sound played now.
+    pub cleanup: CleanupState,
+}
+
+/// The audio clean-up that applies now (`Snapshot::cleanup`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CleanupState {
+    /// The kind of sound in use for the current mode.
+    pub profile: Option<AudioProfile>,
+    /// True when the kind follows the mode ("Automatic (...)").
+    pub automatic: bool,
+    /// The settings of that kind.
+    pub settings: CleanupSettings,
+    /// All settings (to save them in the preferences).
+    pub bank: CleanupBank,
+    /// What the chain did (meters: noise reduction dB, gate, notch, voice).
+    pub stats: CleanupStats,
+    /// Delay of the chain while it is on, ms (0 with no audio device).
+    pub latency_ms: f32,
 }
 
 /// Handle to the engine thread. Dropping it stops the thread.

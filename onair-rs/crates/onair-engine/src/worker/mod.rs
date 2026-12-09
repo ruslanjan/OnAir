@@ -9,8 +9,8 @@ use crate::audio::{AudioCtl, AudioOut};
 use crate::deps::{self, AudioResampler, Mixer, Resampler, Spectrum};
 use crate::tap::{Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
 use crate::{
-    Command, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TAPS, MAX_TEXT_PIECE,
-    Snapshot,
+    CleanupState, Command, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TAPS,
+    MAX_TEXT_PIECE, Snapshot,
 };
 use crossbeam_channel::{
     Receiver as ChanRx, RecvTimeoutError, Sender as ChanTx, TryRecvError, TrySendError,
@@ -19,12 +19,14 @@ use onair_core::{
     Complex32, Decode, Error, Hz, ImageOut, ModeId, ModeInfo, Param, Receiver, Result,
     RetuneRequest, RxOutput, RxStatus, Source, SourceKind, Station, TableOut, TextOut,
 };
+use onair_dsp::cleanup::{CleanupBank, CleanupChain};
 use onair_modes::registry;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod cleanup;
 mod commands;
 mod pipeline;
 mod step;
@@ -158,6 +160,9 @@ pub(crate) struct Worker {
     audio_error: Option<String>,
     audio_tried: bool,
     audio_frames: Vec<[f32; 2]>,
+    /// Audio clean-up: the settings, and the chain at the device rate.
+    cleanup_bank: CleanupBank,
+    cleanup: Option<CleanupChain>,
 
     /// The receiver's settings (read after each build and `SetParam`).
     params: Vec<Param>,

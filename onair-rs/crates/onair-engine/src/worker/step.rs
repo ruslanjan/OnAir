@@ -46,6 +46,7 @@ impl Worker {
         match AudioOut::open(self.audio_ctl.clone()) {
             Ok(a) => {
                 let rs = AudioResampler::new(a.rate());
+                self.make_cleanup(a.rate());
                 self.audio = Some((a, rs));
                 self.audio_error = None;
             }
@@ -295,6 +296,7 @@ impl Worker {
                 .take()
                 .map(|p| (20.0 * p.max(1e-6).log10()).clamp(-120.0, 20.0)),
             dc_removal: self.dc_remove,
+            cleanup: self.cleanup_state(),
         };
         self.shared.publish(snap);
         self.dirty = false;

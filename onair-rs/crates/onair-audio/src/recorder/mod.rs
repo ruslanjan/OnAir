@@ -40,22 +40,10 @@ pub struct AudioRecOptions {
     pub pre_roll_sec: f64,
     /// With split: a new file after this much silence.
     pub split_after_sec: f64,
-    /// Put the audio through the clean-up chain before it is saved.
+    /// Put the audio through the clean-up chain before it is saved. With
+    /// `skip_silence` (and the gate stage on), nothing is saved while the
+    /// clean-up gate is closed.
     pub cleanup: Option<CleanupSettings>,
-}
-
-impl Default for AudioRecOptions {
-    fn default() -> Self {
-        AudioRecOptions {
-            gated: false,
-            split: false,
-            gate_db: -55.0,
-            hang_sec: 1.5,
-            pre_roll_sec: 0.3,
-            split_after_sec: 3.0,
-            cleanup: None,
-        }
-    }
 }
 
 /// What the recorder did so far.
@@ -348,6 +336,10 @@ impl RecWriter {
             self.scratch.clear();
             self.scratch.extend_from_slice(st);
             c.process(&mut self.scratch);
+            let s = c.settings();
+            if s.skip_silence && s.gate && !c.stats().gate_open {
+                return; // the gate holds the sound off: nothing is saved
+            }
             &self.scratch
         } else {
             st
@@ -505,5 +497,6 @@ impl RecWriter {
     }
 }
 
+mod options;
 #[cfg(test)]
 mod tests;

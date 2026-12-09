@@ -18,6 +18,7 @@ impl Chan {
         let mut c = Chan {
             rate: r,
             nr: SpecNr::new(n, r),
+            nn: NeuralNr::new(r as u32),
             an: AutoNotch::new(m, r),
             manual: Svf::default(),
             man_g: Ramp::default(),
@@ -61,6 +62,9 @@ impl Chan {
 
     pub(super) fn reset(&mut self) {
         self.nr.reset();
+        if let Some(nn) = self.nn.as_mut() {
+            nn.reset();
+        }
         for b in &mut self.sub {
             b.reset();
         }
@@ -141,6 +145,10 @@ impl Chan {
         }
         if track {
             self.nr_mean = self.nr.mean_gain_db;
+        }
+        // 2b. neural voice noise remover (speech only; untouched while off)
+        if let Some(nn) = self.nn.as_mut() {
+            nn.process(out, s.neural, s.neural_strength);
         }
         // 3. voice EQ + de-esser
         let tgt = if s.voice { s.voice_amount } else { 0.0 };
@@ -298,6 +306,7 @@ impl CleanupChain {
             was_idle: true,
             stats: CleanupStats {
                 gate_open: true,
+                neural_ok: NeuralNr::rate_supported(rate),
                 ..Default::default()
             },
         }
@@ -315,9 +324,14 @@ impl CleanupChain {
     pub fn stats(&self) -> CleanupStats {
         self.stats
     }
-    /// The delay while the chain is on, samples.
+    /// The delay while the chain is on, samples (with the neural noise
+    /// remover on, its delay adds).
     pub fn latency(&self) -> usize {
-        self.ch[0].nr.n
+        let nn = match (&self.ch[0].nn, self.s.neural) {
+            (Some(n), true) => n.latency(),
+            _ => 0,
+        };
+        self.ch[0].nr.n + nn
     }
     pub fn reset(&mut self) {
         for c in &mut self.ch {
@@ -341,6 +355,7 @@ impl CleanupChain {
             self.was_idle = true;
             self.stats = CleanupStats {
                 gate_open: true,
+                neural_ok: self.ch[0].nn.is_some(),
                 ..Default::default()
             };
             return;
@@ -392,6 +407,11 @@ impl CleanupChain {
             nr_gain_db: if s.nr { c0.nr_mean } else { 0.0 },
             gate_open: !s.gate || c0.g_open,
             notch_hz: hz,
+            voice_prob: match (&c0.nn, s.neural) {
+                (Some(n), true) => n.vad(),
+                _ => 0.0,
+            },
+            neural_ok: c0.nn.is_some(),
         };
     }
 }

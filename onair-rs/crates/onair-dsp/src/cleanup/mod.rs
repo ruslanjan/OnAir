@@ -2,11 +2,13 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! Audio clean-up for listening (port of the C++ `audio_cleanup`): CTCSS /
-//! DCS remover, automatic and manual notch, noise reduction, voice EQ,
-//! de-esser, silence gate, leveller with a soft limiter.
+//! DCS remover, automatic and manual notch, noise reduction, neural voice
+//! noise remover (RNNoise), voice EQ, de-esser, silence gate, leveller with
+//! a soft limiter. [`AudioProfile::auto_for`] gives the preset of a mode.
 //!
 //! Order: sub-audible high-pass -> notch (auto + manual) -> noise reduction
-//! -> voice EQ + de-esser -> silence gate -> leveller + soft limiter.
+//! -> neural noise remover -> voice EQ + de-esser -> silence gate ->
+//! leveller + soft limiter.
 //!
 //! Own code from the published algorithms (as the C++):
 //! * noise tracking: R. Martin, "Noise Power Spectral Density Estimation
@@ -25,8 +27,13 @@
 use std::f32::consts::PI;
 
 mod chain;
+mod neural;
 mod nr;
+mod profile;
 mod settings;
+
+use neural::NeuralNr;
+pub use profile::{CleanupBank, CleanupChoice};
 
 use settings::{db_to_lin, one_pole, soft_lim};
 
@@ -41,6 +48,12 @@ pub struct CleanupSettings {
     pub nr: bool,
     /// 0..1
     pub nr_strength: f32,
+    /// Neural voice noise remover (RNNoise; speech only, about 20 ms of
+    /// delay). Works at rates that divide 48 kHz; at other rates it does
+    /// nothing.
+    pub neural: bool,
+    /// 0 (dry) .. 1 (fully cleaned).
+    pub neural_strength: f32,
     /// Whistles, carriers, heterodynes.
     pub auto_notch: bool,
     pub notch: bool,
@@ -64,10 +77,15 @@ pub struct CleanupSettings {
     pub deess_amount: f32,
     /// Remove CTCSS / DCS tones: 8th-order high-pass at 300 Hz.
     pub sub_hp: bool,
+    /// "Record audio" saves the cleaned sound instead of the raw sound
+    /// (the recorder reads it: `AudioRecOptions::cleanup`).
+    pub rec_cleaned: bool,
+    /// With `rec_cleaned`: nothing is recorded while the gate is closed.
+    pub skip_silence: bool,
 }
 
 /// The kinds of sound, each with its preset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum AudioProfile {
     Off,
     Generic,
@@ -208,6 +226,7 @@ struct FloorTracker {
 struct Chan {
     rate: f32,
     nr: SpecNr,
+    nn: Option<NeuralNr>,
     an: AutoNotch,
     manual: Svf,
     man_g: Ramp,
@@ -257,6 +276,10 @@ pub struct CleanupStats {
     pub gate_open: bool,
     /// The frequencies the automatic notch removes now (0 = idle slot).
     pub notch_hz: [f32; AN_S],
+    /// Speech probability of the neural noise remover, 0..1 (0 when off).
+    pub voice_prob: f32,
+    /// The neural noise remover works at this rate.
+    pub neural_ok: bool,
 }
 
 /// Most frames handled in one internal step.
@@ -280,3 +303,5 @@ pub struct CleanupChain {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_more;

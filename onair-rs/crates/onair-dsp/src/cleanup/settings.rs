@@ -9,6 +9,8 @@ impl Default for CleanupSettings {
             master: false,
             nr: false,
             nr_strength: 0.5,
+            neural: false,
+            neural_strength: 1.0,
             auto_notch: false,
             notch: false,
             notch_hz: 1000.0,
@@ -24,6 +26,8 @@ impl Default for CleanupSettings {
             deess: false,
             deess_amount: 0.5,
             sub_hp: false,
+            rec_cleaned: false,
+            skip_silence: false,
         }
     }
 }
@@ -35,6 +39,7 @@ impl CleanupSettings {
         let cl =
             |v: f32, lo: f32, hi: f32, def: f32| if v.is_finite() { v.clamp(lo, hi) } else { def };
         self.nr_strength = cl(self.nr_strength, 0.0, 1.0, d.nr_strength);
+        self.neural_strength = cl(self.neural_strength, 0.0, 1.0, d.neural_strength);
         self.notch_hz = cl(self.notch_hz, 20.0, 20000.0, d.notch_hz);
         self.notch_width = cl(self.notch_width, 0.0, 1.0, d.notch_width);
         self.level_target_db = cl(self.level_target_db, -40.0, -6.0, d.level_target_db);
