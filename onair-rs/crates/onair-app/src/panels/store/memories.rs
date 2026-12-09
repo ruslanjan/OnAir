@@ -19,7 +19,7 @@ pub(super) struct MemoriesPanel {
     export_fmt: ListFormat,
     builtin_list: usize,
     region: String,
-    status: String,
+    pub(super) status: String,
     job: Option<Receiver<Result<String, String>>>,
     dirty: bool,
 }
@@ -77,32 +77,6 @@ impl MemoriesPanel {
         let _ = write_later(p2, lists.into_bytes());
     }
 
-    /// Keep the frequencies that other panels asked for (Save in the Sweep).
-    pub(super) fn take_new(&mut self, list: &[NewMemory]) {
-        let (mut added, mut dup) = (0, 0);
-        for n in list {
-            let m = Memory {
-                name: n.name.clone(),
-                freq_hz: n.freq_hz.round().max(0.0) as u64,
-                mode: n.mode.clone(),
-                group: n.group.clone(),
-                bandwidth_hz: n.bandwidth_hz,
-                family: -1,
-                std_mode: -1,
-                ..Memory::default()
-            };
-            match self.bank().add(m, DupPolicy::Skip, 0).0 {
-                memory::MemoryAdd::Added => added += 1,
-                _ => dup += 1,
-            }
-        }
-        if added > 0 {
-            self.save();
-        }
-        self.status =
-            format!("{added} added to the memories, {dup} already there or the list is full");
-    }
-
     pub(super) fn import(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Import memories")
@@ -154,7 +128,7 @@ impl Panel for MemoriesPanel {
         "store_memories"
     }
     fn title(&self) -> &str {
-        "Memories"
+        "Memory"
     }
     fn group(&self) -> PanelGroup {
         PanelGroup::Data
@@ -164,6 +138,7 @@ impl Panel for MemoriesPanel {
         if !cx.new_memories.is_empty() {
             self.take_new(cx.new_memories);
         }
+        cx.requests.starred = Some(self.starred(cx.center + cx.offset, cx.mode.as_str()));
         if let Some(r) = poll(&mut self.job) {
             match r {
                 Ok(m) if m.contains("memories.json") => {}

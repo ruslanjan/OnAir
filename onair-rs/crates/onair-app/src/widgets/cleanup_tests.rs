@@ -112,7 +112,7 @@ fn the_button_next_to_the_volume_opens_the_pop_up() {
     let stats = CleanupStats::default();
     let mut h = Harness::builder().with_size(egui::vec2(1800.0, 500.0)).build_ui_state(
         |ui, (s, text): &mut (Settings, ToolbarText)| {
-            let st = ToolbarState { running: false, engine_ok: true, status: &status, recording: false, adc_peak_db: None, listen: 100e6, cleanup: &stats };
+            let st = ToolbarState { running: false, engine_ok: true, status: &status, recording: false, adc_peak_db: None, listen: 100e6, cleanup: &stats, starred: false };
             toolbar(ui, s, &st, text);
         },
         (Settings::default(), ToolbarText::default()),

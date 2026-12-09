@@ -188,6 +188,8 @@ pub struct OnAirApp {
     /// the panels in this frame (see `panels::PanelCtx::new_memories`).
     memories_next: Vec<crate::panels::NewMemory>,
     memories_in: Vec<crate::panels::NewMemory>,
+    /// The tuned frequency and mode are in the memories (the star).
+    starred: bool,
     /// Radio settings and the Tuner section.
     more: more::MoreUi,
 }
@@ -251,6 +253,7 @@ impl OnAirApp {
             page_panels: Vec::new(),
             memories_next: Vec::new(),
             memories_in: Vec::new(),
+            starred: false,
             more: more::MoreUi::default(),
         };
         if let Some(st) = cc.storage
@@ -330,12 +333,16 @@ impl OnAirApp {
             adc_peak_db: self.snap.adc_peak_db,
             listen: self.band().center + self.s.offset,
             cleanup: &self.snap.cleanup.stats,
+            starred: self.starred,
         };
         let s = &mut self.s;
         let text = &mut self.toolbar_text;
         let tb = Panel::top("toolbar").show(ui, |ui| toolbar(ui, s, &st, text)).inner;
         if tb.mode_changed {
             self.mode_changed();
+        }
+        if tb.star {
+            self.toggle_star();
         }
         if tb.open_memories {
             self.open_panel("store_memories");

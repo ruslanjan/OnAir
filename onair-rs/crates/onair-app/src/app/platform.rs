@@ -163,12 +163,37 @@ impl OnAirApp {
         }
     }
 
+    /// The star of the top bar: store the tuned frequency and mode in the
+    /// memories, or remove them when they are there (the Memory panel does
+    /// it in the next frame).
+    pub(super) fn toggle_star(&mut self) {
+        let (freq, mode) = (self.s.center + self.s.offset, self.s.mode);
+        if !freq.is_finite() || freq <= 0.0 {
+            return;
+        }
+        let info = onair_modes::registry::info(mode);
+        self.memories_next.push(crate::panels::NewMemory {
+            freq_hz: freq,
+            mode: mode.0.to_owned(),
+            name: format!("{} {:.4} MHz", info.map_or(mode.0, |i| i.name), freq / 1e6),
+            group: String::new(),
+            bandwidth_hz: info.map_or(0.0, |i| i.bandwidth),
+            toggle: true,
+        });
+        // lit at once; the panel confirms it in the next frame
+        self.starred = !self.starred;
+        self.egui_ctx.request_repaint();
+    }
+
     /// Do what the panels asked for.
     pub(super) fn apply_requests(&mut self, req: Requests) {
         for id in req.open {
             self.open_panel(id);
         }
         self.memories_next.extend(req.memories);
+        if let Some(b) = req.starred {
+            self.starred = b;
+        }
         if req.start && !self.snap.running {
             self.start();
         }

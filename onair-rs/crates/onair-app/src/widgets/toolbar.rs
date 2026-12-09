@@ -23,8 +23,11 @@ pub struct ToolbarOut {
     pub stop: bool,
     /// The mode changed (the app retunes to the mode's default frequency).
     pub mode_changed: bool,
-    /// Open the memories (Memory button) or store the frequency (star).
+    /// Open the Memory window (Memory button).
     pub open_memories: bool,
+    /// The star was pressed: store this frequency and mode in the memories,
+    /// or remove them when they are there.
+    pub star: bool,
     /// Open the settings window.
     pub open_settings: bool,
     /// The user changed the big frequency readout: tune to this frequency
@@ -47,6 +50,8 @@ pub struct ToolbarState<'a> {
     pub listen: Hz,
     /// The live state of the audio clean-up chain of the engine.
     pub cleanup: &'a CleanupStats,
+    /// The tuned frequency and mode are in the memories (the star is lit).
+    pub starred: bool,
 }
 
 /// Text of the editable fields (kept between frames).
@@ -156,8 +161,8 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
                 s.tune_step = 0.0;
             }
         });
-        if ui.button("Store").on_hover_text("Store this frequency in the memories").clicked() {
-            out.open_memories = true;
+        if star_button(ui, st.starred).clicked() {
+            out.star = true;
         }
         ui.separator();
 
@@ -235,6 +240,39 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
     });
     ui.add_space(2.0);
     out
+}
+
+/// The star beside the frequency, as in the C++ app: one press keeps this
+/// frequency and mode as a bookmark, the next removes it.
+fn star_button(ui: &mut Ui, on: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, "Bookmark"));
+    if ui.is_rect_visible(rect) {
+        let v = ui.style().interact_selectable(&resp, false);
+        if resp.hovered() {
+            ui.painter().rect_filled(rect, v.corner_radius, v.weak_bg_fill);
+        }
+        let c = rect.center() + vec2(0.0, 1.0);
+        let pt = |i: usize| {
+            let a = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
+            let r = if i % 2 == 0 { 9.0 } else { 3.9 };
+            c + vec2(a.cos(), a.sin()) * r
+        };
+        let gold = Color32::from_rgb(245, 200, 70);
+        if on {
+            // a star is not convex: the inner pentagon and the five tips
+            let inner: Vec<_> = (0..5).map(|k| pt(2 * k + 1)).collect();
+            ui.painter().add(egui::Shape::convex_polygon(inner, gold, egui::Stroke::NONE));
+            for k in 0..5 {
+                let tip = vec![pt(2 * k), pt(2 * k + 1), pt((2 * k + 9) % 10)];
+                ui.painter().add(egui::Shape::convex_polygon(tip, gold, egui::Stroke::NONE));
+            }
+        } else {
+            let outline: Vec<_> = (0..10).map(pt).collect();
+            ui.painter().add(egui::Shape::closed_line(outline, egui::Stroke::new(1.5, v.fg_stroke.color)));
+        }
+    }
+    resp.on_hover_text(if on { "Bookmarked. Click to remove" } else { "Click to bookmark this frequency and mode" })
 }
 
 /// "ADC level" and a row of segments; the peak holds for 1.5 s.
