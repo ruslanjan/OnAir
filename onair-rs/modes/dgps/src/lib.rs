@@ -51,3 +51,32 @@ pub const MODES: &[ModeDef] = &[
         generator: Some(|| Box::new(sbas::SbasGen::default())),
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use onair_core::{Complex32, GROUPS, RxOutput};
+
+    /// What the registry checks, for this crate's modes.
+    #[test]
+    fn modes_are_sane_and_generators_feed_receivers() {
+        for d in MODES {
+            let i = &d.info;
+            assert!(GROUPS.contains(&i.group) && i.source_rate >= i.sample_rate);
+            let mut rx = (d.receiver)();
+            assert_eq!(rx.mode(), i.id);
+            let mut g = (d.generator.unwrap())();
+            assert_eq!(g.mode(), i.id);
+            let mut block = vec![Complex32::default(); 4096];
+            let mut out = RxOutput::default();
+            for _ in 0..(0.2 * i.sample_rate) as usize / 4096 {
+                g.generate(&mut block);
+                rx.process(&block, &mut out);
+            }
+            rx.process(&block[..7], &mut out);
+            rx.process(&[], &mut out);
+            let _ = (rx.status(), rx.params());
+            rx.reset();
+        }
+    }
+}

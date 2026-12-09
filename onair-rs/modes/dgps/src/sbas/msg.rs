@@ -313,7 +313,7 @@ impl Network {
             0 | 2..=5 => {
                 let iodf = gb(b, 14, 2) as u8;
                 let iodp = gb(b, 16, 2) as u8;
-                // type 0 carries the slots of type 2 (the C++ indexed it as block -2)
+                // type 0 carries the slots of type 2
                 let blk = if t == 0 { 0 } else { usize::from(t - 2) };
                 let mut n = 0;
                 for i in 0..13 {
