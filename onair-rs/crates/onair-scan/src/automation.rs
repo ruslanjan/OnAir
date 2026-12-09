@@ -872,10 +872,10 @@ pub enum AutoCmd {
     Station(Option<(f64, f64)>),
 }
 
-/// The rule engine on its own thread.
 /// The recent firings and, per rule, the id, the counters and the last error.
 pub type FiringView = (Vec<Firing>, Vec<(String, RuleStats, String)>);
 
+/// The rule engine on its own thread.
 pub struct AutoRunner {
     ev_tx: crossbeam_channel::Sender<Event>,
     cmd_tx: crossbeam_channel::Sender<AutoCmd>,
