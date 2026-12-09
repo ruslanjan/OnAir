@@ -554,6 +554,12 @@ impl Core {
                 v.drain(..2);
             }
             v.sort_by(f64::total_cmp);
+            if self.d.modulation == Mod::Ask {
+                // ASK's lowest level is a quarter of the highest, never off: a value far below
+                // it is the edge of the burst (the C++ took it as the lowest level)
+                let top = v[v.len() - 1];
+                v.retain(|x| *x >= 0.15 * top);
+            }
             let p5 = v[0];
             let p95 = v[v.len() - 1];
             if fsk && m == 2 {
@@ -733,7 +739,11 @@ impl Core {
                 idx
             };
         }
-        let e = if e.is_finite() { e.clamp(-1.0, 1.0) } else { 0.0 };
+        let e = if e.is_finite() {
+            e.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
         if self.open {
             let (kp, ki) = if self.since_open < 16 {
                 (0.12, 0.0004)
@@ -828,7 +838,8 @@ impl Core {
         let mut chips = Vec::new();
         let gate = d.squelch_db > 0.0;
         let relax_max = if d.cycle_symbols > 0 && self.lock_sym >= 0 {
-            d.sync_max_errors.max((sl as u32 / 3).min((sl as u32).saturating_sub(1) / 2))
+            d.sync_max_errors
+                .max((sl as u32 / 3).min((sl as u32).saturating_sub(1) / 2))
         } else {
             d.sync_max_errors
         };
@@ -1018,8 +1029,8 @@ impl Core {
 
     /// End of a recording: push the last symbols through the filters, then decode what is left.
     pub fn flush(&mut self) {
-        let n = (self.taps.len() as f64 + (self.sps * 8.0 + 16.0) * self.dec as f64)
-            .min(self.fs_in) as usize;
+        let n = (self.taps.len() as f64 + (self.sps * 8.0 + 16.0) * self.dec as f64).min(self.fs_in)
+            as usize;
         let z = vec![Cf::default(); n];
         self.feed(&z);
         self.process(true);

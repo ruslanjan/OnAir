@@ -11,8 +11,8 @@
 pub mod def;
 pub mod fec;
 pub mod frames;
-pub mod signal;
 pub mod rx;
+pub mod signal;
 pub mod stage;
 
 #[cfg(test)]
@@ -34,12 +34,27 @@ pub const RATE: f64 = 250_000.0;
 
 /// The built-in example definitions (data/modes of the C++ tree), (file name, JSON).
 pub const EXAMPLES: &[(&str, &str)] = &[
-    ("ook-433-sensor", include_str!("../data/ook-433-sensor.json")),
-    ("fsk4-telemetry", include_str!("../data/fsk4-telemetry.json")),
+    (
+        "ook-433-sensor",
+        include_str!("../data/ook-433-sensor.json"),
+    ),
+    (
+        "fsk4-telemetry",
+        include_str!("../data/fsk4-telemetry.json"),
+    ),
     ("pocsag-like", include_str!("../data/pocsag-like.json")),
-    ("gmsk-conv-beacon", include_str!("../data/gmsk-conv-beacon.json")),
-    ("bpsk-rs-telemetry", include_str!("../data/bpsk-rs-telemetry.json")),
-    ("hdlc-fsk-packet", include_str!("../data/hdlc-fsk-packet.json")),
+    (
+        "gmsk-conv-beacon",
+        include_str!("../data/gmsk-conv-beacon.json"),
+    ),
+    (
+        "bpsk-rs-telemetry",
+        include_str!("../data/bpsk-rs-telemetry.json"),
+    ),
+    (
+        "hdlc-fsk-packet",
+        include_str!("../data/hdlc-fsk-packet.json"),
+    ),
 ];
 
 /// The example used when nothing else is chosen.

@@ -139,7 +139,12 @@ pub fn fill_crc(d: &Definition, bytes: &mut [u8]) {
 /// Decode the frame that starts at `start` (the first bit after the sync word) of line-decoded
 /// channel bits. Returns the frame and the bits it took, or None when more bits are needed (and
 /// `final` is false).
-pub fn decode_frame_bits(d: &Definition, bits: &[u8], start: usize, fin: bool) -> Option<(Frame, usize)> {
+pub fn decode_frame_bits(
+    d: &Definition,
+    bits: &[u8],
+    start: usize,
+    fin: bool,
+) -> Option<(Frame, usize)> {
     let decode_len = |bytes: usize| -> Option<(Frame, usize)> {
         let data_bits = bytes * 8;
         let cb = stage::coded_bits(d, data_bits);
@@ -295,7 +300,13 @@ fn payload_text(d: &Definition, f: &Frame) -> String {
     let end = p.iter().rposition(|&c| c != 0).map_or(0, |i| i + 1);
     p[..end]
         .iter()
-        .map(|&c| if (32..127).contains(&c) { c as char } else { '.' })
+        .map(|&c| {
+            if (32..127).contains(&c) {
+                c as char
+            } else {
+                '.'
+            }
+        })
         .collect()
 }
 
@@ -329,7 +340,13 @@ pub fn interpret_frame(d: &Definition, f: &mut Frame) {
                 let s: String = bs
                     .iter()
                     .filter(|&&c| c != 0)
-                    .map(|&c| if (32..127).contains(&c) { c as char } else { '.' })
+                    .map(|&c| {
+                        if (32..127).contains(&c) {
+                            c as char
+                        } else {
+                            '.'
+                        }
+                    })
                     .collect();
                 v.text = s.trim_end_matches(' ').to_owned();
             }

@@ -175,11 +175,16 @@ pub fn line_encode(bits: &[u8], l: Line, toggle_on: u8) -> Vec<u8> {
                 }
                 let mut idx = y;
                 if y == 7
-                    && ((rd < 0 && matches!(x, 17 | 18 | 20)) || (rd > 0 && matches!(x, 11 | 13 | 14)))
+                    && ((rd < 0 && matches!(x, 17 | 18 | 20))
+                        || (rd > 0 && matches!(x, 11 | 13 | 14)))
                 {
                     idx = 8;
                 }
-                let four = if rd < 0 { K4B_MINUS[idx] } else { K4B_PLUS[idx] };
+                let four = if rd < 0 {
+                    K4B_MINUS[idx]
+                } else {
+                    K4B_PLUS[idx]
+                };
                 push(&mut o, u32::from(four), 4);
                 if four.count_ones() != 2 {
                     rd = -rd;
@@ -210,7 +215,13 @@ pub fn line_expansion(l: Line) -> f64 {
 }
 
 /// Decode chips from `phase` on; `pos[i]` is the chip index where decoded bit i starts.
-pub fn line_decode(c: &[u8], l: Line, toggle_on: u8, phase: usize, pos: &mut Vec<usize>) -> Vec<u8> {
+pub fn line_decode(
+    c: &[u8],
+    l: Line,
+    toggle_on: u8,
+    phase: usize,
+    pos: &mut Vec<usize>,
+) -> Vec<u8> {
     let mut o = Vec::with_capacity(c.len());
     pos.clear();
     let ph = phase;
@@ -222,10 +233,18 @@ pub fn line_decode(c: &[u8], l: Line, toggle_on: u8, phase: usize, pos: &mut Vec
             }
         }
         Line::Nrzi => {
-            let mut prev = if ph > 0 && ph <= c.len() { c[ph - 1] & 1 } else { 0 };
+            let mut prev = if ph > 0 && ph <= c.len() {
+                c[ph - 1] & 1
+            } else {
+                0
+            };
             for (i, &b) in c.iter().enumerate().skip(ph) {
                 let cur = b & 1;
-                o.push(if cur != prev { toggle_on } else { 1 - toggle_on });
+                o.push(if cur != prev {
+                    toggle_on
+                } else {
+                    1 - toggle_on
+                });
                 prev = cur;
                 pos.push(i);
             }
@@ -443,7 +462,11 @@ pub fn frame_body(d: &Definition, frame: &[u8]) -> Vec<u8> {
 /// The generic CRC (any width 1..32, reflected or not).
 pub fn crc_compute(m: &CrcModel, data: &[u8]) -> u32 {
     let w = m.width.clamp(1, 32);
-    let mask: u64 = if w >= 32 { 0xFFFF_FFFF } else { (1u64 << w) - 1 };
+    let mask: u64 = if w >= 32 {
+        0xFFFF_FFFF
+    } else {
+        (1u64 << w) - 1
+    };
     let mut crc = u64::from(m.init) & mask;
     for &b0 in data {
         let b = if m.refin { b0.reverse_bits() } else { b0 };
@@ -489,7 +512,9 @@ mod tests {
 
     #[test]
     fn line_codes_round_trip() {
-        let bits: Vec<u8> = (0..80u32).map(|i| ((i * 7 + i / 3) % 3 == 0) as u8).collect();
+        let bits: Vec<u8> = (0..80u32)
+            .map(|i| ((i * 7 + i / 3) % 3 == 0) as u8)
+            .collect();
         for l in [
             Line::Nrz,
             Line::Nrzi,

@@ -399,7 +399,13 @@ pub fn coded_bits(d: &Definition, data_bits: usize) -> usize {
         Fec::Repetition => data_bits * d.rep_n,
         Fec::Hamming => data_bits.div_ceil(d.ham_k) * d.ham_n,
         Fec::Convolutional => {
-            (data_bits + if d.conv_tail { d.conv_k as usize - 1 } else { 0 }) * d.conv_polys.len()
+            (data_bits
+                + if d.conv_tail {
+                    d.conv_k as usize - 1
+                } else {
+                    0
+                })
+                * d.conv_polys.len()
         }
         Fec::ReedSolomon => {
             let m = d.rs_m as usize;
@@ -434,7 +440,9 @@ pub fn encode(d: &Definition, inp: &[u8]) -> Vec<u8> {
             let syms: Vec<u32> = inp
                 .chunks(m)
                 .map(|ch| {
-                    (0..m).fold(0u32, |v, i| (v << 1) | u32::from(ch.get(i).copied().unwrap_or(0) & 1))
+                    (0..m).fold(0u32, |v, i| {
+                        (v << 1) | u32::from(ch.get(i).copied().unwrap_or(0) & 1)
+                    })
                 })
                 .collect();
             let mut o = Vec::new();
@@ -465,7 +473,9 @@ pub fn decode(d: &Definition, coded: &[u8], data_bits: usize) -> (Vec<u8>, usize
         }
         Fec::Repetition => {
             for (i, o) in out.iter_mut().enumerate() {
-                let ones: usize = (0..d.rep_n).map(|k| usize::from(bit(i * d.rep_n + k))).sum();
+                let ones: usize = (0..d.rep_n)
+                    .map(|k| usize::from(bit(i * d.rep_n + k)))
+                    .sum();
                 *o = u8::from(ones * 2 > d.rep_n);
                 corrected += if *o != 0 { d.rep_n - ones } else { ones };
             }
@@ -493,7 +503,12 @@ pub fn decode(d: &Definition, coded: &[u8], data_bits: usize) -> (Vec<u8>, usize
             (out, corrected, ok)
         }
         Fec::Convolutional => {
-            let steps = data_bits + if d.conv_tail { d.conv_k as usize - 1 } else { 0 };
+            let steps = data_bits
+                + if d.conv_tail {
+                    d.conv_k as usize - 1
+                } else {
+                    0
+                };
             let inp = viterbi(d, coded, steps);
             out.copy_from_slice(&inp[..data_bits]);
             let re = conv_encode(d, if d.conv_tail { &inp[..data_bits] } else { &inp });

@@ -503,7 +503,11 @@ pub fn make_id(name: &str) -> String {
     while s.ends_with('-') {
         s.pop();
     }
-    if s.is_empty() { "custom-mode".into() } else { s }
+    if s.is_empty() {
+        "custom-mode".into()
+    } else {
+        s
+    }
 }
 
 struct Ctx<'a> {
@@ -655,7 +659,7 @@ pub fn read_uint(v: &Value) -> Option<u64> {
                 return Some(u);
             }
             let f = n.as_f64()?;
-            (f >= 0.0 && f <= 1.8e19 && f.floor() == f).then_some(f as u64)
+            ((0.0..=1.8e19).contains(&f) && f.floor() == f).then_some(f as u64)
         }
         Value::String(s) => parse_uint_text(s),
         _ => None,
@@ -733,7 +737,15 @@ struct CrcPresetRow {
     xo: u32,
 }
 
-const fn p(name: &'static str, w: u32, poly: u32, init: u32, ri: bool, ro: bool, xo: u32) -> CrcPresetRow {
+const fn p(
+    name: &'static str,
+    w: u32,
+    poly: u32,
+    init: u32,
+    ri: bool,
+    ro: bool,
+    xo: u32,
+) -> CrcPresetRow {
     CrcPresetRow {
         name,
         w,
@@ -751,7 +763,15 @@ const CRC_PRESETS: &[CrcPresetRow] = &[
     p("CRC-8/MAXIM", 8, 0x31, 0x00, true, true, 0x00),
     p("CRC-8/MAXIM-DOW", 8, 0x31, 0x00, true, true, 0x00),
     p("CRC-8/AUTOSAR", 8, 0x2F, 0xFF, false, false, 0xFF),
-    p("CRC-16/CCITT-FALSE", 16, 0x1021, 0xFFFF, false, false, 0x0000),
+    p(
+        "CRC-16/CCITT-FALSE",
+        16,
+        0x1021,
+        0xFFFF,
+        false,
+        false,
+        0x0000,
+    ),
     p("CRC-16/IBM-3740", 16, 0x1021, 0xFFFF, false, false, 0x0000),
     p("CRC-16/CCITT", 16, 0x1021, 0x0000, true, true, 0x0000),
     p("CRC-16/KERMIT", 16, 0x1021, 0x0000, true, true, 0x0000),
@@ -761,11 +781,51 @@ const CRC_PRESETS: &[CrcPresetRow] = &[
     p("CRC-16/ARC", 16, 0x8005, 0x0000, true, true, 0x0000),
     p("CRC-16/MODBUS", 16, 0x8005, 0xFFFF, true, true, 0x0000),
     p("CRC-16/DNP", 16, 0x3D65, 0x0000, true, true, 0xFFFF),
-    p("CRC-24/OPENPGP", 24, 0x864CFB, 0xB704CE, false, false, 0x000000),
-    p("CRC-32", 32, 0x04C11DB7, 0xFFFF_FFFF, true, true, 0xFFFF_FFFF),
-    p("CRC-32/ISO-HDLC", 32, 0x04C11DB7, 0xFFFF_FFFF, true, true, 0xFFFF_FFFF),
-    p("CRC-32C", 32, 0x1EDC6F41, 0xFFFF_FFFF, true, true, 0xFFFF_FFFF),
-    p("CRC-32/BZIP2", 32, 0x04C11DB7, 0xFFFF_FFFF, false, false, 0xFFFF_FFFF),
+    p(
+        "CRC-24/OPENPGP",
+        24,
+        0x864CFB,
+        0xB704CE,
+        false,
+        false,
+        0x000000,
+    ),
+    p(
+        "CRC-32",
+        32,
+        0x04C11DB7,
+        0xFFFF_FFFF,
+        true,
+        true,
+        0xFFFF_FFFF,
+    ),
+    p(
+        "CRC-32/ISO-HDLC",
+        32,
+        0x04C11DB7,
+        0xFFFF_FFFF,
+        true,
+        true,
+        0xFFFF_FFFF,
+    ),
+    p(
+        "CRC-32C",
+        32,
+        0x1EDC6F41,
+        0xFFFF_FFFF,
+        true,
+        true,
+        0xFFFF_FFFF,
+    ),
+    p(
+        "CRC-32/BZIP2",
+        32,
+        0x04C11DB7,
+        0xFFFF_FFFF,
+        false,
+        false,
+        0xFFFF_FFFF,
+    ),
 ];
 
 /// A named CRC model (case does not matter).
@@ -987,7 +1047,10 @@ fn parse_into(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
                         }
                         d.preamble = BitPattern { value: v, bits: nb };
                         if bits > 64 {
-                            c.warn("preamble.bits", "the generator sends at most 64 preamble bits");
+                            c.warn(
+                                "preamble.bits",
+                                "the generator sends at most 64 preamble bits",
+                            );
                         }
                     }
                 }
@@ -1167,7 +1230,9 @@ fn parse_modulation(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) 
 }
 
 fn parse_scrambler(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
-    let Some(s) = c.obj(root, "", "scrambler") else { return };
+    let Some(s) = c.obj(root, "", "scrambler") else {
+        return;
+    };
     let pp = "scrambler";
     c.keys(s, pp, &["type", "taps", "poly", "seed", "length"]);
     match c.str(s, pp, "type", "none").to_lowercase().as_str() {
@@ -1284,7 +1349,9 @@ fn parse_frame(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
 }
 
 fn parse_fec(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
-    let Some(f) = c.obj(root, "", "fec") else { return };
+    let Some(f) = c.obj(root, "", "fec") else {
+        return;
+    };
     let pp = "fec";
     c.keys(
         f,
@@ -1408,7 +1475,9 @@ fn parse_fec(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
 }
 
 fn parse_crc(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
-    let Some(cr) = c.obj(root, "", "crc") else { return };
+    let Some(cr) = c.obj(root, "", "crc") else {
+        return;
+    };
     let pp = "crc";
     c.keys(
         cr,
@@ -1441,7 +1510,9 @@ fn parse_crc(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
             Some(m) => d.crc = m,
             None => c.err(
                 "crc.preset",
-                format!("\"{pre}\" is not a known model (CRC-16/CCITT-FALSE, CRC-16/IBM, CRC-32, ...)"),
+                format!(
+                    "\"{pre}\" is not a known model (CRC-16/CCITT-FALSE, CRC-16/IBM, CRC-32, ...)"
+                ),
             ),
         }
     } else if !cr.contains_key("width") || !cr.contains_key("poly") {
@@ -1531,7 +1602,9 @@ fn parse_fields(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
         let ok_name = !name.is_empty()
             && name.len() <= 40
             && !name.starts_with('_')
-            && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+            && name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
         if !ok_name {
             c.err(
                 format!("{pp}.name"),
@@ -1566,9 +1639,16 @@ fn parse_fields(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
             FieldType::Bool => 1,
             _ => 8,
         };
-        let width_bits =
-            c.inum(e, &pp, "width_bits", wdef, 1, if long_type { 32768 } else { 64 }, false) as u32;
-        if long_type && width_bits % 8 != 0 {
+        let width_bits = c.inum(
+            e,
+            &pp,
+            "width_bits",
+            wdef,
+            1,
+            if long_type { 32768 } else { 64 },
+            false,
+        ) as u32;
+        if long_type && !width_bits.is_multiple_of(8) {
             c.err(
                 format!("{pp}.width_bits"),
                 "ascii and hex fields are whole bytes (a multiple of 8)",
@@ -1577,7 +1657,7 @@ fn parse_fields(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
         if ty == FieldType::Float32 && width_bits != 32 {
             c.err(format!("{pp}.width_bits"), "float32 is 32 bits");
         }
-        if ty == FieldType::Bcd && width_bits % 4 != 0 {
+        if ty == FieldType::Bcd && !width_bits.is_multiple_of(4) {
             c.err(format!("{pp}.width_bits"), "BCD is 4 bits per digit");
         }
         let en = c.str(e, &pp, "endian", "big").to_lowercase();
@@ -1585,7 +1665,7 @@ fn parse_fields(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
         if !little && en != "big" {
             c.err(format!("{pp}.endian"), "big or little");
         }
-        if little && (width_bits % 8 != 0 || offset_bits % 8 != 0) {
+        if little && (!width_bits.is_multiple_of(8) || !offset_bits.is_multiple_of(8)) {
             c.err(
                 format!("{pp}.endian"),
                 "little-endian fields must be whole bytes on a byte boundary",
@@ -1684,7 +1764,9 @@ pub fn parse_fmt(s: &str) -> Option<usize> {
 }
 
 fn parse_display(c: &mut Ctx, root: &Map<String, Value>, d: &mut Definition) {
-    let Some(ds) = root.get("display") else { return };
+    let Some(ds) = root.get("display") else {
+        return;
+    };
     match ds {
         Value::String(s) => d.display.push(DisplayRule {
             when_field: String::new(),
@@ -1817,10 +1899,7 @@ pub fn validate(d: &Definition) -> Vec<Issue> {
     if d.payload_kind != PayloadKind::None {
         let pl = d.payload_bytes().len();
         if pl == 0 {
-            c.err(
-                "payload",
-                "empty (a hex payload needs pairs of hex digits)",
-            );
+            c.err("payload", "empty (a hex payload needs pairs of hex digits)");
         }
         if d.len_mode == LenMode::Fixed && d.payload_offset + pl + d.crc_bytes() > d.fixed_bytes {
             c.warn("payload", "longer than the frame: the end is cut off");
@@ -1851,13 +1930,17 @@ pub fn validate(d: &Definition) -> Vec<Issue> {
             "rrc and rc are for PSK and ASK; FSK takes none or gaussian",
         );
     }
-    if d.line == Line::B8b10 && (d.sync.bits % 8 != 0 || d.preamble.bits % 8 != 0) {
+    if d.line == Line::B8b10
+        && (!d.sync.bits.is_multiple_of(8) || !d.preamble.bits.is_multiple_of(8))
+    {
         c.err(
             "line_code",
             "8b10b codes whole bytes: the preamble and sync word must be multiples of 8 bits",
         );
     }
-    if d.line == Line::B4b5 && (d.sync.bits % 4 != 0 || d.preamble.bits % 4 != 0) {
+    if d.line == Line::B4b5
+        && (!d.sync.bits.is_multiple_of(4) || !d.preamble.bits.is_multiple_of(4))
+    {
         c.err(
             "line_code",
             "4b5b codes nibbles: the preamble and sync word must be multiples of 4 bits",
@@ -1895,8 +1978,11 @@ pub fn validate(d: &Definition) -> Vec<Issue> {
     if d.fec == Fec::ReedSolomon && d.rs_k >= d.rs_n {
         c.err("fec.k", "must be less than n");
     }
-    if d.fec == Fec::Repetition && d.rep_n % 2 == 0 {
-        c.warn("fec.n", "an even count cannot break a tie: ties are read as 0");
+    if d.fec == Fec::Repetition && d.rep_n.is_multiple_of(2) {
+        c.warn(
+            "fec.n",
+            "an even count cannot break a tie: ties are read as 0",
+        );
     }
     let cb = d.crc_bytes();
     if cb > 0 {
@@ -1932,7 +2018,10 @@ pub fn validate(d: &Definition) -> Vec<Issue> {
             );
         }
         if d.fields[..i].iter().any(|g| g.name == f.name) {
-            c.err(format!("{pp}.name"), format!("\"{}\" is used twice", f.name));
+            c.err(
+                format!("{pp}.name"),
+                format!("\"{}\" is used twice", f.name),
+            );
         }
     }
     for (i, r) in d.display.iter().enumerate() {

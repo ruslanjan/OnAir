@@ -128,7 +128,9 @@ fn payload_frame(d: &Definition) -> Vec<u8> {
     if d.len_mode == LenMode::LengthField {
         let m = d.len_multiplier;
         let base = need.max((d.len_offset_bits + d.len_width_bits).div_ceil(8) as usize) as f64;
-        let v = ((base - f64::from(d.len_adjust)) / m).ceil().clamp(0.0, wmax as f64);
+        let v = ((base - f64::from(d.len_adjust)) / m)
+            .ceil()
+            .clamp(0.0, wmax as f64);
         len_value = v as u64;
         l = ((v * m).round() as i64 + i64::from(d.len_adjust))
             .clamp(d.min_bytes as i64, d.max_bytes as i64) as usize;
@@ -202,7 +204,10 @@ pub fn random_frame(d: &Definition, rng: &mut Rng) -> Vec<u8> {
             let fl = d.flag.to_bits();
             let mut all = bits.clone();
             all.extend(&fl);
-            let clash = all.windows(fl.len()).take(all.len() - fl.len()).any(|w| w == fl);
+            let clash = all
+                .windows(fl.len())
+                .take(all.len() - fl.len())
+                .any(|w| w == fl);
             if clash {
                 continue;
             }
@@ -222,12 +227,12 @@ pub fn frame_chips(d: &Definition, frame: &[u8]) -> Vec<u8> {
     // a short tail so the last symbols are not at the edge of the burst
     all.extend((0..8).map(|i| (i & 1) as u8));
     if d.line == crate::def::Line::B8b10 {
-        while all.len() % 8 != 0 {
+        while !all.len().is_multiple_of(8) {
             all.push(0);
         }
     }
     if d.line == crate::def::Line::B4b5 {
-        while all.len() % 4 != 0 {
+        while !all.len().is_multiple_of(4) {
             all.push(0);
         }
     }
@@ -282,7 +287,7 @@ fn symbols(d: &Definition, frames: &[Vec<u8>], gap: usize) -> Vec<i32> {
     let mut sym = Vec::new();
     let emit = |mut ch: Vec<u8>, sym: &mut Vec<i32>| {
         sym.extend(std::iter::repeat_n(-1, gap));
-        while ch.len() % bps != 0 {
+        while !ch.len().is_multiple_of(bps) {
             ch.push(0);
         }
         let mut acc = 0;
@@ -323,7 +328,7 @@ pub fn generate(d: &Definition, frames: &[Vec<u8>], o: &GenOptions) -> Vec<Compl
     let gap = o.gap_symbols.round().max(1.0) as usize;
     let sym = symbols(d, frames, gap);
     let rs = d.symbol_rate * (1.0 + o.clock_ppm * 1e-6);
-    if !(rs > 0.0) || !(fs > 0.0) {
+    if rs.is_nan() || fs.is_nan() || rs <= 0.0 || fs <= 0.0 {
         return Vec::new();
     }
     let sps = fs / rs;
