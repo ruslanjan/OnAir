@@ -23,7 +23,7 @@ pub const MODE: ModeDef = ModeDef {
         blurb: "KAVB: KAAL video link, 1-2 MHz wide (no video decoder in this build)",
         default_frequency: 1290.0e6,
         sample_rate: live::INPUT_RATE,
-        source_rate: 2.4e6,
+        source_rate: live::INPUT_RATE,
         bandwidth: 2.0e6,
         band_center: 0.0,
         audio: false,
