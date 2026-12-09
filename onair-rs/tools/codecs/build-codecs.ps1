@@ -166,6 +166,7 @@ $GenInc = Split-Path -Parent (Split-Path -Parent $ver.FullName)
 
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $done = @()
+$inUse = @()
 $info = @("OnAir voice codec plug-ins, built by onair-rs\tools\codecs\build-codecs.ps1",
     "Source: mbelib-neo, $sourceNote",
     ('Compiler: ' + ((& gcc --version) | Select-Object -First 1)),
@@ -177,9 +178,16 @@ foreach ($id in $list) {
     # -static: the DLL needs no MinGW runtime DLL (libgcc, libwinpthread) next to it.
     & gcc -shared -static -O2 -DMBE_STATIC=1 ("-DCODEC_" + $id.ToUpper()) ("-I" + (Join-Path $SrcDir 'include')) ("-I" + $GenInc) $Wrapper $lib.FullName -lm -o $dll
     if ($LASTEXITCODE -eq 0) {
-        Copy-Item $dll $Out -Force
-        $done += $id
-        $info += ('  ' + (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower() + "  onair-codec-$id.dll")
+        try {
+            Copy-Item $dll $Out -Force
+            $done += $id
+            $info += ('  ' + (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower() + "  onair-codec-$id.dll")
+        } catch {
+            # Windows locks a DLL while a program has it loaded
+            $inUse += $id
+            Write-Host "  plug-in $id was built, but the old file in $Out is in use by a program: not copied" -ForegroundColor Yellow
+            Write-Host "  the new file is $dll"
+        }
     } else {
         Write-Host "  plug-in $id failed (see above)" -ForegroundColor Yellow
     }
@@ -193,6 +201,12 @@ if ($done.Count -gt 0) {
     Write-Host 'Next: open OnAir, Help > Voice codecs, press Rescan. The table must show "working".'
 } else {
     Write-Host 'No plug-in was built.'
+}
+if ($inUse.Count -gt 0) {
+    Write-Host ('Not copied, because the old file is in use: ' + ($inUse -join ' ')) -ForegroundColor Yellow
+    Write-Host 'Close OnAir (the C++ app and the Rust app), then run this script again, or copy the new files yourself from:'
+    Write-Host "  $Work"
+    exit 1
 }
 Write-Host "You can delete $Work now."
 if ($done.Count -ne $list.Count) { exit 1 }
