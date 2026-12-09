@@ -196,6 +196,13 @@ impl OnAirApp {
         if let Some(b) = req.starred {
             self.starred = b;
         }
+        if let Some(p) = req.open_file {
+            // rate and centre come from the file (SigMF, WAV header or name)
+            let f = &mut self.s.source;
+            (f.kind, f.file_path) = (crate::settings::SourceType::File, p);
+            f.file_rate.clear();
+            f.file_center.clear();
+        }
         if req.start && !self.snap.running {
             self.start();
         }

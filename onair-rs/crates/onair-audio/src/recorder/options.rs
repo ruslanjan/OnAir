@@ -2,6 +2,21 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 use super::*;
+use crate::timefmt::{Utc, safe_id};
+
+/// "onair_audio_fm_93.900MHz_20261017-101500.wav" (UTC time).
+pub fn audio_file_name(mode: &str, freq_hz: f64, when: Utc) -> String {
+    let id = safe_id(mode, "audio");
+    if freq_hz > 0.0 && freq_hz.is_finite() {
+        format!(
+            "onair_audio_{id}_{:.3}MHz_{}.wav",
+            freq_hz / 1e6,
+            when.stamp()
+        )
+    } else {
+        format!("onair_audio_{id}_{}.wav", when.stamp())
+    }
+}
 
 impl AudioRecOptions {
     /// "Record the cleaned sound": takes the clean-up settings that apply
@@ -22,6 +37,7 @@ impl Default for AudioRecOptions {
             pre_roll_sec: 0.3,
             split_after_sec: 3.0,
             cleanup: None,
+            format: AudioFormat::Wav,
         }
     }
 }

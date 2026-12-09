@@ -180,6 +180,8 @@ pub struct Requests {
     /// The Memories panel says each frame if the tuned frequency and mode
     /// are in the memories (the star of the top bar).
     pub starred: Option<bool>,
+    /// Make this IQ file the source (the Recording library).
+    pub open_file: Option<String>,
 }
 
 /// A frequency that a panel asks to keep in the memories.

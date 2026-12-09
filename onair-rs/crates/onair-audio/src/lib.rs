@@ -21,7 +21,10 @@ pub mod timefmt;
 pub use cleanup::{
     AudioProfile, CleanupBank, CleanupChain, CleanupChoice, CleanupSettings, CleanupStats,
 };
-pub use recorder::{AudioRecOptions, AudioRecStats, AudioRecorder, audio_file_name};
+pub use recorder::{
+    AudioFormat, AudioRecOptions, AudioRecStats, AudioRecorder, MP3_KBPS, audio_file_name,
+    mp3_available,
+};
 pub mod iqrec;
 pub use iqrec::{IqRecOptions, IqRecStats, IqRecorder, IqTapPoint, iq_file_name};
 pub mod time_machine;

@@ -10,8 +10,7 @@
 //! clean-up chain first (`AudioRecOptions::cleanup`).
 
 use crate::cleanup::{CleanupChain, CleanupSettings};
-use crate::timefmt::{Utc, safe_id};
-use crate::wav::{WAV_MAX_DATA, WavWriter, nth_path};
+use crate::wav::nth_path;
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
 use onair_core::AudioBlock;
 use onair_engine::{Tap, TapCtx, TapEvent, TapMask};
@@ -44,6 +43,8 @@ pub struct AudioRecOptions {
     /// `skip_silence` (and the gate stage on), nothing is saved while the
     /// clean-up gate is closed.
     pub cleanup: Option<CleanupSettings>,
+    /// WAV or MP3 (the path gets the extension of the format).
+    pub format: AudioFormat,
 }
 
 /// What the recorder did so far.
@@ -66,20 +67,6 @@ pub struct AudioRecStats {
     pub dropped: u64,
     /// Why it ended by itself.
     pub error: String,
-}
-
-/// "onair_audio_fm_93.900MHz_20261017-101500.wav" (UTC time).
-pub fn audio_file_name(mode: &str, freq_hz: f64, when: Utc) -> String {
-    let id = safe_id(mode, "audio");
-    if freq_hz > 0.0 && freq_hz.is_finite() {
-        format!(
-            "onair_audio_{id}_{:.3}MHz_{}.wav",
-            freq_hz / 1e6,
-            when.stamp()
-        )
-    } else {
-        format!("onair_audio_{id}_{}.wav", when.stamp())
-    }
 }
 
 struct Block {
@@ -265,7 +252,7 @@ pub struct RecWriter {
     base: PathBuf,
     rate: u32,
     file_n: u32,
-    file: Option<WavWriter>,
+    file: Option<Sink>,
     path: PathBuf,
     stereo_latched: bool,
     pend: Vec<f32>,
@@ -417,8 +404,8 @@ impl RecWriter {
                 .any(|f| (f[0] - f[1]).abs() > 1e-3);
         let ch = if stereo { 2 } else { 1 };
         self.file_n += 1;
-        let p = nth_path(&self.base, self.file_n);
-        match WavWriter::create(&p, self.rate, ch) {
+        let p = nth_path(&self.o.format.path(&self.base), self.file_n);
+        match Sink::create(&p, self.rate, ch, self.o.format) {
             Ok(w) => {
                 self.file = Some(w);
                 self.stereo_latched |= stereo;
@@ -451,7 +438,7 @@ impl RecWriter {
         }
         self.frames += n;
         // WAV ends at 4 GB: go on in a new file
-        if f.bytes() > WAV_MAX_DATA {
+        if f.full() {
             self.close();
         }
     }
@@ -463,9 +450,13 @@ impl RecWriter {
         }
         self.flush_pend();
         if let Some(f) = self.file.take() {
-            self.closed_bytes += f.bytes();
-            if let Err(e) = f.finish() {
-                self.error = format!("cannot finish the file: {e}");
+            let before = f.bytes();
+            match f.finish() {
+                Ok(n) => self.closed_bytes += n,
+                Err(e) => {
+                    self.closed_bytes += before;
+                    self.error = format!("cannot finish the file: {e}");
+                }
             }
         }
         self.pend.clear();
@@ -497,6 +488,12 @@ impl RecWriter {
     }
 }
 
+mod mp3;
 mod options;
+mod sink;
+pub use options::audio_file_name;
+pub use mp3::{MP3_KBPS, mp3_available};
+pub use sink::AudioFormat;
+use sink::Sink;
 #[cfg(test)]
 mod tests;

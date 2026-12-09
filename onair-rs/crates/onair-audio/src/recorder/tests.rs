@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 use super::*;
+use crate::timefmt::Utc;
 use crate::wav::read_wav;
 
 fn tmp(name: &str) -> PathBuf {
@@ -181,4 +182,24 @@ fn cleaned_recording_skips_silence() {
     let frames = read_wav(&p).map(|a| a.frames()).unwrap_or(0);
     assert!(frames < 16000 * 5, "{frames}");
     std::fs::remove_dir_all(d).ok();
+}
+
+#[test]
+fn mp3_recording_makes_an_mp3_file() {
+    if !mp3_available() {
+        return; // no LAME library on this computer
+    }
+    let dir = std::env::temp_dir().join(format!("onair-mp3-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let o = AudioRecOptions { format: AudioFormat::Mp3, ..Default::default() };
+    let mut w = RecWriter::new(dir.join("a.wav"), o);
+    let tone: Vec<f32> = (0..48_000).flat_map(|i| [(i as f32 * 0.05).sin() * 0.5; 2]).collect();
+    w.push(48_000, &tone);
+    w.close();
+    assert!(!w.failed(), "{}", w.stats().error);
+    let data = std::fs::read(dir.join("a.mp3")).unwrap();
+    // an MPEG audio frame starts with 11 set bits
+    assert!(data.len() > 4_000 && data[0] == 0xFF && data[1] & 0xE0 == 0xE0);
+    assert_eq!(w.stats().bytes, data.len() as u64);
+    std::fs::remove_dir_all(&dir).ok();
 }
