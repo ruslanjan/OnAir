@@ -9,6 +9,7 @@
 
 pub mod common;
 pub mod dstar;
+pub mod fusion;
 pub mod m17;
 pub mod simplex;
 
@@ -76,6 +77,29 @@ pub const MODES: &[ModeDef] = &[
         generator: Some(|| -> Box<dyn Generator> {
             Box::new(dstar::signal::DstarGen::new(
                 dstar::signal::test_schedule(),
+                Some(30.0),
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: fusion::rx::ID,
+            name: "Yaesu Fusion",
+            group: "Amateur - Voice & Packet",
+            blurb: "Yaesu System Fusion (C4FM 4800 symbols/s, 12.5 kHz), 2 m and 70 cm, receive only: callsigns, call mode, slow data and GPS (voice sub-frames counted, not decoded)",
+            default_frequency: 145.0e6,
+            sample_rate: fusion::rx::FS,
+            source_rate: 2_000_000.0,
+            bandwidth: 12_500.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "yaesu fusion system fusion ysf c4fm dn vw wires-x digital voice ambe amateur vhf uhf repeater",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(fusion::rx::FusionRx::new()) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(fusion::signal::FusionGen::new(
+                fusion::signal::test_schedule(),
                 Some(30.0),
                 1,
             ))
