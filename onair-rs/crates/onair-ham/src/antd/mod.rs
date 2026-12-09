@@ -11,6 +11,9 @@
 //! Coordinates: metres, z up. Angles: theta from the zenith, phi from +x
 //! counter-clockwise (the NEC convention).
 
+// `!(x > 0.0)` is used on purpose: it also refuses NaN.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
 pub mod calc;
 pub mod mom;
 pub mod templates;

@@ -251,7 +251,15 @@ fn make_rule(n: usize) -> Rule {
 
 fn rule(n: usize) -> &'static Rule {
     static R: OnceLock<[Rule; 5]> = OnceLock::new();
-    let r = R.get_or_init(|| [make_rule(2), make_rule(3), make_rule(4), make_rule(6), make_rule(8)]);
+    let r = R.get_or_init(|| {
+        [
+            make_rule(2),
+            make_rule(3),
+            make_rule(4),
+            make_rule(6),
+            make_rule(8),
+        ]
+    });
     match n {
         2 => &r[0],
         3 => &r[1],
@@ -289,7 +297,16 @@ struct PairInt {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn pair_integrals(pa: Vec3, tp: Vec3, lp: f64, qa: Vec3, tq: Vec3, lq: f64, aq: f64, k: f64) -> PairInt {
+fn pair_integrals(
+    pa: Vec3,
+    tp: Vec3,
+    lp: f64,
+    qa: Vec3,
+    tq: Vec3,
+    lq: f64,
+    aq: f64,
+    k: f64,
+) -> PairInt {
     let mut r = PairInt::default();
     let pc = pa + tp * (lp * 0.5);
     let qc = qa + tq * (lq * 0.5);
@@ -455,14 +472,20 @@ pub fn build_mesh(m: &Model, f_max: f64, seg_scale: f64) -> Mesh {
         seg_wire_start[wi] = me.segs.len();
         let len = w.length();
         if !(len > 0.0) || !len.is_finite() {
-            me.warnings.push(format!("wire {} has zero length (skipped)", wi + 1));
+            me.warnings
+                .push(format!("wire {} has zero length (skipped)", wi + 1));
             continue;
         }
         let both = connected(wi, w.a) && connected(wi, w.b);
         let mut n = if w.segments > 0 {
             w.segments
         } else {
-            auto_segments(w, f_max, m.seg_per_wavelength, if both { 1 } else { m.min_segments })
+            auto_segments(
+                w,
+                f_max,
+                m.seg_per_wavelength,
+                if both { 1 } else { m.min_segments },
+            )
         };
         n = ((n as f64 * seg_scale - 1e-9).ceil() as usize).clamp(1, MAX_SEGMENTS);
         let mut br = vec![0.0, 1.0];
@@ -517,14 +540,18 @@ pub fn build_mesh(m: &Model, f_max: f64, seg_scale: f64) -> Mesh {
             ));
         }
         if sl > C0 / f_max.max(1.0) / 10.0 * 1.01 {
-            me.warnings
-                .push(format!("wire {}: segments longer than a tenth of a wavelength", wi + 1));
+            me.warnings.push(format!(
+                "wire {}: segments longer than a tenth of a wavelength",
+                wi + 1
+            ));
         }
     }
     seg_wire_start[m.wires.len()] = me.segs.len();
     if me.segs.len() > MAX_SEGMENTS {
-        me.warnings
-            .push(format!("too many segments ({}): at most {MAX_SEGMENTS}", me.segs.len()));
+        me.warnings.push(format!(
+            "too many segments ({}): at most {MAX_SEGMENTS}",
+            me.segs.len()
+        ));
         me.segs.clear();
         return me;
     }
@@ -534,9 +561,16 @@ pub fn build_mesh(m: &Model, f_max: f64, seg_scale: f64) -> Mesh {
     let mut grid: HashMap<(i64, i64, i64), Vec<usize>> = HashMap::new();
     let key = |p: Vec3| {
         let q = tol * 4.0;
-        ((p.x / q).floor() as i64, (p.y / q).floor() as i64, (p.z / q).floor() as i64)
+        (
+            (p.x / q).floor() as i64,
+            (p.y / q).floor() as i64,
+            (p.z / q).floor() as i64,
+        )
     };
-    let find_node = |grid: &HashMap<(i64, i64, i64), Vec<usize>>, node_pos: &[Vec3], p: Vec3| -> Option<usize> {
+    let find_node = |grid: &HashMap<(i64, i64, i64), Vec<usize>>,
+                     node_pos: &[Vec3],
+                     p: Vec3|
+     -> Option<usize> {
         let k0 = key(p);
         for dx in -1..=1 {
             for dy in -1..=1 {
@@ -608,11 +642,15 @@ pub fn build_mesh(m: &Model, f_max: f64, seg_scale: f64) -> Mesh {
                 me.basis.push(b);
             }
             if ends.len() > 2 {
-                let rmin = ends.iter().map(|e| me.segs[e.0].radius).fold(f64::MAX, f64::min);
+                let rmin = ends
+                    .iter()
+                    .map(|e| me.segs[e.0].radius)
+                    .fold(f64::MAX, f64::min);
                 let rmax = ends.iter().map(|e| me.segs[e.0].radius).fold(0.0, f64::max);
                 if rmax > 3.0 * rmin {
-                    me.warnings
-                        .push("a junction joins wires of very different radius (less accurate)".into());
+                    me.warnings.push(
+                        "a junction joins wires of very different radius (less accurate)".into(),
+                    );
                 }
             }
         }
@@ -666,14 +704,19 @@ pub fn build_mesh(m: &Model, f_max: f64, seg_scale: f64) -> Mesh {
     for l in &m.loads {
         let (b, _) = place(&me, l.wire, l.pos);
         if b.is_none() {
-            me.warnings.push("a load is not on a wire point that carries current".into());
+            me.warnings
+                .push("a load is not on a wire point that carries current".into());
         }
         me.load_basis.push(b);
     }
     for (i, t) in m.lines.iter().enumerate() {
         let drv = driven(i);
         let (b1, s1) = place(&me, t.wire1, t.pos1);
-        let (b2, s2) = if drv { (None, 1) } else { place(&me, t.wire2, t.pos2) };
+        let (b2, s2) = if drv {
+            (None, 1)
+        } else {
+            place(&me, t.wire2, t.pos2)
+        };
         if b1.is_none() || (!drv && b2.is_none()) || (b2.is_some() && b1 == b2) {
             me.warnings
                 .push("a transmission line end is not on a usable wire point".into());
@@ -736,9 +779,9 @@ pub fn lu_factor(a: &mut [C], n: usize, piv: &mut Vec<usize>) -> bool {
 
 /// Solve with the factors of [`lu_factor`]; `b` becomes x.
 pub fn lu_solve(lu: &[C], n: usize, piv: &[usize], b: &mut [C]) {
-    for k in 0..n {
-        if piv[k] != k {
-            b.swap(k, piv[k]);
+    for (k, &pk) in piv.iter().enumerate().take(n) {
+        if pk != k {
+            b.swap(k, pk);
         }
     }
     for i in 0..n {
@@ -803,7 +846,11 @@ pub fn load_impedance(l: &Load, f: f64) -> C {
             if l.c > 0.0 {
                 y += C::new(0.0, w * l.c);
             }
-            if y.norm() < 1e-15 { C::new(1e12, 0.0) } else { 1.0 / y }
+            if y.norm() < 1e-15 {
+                C::new(1e12, 0.0)
+            } else {
+                1.0 / y
+            }
         }
     }
 }
@@ -814,7 +861,11 @@ pub fn reflection(z: C, z0: f64) -> C {
 
 pub fn vswr(z: C, z0: f64) -> f64 {
     let g = reflection(z, z0).norm();
-    if !(g < 0.999_999) { 1e6 } else { (1.0 + g) / (1.0 - g) }
+    if !(g < 0.999_999) {
+        1e6
+    } else {
+        (1.0 + g) / (1.0 - g)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -834,7 +885,9 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
     let nb = mesh.basis.len();
     let ns = mesh.segs.len();
     if nb == 0 {
-        sol.error = "no current can flow: no wire has a connected point (check the feed and the wire ends)".into();
+        sol.error =
+            "no current can flow: no wire has a connected point (check the feed and the wire ends)"
+                .into();
         return sol;
     }
     if !(f > 0.0) || !f.is_finite() {
@@ -875,7 +928,16 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
             if pieces[q].is_empty() {
                 continue;
             }
-            let pi = pair_integrals(mesh.segs[p].a, t[p], len[p], mesh.segs[q].a, t[q], len[q], mesh.segs[q].radius, k);
+            let pi = pair_integrals(
+                mesh.segs[p].a,
+                t[p],
+                len[p],
+                mesh.segs[q].a,
+                t[q],
+                len[q],
+                mesh.segs[q].radius,
+                k,
+            );
             let pj = if img {
                 pair_integrals(
                     mesh.segs[p].a,
@@ -901,9 +963,11 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
                 for pn in &pieces[q] {
                     let dfn = f64::from(pn.sign) * if pn.shape == 0 { 1.0 } else { -1.0 } / len[q];
                     let sgn = f64::from(pm.sign * pn.sign);
-                    let mut zz = jwmu * (sgn * tt) * pi.v[pm.shape][pn.shape] + sc * (dfm * dfn) * pi.s;
+                    let mut zz =
+                        jwmu * (sgn * tt) * pi.v[pm.shape][pn.shape] + sc * (dfm * dfn) * pi.s;
                     if img {
-                        zz += jwmu * sgn * timg * pj.v[pm.shape][pn.shape] - sc * (dfm * dfn) * kk * pj.s;
+                        zz += jwmu * sgn * timg * pj.v[pm.shape][pn.shape]
+                            - sc * (dfm * dfn) * kk * pj.s;
                     }
                     out.push((pm.basis, pn.basis, zz));
                 }
@@ -911,7 +975,9 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
         }
         out
     };
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(8);
     if ns > 60 && threads > 1 {
         let chunks: Vec<Vec<(usize, usize, C)>> = std::thread::scope(|sc| {
             let hs: Vec<_> = (0..threads)
@@ -928,7 +994,9 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
                     })
                 })
                 .collect();
-            hs.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+            hs.into_iter()
+                .map(|h| h.join().unwrap_or_default())
+                .collect()
         });
         for c in chunks {
             for (a, b, v) in c {
@@ -951,7 +1019,11 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
         }
         for a in &pieces[s] {
             for b in &pieces[s] {
-                let f3 = if a.shape == b.shape { 1.0 / 3.0 } else { 1.0 / 6.0 };
+                let f3 = if a.shape == b.shape {
+                    1.0 / 3.0
+                } else {
+                    1.0 / 6.0
+                };
                 z[a.basis * nb + b.basis] += zs[s] * (len[s] * f64::from(a.sign * b.sign) * f3);
             }
         }
@@ -1016,7 +1088,9 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
         }
         let mut l = tl.length;
         if l <= 0.0 {
-            l = b2.map_or(0.0, |b2| (mesh.basis[*b1].node - mesh.basis[b2].node).norm());
+            l = b2.map_or(0.0, |b2| {
+                (mesh.basis[*b1].node - mesh.basis[b2].node).norm()
+            });
         }
         let l = l.max(1e-6);
         let beta = w / (C0 * tl.vf.max(0.01));
@@ -1026,7 +1100,11 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
         let z12 = tl.z0 / gl.sinh();
         let s12 = if tl.crossed { -1.0 } else { 1.0 }
             * f64::from(mesh.tl_sign1[i])
-            * if b2.is_some() { f64::from(mesh.tl_sign2[i]) } else { 1.0 };
+            * if b2.is_some() {
+                f64::from(mesh.tl_sign2[i])
+            } else {
+                1.0
+            };
         let det = z11 * z11 - z12 * z12;
         let p1 = port_of(Some(*b1), None);
         let p2 = match b2 {
@@ -1164,7 +1242,11 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
             }
             Some(ic) => {
                 sol.src_i.push(ic);
-                sol.src_z.push(if ic.norm() > 0.0 { s.volts / ic } else { C::new(1e12, 0.0) });
+                sol.src_z.push(if ic.norm() > 0.0 {
+                    s.volts / ic
+                } else {
+                    C::new(1e12, 0.0)
+                });
                 sol.p_in += 0.5 * (s.volts * ic.conj()).re;
             }
         }
@@ -1182,7 +1264,8 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
             continue;
         }
         let (ia, ib) = (sol.seg_i[s].ia, sol.seg_i[s].ib);
-        sol.p_loss += 0.5 * zs[s].re * len[s] * (ia.norm_sqr() + ib.norm_sqr() + (ia * ib.conj()).re) / 3.0;
+        sol.p_loss +=
+            0.5 * zs[s].re * len[s] * (ia.norm_sqr() + ib.norm_sqr() + (ia * ib.conj()).re) / 3.0;
     }
     sol.coef = v;
     sol.ok = true;
@@ -1250,7 +1333,16 @@ pub fn far_field(m: &Model, s: &Solution, th_deg: f64, ph_deg: f64) -> FarField 
         seg_rad(sg.a, tt, l, s.seg_i[i].ia, s.seg_i[i].ib, rh, k, &mut dir);
         if gnd {
             // the PEC image current: -I along the mirrored segment
-            seg_rad(sg.a.mirror_z(), tt.mirror_z(), l, -s.seg_i[i].ia, -s.seg_i[i].ib, rh, k, &mut im);
+            seg_rad(
+                sg.a.mirror_z(),
+                tt.mirror_z(),
+                l,
+                -s.seg_i[i].ia,
+                -s.seg_i[i].ib,
+                rh,
+                k,
+                &mut im,
+            );
         }
     }
     let c = -J * (w * MU0 / (4.0 * PI));
@@ -1342,8 +1434,16 @@ pub fn pattern(m: &Model, s: &Solution, th_step: f64, ph_step: f64) -> Pattern {
         directivity_dbi: -999.0,
         ..Pattern::default()
     };
-    let ths = if th_step.is_finite() { th_step.max(0.25) } else { 5.0 };
-    let phs = if ph_step.is_finite() { ph_step.max(0.25) } else { 5.0 };
+    let ths = if th_step.is_finite() {
+        th_step.max(0.25)
+    } else {
+        5.0
+    };
+    let phs = if ph_step.is_finite() {
+        ph_step.max(0.25)
+    } else {
+        5.0
+    };
     p.n_th = (th_max / ths).round() as usize + 1;
     p.th_step = th_max / (p.n_th - 1) as f64;
     p.n_ph = (360.0 / phs).round() as usize + 1;
@@ -1391,7 +1491,9 @@ pub fn pattern(m: &Model, s: &Solution, th_step: f64, ph_step: f64) -> Pattern {
 
 pub fn azimuth_cut(m: &Model, s: &Solution, el_deg: f64, step: f64) -> Vec<f64> {
     let n = (360.0 / step).round() as usize + 1;
-    (0..n).map(|i| gain_at(m, s, 90.0 - el_deg, i as f64 * step).total).collect()
+    (0..n)
+        .map(|i| gain_at(m, s, 90.0 - el_deg, i as f64 * step).total)
+        .collect()
 }
 
 /// The vertical plane through phi as a circle: 0 = horizon toward phi, 90 = zenith.
@@ -1521,13 +1623,29 @@ pub struct SweepPoint {
 }
 
 /// Impedance and SWR from f0 to f1 (n points), in parallel; `cancel` stops it.
-pub fn sweep(m: &Model, f0: f64, f1: f64, n: usize, z0: f64, cancel: &(dyn Fn() -> bool + Sync)) -> Vec<SweepPoint> {
+pub fn sweep(
+    m: &Model,
+    f0: f64,
+    f1: f64,
+    n: usize,
+    z0: f64,
+    cancel: &(dyn Fn() -> bool + Sync),
+) -> Vec<SweepPoint> {
     let n = n.clamp(1, 2000);
     let mesh = build_mesh(m, f0.max(f1), 1.0);
     let freqs: Vec<f64> = (0..n)
-        .map(|i| if n == 1 { f0 } else { f0 + (f1 - f0) * i as f64 / (n - 1) as f64 })
+        .map(|i| {
+            if n == 1 {
+                f0
+            } else {
+                f0 + (f1 - f0) * i as f64 / (n - 1) as f64
+            }
+        })
         .collect();
-    let threads = std::thread::available_parallelism().map_or(1, |x| x.get()).min(8).min(n);
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |x| x.get())
+        .min(8)
+        .min(n);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let out = std::sync::Mutex::new(vec![SweepPoint::default(); n]);
     std::thread::scope(|sc| {
@@ -1595,10 +1713,14 @@ pub fn check_model(m: &Model, f: f64) -> Vec<String> {
         if !(w.radius > 0.0) {
             out.push(format!("{id}: the radius must be above 0"));
         } else if w.radius > lam / 30.0 {
-            out.push(format!("{id}: very thick for the thin-wire model (radius above wavelength / 30)"));
+            out.push(format!(
+                "{id}: very thick for the thin-wire model (radius above wavelength / 30)"
+            ));
         }
         if m.ground.kind != GroundType::Free && (w.a.z < -1e-9 || w.b.z < -1e-9) {
-            out.push(format!("{id}: below the ground (buried wires are not modelled)"));
+            out.push(format!(
+                "{id}: below the ground (buried wires are not modelled)"
+            ));
         }
     }
     for s in &m.sources {
@@ -1647,7 +1769,9 @@ mod tests {
     fn lu() {
         let mut x0 = 1u64;
         let mut rnd = || {
-            x0 = x0.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            x0 = x0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             (x0 >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
         };
         for n in [5usize, 47, 130] {
@@ -1663,7 +1787,11 @@ mod tests {
             let mut piv = Vec::new();
             assert!(lu_factor(&mut lu, n, &mut piv));
             lu_solve(&lu, n, &piv, &mut b);
-            let e = b.iter().zip(&x).map(|(a, b)| (a - b).norm()).fold(0.0, f64::max);
+            let e = b
+                .iter()
+                .zip(&x)
+                .map(|(a, b)| (a - b).norm())
+                .fold(0.0, f64::max);
             assert!(e < 1e-9, "{e}");
         }
         let mut z = vec![C::default(); 4];
@@ -1710,7 +1838,11 @@ mod tests {
 
         let l = lam();
         let g = Model {
-            wires: vec![Wire::new(Vec3::default(), Vec3::new(0.0, 0.0, l / 4.0), 1e-5 * l)],
+            wires: vec![Wire::new(
+                Vec3::default(),
+                Vec3::new(0.0, 0.0, l / 4.0),
+                1e-5 * l,
+            )],
             sources: vec![Source::at(0, 0.0)],
             ground: Ground {
                 kind: GroundType::Perfect,
@@ -1741,7 +1873,11 @@ mod tests {
         let rs = solve(&h, F);
         let rp = pattern(&h, &rs, 5.0, 10.0);
         assert!(rp.max_dbi < hp.max_dbi);
-        assert!(rp.efficiency < 0.98 && rp.efficiency > 0.3, "{}", rp.efficiency);
+        assert!(
+            rp.efficiency < 0.98 && rp.efficiency > 0.3,
+            "{}",
+            rp.efficiency
+        );
     }
 
     #[test]
@@ -1749,8 +1885,16 @@ mod tests {
         let l = lam();
         let m = Model {
             wires: vec![
-                Wire::new(Vec3::new(0.0, -0.25 * l, 0.0), Vec3::new(0.0, 0.25 * l, 0.0), 1e-3 * l),
-                Wire::new(Vec3::new(0.15 * l, -0.237 * l, 0.0), Vec3::new(0.15 * l, 0.237 * l, 0.0), 1e-3 * l),
+                Wire::new(
+                    Vec3::new(0.0, -0.25 * l, 0.0),
+                    Vec3::new(0.0, 0.25 * l, 0.0),
+                    1e-3 * l,
+                ),
+                Wire::new(
+                    Vec3::new(0.15 * l, -0.237 * l, 0.0),
+                    Vec3::new(0.15 * l, 0.237 * l, 0.0),
+                    1e-3 * l,
+                ),
             ],
             sources: vec![Source::at(1, 0.5)],
             seg_per_wavelength: 30.0,
@@ -1808,7 +1952,11 @@ mod tests {
         let sd = solve(&dipole(0.48, 1e-4), F);
         assert!(st.ok, "{}", st.error);
         let want = 100.0 * 100.0 / sd.zin;
-        assert!((st.zin - want).norm() < 0.05 * want.norm(), "{} vs {want}", st.zin);
+        assert!(
+            (st.zin - want).norm() < 0.05 * want.norm(),
+            "{} vs {want}",
+            st.zin
+        );
         // bad models do not panic
         for bad in [
             Model::default(),
@@ -1818,7 +1966,11 @@ mod tests {
                 ..Model::default()
             },
             Model {
-                wires: vec![Wire::new(Vec3::default(), Vec3::new(f64::NAN, 0.0, 1.0), 0.001)],
+                wires: vec![Wire::new(
+                    Vec3::default(),
+                    Vec3::new(f64::NAN, 0.0, 1.0),
+                    0.001,
+                )],
                 sources: vec![Source::at(3, 0.5)],
                 ..Model::default()
             },

@@ -144,7 +144,9 @@ pub fn iso_utc(t: &str) -> f64 {
             None
         }
     };
-    let (Some(y), Some(mo), Some(d), Some(h), Some(mi)) = (n(0, 4), n(5, 2), n(8, 2), n(11, 2), n(14, 2)) else {
+    let (Some(y), Some(mo), Some(d), Some(h), Some(mi)) =
+        (n(0, 4), n(5, 2), n(8, 2), n(11, 2), n(14, 2))
+    else {
         return 0.0;
     };
     if b[4] != b'-' || b[7] != b'-' || (b[10] != b'T' && b[10] != b' ') || b[13] != b':' {
@@ -154,7 +156,13 @@ pub fn iso_utc(t: &str) -> f64 {
     if b.len() >= 19 && b[16] == b':' {
         sec = crate::util::atof(&t[17..]);
     }
-    if y < 1970 || !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || !(0.0..61.0).contains(&sec) {
+    if y < 1970
+        || !(1..=12).contains(&mo)
+        || !(1..=31).contains(&d)
+        || h > 23
+        || mi > 59
+        || !(0.0..61.0).contains(&sec)
+    {
         return 0.0;
     }
     let date = format!("{y:04}{mo:02}{d:02}");
@@ -176,48 +184,120 @@ pub enum SegUse {
 fn segments(region: u8) -> &'static [(f64, f64, SegUse)] {
     use SegUse::*;
     const R1: &[(f64, f64, SegUse)] = &[
-        (1.81e6, 1.838e6, Cw), (1.838e6, 1.84e6, Narrow), (1.84e6, 2.0e6, All),
-        (3.5e6, 3.57e6, Cw), (3.57e6, 3.6e6, Narrow), (3.6e6, 3.8e6, All),
-        (5.3515e6, 5.354e6, Cw), (5.354e6, 5.366e6, All), (5.366e6, 5.3665e6, Narrow),
-        (7.0e6, 7.04e6, Cw), (7.04e6, 7.05e6, Narrow), (7.05e6, 7.2e6, All),
-        (10.1e6, 10.13e6, Cw), (10.13e6, 10.15e6, Narrow),
-        (14.0e6, 14.07e6, Cw), (14.07e6, 14.099e6, Narrow), (14.099e6, 14.101e6, Beacon), (14.101e6, 14.35e6, All),
-        (18.068e6, 18.095e6, Cw), (18.095e6, 18.109e6, Narrow), (18.109e6, 18.111e6, Beacon), (18.111e6, 18.168e6, All),
-        (21.0e6, 21.07e6, Cw), (21.07e6, 21.149e6, Narrow), (21.149e6, 21.151e6, Beacon), (21.151e6, 21.45e6, All),
-        (24.89e6, 24.915e6, Cw), (24.915e6, 24.929e6, Narrow), (24.929e6, 24.931e6, Beacon), (24.931e6, 24.99e6, All),
-        (28.0e6, 28.07e6, Cw), (28.07e6, 28.19e6, Narrow), (28.19e6, 28.225e6, Beacon), (28.225e6, 29.3e6, All),
-        (29.3e6, 29.51e6, Satellite), (29.51e6, 29.7e6, Fm),
-        (50.0e6, 50.1e6, Cw), (50.1e6, 50.4e6, All), (50.4e6, 50.5e6, Beacon), (50.5e6, 52.0e6, All),
+        (1.81e6, 1.838e6, Cw),
+        (1.838e6, 1.84e6, Narrow),
+        (1.84e6, 2.0e6, All),
+        (3.5e6, 3.57e6, Cw),
+        (3.57e6, 3.6e6, Narrow),
+        (3.6e6, 3.8e6, All),
+        (5.3515e6, 5.354e6, Cw),
+        (5.354e6, 5.366e6, All),
+        (5.366e6, 5.3665e6, Narrow),
+        (7.0e6, 7.04e6, Cw),
+        (7.04e6, 7.05e6, Narrow),
+        (7.05e6, 7.2e6, All),
+        (10.1e6, 10.13e6, Cw),
+        (10.13e6, 10.15e6, Narrow),
+        (14.0e6, 14.07e6, Cw),
+        (14.07e6, 14.099e6, Narrow),
+        (14.099e6, 14.101e6, Beacon),
+        (14.101e6, 14.35e6, All),
+        (18.068e6, 18.095e6, Cw),
+        (18.095e6, 18.109e6, Narrow),
+        (18.109e6, 18.111e6, Beacon),
+        (18.111e6, 18.168e6, All),
+        (21.0e6, 21.07e6, Cw),
+        (21.07e6, 21.149e6, Narrow),
+        (21.149e6, 21.151e6, Beacon),
+        (21.151e6, 21.45e6, All),
+        (24.89e6, 24.915e6, Cw),
+        (24.915e6, 24.929e6, Narrow),
+        (24.929e6, 24.931e6, Beacon),
+        (24.931e6, 24.99e6, All),
+        (28.0e6, 28.07e6, Cw),
+        (28.07e6, 28.19e6, Narrow),
+        (28.19e6, 28.225e6, Beacon),
+        (28.225e6, 29.3e6, All),
+        (29.3e6, 29.51e6, Satellite),
+        (29.51e6, 29.7e6, Fm),
+        (50.0e6, 50.1e6, Cw),
+        (50.1e6, 50.4e6, All),
+        (50.4e6, 50.5e6, Beacon),
+        (50.5e6, 52.0e6, All),
         (70.0e6, 70.5e6, All),
-        (144.0e6, 144.025e6, Satellite), (144.025e6, 144.15e6, Narrow), (144.15e6, 144.4e6, All), (144.4e6, 144.491e6, Beacon),
-        (144.491e6, 144.99e6, All), (144.99e6, 145.8e6, Fm), (145.8e6, 146.0e6, Satellite),
-        (430.0e6, 432.0e6, All), (432.0e6, 432.025e6, Narrow), (432.4e6, 432.49e6, Beacon), (432.025e6, 432.6e6, All),
-        (432.6e6, 435.0e6, Fm), (435.0e6, 438.0e6, Satellite), (438.0e6, 440.0e6, Fm),
+        (144.0e6, 144.025e6, Satellite),
+        (144.025e6, 144.15e6, Narrow),
+        (144.15e6, 144.4e6, All),
+        (144.4e6, 144.491e6, Beacon),
+        (144.491e6, 144.99e6, All),
+        (144.99e6, 145.8e6, Fm),
+        (145.8e6, 146.0e6, Satellite),
+        (430.0e6, 432.0e6, All),
+        (432.0e6, 432.025e6, Narrow),
+        (432.4e6, 432.49e6, Beacon),
+        (432.025e6, 432.6e6, All),
+        (432.6e6, 435.0e6, Fm),
+        (435.0e6, 438.0e6, Satellite),
+        (438.0e6, 440.0e6, Fm),
     ];
     const R2: &[(f64, f64, SegUse)] = &[
-        (1.8e6, 1.84e6, Narrow), (1.84e6, 2.0e6, All),
-        (3.5e6, 3.58e6, Cw), (3.58e6, 3.6e6, Narrow), (3.6e6, 4.0e6, All),
+        (1.8e6, 1.84e6, Narrow),
+        (1.84e6, 2.0e6, All),
+        (3.5e6, 3.58e6, Cw),
+        (3.58e6, 3.6e6, Narrow),
+        (3.6e6, 4.0e6, All),
         (5.3515e6, 5.3665e6, All),
-        (7.0e6, 7.04e6, Cw), (7.04e6, 7.05e6, Narrow), (7.05e6, 7.3e6, All),
-        (10.1e6, 10.13e6, Cw), (10.13e6, 10.15e6, Narrow),
-        (14.0e6, 14.07e6, Cw), (14.07e6, 14.099e6, Narrow), (14.099e6, 14.101e6, Beacon), (14.101e6, 14.35e6, All),
-        (18.068e6, 18.095e6, Cw), (18.095e6, 18.109e6, Narrow), (18.109e6, 18.111e6, Beacon), (18.111e6, 18.168e6, All),
-        (21.0e6, 21.07e6, Cw), (21.07e6, 21.149e6, Narrow), (21.149e6, 21.151e6, Beacon), (21.151e6, 21.45e6, All),
-        (24.89e6, 24.915e6, Cw), (24.915e6, 24.929e6, Narrow), (24.929e6, 24.931e6, Beacon), (24.931e6, 24.99e6, All),
-        (28.0e6, 28.07e6, Cw), (28.07e6, 28.19e6, Narrow), (28.19e6, 28.225e6, Beacon), (28.225e6, 29.3e6, All),
-        (29.3e6, 29.51e6, Satellite), (29.51e6, 29.7e6, Fm),
-        (50.0e6, 50.1e6, Cw), (50.1e6, 54.0e6, All),
-        (144.0e6, 144.1e6, Narrow), (144.1e6, 144.275e6, All), (144.275e6, 144.3e6, Beacon), (144.3e6, 145.8e6, All),
-        (145.8e6, 146.0e6, Satellite), (146.0e6, 148.0e6, Fm),
-        (420.0e6, 432.0e6, All), (432.0e6, 432.07e6, Narrow), (432.3e6, 432.4e6, Beacon), (432.07e6, 435.0e6, All),
-        (435.0e6, 438.0e6, Satellite), (438.0e6, 450.0e6, Fm),
+        (7.0e6, 7.04e6, Cw),
+        (7.04e6, 7.05e6, Narrow),
+        (7.05e6, 7.3e6, All),
+        (10.1e6, 10.13e6, Cw),
+        (10.13e6, 10.15e6, Narrow),
+        (14.0e6, 14.07e6, Cw),
+        (14.07e6, 14.099e6, Narrow),
+        (14.099e6, 14.101e6, Beacon),
+        (14.101e6, 14.35e6, All),
+        (18.068e6, 18.095e6, Cw),
+        (18.095e6, 18.109e6, Narrow),
+        (18.109e6, 18.111e6, Beacon),
+        (18.111e6, 18.168e6, All),
+        (21.0e6, 21.07e6, Cw),
+        (21.07e6, 21.149e6, Narrow),
+        (21.149e6, 21.151e6, Beacon),
+        (21.151e6, 21.45e6, All),
+        (24.89e6, 24.915e6, Cw),
+        (24.915e6, 24.929e6, Narrow),
+        (24.929e6, 24.931e6, Beacon),
+        (24.931e6, 24.99e6, All),
+        (28.0e6, 28.07e6, Cw),
+        (28.07e6, 28.19e6, Narrow),
+        (28.19e6, 28.225e6, Beacon),
+        (28.225e6, 29.3e6, All),
+        (29.3e6, 29.51e6, Satellite),
+        (29.51e6, 29.7e6, Fm),
+        (50.0e6, 50.1e6, Cw),
+        (50.1e6, 54.0e6, All),
+        (144.0e6, 144.1e6, Narrow),
+        (144.1e6, 144.275e6, All),
+        (144.275e6, 144.3e6, Beacon),
+        (144.3e6, 145.8e6, All),
+        (145.8e6, 146.0e6, Satellite),
+        (146.0e6, 148.0e6, Fm),
+        (420.0e6, 432.0e6, All),
+        (432.0e6, 432.07e6, Narrow),
+        (432.3e6, 432.4e6, Beacon),
+        (432.07e6, 435.0e6, All),
+        (435.0e6, 438.0e6, Satellite),
+        (438.0e6, 450.0e6, Fm),
     ];
     if region == 2 { R2 } else { R1 }
 }
 
 /// The band-plan use at a frequency (region 2: the Americas; else region 1).
 pub fn segment_at(region: u8, hz: f64) -> Option<SegUse> {
-    segments(region).iter().find(|s| hz >= s.0 && hz < s.1).map(|s| s.2)
+    segments(region)
+        .iter()
+        .find(|s| hz >= s.0 && hz < s.1)
+        .map(|s| s.2)
 }
 
 /// The usual FT8 and FT4 dials (MHz) of each band.
@@ -322,9 +402,18 @@ pub fn parse_cluster_line(line: &str, now_utc: f64) -> Option<ExtSpot> {
     }
     if s.spotter.len() > 2 && s.spotter.ends_with("-#") {
         s.src = SpotSrc::Rbn;
-        let cw: Vec<String> = s.comment.to_ascii_uppercase().split_whitespace().map(String::from).collect();
+        let cw: Vec<String> = s
+            .comment
+            .to_ascii_uppercase()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
         if let Some(m) = cw.first() {
-            s.mode = if m == "PSK" { "PSK31".into() } else { m.clone() };
+            s.mode = if m == "PSK" {
+                "PSK31".into()
+            } else {
+                m.clone()
+            };
         }
         for i in 1..cw.len() {
             if let Some(v) = number(&cw[i - 1]) {
@@ -367,7 +456,11 @@ fn jget(o: &serde_json::Map<String, serde_json::Value>, k: &str) -> String {
 }
 
 fn phone(m: String) -> String {
-    if m == "USB" || m == "LSB" { "SSB".into() } else { m }
+    if m == "USB" || m == "LSB" {
+        "SSB".into()
+    } else {
+        m
+    }
 }
 
 /// POTA activator spots (a JSON array).
@@ -611,7 +704,10 @@ impl SpotBook {
         }
         let b = s.band();
         if let Some(i) = self.v.iter().position(|r| {
-            r.s.src == s.src && r.s.call == s.call && r.s.band() == b && (r.s.utc - s.utc).abs() <= self.merge_sec
+            r.s.src == s.src
+                && r.s.call == s.call
+                && r.s.band() == b
+                && (r.s.utc - s.utc).abs() <= self.merge_sec
         }) {
             if s.utc >= self.v[i].s.utc {
                 let mut r = self.v.remove(i);
@@ -619,12 +715,20 @@ impl SpotBook {
                     r.spotters += 1;
                 }
                 r.s = s;
-                let at = self.v.iter().position(|x| x.s.utc <= r.s.utc).unwrap_or(self.v.len());
+                let at = self
+                    .v
+                    .iter()
+                    .position(|x| x.s.utc <= r.s.utc)
+                    .unwrap_or(self.v.len());
                 self.v.insert(at, r);
             }
             return;
         }
-        let at = self.v.iter().position(|x| x.s.utc <= s.utc).unwrap_or(self.v.len());
+        let at = self
+            .v
+            .iter()
+            .position(|x| x.s.utc <= s.utc)
+            .unwrap_or(self.v.len());
         self.v.insert(at, SpotRow { s, spotters: 1 });
         self.v.truncate(MAX_SPOTS);
     }
@@ -690,12 +794,29 @@ mod tests {
             DAY + 13.0 * 3600.0,
         )
         .unwrap();
-        assert!(s.src == SpotSrc::Rbn && s.spotter == "DK8NE" && s.snr == 12 && s.wpm == 25 && s.mode == "CW");
-        let s = parse_cluster_line("DX de OH2BH:  7074.5 K1ABC  -12 dB 2355Z", DAY + 300.0).unwrap();
+        assert!(
+            s.src == SpotSrc::Rbn
+                && s.spotter == "DK8NE"
+                && s.snr == 12
+                && s.wpm == 25
+                && s.mode == "CW"
+        );
+        let s =
+            parse_cluster_line("DX de OH2BH:  7074.5 K1ABC  -12 dB 2355Z", DAY + 300.0).unwrap();
         assert!(s.utc == DAY - 300.0 && s.mode == "FT8");
-        assert_eq!(parse_cluster_line("DX de G3XYZ: 14200.0 VK2ABC 59 tnx 1000Z", DAY + 39600.0).unwrap().mode, "SSB");
         assert_eq!(
-            parse_cluster_line("DX de G3XYZ: 14080.0 VK2ABC rtty contest 1000Z", DAY + 39600.0).unwrap().mode,
+            parse_cluster_line("DX de G3XYZ: 14200.0 VK2ABC 59 tnx 1000Z", DAY + 39600.0)
+                .unwrap()
+                .mode,
+            "SSB"
+        );
+        assert_eq!(
+            parse_cluster_line(
+                "DX de G3XYZ: 14080.0 VK2ABC rtty contest 1000Z",
+                DAY + 39600.0
+            )
+            .unwrap()
+            .mode,
             "RTTY"
         );
         for l in [
@@ -734,8 +855,16 @@ mod tests {
             {"activator":"N0CALL","frequency":"7074.5","mode":"FT8","reference":"US-1234","name":"Park","spotTime":"2026-11-12T10:16:00","grid4":"EN34"}]"#;
         let v = parse_pota_spots(j);
         assert_eq!(v.len(), 2);
-        assert!(v[0].call == "K1ABC" && v[0].reference == "US-0001" && v[0].ref_name == "Acadia National Park");
-        assert!((v[0].freq_hz - 14_062_000.0).abs() < 1e-3 && v[0].utc == 1_794_478_530.0 && v[0].grid == "FN54ab");
+        assert!(
+            v[0].call == "K1ABC"
+                && v[0].reference == "US-0001"
+                && v[0].ref_name == "Acadia National Park"
+        );
+        assert!(
+            (v[0].freq_hz - 14_062_000.0).abs() < 1e-3
+                && v[0].utc == 1_794_478_530.0
+                && v[0].grid == "FN54ab"
+        );
         assert_eq!(v[0].comment, "QRT soon \"tnx\" \u{e9}");
         assert!(v[1].call == "N0CALL" && v[1].grid == "EN34");
         assert!(parse_pota_spots("").is_empty() && parse_pota_spots("{\"x\":1}").is_empty());
@@ -747,7 +876,11 @@ mod tests {
         let v = parse_sota_spots(j);
         assert_eq!(v.len(), 1);
         assert!(v[0].call == "N7ABC/P" && v[0].mode == "CW" && v[0].reference == "W7W/LC-001");
-        assert!(v[0].spotter == "G4XYZ" && v[0].utc == DAY + 9.0 * 3600.0 && v[0].ref_name.starts_with("Some Peak"));
+        assert!(
+            v[0].spotter == "G4XYZ"
+                && v[0].utc == DAY + 9.0 * 3600.0
+                && v[0].ref_name.starts_with("Some Peak")
+        );
 
         let x = r#"<?xml version="1.0" encoding="UTF-8"?><receptionReports currentSeconds="1794441700">
             <activeReceiver callsign="X1X" locator="AA00"/>
@@ -801,7 +934,9 @@ mod tests {
         s.spotter = "B1BB".into();
         s.freq_hz = 14_025_100.0;
         b.add(s.clone());
-        assert!(b.rows().len() == 1 && b.rows()[0].spotters == 2 && b.rows()[0].s.utc == DAY + 200.0);
+        assert!(
+            b.rows().len() == 1 && b.rows()[0].spotters == 2 && b.rows()[0].s.utc == DAY + 200.0
+        );
         s.utc = DAY + 150.0;
         s.spotter = "C1CC".into();
         b.add(s.clone());
@@ -821,7 +956,11 @@ mod tests {
         p.freq_hz = 14_250_000.0;
         p.utc = DAY + 50.0;
         b.add(p);
-        assert!(b.rows().len() == 4 && b.rows()[0].s.freq_hz == 7_025_000.0 && b.rows()[3].s.call == "K1ABC");
+        assert!(
+            b.rows().len() == 4
+                && b.rows()[0].s.freq_hz == 7_025_000.0
+                && b.rows()[3].s.call == "K1ABC"
+        );
         assert_eq!(b.filter("20m", "", 0xFF).len(), 3);
         assert_eq!(b.filter("", "CW", SpotSrc::Rbn.bit()).len(), 1);
         assert_eq!(b.filter("", "ssb", 0xFF).len(), 1);

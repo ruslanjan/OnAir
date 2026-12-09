@@ -37,13 +37,14 @@ const MAX_FREQ: u32 = 0x8000;
 pub const DEFAULT_MAX_LEN: usize = 64 << 20;
 
 const P_CODE: [u8; 64] = [
-    0x00, 0x20, 0x30, 0x40, 0x50, 0x58, 0x60, 0x68, 0x70, 0x78, 0x80, 0x88, 0x90, 0x94, 0x98, 0x9C, 0xA0, 0xA4, 0xA8, 0xAC, 0xB0, 0xB4,
-    0xB8, 0xBC, 0xC0, 0xC2, 0xC4, 0xC6, 0xC8, 0xCA, 0xCC, 0xCE, 0xD0, 0xD2, 0xD4, 0xD6, 0xD8, 0xDA, 0xDC, 0xDE, 0xE0, 0xE2, 0xE4, 0xE6,
-    0xE8, 0xEA, 0xEC, 0xEE, 0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF,
+    0x00, 0x20, 0x30, 0x40, 0x50, 0x58, 0x60, 0x68, 0x70, 0x78, 0x80, 0x88, 0x90, 0x94, 0x98, 0x9C,
+    0xA0, 0xA4, 0xA8, 0xAC, 0xB0, 0xB4, 0xB8, 0xBC, 0xC0, 0xC2, 0xC4, 0xC6, 0xC8, 0xCA, 0xCC, 0xCE,
+    0xD0, 0xD2, 0xD4, 0xD6, 0xD8, 0xDA, 0xDC, 0xDE, 0xE0, 0xE2, 0xE4, 0xE6, 0xE8, 0xEA, 0xEC, 0xEE,
+    0xF0, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF,
 ];
 const P_LEN: [u8; 64] = [
-    3, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
-    7, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+    3, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7,
+    7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
 ];
 
 /// The decode tables follow from the encode tables: `code[b]` is the index whose code is the top bits of `b`, `len[b]` is its length.
@@ -68,7 +69,11 @@ const fn crc_tab() -> [u16; 256] {
         let mut c = (i << 8) as u16;
         let mut k = 0;
         while k < 8 {
-            c = if c & 0x8000 != 0 { (c << 1) ^ 0x1021 } else { c << 1 };
+            c = if c & 0x8000 != 0 {
+                (c << 1) ^ 0x1021
+            } else {
+                c << 1
+            };
             k += 1;
         }
         a[i] = c;
@@ -336,7 +341,17 @@ impl Encoder {
         for i in 0..N - F {
             z.text[i] = b' ';
         }
-        Encoder { z, out: Vec::new(), putbuf: 0, putlen: 0, len: 0, r: N - F, s: 0, last_match_length: 0, pre_filled: false }
+        Encoder {
+            z,
+            out: Vec::new(),
+            putbuf: 0,
+            putlen: 0,
+            len: 0,
+            r: N - F,
+            s: 0,
+            last_match_length: 0,
+            pre_filled: false,
+        }
     }
 
     fn put_code(&mut self, l: u32, c: u32) {
@@ -514,7 +529,13 @@ pub fn decompress(d: &[u8], b2: bool, max_len: usize) -> Result<Vec<u8>, &'stati
         z.text[i] = b' ';
     }
     let mut r = N - F;
-    let mut br = BitReader { d: &d[p..], pos: 0, acc: 0, bits: 0, eof: false };
+    let mut br = BitReader {
+        d: &d[p..],
+        pos: 0,
+        acc: 0,
+        bits: 0,
+        eof: false,
+    };
     let (tcode, tlen) = d_tables();
     let mut out = Vec::with_capacity(size);
     while out.len() < size {
@@ -568,9 +589,14 @@ mod tests {
     #[test]
     fn vectors_decode_and_encode_byte_for_byte() {
         for (i, (plain, lzh)) in VECS.iter().enumerate() {
-            let out = decompress(lzh, true, DEFAULT_MAX_LEN).unwrap_or_else(|e| panic!("vector {i}: {e}"));
+            let out = decompress(lzh, true, DEFAULT_MAX_LEN)
+                .unwrap_or_else(|e| panic!("vector {i}: {e}"));
             assert_eq!(&out[..], *plain, "vector {i} plain text");
-            assert_eq!(&compress(plain, true)[..], *lzh, "vector {i} encodes byte for byte");
+            assert_eq!(
+                &compress(plain, true)[..],
+                *lzh,
+                "vector {i} encodes byte for byte"
+            );
         }
     }
 
@@ -593,13 +619,20 @@ mod tests {
         cases.push((0..30000).map(|_| rng(&mut s) as u8).collect());
         let mut t = String::new();
         while t.len() < 200_000 {
-            t += &format!("Mid: ABCDEFGHIJKL\r\nSubject: test {}\r\nBody text with some words\r\n", rng(&mut s) % 1000);
+            t += &format!(
+                "Mid: ABCDEFGHIJKL\r\nSubject: test {}\r\nBody text with some words\r\n",
+                rng(&mut s) % 1000
+            );
         }
         cases.push(t.into_bytes());
         for (i, c) in cases.iter().enumerate() {
             for b2 in [false, true] {
                 let z = compress(c, b2);
-                assert_eq!(decompress(&z, b2, DEFAULT_MAX_LEN).as_ref(), Ok(c), "case {i} b2 {b2}");
+                assert_eq!(
+                    decompress(&z, b2, DEFAULT_MAX_LEN).as_ref(),
+                    Ok(c),
+                    "case {i} b2 {b2}"
+                );
             }
         }
         assert_eq!(compress(&[], true).len(), 6);
@@ -611,7 +644,10 @@ mod tests {
         for pos in [0, 3, 100, c.len() - 1] {
             let mut d = c.clone();
             d[pos] ^= 0x10;
-            assert!(decompress(&d, true, DEFAULT_MAX_LEN).is_err(), "flip at {pos}");
+            assert!(
+                decompress(&d, true, DEFAULT_MAX_LEN).is_err(),
+                "flip at {pos}"
+            );
         }
         assert!(decompress(&c[..c.len() / 2], true, DEFAULT_MAX_LEN).is_err());
         assert!(decompress(&c[..3], true, DEFAULT_MAX_LEN).is_err());

@@ -90,7 +90,13 @@ impl AprsWx {
         clip(&mut o.humidity_pct, 0.0, 100.0);
         clip(&mut o.pressure_hpa, 800.0, 1100.0);
         clip(&mut o.wind_dir_deg, 0.0, 360.0);
-        for v in [&mut o.wind_kmh, &mut o.gust_kmh, &mut o.rain_1h_mm, &mut o.rain_24h_mm, &mut o.rain_midnight_mm] {
+        for v in [
+            &mut o.wind_kmh,
+            &mut o.gust_kmh,
+            &mut o.rain_1h_mm,
+            &mut o.rain_24h_mm,
+            &mut o.rain_midnight_mm,
+        ] {
             clip(v, 0.0, 10_000.0);
         }
         o
@@ -107,7 +113,11 @@ impl AprsWx {
                 o.push_str("  ");
             }
             if !self.wind_dir_deg.is_nan() && self.wind_kmh > 0.5 {
-                o.push_str(&format!("{} {:.0} km/h", compass(self.wind_dir_deg), self.wind_kmh));
+                o.push_str(&format!(
+                    "{} {:.0} km/h",
+                    compass(self.wind_dir_deg),
+                    self.wind_kmh
+                ));
             } else {
                 o.push_str(&format!("{:.0} km/h", self.wind_kmh));
             }
@@ -141,7 +151,8 @@ pub fn wx_add(last: &mut AprsWx, hist: &mut Vec<AprsWx>, r: &AprsWx) {
     if !r.any() {
         return;
     }
-    let keep = last.any() && r.time_sec - last.time_sec >= 0.0 && r.time_sec - last.time_sec < 7200.0;
+    let keep =
+        last.any() && r.time_sec - last.time_sec >= 0.0 && r.time_sec - last.time_sec < 7200.0;
     let mut m = *r;
     if keep {
         let mut l = *last;
@@ -171,7 +182,10 @@ pub fn wx_add(last: &mut AprsWx, hist: &mut Vec<AprsWx>, r: &AprsWx) {
         _ => hist.push(*r),
     }
     let newest = hist.last().map_or(0.0, |w| w.time_sec);
-    let drop = hist.iter().take_while(|w| newest - w.time_sec > WX_HISTORY_SEC).count();
+    let drop = hist
+        .iter()
+        .take_while(|w| newest - w.time_sec > WX_HISTORY_SEC)
+        .count();
     hist.drain(..drop);
     let cap = (WX_HISTORY_SEC / WX_STEP_SEC) as usize + 16;
     if hist.len() > cap {
@@ -354,16 +368,27 @@ impl AprsMessageLog {
             }
             return Added::No;
         }
-        if ["PARM.", "UNIT.", "EQNS.", "BITS."].iter().any(|p| a.text.starts_with(p)) {
+        if ["PARM.", "UNIT.", "EQNS.", "BITS."]
+            .iter()
+            .any(|p| a.text.starts_with(p))
+        {
             return Added::No;
         }
         let kind = addressee_kind(to);
-        let window = if kind == AprsMsgKind::Message { 3600.0 } else { 12.0 * 3600.0 };
+        let window = if kind == AprsMsgKind::Message {
+            3600.0
+        } else {
+            12.0 * 3600.0
+        };
         for m in self.list.iter_mut().rev() {
             if t - m.last_sec > window {
                 continue;
             }
-            if !same_call(&m.from, from) || !same_call(&m.to, to) || m.msg_no != a.msg_no || m.text != a.text {
+            if !same_call(&m.from, from)
+                || !same_call(&m.to, to)
+                || m.msg_no != a.msg_no
+                || m.text != a.text
+            {
                 continue;
             }
             m.copies += 1;
@@ -395,7 +420,11 @@ impl AprsMessageLog {
 /// The conversation of a message: "A <> B"; bulletins "BLN1 from X".
 pub fn thread_key(m: &AprsMessage) -> String {
     if m.kind != AprsMsgKind::Message {
-        return format!("{} from {}", m.to.to_ascii_uppercase(), m.from.to_ascii_uppercase());
+        return format!(
+            "{} from {}",
+            m.to.to_ascii_uppercase(),
+            m.from.to_ascii_uppercase()
+        );
     }
     let (mut a, mut b) = (m.from.to_ascii_uppercase(), m.to.to_ascii_uppercase());
     if b < a {
@@ -432,7 +461,9 @@ pub struct AprsBoard {
 
 fn span(buf: &[u8], s: Span) -> String {
     let (o, n) = (s.off as usize, s.len as usize);
-    buf.get(o..o + n).map(|b| String::from_utf8_lossy(b).into_owned()).unwrap_or_default()
+    buf.get(o..o + n)
+        .map(|b| String::from_utf8_lossy(b).into_owned())
+        .unwrap_or_default()
 }
 
 /// The parts of a TNC2 line "FROM>TO,PATH:info".
@@ -499,7 +530,12 @@ impl AprsBoard {
         st.last_sec = st.last_sec.max(t);
         st.packets += 1;
         if ok {
-            if o.has_pos && o.lat.abs() <= 90.0 && o.lon.abs() <= 180.0 && o.kind != ax::T_OBJECT && o.kind != ax::T_ITEM {
+            if o.has_pos
+                && o.lat.abs() <= 90.0
+                && o.lon.abs() <= 180.0
+                && o.kind != ax::T_OBJECT
+                && o.kind != ax::T_ITEM
+            {
                 st.position = Some((o.lat, o.lon));
             }
             if o.sym_code != 0 {
@@ -580,25 +616,65 @@ mod tests {
     fn messages() {
         let mut log = AprsMessageLog::default();
         log.set_my_call("LY2XX");
-        assert_eq!(log.add(10.0, "LY1AB-9", &m("LY2XX-7", "hello", "12")), Added::New);
+        assert_eq!(
+            log.add(10.0, "LY1AB-9", &m("LY2XX-7", "hello", "12")),
+            Added::New
+        );
         assert!(log.list()[0].to_me && !log.list()[0].from_me);
-        assert_eq!(log.add(40.0, "LY1AB-9", &m("LY2XX-7", "hello", "12")), Added::Again);
+        assert_eq!(
+            log.add(40.0, "LY1AB-9", &m("LY2XX-7", "hello", "12")),
+            Added::Again
+        );
         assert!(log.list()[0].copies == 2 && log.list()[0].last_sec == 40.0);
-        assert_eq!(log.add(41.0, "LY2XX-7", &msg("LY1AB-9", "", "13", true, false)), Added::No);
-        assert_eq!(log.add(42.0, "LY3ZZ", &msg("LY1AB-9", "", "12", true, false)), Added::No);
-        assert_eq!(log.add(43.0, "ly2xx-7", &msg("LY1AB-9", "", "12", true, false)), Added::Ack);
+        assert_eq!(
+            log.add(41.0, "LY2XX-7", &msg("LY1AB-9", "", "13", true, false)),
+            Added::No
+        );
+        assert_eq!(
+            log.add(42.0, "LY3ZZ", &msg("LY1AB-9", "", "12", true, false)),
+            Added::No
+        );
+        assert_eq!(
+            log.add(43.0, "ly2xx-7", &msg("LY1AB-9", "", "12", true, false)),
+            Added::Ack
+        );
         assert!(log.list()[0].acked);
-        assert_eq!(log.add(50.0, "LY2XX-7", &m("LY1AB-9", "hi back", "5")), Added::New);
+        assert_eq!(
+            log.add(50.0, "LY2XX-7", &m("LY1AB-9", "hi back", "5")),
+            Added::New
+        );
         assert!(log.list()[1].from_me && !log.list()[1].to_me);
         assert_eq!(thread_key(&log.list()[0]), thread_key(&log.list()[1]));
-        assert_eq!(log.add(51.0, "LY1AB-9", &msg("LY2XX-7", "", "5", false, true)), Added::Ack);
+        assert_eq!(
+            log.add(51.0, "LY1AB-9", &msg("LY2XX-7", "", "5", false, true)),
+            Added::Ack
+        );
         assert!(log.list()[1].rejected && !log.list()[1].acked);
-        assert_eq!(log.add(60.0, "LY4WX", &m("LY4WX", "PARM.Volt,Temp", "")), Added::No);
-        assert_eq!(log.add(70.0, "LY1AB-9", &m("LY2XX-7", "hello", "12")), Added::Again);
-        assert_eq!(log.add(3770.0, "LY1AB-9", &m("LY2XX-7", "hello", "12")), Added::New);
-        assert_eq!(log.add(100.0, "LY5B", &m("BLN1", "Net tonight 20:00", "")), Added::New);
+        assert_eq!(
+            log.add(60.0, "LY4WX", &m("LY4WX", "PARM.Volt,Temp", "")),
+            Added::No
+        );
+        assert_eq!(
+            log.add(70.0, "LY1AB-9", &m("LY2XX-7", "hello", "12")),
+            Added::Again
+        );
+        assert_eq!(
+            log.add(3770.0, "LY1AB-9", &m("LY2XX-7", "hello", "12")),
+            Added::New
+        );
+        assert_eq!(
+            log.add(100.0, "LY5B", &m("BLN1", "Net tonight 20:00", "")),
+            Added::New
+        );
         assert!(log.list().last().unwrap().kind == AprsMsgKind::Bulletin);
-        assert_eq!(log.add(100.0 + 6.0 * 3600.0, "LY5B", &m("BLN1", "Net tonight 20:00", "")), Added::Again);
+        assert_eq!(
+            log.add(
+                100.0 + 6.0 * 3600.0,
+                "LY5B",
+                &m("BLN1", "Net tonight 20:00", "")
+            ),
+            Added::Again
+        );
         assert_eq!(log.add(110.0, "LY5B", &m("", "x", "")), Added::No);
         let mut l2 = AprsMessageLog::default();
         l2.add(1.0, "A", &m("B-3", "x", "1"));
@@ -632,9 +708,21 @@ mod tests {
             ..Default::default()
         };
         let x = AprsWx::from_report(&w, 100.0);
-        assert!(near(x.temp_c, 36.67, 0.01) && near(x.wind_kmh, 6.437, 0.01) && near(x.gust_kmh, 8.047, 0.01));
-        assert!(near(x.rain_1h_mm, 2.54, 0.001) && near(x.rain_24h_mm, 25.4, 0.001) && near(x.rain_midnight_mm, 12.7, 0.001));
-        assert!(near(x.humidity_pct, 45.0, 0.0) && near(x.pressure_hpa, 1009.8, 0.01) && near(x.wind_dir_deg, 220.0, 0.0));
+        assert!(
+            near(x.temp_c, 36.67, 0.01)
+                && near(x.wind_kmh, 6.437, 0.01)
+                && near(x.gust_kmh, 8.047, 0.01)
+        );
+        assert!(
+            near(x.rain_1h_mm, 2.54, 0.001)
+                && near(x.rain_24h_mm, 25.4, 0.001)
+                && near(x.rain_midnight_mm, 12.7, 0.001)
+        );
+        assert!(
+            near(x.humidity_pct, 45.0, 0.0)
+                && near(x.pressure_hpa, 1009.8, 0.01)
+                && near(x.wind_dir_deg, 220.0, 0.0)
+        );
         assert_eq!(x.label(), "36.7 \u{b0}C  SW 6 km/h");
         let bad = onair_ax25::aprs_wx::Weather {
             temp_f: 400.0,
@@ -658,7 +746,11 @@ mod tests {
         wx_add(&mut last, &mut hist, &AprsWx::from_report(&w2, 1000.0));
         assert!(near(last.temp_c, 36.67, 0.01) && near(last.wind_kmh, 16.09, 0.01));
         assert!(hist.len() == 2 && hist[1].temp_c.is_nan());
-        wx_add(&mut last, &mut hist, &AprsWx::from_report(&w2, 1000.0 + 3.0 * 3600.0));
+        wx_add(
+            &mut last,
+            &mut hist,
+            &AprsWx::from_report(&w2, 1000.0 + 3.0 * 3600.0),
+        );
         assert!(last.temp_c.is_nan());
 
         let (mut l2, mut h2) = (AprsWx::default(), Vec::new());
@@ -667,9 +759,17 @@ mod tests {
                 temp_f: 50.0 + f64::from(i % 10),
                 ..Default::default()
             };
-            wx_add(&mut l2, &mut h2, &AprsWx::from_report(&q, f64::from(i) * 60.0));
+            wx_add(
+                &mut l2,
+                &mut h2,
+                &AprsWx::from_report(&q, f64::from(i) * 60.0),
+            );
         }
-        assert!(h2.len() <= (WX_HISTORY_SEC / WX_STEP_SEC) as usize + 1 && h2.len() >= 280, "{}", h2.len());
+        assert!(
+            h2.len() <= (WX_HISTORY_SEC / WX_STEP_SEC) as usize + 1 && h2.len() >= 280,
+            "{}",
+            h2.len()
+        );
         assert!(h2.last().unwrap().time_sec - h2[0].time_sec <= WX_HISTORY_SEC);
         assert!(h2.windows(2).all(|w| w[0].time_sec <= w[1].time_sec));
 
@@ -695,21 +795,40 @@ mod tests {
             d.time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1000);
             d
         };
-        assert!(b.feed(&mk("LY4WX>APRS,WIDE1-1:@092345z5440.00N/02516.00E_220/004g005t098r010p100P050h45b10098")));
+        assert!(b.feed(&mk(
+            "LY4WX>APRS,WIDE1-1:@092345z5440.00N/02516.00E_220/004g005t098r010p100P050h45b10098"
+        )));
         assert!(b.feed(&mk("LY1AB-9>APRS::LY2XX-7  :hello{12")));
         assert!(b.feed(&mk("LY2XX-7>APRS::LY1AB-9  :ack12")));
         assert!(b.feed(&mk("N0CALL-9>APRS:!4903.50N/07201.75W>088/036 test")));
         assert!(!b.feed(&Decode::new(onair_core::ModeId("ais"), "LY1>APRS:x")));
         assert!(!b.feed(&mk("no tnc2 line")));
         let wx = b.stations["LY4WX"].wx.unwrap();
-        assert!(near(wx.temp_c, 36.67, 0.01) && near(wx.humidity_pct, 45.0, 0.0), "{wx:?}");
+        assert!(
+            near(wx.temp_c, 36.67, 0.01) && near(wx.humidity_pct, 45.0, 0.0),
+            "{wx:?}"
+        );
         assert_eq!(b.weather_stations().count(), 1);
         let p = b.stations["N0CALL-9"].position.unwrap();
-        assert!((p.0 - 49.0583).abs() < 1e-3 && (p.1 + 72.0292).abs() < 1e-3, "{p:?}");
+        assert!(
+            (p.0 - 49.0583).abs() < 1e-3 && (p.1 + 72.0292).abs() < 1e-3,
+            "{p:?}"
+        );
         let msgs = b.messages.list();
         assert_eq!(msgs.len(), 1);
-        assert!(msgs[0].to_me && msgs[0].acked && msgs[0].text == "hello", "{msgs:?}");
-        for junk in ["", ">", "A>B:", "A>B:\u{0101}\u{0102}", "A>B::", "A>B:!", "A>B:`"] {
+        assert!(
+            msgs[0].to_me && msgs[0].acked && msgs[0].text == "hello",
+            "{msgs:?}"
+        );
+        for junk in [
+            "",
+            ">",
+            "A>B:",
+            "A>B:\u{0101}\u{0102}",
+            "A>B::",
+            "A>B:!",
+            "A>B:`",
+        ] {
             b.feed_tnc2(0.0, junk);
         }
     }

@@ -74,7 +74,11 @@ fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 
 /// (year, month, day, hour, minute, second) of a UTC time.
 pub fn civil(utc: f64) -> (i64, u32, u32, u32, u32, u32) {
-    let t = if utc.is_finite() { utc.floor() as i64 } else { 0 };
+    let t = if utc.is_finite() {
+        utc.floor() as i64
+    } else {
+        0
+    };
     let mut z = t.div_euclid(86_400);
     let secs = t.rem_euclid(86_400);
     z += 719_468;
@@ -129,9 +133,7 @@ pub fn adif_utc(date: &str, time: &str) -> f64 {
         return 0.0;
     }
     let tb = time.as_bytes();
-    let part = |a: usize| -> i64 {
-        std::str::from_utf8(&tb[a..a + 2]).map(num).unwrap_or(0)
-    };
+    let part = |a: usize| -> i64 { std::str::from_utf8(&tb[a..a + 2]).map(num).unwrap_or(0) };
     let (mut h, mut mi, mut s) = (0, 0, 0);
     if tb.len() >= 4 {
         h = part(0);
@@ -149,8 +151,8 @@ pub fn mode_class(m: &str) -> &'static str {
     match u.as_str() {
         "" => "",
         "CW" => "CW",
-        "SSB" | "USB" | "LSB" | "AM" | "FM" | "PH" | "PHONE" | "DIGITALVOICE" | "DSTAR" | "C4FM"
-        | "DMR" | "FREEDV" | "M17" => "PHONE",
+        "SSB" | "USB" | "LSB" | "AM" | "FM" | "PH" | "PHONE" | "DIGITALVOICE" | "DSTAR"
+        | "C4FM" | "DMR" | "FREEDV" | "M17" => "PHONE",
         _ => "DIGI",
     }
 }
@@ -218,10 +220,39 @@ pub fn read_records(text: &str) -> Vec<AdifFields> {
 }
 
 const KNOWN: &[&str] = &[
-    "CALL", "GRIDSQUARE", "MODE", "SUBMODE", "BAND", "FREQ", "QSO_DATE", "TIME_ON", "QSO_DATE_OFF",
-    "TIME_OFF", "RST_SENT", "RST_RCVD", "NAME", "QTH", "COMMENT", "STATE", "COUNTRY", "CONT",
-    "STATION_CALLSIGN", "OPERATOR", "MY_GRIDSQUARE", "TX_PWR", "DXCC", "CQZ", "ITUZ", "QSL_SENT",
-    "QSL_RCVD", "LOTW_QSL_RCVD", "STX_STRING", "SRX_STRING", "STX", "SRX", "CONTEST_ID",
+    "CALL",
+    "GRIDSQUARE",
+    "MODE",
+    "SUBMODE",
+    "BAND",
+    "FREQ",
+    "QSO_DATE",
+    "TIME_ON",
+    "QSO_DATE_OFF",
+    "TIME_OFF",
+    "RST_SENT",
+    "RST_RCVD",
+    "NAME",
+    "QTH",
+    "COMMENT",
+    "STATE",
+    "COUNTRY",
+    "CONT",
+    "STATION_CALLSIGN",
+    "OPERATOR",
+    "MY_GRIDSQUARE",
+    "TX_PWR",
+    "DXCC",
+    "CQZ",
+    "ITUZ",
+    "QSL_SENT",
+    "QSL_RCVD",
+    "LOTW_QSL_RCVD",
+    "STX_STRING",
+    "SRX_STRING",
+    "STX",
+    "SRX",
+    "CONTEST_ID",
 ];
 
 fn yes(v: &str) -> bool {
@@ -443,7 +474,15 @@ mod tests {
 
     #[test]
     fn bad_input_does_not_panic() {
-        for t in ["", "<", "<CALL:99>X", "<CALL:-1>", "<EOH>", "\u{0101}<CALL:1>\u{0101}<EOR>", "<:3>abc<EOR>"] {
+        for t in [
+            "",
+            "<",
+            "<CALL:99>X",
+            "<CALL:-1>",
+            "<EOH>",
+            "\u{0101}<CALL:1>\u{0101}<EOR>",
+            "<:3>abc<EOR>",
+        ] {
             let _ = read_records(t);
         }
     }

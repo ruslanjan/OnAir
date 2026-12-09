@@ -62,9 +62,21 @@ pub fn parse_csv(text: &str) -> Result<(Vec<Repeater>, usize), String> {
         }
         let Some(c) = cols else {
             let line = line.strip_prefix('\u{feff}').unwrap_or(line);
-            let h: Vec<String> = split_csv(line).iter().map(|s| s.trim().to_lowercase()).collect();
+            let h: Vec<String> = split_csv(line)
+                .iter()
+                .map(|s| s.trim().to_lowercase())
+                .collect();
             let find = |names: &[&str]| names.iter().find_map(|n| h.iter().position(|x| x == n));
-            let cf = find(&["output freq", "output frequency", "output", "frequency", "freq", "rx", "rx freq", "tx freq"]);
+            let cf = find(&[
+                "output freq",
+                "output frequency",
+                "output",
+                "frequency",
+                "freq",
+                "rx",
+                "rx freq",
+                "tx freq",
+            ]);
             let cla = find(&["latitude", "lat"]);
             let clo = find(&["longitude", "long", "lon", "lng"]);
             let cloc = find(&["locator", "maidenhead", "grid", "qth locator"]);
@@ -84,7 +96,11 @@ pub fn parse_csv(text: &str) -> Result<(Vec<Repeater>, usize), String> {
             continue;
         };
         let cells = split_csv(line);
-        let cell = |i: Option<usize>| i.and_then(|i| cells.get(i)).map(|s| s.trim().to_owned()).unwrap_or_default();
+        let cell = |i: Option<usize>| {
+            i.and_then(|i| cells.get(i))
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default()
+        };
         let [cf, cla, clo, cloc, ccall, cwhere, cmode, ccc] = c;
         let mut r = Repeater {
             mhz: atof(&cell(cf)),
@@ -133,7 +149,12 @@ pub fn matches_mode(r: &Repeater, mode: &str) -> bool {
     if r.mode.is_empty() || mode.is_empty() {
         return true;
     }
-    let m: String = r.mode.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+    let m: String = r
+        .mode
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect();
     match mode {
         "DMR" => m.contains("dmr") || m.contains("mototrbo"),
         "D-STAR" => m.contains("dstar"),
@@ -145,7 +166,14 @@ pub fn matches_mode(r: &Repeater, mode: &str) -> bool {
 }
 
 /// The nearest repeaters of a mode, nearest first: (repeater, km, bearing).
-pub fn nearest<'a>(list: &'a [Repeater], mode: &str, lat: f64, lon: f64, max: usize, max_km: f64) -> Vec<(&'a Repeater, f64, f64)> {
+pub fn nearest<'a>(
+    list: &'a [Repeater],
+    mode: &str,
+    lat: f64,
+    lon: f64,
+    max: usize,
+    max_km: f64,
+) -> Vec<(&'a Repeater, f64, f64)> {
     let mut out: Vec<(&Repeater, f64, f64)> = list
         .iter()
         .filter(|r| matches_mode(r, mode))
@@ -173,7 +201,8 @@ pub fn open_repeater_url(lat: f64, lon: f64, radius_km: f64, page: u32, limit: u
 /// "data", "repeaters", "results" or "items").
 pub fn parse_open_repeater_json(text: &str) -> Result<(Vec<Repeater>, usize), String> {
     use serde_json::Value;
-    let root: Value = serde_json::from_str(text).map_err(|_| "the answer is not JSON".to_owned())?;
+    let root: Value =
+        serde_json::from_str(text).map_err(|_| "the answer is not JSON".to_owned())?;
     let arr = match &root {
         Value::Array(a) => a,
         Value::Object(o) => match ["data", "repeaters", "results", "items"]
@@ -182,8 +211,13 @@ pub fn parse_open_repeater_json(text: &str) -> Result<(Vec<Repeater>, usize), St
         {
             Some(a) => a,
             None => {
-                let m = o.get("error").or_else(|| o.get("message")).and_then(Value::as_str);
-                return Err(m.unwrap_or("the answer has no list of repeaters").to_owned());
+                let m = o
+                    .get("error")
+                    .or_else(|| o.get("message"))
+                    .and_then(Value::as_str);
+                return Err(m
+                    .unwrap_or("the answer has no list of repeaters")
+                    .to_owned());
             }
         },
         _ => return Err("the answer has no list of repeaters".into()),
@@ -198,12 +232,20 @@ pub fn parse_open_repeater_json(text: &str) -> Result<(Vec<Repeater>, usize), St
         .filter(|x: &f64| x.is_finite())
     };
     let text = |e: &Value, a: &str, b: &str| -> String {
-        e.get(a).or_else(|| e.get(b)).and_then(Value::as_str).unwrap_or("").to_owned()
+        e.get(a)
+            .or_else(|| e.get(b))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
     };
     let mut out = Vec::new();
     let mut skipped = 0;
     for e in arr {
-        let (Some(mut f), Some(la), Some(lo)) = (num(e, "frequency", "freq"), num(e, "lat", "latitude"), num(e, "lng", "lon")) else {
+        let (Some(mut f), Some(la), Some(lo)) = (
+            num(e, "frequency", "freq"),
+            num(e, "lat", "latitude"),
+            num(e, "lng", "lon"),
+        ) else {
             skipped += 1;
             continue;
         };
@@ -212,7 +254,11 @@ pub fn parse_open_repeater_json(text: &str) -> Result<(Vec<Repeater>, usize), St
         } else if f > 1e4 {
             f /= 1e3;
         }
-        if !(0.1..=100_000.0).contains(&f) || la.abs() > 90.0 || lo.abs() > 180.0 || (la == 0.0 && lo == 0.0) {
+        if !(0.1..=100_000.0).contains(&f)
+            || la.abs() > 90.0
+            || lo.abs() > 180.0
+            || (la == 0.0 && lo == 0.0)
+        {
             skipped += 1;
             continue;
         }
@@ -243,7 +289,11 @@ mod tests {
         let (v, skipped) = parse_csv(t).unwrap();
         assert_eq!(v.len(), 2);
         assert_eq!(skipped, 2);
-        assert!((v[1].mhz - 439.0125).abs() < 1e-9 && v[1].place == "Kaunas, \"centre\"" && v[1].colour_code.is_none());
+        assert!(
+            (v[1].mhz - 439.0125).abs() < 1e-9
+                && v[1].place == "Kaunas, \"centre\""
+                && v[1].colour_code.is_none()
+        );
         assert_eq!(v[0].colour_code, Some(1));
         let n = nearest(&v, "DMR", 54.7, 25.3, 5, 500.0);
         assert_eq!(n[0].0.call, "LY0VI");
@@ -263,7 +313,10 @@ mod tests {
         let (v, sk) = parse_open_repeater_json(j).unwrap();
         assert_eq!((v.len(), sk), (1, 2));
         assert!((v[0].mhz - 146.94).abs() < 1e-9 && v[0].place == "Newington");
-        assert_eq!(parse_open_repeater_json(r#"{"error":"rate limit"}"#).unwrap_err(), "rate limit");
+        assert_eq!(
+            parse_open_repeater_json(r#"{"error":"rate limit"}"#).unwrap_err(),
+            "rate limit"
+        );
         assert!(parse_open_repeater_json("nope").is_err());
         assert!(open_repeater_url(54.0, 25.0, 50.0, 0, 0).contains("page=1&limit=1"));
     }

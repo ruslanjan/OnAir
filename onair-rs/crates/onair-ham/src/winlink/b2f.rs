@@ -28,7 +28,9 @@
 //! for peer-to-peer sessions). The session is byte driven: give it received bytes with [`B2fSession::on_bytes`]; it sends through
 //! [`B2fHooks::send`]. It has no threads and no timers.
 
-use super::b2msg::{B2Message, encode_message, parse_message, q_decode_title, q_encode_title, secure_login_response};
+use super::b2msg::{
+    B2Message, encode_message, parse_message, q_decode_title, q_encode_title, secure_login_response,
+};
 use super::lzhuf;
 use std::collections::HashSet;
 
@@ -81,7 +83,14 @@ pub fn make_proposal(m: &B2Message) -> B2Proposal {
     if title.is_empty() {
         title = "No title".into();
     }
-    B2Proposal { mid: m.mid().to_string(), size: raw.len(), csize: cdata.len(), cdata, title, ..Default::default() }
+    B2Proposal {
+        mid: m.mid().to_string(),
+        size: raw.len(),
+        csize: cdata.len(),
+        cdata,
+        title,
+        ..Default::default()
+    }
 }
 
 /// The line of a proposal, for example "FC EM MID 1234 567 0".
@@ -91,7 +100,10 @@ pub fn proposal_line(p: &B2Proposal) -> String {
 
 /// The checksum of a block of proposal lines.
 pub fn proposal_checksum<S: AsRef<str>>(lines: &[S]) -> u8 {
-    let sum: u32 = lines.iter().map(|l| l.as_ref().bytes().map(u32::from).sum::<u32>() + 13).fold(0u32, u32::wrapping_add);
+    let sum: u32 = lines
+        .iter()
+        .map(|l| l.as_ref().bytes().map(u32::from).sum::<u32>() + 13)
+        .fold(0u32, u32::wrapping_add);
     (sum.wrapping_neg() & 0xFF) as u8
 }
 
@@ -102,7 +114,12 @@ pub fn parse_proposal_line(line: &str) -> Option<B2Proposal> {
         return None;
     }
     let parts: Vec<&str> = line[3..].split(' ').collect();
-    if parts.len() < 5 || parts.len() > 6 || (parts[0] != "EM" && parts[0] != "CM") || parts[1].is_empty() || parts[1].len() > 12 {
+    if parts.len() < 5
+        || parts.len() > 6
+        || (parts[0] != "EM" && parts[0] != "CM")
+        || parts[1].is_empty()
+        || parts[1].len() > 12
+    {
         return None;
     }
     let size = crate::util::atoi(parts[2]);
@@ -338,13 +355,24 @@ impl<H: B2fHooks> B2fSession<H> {
             for l in self.cfg.motd.clone() {
                 self.send_line(&l);
             }
-            let sid = if self.cfg.p2p { self.our_sid() } else { "[WL2K-5.0-B2FWIHJM$]".to_string() };
+            let sid = if self.cfg.p2p {
+                self.our_sid()
+            } else {
+                "[WL2K-5.0-B2FWIHJM$]".to_string()
+            };
             self.send_line(&sid);
             if !self.cfg.challenge.is_empty() {
                 let l = format!(";PQ: {}", self.cfg.challenge);
                 self.send_line(&l);
             }
-            let prompt = format!("{}>", if self.cfg.mycall.is_empty() { "CMS" } else { &self.cfg.mycall });
+            let prompt = format!(
+                "{}>",
+                if self.cfg.mycall.is_empty() {
+                    "CMS"
+                } else {
+                    &self.cfg.mycall
+                }
+            );
             self.send_line(&prompt);
             self.login_ok = self.cfg.expect_password.is_empty();
         }
@@ -356,12 +384,21 @@ impl<H: B2fHooks> B2fSession<H> {
         if matches!(self.st, B2fState::Done | B2fState::Failed) {
             return;
         }
-        if self.st == B2fState::Receiving && self.have_header && self.cur_idx < self.rx_props.len() {
+        if self.st == B2fState::Receiving && self.have_header && self.cur_idx < self.rx_props.len()
+        {
             let p = self.rx_props[self.cur_idx].clone();
             let h = self.held(&p);
             if !h.is_empty() && h.len() < p.csize {
                 self.hooks.partial(&p, &h);
-                self.trace('!', &format!("kept {} of {} bytes of {} to resume next time", h.len(), p.csize, p.mid));
+                self.trace(
+                    '!',
+                    &format!(
+                        "kept {} of {} bytes of {} to resume next time",
+                        h.len(),
+                        p.csize,
+                        p.mid
+                    ),
+                );
             }
         }
         self.fail("the connection ended before the session did");
@@ -382,7 +419,10 @@ impl<H: B2fHooks> B2fSession<H> {
     }
 
     fn take_line(&mut self) -> Option<String> {
-        let i = self.inb[self.in_pos..].iter().position(|&c| c == b'\r' || c == b'\n')? + self.in_pos;
+        let i = self.inb[self.in_pos..]
+            .iter()
+            .position(|&c| c == b'\r' || c == b'\n')?
+            + self.in_pos;
         let line = String::from_utf8_lossy(&self.inb[self.in_pos..i]).into_owned();
         self.in_pos = i + 1;
         Some(line)
@@ -396,7 +436,10 @@ impl<H: B2fHooks> B2fSession<H> {
                 }
                 continue;
             }
-            if !matches!(self.st, B2fState::Handshake | B2fState::WaitAnswer | B2fState::TheirTurn) {
+            if !matches!(
+                self.st,
+                B2fState::Handshake | B2fState::WaitAnswer | B2fState::TheirTurn
+            ) {
                 break;
             }
             let Some(line) = self.take_line() else { break };
@@ -423,7 +466,9 @@ impl<H: B2fHooks> B2fSession<H> {
     fn handshake_line(&mut self, line: &str) {
         if line.starts_with('[') && line.ends_with(']') {
             self.remote_sid = match line.rfind('-') {
-                Some(dash) if dash + 1 < line.len() => line[dash + 1..line.len() - 1].to_ascii_uppercase(),
+                Some(dash) if dash + 1 < line.len() => {
+                    line[dash + 1..line.len() - 1].to_ascii_uppercase()
+                }
                 _ => String::new(),
             };
             if !self.remote_sid.contains("B2") {
@@ -453,7 +498,8 @@ impl<H: B2fHooks> B2fSession<H> {
         if let Some(r) = line.strip_prefix(";PR:") {
             let r = r.trim_start();
             if !self.cfg.expect_password.is_empty() && !self.cfg.challenge.is_empty() {
-                self.login_ok = r == secure_login_response(&self.cfg.challenge, &self.cfg.expect_password);
+                self.login_ok =
+                    r == secure_login_response(&self.cfg.challenge, &self.cfg.expect_password);
             }
             return;
         }
@@ -466,7 +512,9 @@ impl<H: B2fHooks> B2fSession<H> {
                 return;
             }
             if !self.login_ok {
-                self.send_line("*** Secure login failed - account password does not match. - Disconnecting");
+                self.send_line(
+                    "*** Secure login failed - account password does not match. - Disconnecting",
+                );
                 self.fail("secure login failed");
                 return;
             }
@@ -484,7 +532,12 @@ impl<H: B2fHooks> B2fSession<H> {
             let r = secure_login_response(&self.challenge_seen, &self.cfg.password);
             self.send_line(&format!(";PR: {r}"));
         }
-        let l = format!("; {} DE {} ({})", self.cfg.target_call.to_ascii_uppercase(), call, self.cfg.locator);
+        let l = format!(
+            "; {} DE {} ({})",
+            self.cfg.target_call.to_ascii_uppercase(),
+            call,
+            self.cfg.locator
+        );
         self.send_line(&l);
         self.login_ok = true;
     }
@@ -497,7 +550,12 @@ impl<H: B2fHooks> B2fSession<H> {
             if self.tx_props.len() >= MAX_BLOCK {
                 break;
             }
-            if p.csize < 6 || p.cdata.len() != p.csize || p.mid.is_empty() || p.code != 'C' || !seen.insert(p.mid.clone()) {
+            if p.csize < 6
+                || p.cdata.len() != p.csize
+                || p.mid.is_empty()
+                || p.code != 'C'
+                || !seen.insert(p.mid.clone())
+            {
                 continue;
             }
             self.tx_props.push(p);
@@ -525,7 +583,9 @@ impl<H: B2fHooks> B2fSession<H> {
             return;
         }
         let Some(s) = line.strip_prefix("FS ") else {
-            self.fail(&format!("expected the answer to our proposals, got: {line}"));
+            self.fail(&format!(
+                "expected the answer to our proposals, got: {line}"
+            ));
             return;
         };
         let s = s.as_bytes();
@@ -550,10 +610,17 @@ impl<H: B2fHooks> B2fSession<H> {
                         self.fail("offset answer without an offset");
                         return;
                     }
-                    let off: usize = std::str::from_utf8(&s[k + 1..e]).ok().and_then(|x| x.parse().ok()).unwrap_or(0);
+                    let off: usize = std::str::from_utf8(&s[k + 1..e])
+                        .ok()
+                        .and_then(|x| x.parse().ok())
+                        .unwrap_or(0);
                     let p = &mut self.tx_props[i];
                     p.answer = '+';
-                    p.offset = if off > 999_999 || off >= p.csize { 0 } else { off };
+                    p.offset = if off > 999_999 || off >= p.csize {
+                        0
+                    } else {
+                        off
+                    };
                     k = e - 1;
                 }
                 _ => {
@@ -591,7 +658,10 @@ impl<H: B2fHooks> B2fSession<H> {
         h.push(0);
         h.extend_from_slice(off.as_bytes());
         h.push(0);
-        self.trace('>', &format!("[message {}, {} bytes]", p.mid, p.csize - p.offset));
+        self.trace(
+            '>',
+            &format!("[message {}, {} bytes]", p.mid, p.csize - p.offset),
+        );
         self.send_raw(&h);
         let mut sum: u32 = 0;
         for chunk in p.cdata[p.offset.min(p.cdata.len())..].chunks(MAX_CHUNK) {
@@ -625,14 +695,21 @@ impl<H: B2fHooks> B2fSession<H> {
         let cmd = &line[..2];
         match cmd {
             "FA" | "FB" | "FC" | "FD" => {
-                self.rx_sum = line.bytes().fold(self.rx_sum, |s, c| s.wrapping_add(c as u32)).wrapping_add(13);
+                self.rx_sum = line
+                    .bytes()
+                    .fold(self.rx_sum, |s, c| s.wrapping_add(c as u32))
+                    .wrapping_add(13);
                 let p = match parse_proposal_line(line) {
                     Some(p) => p,
                     None if cmd == "FC" || cmd == "FD" => {
                         self.fail(&format!("bad proposal: {line}"));
                         return;
                     }
-                    None => B2Proposal { code: line.as_bytes()[1] as char, mid: "?".into(), ..Default::default() },
+                    None => B2Proposal {
+                        code: line.as_bytes()[1] as char,
+                        mid: "?".into(),
+                        ..Default::default()
+                    },
                 };
                 self.rx_props.push(p);
             }
@@ -666,7 +743,11 @@ impl<H: B2fHooks> B2fSession<H> {
         let mut ans = String::new();
         let mut props = std::mem::take(&mut self.rx_props);
         for p in props.iter_mut() {
-            p.answer = if seen.contains(&p.mid) || p.code != 'C' { '=' } else { self.hooks.inbound_answer(p) };
+            p.answer = if seen.contains(&p.mid) || p.code != 'C' {
+                '='
+            } else {
+                self.hooks.inbound_answer(p)
+            };
             if !matches!(p.answer, '+' | '-' | '=') {
                 p.answer = '=';
             }
@@ -789,7 +870,10 @@ impl<H: B2fHooks> B2fSession<H> {
             self.rx_props[idx].title = q_decode_title(&title);
             self.in_pos += n2 + 1;
             self.have_header = true;
-            let t = format!("[message {} \"{}\"]", self.rx_props[idx].mid, self.rx_props[idx].title);
+            let t = format!(
+                "[message {} \"{}\"]",
+                self.rx_props[idx].mid, self.rx_props[idx].title
+            );
             self.trace('<', &t);
             return true;
         }
@@ -896,7 +980,11 @@ pub(crate) mod tests {
             self.wire.borrow_mut().extend(d.iter().copied());
         }
         fn outbound(&mut self) -> Vec<B2Proposal> {
-            self.outbox.iter().filter(|m| !self.sent.iter().any(|s| s.0 == m.mid())).map(make_proposal).collect()
+            self.outbox
+                .iter()
+                .filter(|m| !self.sent.iter().any(|s| s.0 == m.mid()))
+                .map(make_proposal)
+                .collect()
         }
         fn inbound_answer(&mut self, p: &B2Proposal) -> char {
             if self.have.contains(&p.mid) { '-' } else { '+' }
@@ -925,9 +1013,23 @@ pub(crate) mod tests {
     type S = B2fSession<TestHooks>;
 
     fn pair(client_pw: &str, gw_pw: &str) -> (S, S) {
-        let c = B2fConfig { mycall: "LY1ABC".into(), target_call: "LY2GW-10".into(), locator: "KO24".into(), password: client_pw.into(), ..Default::default() };
-        let g = B2fConfig { role: Role::Gateway, challenge: "23753528".into(), expect_password: gw_pw.into(), ..Default::default() };
-        (B2fSession::new(c, TestHooks::default()), B2fSession::new(g, TestHooks::default()))
+        let c = B2fConfig {
+            mycall: "LY1ABC".into(),
+            target_call: "LY2GW-10".into(),
+            locator: "KO24".into(),
+            password: client_pw.into(),
+            ..Default::default()
+        };
+        let g = B2fConfig {
+            role: Role::Gateway,
+            challenge: "23753528".into(),
+            expect_password: gw_pw.into(),
+            ..Default::default()
+        };
+        (
+            B2fSession::new(c, TestHooks::default()),
+            B2fSession::new(g, TestHooks::default()),
+        )
     }
 
     /// Moves bytes both ways until nothing moves. `limit` cuts the gateway-to-client stream after that many bytes.
@@ -966,7 +1068,10 @@ pub(crate) mod tests {
         let l = proposal_line(&p);
         assert!(l.starts_with("FC EM ") && l.ends_with(" 0"));
         let q = parse_proposal_line(&l).expect("parses");
-        assert_eq!((q.mid.as_str(), q.size, q.csize), (p.mid.as_str(), p.size, p.csize));
+        assert_eq!(
+            (q.mid.as_str(), q.size, q.csize),
+            (p.mid.as_str(), p.size, p.csize)
+        );
         assert!(parse_proposal_line("FC XX A 1 2 0").is_none());
         assert!(parse_proposal_line("FC EM ABCDEFGHIJKLM 1 2 0").is_none());
         // the checksum makes the byte sum of the lines (with CR) and the checksum zero
@@ -978,15 +1083,34 @@ pub(crate) mod tests {
     #[test]
     fn full_session_both_ways_with_secure_login() {
         let (mut c, mut g) = pair("SECRET", "SECRET");
-        c.hooks.outbox.push(msg("LY1ABC", "x@example.com", "to the CMS", "body one", 1_700_000_000));
-        c.hooks.outbox.push(msg("LY1ABC", "LY3Q", "Labas ė", &"long text ".repeat(500), 1_700_000_001));
-        g.hooks.outbox.push(msg("LY2GW", "LY1ABC", "to you", "body two", 1_700_000_002));
+        c.hooks.outbox.push(msg(
+            "LY1ABC",
+            "x@example.com",
+            "to the CMS",
+            "body one",
+            1_700_000_000,
+        ));
+        c.hooks.outbox.push(msg(
+            "LY1ABC",
+            "LY3Q",
+            "Labas ė",
+            &"long text ".repeat(500),
+            1_700_000_001,
+        ));
+        g.hooks
+            .outbox
+            .push(msg("LY2GW", "LY1ABC", "to you", "body two", 1_700_000_002));
         let dup = msg("LY2GW", "LY1ABC", "dup", "seen", 1_700_000_003);
         c.hooks.have.push(dup.mid().to_string());
         g.hooks.outbox.push(dup);
         run(&mut c, &mut g, None);
         assert!(c.done(), "client: {}", c.error());
-        assert!(g.done() || g.state() == B2fState::TheirTurn, "gateway: {:?} {}", g.state(), g.error());
+        assert!(
+            g.done() || g.state() == B2fState::TheirTurn,
+            "gateway: {:?} {}",
+            g.state(),
+            g.error()
+        );
         assert!(g.login_ok());
         assert_eq!(c.challenge_seen(), "23753528");
         assert_eq!(g.hooks.got.len(), 2);
@@ -995,16 +1119,26 @@ pub(crate) mod tests {
         assert_eq!(c.hooks.got.len(), 1);
         assert_eq!(c.hooks.got[0].subject(), "to you");
         assert_eq!(c.messages_sent(), 2);
-        assert_eq!(g.hooks.sent.iter().filter(|s| s.1).count(), 1, "the duplicate is refused");
+        assert_eq!(
+            g.hooks.sent.iter().filter(|s| s.1).count(),
+            1,
+            "the duplicate is refused"
+        );
     }
 
     #[test]
     fn wrong_password_is_refused() {
         let (mut c, mut g) = pair("WRONG", "SECRET");
-        c.hooks.outbox.push(msg("LY1ABC", "x@example.com", "s", "b", 1_700_000_000));
+        c.hooks
+            .outbox
+            .push(msg("LY1ABC", "x@example.com", "s", "b", 1_700_000_000));
         run(&mut c, &mut g, None);
         assert!(g.failed() && !g.login_ok());
-        assert!(c.failed() && c.error().contains("Secure login failed"), "{}", c.error());
+        assert!(
+            c.failed() && c.error().contains("Secure login failed"),
+            "{}",
+            c.error()
+        );
         assert!(g.hooks.got.is_empty());
         let (mut c, mut g) = pair("", "SECRET");
         run(&mut c, &mut g, None);
@@ -1013,7 +1147,13 @@ pub(crate) mod tests {
 
     #[test]
     fn cut_off_message_resumes() {
-        let big = msg("LY2GW", "LY1ABC", "big", &"0123456789abcdefghij".repeat(800), 1_700_000_000);
+        let big = msg(
+            "LY2GW",
+            "LY1ABC",
+            "big",
+            &"0123456789abcdefghij".repeat(800),
+            1_700_000_000,
+        );
         let total = make_proposal(&big).csize;
         // first session: cut in the middle of the message
         let (mut c, mut g) = pair("PW", "PW");

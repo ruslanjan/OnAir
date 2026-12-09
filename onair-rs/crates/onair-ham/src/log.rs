@@ -7,7 +7,9 @@
 //! `core/src/ham/ham_log.cpp`.
 
 use crate::adif::{self, LogQso, adif_date, mode_class};
-use crate::band::{band_name_for, band_order, base_call, from_maidenhead, great_circle, grid_valid};
+use crate::band::{
+    band_name_for, band_order, base_call, from_maidenhead, great_circle, grid_valid,
+};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
@@ -187,10 +189,14 @@ impl Logbook {
     }
     /// "Undo delete K1ABC"; "" when there is nothing.
     pub fn undo_label(&self) -> String {
-        self.undo.last().map_or(String::new(), |s| format!("Undo {}", s.label))
+        self.undo
+            .last()
+            .map_or(String::new(), |s| format!("Undo {}", s.label))
     }
     pub fn redo_label(&self) -> String {
-        self.redo.last().map_or(String::new(), |s| format!("Redo {}", s.label))
+        self.redo
+            .last()
+            .map_or(String::new(), |s| format!("Redo {}", s.label))
     }
 
     /// The index of the QSO that this one duplicates: same call (portable
@@ -225,14 +231,18 @@ impl Logbook {
 
     /// Simple dupe check: same call, band and mode, ever.
     pub fn is_dupe(&self, call: &str, band: &str, mode: &str) -> bool {
-        self.find_dupe(call, band, mode, true, true, 0.0, 0.0, 0).is_some()
+        self.find_dupe(call, band, mode, true, true, 0.0, 0.0, 0)
+            .is_some()
     }
 
     /// The indices of the QSOs that match every word, newest first.
     /// "band:20m", "mode:FT8", "call:K1", "dxcc:291", "cont:EU", "state:",
     /// "cqz:", "qsl:y" match one field; other words match any text field.
     pub fn search(&self, query: &str) -> Vec<usize> {
-        let words: Vec<String> = query.split_whitespace().map(|w| w.to_ascii_uppercase()).collect();
+        let words: Vec<String> = query
+            .split_whitespace()
+            .map(|w| w.to_ascii_uppercase())
+            .collect();
         (0..self.q.len())
             .rev()
             .filter(|&i| words.iter().all(|w| matches(&self.q[i], w)))
@@ -571,7 +581,10 @@ pub fn award_table(log: &[LogQso], a: Award, mode_filter: &str, band_filter: &st
     }
     t.bands = bands.into_iter().collect();
     t.bands.sort_by_key(|b| band_order(b));
-    t.per_band = pb.into_iter().map(|(k, (w, c))| (k, (w.len(), c.len()))).collect();
+    t.per_band = pb
+        .into_iter()
+        .map(|(k, (w, c))| (k, (w.len(), c.len())))
+        .collect();
     t
 }
 
@@ -628,7 +641,9 @@ pub fn log_stats(log: &[LogQso], my_grid: &str) -> LogStats {
             *s.per_cont.entry(q.cont.clone()).or_default() += 1;
         }
         if q.start_utc > 0.0 {
-            *s.per_hour.entry(((q.start_utc % 86_400.0) / 3600.0) as u32).or_default() += 1;
+            *s.per_hour
+                .entry(((q.start_utc % 86_400.0) / 3600.0) as u32)
+                .or_default() += 1;
             if s.first_utc == 0.0 || q.start_utc < s.first_utc {
                 s.first_utc = q.start_utc;
             }
@@ -649,7 +664,9 @@ pub fn log_stats(log: &[LogQso], my_grid: &str) -> LogStats {
     }
     s.qso_per_hour_last = log
         .iter()
-        .filter(|q| q.start_utc > 0.0 && q.start_utc > s.last_utc - 3600.0 && q.start_utc <= s.last_utc)
+        .filter(|q| {
+            q.start_utc > 0.0 && q.start_utc > s.last_utc - 3600.0 && q.start_utc <= s.last_utc
+        })
         .count();
     s.calls = calls.len();
     s.dxcc = dx.len();
@@ -708,7 +725,14 @@ impl WorkedIndex {
     }
 
     /// `dxcc_key`: the entity of the call (number as text, or name); "" when not known.
-    pub fn mark(&self, call: &str, grid: &str, band: &str, mode: &str, dxcc_key: &str) -> DecodeMarks {
+    pub fn mark(
+        &self,
+        call: &str,
+        grid: &str,
+        band: &str,
+        mode: &str,
+        dxcc_key: &str,
+    ) -> DecodeMarks {
         let mut m = DecodeMarks::default();
         if call.is_empty() {
             return m;
@@ -752,7 +776,8 @@ mod tests {
     }
 
     fn dupe(b: &Logbook, call: &str, band: &str, mode: &str) -> bool {
-        b.find_dupe(call, band, mode, true, true, 0.0, 0.0, 0).is_some()
+        b.find_dupe(call, band, mode, true, true, 0.0, 0.0, 0)
+            .is_some()
     }
 
     #[test]
@@ -787,12 +812,27 @@ mod tests {
 
         assert!(dupe(&b, "K1ABC/P", "20m", "FT8"));
         assert!(!dupe(&b, "K1ABC", "40m", "FT8"));
-        assert!(b.find_dupe("K1ABC", "40m", "FT8", false, true, 0.0, 0.0, 0).is_some());
+        assert!(
+            b.find_dupe("K1ABC", "40m", "FT8", false, true, 0.0, 0.0, 0)
+                .is_some()
+        );
         assert!(!dupe(&b, "K1ABC", "20m", "FT4"));
-        assert!(b.find_dupe("K1ABC", "20m", "FT4", true, false, 0.0, 0.0, 0).is_some());
-        assert!(b.find_dupe("K1ABC", "20m", "FT8", true, true, T0 + 30.0, 60.0, 0).is_some());
-        assert!(b.find_dupe("K1ABC", "20m", "FT8", true, true, T0 + 3600.0, 60.0, 0).is_none());
-        assert!(b.find_dupe("K1ABC", "20m", "FT8", true, true, 0.0, 0.0, a).is_none());
+        assert!(
+            b.find_dupe("K1ABC", "20m", "FT4", true, false, 0.0, 0.0, 0)
+                .is_some()
+        );
+        assert!(
+            b.find_dupe("K1ABC", "20m", "FT8", true, true, T0 + 30.0, 60.0, 0)
+                .is_some()
+        );
+        assert!(
+            b.find_dupe("K1ABC", "20m", "FT8", true, true, T0 + 3600.0, 60.0, 0)
+                .is_none()
+        );
+        assert!(
+            b.find_dupe("K1ABC", "20m", "FT8", true, true, 0.0, 0.0, a)
+                .is_none()
+        );
         b.add(mk("W1AW", 14.2, "USB", T0 + 2000.0, ""));
         assert!(dupe(&b, "W1AW", "20m", "SSB"));
 
@@ -813,11 +853,20 @@ mod tests {
             <CALL:6>OH2ABC <QSO_DATE:8>20261022 <TIME_ON:4>1300 <FREQ:6>50.313 <MODE:3>FT8";
         let before = b.len();
         let r = b.import_adif(other, true);
-        assert_eq!(r, ImportResult { added: 2, dupes: 1, bad: 1 });
+        assert_eq!(
+            r,
+            ImportResult {
+                added: 2,
+                dupes: 1,
+                bad: 1
+            }
+        );
         let dl = b.search("call:DL1AA");
         assert_eq!(dl.len(), 1);
         let q = &b.qsos()[dl[0]];
-        assert!(q.band == "40m" && q.mode == "SSB" && q.qsl_rcvd && q.end_utc - q.start_utc == 240.0);
+        assert!(
+            q.band == "40m" && q.mode == "SSB" && q.qsl_rcvd && q.end_utc - q.start_utc == 240.0
+        );
         assert_eq!(b.qsos()[b.search("call:OH2ABC")[0]].band, "6m");
         assert!(b.undo() && b.len() == before);
         assert!(b.redo() && b.len() == before + 2);
@@ -871,7 +920,10 @@ mod tests {
         }
         let was = award_table(&log, Award::Was, "", "");
         assert_eq!((was.worked, was.confirmed, was.total), (3, 1, 50));
-        assert_eq!(was.rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["AK", "CA", "MA"]);
+        assert_eq!(
+            was.rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),
+            ["AK", "CA", "MA"]
+        );
         let dx = award_table(&log, Award::Dxcc, "", "");
         assert_eq!(dx.worked, 3);
         assert_eq!(dx.bands, ["40m", "20m", "15m"]);
@@ -885,7 +937,10 @@ mod tests {
         assert_eq!(g.rows[0].by_band["20m"], Mark::Confirmed);
 
         let s = log_stats(&log, "KO24");
-        assert_eq!((s.qsos, s.calls, s.dxcc, s.grids, s.confirmed), (4, 4, 3, 3, 1));
+        assert_eq!(
+            (s.qsos, s.calls, s.dxcc, s.grids, s.confirmed),
+            (4, 4, 3, 3, 1)
+        );
         assert_eq!(s.best_call, "W6XYZ");
         assert_eq!(s.qso_per_hour_last, 4);
 

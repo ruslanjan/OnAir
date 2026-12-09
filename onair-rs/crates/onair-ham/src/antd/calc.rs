@@ -47,24 +47,132 @@ pub struct Cable {
 }
 
 pub const CABLES: &[Cable] = &[
-    Cable { name: "RG-174", z0: 50.0, vf: 0.66, k1: 2.60, k2: 0.035 },
-    Cable { name: "RG-58", z0: 50.0, vf: 0.66, k1: 1.39, k2: 0.021 },
-    Cable { name: "RG-8X (mini-8)", z0: 50.0, vf: 0.78, k1: 1.00, k2: 0.015 },
-    Cable { name: "H155", z0: 50.0, vf: 0.79, k1: 0.83, k2: 0.0038 },
-    Cable { name: "RG-213", z0: 50.0, vf: 0.66, k1: 0.60, k2: 0.009 },
-    Cable { name: "LMR-240", z0: 50.0, vf: 0.84, k1: 0.85, k2: 0.0 },
-    Cable { name: "LMR-400", z0: 50.0, vf: 0.85, k1: 0.39, k2: 0.0012 },
-    Cable { name: "Belden 9913", z0: 50.0, vf: 0.84, k1: 0.41, k2: 0.0014 },
-    Cable { name: "Aircell 7", z0: 50.0, vf: 0.83, k1: 0.62, k2: 0.0065 },
-    Cable { name: "Ecoflex 10", z0: 50.0, vf: 0.86, k1: 0.38, k2: 0.002 },
-    Cable { name: "Ecoflex 15", z0: 50.0, vf: 0.86, k1: 0.27, k2: 0.0015 },
-    Cable { name: "LMR-600", z0: 50.0, vf: 0.87, k1: 0.25, k2: 0.0011 },
-    Cable { name: "1/2\" Heliax (LDF4-50A)", z0: 50.0, vf: 0.88, k1: 0.19, k2: 0.0009 },
-    Cable { name: "7/8\" Heliax (LDF5-50A)", z0: 50.0, vf: 0.89, k1: 0.11, k2: 0.0005 },
-    Cable { name: "RG-6 (75 ohm TV)", z0: 75.0, vf: 0.85, k1: 0.60, k2: 0.0013 },
-    Cable { name: "300-ohm twin lead", z0: 300.0, vf: 0.82, k1: 0.25, k2: 0.003 },
-    Cable { name: "450-ohm window line", z0: 450.0, vf: 0.91, k1: 0.10, k2: 0.002 },
-    Cable { name: "600-ohm open wire", z0: 600.0, vf: 0.97, k1: 0.05, k2: 0.001 },
+    Cable {
+        name: "RG-174",
+        z0: 50.0,
+        vf: 0.66,
+        k1: 2.60,
+        k2: 0.035,
+    },
+    Cable {
+        name: "RG-58",
+        z0: 50.0,
+        vf: 0.66,
+        k1: 1.39,
+        k2: 0.021,
+    },
+    Cable {
+        name: "RG-8X (mini-8)",
+        z0: 50.0,
+        vf: 0.78,
+        k1: 1.00,
+        k2: 0.015,
+    },
+    Cable {
+        name: "H155",
+        z0: 50.0,
+        vf: 0.79,
+        k1: 0.83,
+        k2: 0.0038,
+    },
+    Cable {
+        name: "RG-213",
+        z0: 50.0,
+        vf: 0.66,
+        k1: 0.60,
+        k2: 0.009,
+    },
+    Cable {
+        name: "LMR-240",
+        z0: 50.0,
+        vf: 0.84,
+        k1: 0.85,
+        k2: 0.0,
+    },
+    Cable {
+        name: "LMR-400",
+        z0: 50.0,
+        vf: 0.85,
+        k1: 0.39,
+        k2: 0.0012,
+    },
+    Cable {
+        name: "Belden 9913",
+        z0: 50.0,
+        vf: 0.84,
+        k1: 0.41,
+        k2: 0.0014,
+    },
+    Cable {
+        name: "Aircell 7",
+        z0: 50.0,
+        vf: 0.83,
+        k1: 0.62,
+        k2: 0.0065,
+    },
+    Cable {
+        name: "Ecoflex 10",
+        z0: 50.0,
+        vf: 0.86,
+        k1: 0.38,
+        k2: 0.002,
+    },
+    Cable {
+        name: "Ecoflex 15",
+        z0: 50.0,
+        vf: 0.86,
+        k1: 0.27,
+        k2: 0.0015,
+    },
+    Cable {
+        name: "LMR-600",
+        z0: 50.0,
+        vf: 0.87,
+        k1: 0.25,
+        k2: 0.0011,
+    },
+    Cable {
+        name: "1/2\" Heliax (LDF4-50A)",
+        z0: 50.0,
+        vf: 0.88,
+        k1: 0.19,
+        k2: 0.0009,
+    },
+    Cable {
+        name: "7/8\" Heliax (LDF5-50A)",
+        z0: 50.0,
+        vf: 0.89,
+        k1: 0.11,
+        k2: 0.0005,
+    },
+    Cable {
+        name: "RG-6 (75 ohm TV)",
+        z0: 75.0,
+        vf: 0.85,
+        k1: 0.60,
+        k2: 0.0013,
+    },
+    Cable {
+        name: "300-ohm twin lead",
+        z0: 300.0,
+        vf: 0.82,
+        k1: 0.25,
+        k2: 0.003,
+    },
+    Cable {
+        name: "450-ohm window line",
+        z0: 450.0,
+        vf: 0.91,
+        k1: 0.10,
+        k2: 0.002,
+    },
+    Cable {
+        name: "600-ohm open wire",
+        z0: 600.0,
+        vf: 0.97,
+        k1: 0.05,
+        k2: 0.001,
+    },
 ];
 
 pub fn cable_loss_db(c: &Cable, f: f64, length_m: f64) -> f64 {
@@ -94,7 +202,11 @@ pub fn mismatched_line_loss(matched_db: f64, swr_load: f64) -> LineLoss {
     LineLoss {
         matched_db: md,
         total_db: total,
-        swr_in: if gi >= 0.999_999 { 1e6 } else { (1.0 + gi) / (1.0 - gi) },
+        swr_in: if gi >= 0.999_999 {
+            1e6
+        } else {
+            (1.0 + gi) / (1.0 - gi)
+        },
         swr_load: sl,
     }
 }
@@ -109,12 +221,24 @@ pub struct Mismatch {
 }
 
 fn from_gamma(g: f64) -> Mismatch {
-    let g = if g.is_finite() { g.clamp(0.0, 1.0) } else { 1.0 };
+    let g = if g.is_finite() {
+        g.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
     Mismatch {
         gamma: g,
-        swr: if g >= 0.999_999 { 1e6 } else { (1.0 + g) / (1.0 - g) },
+        swr: if g >= 0.999_999 {
+            1e6
+        } else {
+            (1.0 + g) / (1.0 - g)
+        },
         return_loss_db: if g > 0.0 { -20.0 * g.log10() } else { 99.0 },
-        mismatch_loss_db: if g < 1.0 { -10.0 * (1.0 - g * g).log10() } else { 99.0 },
+        mismatch_loss_db: if g < 1.0 {
+            -10.0 * (1.0 - g * g).log10()
+        } else {
+            99.0
+        },
         reflected_pct: 100.0 * g * g,
     }
 }
@@ -284,7 +408,9 @@ mod tests {
         let lam = wavelength(10e6, 1.0);
         let z = line_transform(C::new(100.0, 0.0), 50.0, lam / 4.0, 10e6, 1.0, 0.0);
         assert!((z - 25.0).norm() < 1e-6, "{z}");
-        assert!((super::super::mom::ctanh(C::new(0.3, 0.7)) - C::new(0.3, 0.7).tanh()).norm() < 1e-12);
+        assert!(
+            (super::super::mom::ctanh(C::new(0.3, 0.7)) - C::new(0.3, 0.7).tanh()).norm() < 1e-12
+        );
         assert!((eirp(100.0, 0.0, 2.15).erp_dbm - 50.0).abs() < 1e-9);
         assert!(antenna_factor_db(100e6, 0.0, 50.0).is_finite());
     }

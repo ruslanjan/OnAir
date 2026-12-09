@@ -3,8 +3,10 @@
 
 //! Winlink: LZHUF compression, B2F messages and the B2F protocol, and a Telnet CMS link.
 
+pub mod b2f;
+pub mod b2msg;
 pub mod lzhuf;
+pub mod mailbox;
+pub mod telnet;
 #[cfg(test)]
 mod vectors;
-pub mod b2msg;
-pub mod b2f;

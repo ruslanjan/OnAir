@@ -15,21 +15,81 @@ pub struct HamBand {
 
 /// The amateur bands, low to high.
 pub const HAM_BANDS: &[HamBand] = &[
-    HamBand { name: "160m", lo_hz: 1.8e6, hi_hz: 2.0e6 },
-    HamBand { name: "80m", lo_hz: 3.5e6, hi_hz: 4.0e6 },
-    HamBand { name: "60m", lo_hz: 5.3515e6, hi_hz: 5.3665e6 },
-    HamBand { name: "40m", lo_hz: 7.0e6, hi_hz: 7.3e6 },
-    HamBand { name: "30m", lo_hz: 10.1e6, hi_hz: 10.15e6 },
-    HamBand { name: "20m", lo_hz: 14.0e6, hi_hz: 14.35e6 },
-    HamBand { name: "17m", lo_hz: 18.068e6, hi_hz: 18.168e6 },
-    HamBand { name: "15m", lo_hz: 21.0e6, hi_hz: 21.45e6 },
-    HamBand { name: "12m", lo_hz: 24.89e6, hi_hz: 24.99e6 },
-    HamBand { name: "10m", lo_hz: 28.0e6, hi_hz: 29.7e6 },
-    HamBand { name: "6m", lo_hz: 50.0e6, hi_hz: 54.0e6 },
-    HamBand { name: "4m", lo_hz: 70.0e6, hi_hz: 70.5e6 },
-    HamBand { name: "2m", lo_hz: 144.0e6, hi_hz: 148.0e6 },
-    HamBand { name: "70cm", lo_hz: 420.0e6, hi_hz: 450.0e6 },
-    HamBand { name: "23cm", lo_hz: 1240.0e6, hi_hz: 1300.0e6 },
+    HamBand {
+        name: "160m",
+        lo_hz: 1.8e6,
+        hi_hz: 2.0e6,
+    },
+    HamBand {
+        name: "80m",
+        lo_hz: 3.5e6,
+        hi_hz: 4.0e6,
+    },
+    HamBand {
+        name: "60m",
+        lo_hz: 5.3515e6,
+        hi_hz: 5.3665e6,
+    },
+    HamBand {
+        name: "40m",
+        lo_hz: 7.0e6,
+        hi_hz: 7.3e6,
+    },
+    HamBand {
+        name: "30m",
+        lo_hz: 10.1e6,
+        hi_hz: 10.15e6,
+    },
+    HamBand {
+        name: "20m",
+        lo_hz: 14.0e6,
+        hi_hz: 14.35e6,
+    },
+    HamBand {
+        name: "17m",
+        lo_hz: 18.068e6,
+        hi_hz: 18.168e6,
+    },
+    HamBand {
+        name: "15m",
+        lo_hz: 21.0e6,
+        hi_hz: 21.45e6,
+    },
+    HamBand {
+        name: "12m",
+        lo_hz: 24.89e6,
+        hi_hz: 24.99e6,
+    },
+    HamBand {
+        name: "10m",
+        lo_hz: 28.0e6,
+        hi_hz: 29.7e6,
+    },
+    HamBand {
+        name: "6m",
+        lo_hz: 50.0e6,
+        hi_hz: 54.0e6,
+    },
+    HamBand {
+        name: "4m",
+        lo_hz: 70.0e6,
+        hi_hz: 70.5e6,
+    },
+    HamBand {
+        name: "2m",
+        lo_hz: 144.0e6,
+        hi_hz: 148.0e6,
+    },
+    HamBand {
+        name: "70cm",
+        lo_hz: 420.0e6,
+        hi_hz: 450.0e6,
+    },
+    HamBand {
+        name: "23cm",
+        lo_hz: 1240.0e6,
+        hi_hz: 1300.0e6,
+    },
 ];
 
 /// The band that contains `hz`.
@@ -46,8 +106,8 @@ pub fn band_name_for(hz: f64) -> &'static str {
 pub fn band_order(band: &str) -> usize {
     const ORDER: &[&str] = &[
         "2190m", "630m", "560m", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m",
-        "10m", "8m", "6m", "5m", "4m", "2m", "1.25m", "70cm", "33cm", "23cm", "13cm", "9cm",
-        "6cm", "3cm", "1.25cm", "6mm", "4mm", "2.5mm", "2mm", "1mm",
+        "10m", "8m", "6m", "5m", "4m", "2m", "1.25m", "70cm", "33cm", "23cm", "13cm", "9cm", "6cm",
+        "3cm", "1.25cm", "6mm", "4mm", "2.5mm", "2mm", "1mm",
     ];
     let b = band.to_ascii_lowercase();
     ORDER.iter().position(|o| *o == b).unwrap_or(100)
@@ -77,7 +137,9 @@ pub fn grid_valid(g: &str) -> bool {
 /// A plain call sign shape (prefix, digit, suffix); a `/P` style part is allowed.
 pub fn call_valid(call: &str) -> bool {
     let c = call.to_ascii_uppercase();
-    let core = c.split('/').fold("", |best, p| if p.len() > best.len() { p } else { best });
+    let core = c
+        .split('/')
+        .fold("", |best, p| if p.len() > best.len() { p } else { best });
     let b = core.as_bytes();
     if b.len() < 3 || b.len() > 6 || !b.iter().all(|c| c.is_ascii_alphanumeric()) {
         return false;
@@ -102,7 +164,11 @@ pub fn base_call(call: &str) -> String {
             best = part;
         }
     }
-    if best.is_empty() { c.clone() } else { best.to_owned() }
+    if best.is_empty() {
+        c.clone()
+    } else {
+        best.to_owned()
+    }
 }
 
 /// The centre (latitude, longitude) of a 2, 4, 6 or 8 character locator.
@@ -196,8 +262,15 @@ mod tests {
         assert_eq!(band_name_for(14.074e6), "20m");
         assert_eq!(band_name_for(27.0e6), "");
         assert!(band_order("160m") < band_order("70cm"));
-        assert!(call_valid("LY1ABC") && call_valid("k1abc/p") && !call_valid("ABC") && !call_valid("1ABC"));
-        assert!(grid_valid("KO24") && grid_valid("ko24pq") && !grid_valid("ZZ00") && !grid_valid("KO2"));
+        assert!(
+            call_valid("LY1ABC")
+                && call_valid("k1abc/p")
+                && !call_valid("ABC")
+                && !call_valid("1ABC")
+        );
+        assert!(
+            grid_valid("KO24") && grid_valid("ko24pq") && !grid_valid("ZZ00") && !grid_valid("KO2")
+        );
         assert_eq!(base_call("DL/LY1ABC/P"), "LY1ABC");
         assert_eq!(base_call("k1abc"), "K1ABC");
     }

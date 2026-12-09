@@ -150,7 +150,12 @@ impl DxccDb {
             }
             let idx = out.ents.len();
             let mut toks = vec![e.primary.clone()];
-            toks.extend(list.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from));
+            toks.extend(
+                list.split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(String::from),
+            );
             out.ents.push(e.clone());
             for tok in toks {
                 if tok.len() == 11
@@ -359,7 +364,10 @@ pub fn prefix_part(call: &str) -> String {
     let digit1 = |s: &str| s.len() == 1 && s.as_bytes()[0].is_ascii_digit();
     let has_digit = |s: &str| s.bytes().any(|b| b.is_ascii_digit());
     if digit1(b) {
-        let d = a.bytes().position(|c| c.is_ascii_digit()).unwrap_or(a.len());
+        let d = a
+            .bytes()
+            .position(|c| c.is_ascii_digit())
+            .unwrap_or(a.len());
         return format!("{}{b}", &a[..d]);
     }
     if digit1(a) {
@@ -371,7 +379,11 @@ pub fn prefix_part(call: &str) -> String {
     if !has_digit(b) && has_digit(a) {
         return b.to_owned();
     }
-    if a.len() <= b.len() { a.to_owned() } else { b.to_owned() }
+    if a.len() <= b.len() {
+        a.to_owned()
+    } else {
+        b.to_owned()
+    }
 }
 
 #[cfg(test)]
@@ -401,7 +413,13 @@ European Russia:          16:  29:  EU:   55.00:   -37.00:    -3.0:  UA:\n\
         assert_eq!(d.entities().len(), 6);
         assert_eq!(d.version(), "20240301");
         let h = d.lookup("DL1ABC");
-        assert!(h.name() == "Germany" && h.cqz == 14 && h.ituz == 28 && h.cont == "EU" && h.prefix == "DL");
+        assert!(
+            h.name() == "Germany"
+                && h.cqz == 14
+                && h.ituz == 28
+                && h.cont == "EU"
+                && h.prefix == "DL"
+        );
         assert!(h.entity.unwrap().lon > 9.9);
         let h = d.lookup("K1ABC");
         assert!(h.name() == "United States" && h.cqz == 5 && h.prefix == "K" && h.lon < -91.0);
@@ -429,7 +447,16 @@ European Russia:          16:  29:  EU:   55.00:   -37.00:    -3.0:  UA:\n\
             assert_eq!(name(&d, c), "Germany");
         }
         assert_eq!(d.lookup("W1AW/P").prefix, "=W1AW");
-        for c in ["DL1ABC/MM", "W1AW/MM", "W1AW/AM", "", "   ", "/", "ZZ9ZZ", "RA2AA"] {
+        for c in [
+            "DL1ABC/MM",
+            "W1AW/MM",
+            "W1AW/AM",
+            "",
+            "   ",
+            "/",
+            "ZZ9ZZ",
+            "RA2AA",
+        ] {
             assert!(d.lookup(c).entity.is_none(), "{c}");
         }
         assert_eq!(d.lookup("K1ABC/4").prefix, "K");
@@ -443,7 +470,10 @@ European Russia:          16:  29:  EU:   55.00:   -37.00:    -3.0:  UA:\n\
         let c = DxccDb::from_cty(&crlf).unwrap();
         assert_eq!(c.entities().len(), 6);
         assert_eq!(c.lookup("W1AW").prefix, "=W1AW");
-        let w = DxccDb::from_cty("Fed. Rep. of Germany: 14: 28: EU: 51.00: -10.00: -1.0: DL: DL,DA,Y2;\n").unwrap();
+        let w = DxccDb::from_cty(
+            "Fed. Rep. of Germany: 14: 28: EU: 51.00: -10.00: -1.0: DL: DL,DA,Y2;\n",
+        )
+        .unwrap();
         assert_eq!(w.lookup("Y21A").cont, "EU");
     }
 
@@ -459,9 +489,13 @@ European Russia:          16:  29:  EU:   55.00:   -37.00:    -3.0:  UA:\n\
         ] {
             assert!(DxccDb::from_cty(t).is_err(), "{t:?}");
         }
-        let bin: String = (0..200_000u32).map(|i| char::from((i * 131 + 7) as u8)).collect();
+        let bin: String = (0..200_000u32)
+            .map(|i| char::from((i * 131 + 7) as u8))
+            .collect();
         let _ = DxccDb::from_cty(&bin);
-        let q = DxccDb::from_cty("A: 1: 2: EU: 0: 0: 0: AA: ????????????,(((((,[[[[,<<<,{{{,~~~,=,;\n").unwrap();
+        let q =
+            DxccDb::from_cty("A: 1: 2: EU: 0: 0: 0: AA: ????????????,(((((,[[[[,<<<,{{{,~~~,=,;\n")
+                .unwrap();
         assert!(q.prefix_count() < 100);
         assert!(q.lookup("AA1AA").entity.is_some());
         let mut big = String::from("Big: 1: 2: EU: 0: 0: 0: BB:\n");

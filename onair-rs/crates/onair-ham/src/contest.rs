@@ -65,16 +65,76 @@ use ContestField as F;
 
 /// The contests.
 pub const CONTESTS: &[ContestDef] = &[
-    ContestDef { id: "cqww-rtty", name: "CQ WW RTTY", cabrillo: "CQ-WW-RTTY", fields: &[F::Rst, F::CqZone, F::State], cw_cut: false },
-    ContestDef { id: "cqwpx-rtty", name: "CQ WPX RTTY", cabrillo: "CQ-WPX-RTTY", fields: &[F::Rst, F::Serial], cw_cut: false },
-    ContestDef { id: "arrl-rtty", name: "ARRL RTTY Roundup", cabrillo: "ARRL-RTTY", fields: &[F::Rst, F::StateOrSerial], cw_cut: false },
-    ContestDef { id: "naqp-rtty", name: "NAQP RTTY", cabrillo: "NAQP-RTTY", fields: &[F::Name, F::State], cw_cut: false },
-    ContestDef { id: "bartg-rtty", name: "BARTG HF RTTY", cabrillo: "BARTG-RTTY", fields: &[F::Rst, F::Serial, F::Time], cw_cut: false },
-    ContestDef { id: "iaru-hf", name: "IARU HF Championship", cabrillo: "IARU-HF", fields: &[F::Rst, F::ItuZone], cw_cut: false },
-    ContestDef { id: "cqww-cw", name: "CQ WW DX CW", cabrillo: "CQ-WW-CW", fields: &[F::Rst, F::CqZone], cw_cut: true },
-    ContestDef { id: "cqwpx-cw", name: "CQ WPX CW", cabrillo: "CQ-WPX-CW", fields: &[F::Rst, F::Serial], cw_cut: true },
-    ContestDef { id: "arrl-fd", name: "ARRL Field Day", cabrillo: "ARRL-FD", fields: &[F::Class, F::Section], cw_cut: false },
-    ContestDef { id: "serial", name: "Generic serial", cabrillo: "", fields: &[F::Rst, F::Serial], cw_cut: false },
+    ContestDef {
+        id: "cqww-rtty",
+        name: "CQ WW RTTY",
+        cabrillo: "CQ-WW-RTTY",
+        fields: &[F::Rst, F::CqZone, F::State],
+        cw_cut: false,
+    },
+    ContestDef {
+        id: "cqwpx-rtty",
+        name: "CQ WPX RTTY",
+        cabrillo: "CQ-WPX-RTTY",
+        fields: &[F::Rst, F::Serial],
+        cw_cut: false,
+    },
+    ContestDef {
+        id: "arrl-rtty",
+        name: "ARRL RTTY Roundup",
+        cabrillo: "ARRL-RTTY",
+        fields: &[F::Rst, F::StateOrSerial],
+        cw_cut: false,
+    },
+    ContestDef {
+        id: "naqp-rtty",
+        name: "NAQP RTTY",
+        cabrillo: "NAQP-RTTY",
+        fields: &[F::Name, F::State],
+        cw_cut: false,
+    },
+    ContestDef {
+        id: "bartg-rtty",
+        name: "BARTG HF RTTY",
+        cabrillo: "BARTG-RTTY",
+        fields: &[F::Rst, F::Serial, F::Time],
+        cw_cut: false,
+    },
+    ContestDef {
+        id: "iaru-hf",
+        name: "IARU HF Championship",
+        cabrillo: "IARU-HF",
+        fields: &[F::Rst, F::ItuZone],
+        cw_cut: false,
+    },
+    ContestDef {
+        id: "cqww-cw",
+        name: "CQ WW DX CW",
+        cabrillo: "CQ-WW-CW",
+        fields: &[F::Rst, F::CqZone],
+        cw_cut: true,
+    },
+    ContestDef {
+        id: "cqwpx-cw",
+        name: "CQ WPX CW",
+        cabrillo: "CQ-WPX-CW",
+        fields: &[F::Rst, F::Serial],
+        cw_cut: true,
+    },
+    ContestDef {
+        id: "arrl-fd",
+        name: "ARRL Field Day",
+        cabrillo: "ARRL-FD",
+        fields: &[F::Class, F::Section],
+        cw_cut: false,
+    },
+    ContestDef {
+        id: "serial",
+        name: "Generic serial",
+        cabrillo: "",
+        fields: &[F::Rst, F::Serial],
+        cw_cut: false,
+    },
 ];
 
 pub fn contest_by_id(id: &str) -> Option<&'static ContestDef> {
@@ -133,13 +193,15 @@ pub fn cut_numbers(s: &str, all: bool) -> String {
 pub fn uncut_numbers(s: &str) -> String {
     let s = s.to_ascii_uppercase();
     let digit = s.bytes().any(|c| c.is_ascii_digit());
-    let only_cut = s.bytes().all(|c| c.is_ascii_digit() || b"TONAE".contains(&c));
+    let only_cut = s
+        .bytes()
+        .all(|c| c.is_ascii_digit() || b"TONAE".contains(&c));
     if !only_cut || (!digit && s.len() < 2) {
         return s;
     }
     const WORDS: &[&str] = &[
-        "TEN", "ONE", "NONE", "NO", "ON", "AN", "AT", "TO", "EAT", "NET", "TEA", "ANT", "TAN", "OAT",
-        "NOT", "NOTE", "TONE", "NEAT", "NAE",
+        "TEN", "ONE", "NONE", "NO", "ON", "AN", "AT", "TO", "EAT", "NET", "TEA", "ANT", "TAN",
+        "OAT", "NOT", "NOTE", "TONE", "NEAT", "NAE",
     ];
     if !digit && WORDS.contains(&s.as_str()) {
         return s;
@@ -176,12 +238,22 @@ pub struct ContestExchange(pub Vec<(ContestField, String)>);
 
 impl ContestExchange {
     pub fn get(&self, f: ContestField) -> String {
-        self.0.iter().find(|p| p.0 == f).map(|p| p.1.clone()).unwrap_or_default()
+        self.0
+            .iter()
+            .find(|p| p.0 == f)
+            .map(|p| p.1.clone())
+            .unwrap_or_default()
     }
 }
 
 /// Our exchange for the next QSO ("599 14"); each field twice when `twice`.
-pub fn exchange_text(d: &ContestDef, s: &ContestStation, serial: u32, hhmm: &str, twice: bool) -> String {
+pub fn exchange_text(
+    d: &ContestDef,
+    s: &ContestStation,
+    serial: u32,
+    hhmm: &str,
+    twice: bool,
+) -> String {
     let mut parts = Vec::new();
     for &f in d.fields {
         let ser = format!("{:03}", serial.max(1));
@@ -205,7 +277,11 @@ pub fn exchange_text(d: &ContestDef, s: &ContestStation, serial: u32, hhmm: &str
             continue;
         }
         if d.cw_cut {
-            t = if f == F::Rst { "5NN".into() } else { cut_numbers(&t, false) };
+            t = if f == F::Rst {
+                "5NN".into()
+            } else {
+                cut_numbers(&t, false)
+            };
         }
         parts.push(t);
     }
@@ -214,7 +290,12 @@ pub fn exchange_text(d: &ContestDef, s: &ContestStation, serial: u32, hhmm: &str
 }
 
 /// The macros of a contest: (name, text).
-pub fn contest_macros(d: &ContestDef, s: &ContestStation, call: &str, exch: &str) -> Vec<(&'static str, String)> {
+pub fn contest_macros(
+    d: &ContestDef,
+    s: &ContestStation,
+    call: &str,
+    exch: &str,
+) -> Vec<(&'static str, String)> {
     let me = s.my_call.to_ascii_uppercase();
     let dx = call.to_ascii_uppercase();
     if d.cw_cut {
@@ -277,13 +358,27 @@ pub fn parse_exchange(d: &ContestDef, text: &str) -> Result<ContestExchange, Str
             let nb = num.as_bytes();
             let n = || as_num(&num);
             let val = match f {
-                F::Rst if nb.len() == 3 && all_digits(&num) && (b'1'..=b'5').contains(&nb[0]) && nb[1] >= b'1' && nb[2] >= b'1' => num.clone(),
+                F::Rst
+                    if nb.len() == 3
+                        && all_digits(&num)
+                        && (b'1'..=b'5').contains(&nb[0])
+                        && nb[1] >= b'1'
+                        && nb[2] >= b'1' =>
+                {
+                    num.clone()
+                }
                 F::Serial if all_digits(&num) && num.len() <= 5 && n() > 0 => n().to_string(),
-                F::CqZone if all_digits(&num) && num.len() <= 2 && (1..=40).contains(&n()) => n().to_string(),
-                F::ItuZone if all_digits(&num) && num.len() <= 2 && (1..=90).contains(&n()) => n().to_string(),
+                F::CqZone if all_digits(&num) && num.len() <= 2 && (1..=40).contains(&n()) => {
+                    n().to_string()
+                }
+                F::ItuZone if all_digits(&num) && num.len() <= 2 && (1..=90).contains(&n()) => {
+                    n().to_string()
+                }
                 F::State if is_us_state(raw) || is_ve_province(raw) => raw.clone(),
                 F::StateOrSerial if is_us_state(raw) || is_ve_province(raw) => raw.clone(),
-                F::StateOrSerial if all_digits(&num) && num.len() <= 5 && n() > 0 => n().to_string(),
+                F::StateOrSerial if all_digits(&num) && num.len() <= 5 && n() > 0 => {
+                    n().to_string()
+                }
                 F::Name
                     if (2..=12).contains(&raw.len())
                         && raw.bytes().all(|c| c.is_ascii_alphabetic())
@@ -300,7 +395,14 @@ pub fn parse_exchange(d: &ContestDef, text: &str) -> Result<ContestExchange, Str
                     raw.clone()
                 }
                 F::Section if is_arrl_section(raw) => raw.clone(),
-                F::Time if raw.len() == 4 && all_digits(raw) && as_num(&raw[..2]) < 24 && as_num(&raw[2..]) < 60 => raw.clone(),
+                F::Time
+                    if raw.len() == 4
+                        && all_digits(raw)
+                        && as_num(&raw[..2]) < 24
+                        && as_num(&raw[2..]) < 60 =>
+                {
+                    raw.clone()
+                }
                 F::Power if raw == "KW" => raw.clone(),
                 F::Power if all_digits(&num) && num.len() <= 6 && n() > 0 => num.clone(),
                 F::Grid if grid_valid(raw) => raw[..4].to_owned(),
@@ -388,7 +490,10 @@ impl ContestLog {
             s.my_call.to_ascii_uppercase()
         );
         if !s.my_grid.is_empty() {
-            o.push_str(&format!("GRID-LOCATOR: {}\n", s.my_grid.to_ascii_uppercase()));
+            o.push_str(&format!(
+                "GRID-LOCATOR: {}\n",
+                s.my_grid.to_ascii_uppercase()
+            ));
         }
         for q in &self.q {
             o.push_str(&self.cabrillo_line(q, &s.my_call));
@@ -431,26 +536,51 @@ mod tests {
         };
         let ww = c("cqww-rtty");
         assert_eq!(exchange_text(ww, &s, 1, "", false), "599 15");
-        assert_eq!(exchange_text(c("cqwpx-rtty"), &s, 7, "", true), "599 007 599 007");
+        assert_eq!(
+            exchange_text(c("cqwpx-rtty"), &s, 7, "", true),
+            "599 007 599 007"
+        );
         assert_eq!(exchange_text(c("cqww-cw"), &s, 1, "", false), "5NN 15");
         assert_eq!(exchange_text(c("cqwpx-cw"), &s, 102, "", false), "5NN 1T2");
         assert_eq!(exchange_text(c("arrl-rtty"), &s, 3, "", false), "599 003");
-        assert_eq!(exchange_text(c("bartg-rtty"), &s, 3, "1234", false), "599 003 1234");
+        assert_eq!(
+            exchange_text(c("bartg-rtty"), &s, 3, "1234", false),
+            "599 003 1234"
+        );
 
         let x = parse_exchange(ww, "LY1ABC DE W1AW 599 05 MA 599 05 MA").unwrap();
         assert!(x.get(F::CqZone) == "5" && x.get(F::State) == "MA");
         let x = parse_exchange(ww, "LY1ABC DL1XYZ 599 14 599 14").unwrap();
         assert!(x.get(F::CqZone) == "14" && x.get(F::State).is_empty());
-        assert!(parse_exchange(ww, "LY1ABC DL1XYZ 599").unwrap_err().contains("zone"));
+        assert!(
+            parse_exchange(ww, "LY1ABC DL1XYZ 599")
+                .unwrap_err()
+                .contains("zone")
+        );
         let x = parse_exchange(c("cqww-cw"), "TU 5NN 14").unwrap();
         assert!(x.get(F::Rst) == "599" && x.get(F::CqZone) == "14");
-        assert_eq!(parse_exchange(c("cqwpx-cw"), "5NN 1T2").unwrap().get(F::Serial), "102");
-        assert_eq!(parse_exchange(c("arrl-rtty"), "K1ABC 599 ON ON").unwrap().get(F::StateOrSerial), "ON");
+        assert_eq!(
+            parse_exchange(c("cqwpx-cw"), "5NN 1T2")
+                .unwrap()
+                .get(F::Serial),
+            "102"
+        );
+        assert_eq!(
+            parse_exchange(c("arrl-rtty"), "K1ABC 599 ON ON")
+                .unwrap()
+                .get(F::StateOrSerial),
+            "ON"
+        );
         let x = parse_exchange(c("naqp-rtty"), "W9XYZ DE K1ABC BOB MA BOB MA").unwrap();
         assert!(x.get(F::Name) == "BOB" && x.get(F::State) == "MA");
         let x = parse_exchange(c("arrl-fd"), "K1ABC 2A EMA").unwrap();
         assert!(x.get(F::Class) == "2A" && x.get(F::Section) == "EMA");
-        assert_eq!(parse_exchange(c("iaru-hf"), "599 28").unwrap().get(F::ItuZone), "28");
+        assert_eq!(
+            parse_exchange(c("iaru-hf"), "599 28")
+                .unwrap()
+                .get(F::ItuZone),
+            "28"
+        );
         assert!(parse_exchange(c("iaru-hf"), "599 95").is_err());
         for d in CONTESTS {
             let _ = parse_exchange(d, "\u{0101}\u{0102} 9999999999999 5NN T ;;; 0000");
@@ -468,7 +598,11 @@ mod tests {
         };
         assert!(!log.dupe("W1AW", "20m", "RY"));
         log.add(q.clone());
-        assert!(log.dupe("w1aw", "20m", "RY") && !log.dupe("W1AW", "40m", "RY") && log.next_serial() == 2);
+        assert!(
+            log.dupe("w1aw", "20m", "RY")
+                && !log.dupe("W1AW", "40m", "RY")
+                && log.next_serial() == 2
+        );
         assert_eq!(
             log.cabrillo_line(&q, "LY1ABC"),
             "QSO: 14080 RY 2026-10-22 1200 LY1ABC        599 15     W1AW          599 05 MA"

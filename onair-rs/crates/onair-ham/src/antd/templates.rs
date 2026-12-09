@@ -30,18 +30,90 @@ pub struct TemplateInfo {
 }
 
 pub const TEMPLATES: &[TemplateInfo] = &[
-    TemplateInfo { id: "dipole", name: "Half-wave dipole", blurb: "A straight wire, fed in the middle. 142.65 / f(MHz) metres in total.", z0: 50.0, trim: "len" },
-    TemplateInfo { id: "invv", name: "Inverted-V", blurb: "A dipole whose legs slope down from one high point.", z0: 50.0, trim: "leg" },
-    TemplateInfo { id: "folded", name: "Folded dipole", blurb: "Two parallel half-wave wires joined at the ends; about 300 ohm.", z0: 300.0, trim: "len" },
-    TemplateInfo { id: "ocf", name: "Off-centre-fed dipole", blurb: "A half-wave wire fed about a third from one end.", z0: 200.0, trim: "len" },
-    TemplateInfo { id: "efhw", name: "End-fed half-wave", blurb: "A half-wave wire fed at one end against a short counterpoise.", z0: 2450.0, trim: "len" },
-    TemplateInfo { id: "g5rv", name: "G5RV-like", blurb: "1.5 wavelength flat top with a half-wave of 450-ohm ladder line.", z0: 50.0, trim: "top" },
-    TemplateInfo { id: "delta", name: "Delta loop", blurb: "A full-wave triangle, apex up, fed in the middle of the bottom side.", z0: 100.0, trim: "per" },
-    TemplateInfo { id: "quadloop", name: "Quad loop", blurb: "A full-wave square loop, fed in the middle of the bottom side.", z0: 100.0, trim: "per" },
-    TemplateInfo { id: "yagi", name: "Yagi-Uda", blurb: "Reflector, driven element and directors on a boom.", z0: 50.0, trim: "de" },
-    TemplateInfo { id: "quad", name: "Cubical quad (2 element)", blurb: "A driven square loop and a slightly larger reflector loop.", z0: 100.0, trim: "per" },
-    TemplateInfo { id: "vertical", name: "Vertical with radials", blurb: "A quarter-wave vertical with horizontal radials just above the ground.", z0: 50.0, trim: "len" },
-    TemplateInfo { id: "groundplane", name: "Ground plane", blurb: "A quarter-wave vertical with four radials sloping down 45 degrees.", z0: 50.0, trim: "len" },
+    TemplateInfo {
+        id: "dipole",
+        name: "Half-wave dipole",
+        blurb: "A straight wire, fed in the middle. 142.65 / f(MHz) metres in total.",
+        z0: 50.0,
+        trim: "len",
+    },
+    TemplateInfo {
+        id: "invv",
+        name: "Inverted-V",
+        blurb: "A dipole whose legs slope down from one high point.",
+        z0: 50.0,
+        trim: "leg",
+    },
+    TemplateInfo {
+        id: "folded",
+        name: "Folded dipole",
+        blurb: "Two parallel half-wave wires joined at the ends; about 300 ohm.",
+        z0: 300.0,
+        trim: "len",
+    },
+    TemplateInfo {
+        id: "ocf",
+        name: "Off-centre-fed dipole",
+        blurb: "A half-wave wire fed about a third from one end.",
+        z0: 200.0,
+        trim: "len",
+    },
+    TemplateInfo {
+        id: "efhw",
+        name: "End-fed half-wave",
+        blurb: "A half-wave wire fed at one end against a short counterpoise.",
+        z0: 2450.0,
+        trim: "len",
+    },
+    TemplateInfo {
+        id: "g5rv",
+        name: "G5RV-like",
+        blurb: "1.5 wavelength flat top with a half-wave of 450-ohm ladder line.",
+        z0: 50.0,
+        trim: "top",
+    },
+    TemplateInfo {
+        id: "delta",
+        name: "Delta loop",
+        blurb: "A full-wave triangle, apex up, fed in the middle of the bottom side.",
+        z0: 100.0,
+        trim: "per",
+    },
+    TemplateInfo {
+        id: "quadloop",
+        name: "Quad loop",
+        blurb: "A full-wave square loop, fed in the middle of the bottom side.",
+        z0: 100.0,
+        trim: "per",
+    },
+    TemplateInfo {
+        id: "yagi",
+        name: "Yagi-Uda",
+        blurb: "Reflector, driven element and directors on a boom.",
+        z0: 50.0,
+        trim: "de",
+    },
+    TemplateInfo {
+        id: "quad",
+        name: "Cubical quad (2 element)",
+        blurb: "A driven square loop and a slightly larger reflector loop.",
+        z0: 100.0,
+        trim: "per",
+    },
+    TemplateInfo {
+        id: "vertical",
+        name: "Vertical with radials",
+        blurb: "A quarter-wave vertical with horizontal radials just above the ground.",
+        z0: 50.0,
+        trim: "len",
+    },
+    TemplateInfo {
+        id: "groundplane",
+        name: "Ground plane",
+        blurb: "A quarter-wave vertical with four radials sloping down 45 degrees.",
+        z0: 50.0,
+        trim: "len",
+    },
 ];
 
 pub fn find_template(id: &str) -> Option<&'static TemplateInfo> {
@@ -66,7 +138,13 @@ pub fn param_value(p: &[TParam], key: &str, dflt: f64) -> f64 {
 }
 
 fn p(key: &'static str, label: &'static str, value: f64, lo: f64, hi: f64) -> TParam {
-    TParam { key, label, value, lo, hi }
+    TParam {
+        key,
+        label,
+        value,
+        lo,
+        hi,
+    }
 }
 
 /// The parameters of a template with their defaults for this frequency.
@@ -97,7 +175,13 @@ pub fn template_params(id: &str, f: f64) -> Vec<TParam> {
         }
         "g5rv" => {
             v.push(p("top", "Flat top", 1.47 * l, 0.5 * l, 2.5 * l));
-            v.push(p("ladder", "Ladder line length", 0.49 * l, 0.05 * l, 1.5 * l));
+            v.push(p(
+                "ladder",
+                "Ladder line length",
+                0.49 * l,
+                0.05 * l,
+                1.5 * l,
+            ));
             v.push(p("lz0", "Ladder line impedance", 450.0, 100.0, 700.0));
             v.push(p("lvf", "Ladder line velocity factor", 0.97, 0.5, 1.0));
         }
@@ -105,12 +189,30 @@ pub fn template_params(id: &str, f: f64) -> Vec<TParam> {
         "yagi" => {
             v.push(p("n", "Elements", 3.0, 2.0, 12.0));
             v.push(p("refl", "Reflector length", 0.495 * l, 0.4 * l, 0.6 * l));
-            v.push(p("de", "Driven element length", 0.473 * l, 0.4 * l, 0.55 * l));
-            v.push(p("dir", "First director length", 0.440 * l, 0.35 * l, 0.5 * l));
+            v.push(p(
+                "de",
+                "Driven element length",
+                0.473 * l,
+                0.4 * l,
+                0.55 * l,
+            ));
+            v.push(p(
+                "dir",
+                "First director length",
+                0.440 * l,
+                0.35 * l,
+                0.5 * l,
+            ));
             v.push(p("sp", "Spacing scale", 1.0, 0.5, 2.0));
         }
         "quad" => {
-            v.push(p("per", "Driven loop perimeter", 1.02 * l, 0.8 * l, 1.2 * l));
+            v.push(p(
+                "per",
+                "Driven loop perimeter",
+                1.02 * l,
+                0.8 * l,
+                1.2 * l,
+            ));
             v.push(p("rper", "Reflector perimeter", 1.05 * l, 0.8 * l, 1.3 * l));
             v.push(p("sp", "Spacing", 0.15 * l, 0.05 * l, 0.3 * l));
         }
@@ -119,7 +221,13 @@ pub fn template_params(id: &str, f: f64) -> Vec<TParam> {
             v.push(p("len", "Vertical length", 71.3 / fm, 0.15 * l, 0.7 * l));
             v.push(p("rad", "Radial length", 0.25 * l, 0.05 * l, 0.6 * l));
             v.push(p("nr", "Radials", 4.0, 0.0, 16.0));
-            v.push(p("droop", "Radial droop (degrees)", if gp { 45.0 } else { 0.0 }, 0.0, 80.0));
+            v.push(p(
+                "droop",
+                "Radial droop (degrees)",
+                if gp { 45.0 } else { 0.0 },
+                0.0,
+                80.0,
+            ));
             let bh = if gp {
                 if hf(f) { 0.25 * l } else { 0.0 }
             } else {
@@ -171,7 +279,11 @@ pub fn build_template(id: &str, f: f64, prm: &[TParam], ground: Option<Ground>) 
         name: id.to_owned(),
         ..Model::default()
     };
-    m.ground.kind = if hf(f) { GroundType::Real } else { GroundType::Free };
+    m.ground.kind = if hf(f) {
+        GroundType::Real
+    } else {
+        GroundType::Free
+    };
     if let Some(g) = ground {
         m.ground = g;
     }
@@ -194,8 +306,16 @@ pub fn build_template(id: &str, f: f64, prm: &[TParam], ground: Option<Ground>) 
             let leg = v("leg", 0.2435 * l);
             let d = v("droop", 45.0).to_radians();
             h = h.max(leg * d.sin() + 0.05 * l * f64::from(u8::from(!free)));
-            w(&mut m, v3(0.0, -leg * d.cos(), h - leg * d.sin()), v3(0.0, 0.0, h));
-            w(&mut m, v3(0.0, 0.0, h), v3(0.0, leg * d.cos(), h - leg * d.sin()));
+            w(
+                &mut m,
+                v3(0.0, -leg * d.cos(), h - leg * d.sin()),
+                v3(0.0, 0.0, h),
+            );
+            w(
+                &mut m,
+                v3(0.0, 0.0, h),
+                v3(0.0, leg * d.cos(), h - leg * d.sin()),
+            );
             m.sources.push(Source::at(0, 1.0));
             n.push_str("the apex height is raised when the legs would touch the ground");
         }
@@ -204,7 +324,11 @@ pub fn build_template(id: &str, f: f64, prm: &[TParam], ground: Option<Ground>) 
             let s = v("s", l / 100.0);
             w(&mut m, v3(0.0, -len / 2.0, h), v3(0.0, len / 2.0, h));
             w(&mut m, v3(0.0, len / 2.0, h), v3(0.0, len / 2.0, h + s));
-            w(&mut m, v3(0.0, len / 2.0, h + s), v3(0.0, -len / 2.0, h + s));
+            w(
+                &mut m,
+                v3(0.0, len / 2.0, h + s),
+                v3(0.0, -len / 2.0, h + s),
+            );
             w(&mut m, v3(0.0, -len / 2.0, h + s), v3(0.0, -len / 2.0, h));
             m.sources.push(Source::at(0, 0.5));
         }
@@ -249,7 +373,9 @@ pub fn build_template(id: &str, f: f64, prm: &[TParam], ground: Option<Ground>) 
             w(&mut m, v3(0.0, s / 2.0, z0), v3(0.0, 0.0, top));
             w(&mut m, v3(0.0, 0.0, top), v3(0.0, -s / 2.0, z0));
             m.sources.push(Source::at(0, 0.5));
-            n.push_str("fed in the middle of the bottom side: horizontal polarisation, about 100-120 ohm");
+            n.push_str(
+                "fed in the middle of the bottom side: horizontal polarisation, about 100-120 ohm",
+            );
         }
         "quadloop" => {
             let s = v("per", 1.02 * l) / 4.0;
@@ -298,7 +424,11 @@ pub fn build_template(id: &str, f: f64, prm: &[TParam], ground: Option<Ground>) 
             let d = v("droop", 0.0).to_radians();
             let nr = v("nr", 4.0).round().clamp(0.0, 16.0) as usize;
             if ground.is_none() && id == "vertical" {
-                m.ground.kind = if hf(f) { GroundType::Real } else { GroundType::Perfect };
+                m.ground.kind = if hf(f) {
+                    GroundType::Real
+                } else {
+                    GroundType::Perfect
+                };
             }
             let gnd = m.ground.kind != GroundType::Free;
             let on_ground = gnd && h <= 1e-6;
@@ -313,7 +443,11 @@ pub fn build_template(id: &str, f: f64, prm: &[TParam], ground: Option<Ground>) 
                     w(
                         &mut m,
                         v3(0.0, 0.0, h),
-                        v3(rad * d.cos() * az.cos(), rad * d.cos() * az.sin(), h - rad * d.sin()),
+                        v3(
+                            rad * d.cos() * az.cos(),
+                            rad * d.cos() * az.sin(),
+                            h - rad * d.sin(),
+                        ),
                     );
                 }
             }
@@ -345,7 +479,14 @@ fn square(m: &mut Model, x0: f64, z0: f64, s: f64, r: f64) {
 /// Move one parameter until the feed reactance is zero at `f` (bisection
 /// between grid points where X changes sign; else the lowest SWR). Returns
 /// the impedance there.
-pub fn trim_param(id: &str, f: f64, prm: &mut [TParam], key: &str, ground: Option<Ground>, z0: f64) -> Option<num_complex::Complex64> {
+pub fn trim_param(
+    id: &str,
+    f: f64,
+    prm: &mut [TParam],
+    key: &str,
+    ground: Option<Ground>,
+    z0: f64,
+) -> Option<num_complex::Complex64> {
     let idx = prm.iter().position(|p| p.key == key)?;
     let (lo, hi, cur) = (prm[idx].lo, prm[idx].hi, prm[idx].value);
     let mut z_at = |x: f64| {
@@ -357,14 +498,19 @@ pub fn trim_param(id: &str, f: f64, prm: &mut [TParam], key: &str, ground: Optio
         s.ok.then_some(s.zin)
     };
     const N: usize = 16;
-    let xs: Vec<f64> = (0..=N).map(|i| lo + (hi - lo) * i as f64 / N as f64).collect();
+    let xs: Vec<f64> = (0..=N)
+        .map(|i| lo + (hi - lo) * i as f64 / N as f64)
+        .collect();
     let zs: Vec<Option<num_complex::Complex64>> = xs.iter().map(|&x| z_at(x)).collect();
     let mut bracket = None;
     let mut best_d = f64::MAX;
     for i in 0..N {
-        let (Some(a), Some(b)) = (zs[i], zs[i + 1]) else { continue };
+        let (Some(a), Some(b)) = (zs[i], zs[i + 1]) else {
+            continue;
+        };
         if (a.im <= 0.0) != (b.im <= 0.0) && a.norm() < 1e5 && b.norm() < 1e5 {
-            let d = (0.5 * (a.re + b.re) - z0).abs() + (0.5 * (xs[i] + xs[i + 1]) - cur).abs() / (hi - lo) * z0;
+            let d = (0.5 * (a.re + b.re) - z0).abs()
+                + (0.5 * (xs[i] + xs[i + 1]) - cur).abs() / (hi - lo) * z0;
             if d < best_d {
                 best_d = d;
                 bracket = Some(i);

@@ -43,10 +43,18 @@ pub struct B2Message {
 impl B2Message {
     /// The first value of a field (the name is not case-sensitive), or "".
     pub fn get(&self, key: &str) -> &str {
-        self.headers.iter().find(|h| h.0.eq_ignore_ascii_case(key)).map(|h| h.1.as_str()).unwrap_or("")
+        self.headers
+            .iter()
+            .find(|h| h.0.eq_ignore_ascii_case(key))
+            .map(|h| h.1.as_str())
+            .unwrap_or("")
     }
     pub fn get_all(&self, key: &str) -> Vec<&str> {
-        self.headers.iter().filter(|h| h.0.eq_ignore_ascii_case(key)).map(|h| h.1.as_str()).collect()
+        self.headers
+            .iter()
+            .filter(|h| h.0.eq_ignore_ascii_case(key))
+            .map(|h| h.1.as_str())
+            .collect()
     }
     /// Replaces every value of the field.
     pub fn set(&mut self, key: &str, value: &str) {
@@ -86,7 +94,11 @@ fn canonical_key(k: &str) -> String {
     let mut up = true;
     k.chars()
         .map(|c| {
-            let o = if up { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() };
+            let o = if up {
+                c.to_ascii_uppercase()
+            } else {
+                c.to_ascii_lowercase()
+            };
             up = o == '-';
             o
         })
@@ -94,22 +106,28 @@ fn canonical_key(k: &str) -> String {
 }
 
 fn trim(s: &str) -> &str {
-    s.trim_start_matches([' ', '\t']).trim_end_matches([' ', '\t', '\r', '\n'])
+    s.trim_start_matches([' ', '\t'])
+        .trim_end_matches([' ', '\t', '\r', '\n'])
 }
 
 /// MD5 (RFC 1321).
 pub fn md5(msg: &[u8]) -> [u8; 16] {
     const K: [u32; 64] = [
-        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1,
-        0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453,
-        0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942,
-        0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05,
-        0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d,
-        0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
+        0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193,
+        0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d,
+        0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed,
+        0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122,
+        0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa,
+        0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244,
+        0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
+        0xeb86d391,
     ];
     const S: [u32; 64] = [
-        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4,
-        11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
+        9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10,
+        15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
     ];
     let mut h = [0x67452301u32, 0xefcdab89, 0x98badcfe, 0x10325476];
     let mut m = msg.to_vec();
@@ -180,15 +198,17 @@ pub fn generate_mid(callsign: &str, when: i64, salt: u32) -> String {
 /// published Winlink salt.
 pub fn secure_login_response(challenge: &str, password: &str) -> String {
     const SALT: [u8; 64] = [
-        77, 197, 101, 206, 190, 249, 93, 200, 51, 243, 93, 237, 71, 94, 239, 138, 68, 108, 70, 185, 225, 137, 217, 16, 51, 122, 193, 48, 194,
-        195, 198, 175, 172, 169, 70, 84, 61, 62, 104, 186, 114, 52, 61, 168, 66, 129, 192, 208, 187, 249, 232, 193, 41, 113, 41, 45, 240, 16,
-        29, 228, 208, 228, 61, 20,
+        77, 197, 101, 206, 190, 249, 93, 200, 51, 243, 93, 237, 71, 94, 239, 138, 68, 108, 70, 185,
+        225, 137, 217, 16, 51, 122, 193, 48, 194, 195, 198, 175, 172, 169, 70, 84, 61, 62, 104,
+        186, 114, 52, 61, 168, 66, 129, 192, 208, 187, 249, 232, 193, 41, 113, 41, 45, 240, 16, 29,
+        228, 208, 228, 61, 20,
     ];
     let mut p = challenge.as_bytes().to_vec();
     p.extend_from_slice(password.as_bytes());
     p.extend_from_slice(&SALT);
     let d = md5(&p);
-    let pr = (((d[3] & 0x3F) as u32) << 24) | ((d[2] as u32) << 16) | ((d[1] as u32) << 8) | d[0] as u32;
+    let pr =
+        (((d[3] & 0x3F) as u32) << 24) | ((d[2] as u32) << 16) | ((d[1] as u32) << 8) | d[0] as u32;
     let s = format!("{pr:08}");
     s[s.len() - 8..].to_string()
 }
@@ -220,7 +240,9 @@ fn b64dec(s: &str) -> Vec<u8> {
     let mut o = Vec::new();
     let (mut acc, mut bits) = (0u32, 0);
     for c in s.bytes() {
-        let Some(p) = A.iter().position(|&x| x == c) else { continue };
+        let Some(p) = A.iter().position(|&x| x == c) else {
+            continue;
+        };
         acc = (acc << 6) | p as u32;
         bits += 6;
         if bits >= 8 {
@@ -253,7 +275,10 @@ pub fn q_decode_title(t: &str) -> String {
                         if txt[k] == b'_' {
                             raw.push(b' ');
                         } else if txt[k] == b'=' {
-                            match (txt.get(k + 1).and_then(|&c| hexv(c)), txt.get(k + 2).and_then(|&c| hexv(c))) {
+                            match (
+                                txt.get(k + 1).and_then(|&c| hexv(c)),
+                                txt.get(k + 2).and_then(|&c| hexv(c)),
+                            ) {
                                 (Some(h), Some(l)) => {
                                     raw.push(h * 16 + l);
                                     k += 2;
@@ -269,7 +294,11 @@ pub fn q_decode_title(t: &str) -> String {
                     raw = b64dec(&t[q2 + 1..end]);
                 }
                 if matches!(cs.as_str(), "iso-8859-1" | "latin1" | "windows-1252") {
-                    raw = raw.iter().map(|&c| c as char).collect::<String>().into_bytes();
+                    raw = raw
+                        .iter()
+                        .map(|&c| c as char)
+                        .collect::<String>()
+                        .into_bytes();
                 }
                 // white space between two encoded words is dropped (RFC 2047)
                 if last_word {
@@ -296,7 +325,15 @@ static MID_COUNTER: AtomicU32 = AtomicU32::new(0);
 
 /// A new private message with Mid, Date, Type, From, Mbo, To, Subject, Body (text/plain ISO-8859-1, 8bit) and the files. A body with
 /// LF only gets CR LF.
-pub fn make_message(from: &str, to: &[&str], cc: &[&str], subject: &str, body: &str, files: Vec<B2File>, when: i64) -> B2Message {
+pub fn make_message(
+    from: &str,
+    to: &[&str],
+    cc: &[&str],
+    subject: &str,
+    body: &str,
+    files: Vec<B2File>,
+    when: i64,
+) -> B2Message {
     let mut m = B2Message::default();
     let salt = MID_COUNTER.fetch_add(1, Ordering::Relaxed) + 1;
     m.set("Mid", &generate_mid(from, when, salt));
@@ -309,7 +346,14 @@ pub fn make_message(from: &str, to: &[&str], cc: &[&str], subject: &str, body: &
     for c in cc {
         m.add("Cc", c);
     }
-    m.set("Subject", &q_encode_title(if subject.is_empty() { "No subject" } else { subject }));
+    m.set(
+        "Subject",
+        &q_encode_title(if subject.is_empty() {
+            "No subject"
+        } else {
+            subject
+        }),
+    );
     m.set("Mbo", from);
     m.set("Content-Type", "text/plain; charset=ISO-8859-1");
     m.set("Content-Transfer-Encoding", "8bit");
@@ -331,10 +375,17 @@ pub fn encode_message(input: &B2Message) -> Vec<u8> {
     m.set("Body", &m.body.len().to_string());
     m.headers.retain(|h| !h.0.eq_ignore_ascii_case("File"));
     for f in &input.files {
-        m.add("File", &format!("{} {}", f.data.len(), q_encode_title(&f.name)));
+        m.add(
+            "File",
+            &format!("{} {}", f.data.len(), q_encode_title(&f.name)),
+        );
     }
-    let mut rest: Vec<(String, String)> =
-        m.headers.iter().filter(|h| !h.0.eq_ignore_ascii_case("Mid")).map(|h| (canonical_key(&h.0), trim(&h.1).to_string())).collect();
+    let mut rest: Vec<(String, String)> = m
+        .headers
+        .iter()
+        .filter(|h| !h.0.eq_ignore_ascii_case("Mid"))
+        .map(|h| (canonical_key(&h.0), trim(&h.1).to_string()))
+        .collect();
     rest.sort_by(|a, b| a.0.cmp(&b.0));
     let mut head = format!("Mid: {}\r\n", m.mid());
     for h in &rest {
@@ -362,7 +413,9 @@ pub fn parse_message(d: &[u8]) -> Result<B2Message, String> {
         p += 1;
     }
     loop {
-        let Some(e) = d[p..].iter().position(|&c| c == b'\n').map(|x| x + p) else { return Err("header not ended".into()) };
+        let Some(e) = d[p..].iter().position(|&c| c == b'\n').map(|x| x + p) else {
+            return Err("header not ended".into());
+        };
         let mut line = String::from_utf8_lossy(&d[p..e]).into_owned();
         p = e + 1;
         if line.ends_with('\r') {
@@ -378,7 +431,10 @@ pub fn parse_message(d: &[u8]) -> Result<B2Message, String> {
             continue;
         }
         match line.find(':') {
-            Some(c) if c > 0 => m.headers.push((canonical_key(trim(&line[..c])), trim(&line[c + 1..]).to_string())),
+            Some(c) if c > 0 => m.headers.push((
+                canonical_key(trim(&line[..c])),
+                trim(&line[c + 1..]).to_string(),
+            )),
             _ => return Err(format!("bad header line: {line}")),
         }
     }
@@ -405,13 +461,16 @@ pub fn parse_message(d: &[u8]) -> Result<B2Message, String> {
     m.body = section(&mut p, body_len as usize).ok_or("body shorter than its Body field")?;
     let fields: Vec<String> = m.get_all("File").into_iter().map(String::from).collect();
     for v in fields {
-        let Some(sp) = v.find(' ') else { return Err(format!("bad File field: {v}")) };
+        let Some(sp) = v.find(' ') else {
+            return Err(format!("bad File field: {v}"));
+        };
         let name = q_decode_title(&v[sp + 1..]);
         let len = crate::util::atoi(&v[..sp]);
         if len < 0 {
             return Err(format!("file shorter than its File field: {name}"));
         }
-        let data = section(&mut p, len as usize).ok_or_else(|| format!("file shorter than its File field: {name}"))?;
+        let data = section(&mut p, len as usize)
+            .ok_or_else(|| format!("file shorter than its File field: {name}"))?;
         m.files.push(B2File { name, data });
     }
     Ok(m)
@@ -428,7 +487,10 @@ mod tests {
     #[test]
     fn md5_known_answers() {
         assert_eq!(hex(&md5(b"")), "d41d8cd98f00b204e9800998ecf8427e");
-        assert_eq!(hex(&md5(b"The quick brown fox jumps over the lazy dog")), "9e107d9d372bb6826bd81d3542a419d6");
+        assert_eq!(
+            hex(&md5(b"The quick brown fox jumps over the lazy dog")),
+            "9e107d9d372bb6826bd81d3542a419d6"
+        );
         assert_eq!(hex(&md5(&[b'a'; 1000])), "cabe45dcc9ae5b66ba86600cca6b8ba8");
     }
 
@@ -436,7 +498,10 @@ mod tests {
     fn mid_and_date() {
         let a = generate_mid("LY1ABC", 1_700_000_000, 1);
         assert_eq!(a.len(), 12);
-        assert!(a.bytes().all(|c| c.is_ascii_uppercase() || (b'2'..=b'7').contains(&c)));
+        assert!(
+            a.bytes()
+                .all(|c| c.is_ascii_uppercase() || (b'2'..=b'7').contains(&c))
+        );
         assert_ne!(a, generate_mid("LY1ABC", 1_700_000_000, 2));
         assert_eq!(b2_date(1_700_000_000), "2023/11/14 22:13");
     }
@@ -456,14 +521,34 @@ mod tests {
         let e = q_encode_title("Labas, Kaunasė?");
         assert!(e.starts_with("=?utf-8?q?") && e.is_ascii());
         assert_eq!(q_decode_title(&e), "Labas, Kaunasė?");
-        assert_eq!(q_decode_title("=?ISO-8859-1?Q?K=F8benhavn?= =?utf-8?b?w6Y=?="), "Københavnæ");
+        assert_eq!(
+            q_decode_title("=?ISO-8859-1?Q?K=F8benhavn?= =?utf-8?b?w6Y=?="),
+            "Københavnæ"
+        );
         assert_eq!(q_decode_title("a =?x?q?bad"), "a =?x?q?bad");
     }
 
     #[test]
     fn message_round_trip() {
-        let files = vec![B2File { name: "a.txt".into(), data: b"file\r\ndata".to_vec() }, B2File { name: "ė.bin".into(), data: vec![0, 1, 2] }];
-        let m = make_message("LY1ABC", &["LY2XYZ", "x@example.com"], &["LY3Q"], "Test ė", "line 1\nline 2\r\n", files, 1_700_000_000);
+        let files = vec![
+            B2File {
+                name: "a.txt".into(),
+                data: b"file\r\ndata".to_vec(),
+            },
+            B2File {
+                name: "ė.bin".into(),
+                data: vec![0, 1, 2],
+            },
+        ];
+        let m = make_message(
+            "LY1ABC",
+            &["LY2XYZ", "x@example.com"],
+            &["LY3Q"],
+            "Test ė",
+            "line 1\nline 2\r\n",
+            files,
+            1_700_000_000,
+        );
         assert_eq!(m.body, b"line 1\r\nline 2\r\n");
         let raw = encode_message(&m);
         let s = String::from_utf8_lossy(&raw);
