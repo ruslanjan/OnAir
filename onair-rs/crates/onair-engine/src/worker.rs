@@ -221,6 +221,9 @@ pub(crate) struct Worker {
     spec_seq: u64,
     status: RxStatus,
     buf: Vec<Complex32>,
+    /// Running mean of the input, removed from every sample (the DC spike of
+    /// most radios). The C++ engine does the same in `IqCorrector`.
+    dc: Complex32,
     pace: Option<(Instant, f64)>,
     seconds: f64,
 
@@ -294,6 +297,7 @@ impl Worker {
             spec_seq: 0,
             status: RxStatus::default(),
             buf: Vec::new(),
+            dc: Complex32::default(),
             pace: None,
             seconds: 0.0,
             audio_ctl: AudioCtl::new(),
@@ -1016,6 +1020,7 @@ impl Worker {
             return self.wait_until(Instant::now() + Duration::from_millis(2));
         }
         self.backoff = BACKOFF_FIRST;
+        remove_dc(&mut self.buf[..n], &mut self.dc);
         let block = &self.buf[..n];
         self.seconds += n as f64 / self.rate;
         self.shared
@@ -1281,5 +1286,44 @@ fn describe_kind(k: &SourceKind) -> String {
         SourceKind::RtlUsb { index } => format!("RTL-SDR USB #{index}"),
         SourceKind::Device { driver, args } if args.is_empty() => format!("Radio {driver}"),
         SourceKind::Device { driver, args } => format!("Radio {driver} ({args})"),
+    }
+}
+
+/// One-pole DC remover: the time constant is 2^15 samples (about 14 ms at
+/// 2.4 Msps), so only a few hertz around 0 Hz are removed. A sample that is
+/// not finite is not added to the mean.
+fn remove_dc(block: &mut [Complex32], dc: &mut Complex32) {
+    const K: f32 = 1.0 / 32768.0;
+    for s in block {
+        if s.re.is_finite() && s.im.is_finite() {
+            *dc += (*s - *dc) * K;
+        }
+        *s -= *dc;
+    }
+}
+
+#[cfg(test)]
+mod dc_tests {
+    use super::*;
+
+    #[test]
+    fn dc_spike_is_removed_and_tone_kept() {
+        let mut dc = Complex32::default();
+        let n = 400_000;
+        let mut v: Vec<Complex32> = (0..n)
+            .map(|i| {
+                let ph = 2.0 * std::f32::consts::PI * 0.01 * i as f32;
+                Complex32::new(0.4 + ph.cos(), 0.4 + ph.sin())
+            })
+            .collect();
+        remove_dc(&mut v, &mut dc);
+        let tail = &v[n - 100_000..];
+        let mean = tail.iter().sum::<Complex32>() / tail.len() as f32;
+        assert!(mean.norm() < 0.01, "mean {mean}");
+        let p = tail.iter().map(|s| s.norm_sqr()).sum::<f32>() / tail.len() as f32;
+        assert!((p - 1.0).abs() < 0.05, "power {p}");
+        let mut nan = [Complex32::new(f32::NAN, 0.0)];
+        remove_dc(&mut nan, &mut dc);
+        assert!(dc.re.is_finite());
     }
 }
