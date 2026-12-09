@@ -76,7 +76,8 @@ impl FeedId {
 }
 
 /// The feed settings.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct FeedConfig {
     pub sbs: bool,
     pub beast: bool,
@@ -851,7 +852,7 @@ mod tests {
         assert_eq!(f.status(FeedId::AprsIs).state, "needs a callsign");
         assert!(!f.status(FeedId::Ble).active);
         let conn = |id| {
-            let mut s = TcpStream::connect(("127.0.0.1", f.port(id).unwrap())).unwrap();
+            let s = TcpStream::connect(("127.0.0.1", f.port(id).unwrap())).unwrap();
             s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
             s
         };

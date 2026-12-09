@@ -33,7 +33,8 @@ pub const MAX_CLIENTS: usize = 8;
 pub const MAX_PENDING: usize = 8 << 20;
 
 /// The settings.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ShareConfig {
     pub on: bool,
     pub port: u16,

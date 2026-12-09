@@ -364,7 +364,8 @@ pub fn packets_of(e: &Event) -> Vec<Vec<u8>> {
 pub const DEFAULT_LIVE_PORT: u16 = 47290;
 
 /// The settings.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct WireConfig {
     /// The modes whose packets are captured (empty: none, all off).
     pub modes: BTreeSet<String>,

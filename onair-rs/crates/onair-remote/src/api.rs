@@ -29,7 +29,8 @@ pub const DEFAULT_PORT: u16 = 8765;
 pub const DEFAULT_MCP_PORT: u16 = 8766;
 
 /// The settings of an API listener.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ApiConfig {
     pub on: bool,
     /// 0: any free port (tests); `ApiServer::port` tells which.

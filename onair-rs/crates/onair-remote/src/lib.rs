@@ -18,7 +18,10 @@ pub mod mcp;
 pub mod mqtt;
 pub mod net;
 pub mod policy;
+pub mod pskreporter;
+pub mod services;
 pub mod share;
 pub mod wirecap;
 
 pub use bridge::{Bridge, Control, DecodeSink, DeviceEntry};
+pub use services::{NetServices, NetSettings, ServiceOptions};

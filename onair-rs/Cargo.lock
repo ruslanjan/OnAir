@@ -3344,6 +3344,7 @@ dependencies = [
  "onair-modes",
  "onair-sdr",
  "onair_net",
+ "serde",
  "serde_json",
 ]
 

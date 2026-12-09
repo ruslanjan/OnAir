@@ -16,6 +16,7 @@ onair-sdr.workspace = true
 # WebSocket frames, SHA-1 and base64, URL text).
 onair_net = { path = "../../../rust/onair_net" }
 crossbeam-channel.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
 clap.workspace = true

@@ -334,7 +334,8 @@ pub fn event_json(e: &Event) -> String {
 // ---------------------------------------------------------------- the client
 
 /// The MQTT settings.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct MqttConfig {
     pub on: bool,
     /// "host" or "host:port" (1883 when no port).
