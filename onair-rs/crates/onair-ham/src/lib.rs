@@ -10,6 +10,8 @@
 
 pub mod adif;
 pub mod band;
+pub mod contest;
 pub mod dxcc;
 pub mod log;
+pub mod spots;
 mod util;
