@@ -65,7 +65,7 @@ random / NaN / empty input.
 ## Not ported
 
 * The C++ receivers run the searches on a worker thread and drop blocks while it is busy; here the search runs inside
-  `process` (about 0.1 s for TD-SCDMA and 1 s for CDMA2000 in release) and the receiver skips a fixed span between
+  `process` (measured in release: about 0.2 s for TD-SCDMA, 0.7 s for CDMA2000) and the receiver skips a fixed span between
   blocks (0.42 s and 1 s).
 * Saving and loading the KLW / TDCS message log (`cir1` text format) and the brake pressure trend plot of the KLW screen.
 * Wall-clock "last seen" times of the cell tables, the log callback and "clear results" (the engine's reset covers it).
