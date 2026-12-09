@@ -23,6 +23,20 @@ pub type Hz = f64;
 /// requires in the Appropriate Legal Notices. Show it on the About screen.
 pub const ATTRIBUTION: &str = "Based on OnAir by Kristijonas Adomaitis - https://on-air.dev";
 
+/// The credit for the OnAir contributors that ADDITIONAL-TERMS.md (item 3) requires next to
+/// [`ATTRIBUTION`]. It links to the upstream list on purpose: do not change it to the fork.
+pub const CONTRIBUTORS_CREDIT: &str =
+    "OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md";
+
+/// The name of this fork. It is a separate Rust fork of OnAir; it is not the upstream project.
+pub const FORK_NAME: &str = "RustyAirSDR";
+/// The home of this fork. Bug reports and releases go here, not to the upstream servers.
+pub const FORK_URL: &str = "https://github.com/ruslanjan/RustyAirSDR";
+/// Where users report bugs of this fork.
+pub const ISSUES_URL: &str = "https://github.com/ruslanjan/RustyAirSDR/issues";
+/// Where the releases of this fork are.
+pub const RELEASES_URL: &str = "https://github.com/ruslanjan/RustyAirSDR/releases";
+
 /// Errors that sources and receivers return. No code may panic on bad input.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

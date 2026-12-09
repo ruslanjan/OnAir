@@ -1,8 +1,8 @@
 # Features that use the OnAir servers: not ported
 
 The Rust port does not port the C++ features that send data to, or get data from, the OnAir project servers (`*.on-air.dev`).
-This is a decision of the project owner. The Rust port works fully without these servers. Links to the documentation
-(`https://on-air.dev/docs/`) and the attribution line in the About screen stay.
+This is a decision of the project owner. The Rust port works fully without these servers. The attribution line and the
+credit for the OnAir contributors in the About screen stay, because the licence requires them (ADDITIONAL-TERMS.md).
 
 | C++ feature | C++ source | Server | Status in the Rust port |
 |---|---|---|---|
@@ -14,6 +14,27 @@ This is a decision of the project owner. The Rust port works fully without these
 | Relay for remote access | `app/webshare/webshare.cpp`, `server/web/web_relay.h` | `relay.on-air.dev` | Not ported. |
 | Rooms (shared listening rooms) | `app/rooms/` | `rooms.on-air.dev` | Not ported. |
 | Plug-in marketplace and store | `core/src/pstore/`, `app/pstore/` | `plugins.on-air.dev` | Not ported. Local plug-ins (`modes/plugins`) and codec plug-ins work from local files. |
+| Bug reports to the upstream project | upstream README, `CONTRIBUTING.md`, `docs/TROUBLESHOOTING.md` | `github.com/adswill/OnAir/issues`, Discord | Replaced. Bug reports go to https://github.com/ruslanjan/RustyAirSDR/issues (`onair_core::ISSUES_URL`). The app has a "Report a bug" link next to "Copy diagnostics" and in the About screen. |
+| Releases and release scripts | `tools/release/*.sh`, `.github/workflows/*.yml`, `packaging/` | `github.com/adswill/OnAir/releases`, `mirror.on-air.dev` | Replaced. The scripts use `ruslanjan/RustyAirSDR` (`onair_core::RELEASES_URL`). The check of the C++ update feed and the mirror links were removed from `tools/release/check_versions.sh`. |
+| Signal sample library | upstream README | `files.on-air.dev` | Not ported. No link. |
+| Donations (Ko-fi) | `.github/FUNDING.yml` | `ko-fi.com/adswill` | Removed (`FUNDING.yml` deleted). |
+| Map tile User-Agent | `onair-geo` | `+https://on-air.dev` in the User-Agent | Replaced. The User-Agent is `RustyAirSDR/<version> (+https://github.com/ruslanjan/RustyAirSDR)`. |
 | Download mirror | `app/app.h` | `mirror.on-air.dev` | Not ported. Data packs (`onair-store`) use the original sources (CelesTrak, OurAirports), only when the user turns downloads on. |
+
+## Kept on purpose
+
+- `https://on-air.dev` in the attribution line and in the `// Based on OnAir ...` notices of the source files: the licence requires it.
+- `https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md` in the contributors credit: the licence requires it.
+- Links to upstream issues in `CONTRIBUTORS.md` and `tools/gen_credits.py`: they credit the work of the original contributors.
+- The DAB transmitter lists (TII) of the data packs (`onair-store`, `packs/catalog.rs`) download from `raw.githubusercontent.com/adswill/OnAir-channels`.
+  This is a CC0 data repository on GitHub, not an OnAir server, and the download starts only when the user pushes the button.
+  To stop it, fork `OnAir-channels` and change the URL, or remove the `dab-tii-*` entries.
+
+## Upstream server code in this repository
+
+The C++ code of upstream stays in this repository as the reference for the port, with its links and server URLs unchanged
+(`app/`, `core/`, `server/`, `android/`, `relay/`, `web/`). The code that runs the upstream servers is also there
+(`tools/marketplace/server`, `tools/web/site`, the map and relay workers). The Rust port does not use any of it.
+Do not deploy it under the upstream domains.
 
 If one of these features is wanted later, add it as a separate crate that is off by default, and update this table.

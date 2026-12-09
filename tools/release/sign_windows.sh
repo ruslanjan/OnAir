@@ -12,7 +12,7 @@ command -v osslsigncode >/dev/null || { echo "osslsigncode is not installed"; ex
 PFX=$(mktemp); trap 'rm -f "$PFX"' EXIT
 printf '%s' "$WIN_SIGN_PFX_BASE64" | base64 -d > "$PFX"
 for f in "$@"; do
-  osslsigncode sign -pkcs12 "$PFX" -pass "${WIN_SIGN_PFX_PASSWORD:-}" -n "OnAir" -i "https://on-air.dev" \
+  osslsigncode sign -pkcs12 "$PFX" -pass "${WIN_SIGN_PFX_PASSWORD:-}" -n "OnAir" -i "https://github.com/ruslanjan/RustyAirSDR" \
     -ts http://timestamp.digicert.com -h sha256 -in "$f" -out "$f.signed"
   mv "$f.signed" "$f"
   echo "signed $f"

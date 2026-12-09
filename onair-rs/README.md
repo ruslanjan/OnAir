@@ -1,6 +1,8 @@
-# OnAir Rust port (onair-rs)
+# RustyAirSDR: the Rust port (onair-rs)
 
-A self-contained Rust port of a vertical slice of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.
+The code of RustyAirSDR, a separate Rust fork of OnAir SDR. Bug reports: https://github.com/ruslanjan/RustyAirSDR/issues.
+
+A self-contained Rust port of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.
 It does not change the C++ app or the `rust/` FFI workspace. The plan and the decisions are in [PLAN.md](PLAN.md).
 
 ![FM broadcast test signal with RDS](docs/screenshot-fm.png)
@@ -78,4 +80,6 @@ A code file has at most 512 lines (count with `wc -l`). When a file gets longer,
 ## Licence
 
 GPL-3.0-or-later, with the attribution term of [ADDITIONAL-TERMS.md](../ADDITIONAL-TERMS.md). The About screen and the top bar show:
-"Based on OnAir by Kristijonas Adomaitis - https://on-air.dev".
+"Based on OnAir by Kristijonas Adomaitis - https://on-air.dev". The About screen also shows the credit for the OnAir contributors
+(`onair_core::CONTRIBUTORS_CREDIT`). The links of the fork (project, issues, releases) are `onair_core::FORK_URL`, `ISSUES_URL` and
+`RELEASES_URL`; use them for new links. Do not add links to the upstream servers.

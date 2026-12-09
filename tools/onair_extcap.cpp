@@ -124,7 +124,7 @@ int capture(const ChanInfo& ci, const std::string& fifo, int port, int waitSec) 
 }
 
 void listInterfaces() {
-    printf("extcap {version=%s}{help=https://github.com/adswill/OnAir/blob/main/docs/WIRESHARK-3.8.md}\n", ONAIR_VERSION_TEXT);
+    printf("extcap {version=%s}{help=https://github.com/ruslanjan/RustyAirSDR/blob/main/docs/WIRESHARK-3.8.md}\n", ONAIR_VERSION_TEXT);
     for (const ChanInfo& c : kChans) printf("interface {value=onair_%s}{display=OnAir: %s}\n", c.id, c.display);
 }
 

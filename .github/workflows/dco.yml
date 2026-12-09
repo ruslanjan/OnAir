@@ -14,7 +14,7 @@ permissions:
 jobs:
   dco:
     name: Signed-off-by
-    if: github.event.pull_request.user.login != 'adswill' && github.event.pull_request.user.type != 'Bot'
+    if: github.event.pull_request.user.login != 'ruslanjan' && github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

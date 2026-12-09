@@ -94,7 +94,7 @@ Section "OnAir"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OnAir" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKLM "${UNINST}" "Publisher" "OnAir project"
   WriteRegStr HKLM "${UNINST}" "DisplayIcon" "$INSTDIR\OnAir.exe"
-  WriteRegStr HKLM "${UNINST}" "URLInfoAbout" "https://github.com/adswill/OnAir"
+  WriteRegStr HKLM "${UNINST}" "URLInfoAbout" "https://github.com/ruslanjan/RustyAirSDR"
   WriteRegDWORD HKLM "${UNINST}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINST}" "NoRepair" 1
   SectionGetSize 0 $0

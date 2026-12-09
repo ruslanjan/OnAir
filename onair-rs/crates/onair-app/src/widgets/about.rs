@@ -6,20 +6,20 @@
 
 use egui::{Context, Id, RichText};
 
-pub const APP_NAME: &str = "OnAir";
 pub const LICENCE: &str = "GPL-3.0-or-later";
 
 /// The lines of the About screen (also tested, so the attribution never goes missing).
 pub fn about_lines() -> Vec<String> {
     vec![
-        format!("{APP_NAME} {} (Rust port)", env!("CARGO_PKG_VERSION")),
+        format!("{} {} (Rust port)", onair_core::FORK_NAME, env!("CARGO_PKG_VERSION")),
         format!("Licence: {LICENCE}, with an additional attribution term (GPL section 7(b))."),
         onair_core::ATTRIBUTION.to_owned(),
+        onair_core::CONTRIBUTORS_CREDIT.to_owned(),
     ]
 }
 
 pub fn about_window(ctx: &Context, open: &mut bool) {
-    egui::Window::new("About OnAir")
+    egui::Window::new("About")
         .id(Id::unique("about-window"))
         .open(open)
         .collapsible(false)
@@ -27,7 +27,12 @@ pub fn about_window(ctx: &Context, open: &mut bool) {
         .show(ctx, |ui| {
             let lines = about_lines();
             ui.heading(RichText::new(&lines[0]).strong());
-            ui.label("Rust port: egui user interface, rustfft signal processing, one engine thread.");
+            ui.label("A separate Rust fork of OnAir: egui user interface, rustfft signal processing, one engine thread.");
+            ui.horizontal(|ui| {
+                ui.hyperlink_to("Project", onair_core::FORK_URL);
+                ui.hyperlink_to("Report a bug", onair_core::ISSUES_URL);
+                ui.hyperlink_to("Releases", onair_core::RELEASES_URL);
+            });
             ui.add_space(6.0);
             ui.label(&lines[1]);
             ui.label(
@@ -37,6 +42,7 @@ pub fn about_window(ctx: &Context, open: &mut bool) {
             ui.add_space(6.0);
             ui.label(RichText::new(&lines[2]).strong());
             ui.hyperlink_to("https://on-air.dev", "https://on-air.dev");
+            ui.label(&lines[3]);
         });
 }
 
@@ -52,6 +58,8 @@ mod tests {
                 .any(|x| x == "Based on OnAir by Kristijonas Adomaitis - https://on-air.dev")
         );
         assert!(l.iter().any(|x| x.contains("GPL-3.0-or-later")));
+        assert!(l.iter().any(|x| x == "OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md"));
         assert!(l[0].contains("Rust port"));
+        assert!(l[0].starts_with(onair_core::FORK_NAME));
     }
 }
