@@ -85,13 +85,21 @@ pub const IDS: &[CodecId] = &[
 ];
 
 /// The command lines of the build helper (run in the OnAir source folder).
+/// Each one asks before it downloads the codec source; `-Out <folder>`
+/// (Windows) or `--out <folder>` puts the files in another codecs folder.
 pub const BUILD_COMMANDS: &[(&str, &str)] = &[
     (
         "Windows",
-        r"powershell -ExecutionPolicy Bypass -File tools\codec-builder\build-codecs.ps1",
+        r"powershell -ExecutionPolicy Bypass -File onair-rs\tools\codecs\build-codecs.ps1 -Ids all",
     ),
-    ("macOS", "bash tools/codec-builder/build-codecs.sh"),
-    ("Linux", "bash tools/codec-builder/build-codecs.sh"),
+    (
+        "macOS",
+        "bash tools/codec-builder/build-codecs.sh --ids all",
+    ),
+    (
+        "Linux",
+        "bash tools/codec-builder/build-codecs.sh --ids all",
+    ),
 ];
 
 /// The build command for this OS.

@@ -265,7 +265,12 @@ impl Voice {
             return format!("clear voice on timeslot {}", self.tn);
         }
         match self.last_verdict {
-            Some(Verdict::Passed) | None => "no call".into(),
+            Some(Verdict::Passed) | None if onair_core::codec::available("tetra") => {
+                "no call (voice codec tetra loaded)".into()
+            }
+            Some(Verdict::Passed) | None => {
+                "no call; voice codec tetra missing (Help > Voice codecs)".into()
+            }
             Some(v) => v.text().into(),
         }
     }
@@ -294,9 +299,7 @@ impl Voice {
         }
         let passed = v == Some(Verdict::Passed);
         let wanted = self.want_tn == 0 || self.want_tn == tn;
-        let Some(wait) = self.pending.get_mut(tn.wrapping_sub(1)) else {
-            return None;
-        };
+        let wait = self.pending.get_mut(tn.wrapping_sub(1))?;
         while wait.front().is_some_and(|w| now - w.now > PENDING_SEC) {
             wait.pop_front();
             self.refused += 1;
