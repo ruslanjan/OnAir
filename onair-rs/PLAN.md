@@ -4,7 +4,7 @@ Status: the first slice is done (174 tests pass, clippy clean). See README.md. T
 
 ## 1. Scope
 
-The C++ app is about 760,000 lines in `core/`, 215,000 lines in `app/` and 409 modes. One session cannot port all of it.
+The C++ app is about 760,000 lines in `core/`, 215,000 lines in `app/` and 409 modes (now in `legacy/core/` and `legacy/app/`). One session cannot port all of it.
 This port is a **vertical slice**: a complete, working Rust app from the radio to the screen, with a small set of modes.
 The architecture lets you add more modes one at a time, with the same `Receiver` and `Generator` traits.
 
