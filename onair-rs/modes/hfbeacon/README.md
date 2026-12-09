@@ -41,3 +41,34 @@ Not ported: the HF propagation dashboard (`hfbeacon_prop`: a 24 h per-band model
 modes), saving and loading the results (the C++ results blob), the great-circle map and the plots (the tables carry the
 numbers), the beacon list editor (load a JSON file instead), radio centre planning is ported (`list::plan_centres`) but
 the engine has no retune hook to use it.
+
+## Datawell Buoy HF Link (`datawell_buoy_hf_link`)
+
+Datawell Waverider wave-buoy telemetry heard in USB (25.5 - 35.5 MHz), 81.92 symbols/s, receive only. The input is a
+48 kHz channel; the detector averages a 2048 point spectrum over +-4.9 kHz of it, finds the strongest cluster and
+guesses the format from its 90 % power width (< 35 Hz a carrier, < 205 Hz 2FSK, wider 4FSK; a setting forces one). A
+narrow discriminator chain with a 17-phase symbol clock and adapting tones gives the symbols.
+- 2FSK, the HXV format (DWR-MkIII, DWR-G, WR-SG), decoded from the Datawell reference manual: 64-bit vectors aligned
+  and repaired by the BCH(63,51) code (2 errors; the code was found from recordings by the C++ author, it is not in the
+  manual), either tone polarity (told by the displacements, then the sync word), bit slips, blocks of 18 vectors:
+  the system file (Hs, Tz, PSD maximum, temperatures, position, GPS, battery, accelerometer offsets, orientation,
+  inclination) and the 64 band directional spectrum. One decode per block (the block's system word and spectrum
+  bands, Hs and Tz, the position once known), tables of the system file and the spectrum.
+- 4FSK (HVA, DWR4): not public. The bit stream's repetition period, constant pattern and the standard CRC the frames
+  agree with are measured; frames that the CRC attempt accepts are decodes (hex), all frames a table.
+
+Test signal (port of the C++ generator): HXV vectors of a known sea state (Hs 3.40 m, Tz 7.14 s, 54.5 N 5.2 W, ...)
+at 24 dB in 100 Hz, 1.5 kHz above the tuned frequency; for the tests also inverted tones, WR-SG, a clock error and
+a 4FSK test frame of our own (0xD391, 12 bytes, CRC-16/CCITT-FALSE).
+
+Tests: every system word and at least 60 of the 64 spectrum points decoded exactly in 240 s at 24 dB, one decode per
+block, the position; offsets of 4.5 kHz (and 15 kHz with the offset setting), -2300 Hz with inverted tones and WR-SG
+vectors, a symbol clock of +-3000 ppm (measured within 1500 ppm); 15 dB in 100 Hz still locks with at most 8 lost
+vectors in 60 s; 4FSK: the 128 bit period, the D391 pattern and CRC-16/CCITT-FALSE found, every frame passes; noise
+and a plain carrier give nothing; blocks of 1, 37 and 4096 samples give the same decodes; abuse input.
+
+Changes from the C++: the input is a 48 kHz channel (the C++ took 250 ksps), so the detector sees +-4.9 kHz around
+the marker (the C++ about +-6.4 kHz); the offset setting moves it. The CRC search keeps the C++ rules.
+
+Not ported: the spectrum, bit stream, symbol scatter and displacement plots (the numbers are in the decodes and
+tables), the channel preset buttons (the channel name is shown when the frequency matches the sigidwiki list).
