@@ -8,6 +8,7 @@
 #![allow(clippy::needless_range_loop)]
 
 pub mod common;
+pub mod dstar;
 pub mod m17;
 pub mod simplex;
 
@@ -52,6 +53,29 @@ pub const MODES: &[ModeDef] = &[
         generator: Some(|| -> Box<dyn Generator> {
             Box::new(m17::signal::M17Gen::new(
                 m17::signal::test_schedule(),
+                Some(30.0),
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: dstar::rx::ID,
+            name: "D-STAR",
+            group: "Amateur - Voice & Packet",
+            blurb: "D-STAR digital voice (GMSK 4800 bit/s, 6.25 kHz), 2 m and 70 cm: callsigns, repeaters, messages and D-PRS / GPS positions (AMBE voice frames counted, not decoded)",
+            default_frequency: 145.375e6,
+            sample_rate: dstar::rx::FS,
+            source_rate: 2_000_000.0,
+            bandwidth: 6_250.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "dstar d-star dv digital voice ambe icom jarl d-prs amateur vhf uhf repeater gmsk",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(dstar::rx::DstarRx::new()) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(dstar::signal::DstarGen::new(
+                dstar::signal::test_schedule(),
                 Some(30.0),
                 1,
             ))
