@@ -1,9 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: mpt1327 (not ported yet).
+//! OnAir modes: analog and direct-mode trunking — MPT1327 trunking, TETRA DMO, LTR trunking and the OpenSky identifier
+//! (ports of `core/src/mpt1327`, `core/src/tetradmo`, `core/src/ltr` and `core/src/opensky`).
 
-use onair_core::ModeDef;
+pub mod common;
+pub mod mpt1327;
+#[cfg(test)]
+mod testutil;
+
+use onair_core::{ModeDef, ModeInfo};
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: mpt1327::ID,
+        name: "MPT1327 trunking",
+        group: "Two-way Radio",
+        blurb: "MPT1327 trunking: the control channel messages of analog trunked radio systems",
+        default_frequency: 170.0e6,
+        sample_rate: 24_000.0,
+        source_rate: 240_000.0,
+        bandwidth: 12_500.0,
+        band_center: 0.0,
+        audio: false,
+        keys: "mpt1327 mpt 1327 mpt1343 trunking trunked analog ffsk 1200 control channel aloha gtc ccsc tsc uk pmr",
+    },
+    receiver: mpt1327::receiver,
+    generator: Some(mpt1327::generator),
+}];
