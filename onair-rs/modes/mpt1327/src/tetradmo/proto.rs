@@ -121,7 +121,7 @@ struct W<'a>(&'a mut Vec<u8>);
 impl W<'_> {
     fn u(&mut self, v: u32, n: u32) {
         for i in (0..n).rev() {
-            self.0.push(((v >> i) & 1) as u8);
+            self.0.push(v.checked_shr(i).map_or(0, |x| (x & 1) as u8));
         }
     }
 }

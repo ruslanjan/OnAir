@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! Amateur radio: logbook (ADIF), DXCC, spots, contests, APRS board,
-//! antenna designer, repeaters, Winlink, EchoLink and badges.
+//! antenna designer, repeaters, Winlink and EchoLink.
 //!
 //! Owned by the platform package `ham` (see `docs/PLATFORM_PLAN.md`).
 //! Everything here is logic without a user interface; the panels are in
@@ -11,7 +11,6 @@
 pub mod adif;
 pub mod antd;
 pub mod aprs_board;
-pub mod badges;
 pub mod band;
 pub mod cluster;
 pub mod contest;
