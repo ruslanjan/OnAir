@@ -167,6 +167,9 @@ impl Source for RtlUsbSource {
             Ok(d.get_center_freq())
         })?;
         lock(&self.shared.settings).freq = used;
+        // the samples that wait are from the old frequency: the spectrum
+        // must show the new one at once
+        self.shared.queue.clear();
         Ok(f64::from(used))
     }
 

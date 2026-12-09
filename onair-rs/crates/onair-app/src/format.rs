@@ -108,25 +108,6 @@ pub fn step_digit(hz: Hz, index: usize, steps: i32) -> Hz {
     (hz.round() + f64::from(steps) * 10f64.powi(pow)).clamp(0.0, max)
 }
 
-/// Map a pixel x inside `[left, left + width]` to an offset from the centre
-/// in Hz, for a spectrum that spans `rate` Hz. Clamped to the span.
-#[cfg(test)]
-pub fn offset_from_pixel(x: f32, left: f32, width: f32, rate: f64) -> Hz {
-    if width <= 0.0 || !rate.is_finite() || rate <= 0.0 {
-        return 0.0;
-    }
-    let f = f64::from(((x - left) / width).clamp(0.0, 1.0));
-    (f - 0.5) * rate
-}
-
-/// The inverse of [`offset_from_pixel`].
-pub fn pixel_from_offset(offset: Hz, left: f32, width: f32, rate: f64) -> f32 {
-    if rate <= 0.0 || !rate.is_finite() {
-        return left + width * 0.5;
-    }
-    left + width * (offset / rate + 0.5) as f32
-}
-
 /// Round an offset to a sensible tuning step for the mode.
 pub fn snap_offset(offset: Hz, step: Hz) -> Hz {
     if step <= 0.0 {
@@ -245,18 +226,7 @@ mod tests {
     }
 
     #[test]
-    fn pixel_mapping() {
-        let rate = 2.4e6;
-        assert_eq!(offset_from_pixel(100.0, 100.0, 1000.0, rate), -1.2e6);
-        assert_eq!(offset_from_pixel(600.0, 100.0, 1000.0, rate), 0.0);
-        assert_eq!(offset_from_pixel(1100.0, 100.0, 1000.0, rate), 1.2e6);
-        // outside is clamped
-        assert_eq!(offset_from_pixel(5000.0, 100.0, 1000.0, rate), 1.2e6);
-        assert_eq!(offset_from_pixel(5.0, 100.0, 0.0, rate), 0.0);
-        for x in [100.0f32, 350.0, 600.0, 999.0] {
-            let o = offset_from_pixel(x, 100.0, 1000.0, rate);
-            assert!((pixel_from_offset(o, 100.0, 1000.0, rate) - x).abs() < 1e-3);
-        }
+    fn snapping() {
         assert_eq!(snap_offset(12_345.0, 1000.0), 12_000.0);
         assert_eq!(snap_offset(12_345.0, 0.0), 12_345.0);
     }

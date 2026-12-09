@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! The platform panels in the app: their engine taps, their windows, their
+//! places in the main window, and what they ask the app to do.
+
+use super::OnAirApp;
+use crate::panels::{EngineHost, PanelCtx, Requests, Slot};
+use egui::Ui;
+use std::sync::Arc;
+
+impl OnAirApp {
+    /// Give each panel the new engine (its taps and the decode injector).
+    pub(super) fn attach_panels(&mut self) {
+        if !self.engine.is_ok() {
+            return;
+        }
+        let injector = self.engine.decode_injector();
+        let engine = &mut self.engine;
+        let mut add = |t| engine.add_tap(t);
+        let mut host = EngineHost { add: &mut add, injector };
+        for p in &mut self.panels {
+            p.attach(&mut host);
+        }
+    }
+
+    /// Run the platform panels: `tick` for all, a window for each open one;
+    /// then do what they asked for.
+    pub(super) fn run_panels(&mut self, ctx: &egui::Context) {
+        if self.panels.is_empty() {
+            return;
+        }
+        let snap = Arc::clone(&self.snap);
+        let mut req = Requests::default();
+        let mut panels = std::mem::take(&mut self.panels);
+        let identify = self.identify.take();
+        for p in &mut panels {
+            let mut cx = PanelCtx {
+                snapshot: &snap,
+                new_decodes: &self.frame_decodes,
+                new_text: &self.frame_text,
+                mode: self.s.mode,
+                center: self.s.center,
+                offset: self.s.offset,
+                station: &self.s.station,
+                identify,
+                requests: &mut req,
+            };
+            p.tick(&mut cx);
+            let id = p.id().to_owned();
+            let mut open = self.s.open_panels.contains(&id);
+            if !open {
+                continue;
+            }
+            egui::Window::new(p.title().to_owned())
+                .id(egui::Id::unique(("platform-panel", p.id())))
+                .open(&mut open)
+                .default_size([420.0, 320.0])
+                .resizable(true)
+                .show(ctx, |ui| p.ui(ui, &mut cx));
+            if !open {
+                self.s.open_panels.remove(&id);
+            }
+        }
+        self.panels = panels;
+        // the decodes go to the panels once
+        self.frame_decodes.clear();
+        self.frame_text.clear();
+        self.apply_requests(req);
+    }
+
+    /// Let each panel draw its compact controls of `slot` (the left panel).
+    /// Returns true when a panel drew something.
+    pub(super) fn panel_slot(&mut self, ui: &mut Ui, slot: Slot) -> bool {
+        let snap = Arc::clone(&self.snap);
+        let mut req = Requests::default();
+        let mut panels = std::mem::take(&mut self.panels);
+        let mut drew = false;
+        for p in &mut panels {
+            let mut cx = PanelCtx {
+                snapshot: &snap,
+                new_decodes: &[],
+                new_text: &[],
+                mode: self.s.mode,
+                center: self.s.center,
+                offset: self.s.offset,
+                station: &self.s.station,
+                identify: None,
+                requests: &mut req,
+            };
+            drew |= p.slot_ui(slot, ui, &mut cx);
+        }
+        self.panels = panels;
+        self.apply_requests(req);
+        drew
+    }
+
+    /// True while a panel records.
+    pub(super) fn recording(&self) -> bool {
+        self.panels.iter().any(|p| p.recording())
+    }
+
+    /// Open a platform panel's window (by id).
+    pub(super) fn open_panel(&mut self, id: &str) {
+        if self.panels.iter().any(|p| p.id() == id) {
+            self.s.open_panels.insert(id.to_owned());
+        }
+    }
+
+    /// Do what the panels asked for.
+    pub(super) fn apply_requests(&mut self, req: Requests) {
+        for id in req.open {
+            self.open_panel(id);
+        }
+        if let Some(m) = req.mode
+            && onair_modes::registry::info(m).is_some()
+            && m != self.s.mode
+        {
+            self.s.mode = m;
+            self.mode_changed();
+        }
+        if let Some(c) = req.center {
+            self.s.center = c;
+        }
+        if let Some(o) = req.offset {
+            self.set_offset(o);
+        }
+        if let Some(st) = req.station {
+            self.s.station = st;
+        }
+        for c in req.commands {
+            self.send(c);
+        }
+    }
+}

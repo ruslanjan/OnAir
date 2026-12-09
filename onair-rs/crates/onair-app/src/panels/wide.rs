@@ -437,6 +437,13 @@ impl Panel for Identifier {
         }
     }
 
+    fn tick(&mut self, cx: &mut PanelCtx<'_>) {
+        // "Identify signal" of the spectrum's right-click menu
+        if let Some((lo_hz, hi_hz)) = cx.identify {
+            self.cap.start(Job::One { lo_hz, hi_hz }, self.seconds);
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let snap = cx.snapshot;
         ui.horizontal_wrapped(|ui| {

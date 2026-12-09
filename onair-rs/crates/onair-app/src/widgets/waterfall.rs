@@ -3,13 +3,17 @@
 
 //! The waterfall: a ring of spectrum rows in an egui texture, newest on top.
 //! A row is added only when `Snapshot::spectrum_seq` changes. The ring keeps
-//! the levels in dB, so a new colour map or range recolours the old rows too.
+//! the levels in dB for the whole band, so a new colour map, range, zoom or
+//! pan draws the old rows again. The texture holds only the part on the screen.
 
 use crate::colormap::{ColorMap, level};
 use egui::{Color32, ColorImage, Rect, TextureHandle, TextureOptions, Ui, pos2};
+use std::ops::Range;
 
-/// Widest texture we make (the spectrum is reduced to this many columns).
-pub const MAX_COLUMNS: usize = 2048;
+/// Widest texture we make (the view is reduced to this many columns).
+pub const MAX_COLUMNS: usize = 4096;
+/// Widest history row (a larger spectrum is reduced to this many columns).
+pub const RING_COLUMNS: usize = 4096;
 /// Tallest history in rows.
 pub const MAX_ROWS: usize = 2048;
 const MIN_ROWS: usize = 16;
@@ -144,6 +148,8 @@ pub struct Waterfall {
     lut: [Color32; 256],
     full_upload: bool,
     scratch: Vec<Color32>,
+    /// The columns of the ring that the texture shows, and its width.
+    shown: (Range<usize>, usize),
 }
 
 impl Default for Waterfall {
@@ -156,8 +162,19 @@ impl Default for Waterfall {
             lut: ColorMap::Turbo.lut(),
             full_upload: true,
             scratch: Vec::new(),
+            shown: (0..1, 1),
         }
     }
+}
+
+/// The columns of a ring of `width` columns that touch the part `lo..hi`
+/// of the band (fractions, 0 = the low edge). At least one column.
+pub fn view_columns(width: usize, lo: f64, hi: f64) -> Range<usize> {
+    let w = width.max(1);
+    let (lo, hi) = if lo.is_finite() && hi.is_finite() && hi > lo { (lo, hi) } else { (0.0, 1.0) };
+    let a = ((lo * w as f64).floor().max(0.0) as usize).min(w - 1);
+    let b = ((hi * w as f64).ceil().max(0.0) as usize).clamp(a + 1, w);
+    a..b
 }
 
 impl Waterfall {
@@ -166,9 +183,15 @@ impl Waterfall {
         self.ring.width()
     }
 
+    /// The columns on the screen and the width of the texture (tests).
+    #[cfg(test)]
+    pub fn shown(&self) -> (Range<usize>, usize) {
+        self.shown.clone()
+    }
+
     /// Moves the history `cols` columns to the right (the view moved to
     /// lower frequencies) or to the left (negative), so the old rows stay
-    /// at their frequencies after a pan or a retune.
+    /// at their frequencies after a retune.
     pub fn shift(&mut self, cols: isize) {
         if cols != 0 {
             self.ring.shift(cols);
@@ -182,31 +205,38 @@ impl Waterfall {
         self.full_upload = true;
     }
 
-    /// Add the spectrum as a row if `seq` is new. Returns true if a row was added.
-    pub fn feed(&mut self, spectrum: &[f32], seq: u64, max_columns: usize) -> bool {
+    /// Colour the part of a row that is on the screen.
+    fn render_row(&mut self, stored: usize, lo: f32, hi: f32) {
+        let (cols, tex_w) = self.shown.clone();
+        let row = self.ring.stored_row(stored);
+        let part = row.get(cols).unwrap_or(row);
+        color_row(&reduce_max(part, tex_w), &self.lut, lo, hi, &mut self.scratch);
+        self.scratch.resize(tex_w, Color32::BLACK);
+    }
+
+    /// Add the spectrum of the whole band as a row if `seq` is new. Returns
+    /// true if a row was added. The history keeps up to [`RING_COLUMNS`]
+    /// columns, so a zoom or a pan shows the old rows too.
+    pub fn feed(&mut self, spectrum: &[f32], seq: u64) -> bool {
         if spectrum.is_empty() || self.last_seq == Some(seq) {
             return false;
         }
         self.last_seq = Some(seq);
-        let cols = spectrum.len().min(max_columns.clamp(1, MAX_COLUMNS));
-        let row = reduce_max(spectrum, cols);
+        let row = reduce_max(spectrum, spectrum.len().min(RING_COLUMNS));
         if row.len() != self.ring.width() {
             self.ring = Ring::new(row.len(), self.ring.height());
             self.full_upload = true;
         }
         self.ring.push(&row);
         if !self.full_upload
-            && let (Some(tex), Some((_, lo, hi))) = (self.texture.as_mut(), self.colored)
+            && let (true, Some((_, lo, hi))) = (self.texture.is_some(), self.colored)
         {
-            color_row(
-                self.ring.stored_row(self.ring.head()),
-                &self.lut,
-                lo,
-                hi,
-                &mut self.scratch,
-            );
-            let img = ColorImage::new([self.ring.width(), 1], std::mem::take(&mut self.scratch));
-            tex.set_partial([0, self.ring.head()], img, TextureOptions::LINEAR);
+            let head = self.ring.head();
+            self.render_row(head, lo, hi);
+            let img = ColorImage::new([self.shown.1, 1], std::mem::take(&mut self.scratch));
+            if let Some(tex) = self.texture.as_mut() {
+                tex.set_partial([0, head], img, TextureOptions::LINEAR);
+            }
         }
         true
     }
@@ -215,50 +245,45 @@ impl Waterfall {
         let Some((_, lo, hi)) = self.colored else {
             return;
         };
-        let (w, h) = (self.ring.width(), self.ring.height());
+        let (w, h) = (self.shown.1, self.ring.height());
         let mut px = Vec::with_capacity(w * h);
         for r in 0..h {
-            color_row(
-                self.ring.stored_row(r),
-                &self.lut,
-                lo,
-                hi,
-                &mut self.scratch,
-            );
+            self.render_row(r, lo, hi);
             px.extend_from_slice(&self.scratch);
         }
         let img = ColorImage::new([w, h], px);
         match &mut self.texture {
             Some(t) if t.resolution() == [w, h] => t.set(img, TextureOptions::LINEAR),
-            _ => {
-                self.texture = Some(ui.ctx().load_texture(
-                    "onair-waterfall",
-                    img,
-                    TextureOptions::LINEAR,
-                ))
-            }
+            _ => self.texture = Some(ui.ctx().load_texture("onair-waterfall", img, TextureOptions::LINEAR)),
         }
         self.full_upload = false;
     }
 
-    /// Draw into `rect`. The history has one row per physical pixel of height.
-    pub fn paint(&mut self, ui: &Ui, rect: Rect, map: ColorMap, min_db: f32, max_db: f32) {
+    /// Draw into `rect` the part `view` of the band (fractions of the band,
+    /// low and high edge). The history has one row per physical pixel of
+    /// height, and the texture at most one column per pixel of width.
+    pub fn paint(&mut self, ui: &Ui, rect: Rect, view: (f64, f64), map: ColorMap, min_db: f32, max_db: f32) {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, Color32::BLACK);
         if rect.width() < 1.0 || rect.height() < 1.0 {
             return;
         }
+        let ppp = ui.ctx().pixels_per_point();
         let max_side = ui.ctx().input(|i| i.max_texture_side).max(64);
-        let rows = ((rect.height() * ui.ctx().pixels_per_point()).round() as usize)
-            .clamp(MIN_ROWS, MAX_ROWS.min(max_side));
+        let rows = ((rect.height() * ppp).round() as usize).clamp(MIN_ROWS, MAX_ROWS.min(max_side));
         if rows != self.ring.height() {
             self.ring.set_height(rows);
             self.full_upload = true;
         }
+        let cols = view_columns(self.ring.width(), view.0, view.1);
+        let px = ((rect.width() * ppp) as usize).clamp(1, MAX_COLUMNS.min(max_side));
+        let shown = (cols.clone(), cols.len().min(px));
+        if shown != self.shown {
+            self.shown = shown;
+            self.full_upload = true;
+        }
         let recolor = match self.colored {
-            Some((m, lo, hi)) => {
-                m != map || (lo - min_db).abs() >= 1.0 || (hi - max_db).abs() >= 1.0
-            }
+            Some((m, lo, hi)) => m != map || (lo - min_db).abs() >= 1.0 || (hi - max_db).abs() >= 1.0,
             None => true,
         };
         if recolor {
@@ -272,6 +297,11 @@ impl Waterfall {
             self.upload(ui);
         }
         let Some(tex) = &self.texture else { return };
+        // the texture covers whole columns: it can reach past the view edges
+        let w = self.ring.width() as f64;
+        let span = (view.1 - view.0).max(1e-12);
+        let x_of = |col: usize| rect.left() + ((col as f64 / w - view.0) / span) as f32 * rect.width();
+        let (left, right) = (x_of(cols.start), x_of(cols.end));
         // storage rows head..h are the newest and go on top, then 0..head
         let h = self.ring.height() as f32;
         let head = self.ring.head() as f32;
@@ -279,14 +309,14 @@ impl Waterfall {
         let white = Color32::WHITE;
         painter.image(
             tex.id(),
-            Rect::from_min_max(rect.min, pos2(rect.right(), split)),
+            Rect::from_min_max(pos2(left, rect.top()), pos2(right, split)),
             Rect::from_min_max(pos2(0.0, head / h), pos2(1.0, 1.0)),
             white,
         );
         if head > 0.0 {
             painter.image(
                 tex.id(),
-                Rect::from_min_max(pos2(rect.left(), split), rect.max),
+                Rect::from_min_max(pos2(left, split), pos2(right, rect.bottom())),
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, head / h)),
                 white,
             );
@@ -330,22 +360,6 @@ mod tests {
     }
 
     #[test]
-    fn ring_shift() {
-        let n = f32::NEG_INFINITY;
-        let mut r = Ring::new(4, 2);
-        r.push(&[1.0, 2.0, 3.0, 4.0]);
-        r.shift(1);
-        assert_eq!(r.row_by_age(0), &[n, 1.0, 2.0, 3.0]);
-        r.shift(-2);
-        assert_eq!(r.row_by_age(0), &[2.0, 3.0, n, n]);
-        assert_eq!(r.row_by_age(1), &[n, n, n, n]);
-        r.shift(0);
-        assert_eq!(r.row_by_age(0), &[2.0, 3.0, n, n]);
-        r.shift(-9);
-        assert_eq!(r.row_by_age(0), &[n, n, n, n]);
-    }
-
-    #[test]
     fn resize_keeps_newest() {
         let mut r = Ring::new(1, 4);
         for v in 1..=6 {
@@ -367,12 +381,49 @@ mod tests {
     #[test]
     fn feed_once_per_seq() {
         let mut w = Waterfall::default();
-        let s = vec![-50.0f32; 4096];
-        assert!(w.feed(&s, 1, 1024));
-        assert!(!w.feed(&s, 1, 1024));
-        assert_eq!(w.ring.width(), 1024);
-        assert!(w.feed(&s[..512], 2, 1024));
+        let s = vec![-50.0f32; 8192];
+        assert!(w.feed(&s, 1));
+        assert!(!w.feed(&s, 1));
+        assert_eq!(w.ring.width(), RING_COLUMNS);
+        assert!(w.feed(&s[..512], 2));
         assert_eq!(w.ring.width(), 512);
-        assert!(!w.feed(&[], 3, 1024));
+        assert!(!w.feed(&[], 3));
+    }
+
+    #[test]
+    fn columns_of_a_view() {
+        assert_eq!(view_columns(1000, 0.0, 1.0), 0..1000);
+        assert_eq!(view_columns(1000, 0.25, 0.5), 250..500);
+        // part columns are whole columns
+        assert_eq!(view_columns(1000, 0.2504, 0.2506), 250..251);
+        assert_eq!(view_columns(1000, 0.9999, 1.5), 999..1000);
+        assert_eq!(view_columns(1000, f64::NAN, 1.0), 0..1000);
+        assert_eq!(view_columns(0, 0.0, 1.0), 0..1);
+    }
+
+    #[test]
+    fn row_of_the_view() {
+        let mut w = Waterfall::default();
+        let mut s = vec![-100.0f32; 1000];
+        s[300] = -10.0;
+        w.feed(&s, 1);
+        w.shown = (250..350, 50);
+        w.render_row(w.ring.head(), -100.0, 0.0);
+        assert_eq!(w.scratch.len(), 50);
+        // bin 300 is column 25 of the 50
+        let bright = w.scratch.iter().position(|&c| c == w.lut[230]);
+        assert_eq!(bright, Some(25));
+    }
+
+    #[test]
+    fn shift_moves_the_rows() {
+        let mut r = Ring::new(4, 2);
+        r.push(&[1.0, 2.0, 3.0, 4.0]);
+        r.shift(1);
+        assert_eq!(r.row_by_age(0), &[f32::NEG_INFINITY, 1.0, 2.0, 3.0]);
+        r.shift(-2);
+        assert_eq!(r.row_by_age(0), &[2.0, 3.0, f32::NEG_INFINITY, f32::NEG_INFINITY]);
+        r.shift(9);
+        assert!(r.row_by_age(0).iter().all(|v| *v == f32::NEG_INFINITY));
     }
 }

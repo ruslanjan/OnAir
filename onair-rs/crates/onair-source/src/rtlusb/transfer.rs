@@ -256,7 +256,9 @@ impl Default for RtlUsbConfig {
             ppm: 0,
             buffer_samples: 1 << 21,
             transfers: 15,
-            transfer_size: 16 * 32 * 512,
+            // 49 152 bytes are 10 ms at 2.4 MS/s: the spectrum gets samples
+            // in small, even pieces (262 144 bytes came in steps of 55 ms)
+            transfer_size: 3 * 32 * 512,
             stall_timeout: Duration::from_secs(3),
         }
     }
