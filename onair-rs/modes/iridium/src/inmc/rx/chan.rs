@@ -1,140 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! One Inmarsat-C channel, samples to messages (port of the channel part of inmc_rx.cpp).
-//! Chain: mix the channel to 0 Hz, 3-stage CIC decimator to about 96 ksps (r1), carrier search by squaring and an FFT (the squared
-//! BPSK signal has a line at twice the carrier offset), carrier mixer driven by a Costas loop, root raised cosine matched filter that
-//! also decimates to about 9.6 ksps (r2), Gardner timing with a cubic interpolator, soft symbols. Frames are found by their 128
-//! unique-word symbols, which also give the polarity (and repair one carrier slip inside a frame); then deinterleave, Viterbi,
-//! descramble and the packet parser.
-
-use super::code::{self, COLS, FRAME_SYMS, ROWS, SYMBOL_RATE, UW};
-use super::pkt::{FrameParser, Message};
-use crate::util::FftF;
-use onair_core::Complex32 as C;
-use std::f64::consts::PI;
-
-const ACQ_N: usize = 32768;
-const UW_TOLERANCE: usize = 30;
-const RING: usize = 16384;
-const CARRIER_BN_HZ: f64 = 15.0;
-pub const MAX_CFO_HZ: f64 = 20000.0;
-const TIMING_KP: f64 = 0.012;
-const TIMING_KI: f64 = 0.00002;
-
-struct Search {
-    n: usize,
-    fft: FftF,
-    win: Vec<f32>,
-    pw: Vec<f32>,
-    blocks: u32,
-}
-
-impl Search {
-    fn new(n: usize) -> Search {
-        Search {
-            n,
-            fft: FftF::new(n),
-            win: (0..n)
-                .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / n as f32).cos())
-                .collect(),
-            pw: vec![0.0; n],
-            blocks: 0,
-        }
-    }
-    fn clear(&mut self) {
-        self.pw.iter_mut().for_each(|v| *v = 0.0);
-        self.blocks = 0;
-    }
-    fn accumulate(&mut self, x: &[C], count: usize, z: &mut Vec<C>) {
-        z.resize(self.n, C::new(0.0, 0.0));
-        for blk in 0..count {
-            for i in 0..self.n {
-                let v = x[blk * self.n + i];
-                z[i] = v * v * self.win[i];
-            }
-            self.fft.forward(z);
-            for i in 0..self.n {
-                let p = z[i].norm_sqr();
-                self.pw[i] += if p.is_finite() { p } else { 0.0 };
-            }
-            self.blocks += 1;
-        }
-    }
-}
-
-/// What the channel reports.
-#[derive(Clone, Debug, Default)]
-pub struct ChanStats {
-    pub frames_found: u64,
-    pub frames_ok: u64,
-    pub frames_bad: u64,
-    pub uw_errors_avg: f32,
-    pub symbol_error_rate: f32,
-    pub polarity_slips: u64,
-    pub frame_number: u32,
-}
-
-pub struct Chan {
-    pub rate: f64,
-    pub offset_hz: f64,
-    pub age_sec: f64,
-    pub since_good: f64,
-    pub parser: FrameParser,
-    pub stats: ChanStats,
-    d1: usize,
-    m: usize,
-    r1: f64,
-    sps_r1: f64,
-    ts_nom: f64,
-    nco: (f64, f64),
-    nco_step: (f64, f64),
-    nco_count: u32,
-    ci: [[u64; 2]; 3],
-    cz: [[u64; 2]; 3],
-    cic_count: usize,
-    cic_scale: f32,
-    taps: Vec<f32>,
-    hist: Vec<C>,
-    hpos: usize,
-    mcount: usize,
-    pub acquired: bool,
-    pub carrier_lock: bool,
-    phase: f64,
-    w_sym: f64,
-    lock_ema: f64,
-    since_lock: f64,
-    acq: Vec<C>,
-    acq_n: usize,
-    long_search: Search,
-    short_search: Search,
-    ztmp: Vec<C>,
-    ybuf: [C; 32],
-    n2: i64,
-    next_pos: f64,
-    ts: f64,
-    prev_sym: C,
-    agc_pow: f32,
-    soft: Vec<f32>,
-    hard: Vec<u8>,
-    sc: i64,
-    m2: f64,
-    m4: f64,
-    tracking: bool,
-    last_end: i64,
-    misses: u32,
-    best_err: usize,
-    best_end: i64,
-    best_rev: bool,
-    best_slip: usize,
-    esn0: f64,
-    have_snr: bool,
-    pub frame_lock: bool,
-    consec_bad: u32,
-    frame_buf: Vec<f32>,
-    /// messages completed since the last call of take_done
-    done: Vec<Message>,
-}
+use super::*;
 
 impl Chan {
     pub fn new(rate: f64, offset_hz: f64) -> Chan {
@@ -297,7 +164,7 @@ impl Chan {
         }
     }
 
-    fn on_r1(&mut self, x: C) {
+    pub(super) fn on_r1(&mut self, x: C) {
         if !self.acquired {
             self.acq[self.acq_n] = x;
             self.acq_n += 1;
@@ -331,7 +198,7 @@ impl Chan {
         }
     }
 
-    fn detect(&self, long: bool, need: &[u32], thr: &[f64]) -> Option<f64> {
+    pub(super) fn detect(&self, long: bool, need: &[u32], thr: &[f64]) -> Option<f64> {
         let sr = if long {
             &self.long_search
         } else {
@@ -388,7 +255,7 @@ impl Chan {
         f.is_finite().then_some(f)
     }
 
-    fn acquire(&mut self) {
+    pub(super) fn acquire(&mut self) {
         let mut z = std::mem::take(&mut self.ztmp);
         self.long_search.accumulate(&self.acq, 1, &mut z);
         self.short_search.accumulate(&self.acq, 4, &mut z);
@@ -416,7 +283,7 @@ impl Chan {
         self.short_search.clear();
     }
 
-    fn interp(&self, pos: f64) -> C {
+    pub(super) fn interp(&self, pos: f64) -> C {
         let i0 = pos.floor() as i64;
         let mu = (pos - i0 as f64) as f32;
         let y = |k: i64| self.ybuf[(k & 31) as usize];
@@ -427,7 +294,7 @@ impl Chan {
         y(i0 - 1) * c0 + y(i0) * c1 + y(i0 + 1) * c2 + y(i0 + 2) * c3
     }
 
-    fn on_r2(&mut self, y: C) {
+    pub(super) fn on_r2(&mut self, y: C) {
         let p = y.norm_sqr();
         if p.is_finite() {
             self.agc_pow += 0.0005 * (p - self.agc_pow);
@@ -456,7 +323,7 @@ impl Chan {
         }
     }
 
-    fn on_symbol(&mut self, z: C) {
+    pub(super) fn on_symbol(&mut self, z: C) {
         let (i, q) = (z.re, z.im);
         let (i, q) = if i.is_finite() && q.is_finite() {
             (i, q)
@@ -504,7 +371,7 @@ impl Chan {
         self.frame_sync();
     }
 
-    fn uw_rows(&self, end: i64) -> [u8; ROWS] {
+    pub(super) fn uw_rows(&self, end: i64) -> [u8; ROWS] {
         let start = end - (FRAME_SYMS as i64 - 1);
         let mut d = [0u8; ROWS];
         for r in 0..ROWS {
@@ -516,7 +383,7 @@ impl Chan {
         d
     }
 
-    fn uw_count(&self, end: i64, slip_ok: bool) -> (usize, bool, usize) {
+    pub(super) fn uw_count(&self, end: i64, slip_ok: bool) -> (usize, bool, usize) {
         let d = self.uw_rows(end);
         if slip_ok {
             return code::uw_fit(&d);
@@ -526,7 +393,7 @@ impl Chan {
         (if rev { 128 - e } else { e }, rev, ROWS)
     }
 
-    fn frame_sync(&mut self) {
+    pub(super) fn frame_sync(&mut self) {
         if self.sc < FRAME_SYMS as i64 {
             return;
         }
@@ -577,7 +444,7 @@ impl Chan {
         self.best_err = 999;
     }
 
-    fn decode_at(&mut self, end: i64, rev: bool, slip_row: usize, uw_err: usize) {
+    pub(super) fn decode_at(&mut self, end: i64, rev: bool, slip_row: usize, uw_err: usize) {
         let start = end - (FRAME_SYMS as i64 - 1);
         for i in 0..FRAME_SYMS {
             let flip = rev != (i / COLS >= slip_row);
