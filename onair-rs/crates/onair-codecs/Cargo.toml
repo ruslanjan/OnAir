@@ -1,0 +1,18 @@
+[package]
+name = "onair-codecs"
+description = "Loads the user's speech codec plug-ins (onair-codec-<id>), the same files as the C++ OnAir uses; ships no codec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true
+libloading = "0.9.1"
+log.workspace = true
+
+[dev-dependencies]
+onair-mode-dmr.workspace = true
+onair-mode-chanvoice.workspace = true
+onair-mode-general.workspace = true

@@ -23,6 +23,7 @@ onair-geo = { path = "crates/onair-geo" }
 onair-prop = { path = "crates/onair-prop" }
 onair-audio = { path = "crates/onair-audio" }
 onair-voice = { path = "crates/onair-voice" }
+onair-codecs = { path = "crates/onair-codecs" }
 onair-sdr = { path = "crates/onair-sdr" }
 onair-rig = { path = "crates/onair-rig" }
 onair-tools = { path = "crates/onair-tools" }

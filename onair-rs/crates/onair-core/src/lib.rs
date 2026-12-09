@@ -3,6 +3,8 @@
 //! Every other crate depends on this one. Keep it small and stable: the
 //! receivers, the sources, the engine and the UI talk only through these types.
 
+pub mod codec;
+
 pub use num_complex::Complex32;
 
 use serde::{Deserialize, Serialize};
