@@ -3,7 +3,6 @@
 
 //! Transport stream plumbing (ISO/IEC 13818-1): the [`TsSink`] a demodulator pushes packets into, PES reassembly and
 //! header parsing, the PCR, byte-stream alignment, RTP payloads and the single-service filter.
-
 use onair_ts::crc::mpeg_crc32;
 
 /// Size of a transport stream packet.
@@ -139,107 +138,6 @@ pub struct PesAssembler {
     max: usize,
     /// PES packets dropped (gap, too long).
     pub dropped: u64,
-}
-
-impl PesAssembler {
-    /// Follow `pid`; `max` bounds one PES packet (a video access unit can be a few MB).
-    pub fn new(pid: u16, max: usize) -> Self {
-        PesAssembler {
-            pid,
-            buf: Vec::new(),
-            active: false,
-            need: 0,
-            cc: -1,
-            max: max.max(188),
-            dropped: 0,
-        }
-    }
-
-    pub fn pid(&self) -> u16 {
-        self.pid
-    }
-
-    /// Forget the partial packet.
-    pub fn reset(&mut self) {
-        self.buf.clear();
-        self.active = false;
-        self.need = 0;
-        self.cc = -1;
-    }
-
-    /// Data was lost: the partial packet is dropped.
-    pub fn loss(&mut self) {
-        if self.active {
-            self.dropped += 1;
-        }
-        self.reset();
-    }
-
-    /// Feed one packet (others PIDs are ignored); `done` is called with every complete PES packet.
-    pub fn push(&mut self, p: &[u8], mut done: impl FnMut(&[u8])) {
-        if p.len() < TS_PACKET || p[0] != 0x47 || pid_of(p) != self.pid || p[1] & 0x80 != 0 {
-            return;
-        }
-        let Some(off) = payload_offset(p) else { return };
-        let pusi = p[1] & 0x40 != 0;
-        let cc = (p[3] & 15) as i32;
-        if self.cc >= 0 && !pusi {
-            if cc == self.cc {
-                return; // a duplicate packet
-            }
-            if cc != (self.cc + 1) & 15 && self.active {
-                self.dropped += 1;
-                self.buf.clear();
-                self.active = false;
-            }
-        }
-        self.cc = cc;
-        if pusi {
-            if self.active && !self.buf.is_empty() {
-                done(&self.buf);
-            }
-            self.buf.clear();
-            self.active = true;
-            self.need = 0;
-        }
-        if !self.active {
-            return;
-        }
-        if self.buf.len() + (TS_PACKET - off) > self.max {
-            self.dropped += 1;
-            self.buf.clear();
-            self.active = false;
-            return;
-        }
-        self.buf.extend_from_slice(&p[off..TS_PACKET]);
-        if self.need == 0
-            && self.buf.len() >= 6
-            && self.buf[0] == 0
-            && self.buf[1] == 0
-            && self.buf[2] == 1
-        {
-            let l = ((self.buf[4] as usize) << 8) | self.buf[5] as usize;
-            if l > 0 {
-                self.need = l + 6;
-            }
-        }
-        if self.need > 0 && self.buf.len() >= self.need {
-            self.buf.truncate(self.need);
-            done(&self.buf);
-            self.buf.clear();
-            self.active = false;
-            self.need = 0;
-        }
-    }
-
-    /// Hand out the packet being built (at the end of a stream, for a PES of unbounded length).
-    pub fn flush(&mut self, mut done: impl FnMut(&[u8])) {
-        if self.active && !self.buf.is_empty() {
-            done(&self.buf);
-        }
-        self.buf.clear();
-        self.active = false;
-    }
 }
 
 /// Keeps 188 byte alignment of a byte stream: finds the sync byte (confirmed by the next one), drops junk, holds the tail.
@@ -541,59 +439,7 @@ pub fn make_pes(stream_id: u8, pts: Option<f64>, data: &[u8], len0: bool) -> Vec
     v
 }
 
+mod pes_assembler;
+
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pes_roundtrip_and_pcr() {
-        let data: Vec<u8> = (0..1000u32).map(|i| i as u8).collect();
-        let pes = make_pes(0xC0, Some(12.5), &data, false);
-        let h = parse_pes_header(&pes).unwrap();
-        assert_eq!(h.stream_id, 0xC0);
-        assert!((h.pts.unwrap() - 12.5).abs() < 1e-4);
-        assert_eq!(&pes[h.payload..], &data[..]);
-        let mut pk = Vec::new();
-        let mut cc = 0;
-        pes_packets(0x101, &pes, &mut cc, Some(90000 * 3), &mut pk);
-        assert!((pcr_seconds(&pk[0]).unwrap() - 3.0).abs() < 1e-6);
-        let mut a = PesAssembler::new(0x101, 1 << 20);
-        let mut got = Vec::new();
-        for p in &pk {
-            a.push(p, |x| got.push(x.to_vec()));
-        }
-        assert_eq!(got, vec![pes]);
-    }
-
-    #[test]
-    fn aligner_resyncs() {
-        let mut pk = Vec::new();
-        let mut cc = 0;
-        section_packets(0x10, &[0x40, 0xF0, 0x00, 1, 2, 3], &mut cc, &mut pk);
-        section_packets(0x10, &[0x40, 0xF0, 0x00, 1, 2, 3], &mut cc, &mut pk);
-        section_packets(0x10, &[0x40, 0xF0, 0x00, 1, 2, 3], &mut cc, &mut pk);
-        let mut bytes = vec![1u8, 2, 3, 0x47, 9];
-        for p in &pk {
-            bytes.extend_from_slice(p);
-        }
-        let mut al = TsAligner::new();
-        let mut all = Vec::new();
-        let mut out = Vec::new();
-        for c in bytes.chunks(37) {
-            al.feed(c, &mut out);
-            all.extend_from_slice(&out);
-        }
-        assert_eq!(all.len(), 3 * 188);
-        assert!(al.resyncs >= 1);
-    }
-
-    #[test]
-    fn rtp() {
-        let mut d = vec![0x80, 33, 0, 5, 0, 0, 0, 0, 0, 0, 0, 1];
-        d.extend_from_slice(&[0x47; 188]);
-        let (p, seq) = rtp_payload(&d).unwrap();
-        assert_eq!((p.len(), seq), (188, 5));
-        assert!(rtp_payload(&[0x47; 188]).is_none());
-        assert!(rtp_payload(&[0xA0; 12]).is_none());
-    }
-}
+mod tests;
