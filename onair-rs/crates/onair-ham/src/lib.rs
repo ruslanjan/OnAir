@@ -13,6 +13,7 @@ pub mod antd;
 pub mod aprs_board;
 pub mod badges;
 pub mod band;
+pub mod cluster;
 pub mod contest;
 pub mod dxcc;
 pub mod echolink;
