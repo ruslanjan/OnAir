@@ -11,6 +11,7 @@
 pub mod adif;
 pub mod antd;
 pub mod aprs_board;
+pub mod badges;
 pub mod band;
 pub mod contest;
 pub mod dxcc;
