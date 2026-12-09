@@ -4,9 +4,12 @@
 //! OnAir modes of the KAAL family on wide channels: KAAL (digital voice and beacon), KAFT (file transfer), KAVB (video link), KAIT (pictures).
 //! The `kris` module holds the code shared by the whole family (also used by KAPP in `onair-mode-kaws`).
 
+pub mod kaft;
 pub mod kris;
+#[cfg(test)]
+mod testutil;
 
 use onair_core::ModeDef;
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[kaft::MODE];
