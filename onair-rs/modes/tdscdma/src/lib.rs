@@ -11,6 +11,7 @@
 
 use onair_core::{ModeDef, ModeInfo};
 
+pub mod cdma;
 pub mod railway;
 pub mod tdscdma;
 pub mod util;
@@ -75,6 +76,31 @@ pub const MODES: &[ModeDef] = &[
                 0.0,
                 0.0,
                 false,
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: cdma::CDMA2000,
+            name: "CDMA2000 cells",
+            group: GROUP,
+            blurb: "cdma2000 / IS-95 base stations in a 1.25 MHz channel: every pilot by PN offset (Ec/Io, level, carrier offset) and its Sync Channel Message: system and network identity (SID, NID), pilot PN, protocol revision, system time, leap seconds, local time offset, paging channel rate and frequency. Receive only, public broadcast",
+            default_frequency: 878.49e6,
+            sample_rate: cdma::phy::FS,
+            source_rate: cdma::phy::FS,
+            bandwidth: 1.25e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "cdma cdma2000 is-95 is95 1x 2g 3g pilot pn sync channel sid nid base station band class 0 800 pcs 1900 verizon sprint",
+        },
+        receiver: || Box::new(cdma::rx::CdmaReceiver::new()),
+        generator: Some(|| {
+            Box::new(cdma::testsig::CdmaGen::new(
+                &cdma::testsig::test_cells(),
+                0.0,
+                10.0,
+                0.0,
                 1,
             ))
         }),

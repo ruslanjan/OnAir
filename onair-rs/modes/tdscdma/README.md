@@ -25,6 +25,26 @@ Tests (`src/railway/tests.rs`): the generator (the C++ demo frames) through the 
 every burst at 5 dB (KLW still about 70 % at 2 dB, TDCS 30 %); the other protocol's frames are not shown; blocks of 1,
 37 and 4096 samples give the same decodes; random / NaN / empty input.
 
+### CDMA2000 cells (`cdma2000_cells`)
+
+Input 2.4576 MHz (two samples per 1.2288 Mchip/s chip). A block of 0.98 s (36 PN periods) is searched every two
+seconds: the pilots by a segmented FFT correlation against the complex pilot PN (32 coherent segments of 1024 chips
+summed in power, carrier hypotheses every 506 Hz to +-5 kHz by shifting the spectrum); each pilot is tracked over the
+block (timing and sample clock from one correlation per PN period, the carrier from the pilot's phase), the Sync
+Channel (Walsh 32) is demodulated against the pilot, de-interleaved, the repeats combined, K = 9 Viterbi decoded, the
+capsules reassembled and checked with CRC-30, and the Sync Channel Message parsed (SID, NID, PILOT_PN, P_REV,
+MIN_P_REV, system time, leap seconds, local offset and daylight saving, paging rate, CDMA_FREQ / EXT_CDMA_FREQ with the
+frequency when the tuned frequency gives the band class 0, 1 or 4; the long code state is only shown). Output: one
+decode per base station heard (or when its message changes, the time aside), the table of base stations; a pilot
+heard without its message is listed by its offset from the strongest pilot.
+
+The test signal is the C++ one (PN 168 and PN 12, SID 4139, NID 1, the second 4.4 dB weaker and 150 Hz further off,
+pilot / sync / paging / 8 traffic Walsh channels, 2 s = 75 whole PN periods looped). Tests: PN sequences, CRC-30 and
+the capsule, the interleaver, the code and the Viterbi decoder, system time text; both base stations identified at 10,
+3 and 0 dB SNR over the whole band with offsets of +2.2 and -3.7 kHz and a 3 ppm clock error, the carrier within 20 Hz;
+at -12 dB the stronger one identified and the weaker pilot at offset 356 (the sweep: both identified to -9 dB, the
+stronger to -15 dB); blocks of 1, 37 and 4096 samples; random / NaN / empty input.
+
 ### TD-SCDMA cells (`td_scdma_cells`)
 
 Input 2.56 MHz (two samples per 1.28 Mcps chip). About twice a second an 80 ms block (16 sub-frames) is searched: the
@@ -41,3 +61,22 @@ cells and their parameters at 10, 3 and 0 dB SNR over the whole band with +2.5 k
 clock error; the strong cell alone at -5 dB (the sweep: strong cell to -6 dB, the weak one to -2 dB); the carrier
 offset within 100 Hz (the quadruple angle search has 5 degree steps, about 36 Hz); blocks of 1, 37 and 4096 samples;
 random / NaN / empty input.
+
+## Not ported
+
+* The C++ receivers run the searches on a worker thread and drop blocks while it is busy; here the search runs inside
+  `process` (about 0.1 s for TD-SCDMA and 1 s for CDMA2000 in release) and the receiver skips a fixed span between
+  blocks (0.42 s and 1 s).
+* Saving and loading the KLW / TDCS message log (`cir1` text format) and the brake pressure trend plot of the KLW screen.
+* Wall-clock "last seen" times of the cell tables, the log callback and "clear results" (the engine's reset covers it).
+* The KLW / TDCS receivers take 48 kHz from the engine; the C++ resampler and its 50 kHz tuning offset are not needed.
+
+## Fixed or changed from the C++
+
+* The CDMA2000 built-in test signal lost its leap seconds, local offset, long code state and MIN_P_REV to a line
+  comment that swallowed them; they are set again (18 s, +2 h, 0x123456789, 6).
+* System time text: hundredths that round to 100 now carry into the seconds instead of showing ".00" a second early.
+* The test generators are looped clean signals with fresh noise per sample and a continuous carrier offset (the C++
+  looped its noise and restarted the carrier phase); an optional clock error was added for the tests. The second
+  TD-SCDMA test cell sends S2 in every second quadruple, so both quadruple types are exercised.
+* CDMA2000 tracking drops a pilot whose fitted clock is more than 1000 ppm off (the C++ went on with any fit).
