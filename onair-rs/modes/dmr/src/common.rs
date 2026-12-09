@@ -561,3 +561,60 @@ pub fn buf_text(b: &[u8]) -> String {
         Err(_) => b.iter().map(|&c| c as char).collect(),
     }
 }
+
+/// The codec plug-in frame (12 bytes, id `ambe2` / `ambe`) of 72 AMBE voice
+/// bits in the DMR / NXDN order: the bits are put in mbelib's code words
+/// C0..C3 (`fr[4][24]`), then packed row by row, MSB first (as the C++
+/// `NxdnAmbe::decode` and `packCodeWords`).
+pub fn ambe72_plugin_frame(bits: &[u8; 72]) -> Vec<u8> {
+    let mut fr = [0u8; 96];
+    onair_nxdn::msg::ambe_frame(bits, &mut fr);
+    onair_core::codec::pack_code_words(&fr)
+}
+
+/// The three plug-in frames of the 216 voice bits of a DMR voice burst
+/// (bits 0..107 and 156..263 of the burst).
+pub fn dmr_burst_frames(burst: &[u8; 264]) -> [Vec<u8>; 3] {
+    let mut vs = [0u8; 216];
+    vs[..108].copy_from_slice(&burst[..108]);
+    vs[108..].copy_from_slice(&burst[156..]);
+    std::array::from_fn(|k| {
+        let mut f = [0u8; 72];
+        f.copy_from_slice(&vs[72 * k..72 * k + 72]);
+        ambe72_plugin_frame(&f)
+    })
+}
+
+/// A codec for the tests: 160 samples of silence per frame; it counts the frames and checks their size.
+#[cfg(test)]
+pub mod test_codec {
+    use onair_core::codec::{LocalCodecs, SpeechCodecs, SpeechDecoder, install_local};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct Count(Arc<AtomicU64>, usize);
+    impl SpeechDecoder for Count {
+        fn sample_rate(&self) -> u32 {
+            8000
+        }
+        fn decode(&mut self, coded: &[u8]) -> Vec<i16> {
+            assert_eq!(coded.len(), self.1);
+            self.0.fetch_add(1, Ordering::Relaxed);
+            vec![0; 160]
+        }
+    }
+    struct Set(&'static str, usize, Arc<AtomicU64>);
+    impl SpeechCodecs for Set {
+        fn decoder(&self, id: &str) -> Option<Box<dyn SpeechDecoder>> {
+            (id == self.0).then(|| Box::new(Count(self.2.clone(), self.1)) as _)
+        }
+        fn available(&self, id: &str) -> bool {
+            id == self.0
+        }
+    }
+
+    /// Installs the codec `id` (frames of `size` bytes) for this thread; `n` counts the frames.
+    pub fn install(id: &'static str, size: usize, n: Arc<AtomicU64>) -> LocalCodecs {
+        install_local(Arc::new(Set(id, size, n)))
+    }
+}

@@ -12,5 +12,6 @@ onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
 onair_dmr = { path = "../../../rust/onair_dmr" }
+onair_nxdn = { path = "../../../rust/onair_nxdn" }
 onair_p25 = { path = "../../../rust/onair_p25" }
 onair_tetra = { path = "../../../rust/onair_tetra" }

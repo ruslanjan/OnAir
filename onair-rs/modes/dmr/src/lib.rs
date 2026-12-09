@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! OnAir modes: DMR, P25 phase 1, TETRA (network information) and digital voice auto-detection. The signalling is decoded
-//! (calls, talkgroups, radio IDs, colour codes, encryption state, data messages, positions); voice frames are counted, never
-//! decoded (AMBE, IMBE and ACELP are not part of this crate).
+//! (calls, talkgroups, radio IDs, colour codes, encryption state, data messages, positions); voice frames go to the
+//! user's codec plug-ins through `onair_core::codec` (no codec is part of this crate).
 
 pub mod auto;
 pub mod common;
@@ -26,7 +26,7 @@ pub const MODES: &[ModeDef] = &[
             source_rate: 2_400_000.0,
             bandwidth: 12_500.0,
             band_center: 0.0,
-            audio: false,
+            audio: true,
             keys: "dmr tier ii motorola mototrbo hytera talkgroup colour color code",
         },
         receiver: dmr::receiver,
@@ -43,7 +43,7 @@ pub const MODES: &[ModeDef] = &[
             source_rate: 2_000_000.0,
             bandwidth: 12_500.0,
             band_center: 0.0,
-            audio: false,
+            audio: true,
             keys: "p25 apco project 25 tia-102 phase 1 c4fm imbe public safety police fire ems trunking talkgroup control channel wacn nac op25 dsd",
         },
         receiver: p25::receiver,
@@ -77,7 +77,7 @@ pub const MODES: &[ModeDef] = &[
             source_rate: 2_400_000.0,
             bandwidth: 25_000.0,
             band_center: 0.0,
-            audio: false,
+            audio: true,
             keys: "auto automatic detect digital voice dmr p25 nxdn dstar d-star dpmr fusion ysf tetra which system",
         },
         receiver: auto::receiver,

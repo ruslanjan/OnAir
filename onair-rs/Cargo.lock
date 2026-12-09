@@ -2764,6 +2764,7 @@ dependencies = [
  "onair-core",
  "onair-dsp",
  "onair_dmr",
+ "onair_nxdn",
  "onair_p25",
  "onair_tetra",
 ]
