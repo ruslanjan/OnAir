@@ -1,33 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The test signal of every link (port of core/src/xband/xband_gen.cpp): instrument packets of the test
-//! picture (`instr::test_pixel`) in CADUs, or the link's own frames (DMSP, Oceansat-2, Kanopus-V), coded,
-//! shaped with a root raised cosine and put on a carrier with an offset, a clock error, a phase ambiguity
-//! and white noise. Formats from SatDump (GPL-3.0, Copyright Aang23 and contributors).
+// The test signal of every link (port of core/src/xband/xband_gen.cpp): instrument packets of the test
+// picture (`instr::test_pixel`) in CADUs, or the link's own frames (DMSP, Oceansat-2, Kanopus-V), coded,
+// shaped with a root raised cosine and put on a carrier with an offset, a clock error, a phase ambiguity
+// and white noise. Formats from SatDump (GPL-3.0, Copyright Aang23 and contributors).
 
-use crate::cadu::{Cadu, Mux};
-use crate::ccsds::ConvEncoder;
-use crate::instr::{self, APID_3A, OCM_FRAME, PMSS_FRAME, VIIRS, avhrr_packet, test_pixel};
-use crate::link::{Fec, Link, Mod, Profile};
-use crate::util::{PulseTable, Rng};
-use onair_core::{Complex32, Generator, ModeId};
-use std::collections::VecDeque;
-use std::f64::consts::PI;
-
-#[derive(Clone, Copy, Debug)]
-pub struct GenConfig {
-    pub profile: Profile,
-    pub rate: f64,
-    /// Es/N0 in dB; 99 or more: no noise.
-    pub snr_db: f64,
-    pub cfo_hz: f64,
-    pub clock_ppm: f64,
-    pub phase_deg: f64,
-    /// 0..3: 90 degree steps of the carrier, + 4: the Q rail inverted (the spectrum mirrored).
-    pub ambiguity: u32,
-    pub seed: u64,
-}
+use super::*;
 
 impl GenConfig {
     pub fn new(profile: Profile) -> Self {
@@ -44,17 +23,8 @@ impl GenConfig {
     }
 }
 
-/// The packets of the instrument of a link, the test picture.
-struct Source {
-    p: Profile,
-    next_line: usize,
-    seg: usize,
-    viirs_seq: [u16; 22],
-    modis_scan: usize,
-}
-
 impl Source {
-    fn viirs_group(&mut self, m: &mut Mux) {
+    pub(super) fn viirs_group(&mut self, m: &mut Mux) {
         // one scan of every channel, full width
         let t = [
             0x24,
@@ -132,7 +102,7 @@ impl Source {
         }
         self.seg += 1;
     }
-    fn modis_scan_out(&mut self, m: &mut Mux) {
+    pub(super) fn modis_scan_out(&mut self, m: &mut Mux) {
         let line = self.next_line;
         for pos in 1..=1354 {
             for part in 0..2 {
@@ -148,7 +118,7 @@ impl Source {
         self.modis_scan += 1;
         self.next_line += 10;
     }
-    fn avhrr_line(&mut self, m: &mut Mux) {
+    pub(super) fn avhrr_line(&mut self, m: &mut Mux) {
         let line = self.next_line;
         let mut extra = Vec::new();
         // the on-board targets: PRTs, 10 black body views and 10 space views of channels 3b / 4 / 5
@@ -166,7 +136,7 @@ impl Source {
         m.add(APID_3A, 3, (line & 0x3FFF) as u16, &u);
         self.next_line += 1;
     }
-    fn amsr_line(&mut self, m: &mut Mux) {
+    pub(super) fn amsr_line(&mut self, m: &mut Mux) {
         for pkt in 0..20 {
             let mut d = vec![0u8; 1018];
             for i in 0..25 {
@@ -186,7 +156,7 @@ impl Source {
         }
         self.next_line += 1;
     }
-    fn metimage_segment(&mut self, m: &mut Mux) {
+    pub(super) fn metimage_segment(&mut self, m: &mut Mux) {
         for c in 0..20 {
             for pk in 0..58 {
                 m.add(1443, 3, 0, &instr::metimage_packet(c, pk, self.next_line));
@@ -195,7 +165,7 @@ impl Source {
         self.next_line += 1;
     }
     /// Fills the mux; false when the link has no instrument in the test signal.
-    fn fill(&mut self, m: &mut Mux) -> bool {
+    pub(super) fn fill(&mut self, m: &mut Mux) -> bool {
         use Profile::*;
         match self.p {
             Npp | Jpss2 => self.viirs_group(m),
@@ -217,41 +187,8 @@ impl Source {
     }
 }
 
-const KAN_DER: [u8; 48] = [
-    0x55, 0xE2, 0xA4, 0x6A, 0x30, 0xA7, 0xDA, 0x16, 0x24, 0x86, 0x39, 0x07, 0x0D, 0x1D, 0xEC, 0x64,
-    0xF0, 0x3D, 0xD7, 0x66, 0x98, 0x08, 0x15, 0x94, 0xA0, 0xBA, 0x5B, 0x22, 0x3E, 0x67, 0x40, 0x1B,
-    0x54, 0x3A, 0xB7, 0x2B, 0x9E, 0xB0, 0x4B, 0xD3, 0xB6, 0xF3, 0x8D, 0xF1, 0xE5, 0xC4, 0x27, 0x36,
-];
-const KAN_SYNC: [u8; 4] = [0b0000_0100, 0b1011_0011, 0b1110_0011, 0b0111_0101];
-const KAN_ORDER: [usize; 8] = [1, 0, 3, 2, 5, 4, 7, 6];
-
 pub(crate) fn kanopus_tables() -> (&'static [u8; 48], &'static [u8; 4], &'static [usize; 8]) {
     (&KAN_DER, &KAN_SYNC, &KAN_ORDER)
-}
-
-/// Frames of a link as bits (before the symbol mapping).
-pub struct Framer {
-    p: Profile,
-    l: Link,
-    cadu: Cadu,
-    mux: Mux,
-    src: Source,
-    pub frame: Vec<u8>,
-    pub cadus: u64,
-    enc: ConvEncoder,
-    nrz: u8,
-    rail_prev: [u8; 2],
-    // Oceansat-2
-    os_state: u8,
-    os_fill: u8,
-    ocm_mask: Vec<u8>,
-    // Kanopus-V
-    qd: (u8, u8),
-    qd_first: bool,
-    ccd_line: usize,
-    ccd_id: usize,
-    ccd_pass: usize,
-    pmss: Vec<u8>,
 }
 
 impl Framer {
@@ -309,7 +246,7 @@ impl Framer {
     }
 
     /// Links without an instrument in the test signal: frames of a counting pattern on virtual channel 1.
-    fn fallback(&mut self) {
+    pub(super) fn fallback(&mut self) {
         let f = &mut self.frame;
         f.fill(0);
         let n = self.cadus;
@@ -333,7 +270,7 @@ impl Framer {
         self.cadus += 1;
     }
 
-    fn oceansat_bits(&mut self, bits: &mut VecDeque<u8>) {
+    pub(super) fn oceansat_bits(&mut self, bits: &mut VecDeque<u8>) {
         let f = instr::ocm_frame(self.src.next_line, &self.ocm_mask);
         self.src.next_line += 1;
         // one bit a symbol through the mod 4 difference; the other bit is filled
@@ -350,7 +287,7 @@ impl Framer {
     }
 
     // PMSS frames into 3056-byte blocks, randomised and interleaved over 8 sets, QPSK differential
-    fn kanopus_block(&mut self, bits: &mut VecDeque<u8>) {
+    pub(super) fn kanopus_block(&mut self, bits: &mut VecDeque<u8>) {
         while self.pmss.len() < 3056 {
             let mut frm = vec![0u8; PMSS_FRAME];
             for i in (0..16).step_by(2) {
@@ -473,217 +410,5 @@ impl Framer {
                 bits.push_back(b);
             }
         }
-    }
-}
-
-/// `frames` CADUs of the test signal, as a .cadu file holds them.
-pub fn test_cadus(p: Profile, frames: usize) -> Vec<u8> {
-    let mut f = Framer::new(p);
-    let mut out = Vec::with_capacity(frames * p.link().cadu);
-    for _ in 0..frames {
-        f.next_cadu();
-        out.extend_from_slice(&f.frame);
-    }
-    out
-}
-
-const SPAN: i64 = 8;
-const TAPS: usize = 2 * SPAN as usize;
-const PHASES: usize = 256;
-
-pub struct XbandGen {
-    pub cfg: GenConfig,
-    id: ModeId,
-    l: Link,
-    pub framer: Framer,
-    bits: VecDeque<u8>,
-    /// The pulse at PHASES fractions of a symbol, TAPS taps each (oldest symbol first).
-    poly: Vec<f32>,
-    /// Gaussian samples (unit variance), picked at random: cheaper than a Box-Muller pair per sample.
-    gauss: Vec<f32>,
-    syms: usize,
-    i_ring: [f32; 64],
-    q_ring: [f32; 64],
-    sym_n: i64,
-    s_time: f64,
-    tstep: f64,
-    rot: (f64, f64),
-    rot_n: u32,
-    scale: f64,
-    sigma: f32,
-    rng: Rng,
-}
-
-impl XbandGen {
-    pub fn new(cfg: GenConfig) -> Self {
-        let l = *cfg.profile.link();
-        let rate = if cfg.rate.is_finite() && cfg.rate > l.symbol_rate {
-            cfg.rate
-        } else {
-            l.sample_rate
-        };
-        let cfg = GenConfig { rate, ..cfg };
-        let syms = if l.md == Mod::Bpsk { 1 } else { 2 };
-        let pulse = PulseTable::new(l.alpha, SPAN);
-        let mut poly = vec![0f32; PHASES * TAPS];
-        for ph in 0..PHASES {
-            for j in 0..TAPS {
-                let d = ph as f64 / PHASES as f64 + (SPAN - 1) as f64 - j as f64;
-                poly[ph * TAPS + j] = pulse.h(d);
-            }
-        }
-        let mut grng = Rng::new(cfg.seed ^ 0x5EED);
-        let gauss: Vec<f32> = (0..1 << 16).map(|_| grng.gauss()).collect();
-        let scale = 1.0
-            / (if syms == 2 {
-                2.0 * pulse.energy
-            } else {
-                pulse.energy
-            })
-            .sqrt();
-        let sigma = if cfg.snr_db < 99.0 {
-            let n0 = 1.0 / (10f64.powf(cfg.snr_db / 10.0) * l.symbol_rate);
-            (n0 * rate / 2.0).sqrt() as f32
-        } else {
-            0.0
-        };
-        XbandGen {
-            id: ModeId(l.id),
-            l,
-            framer: Framer::new(cfg.profile),
-            bits: VecDeque::new(),
-            poly,
-            gauss,
-            syms,
-            i_ring: [0.0; 64],
-            q_ring: [0.0; 64],
-            sym_n: 0,
-            s_time: 0.0,
-            tstep: l.symbol_rate * (1.0 + cfg.clock_ppm * 1e-6) / rate,
-            rot: (
-                (cfg.phase_deg * PI / 180.0).cos(),
-                (cfg.phase_deg * PI / 180.0).sin(),
-            ),
-            rot_n: 0,
-            scale,
-            sigma,
-            rng: Rng::new(cfg.seed),
-
-            cfg,
-        }
-    }
-
-    fn next_sym(&mut self) {
-        let k = (self.sym_n & 63) as usize;
-        if self.syms == 2 {
-            while self.bits.len() < 2 {
-                self.framer.push_bits(&mut self.bits);
-            }
-            let a = self.bits.pop_front().unwrap_or(0);
-            let b = self.bits.pop_front().unwrap_or(0);
-            let x = if a != 0 { 1.0 } else { -1.0 };
-            let y = if b != 0 { 1.0 } else { -1.0 };
-            self.i_ring[k] = x;
-            self.q_ring[k] = y;
-        } else {
-            while self.bits.is_empty() {
-                self.framer.push_bits(&mut self.bits);
-            }
-            let a = self.bits.pop_front().unwrap_or(0);
-            self.i_ring[k] = if a != 0 { 1.0 } else { -1.0 };
-            self.q_ring[k] = 0.0;
-        }
-        self.sym_n += 1;
-    }
-
-    /// One rail at symbol time `t`: the polyphase pulse of the nearest of `PHASES` fractions.
-    #[inline]
-    fn rail(&self, ring: &[f32; 64], t: f64) -> f32 {
-        let k0 = t.floor() as i64;
-        let ph = (((t - k0 as f64) * PHASES as f64) as usize).min(PHASES - 1);
-        let taps = &self.poly[ph * TAPS..(ph + 1) * TAPS];
-        let first = k0 - SPAN + 1;
-        let mut acc = 0f32;
-        if first >= 0 {
-            for (j, &h) in taps.iter().enumerate() {
-                acc += ring[((first + j as i64) & 63) as usize] * h;
-            }
-        } else {
-            for (j, &h) in taps.iter().enumerate() {
-                let k = first + j as i64;
-                if k >= 0 {
-                    acc += ring[(k & 63) as usize] * h;
-                }
-            }
-        }
-        acc
-    }
-
-    #[inline]
-    fn noise(&mut self) -> Complex32 {
-        let r = self.rng.next_u64();
-        let g = &self.gauss;
-        Complex32::new(
-            g[(r & 0xFFFF) as usize] * self.sigma,
-            g[(r >> 32 & 0xFFFF) as usize] * self.sigma,
-        )
-    }
-
-    pub fn generate_into(&mut self, out: &mut [Complex32]) {
-        let oq = if self.l.md == Mod::Oqpsk { 0.5 } else { 0.0 };
-        let w = 2.0 * PI * self.cfg.cfo_hz / self.cfg.rate;
-        let (ws, wc) = w.sin_cos();
-        for o in out.iter_mut() {
-            while self.sym_n - SPAN - 2 < self.s_time as i64 {
-                self.next_sym();
-            }
-            let a = self.rail(&self.i_ring, self.s_time);
-            let b = if self.syms == 2 {
-                self.rail(&self.q_ring, self.s_time - oq)
-            } else {
-                0.0
-            };
-            // the phase ambiguity on the shaped signal (a rotation moves an OQPSK rail by half a symbol)
-            let (a, mut b) = match self.cfg.ambiguity & 3 {
-                0 => (a, b),
-                1 => (-b, a),
-                2 => (-a, -b),
-                _ => (b, -a),
-            };
-            if self.cfg.ambiguity & 4 != 0 {
-                b = -b;
-            }
-            let (c, s) = self.rot;
-            let (a, b) = (a as f64 * self.scale, b as f64 * self.scale);
-            let mut v = Complex32::new((a * c - b * s) as f32, (a * s + b * c) as f32);
-            self.rot = (c * wc - s * ws, c * ws + s * wc);
-            self.rot_n = self.rot_n.wrapping_add(1);
-            if self.rot_n & 1023 == 0 {
-                let n = (self.rot.0 * self.rot.0 + self.rot.1 * self.rot.1)
-                    .sqrt()
-                    .max(1e-9);
-                self.rot = (self.rot.0 / n, self.rot.1 / n);
-            }
-            if self.sigma > 0.0 {
-                v += self.noise();
-            }
-            *o = v;
-            self.s_time += self.tstep;
-            // keep the time small (the rings index by symbol)
-            if self.s_time > 1e9 {
-                let sh = 1_000_000_000i64 & !63;
-                self.s_time -= sh as f64;
-                self.sym_n -= sh;
-            }
-        }
-    }
-}
-
-impl Generator for XbandGen {
-    fn mode(&self) -> ModeId {
-        self.id
-    }
-    fn generate(&mut self, out: &mut [Complex32]) {
-        self.generate_into(out);
     }
 }

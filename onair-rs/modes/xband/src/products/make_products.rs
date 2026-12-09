@@ -1,29 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Products made from the channels of a pass (port of core/src/xband/xband_products.cpp): colour composites
-//! and, for AVHRR, brightness temperature maps from the instrument's own calibration. AVHRR is calibrated from
-//! its on-board black body and space views (NOAA KLM User's Guide method), coefficients from SatDump's
-//! resources/calibration/AVHRR.json (GPL-3.0, Copyright Aang23 and contributors). MODIS and VIIRS are not
-//! calibrated here, so their band differences are relative contrast only ("uncalibrated").
+// Products made from the channels of a pass (port of core/src/xband/xband_products.cpp): colour composites
+// and, for AVHRR, brightness temperature maps from the instrument's own calibration. AVHRR is calibrated from
+// its on-board black body and space views (NOAA KLM User's Guide method), coefficients from SatDump's
+// resources/calibration/AVHRR.json (GPL-3.0, Copyright Aang23 and contributors). MODIS and VIIRS are not
+// calibrated here, so their band differences are relative contrast only ("uncalibrated").
 
-use crate::link::Profile;
-use crate::store::{Plane, Store};
-use onair_core::ImageOut;
+use super::*;
 
-const C1: f64 = 1.1910427e-5;
-const C2: f64 = 1.4387752;
-
-struct ChanSpec {
-    vc: f64,
-    a: f64,
-    b: f64,
-    ns: f64,
-    b0: f64,
-    b1: f64,
-    b2: f64,
-}
-const fn cs(vc: f64, a: f64, b: f64, ns: f64, b0: f64, b1: f64, b2: f64) -> ChanSpec {
+pub(super) const fn cs(vc: f64, a: f64, b: f64, ns: f64, b0: f64, b1: f64, b2: f64) -> ChanSpec {
     ChanSpec {
         vc,
         a,
@@ -34,66 +20,14 @@ const fn cs(vc: f64, a: f64, b: f64, ns: f64, b0: f64, b1: f64, b2: f64) -> Chan
         b2,
     }
 }
-// channels 3b, 4, 5 of MetOp-B and MetOp-C
-const METOP: [[ChanSpec; 3]; 2] = [
-    [
-        cs(2664.32, 1.763611, 0.997018, 0.0, 0.0, 0.0, 0.0),
-        cs(
-            933.63, 0.504183, 0.998638, -4.75, 4.85, -0.096771, 0.00048091,
-        ),
-        cs(
-            839.62, 0.381279, 0.998861, -4.39, 4.36, -0.076635, 0.00033524,
-        ),
-    ],
-    [
-        cs(2671.94, 1.711878, 0.997197, 0.0, 0.0, 0.0, 0.0),
-        cs(930.31, 0.5899, 0.998403, -6.27, 6.58, -0.13203, 0.00065922),
-        cs(828.6, 0.378105, 0.998854, -2.55, 3.23, -0.05692, 0.00024963),
-    ],
-];
-const PRT: [[[f64; 3]; 4]; 2] = [
-    [
-        [276.5853, 0.050933, 1.54333e-06],
-        [276.5335, 0.051033, 1.49751e-06],
-        [276.5721, 0.051097, 1.42928e-06],
-        [276.575, 0.05102, 1.50841e-06],
-    ],
-    [
-        [276.5862, 0.051051, 1.474208e-06],
-        [276.6136, 0.051029, 1.472138e-06],
-        [276.5975, 0.051065, 1.469268e-06],
-        [276.4595, 0.05099, 1.506223e-06],
-    ],
-];
 
-fn planck(t: f64, vc: f64) -> f64 {
+pub(super) fn planck(t: f64, vc: f64) -> f64 {
     C1 * vc * vc * vc / ((C2 * vc / t).exp() - 1.0)
 }
-fn inv_planck(n: f64, vc: f64) -> f64 {
+
+pub(super) fn inv_planck(n: f64, vc: f64) -> f64 {
     C2 * vc / (1.0 + C1 * vc * vc * vc / n).ln()
 }
-
-/// The on-board targets of one AVHRR line.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct CalLine {
-    pub prt: [f32; 4],
-    pub n_prt: usize,
-    /// Space and black body counts of channels 3b, 4, 5.
-    pub cs: [f32; 3],
-    pub cb: [f32; 3],
-    pub is3b: bool,
-}
-
-/// AVHRR line calibration of a pass (bounded: the last lines only, like the planes).
-#[derive(Clone, Debug, Default)]
-pub struct AvhrrCal {
-    /// 0 MetOp-B, 1 MetOp-C.
-    pub sat_index: usize,
-    pub base: usize,
-    pub lines: Vec<CalLine>,
-}
-
-const CAL_MAX: usize = 1 << 16;
 
 impl AvhrrCal {
     /// From the ten-bit words of a packet (from byte 14): PRTs at 10297.., black body views at 10305 + 5 i + j + 2,
@@ -175,13 +109,7 @@ pub fn avhrr_temperature(cal: &AvhrrCal, y: usize, ch: usize, count: f64) -> f64
     (inv_planck(ne, sp.vc) - sp.a) / sp.b
 }
 
-struct Band<'a> {
-    p: &'a Plane,
-    lo: f64,
-    hi: f64,
-}
-
-fn band<'a>(s: &'a Store, name: &str) -> Option<Band<'a>> {
+pub(super) fn band<'a>(s: &'a Store, name: &str) -> Option<Band<'a>> {
     let p = s.find(name)?;
     let (_, px) = p.held();
     let mut v: Vec<u16> = px.iter().step_by(13).copied().filter(|&x| x != 0).collect();
@@ -198,7 +126,7 @@ fn band<'a>(s: &'a Store, name: &str) -> Option<Band<'a>> {
 }
 
 impl Band<'_> {
-    fn at(&self, x: usize, y: usize) -> f64 {
+    pub(super) fn at(&self, x: usize, y: usize) -> f64 {
         match self.p.get(y, x) {
             Some(v) => ((v as f64 - self.lo) / (self.hi - self.lo)).clamp(0.0, 1.0),
             None => 0.0,
@@ -206,12 +134,12 @@ impl Band<'_> {
     }
 }
 
-fn rgb(r: f64, g: f64, b: f64) -> [u8; 4] {
+pub(super) fn rgb(r: f64, g: f64, b: f64) -> [u8; 4] {
     let c = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
     [c(r), c(g), c(b), 255]
 }
 
-fn image(key: &str, title: &str, w: usize, h: usize, rgba: Vec<u8>) -> Option<ImageOut> {
+pub(super) fn image(key: &str, title: &str, w: usize, h: usize, rgba: Vec<u8>) -> Option<ImageOut> {
     (w > 0 && h > 0 && rgba.len() == w * h * 4).then(|| ImageOut {
         key: key.to_owned(),
         title: title.to_owned(),
@@ -223,7 +151,7 @@ fn image(key: &str, title: &str, w: usize, h: usize, rgba: Vec<u8>) -> Option<Im
 }
 
 /// Natural colour by nearest neighbour when the channels have different widths; over the lines all three hold.
-fn composite(
+pub(super) fn composite(
     key: &str,
     title: &str,
     bands: [Option<Band>; 3],
@@ -263,7 +191,13 @@ fn composite(
 }
 
 /// A difference-based RGB on counts: (a - b, c - d, e), each stretched by its own percentiles.
-fn diff_rgb(key: &str, title: &str, s: &Store, n: [&str; 5], max_width: usize) -> Option<ImageOut> {
+pub(super) fn diff_rgb(
+    key: &str,
+    title: &str,
+    s: &Store,
+    n: [&str; 5],
+    max_width: usize,
+) -> Option<ImageOut> {
     let p: Vec<&Plane> = n.iter().filter_map(|k| s.find(k)).collect();
     if p.len() != 5 {
         return None;
@@ -320,7 +254,7 @@ fn diff_rgb(key: &str, title: &str, s: &Store, n: [&str; 5], max_width: usize) -
 }
 
 /// A blue to red scale for temperature maps.
-fn temp_colour(k: f64, lo: f64, hi: f64) -> [u8; 4] {
+pub(super) fn temp_colour(k: f64, lo: f64, hi: f64) -> [u8; 4] {
     let t = ((k - lo) / (hi - lo)).clamp(0.0, 1.0);
     let f = |c: f64| (1.5 - (4.0 * t - c).abs()).clamp(0.0, 1.0);
     rgb(f(3.0), f(2.0), f(1.0))
@@ -435,7 +369,7 @@ pub fn make_products(
     out
 }
 
-fn avhrr_maps(s: &Store, cal: &AvhrrCal, max_width: usize) -> Vec<ImageOut> {
+pub(super) fn avhrr_maps(s: &Store, cal: &AvhrrCal, max_width: usize) -> Vec<ImageOut> {
     let (Some(p4), Some(p5)) = (s.find("AVHRR 4"), s.find("AVHRR 5")) else {
         return Vec::new();
     };
@@ -510,36 +444,4 @@ fn avhrr_maps(s: &Store, cal: &AvhrrCal, max_width: usize) -> Vec<ImageOut> {
         ));
     }
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn black_body_count_gives_black_body_temperature() {
-        let mut cal = AvhrrCal::default();
-        let mut w = vec![0u16; 10400];
-        for (k, v) in [300u16, 301, 302].iter().enumerate() {
-            w[10297 + k] = *v;
-        }
-        for i in 0..10 {
-            for j in 0..3 {
-                w[10305 + 5 * i + j + 2] = 400;
-                w[5 * i + j + 2] = 985;
-            }
-        }
-        cal.set_line(0, false, &w);
-        let tbb =
-            (276.5853 + 276.5335 + 276.5721) / 3.0 + 0.05102 * 301.0 + 1.5e-06 * 301.0 * 301.0;
-        let t4 = avhrr_temperature(&cal, 0, 1, 400.0);
-        let t5 = avhrr_temperature(&cal, 0, 2, 400.0);
-        assert!(
-            (t4 - tbb).abs() < 2.0 && (t5 - tbb).abs() < 2.0,
-            "{t4} {t5} {tbb}"
-        );
-        assert_eq!(avhrr_temperature(&cal, 5, 1, 400.0), 0.0);
-        cal.set_line(1 << 30, false, &w);
-        assert!(cal.lines.len() <= CAL_MAX);
-    }
 }
