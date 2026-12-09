@@ -27,19 +27,23 @@ const LTRS: u8 = 31;
 const FIGS: u8 = 27;
 
 const LETTERS: [u8; 32] = [
-    0, b'E', b'\n', b'A', b' ', b'S', b'I', b'U', b'\r', b'D', b'R', b'J', b'N', b'F', b'C', b'K', b'T', b'Z', b'L', b'W',
-    b'H', b'Y', b'P', b'Q', b'O', b'B', b'G', 0, b'M', b'X', b'V', 0,
+    0, b'E', b'\n', b'A', b' ', b'S', b'I', b'U', b'\r', b'D', b'R', b'J', b'N', b'F', b'C', b'K',
+    b'T', b'Z', b'L', b'W', b'H', b'Y', b'P', b'Q', b'O', b'B', b'G', 0, b'M', b'X', b'V', 0,
 ];
 const FIGURES: [u8; 32] = [
-    0, b'3', b'\n', b'-', b' ', b'\'', b'8', b'7', b'\r', b'$', b'4', 0, b',', b'!', b':', b'(', b'5', b'"', b')', b'2',
-    b'#', b'6', b'0', b'1', b'9', b'?', b'&', 0, b'.', b'/', b';', 0,
+    0, b'3', b'\n', b'-', b' ', b'\'', b'8', b'7', b'\r', b'$', b'4', 0, b',', b'!', b':', b'(',
+    b'5', b'"', b')', b'2', b'#', b'6', b'0', b'1', b'9', b'?', b'&', 0, b'.', b'/', b';', 0,
 ];
 
 fn ita2_char(code: u8, figs: bool) -> u8 {
     if code > 31 {
         return 0;
     }
-    if figs { FIGURES[code as usize] } else { LETTERS[code as usize] }
+    if figs {
+        FIGURES[code as usize]
+    } else {
+        LETTERS[code as usize]
+    }
 }
 
 /// Appends the ITA2 code of `ch` to `out`, with a shift code when needed; false for a character ITA2 has not.
@@ -231,7 +235,12 @@ impl Chan {
             s: Tone::new(fs, AVG),
             e: 0.0,
             fill: 0.0,
-            asy: [Async::new(BAUDS[0]), Async::new(BAUDS[1]), Async::new(BAUDS[2]), Async::new(BAUDS[3])],
+            asy: [
+                Async::new(BAUDS[0]),
+                Async::new(BAUDS[1]),
+                Async::new(BAUDS[2]),
+                Async::new(BAUDS[3]),
+            ],
             last_bit: 1,
             last_edge: -1,
             run_err: [0.0; 4],
@@ -277,13 +286,20 @@ impl Default for S4481 {
 impl S4481 {
     pub fn new() -> Self {
         S4481 {
-            multi: (1..=16).map(|n| Chan::new(n, channel_hz(n) - 42.5, channel_hz(n) + 42.5)).collect(),
+            multi: (1..=16)
+                .map(|n| Chan::new(n, channel_hz(n) - 42.5, channel_hz(n) + 42.5))
+                .collect(),
             single: Chan::new(0, 0.0, 850.0),
             single_on: false,
             // 40 ms: a sub-carrier tone 42.5 Hz away leaks in at about -15 dB
-            refs: (1..=16).map(|n| Tone::new(channel_hz(n) + 85.0, 4 * AVG)).collect(),
+            refs: (1..=16)
+                .map(|n| Tone::new(channel_hz(n) + 85.0, 4 * AVG))
+                .collect(),
             ref_e: [0.0; 16],
-            outs: [150.0, 220.0, 3120.0, 3200.0].iter().map(|&f| Tone::new(f, 4 * AVG)).collect(),
+            outs: [150.0, 220.0, 3120.0, 3200.0]
+                .iter()
+                .map(|&f| Tone::new(f, 4 * AVG))
+                .collect(),
             out_e: [0.0; 4],
             hist: Vec::with_capacity(6000),
             n: 0,
@@ -344,7 +360,11 @@ impl S4481 {
                 w += q;
                 sw += q * (300.0 + 10.0 * j as f64);
             }
-            if w > 0.0 { sw / w } else { 300.0 + 10.0 * i as f64 }
+            if w > 0.0 {
+                sw / w
+            } else {
+                300.0 + 10.0 * i as f64
+            }
         };
         let (fm, fs) = (refine(bi), refine(bi + 85));
         // while it is on, only another signal moves it (the keying widens the lines)
@@ -361,7 +381,7 @@ impl S4481 {
 
     pub fn push(&mut self, x: &[Complex32], out: &mut S4481Out) {
         for &v in x {
-            let decide = self.n % DEC == 0;
+            let decide = self.n.is_multiple_of(DEC);
             for k in 0..16 {
                 let e = self.refs[k].step(v);
                 if decide {
@@ -391,7 +411,7 @@ impl S4481 {
             if decide {
                 self.nd += 1;
             }
-            if self.n % 6000 == 0 {
+            if self.n.is_multiple_of(6000) {
                 // every 0.25 s: a single-channel signal leaks into one or two sub-carrier filters next to its tones;
                 // three or more sub-carriers is multi-channel
                 let act = self.multi.iter().filter(|c| c.info.active).count();
@@ -430,13 +450,26 @@ impl S4481 {
         if self.mode == 1 && self.single_on {
             vec![self.single.info.clone()]
         } else {
-            self.multi.iter().filter(|c| c.info.active).map(|c| c.info.clone()).collect()
+            self.multi
+                .iter()
+                .filter(|c| c.info.active)
+                .map(|c| c.info.clone())
+                .collect()
         }
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn chan_step(c: &mut Chan, x: Complex32, decide: bool, floor: f64, max_e: f64, nd: i64, mode: i32, out: &mut S4481Out) {
+fn chan_step(
+    c: &mut Chan,
+    x: Complex32,
+    decide: bool,
+    floor: f64,
+    max_e: f64,
+    nd: i64,
+    mode: i32,
+    out: &mut S4481Out,
+) {
     let em = c.m.step(x);
     let es = c.s.step(x);
     if !decide {
@@ -465,7 +498,11 @@ fn chan_step(c: &mut Chan, x: Complex32, decide: bool, floor: f64, max_e: f64, n
         return;
     }
     // a little hysteresis: no glitches at the edges (they would spoil the speed measured from the run lengths)
-    let b = if (em - es).abs() < 0.2 * (em + es) { c.last_bit } else { u8::from(em > es) };
+    let b = if (em - es).abs() < 0.2 * (em + es) {
+        c.last_bit
+    } else {
+        u8::from(em > es)
+    };
     c.info.bits += 1;
     // speed from the edges: the run lengths fit whole bits of the right speed
     if b != c.last_bit {
@@ -573,22 +610,50 @@ impl S4481Receiver {
             .iter()
             .map(|c| {
                 vec![
-                    if c.n != 0 { c.n.to_string() } else { "single".into() },
+                    if c.n != 0 {
+                        c.n.to_string()
+                    } else {
+                        "single".into()
+                    },
                     format!("{:.0}", c.mark_hz),
                     format!("{:.0}", c.space_hz),
-                    if c.baud > 0.0 { format!("{:.2}", c.baud) } else { "-".into() },
-                    if c.start_stop { "text".into() } else { "sync".into() },
+                    if c.baud > 0.0 {
+                        format!("{:.2}", c.baud)
+                    } else {
+                        "-".into()
+                    },
+                    if c.start_stop {
+                        "text".into()
+                    } else {
+                        "sync".into()
+                    },
                     c.chars.to_string(),
                     c.framing_errors.to_string(),
                     c.bits.to_string(),
                     format!("{:.0}", c.snr_db),
-                    c.text.chars().rev().take(40).collect::<String>().chars().rev().collect::<String>().replace(['\r', '\n'], " "),
+                    c.text
+                        .chars()
+                        .rev()
+                        .take(40)
+                        .collect::<String>()
+                        .chars()
+                        .rev()
+                        .collect::<String>()
+                        .replace(['\r', '\n'], " "),
                 ]
             })
             .collect();
         // the bit counts change all the time: refresh on a change of anything else, or every 2 s
         let key = |r: &Vec<Vec<String>>| -> Vec<Vec<String>> {
-            r.iter().map(|x| x.iter().enumerate().filter(|(i, _)| *i != 7).map(|(_, v)| v.clone()).collect()).collect()
+            r.iter()
+                .map(|x| {
+                    x.iter()
+                        .enumerate()
+                        .filter(|(i, _)| *i != 7)
+                        .map(|(_, v)| v.clone())
+                        .collect()
+                })
+                .collect()
         };
         if key(&rows) == key(&self.last_rows) && self.since_table < 48_000 {
             return;
@@ -598,10 +663,21 @@ impl S4481Receiver {
         out.tables.push(TableOut {
             key: "channels".into(),
             title: "STANAG 4481 channels".into(),
-            columns: ["channel", "mark Hz", "space Hz", "Bd", "kind", "chars", "framing errors", "bits", "SNR dB", "last text"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            columns: [
+                "channel",
+                "mark Hz",
+                "space Hz",
+                "Bd",
+                "kind",
+                "chars",
+                "framing errors",
+                "bits",
+                "SNR dB",
+                "last text",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
             rows,
         });
     }
@@ -624,14 +700,19 @@ impl Receiver for S4481Receiver {
             for (ch, t) in self.o.text.drain(..) {
                 let mut s = String::new();
                 if ch != self.last_ch {
-                    s = if ch != 0 { format!("\n[ch {ch}] ") } else { "\n[single] ".into() };
+                    s = if ch != 0 {
+                        format!("\n[ch {ch}] ")
+                    } else {
+                        "\n[single] ".into()
+                    };
                     self.last_ch = ch;
                 }
                 s.push_str(&t);
                 push_text(out, "rx", &s);
             }
             for e in self.o.events.drain(..) {
-                out.decodes.push(Decode::new(ID, e.clone()).field("event", e));
+                out.decodes
+                    .push(Decode::new(ID, e.clone()).field("event", e));
                 self.decodes += 1;
             }
             self.since_table += chunk.len();
@@ -649,15 +730,27 @@ impl Receiver for S4481Receiver {
         };
         for c in &ch {
             if c.n != 0 {
-                m += &format!(", ch {} {}", c.n, if c.start_stop { "text" } else { "sync" });
+                m += &format!(
+                    ", ch {} {}",
+                    c.n,
+                    if c.start_stop { "text" } else { "sync" }
+                );
             } else {
-                m += &format!(", {:.0}/{:.0} Hz {}", c.mark_hz, c.space_hz, if c.start_stop { "text" } else { "sync" });
+                m += &format!(
+                    ", {:.0}/{:.0} Hz {}",
+                    c.mark_hz,
+                    c.space_hz,
+                    if c.start_stop { "text" } else { "sync" }
+                );
             }
             if c.baud > 0.0 {
                 m += &format!(" {:.2} Bd", c.baud);
             }
         }
-        let snr = ch.iter().map(|c| c.snr_db).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |x| x.max(b))));
+        let snr = ch
+            .iter()
+            .map(|c| c.snr_db)
+            .fold(None, |a: Option<f64>, b| Some(a.map_or(b, |x| x.max(b))));
         RxStatus {
             locked: self.rx.mode != 0,
             level_db: self.level,
@@ -760,7 +853,8 @@ pub fn gen_stanag4481(c: &GenCfg, chans: &[Content], seconds: f64) -> Vec<Comple
     out
 }
 
-pub const TEST_TEXT: &str = "ONAIR HF UTILITY TEST SIGNAL 12345 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG";
+pub const TEST_TEXT: &str =
+    "ONAIR HF UTILITY TEST SIGNAL 12345 THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG";
 
 /// The engine test signal: multi-channel, text on channels 3 and 11, a synchronous stream on channel 7.
 pub fn test_burst() -> Vec<Complex32> {
@@ -771,9 +865,24 @@ pub fn test_burst() -> Vec<Complex32> {
     gen_stanag4481(
         &c,
         &[
-            Content { n: 3, text: TEST_TEXT.into(), sync_bits: 0, seed: 1 },
-            Content { n: 7, text: String::new(), sync_bits: 600, seed: 2 },
-            Content { n: 11, text: TEST_TEXT.into(), sync_bits: 0, seed: 3 },
+            Content {
+                n: 3,
+                text: TEST_TEXT.into(),
+                sync_bits: 0,
+                seed: 1,
+            },
+            Content {
+                n: 7,
+                text: String::new(),
+                sync_bits: 600,
+                seed: 2,
+            },
+            Content {
+                n: 11,
+                text: TEST_TEXT.into(),
+                sync_bits: 0,
+                seed: 3,
+            },
         ],
         10.0,
     )
@@ -784,7 +893,13 @@ pub struct S4481Gen {
 }
 
 impl S4481Gen {
-    pub fn with(burst: Vec<Complex32>, cfo_hz: f64, ppm: f64, snr_db: Option<f64>, seed: u64) -> Self {
+    pub fn with(
+        burst: Vec<Complex32>,
+        cfo_hz: f64,
+        ppm: f64,
+        snr_db: Option<f64>,
+        seed: u64,
+    ) -> Self {
         let opt = LoopOpt {
             rate: RATE,
             cfo_hz,

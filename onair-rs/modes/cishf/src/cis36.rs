@@ -36,7 +36,9 @@ impl Cis36Decoder {
     pub fn new() -> Self {
         Cis36Decoder {
             fft: FftC::new(F),
-            win: (0..L).map(|i| (0.5 - 0.5 * (2.0 * PI * i as f64 / L as f64).cos()) as f32).collect(),
+            win: (0..L)
+                .map(|i| (0.5 - 0.5 * (2.0 * PI * i as f64 / L as f64).cos()) as f32)
+                .collect(),
             buf: Vec::new(),
             rec: VecDeque::new(),
             since_ana: 0,
@@ -173,17 +175,30 @@ impl Cis36Decoder {
         s.mode = if cis36 {
             format!("CIS-36 (MFSK-36): {nt} tones at {sp:.1} Hz spacing, about {shown:.0} Bd")
         } else {
-            format!("MFSK, {nt} tones at {sp:.1} Hz spacing, about {baud:.0} Bd: does not match CIS-36")
+            format!(
+                "MFSK, {nt} tones at {sp:.1} Hz spacing, about {baud:.0} Bd: does not match CIS-36"
+            )
         };
         s.params = vec![
             kv("identified", if cis36 { "CIS-36" } else { "no" }),
             kv("tones seen", nt.to_string()),
-            kv("spacing", if sp > 0.0 { format!("{sp:.1} Hz") } else { "-".into() }),
+            kv(
+                "spacing",
+                if sp > 0.0 {
+                    format!("{sp:.1} Hz")
+                } else {
+                    "-".into()
+                },
+            ),
             kv("lowest / highest", format!("{lo:.0} / {hi:.0} Hz")),
             kv("span", format!("{span:.0} Hz")),
             kv(
                 "symbol rate",
-                if snapped > 0.0 { format!("{snapped:.0} Bd") } else { format!("about {baud:.1} Bd") },
+                if snapped > 0.0 {
+                    format!("{snapped:.0} Bd")
+                } else {
+                    format!("about {baud:.1} Bd")
+                },
             ),
             kv("double gaps", format!("{gaps} (control tones not sent)")),
         ];

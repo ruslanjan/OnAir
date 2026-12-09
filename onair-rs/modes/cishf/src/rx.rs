@@ -6,7 +6,10 @@
 
 use crate::dsp::{Decoder, RATE, Sink, Status, kv};
 use crate::r#gen::{self as g, BeeMsg, GenOpts};
-use onair_core::{Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
+use onair_core::{
+    Complex32, Decode, Error, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+    TableOut,
+};
 use onair_mode_hfutil::common::{LoopGen, LoopOpt, clean, level_db, push_text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,7 +116,14 @@ impl CisReceiver {
     }
 
     fn table(&mut self, st: &Status, out: &mut RxOutput) {
-        let mut rows = vec![kv("found", if st.mode.is_empty() { "searching".to_owned() } else { st.mode.clone() })];
+        let mut rows = vec![kv(
+            "found",
+            if st.mode.is_empty() {
+                "searching".to_owned()
+            } else {
+                st.mode.clone()
+            },
+        )];
         rows.extend(st.params.iter().cloned());
         if rows == self.last_table {
             return;
@@ -160,7 +170,11 @@ impl Receiver for CisReceiver {
             text: format!(
                 "{}: {}",
                 self.kind.name(),
-                if st.mode.is_empty() { "searching" } else { &st.mode }
+                if st.mode.is_empty() {
+                    "searching"
+                } else {
+                    &st.mode
+                }
             ),
             decodes: self.decodes,
         }
@@ -176,8 +190,20 @@ impl Receiver for CisReceiver {
             return Vec::new();
         }
         vec![
-            Param::float("baud", "Speed, Bd (0 = automatic)", self.forced_baud, 0.0, 1200.0),
-            Param::float("shift", "Shift, Hz (0 = automatic)", self.forced_shift, 0.0, 4000.0),
+            Param::float(
+                "baud",
+                "Speed, Bd (0 = automatic)",
+                self.forced_baud,
+                0.0,
+                1200.0,
+            ),
+            Param::float(
+                "shift",
+                "Shift, Hz (0 = automatic)",
+                self.forced_shift,
+                0.0,
+                4000.0,
+            ),
         ]
     }
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
@@ -188,7 +214,11 @@ impl Receiver for CisReceiver {
             .trim()
             .parse()
             .map_err(|_| Error::Format(format!("{key}: not a number: {value}")))?;
-        let (lo, hi) = if key == "baud" { (0.0, 1200.0) } else { (0.0, 4000.0) };
+        let (lo, hi) = if key == "baud" {
+            (0.0, 1200.0)
+        } else {
+            (0.0, 4000.0)
+        };
         if !v.is_finite() || v < lo || v > hi || (key == "baud" && v > 0.0 && v < 5.0) {
             return Err(Error::Format(format!("{key}: out of range: {value}")));
         }
@@ -290,7 +320,14 @@ impl CisGen {
         Self::with(id, test_burst(kind, 0), 0.0, 0.0, Some(30.0), 1234)
     }
     /// A burst looped with a frequency offset, a clock offset (ppm) and noise for an SNR in 3 kHz.
-    pub fn with(id: ModeId, burst: Vec<Complex32>, cfo_hz: f64, ppm: f64, snr_db: Option<f64>, seed: u64) -> Self {
+    pub fn with(
+        id: ModeId,
+        burst: Vec<Complex32>,
+        cfo_hz: f64,
+        ppm: f64,
+        snr_db: Option<f64>,
+        seed: u64,
+    ) -> Self {
         let opt = LoopOpt {
             rate: RATE,
             cfo_hz,

@@ -44,7 +44,10 @@ impl Cis14Decoder {
             self.since_check = 0;
             self.align(s);
         }
-        if self.phase >= 0 && (self.total + 14 - self.phase as u64) % 14 == 0 && self.bits.len() >= 14 {
+        if self.phase >= 0
+            && (self.total + 14 - self.phase as u64).is_multiple_of(14)
+            && self.bits.len() >= 14
+        {
             self.frame(s);
         }
     }
@@ -55,7 +58,11 @@ impl Cis14Decoder {
         let mut m = [0f64; 14];
         for f in 0..nf {
             for (p, mp) in m.iter_mut().enumerate() {
-                *mp += if self.bits[start + f * 14 + p] != 0 { 1.0 } else { -1.0 };
+                *mp += if self.bits[start + f * 14 + p] != 0 {
+                    1.0
+                } else {
+                    -1.0
+                };
             }
         }
         let a: Vec<f64> = m.iter().map(|v| v.abs() / nf as f64).collect();
@@ -74,7 +81,10 @@ impl Cis14Decoder {
             }
             return;
         }
-        let mut rest: Vec<f64> = (0..14).filter(|&p| p != best && p != (best + 1) % 14).map(|p| a[p]).collect();
+        let mut rest: Vec<f64> = (0..14)
+            .filter(|&p| p != best && p != (best + 1) % 14)
+            .map(|p| a[p])
+            .collect();
         let r6 = *rest.select_nth_unstable_by(6, |x, y| x.total_cmp(y)).1;
         if bv >= 0.85 && r6 <= 0.5 {
             // the absolute bit count at which a frame starts, modulo 14
@@ -82,7 +92,9 @@ impl Cis14Decoder {
             let ph = ((first + best as u64) % 14) as i32;
             if ph != self.phase {
                 self.phase = ph;
-                s.event(format!("14-bit frame found (state bits constant over {nf} frames)"));
+                s.event(format!(
+                    "14-bit frame found (state bits constant over {nf} frames)"
+                ));
             }
         } else if bv < 0.6 && self.phase >= 0 {
             self.phase = -1;
@@ -100,7 +112,13 @@ impl Cis14Decoder {
             c = (c << 1) | b[o + 3 + 2 * i];
         }
         let p = (b[o + 12] << 1) | b[o + 13];
-        s.text(&format!("{}{} {a:02X} {c:02X} {}{}\n", st >> 1, st & 1, p >> 1, p & 1));
+        s.text(&format!(
+            "{}{} {a:02X} {c:02X} {}{}\n",
+            st >> 1,
+            st & 1,
+            p >> 1,
+            p & 1
+        ));
         self.state_str = format!("{}{}", st >> 1, st & 1);
         self.frames += 1;
     }
@@ -158,7 +176,14 @@ impl Decoder for Cis14Decoder {
             kv("shift", format!("{shift:.0} Hz")),
             kv("centre", format!("{:.0} Hz", self.front.centre())),
             kv("frame period", if found { "14 bits (found)" } else { "-" }),
-            kv("state bits", if found { self.state_str.clone() } else { "-".into() }),
+            kv(
+                "state bits",
+                if found {
+                    self.state_str.clone()
+                } else {
+                    "-".into()
+                },
+            ),
             kv("frames", self.frames.to_string()),
             kv("SNR", format!("{:.1} dB", self.front.snr_db())),
         ];

@@ -49,7 +49,11 @@ impl Cis3000Decoder {
 
     fn block(&mut self, sink: &mut Sink) {
         let mut s = Status::default();
-        let occ = if self.psd.frames() >= 4 { self.psd.occupied(100.0, 5900.0, OCC_THR, 60.0, 800.0) } else { None };
+        let occ = if self.psd.frames() >= 4 {
+            self.psd.occupied(100.0, 5900.0, OCC_THR, 60.0, 800.0)
+        } else {
+            None
+        };
         let Some((f0, f1)) = occ else {
             s.mode = "searching for a single-carrier PSK signal".into();
             self.st = s;
@@ -94,7 +98,10 @@ impl Cis3000Decoder {
                 }
             }
             let med = median(&mut vals);
-            (bb as f64 * bh, 10.0 * (self.acc[bb] / med.max(1e-30)).max(1e-30).log10())
+            (
+                bb as f64 * bh,
+                10.0 * (self.acc[bb] / med.max(1e-30)).max(1e-30).log10(),
+            )
         };
         // carrier lines of the matched-filtered symbols: u^2, u^4, u^8, the best of the 4 sample phases
         let (mut r2, mut r4, mut r8) = (0.0f64, 0.0f64, 0.0f64);
@@ -115,7 +122,11 @@ impl Cis3000Decoder {
                 vs.iter_mut().for_each(|x| *x = Complex32::default());
                 for (m, i) in (nt + ph..BLOCK).step_by(4).take(NS).enumerate() {
                     let a = mf[i].norm();
-                    let u = if a > 0.0 { mf[i] / a } else { Complex32::default() };
+                    let u = if a > 0.0 {
+                        mf[i] / a
+                    } else {
+                        Complex32::default()
+                    };
                     let mut w = u * u;
                     if q >= 2 {
                         w *= w;
@@ -136,7 +147,12 @@ impl Cis3000Decoder {
                 let pk = pw[bb];
                 let med = median(&mut pw);
                 let rr = 10.0 * (pk / med.max(1e-30)).max(1e-30).log10();
-                let fl = (if bb < NS / 2 { bb as f64 } else { bb as f64 - NS as f64 }) * 3000.0 / NS as f64;
+                let fl = (if bb < NS / 2 {
+                    bb as f64
+                } else {
+                    bb as f64 - NS as f64
+                }) * 3000.0
+                    / NS as f64;
                 match q {
                     1 if rr > r2 => (r2, f2) = (rr, fl),
                     2 if rr > r4 => (r4, f4) = (rr, fl),
@@ -172,7 +188,11 @@ impl Cis3000Decoder {
             format!(
                 "PSK signal {:.0} Hz wide: {}, {}: no CIS-3000 match",
                 f1 - f0,
-                if rate_ok { format!("{fb:.0} Bd") } else { "no symbol rate line".into() },
+                if rate_ok {
+                    format!("{fb:.0} Bd")
+                } else {
+                    "no symbol rate line".into()
+                },
                 psk_name(order)
             )
         };
@@ -180,9 +200,19 @@ impl Cis3000Decoder {
             kv("identified", if is3000 { "CIS-3000" } else { "no" }),
             kv("band", format!("{f0:.0} .. {f1:.0} Hz")),
             kv("centre", format!("{:.1} Hz", fc + fine)),
-            kv("symbol rate", if rate_ok { format!("{fb:.1} Bd") } else { "-".into() }),
+            kv(
+                "symbol rate",
+                if rate_ok {
+                    format!("{fb:.1} Bd")
+                } else {
+                    "-".into()
+                },
+            ),
             kv("modulation", psk_name(order)),
-            kv("lines y^2 / y^4 / y^8", format!("{r2:.0} / {r4:.0} / {r8:.0} dB")),
+            kv(
+                "lines y^2 / y^4 / y^8",
+                format!("{r2:.0} / {r4:.0} / {r8:.0} dB"),
+            ),
             kv("rate line", format!("{rb:.0} dB")),
             kv("SNR", format!("{:.1} dB", s.snr_db)),
         ];

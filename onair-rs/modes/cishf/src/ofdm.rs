@@ -5,7 +5,10 @@
 //! useful symbol length from the guard's correlation, the symbol rate, the carrier spacing and count and the PSK order of the
 //! carriers, then the variant named. Port of OfdmDecoder in core/src/cishf/cishf_dsp.cpp.
 
-use crate::dsp::{Decoder, Moments, OCC_THR, Psd, RATE, Sink, Status, c64, kv, median, order_of, parabola, psk_name, snr_db_of};
+use crate::dsp::{
+    Decoder, Moments, OCC_THR, Psd, RATE, Sink, Status, c64, kv, median, order_of, parabola,
+    psk_name, snr_db_of,
+};
 use num_complex::Complex64;
 use onair_core::Complex32;
 use onair_mode_hfutil::common::FftC;
@@ -44,7 +47,11 @@ impl OfdmDecoder {
     fn analyse(&mut self, sink: &mut Sink) {
         let mut s = Status::default();
         // the occupied band, without a narrow pilot
-        let occ = if self.psd.frames() >= 6 { self.psd.occupied(100.0, 5900.0, OCC_THR, 70.0, 300.0) } else { None };
+        let occ = if self.psd.frames() >= 6 {
+            self.psd.occupied(100.0, 5900.0, OCC_THR, 70.0, 300.0)
+        } else {
+            None
+        };
         let Some((f0, f1)) = occ else {
             s.mode = "searching for an OFDM signal".into();
             return self.not_found(s);
@@ -54,7 +61,11 @@ impl OfdmDecoder {
         // useful symbol length from the guard's correlation: R(L) = |sum x[n] x*[n + L]|
         let (lmin, lmax) = (150usize, 800usize);
         let n = BLOCK - lmax - 2;
-        let e: f64 = buf[..n].iter().map(|v| v.norm_sqr() as f64).sum::<f64>().max(1e-30);
+        let e: f64 = buf[..n]
+            .iter()
+            .map(|v| v.norm_sqr() as f64)
+            .sum::<f64>()
+            .max(1e-30);
         let mut r = vec![0f64; lmax + 2];
         let mut rc = vec![Complex64::default(); lmax + 2];
         for l in lmin - 1..=lmax + 1 {
@@ -215,7 +226,9 @@ impl OfdmDecoder {
                 ("CIS-93", 32.0, 22.222),
             ];
             for (nm, tu_ms, rb) in REFS {
-                if (tu / RATE * 1000.0 - tu_ms).abs() < tu_ms * 0.03 && (baud - rb).abs() < rb * 0.03 {
+                if (tu / RATE * 1000.0 - tu_ms).abs() < tu_ms * 0.03
+                    && (baud - rb).abs() < rb * 0.03
+                {
                     name = nm.into();
                 }
             }
@@ -230,29 +243,54 @@ impl OfdmDecoder {
         s.state = 1;
         s.snr_db = snr;
         s.mode = if !name.is_empty() {
-            format!("{name}: {carriers} carriers at {spacing:.2} Hz, {baud:.2} Bd, {}", psk_name(order))
+            format!(
+                "{name}: {carriers} carriers at {spacing:.2} Hz, {baud:.2} Bd, {}",
+                psk_name(order)
+            )
         } else {
             format!(
                 "OFDM, {carriers} carriers at {spacing:.2} Hz, {baud:.2} Bd: no {} match",
-                if self.hdr { "CIS-45 / 60 / 93" } else { "CIS-128" }
+                if self.hdr {
+                    "CIS-45 / 60 / 93"
+                } else {
+                    "CIS-128"
+                }
             )
         };
         s.params = vec![
-            kv("identified", if name.is_empty() { "no".to_owned() } else { name.clone() }),
+            kv(
+                "identified",
+                if name.is_empty() {
+                    "no".to_owned()
+                } else {
+                    name.clone()
+                },
+            ),
             kv("band", format!("{f0:.0} .. {f1:.0} Hz")),
             kv("carriers", carriers.to_string()),
             kv("spacing", format!("{spacing:.2} Hz")),
             kv("symbol rate", format!("{baud:.3} Bd")),
             kv(
                 "useful / guard",
-                format!("{:.2} / {:.2} ms", tu / RATE * 1000.0, (ts - tu) / RATE * 1000.0),
+                format!(
+                    "{:.2} / {:.2} ms",
+                    tu / RATE * 1000.0,
+                    (ts - tu) / RATE * 1000.0
+                ),
             ),
             kv("carrier modulation", psk_name(order)),
-            kv("phase-step spread", format!("M2 {m2:.2}  M4 {m4:.2}  M8 {m8:.2}")),
+            kv(
+                "phase-step spread",
+                format!("M2 {m2:.2}  M4 {m4:.2}  M8 {m8:.2}"),
+            ),
             kv("centre carrier off", if centre_gap { "yes" } else { "no" }),
             kv(
                 "pilot 3300 Hz",
-                if self.psd.at(3300.0) > 20.0 * self.psd.noise() { "present" } else { "-" },
+                if self.psd.at(3300.0) > 20.0 * self.psd.noise() {
+                    "present"
+                } else {
+                    "-"
+                },
             ),
             kv("SNR", format!("{snr:.1} dB")),
         ];

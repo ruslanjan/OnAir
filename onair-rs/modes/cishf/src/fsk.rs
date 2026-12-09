@@ -133,8 +133,16 @@ impl FskFront {
         self.dem = self.bauds.iter().map(|&b| FskDemod::new(b)).collect();
     }
     pub fn set_forced(&mut self, baud: f64, shift: f64) {
-        self.forced_shift = if shift.is_finite() && shift > 0.0 { shift.min(4000.0) } else { 0.0 };
-        self.bauds = if baud.is_finite() && baud >= 5.0 && baud <= 1200.0 { vec![baud] } else { self.def_bauds.clone() };
+        self.forced_shift = if shift.is_finite() && shift > 0.0 {
+            shift.min(4000.0)
+        } else {
+            0.0
+        };
+        self.bauds = if (5.0..=1200.0).contains(&baud) {
+            vec![baud]
+        } else {
+            self.def_bauds.clone()
+        };
         self.reset();
     }
     /// `on_bit(demod index, bit)` for every bit of every demodulator. The input is cut at the spectrum's frames and each
@@ -221,7 +229,8 @@ impl FskFront {
             let mut c = (150.0 + h).max(f1 - self.forced_shift - 60.0);
             let end = (5500.0 - h).min(f1 + self.forced_shift + 60.0);
             while c <= end {
-                let e = self.psd.band(c - h - 30.0, c - h + 30.0) + self.psd.band(c + h - 30.0, c + h + 30.0);
+                let e = self.psd.band(c - h - 30.0, c - h + 30.0)
+                    + self.psd.band(c + h - 30.0, c + h + 30.0);
                 if e > best_e {
                     best_e = e;
                     best_c = c;
@@ -236,9 +245,12 @@ impl FskFront {
                 std::mem::swap(&mut p1, &mut p2);
             }
         } else {
-            let (f, p) = self
-                .psd
-                .peak_ex((f1 - 1100.0).max(100.0), (f1 + 1100.0).min(5800.0), f1 - 55.0, f1 + 55.0);
+            let (f, p) = self.psd.peak_ex(
+                (f1 - 1100.0).max(100.0),
+                (f1 + 1100.0).min(5800.0),
+                f1 - 55.0,
+                f1 + 55.0,
+            );
             f2 = f;
             p2 = p;
         }
@@ -250,7 +262,8 @@ impl FskFront {
         let c = 0.5 * (f1 + f2);
         let s = (f1 - f2).abs();
         self.snr = snr_db_of(&self.psd, c - s / 2.0 - 40.0, c + s / 2.0 + 40.0);
-        let same = |me: &Self| me.cand_n > 0 && (c - me.cand_c).abs() < 6.0 && (s - me.cand_s).abs() < 8.0;
+        let same =
+            |me: &Self| me.cand_n > 0 && (c - me.cand_c).abs() < 6.0 && (s - me.cand_s).abs() < 8.0;
         if !self.locked {
             if same(self) {
                 self.cand_n += 1;

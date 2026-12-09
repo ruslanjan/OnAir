@@ -39,7 +39,15 @@ fn run(sg: &mut dyn Generator, rx: &mut dyn Receiver, samples: usize, block: usi
     }
 }
 
-fn cis_run(kind: Kind, burst: Vec<Complex32>, cfo: f64, ppm: f64, snr: f64, loops: f64, block: usize) -> Run {
+fn cis_run(
+    kind: Kind,
+    burst: Vec<Complex32>,
+    cfo: f64,
+    ppm: f64,
+    snr: f64,
+    loops: f64,
+    block: usize,
+) -> Run {
     let id = ModeId("cis_test");
     let mut sg = CisGen::with(id, burst, cfo, ppm, Some(snr), 77);
     let n = (sg.period() as f64 * loops) as usize;
@@ -48,7 +56,10 @@ fn cis_run(kind: Kind, burst: Vec<Complex32>, cfo: f64, ppm: f64, snr: f64, loop
 }
 
 fn field<'a>(d: &'a Decode, k: &str) -> Option<&'a str> {
-    d.fields.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
+    d.fields
+        .iter()
+        .find(|(a, _)| a == k)
+        .map(|(_, v)| v.as_str())
 }
 
 // ---------------------------------------------------------------- BEE
@@ -83,7 +94,11 @@ fn bee_decodes_with_offsets() {
     let r = cis_run(Kind::Bee, b, 37.0, 60.0, 10.0, 1.3, 4096);
     assert!(bee_ok(&r, &hex, &key), "{:?}\n{}", r.decodes, r.text);
     // the generator puts the 1 bits on the lower tone
-    assert!(r.decodes.iter().all(|d| field(d, "polarity") == Some("1 = lower tone")));
+    assert!(
+        r.decodes
+            .iter()
+            .all(|d| field(d, "polarity") == Some("1 = lower tone"))
+    );
 }
 
 #[test]
@@ -91,7 +106,11 @@ fn bee_100_baud() {
     let (b, hex, key) = bee_burst(100.0, 40);
     let r = cis_run(Kind::Bee, b, -55.0, -40.0, 10.0, 1.3, 4096);
     assert!(bee_ok(&r, &hex, &key), "{:?}\n{}", r.decodes, r.text);
-    assert!(r.decodes.iter().any(|d| field(d, "speed") == Some("100 Bd")));
+    assert!(
+        r.decodes
+            .iter()
+            .any(|d| field(d, "speed") == Some("100 Bd"))
+    );
 }
 
 #[test]
@@ -111,7 +130,12 @@ fn block_text(kind: Kind, burst: Vec<Complex32>, loops: f64) {
     assert!(!a.text.is_empty() || !a.decodes.is_empty());
     assert_eq!(a.text, b.text);
     assert_eq!(a.text, c.text);
-    let s = |r: &Run| r.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+    let s = |r: &Run| {
+        r.decodes
+            .iter()
+            .map(|d| d.summary.clone())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(s(&a), s(&b));
     assert_eq!(s(&a), s(&c));
 }
@@ -129,7 +153,10 @@ fn abuse(rx: &mut dyn Receiver, rate: f64) {
         .map(|_| Complex32::new(rng.gauss() as f32, rng.gauss() as f32))
         .collect();
     rx.process(&noise, &mut out);
-    rx.process(&vec![Complex32::new(f32::NAN, f32::INFINITY); 30_000], &mut out);
+    rx.process(
+        &vec![Complex32::new(f32::NAN, f32::INFINITY); 30_000],
+        &mut out,
+    );
     rx.process(&vec![Complex32::new(1e30, -1e30); 30_000], &mut out);
     rx.process(&vec![Complex32::new(1.0, 0.0); 30_000], &mut out);
     rx.process(&vec![Complex32::default(); 30_000], &mut out);
@@ -173,7 +200,13 @@ fn cis14_burst(n: usize) -> (Vec<Complex32>, Vec<String>) {
                 a = (a << 1) | ((w >> (2 + 2 * i)) & 1);
                 b = (b << 1) | ((w >> (3 + 2 * i)) & 1);
             }
-            format!("{}{} {a:02X} {b:02X} {}{}", w & 1, (w >> 1) & 1, (w >> 12) & 1, (w >> 13) & 1)
+            format!(
+                "{}{} {a:02X} {b:02X} {}{}",
+                w & 1,
+                (w >> 1) & 1,
+                (w >> 12) & 1,
+                (w >> 13) & 1
+            )
         })
         .collect();
     (g::gen_cis14(&o, &f), lines)
@@ -181,7 +214,11 @@ fn cis14_burst(n: usize) -> (Vec<Complex32>, Vec<String>) {
 
 /// The longest run of decoded lines that follows the sent frames in order.
 fn cis14_run_len(text: &str, sent: &[String]) -> usize {
-    let got: Vec<&str> = text.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    let got: Vec<&str> = text
+        .lines()
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+        .collect();
     let mut best = 0;
     for s0 in 0..got.len() {
         if let Some(p) = sent.iter().position(|x| x == got[s0]) {
@@ -199,7 +236,13 @@ fn cis14_run_len(text: &str, sent: &[String]) -> usize {
 fn cis14_frames_with_offsets() {
     let (b, sent) = cis14_burst(200);
     let r = cis_run(Kind::Cis14, b, -42.0, 80.0, 10.0, 1.0, 4096);
-    assert!(r.decodes.iter().any(|d| d.summary.starts_with("14-bit frame found")), "{:?}", r.decodes);
+    assert!(
+        r.decodes
+            .iter()
+            .any(|d| d.summary.starts_with("14-bit frame found")),
+        "{:?}",
+        r.decodes
+    );
     let k = cis14_run_len(&r.text, &sent);
     assert!(k >= 120, "run {k}\n{}", r.text);
     assert!(r.status.locked);
@@ -260,15 +303,27 @@ fn cis12_case(variant: i32, cfo: f64, ppm: f64, snr: f64) -> (f64, Run) {
 fn cis12_dqpsk_with_offsets() {
     let (q, r) = cis12_case(0, 23.0, 50.0, 15.0);
     assert!(q > 0.9, "{q}\n{:?}\n{}", r.decodes, r.status.text);
-    assert!(r.decodes.iter().any(|d| d.summary.contains("DQPSK")), "{:?}", r.decodes);
-    assert!(r.decodes.iter().any(|d| d.summary.starts_with("12 carriers found")));
+    assert!(
+        r.decodes.iter().any(|d| d.summary.contains("DQPSK")),
+        "{:?}",
+        r.decodes
+    );
+    assert!(
+        r.decodes
+            .iter()
+            .any(|d| d.summary.starts_with("12 carriers found"))
+    );
 }
 
 #[test]
 fn cis12_dbpsk() {
     let (q, r) = cis12_case(1, -31.0, -50.0, 10.0);
     assert!(q > 0.9, "{q}\n{}", r.status.text);
-    assert!(r.decodes.iter().any(|d| d.summary.contains("DBPSK")), "{:?}", r.decodes);
+    assert!(
+        r.decodes.iter().any(|d| d.summary.contains("DBPSK")),
+        "{:?}",
+        r.decodes
+    );
 }
 
 #[test]
@@ -289,7 +344,15 @@ fn block_sizes_cis12() {
 
 // ---------------------------------------------------------------- identification kinds
 
-fn identified(kind: Kind, burst: Vec<Complex32>, cfo: f64, ppm: f64, snr: f64, loops: f64, want: &str) -> Run {
+fn identified(
+    kind: Kind,
+    burst: Vec<Complex32>,
+    cfo: f64,
+    ppm: f64,
+    snr: f64,
+    loops: f64,
+    want: &str,
+) -> Run {
     let r = cis_run(kind, burst, cfo, ppm, snr, loops, 4096);
     assert!(
         r.decodes.iter().any(|d| d.summary.starts_with(want)),
@@ -312,15 +375,40 @@ fn cis36_burst(rate: f64) -> Vec<Complex32> {
 #[test]
 fn cis36_identified() {
     for (rate, cfo, ppm) in [(20.0, 31.0, 50.0), (40.0, -47.0, -50.0), (10.0, 0.0, 0.0)] {
-        let r = identified(Kind::Cis36, cis36_burst(rate), cfo, ppm, 10.0, 1.0, "CIS-36 (MFSK-36)");
-        let d = r.decodes.iter().find(|d| d.summary.starts_with("CIS-36")).unwrap();
-        assert_eq!(field(d, "symbol rate"), Some(format!("{rate:.0} Bd").as_str()), "{:?}", d);
+        let r = identified(
+            Kind::Cis36,
+            cis36_burst(rate),
+            cfo,
+            ppm,
+            10.0,
+            1.0,
+            "CIS-36 (MFSK-36)",
+        );
+        let d = r
+            .decodes
+            .iter()
+            .find(|d| d.summary.starts_with("CIS-36"))
+            .unwrap();
+        assert_eq!(
+            field(d, "symbol rate"),
+            Some(format!("{rate:.0} Bd").as_str()),
+            "{:?}",
+            d
+        );
     }
 }
 
 #[test]
 fn cis36_low_snr() {
-    identified(Kind::Cis36, cis36_burst(20.0), 10.0, 20.0, CIS36_SNR, 1.0, "CIS-36 (MFSK-36)");
+    identified(
+        Kind::Cis36,
+        cis36_burst(20.0),
+        10.0,
+        20.0,
+        CIS36_SNR,
+        1.0,
+        "CIS-36 (MFSK-36)",
+    );
 }
 const CIS36_SNR: f64 = 0.0;
 
@@ -337,19 +425,43 @@ fn ofdm_burst(hdr: bool, variant: i32) -> Vec<Complex32> {
 fn hdr_variants_identified() {
     let want = ["CIS-45 (40 Bd)", "CIS-45 (33.3 Bd)", "CIS-60", "CIS-93"];
     for (v, w) in want.iter().enumerate() {
-        identified(Kind::Hdr, ofdm_burst(true, v as i32), 17.0 - 9.0 * v as f64, 40.0, 15.0, 1.0, w);
+        identified(
+            Kind::Hdr,
+            ofdm_burst(true, v as i32),
+            17.0 - 9.0 * v as f64,
+            40.0,
+            15.0,
+            1.0,
+            w,
+        );
     }
 }
 
 #[test]
 fn hdr_low_snr() {
-    identified(Kind::Hdr, ofdm_burst(true, 3), -12.0, 30.0, HDR_SNR, 1.0, "CIS-93");
+    identified(
+        Kind::Hdr,
+        ofdm_burst(true, 3),
+        -12.0,
+        30.0,
+        HDR_SNR,
+        1.0,
+        "CIS-93",
+    );
 }
 const HDR_SNR: f64 = 3.0;
 
 #[test]
 fn cis128_identified() {
-    identified(Kind::C128, ofdm_burst(false, 0), 26.0, -40.0, 15.0, 1.0, "CIS-128");
+    identified(
+        Kind::C128,
+        ofdm_burst(false, 0),
+        26.0,
+        -40.0,
+        15.0,
+        1.0,
+        "CIS-128",
+    );
     // an HDR signal is not CIS-128
     let r = cis_run(Kind::C128, ofdm_burst(true, 0), 0.0, 0.0, 20.0, 1.0, 4096);
     assert!(r.decodes.is_empty(), "{:?}", r.decodes);
@@ -357,7 +469,15 @@ fn cis128_identified() {
 
 #[test]
 fn cis128_low_snr() {
-    identified(Kind::C128, ofdm_burst(false, 0), 5.0, 20.0, C128_SNR, 1.0, "CIS-128");
+    identified(
+        Kind::C128,
+        ofdm_burst(false, 0),
+        5.0,
+        20.0,
+        C128_SNR,
+        1.0,
+        "CIS-128",
+    );
 }
 const C128_SNR: f64 = 7.0;
 
@@ -371,15 +491,39 @@ fn c3000_burst() -> Vec<Complex32> {
 
 #[test]
 fn cis3000_identified() {
-    identified(Kind::C3000, c3000_burst(), -38.0, 50.0, 20.0, 1.0, "CIS-3000");
+    identified(
+        Kind::C3000,
+        c3000_burst(),
+        -38.0,
+        50.0,
+        20.0,
+        1.0,
+        "CIS-3000",
+    );
     // CIS-12 is not CIS-3000
-    let r = cis_run(Kind::C3000, g::gen_cis12(&GenOpts::default(), None), 0.0, 0.0, 20.0, 1.0, 4096);
+    let r = cis_run(
+        Kind::C3000,
+        g::gen_cis12(&GenOpts::default(), None),
+        0.0,
+        0.0,
+        20.0,
+        1.0,
+        4096,
+    );
     assert!(r.decodes.is_empty(), "{:?}", r.decodes);
 }
 
 #[test]
 fn cis3000_low_snr() {
-    identified(Kind::C3000, c3000_burst(), 7.0, 20.0, C3000_SNR, 1.0, "CIS-3000");
+    identified(
+        Kind::C3000,
+        c3000_burst(),
+        7.0,
+        20.0,
+        C3000_SNR,
+        1.0,
+        "CIS-3000",
+    );
 }
 const C3000_SNR: f64 = 15.0;
 
@@ -393,7 +537,13 @@ fn block_sizes_identifiers() {
 // ---------------------------------------------------------------- STANAG 4481 FSK
 
 /// Per channel text (index 0 single, 1 .. 16) and the final channel list.
-fn s4481_run(burst: Vec<Complex32>, cfo: f64, ppm: f64, snr: f64, loops: f64) -> (Vec<String>, Vec<s4481::ChannelInfo>, i32) {
+fn s4481_run(
+    burst: Vec<Complex32>,
+    cfo: f64,
+    ppm: f64,
+    snr: f64,
+    loops: f64,
+) -> (Vec<String>, Vec<s4481::ChannelInfo>, i32) {
     let mut sg = S4481Gen::with(burst, cfo, ppm, Some(snr), 5);
     let n = (sg.period() as f64 * loops) as usize;
     let mut rx = S4481::new();
@@ -417,7 +567,10 @@ fn s4481_run(burst: Vec<Complex32>, cfo: f64, ppm: f64, snr: f64, loops: f64) ->
             mode = rx.mode;
         }
         for c in rx.channels() {
-            if let Some(o) = chans.iter_mut().find(|o: &&mut s4481::ChannelInfo| o.n == c.n) {
+            if let Some(o) = chans
+                .iter_mut()
+                .find(|o: &&mut s4481::ChannelInfo| o.n == c.n)
+            {
                 // the newest state that still has a measured speed
                 if c.baud > 0.0 {
                     *o = c;
@@ -446,7 +599,10 @@ fn s4481_multi_channel() {
 #[test]
 fn s4481_multi_low_snr() {
     let (text, _, _) = s4481_run(s4481::test_burst(), 0.0, 20.0, S4481_MULTI_SNR, 1.0);
-    assert!(text[3].contains("BROWN FOX") && text[11].contains("BROWN FOX"), "{text:?}");
+    assert!(
+        text[3].contains("BROWN FOX") && text[11].contains("BROWN FOX"),
+        "{text:?}"
+    );
 }
 const S4481_MULTI_SNR: f64 = 2.0;
 
@@ -455,7 +611,16 @@ fn single_burst(baud: f64) -> Vec<Complex32> {
         baud,
         ..Default::default()
     };
-    s4481::gen_stanag4481(&c, &[Content { n: 0, text: format!("RYRY {FOX} 0123456789"), sync_bits: 0, seed: 1 }], 9.0)
+    s4481::gen_stanag4481(
+        &c,
+        &[Content {
+            n: 0,
+            text: format!("RYRY {FOX} 0123456789"),
+            sync_bits: 0,
+            seed: 1,
+        }],
+        9.0,
+    )
 }
 
 #[test]
@@ -492,7 +657,12 @@ fn s4481_block_sizes() {
     assert!(a.text.contains(FOX));
     assert_eq!(a.text, b.text);
     assert_eq!(a.text, c.text);
-    let s = |r: &Run| r.decodes.iter().map(|d| d.summary.clone()).collect::<Vec<_>>();
+    let s = |r: &Run| {
+        r.decodes
+            .iter()
+            .map(|d| d.summary.clone())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(s(&a), s(&b));
     assert_eq!(s(&a), s(&c));
 }

@@ -216,7 +216,14 @@ impl Psd {
         (b0..=b1).map(|b| self.avg[Self::idx(b)] as f64).sum()
     }
     /// The occupied band: the widest run (gaps up to gap_hz) above thr x noise, smoothed over 9 bins, in [lo, hi].
-    pub fn occupied(&self, lo: f64, hi: f64, thr: f64, gap_hz: f64, min_wide_hz: f64) -> Option<(f64, f64)> {
+    pub fn occupied(
+        &self,
+        lo: f64,
+        hi: f64,
+        thr: f64,
+        gap_hz: f64,
+        min_wide_hz: f64,
+    ) -> Option<(f64, f64)> {
         let nz = self.noise();
         let bh = self.bin_hz();
         let (b0, b1) = ((lo / bh).ceil() as i64, (hi / bh).floor() as i64);
@@ -224,7 +231,12 @@ impl Psd {
             return None;
         }
         let sm: Vec<f64> = (b0..=b1)
-            .map(|b| (-4..=4).map(|j| self.avg[Self::idx(b + j)] as f64).sum::<f64>() / 9.0)
+            .map(|b| {
+                (-4..=4)
+                    .map(|j| self.avg[Self::idx(b + j)] as f64)
+                    .sum::<f64>()
+                    / 9.0
+            })
             .collect();
         let gap = (gap_hz / bh) as i64;
         let (mut best_s, mut best_e, mut best_w) = (-1i64, -1i64, 0.0f64);
@@ -279,7 +291,7 @@ pub struct Moments {
 impl Moments {
     pub fn add(&mut self, d: Complex64) {
         let m = d.norm();
-        if !(m > 1e-30) || !m.is_finite() {
+        if m.is_nan() || m <= 1e-30 || !m.is_finite() {
             return;
         }
         let u = d / m;
@@ -297,13 +309,25 @@ impl Moments {
         self.n *= k;
     }
     pub fn m2(&self) -> f64 {
-        if self.n > 0.0 { self.s2.norm() / self.n } else { 0.0 }
+        if self.n > 0.0 {
+            self.s2.norm() / self.n
+        } else {
+            0.0
+        }
     }
     pub fn m4(&self) -> f64 {
-        if self.n > 0.0 { self.s4.norm() / self.n } else { 0.0 }
+        if self.n > 0.0 {
+            self.s4.norm() / self.n
+        } else {
+            0.0
+        }
     }
     pub fn m8(&self) -> f64 {
-        if self.n > 0.0 { self.s8.norm() / self.n } else { 0.0 }
+        if self.n > 0.0 {
+            self.s8.norm() / self.n
+        } else {
+            0.0
+        }
     }
     pub fn order(&self) -> i32 {
         order_of(self.m2(), self.m4(), self.m8())
@@ -341,7 +365,8 @@ pub fn rrc(alpha: f64, sps: usize, span: usize) -> Vec<f64> {
             1.0 - alpha + 4.0 * alpha / PI
         } else if ((4.0 * alpha * t).abs() - 1.0).abs() < 1e-9 {
             alpha / 2f64.sqrt()
-                * ((1.0 + 2.0 / PI) * (PI / (4.0 * alpha)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * alpha)).cos())
+                * ((1.0 + 2.0 / PI) * (PI / (4.0 * alpha)).sin()
+                    + (1.0 - 2.0 / PI) * (PI / (4.0 * alpha)).cos())
         } else {
             ((PI * t * (1.0 - alpha)).sin() + 4.0 * alpha * t * (PI * t * (1.0 + alpha)).cos())
                 / (PI * t * (1.0 - 16.0 * alpha * alpha * t * t))

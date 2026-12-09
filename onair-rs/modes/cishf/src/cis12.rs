@@ -131,7 +131,11 @@ impl Cis12Decoder {
             self.locked = false;
         }
         if self.locked && !was {
-            s.event(format!("12 carriers found, pilot at {:.1} Hz (offset {:+.1} Hz)", 3300.0 + cfo, cfo));
+            s.event(format!(
+                "12 carriers found, pilot at {:.1} Hz (offset {:+.1} Hz)",
+                3300.0 + cfo,
+                cfo
+            ));
             self.lock_end = self.base + self.buf.len() as i64;
             if self.next < self.lock_end - T * 150 {
                 self.next = -1;
@@ -263,7 +267,11 @@ impl Cis12Decoder {
                     s.event("symbols started");
                 }
                 self.line_count += 1;
-                line.push(if self.line_count % 6 == 0 { '\n' } else { ' ' });
+                line.push(if self.line_count.is_multiple_of(6) {
+                    '\n'
+                } else {
+                    ' '
+                });
                 s.text(&line);
                 self.quiet = 0;
             } else if !on && self.data_on {
@@ -328,11 +336,22 @@ impl Decoder for Cis12Decoder {
         }
         let q = self.mom.order();
         let cfo = self.cfo;
-        s.state = if self.locked && self.data_on && q > 0 { 2 } else { 1 };
+        s.state = if self.locked && self.data_on && q > 0 {
+            2
+        } else {
+            1
+        };
         s.mode = if !self.locked {
-            format!("pilot at {:.1} Hz, the carriers are off (standby)", 3300.0 + cfo)
+            format!(
+                "pilot at {:.1} Hz, the carriers are off (standby)",
+                3300.0 + cfo
+            )
         } else if !self.data_on {
-            format!("pilot at {:.1} Hz, {} carriers: no symbols yet", 3300.0 + cfo, self.active)
+            format!(
+                "pilot at {:.1} Hz, {} carriers: no symbols yet",
+                3300.0 + cfo,
+                self.active
+            )
         } else {
             format!("12 x 120 Bd D{}, pilot offset {cfo:+.1} Hz", psk_name(q))
         };
@@ -341,11 +360,27 @@ impl Decoder for Cis12Decoder {
         s.params = vec![
             kv("pilot", format!("{:.1} Hz", 3300.0 + cfo)),
             kv("carriers seen", format!("{} of 12", self.active)),
-            kv("carrier 1 .. 12", format!("{:.0} .. {:.0} Hz", 700.0 + cfo, 2900.0 + cfo)),
+            kv(
+                "carrier 1 .. 12",
+                format!("{:.0} .. {:.0} Hz", 700.0 + cfo, 2900.0 + cfo),
+            ),
             kv("symbol rate", "120 Bd"),
-            kv("modulation", if q > 0 { format!("D{}", psk_name(q)) } else { "-".into() }),
-            kv("phase-step spread", format!("M2 {:.2}  M4 {:.2}", self.mom.m2(), self.mom.m4())),
-            kv("symbols", format!("{} ({} unsure)", self.symbols, self.unsure)),
+            kv(
+                "modulation",
+                if q > 0 {
+                    format!("D{}", psk_name(q))
+                } else {
+                    "-".into()
+                },
+            ),
+            kv(
+                "phase-step spread",
+                format!("M2 {:.2}  M4 {:.2}", self.mom.m2(), self.mom.m4()),
+            ),
+            kv(
+                "symbols",
+                format!("{} ({} unsure)", self.symbols, self.unsure),
+            ),
             kv("SNR", format!("{:.1} dB", self.snr)),
         ];
         s

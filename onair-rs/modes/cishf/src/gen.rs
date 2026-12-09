@@ -68,7 +68,14 @@ fn cis(ph: f64) -> Complex32 {
 }
 
 /// Continuous-phase 2-FSK of a bit list at one rate, appended to out; phase carried in ph, the bit fraction in t_frac.
-fn fsk_bits(out: &mut Vec<Complex32>, bits: &[u8], baud: f64, o: &GenOpts, ph: &mut f64, t_frac: &mut f64) {
+fn fsk_bits(
+    out: &mut Vec<Complex32>,
+    bits: &[u8],
+    baud: f64,
+    o: &GenOpts,
+    ph: &mut f64,
+    t_frac: &mut f64,
+) {
     let sps = RATE / baud;
     let mut t = *t_frac;
     for &b in bits {
@@ -89,7 +96,10 @@ fn fsk_bits(out: &mut Vec<Complex32>, bits: &[u8], baud: f64, o: &GenOpts, ph: &
 }
 
 fn silence(out: &mut Vec<Complex32>, sec: f64) {
-    out.extend(std::iter::repeat_n(Complex32::default(), (sec.max(0.0) * RATE) as usize));
+    out.extend(std::iter::repeat_n(
+        Complex32::default(),
+        (sec.max(0.0) * RATE) as usize,
+    ));
 }
 
 /// Most significant bit first.
@@ -109,13 +119,21 @@ pub fn gen_bee(o: &GenOpts, msgs: &[BeeMsg]) -> Vec<Complex32> {
     let mut out = Vec::new();
     silence(&mut out, o.lead_sec);
     let (mut ph, mut tf) = (0.0, 0.0);
-    let idle: Vec<u8> = (0..(o.idle_sec * o.idle_baud) as usize).map(|i| (i & 1) as u8).collect();
+    let idle: Vec<u8> = (0..(o.idle_sec * o.idle_baud) as usize)
+        .map(|i| (i & 1) as u8)
+        .collect();
     fsk_bits(&mut out, &idle, o.idle_baud, o, &mut ph, &mut tf);
     // bit sync at the traffic rate
-    let mut b: Vec<u8> = (0..(0.6 * o.traffic_baud) as usize).map(|i| (i & 1) as u8).collect();
+    let mut b: Vec<u8> = (0..(0.6 * o.traffic_baud) as usize)
+        .map(|i| (i & 1) as u8)
+        .collect();
     for m in msgs {
         if m.with_start {
-            let s = if m.sync != 0 { m.sync } else { 0xA5C3B1E4D21u64 } & ((1u64 << 44) - 1);
+            let s = if m.sync != 0 {
+                m.sync
+            } else {
+                0xA5C3B1E4D21u64
+            } & ((1u64 << 44) - 1);
             for i in (0..44).rev() {
                 b.push(((s >> i) & 1) as u8);
             }
@@ -151,7 +169,10 @@ pub fn cis14_frame(state2: u16, a5: u16, b5: u16, parity2: u16) -> u16 {
 pub fn gen_cis14(o: &GenOpts, frames: &[u16]) -> Vec<Complex32> {
     let mut out = Vec::new();
     silence(&mut out, o.lead_sec);
-    let b: Vec<u8> = frames.iter().flat_map(|&f| (0..14).map(move |i| ((f >> i) & 1) as u8)).collect();
+    let b: Vec<u8> = frames
+        .iter()
+        .flat_map(|&f| (0..14).map(move |i| ((f >> i) & 1) as u8))
+        .collect();
     let (mut ph, mut tf) = (0.0, 0.0);
     fsk_bits(&mut out, &b, 96.0, o, &mut ph, &mut tf);
     silence(&mut out, o.tail_sec);
@@ -206,7 +227,11 @@ pub fn gen_cis12(o: &GenOpts, mut steps: Option<&mut Vec<Vec<u8>>>) -> Vec<Compl
 
 /// CIS-36: tones 1 .. 36, 40 Hz apart, centred on centre_hz; the control tones 1, 12, 24, 36 only rarely.
 pub fn gen_cis36(o: &GenOpts) -> Vec<Complex32> {
-    let baud = if [10.0, 20.0, 40.0].contains(&o.traffic_baud) { o.traffic_baud } else { 40.0 };
+    let baud = if [10.0, 20.0, 40.0].contains(&o.traffic_baud) {
+        o.traffic_baud
+    } else {
+        40.0
+    };
     let mut rng = Rng::new(o.seed);
     let mut out = Vec::new();
     silence(&mut out, o.lead_sec);
@@ -216,7 +241,7 @@ pub fn gen_cis36(o: &GenOpts) -> Vec<Complex32> {
     let sps = RATE / baud;
     let (mut ph, mut t) = (0.0f64, 0.0f64);
     for _ in 0..o.symbols {
-        let tone = if rng.next_u64() % 60 == 0 {
+        let tone = if rng.next_u64().is_multiple_of(60) {
             ctl[(rng.next_u64() % 4) as usize]
         } else {
             grp[(rng.next_u64() % grp.len() as u64) as usize]
@@ -242,7 +267,11 @@ pub fn gen_cis36(o: &GenOpts) -> Vec<Complex32> {
 pub fn gen_ofdm(hdr: bool, o: &GenOpts) -> Vec<Complex32> {
     let (mut n, mut order, mut gap) = (45usize, 2u64, usize::MAX);
     let (mut tu, mut ts) = (0.016f64, 0.025f64);
-    let mut centre = if o.centre_hz > 0.0 { o.centre_hz } else { 1650.0 };
+    let mut centre = if o.centre_hz > 0.0 {
+        o.centre_hz
+    } else {
+        1650.0
+    };
     let mut pilot = true;
     if hdr {
         match o.variant {
@@ -285,7 +314,9 @@ pub fn gen_ofdm(hdr: bool, o: &GenOpts) -> Vec<Complex32> {
     let mut sym = vec![Complex32::default(); n];
     let off = if order == 4 { PI / 4.0 } else { 0.0 };
     // per carrier phasor steps
-    let steps: Vec<Complex32> = (0..n).map(|k| cis(2.0 * PI * (k_lo + k as i64) as f64 * df / RATE)).collect();
+    let steps: Vec<Complex32> = (0..n)
+        .map(|k| cis(2.0 * PI * (k_lo + k as i64) as f64 * df / RATE))
+        .collect();
     for m in 0..o.symbols {
         for (k, s) in sym.iter_mut().enumerate() {
             *s = if k == gap {
@@ -334,7 +365,14 @@ pub fn gen_cis3000(o: &GenOpts) -> Vec<Complex32> {
     }
     let mut out = Vec::new();
     silence(&mut out, o.lead_sec);
-    let w = 2.0 * PI * if o.centre_hz > 0.0 { o.centre_hz } else { 1800.0 } / RATE;
+    let w = 2.0
+        * PI
+        * if o.centre_hz > 0.0 {
+            o.centre_hz
+        } else {
+            1800.0
+        }
+        / RATE;
     for (i, v) in sy.iter().enumerate() {
         out.push(*v * 0.35 * cis((w * i as f64) % (2.0 * PI)));
     }

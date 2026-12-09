@@ -167,7 +167,13 @@ impl BeeFramer {
         self.pol = p;
         let k: Vec<String> = key
             .iter()
-            .map(|&c| if bee_valid(c) { format!("{c:02X}") } else { format!("[{c:02X}]") })
+            .map(|&c| {
+                if bee_valid(c) {
+                    format!("{c:02X}")
+                } else {
+                    format!("[{c:02X}]")
+                }
+            })
             .collect();
         let k = k.join(" ");
         s.text(&format!("\n[start, key {k}] "));
@@ -214,7 +220,14 @@ impl BeeFramer {
             kv("characters", self.chars.to_string()),
             kv("failed 3:4", self.errs.to_string()),
             // the demodulator gives 1 for the higher tone; pol 1 inverts it (the C++ had these labels swapped)
-            kv("polarity", if self.pol == 1 { "1 = lower tone" } else { "1 = higher tone" }),
+            kv(
+                "polarity",
+                if self.pol == 1 {
+                    "1 = lower tone"
+                } else {
+                    "1 = higher tone"
+                },
+            ),
         ];
         match self.start_word {
             Some(sw) => {
@@ -303,7 +316,12 @@ impl BeeDecoder {
         d
     }
     fn build(&mut self) {
-        self.fr = self.front.demods().iter().map(|d| BeeFramer::new(d.baud)).collect();
+        self.fr = self
+            .front
+            .demods()
+            .iter()
+            .map(|d| BeeFramer::new(d.baud))
+            .collect();
     }
 }
 
@@ -359,7 +377,14 @@ impl Decoder for BeeDecoder {
             kv("speed", format!("{baud:.0} Bd")),
             kv("shift", format!("{shift:.0} Hz")),
             kv("centre", format!("{:.0} Hz", self.front.centre())),
-            kv("variant", if baud >= 99.0 { "CIS-50-50 (100 Bd traffic)" } else { "CIS-36-50 / CIS-50-50" }),
+            kv(
+                "variant",
+                if baud >= 99.0 {
+                    "CIS-50-50 (100 Bd traffic)"
+                } else {
+                    "CIS-36-50 / CIS-50-50"
+                },
+            ),
             kv("messages", msgs.to_string()),
             kv(
                 "polarity",
