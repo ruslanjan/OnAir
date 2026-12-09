@@ -11,6 +11,9 @@
 //! [`sweep::SweepTap`]); the parts that wait for time or do slow work run
 //! on their own thread.
 
+// `!(x > 0.0)` is used on purpose: it is also true for NaN.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
+
 pub mod automation;
 pub mod autoparam;
 pub mod event;

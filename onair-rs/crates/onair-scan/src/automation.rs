@@ -873,11 +873,14 @@ pub enum AutoCmd {
 }
 
 /// The rule engine on its own thread.
+/// The recent firings and, per rule, the id, the counters and the last error.
+pub type FiringView = (Vec<Firing>, Vec<(String, RuleStats, String)>);
+
 pub struct AutoRunner {
     ev_tx: crossbeam_channel::Sender<Event>,
     cmd_tx: crossbeam_channel::Sender<AutoCmd>,
     req_rx: crossbeam_channel::Receiver<ActionRequest>,
-    firings: Arc<Mutex<(Vec<Firing>, Vec<(String, RuleStats, String)>)>>,
+    firings: Arc<Mutex<FiringView>>,
     dropped: Arc<AtomicU64>,
     thread: Option<std::thread::JoinHandle<()>>,
 }

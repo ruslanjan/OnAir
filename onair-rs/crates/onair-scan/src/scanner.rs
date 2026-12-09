@@ -28,7 +28,7 @@
 use crate::hitlog::{HitRecord, OpenHit};
 use crate::lists::{Channel, PriorityClock};
 use crate::lockout::{LockKind, LockRow, LockoutBook};
-use crate::util::{unix_of, wall_now};
+use crate::util::wall_now;
 use onair_core::{Decode, Hz, ModeId, RxStatus};
 use onair_engine::{Command, Tap, TapCtx, TapEvent, TapMask, Tuning};
 use serde::{Deserialize, Serialize};
@@ -652,13 +652,12 @@ impl ScannerTap {
     }
 
     fn on_decode(&mut self, d: &Decode) {
-        if let Some(h) = self.hold.as_mut() {
-            if !h.proven {
-                h.proven = true;
-                if let Some(r) = self.open_hit.record_mut() {
-                    r.proof = crate::util::cut(&d.summary, 300).to_owned();
-                    let _ = unix_of(d.time);
-                }
+        if let Some(h) = self.hold.as_mut()
+            && !h.proven
+        {
+            h.proven = true;
+            if let Some(r) = self.open_hit.record_mut() {
+                r.proof = crate::util::cut(&d.summary, 300).to_owned();
             }
         }
     }
@@ -950,9 +949,7 @@ mod tests {
                 for &s in &self.signals {
                     let p = (s - (self.tuning.center - RATE / 2.0)) / bin;
                     if p >= 0.0 && (p as usize) < BINS {
-                        for k in p as usize..(p as usize + 4).min(BINS) {
-                            db[k] = -60.0;
-                        }
+                        db[p as usize..(p as usize + 4).min(BINS)].fill(-60.0);
                     }
                 }
                 let tn = self.tuning;
