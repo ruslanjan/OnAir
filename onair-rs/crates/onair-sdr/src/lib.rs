@@ -17,6 +17,7 @@ pub mod airspy;
 pub mod airspyhf;
 pub mod args;
 pub mod audioif;
+pub mod bluefile;
 pub mod claims;
 pub mod feed;
 pub mod gain;
@@ -65,6 +66,7 @@ pub fn drivers() -> &'static [&'static str] {
         "audio",
         "rx888",
         "mirics",
+        "bluefile",
     ]
 }
 
@@ -139,6 +141,7 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
         "mirics" => Box::new(mirics::MiricsSource::open(&a, rate)?),
         "rx888" => Box::new(rx888::Rx888Source::open(&a, rate)?),
         "audio" => Box::new(soundcard::SoundCardSource::open(&a, rate)?),
+        "bluefile" => Box::new(bluefile::BlueFileSource::open(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
                 "radio driver \"{driver}\" is not available"
@@ -152,6 +155,7 @@ pub fn open_sink(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Sink>> {
     let a = Args::parse(args);
     Ok(match driver {
         "hackrf" => Box::new(hackrf::HackRfSink::open(&a, rate)?),
+        "bluefile" => Box::new(bluefile::BlueFileSink::open(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
                 "radio driver \"{driver}\" cannot transmit"

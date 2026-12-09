@@ -20,6 +20,7 @@ Platform package `sdr`: see [docs/PLATFORM_PLAN.md](../../docs/PLATFORM_PLAN.md)
 | `tci` | TCI (ExpertSDR, SunSDR) | IQ over WebSocket. |
 | `hermeslite2`, `hpsdr` | Hermes-Lite 2, Red Pitaya (HPSDR protocol 1) | One receiver. |
 | `iqstream` | Raw or framed IQ over TCP or UDP (multicast also) | cu8, cs8, cs16, cf32, little or big endian. |
+| `bluefile` | An X-Midas BLUE file (type 1000 and 2000) | Source (`path=`, `loop=on`, `freq=`) and sink (`path=`, `kind=B|I|L|F|D`, `big=on`). Not a radio: the engine paces it. |
 | `audio` | A sound card | Stereo IQ, or a real IF / AF output made IQ (USB, LSB). Optional feature `audio` (default on). |
 
 The arguments are `key=value` pairs, split by `,` or `;` (see `args.rs` and the module documentation of each driver). Examples:
@@ -37,7 +38,7 @@ Other parts:
 
 ## C++ folders replaced
 
-- `core/src/source`: `hackrf_usb.cpp`, `source_airspy.cpp`, `source_airspyhf.cpp`, `rx888_usb.h`, `source_rx888.cpp`, `native_realddc.h`, `mirics_usb.cpp`, `mirics_regs.cpp`, `source_spyserver.cpp`, `kiwisdr_proto.h`, `source_kiwisdr.cpp`, `openwebrx_proto.h`, `source_openwebrx.cpp`, `source_sdrpp.cpp`, `source_tci.cpp`, `source_hermeslite2.cpp`, `source_iqstream.cpp`, `source_audio.cpp`, `audio_if.cpp`, `gain.cpp`, `optimise.cpp`.
+- `core/src/source`: `hackrf_usb.cpp`, `source_airspy.cpp`, `source_airspyhf.cpp`, `rx888_usb.h`, `source_rx888.cpp`, `native_realddc.h`, `mirics_usb.cpp`, `mirics_regs.cpp`, `source_spyserver.cpp`, `kiwisdr_proto.h`, `source_kiwisdr.cpp`, `openwebrx_proto.h`, `source_openwebrx.cpp`, `source_sdrpp.cpp`, `source_tci.cpp`, `source_hermeslite2.cpp`, `source_iqstream.cpp`, `source_audio.cpp`, `audio_if.cpp`, `gain.cpp`, `optimise.cpp`, `bluefile.cpp`.
 - `core/src/engine/device_claims.cpp`.
 
 ## Tests
@@ -46,6 +47,7 @@ Other parts:
 
 - Each USB driver runs against a fake device: a recorded control log and a channel that gives the sample blocks. The tests check the request order and values, the sample conversion, retune, the unplug report and the stop on drop.
 - Each network protocol runs against a fake server on loopback: SpyServer, KiwiSDR, OpenWebRX, SDR++, TCI, HPSDR (UDP), and IQ stream (TCP and UDP). Some of these tests also check reconnects.
+- BLUE files: a write and read back of each sample type in both byte orders, known headers, keywords, damaged headers and records.
 - Pure parts: rate choice, gain tables, register maths, firmware image checks, BCD and ADPCM, the converters (tone in, tone out at the right offset).
 
 All drivers are untested on real radios.
