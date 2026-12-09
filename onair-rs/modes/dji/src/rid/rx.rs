@@ -16,6 +16,8 @@ use super::{ID, RATE};
 use onair_core::{Complex32, Decode, Hz, ModeId, Receiver, RxOutput, RxStatus, TableOut};
 use std::collections::HashMap;
 
+mod tables;
+
 pub const DEFAULT_CENTRE: f64 = 2432e6;
 const MAX_DRONES: usize = 200;
 const BLOCK: usize = 8192;
@@ -342,111 +344,6 @@ impl RidReceiver {
             self.next_table += 0.5;
             self.table(out);
         }
-    }
-
-    fn table(&mut self, out: &mut RxOutput) {
-        if !self.dirty {
-            return;
-        }
-        self.dirty = false;
-        let tn = self.now();
-        let mut v: Vec<&Drone> = self.drones.values().collect();
-        v.sort_by(|a, b| b.last_seen.total_cmp(&a.last_seen).then(a.mac.cmp(&b.mac)));
-        let f = |x: f64, d: usize| {
-            if x > -1000.0 {
-                format!("{x:.d$}")
-            } else {
-                String::new()
-            }
-        };
-        let rows = v
-            .iter()
-            .map(|d| {
-                let (la, lo) = d
-                    .pos
-                    .map(|p| (format!("{:.6}", p.0), format!("{:.6}", p.1)))
-                    .unwrap_or_default();
-                let (ola, olo) = d
-                    .operator
-                    .map(|p| (format!("{:.6}", p.0), format!("{:.6}", p.1)))
-                    .unwrap_or_default();
-                vec![
-                    d.mac.clone(),
-                    match (d.via_ble, d.via_wifi) {
-                        (true, true) => "BLE + Wi-Fi",
-                        (true, false) => "BLE",
-                        _ => "Wi-Fi",
-                    }
-                    .into(),
-                    d.serial.clone(),
-                    d.session.clone(),
-                    if d.caa.is_empty() {
-                        d.utm.clone()
-                    } else {
-                        d.caa.clone()
-                    },
-                    proto::ua_type_name(d.ua_type).into(),
-                    proto::status_name(d.status).into(),
-                    la,
-                    lo,
-                    f(d.alt_geo, 1),
-                    f(d.height, 1),
-                    if d.speed >= 0.0 {
-                        format!("{:.1}", d.speed)
-                    } else {
-                        String::new()
-                    },
-                    if d.direction >= 0.0 {
-                        format!("{:.0}", d.direction)
-                    } else {
-                        String::new()
-                    },
-                    ola,
-                    olo,
-                    d.operator_id.clone(),
-                    d.self_id.clone(),
-                    format!(
-                        "{} {}",
-                        proto::category_name(d.category),
-                        proto::class_name(d.ua_class)
-                    ),
-                    d.messages.to_string(),
-                    format!("{:.1}", d.snr_db),
-                    format!("{:.0}", tn - d.last_seen),
-                ]
-            })
-            .collect();
-        out.tables.push(TableOut {
-            key: "rid_drones".into(),
-            title: "Remote ID drones".into(),
-            columns: [
-                "Address",
-                "Carrier",
-                "Serial",
-                "Session ID",
-                "Registration",
-                "UA type",
-                "Status",
-                "Lat",
-                "Lon",
-                "Alt m",
-                "Height m",
-                "m/s",
-                "Track",
-                "Operator lat",
-                "Operator lon",
-                "Operator ID",
-                "Self-ID",
-                "Category",
-                "Msgs",
-                "SNR dB",
-                "Age s",
-            ]
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
-            rows,
-        });
     }
 }
 

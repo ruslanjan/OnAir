@@ -85,7 +85,9 @@ fn speed_and_threshold() {
     decode(&x, 4096);
     eprintln!("2 s of noise: {:?}", t.elapsed());
     for p in [0usize, 2, 4, 8] {
-        for snr in [-3.0, -1.0, 0.0, 1.0, 2.0, 3.0, 5.0, 8.0, 11.0, 14.0, 20.0, 24.0, 27.0, 29.0, 31.0] {
+        for snr in [
+            -3.0, -1.0, 0.0, 1.0, 2.0, 3.0, 5.0, 8.0, 11.0, 14.0, 20.0, 24.0, 27.0, 29.0, 31.0,
+        ] {
             let mut ok = 0;
             for s in 0..5 {
                 let mut x = gen_signal(p, 0.25);
@@ -94,7 +96,9 @@ fn speed_and_threshold() {
                 ok += decode(&x, 4096).len();
             }
             eprintln!("P{p} {snr} dB: {ok}/5");
-            if ok == 5 { break; }
+            if ok == 5 {
+                break;
+            }
         }
     }
 }

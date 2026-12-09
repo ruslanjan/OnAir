@@ -71,6 +71,10 @@ cargo test --workspace --release        # 202 tests
 
 Do not run `cargo fmt --all` here: it also formats the path dependencies in `../rust`. Run `cargo fmt` in each crate folder.
 
+A code file has at most 512 lines (count with `wc -l`). When a file gets longer, move code into submodules (`foo.rs` becomes
+`foo/mod.rs` and parts such as `foo/parser.rs`, `foo/tests.rs`) and keep the public paths with `pub use`.
+`python3 tools/check_line_limit.py` lists the `.rs` files in `crates` and `modes` that are too long and exits 1 if it finds one.
+
 ## Licence
 
 GPL-3.0-or-later, with the attribution term of [ADDITIONAL-TERMS.md](../ADDITIONAL-TERMS.md). The About screen and the top bar show:

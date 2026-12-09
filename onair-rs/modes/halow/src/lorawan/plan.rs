@@ -7,6 +7,12 @@
 
 use crate::util::{hex, le32, le64};
 
+mod builder;
+mod mac;
+
+pub use builder::*;
+pub use mac::*;
+
 pub const EU868: usize = 0;
 pub const US915: usize = 1;
 pub const AU915: usize = 2;
@@ -165,117 +171,6 @@ pub const MTYPE_NAMES: [&str; 8] = [
 
 pub fn eui(v: u64) -> String {
     format!("{v:016X}")
-}
-
-pub fn mac_command_name(cid: u8, up: bool) -> String {
-    if cid >= 0x80 {
-        return format!("proprietary 0x{cid:02X}");
-    }
-    let (u, d) = match cid {
-        0x01 => ("ResetInd", "ResetConf"),
-        0x02 => ("LinkCheckReq", "LinkCheckAns"),
-        0x03 => ("LinkADRAns", "LinkADRReq"),
-        0x04 => ("DutyCycleAns", "DutyCycleReq"),
-        0x05 => ("RXParamSetupAns", "RXParamSetupReq"),
-        0x06 => ("DevStatusAns", "DevStatusReq"),
-        0x07 => ("NewChannelAns", "NewChannelReq"),
-        0x08 => ("RXTimingSetupAns", "RXTimingSetupReq"),
-        0x09 => ("TxParamSetupAns", "TxParamSetupReq"),
-        0x0A => ("DlChannelAns", "DlChannelReq"),
-        0x0B => ("RekeyInd", "RekeyConf"),
-        0x0C => ("ADRParamSetupAns", "ADRParamSetupReq"),
-        0x0D => ("DeviceTimeReq", "DeviceTimeAns"),
-        0x0E => ("CID 0x0E", "ForceRejoinReq"),
-        0x0F => ("RejoinParamSetupAns", "RejoinParamSetupReq"),
-        0x10 => ("PingSlotInfoReq", "PingSlotInfoAns"),
-        0x11 => ("PingSlotChannelAns", "PingSlotChannelReq"),
-        0x12 => ("BeaconTimingReq", "BeaconTimingAns"),
-        0x13 => ("BeaconFreqAns", "BeaconFreqReq"),
-        _ => return format!("CID 0x{cid:02X}"),
-    };
-    (if up { u } else { d }).to_owned()
-}
-
-/// Bytes after the CID, or None for a size this parser does not know.
-fn mac_len(cid: u8, up: bool) -> Option<usize> {
-    let (u, d): (i32, i32) = match cid {
-        0x01 => (1, 1),
-        0x02 => (0, 2),
-        0x03 => (1, 4),
-        0x04 => (0, 1),
-        0x05 => (1, 4),
-        0x06 => (2, 0),
-        0x07 => (1, 5),
-        0x08 => (0, 1),
-        0x09 => (0, 1),
-        0x0A => (1, 4),
-        0x0B => (1, 1),
-        0x0C => (0, 1),
-        0x0D => (0, 5),
-        0x0E => (-1, 2),
-        0x0F => (1, 1),
-        0x10 => (1, 0),
-        0x11 => (1, 5),
-        0x12 => (0, 3),
-        0x13 => (1, 3),
-        _ => (-1, -1),
-    };
-    let v = if up { u } else { d };
-    (v >= 0).then_some(v as usize)
-}
-
-fn mac_detail(cid: u8, up: bool, d: &[u8]) -> String {
-    let n = d.len();
-    match (cid, up, n) {
-        (0x06, true, 2) => {
-            let margin = (((d[1] & 0x3F) ^ 0x20) as i32) - 0x20;
-            match d[0] {
-                0 => format!("external power, margin {margin} dB"),
-                255 => format!("battery unknown, margin {margin} dB"),
-                b => format!(
-                    "battery {} %, margin {margin} dB",
-                    ((b as f64 - 1.0) * 100.0 / 253.0).round() as i32
-                ),
-            }
-        }
-        (0x02, false, 2) => format!("margin {} dB, {} gateways", d[0], d[1]),
-        (0x03, false, 4) => format!(
-            "DR{}, TXPower {}, mask 0x{:04X}, NbTrans {}",
-            d[0] >> 4,
-            d[0] & 15,
-            u16::from(d[1]) | u16::from(d[2]) << 8,
-            d[3] & 15
-        ),
-        (0x03, true, 1) => format!(
-            "{}{}{}",
-            if d[0] & 4 != 0 {
-                "power ok "
-            } else {
-                "power rejected "
-            },
-            if d[0] & 2 != 0 {
-                "rate ok "
-            } else {
-                "rate rejected "
-            },
-            if d[0] & 1 != 0 {
-                "mask ok"
-            } else {
-                "mask rejected"
-            }
-        ),
-        (0x07, false, 5) => format!(
-            "channel {}, {:.4} MHz, DR{} - DR{}",
-            d[0],
-            (u32::from(d[1]) | u32::from(d[2]) << 8 | u32::from(d[3]) << 16) as f64 * 100.0 / 1e6,
-            d[4] & 15,
-            d[4] >> 4
-        ),
-        (0x08, false, 1) => format!("RX1 delay {} s", if d[0] & 15 == 0 { 1 } else { d[0] & 15 }),
-        (0x0D, false, 5) => format!("GPS time {} s", le32(d)),
-        (0x04, false, 1) => format!("max duty cycle 1/{}", 1u32 << (d[0] & 15)),
-        _ => String::new(),
-    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -503,125 +398,5 @@ pub fn parse(p: &[u8]) -> Frame {
     f
 }
 
-// ---------------------------------------------------------------- builders (test signal)
-
-#[derive(Clone, Debug, Default)]
-pub struct Build {
-    pub mtype: u8,
-    pub dev_addr: u32,
-    pub adr: bool,
-    pub adr_ack_req: bool,
-    pub ack: bool,
-    pub fpending: bool,
-    pub fcnt: u16,
-    pub fopts: Vec<u8>,
-    pub fport: Option<u8>,
-    pub frm: Vec<u8>,
-    pub mic: u32,
-}
-
-pub fn build(b: &Build) -> Vec<u8> {
-    let mut v = vec![(b.mtype & 7) << 5];
-    let up = b.mtype == 2 || b.mtype == 4;
-    v.extend_from_slice(&b.dev_addr.to_le_bytes());
-    let fl = b.fopts.len().min(15);
-    v.push(
-        (if b.adr { 0x80 } else { 0 })
-            | (if up && b.adr_ack_req { 0x40 } else { 0 })
-            | (if b.ack { 0x20 } else { 0 })
-            | (if !up && b.fpending { 0x10 } else { 0 })
-            | fl as u8,
-    );
-    v.extend_from_slice(&b.fcnt.to_le_bytes());
-    v.extend_from_slice(&b.fopts[..fl]);
-    if let Some(port) = b.fport {
-        v.push(port);
-        v.extend_from_slice(&b.frm);
-    }
-    v.extend_from_slice(&b.mic.to_be_bytes());
-    v
-}
-
-pub fn build_join_request(join_eui: u64, dev_eui: u64, nonce: u16, mic: u32) -> Vec<u8> {
-    let mut v = vec![0u8];
-    v.extend_from_slice(&join_eui.to_le_bytes());
-    v.extend_from_slice(&dev_eui.to_le_bytes());
-    v.extend_from_slice(&nonce.to_le_bytes());
-    v.extend_from_slice(&mic.to_be_bytes());
-    v
-}
-
-pub fn build_join_accept(total: usize, seed: u8) -> Vec<u8> {
-    let mut v = vec![0x20u8];
-    let mut x = u32::from(seed)
-        .wrapping_mul(2_654_435_761)
-        .wrapping_add(12345);
-    while v.len() < total {
-        x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        v.push((x >> 24) as u8);
-    }
-    v
-}
-
-/// Made-up bytes standing for an encrypted payload.
-pub fn noise_bytes(n: usize, seed: u32) -> Vec<u8> {
-    let mut x = seed.wrapping_mul(2_654_435_761).wrapping_add(1);
-    (0..n)
-        .map(|_| {
-            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-            (x >> 24) as u8
-        })
-        .collect()
-}
-
-/// One line of the frame for logs.
-pub fn describe(p: &[u8]) -> String {
-    let f = parse(p);
-    if f.ok {
-        format!("{}: {}", MTYPE_NAMES[(f.mtype & 7) as usize], f.summary)
-    } else {
-        format!("not LoRaWAN ({}): {}", f.why, hex(p))
-    }
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn roundtrip_data_and_join() {
-        let b = Build {
-            mtype: 4,
-            dev_addr: 0x260B1234,
-            fcnt: 7,
-            fport: Some(10),
-            frm: noise_bytes(11, 4),
-            fopts: vec![0x06, 0x4F, 0x0A, 0x02],
-            mic: 0x55AA55AA,
-            adr: true,
-            adr_ack_req: true,
-            ..Build::default()
-        };
-        let f = parse(&build(&b));
-        assert!(f.ok);
-        assert_eq!(f.dev_addr, 0x260B1234);
-        assert_eq!(f.fcnt, 7);
-        assert_eq!(f.fport, 10);
-        assert_eq!(f.frm_len, 11);
-        assert_eq!(f.mic, 0x55AA55AA);
-        assert_eq!(f.mac.len(), 2);
-        assert_eq!(f.mac[0].name, "DevStatusAns");
-        assert_eq!(f.mac[0].detail, "battery 31 %, margin 10 dB");
-        assert_eq!(f.mac[1].name, "LinkCheckReq");
-        assert_eq!(f.flags, "ADR, ADRAckReq");
-        assert_eq!(f.addr_type, 0);
-        assert_eq!(f.nwk_id, 0x13);
-        let j = parse(&build_join_request(1, 0x70B3D57ED0123456, 0x4A2B, 9));
-        assert!(j.ok && j.mtype == 0 && j.dev_eui == 0x70B3D57ED0123456 && j.dev_nonce == 0x4A2B);
-        assert!(parse(&build_join_accept(17, 3)).ok);
-        assert!(!parse(&[0x40, 1, 2]).ok);
-        assert!(!parse(&[0x44, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]).ok);
-        assert_eq!(plan_channels(US915).len(), 80);
-        assert_eq!(select_channels(US915, 2, false).len(), 9);
-    }
-}
+mod tests;
