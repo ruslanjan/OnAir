@@ -1,33 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The spread-spectrum front end SBAS and NavIC share: 1023-chip Gold codes at
-//! 1.023 Mchip/s sampled at 2.048 MS/s, FFT acquisition over a Doppler grid,
-//! and a tracking channel (FLL pull-in, Costas PLL, early-late DLL, C/N0)
-//! that hands out one prompt correlation per code period.
-//!
-//! The acquisition follows the GNSS mode's design (onair-mode-gnss `acq.rs`):
-//! one bin is 1 kHz at this rate, so a Doppler of k kHz is a shift of the input
-//! spectrum by k bins, and a second spectrum mixed down by 500 Hz gives the
-//! half-kHz bins. That crate's acquirer is fixed to the GPS PRNs, so this one
-//! takes any code.
-
-use onair_core::Complex32;
-use rustfft::{Fft, FftPlanner};
-use std::f64::consts::PI;
-use std::sync::{Arc, LazyLock};
-
-/// Sample rate of the SBAS and NavIC receivers.
-pub const FS: f64 = 2.048e6;
-/// Samples per code period (1 ms).
-pub const N: usize = 2048;
-pub const CHIPS: usize = 1023;
-pub const CHIP_RATE: f64 = 1.023e6;
-const STEP_HZ: f64 = 500.0;
+use super::*;
 
 // ------------------------------------------------------------------ codes
 
-fn g1_seq() -> [u8; CHIPS] {
+pub(super) fn g1_seq() -> [u8; CHIPS] {
     let mut g = [1u8; 11];
     let mut out = [0u8; CHIPS];
     for o in out.iter_mut() {
@@ -42,7 +20,7 @@ fn g1_seq() -> [u8; CHIPS] {
 }
 
 /// G2 from a start state (stage 1..=10 as `init[0..10]`).
-fn g2_seq(init: [u8; 10]) -> [u8; CHIPS] {
+pub(super) fn g2_seq(init: [u8; 10]) -> [u8; CHIPS] {
     let mut g = [0u8; 11];
     g[1..].copy_from_slice(&init);
     let mut out = [0u8; CHIPS];
@@ -56,14 +34,6 @@ fn g2_seq(init: [u8; 10]) -> [u8; CHIPS] {
     }
     out
 }
-
-/// G2 delays (chips) of the SBAS PRNs 120..=158 (RTCA DO-229, the gps.gov
-/// L1 C/A PRN code assignments).
-const SBAS_DELAY: [u16; 39] = [
-    145, 175, 52, 21, 237, 235, 886, 657, 634, 762, 355, 1012, 176, 603, 130, 359, 595, 68, 386,
-    797, 456, 499, 883, 307, 127, 211, 121, 118, 163, 628, 853, 484, 289, 811, 202, 1021, 463, 568,
-    904,
-];
 
 /// The L1 C/A code with a G2 delay: chip i is G1(i) xor G2(i - delay).
 pub fn l1_code_delay(delay: usize) -> [u8; CHIPS] {
@@ -81,25 +51,6 @@ pub fn sbas_code(prn: u8) -> Option<[u8; CHIPS]> {
     let d = *SBAS_DELAY.get(usize::from(prn).checked_sub(120)?)?;
     Some(l1_code_delay(usize::from(d)))
 }
-
-/// NavIC (IRNSS SPS ICD Table 7): the G2 start states of the L5 PRNs 1..=14,
-/// bit 1 first as written in the ICD.
-const NAVIC_G2_L5: [&str; 14] = [
-    "1110100111",
-    "0000100110",
-    "1000110100",
-    "0101110010",
-    "1110110000",
-    "0001101011",
-    "0000010100",
-    "0100110000",
-    "0010011000",
-    "1101100100",
-    "0001001100",
-    "1101111100",
-    "1011010010",
-    "0111101010",
-];
 
 /// The NavIC L5 SPS code of a PRN (1..=14).
 pub fn navic_code(prn: u8) -> Option<[u8; CHIPS]> {
@@ -120,19 +71,6 @@ pub fn navic_code(prn: u8) -> Option<[u8; CHIPS]> {
     Some(out)
 }
 
-// ------------------------------------------------------------------ acquisition
-
-/// One signal found.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AcqHit {
-    pub prn: u8,
-    pub doppler_hz: f64,
-    /// Where a code period starts, samples after the start of the block.
-    pub code_start: f64,
-    /// Peak over the mean of the grid.
-    pub ratio: f32,
-}
-
 /// conj(FFT(code sampled at FS)).
 pub fn code_spectrum(code: &[u8; CHIPS]) -> Vec<Complex32> {
     let mut planner = FftPlanner::<f32>::new();
@@ -145,22 +83,6 @@ pub fn code_spectrum(code: &[u8; CHIPS]) -> Vec<Complex32> {
         .collect();
     fft.process(&mut v);
     v.iter().map(|z| z.conj()).collect()
-}
-
-pub struct Acquirer {
-    ifft: Arc<dyn Fft<f32>>,
-    fft: Arc<dyn Fft<f32>>,
-    /// Milliseconds summed without phase.
-    pub ms: usize,
-    spectra: Vec<Vec<Complex32>>,
-    half_turn: Vec<Complex32>,
-    work: Vec<Complex32>,
-    scratch: Vec<Complex32>,
-    power: Vec<f32>,
-    grid: Vec<f32>,
-    /// Half-width of the Doppler search, Hz.
-    pub range_hz: f64,
-    pub threshold: f32,
 }
 
 impl Acquirer {
@@ -285,21 +207,6 @@ impl Acquirer {
     }
 }
 
-// ------------------------------------------------------------------ test signals
-
-/// One satellite's spread signal at FS for a generator.
-pub struct SigGen {
-    code: Vec<f32>,
-    /// Chips, 0..1023.
-    code_phase: f64,
-    code_step: f64,
-    carr_phase: u32,
-    carr_step: u32,
-    amp: f32,
-    /// Code periods sent.
-    pub epoch: u64,
-}
-
 impl SigGen {
     /// `carrier_hz`: the signal's nominal carrier; `doppler_hz`: the carrier
     /// offset seen; `clock_ppm`: the receiver's sample clock error (it moves
@@ -349,58 +256,14 @@ pub fn amp_for_cn0(cn0_db: f64, noise_var: f64) -> f32 {
     (10f64.powf(cn0_db / 10.0) * noise_var / FS).sqrt() as f32
 }
 
-// ------------------------------------------------------------------ tracking
-
-const PERIOD: u64 = (CHIPS as u64) << 32;
-const HALF: i64 = 1 << 31;
-const FLL_MS: u64 = 200;
-const CN0_MS: u32 = 100;
-
-/// exp(-j 2 pi k / 1024).
-static CARRIER: LazyLock<Vec<Complex32>> = LazyLock::new(|| {
-    (0..1024)
-        .map(|k| {
-            let a = -2.0 * PI * k as f64 / 1024.0;
-            Complex32::new(a.cos() as f32, a.sin() as f32)
-        })
-        .collect()
-});
-
 /// exp(+j 2 pi phase / 2^32), from the table (for the generators).
 pub fn nco(phase: u32) -> Complex32 {
     CARRIER[(phase >> 22) as usize].conj()
 }
 
-fn loop2(bn: f64) -> (f64, f64) {
+pub(super) fn loop2(bn: f64) -> (f64, f64) {
     let w0 = bn / 0.53;
     (std::f64::consts::SQRT_2 * w0, w0 * w0)
-}
-
-pub struct Channel {
-    pub prn: u8,
-    /// code[1022], code[0..1023], code[0].
-    code: Vec<f32>,
-    carrier_hz: f64,
-    code_phase: u64,
-    code_rate: f64,
-    carr_phase: u32,
-    carr_freq: f64,
-    carr_int: f64,
-    acc: [Complex32; 3],
-    acc_n: u32,
-    pub ms: u64,
-    prev_p: Complex32,
-    pub noise_var: f64,
-    pow_sum: f64,
-    pow_len: f64,
-    pow_n: u32,
-    /// dB-Hz, NaN before the first estimate.
-    pub cn0: f64,
-    low: u32,
-    pub dead: bool,
-    /// Prompt correlations (in phase) of the code periods since the caller
-    /// last took them, from the end of the pull-in on.
-    pub prompts: Vec<f32>,
 }
 
 impl Channel {
@@ -472,7 +335,7 @@ impl Channel {
         }
     }
 
-    fn epoch(&mut self) {
+    pub(super) fn epoch(&mut self) {
         let [e, p, l] = self.acc;
         let n = f64::from(self.acc_n.max(1));
         self.acc = [Complex32::default(); 3];
@@ -546,44 +409,5 @@ impl Channel {
         if self.ms > FLL_MS && self.prompts.len() < 100_000 {
             self.prompts.push(p.re);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn first10(c: &[u8; CHIPS]) -> u32 {
-        c[..10].iter().fold(0, |v, &b| (v << 1) | u32::from(b))
-    }
-
-    #[test]
-    fn delay_codes_match_the_gps_tap_codes() {
-        // PRN 1 is G2 delay 5, PRN 2 delay 6, PRN 19 delay 471 (IS-GPS-200 Table 3-I)
-        for (prn, d) in [(1u8, 5usize), (2, 6), (19, 471)] {
-            let want = onair_mode_gnss::codes::ca_code(prn).unwrap();
-            assert_eq!(l1_code_delay(d), want, "PRN {prn}");
-        }
-        // SBAS first chips (octal), from the PRN code assignment table
-        assert_eq!(first10(&sbas_code(120).unwrap()), 0o1106 ^ 0o1777);
-        assert!(sbas_code(119).is_none() && sbas_code(159).is_none());
-    }
-
-    #[test]
-    fn navic_codes_check_column() {
-        // Table 7, the "first 10 chips in octal" column of the ICD (L5)
-        let want = [
-            0o130, 0o1731, 0o713, 0o1215, 0o117, 0o1624, 0o1753, 0o1317, 0o1547, 0o233, 0o1663,
-            0o203, 0o455, 0o1025,
-        ];
-        for (p, w) in want.iter().enumerate() {
-            assert_eq!(
-                first10(&navic_code(p as u8 + 1).unwrap()),
-                *w,
-                "PRN {}",
-                p + 1
-            );
-        }
-        assert!(navic_code(0).is_none() && navic_code(15).is_none());
     }
 }
