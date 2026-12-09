@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Project Horus, the protocol layer: CRC16-CCITT, the Golay (23,12) code, the Horus Binary layer 2 frame (unique word, Golay
-//! parity block, bit interleaver, additive scrambler), the v1 (22 byte) and v2 (32 byte) packets, the v2 custom fields of the
-//! RS41ng default format, the payload ID table and the UKHAS "$$" sentence of Horus RTTY.
-//!
-//! Written from the horusdemodlib wiki ("2 Modem Details", "4 Packet Format Details", "5 Customising a Horus Binary v2 Packet");
-//! the layer 2 constants follow horusdemodlib's horus_l2.c / golay23.c (LGPL-2.1, David Rowe and Tomas Haerdin), see
-//! THIRD_PARTY.md. No code was copied.
+// Written from the horusdemodlib wiki ("2 Modem Details", "4 Packet Format Details", "5 Customising a Horus Binary v2 Packet");
+// the layer 2 constants follow horusdemodlib's horus_l2.c / golay23.c (LGPL-2.1, David Rowe and Tomas Haerdin), see
+// THIRD_PARTY.md. No code was copied.
 
-use std::sync::OnceLock;
+use super::*;
 
 /// CRC16-CCITT: polynomial 0x1021, initial value 0xFFFF, no final XOR.
 pub fn crc16(p: &[u8]) -> u16 {
@@ -27,9 +23,7 @@ pub fn crc16(p: &[u8]) -> u16 {
     c
 }
 
-const GOLAY_POLY: u32 = 0xC75;
-
-fn syndrome(mut w: u32) -> u32 {
+pub(super) fn syndrome(mut w: u32) -> u32 {
     for x in (0..12).rev() {
         if w & (1 << (11 + x)) != 0 {
             w ^= GOLAY_POLY << x;
@@ -38,7 +32,7 @@ fn syndrome(mut w: u32) -> u32 {
     w & 0x7FF
 }
 
-fn golay_table() -> &'static [u32; 2048] {
+pub(super) fn golay_table() -> &'static [u32; 2048] {
     static T: OnceLock<Box<[u32; 2048]>> = OnceLock::new();
     T.get_or_init(|| {
         let mut t = Box::new([u32::MAX; 2048]);
@@ -76,18 +70,13 @@ pub fn golay_decode(w: u32) -> (u32, u32) {
     (w >> 11, n)
 }
 
-pub const UW: [u8; 2] = [0x24, 0x24];
-pub const PREAMBLE: u8 = 0x1B;
-pub const V1_BYTES: usize = 22;
-pub const V2_BYTES: usize = 32;
-
 /// The whole layer 2 frame for a payload of n bytes, unique word included (45 for v1, 65 for v2).
 pub fn frame_bytes(n: usize) -> usize {
     let cw = (8 * n).div_ceil(12);
     (16 + 8 * n + 11 * cw).div_ceil(8)
 }
 
-fn is_prime(n: usize) -> bool {
+pub(super) fn is_prime(n: usize) -> bool {
     n >= 2
         && (2..)
             .take_while(|d| d * d <= n)
@@ -108,22 +97,24 @@ pub fn interleaver_step(nbytes: usize) -> usize {
     }
 }
 
-fn bit_lsb(b: &[u8], i: usize) -> u8 {
+pub(super) fn bit_lsb(b: &[u8], i: usize) -> u8 {
     (b[i >> 3] >> (i & 7)) & 1
 }
-fn set_lsb(b: &mut [u8], i: usize, v: u8) {
+
+pub(super) fn set_lsb(b: &mut [u8], i: usize, v: u8) {
     if v != 0 {
         b[i >> 3] |= 1 << (i & 7);
     } else {
         b[i >> 3] &= !(1 << (i & 7));
     }
 }
-fn bit_msb(b: &[u8], i: usize) -> u32 {
+
+pub(super) fn bit_msb(b: &[u8], i: usize) -> u32 {
     u32::from((b[i >> 3] >> (7 - (i & 7))) & 1)
 }
 
 /// Bit i of the region goes to bit (b i) mod nbits (bits counted from the least significant of each byte).
-fn interleave(d: &mut [u8], inverse: bool) {
+pub(super) fn interleave(d: &mut [u8], inverse: bool) {
     let nbits = d.len() * 8;
     let b = interleaver_step(d.len());
     let mut out = vec![0u8; d.len()];
@@ -139,7 +130,7 @@ fn interleave(d: &mut [u8], inverse: bool) {
 }
 
 /// Additive scrambler: 15-bit state from 0x4a80, output bit 1 xor bit 0, fed back into bit 14 (its own inverse).
-fn scramble(d: &mut [u8]) {
+pub(super) fn scramble(d: &mut [u8]) {
     let mut s: u32 = 0x4a80;
     for i in 0..d.len() * 8 {
         let o = ((s >> 1) ^ s) & 1;
@@ -212,14 +203,6 @@ pub fn decode_frame(body: &[u8], n: usize) -> Option<(Vec<u8>, u32)> {
     Some((out, fixes))
 }
 
-/// Payload ID -> callsign ("id, callsign" lines, as horusdemodlib's payload_id_list.txt).
-#[derive(Clone, Debug)]
-pub struct Tables {
-    pub ids: Vec<(i32, String)>,
-}
-
-pub const DEFAULT_IDS: &str = "256, 4FSKTEST-V2";
-
 impl Default for Tables {
     fn default() -> Self {
         Tables {
@@ -278,32 +261,6 @@ pub fn rs41ng_fields(b: &[u8]) -> Vec<(String, String)> {
     ]
 }
 
-/// One decoded packet (binary or RTTY).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Packet {
-    /// 1 Horus Binary v1, 2 Horus Binary v2, 0 RTTY sentence.
-    pub kind: u8,
-    pub payload_id: i32,
-    pub callsign: String,
-    pub seq: u32,
-    pub hour: u32,
-    pub minute: u32,
-    pub second: u32,
-    pub lat: f64,
-    pub lon: f64,
-    pub alt_m: f64,
-    pub speed_kmh: i32,
-    pub sats: i32,
-    pub temp_c: i32,
-    pub batt_v: f64,
-    pub custom: Vec<(String, String)>,
-    pub sentence: String,
-    pub corrected: u32,
-    pub baud: u32,
-    pub rtty_bits: u32,
-    pub snr_db: f32,
-}
-
 impl Default for Packet {
     fn default() -> Self {
         Packet {
@@ -331,10 +288,11 @@ impl Default for Packet {
     }
 }
 
-fn le16(p: &[u8], i: usize) -> u16 {
+pub(super) fn le16(p: &[u8], i: usize) -> u16 {
     u16::from_le_bytes([p[i], p[i + 1]])
 }
-fn lef(p: &[u8], i: usize) -> f32 {
+
+pub(super) fn lef(p: &[u8], i: usize) -> f32 {
     f32::from_le_bytes([p[i], p[i + 1], p[i + 2], p[i + 3]])
 }
 
@@ -501,84 +459,4 @@ pub fn parse_sentence(line: &str) -> Option<Packet> {
     }
     k.sentence = format!("$${body}*{crc_txt}");
     Some(k)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn crc_golay_and_frames() {
-        // the wiki's check value of CRC16-CCITT (0xFFFF): "123456789" -> 0x29B1
-        assert_eq!(crc16(b"123456789"), 0x29B1);
-        for d in [0u32, 1, 0x5A5, 0xFFF] {
-            let w = golay_encode(d);
-            assert_eq!(golay_decode(w), (d, 0));
-            assert_eq!(golay_decode(w ^ 0b100_0000_0001_0000_0000_0001).0, d);
-        }
-        assert_eq!(frame_bytes(V1_BYTES), 45);
-        assert_eq!(frame_bytes(V2_BYTES), 65);
-        let p = Packet {
-            payload_id: 256,
-            seq: 1234,
-            hour: 1,
-            minute: 2,
-            second: 3,
-            lat: -34.5,
-            lon: 138.6,
-            alt_m: 12345.0,
-            speed_kmh: 20,
-            sats: 8,
-            temp_c: -12,
-            batt_v: 3.0,
-            ..Packet::default()
-        };
-        let t = Tables::default();
-        for v in [1u8, 2] {
-            let mut p = p.clone();
-            if v == 1 {
-                p.payload_id = 3;
-            }
-            let b = build_binary(&p, v, Some(&[0xF4, 0x01, 0x85, 0xFF, 45, 0x34, 0x21, 0, 0]));
-            let mut f = encode_frame(&b);
-            assert_eq!(f[..2], UW);
-            // three bit errors
-            for i in [40usize, 41, 300] {
-                f[i / 8] ^= 1 << (i % 8);
-            }
-            let (pl, fixes) = decode_frame(&f[2..], b.len()).unwrap();
-            assert_eq!(pl, b);
-            assert_eq!(fixes, 3);
-            let k = parse_binary(&pl, &t).unwrap();
-            assert_eq!(k.seq, 1234);
-            assert!((k.lat + 34.5).abs() < 1e-5);
-            if v == 2 {
-                assert_eq!(k.callsign, "4FSKTEST-V2");
-                assert_eq!(k.custom[0], ("ascent_rate".to_string(), "5.0".to_string()));
-                assert_eq!(
-                    k.custom[1],
-                    ("ext_temperature".to_string(), "-12.3".to_string())
-                );
-                assert_eq!(
-                    k.custom[3],
-                    ("ext_pressure".to_string(), "850.0".to_string())
-                );
-            } else {
-                assert_eq!(k.callsign, "ID 3");
-            }
-            let s = parse_sentence(&k.sentence).unwrap();
-            assert_eq!(s.callsign, k.callsign);
-            assert_eq!(s.alt_m, 12345.0);
-            let mut bad = pl.clone();
-            bad[7] ^= 1;
-            assert!(parse_binary(&bad, &t).is_none());
-        }
-        assert!(parse_sentence("$$X,1,00:00:00,1,2,3*0000").is_none());
-        assert!(parse_sentence("").is_none());
-        assert!(parse_sentence("$$*ZZZZ").is_none());
-        assert!(parse_sentence("$$é,1,2*ab").is_none());
-        let (ids, bad) = parse_id_list("# c\n1, A\n2\tB\nx, y\n3 C # z\n");
-        assert_eq!(ids, vec![(1, "A".into()), (2, "B".into()), (3, "C".into())]);
-        assert_eq!(bad, 1);
-    }
 }

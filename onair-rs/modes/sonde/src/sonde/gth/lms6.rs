@@ -1,24 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Chinese GTH family (HT03G-1U / GTH3 / GTH6, and the CF-06-AH frame of the same layout) and the Lockheed Martin LMS6-1680
-//! (Sippican MK2A telemetry).
-//!
-//! GTH: 2400 baud GFSK, 109 byte frames: preamble AA x5, sync 2D D4 63, 101 data bytes, bits LSB first, CRC-16 (reflected 0x1021,
-//! start 0) over the 97 bytes after the sync, GPS position as little endian 32 bit floats in radians. CF-06-AH: marked by AA AA
-//! at bytes 10 and 11, a CRC-16 (0x1021 MSB first) over bytes 12..51, int32 position. Facts from zilog80's RS (cf06ht03mod.c).
-//! LMS6-1680: UART 8N1 at 9616 baud, GPS subframe 24 52 54 with a CRC-16 (0x1021, start 0) over the frame before it; facts from
-//! rs1729/RS mk2a/mk2a_lms1680.c. Validated on simulated frames only.
+// GTH: 2400 baud GFSK, 109 byte frames: preamble AA x5, sync 2D D4 63, 101 data bytes, bits LSB first, CRC-16 (reflected 0x1021,
+// start 0) over the 97 bytes after the sync, GPS position as little endian 32 bit floats in radians. CF-06-AH: marked by AA AA
+// at bytes 10 and 11, a CRC-16 (0x1021 MSB first) over bytes 12..51, int32 position. Facts from zilog80's RS (cf06ht03mod.c).
+// LMS6-1680: UART 8N1 at 9616 baud, GPS subframe 24 52 54 with a CRC-16 (0x1021, start 0) over the frame before it; facts from
+// rs1729/RS mk2a/mk2a_lms1680.c. Validated on simulated frames only.
 
-use super::bits::*;
-use super::extra::{uart, utc_today};
+use super::*;
 
-const FRAME_LEN: usize = 109;
-const OFS: usize = 5;
-const HEAD: [u8; 8] = [0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0x2D, 0xD4, 0x63];
-const DATA_BITS: usize = (FRAME_LEN - 8) * 8;
-
-fn gth_crc(d: &[u8]) -> u16 {
+pub(super) fn gth_crc(d: &[u8]) -> u16 {
     let mut r: u32 = 0;
     for &b in d {
         r ^= u32::from(b);
@@ -49,13 +40,13 @@ pub fn crc_xmodem(d: &[u8]) -> u16 {
     r as u16
 }
 
-fn header_word() -> u64 {
+pub(super) fn header_word() -> u64 {
     HEAD.iter().fold(0u64, |w, &h| {
         (0..8).fold(w, |w, b| (w << 1) | u64::from((h >> b) & 1))
     })
 }
 
-fn cf06_parse(p: &[u8]) -> Option<Fix> {
+pub(super) fn cf06_parse(p: &[u8]) -> Option<Fix> {
     if u16be(p, 47) != crc_xmodem(&p[7..47]) {
         return None;
     }
@@ -78,7 +69,7 @@ fn cf06_parse(p: &[u8]) -> Option<Fix> {
     o.frame = i64::from(p[45]);
     o.crc_ok = true;
     o.pos = Some((lat, lon, alt));
-    o.vel = Some((vu, ve.hypot(vn), super::dm::heading(ve, vn)));
+    o.vel = Some((vu, ve.hypot(vn), super::super::dm::heading(ve, vn)));
     o.time = Some(utc_today(0.0, 0.0, sod));
     Some(o)
 }
@@ -117,7 +108,7 @@ pub fn gth_parse(f: &[u8]) -> Option<Fix> {
     o.frame = i64::from(frnr);
     o.crc_ok = true;
     o.pos = Some((lat, lon, alt));
-    o.vel = Some((vu, ve.hypot(vn), super::dm::heading(ve, vn)));
+    o.vel = Some((vu, ve.hypot(vn), super::super::dm::heading(ve, vn)));
     o.time = Some(utc_today(f64::from(hh), f64::from(mm), ss));
     let t = i16v(84) / 100.0;
     let rh = i16v(88) / 100.0;
@@ -132,14 +123,6 @@ pub fn gth_parse(f: &[u8]) -> Option<Fix> {
         o.pressure_hpa = Some(pr);
     }
     Some(o)
-}
-
-pub struct Gth {
-    hdr: u64,
-    word: u64,
-    run: bool,
-    inv: bool,
-    bits: Vec<u8>,
 }
 
 impl Default for Gth {
@@ -239,10 +222,20 @@ pub fn gth_frame(t: &Truth, frame: u16, sn: u32) -> Vec<u8> {
         .iter()
         .enumerate()
     {
-        put_le(p, 28 + 2 * k, super::dm::clamp16(v * 100.0).into(), 2);
+        put_le(
+            p,
+            28 + 2 * k,
+            super::super::dm::clamp16(v * 100.0).into(),
+            2,
+        );
     }
-    put_le(p, 84, super::dm::clamp16(t.temp_c * 100.0).into(), 2);
-    put_le(p, 88, super::dm::clamp16(t.humidity * 100.0).into(), 2);
+    put_le(p, 84, super::super::dm::clamp16(t.temp_c * 100.0).into(), 2);
+    put_le(
+        p,
+        88,
+        super::super::dm::clamp16(t.humidity * 100.0).into(),
+        2,
+    );
     put_le(p, 90, (t.pressure_hpa * 100.0).round().max(0.0) as u64, 3);
     put_be(p, 97, frame.into(), 2);
     let c = gth_crc(&p[3..100]);
@@ -259,34 +252,12 @@ pub fn gth_symbols(frame: &[u8]) -> Vec<u8> {
     s
 }
 
-// ---------------------------------------------------------------- LMS6-1680
-
-const LMS_BAUD: f64 = 9616.0;
-const LMS_B60: f64 = 11930464.0 / 90.0;
-const P_ID: usize = 4;
-const P_FRAME: usize = 6;
-const P_TOW: usize = 10;
-const P_LAT: usize = 0x12;
-const P_LON: usize = 0x16;
-const P_ALT: usize = 0x1A;
-const P_VE: usize = 0x1E;
-const P_VN: usize = 0x21;
-const P_VU: usize = 0x24;
-const P_FULLID: usize = 0x32;
-
-fn s24be(p: &[u8], i: usize) -> f64 {
+pub(super) fn s24be(p: &[u8], i: usize) -> f64 {
     let mut v = u24be(p, i) as i32;
     if v & 0x80_0000 != 0 {
         v -= 0x100_0000;
     }
     f64::from(v)
-}
-
-pub struct Lms6 {
-    bit_idx: u32,
-    byte: u8,
-    stream: Vec<u8>,
-    full_id: u32,
 }
 
 impl Default for Lms6 {
@@ -304,7 +275,7 @@ impl Lms6 {
             full_id: 0,
         }
     }
-    fn on_byte(&mut self, b: u8, out: &mut Vec<Fix>) {
+    pub(super) fn on_byte(&mut self, b: u8, out: &mut Vec<Fix>) {
         self.stream.push(b);
         if self.stream.len() > 512 {
             let n = self.stream.len() - 400;
@@ -357,7 +328,7 @@ impl Lms6 {
                 s24be(&f, P_VN) / 1000.0,
                 s24be(&f, P_VU) / 1000.0,
             );
-            o.vel = Some((vu, ve.hypot(vn), super::dm::heading(ve, vn)));
+            o.vel = Some((vu, ve.hypot(vn), super::super::dm::heading(ve, vn)));
             // GPS time of week only (no date on this subframe): shown as the time of day, on the nearest day
             let tow = u32be(&f, P_TOW);
             if tow < 604_800_000 {
@@ -410,9 +381,10 @@ impl BitDecoder for Lms6 {
     }
 }
 
-fn lms_id(s: &str) -> u32 {
+pub(super) fn lms_id(s: &str) -> u32 {
     let t = s.split_once('-').map_or(s, |(_, b)| b);
-    t.parse::<u32>().unwrap_or_else(|_| super::dm::fnv(s))
+    t.parse::<u32>()
+        .unwrap_or_else(|_| super::super::dm::fnv(s))
 }
 
 /// A GPS subframe (176 bytes with its CRC).
@@ -487,69 +459,4 @@ pub fn lms6_symbols(frame: &[u8]) -> Vec<u8> {
         uart(&mut s, b);
     }
     s
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn truth() -> Truth {
-        Truth {
-            lat: 31.2,
-            lon: 121.5,
-            alt_m: 7000.0,
-            v_speed: 5.5,
-            h_speed: 9.0,
-            heading_deg: 270.0,
-            unix_time: 1.8e9 + 4000.5,
-            temp_c: -20.5,
-            humidity: 60.0,
-            pressure_hpa: 400.0,
-            serial: "LMS-12345".into(),
-            frame: 7,
-            ..Truth::default()
-        }
-    }
-    #[test]
-    fn gth_roundtrip() {
-        let t = truth();
-        let mut d = Gth::new();
-        let mut out = Vec::new();
-        let s = gth_symbols(&gth_frame(&t, 77, 0x1234ABCD));
-        let inv: Vec<u8> = s.iter().map(|b| b ^ 1).collect();
-        d.push(&s, None, 0.0, &mut out);
-        d.push(&inv, None, 1.0, &mut out);
-        assert_eq!(out.len(), 2);
-        let f = &out[1];
-        assert_eq!(f.serial, "GTH-1234ABCD");
-        assert!((f.pos.unwrap().0 - 31.2).abs() < 1e-4);
-        assert!((f.temp_c.unwrap() + 20.5).abs() < 0.01);
-        assert!(
-            (f.time.unwrap().rem_euclid(86400.0) - t.unix_time.rem_euclid(86400.0)).abs() < 0.11
-        );
-    }
-    #[test]
-    fn lms6_roundtrip() {
-        let t = truth();
-        let mut d = Lms6::new();
-        let mut out = Vec::new();
-        d.push(&lms6_symbols(&lms6_frame(&t)), None, 0.0, &mut out);
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].serial, "12345");
-        let mut t2 = t.clone();
-        t2.serial = "LMS6-77668800".into();
-        d.push(&lms6_symbols(&lms6_met_frame(&t2)), None, 0.0, &mut out);
-        d.push(&lms6_symbols(&lms6_frame(&t2)), None, 0.0, &mut out);
-        assert_eq!(out.len(), 2);
-        let f = &out[1];
-        assert_eq!(f.serial, "77668800");
-        let (la, lo, al) = f.pos.unwrap();
-        assert!(
-            (la - 31.2).abs() < 1e-5 && (lo - 121.5).abs() < 1e-5 && (al - 7000.0).abs() < 0.01,
-            "{la} {lo} {al}"
-        );
-        assert!((f.vel.unwrap().0 - 5.5).abs() < 0.01);
-        assert!(
-            (f.time.unwrap().rem_euclid(86400.0) - t.unix_time.rem_euclid(86400.0)).abs() < 0.01
-        );
-    }
 }

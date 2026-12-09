@@ -1,124 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The time signal receiver.
-//!
-//! At 8 kHz: a 1 s FFT finds the carrier and a mixer brings it to 0 Hz (then a phase difference tracks it). A 20 ms box filter
-//! gives the carrier envelope at 1 kHz (LF stations), and for WWV / HLA the 100 Hz subcarrier envelope of the AM audio
-//! (demodulated coherently against the box's carrier phase, so it has no threshold at low SNR). Each
-//! second the envelope is averaged into a 1000-bin profile of the second; its edge (the carrier drop, JJY's rise, the subcarrier
-//! pulse's start) gives the phase of the seconds and its levels the high and low marks. Each second is then read against them
-//! (the carrier or pulse level in the tenths of the second) to a symbol, and the last frame of symbols is tried as a minute.
-
-use std::collections::VecDeque;
-use std::sync::Arc;
-
-use num_complex::Complex64;
-use onair_core::{Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus};
-use rustfft::{Fft, FftPlanner};
-
-use super::proto::*;
-use super::{ID, RATE};
-use crate::util::clean;
-
-const CAR: usize = 160; // 20 ms
-const R1: usize = 4096; // 4 s at 1 kHz
-const LAG: i64 = 9; // a 1 kHz sample i stands for signal time (i - 9) ms
-const ACQ_N: usize = 8192;
-const MAX_OFFSET_HZ: f64 = 500.0;
-
-/// A complex moving sum.
-struct BoxSum {
-    r: Vec<Complex64>,
-    s: Complex64,
-    i: usize,
-    wraps: u32,
-}
-
-impl BoxSum {
-    fn new(n: usize) -> BoxSum {
-        BoxSum {
-            r: vec![Complex64::new(0.0, 0.0); n],
-            s: Complex64::new(0.0, 0.0),
-            i: 0,
-            wraps: 0,
-        }
-    }
-    fn push(&mut self, v: Complex64) -> Complex64 {
-        self.s += v - self.r[self.i];
-        self.r[self.i] = v;
-        self.i += 1;
-        if self.i == self.r.len() {
-            self.i = 0;
-            self.wraps += 1;
-            if self.wraps >= 64 {
-                // no drift
-                self.wraps = 0;
-                self.s = self.r.iter().sum();
-            }
-        }
-        self.s
-    }
-}
-
-fn sym_char(s: u8, st: Station) -> char {
-    match s {
-        SMARK => 'M',
-        SNONE => '-',
-        SUNKNOWN => '?',
-        _ if matches!(st, Station::Msf | Station::Bpc) => (b'0' + (s & 3)) as char,
-        _ => (b'0' + (s & 1)) as char,
-    }
-}
-
-pub struct TimeRx {
-    req: Option<Station>,
-    dial_hz: f64,
-    st: Station,
-    year_hint: i64,
-    fft: Arc<dyn Fft<f32>>,
-    acq: Vec<Complex32>,
-    since_acq: u64,
-    cfo: f64,
-    ph: f64,
-    k8: u64,
-    car: BoxSum,
-    sub: BoxSum,
-    m100: Vec<Complex64>,
-    dc: f64,
-    env: Vec<f32>,
-    /// WWV / HLA: the complex 100 Hz subcarrier at 1 kHz, its phase reference and levels
-    envc: Vec<Complex32>,
-    sub_ref: Complex64,
-    sub_hi: f64,
-    sub_lo: f64,
-    n1k: i64,
-    zprev: Complex64,
-    cfo_acc: Complex64,
-    prof: Vec<f32>,
-    prof_secs: u32,
-    locked: bool,
-    phase: f64,
-    hi: f64,
-    lo: f64,
-    depth: f64,
-    next_sec: f64,
-    sec_count: i64,
-    syms: VecDeque<u8>,
-    anchor: Option<(i64, i64)>,
-    last_utc: i64,
-    frames_ok: u64,
-    level_db: f32,
-    snr_db: f32,
-    last_text: String,
-    pending: Vec<Decode>,
-}
-
-impl Default for TimeRx {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+use super::*;
 
 impl TimeRx {
     pub fn new() -> TimeRx {
@@ -184,14 +67,14 @@ impl TimeRx {
         self.st
     }
 
-    fn resolve(&self) -> Station {
+    pub(super) fn resolve(&self) -> Station {
         self.req
             .or_else(|| Station::for_khz(self.dial_hz / 1e3, Station::Msf))
             .unwrap_or(Station::Dcf77)
     }
 
     /// Start again (the station, the counts and the year hint stay).
-    fn restart(&mut self) {
+    pub(super) fn restart(&mut self) {
         let (req, dial, hint, ok) = (self.req, self.dial_hz, self.year_hint, self.frames_ok);
         let fft = self.fft.clone();
         *self = TimeRx {
@@ -205,24 +88,24 @@ impl TimeRx {
         self.st = self.resolve();
     }
 
-    fn t_now(&self) -> f64 {
+    pub(super) fn t_now(&self) -> f64 {
         self.n1k as f64 / 1000.0
     }
 
-    fn env_at(&self, i: i64) -> f64 {
+    pub(super) fn env_at(&self, i: i64) -> f64 {
         f64::from(self.env[i.rem_euclid(R1 as i64) as usize])
     }
 
-    fn prof_at(&self, k: i64) -> f64 {
+    pub(super) fn prof_at(&self, k: i64) -> f64 {
         f64::from(self.prof[k.rem_euclid(1000) as usize])
     }
 
-    fn prof_mean(&self, a: i64, b: i64) -> f64 {
+    pub(super) fn prof_mean(&self, a: i64, b: i64) -> f64 {
         (a..=b).map(|k| self.prof_at(k)).sum::<f64>() / (b - a + 1) as f64
     }
 
     /// The carrier: the strongest line within 500 Hz in a second of samples.
-    fn acquire(&mut self) {
+    pub(super) fn acquire(&mut self) {
         let n = self.acq.len();
         let mut buf: Vec<Complex32> = self
             .acq
@@ -267,7 +150,7 @@ impl TimeRx {
         }
     }
 
-    fn sample(&mut self, x: Complex32) {
+    pub(super) fn sample(&mut self, x: Complex32) {
         if self.acq.len() < ACQ_N
             && (!self.locked && (self.k8 < ACQ_N as u64 || self.since_acq > 20 * RATE as u64))
         {
@@ -324,7 +207,7 @@ impl TimeRx {
     }
 
     /// LF: the always-high and the low parts of the second, ms from the edge.
-    fn lf_regions(&self) -> (i64, i64, i64, i64) {
+    pub(super) fn lf_regions(&self) -> (i64, i64, i64, i64) {
         match self.st {
             Station::Dcf77 => (300, 950, 20, 90),
             Station::Msf => (600, 950, 15, 85),
@@ -334,14 +217,14 @@ impl TimeRx {
         }
     }
 
-    fn rises(&self) -> bool {
+    pub(super) fn rises(&self) -> bool {
         matches!(
             self.st,
             Station::Jjy40 | Station::Jjy60 | Station::Wwv | Station::Hla
         )
     }
 
-    fn estimate(&mut self) {
+    pub(super) fn estimate(&mut self) {
         let sgn = if self.rises() { -1.0 } else { 1.0 };
         let (mut best, mut bs) = (0i64, f64::MIN);
         for b in 0..1000 {
@@ -390,7 +273,7 @@ impl TimeRx {
         self.phase = ((cross - LAG as f64 - shift) / 1000.0).rem_euclid(1.0);
     }
 
-    fn second(&mut self) {
+    pub(super) fn second(&mut self) {
         self.prof_secs += 1;
         let acc = std::mem::take(&mut self.cfo_acc);
         if self.locked && acc.norm() > 0.0 {
@@ -445,12 +328,12 @@ impl TimeRx {
         }
     }
 
-    fn env_mean(&self, s: f64, a: i64, b: i64) -> f64 {
+    pub(super) fn env_mean(&self, s: f64, a: i64, b: i64) -> f64 {
         let i0 = (s * 1000.0).round() as i64 + LAG;
         (a..=b).map(|k| self.env_at(i0 + k)).sum::<f64>() / (b - a + 1) as f64
     }
 
-    fn envc_mean(&self, s: f64, a: i64, b: i64) -> Complex64 {
+    pub(super) fn envc_mean(&self, s: f64, a: i64, b: i64) -> Complex64 {
         let i0 = (s * 1000.0).round() as i64 + LAG;
         let sum: Complex64 = (a..=b)
             .map(|k| {
@@ -463,7 +346,7 @@ impl TimeRx {
 
     /// WWV / HLA: the subcarrier's level in the tenths of this second, in phase with its running reference (coherent, so the
     /// noise does not lift the low level).
-    fn sub_levels(&mut self, s: f64) -> Option<[f64; 10]> {
+    pub(super) fn sub_levels(&mut self, s: f64) -> Option<[f64; 10]> {
         let h1 = if self.st == Station::Hla { 150 } else { 190 };
         let r = self.envc_mean(s, 40, h1);
         // the reference follows a slow turn of the subcarrier's phase (a sample clock that is off)
@@ -495,7 +378,7 @@ impl TimeRx {
         Some(u)
     }
 
-    fn classify(&mut self, s: f64) -> u8 {
+    pub(super) fn classify(&mut self, s: f64) -> u8 {
         let hf = self.st.hf();
         let span = self.hi - self.lo;
         if !(span.abs() > 1e-12) {
@@ -602,206 +485,11 @@ impl TimeRx {
         }
     }
 
-    fn hint(&self) -> i64 {
+    pub(super) fn hint(&self) -> i64 {
         if self.year_hint > 0 {
             return self.year_hint;
         }
         let t = crate::sonde::extra::now_unix() as i64;
         civil(t).y
-    }
-
-    fn read_second(&mut self, s: f64) {
-        let sym = self.classify(s);
-        self.syms.push_back(sym);
-        if self.syms.len() > 120 {
-            self.syms.pop_front();
-        }
-        self.sec_count += 1;
-        let n = self.st.frame_len();
-        if self.syms.len() < n {
-            return;
-        }
-        let frame: Vec<u8> = self
-            .syms
-            .iter()
-            .skip(self.syms.len() - n)
-            .copied()
-            .collect();
-        let Some(f) = decode_minute(self.st, &frame, self.hint()) else {
-            return;
-        };
-        self.anchor = Some((self.sec_count - n as i64, f.utc_minute));
-        if f.utc_minute == self.last_utc {
-            return;
-        }
-        self.last_utc = f.utc_minute;
-        self.frames_ok += 1;
-        let text = fields_text(&f, self.st);
-        self.last_text = format!("{}: {text}", self.st.name());
-        let line: String = frame.iter().map(|&s| sym_char(s, self.st)).collect();
-        let (lat, lon) = self.st.site(false);
-        let mut d = Decode::new(ID, self.last_text.clone())
-            .field("Station", self.st.name())
-            .field("Time", text)
-            .field(
-                "UTC",
-                fmt_unix(
-                    f.utc_minute
-                        + if matches!(self.st, Station::Dcf77 | Station::Msf) {
-                            60
-                        } else {
-                            0
-                        },
-                ),
-            )
-            .field("Day of year", f.doy)
-            .field(
-                "Weekday",
-                [
-                    "",
-                    "Monday",
-                    "Tuesday",
-                    "Wednesday",
-                    "Thursday",
-                    "Friday",
-                    "Saturday",
-                    "Sunday",
-                ][f.weekday.clamp(0, 7) as usize],
-            );
-        if f.dst >= 0 {
-            d = d.field("Summer time", if f.dst == 1 { "yes" } else { "no" });
-        }
-        if f.dst_code >= 0 {
-            d = d.field(
-                "DST code",
-                [
-                    "standard time",
-                    "DST ends today",
-                    "DST begins today",
-                    "DST in effect",
-                ][f.dst_code.clamp(0, 3) as usize],
-            );
-        }
-        if f.dst_announce {
-            d = d.field("Summer time change", "announced for the next hour");
-        }
-        if f.leap_announce {
-            d = d.field(
-                "Leap second",
-                if f.leap_sign < 0 {
-                    "announced (negative)"
-                } else {
-                    "announced"
-                },
-            );
-        }
-        if let Some(du) = f.dut1 {
-            d = d.field("DUT1", format!("{:+.1} s", f64::from(du) / 10.0));
-        }
-        if f.call_bit {
-            d = d.field("Call bit", "set");
-        }
-        d = d
-            .field("Symbols", line)
-            .field("SNR", format!("{:.0} dB", self.snr_db))
-            .at(lat, lon);
-        self.pending.push(d);
-    }
-}
-
-fn fmt_unix(t: i64) -> String {
-    let c = civil(t);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        c.y, c.mo, c.d, c.h, c.mi, c.s
-    )
-}
-
-impl Receiver for TimeRx {
-    fn mode(&self) -> onair_core::ModeId {
-        ID
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        for &x in iq {
-            self.sample(clean(x));
-        }
-        out.decodes.append(&mut self.pending);
-    }
-
-    fn status(&self) -> RxStatus {
-        let text = if !self.locked {
-            format!("{}: looking for the seconds", self.st.name())
-        } else if let Some((c0, utc)) = self.anchor {
-            let now = utc + (self.sec_count - c0);
-            let tail: String = self
-                .syms
-                .iter()
-                .skip(self.syms.len().saturating_sub(20))
-                .map(|&s| sym_char(s, self.st))
-                .collect();
-            format!(
-                "{} {} UTC  {tail}",
-                self.st.name(),
-                fmt_unix(now)[..19].replace('T', " ")
-            )
-        } else {
-            let tail: String = self
-                .syms
-                .iter()
-                .skip(self.syms.len().saturating_sub(20))
-                .map(|&s| sym_char(s, self.st))
-                .collect();
-            format!(
-                "{}: seconds locked, waiting for a whole minute  {tail}",
-                self.st.name()
-            )
-        };
-        RxStatus {
-            locked: self.locked,
-            level_db: self.level_db,
-            snr_db: self.locked.then_some(self.snr_db),
-            text,
-            decodes: self.frames_ok,
-        }
-    }
-
-    fn reset(&mut self) {
-        self.restart();
-    }
-
-    fn params(&self) -> Vec<Param> {
-        let mut names = vec!["auto"];
-        names.extend(Station::ALL.iter().map(|s| s.name()));
-        vec![Param::choice(
-            "station",
-            "Station",
-            self.req.map_or("auto", |s| s.name()),
-            &names,
-        )]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        if key != "station" {
-            return Err(Error::Unsupported(format!("no setting \"{key}\"")));
-        }
-        self.req = if value == "auto" {
-            None
-        } else {
-            Some(
-                Station::from_name(value)
-                    .ok_or_else(|| Error::Format(format!("unknown station {value}")))?,
-            )
-        };
-        self.restart();
-        Ok(())
-    }
-
-    fn set_tuning(&mut self, center: f64, offset: f64) {
-        let f = center + offset;
-        self.dial_hz = if f.is_finite() { f } else { 0.0 };
-        if self.resolve() != self.st {
-            self.restart();
-        }
     }
 }

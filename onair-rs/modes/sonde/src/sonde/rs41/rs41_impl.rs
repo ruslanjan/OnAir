@@ -1,28 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Vaisala RS41: frame decoder from hard symbols, and the frame builder for the test signal.
-//! Facts (frame layout, whitening mask, CRC, RS code, field positions, temperature / humidity formulas) are from rs1729/RS
-//! (demod/mod/rs41mod.c, rs41/rs41ptu.c, demod/mod/bch_ecc_mod.c).
-//!
-//! On air: 4800 bit/s GFSK, a 320 bit preamble of alternating bits, then the frame, each byte LSB first, every byte XORed with a
-//! 64 byte mask. 320 byte frame (518 when byte 0x38 is 0xF0): header 8, RS parity 2 x 24, frame type, blocks (id, length, data,
-//! CRC-16 LE). Two interleaved RS(255,231) codewords: even data bytes from 0x38 form codeword 1, odd ones codeword 2.
+// Vaisala RS41: frame decoder from hard symbols, and the frame builder for the test signal.
+// Facts (frame layout, whitening mask, CRC, RS code, field positions, temperature / humidity formulas) are from rs1729/RS
+// (demod/mod/rs41mod.c, rs41/rs41ptu.c, demod/mod/bch_ecc_mod.c).
 
-use super::bits::*;
-use super::{geo, rs};
-
-pub const FRAME_LEN: usize = 320;
-pub const FRAME_LEN_EXT: usize = 518;
-pub const CAL_FRAMES: usize = 51;
-
-pub const MASK: [u8; 64] = [
-    0x96, 0x83, 0x3E, 0x51, 0xB1, 0x49, 0x08, 0x98, 0x32, 0x05, 0x59, 0x0E, 0xF9, 0x44, 0xC6, 0x26,
-    0x21, 0x60, 0xC2, 0xEA, 0x79, 0x5D, 0x6D, 0xA1, 0x54, 0x69, 0x47, 0x0C, 0xDC, 0xE8, 0x5C, 0xF1,
-    0xF7, 0x76, 0x82, 0x7F, 0x07, 0x99, 0xA2, 0x2C, 0x93, 0x7C, 0x30, 0x63, 0xF5, 0x10, 0x2E, 0x61,
-    0xD0, 0xBC, 0xB4, 0xB6, 0x06, 0xAA, 0xF4, 0x23, 0x78, 0x6E, 0x3B, 0xAE, 0xBF, 0x7B, 0x4C, 0xC1,
-];
-const HEADER: [u8; 8] = [0x86, 0x35, 0xF4, 0x40, 0x93, 0xDF, 0x1A, 0x60];
+use super::*;
 
 /// CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF).
 pub fn crc16(p: &[u8]) -> u16 {
@@ -40,21 +23,7 @@ pub fn crc16(p: &[u8]) -> u16 {
     rem as u16
 }
 
-const OF_RF1: usize = 61;
-const OF_RF2: usize = 65;
-const OF_CO1: usize = 77;
-const OF_CALT1: usize = 89;
-const OF_CALH: usize = 117;
-
-struct TCal {
-    rf1: f64,
-    rf2: f64,
-    co: [f64; 3],
-    ca: [f64; 3],
-    cal_h0: f64,
-}
-
-fn read_cal(c: &[u8]) -> TCal {
+pub(super) fn read_cal(c: &[u8]) -> TCal {
     let f = |i| f64::from(f32le(c, i));
     TCal {
         rf1: f(OF_RF1),
@@ -66,7 +35,7 @@ fn read_cal(c: &[u8]) -> TCal {
 }
 
 // rs41mod.c get_T
-fn calc_t(k: &TCal, f: f64, f1: f64, f2: f64) -> Option<f64> {
+pub(super) fn calc_t(k: &TCal, f: f64, f1: f64, f2: f64) -> Option<f64> {
     if !(f1 > 0.0 && f2 > f1 && f > 0.0) || !(k.rf2 > k.rf1) {
         return None;
     }
@@ -78,12 +47,8 @@ fn calc_t(k: &TCal, f: f64, f1: f64, f2: f64) -> Option<f64> {
     (t.is_finite() && t > -150.0 && t < 100.0).then_some(t)
 }
 
-const RH_A0: f64 = 7.5;
-const RH_T1: f64 = -20.0;
-const RH_T2: f64 = -40.0;
-
 // rs41mod.c get_RHemp
-fn calc_rh(k: &TCal, f: f64, f1: f64, f2: f64, t: f64) -> Option<f64> {
+pub(super) fn calc_rh(k: &TCal, f: f64, f1: f64, f2: f64, t: f64) -> Option<f64> {
     if !(f2 > f1) || !(k.cal_h0 > 1.0) || !(f1 > 0.0) {
         return None;
     }
@@ -100,7 +65,7 @@ fn calc_rh(k: &TCal, f: f64, f1: f64, f2: f64, t: f64) -> Option<f64> {
     rh.is_finite().then_some(rh)
 }
 
-fn header_bits() -> u64 {
+pub(super) fn header_bits() -> u64 {
     let mut v = 0u64;
     for i in 0..8 {
         let b = HEADER[i] ^ MASK[i];
@@ -109,25 +74,6 @@ fn header_bits() -> u64 {
         }
     }
     v
-}
-
-pub struct Rs41 {
-    sr: u64,
-    hdr: u64,
-    collecting: bool,
-    inverted: bool,
-    bit_count: usize,
-    want_bits: usize,
-    cur: u8,
-    frame: Vec<u8>,
-    last_time: f64,
-    serial: String,
-    cal: Vec<u8>,
-    chk: [bool; CAL_FRAMES],
-    cal_done: usize,
-    freq_hz: f64,
-    kill_s: Option<i32>,
-    sgp: bool,
 }
 
 impl Default for Rs41 {
@@ -158,7 +104,7 @@ impl Rs41 {
         }
     }
 
-    fn clear_cal(&mut self) {
+    pub(super) fn clear_cal(&mut self) {
         self.cal.fill(0);
         self.chk = [false; CAL_FRAMES];
         self.cal_done = 0;
@@ -404,11 +350,6 @@ pub fn make_cal(freq_hz: f64, kill_s: Option<i32>) -> Vec<u8> {
     c
 }
 
-const TF1: u32 = 132630;
-const TF2: u32 = 193349;
-const HF1: u32 = 464547;
-const HF2: u32 = 532098;
-
 /// 24 bit counts of the PTU packet for a temperature and humidity (inverse of the receiver's formulas).
 pub fn ptu_counts(cal: &[u8], temp_c: f64, rh: f64) -> [u32; 12] {
     let k = read_cal(cal);
@@ -543,50 +484,4 @@ pub fn symbols(frame: &[u8], preamble: bool) -> Vec<u8> {
         s.extend((0..8).map(|k| (b >> k) & 1));
     }
     s
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn frame_roundtrip_with_errors() {
-        let t = Truth {
-            serial: "S1234567".into(),
-            frame: 77,
-            lat: 54.7,
-            lon: 25.3,
-            alt_m: 12345.0,
-            v_speed: 5.2,
-            h_speed: 10.0,
-            heading_deg: 90.0,
-            unix_time: 1.8e9,
-            temp_c: -45.0,
-            humidity: 20.0,
-            ..Truth::default()
-        };
-        let cal = make_cal(403.0e6, Some(9000));
-        let mut d = Rs41::new();
-        let mut out = Vec::new();
-        for sub in 0..10 {
-            let mut s = symbols(&frame(&t, &cal, sub), true);
-            // a few bit errors (RS corrects them)
-            for k in 0..8 {
-                let i = 400 + k * 251;
-                s[i] ^= 1;
-            }
-            d.push(&s, None, sub as f64, &mut out);
-        }
-        assert_eq!(out.len(), 10);
-        let f = out.last().unwrap();
-        assert!(f.crc_ok);
-        assert_eq!(f.serial, "S1234567");
-        let (la, lo, al) = f.pos.unwrap();
-        assert!((la - 54.7).abs() < 1e-5 && (lo - 25.3).abs() < 1e-5 && (al - 12345.0).abs() < 0.1);
-        assert!((f.temp_c.unwrap() + 45.0).abs() < 0.1);
-        assert!((f.humidity.unwrap() - 20.0).abs() < 0.5);
-        assert!((f.vel.unwrap().0 - 5.2).abs() < 0.05);
-        assert!((f.time.unwrap() - 1.8e9).abs() < 0.01);
-        assert_eq!(d.announced_hz(), 403.0e6);
-        assert_eq!(f.burst_kill_s, Some(9000));
-    }
 }
