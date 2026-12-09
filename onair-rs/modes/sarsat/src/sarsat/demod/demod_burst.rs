@@ -1,57 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The first-generation burst demodulator (port of `demodBurst2`, `decodeCombined` and helpers of `core/src/sarsat/sarsat_rx.cpp`).
-//!
-//! The burst at 32 kHz is rotated to 0 Hz; each bit is two half-bit vector sums. Bit timing, bit rate (+-1 %) and polarity are found
-//! by sliding the 24 sync bits over the burst with the differential slicer (the angle between the halves), then the message bits are
-//! detected coherently against the burst's own residual carrier (the +-1.1 rad Manchester modulation leaves cos(1.1) of it in every
-//! bit), scaled to log-likelihood ratios and decoded by soft decision (Chase: 128 test patterns on the 7 least reliable bits) with a
-//! margin check, a repair-cost check and the BCH codes.
-
-use super::proto::{Beacon, LONG_BITS, SHORT_BITS, SYNC_BITS, bch1_correct, decode, sync_bits};
-use crate::util::bits_hex;
-use onair_core::Complex32;
-
-type Cd = num_complex::Complex<f64>;
-
-/// The rate the burst processing works at.
-pub const FS: f64 = 32_000.0;
-pub const BIT_RATE: f64 = super::proto::BIT_RATE;
-/// A repair counts only when the soft confidence of the repaired bits stays under this x the mean confidence per repaired bit.
-pub const REPAIR_COST_PER_BIT: f64 = 1.0;
-/// A repaired message is kept only when the winning codeword is this much closer than the next one (mean |soft| units).
-pub const REPAIR_MARGIN: f64 = 1.5;
-
-/// Soft bits of a burst whose checks failed (for repeat combining): > 0 is a 1, sync polarity applied.
-#[derive(Clone, Debug, Default)]
-pub struct SoftBurst {
-    pub soft: Vec<f32>,
-    pub test: bool,
-    pub conf: f32,
-    /// Further timings of the same burst, best first.
-    pub alt: Vec<Vec<f32>>,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct Cand {
-    matches: i32,
-    conf: f64,
-    t0: f64,
-    r: f64,
-    inv: bool,
-    test: bool,
-}
-
-struct Slicer {
-    p: Vec<Cd>,
-    n: usize,
-    coherent: bool,
-    cost_per_bit: f64,
-}
+use super::*;
 
 impl Slicer {
-    fn halves(&self, b0: f64, spb: f64) -> Option<(Cd, Cd)> {
+    pub(super) fn halves(&self, b0: f64, spb: f64) -> Option<(Cd, Cd)> {
         let b1 = b0 + spb;
         if b0 < 0.0 || b1 > self.n as f64 {
             return None;
@@ -61,7 +14,7 @@ impl Slicer {
         let i1 = (b1.round() as usize).min(self.n);
         Some((self.p[im] - self.p[i0], self.p[i1] - self.p[im]))
     }
-    fn soft(&self, b0: f64, spb: f64) -> Option<f64> {
+    pub(super) fn soft(&self, b0: f64, spb: f64) -> Option<f64> {
         let (h1, h2) = self.halves(b0, spb)?;
         let m = h1.norm() * h2.norm();
         Some(if m <= 1e-12 {
@@ -71,7 +24,7 @@ impl Slicer {
         })
     }
     /// Coherent bits against the average of the bit sums of +-10 bits (the 20 bare-carrier bit periods before included).
-    fn coherent_bits(&self, t0: f64, spb: f64, count: usize, llr: bool) -> Vec<f64> {
+    pub(super) fn coherent_bits(&self, t0: f64, spb: f64, count: usize, llr: bool) -> Vec<f64> {
         const PRE: i64 = 20;
         const W: i64 = 10;
         if t0 < 0.0 {
@@ -120,7 +73,7 @@ impl Slicer {
         }
         y
     }
-    fn bits(&self, t0: f64, spb: f64, count: usize) -> Vec<f64> {
+    pub(super) fn bits(&self, t0: f64, spb: f64, count: usize) -> Vec<f64> {
         let mut v = Vec::with_capacity(count);
         for k in 0..count {
             match self.soft(t0 + k as f64 * spb, spb) {
@@ -132,7 +85,7 @@ impl Slicer {
     }
 }
 
-fn sync_match(d: &[f64], c: &mut Cand) {
+pub(super) fn sync_match(d: &[f64], c: &mut Cand) {
     c.matches = 0;
     c.conf = 0.0;
     for test in [false, true] {
@@ -158,7 +111,7 @@ fn sync_match(d: &[f64], c: &mut Cand) {
     }
 }
 
-fn sync_score(s: &Slicer, t0: f64, r: f64) -> Cand {
+pub(super) fn sync_score(s: &Slicer, t0: f64, r: f64) -> Cand {
     let mut c = Cand {
         t0,
         r,
@@ -174,7 +127,7 @@ fn sync_score(s: &Slicer, t0: f64, r: f64) -> Cand {
 }
 
 /// A real burst starts with 160 ms of bare carrier: the halves of the 20 bit periods before the sync point the same way.
-fn preamble_ok(s: &Slicer, t0: f64, spb: f64) -> bool {
+pub(super) fn preamble_ok(s: &Slicer, t0: f64, spb: f64) -> bool {
     let mut cs = 0.0;
     let mut cnt = 0;
     for k in 1..=20 {
@@ -195,7 +148,7 @@ fn preamble_ok(s: &Slicer, t0: f64, spb: f64) -> bool {
     cnt >= 16 && cs / cnt as f64 >= 0.35
 }
 
-fn repair_cost(d: &[f64], fixed: &[i32], nb: usize) -> f32 {
+pub(super) fn repair_cost(d: &[f64], fixed: &[i32], nb: usize) -> f32 {
     let end = nb.min(d.len());
     if end <= SYNC_BITS {
         return 0.0;
@@ -213,7 +166,7 @@ fn repair_cost(d: &[f64], fixed: &[i32], nb: usize) -> f32 {
 }
 
 /// Soft-decision (Chase) decoding: the best codeword, its bits and the margin to the next one.
-fn chase_decode(y: &[f64], hard: &[u8]) -> Option<(Beacon, Vec<u8>, f32)> {
+pub(super) fn chase_decode(y: &[f64], hard: &[u8]) -> Option<(Beacon, Vec<u8>, f32)> {
     let n0 = y.len().min(hard.len());
     if n0 < SHORT_BITS {
         return None;
@@ -284,7 +237,7 @@ fn chase_decode(y: &[f64], hard: &[u8]) -> Option<(Beacon, Vec<u8>, f32)> {
     Some((t, bits, margin))
 }
 
-fn finish(mut o: Beacon, b: &[u8], received: &[u8], d: &[f64]) -> Beacon {
+pub(super) fn finish(mut o: Beacon, b: &[u8], received: &[u8], d: &[f64]) -> Beacon {
     let nb = if o.long_msg { LONG_BITS } else { SHORT_BITS };
     o.raw_hex = bits_hex(b, 0, nb);
     o.rx_hex = bits_hex(received, 0, nb);
@@ -296,7 +249,7 @@ fn finish(mut o: Beacon, b: &[u8], received: &[u8], d: &[f64]) -> Beacon {
     o
 }
 
-fn try_decode(s: &Slicer, c: &Cand) -> Option<Beacon> {
+pub(super) fn try_decode(s: &Slicer, c: &Cand) -> Option<Beacon> {
     let spb = FS / BIT_RATE * (1.0 + c.r);
     let d = if s.coherent {
         s.coherent_bits(c.t0, spb, LONG_BITS, true)
@@ -547,6 +500,6 @@ pub fn demod_burst(
     found
 }
 
-fn preambleish(s: &Slicer, c: &Cand, spb: f64) -> bool {
+pub(super) fn preambleish(s: &Slicer, c: &Cand, spb: f64) -> bool {
     preamble_ok(s, c.t0, spb)
 }

@@ -1,115 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Argos receiver (port of `ArgosReceiver` in `core/src/argos/argos_rx.cpp`). Two links, picked from the tuning or by hand:
-//!
-//! * uplink, 401.650 MHz: burst finder at 128 kHz (4096 point spectra, a line well over the median bin that was not there a moment
-//!   ago, or a weaker line in the same bin in 3 blocks in a row), the PTT-A2 demodulator, the message fields and a per-platform list
-//!   of burst frequencies (the Doppler and drift curve). Bursts with another modulation are counted, not decoded.
-//! * downlink, 465.9875 MHz: carrier acquisition on the squared signal within +-14 kHz, a squaring loop that follows the Doppler,
-//!   400 bit/s Manchester bits, HDLC deframing three ways (NRZ, inverted, NRZI) with the FCS.
-
-use super::demod::demod_uplink_burst;
-use super::proto::{A2Message, HdlcDeframer, hex, parse_a2};
-use crate::util::{FftBox, nth, parabolic};
-use onair_core::{
-    Complex32, Decode, Hz, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
-};
-use std::collections::VecDeque;
-use std::f64::consts::PI;
-
-type Cd = num_complex::Complex<f64>;
-
-/// The receiver's input rate (the C++ burst finder's rate).
-pub const RATE: f64 = 128_000.0;
-const RING: usize = 262_144;
-const BLOCK: usize = 4096;
-const WEAK_LINE: f32 = 8.0;
-const DL: f64 = 64_000.0;
-const ACQ_N: usize = 8192;
-const ACQ_AVG: u32 = 4;
-/// Line over the median of the squared spectrum that locks (the C++ uses 40; noise alone stays under about 6).
-const ACQ_THRESHOLD: f32 = 20.0;
-/// Coherence of the squared signal over 0.25 s under which the loop counts as lost (the C++ uses 0.15, which drops a lock
-/// below about 10 dB C/N in 2.4 kHz; noise alone gives about 0.01).
-const COH_MIN: f64 = 0.06;
-const SPB: usize = 160;
-const LOOP_HZ: f64 = 60.0;
-const PTT_MAX: usize = 200;
-const FREQ_MAX: usize = 64;
-
-#[derive(Clone, Debug)]
-pub struct Ptt {
-    pub id: u32,
-    pub id_hex: String,
-    pub count: u32,
-    pub last_data: String,
-    pub freq: Vec<(f64, f64)>,
-    pub drift_hz_per_min: f64,
-}
-
-pub struct ArgosReceiver {
-    mode: ModeId,
-    link_set: u8,
-    link: u8,
-    dial: Hz,
-    // uplink
-    ring: Vec<Complex32>,
-    n128: u64,
-    win: Vec<f32>,
-    fft: FftBox,
-    buf: Vec<Complex32>,
-    bg: Vec<f32>,
-    warm: u32,
-    active: bool,
-    miss: u32,
-    dets: u32,
-    cand_run: u32,
-    cand_pk: usize,
-    cand_start: u64,
-    first_block_start: u64,
-    peaks: Vec<f64>,
-    peak_snr: f32,
-    peak_level: f32,
-    // downlink
-    half: Option<Complex32>,
-    n64: u64,
-    locked: bool,
-    acq_buf: Vec<Complex32>,
-    acq_mag: Vec<f32>,
-    acq_half: Vec<f32>,
-    acq_count: u32,
-    acq_fft: FftBox,
-    acq_win: Vec<f32>,
-    th: f64,
-    om: f64,
-    coh_sum: Cd,
-    coh_mag: f64,
-    coh_n: u32,
-    bad_win: u32,
-    blk: Vec<Cd>,
-    alpha_prev: f64,
-    have_alpha: bool,
-    sb: VecDeque<f32>,
-    sb_base: u64,
-    bit_pos: f64,
-    prev_bit: u8,
-    dfr: [HdlcDeframer; 3],
-    dl_cnr_db: f32,
-    dl_bits: u64,
-    dl_coding: i32,
-    // results
-    ptts: Vec<Ptt>,
-    bursts: u64,
-    other_bursts: u64,
-    blocks_ok: u64,
-    blocks_bad: u64,
-    cfo_hz: f64,
-    snr_db: f32,
-    level_db: f32,
-    last_text: String,
-    dirty: bool,
-}
+use super::*;
 
 impl ArgosReceiver {
     pub fn new(mode: ModeId) -> Self {
@@ -185,7 +77,7 @@ impl ArgosReceiver {
         self.choose_link();
     }
 
-    fn choose_link(&mut self) {
+    pub(super) fn choose_link(&mut self) {
         let l = match self.link_set {
             1 => 0,
             2 => 1,
@@ -197,7 +89,7 @@ impl ArgosReceiver {
         }
     }
 
-    fn reset_state(&mut self) {
+    pub(super) fn reset_state(&mut self) {
         self.n128 = 0;
         self.bg.fill(0.0);
         self.warm = 0;
@@ -212,7 +104,7 @@ impl ArgosReceiver {
         self.dfr = Default::default();
     }
 
-    fn unlock(&mut self) {
+    pub(super) fn unlock(&mut self) {
         self.locked = false;
         self.acq_buf.clear();
         self.acq_mag.fill(0.0);
@@ -229,7 +121,7 @@ impl ArgosReceiver {
         self.bad_win = 0;
     }
 
-    fn add_ptt(&mut self, m: &A2Message, t: f64, f: f64) {
+    pub(super) fn add_ptt(&mut self, m: &A2Message, t: f64, f: f64) {
         let mut p = match self.ptts.iter().position(|p| p.id == m.id) {
             Some(i) => self.ptts.remove(i),
             None => Ptt {
@@ -267,7 +159,7 @@ impl ArgosReceiver {
         self.dirty = true;
     }
 
-    fn finish_burst(&mut self, out: &mut RxOutput) {
+    pub(super) fn finish_burst(&mut self, out: &mut RxOutput) {
         self.active = false;
         if self.dets >= 4 && self.peak_snr >= 10.0 && !self.peaks.is_empty() {
             self.bursts += 1;
@@ -352,7 +244,7 @@ impl ArgosReceiver {
         self.peak_level = -200.0;
     }
 
-    fn block(&mut self, out: &mut RxOutput) {
+    pub(super) fn block(&mut self, out: &mut RxOutput) {
         let base = self.n128 - BLOCK as u64;
         let mut pw = 0.0f64;
         for i in 0..BLOCK {
@@ -473,7 +365,7 @@ impl ArgosReceiver {
     }
 
     // ------------------------------------------------------------ downlink
-    fn acquire(&mut self, v: Complex32) {
+    pub(super) fn acquire(&mut self, v: Complex32) {
         self.acq_buf.push(v);
         if self.acq_buf.len() < ACQ_N {
             return;
@@ -550,322 +442,5 @@ impl ArgosReceiver {
         }
         self.acq_mag.fill(0.0);
         self.acq_half.fill(0.0);
-    }
-
-    fn data_block(&mut self, out: &mut RxOutput) {
-        let n = self.blk.len() as f64;
-        let m: Cd = self.blk.iter().sum::<Cd>() / n;
-        let s2: Cd = self.blk.iter().map(|v| (v - m) * (v - m)).sum();
-        let mut alpha = 0.5 * s2.arg();
-        if self.have_alpha && (alpha - self.alpha_prev).cos() < 0.0 {
-            alpha += PI;
-        }
-        self.alpha_prev = alpha;
-        self.have_alpha = true;
-        let rot = Cd::from_polar(1.0, -alpha);
-        for v in self.blk.drain(..) {
-            self.sb.push_back(((v - m) * rot).re as f32);
-        }
-        let nn = self.sb.len();
-        if nn < SPB * 20 {
-            return;
-        }
-        let mut p = vec![0.0f64; nn + 1];
-        for (i, v) in self.sb.iter().enumerate() {
-            p[i + 1] = p[i] + *v as f64;
-        }
-        let look = nn.min(SPB * 40);
-        let o = nn - look;
-        let mut mm = vec![0.0f64; SPB];
-        let (mut best_m, mut best_tau) = (-1.0, 0usize);
-        for tau in 0..SPB {
-            let mut s = 0.0;
-            let mut k = o + tau;
-            while k + SPB <= nn {
-                s += ((p[k + SPB / 2] - p[k]) - (p[k + SPB] - p[k + SPB / 2])).abs();
-                k += SPB;
-            }
-            mm[tau] = s;
-            if s > best_m {
-                best_m = s;
-                best_tau = tau;
-            }
-        }
-        let second_m = mm[(best_tau + SPB / 2) % SPB];
-        let target = (self.sb_base + (o + best_tau) as u64) as f64;
-        if self.bit_pos < 0.0 {
-            self.bit_pos = target;
-            while self.bit_pos - SPB as f64 >= self.sb_base as f64 {
-                self.bit_pos -= SPB as f64;
-            }
-        } else if best_m > 1.2 * second_m {
-            let mut e = (target - self.bit_pos) % SPB as f64;
-            if e > (SPB / 2) as f64 {
-                e -= SPB as f64;
-            } else if e < -((SPB / 2) as f64) {
-                e += SPB as f64;
-            }
-            self.bit_pos += 0.3 * e;
-        }
-        while self.bit_pos + SPB as f64 <= (self.sb_base + nn as u64) as f64 {
-            let Some(i0) = (self.bit_pos.round() as i64 - self.sb_base as i64)
-                .try_into()
-                .ok()
-            else {
-                self.bit_pos += SPB as f64;
-                continue;
-            };
-            let i0: usize = i0;
-            if i0 + SPB > nn {
-                break;
-            }
-            let d = (p[i0 + SPB / 2] - p[i0]) - (p[i0 + SPB] - p[i0 + SPB / 2]);
-            let bit = (d > 0.0) as u8;
-            self.bit_pos += SPB as f64;
-            self.dl_bits += 1;
-            let inp = [bit, bit ^ 1, (bit == self.prev_bit) as u8];
-            self.prev_bit = bit;
-            for c in 0..3 {
-                if !self.dfr[c].push(inp[c]) {
-                    continue;
-                }
-                let f = self.dfr[c].frame().clone();
-                let others = self.dfr[(c + 1) % 3].flags.max(self.dfr[(c + 2) % 3].flags);
-                let steady = self.dfr[c].flags > 20 && self.dfr[c].flags > 4 * others;
-                if !f.fcs_ok {
-                    continue;
-                }
-                let _ = steady;
-                const CODING: [&str; 3] = ["NRZ", "NRZ inverted", "NRZI"];
-                self.blocks_ok += 1;
-                self.last_text = format!("Argos downlink frame, {} bytes", f.bytes.len());
-                out.decodes.push(
-                    Decode::new(
-                        self.mode,
-                        format!(
-                            "Argos downlink frame, {} bytes: {}",
-                            f.bytes.len(),
-                            hex(&f.bytes)
-                        ),
-                    )
-                    .field("link", "downlink")
-                    .field("coding", CODING[c])
-                    .field("bytes", f.bytes.len())
-                    .field("hex", hex(&f.bytes))
-                    .field("fcs", "good")
-                    .field("carrier_hz", format!("{:+.1}", self.om * DL / (2.0 * PI))),
-                );
-            }
-        }
-        let (mut bc, mut bf) = (-1i32, 0u64);
-        for c in 0..3 {
-            if self.dfr[c].flags > bf {
-                bf = self.dfr[c].flags;
-                bc = c as i32;
-            }
-        }
-        let other = (0..3)
-            .filter(|&c| c as i32 != bc)
-            .map(|c| self.dfr[c].flags)
-            .max()
-            .unwrap_or(0);
-
-        self.dl_coding = if bf > 10 && bf > 3 * other { bc } else { -1 };
-        let keep_from = self.bit_pos - SPB as f64;
-        while !self.sb.is_empty() && (self.sb_base as f64) < keep_from {
-            self.sb.pop_front();
-            self.sb_base += 1;
-        }
-    }
-
-    fn sample64(&mut self, v: Complex32, out: &mut RxOutput) {
-        self.n64 += 1;
-        if !self.locked {
-            self.acquire(v);
-            return;
-        }
-        let y = Cd::new(v.re as f64, v.im as f64);
-        let r = y * Cd::from_polar(1.0, -self.th);
-        let q = r * r;
-        let a = q.norm();
-        let e = if a > 1e-30 { q.im / a } else { 0.0 };
-        let wn = 2.0 * LOOP_HZ / (0.707 + 1.0 / (4.0 * 0.707));
-        let t = 1.0 / DL;
-        let k1 = 2.0 * 0.707 * wn * t;
-        let k2 = (wn * t) * (wn * t);
-        self.th += self.om + 0.5 * k1 * e;
-        self.om += 0.5 * k2 * e;
-        if self.th > PI {
-            self.th -= 2.0 * PI;
-        } else if self.th < -PI {
-            self.th += 2.0 * PI;
-        }
-        if !self.th.is_finite() || !self.om.is_finite() {
-            self.unlock();
-            return;
-        }
-        self.coh_sum += q;
-        self.coh_mag += a;
-        self.coh_n += 1;
-        if self.coh_n >= (0.25 * DL) as u32 {
-            let coh = if self.coh_mag > 0.0 {
-                self.coh_sum.norm() / self.coh_mag
-            } else {
-                0.0
-            };
-            self.bad_win = if coh < COH_MIN { self.bad_win + 1 } else { 0 };
-            self.coh_sum = Cd::new(0.0, 0.0);
-            self.coh_mag = 0.0;
-            self.coh_n = 0;
-            if self.bad_win >= 4 {
-                self.unlock();
-                return;
-            }
-        }
-        self.cfo_hz = self.om * DL / (2.0 * PI);
-        self.blk.push(r);
-        if self.blk.len() >= (0.1 * DL) as usize {
-            self.data_block(out);
-        }
-    }
-
-    fn table(&self) -> TableOut {
-        TableOut {
-            key: "argos_platforms".into(),
-            title: "Argos platforms".into(),
-            columns: [
-                "ID",
-                "Bursts",
-                "Last data",
-                "Last carrier Hz",
-                "Drift Hz/min",
-            ]
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
-            rows: self
-                .ptts
-                .iter()
-                .map(|p| {
-                    vec![
-                        p.id_hex.clone(),
-                        p.count.to_string(),
-                        p.last_data.clone(),
-                        p.freq.last().map_or("-".into(), |f| format!("{:+.0}", f.1)),
-                        format!("{:.1}", p.drift_hz_per_min),
-                    ]
-                })
-                .collect(),
-        }
-    }
-}
-
-impl Receiver for ArgosReceiver {
-    fn mode(&self) -> ModeId {
-        self.mode
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        for &x in iq {
-            let x = if x.re.is_finite() && x.im.is_finite() {
-                x
-            } else {
-                Complex32::default()
-            };
-            if self.link == 0 {
-                self.ring[(self.n128 % RING as u64) as usize] = x;
-                self.n128 += 1;
-                if self.n128.is_multiple_of(BLOCK as u64) {
-                    self.block(out);
-                }
-            } else if let Some(h) = self.half.take() {
-                self.sample64((h + x) * 0.5, out);
-            } else {
-                self.half = Some(x);
-            }
-        }
-        if self.dirty {
-            self.dirty = false;
-            out.tables.push(self.table());
-        }
-    }
-
-    fn status(&self) -> RxStatus {
-        let text = if self.link == 1 {
-            if self.locked {
-                format!(
-                    "Argos downlink: carrier {:+.0} Hz, {} frames",
-                    self.cfo_hz, self.blocks_ok
-                )
-            } else {
-                format!(
-                    "Argos downlink: searching for the carrier ({:.0} dB)",
-                    self.dl_cnr_db
-                )
-            }
-        } else if self.last_text.is_empty() {
-            format!(
-                "Argos: listening ({:.0} dBFS), {} bursts",
-                self.level_db, self.bursts
-            )
-        } else {
-            self.last_text.clone()
-        };
-        RxStatus {
-            locked: if self.link == 1 {
-                self.locked
-            } else {
-                self.blocks_ok > 0
-            },
-            level_db: self.level_db,
-            snr_db: if self.link == 1 {
-                Some(self.dl_cnr_db)
-            } else if self.bursts > 0 {
-                Some(self.snr_db)
-            } else {
-                None
-            },
-            text,
-            decodes: self.blocks_ok,
-        }
-    }
-
-    fn reset(&mut self) {
-        self.reset_state();
-    }
-
-    fn params(&self) -> Vec<Param> {
-        let v = ["auto", "uplink", "downlink"][self.link_set as usize];
-        vec![Param::choice(
-            "link",
-            "Link",
-            v,
-            &["auto", "uplink", "downlink"],
-        )]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        if key != "link" {
-            return Err(onair_core::Error::Unsupported(format!(
-                "no setting \"{key}\""
-            )));
-        }
-        let l = match value {
-            "auto" => 0,
-            "uplink" => 1,
-            "downlink" => 2,
-            _ => {
-                return Err(onair_core::Error::Format(format!(
-                    "\"{value}\": not auto, uplink or downlink"
-                )));
-            }
-        };
-        self.set_link(l);
-        Ok(())
-    }
-
-    fn set_tuning(&mut self, center: Hz, offset: Hz) {
-        self.dial = center + offset;
-        self.choose_link();
     }
 }
