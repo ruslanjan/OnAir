@@ -34,3 +34,17 @@ test line to 1 cm. Packets round-trip, a wrong key or a flipped bit fails, a rep
 GPS-timed stations (clock errors -25 .. +40 ppm) through render, timing, packets and the server: 3 strikes located
 within 1.5 km, strike times within 15 us. MSK reference at 31 dB in 200 Hz with -17 ppm and 1.2 Hz offset: boundaries
 mean < 3 us, scatter < 5 us (C++ test asks < 4 us; measured 4.05), carrier offset found to 0.1 Hz.
+
+### `ionospheric_sounders` — Ionospheric sounders
+Chirp sounders of 100 / 125 / 150 / 200 / 500 kHz/s: a ~3 ms Hann FFT detector whose peaks vote for a sweep start per
+rate (10 ms cells), sweeps promoted when they keep collecting hits, whole-second starts when locked, sounders with
+rate, period, offset, next start, missed sweeps; expected sweeps opened from the period. Every sweep is dechirped
+(boxcar decimation, 256-point FFT over 20 kHz of sweep) into a per-sounder ionogram (600 columns of 50 kHz x 200
+delay rows of 50 us). One decode per sweep heard; tables: sounders, timeline; image: the shown sounder's ionogram
+(swept columns only); `dsp::ionogram_csv` for CSV. Mode rate 2 Msps, default 2 MHz (the test sweeps of 0 - 2.85 and
+0 - 9.5 MHz are both in the window there; the C++ default was 10 MHz at 20 Msps).
+
+Tests (500 ksps, 2 MHz): the two test sounders at -10 dB per sample (C++ test signal): both found with their rate,
+period (30 / 20 s) and offset (2 / 7 s), every sweep at its exact second, ionogram echo rows exactly at 1.6 / 2.4 and
+1.8 / 2.9 ms; at -16 dB with a 1.5 kHz carrier offset: both sounders, periods and offsets; noise only: nothing;
+blocks 1 / 37 / 4096 identical; NaN / huge input, retune to NaN and 29.9 MHz.

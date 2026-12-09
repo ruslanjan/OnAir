@@ -11,6 +11,7 @@
     clippy::neg_cmp_op_on_partial_ord
 )]
 
+pub mod iono;
 pub mod ltpos;
 pub mod sferics;
 pub mod util;
@@ -60,6 +61,30 @@ pub const MODES: &[ModeDef] = &[
             Box::new(ltpos::sim::LtposGen::new(
                 ltpos::RATE,
                 ltpos::sim::GenConfig::default(),
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: iono::ID,
+            name: "Ionospheric sounders",
+            group: "Science & Sensing",
+            blurb: "Ionospheric sounders: chirp ionosondes and the ionogram they give",
+            default_frequency: iono::DEFAULT_MHZ * 1e6,
+            sample_rate: iono::RATE,
+            source_rate: iono::RATE,
+            bandwidth: iono::RATE * 0.9,
+            band_center: 0.0,
+            audio: false,
+            keys: "ionosonde ionospheric sounder chirp chirpsounder oblique sounding ionogram fmcw sweep hf propagation virtual height group range f layer muf codar",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(iono::IonoRx::new(iono::RATE)) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(iono::IonoGen::new(
+                iono::RATE,
+                iono::DEFAULT_MHZ * 1e6,
+                0.063,
+                1,
             ))
         }),
     },
