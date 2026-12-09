@@ -111,7 +111,7 @@ of the generator: the channel for Wi-Fi and ESP-NOW, 1 MHz for BLE, BTC and Aura
 * ESP-NOW:
   * CCMP decryption with a user key. The generator's protected frame carries stand-in bytes, not real CCMP.
   * Re-centring off-channel.
-* Bluetooth LE: LE 2M and LE Coded PHYs, and following connections (as in the C++, which receives advertising only).
+* Bluetooth LE: LE 2M and LE Coded PHYs, and following connections.
 * Bluetooth Classic: fixed at 20 Msps. The C++ also ran at 4, 8 and 10 Msps.
 * Auracast:
   * Following the BIG (BIS timing, CSA#2 channel selection, BIS access addresses), ISOAL reassembly and LC3 audio (needs liblc3).
