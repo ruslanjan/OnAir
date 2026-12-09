@@ -2924,8 +2924,12 @@ name = "onair-mode-pactor"
 version = "0.1.0"
 dependencies = [
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-mode-fldigi",
+ "onair-mode-hfutil",
+ "rustfft",
 ]
 
 [[package]]
