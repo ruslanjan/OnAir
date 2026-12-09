@@ -24,7 +24,9 @@ pub mod kiwisdr;
 pub mod net;
 pub mod openwebrx;
 pub mod realiq;
+pub mod sdrpp;
 pub mod spyserver;
+pub mod tci;
 pub mod usb;
 
 use args::Args;
@@ -103,6 +105,8 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
         "spyserver" => Box::new(spyserver::SpyServerSource::open(&a, rate)?),
         "kiwisdr" => Box::new(kiwisdr::KiwiSource::open(&a, rate)?),
         "openwebrx" => Box::new(openwebrx::OpenWebRxSource::open(&a, rate)?),
+        "sdrpp" => Box::new(sdrpp::SdrppSource::open(&a, rate)?),
+        "tci" => Box::new(tci::TciSource::open(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
                 "radio driver \"{driver}\" is not available"
