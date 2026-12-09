@@ -18,6 +18,7 @@ mod more;
 mod pages;
 mod platform;
 mod plot_mouse;
+mod plot_tools;
 mod right;
 mod settings_window;
 mod side;
@@ -190,6 +191,8 @@ pub struct OnAirApp {
     memories_in: Vec<crate::panels::NewMemory>,
     /// The tuned frequency and mode are in the memories (the star).
     starred: bool,
+    /// The Identify tool of the plot is on: a click identifies a signal.
+    identify_tool: bool,
     /// Radio settings and the Tuner section.
     more: more::MoreUi,
 }
@@ -254,6 +257,7 @@ impl OnAirApp {
             memories_next: Vec::new(),
             memories_in: Vec::new(),
             starred: false,
+            identify_tool: false,
             more: more::MoreUi::default(),
         };
         if let Some(st) = cc.storage
