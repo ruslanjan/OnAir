@@ -4,33 +4,63 @@
 //! OnAir modes: sferics (lightning), lightning position from several stations, HF chirp ionospheric sounders,
 //! radio astronomy (the hydrogen line) and meteor scatter. Ports of C++ core/src/sferics, core/src/iono,
 //! core/src/astro and core/src/mscatter.
-#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
+// `!(x > 0.0)` is meant: it is also true for NaN.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::too_many_arguments,
+    clippy::neg_cmp_op_on_partial_ord
+)]
 
+pub mod ltpos;
 pub mod sferics;
 pub mod util;
 
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
-    info: ModeInfo {
-        id: sferics::ID,
-        name: "Sferics (lightning)",
-        group: "Science & Sensing",
-        blurb: "Sferics: lightning strikes counted from their radio crackle",
-        default_frequency: 3.0e6,
-        sample_rate: sferics::RATE,
-        source_rate: 2_000_000.0,
-        bandwidth: 500_000.0,
-        band_center: 0.0,
-        audio: false,
-        keys: "sferics sferic atmospherics lightning thunderstorm storm strike flash vlf lf hf crackle blitzortung static noise burst impulse",
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: sferics::ID,
+            name: "Sferics (lightning)",
+            group: "Science & Sensing",
+            blurb: "Sferics: lightning strikes counted from their radio crackle",
+            default_frequency: 3.0e6,
+            sample_rate: sferics::RATE,
+            source_rate: 2_000_000.0,
+            bandwidth: 500_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "sferics sferic atmospherics lightning thunderstorm storm strike flash vlf lf hf crackle blitzortung static noise burst impulse",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(sferics::SfericsRx::new(sferics::RATE)) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(sferics::SfericsGen::new(
+                sferics::RATE,
+                sferics::GenConfig::default(),
+            ))
+        }),
     },
-    receiver: || -> Box<dyn Receiver> { Box::new(sferics::SfericsRx::new(sferics::RATE)) },
-    generator: Some(|| -> Box<dyn Generator> {
-        Box::new(sferics::SfericsGen::new(
-            sferics::RATE,
-            sferics::GenConfig::default(),
-        ))
-    }),
-}];
+    ModeDef {
+        info: ModeInfo {
+            id: ltpos::ID,
+            name: "Lightning position (network)",
+            group: "Science & Sensing",
+            blurb: "Lightning position: strikes located from several stations' arrival times",
+            default_frequency: 0.1e6,
+            sample_rate: ltpos::RATE,
+            source_rate: 1_000_000.0,
+            bandwidth: 500_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "lightning position network tdoa time difference arrival strike location map sferics stations blitzortung vlf lf common view gps",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(ltpos::LtposRx::new(ltpos::RATE)) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(ltpos::sim::LtposGen::new(
+                ltpos::RATE,
+                ltpos::sim::GenConfig::default(),
+            ))
+        }),
+    },
+];

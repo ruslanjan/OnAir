@@ -13,3 +13,5 @@ onair-dsp.workspace = true
 log.workspace = true
 rustfft.workspace = true
 num-complex.workspace = true
+sha2 = "0.11.3"
+hmac = "0.13.0"

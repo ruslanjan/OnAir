@@ -2990,11 +2990,13 @@ dependencies = [
 name = "onair-mode-sferics"
 version = "0.1.0"
 dependencies = [
+ "hmac",
  "log",
  "num-complex",
  "onair-core",
  "onair-dsp",
  "rustfft",
+ "sha2",
 ]
 
 [[package]]
