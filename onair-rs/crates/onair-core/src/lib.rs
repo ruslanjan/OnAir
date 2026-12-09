@@ -568,6 +568,16 @@ pub enum SourceKind {
     Device { driver: String, args: String },
 }
 
+/// The settings that a source can change while it is open
+/// ([`Source::controls`]). A false field means "not supported".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct SourceControls {
+    /// Antenna power (bias-tee), [`Source::set_bias_tee`].
+    pub bias_tee: bool,
+    /// Frequency correction in ppm, [`Source::set_ppm`].
+    pub ppm: bool,
+}
+
 /// A source of complex samples.
 pub trait Source: Send {
     fn sample_rate(&self) -> f64;
@@ -583,6 +593,21 @@ pub trait Source: Send {
     /// signals are paced by the engine.
     fn is_realtime(&self) -> bool;
     fn describe(&self) -> String;
+    /// The settings this source can change while it is open. The default
+    /// is none.
+    fn controls(&self) -> SourceControls {
+        SourceControls::default()
+    }
+    /// Turn the antenna power (bias-tee) on or off.
+    fn set_bias_tee(&mut self, on: bool) -> Result<()> {
+        let _ = on;
+        Err(Error::Unsupported("antenna power".into()))
+    }
+    /// Set the frequency correction of the radio's clock, in ppm.
+    fn set_ppm(&mut self, ppm: f64) -> Result<()> {
+        let _ = ppm;
+        Err(Error::Unsupported("frequency correction".into()))
+    }
 }
 
 /// A sink of complex samples: a transmitter, or a file or network stream of

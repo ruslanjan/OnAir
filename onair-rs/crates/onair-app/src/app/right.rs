@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! The right panel of the mode, as in the C++ app: the state line with
+//! Start, "Reset this mode", the Simple / Advanced view, the mode's settings
+//! as widgets, its outputs (decodes, text, images, tables) and "Save results".
+
+use super::{OnAirApp, Tab};
+use crate::widgets::outputs::tables_csv;
+use egui::{Color32, RichText, Ui};
+use onair_modes::registry;
+use std::sync::Arc;
+
+/// Settings shown in the Simple view.
+pub const SIMPLE_PARAMS: usize = 6;
+
+impl OnAirApp {
+    /// Forget the settings the user changed for the mode and build its
+    /// receiver again.
+    pub(super) fn reset_mode(&mut self) {
+        self.s.params.remove(self.s.mode.0);
+        self.sent.mode = None; // sync sends SetMode again: a new receiver
+        self.params = Default::default();
+        self.text.clear();
+    }
+
+    /// Save the decodes (JSON lines) or the tables (CSV) to a file.
+    fn save_tables(&mut self) {
+        let tables = Arc::clone(&self.snap.tables);
+        if tables.is_empty() {
+            self.save_message = Some(("No tables to save".to_owned(), true));
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Save the tables")
+            .set_file_name(format!("onair-{}-tables.csv", self.s.mode))
+            .add_filter("CSV", &["csv"])
+            .save_file()
+        else {
+            return;
+        };
+        self.save_message = Some(match std::fs::write(&path, tables_csv(&tables)) {
+            Ok(()) => (format!("Saved {} tables to {}", tables.len(), path.display()), false),
+            Err(e) => (format!("Save failed: {e}"), true),
+        });
+    }
+
+    pub(super) fn right_panel(&mut self, ui: &mut Ui) {
+        let snap = Arc::clone(&self.snap);
+        // the state line and Start
+        ui.horizontal(|ui| {
+            let ok = Color32::from_rgb(110, 200, 120);
+            if snap.running {
+                ui.colored_label(ok, "ON");
+                let st = &snap.status;
+                ui.label(if st.locked { "Receiving. Locked." } else { "Receiving. Looking for a signal." });
+                if ui.button("Stop").clicked() {
+                    self.stop();
+                }
+            } else {
+                ui.weak("OFF");
+                ui.label("Stopped. Press Start to listen.");
+                if ui.button("Start").clicked() {
+                    self.start();
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui
+                .button("Reset this mode")
+                .on_hover_text("Put the settings of this mode back to their defaults and start its receiver again")
+                .clicked()
+            {
+                self.reset_mode();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.selectable_label(!self.s.simple, "Advanced").on_hover_text("Show all the settings of the mode").clicked() {
+                    self.s.simple = false;
+                }
+                if ui.selectable_label(self.s.simple, "Simple").on_hover_text("Show only the main settings").clicked() {
+                    self.s.simple = true;
+                }
+            });
+        });
+        let mode = snap.mode.unwrap_or(self.s.mode);
+        if let Some(info) = registry::info(mode) {
+            ui.label(RichText::new(info.name).strong()).on_hover_text(format!("id: {}", info.id));
+            ui.add(egui::Label::new(RichText::new(info.blurb).weak().small()).wrap());
+        }
+        ui.separator();
+
+        let count = |n: usize| if n > 0 { format!(" ({n})") } else { String::new() };
+        ui.horizontal_wrapped(|ui| {
+            let tabs = [
+                (Tab::Params, format!("Settings{}", count(snap.params.len()))),
+                (Tab::Decodes, format!("Decodes{}", count(self.decodes.log.len()))),
+                (Tab::Text, format!("Text{}", if self.text.is_empty() { "" } else { " *" })),
+                (Tab::Images, format!("Images{}", count(snap.images.len()))),
+                (Tab::Tables, format!("Tables{}", count(snap.tables.len()))),
+            ];
+            for (t, label) in tabs {
+                ui.selectable_value(&mut self.tab, t, label);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.menu_button("Save results…", |ui| {
+                if ui.button("Decodes (JSON lines)…").clicked() {
+                    ui.close();
+                    self.decodes.export();
+                    self.save_message = self.decodes.message.clone();
+                }
+                if ui.button("Tables (CSV)…").clicked() {
+                    ui.close();
+                    self.save_tables();
+                }
+            });
+            if let Some((m, err)) = &self.save_message {
+                if *err {
+                    ui.colored_label(ui.visuals().error_fg_color, m);
+                } else {
+                    ui.weak(m);
+                }
+            }
+        });
+        ui.separator();
+        match self.tab {
+            Tab::Decodes => self.decodes.ui(ui),
+            Tab::Params => {
+                let limit = self.s.simple.then_some(SIMPLE_PARAMS);
+                for (k, v) in self.params.ui(ui, mode, &snap.params, limit) {
+                    self.set_param(k, v);
+                }
+            }
+            Tab::Text => self.text.ui(ui),
+            Tab::Images => self.images.ui(ui, &snap.images),
+            Tab::Tables => self.tables.ui(ui, &snap.tables),
+        }
+    }
+}

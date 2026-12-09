@@ -197,7 +197,7 @@ impl DecodePanel {
         self.cache.as_ref().map(|c| c.2.as_slice()).unwrap_or(&[])
     }
 
-    fn export(&mut self) {
+    pub fn export(&mut self) {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Export decodes")
             .set_file_name("onair-decodes.jsonl")

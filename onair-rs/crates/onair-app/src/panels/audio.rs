@@ -5,22 +5,19 @@
 //! `docs/PLATFORM_PLAN.md`. Only that package edits this file.
 //! Menu: `PanelGroup::Radio`.
 
-use super::{EngineHost, Panel, PanelCtx, PanelGroup};
+use super::{EngineHost, Panel, PanelCtx, PanelGroup, Slot};
 use egui::Ui;
 use onair_audio::timefmt::Utc;
 use onair_audio::{
-    AudioProfile, AudioRecOptions, AudioRecorder, CleanupSettings, IqRecOptions, IqRecorder,
-    IqTapPoint, Listener, OutputDevice, TimeMachine, audio_file_name, iq_file_name, output_devices,
+    AudioProfile, AudioRecOptions, AudioRecorder, CleanupSettings, IqRecOptions, IqRecorder, IqTapPoint, Listener, OutputDevice,
+    TimeMachine, audio_file_name, iq_file_name, output_devices,
 };
 use onair_engine::Command;
 use onair_source::IqFormat;
 use onair_voice::clips::{Clip, ClipHistory, ClipPolicy, ClipRing, now_unix};
 use onair_voice::codec::{CODEC_NOTICE, CODECS, CodecRegistry};
 use onair_voice::keys::{KeyStore, VoiceKey};
-use onair_voice::{
-    ExternalEngine, Monitor, MonitorLink, MonitorSettings, SpeechEngine, TranscribeConfig,
-    Transcriber,
-};
+use onair_voice::{ExternalEngine, Monitor, MonitorLink, MonitorSettings, SpeechEngine, TranscribeConfig, Transcriber};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -37,18 +34,11 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
 }
 
 fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_default()
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default()
 }
 
 fn default_dir(sub: &str) -> String {
-    home()
-        .join("OnAir")
-        .join(sub)
-        .to_string_lossy()
-        .into_owned()
+    home().join("OnAir").join(sub).to_string_lossy().into_owned()
 }
 
 fn folder_row(ui: &mut Ui, label: &str, dir: &mut String) {
@@ -79,33 +69,31 @@ fn cleanup_ui(ui: &mut Ui, s: &mut CleanupSettings) -> bool {
     });
     ui.checkbox(&mut s.master, "Clean-up on");
     ui.add_enabled_ui(s.master, |ui| {
-        egui::Grid::new("audio_cleanup_grid")
-            .num_columns(2)
-            .show(ui, |ui| {
-                ui.checkbox(&mut s.nr, "Noise reduction");
-                ui.add(egui::Slider::new(&mut s.nr_strength, 0.0..=1.0).text("strength"));
-                ui.end_row();
-                ui.checkbox(&mut s.auto_notch, "Auto notch (tones)");
-                ui.label("");
-                ui.end_row();
-                ui.checkbox(&mut s.notch, "Manual notch");
-                ui.add(egui::Slider::new(&mut s.notch_hz, 20.0..=5000.0).text("Hz"));
-                ui.end_row();
-                ui.checkbox(&mut s.level, "Leveller");
-                ui.add(egui::Slider::new(&mut s.level_target_db, -40.0..=-6.0).text("target dB"));
-                ui.end_row();
-                ui.checkbox(&mut s.gate, "Noise gate");
-                ui.add(egui::Slider::new(&mut s.gate_offset_db, 3.0..=30.0).text("dB above floor"));
-                ui.end_row();
-                ui.checkbox(&mut s.voice, "Voice band");
-                ui.add(egui::Slider::new(&mut s.voice_amount, 0.0..=1.0).text("amount"));
-                ui.end_row();
-                ui.checkbox(&mut s.deess, "De-esser");
-                ui.add(egui::Slider::new(&mut s.deess_amount, 0.0..=1.0).text("amount"));
-                ui.end_row();
-                ui.checkbox(&mut s.sub_hp, "Remove sub-audible tones");
-                ui.end_row();
-            });
+        egui::Grid::new("audio_cleanup_grid").num_columns(2).show(ui, |ui| {
+            ui.checkbox(&mut s.nr, "Noise reduction");
+            ui.add(egui::Slider::new(&mut s.nr_strength, 0.0..=1.0).text("strength"));
+            ui.end_row();
+            ui.checkbox(&mut s.auto_notch, "Auto notch (tones)");
+            ui.label("");
+            ui.end_row();
+            ui.checkbox(&mut s.notch, "Manual notch");
+            ui.add(egui::Slider::new(&mut s.notch_hz, 20.0..=5000.0).text("Hz"));
+            ui.end_row();
+            ui.checkbox(&mut s.level, "Leveller");
+            ui.add(egui::Slider::new(&mut s.level_target_db, -40.0..=-6.0).text("target dB"));
+            ui.end_row();
+            ui.checkbox(&mut s.gate, "Noise gate");
+            ui.add(egui::Slider::new(&mut s.gate_offset_db, 3.0..=30.0).text("dB above floor"));
+            ui.end_row();
+            ui.checkbox(&mut s.voice, "Voice band");
+            ui.add(egui::Slider::new(&mut s.voice_amount, 0.0..=1.0).text("amount"));
+            ui.end_row();
+            ui.checkbox(&mut s.deess, "De-esser");
+            ui.add(egui::Slider::new(&mut s.deess_amount, 0.0..=1.0).text("amount"));
+            ui.end_row();
+            ui.checkbox(&mut s.sub_hp, "Remove sub-audible tones");
+            ui.end_row();
+        });
     });
     *s != old
 }
@@ -156,11 +144,7 @@ impl Panel for OutputPanel {
         ui.label("A second audio output: the receiver audio through the clean-up, on the device you select.");
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("audio_out_dev")
-                .selected_text(if self.saved.device.is_empty() {
-                    "Default device"
-                } else {
-                    &self.saved.device
-                })
+                .selected_text(if self.saved.device.is_empty() { "Default device" } else { &self.saved.device })
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.saved.device, String::new(), "Default device");
                     for d in &self.devices {
@@ -188,10 +172,7 @@ impl Panel for OutputPanel {
             if self.saved.volume <= 0.0 {
                 self.saved.volume = 1.0;
             }
-            if ui
-                .add(egui::Slider::new(&mut self.saved.volume, 0.0..=2.0).text("volume"))
-                .changed()
-            {
+            if ui.add(egui::Slider::new(&mut self.saved.volume, 0.0..=2.0).text("volume")).changed() {
                 self.listen.ctl().set_volume(self.saved.volume);
             }
             if ui.button("Mute the main audio").clicked() {
@@ -205,12 +186,7 @@ impl Panel for OutputPanel {
         if st.running {
             ui.label(format!(
                 "{}: {} Hz in, {} Hz out; lost blocks {}, ring full {}; noise reduction {:.1} dB",
-                st.device,
-                st.input_rate,
-                st.device_rate,
-                st.dropped,
-                st.overflow,
-                st.cleanup.nr_gain_db
+                st.device, st.input_rate, st.device_rate, st.dropped, st.overflow, st.cleanup.nr_gain_db
             ));
         }
         if !self.error.is_empty() {
@@ -272,18 +248,11 @@ impl Default for RecSaved {
     }
 }
 
-const IQ_FORMATS: &[(&str, IqFormat)] = &[
-    ("cu8", IqFormat::Cu8),
-    ("cs8", IqFormat::Cs8),
-    ("cs16", IqFormat::CI16),
-    ("cf32", IqFormat::CF32),
-];
+const IQ_FORMATS: &[(&str, IqFormat)] =
+    &[("cu8", IqFormat::Cu8), ("cs8", IqFormat::Cs8), ("cs16", IqFormat::CI16), ("cf32", IqFormat::CF32)];
 
 fn iq_format(s: &str) -> IqFormat {
-    IQ_FORMATS
-        .iter()
-        .find(|f| f.0 == s)
-        .map_or(IqFormat::Cs8, |f| f.1)
+    IQ_FORMATS.iter().find(|f| f.0 == s).map_or(IqFormat::Cs8, |f| f.1)
 }
 
 #[derive(Default)]
@@ -293,6 +262,97 @@ struct RecorderPanel {
     s: RecSaved,
     cleanup: CleanupSettings,
     error: String,
+}
+
+impl RecorderPanel {
+    fn start_audio(&mut self, mode: &str, freq: f64) {
+        let p = Path::new(&self.s.dir).join(audio_file_name(mode, freq, Utc::now()));
+        let o = AudioRecOptions {
+            gated: self.s.gated,
+            split: self.s.split,
+            gate_db: self.s.gate_db,
+            hang_sec: self.s.hang_sec,
+            cleanup: self.s.clean.then(|| self.cleanup.clone()),
+            ..Default::default()
+        };
+        self.error = self.audio.start(&p, o).err().unwrap_or_default();
+    }
+
+    fn start_iq(&mut self, cx: &PanelCtx<'_>) {
+        let f = iq_format(&self.s.iq_format);
+        let rate = cx.snapshot.sample_rate;
+        let st = cx.station;
+        let p = Path::new(&self.s.dir).join(iq_file_name(cx.mode.0, cx.center, rate, f, &self.s.pattern, Utc::now()));
+        let o = IqRecOptions {
+            format: f,
+            point: if self.s.iq_channel { IqTapPoint::Channel } else { IqTapPoint::Radio },
+            sigmf: self.s.sigmf,
+            hw: cx.snapshot.source.clone(),
+            position: st.position,
+            ..Default::default()
+        };
+        self.error = self.iq.start(&p, o).err().unwrap_or_default();
+    }
+
+    /// The Record section of the left panel: the C++ app's two rows
+    /// (Record IQ + format, SigMF; Record audio + format; Skip silence, Split).
+    fn record_slot(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
+        let red = egui::Color32::from_rgb(220, 60, 50);
+        ui.horizontal(|ui| {
+            let on = self.iq.active();
+            let label = if on { egui::RichText::new("Stop IQ").color(red) } else { egui::RichText::new("Record IQ") };
+            if ui.add(egui::Button::new(label).selected(on)).on_hover_text("Record the radio's IQ samples to a file").clicked() {
+                if on {
+                    self.iq.stop();
+                } else {
+                    self.start_iq(cx);
+                }
+            }
+            ui.add_enabled_ui(!on, |ui| {
+                egui::ComboBox::from_id_salt("side-iq-fmt").selected_text(self.s.iq_format.clone()).width(64.0).show_ui(ui, |ui| {
+                    for (n, _) in IQ_FORMATS {
+                        ui.selectable_value(&mut self.s.iq_format, (*n).to_owned(), *n);
+                    }
+                });
+            });
+            ui.checkbox(&mut self.s.sigmf, "SigMF").on_hover_text("Write a SigMF metadata file beside the IQ file");
+        });
+        ui.horizontal(|ui| {
+            let on = self.audio.active();
+            let label = if on { egui::RichText::new("Stop audio").color(red) } else { egui::RichText::new("Record audio") };
+            if ui.add(egui::Button::new(label).selected(on)).on_hover_text("Record the sound of the channel").clicked() {
+                if on {
+                    self.audio.stop();
+                } else {
+                    self.start_audio(cx.mode.0, cx.center + cx.offset);
+                }
+            }
+            ui.add_enabled_ui(false, |ui| {
+                egui::ComboBox::from_id_salt("side-audio-fmt").selected_text("WAV").width(64.0).show_ui(ui, |_| {});
+            })
+            .response
+            .on_disabled_hover_text("Audio is saved as WAV. Other formats (MP3) are not available yet.");
+        });
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.s.gated, "Skip silence").on_hover_text("Save only while there is signal");
+            ui.add_enabled(self.s.gated, egui::Checkbox::new(&mut self.s.split, "Split")).on_hover_text("One file for each transmission");
+        });
+        let (q, a) = (self.iq.stats(), self.audio.stats());
+        if q.active {
+            ui.weak(format!("IQ {:.1} s, {}", q.seconds, mb(q.bytes)));
+        }
+        if a.active {
+            ui.weak(format!("audio {:.1} s, {} files", a.seconds, a.files));
+        }
+        for e in [&q.error, &a.error, &self.error] {
+            if !e.is_empty() {
+                ui.colored_label(egui::Color32::LIGHT_RED, e);
+            }
+        }
+        if ui.small_button("Recorder…").on_hover_text("Folder, names and the other recorder settings").clicked() {
+            cx.open_panel("audio_recorder");
+        }
+    }
 }
 
 impl Panel for RecorderPanel {
@@ -312,6 +372,16 @@ impl Panel for RecorderPanel {
         engine.add_tap(self.audio.tap());
         engine.add_tap(self.iq.tap());
     }
+    fn slot_ui(&mut self, slot: Slot, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> bool {
+        if slot != Slot::Record {
+            return false;
+        }
+        self.record_slot(ui, cx);
+        true
+    }
+    fn recording(&self) -> bool {
+        self.audio.active() || self.iq.active()
+    }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         folder_row(ui, "Folder:", &mut self.s.dir);
         let freq = cx.center + cx.offset;
@@ -320,23 +390,11 @@ impl Panel for RecorderPanel {
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.s.gated, "Only when there is signal");
             ui.checkbox(&mut self.s.split, "One file per transmission");
-            ui.checkbox(
-                &mut self.s.clean,
-                "Clean-up (settings of the output panel profile)",
-            );
+            ui.checkbox(&mut self.s.clean, "Clean-up (settings of the output panel profile)");
         });
         ui.horizontal(|ui| {
-            ui.add(
-                egui::DragValue::new(&mut self.s.gate_db)
-                    .range(-90.0..=0.0)
-                    .suffix(" dB gate"),
-            );
-            ui.add(
-                egui::DragValue::new(&mut self.s.hang_sec)
-                    .range(0.0..=30.0)
-                    .speed(0.1)
-                    .suffix(" s hang"),
-            );
+            ui.add(egui::DragValue::new(&mut self.s.gate_db).range(-90.0..=0.0).suffix(" dB gate"));
+            ui.add(egui::DragValue::new(&mut self.s.hang_sec).range(0.0..=30.0).speed(0.1).suffix(" s hang"));
         });
         if self.s.clean {
             egui::CollapsingHeader::new("Recorder clean-up").show(ui, |ui| {
@@ -349,16 +407,7 @@ impl Panel for RecorderPanel {
                     self.audio.stop();
                 }
             } else if ui.button("Record audio").clicked() {
-                let p = Path::new(&self.s.dir).join(audio_file_name(mode, freq, Utc::now()));
-                let o = AudioRecOptions {
-                    gated: self.s.gated,
-                    split: self.s.split,
-                    gate_db: self.s.gate_db,
-                    hang_sec: self.s.hang_sec,
-                    cleanup: self.s.clean.then(|| self.cleanup.clone()),
-                    ..Default::default()
-                };
-                self.error = self.audio.start(&p, o).err().unwrap_or_default();
+                self.start_audio(mode, freq);
             }
             let a = self.audio.stats();
             if a.active || a.files > 0 {
@@ -370,11 +419,7 @@ impl Panel for RecorderPanel {
                     a.rate,
                     a.channels,
                     if a.gate_open { ", open" } else { "" },
-                    if a.dropped > 0 {
-                        format!(", lost {}", a.dropped)
-                    } else {
-                        String::new()
-                    }
+                    if a.dropped > 0 { format!(", lost {}", a.dropped) } else { String::new() }
                 ));
             }
         });
@@ -385,21 +430,18 @@ impl Panel for RecorderPanel {
         ui.separator();
         ui.heading("IQ");
         ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt("audio_iq_fmt")
-                .selected_text(self.s.iq_format.clone())
-                .show_ui(ui, |ui| {
-                    for (n, _) in IQ_FORMATS {
-                        ui.selectable_value(&mut self.s.iq_format, (*n).to_owned(), *n);
-                    }
-                });
+            egui::ComboBox::from_id_salt("audio_iq_fmt").selected_text(self.s.iq_format.clone()).show_ui(ui, |ui| {
+                for (n, _) in IQ_FORMATS {
+                    ui.selectable_value(&mut self.s.iq_format, (*n).to_owned(), *n);
+                }
+            });
             ui.checkbox(&mut self.s.iq_channel, "Channel only (small files)");
             ui.checkbox(&mut self.s.sigmf, "SigMF metadata");
         });
         ui.horizontal(|ui| {
             ui.label("Name pattern:");
-            ui.text_edit_singleline(&mut self.s.pattern).on_hover_text(
-                "Empty: the default name. Tokens: {mode} {freq} {khz} {rate} {date} {time}",
-            );
+            ui.text_edit_singleline(&mut self.s.pattern)
+                .on_hover_text("Empty: the default name. Tokens: {mode} {freq} {khz} {rate} {date} {time}");
         });
         ui.horizontal(|ui| {
             if self.iq.active() {
@@ -407,30 +449,7 @@ impl Panel for RecorderPanel {
                     self.iq.stop();
                 }
             } else if ui.button("Record IQ").clicked() {
-                let f = iq_format(&self.s.iq_format);
-                let rate = cx.snapshot.sample_rate;
-                let st = cx.station;
-                let p = Path::new(&self.s.dir).join(iq_file_name(
-                    mode,
-                    cx.center,
-                    rate,
-                    f,
-                    &self.s.pattern,
-                    Utc::now(),
-                ));
-                let o = IqRecOptions {
-                    format: f,
-                    point: if self.s.iq_channel {
-                        IqTapPoint::Channel
-                    } else {
-                        IqTapPoint::Radio
-                    },
-                    sigmf: self.s.sigmf,
-                    hw: cx.snapshot.source.clone(),
-                    position: st.position,
-                    ..Default::default()
-                };
-                self.error = self.iq.start(&p, o).err().unwrap_or_default();
+                self.start_iq(cx);
             }
             let q = self.iq.stats();
             if q.active || q.bytes > 0 {
@@ -438,11 +457,7 @@ impl Panel for RecorderPanel {
                     "{:.1} s, {}{}{}",
                     q.seconds,
                     mb(q.bytes),
-                    if q.dropped > 0 {
-                        format!(", lost {}", q.dropped)
-                    } else {
-                        String::new()
-                    },
+                    if q.dropped > 0 { format!(", lost {}", q.dropped) } else { String::new() },
                     if q.cap_reached { ", size limit" } else { "" }
                 ));
             }
@@ -482,15 +497,7 @@ struct TmSaved {
 
 impl Default for TmSaved {
     fn default() -> Self {
-        TmSaved {
-            on: false,
-            seconds: 30.0,
-            decimate: 1,
-            budget_mb: 1024,
-            pre: 30.0,
-            post: 5.0,
-            dir: default_dir("Recordings"),
-        }
+        TmSaved { on: false, seconds: 30.0, decimate: 1, budget_mb: 1024, pre: 30.0, post: 5.0, dir: default_dir("Recordings") }
     }
 }
 
@@ -506,15 +513,18 @@ impl TimeMachinePanel {
     fn apply(&mut self, rate: f64) {
         self.rate = rate;
         if self.s.on && rate > 0.0 {
-            self.tm.configure(
-                self.s.seconds,
-                rate,
-                self.s.decimate.max(1),
-                self.s.budget_mb,
-            );
+            self.tm.configure(self.s.seconds, rate, self.s.decimate.max(1), self.s.budget_mb);
         } else {
             self.tm.off();
         }
+    }
+}
+
+impl TimeMachinePanel {
+    fn save_clip(&mut self, cx: &PanelCtx<'_>, stored_rate: f64) {
+        let name = iq_file_name(cx.mode.0, cx.center, stored_rate, IqFormat::Cs8, "", Utc::now());
+        let p = Path::new(&self.s.dir).join(format!("rewind_{name}"));
+        self.error = self.tm.trigger(&p, self.s.pre, self.s.post, cx.center, true).err().unwrap_or_default();
     }
 }
 
@@ -537,31 +547,42 @@ impl Panel for TimeMachinePanel {
             self.apply(r);
         }
     }
+    fn slot_ui(&mut self, slot: Slot, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> bool {
+        if slot != Slot::Record {
+            return false;
+        }
+        let st = self.tm.stats();
+        ui.horizontal(|ui| {
+            if ui.toggle_value(&mut self.s.on, "Rewind").on_hover_text("Keep the last seconds of IQ in memory (time machine)").changed() {
+                self.apply(cx.snapshot.sample_rate);
+            }
+            if ui
+                .add_enabled(st.enabled && !st.saving, egui::Button::new("Clip"))
+                .on_hover_text("Save the IQ that is in memory (and a few seconds more) to a file")
+                .on_disabled_hover_text("Turn Rewind on first")
+                .clicked()
+            {
+                self.save_clip(cx, st.stored_rate);
+            }
+            if st.enabled {
+                ui.weak(format!("{:.0} s", st.filled_seconds));
+            }
+            if ui.small_button("…").on_hover_text("Time machine settings").clicked() {
+                cx.open_panel("audio_time_machine");
+            }
+        });
+        true
+    }
+    fn recording(&self) -> bool {
+        self.tm.stats().saving
+    }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         ui.label("Keeps the last seconds of the radio's IQ in memory, so you can save what already went past.");
         let mut ch = ui.checkbox(&mut self.s.on, "On").changed();
         ui.horizontal(|ui| {
-            ch |= ui
-                .add(
-                    egui::DragValue::new(&mut self.s.seconds)
-                        .range(1.0..=3600.0)
-                        .suffix(" s"),
-                )
-                .changed();
-            ch |= ui
-                .add(
-                    egui::DragValue::new(&mut self.s.decimate)
-                        .range(1..=64)
-                        .prefix("1/"),
-                )
-                .changed();
-            ch |= ui
-                .add(
-                    egui::DragValue::new(&mut self.s.budget_mb)
-                        .range(16..=16384)
-                        .suffix(" MB max"),
-                )
-                .changed();
+            ch |= ui.add(egui::DragValue::new(&mut self.s.seconds).range(1.0..=3600.0).suffix(" s")).changed();
+            ch |= ui.add(egui::DragValue::new(&mut self.s.decimate).range(1..=64).prefix("1/")).changed();
+            ch |= ui.add(egui::DragValue::new(&mut self.s.budget_mb).range(16..=16384).suffix(" MB max")).changed();
         });
         if ch {
             self.apply(cx.snapshot.sample_rate);
@@ -578,36 +599,10 @@ impl Panel for TimeMachinePanel {
         }
         folder_row(ui, "Folder:", &mut self.s.dir);
         ui.horizontal(|ui| {
-            ui.add(
-                egui::DragValue::new(&mut self.s.pre)
-                    .range(0.0..=3600.0)
-                    .prefix("before ")
-                    .suffix(" s"),
-            );
-            ui.add(
-                egui::DragValue::new(&mut self.s.post)
-                    .range(0.0..=600.0)
-                    .prefix("after ")
-                    .suffix(" s"),
-            );
-            if ui
-                .add_enabled(st.enabled && !st.saving, egui::Button::new("Save"))
-                .clicked()
-            {
-                let name = iq_file_name(
-                    cx.mode.0,
-                    cx.center,
-                    st.stored_rate,
-                    IqFormat::Cs8,
-                    "",
-                    Utc::now(),
-                );
-                let p = Path::new(&self.s.dir).join(format!("rewind_{name}"));
-                self.error = self
-                    .tm
-                    .trigger(&p, self.s.pre, self.s.post, cx.center, true)
-                    .err()
-                    .unwrap_or_default();
+            ui.add(egui::DragValue::new(&mut self.s.pre).range(0.0..=3600.0).prefix("before ").suffix(" s"));
+            ui.add(egui::DragValue::new(&mut self.s.post).range(0.0..=600.0).prefix("after ").suffix(" s"));
+            if ui.add_enabled(st.enabled && !st.saving, egui::Button::new("Save")).clicked() {
+                self.save_clip(cx, st.stored_rate);
             }
             if ui.button("Discard").clicked() {
                 self.tm.discard();
@@ -616,11 +611,7 @@ impl Panel for TimeMachinePanel {
         if st.saving {
             ui.add(egui::ProgressBar::new((st.save_pct / 100.0) as f32));
         } else if st.saves > 0 {
-            ui.label(format!(
-                "Saved {:.1} s to {}",
-                st.last_seconds,
-                st.last_path.display()
-            ));
+            ui.label(format!("Saved {:.1} s to {}", st.last_seconds, st.last_path.display()));
         }
         for e in [&st.error, &self.error] {
             if !e.is_empty() {
@@ -717,8 +708,7 @@ impl VoicePanel {
         self.stt.configure(c);
         if self.s.stt_on && !self.s.stt_program.trim().is_empty() {
             let args: Vec<&str> = self.s.stt_args.split_whitespace().collect();
-            let e: Arc<dyn SpeechEngine> =
-                Arc::new(ExternalEngine::new(self.s.stt_program.trim(), &args));
+            let e: Arc<dyn SpeechEngine> = Arc::new(ExternalEngine::new(self.s.stt_program.trim(), &args));
             self.stt.set_engine(Some(e));
         } else {
             self.stt.set_engine(None);
@@ -755,46 +745,35 @@ impl VoicePanel {
                 m.clear_history();
             }
         });
-        egui::ScrollArea::vertical()
-            .max_height(300.0)
-            .show(ui, |ui| {
-                egui::Grid::new("audio_calls").striped(true).show(ui, |ui| {
-                    for h in ["Time (UTC)", "To", "From", "s", "Result", "File"] {
-                        ui.strong(h);
-                    }
+        egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+            egui::Grid::new("audio_calls").striped(true).show(ui, |ui| {
+                for h in ["Time (UTC)", "To", "From", "s", "Result", "File"] {
+                    ui.strong(h);
+                }
+                ui.end_row();
+                for c in m.history(&self.query, 200) {
+                    ui.label(Utc::from_unix(c.wall_start).text());
+                    ui.label(&c.label);
+                    ui.label(&c.src_label);
+                    ui.label(format!("{:.0}", c.seconds()));
+                    ui.label(c.verdict.text());
+                    ui.label(c.file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default());
                     ui.end_row();
-                    for c in m.history(&self.query, 200) {
-                        ui.label(Utc::from_unix(c.wall_start).text());
-                        ui.label(&c.label);
-                        ui.label(&c.src_label);
-                        ui.label(format!("{:.0}", c.seconds()));
-                        ui.label(c.verdict.text());
-                        ui.label(
-                            c.file
-                                .file_name()
-                                .map(|f| f.to_string_lossy().into_owned())
-                                .unwrap_or_default(),
-                        );
-                        ui.end_row();
-                    }
-                });
+                }
             });
+        });
     }
 
     fn settings_ui(&mut self, ui: &mut Ui) {
         let mut ch = false;
-        ch |= ui
-            .checkbox(&mut self.ms.record, "Record the calls (WAV)")
-            .changed();
+        ch |= ui.checkbox(&mut self.ms.record, "Record the calls (WAV)").changed();
         let mut dir = self.ms.record_dir.clone();
         folder_row(ui, "Folder (empty: default):", &mut dir);
         if dir != self.ms.record_dir {
             self.ms.record_dir = dir;
             ch = true;
         }
-        ch |= ui
-            .checkbox(&mut self.ms.allow_only, "Only the allowed list")
-            .changed();
+        ch |= ui.checkbox(&mut self.ms.allow_only, "Only the allowed list").changed();
         for (label, t) in [
             ("Allowed", &mut self.ms.allow),
             ("Muted", &mut self.ms.mute),
@@ -802,18 +781,9 @@ impl VoicePanel {
             ("Labels (id=name)", &mut self.ms.labels),
         ] {
             ui.label(label);
-            ch |= ui
-                .add(egui::TextEdit::multiline(t).desired_rows(2))
-                .changed();
+            ch |= ui.add(egui::TextEdit::multiline(t).desired_rows(2)).changed();
         }
-        ch |= ui
-            .add(
-                egui::DragValue::new(&mut self.ms.hang_sec)
-                    .range(0.0..=30.0)
-                    .speed(0.1)
-                    .suffix(" s hang"),
-            )
-            .changed();
+        ch |= ui.add(egui::DragValue::new(&mut self.ms.hang_sec).range(0.0..=30.0).speed(0.1).suffix(" s hang")).changed();
         if ch {
             self.link.monitor().set_settings(self.ms.clone());
             self.ms = self.link.monitor().settings();
@@ -825,16 +795,9 @@ impl VoicePanel {
         ui.horizontal(|ui| {
             let mut on = self.ring.enabled();
             if ui.checkbox(&mut on, "On").changed()
-                || ui
-                    .add(
-                        egui::DragValue::new(&mut self.s.clip_seconds)
-                            .range(5.0..=600.0)
-                            .suffix(" s"),
-                    )
-                    .changed()
+                || ui.add(egui::DragValue::new(&mut self.s.clip_seconds).range(5.0..=600.0).suffix(" s")).changed()
             {
-                self.ring
-                    .configure(if on { self.s.clip_seconds } else { 0.0 });
+                self.ring.configure(if on { self.s.clip_seconds } else { 0.0 });
             }
             ui.label(format!("{:.0} s ready", self.ring.available_seconds()));
         });
@@ -843,8 +806,7 @@ impl VoicePanel {
             for secs in [10.0, 30.0, 60.0] {
                 if ui.button(format!("Save last {secs:.0} s")).clicked() {
                     let now = now_unix();
-                    let p = Path::new(&self.s.clip_dir)
-                        .join(format!("audio_clip_{}.wav", Utc::from_unix(now).stamp()));
+                    let p = Path::new(&self.s.clip_dir).join(format!("audio_clip_{}.wav", Utc::from_unix(now).stamp()));
                     match self.ring.save(&p, secs) {
                         Ok(sec) => {
                             let bytes = std::fs::metadata(&p).map_or(0, |m| m.len());
@@ -865,30 +827,19 @@ impl VoicePanel {
                 }
             }
         });
-        ui.label(format!(
-            "{} clips, {}",
-            self.clips.len(),
-            mb(self.clips.total_bytes())
-        ));
+        ui.label(format!("{} clips, {}", self.clips.len(), mb(self.clips.total_bytes())));
         let mut pin = None;
-        egui::ScrollArea::vertical()
-            .max_height(250.0)
-            .show(ui, |ui| {
-                for c in self.clips.clips().iter().rev() {
-                    ui.horizontal(|ui| {
-                        let mut p = c.pinned;
-                        if ui.checkbox(&mut p, "keep").changed() {
-                            pin = Some((c.path.clone(), p));
-                        }
-                        ui.label(format!(
-                            "{}  {:.0} s  {}",
-                            Utc::from_unix(c.wall_start).text(),
-                            c.seconds,
-                            c.path.display()
-                        ));
-                    });
-                }
-            });
+        egui::ScrollArea::vertical().max_height(250.0).show(ui, |ui| {
+            for c in self.clips.clips().iter().rev() {
+                ui.horizontal(|ui| {
+                    let mut p = c.pinned;
+                    if ui.checkbox(&mut p, "keep").changed() {
+                        pin = Some((c.path.clone(), p));
+                    }
+                    ui.label(format!("{}  {:.0} s  {}", Utc::from_unix(c.wall_start).text(), c.seconds, c.path.display()));
+                });
+            }
+        });
         if let Some((p, on)) = pin {
             self.clips.set_pinned(&p, on);
             self.s.clip_pins = self.clips.save_pins();
@@ -900,9 +851,7 @@ impl VoicePanel {
         let mut ch = ui.checkbox(&mut self.s.stt_on, "On").changed();
         ui.horizontal(|ui| {
             ui.label("Program:");
-            ch |= ui
-                .text_edit_singleline(&mut self.s.stt_program)
-                .lost_focus();
+            ch |= ui.text_edit_singleline(&mut self.s.stt_program).lost_focus();
         });
         ui.horizontal(|ui| {
             ui.label("Arguments:");
@@ -910,9 +859,7 @@ impl VoicePanel {
         });
         ui.horizontal(|ui| {
             ui.label("Language:");
-            ch |= ui
-                .text_edit_singleline(&mut self.s.stt_language)
-                .lost_focus();
+            ch |= ui.text_edit_singleline(&mut self.s.stt_language).lost_focus();
         });
         if ch {
             self.apply_stt();
@@ -938,26 +885,19 @@ impl VoicePanel {
                 self.stt.clear();
             }
         });
-        egui::ScrollArea::vertical()
-            .max_height(300.0)
-            .stick_to_bottom(true)
-            .show(ui, |ui| {
-                for e in self.stt.entries() {
-                    let cs: Vec<&str> = e.callsigns.iter().map(|c| c.key.as_str()).collect();
-                    ui.label(format!(
-                        "{} {:.3} MHz {}{}: {}",
-                        Utc::from_unix(e.start_ms / 1000).text(),
-                        e.freq_hz / 1e6,
-                        e.speaker,
-                        if cs.is_empty() {
-                            String::new()
-                        } else {
-                            format!(" [{}]", cs.join(", "))
-                        },
-                        e.text
-                    ));
-                }
-            });
+        egui::ScrollArea::vertical().max_height(300.0).stick_to_bottom(true).show(ui, |ui| {
+            for e in self.stt.entries() {
+                let cs: Vec<&str> = e.callsigns.iter().map(|c| c.key.as_str()).collect();
+                ui.label(format!(
+                    "{} {:.3} MHz {}{}: {}",
+                    Utc::from_unix(e.start_ms / 1000).text(),
+                    e.freq_hz / 1e6,
+                    e.speaker,
+                    if cs.is_empty() { String::new() } else { format!(" [{}]", cs.join(", ")) },
+                    e.text
+                ));
+            }
+        });
     }
 }
 
@@ -1018,8 +958,7 @@ impl Panel for VoicePanel {
             self.ring.configure(self.s.clip_seconds);
         }
         self.clips.set_policy(self.s.clip_policy);
-        self.clips
-            .scan_folder(Path::new(&self.s.clip_dir), "audio_clip_");
+        self.clips.scan_folder(Path::new(&self.s.clip_dir), "audio_clip_");
         self.clips.load_pins(&self.s.clip_pins);
         self.apply_stt();
     }
@@ -1046,17 +985,11 @@ struct CodecKeyPanel {
 
 impl CodecKeyPanel {
     fn folder(&self) -> PathBuf {
-        if self.s.codec_dir.is_empty() {
-            home().join("OnAir").join("codecs")
-        } else {
-            PathBuf::from(&self.s.codec_dir)
-        }
+        if self.s.codec_dir.is_empty() { home().join("OnAir").join("codecs") } else { PathBuf::from(&self.s.codec_dir) }
     }
     fn scan(&mut self) {
         let acc = self.s.accepted.clone();
-        let r = self
-            .reg
-            .register_programs(&[self.folder()], &|id| acc.iter().any(|a| a == id));
+        let r = self.reg.register_programs(&[self.folder()], &|id| acc.iter().any(|a| a == id));
         self.msg = format!("{} codec programs found", r.len());
     }
 }
@@ -1082,46 +1015,32 @@ impl Panel for CodecKeyPanel {
         }
         let folder = self.folder();
         let mut changed = false;
-        egui::Grid::new("audio_codecs")
-            .striped(true)
-            .show(ui, |ui| {
-                for c in CODECS {
-                    let mut ok = self.s.accepted.iter().any(|a| a == c.id);
-                    if ui
-                        .checkbox(&mut ok, c.name)
-                        .on_hover_text("I accept the notice for this codec")
-                        .changed()
-                    {
-                        self.s.accepted.retain(|a| a != c.id);
-                        if ok {
-                            self.s.accepted.push(c.id.to_owned());
-                        }
-                        changed = true;
+        egui::Grid::new("audio_codecs").striped(true).show(ui, |ui| {
+            for c in CODECS {
+                let mut ok = self.s.accepted.iter().any(|a| a == c.id);
+                if ui.checkbox(&mut ok, c.name).on_hover_text("I accept the notice for this codec").changed() {
+                    self.s.accepted.retain(|a| a != c.id);
+                    if ok {
+                        self.s.accepted.push(c.id.to_owned());
                     }
-                    ui.label(c.modes);
-                    ui.label(self.reg.status_line(c.id, &folder));
-                    ui.end_row();
+                    changed = true;
                 }
-            });
+                ui.label(c.modes);
+                ui.label(self.reg.status_line(c.id, &folder));
+                ui.end_row();
+            }
+        });
         if changed {
             self.scan();
         }
         ui.separator();
         ui.heading("Voice keys");
         let mut legal = self.keys.legal_accepted();
-        if ui
-            .checkbox(
-                &mut legal,
-                "I am permitted to decrypt these transmissions (my own system, or with permission)",
-            )
-            .changed()
-        {
+        if ui.checkbox(&mut legal, "I am permitted to decrypt these transmissions (my own system, or with permission)").changed() {
             self.keys.set_legal_accepted(legal);
             self.s.keys_legal = legal;
         }
-        ui.label(
-            "Keys are kept only in memory for this session. Import them again after a restart.",
-        );
+        ui.label("Keys are kept only in memory for this session. Import them again after a restart.");
         ui.add_enabled_ui(legal, |ui| {
             egui::Grid::new("audio_keys").striped(true).show(ui, |ui| {
                 for h in ["Name", "Protocol", "Algorithm", "Key id", "Talkgroup", "On"] {
@@ -1146,23 +1065,13 @@ impl Panel for CodecKeyPanel {
                 }
             });
             ui.label("CSV (name,protocol,algorithm,key,...):");
-            ui.add(
-                egui::TextEdit::multiline(&mut self.csv)
-                    .desired_rows(3)
-                    .password(true),
-            );
+            ui.add(egui::TextEdit::multiline(&mut self.csv).desired_rows(3).password(true));
             ui.horizontal(|ui| {
                 if ui.button("Import").clicked() {
                     let (n, errs) = self.keys.import_csv(&self.csv);
                     self.csv.clear();
-                    self.msg = format!(
-                        "{n} keys imported{}",
-                        if errs.is_empty() {
-                            String::new()
-                        } else {
-                            format!("; {}", errs.join("; "))
-                        }
-                    );
+                    self.msg =
+                        format!("{n} keys imported{}", if errs.is_empty() { String::new() } else { format!("; {}", errs.join("; ")) });
                 }
                 if ui.button("Copy as CSV").clicked() {
                     ui.ctx().copy_text(self.keys.export_csv());

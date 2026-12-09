@@ -7,6 +7,9 @@ pub mod about;
 pub mod decodes;
 pub mod mode_picker;
 pub mod outputs;
+pub mod source;
 pub mod spectrum;
 pub mod toolbar;
 pub mod waterfall;
+#[cfg(test)]
+mod ui_tests;

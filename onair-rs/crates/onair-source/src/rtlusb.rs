@@ -648,6 +648,15 @@ impl RtlUsbSource {
     }
 }
 
+/// A ppm value for the RTL2832 (whole ppm, -1000..=1000).
+fn ppm_i32(ppm: f64) -> i32 {
+    if ppm.is_finite() {
+        ppm.round().clamp(-1000.0, 1000.0) as i32
+    } else {
+        0
+    }
+}
+
 impl Source for RtlUsbSource {
     fn sample_rate(&self) -> f64 {
         reported_rate(&lock(&self.shared.settings))
@@ -683,6 +692,21 @@ impl Source for RtlUsbSource {
 
     fn is_realtime(&self) -> bool {
         true
+    }
+
+    fn controls(&self) -> onair_core::SourceControls {
+        onair_core::SourceControls {
+            bias_tee: true,
+            ppm: true,
+        }
+    }
+
+    fn set_bias_tee(&mut self, on: bool) -> Result<()> {
+        RtlUsbSource::set_bias_tee(self, on)
+    }
+
+    fn set_ppm(&mut self, ppm: f64) -> Result<()> {
+        RtlUsbSource::set_ppm(self, ppm_i32(ppm))
     }
 
     fn describe(&self) -> String {

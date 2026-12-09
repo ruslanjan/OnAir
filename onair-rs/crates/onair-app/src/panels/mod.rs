@@ -68,15 +68,8 @@ pub enum PanelGroup {
 }
 
 impl PanelGroup {
-    pub const ALL: [PanelGroup; 7] = [
-        PanelGroup::Radio,
-        PanelGroup::Scan,
-        PanelGroup::Data,
-        PanelGroup::Map,
-        PanelGroup::Tools,
-        PanelGroup::Ham,
-        PanelGroup::Network,
-    ];
+    pub const ALL: [PanelGroup; 7] =
+        [PanelGroup::Radio, PanelGroup::Scan, PanelGroup::Data, PanelGroup::Map, PanelGroup::Tools, PanelGroup::Ham, PanelGroup::Network];
 
     /// The menu title.
     pub fn name(self) -> &'static str {
@@ -90,6 +83,18 @@ impl PanelGroup {
             PanelGroup::Network => "Network",
         }
     }
+}
+
+/// Places of the main window where a panel may draw a few compact
+/// controls (see [`Panel::slot_ui`]). The full controls stay in its window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Slot {
+    /// The Record section of the left panel (record, rewind, clip).
+    Record,
+    /// The Presets section of the left panel.
+    Presets,
+    /// The Tuner section of the left panel: the known frequencies of the mode.
+    KnownFrequencies,
 }
 
 /// A window of a platform package.
@@ -112,6 +117,16 @@ pub trait Panel {
     }
     /// Draw the window contents.
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>);
+    /// Draw compact controls in a place of the main window. Return false
+    /// (the default) when the panel has nothing for this slot.
+    fn slot_ui(&mut self, slot: Slot, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> bool {
+        let _ = (slot, ui, cx);
+        false
+    }
+    /// True while the panel records something (the "rec" light of the top bar).
+    fn recording(&self) -> bool {
+        false
+    }
     /// The panel's own settings as text (JSON), saved with the app settings.
     fn save(&self) -> Option<String> {
         None
@@ -148,6 +163,8 @@ pub struct Requests {
     pub mode: Option<ModeId>,
     pub station: Option<Station>,
     pub commands: Vec<Command>,
+    /// Panels to open (ids), for example from a button in a slot.
+    pub open: Vec<&'static str>,
 }
 
 /// Most commands the panels may ask for in one frame.
@@ -190,19 +207,19 @@ impl PanelCtx<'_> {
         self.requests.station = Some(station);
     }
 
+    /// Open the window of a panel (by id).
+    pub fn open_panel(&mut self, id: &'static str) {
+        if !self.requests.open.contains(&id) {
+            self.requests.open.push(id);
+        }
+    }
+
     /// Send another command to the engine (a receiver setting, the gain).
     /// Use [`PanelCtx::tune`] and [`PanelCtx::set_mode`] for the frequency
     /// and the mode, so the top bar follows. False when too many this frame.
     pub fn send(&mut self, c: Command) -> bool {
         if self.requests.commands.len() >= MAX_PANEL_COMMANDS
-            || matches!(
-                c,
-                Command::Shutdown
-                    | Command::SetCenter(_)
-                    | Command::SetOffset(_)
-                    | Command::SetMode(_)
-                    | Command::SetStation(_)
-            )
+            || matches!(c, Command::Shutdown | Command::SetCenter(_) | Command::SetOffset(_) | Command::SetMode(_) | Command::SetStation(_))
         {
             return false;
         }
@@ -226,13 +243,7 @@ mod tests {
         let mut seen = HashSet::new();
         for p in all() {
             let id = p.id();
-            assert!(
-                !id.is_empty()
-                    && id
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
-                "bad panel id {id:?}"
-            );
+            assert!(!id.is_empty() && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'), "bad panel id {id:?}");
             assert!(seen.insert(id), "panel id {id} twice");
             assert!(!p.title().is_empty());
         }
@@ -283,26 +294,12 @@ mod tests {
         use eframe::App as _;
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        let mut app = OnAirApp::new(
-            &cc,
-            Options {
-                no_engine: true,
-                ..Options::default()
-            },
-        );
-        let demo = Demo {
-            tap: None,
-            injector: None,
-            seen: 0,
-            drawn: false,
-        };
+        let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+        let demo = Demo { tap: None, injector: None, seen: 0, drawn: false };
         app.test_add_panel(Box::new(demo), true);
         let mut frame = eframe::Frame::_new_kittest();
         let input = || egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(1400.0, 840.0),
-            )),
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 840.0))),
             ..Default::default()
         };
         for i in 0..5 {

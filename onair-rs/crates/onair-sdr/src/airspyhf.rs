@@ -368,6 +368,17 @@ impl Source for AirspyHfSource {
         true
     }
 
+    fn controls(&self) -> onair_core::SourceControls {
+        onair_core::SourceControls {
+            bias_tee: self.has_bias,
+            ppm: false,
+        }
+    }
+
+    fn set_bias_tee(&mut self, on: bool) -> Result<()> {
+        AirspyHfSource::set_bias_tee(self, on)
+    }
+
     fn describe(&self) -> String {
         let g = match self.cfg.agc {
             Some(h) => format!("AGC {}", if h { "high" } else { "low" }),

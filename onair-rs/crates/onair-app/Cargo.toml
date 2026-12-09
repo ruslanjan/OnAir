@@ -40,3 +40,6 @@ png = "0.18.1"
 [[bin]]
 name = "onair"
 path = "src/main.rs"
+
+[dev-dependencies]
+egui_kittest = "0.38.0"

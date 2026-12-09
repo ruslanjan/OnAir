@@ -73,6 +73,7 @@ impl Shared {
         let snap = Snapshot {
             mode: Some(cfg.mode),
             offset: cfg.offset,
+            dc_removal: true,
             ..Snapshot::default()
         };
         Shared {
@@ -224,6 +225,14 @@ pub(crate) struct Worker {
     /// Running mean of the input, removed from every sample (the DC spike of
     /// most radios). The C++ engine does the same in `IqCorrector`.
     dc: Complex32,
+    /// Remove the DC spike (`Command::SetDcRemoval`).
+    dc_remove: bool,
+    /// Antenna power and ppm the user asked for (None: never asked; the
+    /// radio keeps its own setting).
+    bias_tee: Option<bool>,
+    ppm: Option<f64>,
+    /// Highest sample magnitude since the last publish (linear, full scale 1).
+    adc_peak: Option<f32>,
     pace: Option<(Instant, f64)>,
     seconds: f64,
 
@@ -298,6 +307,10 @@ impl Worker {
             status: RxStatus::default(),
             buf: Vec::new(),
             dc: Complex32::default(),
+            dc_remove: true,
+            bias_tee: None,
+            ppm: None,
+            adc_peak: None,
             pace: None,
             seconds: 0.0,
             audio_ctl: AudioCtl::new(),
@@ -667,6 +680,35 @@ impl Worker {
                 self.running = false;
                 self.close_source();
             }
+            Command::SetDcRemoval(on) => {
+                self.dc_remove = on;
+                self.dc = Complex32::default();
+            }
+            Command::SetBiasTee(on) => {
+                self.bias_tee = Some(on);
+                if let Some(s) = self.source.as_mut()
+                    && let Err(e) = s.set_bias_tee(on)
+                {
+                    self.error = Some(format!("antenna power: {e}"));
+                }
+            }
+            Command::SetPpm(p) => {
+                if !p.is_finite() {
+                    return Flow::Go;
+                }
+                self.ppm = Some(p);
+                if let Some(s) = self.source.as_mut() {
+                    // 0 ppm on a source without the setting is no error
+                    let r = if s.controls().ppm || p != 0.0 {
+                        s.set_ppm(p)
+                    } else {
+                        Ok(())
+                    };
+                    if let Err(e) = r {
+                        self.error = Some(format!("frequency correction: {e}"));
+                    }
+                }
+            }
             Command::SetVolume(v) => self.audio_ctl.set_volume(v),
             Command::SetMute(m) => self.audio_ctl.set_muted(m),
             Command::SetStation(st) => {
@@ -723,6 +765,19 @@ impl Worker {
                     && let Err(e) = s.set_gain(self.gain)
                 {
                     self.error = Some(format!("gain: {e}"));
+                }
+                let controls = s.controls();
+                if let Some(on) = self.bias_tee
+                    && controls.bias_tee
+                    && let Err(e) = s.set_bias_tee(on)
+                {
+                    self.error = Some(format!("antenna power: {e}"));
+                }
+                if let Some(p) = self.ppm
+                    && controls.ppm
+                    && let Err(e) = s.set_ppm(p)
+                {
+                    self.error = Some(format!("frequency correction: {e}"));
                 }
                 self.source_name = s.describe();
                 let rate = s.sample_rate();
@@ -1032,7 +1087,11 @@ impl Worker {
             return self.wait_until(Instant::now() + Duration::from_millis(2));
         }
         self.backoff = BACKOFF_FIRST;
-        remove_dc(&mut self.buf[..n], &mut self.dc);
+        let peak = peak_magnitude(&self.buf[..n]);
+        self.adc_peak = Some(self.adc_peak.map_or(peak, |p| p.max(peak)));
+        if self.dc_remove {
+            remove_dc(&mut self.buf[..n], &mut self.dc);
+        }
         let block = &self.buf[..n];
         self.seconds += n as f64 / self.rate;
         self.shared
@@ -1230,6 +1289,12 @@ impl Worker {
             station: self.station.clone(),
             tune_seq: self.tune_seq,
             taps: self.tap_names.clone(),
+            controls: self.source.as_ref().map(|s| s.controls()),
+            adc_peak_db: self
+                .adc_peak
+                .take()
+                .map(|p| (20.0 * p.max(1e-6).log10()).clamp(-120.0, 20.0)),
+            dc_removal: self.dc_remove,
         };
         self.shared.publish(snap);
         self.dirty = false;
@@ -1328,6 +1393,15 @@ fn coalesce(batch: Vec<Command>) -> Vec<Command> {
         .collect()
 }
 
+/// The highest |I| or |Q| of a block (finite samples only).
+fn peak_magnitude(block: &[Complex32]) -> f32 {
+    block
+        .iter()
+        .flat_map(|s| [s.re.abs(), s.im.abs()])
+        .filter(|v| v.is_finite())
+        .fold(0.0, f32::max)
+}
+
 /// One-pole DC remover: the time constant is 2^15 samples (about 14 ms at
 /// 2.4 Msps), so only a few hertz around 0 Hz are removed. A sample that is
 /// not finite is not added to the mean.
@@ -1359,6 +1433,17 @@ mod dc_tests {
         assert!(matches!(out[0], Command::Start));
         assert!(matches!(out[1], Command::SetOffset(_)));
         assert!(matches!(out[2], Command::SetGain(None)));
+    }
+
+    #[test]
+    fn peak_of_a_block() {
+        let v = [
+            Complex32::new(0.1, -0.5),
+            Complex32::new(f32::NAN, 0.2),
+            Complex32::new(0.3, 0.0),
+        ];
+        assert_eq!(peak_magnitude(&v), 0.5);
+        assert_eq!(peak_magnitude(&[]), 0.0);
     }
 
     #[test]

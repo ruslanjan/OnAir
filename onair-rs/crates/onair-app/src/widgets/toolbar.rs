@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The top bar: Start/Stop, the big frequency display, mode, source, gain
-//! and audio. It edits the settings and reports what the app must act on;
-//! it never talks to the engine itself.
+//! The top bar, as in the C++ app: the RX / TX / Ham / Scan tabs, then
+//! Start/Stop, the big frequency display with its step, the Modes button and
+//! the mode, the rec light, Memory, the offset, the ADC level meter, and the
+//! volume with mute. It edits the settings and reports what the app must act
+//! on; it never talks to the engine itself.
 
-use crate::format::{
-    FREQ_DIGITS, first_significant, format_freq, format_offset, freq_digits, parse_freq_mhz,
-    step_digit,
-};
-use crate::settings::{Settings, SourceType};
-use crate::widgets::mode_picker::mode_picker;
+use crate::format::{FREQ_DIGITS, first_significant, format_offset, freq_digits, step_digit};
+use crate::settings::{Settings, TUNE_STEPS, Workspace};
+use crate::widgets::mode_picker::mode_tree;
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Rect, RichText, Sense, Ui, pos2, vec2};
 use onair_core::{Hz, RxStatus};
 use onair_modes::registry;
@@ -20,12 +19,14 @@ use onair_modes::registry;
 pub struct ToolbarOut {
     pub start: bool,
     pub stop: bool,
-    /// Send the source form to the engine (a choice changed, Enter or Apply).
-    pub apply_source: bool,
     /// The mode changed (the app retunes to the mode's default frequency).
     pub mode_changed: bool,
-    /// The user asked for the file dialog.
-    pub browse_file: bool,
+    /// The workspace tab changed (the app opens its panels).
+    pub workspace_changed: bool,
+    /// Open the memories (Memory button) or store the frequency (star).
+    pub open_memories: bool,
+    /// Open the settings window.
+    pub open_settings: bool,
 }
 
 /// Read-only state the top bar shows.
@@ -33,348 +34,226 @@ pub struct ToolbarState<'a> {
     pub running: bool,
     pub engine_ok: bool,
     pub status: &'a RxStatus,
-    /// The source form differs from the source the engine has.
-    pub source_pending: bool,
-    pub source_error: Option<&'a str>,
-    /// Centre frequency the source reports (files cannot retune).
-    pub band_center: Hz,
+    /// A panel records now (the rec light).
+    pub recording: bool,
+    /// Peak level of the radio's samples in dBFS (None: no samples).
+    pub adc_peak_db: Option<f32>,
 }
 
-/// Text buffers of the editable fields, and the RTL-SDR list (kept between frames).
+/// Text of the editable fields (kept between frames).
 #[derive(Default)]
 pub struct ToolbarText {
-    center: Option<String>,
-    /// Search text of the mode picker and of the test-signal picker.
+    /// Search text of the Modes pop-up.
     mode_search: String,
-    test_search: String,
-    /// The RTL-SDR dongles on USB (index, name); None = not looked yet.
-    rtl_devices: Option<Vec<(u32, String)>>,
-    /// The other radios (`onair_sdr::list_devices`); None = not looked yet.
-    sdr_devices: Option<Vec<onair_sdr::DeviceInfo>>,
+    /// The ADC meter's slow peak (dBFS) and when it was set.
+    adc_hold: Option<(f32, f64)>,
 }
 
-pub fn toolbar(
-    ui: &mut Ui,
-    s: &mut Settings,
-    st: &ToolbarState<'_>,
-    text: &mut ToolbarText,
-) -> ToolbarOut {
+/// Lowest level of the ADC meter (dBFS).
+const ADC_FLOOR: f32 = -60.0;
+/// Segments of the ADC meter.
+const ADC_SEGMENTS: usize = 24;
+
+/// The step text of the top bar ("step 10 Hz", "step 12.5 kHz").
+pub fn step_text(hz: f64) -> String {
+    if hz >= 1e6 {
+        format!("{} MHz", trim(hz / 1e6))
+    } else if hz >= 1e3 {
+        format!("{} kHz", trim(hz / 1e3))
+    } else {
+        format!("{} Hz", trim(hz))
+    }
+}
+
+fn trim(v: f64) -> String {
+    let t = format!("{v:.3}");
+    t.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// Lit segments of the ADC meter for a level in dBFS.
+pub fn adc_segments(db: Option<f32>) -> usize {
+    match db {
+        Some(d) if d.is_finite() => {
+            let f = ((d - ADC_FLOOR) / -ADC_FLOOR).clamp(0.0, 1.0);
+            (f * ADC_SEGMENTS as f32).round() as usize
+        }
+        _ => 0,
+    }
+}
+
+pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut ToolbarText) -> ToolbarOut {
     let mut out = ToolbarOut::default();
     ui.add_space(4.0);
+    // the workspace tabs
     ui.horizontal(|ui| {
-        // Start / Stop, like the square record button of the C++ app.
-        let (label, fill) = if st.running {
-            ("Stop", Color32::from_rgb(200, 55, 50))
-        } else {
-            ("Start", Color32::from_rgb(40, 140, 70))
+        for w in Workspace::ALL {
+            let sel = s.workspace == w;
+            let b = egui::Button::selectable(sel, RichText::new(w.name()).size(15.0)).min_size(vec2(84.0, 30.0));
+            let tip = match w {
+                Workspace::Rx => "Receive",
+                Workspace::Tx => "Transmit (opens the Transmit window)",
+                Workspace::Ham => "Amateur radio (opens the logbook and the DX spots)",
+                Workspace::Scan => "Scan (opens the scanner)",
+            };
+            if ui.add(b).on_hover_text(tip).clicked() && !sel {
+                s.workspace = w;
+                out.workspace_changed = true;
+            }
+        }
+    });
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        // Start / Stop, like the play button of the C++ app.
+        let (label, fill) = if st.running { ("Stop", Color32::from_rgb(200, 55, 50)) } else { ("Start", Color32::from_rgb(40, 140, 70)) };
+        let b = egui::Button::new(RichText::new(label).size(17.0).color(Color32::WHITE)).fill(fill).min_size(vec2(72.0, 44.0));
+        let tip = match (st.engine_ok, st.running) {
+            (false, _) => "Start the engine again",
+            (true, true) => "Stop the receiver",
+            (true, false) => "Start the receiver",
         };
-        let b = egui::Button::new(RichText::new(label).size(18.0).color(Color32::WHITE))
-            .fill(fill)
-            .min_size(vec2(96.0, 44.0));
-        if ui
-            .add(b)
-            .on_hover_text(if st.engine_ok {
-                "Start or stop the receiver"
-            } else {
-                "Start the engine again"
-            })
-            .clicked()
-        {
+        if ui.add(b).on_hover_text(tip).clicked() {
             if st.running {
                 out.stop = true;
             } else {
                 out.start = true;
             }
         }
-        ui.add_space(8.0);
+        ui.add_space(6.0);
 
         freq_display(ui, &mut s.center, ui.make_persistent_id("center-digits"));
-        ui.label(RichText::new("Hz").weak());
-        ui.add_space(8.0);
+        ui.vertical(|ui| {
+            ui.label(RichText::new("Hz").weak());
+            let step = s.step();
+            let r = ui
+                .add(egui::Label::new(RichText::new(format!("step {}", step_text(step))).weak().small()).sense(Sense::click()))
+                .on_hover_text(
+                    "The tuning step of a click on the spectrum. Click for the next step, right-click for the step of the mode.",
+                );
+            if r.clicked() {
+                let i = TUNE_STEPS.iter().position(|&v| v == s.tune_step).unwrap_or(0);
+                s.tune_step = TUNE_STEPS[(i + 1) % TUNE_STEPS.len()];
+            }
+            if r.secondary_clicked() {
+                s.tune_step = 0.0;
+            }
+        });
+        if ui.button("Store").on_hover_text("Store this frequency in the memories").clicked() {
+            out.open_memories = true;
+        }
+        ui.separator();
 
+        let modes = ui.button("Modes").on_hover_text("Choose the mode (also in the Mode section of the left panel)");
+        egui::Popup::from_toggle_button_response(&modes).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(380.0).show(
+            |ui| {
+                ui.set_min_width(360.0);
+                egui::ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
+                    if mode_tree(ui, &mut s.mode, &mut text.mode_search) {
+                        out.mode_changed = true;
+                        egui::Popup::close_all(ui.ctx());
+                    }
+                });
+            },
+        );
         ui.vertical(|ui| {
             ui.label(RichText::new(registry::name(s.mode)).strong().size(15.0))
                 .on_hover_text(registry::info(s.mode).map_or("", |i| i.blurb));
-            ui.horizontal(|ui| {
-                let ok = Color32::from_rgb(110, 200, 120);
-                if st.running {
-                    if st.status.locked {
-                        ui.colored_label(ok, "locked");
-                    } else {
-                        ui.weak("searching");
-                    }
-                    if let Some(snr) = st.status.snr_db {
-                        ui.colored_label(ok, format!("SNR {snr:.1} dB"));
-                    }
-                    if !st.status.text.is_empty() {
-                        ui.label(&st.status.text);
-                    }
+            let ok = Color32::from_rgb(110, 200, 120);
+            if st.running {
+                if st.status.locked {
+                    ui.colored_label(ok, "locked");
                 } else {
-                    ui.weak("stopped");
+                    ui.weak("searching");
                 }
-            });
-        });
-        ui.separator();
-        ui.vertical(|ui| {
-            ui.weak("Channel");
-            let ch = st.band_center + s.offset;
-            ui.monospace(format!(
-                "{}  ({})",
-                format_freq(ch),
-                format_offset(s.offset)
-            ));
-        });
-    });
-    ui.add_space(2.0);
-
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Mode");
-        if mode_picker(ui, "mode-picker", &mut s.mode, &mut text.mode_search, false) {
-            out.mode_changed = true;
-        }
-
-        ui.separator();
-        ui.label("Centre");
-        let buf = text
-            .center
-            .get_or_insert_with(|| format!("{:.6}", s.center / 1e6));
-        let resp = ui.add(
-            egui::TextEdit::singleline(buf)
-                .id_salt("center-mhz")
-                .desired_width(90.0),
-        );
-        if resp.lost_focus() {
-            if let Some(f) = parse_freq_mhz(buf) {
-                s.center = f;
+            } else {
+                ui.weak("stopped");
             }
-            text.center = None;
-        } else if !resp.has_focus() {
-            // follow the digits and mode changes
-            text.center = Some(format!("{:.6}", s.center / 1e6));
-        }
-        ui.label("MHz");
-
+        });
         ui.separator();
-        ui.label("Source");
-        let before = (
-            s.source.kind,
-            s.source.test_mode,
-            s.source.test_follows_mode,
-        );
-        egui::ComboBox::from_id_salt("source-picker")
-            .selected_text(s.source.kind.name())
-            .width(100.0)
-            .show_ui(ui, |ui| {
-                for k in SourceType::ALL {
-                    ui.selectable_value(&mut s.source.kind, k, k.name());
-                }
-            });
-        source_fields(ui, s, &mut out, text);
-        if (
-            s.source.kind,
-            s.source.test_mode,
-            s.source.test_follows_mode,
-        ) != before
-        {
-            out.apply_source = true;
-        }
-        if st.source_pending
-            && ui
-                .button("Apply")
-                .on_hover_text("Use this source now")
-                .clicked()
-        {
-            out.apply_source = true;
-        }
-        if let Some(e) = st.source_error {
-            ui.colored_label(ui.visuals().error_fg_color, e);
-        }
-    });
 
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut s.gain_auto, "Auto gain");
-        ui.add_enabled(
-            !s.gain_auto,
-            egui::Slider::new(&mut s.gain_db, 0.0..=50.0)
-                .suffix(" dB")
-                .step_by(0.5),
-        );
-        if registry::info(s.mode).is_some_and(|i| i.audio) {
-            ui.separator();
-            ui.label("Volume");
-            ui.add_enabled(
-                !s.muted,
-                egui::Slider::new(&mut s.volume, 0.0..=1.0).show_value(false),
-            );
-            ui.weak(format!("{:.0} %", s.volume * 100.0));
-            ui.checkbox(&mut s.muted, "Mute");
+        let red = Color32::from_rgb(220, 60, 50);
+        if st.recording {
+            ui.colored_label(red, RichText::new("REC").strong()).on_hover_text("A recording is on (see the Record section)");
+        } else {
+            ui.weak("rec").on_hover_text("No recording");
         }
+        if ui.button("Memory").on_hover_text("The memories (stored frequencies)").clicked() {
+            out.open_memories = true;
+        }
+        ui.separator();
+        ui.weak("offset");
+        let mut khz = s.offset / 1e3;
+        let r = ui
+            .add(egui::DragValue::new(&mut khz).speed(s.step() / 1e3).max_decimals(3).suffix(" kHz"))
+            .on_hover_text(format!("The channel is {} from the centre. Drag or type to move it.", format_offset(s.offset)));
+        if r.changed() && khz.is_finite() {
+            s.offset = khz * 1e3;
+        }
+        ui.separator();
+        adc_meter(ui, st.adc_peak_db, &mut text.adc_hold);
+        ui.separator();
+
+        let icon = "Mute";
+        if ui
+            .add(egui::Button::new(icon).selected(s.muted))
+            .on_hover_text(if s.muted { "Sound is off. Click to hear it." } else { "Mute" })
+            .clicked()
+        {
+            s.muted = !s.muted;
+        }
+        let has_audio = registry::info(s.mode).is_some_and(|i| i.audio);
+        ui.add_enabled(!s.muted, egui::Slider::new(&mut s.volume, 0.0..=1.0).show_value(false))
+            .on_hover_text(format!("Volume {:.0} %", s.volume * 100.0));
+        ui.label(format!("{:>3.0} %", s.volume * 100.0));
+        if !has_audio {
+            ui.weak("(no sound)").on_hover_text("This mode makes no sound");
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.button("Settings").on_hover_text("Settings").clicked() {
+                out.open_settings = true;
+            }
+        });
     });
     ui.add_space(2.0);
     out
 }
 
-fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut ToolbarOut, text: &mut ToolbarText) {
-    let f = &mut s.source;
-    let enter =
-        |r: &egui::Response| r.lost_focus() && r.ctx.input(|i| i.key_pressed(egui::Key::Enter));
-    match f.kind {
-        SourceType::Device => {
-            let devices = text.sdr_devices.get_or_insert_with(onair_sdr::list_devices);
-            let current = devices
-                .iter()
-                .find(|d| d.driver == f.device_driver && d.args == f.device_args)
-                .map(|d| d.name.clone())
-                .unwrap_or_else(|| {
-                    if f.device_driver.is_empty() {
-                        "(choose)".to_owned()
-                    } else {
-                        f.device_driver.clone()
-                    }
-                });
-            let before = (f.device_driver.clone(), f.device_args.clone());
-            egui::ComboBox::from_id_salt("sdr-device-picker")
-                .selected_text(current)
-                .width(200.0)
-                .show_ui(ui, |ui| {
-                    for d in devices.iter() {
-                        if ui
-                            .selectable_label(
-                                d.driver == f.device_driver && d.args == f.device_args,
-                                &d.name,
-                            )
-                            .clicked()
-                        {
-                            f.device_driver = d.driver.clone();
-                            f.device_args = d.args.clone();
-                        }
-                    }
-                    if !devices.is_empty() {
-                        ui.separator();
-                    }
-                    ui.weak("Drivers");
-                    for drv in onair_sdr::drivers() {
-                        if ui.selectable_label(f.device_driver == *drv, *drv).clicked() {
-                            f.device_driver = (*drv).to_owned();
-                        }
-                    }
-                    if onair_sdr::drivers().is_empty() {
-                        ui.weak("No radio drivers yet");
-                    }
-                });
-            if (f.device_driver.clone(), f.device_args.clone()) != before {
-                out.apply_source = true;
-            }
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f.device_args)
-                    .id_salt("sdr-device-args")
-                    .hint_text("arguments")
-                    .desired_width(140.0),
-            );
-            out.apply_source |= enter(&r);
-            if ui
-                .button("Refresh")
-                .on_hover_text("Look for radios again")
-                .clicked()
-            {
-                text.sdr_devices = Some(onair_sdr::list_devices());
-            }
-        }
-        SourceType::TestSignal => {
-            ui.checkbox(&mut f.test_follows_mode, "of the mode")
-                .on_hover_text("The test signal follows the selected mode");
-            if f.test_follows_mode {
-                f.test_mode = s.mode;
-            } else {
-                mode_picker(
-                    ui,
-                    "test-mode-picker",
-                    &mut f.test_mode,
-                    &mut text.test_search,
-                    true,
-                );
-            }
-        }
-        SourceType::File => {
-            let name = std::path::Path::new(&f.file_path)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "(no file)".to_owned());
-            ui.label(RichText::new(name).monospace())
-                .on_hover_text(&f.file_path);
-            if ui.button("Open…").clicked() {
-                out.browse_file = true;
-            }
-            ui.label("rate");
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f.file_rate)
-                    .id_salt("file-rate")
-                    .hint_text("auto")
-                    .desired_width(70.0),
-            );
-            out.apply_source |= enter(&r);
-            ui.label("centre MHz");
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f.file_center)
-                    .id_salt("file-center")
-                    .hint_text("auto")
-                    .desired_width(80.0),
-            );
-            out.apply_source |= enter(&r);
-            if ui.checkbox(&mut f.file_loop, "loop").changed() {
-                out.apply_source = true;
-            }
-        }
-        SourceType::RtlTcp => {
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f.rtl_host)
-                    .id_salt("rtl-host")
-                    .desired_width(110.0),
-            );
-            out.apply_source |= enter(&r);
-            ui.label(":");
-            ui.add(egui::DragValue::new(&mut f.rtl_port).range(1..=65535));
-        }
-        SourceType::RtlUsb => {
-            let devices = text
-                .rtl_devices
-                .get_or_insert_with(onair_source::list_rtl_devices);
-            let current = devices
-                .iter()
-                .find(|d| d.0 == f.rtl_usb_index)
-                .map(|d| d.1.clone())
-                .unwrap_or_else(|| format!("#{} (not found)", f.rtl_usb_index));
-            let before = f.rtl_usb_index;
-            egui::ComboBox::from_id_salt("rtl-usb-picker")
-                .selected_text(current)
-                .width(220.0)
-                .show_ui(ui, |ui| {
-                    if devices.is_empty() {
-                        ui.weak("No RTL-SDR found");
-                    }
-                    for (i, name) in devices.iter() {
-                        ui.selectable_value(&mut f.rtl_usb_index, *i, name);
-                    }
-                });
-            if f.rtl_usb_index != before {
-                out.apply_source = true;
-            }
-            if ui
-                .button("Refresh")
-                .on_hover_text("Look for RTL-SDR dongles on USB again")
-                .clicked()
-            {
-                text.rtl_devices = Some(onair_source::list_rtl_devices());
-            }
-            if text.rtl_devices.as_ref().is_some_and(Vec::is_empty) {
-                ui.weak("none found").on_hover_text(if cfg!(windows) {
-                    "Plug the dongle in. On Windows, install the WinUSB driver for it with Zadig."
-                } else {
-                    "Plug the dongle in. On Linux, install the udev rules (packaging/linux/60-onair-sdr.rules)."
-                });
-            }
+/// "ADC level" and a row of segments; the peak holds for 1.5 s.
+fn adc_meter(ui: &mut Ui, db: Option<f32>, hold: &mut Option<(f32, f64)>) {
+    let now = ui.input(|i| i.time);
+    if let Some(d) = db {
+        match hold {
+            Some((h, t)) if *h >= d && now - *t < 1.5 => {}
+            _ => *hold = Some((d, now)),
         }
     }
+    let shown = hold.map(|h| h.0);
+    ui.vertical(|ui| {
+        ui.horizontal(|ui| {
+            ui.weak("ADC level");
+            match shown {
+                Some(d) => ui.weak(format!("{d:.0} dBFS")),
+                None => ui.weak("-"),
+            };
+        });
+        let (rect, resp) = ui.allocate_exact_size(vec2(200.0, 12.0), Sense::hover());
+        let p = ui.painter_at(rect);
+        let lit = adc_segments(shown);
+        let w = rect.width() / ADC_SEGMENTS as f32;
+        for i in 0..ADC_SEGMENTS {
+            let r = Rect::from_min_size(pos2(rect.left() + i as f32 * w, rect.top()), vec2(w - 2.0, rect.height()));
+            let c = if i >= lit {
+                ui.visuals().widgets.inactive.bg_fill
+            } else if i + 2 >= ADC_SEGMENTS {
+                Color32::from_rgb(220, 60, 50)
+            } else if i + 6 >= ADC_SEGMENTS {
+                Color32::from_rgb(230, 180, 60)
+            } else {
+                Color32::from_rgb(90, 180, 110)
+            };
+            p.rect_filled(r, CornerRadius::same(1), c);
+        }
+        resp.on_hover_text("Peak level of the radio's samples. Red: the ADC clips; lower the gain.");
+    });
 }
 
 /// The big frequency readout. Scroll on a digit, or click its upper or lower
@@ -398,11 +277,7 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
         let r = Rect::from_min_size(pos2(x, rect.top()), vec2(dw, h));
         let resp = ui.interact(r, id.with(i), Sense::click());
         if resp.hovered() {
-            painter.rect_filled(
-                r,
-                CornerRadius::same(3),
-                ui.visuals().widgets.hovered.weak_bg_fill,
-            );
+            painter.rect_filled(r, CornerRadius::same(3), ui.visuals().widgets.hovered.weak_bg_fill);
             let steps: i32 = ui.input(|inp| {
                 inp.events
                     .iter()
@@ -418,11 +293,7 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
                 changed = true;
             }
             let up = resp.hover_pos().is_some_and(|p| p.y < r.center().y);
-            let tri = if up {
-                r.center_top() + vec2(0.0, 3.0)
-            } else {
-                r.center_bottom() - vec2(0.0, 3.0)
-            };
+            let tri = if up { r.center_top() + vec2(0.0, 3.0) } else { r.center_bottom() - vec2(0.0, 3.0) };
             painter.circle_filled(tri, 2.0, ui.visuals().selection.stroke.color);
         }
         if resp.clicked()
@@ -432,13 +303,7 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
             changed = true;
         }
         let color = if i < first { dim } else { strong };
-        painter.text(
-            r.center(),
-            Align2::CENTER_CENTER,
-            char::from(b'0' + d),
-            font.clone(),
-            color,
-        );
+        painter.text(r.center(), Align2::CENTER_CENTER, char::from(b'0' + d), font.clone(), color);
         x += dw;
         if i % 3 == 2 && i + 1 < FREQ_DIGITS {
             painter.text(
@@ -452,4 +317,22 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
         }
     }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steps_and_meter() {
+        assert_eq!(step_text(10.0), "10 Hz");
+        assert_eq!(step_text(12_500.0), "12.5 kHz");
+        assert_eq!(step_text(6_250.0), "6.25 kHz");
+        assert_eq!(step_text(2e6), "2 MHz");
+        assert_eq!(adc_segments(None), 0);
+        assert_eq!(adc_segments(Some(f32::NAN)), 0);
+        assert_eq!(adc_segments(Some(-100.0)), 0);
+        assert_eq!(adc_segments(Some(0.0)), ADC_SEGMENTS);
+        assert_eq!(adc_segments(Some(-30.0)), ADC_SEGMENTS / 2);
+    }
 }

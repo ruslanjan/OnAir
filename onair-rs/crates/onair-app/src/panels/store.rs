@@ -10,7 +10,7 @@
 //! Long work (queries, exports, backups, file saves) runs on threads; the
 //! results come back through channels that `tick` / `ui` read.
 
-use super::{EngineHost, Panel, PanelCtx, PanelGroup};
+use super::{EngineHost, Panel, PanelCtx, PanelGroup, Slot};
 use egui::Ui;
 use onair_engine::Command;
 use onair_store::bandplan::{self, Registry};
@@ -55,20 +55,13 @@ struct StoreSettings {
 impl Default for StoreSettings {
     fn default() -> Self {
         let r = Retention::default();
-        StoreSettings {
-            keep_history: true,
-            max_days: r.max_days,
-            max_gb: r.max_bytes as f64 / (1u64 << 30) as f64,
-        }
+        StoreSettings { keep_history: true, max_days: r.max_days, max_gb: r.max_bytes as f64 / (1u64 << 30) as f64 }
     }
 }
 
 impl StoreSettings {
     fn retention(&self) -> Retention {
-        Retention {
-            max_days: self.max_days,
-            max_bytes: (self.max_gb.clamp(0.0, 1e4) * (1u64 << 30) as f64) as u64,
-        }
+        Retention { max_days: self.max_days, max_bytes: (self.max_gb.clamp(0.0, 1e4) * (1u64 << 30) as f64) as u64 }
     }
 }
 
@@ -204,10 +197,7 @@ impl HistoryPanel {
     fn new(sh: Sh) -> Self {
         HistoryPanel {
             sh,
-            q: Query {
-                limit: 1000,
-                ..Default::default()
-            },
+            q: Query { limit: 1000, ..Default::default() },
             hours: 0,
             page: None,
             pending: None,
@@ -239,11 +229,8 @@ impl HistoryPanel {
     fn export(&mut self, store: &HistoryStore, station: onair_core::Station) {
         let f = self.export_fmt;
         let name = export::safe_file_name("onair-history", &util::stamp(util::now_ms()), f);
-        let Some(path) = rfd::FileDialog::new()
-            .set_title("Export the history")
-            .set_file_name(&name)
-            .add_filter(f.name(), &[f.ext()])
-            .save_file()
+        let Some(path) =
+            rfd::FileDialog::new().set_title("Export the history").set_file_name(&name).add_filter(f.name(), &[f.ext()]).save_file()
         else {
             return;
         };
@@ -254,12 +241,11 @@ impl HistoryPanel {
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let page = onair_store::history::query(&dir, &q);
-            let r = export::export_records(&page.records, f, Some(&station), "OnAir history")
-                .and_then(|text| {
-                    util::write_atomic(&path, text.as_bytes())
-                        .map(|_| format!("{} decodes written to {}", page.records.len(), path.display()))
-                        .map_err(|e| e.to_string())
-                });
+            let r = export::export_records(&page.records, f, Some(&station), "OnAir history").and_then(|text| {
+                util::write_atomic(&path, text.as_bytes())
+                    .map(|_| format!("{} decodes written to {}", page.records.len(), path.display()))
+                    .map_err(|e| e.to_string())
+            });
             let _ = tx.send(r);
         });
         self.export_job = Some(rx);
@@ -310,12 +296,8 @@ impl Panel for HistoryPanel {
         }
         let mut changed = false;
         ui.horizontal(|ui| {
-            changed |= ui
-                .add(egui::TextEdit::singleline(&mut self.q.text).hint_text("search words").desired_width(160.0))
-                .changed();
-            changed |= ui
-                .add(egui::TextEdit::singleline(&mut self.q.mode).hint_text("mode id").desired_width(70.0))
-                .changed();
+            changed |= ui.add(egui::TextEdit::singleline(&mut self.q.text).hint_text("search words").desired_width(160.0)).changed();
+            changed |= ui.add(egui::TextEdit::singleline(&mut self.q.mode).hint_text("mode id").desired_width(70.0)).changed();
             egui::ComboBox::from_id_salt("store-hist-hours")
                 .selected_text(match self.hours {
                     0 => "all time".to_string(),
@@ -350,13 +332,11 @@ impl Panel for HistoryPanel {
             ));
         }
         ui.horizontal(|ui| {
-            egui::ComboBox::from_id_salt("store-hist-fmt")
-                .selected_text(self.export_fmt.name())
-                .show_ui(ui, |ui| {
-                    for f in Format::ALL {
-                        ui.selectable_value(&mut self.export_fmt, f, f.name());
-                    }
-                });
+            egui::ComboBox::from_id_salt("store-hist-fmt").selected_text(self.export_fmt.name()).show_ui(ui, |ui| {
+                for f in Format::ALL {
+                    ui.selectable_value(&mut self.export_fmt, f, f.name());
+                }
+            });
             if ui.button("Export...").clicked() && self.export_job.is_none() {
                 self.export(&store, cx.station.clone());
             }
@@ -365,22 +345,13 @@ impl Panel for HistoryPanel {
         ui.separator();
         let rows: Vec<Record> = self.page.as_ref().map(|p| p.records.clone()).unwrap_or_default();
         let h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
-        egui::ScrollArea::vertical()
-            .id_salt("store-hist-rows")
-            .max_height(320.0)
-            .show_rows(ui, h, rows.len(), |ui, range| {
-                for i in range {
-                    let r = &rows[i];
-                    let text = format!(
-                        "{}  {:<8} {:>14}  {}",
-                        time_text(r.t),
-                        r.mode,
-                        r.hz.map(freq_text).unwrap_or_default(),
-                        r.s
-                    );
-                    ui.selectable_value(&mut self.selected, Some(i), egui::RichText::new(text).monospace());
-                }
-            });
+        egui::ScrollArea::vertical().id_salt("store-hist-rows").max_height(320.0).show_rows(ui, h, rows.len(), |ui, range| {
+            for i in range {
+                let r = &rows[i];
+                let text = format!("{}  {:<8} {:>14}  {}", time_text(r.t), r.mode, r.hz.map(freq_text).unwrap_or_default(), r.s);
+                ui.selectable_value(&mut self.selected, Some(i), egui::RichText::new(text).monospace());
+            }
+        });
         if let Some(r) = self.selected.and_then(|i| rows.get(i)) {
             ui.separator();
             ui.label(egui::RichText::new(&r.s).strong());
@@ -405,12 +376,7 @@ impl Panel for HistoryPanel {
         ui.separator();
         ui.collapsing("Storage", |ui| {
             let st = store.stats();
-            ui.label(format!(
-                "{} decodes, {:.1} MB in {}",
-                st.records,
-                st.bytes as f64 / 1e6,
-                store.history_dir().display()
-            ));
+            ui.label(format!("{} decodes, {:.1} MB in {}", st.records, st.bytes as f64 / 1e6, store.history_dir().display()));
             if st.dropped > 0 || st.write_errors > 0 {
                 ui.colored_label(
                     egui::Color32::YELLOW,
@@ -473,12 +439,7 @@ struct SessionsPanel {
 
 impl SessionsPanel {
     fn new(sh: Sh) -> Self {
-        SessionsPanel {
-            sh,
-            selected: None,
-            note: String::new(),
-            with_decodes: true,
-        }
+        SessionsPanel { sh, selected: None, note: String::new(), with_decodes: true }
     }
 }
 
@@ -502,30 +463,24 @@ impl Panel for SessionsPanel {
         let list = store.sessions();
         let now = util::now_ms();
         ui.label(format!("{} sessions (one per start or change of mode)", list.len()));
-        egui::ScrollArea::vertical()
-            .id_salt("store-sess-rows")
-            .max_height(300.0)
-            .show(ui, |ui| {
-                for s in list.iter() {
-                    let text = format!(
-                        "{} {}  {:<8} {:>14}  {:>6} s  {} decodes{}{}",
-                        if s.starred { "*" } else { " " },
-                        time_text(s.start),
-                        s.mode,
-                        freq_text(s.hz),
-                        s.duration_ms(now) / 1000,
-                        s.decodes,
-                        if s.active() { "  (running)" } else { "" },
-                        if s.note.is_empty() { String::new() } else { format!("  - {}", s.note) }
-                    );
-                    if ui
-                        .selectable_value(&mut self.selected, Some(s.id), egui::RichText::new(text).monospace())
-                        .clicked()
-                    {
-                        self.note = s.note.clone();
-                    }
+        egui::ScrollArea::vertical().id_salt("store-sess-rows").max_height(300.0).show(ui, |ui| {
+            for s in list.iter() {
+                let text = format!(
+                    "{} {}  {:<8} {:>14}  {:>6} s  {} decodes{}{}",
+                    if s.starred { "*" } else { " " },
+                    time_text(s.start),
+                    s.mode,
+                    freq_text(s.hz),
+                    s.duration_ms(now) / 1000,
+                    s.decodes,
+                    if s.active() { "  (running)" } else { "" },
+                    if s.note.is_empty() { String::new() } else { format!("  - {}", s.note) }
+                );
+                if ui.selectable_value(&mut self.selected, Some(s.id), egui::RichText::new(text).monospace()).clicked() {
+                    self.note = s.note.clone();
                 }
-            });
+            }
+        });
         let Some(s) = self.selected.and_then(|id| list.iter().find(|s| s.id == id)) else {
             return;
         };
@@ -630,10 +585,8 @@ impl MemoriesPanel {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
-            .set_title("Import memories")
-            .add_filter("Frequency lists", &["json", "csv", "xml", "txt"])
-            .pick_file()
+        let Some(path) =
+            rfd::FileDialog::new().set_title("Import memories").add_filter("Frequency lists", &["json", "csv", "xml", "txt"]).pick_file()
         else {
             return;
         };
@@ -691,6 +644,46 @@ impl Panel for MemoriesPanel {
         }
     }
 
+    fn slot_ui(&mut self, slot: Slot, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> bool {
+        if slot != Slot::KnownFrequencies {
+            return false;
+        }
+        // the built-in table and the user's memories of this mode
+        let mode = cx.mode.as_str();
+        let mut known: Vec<(u64, String)> = freqdb::builtin()
+            .iter()
+            .filter(|e| e.mode == mode)
+            .map(|e| (e.hz, format!("{} MHz  {}", memory::freq_mhz_text(e.hz), e.name)))
+            .collect();
+        known.extend(
+            self.bank()
+                .all()
+                .iter()
+                .filter(|m| m.mode == mode)
+                .map(|m| (m.freq_hz, format!("{} MHz  {} *", memory::freq_mhz_text(m.freq_hz), m.name))),
+        );
+        let mut pick = None;
+        egui::ComboBox::from_id_salt("side-known-freqs")
+            .selected_text(format!("Known frequencies ({})", known.len()))
+            .width(ui.available_width() - 8.0)
+            .show_ui(ui, |ui| {
+                if known.is_empty() {
+                    ui.weak("None for this mode. Store one in Memories.");
+                }
+                for (hz, label) in &known {
+                    if ui.selectable_label(false, label).clicked() {
+                        pick = Some(*hz);
+                    }
+                }
+            })
+            .response
+            .on_hover_text("Built-in frequencies of the mode, and your memories (*)");
+        if let Some(hz) = pick {
+            tune_to(cx, hz as f64, "");
+        }
+        true
+    }
+
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         self.bank();
         let here = cx.center + cx.offset;
@@ -716,13 +709,13 @@ impl Panel for MemoriesPanel {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.q.text).hint_text("find (name, tag, MHz)").desired_width(160.0));
             ui.checkbox(&mut self.q.favourites_only, "favourites");
-            egui::ComboBox::from_id_salt("store-mem-sort")
-                .selected_text(format!("{:?}", self.sort))
-                .show_ui(ui, |ui| {
-                    for s in [MemorySort::Manual, MemorySort::Name, MemorySort::Frequency, MemorySort::LastUsed, MemorySort::Group, MemorySort::Mode] {
-                        ui.selectable_value(&mut self.sort, s, format!("{s:?}"));
-                    }
-                });
+            egui::ComboBox::from_id_salt("store-mem-sort").selected_text(format!("{:?}", self.sort)).show_ui(ui, |ui| {
+                for s in
+                    [MemorySort::Manual, MemorySort::Name, MemorySort::Frequency, MemorySort::LastUsed, MemorySort::Group, MemorySort::Mode]
+                {
+                    ui.selectable_value(&mut self.sort, s, format!("{s:?}"));
+                }
+            });
         });
         let view = {
             let bank = self.bank.as_ref().expect("loaded above");
@@ -735,27 +728,24 @@ impl Panel for MemoriesPanel {
             let bank = self.bank.as_ref().expect("loaded above");
             view.iter().map(|&i| bank.all()[i].clone()).collect()
         };
-        egui::ScrollArea::vertical()
-            .id_salt("store-mem-rows")
-            .max_height(280.0)
-            .show(ui, |ui| {
-                for m in &rows {
-                    let text = format!(
-                        "{} {:>13}  {:<8} {}{}",
-                        if m.favourite { "*" } else { " " },
-                        memory::freq_mhz_text(m.freq_hz) + " MHz",
-                        m.mode,
-                        m.name,
-                        if m.group.is_empty() { String::new() } else { format!("  [{}]", m.group) }
-                    );
-                    let r = ui.selectable_value(&mut self.selected, Some(m.id), egui::RichText::new(text).monospace());
-                    if r.double_clicked() {
-                        tune_to(cx, m.freq_hz as f64, &m.mode);
-                        self.bank().touch(m.id, 0);
-                        self.dirty = true;
-                    }
+        egui::ScrollArea::vertical().id_salt("store-mem-rows").max_height(280.0).show(ui, |ui| {
+            for m in &rows {
+                let text = format!(
+                    "{} {:>13}  {:<8} {}{}",
+                    if m.favourite { "*" } else { " " },
+                    memory::freq_mhz_text(m.freq_hz) + " MHz",
+                    m.mode,
+                    m.name,
+                    if m.group.is_empty() { String::new() } else { format!("  [{}]", m.group) }
+                );
+                let r = ui.selectable_value(&mut self.selected, Some(m.id), egui::RichText::new(text).monospace());
+                if r.double_clicked() {
+                    tune_to(cx, m.freq_hz as f64, &m.mode);
+                    self.bank().touch(m.id, 0);
+                    self.dirty = true;
                 }
-            });
+            }
+        });
         if let Some(m) = self.selected.and_then(|id| self.bank.as_ref().and_then(|b| b.find(id)).cloned()) {
             ui.horizontal(|ui| {
                 if ui.button("Recall").clicked() {
@@ -807,13 +797,14 @@ impl Panel for MemoriesPanel {
             }
             ui.horizontal(|ui| {
                 let names: Vec<&str> = freqdb::BUILTIN_LISTS.iter().map(|l| l.name).collect();
-                egui::ComboBox::from_id_salt("store-mem-builtin")
-                    .selected_text(names[self.builtin_list.min(names.len() - 1)])
-                    .show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("store-mem-builtin").selected_text(names[self.builtin_list.min(names.len() - 1)]).show_ui(
+                    ui,
+                    |ui| {
                         for (i, n) in names.iter().enumerate() {
                             ui.selectable_value(&mut self.builtin_list, i, *n);
                         }
-                    });
+                    },
+                );
                 ui.add(egui::TextEdit::singleline(&mut self.region).hint_text("region (EU, US...)").desired_width(80.0));
                 if ui.button("Add built-in list").clicked() {
                     let l = &freqdb::BUILTIN_LISTS[self.builtin_list.min(freqdb::BUILTIN_LISTS.len() - 1)];
@@ -834,13 +825,11 @@ impl Panel for MemoriesPanel {
             if ui.button("Import...").clicked() {
                 self.import();
             }
-            egui::ComboBox::from_id_salt("store-mem-fmt")
-                .selected_text(self.export_fmt.name())
-                .show_ui(ui, |ui| {
-                    for f in ListFormat::ALL {
-                        ui.selectable_value(&mut self.export_fmt, f, f.name());
-                    }
-                });
+            egui::ComboBox::from_id_salt("store-mem-fmt").selected_text(self.export_fmt.name()).show_ui(ui, |ui| {
+                for f in ListFormat::ALL {
+                    ui.selectable_value(&mut self.export_fmt, f, f.name());
+                }
+            });
             if ui.button("Export...").clicked() {
                 self.export();
             }
@@ -905,12 +894,7 @@ struct BandPlansPanel {
 
 impl BandPlansPanel {
     fn new(sh: Sh) -> Self {
-        BandPlansPanel {
-            sh,
-            reg: None,
-            plan: String::new(),
-            status: String::new(),
-        }
+        BandPlansPanel { sh, reg: None, plan: String::new(), status: String::new() }
     }
 }
 
@@ -1051,12 +1035,7 @@ struct PresetsPanel {
 
 impl PresetsPanel {
     fn new(sh: Sh) -> Self {
-        PresetsPanel {
-            sh,
-            store: None,
-            name: String::new(),
-            status: String::new(),
-        }
+        PresetsPanel { sh, store: None, name: String::new(), status: String::new() }
     }
 
     fn path(&self) -> PathBuf {
@@ -1098,6 +1077,18 @@ impl PresetsPanel {
     }
 }
 
+impl PresetsPanel {
+    fn load_store(&mut self) {
+        if self.store.is_none() {
+            let (s, notes) = preset::Store::load(&self.path()).unwrap_or_else(|e| (preset::Store::default(), e));
+            if !notes.is_empty() {
+                self.status = notes;
+            }
+            self.store = Some(s);
+        }
+    }
+}
+
 impl Panel for PresetsPanel {
     fn id(&self) -> &'static str {
         "store_presets"
@@ -1109,14 +1100,36 @@ impl Panel for PresetsPanel {
         PanelGroup::Data
     }
 
-    fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
-        if self.store.is_none() {
-            let (s, notes) = preset::Store::load(&self.path()).unwrap_or_else(|e| (preset::Store::default(), e));
-            if !notes.is_empty() {
-                self.status = notes;
-            }
-            self.store = Some(s);
+    fn slot_ui(&mut self, slot: Slot, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> bool {
+        if slot != Slot::Presets {
+            return false;
         }
+        self.load_store();
+        let mode = cx.mode.as_str().to_string();
+        let list: Vec<Preset> = self.store.as_ref().expect("loaded above").for_mode(&mode).into_iter().cloned().collect();
+        let mut apply = None;
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Presets").on_hover_text("Save, import and manage the presets").clicked() {
+                cx.open_panel("store_presets");
+            }
+            for p in list.iter().take(8) {
+                if ui.small_button(&p.name).on_hover_text("Apply this preset").clicked() {
+                    apply = Some(p.clone());
+                }
+            }
+        });
+        if let Some(p) = apply {
+            self.apply(&p, cx);
+            if let Some(s) = self.store.as_mut() {
+                s.touch(&p.id);
+            }
+            self.persist();
+        }
+        true
+    }
+
+    fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
+        self.load_store();
         let mode = cx.mode.as_str().to_string();
         ui.label(format!("Presets for {mode}"));
         let list: Vec<Preset> = self.store.as_ref().expect("loaded above").for_mode(&mode).into_iter().cloned().collect();
@@ -1212,14 +1225,7 @@ struct BackupPanel {
 
 impl BackupPanel {
     fn new(sh: Sh) -> Self {
-        BackupPanel {
-            sh,
-            ticked: vec![true; backup::CATALOG.len()],
-            job: None,
-            restore: None,
-            replace: false,
-            status: String::new(),
-        }
+        BackupPanel { sh, ticked: vec![true; backup::CATALOG.len()], job: None, restore: None, replace: false, status: String::new() }
     }
 }
 
@@ -1246,12 +1252,7 @@ impl Panel for BackupPanel {
         for (i, item) in backup::CATALOG.iter().enumerate() {
             ui.checkbox(&mut self.ticked[i], item.label);
         }
-        let ids: Vec<&'static str> = backup::CATALOG
-            .iter()
-            .zip(&self.ticked)
-            .filter(|(_, t)| **t)
-            .map(|(d, _)| d.id)
-            .collect();
+        let ids: Vec<&'static str> = backup::CATALOG.iter().zip(&self.ticked).filter(|(_, t)| **t).map(|(d, _)| d.id).collect();
         ui.horizontal(|ui| {
             if ui.button("Make a backup...").clicked()
                 && self.job.is_none()
@@ -1327,12 +1328,7 @@ struct PacksPanel {
 
 impl PacksPanel {
     fn new(sh: Sh) -> Self {
-        PacksPanel {
-            sh,
-            mgr: None,
-            allow_network: false,
-            status: String::new(),
-        }
+        PacksPanel { sh, mgr: None, allow_network: false, status: String::new() }
     }
 }
 
@@ -1349,9 +1345,7 @@ impl Panel for PacksPanel {
 
     fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
         let root = self.sh.borrow_mut().root();
-        let mgr = self.mgr.get_or_insert_with(|| {
-            packs::PackManager::new(&root, &onair_store::default_cache(&root))
-        });
+        let mgr = self.mgr.get_or_insert_with(|| packs::PackManager::new(&root, &onair_store::default_cache(&root)));
         ui.label("Packs are files for use without the internet. Nothing is fetched until you press Get.");
         if ui
             .checkbox(&mut self.allow_network, "Allow data pack downloads (this build has no HTTPS fetcher yet: only file:// packs work)")
