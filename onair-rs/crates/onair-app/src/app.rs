@@ -76,6 +76,7 @@ struct Sent {
     fft: Option<usize>,
     station: Option<Station>,
     dc_removal: Option<bool>,
+    iq_correction: Option<bool>,
     bias_tee: Option<bool>,
     ppm: Option<f64>,
     cleanup: Option<CleanupBank>,

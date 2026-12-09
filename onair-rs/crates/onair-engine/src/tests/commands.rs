@@ -76,6 +76,8 @@ fn commands_work() {
             .is_some_and(|t| t.starts_with("antenna power"))
     });
     assert!(e.send(Command::SetDcRemoval(true)));
+    assert!(!s.iq_correction && e.send(Command::SetIqCorrection(true)));
+    wait_for(&e, 5.0, |s| s.iq_correction);
     assert!(
         e.send(Command::SetVolume(0.3))
             && e.send(Command::SetMute(true))

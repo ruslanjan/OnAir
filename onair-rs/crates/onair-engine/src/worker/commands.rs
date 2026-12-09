@@ -100,6 +100,10 @@ impl Worker {
                 self.dc_remove = on;
                 self.dc = Complex32::default();
             }
+            Command::SetIqCorrection(on) => {
+                self.iq_correct = on;
+                self.iq.reset();
+            }
             Command::SetBiasTee(on) => {
                 self.bias_tee = Some(on);
                 if let Some(s) = self.source.as_mut()

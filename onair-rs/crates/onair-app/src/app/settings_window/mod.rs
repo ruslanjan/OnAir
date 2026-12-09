@@ -192,6 +192,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.gain_auto = d.gain_auto;
             s.gain_db = d.gain_db;
             s.dc_removal = d.dc_removal;
+            s.iq_correction = d.iq_correction;
             s.ppm = d.ppm;
             s.bias_tee = d.bias_tee;
         }

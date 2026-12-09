@@ -176,9 +176,12 @@ impl OnAirApp {
                 .on_hover_text("Remove the spike at the centre of the band that most radios make");
             ui.end_row();
             ui.weak("IQ");
-            let mut iq = false;
-            ui.add_enabled(false, egui::Checkbox::new(&mut iq, "IQ correction"))
-                .on_disabled_hover_text("IQ imbalance correction is not in the Rust engine yet.");
+            let skipped = self.s.iq_correction && onair_engine::iq_not_circular(self.s.mode);
+            ui.checkbox(&mut self.s.iq_correction, "IQ correction").on_hover_text(if skipped {
+                "Not used in this mode: its signal is not symmetrical around the centre, and the correction would damage it."
+            } else {
+                "Removes the mirror image that the IQ imbalance of a radio makes. The imbalance is measured from the signal."
+            });
             ui.end_row();
         });
     }

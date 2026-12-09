@@ -92,6 +92,10 @@ pub enum Command {
     /// Remove the DC spike of the radio (on by default). Off keeps the
     /// samples as the source gives them.
     SetDcRemoval(bool),
+    /// Remove the mirror image that the IQ imbalance of the radio makes
+    /// (off by default). Not applied to the modes whose signal is not
+    /// circular around the centre, see [`iq_not_circular`].
+    SetIqCorrection(bool),
     /// Antenna power (bias-tee) of the radio. It is kept and applied again
     /// when the radio opens. A source that cannot do it gives an error.
     SetBiasTee(bool),
@@ -200,6 +204,8 @@ pub struct Snapshot {
     pub adc_peak_db: Option<f32>,
     /// The engine removes the DC spike (`Command::SetDcRemoval`).
     pub dc_removal: bool,
+    /// The IQ correction is on (`Command::SetIqCorrection`).
+    pub iq_correction: bool,
     /// The audio clean-up of the sound played now.
     pub cleanup: CleanupState,
     /// The radio settings in use (`Command::SetRadioSettings`).
@@ -382,4 +388,13 @@ impl Drop for Engine {
             let _ = t.join();
         }
     }
+}
+
+/// True for the modes whose signal is not circular around the centre
+/// (carriers on the two sides, pulses of one phase). The blind estimate of
+/// the IQ correction would take such a signal for an imbalance, so the
+/// engine does not correct these modes (`notCircular` in the C++ app).
+pub fn iq_not_circular(mode: ModeId) -> bool {
+    const IDS: &[&str] = &["atv", "dtmb", "uat", "nfc", "sferics", "ltpos", "uplink", "riometer", "schumann", "whistler"];
+    IDS.contains(&mode.0)
 }

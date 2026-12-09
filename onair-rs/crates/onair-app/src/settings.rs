@@ -213,6 +213,7 @@ pub struct Settings {
     pub scan_tab: String,
     /// The engine removes the radio's DC spike.
     pub dc_removal: bool,
+    pub iq_correction: bool,
     /// Antenna power (bias-tee) of the radio.
     pub bias_tee: bool,
     /// Frequency correction of the radio's clock, in ppm.
@@ -285,6 +286,7 @@ impl Default for Settings {
             ham_tab: String::new(),
             scan_tab: String::new(),
             dc_removal: true,
+            iq_correction: false,
             bias_tee: false,
             ppm: 0.0,
             zoom: 1.0,

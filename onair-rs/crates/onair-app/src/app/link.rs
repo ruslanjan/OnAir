@@ -143,6 +143,7 @@ impl OnAirApp {
             self.poke();
         }
         push!(dc_removal, s.dc_removal, Command::SetDcRemoval(s.dc_removal));
+        push!(iq_correction, s.iq_correction, Command::SetIqCorrection(s.iq_correction));
         if self.sent.bias_tee != Some(s.bias_tee) && (s.bias_tee || self.sent.bias_tee.is_some()) {
             // the bias-tee is sent once the user turned it on (off is the radio's own default)
             if self.send(Command::SetBiasTee(s.bias_tee)) {
