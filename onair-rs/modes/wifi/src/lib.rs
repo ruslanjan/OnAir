@@ -12,6 +12,7 @@
 
 use onair_core::{ModeDef, ModeInfo};
 
+pub mod auracast;
 pub mod ble;
 pub mod bletrk;
 pub mod btc;
@@ -107,5 +108,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: || Box::new(btc::rx::BtcReceiver::new()),
         generator: Some(|| Box::new(btc::BtcTestGen::default())),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: auracast::ID,
+            name: "Auracast",
+            group: NETS,
+            blurb: "Auracast: Bluetooth LE Audio broadcasts, their names, programs and codecs from their announcements",
+            default_frequency: auracast::CENTER,
+            sample_rate: auracast::RATE,
+            source_rate: auracast::RATE,
+            bandwidth: 16e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "auracast le audio broadcast bluetooth lc3 big bis base biginfo broadcast audio announcement assistive listening 2.4 ghz 2440",
+        },
+        receiver: || Box::new(auracast::rx::AuracastReceiver::new()),
+        generator: Some(|| Box::new(auracast::AuracastGen::default())),
     },
 ];

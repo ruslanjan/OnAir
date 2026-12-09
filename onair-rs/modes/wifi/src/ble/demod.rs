@@ -154,8 +154,20 @@ impl Demod {
             let bit = u32::from(sm > (self.mean_sum / MEAN as f64) as f32);
             self.reg[ph] = (self.reg[ph] >> 1) | bit << 31;
             if self.g >= self.skip_until {
+                let level = (self.mean_sum / MEAN as f64) as f32;
                 for (i, &aa) in self.aas.iter().enumerate() {
-                    let e = (self.reg[ph] ^ aa).count_ones();
+                    let mut e = (self.reg[ph] ^ aa).count_ones();
+                    if (2..=8).contains(&e) {
+                        // the early bits were sliced while the running mean still held the noise before the packet: slice the
+                        // access address again against the level of now (preamble and access address)
+                        let mut r = 0u32;
+                        for k in 0..32 {
+                            if self.at(self.g - (31 - k) * SPS) > level {
+                                r |= 1 << k;
+                            }
+                        }
+                        e = e.min((r ^ aa).count_ones());
+                    }
                     if e <= 1 {
                         self.cands.push_back(Cand {
                             at: self.g,
