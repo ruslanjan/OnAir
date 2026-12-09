@@ -57,7 +57,10 @@ pub fn decode_header(h: &[u8]) -> Option<Header> {
     let payload_at = HEADER + if bits == 8 { 4 } else { 0 };
     let pair = bits as usize / 4;
     let rate = w(8);
-    if rate == 0 || (size as usize) < payload_at || (size as usize - payload_at) % pair != 0 {
+    if rate == 0
+        || (size as usize) < payload_at
+        || !(size as usize - payload_at).is_multiple_of(pair)
+    {
         return None;
     }
     let samples = ((size as usize - payload_at) / pair) as u32;

@@ -385,10 +385,7 @@ mod tests {
             let mut regs = std::collections::HashMap::new();
             let mut started = false;
             let mut sent = 0u32;
-            loop {
-                let Ok((n, from)) = radio.recv_from(&mut b) else {
-                    break;
-                };
+            while let Ok((n, from)) = radio.recv_from(&mut b) {
                 match (n, b[2]) {
                     (63, 2) => {
                         let mut r = [0u8; 60];
