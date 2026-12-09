@@ -1,7 +1,9 @@
 # onair-ham
 
 Amateur radio for OnAir: logbook (ADIF), DXCC, spots and contests, the CW keyer, the APRS board, the antenna designer, repeater lists,
-Winlink, EchoLink and the map badges. This crate is logic only. The panels are in `crates/onair-app/src/panels/ham.rs`.
+Winlink, EchoLink and the map badges. This crate is logic only. The panels are in `crates/onair-app/src/panels/ham.rs` (menu "Ham"):
+Logbook, Spots, APRS board, CW keyer, Antenna designer, Repeaters, Winlink and EchoLink. File and network work runs on worker threads;
+the panels only poll for the results.
 
 Platform package `ham` (number 8): see [docs/PLATFORM_PLAN.md](../../docs/PLATFORM_PLAN.md).
 

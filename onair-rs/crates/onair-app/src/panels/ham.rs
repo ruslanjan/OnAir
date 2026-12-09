@@ -20,6 +20,7 @@ use onair_ham::dxcc::DxccDb;
 use onair_ham::echolink::client::{Client, ClientConfig, directory_list};
 use onair_ham::echolink::proto::{DIRECTORY_PORT, Station as ElStation, search_stations};
 use onair_ham::echolink::session::QsoState;
+use onair_ham::keyer::{KeyerCfg, KeyerMode, keyer_audio, keyer_decode, keyer_text};
 use onair_ham::log::{Award, Logbook, Mark, award_table, log_stats};
 use onair_ham::repeaters::{Repeater, nearest, parse_csv};
 use onair_ham::spots::{SpotBook, hhmm};
@@ -40,6 +41,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
         Box::new(LogPanel::default()),
         Box::new(SpotsPanel::default()),
         Box::new(AprsPanel::default()),
+        Box::new(KeyerPanel::default()),
         Box::new(AntennaPanel::default()),
         Box::new(RepeaterPanel::default()),
         Box::new(WinlinkPanel::default()),
@@ -81,6 +83,12 @@ impl<T: Send + 'static> Job<T> {
                 None
             }
         }
+    }
+}
+
+impl<T> Default for Job<T> {
+    fn default() -> Self {
+        Job(None)
     }
 }
 
@@ -280,7 +288,9 @@ impl LogPanel {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, row_h, self.hits.len(), |ui, range| {
             egui::Grid::new("ham_log_grid").striped(true).num_columns(8).show(ui, |ui| {
                 for &i in &self.hits[range] {
-                    let Some(q) = self.book.qsos().get(i) else { continue };
+                    let Some(q) = self.book.qsos().get(i) else {
+                        continue;
+                    };
                     let (y, mo, d, h, mi, _) = onair_ham::adif::civil(q.start_utc);
                     ui.label(format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}"));
                     ui.label(RichText::new(&q.call).strong());
@@ -684,6 +694,146 @@ impl Panel for AprsPanel {
     }
 }
 
+// ---------------------------------------------------------------- CW keyer
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct KeyerSettings {
+    cfg: KeyerCfg,
+    tone_hz: f64,
+    memories: Vec<String>,
+}
+
+impl Default for KeyerSettings {
+    fn default() -> Self {
+        KeyerSettings {
+            cfg: KeyerCfg::default(),
+            tone_hz: 700.0,
+            memories: vec!["CQ CQ CQ DE {CALL} {CALL} K".into(), "TU 5NN".into(), "{CALL}".into(), "AGN?".into()],
+        }
+    }
+}
+
+/// 16-bit mono WAV.
+fn wav_bytes(a: &[f32], rate: u32) -> Vec<u8> {
+    let data = (a.len() * 2) as u32;
+    let mut v = Vec::with_capacity(44 + data as usize);
+    v.extend_from_slice(b"RIFF");
+    v.extend_from_slice(&(36 + data).to_le_bytes());
+    v.extend_from_slice(b"WAVEfmt ");
+    v.extend_from_slice(&16u32.to_le_bytes());
+    v.extend_from_slice(&1u16.to_le_bytes());
+    v.extend_from_slice(&1u16.to_le_bytes());
+    v.extend_from_slice(&rate.to_le_bytes());
+    v.extend_from_slice(&(rate * 2).to_le_bytes());
+    v.extend_from_slice(&2u16.to_le_bytes());
+    v.extend_from_slice(&16u16.to_le_bytes());
+    v.extend_from_slice(b"data");
+    v.extend_from_slice(&data.to_le_bytes());
+    for x in a {
+        v.extend_from_slice(&((x.clamp(-1.0, 1.0) * 32767.0 * 0.8) as i16).to_le_bytes());
+    }
+    v
+}
+
+/// The CW keyer: the memories as key timing and as a keyed tone (saved as WAV). Nothing is transmitted here.
+#[derive(Default)]
+struct KeyerPanel {
+    s: KeyerSettings,
+    text: String,
+    info: String,
+    job: Job<Result<String, String>>,
+}
+
+impl KeyerPanel {
+    fn expand(&self, t: &str, call: &str) -> String {
+        t.replace("{CALL}", if call.is_empty() { "N0CALL" } else { call })
+    }
+}
+
+impl Panel for KeyerPanel {
+    fn id(&self) -> &'static str {
+        "ham_keyer"
+    }
+    fn title(&self) -> &str {
+        "CW keyer"
+    }
+    fn group(&self) -> PanelGroup {
+        PanelGroup::Ham
+    }
+    fn tick(&mut self, _cx: &mut PanelCtx<'_>) {
+        if let Some(r) = self.job.poll() {
+            self.info = r.unwrap_or_else(|e| e);
+        }
+    }
+    fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
+        let c = &mut self.s.cfg;
+        ui.horizontal_wrapped(|ui| {
+            egui::ComboBox::from_label("Mode").selected_text(c.mode.name()).show_ui(ui, |ui| {
+                for m in KeyerMode::ALL {
+                    ui.selectable_value(&mut c.mode, m, m.name());
+                }
+            });
+            ui.add(egui::DragValue::new(&mut c.wpm).range(5.0..=60.0).speed(0.2).suffix(" WPM"));
+            ui.label("Weight");
+            ui.add(egui::DragValue::new(&mut c.weight).range(25.0..=75.0).speed(0.2).suffix(" %"));
+            ui.label("Dash");
+            ui.add(egui::DragValue::new(&mut c.dash_ratio).range(2.5..=4.5).speed(0.01));
+            ui.checkbox(&mut c.swap, "Swap paddles");
+            ui.label("Tone");
+            ui.add(egui::DragValue::new(&mut self.s.tone_hz).range(300.0..=1200.0).speed(1.0).suffix(" Hz"));
+        });
+        ui.separator();
+        let call = cx.station.callsign.clone();
+        let mut pick = None;
+        for (i, m) in self.s.memories.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(format!("M{}", i + 1));
+                ui.add(egui::TextEdit::singleline(m).desired_width(260.0));
+                if ui.button("Use").clicked() {
+                    pick = Some(i);
+                }
+            });
+        }
+        if let Some(i) = pick {
+            self.text = self.expand(&self.s.memories[i], &call);
+        }
+        ui.horizontal(|ui| {
+            ui.label("Text");
+            ui.add(egui::TextEdit::singleline(&mut self.text).desired_width(300.0));
+        });
+        ui.horizontal(|ui| {
+            let busy = self.job.running();
+            if ui.add_enabled(!self.text.trim().is_empty(), egui::Button::new("Check timing")).clicked() {
+                let e = keyer_text(&self.text, &self.s.cfg, 0.0);
+                let (back, wpm) = keyer_decode(&e);
+                let secs = e.last().map_or(0.0, |x| x.ms / 1000.0);
+                self.info = format!("{} key-downs, {secs:.1} s; read back at {wpm:.0} WPM: {back}", e.len() / 2);
+            }
+            if ui.add_enabled(!busy && !self.text.trim().is_empty(), egui::Button::new("Save tone as WAV")).clicked()
+                && let Some(path) = save_file("Save the keyed tone", "cw.wav")
+            {
+                let (text, cfg, hz) = (self.text.clone(), self.s.cfg, self.s.tone_hz);
+                self.job = Job::start(move || {
+                    let a = keyer_audio(&keyer_text(&text, &cfg, 0.0), hz, 48000.0, 5.0);
+                    std::fs::write(&path, wav_bytes(&a, 48000)).map_err(|e| e.to_string())?;
+                    Ok(format!("Saved {} ({:.1} s)", path.display(), a.len() as f64 / 48000.0))
+                });
+            }
+        });
+        if !self.info.is_empty() {
+            ui.label(&self.info);
+        }
+        ui.small("Nothing is transmitted here. A transmitter takes the keyer output through its own safety checks.");
+    }
+    fn save(&self) -> Option<String> {
+        serde_json::to_string(&self.s).ok()
+    }
+    fn load(&mut self, saved: &str) {
+        self.s = load_json(saved);
+    }
+}
+
 // ---------------------------------------------------------------- antenna designer
 
 #[derive(Serialize, Deserialize)]
@@ -711,6 +861,7 @@ struct AntennaPanel {
     s: AntSettings,
     params: Vec<onair_ham::antd::templates::TParam>,
     params_for: (String, u64),
+    params_job: Job<Vec<onair_ham::antd::templates::TParam>>,
     job: Option<Job<AntResult>>,
     cancel: Arc<AtomicBool>,
     result: Option<AntResult>,
@@ -790,9 +941,14 @@ impl Panel for AntennaPanel {
                 },
             );
         });
+        // the defaults of some templates are tuned by the solver: make them on a worker thread
+        if let Some(p) = self.params_job.poll() {
+            self.params = p;
+        }
         let key = (self.s.template.clone(), self.s.mhz.to_bits());
-        if self.params_for != key {
-            self.params = template_params(&self.s.template, self.s.mhz * 1e6);
+        if self.params_for != key && !self.params_job.running() {
+            let (id, f) = (self.s.template.clone(), self.s.mhz * 1e6);
+            self.params_job = Job::start(move || template_params(&id, f));
             self.params_for = key;
         }
         if let Some(t) = TEMPLATES.iter().find(|t| t.id == self.s.template) {
@@ -806,7 +962,7 @@ impl Panel for AntennaPanel {
             }
         });
         ui.horizontal(|ui| {
-            let busy = self.job.is_some();
+            let busy = self.job.is_some() || self.params_job.running();
             if ui.add_enabled(!busy, egui::Button::new("Compute")).clicked() {
                 self.compute();
             }
@@ -1364,12 +1520,12 @@ mod tests {
     #[test]
     fn panel_ids_and_settings() {
         let p = panels();
-        assert_eq!(p.len(), 7);
+        assert_eq!(p.len(), 8);
         let mut ids: Vec<_> = p.iter().map(|x| x.id()).collect();
         assert!(ids.iter().all(|i| i.starts_with("ham_")));
         ids.sort();
         ids.dedup();
-        assert_eq!(ids.len(), 7);
+        assert_eq!(ids.len(), 8);
         for mut x in panels() {
             x.load("not json");
             x.load("{}");
@@ -1381,5 +1537,14 @@ mod tests {
         // network use is off by default
         assert!(!WlSettings::default().wl.telnet_enabled);
         assert!(!ElSettings::default().network_enabled);
+    }
+
+    #[test]
+    fn wav_header() {
+        let w = wav_bytes(&[0.0, 1.0, -1.0], 48000);
+        assert_eq!(w.len(), 44 + 6);
+        assert_eq!(&w[0..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes([w[24], w[25], w[26], w[27]]), 48000);
+        assert_eq!(i16::from_le_bytes([w[46], w[47]]), (32767.0 * 0.8) as i16);
     }
 }
