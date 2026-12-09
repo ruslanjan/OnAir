@@ -18,6 +18,16 @@ use onair_modes::registry;
 /// The reason a control is off when the open radio does not have it.
 const NOT_THIS_RADIO: &str = "The radio that is open now does not have this setting.";
 
+/// A sub-heading inside a section of the left panel ("Record", "Level"),
+/// with a rule to the right edge, as in the C++ app.
+fn sub_heading(ui: &mut Ui, text: &str) {
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        ui.weak(text);
+        ui.add(egui::Separator::default().horizontal());
+    });
+}
+
 impl OnAirApp {
     /// Diagnostics for a bug report: version, source, mode, state, errors.
     pub(super) fn diagnostics(&self) -> String {
@@ -53,24 +63,27 @@ impl OnAirApp {
             });
         });
         egui::ScrollArea::vertical().id_salt("left-panel-scroll").auto_shrink([false, false]).show(ui, |ui| {
-            CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| self.source_part(ui));
-            CollapsingHeader::new(RichText::new("Record").strong()).default_open(true).show(ui, |ui| {
+            // the sections of the C++ app: Source (Radio, Record, Listen),
+            // Gain (Level, Corrections, Antenna power, Radio settings, Presets)
+            CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| {
+                self.source_part(ui);
+                sub_heading(ui, "Record");
                 if !self.panel_slot(ui, Slot::Record) {
                     ui.weak("No recorder in this build");
                 }
+                sub_heading(ui, "Listen");
+                self.listen_part(ui);
             });
-            CollapsingHeader::new(RichText::new("Listen").strong()).default_open(true).show(ui, |ui| self.listen_part(ui));
-            CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| self.gain_part(ui));
-            CollapsingHeader::new(RichText::new("Corrections").strong()).default_open(true).show(ui, |ui| self.corrections_part(ui));
-            CollapsingHeader::new(RichText::new("Antenna power").strong()).default_open(true).show(ui, |ui| self.antenna_part(ui));
-            let r = CollapsingHeader::new(RichText::new("Radio settings").strong())
-                .open(self.more.show_once("radio"))
-                .show(ui, |ui| self.radio_part(ui));
-            self.more.scroll_once("radio", &r.header_response);
-            CollapsingHeader::new(RichText::new("Presets").strong()).default_open(true).show(ui, |ui| {
-                if !self.panel_slot(ui, Slot::Presets) {
-                    ui.weak("No presets in this build");
-                }
+            CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| {
+                sub_heading(ui, "Level");
+                self.gain_part(ui);
+                sub_heading(ui, "Corrections");
+                self.corrections_part(ui);
+                sub_heading(ui, "Antenna power");
+                self.antenna_part(ui);
+                let r = CollapsingHeader::new("Radio settings").open(self.more.show_once("radio")).show(ui, |ui| self.radio_part(ui));
+                self.more.scroll_once("radio", &r.header_response);
+                self.panel_slot(ui, Slot::Presets);
             });
             let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
             self.more.scroll_once("tuner", &r.header_response);
@@ -145,10 +158,6 @@ impl OnAirApp {
             ui.add_enabled(!self.s.gain_auto, egui::Slider::new(&mut self.s.gain_db, 0.0..=50.0).suffix(" dB").step_by(0.5))
                 .on_hover_text("Gain of the radio (sent at most 5 times per second while you drag)")
                 .on_disabled_hover_text("Set Auto gain to Off to set the gain");
-            ui.end_row();
-            ui.weak("Stages");
-            ui.add_enabled(false, egui::Label::new("LNA / mixer / VGA"))
-                .on_disabled_hover_text("The radios do not report their gain stages to the engine yet. Use the single gain.");
             ui.end_row();
         });
     }

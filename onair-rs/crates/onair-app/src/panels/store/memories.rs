@@ -206,6 +206,7 @@ impl Panel for MemoriesPanel {
 
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         self.bank();
+        ui.set_min_width(520.0);
         let here = cx.center + cx.offset;
         ui.horizontal(|ui| {
             ui.add(
@@ -269,6 +270,13 @@ impl Panel for MemoriesPanel {
             let bank = self.bank.as_ref().expect("loaded above");
             view.iter().map(|&i| bank.all()[i].clone()).collect()
         };
+        if rows.is_empty() {
+            ui.weak(if self.bank().is_empty() {
+                "No memories yet. Press the star beside the frequency to keep the tuned frequency and mode."
+            } else {
+                "No memory matches the search."
+            });
+        }
         egui::ScrollArea::vertical()
             .id_salt("store-mem-rows")
             .max_height(280.0)

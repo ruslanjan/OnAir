@@ -63,6 +63,8 @@ impl OnAirApp {
                 .id(egui::Id::unique(("platform-panel", p.id())))
                 .open(&mut open)
                 .default_size([420.0, 320.0])
+                // below the top bar, beside the left panel (not over the Start button)
+                .default_pos([380.0, 150.0])
                 .resizable(true)
                 .show(ctx, |ui| p.ui(ui, &mut cx));
             if !open {

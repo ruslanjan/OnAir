@@ -255,7 +255,7 @@ fn star_button(ui: &mut Ui, on: bool) -> egui::Response {
         let c = rect.center() + vec2(0.0, 1.0);
         let pt = |i: usize| {
             let a = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
-            let r = if i % 2 == 0 { 9.0 } else { 3.9 };
+            let r = if i.is_multiple_of(2) { 9.0 } else { 3.9 };
             c + vec2(a.cos(), a.sin()) * r
         };
         let gold = Color32::from_rgb(245, 200, 70);
