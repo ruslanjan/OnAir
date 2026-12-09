@@ -105,14 +105,17 @@ impl Panel for Radios {
         if devs.is_empty() {
             ui.weak("None found.");
         }
-        egui::Grid::new("sdr-radios").num_columns(3).striped(true).show(ui, |ui| {
-            for d in devs {
-                ui.label(&d.name);
-                ui.monospace(&d.driver);
-                ui.monospace(&d.args);
-                ui.end_row();
-            }
-        });
+        egui::Grid::new("sdr-radios")
+            .num_columns(3)
+            .striped(true)
+            .show(ui, |ui| {
+                for d in devs {
+                    ui.label(&d.name);
+                    ui.monospace(&d.driver);
+                    ui.monospace(&d.args);
+                    ui.end_row();
+                }
+            });
         ui.separator();
         ui.label(RichText::new("Serial ports (rig control)").strong());
         if ports.is_empty() {
@@ -141,7 +144,10 @@ const RIG_KINDS: [(&str, &str); 5] = [
     ("elecraft", "Elecraft CAT"),
     ("yaesu", "Yaesu CAT (FT-991, FT-710, FTDX)"),
 ];
-const ROT_KINDS: [(&str, &str); 2] = [("rotctld", "Hamlib rotctld (network)"), ("gs232", "Yaesu GS-232")];
+const ROT_KINDS: [(&str, &str); 2] = [
+    ("rotctld", "Hamlib rotctld (network)"),
+    ("gs232", "Yaesu GS-232"),
+];
 
 /// How to reach a rig or rotator; saved with the app settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -191,7 +197,10 @@ impl LinkSettings {
     fn ui(&mut self, ui: &mut Ui, id: &str, kinds: &[(&str, &str)]) {
         egui::Grid::new(id).num_columns(2).show(ui, |ui| {
             ui.label("Type");
-            let current = kinds.iter().find(|k| k.0 == self.kind).map_or(self.kind.as_str(), |k| k.1);
+            let current = kinds
+                .iter()
+                .find(|k| k.0 == self.kind)
+                .map_or(self.kind.as_str(), |k| k.1);
             egui::ComboBox::from_id_salt(format!("{id}-kind"))
                 .selected_text(current)
                 .width(240.0)
@@ -203,7 +212,10 @@ impl LinkSettings {
             ui.end_row();
             if !self.network() {
                 ui.label("Serial port");
-                ui.add(egui::TextEdit::singleline(&mut self.device).hint_text("/dev/ttyUSB0, COM3; empty: TCP"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.device)
+                        .hint_text("/dev/ttyUSB0, COM3; empty: TCP"),
+                );
                 ui.end_row();
                 ui.label("Baud rate");
                 ui.add(egui::DragValue::new(&mut self.baud).range(1200..=230_400));
@@ -272,7 +284,9 @@ impl Panel for RigPanel {
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let connected = self.worker.is_some();
-        ui.add_enabled_ui(!connected, |ui| self.s.link.ui(ui, "sdr-rig-link", &RIG_KINDS));
+        ui.add_enabled_ui(!connected, |ui| {
+            self.s.link.ui(ui, "sdr-rig-link", &RIG_KINDS)
+        });
         ui.horizontal(|ui| {
             if !connected && ui.button("Connect").clicked() {
                 let w = RigWorker::new();
@@ -289,27 +303,32 @@ impl Panel for RigPanel {
         };
         let st = w.status();
         ui.separator();
-        egui::Grid::new("sdr-rig-status").num_columns(2).show(ui, |ui| {
-            ui.label("State");
-            ui.label(match st.state {
-                State::Off => "connecting",
-                State::Up => "connected",
-                State::Down => "not answering (trying again)",
+        egui::Grid::new("sdr-rig-status")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("State");
+                ui.label(match st.state {
+                    State::Off => "connecting",
+                    State::Up => "connected",
+                    State::Down => "not answering (trying again)",
+                });
+                ui.end_row();
+                ui.label("Rig");
+                ui.label(&st.name);
+                ui.end_row();
+                ui.label("Dial");
+                ui.monospace(format!("{:.3} kHz", st.dial / 1e3));
+                ui.end_row();
+                ui.label("Mode");
+                ui.label(st.mode.map_or("-".to_owned(), |m| m.to_string()));
+                ui.end_row();
             });
-            ui.end_row();
-            ui.label("Rig");
-            ui.label(&st.name);
-            ui.end_row();
-            ui.label("Dial");
-            ui.monospace(format!("{:.3} kHz", st.dial / 1e3));
-            ui.end_row();
-            ui.label("Mode");
-            ui.label(st.mode.map_or("-".to_owned(), |m| m.to_string()));
-            ui.end_row();
-        });
         error_line(ui, &st.error);
         if st.dropped > 0 {
-            ui.weak(format!("{} commands dropped (the rig was busy)", st.dropped));
+            ui.weak(format!(
+                "{} commands dropped (the rig was busy)",
+                st.dropped
+            ));
         }
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.s.follow, "The receiver follows the rig");
@@ -325,7 +344,10 @@ impl Panel for RigPanel {
         ui.horizontal_wrapped(|ui| {
             ui.label("Mode:");
             for m in onair_rig::mode::ALL {
-                if ui.selectable_label(st.mode == Some(m), m.hamlib()).clicked() {
+                if ui
+                    .selectable_label(st.mode == Some(m), m.hamlib())
+                    .clicked()
+                {
                     w.send(RigCmd::SetMode(m));
                 }
             }
@@ -402,23 +424,35 @@ impl Panel for RotatorPanel {
     }
     fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
         let connected = self.worker.is_some();
-        ui.add_enabled_ui(!connected, |ui| self.s.link.ui(ui, "sdr-rot-link", &ROT_KINDS));
+        ui.add_enabled_ui(!connected, |ui| {
+            self.s.link.ui(ui, "sdr-rot-link", &ROT_KINDS)
+        });
         let before = self.s.cal();
         egui::CollapsingHeader::new("Calibration").show(ui, |ui| {
-            egui::Grid::new("sdr-rot-cal").num_columns(2).show(ui, |ui| {
-                ui.label("North offset (deg)");
-                ui.add(egui::DragValue::new(&mut self.s.az_offset).range(-180.0..=180.0).speed(0.5));
-                ui.end_row();
-                ui.label("Elevation offset (deg)");
-                ui.add(egui::DragValue::new(&mut self.s.el_offset).range(-20.0..=20.0).speed(0.1));
-                ui.end_row();
-                ui.label("Park azimuth / elevation");
-                ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut self.s.park_az).range(0.0..=360.0));
-                    ui.add(egui::DragValue::new(&mut self.s.park_el).range(0.0..=90.0));
+            egui::Grid::new("sdr-rot-cal")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label("North offset (deg)");
+                    ui.add(
+                        egui::DragValue::new(&mut self.s.az_offset)
+                            .range(-180.0..=180.0)
+                            .speed(0.5),
+                    );
+                    ui.end_row();
+                    ui.label("Elevation offset (deg)");
+                    ui.add(
+                        egui::DragValue::new(&mut self.s.el_offset)
+                            .range(-20.0..=20.0)
+                            .speed(0.1),
+                    );
+                    ui.end_row();
+                    ui.label("Park azimuth / elevation");
+                    ui.horizontal(|ui| {
+                        ui.add(egui::DragValue::new(&mut self.s.park_az).range(0.0..=360.0));
+                        ui.add(egui::DragValue::new(&mut self.s.park_el).range(0.0..=90.0));
+                    });
+                    ui.end_row();
                 });
-                ui.end_row();
-            });
         });
         if let Some(w) = &self.worker
             && self.s.cal() != before
@@ -443,20 +477,26 @@ impl Panel for RotatorPanel {
         let st = w.status();
         ui.separator();
         let deg = |v: Option<f64>| v.map_or("-".to_owned(), |x| format!("{x:.1} deg"));
-        egui::Grid::new("sdr-rot-status").num_columns(2).show(ui, |ui| {
-            ui.label("Rotator");
-            ui.label(if st.connected { st.name.as_str() } else { "connecting" });
-            ui.end_row();
-            ui.label("Azimuth");
-            ui.monospace(deg(st.corrected.az));
-            ui.end_row();
-            ui.label("Elevation");
-            ui.monospace(deg(st.corrected.el));
-            ui.end_row();
-            ui.label("Moving");
-            ui.label(if st.moving { "yes" } else { "no" });
-            ui.end_row();
-        });
+        egui::Grid::new("sdr-rot-status")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Rotator");
+                ui.label(if st.connected {
+                    st.name.as_str()
+                } else {
+                    "connecting"
+                });
+                ui.end_row();
+                ui.label("Azimuth");
+                ui.monospace(deg(st.corrected.az));
+                ui.end_row();
+                ui.label("Elevation");
+                ui.monospace(deg(st.corrected.el));
+                ui.end_row();
+                ui.label("Moving");
+                ui.label(if st.moving { "yes" } else { "no" });
+                ui.end_row();
+            });
         error_line(ui, &st.error);
         ui.horizontal(|ui| {
             ui.label("Azimuth");
@@ -491,7 +531,10 @@ mod tests {
     #[test]
     fn ids_and_specs() {
         let p = panels();
-        assert!(p.iter().all(|x| x.id().starts_with("sdr_") && x.group() == PanelGroup::Radio));
+        assert!(
+            p.iter()
+                .all(|x| x.id().starts_with("sdr_") && x.group() == PanelGroup::Radio)
+        );
         let mut l = LinkSettings {
             kind: "civ".into(),
             device: "/dev/ttyUSB0".into(),
