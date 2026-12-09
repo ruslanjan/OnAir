@@ -12,3 +12,4 @@ onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
 rustfft.workspace = true
+onair-mode-dmr.workspace = true

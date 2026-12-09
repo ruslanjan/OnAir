@@ -9,6 +9,7 @@ pub mod ltr;
 pub mod mpt1327;
 #[cfg(test)]
 mod testutil;
+pub mod tetradmo;
 
 use onair_core::{ModeDef, ModeInfo};
 
@@ -47,5 +48,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: ltr::receiver,
         generator: Some(ltr::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: tetradmo::ID,
+            name: "TETRA DMO",
+            group: "Two-way Radio",
+            blurb: "TETRA Direct Mode: DSB and DNB bursts, DM-SETUP and the calls",
+            default_frequency: 427.0e6,
+            sample_rate: 72_000.0,
+            source_rate: 240_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "tetra dmo direct mode",
+        },
+        receiver: tetradmo::receiver,
+        generator: Some(tetradmo::generator),
     },
 ];
