@@ -2440,6 +2440,7 @@ dependencies = [
 name = "onair-ham"
 version = "0.1.0"
 dependencies = [
+ "num-complex",
  "onair-core",
  "onair_ax25",
  "serde",

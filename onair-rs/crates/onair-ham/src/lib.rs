@@ -9,6 +9,7 @@
 //! `onair-app/src/panels/ham.rs`.
 
 pub mod adif;
+pub mod antd;
 pub mod aprs_board;
 pub mod band;
 pub mod contest;
