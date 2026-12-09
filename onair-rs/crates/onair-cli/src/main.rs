@@ -439,6 +439,14 @@ fn parse_host_port(s: &str) -> Option<(String, u16)> {
     Some((h.to_string(), p.parse().ok()?))
 }
 
+/// "LAT,LON" in degrees, in range.
+fn parse_station(t: &str) -> Option<onair_core::Station> {
+    let (a, b) = t.split_once(',')?;
+    let (lat, lon) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+    let s = onair_core::Station::default().at(lat, lon);
+    s.position.is_some().then_some(s)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -484,12 +492,4 @@ mod tests {
         assert_eq!(parse_host_port(":1234"), None);
         assert_eq!(parse_host_port("h:99999"), None);
     }
-}
-
-/// "LAT,LON" in degrees, in range.
-fn parse_station(t: &str) -> Option<onair_core::Station> {
-    let (a, b) = t.split_once(',')?;
-    let (lat, lon) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
-    let s = onair_core::Station::default().at(lat, lon);
-    s.position.is_some().then_some(s)
 }
