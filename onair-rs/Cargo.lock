@@ -3356,6 +3356,7 @@ dependencies = [
 name = "onair-sdr"
 version = "0.1.0"
 dependencies = [
+ "cpal",
  "log",
  "nusb",
  "onair-core",

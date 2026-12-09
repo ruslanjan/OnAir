@@ -27,6 +27,7 @@ pub mod net;
 pub mod openwebrx;
 pub mod realiq;
 pub mod sdrpp;
+pub mod soundcard;
 pub mod spyserver;
 pub mod tci;
 pub mod usb;
@@ -111,6 +112,7 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
         "tci" => Box::new(tci::TciSource::open(&a, rate)?),
         "iqstream" => Box::new(iqstream::IqStreamSource::open(&a, rate)?),
         "hermeslite2" | "hpsdr" => Box::new(hpsdr::HpsdrSource::open(&a, rate)?),
+        "audio" => Box::new(soundcard::SoundCardSource::open(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
                 "radio driver \"{driver}\" is not available"

@@ -13,3 +13,8 @@ onair-source.workspace = true
 nusb.workspace = true
 log.workspace = true
 onair_net = { path = "../../../rust/onair_net" }
+cpal = { workspace = true, optional = true }
+
+[features]
+default = ["audio"]
+audio = ["dep:cpal"]
