@@ -12,6 +12,7 @@
 use crate::util::Cf;
 use crossbeam_channel::{Receiver, Sender, TrySendError};
 use onair_core::{Hz, Source};
+#[cfg(feature = "engine")]
 use onair_engine::{Tap, TapCtx, TapEvent, TapMask, Tuning};
 use std::path::Path;
 use std::sync::Arc;
@@ -94,6 +95,7 @@ pub struct CaptureTap {
     tx: Sender<Block>,
 }
 
+#[cfg(feature = "engine")]
 impl Tap for CaptureTap {
     fn name(&self) -> &str {
         "tools capture"
@@ -332,8 +334,10 @@ pub fn save_sigmf(path: &Path, clip: &IqClip) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "engine")]
     use onair_core::ModeId;
 
+    #[cfg(feature = "engine")]
     fn tuning(rate: f64) -> Tuning {
         Tuning {
             mode: ModeId("fm"),
@@ -344,6 +348,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "engine")]
     #[test]
     fn copies_only_when_armed_and_stops_when_full() {
         let mut buf = CaptureBuffer::new(1000);
@@ -386,6 +391,7 @@ mod tests {
         assert_eq!(c.center, 100e6);
     }
 
+    #[cfg(feature = "engine")]
     #[test]
     fn full_queue_drops_and_counts() {
         let mut buf = CaptureBuffer::new(10_000_000);
@@ -409,6 +415,7 @@ mod tests {
         assert_eq!(buf.clip().center, 100e6 + 25e3);
     }
 
+    #[cfg(feature = "engine")]
     #[test]
     fn ring_keeps_the_newest() {
         let mut buf = CaptureBuffer::new(100);
