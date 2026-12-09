@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! Data bursts.
+
+use super::*;
+
+impl DmrReceiver {
+    pub(super) fn data_burst(
+        &mut self,
+        slot: usize,
+        cc: i32,
+        dt: i32,
+        z: &[f32; 144],
+        bits: &[u8; 264],
+    ) {
+        let mut pay = [0u8; 196];
+        pay[..98].copy_from_slice(&bits[..98]);
+        pay[98..].copy_from_slice(&bits[166..]);
+        self.slots[slot].last_burst = data_short(dt).to_string();
+        let bptc = |pay: &[u8; 196]| -> Option<([u8; 96], i32)> {
+            let mut info = [0u8; 96];
+            let r = bptc196_decode(pay, &mut info);
+            if r < 0 { None } else { Some((info, r)) }
+        };
+        match dt {
+            DT_VLC | DT_TLC => {
+                let Some((info, fixed)) = bptc(&pay) else {
+                    return self.bad();
+                };
+                let mut lc = [0u8; 9];
+                if lc_burst_decode(&info, dt == DT_TLC, &mut lc) < 0 {
+                    return self.bad();
+                }
+                self.good(fixed);
+                let f = parse_full_lc(&lc);
+                if f.flco != FLCO_GROUP_VOICE && f.flco != FLCO_UNIT_VOICE {
+                    return;
+                }
+                if dt == DT_VLC {
+                    self.start_call(slot, &f, false);
+                } else {
+                    let key = (u64::from(f.src) << 24) | u64::from(f.dst);
+                    let now = self.ring.n;
+                    let st = &self.slots[slot];
+                    if st.call.is_none() {
+                        if let Some((k, t)) = st.last_term
+                            && k == key
+                            && now - t < 8 * 48_000
+                        {
+                            self.slots[slot].last_term = Some((key, now));
+                            return; // hang time: the base station repeats the terminator
+                        }
+                        self.start_call(slot, &f, true);
+                    } else if st
+                        .call
+                        .as_ref()
+                        .is_some_and(|c| !c.ids || c.src != f.src || c.dst != f.dst)
+                    {
+                        self.start_call(slot, &f, true);
+                    }
+                    self.end_call(slot, true);
+                    self.slots[slot].last_term = Some((key, now));
+                }
+            }
+            DT_CSBK => {
+                let Some((info, fixed)) = bptc(&pay) else {
+                    return self.bad();
+                };
+                let Some(c) = csbk_parse(&info) else {
+                    return self.bad();
+                };
+                self.good(fixed);
+                self.end_by_data(slot);
+                if c.opcode == 0x3D && c.fid == 0 {
+                    return; // preamble: the data follows
+                }
+                let dst = be24(&c.data[2..]);
+                let src = be24(&c.data[5..]);
+                let key = (u64::from(c.opcode as u8) << 56)
+                    | (u64::from(c.fid as u8) << 48)
+                    | (u64::from(dst) << 24)
+                    | u64::from(src);
+                let now = self.ring.n;
+                if let Some((k, t)) = self.slots[slot].last_csbk
+                    && k == key
+                    && now - t < 3 * 48_000
+                {
+                    return;
+                }
+                self.slots[slot].last_csbk = Some((key, now));
+                let name = vendor_csbk_name(c.fid, c.opcode)
+                    .unwrap_or_else(|| cstr(csbk_name(c.opcode, c.fid)));
+                let d = Decode::new(
+                    super::super::ID,
+                    format!(
+                        "{}: CSBK {name} {src} -> {}",
+                        Self::slot_name(slot),
+                        id_text(dst)
+                    ),
+                )
+                .field("slot", slot + 1)
+                .field("cc", cc)
+                .field("opcode", format!("0x{:02X}", c.opcode))
+                .field("fid", c.fid)
+                .field("source", src)
+                .field("destination", id_text(dst))
+                .field(
+                    "data",
+                    c.data
+                        .iter()
+                        .map(|b| format!("{b:02X}"))
+                        .collect::<String>(),
+                );
+                self.emit(d);
+            }
+            DT_PI => {
+                let Some((info, fixed)) = bptc(&pay) else {
+                    return self.bad();
+                };
+                let mut d10 = [0u8; 10];
+                if !crc_block_check(&info, MASK_PI, &mut d10) {
+                    return self.bad();
+                }
+                self.good(fixed);
+                if let Some(c) = &mut self.slots[slot].call {
+                    c.pi = true;
+                }
+                let raw: String = d10.iter().map(|b| format!("{b:02X}")).collect();
+                let d = Decode::new(
+                    super::super::ID,
+                    format!("{}: privacy indicator header {raw}", Self::slot_name(slot)),
+                )
+                .field("slot", slot + 1)
+                .field("encrypted", "yes")
+                .field("algorithm", d10[0] & 7)
+                .field("key_id", d10[2])
+                .field("raw", raw);
+                self.emit(d);
+            }
+            DT_IDLE => {
+                if let Some((_, fixed)) = bptc(&pay) {
+                    self.good(fixed);
+                }
+                self.end_by_data(slot);
+            }
+            DT_DATA_HEADER => {
+                let Some((info, fixed)) = bptc(&pay) else {
+                    return self.bad();
+                };
+                let mut d10 = [0u8; 10];
+                if !crc_block_check(&info, MASK_DATA_HEADER, &mut d10) {
+                    return self.bad();
+                }
+                let (ok, h) = parse_data_header(&d10);
+                if !ok {
+                    return self.bad();
+                }
+                self.good(fixed);
+                self.end_by_data(slot);
+                let blocks = h.blocks > 0
+                    && [
+                        DPF_UNCONFIRMED,
+                        DPF_CONFIRMED,
+                        DPF_SHORT_DEFINED,
+                        DPF_SHORT_RAW,
+                        DPF_RESPONSE,
+                        DPF_UDT,
+                    ]
+                    .contains(&h.dpf);
+                if blocks {
+                    self.slots[slot].msg = Some(Msg {
+                        hdr: h,
+                        dt: 0,
+                        bytes: Vec::new(),
+                        got: 0,
+                        crc_ok: true,
+                    });
+                } else if h.dpf == DPF_SHORT_RAW || h.dpf == DPF_RESPONSE {
+                    let text = if h.dpf == DPF_RESPONSE {
+                        format!("response, status 0x{:02X}", h.status)
+                    } else {
+                        format!("status {}", h.status)
+                    };
+                    let d = Decode::new(
+                        super::super::ID,
+                        format!(
+                            "{}: {} {} -> {}: {text}",
+                            Self::slot_name(slot),
+                            cstr(dpf_name(h.dpf)),
+                            h.src,
+                            id_text(h.dst)
+                        ),
+                    )
+                    .field("slot", slot + 1)
+                    .field("source", h.src)
+                    .field("destination", id_text(h.dst))
+                    .field("format", cstr(dpf_name(h.dpf)));
+                    self.emit(d);
+                }
+            }
+            DT_RATE12 | DT_RATE34 | DT_RATE1 => {
+                let mut oct = [0u8; 24];
+                if dt == DT_RATE12 {
+                    let Some((info, fixed)) = bptc(&pay) else {
+                        return self.bad();
+                    };
+                    self.good(fixed);
+                    for (i, &b) in info.iter().enumerate() {
+                        oct[i / 8] |= b << (7 - i % 8);
+                    }
+                } else if dt == DT_RATE34 {
+                    let mut sym = [0f32; 98];
+                    for i in 0..49 {
+                        sym[i] = z[12 + i];
+                        sym[49 + i] = z[12 + 83 + i];
+                    }
+                    let mut d18 = [0u8; 18];
+                    let e = trellis34_decode(&sym, &mut d18);
+                    if e < 0 {
+                        return self.bad();
+                    }
+                    self.good(e);
+                    oct[..18].copy_from_slice(&d18);
+                } else {
+                    rate1_decode(&pay, &mut oct);
+                    self.good(0);
+                }
+                let st = &mut self.slots[slot];
+                let Some(m) = &mut st.msg else { return };
+                if m.dt == 0 {
+                    m.dt = dt;
+                }
+                if m.dt != dt {
+                    st.msg = None;
+                    return;
+                }
+                let confirmed = m.hdr.dpf == DPF_CONFIRMED;
+                let Some(b) = data_block_parse(dt, &oct, confirmed) else {
+                    st.msg = None;
+                    return;
+                };
+                if !b.crc_ok {
+                    m.crc_ok = false;
+                }
+                let (from, len) = if confirmed {
+                    (2, b.len - 2)
+                } else {
+                    (0, b.len)
+                };
+                m.bytes
+                    .extend_from_slice(&b.bytes[from..from + len.min(24 - from)]);
+                m.got += 1;
+                if m.got >= m.hdr.blocks || m.bytes.len() > 4096 {
+                    let m = st.msg.take();
+                    if let Some(m) = m {
+                        self.finish_message(slot, m);
+                    }
+                }
+            }
+            _ => {
+                if bptc(&pay).is_some() {
+                    self.good(0);
+                }
+            }
+        }
+    }
+
+    pub(super) fn good(&mut self, fixed: i32) {
+        self.bursts_ok += 1;
+        if fixed > 0 {
+            self.fec_fixed += 1;
+        }
+        self.last_good = self.ring.n;
+    }
+
+    pub(super) fn bad(&mut self) {
+        self.bursts_bad += 1;
+    }
+
+    pub(super) fn end_by_data(&mut self, slot: usize) {
+        if self.slots[slot].call.is_some() {
+            self.end_call(slot, false);
+        }
+    }
+}
