@@ -149,6 +149,14 @@ impl OnAirApp {
                 self.sent.bias_tee = Some(s.bias_tee);
             }
         }
+        push!(radio, s.radio.clone(), Command::SetRadioSettings(s.radio.clone()));
+        push!(rate, s.sample_rate, Command::SetSampleRate(s.sample_rate));
+        if self.sent.second != Some(s.second.spec()) && (s.second.on || self.sent.second.is_some()) {
+            // the second mode is sent once the user ran it (off is the engine's own default)
+            if self.send(Command::SetSecondMode(s.second.spec())) {
+                self.sent.second = Some(s.second.spec());
+            }
+        }
         push!(volume, s.volume, Command::SetVolume(s.volume));
         push!(muted, s.muted, Command::SetMute(s.muted));
         if self.sent.cleanup.as_ref() != Some(&s.cleanup) && self.send(Command::SetCleanupBank(s.cleanup.clone())) {

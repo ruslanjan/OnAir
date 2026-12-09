@@ -9,12 +9,16 @@ pub mod codecs;
 pub mod decodes;
 pub mod mode_picker;
 pub mod outputs;
+pub mod radio_settings;
 pub mod region;
 pub mod source;
 pub mod spectrum;
 pub mod toolbar;
+pub mod tuner;
 pub mod view;
 pub mod waterfall;
+#[cfg(test)]
+mod more_tests;
 #[cfg(test)]
 mod ui_tests;
 #[cfg(test)]

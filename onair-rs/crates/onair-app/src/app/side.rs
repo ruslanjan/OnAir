@@ -63,13 +63,17 @@ impl OnAirApp {
             CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| self.gain_part(ui));
             CollapsingHeader::new(RichText::new("Corrections").strong()).default_open(true).show(ui, |ui| self.corrections_part(ui));
             CollapsingHeader::new(RichText::new("Antenna power").strong()).default_open(true).show(ui, |ui| self.antenna_part(ui));
-            CollapsingHeader::new(RichText::new("Radio settings").strong()).default_open(false).show(ui, |ui| self.radio_part(ui));
+            let r = CollapsingHeader::new(RichText::new("Radio settings").strong())
+                .open(self.more.show_once("radio"))
+                .show(ui, |ui| self.radio_part(ui));
+            self.more.scroll_once("radio", &r.header_response);
             CollapsingHeader::new(RichText::new("Presets").strong()).default_open(true).show(ui, |ui| {
                 if !self.panel_slot(ui, Slot::Presets) {
                     ui.weak("No presets in this build");
                 }
             });
-            CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
+            let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
+            self.more.scroll_once("tuner", &r.header_response);
             CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
                 if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
                     self.mode_changed();
@@ -90,6 +94,9 @@ impl OnAirApp {
         }
         if !self.snap.source.is_empty() {
             ui.add(egui::Label::new(RichText::new(&self.snap.source).weak().small()).truncate());
+        }
+        for n in &self.snap.source_notes {
+            ui.colored_label(ui.visuals().warn_fg_color, n);
         }
         ui.horizontal(|ui| {
             if ui.button("Copy diagnostics").on_hover_text("Copy the state of the radio and the engine, for a bug report").clicked() {
@@ -149,7 +156,6 @@ impl OnAirApp {
     }
 
     fn corrections_part(&mut self, ui: &mut Ui) {
-        let controls = self.snap.controls;
         egui::Grid::new("side-corrections").num_columns(2).show(ui, |ui| {
             ui.weak("DC spike");
             egui::ComboBox::from_id_salt("side-dc")
@@ -167,12 +173,6 @@ impl OnAirApp {
             ui.add_enabled(false, egui::Checkbox::new(&mut iq, "IQ correction"))
                 .on_disabled_hover_text("IQ imbalance correction is not in the Rust engine yet.");
             ui.end_row();
-            ui.weak("PPM");
-            let ok = controls.is_none_or(|c| c.ppm);
-            ui.add_enabled(ok, egui::DragValue::new(&mut self.s.ppm).range(-1000.0..=1000.0).speed(0.1).max_decimals(1))
-                .on_hover_text("Frequency correction of the radio's clock, in parts per million")
-                .on_disabled_hover_text(NOT_THIS_RADIO);
-            ui.end_row();
         });
     }
 
@@ -186,21 +186,15 @@ impl OnAirApp {
     }
 
     fn radio_part(&mut self, ui: &mut Ui) {
-        egui::Grid::new("side-radio").num_columns(2).show(ui, |ui| {
-            ui.weak("Direct sampling");
-            ui.add_enabled_ui(false, |ui| {
-                egui::ComboBox::from_id_salt("side-direct").selected_text("Off").show_ui(ui, |_| {});
-            })
-            .response
-            .on_disabled_hover_text("Direct sampling (HF on an RTL-SDR) is not in the Rust sources yet.");
-            ui.end_row();
+        self.radio_settings_part(ui);
+        ui.separator();
+        ui.horizontal(|ui| {
             ui.weak("FFT size");
             egui::ComboBox::from_id_salt("side-fft").selected_text(self.s.fft_size.to_string()).show_ui(ui, |ui| {
                 for n in crate::settings::FFT_SIZES {
                     ui.selectable_value(&mut self.s.fft_size, n, n.to_string());
                 }
             });
-            ui.end_row();
         });
         if ui.button("Rig control…").on_hover_text("A CAT radio next to the receiver").clicked() {
             self.open_panel("sdr_rig");
@@ -208,15 +202,7 @@ impl OnAirApp {
     }
 
     fn tuner_part(&mut self, ui: &mut Ui) {
-        let rate = self.band().rate;
-        ui.horizontal(|ui| {
-            ui.weak("RATE");
-            ui.add_enabled_ui(false, |ui| {
-                egui::ComboBox::from_id_salt("side-rate").selected_text(format_rate(rate)).width(110.0).show_ui(ui, |_| {});
-            })
-            .response
-            .on_disabled_hover_text("The sample rate follows the mode: each mode asks the radio for the rate it needs.");
-        });
+        self.tuner_rate(ui);
         ui.horizontal(|ui| {
             ui.weak("Centre");
             let buf = self.center_text.get_or_insert_with(|| format!("{:.6}", self.s.center / 1e6));
@@ -231,6 +217,7 @@ impl OnAirApp {
             }
             ui.label("MHz");
         });
+        self.tuner_second(ui);
         self.panel_slot(ui, Slot::KnownFrequencies);
     }
 }
