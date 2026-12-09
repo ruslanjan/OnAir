@@ -67,6 +67,7 @@ pub fn drivers() -> &'static [&'static str] {
         "rx888",
         "mirics",
         "bluefile",
+        "bandsim",
     ]
 }
 
@@ -142,12 +143,24 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
         "rx888" => Box::new(rx888::Rx888Source::open(&a, rate)?),
         "audio" => Box::new(soundcard::SoundCardSource::open(&a, rate)?),
         "bluefile" => Box::new(bluefile::BlueFileSource::open(&a, rate)?),
+        "bandsim" => Box::new(open_band_sim(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
                 "radio driver \"{driver}\" is not available"
             )));
         }
     })
+}
+
+/// The simulated radio of `onair_source::band_sim`: "signals=MHz:dBFS[:kHz]/...",
+/// "noise=dBFS", "center=MHz", "rate=Hz". With no signals, the demo set in
+/// 390-600 MHz.
+fn open_band_sim(a: &Args, rate: f64) -> Result<onair_source::BandSimSource> {
+    let sig = onair_source::parse_signals(a.str_or("signals", onair_source::DEMO_SIGNALS))?;
+    let rate = a.num_or("rate", if rate > 0.0 { rate } else { 2.4e6 })?;
+    let centre = a.num_or("center", 400.0)? * 1e6;
+    let noise = a.num_or("noise", -75.0)? as f32;
+    Ok(onair_source::BandSimSource::new(rate, centre, &sig, noise))
 }
 
 /// Open a radio for transmitting (HackRF, ...).
