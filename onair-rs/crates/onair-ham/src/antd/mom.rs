@@ -261,6 +261,14 @@ fn rule(n: usize) -> &'static Rule {
     }
 }
 
+/// tanh of a complex number, stable near the poles (num-complex divides by
+/// cosh(2a) + cos(2b), which is 0 at a = 0, b = pi / 2).
+pub fn ctanh(z: C) -> C {
+    let ta = z.re.tanh();
+    let (sb, cb) = z.im.sin_cos();
+    C::new(ta * cb, sb) / C::new(cb, ta * sb)
+}
+
 /// The quasi-static image factor (eps_c - 1) / (eps_c + 1).
 fn image_k(g: &Ground, f: f64) -> C {
     match g.kind {
@@ -1014,7 +1022,7 @@ pub fn solve_mesh(m: &Model, mesh: &Mesh, f: f64) -> Solution {
         let beta = w / (C0 * tl.vf.max(0.01));
         let alpha = (tl.loss_db_per_m / 8.685_889_638).max(1e-7 / l);
         let gl = C::new(alpha, beta) * l;
-        let z11 = tl.z0 / gl.tanh();
+        let z11 = tl.z0 / ctanh(gl);
         let z12 = tl.z0 / gl.sinh();
         let s12 = if tl.crossed { -1.0 } else { 1.0 }
             * f64::from(mesh.tl_sign1[i])

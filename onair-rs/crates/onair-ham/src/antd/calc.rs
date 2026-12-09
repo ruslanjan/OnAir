@@ -221,7 +221,7 @@ pub fn l_network(zl: C, z0: f64, f: f64) -> Vec<LMatch> {
 pub fn line_transform(zl: C, z0: f64, len: f64, f: f64, vf: f64, loss_db_per_m: f64) -> C {
     let beta = 2.0 * PI * f / (C0 * vf.max(0.01));
     let gl = C::new(loss_db_per_m.max(0.0) / 8.685_889_638, beta) * len;
-    let t = gl.tanh();
+    let t = super::mom::ctanh(gl);
     z0 * (zl + z0 * t) / (z0 + zl * t)
 }
 
@@ -283,7 +283,8 @@ mod tests {
         // a quarter-wave line inverts the impedance
         let lam = wavelength(10e6, 1.0);
         let z = line_transform(C::new(100.0, 0.0), 50.0, lam / 4.0, 10e6, 1.0, 0.0);
-        assert!((z - 25.0).norm() < 1e-3);
+        assert!((z - 25.0).norm() < 1e-6, "{z}");
+        assert!((super::super::mom::ctanh(C::new(0.3, 0.7)) - C::new(0.3, 0.7).tanh()).norm() < 1e-12);
         assert!((eirp(100.0, 0.0, 2.15).erp_dbm - 50.0).abs() < 1e-9);
         assert!(antenna_factor_db(100e6, 0.0, 50.0).is_finite());
     }
