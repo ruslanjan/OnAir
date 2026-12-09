@@ -3389,6 +3389,13 @@ name = "onair-tx"
 version = "0.1.0"
 dependencies = [
  "onair-core",
+ "onair-dsp",
+ "onair-modes",
+ "onair-sdr",
+ "onair-source",
+ "rustfft",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
