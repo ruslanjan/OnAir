@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-use crate::testsig::{test_bases, DectGen, GenBase, GenCfg, TEST_QT};
+use crate::RATE;
 use crate::proto::*;
 use crate::rx::DectReceiver;
-use crate::RATE;
+use crate::testsig::{DectGen, GenBase, GenCfg, TEST_QT, test_bases};
 use onair_core::{Complex32, Decode, Receiver, RxOutput};
 
-const RFPI_A: u64 = 0x0100_A5C3_D1;
-const RFPI_B: u64 = 0x0100_F31A_22;
+const RFPI_A: u64 = 0x01_00A5_C3D1;
+const RFPI_B: u64 = 0x01_00F3_1A22;
 
 fn run_with(rx: &mut DectReceiver, cfg: GenCfg, secs: f64, block: usize) -> Vec<Decode> {
     let mut g = DectGen::new(cfg.clone());
@@ -100,16 +100,45 @@ fn clean_signal() {
     // decodes: each base once, its Qt once, the handset's four Ct tails, and base A's first Qt, which comes before its
     // first Nt and so belongs to no base yet
     let sums: Vec<&str> = d.iter().map(|x| x.summary.as_str()).collect();
-    assert!(sums.iter().any(|s| s.contains("new base station RFPI 0100A5C3D1")), "{sums:?}");
-    assert!(sums.iter().any(|s| s.contains("new base station RFPI 0100F31A22")), "{sums:?}");
-    assert_eq!(sums.iter().filter(|s| s.contains("Qt")).count(), 3, "{sums:?}");
-    assert!(sums.contains(&"base Qt (system info): 0123456789 (base 0100A5C3D1)"), "{sums:?}");
-    assert!(sums.contains(&"base Qt (system info): 0123456789 (base 0100F31A22)"), "{sums:?}");
-    assert_eq!(sums.iter().filter(|s| s.starts_with("handset")).count(), 4, "{sums:?}");
+    assert!(
+        sums.iter()
+            .any(|s| s.contains("new base station RFPI 0100A5C3D1")),
+        "{sums:?}"
+    );
+    assert!(
+        sums.iter()
+            .any(|s| s.contains("new base station RFPI 0100F31A22")),
+        "{sums:?}"
+    );
+    assert_eq!(
+        sums.iter().filter(|s| s.contains("Qt")).count(),
+        3,
+        "{sums:?}"
+    );
+    assert!(
+        sums.contains(&"base Qt (system info): 0123456789 (base 0100A5C3D1)"),
+        "{sums:?}"
+    );
+    assert!(
+        sums.contains(&"base Qt (system info): 0123456789 (base 0100F31A22)"),
+        "{sums:?}"
+    );
+    assert_eq!(
+        sums.iter().filter(|s| s.starts_with("handset")).count(),
+        4,
+        "{sums:?}"
+    );
     assert_eq!(d.len(), 9, "{sums:?}");
-    let qt = d.iter().find(|x| x.summary.contains("Qt (system info): 0123456789 (base")).unwrap();
+    let qt = d
+        .iter()
+        .find(|x| x.summary.contains("Qt (system info): 0123456789 (base"))
+        .unwrap();
     assert!(qt.fields.iter().any(|(k, _)| k == "base rfpi"));
-    assert!(qt.fields.iter().any(|(k, v)| k == "carrier" && v.starts_with("0 ")));
+    assert!(
+        qt.fields
+            .iter()
+            .any(|(k, v)| k == "carrier" && v.starts_with("0 "))
+    );
 }
 
 /// At `snr` (dB, noise in 1.152 MHz) with a carrier offset, at least `need` of the 28 beacons of the base that can be
@@ -127,11 +156,17 @@ fn noisy(snr: f64, cfo: f64, rate_ppm: f64, need: f64) {
     let (na, nb) = base_counts(&rx);
     assert_eq!(nb, 0);
     assert_eq!(rx.bases().len(), 1, "{:?}", rx.bases());
-    assert!(na as f64 >= need * 28.0, "snr {snr} cfo {cfo} ppm {rate_ppm}: {na} of 28 beacons, {:?}", rx.stats());
+    assert!(
+        na as f64 >= need * 28.0,
+        "snr {snr} cfo {cfo} ppm {rate_ppm}: {na} of 28 beacons, {:?}",
+        rx.stats()
+    );
     for x in &d {
         let s = &x.summary;
         assert!(
-            s.contains("0100A5C3D1") || s.starts_with("handset Ct (data 0): 00C0FFEE0") || s == "base Qt (system info): 0123456789",
+            s.contains("0100A5C3D1")
+                || s.starts_with("handset Ct (data 0): 00C0FFEE0")
+                || s == "base Qt (system info): 0123456789",
             "{s}"
         );
     }
@@ -152,8 +187,16 @@ fn noisy_with_offsets() {
 fn complemented_crc_and_bad_crc() {
     let cfg = GenCfg {
         bases: vec![
-            GenBase { inverted: true, ..GenBase::default() },
-            GenBase { rfpi: RFPI_B, slot: 9, bad_crc: true, ..GenBase::default() },
+            GenBase {
+                inverted: true,
+                ..GenBase::default()
+            },
+            GenBase {
+                rfpi: RFPI_B,
+                slot: 9,
+                bad_crc: true,
+                ..GenBase::default()
+            },
         ],
         handset: false,
         ..GenCfg::default()
@@ -169,7 +212,10 @@ fn complemented_crc_and_bad_crc() {
 
 #[test]
 fn noise_only() {
-    let cfg = GenCfg { noise_only: true, ..GenCfg::default() };
+    let cfg = GenCfg {
+        noise_only: true,
+        ..GenCfg::default()
+    };
     let (rx, d) = run(cfg, 0.3);
     assert!(d.is_empty());
     assert!(rx.bases().is_empty());
@@ -182,7 +228,15 @@ fn block_sizes_agree() {
     let mut all = Vec::new();
     for block in [1usize, 37, 4096] {
         let mut rx = DectReceiver::new();
-        let d = run_with(&mut rx, GenCfg { snr_db: 20.0, ..GenCfg::default() }, 0.05, block);
+        let d = run_with(
+            &mut rx,
+            GenCfg {
+                snr_db: 20.0,
+                ..GenCfg::default()
+            },
+            0.05,
+            block,
+        );
         let s: Vec<String> = d.iter().map(|x| x.summary.clone()).collect();
         all.push((s, rx.stats().blocks_ok));
     }
@@ -194,7 +248,15 @@ fn block_sizes_agree() {
 #[test]
 fn other_input_rate() {
     let mut rx = DectReceiver::with_rate(5e6);
-    let d = run_with(&mut rx, GenCfg { rate: 5e6, ..GenCfg::default() }, 0.1, 4096);
+    let d = run_with(
+        &mut rx,
+        GenCfg {
+            rate: 5e6,
+            ..GenCfg::default()
+        },
+        0.1,
+        4096,
+    );
     assert_eq!(rx.bases().len(), 2);
     assert!(!d.is_empty());
 }
@@ -209,7 +271,12 @@ fn bad_input_and_reset() {
     rx.process(&junk, &mut out);
     let mut r = crate::testsig::Rng::new(3);
     let rnd: Vec<Complex32> = (0..200_000)
-        .map(|_| Complex32::new((r.uniform() * 2.0 - 1.0) as f32, (r.uniform() * 2.0 - 1.0) as f32))
+        .map(|_| {
+            Complex32::new(
+                (r.uniform() * 2.0 - 1.0) as f32,
+                (r.uniform() * 2.0 - 1.0) as f32,
+            )
+        })
         .collect();
     rx.process(&rnd, &mut out);
     rx.process(&vec![Complex32::new(1.0, 0.0); 100_000], &mut out);
@@ -221,7 +288,11 @@ fn bad_input_and_reset() {
     assert!(!d.is_empty());
     assert!(out.tables.iter().any(|t| t.key == "bases"));
     let _ = DectReceiver::with_rate(f64::NAN);
-    let _ = DectGen::new(GenCfg { rate: -1.0, snr_db: f64::NAN, ..GenCfg::default() });
+    let _ = DectGen::new(GenCfg {
+        rate: -1.0,
+        snr_db: f64::NAN,
+        ..GenCfg::default()
+    });
 }
 
 #[test]
@@ -229,9 +300,19 @@ fn bad_input_and_reset() {
 fn sweep() {
     for snr in [8.0, 10.0, 11.0, 12.0, 13.0, 14.0, 16.0] {
         for cfo in [0.0, 50e3] {
-            let cfg = GenCfg { snr_db: snr, cfo_hz: cfo, bases: test_bases(false), seed: 3, ..GenCfg::default() };
+            let cfg = GenCfg {
+                snr_db: snr,
+                cfo_hz: cfo,
+                bases: test_bases(false),
+                seed: 3,
+                ..GenCfg::default()
+            };
             let (rx, _) = run(cfg, 0.3);
-            eprintln!("snr {snr} cfo {cfo}: {:?} {:?}", base_counts(&rx), rx.stats());
+            eprintln!(
+                "snr {snr} cfo {cfo}: {:?} {:?}",
+                base_counts(&rx),
+                rx.stats()
+            );
         }
     }
 }

@@ -9,9 +9,9 @@
 
 use onair_core::{ModeDef, ModeId, ModeInfo};
 
-pub mod testsig;
 pub mod proto;
 pub mod rx;
+pub mod testsig;
 
 #[cfg(test)]
 mod tests;

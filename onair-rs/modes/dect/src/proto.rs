@@ -50,7 +50,13 @@ pub struct Band {
 
 /// The regional bands (Korea, Taiwan, Japan and China are not listed: EN 300 175-2 gives no carrier plan for them).
 pub const BANDS: [Band; 5] = [
-    Band { id: "eu", name: "Europe 1880-1900 MHz", first_mhz: CARRIER0_MHZ, dir: -1, count: 10 },
+    Band {
+        id: "eu",
+        name: "Europe 1880-1900 MHz",
+        first_mhz: CARRIER0_MHZ,
+        dir: -1,
+        count: 10,
+    },
     Band {
         id: "us",
         name: "US / Canada 1920-1930 MHz (DECT 6.0)",
@@ -58,7 +64,13 @@ pub const BANDS: [Band; 5] = [
         dir: 1,
         count: 5,
     },
-    Band { id: "br", name: "Brazil 1910-1920 MHz", first_mhz: 1881.792 + 17.0 * SPACING_MHZ, dir: 1, count: 5 },
+    Band {
+        id: "br",
+        name: "Brazil 1910-1920 MHz",
+        first_mhz: 1881.792 + 17.0 * SPACING_MHZ,
+        dir: 1,
+        count: 5,
+    },
     Band {
         id: "la",
         name: "Latin America 1910-1930 MHz",
@@ -66,7 +78,13 @@ pub const BANDS: [Band; 5] = [
         dir: 1,
         count: 11,
     },
-    Band { id: "us900", name: "US ISM 902-928 MHz (DECT in ISM)", first_mhz: 903.744, dir: 1, count: 14 },
+    Band {
+        id: "us900",
+        name: "US ISM 902-928 MHz (DECT in ISM)",
+        first_mhz: 903.744,
+        dir: 1,
+        count: 14,
+    },
 ];
 
 /// Centre of carrier `n` of band `b`, MHz.
@@ -171,7 +189,10 @@ pub fn parse_afield(raw: u64) -> AField {
 
 /// Builds an A-field with a correct CRC (the generator and tests); `inverted`: the complemented CRC.
 pub fn make_afield(ta: u8, q1: u8, ba: u8, q2: u8, tail40: u64, inverted: bool) -> u64 {
-    let head = (u64::from(ta & 7) << 5) | (u64::from(q1 & 1) << 4) | (u64::from(ba & 7) << 1) | u64::from(q2 & 1);
+    let head = (u64::from(ta & 7) << 5)
+        | (u64::from(q1 & 1) << 4)
+        | (u64::from(ba & 7) << 1)
+        | u64::from(q2 & 1);
     let v48 = (head << 40) | (tail40 & 0xFF_FFFF_FFFF);
     let mut c = rcrc(v48);
     if inverted {

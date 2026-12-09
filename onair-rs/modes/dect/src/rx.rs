@@ -140,7 +140,11 @@ impl DectReceiver {
 
     /// A receiver for input at `rate` (4.608 Msps or more; less is taken as 4.608 Msps).
     pub fn with_rate(rate: f64) -> Self {
-        let rate = if rate.is_finite() && rate >= OUT_RATE - 1.0 { rate.min(100e6) } else { OUT_RATE };
+        let rate = if rate.is_finite() && rate >= OUT_RATE - 1.0 {
+            rate.min(100e6)
+        } else {
+            OUT_RATE
+        };
         let mut r = DectReceiver {
             rate,
             taps: Vec::new(),
@@ -195,7 +199,11 @@ impl DectReceiver {
         let mut sum = 0.0;
         for (i, t) in taps.iter_mut().enumerate() {
             let m = i as f64 - (l - 1) as f64 / 2.0;
-            let s = if m == 0.0 { 2.0 * fc } else { (2.0 * PI * fc * m).sin() / (PI * m) };
+            let s = if m == 0.0 {
+                2.0 * fc
+            } else {
+                (2.0 * PI * fc * m).sin() / (PI * m)
+            };
             let w = 0.54 - 0.46 * (2.0 * PI * i as f64 / (l - 1) as f64).cos();
             *t = (s * w) as f32;
             sum += s * w;
@@ -332,7 +340,9 @@ impl DectReceiver {
             if !self.burst_on && p_avg > 6.0 * self.noise_floor {
                 self.burst_on = true;
                 if self.cands.len() < CANDS_MAX {
-                    self.cands.push_back(Cand { at: self.g + 22 * SPS });
+                    self.cands.push_back(Cand {
+                        at: self.g + 22 * SPS,
+                    });
                 }
             } else if self.burst_on && p_avg < 3.0 * self.noise_floor {
                 self.burst_on = false;
@@ -402,7 +412,13 @@ impl DectReceiver {
             let errs = (0..SYNC_BITS)
                 .filter(|&k| (f64::from(self.at(c - (SYNC_BITS - 1 - k) * SPS)) > thr) != kbit(k))
                 .count() as u32;
-            ph.push(Ph { c, eye: m1 - m0, m1, m0, errs });
+            ph.push(Ph {
+                c,
+                eye: m1 - m0,
+                m1,
+                m0,
+                errs,
+            });
         }
         if ph.is_empty() {
             return false;
@@ -463,10 +479,22 @@ impl DectReceiver {
             }
             let rssi = (10.0 * (pw / f64::from(np.max(1)) + 1e-20).log10()) as f32;
             let dev = (h1 - h0) / 2.0;
-            let snr = if var > 0.0 { 10.0 * (dev * dev / var).log10() } else { 40.0 };
+            let snr = if var > 0.0 {
+                10.0 * (dev * dev / var).log10()
+            } else {
+                40.0
+            };
             let first = self.stats.blocks_ok == 0;
-            self.stats.snr_db = if first { snr } else { 0.8 * self.stats.snr_db + 0.2 * snr };
-            self.thr_avg = if first { thr } else { 0.9 * self.thr_avg + 0.1 * thr };
+            self.stats.snr_db = if first {
+                snr
+            } else {
+                0.8 * self.stats.snr_db + 0.2 * snr
+            };
+            self.thr_avg = if first {
+                thr
+            } else {
+                0.9 * self.thr_avg + 0.1 * thr
+            };
             self.stats.cfo_hz = self.thr_avg;
             let sec = (p.c - SYNC_BITS * SPS) as f64 / OUT_RATE;
             self.accept(a, from_base, rssi, sec);
@@ -499,7 +527,13 @@ impl DectReceiver {
             st.crc_plain += 1;
         }
         self.last_good = self.sig_sec();
-        self.log.push_front(LogEntry { sec, from_base, ta: a.ta, tail: a.tail, rssi });
+        self.log.push_front(LogEntry {
+            sec,
+            from_base,
+            ta: a.ta,
+            tail: a.tail,
+            rssi,
+        });
         self.log.truncate(LOG_MAX);
         let frame_ph = sec.rem_euclid(FRAME_SEC);
         let mut bi = None;
@@ -511,9 +545,9 @@ impl DectReceiver {
                 if bi.is_none() {
                     if self.bases.len() >= BASE_MAX {
                         // the C++ dropped the newest entry; drop the one heard longest ago
-                        if let Some(old) = (0..self.bases.len())
-                            .min_by(|&x, &y| self.bases[x].last_sec.total_cmp(&self.bases[y].last_sec))
-                        {
+                        if let Some(old) = (0..self.bases.len()).min_by(|&x, &y| {
+                            self.bases[x].last_sec.total_cmp(&self.bases[y].last_sec)
+                        }) {
                             self.bases.remove(old);
                         }
                     }
@@ -545,11 +579,9 @@ impl DectReceiver {
                         d.min(FRAME_SEC - d) < 150e-6
                     })
                 });
-                if let Some(i) = bi {
-                    if a.ta == TA_QT {
-                        self.bases[i].qt_seen += 1;
-                        self.bases[i].qt_last = Some(a.tail);
-                    }
+                if let Some(i) = bi.filter(|_| a.ta == TA_QT) {
+                    self.bases[i].qt_seen += 1;
+                    self.bases[i].qt_last = Some(a.tail);
                 }
             }
         }
@@ -560,7 +592,8 @@ impl DectReceiver {
             b.rssi = rssi;
             b.last_sec = sec;
             let slot_len = FRAME_SEC / SLOTS as f64;
-            let rel = ((sec - b.first_sec).max(0.0) + slot_len * 0.5).rem_euclid(FRAME_SEC) / slot_len;
+            let rel =
+                ((sec - b.first_sec).max(0.0) + slot_len * 0.5).rem_euclid(FRAME_SEC) / slot_len;
             let s = (rel as usize) % SLOTS;
             b.slots_mask |= 1 << s;
             slot = Some(s);
@@ -569,15 +602,26 @@ impl DectReceiver {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn emit(&mut self, a: AField, from_base: bool, rssi: f32, sec: f64, bi: Option<usize>, slot: Option<usize>, new_base: bool) {
+    fn emit(
+        &mut self,
+        a: AField,
+        from_base: bool,
+        rssi: f32,
+        sec: f64,
+        bi: Option<usize>,
+        slot: Option<usize>,
+        new_base: bool,
+    ) {
         let key = (
             a.tail | (u64::from(a.ta) << 40) | (u64::from(from_base) << 43),
             bi.map(|i| self.bases[i].rfpi.value),
         );
-        if let Some(&t) = self.seen.get(&key) {
-            if sec - t < REPEAT_SEC && sec >= t {
-                return;
-            }
+        if self
+            .seen
+            .get(&key)
+            .is_some_and(|&t| sec >= t && sec - t < REPEAT_SEC)
+        {
+            return;
         }
         if self.seen.len() >= DEDUP_MAX {
             self.seen.retain(|_, t| sec - *t < REPEAT_SEC);
@@ -595,7 +639,14 @@ impl DectReceiver {
             .field("q1", a.q1)
             .field("ba", a.ba)
             .field("q2", a.q2)
-            .field("crc", if a.crc_inverted { "complemented" } else { "plain" })
+            .field(
+                "crc",
+                if a.crc_inverted {
+                    "complemented"
+                } else {
+                    "plain"
+                },
+            )
             .field("dBFS", format!("{rssi:.1}"))
             .field("time s", format!("{sec:.6}"));
         if from_base && (a.ta == TA_NT || a.ta == TA_NT_CL) {
@@ -605,9 +656,12 @@ impl DectReceiver {
                 if new_base { "new " } else { "" },
                 hex40(r.value),
                 arc_name(r.arc),
-                r.emc.map_or(String::new(), |e| format!(", manufacturer code {e}"))
+                r.emc
+                    .map_or(String::new(), |e| format!(", manufacturer code {e}"))
             );
-            d = d.field("rfpi", hex40(r.value)).field("access rights class", arc_name(r.arc));
+            d = d
+                .field("rfpi", hex40(r.value))
+                .field("access rights class", arc_name(r.arc));
             if let (Some(emc), Some(fpn), Some(rpn)) = (r.emc, r.fpn, r.rpn) {
                 d = d.field("emc", emc).field("fpn", fpn).field("rpn", rpn);
             }
@@ -620,7 +674,10 @@ impl DectReceiver {
             d = d.field("slot", s);
         }
         if let Some((b, n)) = self.band {
-            d = d.field("carrier", format!("{n} ({:.3} MHz, {})", self.channel_mhz, BANDS[b].name));
+            d = d.field(
+                "carrier",
+                format!("{n} ({:.3} MHz, {})", self.channel_mhz, BANDS[b].name),
+            );
         }
         d.summary = summary;
         self.pending.push(d);
@@ -650,7 +707,10 @@ impl DectReceiver {
             )
         };
         if let Some((b, n)) = self.band {
-            t.push_str(&format!(", carrier {n} ({:.3} MHz, {})", self.channel_mhz, BANDS[b].id));
+            t.push_str(&format!(
+                ", carrier {n} ({:.3} MHz, {})",
+                self.channel_mhz, BANDS[b].id
+            ));
         }
         t
     }
@@ -661,8 +721,10 @@ impl DectReceiver {
             .bases()
             .into_iter()
             .map(|b| {
-                let slots: Vec<String> =
-                    (0..SLOTS).filter(|s| b.slots_mask >> s & 1 != 0).map(|s| s.to_string()).collect();
+                let slots: Vec<String> = (0..SLOTS)
+                    .filter(|s| b.slots_mask >> s & 1 != 0)
+                    .map(|s| s.to_string())
+                    .collect();
                 vec![
                     hex40(b.rfpi.value),
                     arc_name(b.rfpi.arc).to_string(),
@@ -732,7 +794,10 @@ impl DectReceiver {
                 kv("A-fields bad CRC", s.blocks_bad.to_string()),
                 kv("base bursts", s.base_bursts.to_string()),
                 kv("handset bursts", s.handset_bursts.to_string()),
-                kv("CRC plain / complemented", format!("{} / {}", s.crc_plain, s.crc_inverted)),
+                kv(
+                    "CRC plain / complemented",
+                    format!("{} / {}", s.crc_plain, s.crc_inverted),
+                ),
                 kv("carrier offset", format!("{:.1} kHz", s.cfo_hz / 1e3)),
                 kv("SNR", format!("{:.1} dB", s.snr_db)),
             ],
@@ -749,7 +814,11 @@ impl Receiver for DectReceiver {
         let period = 0.25 * self.rate;
         for &x in iq {
             let ok = |v: f32| v.is_finite() && v.abs() < 1e6;
-            let v = if ok(x.re) && ok(x.im) { x } else { Complex32::default() };
+            let v = if ok(x.re) && ok(x.im) {
+                x
+            } else {
+                Complex32::default()
+            };
             self.power += f64::from(v.re) * f64::from(v.re) + f64::from(v.im) * f64::from(v.im);
             self.n_power += 1;
             self.input(v);

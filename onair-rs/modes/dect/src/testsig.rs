@@ -53,7 +53,13 @@ pub struct GenBase {
 
 impl Default for GenBase {
     fn default() -> Self {
-        GenBase { rfpi: 0x0100_A5C3_D1, slot: 0, amp_scale: 1.0, inverted: false, bad_crc: false }
+        GenBase {
+            rfpi: 0x01_00A5_C3D1,
+            slot: 0,
+            amp_scale: 1.0,
+            inverted: false,
+            bad_crc: false,
+        }
     }
 }
 
@@ -64,7 +70,12 @@ pub const TEST_QT: u64 = 0x01_2345_6789;
 pub fn test_bases(two: bool) -> Vec<GenBase> {
     let mut v = vec![GenBase::default()];
     if two {
-        v.push(GenBase { rfpi: 0x0100_F31A_22, slot: 5, amp_scale: 0.6, ..GenBase::default() });
+        v.push(GenBase {
+            rfpi: 0x01_00F3_1A22,
+            slot: 5,
+            amp_scale: 0.6,
+            ..GenBase::default()
+        });
     }
     v
 }
@@ -203,7 +214,7 @@ impl DectGen {
         for b in &bases {
             let mut bits = Vec::with_capacity(420);
             Self::bits_of(&mut bits, u64::from(SYNC_RFP), 32);
-            let nt = self.frame_no % 2 == 0;
+            let nt = self.frame_no.is_multiple_of(2);
             let mut a = if nt {
                 make_afield(TA_NT, 1, 0, 0, b.rfpi, b.inverted)
             } else {
@@ -245,7 +256,10 @@ impl DectGen {
             } else if self.phase < -PI {
                 self.phase += 2.0 * PI;
             }
-            let n = Complex32::new((ns * self.rng.gauss()) as f32, (ns * self.rng.gauss()) as f32);
+            let n = Complex32::new(
+                (ns * self.rng.gauss()) as f32,
+                (ns * self.rng.gauss()) as f32,
+            );
             *o = v * m + n;
             self.pos += 1;
             if self.pos >= self.frame.len() {
