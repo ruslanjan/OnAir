@@ -2856,6 +2856,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "rustfft",
 ]
 
 [[package]]

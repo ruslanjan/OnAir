@@ -5,6 +5,7 @@
 //! The `kris` module holds the code shared by the whole family (also used by KAPP in `onair-mode-kaws`).
 
 pub mod kaft;
+pub mod kait;
 pub mod kris;
 #[cfg(test)]
 mod testutil;
@@ -12,4 +13,4 @@ mod testutil;
 use onair_core::ModeDef;
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[kaft::MODE];
+pub const MODES: &[ModeDef] = &[kaft::MODE, kait::MODE];
