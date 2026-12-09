@@ -6,3 +6,5 @@
 pub mod lzhuf;
 #[cfg(test)]
 mod vectors;
+pub mod b2msg;
+pub mod b2f;
