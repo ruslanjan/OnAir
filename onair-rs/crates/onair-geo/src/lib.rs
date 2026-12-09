@@ -12,6 +12,7 @@ pub mod locator;
 pub mod passes;
 pub mod tiles;
 pub mod track;
+pub mod view;
 
 pub use locator::{
     from_locator, great_circle, parse_coordinates, parse_position, to_dms, to_locator,
