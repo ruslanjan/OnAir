@@ -196,6 +196,58 @@ pub enum WsMsg {
 /// Largest message accepted (bytes).
 pub const WS_MAX: usize = 4 << 20;
 
+/// One masked client frame with the mask `m`.
+pub fn ws_frame(opcode: u8, payload: &[u8], m: [u8; 4]) -> Vec<u8> {
+    let mut f = vec![0x80 | (opcode & 0x0f)];
+    let n = payload.len();
+    if n < 126 {
+        f.push(0x80 | n as u8);
+    } else if n <= 0xffff {
+        f.push(0x80 | 126);
+        f.extend_from_slice(&(n as u16).to_be_bytes());
+    } else {
+        f.push(0x80 | 127);
+        f.extend_from_slice(&(n as u64).to_be_bytes());
+    }
+    f.extend_from_slice(&m);
+    f.extend(payload.iter().enumerate().map(|(i, b)| b ^ m[i % 4]));
+    f
+}
+
+/// The text side of a WebSocket, shared by the control calls and the
+/// reader thread (which puts a new socket in after a reconnect).
+#[derive(Default)]
+pub struct WsWriter {
+    s: Mutex<Option<(TcpStream, u32)>>,
+}
+
+impl WsWriter {
+    pub fn set(&self, s: Option<TcpStream>) {
+        let mut g = lock(&self.s);
+        if let Some((old, _)) = g.take() {
+            let _ = old.shutdown(Shutdown::Both);
+        }
+        *g = s.map(|s| (s, 0x2545_f491));
+    }
+
+    /// Sends a text frame; false when not connected or the send failed.
+    pub fn send_text(&self, t: &str) -> bool {
+        let mut g = lock(&self.s);
+        let Some((s, rng)) = g.as_mut() else {
+            return false;
+        };
+        *rng ^= *rng << 13;
+        *rng ^= *rng >> 17;
+        *rng ^= *rng << 5;
+        let f = ws_frame(1, t.as_bytes(), rng.to_be_bytes());
+        s.write_all(&f).is_ok()
+    }
+
+    pub fn close(&self) {
+        self.set(None);
+    }
+}
+
 /// A WebSocket client connection.
 pub struct WsClient {
     pub s: TcpStream,
@@ -269,21 +321,13 @@ impl WsClient {
 
     /// Encodes one masked client frame.
     pub fn frame(&mut self, opcode: u8, payload: &[u8]) -> Vec<u8> {
-        let mut f = vec![0x80 | (opcode & 0x0f)];
-        let n = payload.len();
-        if n < 126 {
-            f.push(0x80 | n as u8);
-        } else if n <= 0xffff {
-            f.push(0x80 | 126);
-            f.extend_from_slice(&(n as u16).to_be_bytes());
-        } else {
-            f.push(0x80 | 127);
-            f.extend_from_slice(&(n as u64).to_be_bytes());
-        }
         let m = self.next().to_be_bytes();
-        f.extend_from_slice(&m);
-        f.extend(payload.iter().enumerate().map(|(i, b)| b ^ m[i % 4]));
-        f
+        ws_frame(opcode, payload, m)
+    }
+
+    /// The text frames of the control calls go through a [`WsWriter`] on a clone of the socket.
+    pub fn writer_socket(&self) -> Option<TcpStream> {
+        self.s.try_clone().ok()
     }
 
     pub fn send_text(&mut self, t: &str) -> Result<(), String> {
