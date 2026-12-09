@@ -10,6 +10,7 @@ pub mod beacon;
 pub mod common;
 pub mod datawell;
 pub mod milhf;
+pub mod shortwave;
 
 use onair_core::{ModeDef, ModeInfo};
 
@@ -67,5 +68,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: milhf::receiver,
         generator: Some(milhf::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: shortwave::ID,
+            name: "Shortwave",
+            group: HF_MON,
+            blurb: "Shortwave listening with one-click decoders: retune and they follow",
+            default_frequency: shortwave::DEFAULT_HZ,
+            sample_rate: shortwave::RATE,
+            source_rate: 2_400_000.0,
+            bandwidth: 9000.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "shortwave hf sw radio listen am usb lsb cw rtty psk31 ft8 ft4 wspr js8 sstv olivia contestia mfsk ale navtex wefax weather fax decoders utility broadcast ham amateur bands",
+        },
+        receiver: shortwave::receiver,
+        generator: Some(shortwave::generator),
     },
 ];

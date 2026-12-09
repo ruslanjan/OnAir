@@ -2776,6 +2776,9 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-mode-cw",
+ "onair-mode-fldigi",
+ "onair-mode-wsjt",
  "rustfft",
  "serde_json",
 ]

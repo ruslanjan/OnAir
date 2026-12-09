@@ -97,7 +97,45 @@ order 8, frame 256 measured), the 2400 Bd family listed in 8, 110A first >= 7, 4
 candidate; the receiver over 45 s decodes each change once, the same for blocks of 1, 37 and 4096 samples; abuse.
 
 Changes from the C++: the C++ took 250 ksps and decimated with an offset; here the 12 kHz channel is given directly.
-The C++ test made 1 Hz buzzes, which fall just under the rule's 1 Hz limit at the analysis' frequency step; the
-buzzer test signal buzzes at 2 Hz.
+The buzzer test signal (ours; the C++ test has none) buzzes at 2 Hz: a 1 Hz buzz
+measures 0.92 Hz at the analysis' frequency step, just under the rule's 1 Hz limit.
 
 Not ported: the "save a 20 s clip" WAV button.
+
+## Shortwave (`shortwave`)
+
+The general receiver with one-click decoders on the same channel, and "what is this station" from a schedule file
+(port of core/src/shortwave and core/src/general/sw_ident.cpp, swbc.cpp). The input is 96 kHz complex centred on the
+tuned frequency; the channel marker (`channel`, Hz) is an offset from it. Listening: AM (envelope, 9 kHz), USB, LSB
+(2.7 kHz) or CW (700 Hz pitch, 500 Hz), 48 kHz audio with AGC. Decoders (one bool setting each): the workspace's
+receivers for RTTY, CW (the skimmer on the marker's signal), PSK31, FT8, FT4, WSPR, JS8, SSTV, Olivia, Contestia,
+MFSK, THOR, DominoEX, Hellschreiber, HamDRM, ARDOP, MT63, FSQ and the HF waveform ID; each is fed the capture shifted
+so its dial sits where the C++ router puts it (USB: channel - pitch; LSB: the conjugate capture, -channel - pitch);
+a retune moves every running decoder (more than 120 Hz resets it), the USB / LSB listening follows the newest
+decoder's pitch. Their decodes, text (per signal), tables and images pass through, prefixed with the decoder.
+Station: the EiBi CSV parser (kHz, HHMM-HHMM, days as numbers, ranges or names, ITU, station, language, target),
+on-air-now within 2.5 kHz at the UTC time, the C++ scores (schedule 0.6, language +-0.3), the interval-signal
+detector (12-note chroma self-similarity) with "learn_interval" to name one; a decode when the best guess changes, a
+table of the stations on the air near the listened frequency, the broadcast band name. No list ships and nothing is
+downloaded (as the C++): the user gives the file (`schedule_file`, at most 32 MB).
+
+Test signal (port of the C++ generator, positions as in its samples): AM station at +5 kHz (1 kHz tone, 60 %), RTTY
+45.45 Bd / 170 Hz centred at +31.36 kHz (30 dB in 3 kHz), CW 20 WPM on the same frequency, BPSK31 at +33 kHz.
+
+Tests: the AM station heard (1 kHz tone in the audio); RTTY, CW and PSK31 decoding at once on one channel; RTTY at
+15 dB in 3 kHz with the whole slice 140 Hz off, kept through a +60 Hz retune, silent when tuned away, decoding again
+after tuning back; a lower sideband PSK31 on a mirrored capture; the schedule lookup (past midnight, days, the
+marker moving it, bad files refused); the router and text-delta tests of the C++; EiBi parsing, guesses with
+language, the interval detector (found, matched from another start, noise rejected); blocks of 1, 37 and 4096
+samples give the same CW text; abuse input with four decoders running.
+
+Changes from the C++: the input is a 96 kHz channel (the C++ took the radio's 2 Msps and placed the dial 20 kHz
+below the centre), so signals are given relative to the tuned frequency. The CW slot runs the skimmer in single
+frequency mode on the marker.
+
+Not ported: Auto (try the likely decoders, keep the one with valid text), the identifier lighting a button, the
+decoder text logs and "save text", per-decoder RTTY speed / shift / reverse and keyboard-mode variant options (the
+receivers' own automatic settings are used), the language from a speech model (no Rust speech model), the taught
+interval signals file, the AM band census / two-frequency diversity / fade tracker, squelch and recording of the
+general receiver; decoders with no Rust receiver here: ALE, PACTOR, IFKP, NAVTEX, weather fax, time signals
+(other crates, not wired in) and FreeDV (needs Codec2 in the C++ too).
