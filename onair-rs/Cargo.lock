@@ -3498,7 +3498,15 @@ dependencies = [
 name = "onair-wide"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
+ "log",
  "onair-core",
+ "onair-dsp",
+ "onair-engine",
+ "onair-modes",
+ "rustfft",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
