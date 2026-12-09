@@ -4,7 +4,7 @@
 //! CIS-3000, identification only: a single carrier 8-PSK at 3000 Bd, from its symbol-rate line and the carrier lines of the
 //! matched-filtered symbols raised to the 2nd, 4th and 8th power. Port of Cis3000Decoder in core/src/cishf/cishf_dsp.cpp.
 
-use crate::dsp::{Decoder, Psd, RATE, Sink, Status, kv, median, psk_name, rrc, snr_db_of};
+use crate::dsp::{Decoder, OCC_THR, Psd, RATE, Sink, Status, kv, median, psk_name, rrc, snr_db_of};
 use onair_core::Complex32;
 use onair_mode_hfutil::common::FftC;
 use std::f64::consts::PI;
@@ -49,7 +49,7 @@ impl Cis3000Decoder {
 
     fn block(&mut self, sink: &mut Sink) {
         let mut s = Status::default();
-        let occ = if self.psd.frames() >= 4 { self.psd.occupied(100.0, 5900.0, 6.0, 60.0, 800.0) } else { None };
+        let occ = if self.psd.frames() >= 4 { self.psd.occupied(100.0, 5900.0, OCC_THR, 60.0, 800.0) } else { None };
         let Some((f0, f1)) = occ else {
             s.mode = "searching for a single-carrier PSK signal".into();
             self.st = s;

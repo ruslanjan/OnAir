@@ -286,3 +286,106 @@ fn block_sizes_cis12() {
     };
     block_text(Kind::Cis12, g::gen_cis12(&o, None), 1.0);
 }
+
+// ---------------------------------------------------------------- identification kinds
+
+fn identified(kind: Kind, burst: Vec<Complex32>, cfo: f64, ppm: f64, snr: f64, loops: f64, want: &str) -> Run {
+    let r = cis_run(kind, burst, cfo, ppm, snr, loops, 4096);
+    assert!(
+        r.decodes.iter().any(|d| d.summary.starts_with(want)),
+        "want {want}: {:?}\n{}",
+        r.decodes.iter().map(|d| &d.summary).collect::<Vec<_>>(),
+        r.status.text
+    );
+    r
+}
+
+fn cis36_burst(rate: f64) -> Vec<Complex32> {
+    let o = GenOpts {
+        traffic_baud: rate,
+        symbols: (rate * 12.0) as usize,
+        ..Default::default()
+    };
+    g::gen_cis36(&o)
+}
+
+#[test]
+fn cis36_identified() {
+    for (rate, cfo, ppm) in [(20.0, 31.0, 50.0), (40.0, -47.0, -50.0), (10.0, 0.0, 0.0)] {
+        let r = identified(Kind::Cis36, cis36_burst(rate), cfo, ppm, 10.0, 1.0, "CIS-36 (MFSK-36)");
+        let d = r.decodes.iter().find(|d| d.summary.starts_with("CIS-36")).unwrap();
+        assert_eq!(field(d, "symbol rate"), Some(format!("{rate:.0} Bd").as_str()), "{:?}", d);
+    }
+}
+
+#[test]
+fn cis36_low_snr() {
+    identified(Kind::Cis36, cis36_burst(20.0), 10.0, 20.0, CIS36_SNR, 1.0, "CIS-36 (MFSK-36)");
+}
+const CIS36_SNR: f64 = 0.0;
+
+fn ofdm_burst(hdr: bool, variant: i32) -> Vec<Complex32> {
+    let o = GenOpts {
+        variant,
+        symbols: 200,
+        ..Default::default()
+    };
+    g::gen_ofdm(hdr, &o)
+}
+
+#[test]
+fn hdr_variants_identified() {
+    let want = ["CIS-45 (40 Bd)", "CIS-45 (33.3 Bd)", "CIS-60", "CIS-93"];
+    for (v, w) in want.iter().enumerate() {
+        identified(Kind::Hdr, ofdm_burst(true, v as i32), 17.0 - 9.0 * v as f64, 40.0, 15.0, 1.0, w);
+    }
+}
+
+#[test]
+fn hdr_low_snr() {
+    identified(Kind::Hdr, ofdm_burst(true, 3), -12.0, 30.0, HDR_SNR, 1.0, "CIS-93");
+}
+const HDR_SNR: f64 = 3.0;
+
+#[test]
+fn cis128_identified() {
+    identified(Kind::C128, ofdm_burst(false, 0), 26.0, -40.0, 15.0, 1.0, "CIS-128");
+    // an HDR signal is not CIS-128
+    let r = cis_run(Kind::C128, ofdm_burst(true, 0), 0.0, 0.0, 20.0, 1.0, 4096);
+    assert!(r.decodes.is_empty(), "{:?}", r.decodes);
+}
+
+#[test]
+fn cis128_low_snr() {
+    identified(Kind::C128, ofdm_burst(false, 0), 5.0, 20.0, C128_SNR, 1.0, "CIS-128");
+}
+const C128_SNR: f64 = 7.0;
+
+fn c3000_burst() -> Vec<Complex32> {
+    let o = GenOpts {
+        symbols: 3000 * 6,
+        ..Default::default()
+    };
+    g::gen_cis3000(&o)
+}
+
+#[test]
+fn cis3000_identified() {
+    identified(Kind::C3000, c3000_burst(), -38.0, 50.0, 20.0, 1.0, "CIS-3000");
+    // CIS-12 is not CIS-3000
+    let r = cis_run(Kind::C3000, g::gen_cis12(&GenOpts::default(), None), 0.0, 0.0, 20.0, 1.0, 4096);
+    assert!(r.decodes.is_empty(), "{:?}", r.decodes);
+}
+
+#[test]
+fn cis3000_low_snr() {
+    identified(Kind::C3000, c3000_burst(), 7.0, 20.0, C3000_SNR, 1.0, "CIS-3000");
+}
+const C3000_SNR: f64 = 15.0;
+
+#[test]
+fn block_sizes_identifiers() {
+    block_text(Kind::Cis36, cis36_burst(20.0), 1.0);
+    block_text(Kind::Hdr, ofdm_burst(true, 0), 1.0);
+    block_text(Kind::C3000, c3000_burst(), 0.5);
+}

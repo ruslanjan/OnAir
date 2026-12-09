@@ -5,7 +5,7 @@
 //! useful symbol length from the guard's correlation, the symbol rate, the carrier spacing and count and the PSK order of the
 //! carriers, then the variant named. Port of OfdmDecoder in core/src/cishf/cishf_dsp.cpp.
 
-use crate::dsp::{Decoder, Moments, Psd, RATE, Sink, Status, c64, kv, median, order_of, parabola, psk_name, snr_db_of};
+use crate::dsp::{Decoder, Moments, OCC_THR, Psd, RATE, Sink, Status, c64, kv, median, order_of, parabola, psk_name, snr_db_of};
 use num_complex::Complex64;
 use onair_core::Complex32;
 use onair_mode_hfutil::common::FftC;
@@ -44,7 +44,7 @@ impl OfdmDecoder {
     fn analyse(&mut self, sink: &mut Sink) {
         let mut s = Status::default();
         // the occupied band, without a narrow pilot
-        let occ = if self.psd.frames() >= 6 { self.psd.occupied(100.0, 5900.0, 6.0, 70.0, 300.0) } else { None };
+        let occ = if self.psd.frames() >= 6 { self.psd.occupied(100.0, 5900.0, OCC_THR, 70.0, 300.0) } else { None };
         let Some((f0, f1)) = occ else {
             s.mode = "searching for an OFDM signal".into();
             return self.not_found(s);

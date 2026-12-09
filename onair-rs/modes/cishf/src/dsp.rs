@@ -255,6 +255,10 @@ impl Psd {
     }
 }
 
+/// The occupied-band threshold of the identifiers, x the median noise bin. The C++ used 6, which needs about 9 dB SNR in
+/// 3 kHz for a signal 3 kHz wide; the 9-bin smoothing of the averaged spectrum keeps noise well under 3.
+pub const OCC_THR: f64 = 3.0;
+
 /// SNR of the band [f0, f1] over the spectrum's noise floor, dB.
 pub fn snr_db_of(p: &Psd, f0: f64, f1: f64) -> f64 {
     let nz = p.noise();
