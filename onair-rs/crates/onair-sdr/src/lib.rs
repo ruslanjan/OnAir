@@ -17,6 +17,7 @@ pub mod airspy;
 pub mod airspyhf;
 pub mod args;
 pub mod audioif;
+pub mod claims;
 pub mod feed;
 pub mod gain;
 pub mod hackrf;
