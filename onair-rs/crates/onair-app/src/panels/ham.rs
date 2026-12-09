@@ -378,6 +378,13 @@ impl Panel for LogPanel {
     fn group(&self) -> PanelGroup {
         PanelGroup::Ham
     }
+    fn section_ui(&mut self, section: &str, ui: &mut Ui, _cx: &mut PanelCtx<'_>) -> bool {
+        if section != "awards" {
+            return false;
+        }
+        self.awards_ui(ui);
+        true
+    }
     fn tick(&mut self, _cx: &mut PanelCtx<'_>) {
         if !self.loaded && !self.s.path.is_empty() && !self.load_job.running() {
             self.loaded = true;

@@ -29,7 +29,7 @@ pub mod tx;
 pub mod wide;
 
 use egui::Ui;
-use onair_core::{Decode, Hz, ModeId, Station, TextOut};
+use onair_core::{Decode, Hz, ModeId, SourceKind, Station, TextOut};
 use onair_engine::{Command, DecodeInjector, Snapshot, Tap, TapId};
 
 /// Every panel of every package, in menu order. One line per package.
@@ -123,6 +123,13 @@ pub trait Panel {
         let _ = (slot, ui, cx);
         false
     }
+    /// Draw one named part of the panel on a page of a workspace tab
+    /// (for example "awards" of the logbook). Return false (the default)
+    /// when the panel has no such part: the page then draws [`Panel::ui`].
+    fn section_ui(&mut self, section: &str, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> bool {
+        let _ = (section, ui, cx);
+        false
+    }
     /// True while the panel records something (the "rec" light of the top bar).
     fn recording(&self) -> bool {
         false
@@ -165,6 +172,22 @@ pub struct Requests {
     pub commands: Vec<Command>,
     /// Panels to open (ids), for example from a button in a slot.
     pub open: Vec<&'static str>,
+    /// Start the receiver (as the Start button does).
+    pub start: bool,
+    /// Frequencies to put in the memories (the Memories panel takes them
+    /// in the next frame, see [`PanelCtx::new_memories`]).
+    pub memories: Vec<NewMemory>,
+}
+
+/// A frequency that a panel asks to keep in the memories.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NewMemory {
+    pub freq_hz: f64,
+    /// Mode id ("fm"); empty: none.
+    pub mode: String,
+    pub name: String,
+    pub group: String,
+    pub bandwidth_hz: f64,
 }
 
 /// Most commands the panels may ask for in one frame.
@@ -186,6 +209,11 @@ pub struct PanelCtx<'a> {
     /// The user asked on the spectrum to identify the signal in this region
     /// (low and high edge, Hz from the centre). The identifier panel takes it.
     pub identify: Option<(Hz, Hz)>,
+    /// The source the engine was told to open (None: not yet).
+    pub source: Option<&'a SourceKind>,
+    /// Frequencies that panels asked to keep in the last frame (the
+    /// Memories panel stores them).
+    pub new_memories: &'a [NewMemory],
     pub(crate) requests: &'a mut Requests,
 }
 
@@ -208,6 +236,18 @@ impl PanelCtx<'_> {
     /// Change the user's station (it is saved, and sent to the engine).
     pub fn set_station(&mut self, station: Station) {
         self.requests.station = Some(station);
+    }
+
+    /// Start the receiver, as the Start button does.
+    pub fn start_receiver(&mut self) {
+        self.requests.start = true;
+    }
+
+    /// Keep a frequency in the memories.
+    pub fn add_memory(&mut self, m: NewMemory) {
+        if m.freq_hz.is_finite() && m.freq_hz > 0.0 && self.requests.memories.len() < MAX_PANEL_COMMANDS {
+            self.requests.memories.push(m);
+        }
     }
 
     /// Open the window of a panel (by id).
@@ -331,6 +371,8 @@ mod tests {
             offset: 0.0,
             station: &st,
             identify: None,
+            source: None,
+            new_memories: &[],
             requests: &mut r,
         };
         assert!(!cx.send(Command::SetCenter(1.0)));

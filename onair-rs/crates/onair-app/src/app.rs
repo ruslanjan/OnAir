@@ -14,6 +14,7 @@
 mod central;
 mod link;
 mod menu;
+mod pages;
 mod platform;
 mod plot_mouse;
 mod right;
@@ -24,14 +25,14 @@ mod status;
 use crate::engine_slot::EngineSlot;
 use crate::format::snap_offset;
 use crate::panels::{Panel as PlatformPanel, storage_key};
-use crate::settings::{STORAGE_KEY, Settings, SourceType, Theme, default_frequency};
+use crate::settings::{STORAGE_KEY, Settings, SourceType, Theme, Workspace, default_frequency};
 use crate::shot::Shot;
 use crate::widgets::about::about_window;
 use crate::widgets::decodes::DecodePanel;
 use crate::widgets::outputs::{ImagesPanel, ParamsPanel, TablesPanel, TextPanel};
 use crate::widgets::source::SourceUi;
 use crate::widgets::spectrum::{Band, SpectrumView};
-use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar};
+use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar, workspace_tabs};
 use crate::widgets::waterfall::Waterfall;
 use egui::{Panel, Ui};
 use onair_core::{Decode, Hz, ModeId, SourceKind, Station, TextOut};
@@ -47,6 +48,12 @@ pub struct Options {
     pub autostart: bool,
     /// Do not start the engine thread (tests).
     pub no_engine: bool,
+    /// The workspace tab and sub-tab to open ("scan/sweep").
+    pub tab: Option<String>,
+    /// Another radio: "driver" or "driver:args".
+    pub device: Option<String>,
+    /// Start the sweep of these bands (MHz) once the receiver runs.
+    pub sweep: Option<String>,
 }
 
 /// What the engine was last told, so a setting is sent once per change.
@@ -163,11 +170,18 @@ pub struct OnAirApp {
     geom: central::Geom,
     /// Last result of "Save results".
     save_message: Option<(String, bool)>,
+    /// The panels that the page of the workspace tab drew this frame (they
+    /// get no window).
+    page_panels: Vec<&'static str>,
+    /// Frequencies for the memories: asked for in this frame, and given to
+    /// the panels in this frame (see `panels::PanelCtx::new_memories`).
+    memories_next: Vec<crate::panels::NewMemory>,
+    memories_in: Vec<crate::panels::NewMemory>,
 }
 
 impl OnAirApp {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> Self {
-        let shot = opts.screenshot.map(|p| Shot::new(p, opts.screenshot_frames));
+        let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
         let s = match (&shot, cc.storage) {
             (None, Some(st)) => eframe::get_value::<Settings>(st, STORAGE_KEY).unwrap_or_default(),
@@ -220,6 +234,9 @@ impl OnAirApp {
             #[cfg(test)]
             geom: central::Geom::default(),
             save_message: None,
+            page_panels: Vec::new(),
+            memories_next: Vec::new(),
+            memories_in: Vec::new(),
         };
         if let Some(st) = cc.storage
             && app.shot.is_none()
@@ -230,11 +247,40 @@ impl OnAirApp {
                 }
             }
         }
+        app.apply_options(&opts);
         if !opts.no_engine {
             let start = opts.autostart || (app.shot.is_none() && app.s.start_on_launch);
             app.spawn_engine(start);
         }
         app
+    }
+
+    /// The options for screenshots: the tab, the radio and a sweep.
+    fn apply_options(&mut self, opts: &Options) {
+        if let Some(t) = &opts.tab {
+            let (w, sub) = t.split_once('/').unwrap_or((t.as_str(), ""));
+            if let Some(w) = Workspace::ALL.into_iter().find(|x| x.name().eq_ignore_ascii_case(w)) {
+                self.s.workspace = w;
+            }
+            let pick = |tabs: &[pages::SubTab]| tabs.iter().find(|x| x.0.eq_ignore_ascii_case(sub)).map(|x| x.0.to_owned());
+            if let Some(n) = pick(pages::SCAN_TABS) {
+                self.s.scan_tab = n;
+            } else if let Some(n) = pick(pages::HAM_TABS) {
+                self.s.ham_tab = n;
+            }
+        }
+        if let Some(d) = &opts.device {
+            let (driver, args) = d.split_once(':').unwrap_or((d.as_str(), ""));
+            self.s.source.kind = SourceType::Device;
+            self.s.source.device_driver = driver.to_owned();
+            self.s.source.device_args = args.to_owned();
+        }
+        if let Some(bands) = &opts.sweep
+            && let Some(p) = self.panels.iter_mut().find(|p| p.id() == "scan_fastscan")
+        {
+            let text = serde_json::json!({ "profile": { "name": "Custom", "bands": bands, "min_dur_s": 0.0 }, "start_on_load": true });
+            p.load(&text.to_string());
+        }
     }
 
     fn band(&self) -> Band {
@@ -254,32 +300,9 @@ impl OnAirApp {
         self.s.offset = snap_offset(offset, self.s.step()).clamp(-half, half);
     }
 
-    /// The mode changed (picker or panel): reset what belongs to the old mode.
-    fn mode_changed(&mut self) {
-        self.s.center = default_frequency(self.s.mode);
-        self.s.offset = 0.0;
-        self.followed_offset = None;
-        self.spectrum.reset_peak();
-        self.text.clear();
-        if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
-            self.s.source.test_mode = self.s.mode;
-            self.apply_source();
-        }
-    }
-}
-
-impl eframe::App for OnAirApp {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        self.apply_theme(&ctx);
-        if self.shot.is_none() && (ctx.zoom_factor() - self.s.ui_scale).abs() > 1e-3 {
-            ctx.set_zoom_factor(self.s.ui_scale);
-        }
-        self.poll();
-        self.cpu.sample();
-
-        Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
-
+    /// The RX tab: the top bar, the left panel, the mode's right panel, the
+    /// spectrum and the waterfall.
+    fn rx_page(&mut self, ui: &mut Ui) {
         let st = ToolbarState {
             running: self.snap.running,
             engine_ok: self.engine.is_ok(),
@@ -293,11 +316,6 @@ impl eframe::App for OnAirApp {
         let tb = Panel::top("toolbar").show(ui, |ui| toolbar(ui, s, &st, text)).inner;
         if tb.mode_changed {
             self.mode_changed();
-        }
-        if tb.workspace_changed {
-            for id in self.s.workspace.panels() {
-                self.open_panel(id);
-            }
         }
         if tb.open_memories {
             self.open_panel("store_memories");
@@ -328,6 +346,41 @@ impl eframe::App for OnAirApp {
             }
             self.central(ui)
         });
+    }
+
+    /// The mode changed (picker or panel): reset what belongs to the old mode.
+    fn mode_changed(&mut self) {
+        self.s.center = default_frequency(self.s.mode);
+        self.s.offset = 0.0;
+        self.followed_offset = None;
+        self.spectrum.reset_peak();
+        self.text.clear();
+        if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
+            self.s.source.test_mode = self.s.mode;
+            self.apply_source();
+        }
+    }
+}
+
+impl eframe::App for OnAirApp {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.apply_theme(&ctx);
+        if self.shot.is_none() && (ctx.zoom_factor() - self.s.ui_scale).abs() > 1e-3 {
+            ctx.set_zoom_factor(self.s.ui_scale);
+        }
+        self.poll();
+        self.cpu.sample();
+
+        Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
+
+        Panel::top("workspace-tabs").show(ui, |ui| workspace_tabs(ui, &mut self.s));
+        if self.s.workspace == Workspace::Rx {
+            self.rx_page(ui);
+        } else {
+            Panel::bottom("status-bar").show(ui, |ui| self.status_bar(ui));
+            egui::CentralPanel::default().show(ui, |ui| self.workspace_page(ui));
+        }
         about_window(&ctx, &mut self.about_open);
         menu::station_window(&ctx, &mut self.station_open, &mut self.s.station);
         self.settings_ui(&ctx);
@@ -388,5 +441,7 @@ impl OnAirApp {
 
 #[cfg(test)]
 mod mouse_tests;
+#[cfg(test)]
+mod page_tests;
 #[cfg(test)]
 mod tests;

@@ -58,16 +58,6 @@ impl Workspace {
             Workspace::Scan => "Scan",
         }
     }
-
-    /// The platform panels that the tab opens.
-    pub fn panels(self) -> &'static [&'static str] {
-        match self {
-            Workspace::Rx => &[],
-            Workspace::Tx => &["tx_transmit"],
-            Workspace::Ham => &["ham_log", "ham_spots"],
-            Workspace::Scan => &["scan_scanner"],
-        }
-    }
 }
 
 /// Tuning steps of the top bar (Hz); 0 = the step of the mode.
@@ -215,8 +205,11 @@ pub struct Settings {
     pub open_panels: BTreeSet<String>,
     /// Show the left side panel (source, record, gain, tuner, mode).
     pub show_left: bool,
-    /// The workspace tab of the top bar.
+    /// The workspace tab (RX, TX, Ham, Scan); the app opens on the last one.
     pub workspace: Workspace,
+    /// The last sub-tab of the Ham and the Scan tab (its name).
+    pub ham_tab: String,
+    pub scan_tab: String,
     /// The engine removes the radio's DC spike.
     pub dc_removal: bool,
     /// Antenna power (bias-tee) of the radio.
@@ -271,6 +264,8 @@ impl Default for Settings {
             open_panels: BTreeSet::new(),
             show_left: true,
             workspace: Workspace::Rx,
+            ham_tab: String::new(),
+            scan_tab: String::new(),
             dc_removal: true,
             bias_tee: false,
             ppm: 0.0,

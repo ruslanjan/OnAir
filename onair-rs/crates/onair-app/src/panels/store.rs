@@ -10,7 +10,7 @@
 //! Long work (queries, exports, backups, file saves) runs on threads; the
 //! results come back through channels that `tick` / `ui` read.
 
-use super::{EngineHost, Panel, PanelCtx, PanelGroup, Slot};
+use super::{EngineHost, NewMemory, Panel, PanelCtx, PanelGroup, Slot};
 use egui::Ui;
 use onair_engine::Command;
 use onair_store::bandplan::{self, Registry};
@@ -584,6 +584,31 @@ impl MemoriesPanel {
         let _ = write_later(p2, lists.into_bytes());
     }
 
+    /// Keep the frequencies that other panels asked for (Save in the Sweep).
+    fn take_new(&mut self, list: &[NewMemory]) {
+        let (mut added, mut dup) = (0, 0);
+        for n in list {
+            let m = Memory {
+                name: n.name.clone(),
+                freq_hz: n.freq_hz.round().max(0.0) as u64,
+                mode: n.mode.clone(),
+                group: n.group.clone(),
+                bandwidth_hz: n.bandwidth_hz,
+                family: -1,
+                std_mode: -1,
+                ..Memory::default()
+            };
+            match self.bank().add(m, DupPolicy::Skip, 0).0 {
+                memory::MemoryAdd::Added => added += 1,
+                _ => dup += 1,
+            }
+        }
+        if added > 0 {
+            self.save();
+        }
+        self.status = format!("{added} added to the memories, {dup} already there or the list is full");
+    }
+
     fn import(&mut self) {
         let Some(path) =
             rfd::FileDialog::new().set_title("Import memories").add_filter("Frequency lists", &["json", "csv", "xml", "txt"]).pick_file()
@@ -631,7 +656,10 @@ impl Panel for MemoriesPanel {
         PanelGroup::Data
     }
 
-    fn tick(&mut self, _cx: &mut PanelCtx<'_>) {
+    fn tick(&mut self, cx: &mut PanelCtx<'_>) {
+        if !cx.new_memories.is_empty() {
+            self.take_new(cx.new_memories);
+        }
         if let Some(r) = poll(&mut self.job) {
             match r {
                 Ok(m) if m.contains("memories.json") => {}
