@@ -1,9 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: ssdv (not ported yet).
+//! OnAir modes: SSDV pictures, e-Czas (the Polish 225 kHz time signal) and NOAA Weather Radio SAME.
+//! Ports of C++ core/src/ssdv, core/src/eczas and core/src/same.
+#![allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 
-use onair_core::ModeDef;
+pub mod fm;
+pub mod same;
+pub mod same_gen;
+pub mod util;
+
+#[cfg(test)]
+mod same_tests;
+
+use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: same::ID,
+        name: "NOAA Weather Radio SAME",
+        group: "Weather & Sondes",
+        blurb: "NOAA Weather Radio SAME: weather and emergency alerts, decoded and explained (receive only)",
+        default_frequency: 162.550e6,
+        sample_rate: same::RATE,
+        source_rate: 1_000_000.0,
+        bandwidth: 25_000.0,
+        band_center: 0.0,
+        audio: false,
+        keys: "same eas noaa weather radio nwr wx alert alerts warning watch tornado severe thunderstorm flood hurricane required weekly test rwt 162.400 162.425 162.450 162.475 162.500 162.525 162.550 attention tone 1050 emergency alert system canada weatheradio",
+    },
+    receiver: || -> Box<dyn Receiver> { Box::new(same::SameRx::new()) },
+    generator: Some(|| -> Box<dyn Generator> {
+        Box::new(same_gen::SameGen::new(same_gen::GenConfig::default()))
+    }),
+}];

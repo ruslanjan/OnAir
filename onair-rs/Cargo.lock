@@ -3028,6 +3028,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair_same",
 ]
 
 [[package]]
@@ -3374,6 +3375,13 @@ dependencies = [
 
 [[package]]
 name = "onair_proto"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_same"
 version = "0.1.0"
 dependencies = [
  "onair_common",
