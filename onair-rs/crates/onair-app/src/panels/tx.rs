@@ -91,6 +91,9 @@ impl Default for Saved {
     }
 }
 
+/// A WAV file read on its own thread: the path and the audio at the voice rate.
+type WavResult = Result<(PathBuf, Vec<f32>), String>;
+
 struct TxPanel {
     s: Saved,
     session: Option<TxSession>,
@@ -100,7 +103,7 @@ struct TxPanel {
     audit: Arc<AuditLog>,
     measured: Option<String>,
     wav_audio: Option<(PathBuf, Arc<Vec<f32>>)>,
-    wav_loading: Option<Receiver<Result<(PathBuf, Vec<f32>), String>>>,
+    wav_loading: Option<Receiver<WavResult>>,
 }
 
 impl Default for TxPanel {
@@ -171,7 +174,11 @@ impl TxPanel {
                     },
                     Some(self.dtmf.clone()),
                 );
-                (Box::new(p), self.s.modulation.band(), format!("{} voice", self.s.modulation.name()))
+                (
+                    Box::new(p),
+                    self.s.modulation.band(),
+                    format!("{} voice", self.s.modulation.name()),
+                )
             }
             What::Dtmf => {
                 if self.dtmf.push(&self.s.keys) == 0 {
@@ -181,7 +188,14 @@ impl TxPanel {
                 let p = VoicePayload::dtmf_only(self.s.modulation, self.dtmf.clone());
                 (Box::new(p), self.s.modulation.band(), "DTMF".into())
             }
-            What::Carrier => (Box::new(Carrier { rate: 48_000.0, level: 1.0 }), (-50.0, 50.0), "carrier".into()),
+            What::Carrier => (
+                Box::new(Carrier {
+                    rate: 48_000.0,
+                    level: 1.0,
+                }),
+                (-50.0, 50.0),
+                "carrier".into(),
+            ),
         };
         let duration = (!self.s.endless).then_some(self.s.seconds.max(0.1));
         let plan = TxPlan {
@@ -206,15 +220,18 @@ impl TxPanel {
         let (tx, rx): (Sender<Result<TxSession, String>>, _) = channel();
         self.starting = Some(rx);
         self.message = "starting".into();
-        let spawned = std::thread::Builder::new().name("onair-tx-start".into()).spawn(move || {
-            let r = (|| {
-                // a refusal is found before any sink (a radio) is opened
-                safety::check(&safety_cfg, &plan, &[], 0.0).map_err(|e| e.to_string())?;
-                let sink = open_sink(&s, center, &label)?;
-                onair_tx::start_checked(&safety_cfg, &plan, sink, payload, cfg).map_err(|e| e.to_string())
-            })();
-            let _ = tx.send(r);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("onair-tx-start".into())
+            .spawn(move || {
+                let r = (|| {
+                    // a refusal is found before any sink (a radio) is opened
+                    safety::check(&safety_cfg, &plan, &[], 0.0).map_err(|e| e.to_string())?;
+                    let sink = open_sink(&s, center, &label)?;
+                    onair_tx::start_checked(&safety_cfg, &plan, sink, payload, cfg)
+                        .map_err(|e| e.to_string())
+                })();
+                let _ = tx.send(r);
+            });
         if spawned.is_err() {
             self.starting = None;
             self.message = "the start thread could not run".into();
@@ -234,10 +251,15 @@ impl TxPanel {
         let sc = &mut self.s.safety;
         ui.horizontal(|ui| {
             ui.label("Licence class");
-            let mut i = LicenceClass::NAMES.iter().position(|n| *n == sc.licence.name()).unwrap_or(0);
+            let mut i = LicenceClass::NAMES
+                .iter()
+                .position(|n| *n == sc.licence.name())
+                .unwrap_or(0);
             egui::ComboBox::from_id_salt("tx_licence")
                 .selected_text(LicenceClass::NAMES[i])
-                .show_index(ui, &mut i, LicenceClass::NAMES.len(), |k| LicenceClass::NAMES[k]);
+                .show_index(ui, &mut i, LicenceClass::NAMES.len(), |k| {
+                    LicenceClass::NAMES[k]
+                });
             if LicenceClass::NAMES[i] != sc.licence.name() {
                 sc.licence = match i {
                     1 => LicenceClass::Entry,
@@ -262,7 +284,11 @@ impl TxPanel {
                     let mut hi = b.hi_hz / 1e6;
                     ui.add(egui::DragValue::new(&mut lo).speed(0.01).suffix(" MHz"));
                     ui.add(egui::DragValue::new(&mut hi).speed(0.01).suffix(" MHz"));
-                    ui.add(egui::DragValue::new(&mut b.max_power_w).range(0.0..=2000.0).suffix(" W"));
+                    ui.add(
+                        egui::DragValue::new(&mut b.max_power_w)
+                            .range(0.0..=2000.0)
+                            .suffix(" W"),
+                    );
                     b.lo_hz = lo * 1e6;
                     b.hi_hz = hi * 1e6;
                     if ui.small_button("x").clicked() {
@@ -288,18 +314,34 @@ impl TxPanel {
                 .iter()
                 .map(|b| format!("{} {:.0} W", b.name, b.max_power_w))
                 .collect();
-            ui.small(format!("Example table: {}. Check your national rules.", t.join(", ")));
+            ui.small(format!(
+                "Example table: {}. Check your national rules.",
+                t.join(", ")
+            ));
         }
         ui.horizontal(|ui| {
             ui.label("Time limit");
-            ui.add(egui::DragValue::new(&mut sc.time_limit_s).range(1.0..=safety::MAX_TIME_LIMIT_S).suffix(" s"));
+            ui.add(
+                egui::DragValue::new(&mut sc.time_limit_s)
+                    .range(1.0..=safety::MAX_TIME_LIMIT_S)
+                    .suffix(" s"),
+            );
             ui.label("ID every");
-            ui.add(egui::DragValue::new(&mut sc.id_interval_s).range(10.0..=600.0).suffix(" s"));
-            ui.add(egui::DragValue::new(&mut sc.id_wpm).range(5.0..=40.0).suffix(" WPM"));
+            ui.add(
+                egui::DragValue::new(&mut sc.id_interval_s)
+                    .range(10.0..=600.0)
+                    .suffix(" s"),
+            );
+            ui.add(
+                egui::DragValue::new(&mut sc.id_wpm)
+                    .range(5.0..=40.0)
+                    .suffix(" WPM"),
+            );
         });
         ui.checkbox(
             &mut sc.radio_output,
-            RichText::new("Enable radio output (RF from the antenna; not saved)").color(Color32::LIGHT_RED),
+            RichText::new("Enable radio output (RF from the antenna; not saved)")
+                .color(Color32::LIGHT_RED),
         );
     }
 
@@ -314,16 +356,25 @@ impl TxPanel {
             What::Mode => {
                 let cur = self.mode_id(cx);
                 let name = onair_modes::registry::name(cur);
-                egui::ComboBox::from_id_salt("tx_mode").selected_text(name).height(400.0).show_ui(ui, |ui| {
-                    if ui.selectable_label(self.s.mode.is_none(), "The selected receive mode").clicked() {
-                        self.s.mode = None;
-                    }
-                    for (id, n) in modes_with_generator() {
-                        if ui.selectable_label(self.s.mode.as_deref() == Some(id), n).clicked() {
-                            self.s.mode = Some(id.to_owned());
+                egui::ComboBox::from_id_salt("tx_mode")
+                    .selected_text(name)
+                    .height(400.0)
+                    .show_ui(ui, |ui| {
+                        if ui
+                            .selectable_label(self.s.mode.is_none(), "The selected receive mode")
+                            .clicked()
+                        {
+                            self.s.mode = None;
                         }
-                    }
-                });
+                        for (id, n) in modes_with_generator() {
+                            if ui
+                                .selectable_label(self.s.mode.as_deref() == Some(id), n)
+                                .clicked()
+                            {
+                                self.s.mode = Some(id.to_owned());
+                            }
+                        }
+                    });
                 if onair_modes::registry::get(cur).is_some_and(|d| d.generator.is_none()) {
                     ui.colored_label(Color32::YELLOW, format!("{name} has no transmit generator"));
                 }
@@ -339,7 +390,9 @@ impl TxPanel {
                         });
                     if self.s.what == What::Voice {
                         if ui.button("WAV file...").clicked()
-                            && let Some(p) = rfd::FileDialog::new().add_filter("WAV", &["wav"]).pick_file()
+                            && let Some(p) = rfd::FileDialog::new()
+                                .add_filter("WAV", &["wav"])
+                                .pick_file()
                         {
                             self.s.wav = Some(p);
                             self.wav_audio = None;
@@ -353,7 +406,10 @@ impl TxPanel {
                 ui.horizontal(|ui| {
                     ui.label("Keys");
                     ui.add(egui::TextEdit::singleline(&mut self.s.keys).desired_width(120.0));
-                    for k in ["1", "2", "3", "A", "4", "5", "6", "B", "7", "8", "9", "C", "*", "0", "#", "D"] {
+                    for k in [
+                        "1", "2", "3", "A", "4", "5", "6", "B", "7", "8", "9", "C", "*", "0", "#",
+                        "D",
+                    ] {
                         if ui.small_button(k).clicked() {
                             if self.sending() {
                                 self.dtmf.push(k);
@@ -394,7 +450,11 @@ impl TxPanel {
         };
         match &self.wav_audio {
             Some((lp, a)) if *lp == p => {
-                ui.small(format!("{}: {:.1} s", p.display(), a.len() as f64 / onair_tx::voice::VOICE_RATE));
+                ui.small(format!(
+                    "{}: {:.1} s",
+                    p.display(),
+                    a.len() as f64 / onair_tx::voice::VOICE_RATE
+                ));
             }
             _ if self.wav_loading.is_some() => {
                 ui.small("Reading the WAV file...");
@@ -405,7 +465,9 @@ impl TxPanel {
                 std::thread::spawn(move || {
                     let r = std::fs::read(&p)
                         .map_err(|e| format!("{}: {e}", p.display()))
-                        .and_then(|b| onair_tx::voice::wav_to_voice_rate(&b).map_err(|e| e.to_string()))
+                        .and_then(|b| {
+                            onair_tx::voice::wav_to_voice_rate(&b).map_err(|e| e.to_string())
+                        })
                         .map(|a| (p, a));
                     let _ = tx.send(r);
                 });
@@ -427,18 +489,24 @@ impl TxPanel {
             }
             Target::IqFile => {
                 ui.horizontal(|ui| {
-                    let f = self.s.folder.as_ref().map_or("(the current folder)".into(), |p| p.display().to_string());
+                    let f = self
+                        .s
+                        .folder
+                        .as_ref()
+                        .map_or("(the current folder)".into(), |p| p.display().to_string());
                     ui.label(f);
                     if ui.button("Folder...").clicked()
                         && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
                         self.s.folder = Some(p);
                     }
-                    egui::ComboBox::from_id_salt("tx_fmt").selected_text(self.s.format.name()).show_ui(ui, |ui| {
-                        for f in FileFormat::ALL {
-                            ui.selectable_value(&mut self.s.format, f, f.name());
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("tx_fmt")
+                        .selected_text(self.s.format.name())
+                        .show_ui(ui, |ui| {
+                            for f in FileFormat::ALL {
+                                ui.selectable_value(&mut self.s.format, f, f.name());
+                            }
+                        });
                 });
             }
             Target::Network => {
@@ -451,31 +519,58 @@ impl TxPanel {
             Target::Radio => {
                 ui.horizontal(|ui| {
                     ui.label("Driver");
-                    ui.add(egui::TextEdit::singleline(&mut self.s.radio_driver).desired_width(80.0));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.s.radio_driver).desired_width(80.0),
+                    );
                     ui.label("Arguments");
                     ui.add(egui::TextEdit::singleline(&mut self.s.radio_args).desired_width(160.0));
                     ui.label("Power");
-                    ui.add(egui::DragValue::new(&mut self.s.power_w).range(0.0..=2000.0).suffix(" W"));
+                    ui.add(
+                        egui::DragValue::new(&mut self.s.power_w)
+                            .range(0.0..=2000.0)
+                            .suffix(" W"),
+                    );
                 });
                 if !self.s.safety.radio_output {
-                    ui.colored_label(Color32::YELLOW, "Radio output is off: the start is refused.");
+                    ui.colored_label(
+                        Color32::YELLOW,
+                        "Radio output is off: the start is refused.",
+                    );
                 }
             }
         }
         if self.s.target != Target::Radio {
             ui.horizontal(|ui| {
                 ui.label("Sample rate");
-                ui.add(egui::DragValue::new(&mut self.s.rate).range(8_000.0..=20e6).speed(1000.0).suffix(" Hz"));
+                ui.add(
+                    egui::DragValue::new(&mut self.s.rate)
+                        .range(8_000.0..=20e6)
+                        .speed(1000.0)
+                        .suffix(" Hz"),
+                );
             });
         }
         ui.horizontal(|ui| {
             ui.label("Centre");
-            ui.add(egui::DragValue::new(&mut self.s.center_mhz).range(0.0..=10_000.0).speed(0.001).suffix(" MHz"));
+            ui.add(
+                egui::DragValue::new(&mut self.s.center_mhz)
+                    .range(0.0..=10_000.0)
+                    .speed(0.001)
+                    .suffix(" MHz"),
+            );
             ui.label("Offset");
-            ui.add(egui::DragValue::new(&mut self.s.offset_khz).range(-10_000.0..=10_000.0).suffix(" kHz"));
+            ui.add(
+                egui::DragValue::new(&mut self.s.offset_khz)
+                    .range(-10_000.0..=10_000.0)
+                    .suffix(" kHz"),
+            );
             ui.checkbox(&mut self.s.endless, "until stopped");
             if !self.s.endless {
-                ui.add(egui::DragValue::new(&mut self.s.seconds).range(0.1..=3600.0).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(&mut self.s.seconds)
+                        .range(0.1..=3600.0)
+                        .suffix(" s"),
+                );
             }
         });
     }
@@ -499,7 +594,11 @@ impl TxPanel {
         let Some(s) = &self.session else { return };
         let st = s.stats();
         let state = if st.running {
-            if st.sending_id { "sending the identification" } else { "sending" }
+            if st.sending_id {
+                "sending the identification"
+            } else {
+                "sending"
+            }
         } else if st.finished {
             "ended"
         } else if st.stopped {
@@ -515,14 +614,21 @@ impl TxPanel {
             st.rms,
             st.limited_pct,
             st.ids_sent,
-            st.error.map(|e| format!(", error: {e}")).unwrap_or_default()
+            st.error
+                .map(|e| format!(", error: {e}"))
+                .unwrap_or_default()
         ));
         if ui.button("Measure the last 0.5 s").clicked() {
             let (x, rate) = s.tap();
             let p = measure::welch_psd(&x, rate, 4096, 64);
             let papr = measure::papr(&x);
             let obw = measure::obw_hz(&p, 0.99);
-            let m = measure::check_mask(&p, &measure::generic_mask(obw), obw, measure::centroid_hz(&p));
+            let m = measure::check_mask(
+                &p,
+                &measure::generic_mask(obw),
+                obw,
+                measure::centroid_hz(&p),
+            );
             self.measured = Some(format!(
                 "99 % bandwidth {:.0} Hz, -26 dB bandwidth {:.0} Hz, centre {:+.0} Hz, PAPR {:.1} dB, generic mask {}",
                 obw,
@@ -534,21 +640,26 @@ impl TxPanel {
                 } else if m.pass {
                     "passed".to_string()
                 } else {
-                    format!("exceeded by {:.1} dB at {:+.0} Hz", m.worst_excess_db, m.at_hz)
+                    format!(
+                        "exceeded by {:.1} dB at {:+.0} Hz",
+                        m.worst_excess_db, m.at_hz
+                    )
                 }
             ));
         }
         if let Some(m) = &self.measured {
             ui.small(m);
         }
-        egui::CollapsingHeader::new("Log").id_salt("tx_log").show(ui, |ui| {
-            for l in s.log() {
-                ui.small(l);
-            }
-            for e in self.audit.recent(20).iter().rev() {
-                ui.small(safety::audit_line(e));
-            }
-        });
+        egui::CollapsingHeader::new("Log")
+            .id_salt("tx_log")
+            .show(ui, |ui| {
+                for l in s.log() {
+                    ui.small(l);
+                }
+                for e in self.audit.recent(20).iter().rev() {
+                    ui.small(safety::audit_line(e));
+                }
+            });
     }
 }
 
@@ -559,14 +670,22 @@ fn open_sink(s: &Saved, center: f64, label: &str) -> Result<Box<dyn Sink>, Strin
             let base = sink::file_base_name(label, center, s.rate);
             let folder = s.folder.clone().unwrap_or_default();
             let path = sink::file_path(&folder, &base, s.format);
-            Box::new(IqFileSink::create(&path, s.format, s.rate, center, label, false).map_err(|e| e.to_string())?)
+            Box::new(
+                IqFileSink::create(&path, s.format, s.rate, center, label, false)
+                    .map_err(|e| e.to_string())?,
+            )
         }
         Target::Network => {
-            let mode = if s.net_tcp { NetMode::Tcp } else { NetMode::Udp };
+            let mode = if s.net_tcp {
+                NetMode::Tcp
+            } else {
+                NetMode::Udp
+            };
             Box::new(NetSink::open(mode, &s.net_addr, s.rate, center).map_err(|e| e.to_string())?)
         }
         Target::Radio => {
-            let mut k = onair_sdr::open_sink(&s.radio_driver, &s.radio_args, s.rate).map_err(|e| e.to_string())?;
+            let mut k = onair_sdr::open_sink(&s.radio_driver, &s.radio_args, s.rate)
+                .map_err(|e| e.to_string())?;
             k.set_center_frequency(center).map_err(|e| e.to_string())?;
             k
         }
@@ -591,7 +710,8 @@ impl Panel for TxPanel {
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         // the stop is first and always active
         ui.horizontal(|ui| {
-            let stop = egui::Button::new(RichText::new("STOP").strong().color(Color32::WHITE)).fill(Color32::DARK_RED);
+            let stop = egui::Button::new(RichText::new("STOP").strong().color(Color32::WHITE))
+                .fill(Color32::DARK_RED);
             if ui.add(stop).clicked() {
                 self.stop();
             }
@@ -599,7 +719,11 @@ impl Panel for TxPanel {
             if ui.add_enabled(!busy, egui::Button::new("Start")).clicked() {
                 self.start(cx);
             }
-            if ui.button("From the receiver").on_hover_text("The top bar's centre and offset").clicked() {
+            if ui
+                .button("From the receiver")
+                .on_hover_text("The top bar's centre and offset")
+                .clicked()
+            {
                 self.s.center_mhz = cx.center / 1e6;
                 self.s.offset_khz = cx.offset / 1e3;
             }
@@ -612,11 +736,15 @@ impl Panel for TxPanel {
         ui.separator();
         self.target_ui(ui);
         ui.separator();
-        egui::CollapsingHeader::new("Safety").id_salt("tx_safety").default_open(true).show(ui, |ui| self.safety_ui(ui));
+        egui::CollapsingHeader::new("Safety")
+            .id_salt("tx_safety")
+            .default_open(true)
+            .show(ui, |ui| self.safety_ui(ui));
         ui.separator();
         self.status_ui(ui);
         if self.sending() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
     fn save(&self) -> Option<String> {
