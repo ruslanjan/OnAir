@@ -9,6 +9,7 @@
 
 pub mod link11;
 pub mod pactor1;
+pub mod rpr;
 
 #[cfg(test)]
 mod testutil;
@@ -53,5 +54,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: link11::receiver,
         generator: Some(link11::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: rpr::ID,
+            name: "Robust Packet (RPR, needs a user test)",
+            group: HF_DATA,
+            blurb: "Robust Packet: HF AX.25 packet, 8 OFDM carriers, speed level and bursts (physical layer only, needs a recording)",
+            default_frequency: 10.1473e6,
+            sample_rate: rpr::RATE,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_500.0,
+            audio: false,
+            keys: "rpr robust packet scs hf aprs winlink ax25 ax.25 ofdm dbpsk dqpsk 8 carriers 500 hz 10147.3 30m tracker dsp tnc",
+        },
+        receiver: rpr::receiver,
+        generator: Some(rpr::generator),
     },
 ];
