@@ -31,7 +31,11 @@ pub struct StereoRateChanger {
 
 impl StereoRateChanger {
     pub fn new(in_rate: u32, out_rate: u32) -> StereoRateChanger {
-        StereoRateChanger { step: in_rate.max(1) as f64 / out_rate.max(1) as f64, pos: 0.0, last: [0.0; 2] }
+        StereoRateChanger {
+            step: in_rate.max(1) as f64 / out_rate.max(1) as f64,
+            pos: 0.0,
+            last: [0.0; 2],
+        }
     }
 
     /// `st`: interleaved stereo in; frames out are added to `out`.
@@ -42,8 +46,16 @@ impl StereoRateChanger {
             let i = self.pos.floor();
             let f = (self.pos - i) as f32;
             let i = i as isize;
-            let a = if i < 1 { self.last } else { [st[2 * (i as usize - 1)], st[2 * (i as usize - 1) + 1]] };
-            let b = if i < 0 { self.last } else { [st[2 * i as usize], st[2 * i as usize + 1]] };
+            let a = if i < 1 {
+                self.last
+            } else {
+                [st[2 * (i as usize - 1)], st[2 * (i as usize - 1) + 1]]
+            };
+            let b = if i < 0 {
+                self.last
+            } else {
+                [st[2 * i as usize], st[2 * i as usize + 1]]
+            };
             out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
             self.pos += self.step;
         }
@@ -117,7 +129,10 @@ impl Listener {
     }
 
     pub fn tap(&self) -> Box<dyn Tap> {
-        Box::new(ListenTap { tx: self.tx.clone(), sh: self.sh.clone() })
+        Box::new(ListenTap {
+            tx: self.tx.clone(),
+            sh: self.sh.clone(),
+        })
     }
 
     /// Clean-up settings (used from the next block on).
@@ -128,7 +143,12 @@ impl Listener {
     }
 
     pub fn cleanup(&self) -> CleanupSettings {
-        self.sh.settings.lock().unwrap_or_else(|e| e.into_inner()).0.clone()
+        self.sh
+            .settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .0
+            .clone()
     }
 
     /// Opens `device` ("" = the default) and starts. Stops first if running.
@@ -137,7 +157,12 @@ impl Listener {
         let out = AudioOutput::open(device, self.ctl.clone(), 0.5)?;
         {
             let mut s = self.sh.stats.lock().unwrap_or_else(|e| e.into_inner());
-            *s = ListenStats { running: true, device: out.name().into(), device_rate: out.rate(), ..Default::default() };
+            *s = ListenStats {
+                running: true,
+                device: out.name().into(),
+                device_rate: out.rate(),
+                ..Default::default()
+            };
         }
         while self.rx.try_recv().is_ok() {}
         self.stop.store(false, Ordering::Relaxed);
@@ -158,7 +183,11 @@ impl Listener {
         if let Some(w) = self.worker.take() {
             let _ = w.join();
         }
-        self.sh.stats.lock().unwrap_or_else(|e| e.into_inner()).running = false;
+        self.sh
+            .stats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .running = false;
     }
 
     pub fn running(&self) -> bool {
@@ -166,7 +195,12 @@ impl Listener {
     }
 
     pub fn stats(&self) -> ListenStats {
-        let mut s = self.sh.stats.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut s = self
+            .sh
+            .stats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         s.dropped = self.sh.dropped.load(Ordering::Relaxed);
         s
     }
@@ -194,7 +228,11 @@ fn work(sh: Arc<Shared>, rx: Receiver<(u32, Vec<f32>)>, stop: Arc<AtomicBool>, o
             seen = 0;
         }
         let c = chain.as_mut().expect("set");
-        let (s, g) = sh.settings.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let (s, g) = sh
+            .settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         if g != seen {
             c.set(s);
             seen = g;
@@ -244,10 +282,12 @@ mod tests {
     fn rate_change_keeps_length_and_shape() {
         let mut r = StereoRateChanger::new(8000, 48000);
         let mut out = Vec::new();
-        let tone: Vec<f32> = (0..8000).flat_map(|i| {
-            let v = (i as f32 * 2.0 * std::f32::consts::PI * 440.0 / 8000.0).sin();
-            [v, -v]
-        }).collect();
+        let tone: Vec<f32> = (0..8000)
+            .flat_map(|i| {
+                let v = (i as f32 * 2.0 * std::f32::consts::PI * 440.0 / 8000.0).sin();
+                [v, -v]
+            })
+            .collect();
         for b in tone.chunks(2 * 160) {
             r.run(b, &mut out);
         }
@@ -271,7 +311,10 @@ mod tests {
         let l = Listener::new();
         assert!(!l.running());
         assert_eq!(l.stats().dropped, 0);
-        l.set_cleanup(CleanupSettings { nr_strength: 99.0, ..Default::default() });
+        l.set_cleanup(CleanupSettings {
+            nr_strength: 99.0,
+            ..Default::default()
+        });
         assert!(l.cleanup().nr_strength <= 1.0);
     }
 }

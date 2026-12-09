@@ -154,7 +154,9 @@ fn all_digits(s: &str) -> bool {
 }
 
 fn parse_u32(s: &str) -> u32 {
-    s.parse::<u64>().map(|v| v.min(u64::from(u32::MAX)) as u32).unwrap_or(0)
+    s.parse::<u64>()
+        .map(|v| v.min(u64::from(u32::MAX)) as u32)
+        .unwrap_or(0)
 }
 
 /// A list of IDs as the user types it: numbers, ranges "100-199",
@@ -378,7 +380,12 @@ pub struct Monitor {
 }
 
 fn stream_key(c: &CallInfo, target: &str) -> String {
-    format!("{}|{}|{}", (c.carrier_hz / 100.0).round() as i64, c.slot, target)
+    format!(
+        "{}|{}|{}",
+        (c.carrier_hz / 100.0).round() as i64,
+        c.slot,
+        target
+    )
 }
 
 fn carrier_slot(key: &str) -> &str {
@@ -394,10 +401,20 @@ fn carrier_slot(key: &str) -> &str {
 fn safe(s: &str) -> String {
     let o: String = s
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     let o = o.trim_end_matches('_');
-    if o.is_empty() { "unknown".into() } else { o.chars().take(40).collect() }
+    if o.is_empty() {
+        "unknown".into()
+    } else {
+        o.chars().take(40).collect()
+    }
 }
 
 impl Monitor {
@@ -480,10 +497,26 @@ impl Monitor {
         let stop_rec = g.set.record && !s.record;
         g.set = s;
         let st = &mut g.set;
-        st.volume = if st.volume.is_finite() { st.volume.clamp(0.0, 1.0) } else { 1.0 };
-        st.squelch_pct = if st.squelch_pct.is_finite() { st.squelch_pct.clamp(0.0, 100.0) } else { 0.0 };
-        st.hang_sec = if st.hang_sec.is_finite() { st.hang_sec.clamp(0.2, 30.0) } else { 2.0 };
-        st.hold_sec = if st.hold_sec.is_finite() { st.hold_sec.max(0.0) } else { 0.0 };
+        st.volume = if st.volume.is_finite() {
+            st.volume.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        st.squelch_pct = if st.squelch_pct.is_finite() {
+            st.squelch_pct.clamp(0.0, 100.0)
+        } else {
+            0.0
+        };
+        st.hang_sec = if st.hang_sec.is_finite() {
+            st.hang_sec.clamp(0.2, 30.0)
+        } else {
+            2.0
+        };
+        st.hold_sec = if st.hold_sec.is_finite() {
+            st.hold_sec.max(0.0)
+        } else {
+            0.0
+        };
         apply(&mut g);
         g.hold_last = t;
         g.generation += 1;
@@ -526,7 +559,11 @@ impl Monitor {
         if !g.live.contains_key(&key) {
             // the same stream with its target found only now, or a frame without the target
             let cs = carrier_slot(&key).to_owned();
-            let found = g.live.keys().find(|k| carrier_slot(k) == cs && (tgt == "?" || **k == format!("{cs}?"))).cloned();
+            let found = g
+                .live
+                .keys()
+                .find(|k| carrier_slot(k) == cs && (tgt == "?" || **k == format!("{cs}?")))
+                .cloned();
             if let Some(j) = found {
                 if j.ends_with('?') && j.len() == cs.len() + 1 && tgt != "?" {
                     // rekey to the target now known
@@ -546,7 +583,9 @@ impl Monitor {
             // another talker on the same talkgroup: a new call
             let o = &l.e.info;
             let new_talker = (c.src != 0 && o.src != 0 && c.src != o.src)
-                || (!c.src_text.is_empty() && !o.src_text.is_empty() && !c.src_text.eq_ignore_ascii_case(o.src_text.trim()));
+                || (!c.src_text.is_empty()
+                    && !o.src_text.is_empty()
+                    && !c.src_text.eq_ignore_ascii_case(o.src_text.trim()));
             if new_talker && let Some(mut l) = g.live.remove(&key) {
                 self.finish_locked(&mut g, &mut l, wall);
             }
@@ -595,7 +634,11 @@ impl Monitor {
             e.last_sec = t;
             e.frames += 1;
             if c.error_rate >= 0.0 {
-                e.error_rate = if e.error_rate < 0.0 { c.error_rate } else { e.error_rate * 0.8 + c.error_rate * 0.2 };
+                e.error_rate = if e.error_rate < 0.0 {
+                    c.error_rate
+                } else {
+                    e.error_rate * 0.8 + c.error_rate * 0.2
+                };
             }
             info = e.info.clone();
         }
@@ -622,10 +665,15 @@ impl Monitor {
             Verdict::Filtered
         } else if !g.hold.is_empty() && !g.hold.match_target(&info) {
             Verdict::NotHeld
-        } else if g.set.squelch_pct > 0.0 && c.error_rate >= 0.0 && c.error_rate * 100.0 > g.set.squelch_pct {
+        } else if g.set.squelch_pct > 0.0
+            && c.error_rate >= 0.0
+            && c.error_rate * 100.0 > g.set.squelch_pct
+        {
             Verdict::Squelched
         } else {
-            let cur_alive = !g.cur.is_empty() && t - g.cur_last <= g.set.hang_sec && g.live.contains_key(&g.cur);
+            let cur_alive = !g.cur.is_empty()
+                && t - g.cur_last <= g.set.hang_sec
+                && g.live.contains_key(&g.cur);
             if !cur_alive || g.cur == key || (prio && !g.cur_prio) {
                 Verdict::Play
             } else if g.cur_prio {
@@ -667,7 +715,9 @@ impl Monitor {
         } else {
             PathBuf::from(&g.set.record_dir)
         };
-        let Some(l) = g.live.get_mut(&cur) else { return };
+        let Some(l) = g.live.get_mut(&cur) else {
+            return;
+        };
         if l.e.verdict != Verdict::Play || l.e.info.encrypted {
             return;
         }
@@ -742,7 +792,12 @@ impl Monitor {
 
     fn housekeep_locked(&self, g: &mut Inner, t: f64, wall: i64) {
         let hang = g.set.hang_sec;
-        let old: Vec<String> = g.live.iter().filter(|(_, l)| t - l.e.last_sec > hang).map(|(k, _)| k.clone()).collect();
+        let old: Vec<String> = g
+            .live
+            .iter()
+            .filter(|(_, l)| t - l.e.last_sec > hang)
+            .map(|(k, _)| k.clone())
+            .collect();
         for k in old {
             if let Some(mut l) = g.live.remove(&k) {
                 self.finish_locked(g, &mut l, wall);
@@ -802,7 +857,12 @@ impl Monitor {
     pub fn calls(&self) -> Vec<CallEntry> {
         let t = self.now();
         let g = self.lock();
-        let mut v: Vec<CallEntry> = g.live.values().filter(|l| t - l.e.last_sec <= g.set.hang_sec).map(|l| l.e.clone()).collect();
+        let mut v: Vec<CallEntry> = g
+            .live
+            .values()
+            .filter(|l| t - l.e.last_sec <= g.set.hang_sec)
+            .map(|l| l.e.clone())
+            .collect();
         v.sort_by(|a, b| {
             (b.key == g.cur)
                 .cmp(&(a.key == g.cur))
@@ -868,10 +928,17 @@ impl Monitor {
             let g = self.lock();
             if let Some(l) = g.live.get(&g.cur) {
                 l.e.info.target_token()
-            } else if let Some(l) = g.live.values().max_by(|a, b| a.e.last_sec.total_cmp(&b.e.last_sec)) {
+            } else if let Some(l) = g
+                .live
+                .values()
+                .max_by(|a, b| a.e.last_sec.total_cmp(&b.e.last_sec))
+            {
                 l.e.info.target_token()
             } else {
-                g.hist.front().map(|e| e.info.target_token()).unwrap_or_default()
+                g.hist
+                    .front()
+                    .map(|e| e.info.target_token())
+                    .unwrap_or_default()
             }
         };
         if !tok.is_empty() {
@@ -919,12 +986,29 @@ impl Monitor {
             } else {
                 continue;
             };
-            let (h, n_err) = by.entry(key.clone()).or_insert_with(|| (Heard { key, error_rate: -1.0, ..Default::default() }, 0));
-            let w = if e.wall_end != 0 { e.wall_end } else { e.wall_start };
+            let (h, n_err) = by.entry(key.clone()).or_insert_with(|| {
+                (
+                    Heard {
+                        key,
+                        error_rate: -1.0,
+                        ..Default::default()
+                    },
+                    0,
+                )
+            });
+            let w = if e.wall_end != 0 {
+                e.wall_end
+            } else {
+                e.wall_start
+            };
             h.calls += 1;
             h.seconds += e.seconds();
             if e.error_rate >= 0.0 {
-                let prev = if h.error_rate < 0.0 { 0.0 } else { h.error_rate * *n_err as f32 };
+                let prev = if h.error_rate < 0.0 {
+                    0.0
+                } else {
+                    h.error_rate * *n_err as f32
+                };
                 *n_err += 1;
                 h.error_rate = (prev + e.error_rate) / *n_err as f32;
             }
@@ -932,7 +1016,11 @@ impl Monitor {
             if w >= h.last_wall {
                 h.last_wall = w;
                 h.last = e.info.clone();
-                h.name = if e.src_label.is_empty() { src_label_of(&g, &e.info) } else { e.src_label.clone() };
+                h.name = if e.src_label.is_empty() {
+                    src_label_of(&g, &e.info)
+                } else {
+                    e.src_label.clone()
+                };
             }
         }
         let mut out: Vec<Heard> = by.into_values().map(|(h, _)| h).collect();
@@ -974,7 +1062,9 @@ fn apply(g: &mut Inner) {
     g.label_src.clear();
     g.label_text.clear();
     for line in g.set.labels.split(['\n', ';']) {
-        let Some((k, v)) = line.split_once('=') else { continue };
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
         let mut k = k.trim().to_uppercase();
         let v = v.trim();
         let mut radio = false;
@@ -1081,7 +1171,13 @@ fn split_record(line: &str, d: char) -> Vec<String> {
 fn clean_name(v: &str) -> String {
     let v: String = v
         .chars()
-        .map(|c| if c == '=' || c == ';' || c.is_control() { ' ' } else { c })
+        .map(|c| {
+            if c == '=' || c == ';' || c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     let mut o = String::new();
     for w in v.split(' ').filter(|w| !w.is_empty()) {
@@ -1105,11 +1201,17 @@ fn clean_name(v: &str) -> String {
 /// lines) into label lines ("91=Worldwide"; radios as "RID 3120123=LY1ABC
 /// Jonas"). Returns the text and the number of lines made.
 pub fn import_labels(text: &str, kind: ListKind) -> (String, usize) {
-    let mut lines: Vec<&str> = text.lines().map(|l| l.trim_end_matches('\r')).filter(|l| !l.trim().is_empty()).collect();
+    let mut lines: Vec<&str> = text
+        .lines()
+        .map(|l| l.trim_end_matches('\r'))
+        .filter(|l| !l.trim().is_empty())
+        .collect();
     if let Some(f) = lines.first_mut() {
         *f = f.trim_start_matches('\u{feff}');
     }
-    let Some(first) = lines.first() else { return (String::new(), 0) };
+    let Some(first) = lines.first() else {
+        return (String::new(), 0);
+    };
     let mut d = ',';
     let mut best = 0;
     for c in [',', ';', '\t', '='] {
@@ -1121,7 +1223,8 @@ pub fn import_labels(text: &str, kind: ListKind) -> (String, usize) {
     }
     let head = split_record(first, d);
     let h0 = head[0].to_uppercase();
-    let header = !all_digits(&head[0]) && !(h0.len() > 2 && h0.starts_with("TG") && all_digits(h0[2..].trim()));
+    let header = !all_digits(&head[0])
+        && !(h0.len() > 2 && h0.starts_with("TG") && all_digits(h0[2..].trim()));
     let (mut c_call, mut c_first, mut c_last, mut c_name) = (None, None, None, None);
     let mut radios = kind == ListKind::Radios;
     if header {
@@ -1131,12 +1234,15 @@ pub fn import_labels(text: &str, kind: ListKind) -> (String, usize) {
                 "NAME" => c_name = Some(i),
                 "FIRST_NAME" | "FIRST NAME" | "FIRSTNAME" => c_first = Some(i),
                 "LAST_NAME" | "LAST NAME" | "LASTNAME" => c_last = Some(i),
-                "TALKGROUP" | "DESCRIPTION" | "LABEL" | "ALIAS" if c_name.is_none() => c_name = Some(i),
+                "TALKGROUP" | "DESCRIPTION" | "LABEL" | "ALIAS" if c_name.is_none() => {
+                    c_name = Some(i)
+                }
                 _ => {}
             }
         }
         if kind == ListKind::Auto {
-            radios = c_call.is_some() || matches!(h0.as_str(), "RADIO_ID" | "RADIO ID" | "DMR ID" | "DMR_ID");
+            radios = c_call.is_some()
+                || matches!(h0.as_str(), "RADIO_ID" | "RADIO ID" | "DMR ID" | "DMR_ID");
         }
     }
     let mut out = String::new();
@@ -1170,7 +1276,10 @@ pub fn import_labels(text: &str, kind: ListKind) -> (String, usize) {
             continue;
         }
         let idn: u64 = id.parse().unwrap_or(0);
-        out.push_str(&format!("{}{idn}={name}\n", if radios { "RID " } else { "" }));
+        out.push_str(&format!(
+            "{}{idn}={name}\n",
+            if radios { "RID " } else { "" }
+        ));
         n += 1;
     }
     (out, n)
@@ -1179,8 +1288,18 @@ pub fn import_labels(text: &str, kind: ListKind) -> (String, usize) {
 /// `existing` + `added` label lines; the same key in `added` replaces the
 /// old line. Keys compare without case.
 pub fn merge_labels(existing: &str, added: &str) -> String {
-    let key = |l: &str| l.split_once('=').map(|(k, _)| k.trim().to_uppercase()).unwrap_or_default();
-    let lines = |t: &str| -> Vec<String> { t.split('\n').map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect() };
+    let key = |l: &str| {
+        l.split_once('=')
+            .map(|(k, _)| k.trim().to_uppercase())
+            .unwrap_or_default()
+    };
+    let lines = |t: &str| -> Vec<String> {
+        t.split('\n')
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
     let add_lines = lines(added);
     let mut add: HashMap<String, String> = HashMap::new();
     for l in &add_lines {
@@ -1222,13 +1341,20 @@ mod tests {
         let t3 = t.clone();
         m.set_clock(
             Box::new(move || t2.load(Ordering::Relaxed) as f64 / 1000.0),
-            Some(Box::new(move || 1_792_232_100 + (t3.load(Ordering::Relaxed) / 1000) as i64)),
+            Some(Box::new(move || {
+                1_792_232_100 + (t3.load(Ordering::Relaxed) / 1000) as i64
+            })),
         );
         (m, t)
     }
 
     fn call(src: u32, dst: u32, slot: i32) -> CallInfo {
-        CallInfo { src, dst, slot, ..Default::default() }
+        CallInfo {
+            src,
+            dst,
+            slot,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -1247,8 +1373,10 @@ mod tests {
     fn one_call_at_a_time_and_priority() {
         let d = std::env::temp_dir();
         let (m, t) = clocked(&d);
-        let mut s = MonitorSettings::default();
-        s.priority = "TG 9".into();
+        let s = MonitorSettings {
+            priority: "TG 9".into(),
+            ..Default::default()
+        };
         m.set_settings(s);
         assert_eq!(m.offer(&call(1, 91, 1)), Verdict::Play);
         t.store(100, Ordering::Relaxed);
@@ -1271,13 +1399,37 @@ mod tests {
     fn rules() {
         let d = std::env::temp_dir();
         let (m, _t) = clocked(&d);
-        let s = MonitorSettings { mute: "92".into(), allow_only: true, allow: "91, 92, 93".into(), squelch_pct: 5.0, ..Default::default() };
+        let s = MonitorSettings {
+            mute: "92".into(),
+            allow_only: true,
+            allow: "91, 92, 93".into(),
+            squelch_pct: 5.0,
+            ..Default::default()
+        };
         m.set_settings(s);
         assert_eq!(m.offer(&call(1, 92, 1)), Verdict::Muted);
         assert_eq!(m.offer(&call(1, 94, 2)), Verdict::Filtered);
-        assert_eq!(m.offer(&CallInfo { error_rate: 0.1, ..call(1, 93, 3) }), Verdict::Squelched);
-        assert_eq!(m.offer(&CallInfo { encrypted: true, ..call(1, 91, 4) }), Verdict::Encrypted);
-        assert_eq!(m.offer(&CallInfo { codec_missing: true, ..call(1, 91, 5) }), Verdict::NoCodec);
+        assert_eq!(
+            m.offer(&CallInfo {
+                error_rate: 0.1,
+                ..call(1, 93, 3)
+            }),
+            Verdict::Squelched
+        );
+        assert_eq!(
+            m.offer(&CallInfo {
+                encrypted: true,
+                ..call(1, 91, 4)
+            }),
+            Verdict::Encrypted
+        );
+        assert_eq!(
+            m.offer(&CallInfo {
+                codec_missing: true,
+                ..call(1, 91, 5)
+            }),
+            Verdict::NoCodec
+        );
         m.hold_target("93");
         assert_eq!(m.offer(&call(1, 91, 6)), Verdict::NotHeld);
         assert_eq!(m.offer(&call(1, 93, 7)), Verdict::Play);
@@ -1292,7 +1444,11 @@ mod tests {
     fn hold_lets_go_by_itself() {
         let d = std::env::temp_dir();
         let (m, t) = clocked(&d);
-        m.set_settings(MonitorSettings { hold: "91".into(), hold_sec: 10.0, ..Default::default() });
+        m.set_settings(MonitorSettings {
+            hold: "91".into(),
+            hold_sec: 10.0,
+            ..Default::default()
+        });
         assert_eq!(m.offer(&call(1, 92, 1)), Verdict::NotHeld);
         t.store(11_000, Ordering::Relaxed);
         m.housekeep();
@@ -1320,7 +1476,11 @@ mod tests {
         let d = std::env::temp_dir().join(format!("onair-vm-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let (m, t) = clocked(&d);
-        m.set_settings(MonitorSettings { record: true, labels: "91=Worldwide\nRID 7=LY1ABC Jonas".into(), ..Default::default() });
+        m.set_settings(MonitorSettings {
+            record: true,
+            labels: "91=Worldwide\nRID 7=LY1ABC Jonas".into(),
+            ..Default::default()
+        });
         let c = call(7, 91, 1);
         assert_eq!(m.offer(&c), Verdict::Play);
         m.audio(&c, &vec![0.25; 8000], 1, 8000);
@@ -1334,14 +1494,24 @@ mod tests {
         let a = onair_audio::read_wav(&h.file).unwrap();
         assert_eq!((a.rate, a.channels, a.frames()), (8000, 1, 16000));
         assert!(h.file.to_string_lossy().contains("2026-10-17"));
-        let js: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(h.file.with_extension("json")).unwrap()).unwrap();
+        let js: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(h.file.with_extension("json")).unwrap())
+                .unwrap();
         assert_eq!(js["target"], "TG 91");
         assert_eq!(js["audio_seconds"], 2.0);
         let heard = m.heard(10);
         assert_eq!(heard[0].key, "id:7");
         assert_eq!(heard[0].name, "LY1ABC Jonas");
         // encrypted: never recorded
-        m.audio(&CallInfo { encrypted: true, ..c }, &[0.5; 100], 1, 8000);
+        m.audio(
+            &CallInfo {
+                encrypted: true,
+                ..c
+            },
+            &[0.5; 100],
+            1,
+            8000,
+        );
         std::fs::remove_dir_all(d).ok();
     }
 
@@ -1361,7 +1531,11 @@ mod tests {
     #[test]
     fn settings_round_trip() {
         let m = Monitor::new("p25", &std::env::temp_dir());
-        m.set_settings(MonitorSettings { volume: 9.0, mute: "1".into(), ..Default::default() });
+        m.set_settings(MonitorSettings {
+            volume: 9.0,
+            mute: "1".into(),
+            ..Default::default()
+        });
         let s = m.save_settings();
         let m2 = Monitor::new("p25", &std::env::temp_dir());
         m2.load_settings(&s);

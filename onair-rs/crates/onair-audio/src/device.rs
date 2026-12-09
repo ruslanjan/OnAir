@@ -41,7 +41,11 @@ impl OutputCtl {
     }
     /// 0..1; NaN is 0.
     pub fn set_volume(&self, v: f32) {
-        let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+        let v = if v.is_finite() {
+            v.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         self.volume.store(v.to_bits(), Ordering::Relaxed);
     }
     pub fn volume(&self) -> f32 {

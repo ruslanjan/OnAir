@@ -304,7 +304,10 @@ pub fn read_wav(path: impl AsRef<Path>) -> Result<WavAudio> {
 
 fn decode(raw: &[u8], h: &WavHeader) -> Vec<f32> {
     match (h.bits, h.float) {
-        (8, _) => raw.iter().map(|&b| (f32::from(b) - 128.0) / 128.0).collect(),
+        (8, _) => raw
+            .iter()
+            .map(|&b| (f32::from(b) - 128.0) / 128.0)
+            .collect(),
         (16, _) => raw
             .chunks_exact(2)
             .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0)
@@ -412,15 +415,26 @@ mod tests {
 
     #[test]
     fn bad_files_do_not_panic() {
-        for data in [&b""[..], b"RIFF", b"RIFF\0\0\0\0WAVE", b"RIFF\0\0\0\0WAVEdata\xff\xff\xff\xff"] {
+        for data in [
+            &b""[..],
+            b"RIFF",
+            b"RIFF\0\0\0\0WAVE",
+            b"RIFF\0\0\0\0WAVEdata\xff\xff\xff\xff",
+        ] {
             assert!(parse_header(&mut Cursor::new(data), data.len() as u64).is_err());
         }
     }
 
     #[test]
     fn nth_names() {
-        assert_eq!(nth_path(Path::new("/a/b.wav"), 1), PathBuf::from("/a/b.wav"));
-        assert_eq!(nth_path(Path::new("/a/b.wav"), 3), PathBuf::from("/a/b_3.wav"));
+        assert_eq!(
+            nth_path(Path::new("/a/b.wav"), 1),
+            PathBuf::from("/a/b.wav")
+        );
+        assert_eq!(
+            nth_path(Path::new("/a/b.wav"), 3),
+            PathBuf::from("/a/b_3.wav")
+        );
         assert_eq!(nth_path(Path::new("/a/b"), 2), PathBuf::from("/a/b_2"));
     }
 }

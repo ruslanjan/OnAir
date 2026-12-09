@@ -188,12 +188,23 @@ pub fn expand_pattern(pattern: &str, mode: &str, center: Hz, rate: f64, when: Ut
 fn fmt_g(v: f64) -> String {
     let s = format!("{:.9}", v);
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s.is_empty() || s == "-0" { "0".into() } else { s.into() }
+    if s.is_empty() || s == "-0" {
+        "0".into()
+    } else {
+        s.into()
+    }
 }
 
 /// "onair_dvb_554.000MHz_10Msps_20261009-071530.cs8", or the pattern when
 /// it is not empty.
-pub fn iq_file_name(mode: &str, center: Hz, rate: f64, f: IqFormat, pattern: &str, when: Utc) -> String {
+pub fn iq_file_name(
+    mode: &str,
+    center: Hz,
+    rate: f64,
+    f: IqFormat,
+    pattern: &str,
+    when: Utc,
+) -> String {
     let ext = extension(f);
     if !pattern.trim().is_empty() {
         let n = expand_pattern(pattern, mode, center, rate, when);
@@ -287,7 +298,8 @@ impl IqRecTap {
         }
         let bytes = std::mem::size_of_val(samples);
         if sh.queued.load(Ordering::Relaxed) + bytes > QUEUE_BYTES {
-            sh.dropped.fetch_add(samples.len() as u64, Ordering::Relaxed);
+            sh.dropped
+                .fetch_add(samples.len() as u64, Ordering::Relaxed);
             return;
         }
         let (rate, center) = if channel {
@@ -298,7 +310,11 @@ impl IqRecTap {
         sh.queued.fetch_add(bytes, Ordering::Relaxed);
         if self
             .tx
-            .send(Blk { samples: samples.to_vec(), rate, center })
+            .send(Blk {
+                samples: samples.to_vec(),
+                rate,
+                center,
+            })
             .is_err()
         {
             sh.queued.fetch_sub(bytes, Ordering::Relaxed);
@@ -363,19 +379,23 @@ impl IqRecorder {
     pub fn start(&mut self, path: &Path, o: IqRecOptions) -> Result<(), String> {
         self.stop();
         let f = match o.format {
-            IqFormat::Cs8 | IqFormat::Cu8 | IqFormat::Ci16 { big_endian: false } | IqFormat::Cf32 { big_endian: false } => o.format,
+            IqFormat::Cs8
+            | IqFormat::Cu8
+            | IqFormat::Ci16 { big_endian: false }
+            | IqFormat::Cf32 { big_endian: false } => o.format,
             other => return Err(format!("{other} cannot be recorded")),
         };
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| format!("cannot create the folder: {e}"))?;
+            std::fs::create_dir_all(dir).map_err(|e| format!("cannot create the folder: {e}"))?;
         }
-        let writer = IqWriter::create(path, f).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
+        let writer = IqWriter::create(path, f)
+            .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
         while self.rx.try_recv().is_ok() {}
         let sh = &self.shared;
         sh.queued.store(0, Ordering::Relaxed);
         sh.dropped.store(0, Ordering::Relaxed);
-        sh.channel.store(o.point == IqTapPoint::Channel, Ordering::Relaxed);
+        sh.channel
+            .store(o.point == IqTapPoint::Channel, Ordering::Relaxed);
         *sh.stats.lock().unwrap_or_else(|e| e.into_inner()) = IqRecStats {
             active: true,
             path: path.to_path_buf(),
@@ -383,7 +403,12 @@ impl IqRecorder {
         };
         self.stop.store(false, Ordering::Relaxed);
         sh.active.store(true, Ordering::Release);
-        let (rx, shared, stop, path) = (self.rx.clone(), sh.clone(), self.stop.clone(), path.to_path_buf());
+        let (rx, shared, stop, path) = (
+            self.rx.clone(),
+            sh.clone(),
+            self.stop.clone(),
+            path.to_path_buf(),
+        );
         let when = Utc::now().iso();
         let th = std::thread::Builder::new()
             .name("onair-iqrec".into())
@@ -407,7 +432,12 @@ impl IqRecorder {
     }
 
     pub fn stats(&self) -> IqRecStats {
-        let mut s = self.shared.stats.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let mut s = self
+            .shared
+            .stats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         s.active = self.active();
         s.dropped = self.shared.dropped.load(Ordering::Relaxed);
         s
@@ -433,7 +463,9 @@ fn writer_loop(
     let (mut rate, mut center) = (0.0f64, 0.0f64);
     let mut error = String::new();
     let mut cap = false;
-    let set = |f: &dyn Fn(&mut IqRecStats)| f(&mut shared.stats.lock().unwrap_or_else(|e| e.into_inner()));
+    let set = |f: &dyn Fn(&mut IqRecStats)| {
+        f(&mut shared.stats.lock().unwrap_or_else(|e| e.into_inner()))
+    };
     loop {
         let stopping = stop.load(Ordering::Relaxed);
         let b = match rx.recv_timeout(Duration::from_millis(20)) {
@@ -441,7 +473,9 @@ fn writer_loop(
             Err(_) if stopping => break,
             Err(_) => continue,
         };
-        shared.queued.fetch_sub(std::mem::size_of_val(&b.samples[..]), Ordering::Relaxed);
+        shared
+            .queued
+            .fetch_sub(std::mem::size_of_val(&b.samples[..]), Ordering::Relaxed);
         if !error.is_empty() || cap {
             continue; // the recording has ended: empty the queue
         }
@@ -463,9 +497,16 @@ fn writer_loop(
             cap = true;
             shared.active.store(false, Ordering::Release);
         }
-        let (written, q) = (w.samples_written(), shared.queued.load(Ordering::Relaxed) as u64);
+        let (written, q) = (
+            w.samples_written(),
+            shared.queued.load(Ordering::Relaxed) as u64,
+        );
         set(&|s| {
-            s.seconds = if rate > 0.0 { written as f64 / rate } else { 0.0 };
+            s.seconds = if rate > 0.0 {
+                written as f64 / rate
+            } else {
+                0.0
+            };
             s.bytes = written * bps + q / 8 * bps;
             s.rate = rate;
             s.center = center;
@@ -529,11 +570,25 @@ mod tests {
     }
 
     fn feed(tap: &mut Box<dyn Tap>, t: &Tuning, n: usize, blocks: usize) {
-        let x: Vec<Complex32> = (0..n).map(|i| Complex32::new((i as f32 * 0.1).cos() * 0.5, 0.25)).collect();
+        let x: Vec<Complex32> = (0..n)
+            .map(|i| Complex32::new((i as f32 * 0.1).cos() * 0.5, 0.25))
+            .collect();
         let mut ctx = TapCtx::default();
         for _ in 0..blocks {
-            tap.event(&TapEvent::Iq { samples: &x, tuning: t }, &mut ctx);
-            tap.event(&TapEvent::ChannelIq { samples: &x[..n / 10], tuning: t }, &mut ctx);
+            tap.event(
+                &TapEvent::Iq {
+                    samples: &x,
+                    tuning: t,
+                },
+                &mut ctx,
+            );
+            tap.event(
+                &TapEvent::ChannelIq {
+                    samples: &x[..n / 10],
+                    tuning: t,
+                },
+                &mut ctx,
+            );
         }
     }
 
@@ -543,7 +598,11 @@ mod tests {
         let p = d.join("rec.cs8");
         let mut r = IqRecorder::new();
         let mut tap = r.tap();
-        let o = IqRecOptions { description: "fm".into(), hw: "test".into(), ..Default::default() };
+        let o = IqRecOptions {
+            description: "fm".into(),
+            hw: "test".into(),
+            ..Default::default()
+        };
         r.start(&p, o).unwrap();
         let t = tuning(1e6);
         feed(&mut tap, &t, 10_000, 50);
@@ -602,7 +661,15 @@ mod tests {
         let p = d.join("x.cs16");
         let mut r = IqRecorder::new();
         let mut tap = r.tap();
-        r.start(&p, IqRecOptions { format: IqFormat::CI16, sigmf: false, ..Default::default() }).unwrap();
+        r.start(
+            &p,
+            IqRecOptions {
+                format: IqFormat::CI16,
+                sigmf: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         feed(&mut tap, &tuning(1e6), 100, 2);
         feed(&mut tap, &tuning(2e6), 100, 2);
         std::thread::sleep(Duration::from_millis(50));
@@ -620,10 +687,20 @@ mod tests {
             "onair_dvb_554.000MHz_10Msps_20261009-071530.cs8"
         );
         assert_eq!(
-            iq_file_name("fm", 100e6, 2.4e6, IqFormat::CF32, "{mode}-{freq}MHz-{rate}Msps {date}/{x}", t),
+            iq_file_name(
+                "fm",
+                100e6,
+                2.4e6,
+                IqFormat::CF32,
+                "{mode}-{freq}MHz-{rate}Msps {date}/{x}",
+                t
+            ),
             "fm-100.000MHz-2.4Msps 20261009_{x}.cf32"
         );
-        assert_eq!(expand_pattern("{khz}{utctime}", "", 7_074_000.0, 0.0, t), "7074071530Z");
+        assert_eq!(
+            expand_pattern("{khz}{utctime}", "", 7_074_000.0, 0.0, t),
+            "7074071530Z"
+        );
         assert_eq!(expand_pattern("..{", "", 0.0, 0.0, t), "{");
     }
 }

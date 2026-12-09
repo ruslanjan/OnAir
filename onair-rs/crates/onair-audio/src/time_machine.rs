@@ -126,7 +126,12 @@ impl TimeMachineTap {
         let g = self.shared.generation.load(Ordering::Acquire);
         if g != self.generation {
             self.generation = g;
-            self.ring = self.shared.ring.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            self.ring = self
+                .shared
+                .ring
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
             self.acc = Complex32::default();
             self.acc_n = 0;
         }
@@ -145,7 +150,11 @@ impl TimeMachineTap {
         } else {
             let inv = 1.0 / r.decim as f32;
             for s in x {
-                let v = if s.re.is_finite() && s.im.is_finite() { *s } else { Complex32::default() };
+                let v = if s.re.is_finite() && s.im.is_finite() {
+                    *s
+                } else {
+                    Complex32::default()
+                };
                 self.acc += v;
                 self.acc_n += 1;
                 if self.acc_n == r.decim {
@@ -161,7 +170,8 @@ impl TimeMachineTap {
 
     fn discard(&self) {
         if let Some(r) = &self.ring {
-            r.base.store(r.head.load(Ordering::Acquire), Ordering::Release);
+            r.base
+                .store(r.head.load(Ordering::Acquire), Ordering::Release);
         }
     }
 }
@@ -232,7 +242,13 @@ impl TimeMachine {
     /// frees the ring. `decimate`: 1, 2, 4, 8 or 16. The window is cut to
     /// fit `budget_mb` (16..65536 MB). Returns the window in seconds (0 when
     /// off). A save that is running is cancelled.
-    pub fn configure(&mut self, want_seconds: f64, radio_rate: f64, decimate: u32, budget_mb: u32) -> f64 {
+    pub fn configure(
+        &mut self,
+        want_seconds: f64,
+        radio_rate: f64,
+        decimate: u32,
+        budget_mb: u32,
+    ) -> f64 {
         {
             let mut g = self.shared.ring.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(r) = g.take() {
@@ -243,7 +259,11 @@ impl TimeMachine {
         if let Some(w) = self.worker.take() {
             let _ = w.join();
         }
-        *self.shared.results.lock().unwrap_or_else(|e| e.into_inner()) = Results::default();
+        *self
+            .shared
+            .results
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Results::default();
         if !(want_seconds > 0.0 && radio_rate > 0.0 && radio_rate.is_finite()) {
             return 0.0;
         }
@@ -270,7 +290,9 @@ impl TimeMachine {
             base: AtomicU64::new(0),
             cancel: AtomicBool::new(false),
         });
-        self.shared.radio_rate.store(radio_rate.to_bits(), Ordering::Relaxed);
+        self.shared
+            .radio_rate
+            .store(radio_rate.to_bits(), Ordering::Relaxed);
         *self.shared.ring.lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
         self.shared.generation.fetch_add(1, Ordering::AcqRel);
         cap as f64 / rate
@@ -281,7 +303,11 @@ impl TimeMachine {
     }
 
     fn ring(&self) -> Option<Arc<Ring>> {
-        self.shared.ring.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.shared
+            .ring
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn enabled(&self) -> bool {
@@ -291,14 +317,22 @@ impl TimeMachine {
     /// Forget the history (any thread).
     pub fn discard(&self) {
         if let Some(r) = self.ring() {
-            r.base.store(r.head.load(Ordering::Acquire), Ordering::Release);
+            r.base
+                .store(r.head.load(Ordering::Acquire), Ordering::Release);
         }
     }
 
     /// Saves the last `pre` seconds and the next `post` seconds around now
     /// to `path` (a `.cs8` file; a `.sigmf-meta` beside it when `sigmf`).
     /// Returns at once.
-    pub fn trigger(&mut self, path: &Path, pre: f64, post: f64, center: Hz, sigmf: bool) -> Result<(), String> {
+    pub fn trigger(
+        &mut self,
+        path: &Path,
+        pre: f64,
+        post: f64,
+        center: Hz,
+        sigmf: bool,
+    ) -> Result<(), String> {
         let r = self.ring().ok_or("the time machine is off")?;
         if self.shared.busy.load(Ordering::Acquire) {
             return Err("a rewind save is already running".into());
@@ -326,7 +360,11 @@ impl TimeMachine {
         sh.busy.store(true, Ordering::Release);
         sh.save_pos.store(0, Ordering::Relaxed);
         sh.save_span.store(end - start, Ordering::Relaxed);
-        sh.results.lock().unwrap_or_else(|e| e.into_inner()).error.clear();
+        sh.results
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .error
+            .clear();
         let path = path.to_path_buf();
         let th = std::thread::Builder::new()
             .name("onair-tmsave".into())
@@ -347,7 +385,11 @@ impl TimeMachine {
     }
 
     pub fn stats(&self) -> TimeMachineStats {
-        let res = self.shared.results.lock().unwrap_or_else(|e| e.into_inner());
+        let res = self
+            .shared
+            .results
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let mut s = TimeMachineStats {
             saves: res.saves,
             last_path: res.last_path.clone(),
@@ -358,7 +400,10 @@ impl TimeMachine {
         };
         drop(res);
         let Some(r) = self.ring() else { return s };
-        let (head, base) = (r.head.load(Ordering::Acquire), r.base.load(Ordering::Acquire));
+        let (head, base) = (
+            r.head.load(Ordering::Acquire),
+            r.base.load(Ordering::Acquire),
+        );
         s.enabled = true;
         s.stored_rate = r.rate;
         s.radio_rate = f64::from_bits(self.shared.radio_rate.load(Ordering::Relaxed));
@@ -368,7 +413,8 @@ impl TimeMachine {
         s.saving = self.shared.busy.load(Ordering::Acquire);
         let span = self.shared.save_span.load(Ordering::Relaxed);
         if s.saving && span > 0 {
-            s.save_pct = 100.0 * self.shared.save_pos.load(Ordering::Relaxed).min(span) as f64 / span as f64;
+            s.save_pct =
+                100.0 * self.shared.save_pos.load(Ordering::Relaxed).min(span) as f64 / span as f64;
         }
         s
     }
@@ -380,7 +426,15 @@ impl Drop for TimeMachine {
     }
 }
 
-fn save(sh: Arc<Shared>, r: Arc<Ring>, path: PathBuf, start: u64, end: u64, center: Hz, sigmf: bool) {
+fn save(
+    sh: Arc<Shared>,
+    r: Arc<Ring>,
+    path: PathBuf,
+    start: u64,
+    end: u64,
+    center: Hz,
+    sigmf: bool,
+) {
     let when = Utc::now().iso();
     let mut err = String::new();
     let (mut written, mut missing) = (0u64, 0u64);
@@ -475,18 +529,32 @@ mod tests {
     use onair_engine::Tuning;
 
     fn tun(center: f64) -> Tuning {
-        Tuning { mode: ModeId("fm"), center, offset: 0.0, source_rate: 10_000.0, channel_rate: 1000.0 }
+        Tuning {
+            mode: ModeId("fm"),
+            center,
+            offset: 0.0,
+            source_rate: 10_000.0,
+            channel_rate: 1000.0,
+        }
     }
 
     fn block(start: usize, n: usize) -> Vec<Complex32> {
         // a ramp, so the position of each sample can be checked
-        (start..start + n).map(|i| Complex32::new(((i % 200) as f32 - 100.0) / 127.0, 0.5)).collect()
+        (start..start + n)
+            .map(|i| Complex32::new(((i % 200) as f32 - 100.0) / 127.0, 0.5))
+            .collect()
     }
 
     fn feed(tap: &mut Box<dyn Tap>, t: &Tuning, from: usize, n: usize) {
         let mut ctx = TapCtx::default();
         let b = block(from, n);
-        tap.event(&TapEvent::Iq { samples: &b, tuning: t }, &mut ctx);
+        tap.event(
+            &TapEvent::Iq {
+                samples: &b,
+                tuning: t,
+            },
+            &mut ctx,
+        );
     }
 
     #[test]
@@ -560,8 +628,18 @@ mod tests {
         let mut tap = tm.tap();
         tm.configure(1.0, 10_000.0, 2, 16);
         let mut ctx = TapCtx::default();
-        let x = [Complex32::new(0.5, -0.5), Complex32::new(0.0, f32::NAN), Complex32::new(1.0, 1.0)];
-        tap.event(&TapEvent::Iq { samples: &x, tuning: &tun(1.0) }, &mut ctx);
+        let x = [
+            Complex32::new(0.5, -0.5),
+            Complex32::new(0.0, f32::NAN),
+            Complex32::new(1.0, 1.0),
+        ];
+        tap.event(
+            &TapEvent::Iq {
+                samples: &x,
+                tuning: &tun(1.0),
+            },
+            &mut ctx,
+        );
         let tap2 = tm.ring().unwrap();
         assert_eq!(tap2.head.load(Ordering::Relaxed), 1);
         assert_eq!(tap2.get(0), [q8(0.25) as u8, q8(-0.25) as u8]);

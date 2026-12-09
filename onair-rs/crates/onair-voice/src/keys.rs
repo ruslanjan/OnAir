@@ -121,7 +121,11 @@ impl Algorithm {
     }
 
     pub fn from_name(s: &str) -> Option<Algorithm> {
-        let t: String = s.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+        let t: String = s
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_lowercase();
         Some(match t.as_str() {
             "rc4" | "arc4" | "adp" => Algorithm::Rc4,
             "des" | "des-ofb" | "desofb" => Algorithm::DesOfb,
@@ -188,7 +192,10 @@ impl VoiceKey {
 /// Reads a hex key for an algorithm (spaces and ':' are ignored); a
 /// plain-words error when it is wrong.
 pub fn parse_key_hex(a: Algorithm, hex: &str) -> Result<Vec<u8>, String> {
-    let digits: Vec<char> = hex.chars().filter(|c| !matches!(c, ' ' | ':' | '\n' | '\t' | '\r')).collect();
+    let digits: Vec<char> = hex
+        .chars()
+        .filter(|c| !matches!(c, ' ' | ':' | '\n' | '\t' | '\r'))
+        .collect();
     if !digits.iter().all(|c| c.is_ascii_hexdigit()) {
         return Err("not valid hex (use only 0-9 and a-f)".into());
     }
@@ -295,7 +302,9 @@ pub fn parse_csv(text: &str) -> (Vec<VoiceKey>, Vec<String>) {
             }
         }
         if f.len() < 4 {
-            errors.push(format!("line {line_no}: need at least name,protocol,algorithm,key"));
+            errors.push(format!(
+                "line {line_no}: need at least name,protocol,algorithm,key"
+            ));
             continue;
         }
         let Some(protocol) = Protocol::from_name(&f[1]) else {
@@ -411,7 +420,8 @@ impl KeyStore {
 
     pub fn export_csv(&self) -> String {
         let opt = |v: Option<i64>| v.map(|v| v.to_string()).unwrap_or_default();
-        let mut o = String::from("name,protocol,algorithm,key,keyid,algid,talkgroup,unit,nac,cc,enabled\n");
+        let mut o =
+            String::from("name,protocol,algorithm,key,keyid,algid,talkgroup,unit,nac,cc,enabled\n");
         for k in &self.lock().0 {
             o += &format!(
                 "\"{}\",{},{},{},{},{},{},{},{},{},{}\n",
@@ -440,37 +450,44 @@ impl KeyStore {
         if !g.1 {
             return Vec::new();
         }
-        let proto_ok = |k: &VoiceKey| k.protocol == Protocol::Any || info.protocol == Protocol::Any || k.protocol == info.protocol;
+        let proto_ok = |k: &VoiceKey| {
+            k.protocol == Protocol::Any
+                || info.protocol == Protocol::Any
+                || k.protocol == info.protocol
+        };
         let ok = |key: Option<i64>, call: Option<i64>| match (key, call) {
             (Some(a), Some(b)) => a == b,
             _ => true,
         };
         let has_id = info.key_id.is_some();
-        let mut out: Vec<VoiceKey> = g
-            .0
-            .iter()
-            .filter(|k| k.enabled && proto_ok(k))
-            .filter(|k| {
-                ok(k.key_id, info.key_id)
-                    && ok(k.alg_id, info.alg_id)
-                    && ok(k.nac, info.nac)
-                    && ok(k.colour_code, info.colour_code)
-                    && ok(k.talkgroup, info.talkgroup)
-                    && ok(k.unit_id, info.unit_id)
-            })
-            // a call with a key id needs a key that names something
-            .filter(|k| {
-                !has_id
-                    || k.key_id.is_some()
-                    || k.talkgroup.is_some()
-                    || k.unit_id.is_some()
-                    || k.nac.is_some()
-                    || k.colour_code.is_some()
-            })
-            .cloned()
-            .collect();
+        let mut out: Vec<VoiceKey> =
+            g.0.iter()
+                .filter(|k| k.enabled && proto_ok(k))
+                .filter(|k| {
+                    ok(k.key_id, info.key_id)
+                        && ok(k.alg_id, info.alg_id)
+                        && ok(k.nac, info.nac)
+                        && ok(k.colour_code, info.colour_code)
+                        && ok(k.talkgroup, info.talkgroup)
+                        && ok(k.unit_id, info.unit_id)
+                })
+                // a call with a key id needs a key that names something
+                .filter(|k| {
+                    !has_id
+                        || k.key_id.is_some()
+                        || k.talkgroup.is_some()
+                        || k.unit_id.is_some()
+                        || k.nac.is_some()
+                        || k.colour_code.is_some()
+                })
+                .cloned()
+                .collect();
         if out.is_empty() && allow_trial && !has_id {
-            out = g.0.iter().filter(|k| k.enabled && proto_ok(k)).cloned().collect();
+            out =
+                g.0.iter()
+                    .filter(|k| k.enabled && proto_ok(k))
+                    .cloned()
+                    .collect();
         }
         out
     }
@@ -520,7 +537,9 @@ impl Rc4 {
 }
 
 fn ofb<C: BlockCipherEncrypt>(c: &C, iv: &[u8], out: &mut [u8]) -> bool {
-    let Ok(mut b) = Block::<C>::try_from(iv) else { return false };
+    let Ok(mut b) = Block::<C>::try_from(iv) else {
+        return false;
+    };
     for chunk in out.chunks_mut(iv.len()) {
         c.encrypt_block(&mut b);
         chunk.copy_from_slice(&b[..chunk.len()]);
@@ -558,7 +577,9 @@ impl Lfsr15 {
     /// A zero seed is forced to 1 so it never locks up.
     pub fn new(seed: u16) -> Lfsr15 {
         let st = seed & 0x7FFF;
-        Lfsr15 { st: if st == 0 { 1 } else { st } }
+        Lfsr15 {
+            st: if st == 0 { 1 } else { st },
+        }
     }
     pub fn next_bit(&mut self) -> u8 {
         let out = (self.st & 1) as u8;
@@ -589,7 +610,7 @@ pub fn xor_bytes(data: &mut [u8], ks: &[u8]) {
 // ---------------------------------------------------------------- Hytera
 
 pub const HYTERA_FRAMES_PER_SUPERFRAME: usize = 18;
-const SILENCE56: u64 = 0xF801_A99F_8CE0_80; // AMBE+2 silence vector (49 bits used)
+const SILENCE56: u64 = 0x00F8_01A9_9F8C_E080; // AMBE+2 silence vector (49 bits used)
 
 /// The 49 bits are the AMBE+2 silence frame (never encrypted).
 pub fn hytera_is_silence(b: &[u8; 49]) -> bool {
@@ -650,7 +671,15 @@ pub struct HyteraDecryptor {
 
 impl HyteraDecryptor {
     pub fn new(kind: HyteraKind, key: &[u8]) -> HyteraDecryptor {
-        let mut d = HyteraDecryptor { kind, key: key.to_vec(), ok: false, mi: [0; 5], ks: [0; 135], frame: 0, bit_pos: 0 };
+        let mut d = HyteraDecryptor {
+            kind,
+            key: key.to_vec(),
+            ok: false,
+            mi: [0; 5],
+            ks: [0; 135],
+            frame: 0,
+            bit_pos: 0,
+        };
         d.ok = match kind {
             HyteraKind::Basic => hytera_bp_frame_keystream(key, 0).is_some(),
             HyteraKind::Enhanced => match hytera_enhanced_keystream(key, &d.mi) {
@@ -697,7 +726,9 @@ impl HyteraDecryptor {
             if hytera_is_silence(bits) {
                 return false;
             }
-            let Some(k) = hytera_bp_frame_keystream(&self.key, f) else { return false };
+            let Some(k) = hytera_bp_frame_keystream(&self.key, f) else {
+                return false;
+            };
             xor_bits(bits, &k);
             return true;
         }
@@ -736,15 +767,27 @@ mod tests {
     fn des_and_aes_vectors() {
         // FIPS 46-3 worked example: the first OFB block is E(IV)
         let mut o = [0u8; 8];
-        assert!(des_ofb_keystream(&hex("133457799BBCDFF1"), &hex("0123456789ABCDEF"), &mut o));
+        assert!(des_ofb_keystream(
+            &hex("133457799BBCDFF1"),
+            &hex("0123456789ABCDEF"),
+            &mut o
+        ));
         assert_eq!(o.to_vec(), hex("85E813540F0AB405"));
         // FIPS 197 appendix C.1 and C.3
         let mut o = [0u8; 16];
-        assert!(aes_ofb_keystream(&hex("000102030405060708090a0b0c0d0e0f"), &hex("00112233445566778899aabbccddeeff"), &mut o));
+        assert!(aes_ofb_keystream(
+            &hex("000102030405060708090a0b0c0d0e0f"),
+            &hex("00112233445566778899aabbccddeeff"),
+            &mut o
+        ));
         assert_eq!(o.to_vec(), hex("69c4e0d86a7b0430d8cdb78070b4c55a"));
         let k256 = hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
         let mut o = [0u8; 20];
-        assert!(aes_ofb_keystream(&k256, &hex("00112233445566778899aabbccddeeff"), &mut o));
+        assert!(aes_ofb_keystream(
+            &k256,
+            &hex("00112233445566778899aabbccddeeff"),
+            &mut o
+        ));
         assert_eq!(o[..16].to_vec(), hex("8ea2b7ca516745bfeafc49904b496089"));
         assert!(!aes_ofb_keystream(&k256[..20], &[0; 16], &mut o));
         assert!(!des_ofb_keystream(&[0; 8], &[0; 7], &mut o));
@@ -768,9 +811,21 @@ mod tests {
     #[test]
     fn key_parsing() {
         assert!(parse_key_hex(Algorithm::DesOfb, "01 23:45 67 89 ab cd ef").is_ok());
-        assert!(parse_key_hex(Algorithm::DesOfb, "0123").unwrap_err().contains("needs 8"));
-        assert!(parse_key_hex(Algorithm::Rc4, "abc").unwrap_err().contains("odd"));
-        assert!(parse_key_hex(Algorithm::Rc4, "zz").unwrap_err().contains("hex"));
+        assert!(
+            parse_key_hex(Algorithm::DesOfb, "0123")
+                .unwrap_err()
+                .contains("needs 8")
+        );
+        assert!(
+            parse_key_hex(Algorithm::Rc4, "abc")
+                .unwrap_err()
+                .contains("odd")
+        );
+        assert!(
+            parse_key_hex(Algorithm::Rc4, "zz")
+                .unwrap_err()
+                .contains("hex")
+        );
         assert!(parse_key_hex(Algorithm::Scrambler, "8000").is_err());
         assert!(parse_key_hex(Algorithm::HyteraBp, "00112233").is_err());
         assert!(parse_key_hex(Algorithm::Rc4, "").is_err());
@@ -788,15 +843,32 @@ mod tests {
         let (n, errs) = s.import_csv(csv);
         assert_eq!(n, 3);
         assert_eq!(errs.len(), 2);
-        let p25 = CallKeyInfo { protocol: Protocol::P25, key_id: Some(0x10), nac: Some(0x293), ..Default::default() };
+        let p25 = CallKeyInfo {
+            protocol: Protocol::P25,
+            key_id: Some(0x10),
+            nac: Some(0x293),
+            ..Default::default()
+        };
         assert!(s.candidates(&p25, true).is_empty()); // the notice is not accepted
         s.set_legal_accepted(true);
         assert_eq!(s.candidates(&p25, true)[0].name, "adp");
-        let other = CallKeyInfo { key_id: Some(0x11), ..p25 };
+        let other = CallKeyInfo {
+            key_id: Some(0x11),
+            ..p25
+        };
         assert!(s.candidates(&other, true).is_empty()); // no trial with a key id
-        let dmr = CallKeyInfo { protocol: Protocol::Dmr, talkgroup: Some(91), colour_code: Some(1), ..Default::default() };
+        let dmr = CallKeyInfo {
+            protocol: Protocol::Dmr,
+            talkgroup: Some(91),
+            colour_code: Some(1),
+            ..Default::default()
+        };
         assert_eq!(s.candidates(&dmr, true).len(), 1);
-        let dmr2 = CallKeyInfo { protocol: Protocol::Dmr, talkgroup: Some(92), ..Default::default() };
+        let dmr2 = CallKeyInfo {
+            protocol: Protocol::Dmr,
+            talkgroup: Some(92),
+            ..Default::default()
+        };
         assert_eq!(s.candidates(&dmr2, false).len(), 0);
         assert_eq!(s.candidates(&dmr2, true)[0].name, "tg"); // the trial: the user's enabled DMR keys
         let out = s.export_csv();

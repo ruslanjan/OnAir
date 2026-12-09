@@ -137,7 +137,11 @@ impl Tap for AudioRecTap {
 pub fn to_stereo(a: &AudioBlock) -> Vec<f32> {
     let clean = |x: f32| if x.is_finite() { x } else { 0.0 };
     match a.channels {
-        1 => a.samples.iter().flat_map(|&x| [clean(x), clean(x)]).collect(),
+        1 => a
+            .samples
+            .iter()
+            .flat_map(|&x| [clean(x), clean(x)])
+            .collect(),
         2 => a.samples.iter().map(|&x| clean(x)).collect(),
         n => {
             let n = usize::from(n.max(1));
@@ -362,7 +366,11 @@ impl RecWriter {
             self.emit(&blk);
             return;
         }
-        let pow = blk.iter().map(|&x| f64::from(x) * f64::from(x)).sum::<f64>() / blk.len() as f64;
+        let pow = blk
+            .iter()
+            .map(|&x| f64::from(x) * f64::from(x))
+            .sum::<f64>()
+            / blk.len() as f64;
         let db = 10.0 * (pow + 1e-12).log10();
         if db >= self.o.gate_db {
             if !self.gate_open {
@@ -435,7 +443,11 @@ impl RecWriter {
         let data: Vec<f32> = if f.channels() == 2 {
             std::mem::take(&mut self.pend)
         } else {
-            let v = self.pend.chunks_exact(2).map(|s| 0.5 * (s[0] + s[1])).collect();
+            let v = self
+                .pend
+                .chunks_exact(2)
+                .map(|s| 0.5 * (s[0] + s[1]))
+                .collect();
             self.pend.clear();
             v
         };
@@ -533,7 +545,9 @@ mod tests {
         let d = tmp("st");
         let p = d.join("a.wav");
         let mut w = RecWriter::new(p.clone(), AudioRecOptions::default());
-        let st: Vec<f32> = (0..16000).map(|i| if i % 2 == 0 { 0.3 } else { -0.3 }).collect();
+        let st: Vec<f32> = (0..16000)
+            .map(|i| if i % 2 == 0 { 0.3 } else { -0.3 })
+            .collect();
         w.push(8000, &st);
         w.close();
         assert_eq!(read_wav(&p).unwrap().channels, 2);
@@ -635,6 +649,9 @@ mod tests {
             audio_file_name("fm", 93.9e6, t),
             "onair_audio_fm_93.900MHz_20261017-101500.wav"
         );
-        assert_eq!(audio_file_name("", 0.0, t), "onair_audio_audio_20261017-101500.wav");
+        assert_eq!(
+            audio_file_name("", 0.0, t),
+            "onair_audio_audio_20261017-101500.wav"
+        );
     }
 }

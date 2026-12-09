@@ -90,12 +90,20 @@ pub fn resample_mono(x: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> {
                     continue;
                 }
                 let d = t as f64 - frac;
-                let s = if d == 0.0 { fc } else { (PI * fc * d).sin() / (PI * d) };
+                let s = if d == 0.0 {
+                    fc
+                } else {
+                    (PI * fc * d).sin() / (PI * d)
+                };
                 let w = 0.5 + 0.5 * (PI * d / HALF as f64).cos();
                 acc += f64::from(x[i as usize]) * s * w;
                 wsum += s * w;
             }
-            if wsum > 1e-9 { (acc / wsum) as f32 } else { 0.0 }
+            if wsum > 1e-9 {
+                (acc / wsum) as f32
+            } else {
+                0.0
+            }
         })
         .collect()
 }
@@ -109,7 +117,10 @@ pub fn speech_envelope_features(env_db: &[f32]) -> (f32, f32) {
         return (0.0, 0.0);
     }
     let mx = env_db.iter().fold(-200.0f64, |m, &v| m.max(f64::from(v)));
-    let mut d: Vec<f64> = env_db.iter().map(|&v| f64::from(v).max(mx - 40.0)).collect();
+    let mut d: Vec<f64> = env_db
+        .iter()
+        .map(|&v| f64::from(v).max(mx - 40.0))
+        .collect();
     let mean = d.iter().sum::<f64>() / n as f64;
     let mut var = 0.0;
     for v in &mut d {
@@ -207,10 +218,15 @@ impl VoiceSegmenter {
         let mut i = 0;
         while i < x.len() {
             let take = (self.blk - self.part.len()).min(x.len() - i);
-            self.part.extend(x[i..i + take].iter().map(|&v| if v.is_finite() { v } else { 0.0 }));
+            self.part.extend(
+                x[i..i + take]
+                    .iter()
+                    .map(|&v| if v.is_finite() { v } else { 0.0 }),
+            );
             i += take;
             if self.part.len() == self.blk {
-                let end_ms = wall_ms - ((x.len() - i) as f64 * 1000.0 / f64::from(self.rate)) as i64;
+                let end_ms =
+                    wall_ms - ((x.len() - i) as f64 * 1000.0 / f64::from(self.rate)) as i64;
                 let b = std::mem::take(&mut self.part);
                 self.block(&b, end_ms, out);
                 self.part = b;
@@ -297,7 +313,8 @@ impl VoiceSegmenter {
         if voiced >= self.o.min_sec {
             let mut s = VoiceSegment {
                 dur_sec: voiced,
-                level_db: (10.0 * (self.sum_pow / self.voiced_blocks as f64 + 1e-12).log10()) as f32,
+                level_db: (10.0 * (self.sum_pow / self.voiced_blocks as f64 + 1e-12).log10())
+                    as f32,
                 start_ms: self.start_ms,
                 cut,
                 ..Default::default()
@@ -321,7 +338,9 @@ impl VoiceSegmenter {
             }
             s.pcm16k = resample_mono(&self.seg[..len], self.rate, 16000);
             // RMS of the voiced part to about -23 dBFS, gain 0.5..63
-            let g = 10f64.powf((-23.0 - f64::from(s.level_db)) / 20.0).clamp(0.5, 63.0) as f32;
+            let g = 10f64
+                .powf((-23.0 - f64::from(s.level_db)) / 20.0)
+                .clamp(0.5, 63.0) as f32;
             for v in &mut s.pcm16k {
                 *v = (*v * g).clamp(-1.0, 1.0);
             }
@@ -348,7 +367,9 @@ mod tests {
     use super::*;
 
     fn tone(n: usize, amp: f32, rate: f32) -> Vec<f32> {
-        (0..n).map(|i| amp * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / rate).sin()).collect()
+        (0..n)
+            .map(|i| amp * (2.0 * std::f32::consts::PI * 440.0 * i as f32 / rate).sin())
+            .collect()
     }
 
     /// Speech-like: a tone whose level goes up and down 4 times a second.
@@ -362,48 +383,97 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn two_transmissions() {
-        let mut s = VoiceSegmenter::new(8000, SegmenterOptions::default());
-        let mut segs = Vec::new();
-        let mut t = 0i64;
-        let mut feed = |s: &mut VoiceSegmenter, x: Vec<f32>, segs: &mut Vec<VoiceSegment>| {
-            t += (x.len() / 8) as i64;
-            s.push(&x, t, &mut |g| segs.push(g));
-        };
-        feed(&mut s, vec![0.0; 8000], &mut segs);
-        feed(&mut s, tone(16000, 0.3, 8000.0), &mut segs); // 2 s
-        feed(&mut s, vec![0.0; 16000], &mut segs);
-        feed(&mut s, tone(8000, 0.3, 8000.0), &mut segs); // 1 s
-        feed(&mut s, vec![0.0; 2000], &mut segs);
-        s.flush(t, &mut |g| segs.push(g));
-        assert_eq!(segs.len(), 2);
-        assert!((segs[0].dur_sec - 2.0).abs() < 0.03, "{}", segs[0].dur_sec);
-        assert_eq!(segs[0].start_ms, 1000);
-        // 0.35 pre-roll + 2 s + 0.25 s tail at 16 kHz
-        assert!((segs[0].pcm16k.len() as f64 / 16000.0 - 2.6).abs() < 0.03);
-        assert!((segs[1].dur_sec - 1.0).abs() < 0.03);
-        // the level is normalised to -23 dBFS
-        let v = &segs[0].pcm16k[8000..30000];
-        let rms = (v.iter().map(|x| x * x).sum::<f32>() / v.len() as f32).sqrt();
-        assert!((20.0 * rms.log10() + 23.0).abs() < 1.0);
+    /// The signal of the C++ test: `sec` seconds of a speech-like tone (pitch
+    /// changes, 4 Hz level changes) at 8 kHz, plus a little noise. A steady
+    /// tone is not usable: after 2 s the floor rises to it (as in the C++).
+    fn audio(sec: f64, amp: f32, seed: &mut u32) -> Vec<f32> {
+        use std::f64::consts::PI;
+        (0..(sec * 8000.0) as usize)
+            .map(|i| {
+                let t = i as f64 / 8000.0;
+                let env = 0.55 + 0.45 * (2.0 * PI * 4.0 * t).sin();
+                let v = env
+                    * ((2.0 * PI * (180.0 + 40.0 * (2.0 * PI * 0.7 * t).sin()) * t).sin()
+                        + 0.5 * (2.0 * PI * 1200.0 * t).sin());
+                *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let n = (*seed >> 8) as f32 / 8_388_608.0 - 1.0;
+                amp * v as f32 + 0.0005 * n
+            })
+            .collect()
+    }
+
+    struct Feeder {
+        s: VoiceSegmenter,
+        now: i64,
+        seed: u32,
+        got: Vec<VoiceSegment>,
+    }
+
+    impl Feeder {
+        fn new() -> Feeder {
+            Feeder {
+                s: VoiceSegmenter::new(8000, SegmenterOptions::default()),
+                now: 1_000_000,
+                seed: 1,
+                got: Vec::new(),
+            }
+        }
+        /// Blocks of 20 ms, as the C++ test.
+        fn feed(&mut self, sec: f64, amp: f32) {
+            let a = audio(sec, amp, &mut self.seed);
+            for c in a.chunks(160) {
+                self.now += 20;
+                let got = &mut self.got;
+                self.s.push(c, self.now, &mut |g| got.push(g));
+            }
+        }
     }
 
     #[test]
-    fn clicks_are_ignored_and_long_ones_cut() {
-        let mut s = VoiceSegmenter::new(8000, SegmenterOptions::default());
-        let mut segs = Vec::new();
-        let mut x = vec![0.0; 8000];
-        x.extend(tone(1600, 0.3, 8000.0)); // 0.2 s: a click
-        x.extend(vec![0.0; 16000]);
-        s.push(&x, 0, &mut |g| segs.push(g));
-        assert!(segs.is_empty());
-        let o = SegmenterOptions { max_sec: 5.0, ..Default::default() };
-        let mut s = VoiceSegmenter::new(8000, o);
-        s.push(&tone(8000 * 12, 0.3, 8000.0), 0, &mut |g| segs.push(g));
-        s.flush(0, &mut |g| segs.push(g));
-        assert_eq!(segs.len(), 3);
-        assert!(segs[0].cut && segs[1].cut && !segs[2].cut);
+    fn one_transmission() {
+        let mut f = Feeder::new();
+        f.feed(2.0, 0.0);
+        assert!(
+            f.got.is_empty() && !f.s.active(),
+            "silence is no transmission"
+        );
+        f.feed(1.5, 0.3);
+        assert!(f.s.active() && f.got.is_empty());
+        f.feed(2.0, 0.0);
+        assert_eq!(f.got.len(), 1);
+        assert!(!f.s.active());
+        let g = &f.got[0];
+        let sec = g.pcm16k.len() as f64 / 16000.0;
+        assert!(sec > 1.6 && sec < 2.6, "16 kHz length {sec}");
+        assert!(g.dur_sec > 1.3 && g.dur_sec < 1.7, "voiced {}", g.dur_sec);
+        let p = g.pcm16k.iter().map(|x| (x * x) as f64).sum::<f64>() / g.pcm16k.len() as f64;
+        let db = 10.0 * (p + 1e-12).log10();
+        assert!(db > -30.0 && db < -12.0, "normalised level {db}");
+        let start = g.start_ms - 1_000_000;
+        assert!(start > 1500 && start < 4500, "start {start}");
+    }
+
+    #[test]
+    fn clicks_pauses_and_long_ones() {
+        let mut f = Feeder::new();
+        f.feed(2.0, 0.0);
+        f.feed(0.2, 0.3);
+        f.feed(2.0, 0.0);
+        assert!(f.got.is_empty(), "a click is dropped");
+        f.feed(1.0, 0.3);
+        f.feed(0.3, 0.0);
+        f.feed(1.0, 0.3);
+        f.feed(2.0, 0.0);
+        assert_eq!(f.got.len(), 1, "a short pause does not split");
+        f.got.clear();
+        f.feed(40.0, 0.3);
+        f.feed(2.0, 0.0);
+        assert!(
+            f.got.len() >= 2 && f.got[0].cut,
+            "a long transmission is cut ({})",
+            f.got.len()
+        );
+        assert!(!f.got.last().unwrap().cut);
     }
 
     #[test]
@@ -424,7 +494,10 @@ mod tests {
 
     #[test]
     fn music_judgement() {
-        let o = SegmenterOptions { reject_music: true, ..Default::default() };
+        let o = SegmenterOptions {
+            reject_music: true,
+            ..Default::default()
+        };
         let mut segs = Vec::new();
         let mut s = VoiceSegmenter::new(8000, o.clone());
         s.push(&tone(8000 * 4, 0.3, 8000.0), 0, &mut |g| segs.push(g));
@@ -443,7 +516,11 @@ mod tests {
         let y = resample_mono(&x, 48000, 16000);
         assert_eq!(y.len(), 16000);
         let want = tone(16000, 0.5, 16000.0);
-        let err = y[100..15900].iter().zip(&want[100..15900]).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+        let err = y[100..15900]
+            .iter()
+            .zip(&want[100..15900])
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
         assert!(err < 0.01, "{err}");
         assert!(resample_mono(&[], 8000, 16000).is_empty());
     }

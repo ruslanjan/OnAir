@@ -32,74 +32,265 @@ pub enum CallsignKind {
 
 /// Radio names of airlines (ICAO Doc 8585 telephony designators).
 const TEL: &[(&str, &str)] = &[
-    ("lufthansa", "DLH"), ("speedbird", "BAW"), ("ryanair", "RYR"), ("easy", "EZY"), ("easyjet", "EZY"),
-    ("emirates", "UAE"), ("air france", "AFR"), ("airfrans", "AFR"), ("klm", "KLM"), ("delta", "DAL"),
-    ("american", "AAL"), ("united", "UAL"), ("cactus", "AWE"), ("skywest", "SKW"), ("qatari", "QTR"),
-    ("etihad", "ETD"), ("turkish", "THY"), ("wizz", "WZZ"), ("wizz air", "WZZ"), ("eurowings", "EWG"),
-    ("finnair", "FIN"), ("finn air", "FIN"), ("scandinavian", "SAS"), ("swiss", "SWR"), ("austrian", "AUA"),
-    ("iberia", "IBE"), ("vueling", "VLG"), ("itarrow", "ITY"), ("shamrock", "EIN"), ("virgin", "VIR"),
-    ("jetblue", "JBU"), ("jet blue", "JBU"), ("southwest", "SWA"), ("fedex", "FDX"), ("ups", "UPS"),
-    ("cargolux", "CLX"), ("air baltic", "BTI"), ("airbaltic", "BTI"), ("baltic", "BTI"), ("lot", "LOT"),
-    ("ethiopian", "ETH"), ("saudia", "SVA"), ("saudi", "SVA"), ("gulf air", "GFA"), ("gulf", "GFA"),
-    ("oman air", "OMA"), ("kuwaiti", "KAC"), ("arabia", "ABY"), ("flydubai", "FDB"), ("fly dubai", "FDB"),
-    ("skydubai", "FZA"), ("sky dubai", "FZA"), ("air india", "AIC"), ("indigo", "IGO"), ("singapore", "SIA"),
-    ("cathay", "CPA"), ("qantas", "QFA"), ("korean air", "KAL"), ("japan air", "JAL"), ("all nippon", "ANA"),
-    ("air canada", "ACA"), ("rouge", "ROU"), ("westjet", "WJA"), ("nor shuttle", "NAX"),
-    ("norwegian", "NAX"), ("nordic", "NSZ"), ("transavia", "TRA"), ("tui", "TUI"), ("tui fly", "TUI"),
-    ("jet2", "EXS"), ("channex", "EXS"), ("brussels", "BEL"), ("sabena", "BEL"), ("tap", "TAP"),
-    ("air portugal", "TAP"), ("aegean", "AEE"), ("alitalia", "AZA"), ("neos", "NOS"), ("condor", "CFG"),
-    ("discover", "DLA"), ("edelweiss", "EDW"), ("luxair", "LGL"), ("lux", "LGL"), ("aurigny", "AUR"),
-    ("loganair", "LOG"), ("citiflyer", "CFE"), ("flybe", "BEE"), ("blue islands", "BCI"),
-    ("smartlynx", "ESD"), ("smart lynx", "ESD"), ("avion express", "AEX"), ("get jet", "GJT"),
-    ("getjet", "GJT"), ("dhl", "DHK"), ("euro cargo", "BCS"), ("ascend", "ASD"), ("atlas", "GTI"),
-    ("giant", "GTI"), ("sunrise", "TVS"), ("travel service", "TVS"), ("czech", "CSA"), ("slovak", "SQ"),
-    ("malev", "MAH"), ("carpatair", "KRP"), ("tarom", "ROT"), ("bulgaria air", "LZB"), ("balkan", "LZB"),
-    ("croatia", "CTN"), ("adria", "ADR"), ("air serbia", "ASL"), ("jat", "JAT"), ("blue air", "BMS"),
-    ("egyptair", "MSR"), ("royal jordanian", "RJA"), ("jordanian", "RJA"), ("middle east", "MEA"),
-    ("cedar jet", "MEA"), ("el al", "ELY"), ("israeli", "ELY"), ("pegasus", "PGT"), ("sunexpress", "SXS"),
-    ("sun express", "SXS"), ("anadolu", "AJA"), ("azerbaijan", "AHY"), ("aeroflot", "AFL"),
-    ("fly arystan", "FAS"), ("air astana", "KZR"), ("astanaline", "KZR"), ("uzbek", "UZB"),
-    ("jazeera", "JZR"), ("salam air", "OMS"), ("air arabia", "ABY"), ("air ethiopia", "ETH"),
-    ("kenya", "KQA"), ("springbok", "SAA"), ("safair", "SFR"), ("airlink", "LNK"),
-    ("royal air maroc", "RAM"), ("air algerie", "DAH"), ("tunisair", "TAR"), ("nigeria", "NGA"),
-    ("air france", "AFR"), ("hop", "HOP"), ("corsair", "CRL"), ("french blue", "FBU"), ("air europa", "AEA"),
-    ("europa", "AEA"), ("binter", "IBB"), ("canaryfly", "IBB"), ("air nostrum", "ANE"), ("volotea", "VOE"),
-    ("level", "LVL"), ("canada", "ACA"), ("alaska", "ASA"), ("hawaiian", "HAL"), ("spirit wings", "NKS"),
-    ("frontier flight", "FFT"), ("jetblue", "JBU"), ("allegiant", "AAY"), ("sun country", "SCX"),
-    ("envoy", "ENY"), ("republic", "RPA"), ("compass rose", "CPZ"), ("speedbird", "BAW"),
-    ("shuttle america", "SCX"), ("mesa", "ASH"), ("air wisconsin", "AWI"), ("endeavor", "EDV"),
-    ("piedmont", "PDT"), ("psa", "JIA"), ("cargo", "CRG"), ("fedex", "FDX"), ("bluedart", "BDA"),
-    ("nippon cargo", "NCA"), ("cargolux italia", "CLX"), ("silkway", "AZG"), ("silk way", "AZG"),
-    ("ethiopian cargo", "ETH"), ("qatari cargo", "QAC"), ("emirates sky cargo", "UAE"),
+    ("lufthansa", "DLH"),
+    ("speedbird", "BAW"),
+    ("ryanair", "RYR"),
+    ("easy", "EZY"),
+    ("easyjet", "EZY"),
+    ("emirates", "UAE"),
+    ("air france", "AFR"),
+    ("airfrans", "AFR"),
+    ("klm", "KLM"),
+    ("delta", "DAL"),
+    ("american", "AAL"),
+    ("united", "UAL"),
+    ("cactus", "AWE"),
+    ("skywest", "SKW"),
+    ("qatari", "QTR"),
+    ("etihad", "ETD"),
+    ("turkish", "THY"),
+    ("wizz", "WZZ"),
+    ("wizz air", "WZZ"),
+    ("eurowings", "EWG"),
+    ("finnair", "FIN"),
+    ("finn air", "FIN"),
+    ("scandinavian", "SAS"),
+    ("swiss", "SWR"),
+    ("austrian", "AUA"),
+    ("iberia", "IBE"),
+    ("vueling", "VLG"),
+    ("itarrow", "ITY"),
+    ("shamrock", "EIN"),
+    ("virgin", "VIR"),
+    ("jetblue", "JBU"),
+    ("jet blue", "JBU"),
+    ("southwest", "SWA"),
+    ("fedex", "FDX"),
+    ("ups", "UPS"),
+    ("cargolux", "CLX"),
+    ("air baltic", "BTI"),
+    ("airbaltic", "BTI"),
+    ("baltic", "BTI"),
+    ("lot", "LOT"),
+    ("ethiopian", "ETH"),
+    ("saudia", "SVA"),
+    ("saudi", "SVA"),
+    ("gulf air", "GFA"),
+    ("gulf", "GFA"),
+    ("oman air", "OMA"),
+    ("kuwaiti", "KAC"),
+    ("arabia", "ABY"),
+    ("flydubai", "FDB"),
+    ("fly dubai", "FDB"),
+    ("skydubai", "FZA"),
+    ("sky dubai", "FZA"),
+    ("air india", "AIC"),
+    ("indigo", "IGO"),
+    ("singapore", "SIA"),
+    ("cathay", "CPA"),
+    ("qantas", "QFA"),
+    ("korean air", "KAL"),
+    ("japan air", "JAL"),
+    ("all nippon", "ANA"),
+    ("air canada", "ACA"),
+    ("rouge", "ROU"),
+    ("westjet", "WJA"),
+    ("nor shuttle", "NAX"),
+    ("norwegian", "NAX"),
+    ("nordic", "NSZ"),
+    ("transavia", "TRA"),
+    ("tui", "TUI"),
+    ("tui fly", "TUI"),
+    ("jet2", "EXS"),
+    ("channex", "EXS"),
+    ("brussels", "BEL"),
+    ("sabena", "BEL"),
+    ("tap", "TAP"),
+    ("air portugal", "TAP"),
+    ("aegean", "AEE"),
+    ("alitalia", "AZA"),
+    ("neos", "NOS"),
+    ("condor", "CFG"),
+    ("discover", "DLA"),
+    ("edelweiss", "EDW"),
+    ("luxair", "LGL"),
+    ("lux", "LGL"),
+    ("aurigny", "AUR"),
+    ("loganair", "LOG"),
+    ("citiflyer", "CFE"),
+    ("flybe", "BEE"),
+    ("blue islands", "BCI"),
+    ("smartlynx", "ESD"),
+    ("smart lynx", "ESD"),
+    ("avion express", "AEX"),
+    ("get jet", "GJT"),
+    ("getjet", "GJT"),
+    ("dhl", "DHK"),
+    ("euro cargo", "BCS"),
+    ("ascend", "ASD"),
+    ("atlas", "GTI"),
+    ("giant", "GTI"),
+    ("sunrise", "TVS"),
+    ("travel service", "TVS"),
+    ("czech", "CSA"),
+    ("slovak", "SQ"),
+    ("malev", "MAH"),
+    ("carpatair", "KRP"),
+    ("tarom", "ROT"),
+    ("bulgaria air", "LZB"),
+    ("balkan", "LZB"),
+    ("croatia", "CTN"),
+    ("adria", "ADR"),
+    ("air serbia", "ASL"),
+    ("jat", "JAT"),
+    ("blue air", "BMS"),
+    ("egyptair", "MSR"),
+    ("royal jordanian", "RJA"),
+    ("jordanian", "RJA"),
+    ("middle east", "MEA"),
+    ("cedar jet", "MEA"),
+    ("el al", "ELY"),
+    ("israeli", "ELY"),
+    ("pegasus", "PGT"),
+    ("sunexpress", "SXS"),
+    ("sun express", "SXS"),
+    ("anadolu", "AJA"),
+    ("azerbaijan", "AHY"),
+    ("aeroflot", "AFL"),
+    ("fly arystan", "FAS"),
+    ("air astana", "KZR"),
+    ("astanaline", "KZR"),
+    ("uzbek", "UZB"),
+    ("jazeera", "JZR"),
+    ("salam air", "OMS"),
+    ("air arabia", "ABY"),
+    ("air ethiopia", "ETH"),
+    ("kenya", "KQA"),
+    ("springbok", "SAA"),
+    ("safair", "SFR"),
+    ("airlink", "LNK"),
+    ("royal air maroc", "RAM"),
+    ("air algerie", "DAH"),
+    ("tunisair", "TAR"),
+    ("nigeria", "NGA"),
+    ("air france", "AFR"),
+    ("hop", "HOP"),
+    ("corsair", "CRL"),
+    ("french blue", "FBU"),
+    ("air europa", "AEA"),
+    ("europa", "AEA"),
+    ("binter", "IBB"),
+    ("canaryfly", "IBB"),
+    ("air nostrum", "ANE"),
+    ("volotea", "VOE"),
+    ("level", "LVL"),
+    ("canada", "ACA"),
+    ("alaska", "ASA"),
+    ("hawaiian", "HAL"),
+    ("spirit wings", "NKS"),
+    ("frontier flight", "FFT"),
+    ("jetblue", "JBU"),
+    ("allegiant", "AAY"),
+    ("sun country", "SCX"),
+    ("envoy", "ENY"),
+    ("republic", "RPA"),
+    ("compass rose", "CPZ"),
+    ("speedbird", "BAW"),
+    ("shuttle america", "SCX"),
+    ("mesa", "ASH"),
+    ("air wisconsin", "AWI"),
+    ("endeavor", "EDV"),
+    ("piedmont", "PDT"),
+    ("psa", "JIA"),
+    ("cargo", "CRG"),
+    ("fedex", "FDX"),
+    ("bluedart", "BDA"),
+    ("nippon cargo", "NCA"),
+    ("cargolux italia", "CLX"),
+    ("silkway", "AZG"),
+    ("silk way", "AZG"),
+    ("ethiopian cargo", "ETH"),
+    ("qatari cargo", "QAC"),
+    ("emirates sky cargo", "UAE"),
     ("emirates skycargo", "UAE"),
 ];
 
 const PHON: &[(&str, char)] = &[
-    ("alpha", 'A'), ("alfa", 'A'), ("bravo", 'B'), ("charlie", 'C'), ("delta", 'D'), ("echo", 'E'),
-    ("foxtrot", 'F'), ("golf", 'G'), ("hotel", 'H'), ("india", 'I'), ("juliet", 'J'), ("juliett", 'J'),
-    ("kilo", 'K'), ("lima", 'L'), ("mike", 'M'), ("november", 'N'), ("oscar", 'O'), ("papa", 'P'),
-    ("quebec", 'Q'), ("romeo", 'R'), ("sierra", 'S'), ("tango", 'T'), ("uniform", 'U'), ("victor", 'V'),
-    ("whiskey", 'W'), ("whisky", 'W'), ("xray", 'X'), ("yankee", 'Y'), ("zulu", 'Z'),
+    ("alpha", 'A'),
+    ("alfa", 'A'),
+    ("bravo", 'B'),
+    ("charlie", 'C'),
+    ("delta", 'D'),
+    ("echo", 'E'),
+    ("foxtrot", 'F'),
+    ("golf", 'G'),
+    ("hotel", 'H'),
+    ("india", 'I'),
+    ("juliet", 'J'),
+    ("juliett", 'J'),
+    ("kilo", 'K'),
+    ("lima", 'L'),
+    ("mike", 'M'),
+    ("november", 'N'),
+    ("oscar", 'O'),
+    ("papa", 'P'),
+    ("quebec", 'Q'),
+    ("romeo", 'R'),
+    ("sierra", 'S'),
+    ("tango", 'T'),
+    ("uniform", 'U'),
+    ("victor", 'V'),
+    ("whiskey", 'W'),
+    ("whisky", 'W'),
+    ("xray", 'X'),
+    ("yankee", 'Y'),
+    ("zulu", 'Z'),
 ];
 
 const DIGIT: &[(&str, &str)] = &[
-    ("zero", "0"), ("one", "1"), ("two", "2"), ("three", "3"), ("tree", "3"), ("four", "4"), ("fower", "4"),
-    ("five", "5"), ("fife", "5"), ("six", "6"), ("seven", "7"), ("eight", "8"), ("nine", "9"), ("niner", "9"),
+    ("zero", "0"),
+    ("one", "1"),
+    ("two", "2"),
+    ("three", "3"),
+    ("tree", "3"),
+    ("four", "4"),
+    ("fower", "4"),
+    ("five", "5"),
+    ("fife", "5"),
+    ("six", "6"),
+    ("seven", "7"),
+    ("eight", "8"),
+    ("nine", "9"),
+    ("niner", "9"),
 ];
 const TEENS: &[(&str, &str)] = &[
-    ("ten", "10"), ("eleven", "11"), ("twelve", "12"), ("thirteen", "13"), ("fourteen", "14"),
-    ("fifteen", "15"), ("sixteen", "16"), ("seventeen", "17"), ("eighteen", "18"), ("nineteen", "19"),
+    ("ten", "10"),
+    ("eleven", "11"),
+    ("twelve", "12"),
+    ("thirteen", "13"),
+    ("fourteen", "14"),
+    ("fifteen", "15"),
+    ("sixteen", "16"),
+    ("seventeen", "17"),
+    ("eighteen", "18"),
+    ("nineteen", "19"),
 ];
 const TENS: &[(&str, &str)] = &[
-    ("twenty", "2"), ("thirty", "3"), ("forty", "4"), ("fifty", "5"), ("sixty", "6"), ("seventy", "7"),
-    ("eighty", "8"), ("ninety", "9"),
+    ("twenty", "2"),
+    ("thirty", "3"),
+    ("forty", "4"),
+    ("fifty", "5"),
+    ("sixty", "6"),
+    ("seventy", "7"),
+    ("eighty", "8"),
+    ("ninety", "9"),
 ];
 
 /// Registration prefixes a spoken letters-only registration is accepted with.
 const REG_PREFIX: &[&str] = &[
-    "G", "D", "F", "I", "EI", "HB", "OO", "PH", "OE", "SE", "LN", "OY", "OH", "ES", "YL", "LY", "SP", "OK",
-    "OM", "HA", "YR", "LZ", "TC", "SX", "EC", "CS", "A6", "A7", "HZ", "VH", "ZS", "JA", "VT", "9V", "9H",
-    "RA", "UR", "4X", "SU", "YK", "9K", "A9", "S2",
+    "G", "D", "F", "I", "EI", "HB", "OO", "PH", "OE", "SE", "LN", "OY", "OH", "ES", "YL", "LY",
+    "SP", "OK", "OM", "HA", "YR", "LZ", "TC", "SX", "EC", "CS", "A6", "A7", "HZ", "VH", "ZS", "JA",
+    "VT", "9V", "9H", "RA", "UR", "4X", "SU", "YK", "9K", "A9", "S2",
 ];
 
 /// The ICAO designator of a telephony name ("speedbird" > "BAW"); lower
@@ -129,10 +320,16 @@ fn words(text: &str) -> Vec<Word> {
         if c.is_ascii_alphanumeric() {
             cur.push(c.to_ascii_lowercase());
             raw.push(c);
-        } else if c == '\'' && !cur.is_empty() && b.get(i + 1).is_some_and(|n| n.is_ascii_alphabetic()) {
+        } else if c == '\''
+            && !cur.is_empty()
+            && b.get(i + 1).is_some_and(|n| n.is_ascii_alphabetic())
+        {
             // "x'ray" style: dropped
         } else if !cur.is_empty() {
-            v.push(Word { w: std::mem::take(&mut cur), raw: std::mem::take(&mut raw) });
+            v.push(Word {
+                w: std::mem::take(&mut cur),
+                raw: std::mem::take(&mut raw),
+            });
         }
     }
     if !cur.is_empty() {
@@ -142,7 +339,10 @@ fn words(text: &str) -> Vec<Word> {
     let mut i = 0;
     while i + 1 < v.len() {
         if v[i].w == "x" && v[i + 1].w == "ray" {
-            v[i] = Word { w: "xray".into(), raw: "xray".into() };
+            v[i] = Word {
+                w: "xray".into(),
+                raw: "xray".into(),
+            };
             v.remove(i + 1);
         }
         i += 1;
@@ -198,7 +398,9 @@ fn read_letter(x: &str) -> Option<char> {
     }
     let mut c = x.chars();
     match (c.next(), c.next()) {
-        (Some(ch), None) if ch.is_ascii_alphabetic() && x != "a" && x != "i" => Some(ch.to_ascii_uppercase()),
+        (Some(ch), None) if ch.is_ascii_alphabetic() && x != "a" && x != "i" => {
+            Some(ch.to_ascii_uppercase())
+        }
         _ => None,
     }
 }
@@ -220,8 +422,19 @@ pub fn find_callsigns(text: &str) -> Vec<CallsignHit> {
     let mut used = vec![false; nw];
     let mut hits = Vec::new();
     let mut add = |kind, key: String, a: usize, b: usize, used: &mut Vec<bool>| {
-        let spoken = w[a..b].iter().map(|x| x.raw.as_str()).collect::<Vec<_>>().join(" ");
-        hits.push(CallsignHit { kind, key, spoken, first_word: a, last_word: b - 1, n_words: nw });
+        let spoken = w[a..b]
+            .iter()
+            .map(|x| x.raw.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        hits.push(CallsignHit {
+            kind,
+            key,
+            spoken,
+            first_word: a,
+            last_word: b - 1,
+            n_words: nw,
+        });
         used[a..b].iter_mut().for_each(|u| *u = true);
     };
     let mut i = 0;
@@ -253,12 +466,25 @@ pub fn find_callsigns(text: &str) -> Vec<CallsignHit> {
             if k == 3 && (r.len() == 3 || r.as_bytes()[3].is_ascii_digit()) {
                 if r.len() > 3 {
                     let tail = &r[3..];
-                    let d = tail.bytes().take(4).take_while(|c| c.is_ascii_digit()).count();
+                    let d = tail
+                        .bytes()
+                        .take(4)
+                        .take_while(|c| c.is_ascii_digit())
+                        .count();
                     let mut num = tail[..d].to_owned();
                     let suf = &tail[d..];
                     strip_zeros(&mut num);
-                    if !num.is_empty() && suf.len() <= 2 && suf.bytes().all(|c| c.is_ascii_uppercase()) {
-                        add(CallsignKind::Flight, format!("{}{num}{suf}", &r[..3]), i, i + 1, &mut used);
+                    if !num.is_empty()
+                        && suf.len() <= 2
+                        && suf.bytes().all(|c| c.is_ascii_uppercase())
+                    {
+                        add(
+                            CallsignKind::Flight,
+                            format!("{}{num}{suf}", &r[..3]),
+                            i,
+                            i + 1,
+                            &mut used,
+                        );
                         i += 1;
                         continue;
                     }
@@ -280,12 +506,20 @@ pub fn find_callsigns(text: &str) -> Vec<CallsignHit> {
                     if end >= nw || used[end] {
                         break;
                     }
-                    let Some(l) = read_letter(&w[end].w) else { break };
+                    let Some(l) = read_letter(&w[end].w) else {
+                        break;
+                    };
                     suf.push(l);
                     end += 1;
                 }
                 strip_zeros(&mut num);
-                add(CallsignKind::Flight, format!("{code}{num}{suf}"), i, end, &mut used);
+                add(
+                    CallsignKind::Flight,
+                    format!("{code}{num}{suf}"),
+                    i,
+                    end,
+                    &mut used,
+                );
                 i = end;
                 continue;
             }
@@ -295,9 +529,16 @@ pub fn find_callsigns(text: &str) -> Vec<CallsignHit> {
             let r = w[i].raw.as_bytes();
             if (3..=6).contains(&r.len()) && r[0] == b'N' && r[1].is_ascii_digit() {
                 let d = 1 + r[1..].iter().take_while(|c| c.is_ascii_digit()).count();
-                let ok = d <= 5 && r[d..].iter().all(|c| c.is_ascii_alphabetic()) && r.len() - d <= 2;
+                let ok =
+                    d <= 5 && r[d..].iter().all(|c| c.is_ascii_alphabetic()) && r.len() - d <= 2;
                 if ok {
-                    add(CallsignKind::Reg, w[i].raw.to_ascii_uppercase(), i, i + 1, &mut used);
+                    add(
+                        CallsignKind::Reg,
+                        w[i].raw.to_ascii_uppercase(),
+                        i,
+                        i + 1,
+                        &mut used,
+                    );
                     i += 1;
                     continue;
                 }
@@ -320,7 +561,10 @@ pub fn find_callsigns(text: &str) -> Vec<CallsignHit> {
             }
             if j > i {
                 let rb = reg.as_bytes();
-                let nreg = rb.len() >= 3 && rb[0] == b'N' && rb[1].is_ascii_digit() && w[i].w == "november";
+                let nreg = rb.len() >= 3
+                    && rb[0] == b'N'
+                    && rb[1].is_ascii_digit()
+                    && w[i].w == "november";
                 if nreg {
                     let d = 1 + rb[1..].iter().take_while(|c| c.is_ascii_digit()).count();
                     if rb.len() - d <= 2 {
@@ -346,7 +590,9 @@ pub fn find_callsigns(text: &str) -> Vec<CallsignHit> {
 /// "ATC" when the message starts with the callsign (the controller calls),
 /// "Aircraft" when it ends with it (a read-back signs off), "" otherwise.
 pub fn guess_speaker(hits: &[CallsignHit]) -> &'static str {
-    let (Some(a), Some(z)) = (hits.first(), hits.last()) else { return "" };
+    let (Some(a), Some(z)) = (hits.first(), hits.last()) else {
+        return "";
+    };
     if a.first_word <= 1 {
         "ATC"
     } else if z.last_word + 2 >= z.n_words {
@@ -366,7 +612,11 @@ mod tests {
 
     #[test]
     fn flights() {
-        assert_eq!(keys("Lufthansa one two three alpha, climb flight level 340"), ["DLH123A"]);
+        // "level" is also the telephony name of an airline (as in the C++ table)
+        assert_eq!(
+            keys("Lufthansa one two three alpha, climb flight level 340")[0],
+            "DLH123A"
+        );
         assert_eq!(keys("Speedbird 4 7 2 contact London"), ["BAW472"]);
         assert_eq!(keys("wizz air twenty three zero five"), ["WZZ2305"]);
         assert_eq!(keys("ryanair zero zero seven"), ["RYR7"]);
@@ -376,7 +626,10 @@ mod tests {
 
     #[test]
     fn registrations() {
-        assert_eq!(keys("november one two three alpha bravo cleared to land"), ["N123AB"]);
+        assert_eq!(
+            keys("november one two three alpha bravo cleared to land"),
+            ["N123AB"]
+        );
         assert_eq!(keys("traffic N123AB ahead"), ["N123AB"]);
         assert_eq!(keys("hotel bravo alpha lima charlie good day"), ["HBALC"]);
         assert!(keys("the a b c d e").is_empty());

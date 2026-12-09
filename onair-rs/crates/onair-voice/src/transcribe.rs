@@ -15,7 +15,7 @@
 
 use crate::callsign::{CallsignHit, find_callsigns, guess_speaker};
 use crate::segmenter::{SegmenterOptions, VoiceSegment, VoiceSegmenter};
-use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
+use crossbeam_channel::{Receiver, Sender, bounded};
 use onair_audio::recorder::to_stereo;
 use onair_audio::wav::WavWriter;
 use onair_engine::{Tap, TapCtx, TapEvent, TapMask};
@@ -39,7 +39,11 @@ pub struct SpeechOptions {
 
 impl Default for SpeechOptions {
     fn default() -> Self {
-        SpeechOptions { language: "en".into(), prompt: String::new(), threads: 2 }
+        SpeechOptions {
+            language: "en".into(),
+            prompt: String::new(),
+            threads: 2,
+        }
     }
 }
 
@@ -158,8 +162,16 @@ impl SpeechEngine for ExternalEngine {
         if !status.success() {
             return Err(format!("the speech program failed ({status})"));
         }
-        let text = out.lines().map(strip_times).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ");
-        Ok(SpeechResult { text, ..Default::default() })
+        let text = out
+            .lines()
+            .map(strip_times)
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        Ok(SpeechResult {
+            text,
+            ..Default::default()
+        })
     }
 }
 
@@ -174,7 +186,10 @@ pub struct FilterConfig {
 
 impl Default for FilterConfig {
     fn default() -> Self {
-        FilterConfig { no_speech_max: 0.6, min_logprob: -1.0 }
+        FilterConfig {
+            no_speech_max: 0.6,
+            min_logprob: -1.0,
+        }
     }
 }
 
@@ -210,15 +225,49 @@ fn strip_sound_tags(s: &str) -> String {
 }
 
 const JUNK: &[&str] = &[
-    "thank you", "thanks", "thank you very much", "thanks for watching", "thank you for watching", "thank you so much", "you",
-    "bye", "bye bye", "goodbye", "the end", "please subscribe", "like and subscribe", "subscribe", "see you next time",
-    "see you in the next video", "i", "uh", "um", "hmm", "mm", "mmm", "oh", "ah", "so", "yeah", "you you",
-    "thank you thank you", "subtitles by the amaraorg community", "transcribed by", "www", "music", "applause", "silence",
+    "thank you",
+    "thanks",
+    "thank you very much",
+    "thanks for watching",
+    "thank you for watching",
+    "thank you so much",
+    "you",
+    "bye",
+    "bye bye",
+    "goodbye",
+    "the end",
+    "please subscribe",
+    "like and subscribe",
+    "subscribe",
+    "see you next time",
+    "see you in the next video",
+    "i",
+    "uh",
+    "um",
+    "hmm",
+    "mm",
+    "mmm",
+    "oh",
+    "ah",
+    "so",
+    "yeah",
+    "you you",
+    "thank you thank you",
+    "subtitles by the amaraorg community",
+    "transcribed by",
+    "www",
+    "music",
+    "applause",
+    "silence",
     "blank audio",
 ];
 
 fn is_number_word(w: &str) -> bool {
-    ["zero", "one", "two", "three", "tree", "four", "fower", "five", "fife", "six", "seven", "eight", "nine", "niner"].contains(&w)
+    [
+        "zero", "one", "two", "three", "tree", "four", "fower", "five", "fife", "six", "seven",
+        "eight", "nine", "niner",
+    ]
+    .contains(&w)
         || (!w.is_empty() && w.bytes().all(|c| c.is_ascii_digit()))
 }
 
@@ -256,10 +305,19 @@ fn mark_repeats(w: &[String], drop: &mut Vec<bool>) -> usize {
 /// None keeps the text (it may be shortened: a loop is cut to one phrase);
 /// Some(reason) drops it ("empty", "junk", "no speech", "repeat", "too
 /// fast", "low confidence").
-pub fn filter_hallucination(text: &mut String, r: &SpeechResult, dur_sec: f64, c: &FilterConfig) -> Option<&'static str> {
+pub fn filter_hallucination(
+    text: &mut String,
+    r: &SpeechResult,
+    dur_sec: f64,
+    c: &FilterConfig,
+) -> Option<&'static str> {
     let mut t = strip_sound_tags(text.trim());
     if t.is_empty() {
-        return Some(if text.trim().is_empty() { "empty" } else { "junk" });
+        return Some(if text.trim().is_empty() {
+            "empty"
+        } else {
+            "junk"
+        });
     }
     let norm = letters_only(&t);
     if norm.is_empty() || JUNK.contains(&norm.as_str()) {
@@ -279,7 +337,13 @@ pub fn filter_hallucination(text: &mut String, r: &SpeechResult, dur_sec: f64, c
         if covered * 10 >= wl.len() * 6 || wl.len() - covered <= 2 {
             return Some("repeat");
         }
-        t = w.iter().zip(&drop).filter(|(_, d)| !**d).map(|(x, _)| *x).collect::<Vec<_>>().join(" ");
+        t = w
+            .iter()
+            .zip(&drop)
+            .filter(|(_, d)| !**d)
+            .map(|(x, _)| *x)
+            .collect::<Vec<_>>()
+            .join(" ");
     }
     if dur_sec > 0.0 && norm.len() as f64 / dur_sec > 30.0 && norm.len() > 40 {
         return Some("too fast");
@@ -370,6 +434,18 @@ struct Shared {
     cv: Condvar,
     enabled: AtomicBool,
     audio_dropped: AtomicU64,
+    /// Audio blocks sent to the cutter and not yet handled (for `wait_idle`).
+    in_flight: AtomicU64,
+}
+
+impl Shared {
+    fn send(&self, tx: &Sender<AudioMsg>, m: AudioMsg) {
+        self.in_flight.fetch_add(1, Ordering::AcqRel);
+        if tx.try_send(m).is_err() {
+            self.in_flight.fetch_sub(1, Ordering::AcqRel);
+            self.audio_dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
 }
 
 /// The transcriber: make one, attach its tap, set an engine.
@@ -380,7 +456,9 @@ pub struct Transcriber {
 }
 
 fn wall_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 impl Transcriber {
@@ -398,17 +476,28 @@ impl Transcriber {
             }),
             cv: Condvar::new(),
             audio_dropped: AtomicU64::new(0),
+            in_flight: AtomicU64::new(0),
         });
         let s1 = shared.clone();
         let s2 = shared.clone();
         let mut threads = Vec::new();
-        if let Ok(h) = std::thread::Builder::new().name("onair-stt-cut".into()).spawn(move || cutter(s1, rx)) {
+        if let Ok(h) = std::thread::Builder::new()
+            .name("onair-stt-cut".into())
+            .spawn(move || cutter(s1, rx))
+        {
             threads.push(h);
         }
-        if let Ok(h) = std::thread::Builder::new().name("onair-stt".into()).spawn(move || speech(s2)) {
+        if let Ok(h) = std::thread::Builder::new()
+            .name("onair-stt".into())
+            .spawn(move || speech(s2))
+        {
             threads.push(h);
         }
-        Transcriber { shared, tx, threads }
+        Transcriber {
+            shared,
+            tx,
+            threads,
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -443,15 +532,24 @@ impl Transcriber {
     /// A tap that feeds the receiver's audio (`mode` and frequency come
     /// from the tuning events).
     pub fn tap(&self) -> Box<dyn Tap> {
-        Box::new(TranscribeTap { tx: self.tx.clone(), shared: self.shared.clone(), freq: 0.0, mode: String::new() })
+        Box::new(TranscribeTap {
+            tx: self.tx.clone(),
+            shared: self.shared.clone(),
+            freq: 0.0,
+            mode: String::new(),
+        })
     }
 
     /// Feeds mono audio directly (tests, other sources). Never waits.
     pub fn feed(&self, mono: &[f32], rate: u32, freq: f64, mode: &str, wall_ms: i64) {
-        let m = AudioMsg { mono: mono.to_vec(), rate, freq, mode: mode.into(), wall_ms };
-        if self.tx.try_send(m).is_err() {
-            self.shared.audio_dropped.fetch_add(1, Ordering::Relaxed);
-        }
+        let m = AudioMsg {
+            mono: mono.to_vec(),
+            rate,
+            freq,
+            mode: mode.into(),
+            wall_ms,
+        };
+        self.shared.send(&self.tx, m);
     }
 
     /// Newest last.
@@ -478,7 +576,10 @@ impl Transcriber {
         while t0.elapsed() < max {
             {
                 let g = self.lock();
-                if self.tx.is_empty() && g.queue.is_empty() && !g.stats.busy {
+                if self.shared.in_flight.load(Ordering::Acquire) == 0
+                    && g.queue.is_empty()
+                    && !g.stats.busy
+                {
                     return true;
                 }
             }
@@ -539,10 +640,14 @@ impl Tap for TranscribeTap {
             TapEvent::Audio(a) if self.shared.enabled.load(Ordering::Relaxed) && a.rate > 0 => {
                 let st = to_stereo(a);
                 let mono = st.chunks_exact(2).map(|f| 0.5 * (f[0] + f[1])).collect();
-                let m = AudioMsg { mono, rate: a.rate, freq: self.freq, mode: self.mode.clone(), wall_ms: wall_ms() };
-                if let Err(TrySendError::Full(_)) = self.tx.try_send(m) {
-                    self.shared.audio_dropped.fetch_add(1, Ordering::Relaxed);
-                }
+                let m = AudioMsg {
+                    mono,
+                    rate: a.rate,
+                    freq: self.freq,
+                    mode: self.mode.clone(),
+                    wall_ms: wall_ms(),
+                };
+                self.shared.send(&self.tx, m);
             }
             _ => {}
         }
@@ -563,10 +668,18 @@ fn cutter(sh: Arc<Shared>, rx: Receiver<AudioMsg>) {
             }
             Err(_) => return,
         };
-        let opts = sh.st.lock().unwrap_or_else(|e| e.into_inner()).cfg.segmenter.clone();
+        let opts = sh
+            .st
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .cfg
+            .segmenter
+            .clone();
         let mut out = Vec::new();
         // a new rate, channel or mode ends what is going on
-        if seg.as_ref().is_some_and(|s| s.rate() != m.rate.max(1000)) || (m.freq, &m.mode) != (cur.0, &cur.1) {
+        if seg.as_ref().is_some_and(|s| s.rate() != m.rate.max(1000))
+            || (m.freq, &m.mode) != (cur.0, &cur.1)
+        {
             if let Some(s) = &mut seg {
                 s.flush(m.wall_ms, &mut |g| out.push((g, cur.0, cur.1.clone())));
             }
@@ -574,8 +687,11 @@ fn cutter(sh: Arc<Shared>, rx: Receiver<AudioMsg>) {
             cur = (m.freq, m.mode.clone());
         }
         let s = seg.get_or_insert_with(|| VoiceSegmenter::new(m.rate, opts));
-        s.push(&m.mono, m.wall_ms, &mut |g| out.push((g, m.freq, m.mode.clone())));
+        s.push(&m.mono, m.wall_ms, &mut |g| {
+            out.push((g, m.freq, m.mode.clone()))
+        });
         if out.is_empty() {
+            sh.in_flight.fetch_sub(1, Ordering::AcqRel);
             continue;
         }
         let mut g = sh.st.lock().unwrap_or_else(|e| e.into_inner());
@@ -591,6 +707,7 @@ fn cutter(sh: Arc<Shared>, rx: Receiver<AudioMsg>) {
             }
         }
         drop(g);
+        sh.in_flight.fetch_sub(1, Ordering::AcqRel);
         sh.cv.notify_all();
     }
 }
@@ -606,7 +723,11 @@ fn speech(sh: Arc<Shared>) {
                 if let (Some(_), Some(_)) = (g.queue.front(), &g.engine) {
                     break;
                 }
-                g = sh.cv.wait_timeout(g, Duration::from_millis(100)).map(|r| r.0).unwrap_or_else(|e| e.into_inner().0);
+                g = sh
+                    .cv
+                    .wait_timeout(g, Duration::from_millis(100))
+                    .map(|r| r.0)
+                    .unwrap_or_else(|e| e.into_inner().0);
             }
             let job = g.queue.pop_front().expect("checked");
             g.stats.busy = true;
@@ -667,7 +788,10 @@ mod tests {
         }
         fn transcribe(&self, pcm: &[f32], _o: &SpeechOptions) -> Result<SpeechResult, String> {
             assert!(!pcm.is_empty());
-            Ok(SpeechResult { text: self.0.into(), ..Default::default() })
+            Ok(SpeechResult {
+                text: self.0.into(),
+                ..Default::default()
+            })
         }
     }
 
@@ -681,7 +805,8 @@ mod tests {
         assert_eq!(filter_hallucination(&mut t, &r, 1.0, &c), Some("junk"));
         let mut t = "go around go around go around go around".to_owned();
         assert_eq!(filter_hallucination(&mut t, &r, 3.0, &c), Some("repeat"));
-        let mut t = "Lufthansa 123 climb to five thousand, line up line up line up and wait".to_owned();
+        let mut t =
+            "Lufthansa 123 climb to five thousand, line up line up line up and wait".to_owned();
         assert_eq!(filter_hallucination(&mut t, &r, 5.0, &c), None);
         assert_eq!(t, "Lufthansa 123 climb to five thousand, line up and wait");
         let mut t = "one one one one one one one".to_owned(); // numbers repeat in real speech
@@ -689,16 +814,35 @@ mod tests {
         let mut t = "a".repeat(100);
         assert_eq!(filter_hallucination(&mut t, &r, 1.0, &c), Some("too fast"));
         let mut t = "hello there".to_owned();
-        let bad = SpeechResult { avg_logprob: -2.0, ..Default::default() };
-        assert_eq!(filter_hallucination(&mut t, &bad, 1.0, &c), Some("low confidence"));
-        let ns = SpeechResult { avg_logprob: -1.2, no_speech_prob: 0.9, ..Default::default() };
-        assert_eq!(filter_hallucination(&mut t, &ns, 1.0, &c), Some("no speech"));
-        assert_eq!(strip_times("[00:00:00.000 --> 00:00:02.000]   Hello"), "Hello");
+        let bad = SpeechResult {
+            avg_logprob: -2.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            filter_hallucination(&mut t, &bad, 1.0, &c),
+            Some("low confidence")
+        );
+        let ns = SpeechResult {
+            avg_logprob: -1.2,
+            no_speech_prob: 0.9,
+            ..Default::default()
+        };
+        assert_eq!(
+            filter_hallucination(&mut t, &ns, 1.0, &c),
+            Some("no speech")
+        );
+        assert_eq!(
+            strip_times("[00:00:00.000 --> 00:00:02.000]   Hello"),
+            "Hello"
+        );
     }
 
     #[test]
     fn end_to_end_with_a_fake_engine() {
-        let t = Transcriber::new(TranscribeConfig { enabled: true, ..Default::default() });
+        let t = Transcriber::new(TranscribeConfig {
+            enabled: true,
+            ..Default::default()
+        });
         t.set_engine(Some(Arc::new(Fake("Speedbird 4 7 2 contact London"))));
         let tone: Vec<f32> = (0..16000).map(|i| 0.3 * (i as f32 * 0.3).sin()).collect();
         t.feed(&vec![0.0; 8000], 8000, 118.7e6, "airband", 1000);
@@ -717,12 +861,27 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn external_program() {
-        let e = ExternalEngine::new("/bin/sh", &["-c", "test -s \"$0\" && echo '[00:00:00.000 --> 00:00:01.000]  hello {lang}'", "{wav}"]);
-        let r = e.transcribe(&[0.1; 1600], &SpeechOptions::default()).unwrap();
+        let e = ExternalEngine::new(
+            "/bin/sh",
+            &[
+                "-c",
+                "test -s \"$0\" && echo '[00:00:00.000 --> 00:00:01.000]  hello {lang}'",
+                "{wav}",
+            ],
+        );
+        let r = e
+            .transcribe(&[0.1; 1600], &SpeechOptions::default())
+            .unwrap();
         assert_eq!(r.text, "hello en");
         let bad = ExternalEngine::new("/nonexistent/whisper", &[]);
-        assert!(bad.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
+        assert!(
+            bad.transcribe(&[0.0; 10], &SpeechOptions::default())
+                .is_err()
+        );
         let fail = ExternalEngine::new("/bin/sh", &["-c", "exit 3"]);
-        assert!(fail.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
+        assert!(
+            fail.transcribe(&[0.0; 10], &SpeechOptions::default())
+                .is_err()
+        );
     }
 }

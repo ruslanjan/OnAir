@@ -46,7 +46,10 @@ pub const VOICE_MODES: &[&str] = &[
 ];
 
 fn yes(v: &str) -> bool {
-    matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "yes" | "1" | "on")
+    matches!(
+        v.trim().to_ascii_lowercase().as_str(),
+        "true" | "yes" | "1" | "on"
+    )
 }
 
 /// Reads a call from the decode fields. None when the decode has no call
@@ -118,8 +121,17 @@ impl MonitorLink {
         let (tx, rx) = bounded(256);
         let stop = Arc::new(AtomicBool::new(false));
         let (m, s) = (monitor.clone(), stop.clone());
-        let worker = std::thread::Builder::new().name("onair-voicemon".into()).spawn(move || work(m, rx, s)).ok();
-        MonitorLink { monitor, tx, stats: Arc::new(MonitorTapStats::default()), stop, worker }
+        let worker = std::thread::Builder::new()
+            .name("onair-voicemon".into())
+            .spawn(move || work(m, rx, s))
+            .ok();
+        MonitorLink {
+            monitor,
+            tx,
+            stats: Arc::new(MonitorTapStats::default()),
+            stop,
+            worker,
+        }
     }
 
     pub fn monitor(&self) -> &Arc<Monitor> {
@@ -127,7 +139,10 @@ impl MonitorLink {
     }
 
     pub fn stats(&self) -> (u64, u64) {
-        (self.stats.calls.load(Ordering::Relaxed), self.stats.dropped.load(Ordering::Relaxed))
+        (
+            self.stats.calls.load(Ordering::Relaxed),
+            self.stats.dropped.load(Ordering::Relaxed),
+        )
     }
 
     /// The tap: decodes of `mode` only (all voice modes when empty).
@@ -148,7 +163,11 @@ impl MonitorLink {
     }
 
     pub fn push_audio(&self, a: &AudioBlock) {
-        send(&self.tx, &self.stats, Msg::Audio(a.samples.clone(), a.channels.max(1) as usize, a.rate));
+        send(
+            &self.tx,
+            &self.stats,
+            Msg::Audio(a.samples.clone(), a.channels.max(1) as usize, a.rate),
+        );
     }
 
     /// Waits until the queue is empty (tests).
@@ -196,7 +215,10 @@ fn work(m: Arc<Monitor>, rx: Receiver<Msg>, stop: Arc<AtomicBool>) {
                     let v = m.offer(&c);
                     if v == Verdict::Play {
                         cur = Some(c);
-                    } else if cur.as_ref().is_some_and(|k| k.slot == c.slot && k.carrier_hz == c.carrier_hz) {
+                    } else if cur
+                        .as_ref()
+                        .is_some_and(|k| k.slot == c.slot && k.carrier_hz == c.carrier_hz)
+                    {
                         cur = None;
                     }
                 }
@@ -226,7 +248,11 @@ struct MonitorTap {
 
 impl MonitorTap {
     fn for_mode(&self, m: &str) -> bool {
-        if self.mode.is_empty() { VOICE_MODES.contains(&m) } else { self.mode == m }
+        if self.mode.is_empty() {
+            VOICE_MODES.contains(&m)
+        } else {
+            self.mode == m
+        }
     }
 }
 
@@ -268,7 +294,10 @@ mod tests {
             mode: ModeId("dmr"),
             time: SystemTime::now(),
             summary: String::new(),
-            fields: f.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            fields: f
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
             position: None,
         }
     }
@@ -285,11 +314,18 @@ mod tests {
         ]))
         .unwrap();
         assert!(!end);
-        assert_eq!((c.src, c.dst, c.group, c.slot, c.encrypted), (2620001, 262, true, 2, true));
+        assert_eq!(
+            (c.src, c.dst, c.group, c.slot, c.encrypted),
+            (2620001, 262, true, 2, true)
+        );
         assert_eq!(c.access, "CC 1");
         assert_eq!(c.alias, "DL1ABC");
-        let (c, _) = call_from_decode(&dec(&[("source", "N0CALL"), ("destination", "ALL")])).unwrap();
-        assert_eq!((c.src_text.as_str(), c.dst_text.as_str()), ("N0CALL", "ALL"));
+        let (c, _) =
+            call_from_decode(&dec(&[("source", "N0CALL"), ("destination", "ALL")])).unwrap();
+        assert_eq!(
+            (c.src_text.as_str(), c.dst_text.as_str()),
+            ("N0CALL", "ALL")
+        );
         assert!(call_from_decode(&dec(&[("cc", "1")])).is_none());
     }
 

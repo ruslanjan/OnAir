@@ -105,7 +105,11 @@ fn end_wall(c: &CallEntry) -> i64 {
 }
 
 fn state_text(c: &CallEntry) -> &'static str {
-    if c.played > 0 { "played" } else { c.verdict.text() }
+    if c.played > 0 {
+        "played"
+    } else {
+        c.verdict.text()
+    }
 }
 
 /// "good" (under 2 % bit errors), "fair" (under 8 %), "poor", "-".
@@ -137,7 +141,11 @@ pub fn parties_key(c: &CallInfo) -> String {
 
 /// "2026-10-31 12:34:56" UTC, "-" for 0.
 pub fn utc_text(t: i64) -> String {
-    if t <= 0 { "-".into() } else { Utc::from_unix(t).text() }
+    if t <= 0 {
+        "-".into()
+    } else {
+        Utc::from_unix(t).text()
+    }
 }
 
 pub fn call_matches(c: &CallEntry, f: &ConvFilter) -> bool {
@@ -180,7 +188,12 @@ pub fn group_conversations(input: &[CallEntry], gap_sec: f64, f: &ConvFilter) ->
     let mut out: Vec<Conversation> = Vec::new();
     let mut open: BTreeMap<String, usize> = BTreeMap::new();
     for c in calls {
-        let key = format!("{:.0}|{}|{}", c.info.carrier_hz, c.info.slot, parties_key(&c.info));
+        let key = format!(
+            "{:.0}|{}|{}",
+            c.info.carrier_hz,
+            c.info.slot,
+            parties_key(&c.info)
+        );
         let idx = match open.get(&key) {
             Some(&i) if (c.wall_start - out[i].last_wall) as f64 <= gap_sec => i,
             _ => {
@@ -230,7 +243,10 @@ pub fn group_conversations(input: &[CallEntry], gap_sec: f64, f: &ConvFilter) ->
         let (mut sum, mut n) = (0.0f64, 0usize);
         for c in &v.calls {
             let who = c.info.source_text();
-            let k = t.entry(who.clone()).or_insert_with(|| Talker { who, ..Default::default() });
+            let k = t.entry(who.clone()).or_insert_with(|| Talker {
+                who,
+                ..Default::default()
+            });
             k.calls += 1;
             k.seconds += c.seconds();
             if c.error_rate >= 0.0 {
@@ -243,16 +259,21 @@ pub fn group_conversations(input: &[CallEntry], gap_sec: f64, f: &ConvFilter) ->
             v.avg_error = (sum / n as f64) as f32;
         }
         v.talkers = t.into_values().collect();
-        v.talkers.sort_by(|a, b| b.seconds.total_cmp(&a.seconds).then(a.who.cmp(&b.who)));
+        v.talkers
+            .sort_by(|a, b| b.seconds.total_cmp(&a.seconds).then(a.who.cmp(&b.who)));
     }
-    out.sort_by(|a, b| b.last_wall.cmp(&a.last_wall));
+    out.sort_by_key(|c| std::cmp::Reverse(c.last_wall));
     out
 }
 
 /// A CSV cell; text that starts with = + - @ gets a ' so a spreadsheet
 /// does not run it as a formula.
 fn csv_cell(s: &str) -> String {
-    let v = if s.starts_with(['=', '+', '-', '@']) { format!("'{s}") } else { s.to_owned() };
+    let v = if s.starts_with(['=', '+', '-', '@']) {
+        format!("'{s}")
+    } else {
+        s.to_owned()
+    };
     if !v.contains([',', '"', '\n', '\r']) {
         return v;
     }
@@ -279,7 +300,11 @@ pub fn conversations_csv(conv: &[Conversation]) -> String {
                 csv_cell(&c.info.alias),
                 c.info.slot,
                 csv_cell(&c.info.access),
-                if c.error_rate >= 0.0 { format!("{:.1}", c.error_rate * 100.0) } else { String::new() },
+                if c.error_rate >= 0.0 {
+                    format!("{:.1}", c.error_rate * 100.0)
+                } else {
+                    String::new()
+                },
                 signal_label(c.error_rate),
                 state_text(c),
                 csv_cell(&c.file.to_string_lossy())
@@ -321,7 +346,13 @@ mod tests {
     fn entry(id: u64, src: u32, dst: u32, group: bool, start: i64, secs: f64) -> CallEntry {
         CallEntry {
             id,
-            info: CallInfo { src, dst, group, slot: 1, ..Default::default() },
+            info: CallInfo {
+                src,
+                dst,
+                group,
+                slot: 1,
+                ..Default::default()
+            },
             wall_start: start,
             wall_end: start + secs as i64,
             first_sec: 0.0,
@@ -352,7 +383,11 @@ mod tests {
         assert_eq!(g.talkers[0].who, "1");
         assert_eq!(g.talk_seconds, 8.0);
         assert!((g.avg_error - 0.01).abs() < 1e-6);
-        let f = ConvFilter { query: "tg 91".into(), min_seconds: 2.5, ..Default::default() };
+        let f = ConvFilter {
+            query: "tg 91".into(),
+            min_seconds: 2.5,
+            ..Default::default()
+        };
         assert_eq!(group_conversations(&calls, 60.0, &f).len(), 1);
     }
 

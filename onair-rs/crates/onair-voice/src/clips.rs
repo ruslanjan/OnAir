@@ -93,17 +93,23 @@ impl ClipRing {
         if rate == 0 {
             return 0.0;
         }
-        let n = (r.w.load(Ordering::Acquire) - r.start.load(Ordering::Acquire)).min(r.buf.len() as u64);
+        let n =
+            (r.w.load(Ordering::Acquire) - r.start.load(Ordering::Acquire)).min(r.buf.len() as u64);
         n as f64 / f64::from(rate)
     }
 
     /// A tap that fills the ring with the receiver's audio.
     pub fn tap(&self) -> Box<dyn Tap> {
-        Box::new(ClipTap { ring: self.clone(), generation: u64::MAX, cur: None, last: None })
+        Box::new(ClipTap {
+            ring: self.clone(),
+            generation: u64::MAX,
+            cur: None,
+            last: None,
+        })
     }
 
-    /// The audio from `back0` to `back1` seconds before now (back0 >= back1
-    /// >= 0), mono 16-bit, and its rate. A part overwritten while copying is
+    /// The audio from `back0` to `back1` seconds before now
+    /// (`back0 >= back1 >= 0`), mono 16-bit, and its rate. A part overwritten while copying is
     /// dropped. None when there is nothing in that range.
     pub fn snapshot(&self, back0: f64, back1: f64) -> Option<(Vec<i16>, u32)> {
         let r = self.get()?;
@@ -123,7 +129,9 @@ impl ClipRing {
         if to <= from {
             return None;
         }
-        let mut out: Vec<i16> = (from..to).map(|i| r.buf[(i % cap) as usize].load(Ordering::Relaxed)).collect();
+        let mut out: Vec<i16> = (from..to)
+            .map(|i| r.buf[(i % cap) as usize].load(Ordering::Relaxed))
+            .collect();
         let w1 = r.w.load(Ordering::Acquire);
         if w1 > w0 && w1 - from > cap {
             let bad = (w1 - from - cap) as usize;
@@ -137,7 +145,9 @@ impl ClipRing {
 
     /// Writes the last `seconds` to a mono WAV file.
     pub fn save(&self, path: &Path, seconds: f64) -> Result<f64, String> {
-        let (pcm, rate) = self.snapshot(seconds, 0.0).ok_or("no audio in the clip memory")?;
+        let (pcm, rate) = self
+            .snapshot(seconds, 0.0)
+            .ok_or("no audio in the clip memory")?;
         let mut w = WavWriter::create(path, rate, 1).map_err(|e| e.to_string())?;
         w.write_i16(&pcm).map_err(|e| e.to_string())?;
         w.finish().map_err(|e| e.to_string())?;
@@ -180,10 +190,18 @@ impl ClipTap {
             return;
         }
         let now = Instant::now();
-        let pause = self.last.is_some_and(|l| now.duration_since(l).as_secs_f64() > 1.0);
+        let pause = self
+            .last
+            .is_some_and(|l| now.duration_since(l).as_secs_f64() > 1.0);
         self.last = Some(now);
         let n = (st.len() / 2) as u64;
-        ClipRing::push(r, st.chunks_exact(2).map(|f| 0.5 * (f[0] + f[1])), n, rate, pause);
+        ClipRing::push(
+            r,
+            st.chunks_exact(2).map(|f| 0.5 * (f[0] + f[1])),
+            n,
+            rate,
+            pause,
+        );
     }
 }
 
@@ -230,7 +248,11 @@ pub struct ClipPolicy {
 
 impl Default for ClipPolicy {
     fn default() -> Self {
-        ClipPolicy { keep_last: 20, max_age_days: 0, max_mb: 0 }
+        ClipPolicy {
+            keep_last: 20,
+            max_age_days: 0,
+            max_mb: 0,
+        }
     }
 }
 
@@ -256,7 +278,9 @@ pub fn clips_to_delete(clips: &[Clip], pol: ClipPolicy, now: i64) -> Vec<usize> 
         let c = &clips[i];
         sum += c.bytes;
         let too_many = p.keep_last > 0 && r >= p.keep_last as usize;
-        let too_old = p.max_age_days > 0 && c.wall_start > 0 && now - c.wall_start > i64::from(p.max_age_days) * 86400;
+        let too_old = p.max_age_days > 0
+            && c.wall_start > 0
+            && now - c.wall_start > i64::from(p.max_age_days) * 86400;
         let too_big = p.max_mb > 0 && sum > cap;
         if too_many || too_old || too_big {
             del.push(i);
@@ -283,7 +307,10 @@ pub struct ClipHistory {
 
 impl ClipHistory {
     pub fn new(mode: &str) -> ClipHistory {
-        ClipHistory { mode: mode.into(), ..Default::default() }
+        ClipHistory {
+            mode: mode.into(),
+            ..Default::default()
+        }
     }
     pub fn mode(&self) -> &str {
         &self.mode
@@ -328,7 +355,9 @@ impl ClipHistory {
         let mut stack = vec![(dir.to_path_buf(), 0)];
         let mut added = 0;
         while let Some((d, depth)) = stack.pop() {
-            let Ok(rd) = std::fs::read_dir(&d) else { continue };
+            let Ok(rd) = std::fs::read_dir(&d) else {
+                continue;
+            };
             for e in rd.flatten() {
                 let p = e.path();
                 let Ok(ft) = e.file_type() else { continue };
@@ -337,7 +366,10 @@ impl ClipHistory {
                     continue;
                 }
                 let name = e.file_name().to_string_lossy().into_owned();
-                if !ft.is_file() || !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav")) || !name.starts_with(prefix) {
+                if !ft.is_file()
+                    || !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("wav"))
+                    || !name.starts_with(prefix)
+                {
                     continue;
                 }
                 if self.removed.contains(&p) || self.clips.iter().any(|c| c.path == p) {
@@ -353,7 +385,10 @@ impl ClipHistory {
                     .map_or(0, |d| d.as_secs() as i64);
                 let before = self.clips.len();
                 self.add(Clip {
-                    label: p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+                    label: p
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
                     path: p,
                     seconds: secs,
                     wall_start: if mtime > 0 { mtime - secs as i64 } else { 0 },
@@ -368,7 +403,7 @@ impl ClipHistory {
     /// Newest first.
     pub fn clips(&self) -> Vec<Clip> {
         let mut v = self.clips.clone();
-        v.sort_by(|a, b| b.wall_start.cmp(&a.wall_start));
+        v.sort_by_key(|c| std::cmp::Reverse(c.wall_start));
         v
     }
 
@@ -390,7 +425,9 @@ impl ClipHistory {
     /// Removes the entry, and the file when `delete_file` (never a pinned
     /// one unless `force`).
     pub fn remove(&mut self, path: &Path, delete_file: bool, force: bool) -> bool {
-        let Some(i) = self.clips.iter().position(|c| c.path == path) else { return false };
+        let Some(i) = self.clips.iter().position(|c| c.path == path) else {
+            return false;
+        };
         if self.clips[i].pinned && !force {
             return false;
         }
@@ -418,7 +455,10 @@ impl ClipHistory {
 
     /// Pinned paths, one per line (kept in the settings).
     pub fn save_pins(&self) -> String {
-        self.pins.iter().map(|p| format!("{}\n", p.display())).collect()
+        self.pins
+            .iter()
+            .map(|p| format!("{}\n", p.display()))
+            .collect()
     }
 
     pub fn load_pins(&mut self, text: &str) {
@@ -434,7 +474,9 @@ impl ClipHistory {
 
 /// Unix seconds now.
 pub fn now_unix() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 #[cfg(test)]
@@ -442,20 +484,61 @@ mod tests {
     use super::*;
 
     fn clip(i: i64, bytes: u64, pinned: bool) -> Clip {
-        Clip { path: format!("/x/{i}.wav").into(), wall_start: i, bytes, pinned, ..Default::default() }
+        Clip {
+            path: format!("/x/{i}.wav").into(),
+            wall_start: i,
+            bytes,
+            pinned,
+            ..Default::default()
+        }
     }
 
     #[test]
     fn policy() {
         let clips: Vec<Clip> = (1..=10).map(|i| clip(i * 86400, 1 << 20, i == 1)).collect();
-        let mut d = clips_to_delete(&clips, ClipPolicy { keep_last: 3, ..Default::default() }, 0);
+        let mut d = clips_to_delete(
+            &clips,
+            ClipPolicy {
+                keep_last: 3,
+                ..Default::default()
+            },
+            0,
+        );
         d.sort();
         assert_eq!(d, vec![1, 2, 3, 4, 5, 6]); // the pinned oldest one stays
-        let d = clips_to_delete(&clips, ClipPolicy { keep_last: 0, max_age_days: 5, max_mb: 0 }, 11 * 86400);
+        let d = clips_to_delete(
+            &clips,
+            ClipPolicy {
+                keep_last: 0,
+                max_age_days: 5,
+                max_mb: 0,
+            },
+            11 * 86400,
+        );
         assert_eq!(d.len(), 4); // days 2..5 (6 is exactly 5 days old)
-        let d = clips_to_delete(&clips, ClipPolicy { keep_last: 0, max_age_days: 0, max_mb: 2 }, 0);
+        let d = clips_to_delete(
+            &clips,
+            ClipPolicy {
+                keep_last: 0,
+                max_age_days: 0,
+                max_mb: 2,
+            },
+            0,
+        );
         assert_eq!(d.len(), 7);
-        assert_eq!(ClipPolicy { keep_last: 5000, max_age_days: 9999, max_mb: 1 << 30 }.clamped(), ClipPolicy { keep_last: 1000, max_age_days: 3650, max_mb: 100_000 });
+        assert_eq!(
+            ClipPolicy {
+                keep_last: 5000,
+                max_age_days: 9999,
+                max_mb: 1 << 30
+            }
+            .clamped(),
+            ClipPolicy {
+                keep_last: 1000,
+                max_age_days: 3650,
+                max_mb: 100_000
+            }
+        );
     }
 
     #[test]
@@ -463,7 +546,11 @@ mod tests {
         let r = ClipRing::new();
         let mut tap = r.tap();
         r.configure(1.0); // 48 000 frames
-        let blk = onair_core::AudioBlock { rate: 8000, channels: 1, samples: (0..8000).map(|i| (i % 100) as f32 / 1000.0).collect() };
+        let blk = onair_core::AudioBlock {
+            rate: 8000,
+            channels: 1,
+            samples: (0..8000).map(|i| (i % 100) as f32 / 1000.0).collect(),
+        };
         let mut ctx = TapCtx::default();
         for _ in 0..8 {
             tap.event(&TapEvent::Audio(&blk), &mut ctx);

@@ -42,17 +42,83 @@ pub struct CodecInfo {
 
 /// Every voice codec OnAir knows.
 pub const CODECS: &[CodecInfo] = &[
-    CodecInfo { id: "ambe2", name: "AMBE+2 (3600x2450)", kind: CodecKind::Patented, modes: "DMR, NXDN, dPMR, P25 phase 2", note: "a decoder the user installs (onair-codec-ambe2)" },
-    CodecInfo { id: "ambe", name: "AMBE (3600x2400)", kind: CodecKind::Patented, modes: "D-STAR", note: "a decoder the user installs (onair-codec-ambe)" },
-    CodecInfo { id: "aeroambe", name: "AMBE 4800x3600 (Inmarsat Aero)", kind: CodecKind::Patented, modes: "Inmarsat Aero C channel voice", note: "a decoder the user installs (onair-codec-aeroambe)" },
-    CodecInfo { id: "imbe", name: "IMBE (7200x4400)", kind: CodecKind::Patented, modes: "P25 phase 1, ProVoice / EDACS", note: "a decoder the user installs (onair-codec-imbe)" },
-    CodecInfo { id: "ysf", name: "AMBE+2 (Yaesu)", kind: CodecKind::Patented, modes: "Yaesu System Fusion (C4FM)", note: "a decoder the user installs (onair-codec-ysf)" },
-    CodecInfo { id: "iridium", name: "AMBE-family (Iridium)", kind: CodecKind::Patented, modes: "Iridium voice", note: "a decoder the user installs (onair-codec-iridium); gets the 39 byte voice field of each frame" },
-    CodecInfo { id: "tetra", name: "TETRA ACELP", kind: CodecKind::Patented, modes: "TETRA", note: "a decoder the user installs (onair-codec-tetra; unencrypted calls only)" },
-    CodecInfo { id: "tetrapol", name: "TETRAPOL RP-CELP", kind: CodecKind::Patented, modes: "TETRAPOL", note: "a decoder the user installs (onair-codec-tetrapol; clear calls only)" },
-    CodecInfo { id: "", name: "Codec 2", kind: CodecKind::Open, modes: "M17, FreeDV 700D / 700E / 1600", note: "open codec (not yet in the Rust port)" },
-    CodecInfo { id: "", name: "KA codecs", kind: CodecKind::Open, modes: "KAAL, KAPP, KAFT, KAVB, KAIT, KAWS", note: "built in" },
-    CodecInfo { id: "", name: "DECT and satellite voice", kind: CodecKind::Unsupported, modes: "DECT, other satellite voice", note: "no voice decoder in OnAir (signalling and data only)" },
+    CodecInfo {
+        id: "ambe2",
+        name: "AMBE+2 (3600x2450)",
+        kind: CodecKind::Patented,
+        modes: "DMR, NXDN, dPMR, P25 phase 2",
+        note: "a decoder the user installs (onair-codec-ambe2)",
+    },
+    CodecInfo {
+        id: "ambe",
+        name: "AMBE (3600x2400)",
+        kind: CodecKind::Patented,
+        modes: "D-STAR",
+        note: "a decoder the user installs (onair-codec-ambe)",
+    },
+    CodecInfo {
+        id: "aeroambe",
+        name: "AMBE 4800x3600 (Inmarsat Aero)",
+        kind: CodecKind::Patented,
+        modes: "Inmarsat Aero C channel voice",
+        note: "a decoder the user installs (onair-codec-aeroambe)",
+    },
+    CodecInfo {
+        id: "imbe",
+        name: "IMBE (7200x4400)",
+        kind: CodecKind::Patented,
+        modes: "P25 phase 1, ProVoice / EDACS",
+        note: "a decoder the user installs (onair-codec-imbe)",
+    },
+    CodecInfo {
+        id: "ysf",
+        name: "AMBE+2 (Yaesu)",
+        kind: CodecKind::Patented,
+        modes: "Yaesu System Fusion (C4FM)",
+        note: "a decoder the user installs (onair-codec-ysf)",
+    },
+    CodecInfo {
+        id: "iridium",
+        name: "AMBE-family (Iridium)",
+        kind: CodecKind::Patented,
+        modes: "Iridium voice",
+        note: "a decoder the user installs (onair-codec-iridium); gets the 39 byte voice field of each frame",
+    },
+    CodecInfo {
+        id: "tetra",
+        name: "TETRA ACELP",
+        kind: CodecKind::Patented,
+        modes: "TETRA",
+        note: "a decoder the user installs (onair-codec-tetra; unencrypted calls only)",
+    },
+    CodecInfo {
+        id: "tetrapol",
+        name: "TETRAPOL RP-CELP",
+        kind: CodecKind::Patented,
+        modes: "TETRAPOL",
+        note: "a decoder the user installs (onair-codec-tetrapol; clear calls only)",
+    },
+    CodecInfo {
+        id: "",
+        name: "Codec 2",
+        kind: CodecKind::Open,
+        modes: "M17, FreeDV 700D / 700E / 1600",
+        note: "open codec (not yet in the Rust port)",
+    },
+    CodecInfo {
+        id: "",
+        name: "KA codecs",
+        kind: CodecKind::Open,
+        modes: "KAAL, KAPP, KAFT, KAVB, KAIT, KAWS",
+        note: "built in",
+    },
+    CodecInfo {
+        id: "",
+        name: "DECT and satellite voice",
+        kind: CodecKind::Unsupported,
+        modes: "DECT, other satellite voice",
+        note: "no voice decoder in OnAir (signalling and data only)",
+    },
 ];
 
 /// The codec with this plug-in id.
@@ -159,12 +225,21 @@ impl CodecRegistry {
 
     /// Where the decoder of `id` came from, when one is registered.
     pub fn loaded(&self, id: &str) -> Option<String> {
-        self.slots.lock().unwrap_or_else(|e| e.into_inner()).get(id).map(|s| s.1.clone())
+        self.slots
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .map(|s| s.1.clone())
     }
 
     /// A new decoder for `id`, or None.
     pub fn decoder(&self, id: &str) -> Option<Box<dyn SpeechCodec>> {
-        let f = self.slots.lock().unwrap_or_else(|e| e.into_inner()).get(id).map(|s| s.0.clone())?;
+        let f = self
+            .slots
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .map(|s| s.0.clone())?;
         f()
     }
 
@@ -182,9 +257,16 @@ impl CodecRegistry {
 
     /// Registers every patented codec whose program is in `folders` and
     /// whose notice the user accepted. Returns each codec's status.
-    pub fn register_programs(&self, folders: &[PathBuf], accepted: &dyn Fn(&str) -> bool) -> Vec<(String, CodecStatus)> {
+    pub fn register_programs(
+        &self,
+        folders: &[PathBuf],
+        accepted: &dyn Fn(&str) -> bool,
+    ) -> Vec<(String, CodecStatus)> {
         let mut out = Vec::new();
-        for c in CODECS.iter().filter(|c| c.kind == CodecKind::Patented && !c.id.is_empty()) {
+        for c in CODECS
+            .iter()
+            .filter(|c| c.kind == CodecKind::Patented && !c.id.is_empty())
+        {
             let st = match find_codec_program(c.id, folders) {
                 None => CodecStatus::NotInstalled,
                 Some(_) if !accepted(c.id) => CodecStatus::NoticeRequired,
@@ -192,7 +274,11 @@ impl CodecRegistry {
                     Err(e) => CodecStatus::LoadFailed(e),
                     Ok(_) => {
                         let p2 = p.clone();
-                        let f: DecoderFactory = Arc::new(move || ProcessCodec::start(&p2).ok().map(|c| Box::new(c) as Box<dyn SpeechCodec>));
+                        let f: DecoderFactory = Arc::new(move || {
+                            ProcessCodec::start(&p2)
+                                .ok()
+                                .map(|c| Box::new(c) as Box<dyn SpeechCodec>)
+                        });
                         self.set(c.id, Some(f), &p.to_string_lossy());
                         CodecStatus::Ready
                     }
@@ -236,15 +322,27 @@ impl ProcessCodec {
         if let Err(e) = stdout.read_exact(&mut b) {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("{} did not say its sample rate: {e}", program.display()));
+            return Err(format!(
+                "{} did not say its sample rate: {e}",
+                program.display()
+            ));
         }
         let rate = u32::from_le_bytes(b);
         if !(4000..=192_000).contains(&rate) {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("{} gave a bad sample rate {rate}", program.display()));
+            return Err(format!(
+                "{} gave a bad sample rate {rate}",
+                program.display()
+            ));
         }
-        Ok(ProcessCodec { child, stdin, stdout, rate, dead: false })
+        Ok(ProcessCodec {
+            child,
+            stdin,
+            stdout,
+            rate,
+            dead: false,
+        })
     }
 
     fn exchange(&mut self, coded: &[u8]) -> std::io::Result<Vec<i16>> {
@@ -257,7 +355,10 @@ impl ProcessCodec {
         let m = usize::from(u16::from_le_bytes(b));
         let mut raw = vec![0u8; 2 * m];
         self.stdout.read_exact(&mut raw)?;
-        Ok(raw.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect())
+        Ok(raw
+            .chunks_exact(2)
+            .map(|c| i16::from_le_bytes([c[0], c[1]]))
+            .collect())
     }
 }
 
@@ -319,12 +420,19 @@ mod tests {
     fn registry() {
         let r = CodecRegistry::new();
         assert!(r.decoder("ambe2").is_none());
-        r.set("ambe2", Some(Arc::new(|| Some(Box::new(Fake) as Box<dyn SpeechCodec>))), "test");
+        r.set(
+            "ambe2",
+            Some(Arc::new(|| Some(Box::new(Fake) as Box<dyn SpeechCodec>))),
+            "test",
+        );
         let mut d = r.decoder("ambe2").unwrap();
         assert_eq!(d.decode(&[7]).len(), 160);
         assert!(r.status_line("ambe2", Path::new("/x")).contains("test"));
         r.set("ambe2", None, "");
-        assert!(r.status_line("ambe2", Path::new("/x")).contains("onair-codec-ambe2"));
+        assert!(
+            r.status_line("ambe2", Path::new("/x"))
+                .contains("onair-codec-ambe2")
+        );
         let st = r.register_programs(&[PathBuf::from("/nonexistent")], &|_| true);
         assert!(st.iter().all(|(_, s)| *s == CodecStatus::NotInstalled));
     }

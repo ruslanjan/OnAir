@@ -23,4 +23,6 @@ pub use keys::{KeyStore, VoiceKey};
 pub use monitor::{CallInfo, Monitor, MonitorSettings, Verdict};
 pub use segmenter::{SegmenterOptions, VoiceSegment, VoiceSegmenter};
 pub use tap::{MonitorLink, VOICE_MODES, call_from_decode};
-pub use transcribe::{ExternalEngine, SpeechEngine, TranscribeConfig, Transcriber, TranscriptEntry};
+pub use transcribe::{
+    ExternalEngine, SpeechEngine, TranscribeConfig, Transcriber, TranscriptEntry,
+};

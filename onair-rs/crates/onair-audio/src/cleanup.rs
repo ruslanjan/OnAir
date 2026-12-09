@@ -89,7 +89,8 @@ impl CleanupSettings {
     /// The values brought into their ranges (NaN gives the default).
     pub fn clamped(mut self) -> Self {
         let d = CleanupSettings::default();
-        let cl = |v: f32, lo: f32, hi: f32, def: f32| if v.is_finite() { v.clamp(lo, hi) } else { def };
+        let cl =
+            |v: f32, lo: f32, hi: f32, def: f32| if v.is_finite() { v.clamp(lo, hi) } else { def };
         self.nr_strength = cl(self.nr_strength, 0.0, 1.0, d.nr_strength);
         self.notch_hz = cl(self.notch_hz, 20.0, 20000.0, d.notch_hz);
         self.notch_width = cl(self.notch_width, 0.0, 1.0, d.notch_width);
@@ -241,10 +242,20 @@ pub(crate) struct Fft {
 impl Fft {
     pub(crate) fn new(n: usize) -> Fft {
         let lg = n.trailing_zeros();
-        let wr = (0..n / 2).map(|i| (2.0 * PI * i as f32 / n as f32).cos()).collect();
-        let wi = (0..n / 2).map(|i| -(2.0 * PI * i as f32 / n as f32).sin()).collect();
+        let wr = (0..n / 2)
+            .map(|i| (2.0 * PI * i as f32 / n as f32).cos())
+            .collect();
+        let wi = (0..n / 2)
+            .map(|i| -(2.0 * PI * i as f32 / n as f32).sin())
+            .collect();
         let rev = (0..n)
-            .map(|i| if lg == 0 { 0 } else { i.reverse_bits() >> (usize::BITS - lg) })
+            .map(|i| {
+                if lg == 0 {
+                    0
+                } else {
+                    i.reverse_bits() >> (usize::BITS - lg)
+                }
+            })
             .collect();
         Fft { n, wr, wi, rev }
     }
@@ -325,7 +336,15 @@ pub(crate) struct Biquad {
 
 impl Default for Biquad {
     fn default() -> Self {
-        Biquad { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0, z1: 0.0, z2: 0.0 }
+        Biquad {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            z1: 0.0,
+            z2: 0.0,
+        }
     }
 }
 
@@ -341,7 +360,10 @@ impl Biquad {
         let w = 2.0 * PI * f / rate;
         let (c, al) = (w.cos(), w.sin() / (2.0 * q));
         let mut b = Biquad::default();
-        b.set([(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al]);
+        b.set(
+            [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0],
+            [1.0 + al, -2.0 * c, 1.0 - al],
+        );
         b
     }
     fn peaking(f: f32, q: f32, gain_db: f32, rate: f32) -> Biquad {
@@ -349,7 +371,10 @@ impl Biquad {
         let w = 2.0 * PI * f / rate;
         let (c, al) = (w.cos(), w.sin() / (2.0 * q));
         let mut b = Biquad::default();
-        b.set([1.0 + al * a, -2.0 * c, 1.0 - al * a], [1.0 + al / a, -2.0 * c, 1.0 - al / a]);
+        b.set(
+            [1.0 + al * a, -2.0 * c, 1.0 - al * a],
+            [1.0 + al / a, -2.0 * c, 1.0 - al / a],
+        );
         b
     }
     pub(crate) fn run(&mut self, x: f32) -> f32 {
@@ -425,7 +450,9 @@ impl SpecNr {
             k,
             v: ((0.25 * rate / hop as f32).round() as usize).max(4),
             fft: Fft::new(n),
-            win: (0..n).map(|i| (PI * (i as f32 + 0.5) / n as f32).sin()).collect(),
+            win: (0..n)
+                .map(|i| (PI * (i as f32 + 0.5) / n as f32).sin())
+                .collect(),
             in_ring: vec![0.0; n],
             ola: vec![0.0; n],
             dry: vec![0.0; n],
@@ -661,7 +688,7 @@ impl AutoNotch {
             }
             let (mut fl, mut c) = (0.0f32, 0);
             for d in 4..=10 {
-                if k >= d + 1 {
+                if k > d {
                     fl += mag[k - d] * mag[k - d];
                     c += 1;
                 }
@@ -678,7 +705,11 @@ impl AutoNotch {
             let lb = (v + 1e-12).ln();
             let lc = (mag[k + 1] + 1e-12).ln();
             let den = la - 2.0 * lb + lc;
-            let off = if den < -1e-9 { 0.5 * (la - lc) / den } else { 0.0 };
+            let off = if den < -1e-9 {
+                0.5 * (la - lc) / den
+            } else {
+                0.0
+            };
             let cd = ((k as f32 + off.clamp(-0.5, 0.5)) * bin_hz, 20.0 * v.log10());
             if nc < AN_S {
                 cand[nc] = cd;
@@ -772,7 +803,11 @@ impl AutoNotch {
                 }
             }
             for t in 0..AN_S {
-                let c = if self.g_target[t] > self.g[t] { self.c_atk } else { self.c_rel };
+                let c = if self.g_target[t] > self.g[t] {
+                    self.c_atk
+                } else {
+                    self.c_rel
+                };
                 self.g[t] += (self.g_target[t] - self.g[t]) * c;
                 if self.f[t] > 0.0 && self.f_target[t] > 0.0 {
                     self.f[t] += (self.f_target[t] - self.f[t]) * 0.35;
@@ -1088,7 +1123,8 @@ impl Chan {
                         want = (1.0 - max_cut).max(q * q);
                     }
                 }
-                self.ds_gain += (want - self.ds_gain) * if want < self.ds_gain { atk * 2.0 } else { sm };
+                self.ds_gain +=
+                    (want - self.ds_gain) * if want < self.ds_gain { atk * 2.0 } else { sm };
                 *v = x - a * (1.0 - self.ds_gain) * b;
             }
         } else {
@@ -1124,7 +1160,11 @@ impl Chan {
                         }
                     }
                 }
-                let (t, c) = if self.g_open { (1.0, self.c_gate_a) } else { (0.001, self.c_gate_r) };
+                let (t, c) = if self.g_open {
+                    (1.0, self.c_gate_a)
+                } else {
+                    (0.001, self.c_gate_r)
+                };
                 self.g_gain += (t - self.g_gain) * c;
                 *v = x * self.g_gain;
             }
@@ -1140,7 +1180,11 @@ impl Chan {
         if s.level || self.l_gain_db.abs() > 0.05 {
             let dn = one_pole(0.008, rate / 32.0);
             let up = one_pole(0.600, rate / 32.0);
-            let amount = if s.level { s.level_amount.clamp(0.0, 1.0) } else { 0.0 };
+            let amount = if s.level {
+                s.level_amount.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
             let mut prev = self.l_gain_lin;
             for seg in out.chunks_mut(32) {
                 let m = seg.len() as f32;
@@ -1156,7 +1200,8 @@ impl Chan {
                 if db < -62.0 || (s.level_hold && db < floor + 8.0) {
                     want = want.min(self.l_gain_db); // never boost the noise
                 }
-                self.l_gain_db += (want - self.l_gain_db) * if want < self.l_gain_db { dn } else { up };
+                self.l_gain_db +=
+                    (want - self.l_gain_db) * if want < self.l_gain_db { dn } else { up };
                 self.l_gain_lin = 10f32.powf(self.l_gain_db / 20.0);
                 for (j, v) in seg.iter_mut().enumerate() {
                     let gl = prev + (self.l_gain_lin - prev) * (j + 1) as f32 / m;
@@ -1279,8 +1324,16 @@ impl CleanupChain {
         }
         let mut mono = true;
         for i in 0..frames {
-            let l = if st[2 * i].is_finite() { st[2 * i] } else { 0.0 };
-            let r = if st[2 * i + 1].is_finite() { st[2 * i + 1] } else { 0.0 };
+            let l = if st[2 * i].is_finite() {
+                st[2 * i]
+            } else {
+                0.0
+            };
+            let r = if st[2 * i + 1].is_finite() {
+                st[2 * i + 1]
+            } else {
+                0.0
+            };
             self.in_l[i] = l;
             self.in_r[i] = r;
             mono &= (l - r).abs() <= 1e-6;
@@ -1322,7 +1375,10 @@ mod tests {
     struct Lcg(u64);
     impl Lcg {
         fn next(&mut self) -> f32 {
-            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((self.0 >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
         }
     }
@@ -1373,7 +1429,11 @@ mod tests {
     fn auto_notch_removes_a_whistle() {
         let rate = 48000.0;
         let mut c = CleanupChain::new(48000);
-        c.set(CleanupSettings { master: true, auto_notch: true, ..Default::default() });
+        c.set(CleanupSettings {
+            master: true,
+            auto_notch: true,
+            ..Default::default()
+        });
         let mut r = Lcg(2);
         let n = 48000 * 3;
         let x: Vec<f32> = (0..n)
@@ -1385,14 +1445,27 @@ mod tests {
         let tail = &out[n - 24000..];
         let a = tone_amp(tail, 1234.0, rate);
         assert!(a < 0.3 * 0.125, "tone left {a}"); // at least 18 dB down (the limit of the C++ test)
-        assert!(c.stats().notch_hz.iter().any(|&h| (h - 1234.0).abs() < 15.0), "{:?}", c.stats());
+        assert!(
+            c.stats()
+                .notch_hz
+                .iter()
+                .any(|&h| (h - 1234.0).abs() < 15.0),
+            "{:?}",
+            c.stats()
+        );
     }
 
     #[test]
     fn manual_notch() {
         let rate = 8000.0;
         let mut c = CleanupChain::new(8000);
-        c.set(CleanupSettings { master: true, notch: true, notch_hz: 1000.0, notch_width: 0.3, ..Default::default() });
+        c.set(CleanupSettings {
+            master: true,
+            notch: true,
+            notch_hz: 1000.0,
+            notch_width: 0.3,
+            ..Default::default()
+        });
         let n = 16000;
         let x: Vec<f32> = (0..n)
             .map(|i| {
@@ -1410,7 +1483,12 @@ mod tests {
     #[test]
     fn noise_reduction_lowers_steady_noise() {
         let mut c = CleanupChain::new(16000);
-        c.set(CleanupSettings { master: true, nr: true, nr_strength: 1.0, ..Default::default() });
+        c.set(CleanupSettings {
+            master: true,
+            nr: true,
+            nr_strength: 1.0,
+            ..Default::default()
+        });
         let mut r = Lcg(3);
         let x: Vec<f32> = (0..16000 * 4).map(|_| 0.1 * r.next()).collect();
         let mut st = mono_to_st(&x);
@@ -1425,15 +1503,27 @@ mod tests {
     #[test]
     fn leveller_brings_quiet_speech_up_and_limits() {
         let mut c = CleanupChain::new(8000);
-        c.set(CleanupSettings { master: true, level: true, level_amount: 1.0, level_hold: false, ..Default::default() });
-        let x: Vec<f32> = (0..8000 * 6).map(|i| 0.01 * (i as f32 * 0.3).sin()).collect(); // -43 dBFS
+        c.set(CleanupSettings {
+            master: true,
+            level: true,
+            level_amount: 1.0,
+            level_hold: false,
+            ..Default::default()
+        });
+        let x: Vec<f32> = (0..8000 * 6)
+            .map(|i| 0.01 * (i as f32 * 0.3).sin())
+            .collect(); // -43 dBFS
         let mut st = mono_to_st(&x);
         c.process(&mut st);
         let out: Vec<f32> = st.chunks(2).map(|f| f[0]).collect();
         let db = 20.0 * rms(&out[40000..]).log10();
         assert!(db > -28.0, "{db}"); // up by the 18 dB limit
         let mut c = CleanupChain::new(8000);
-        c.set(CleanupSettings { master: true, level: true, ..Default::default() });
+        c.set(CleanupSettings {
+            master: true,
+            level: true,
+            ..Default::default()
+        });
         let mut loud = mono_to_st(&vec![3.0f32; 8000]);
         c.process(&mut loud);
         // the master switch fades in over some ms: dry sound passes until then
@@ -1443,13 +1533,21 @@ mod tests {
     #[test]
     fn gate_closes_on_noise_and_opens_on_speech() {
         let mut c = CleanupChain::new(8000);
-        c.set(CleanupSettings { master: true, gate: true, ..Default::default() });
+        c.set(CleanupSettings {
+            master: true,
+            gate: true,
+            ..Default::default()
+        });
         let mut r = Lcg(4);
         let mut st = mono_to_st(&(0..8000 * 6).map(|_| 0.003 * r.next()).collect::<Vec<_>>());
         c.process(&mut st);
         assert!(!c.stats().gate_open);
         assert!(rms(&st[st.len() - 8000..]) < 0.0002);
-        let mut sp = mono_to_st(&(0..4000).map(|i| 0.3 * (i as f32 * 0.2).sin()).collect::<Vec<_>>());
+        let mut sp = mono_to_st(
+            &(0..4000)
+                .map(|i| 0.3 * (i as f32 * 0.2).sin())
+                .collect::<Vec<_>>(),
+        );
         c.process(&mut sp);
         assert!(c.stats().gate_open);
     }
@@ -1458,9 +1556,16 @@ mod tests {
     fn sub_audible_tone_removed() {
         let rate = 8000.0;
         let mut c = CleanupChain::new(8000);
-        c.set(CleanupSettings { master: true, sub_hp: true, ..Default::default() });
+        c.set(CleanupSettings {
+            master: true,
+            sub_hp: true,
+            ..Default::default()
+        });
         let x: Vec<f32> = (0..16000)
-            .map(|i| 0.2 * (2.0 * PI * 100.0 * i as f32 / rate).sin() + 0.2 * (2.0 * PI * 1000.0 * i as f32 / rate).sin())
+            .map(|i| {
+                0.2 * (2.0 * PI * 100.0 * i as f32 / rate).sin()
+                    + 0.2 * (2.0 * PI * 1000.0 * i as f32 / rate).sin()
+            })
             .collect();
         let mut st = mono_to_st(&x);
         c.process(&mut st);
@@ -1508,7 +1613,12 @@ mod tests {
 
     #[test]
     fn settings_clamp() {
-        let s = CleanupSettings { nr_strength: 9.0, notch_hz: f32::NAN, ..Default::default() }.clamped();
+        let s = CleanupSettings {
+            nr_strength: 9.0,
+            notch_hz: f32::NAN,
+            ..Default::default()
+        }
+        .clamped();
         assert_eq!(s.nr_strength, 1.0);
         assert_eq!(s.notch_hz, 1000.0);
     }
