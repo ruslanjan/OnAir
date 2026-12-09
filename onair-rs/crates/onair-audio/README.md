@@ -39,7 +39,7 @@ device work run on own threads. Lost blocks are counted.
 
 ## Tests
 
-`cargo test -p onair-audio`: WAV write/read round trips, gate and split
+`cargo test -p onair-audio` (39 tests): WAV write/read round trips, gate and split
 lengths, IQ file and SigMF contents, rate change and size limit, time
 machine window and saves, clean-up (bit-exact when off, FFT, notches, noise
 reduction, leveller, gate, block-size independence, bad input), rate changer.

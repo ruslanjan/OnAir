@@ -39,7 +39,8 @@ Platform package `audio`: see [docs/PLATFORM_PLAN.md](../../docs/PLATFORM_PLAN.m
 
 ## Tests
 
-`cargo test -p onair-voice`: segmenter, callsign reader, monitor lists and
+`cargo test -p onair-voice` (34 tests): segmenter (the signals and limits of
+the C++ test), callsign reader, monitor lists and
 verdicts, recordings, conversations, clips and keep rules, the transcriber
 with a fake engine and with a shell script as the external program (Unix),
 the codec program protocol with a shell script (Unix), RC4, DES and AES test
@@ -54,8 +55,13 @@ vectors, Hytera keystreams. No test downloads anything.
 
 - Whisper and Moonshine in the process: C/C++ libraries. Use `ExternalEngine`.
 - Speech codec plug-ins as shared libraries (loading needs `unsafe`): replaced
-  by codec programs. No codec decoder is included (this includes kaalvoice).
-- `ssbconv` (SSB conversation finder): not ported.
+  by codec programs. No codec decoder is included.
+- `kaalvoice` (the KAAL voice codec 4, about 3 800 lines): not ported. Its
+  only user is the KAAL voice link, which the `kaal` mode does not port. It
+  can be a codec program (`onair-codec-kaalvoice`) later.
+- `ssbconv` (SSB conversation finder on a wide capture: scanner, voice
+  analysis, conversation book, auto-listen, sweep planner): not ported. It
+  needs a channeliser on a wide IQ capture; it fits the `wide` package.
 - Dolby AC-4 and other broadcast audio decoders.
 - Voice inversion (scrambler) search.
 - Keys encrypted at rest: the keys stay in memory only.
