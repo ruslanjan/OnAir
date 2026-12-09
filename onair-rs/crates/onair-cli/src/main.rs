@@ -35,7 +35,7 @@ struct Args {
     #[arg(long, value_name = "DIR")]
     save_images: Option<PathBuf>,
     /// IQ recording (.cu8, .cs8, .ci16, .cf32).
-    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb"], required_unless_present_any = ["test_signal", "list_modes", "list_rtl", "rtl_tcp", "rtl_usb"])]
+    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb", "device"], required_unless_present_any = ["test_signal", "list_modes", "list_rtl", "rtl_tcp", "rtl_usb", "device"])]
     file: Option<String>,
     /// rtl_tcp server, as host:port (for example 127.0.0.1:1234). Needs --duration.
     #[arg(long, conflicts_with_all = ["test_signal", "rtl_usb"])]
@@ -44,6 +44,13 @@ struct Args {
     /// directly without rtl_tcp. Needs --duration.
     #[arg(long, value_name = "INDEX", conflicts_with = "test_signal")]
     rtl_usb: Option<u32>,
+    /// Another radio, through onair-sdr: DRIVER or DRIVER:ARGS (for example
+    /// hackrf:serial=925f). Needs --duration.
+    #[arg(long, value_name = "DRIVER[:ARGS]", conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb"])]
+    device: Option<String>,
+    /// The station position, as LAT,LON in degrees (receivers that need it).
+    #[arg(long, value_name = "LAT,LON", allow_negative_numbers = true)]
+    station: Option<String>,
     /// List the RTL-SDR dongles on USB and exit.
     #[arg(long)]
     list_rtl: bool,
@@ -143,7 +150,23 @@ fn main() -> ExitCode {
         eprintln!("onair-cli: --duration must be a positive number of seconds");
         return ExitCode::from(2);
     }
+    let station = match args.station.as_deref().map(parse_station) {
+        None => None,
+        Some(Some(s)) => Some(s),
+        Some(None) => {
+            eprintln!("onair-cli: --station must be LAT,LON in degrees, for example 54.69,25.28");
+            return ExitCode::from(2);
+        }
+    };
     let source = match (&args.file, &args.rtl_tcp, args.rtl_usb) {
+        (None, None, None) if args.device.is_some() => {
+            let d = args.device.as_deref().unwrap_or_default();
+            let (driver, dargs) = d.split_once(':').unwrap_or((d, ""));
+            SourceKind::Device {
+                driver: driver.trim().to_owned(),
+                args: dargs.trim().to_owned(),
+            }
+        }
         (Some(path), _, _) => SourceKind::File {
             path: path.clone(),
             rate: args.rate,
@@ -160,7 +183,7 @@ fn main() -> ExitCode {
         (None, None, Some(index)) => SourceKind::RtlUsb { index },
         (None, None, None) => SourceKind::TestSignal(mode),
     };
-    let radio = args.rtl_tcp.is_some() || args.rtl_usb.is_some();
+    let radio = args.rtl_tcp.is_some() || args.rtl_usb.is_some() || args.device.is_some();
     if args.duration.is_none() && (args.test_signal || args.looped || radio) {
         eprintln!("onair-cli: a test signal, a looped file or a radio needs --duration");
         return ExitCode::from(2);
@@ -175,6 +198,9 @@ fn main() -> ExitCode {
         ..EngineConfig::default()
     };
     let engine = Engine::spawn(cfg, true);
+    if let Some(st) = station {
+        engine.send(Command::SetStation(st));
+    }
     for (key, value) in params {
         engine.send(Command::SetParam { key, value });
     }
@@ -458,4 +484,12 @@ mod tests {
         assert_eq!(parse_host_port(":1234"), None);
         assert_eq!(parse_host_port("h:99999"), None);
     }
+}
+
+/// "LAT,LON" in degrees, in range.
+fn parse_station(t: &str) -> Option<onair_core::Station> {
+    let (a, b) = t.split_once(',')?;
+    let (lat, lon) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
+    let s = onair_core::Station::default().at(lat, lon);
+    s.position.is_some().then_some(s)
 }
