@@ -4,13 +4,15 @@
 //! The bounded sample queue between a radio's reader thread and `read`, and
 //! the conversion of unsigned 8-bit IQ (RTL-SDR) to complex floats.
 //!
-//! When the queue is full the oldest samples are dropped and counted, so the
-//! reader thread never waits for a slow consumer.
+//! When the queue is full, or its oldest samples are older than the latency
+//! limit, the oldest samples are dropped and counted. The reader thread never
+//! waits for a slow consumer, and the consumer never runs far behind the radio.
 
 use onair_core::Complex32;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 const fn build_lut() -> [f32; 256] {
     let mut t = [0f32; 256];
@@ -78,25 +80,98 @@ impl Cu8Converter {
     }
 }
 
-/// A bounded drop-oldest queue of samples.
+/// The most a realtime queue keeps: samples that arrived this much before
+/// the newest ones are dropped, so `read` never runs far behind the radio.
+pub const MAX_LATENCY: Duration = Duration::from_millis(200);
+
+/// A bounded drop-oldest queue of samples with a latency limit.
+///
+/// Two limits apply. The capacity is a count of samples. The latency limit
+/// is a time: when the consumer stops for a while (for example a slow gain
+/// change), the samples that arrived more than [`MAX_LATENCY`] before the
+/// newest block are dropped and counted. The consumer then continues with
+/// recent samples and does not process a backlog.
 pub struct SampleQueue {
-    q: Mutex<VecDeque<Complex32>>,
+    inner: Mutex<Inner>,
     cap: usize,
+    max_latency: Duration,
     dropped: AtomicU64,
 }
 
+struct Inner {
+    q: VecDeque<Complex32>,
+    /// One entry for each block that is still (partly) queued: its count of
+    /// queued samples and its arrival time, oldest first.
+    blocks: VecDeque<(usize, Instant)>,
+}
+
+impl Inner {
+    /// Removes `n` samples from the front and from the block list.
+    fn take_front(&mut self, mut n: usize) {
+        self.q.drain(..n.min(self.q.len()));
+        while n > 0 {
+            let Some(front) = self.blocks.front_mut() else {
+                break;
+            };
+            if front.0 > n {
+                front.0 -= n;
+                break;
+            }
+            n -= front.0;
+            self.blocks.pop_front();
+        }
+    }
+
+    /// Drops the blocks that arrived more than `max` before the newest one.
+    /// Returns the count of samples dropped.
+    fn trim_old(&mut self, max: Duration) -> usize {
+        let Some(&(_, newest)) = self.blocks.back() else {
+            return 0;
+        };
+        let mut n = 0;
+        while let Some(&(len, t)) = self.blocks.front() {
+            if newest.saturating_duration_since(t) <= max {
+                break;
+            }
+            n += len;
+            self.blocks.pop_front();
+        }
+        self.q.drain(..n.min(self.q.len()));
+        n
+    }
+}
+
 impl SampleQueue {
+    /// A queue of at most `capacity` samples and [`MAX_LATENCY`].
     pub fn new(capacity: usize) -> SampleQueue {
+        SampleQueue::with_latency(capacity, MAX_LATENCY)
+    }
+
+    /// A queue of at most `capacity` samples and `max_latency`.
+    pub fn with_latency(capacity: usize, max_latency: Duration) -> SampleQueue {
         let cap = capacity.max(1);
         SampleQueue {
-            q: Mutex::new(VecDeque::with_capacity(cap.min(1 << 22))),
+            inner: Mutex::new(Inner {
+                q: VecDeque::with_capacity(cap.min(1 << 22)),
+                blocks: VecDeque::new(),
+            }),
             cap,
+            max_latency,
             dropped: AtomicU64::new(0),
         }
     }
 
-    /// Appends samples; drops (and counts) the oldest ones beyond the capacity.
+    /// Appends samples; drops (and counts) the oldest ones beyond the
+    /// capacity or the latency limit.
     pub fn push(&self, samples: &[Complex32]) {
+        self.push_at(samples, Instant::now());
+    }
+
+    /// [`SampleQueue::push`] with the arrival time given (for tests).
+    pub fn push_at(&self, samples: &[Complex32], now: Instant) {
+        if samples.is_empty() {
+            return;
+        }
         let cap = self.cap;
         let samples = if samples.len() > cap {
             self.dropped
@@ -105,31 +180,39 @@ impl SampleQueue {
         } else {
             samples
         };
-        let mut q = lock(&self.q);
-        let over = (q.len() + samples.len()).saturating_sub(cap);
+        let mut g = lock(&self.inner);
+        let over = (g.q.len() + samples.len()).saturating_sub(cap);
         if over > 0 {
-            q.drain(..over);
-            self.dropped.fetch_add(over as u64, Ordering::Relaxed);
+            g.take_front(over);
         }
-        q.extend(samples.iter().copied());
+        g.q.extend(samples.iter().copied());
+        g.blocks.push_back((samples.len(), now));
+        let old = g.trim_old(self.max_latency);
+        if over + old > 0 {
+            self.dropped
+                .fetch_add((over + old) as u64, Ordering::Relaxed);
+        }
     }
 
     /// Moves up to `out.len()` samples into `out`; returns the count.
     pub fn pop_into(&self, out: &mut [Complex32]) -> usize {
-        let mut q = lock(&self.q);
-        let n = q.len().min(out.len());
-        for (o, s) in out.iter_mut().zip(q.drain(..n)) {
-            *o = s;
+        let mut g = lock(&self.inner);
+        let n = g.q.len().min(out.len());
+        for (o, s) in out.iter_mut().zip(g.q.iter()) {
+            *o = *s;
         }
+        g.take_front(n);
         n
     }
 
     pub fn clear(&self) {
-        lock(&self.q).clear();
+        let mut g = lock(&self.inner);
+        g.q.clear();
+        g.blocks.clear();
     }
 
     pub fn len(&self) -> usize {
-        lock(&self.q).len()
+        lock(&self.inner).q.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -171,6 +254,58 @@ mod tests {
         let z = SampleQueue::new(0);
         z.push(&[c(1.0), c(2.0)]);
         assert_eq!(z.len(), 1);
+    }
+
+    #[test]
+    fn queue_bounds_the_latency() {
+        let ms = Duration::from_millis;
+        let q = SampleQueue::with_latency(1000, ms(200));
+        let t0 = Instant::now();
+        // a consumer that stopped: 10 blocks of 10 samples, one each 50 ms
+        for k in 0..10u32 {
+            let v = vec![c(k as f32); 10];
+            q.push_at(&v, t0 + ms(50) * k);
+        }
+        // only the blocks of the last 200 ms are kept (450 - 250 = 200 ms)
+        assert_eq!(q.len(), 50);
+        assert_eq!(q.dropped(), 50);
+        let mut out = [Complex32::default(); 7];
+        assert_eq!(q.pop_into(&mut out), 7);
+        assert_eq!(out[0], c(5.0));
+        // a part of a block was read: the rest of it keeps its arrival time
+        q.push_at(&[c(10.0)], t0 + ms(601));
+        // the blocks of 250..400 ms are now more than 200 ms older than the newest
+        assert_eq!(q.dropped(), 50 + 3 + 30);
+        assert_eq!(q.len(), 11);
+        let mut out = [Complex32::default(); 20];
+        assert_eq!(q.pop_into(&mut out), 11);
+        assert_eq!(out[0], c(9.0));
+        assert_eq!(out[10], c(10.0));
+        // no new samples: a consumer that comes back late reads what is there
+        q.push_at(&[c(1.0); 4], t0 + ms(700));
+        assert_eq!(q.pop_into(&mut out), 4);
+        q.push_at(&[c(2.0); 4], t0 + ms(800));
+        q.clear();
+        assert!(q.is_empty());
+        q.push_at(&[c(3.0); 4], t0 + ms(5000));
+        assert_eq!(q.len(), 4);
+    }
+
+    #[test]
+    fn queue_capacity_and_latency_together() {
+        let ms = Duration::from_millis;
+        let q = SampleQueue::with_latency(8, ms(100));
+        let t0 = Instant::now();
+        q.push_at(&[c(1.0); 6], t0);
+        q.push_at(&[c(2.0); 6], t0 + ms(10));
+        // the capacity cut 4 of the first block; 2 of it stay
+        assert_eq!((q.len(), q.dropped()), (8, 4));
+        q.push_at(&[c(3.0); 2], t0 + ms(150));
+        // the capacity cut 2 (the rest of the first block), the latency limit the second block
+        assert_eq!((q.len(), q.dropped()), (2, 12));
+        let mut out = [Complex32::default(); 4];
+        assert_eq!(q.pop_into(&mut out), 2);
+        assert_eq!(out[..2], [c(3.0), c(3.0)]);
     }
 
     #[test]
