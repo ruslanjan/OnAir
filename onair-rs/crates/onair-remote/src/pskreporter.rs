@@ -62,7 +62,7 @@ fn pstr(o: &mut Vec<u8>, s: &str) {
     o.extend_from_slice(b);
 }
 fn pad4(o: &mut Vec<u8>, start: usize) {
-    while (o.len() - start) % 4 != 0 {
+    while !(o.len() - start).is_multiple_of(4) {
         o.push(0);
     }
 }
@@ -550,7 +550,7 @@ pub fn spot_of(e: &Event) -> Option<Spot> {
             Some(e.freq_hz + a)
         })
         .unwrap_or(e.freq_hz);
-    if !(rf >= 1e5 && rf < 4.0e9) {
+    if !(1e5..4.0e9).contains(&rf) {
         return None;
     }
     let snr = e
@@ -562,7 +562,11 @@ pub fn spot_of(e: &Event) -> Option<Spot> {
     let grid = e.field("grid").unwrap_or("");
     Some(Spot {
         call,
-        locator: if valid_locator(grid) { grid.to_owned() } else { String::new() },
+        locator: if valid_locator(grid) {
+            grid.to_owned()
+        } else {
+            String::new()
+        },
         mode: adif_mode(e),
         freq_hz: (rf + 0.5) as u32,
         snr,
@@ -753,14 +757,23 @@ mod tests {
             mk("JA1ZZZ", 14074800, -30, 1700000002, "WSPR", "KO24"),
         ];
         let mut pkt = Vec::new();
-        assert_eq!(encode_packet(&mut pkt, &rx(), &sp, 0, 1700000010, 7, 0xDEADBEEF, true), 3);
+        assert_eq!(
+            encode_packet(&mut pkt, &rx(), &sp, 0, 1700000010, 7, 0xDEADBEEF, true),
+            3
+        );
         assert!(pkt.len() % 4 == 0 && pkt.len() < MAX_PACKET);
         assert_eq!(&pkt[..2], &[0, 0x0A]);
         assert_eq!(u16::from_be_bytes([pkt[2], pkt[3]]) as usize, pkt.len());
         assert_eq!(&pkt[16..22], &[0, 3, 0, 0x2C, 0x99, 0x92]);
         assert_eq!(pkt[23], 4);
         let s = 16 + 0x2C;
-        assert!(pkt[s + 1] == 2 && pkt[s + 3] == 0x3C && pkt[s + 4] == 0x99 && pkt[s + 5] == 0x93 && pkt[s + 7] == 7);
+        assert!(
+            pkt[s + 1] == 2
+                && pkt[s + 3] == 0x3C
+                && pkt[s + 4] == 0x99
+                && pkt[s + 5] == 0x93
+                && pkt[s + 7] == 7
+        );
         let d = decode_packet(&pkt).unwrap();
         assert!(d.has_templates && d.seq == 7 && d.stream_id == 0xDEADBEEF && d.time == 1700000010);
         assert_eq!(d.rx, rx());
@@ -775,7 +788,16 @@ mod tests {
         assert!(d3.spots.is_empty() && d3.rx.call == "LY1ABC");
         // 300 spots over several packets, none lost.
         let big: Vec<Spot> = (0..300)
-            .map(|i| mk(&format!("DL{}ABC", i % 10), 14074000 + i, i as i32 % 40 - 30, 1700000000 + i64::from(i), "FT8", "JO62ab"))
+            .map(|i| {
+                mk(
+                    &format!("DL{}ABC", i % 10),
+                    14074000 + i,
+                    i as i32 % 40 - 30,
+                    1700000000 + i64::from(i),
+                    "FT8",
+                    "JO62ab",
+                )
+            })
             .collect();
         let (mut at, mut pk) = (0, 0);
         while at < big.len() {
@@ -864,7 +886,10 @@ mod tests {
         p.configure(&c);
         assert!(p.want());
         p.event(&e, &d);
-        p.event(&Arc::new(ev("DL1XYZ", 14074000.0, 1510.0, "-5", "JO62")), &d);
+        p.event(
+            &Arc::new(ev("DL1XYZ", 14074000.0, 1510.0, "-5", "JO62")),
+            &d,
+        );
         let st = p.status();
         assert_eq!(st.duplicates, 1);
         assert!(st.state.contains("1 spots waiting"), "{}", st.state);
@@ -875,9 +900,21 @@ mod tests {
             true
         })));
         // Five bands, three slots each: five spots.
-        for (i, dial) in [3573000.0, 7074000.0, 10136000.0, 14074000.0, 21074000.0].iter().enumerate() {
+        for (i, dial) in [3573000.0, 7074000.0, 10136000.0, 14074000.0, 21074000.0]
+            .iter()
+            .enumerate()
+        {
             for k in 0..3 {
-                p.event(&Arc::new(ev(&format!("DL{i}ABC"), *dial, 1000.0 + 100.0 * f64::from(k), "-10", "JO62")), &d);
+                p.event(
+                    &Arc::new(ev(
+                        &format!("DL{i}ABC"),
+                        *dial,
+                        1000.0 + 100.0 * f64::from(k),
+                        "-10",
+                        "JO62",
+                    )),
+                    &d,
+                );
             }
         }
         p.flush_now(1700000000);
@@ -892,7 +929,10 @@ mod tests {
             }
         }
         assert_eq!(total, 6, "the first spot and five bands");
-        assert_eq!(bands.into_iter().collect::<Vec<_>>(), vec![3, 7, 10, 14, 21]);
+        assert_eq!(
+            bands.into_iter().collect::<Vec<_>>(),
+            vec![3, 7, 10, 14, 21]
+        );
         lock(&sent).clear();
         p.event(&Arc::new(ev("W1AW", 14074000.0, 1234.0, "-3", "FN31")), &d);
         p.flush_now(1700000400);

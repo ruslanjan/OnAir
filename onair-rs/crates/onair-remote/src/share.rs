@@ -61,7 +61,11 @@ pub fn to_u8(x: &[Complex32], out: &mut Vec<u8>) {
     for s in x {
         for v in [s.re, s.im] {
             let b = (v * 128.0 + 127.4).round_ties_even();
-            out.push(if b.is_nan() { 127 } else { b.clamp(0.0, 255.0) as u8 });
+            out.push(if b.is_nan() {
+                127
+            } else {
+                b.clamp(0.0, 255.0) as u8
+            });
         }
     }
 }
@@ -71,9 +75,12 @@ pub fn to_u8(x: &[Complex32], out: &mut Vec<u8>) {
 pub const GREETING: [u8; 12] = *b"RTL0\0\0\0\0\0\0\0\0";
 
 /// The client side of the share: what the tap offers goes to each client.
+/// A client's queue and its count of waiting bytes.
+type Client = (Sender<Arc<Vec<u8>>>, Arc<AtomicUsize>);
+
 #[derive(Default)]
 pub struct ShareHub {
-    clients: Mutex<Vec<(Sender<Arc<Vec<u8>>>, Arc<AtomicUsize>)>>,
+    clients: Mutex<Vec<Client>>,
     n: AtomicUsize,
     sent: AtomicU64,
     dropped: AtomicU64,
@@ -138,7 +145,12 @@ impl ShareHub {
         if !self.allow_control.load(Ordering::Relaxed) {
             return;
         }
-        let Some(b) = self.bridge.lock().unwrap_or_else(|e| e.into_inner()).clone() else {
+        let Some(b) = self
+            .bridge
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        else {
             return;
         };
         let _ = match cmd {
@@ -189,7 +201,10 @@ fn serve_client(hub: &ShareHub, mut s: TcpStream, quit: &AtomicBool) {
                         in_n += 1;
                         if in_n == 5 {
                             in_n = 0;
-                            hub.command(inb[0], u32::from_be_bytes([inb[1], inb[2], inb[3], inb[4]]));
+                            hub.command(
+                                inb[0],
+                                u32::from_be_bytes([inb[1], inb[2], inb[3], inb[4]]),
+                            );
                         }
                     }
                 }

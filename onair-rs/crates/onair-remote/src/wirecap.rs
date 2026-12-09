@@ -56,7 +56,7 @@ fn be16(o: &mut Vec<u8>, v: u32) {
     o.extend_from_slice(&(v as u16).to_be_bytes());
 }
 fn pad4(o: &mut Vec<u8>) {
-    while o.len() % 4 != 0 {
+    while !o.len().is_multiple_of(4) {
         o.push(0);
     }
 }
@@ -147,7 +147,10 @@ pub fn udp_in_ipv4(dst_port: u16, p: &[u8], src_port: u16) -> Vec<u8> {
     be16(&mut o, 0x4000);
     o.extend_from_slice(&[64, 17, 0, 0]);
     o.extend_from_slice(&[127, 0, 0, 1, 127, 0, 0, 1]);
-    let mut s: u32 = (0..20).step_by(2).map(|i| u32::from(o[i]) << 8 | u32::from(o[i + 1])).sum();
+    let mut s: u32 = (0..20)
+        .step_by(2)
+        .map(|i| u32::from(o[i]) << 8 | u32::from(o[i + 1]))
+        .sum();
     while s >> 16 != 0 {
         s = (s & 0xFFFF) + (s >> 16);
     }
@@ -163,7 +166,17 @@ pub fn udp_in_ipv4(dst_port: u16, p: &[u8], src_port: u16) -> Vec<u8> {
 }
 
 /// GSMTAP version 2 header and payload.
-pub fn gsmtap(kind: u8, sub: u8, p: &[u8], arfcn: u16, timeslot: u8, fnum: u32, signal_dbm: i8, snr_db: i8) -> Vec<u8> {
+#[allow(clippy::too_many_arguments)]
+pub fn gsmtap(
+    kind: u8,
+    sub: u8,
+    p: &[u8],
+    arfcn: u16,
+    timeslot: u8,
+    fnum: u32,
+    signal_dbm: i8,
+    snr_db: i8,
+) -> Vec<u8> {
     let mut o = vec![2, 4, kind, timeslot];
     be16(&mut o, u32::from(arfcn));
     o.extend_from_slice(&[signal_dbm as u8, snr_db as u8]);
@@ -201,7 +214,11 @@ pub fn radiotap_80211(f: &[u8], freq_mhz: u32, dbm: f32) -> Vec<u8> {
 pub fn lora_tap(phy: &[u8], freq_hz: f64, bw_hz: f64, sf: i32, snr_db: f32, sync: u8) -> Vec<u8> {
     let mut o = vec![0, 0];
     be16(&mut o, 15);
-    let f = if freq_hz > 0.0 && freq_hz < 4.3e9 { freq_hz.round() as u32 } else { 0 };
+    let f = if freq_hz > 0.0 && freq_hz < 4.3e9 {
+        freq_hz.round() as u32
+    } else {
+        0
+    };
     o.extend_from_slice(&f.to_be_bytes());
     o.push((bw_hz / 125_000.0).round().clamp(0.0, 255.0) as u8);
     o.push(sf.clamp(0, 255) as u8);
@@ -214,7 +231,11 @@ pub fn lora_tap(phy: &[u8], freq_hz: f64, bw_hz: f64, sf: i32, snr_db: f32, sync
 
 /// A Z-Wave MPDU under USER1: one byte for the rate (0: 9.6, 1: 40, 2: 100 kbit/s).
 pub fn zwave_user(mpdu: &[u8], rate: i32) -> Vec<u8> {
-    let mut o = vec![if (1..=3).contains(&rate) { (rate - 1) as u8 } else { 0 }];
+    let mut o = vec![if (1..=3).contains(&rate) {
+        (rate - 1) as u8
+    } else {
+        0
+    }];
     o.extend_from_slice(mpdu);
     o
 }
@@ -395,10 +416,13 @@ struct OpenFile {
     bytes: u64,
 }
 
+/// Clients of one mode.
+type Clients = Vec<Sender<Arc<Vec<u8>>>>;
+
 #[derive(Default)]
 struct Live {
     /// mode -> clients
-    clients: Mutex<HashMap<String, Vec<Sender<Arc<Vec<u8>>>>>>,
+    clients: Mutex<HashMap<String, Clients>>,
     sent: AtomicU64,
 }
 
@@ -461,7 +485,12 @@ impl WireCap {
             None
         };
         let (tx, rx) = bounded::<Arc<Event>>(4096);
-        let (cfg, files, packets, error) = (c.clone(), self.files.clone(), self.packets.clone(), self.error.clone());
+        let (cfg, files, packets, error) = (
+            c.clone(),
+            self.files.clone(),
+            self.packets.clone(),
+            self.error.clone(),
+        );
         let th = std::thread::Builder::new()
             .name("onair-wirecap".into())
             .spawn(move || {
@@ -479,16 +508,31 @@ impl WireCap {
                     if cfg.files {
                         let slot = open.entry(e.mode_id.clone()).or_insert_with(|| {
                             let _ = std::fs::create_dir_all(&cfg.folder);
-                            let path = cfg.folder.join(format!("{}-{}.pcapng", e.mode_id, stamp(e.time)));
+                            let path =
+                                cfg.folder
+                                    .join(format!("{}-{}.pcapng", e.mode_id, stamp(e.time)));
                             match File::create(&path) {
                                 Ok(mut f) => {
-                                    let mut h = pcapng_section_header(&format!("OnAir {}", env!("CARGO_PKG_VERSION")));
-                                    h.extend(pcapng_interface(lt, &format!("onair-{}", e.mode_id), &format!("OnAir: {}", e.mode), SNAPLEN));
+                                    let mut h = pcapng_section_header(&format!(
+                                        "OnAir {}",
+                                        env!("CARGO_PKG_VERSION")
+                                    ));
+                                    h.extend(pcapng_interface(
+                                        lt,
+                                        &format!("onair-{}", e.mode_id),
+                                        &format!("OnAir: {}", e.mode),
+                                        SNAPLEN,
+                                    ));
                                     let ok = f.write_all(&h).is_ok();
-                                    ok.then_some(OpenFile { f, path, bytes: h.len() as u64 })
+                                    ok.then_some(OpenFile {
+                                        f,
+                                        path,
+                                        bytes: h.len() as u64,
+                                    })
                                 }
                                 Err(err) => {
-                                    *error.lock().unwrap_or_else(|e| e.into_inner()) = format!("{}: {err}", path.display());
+                                    *error.lock().unwrap_or_else(|e| e.into_inner()) =
+                                        format!("{}: {err}", path.display());
                                     None
                                 }
                             }
@@ -518,7 +562,12 @@ impl WireCap {
                             pcap_record(&mut rec, t, p);
                         }
                         let rec = Arc::new(rec);
-                        v.retain(|s| !matches!(s.try_send(rec.clone()), Err(crossbeam_channel::TrySendError::Disconnected(_))));
+                        v.retain(|s| {
+                            !matches!(
+                                s.try_send(rec.clone()),
+                                Err(crossbeam_channel::TrySendError::Disconnected(_))
+                            )
+                        });
                         live.sent.fetch_add(1, Ordering::Relaxed);
                     }
                     packets.fetch_add(pk.len() as u64, Ordering::Relaxed);
@@ -585,14 +634,19 @@ fn serve_live(live: &Live, modes: &BTreeSet<String>, s: std::net::TcpStream, qui
     let mut line = String::new();
     let t0 = std::time::Instant::now();
     loop {
-        if quit.load(Ordering::Relaxed) || t0.elapsed() > Duration::from_secs(5) || line.len() > 200 {
+        if quit.load(Ordering::Relaxed) || t0.elapsed() > Duration::from_secs(5) || line.len() > 200
+        {
             return;
         }
         match r.read_line(&mut line) {
             Ok(0) => return,
             Ok(_) if line.ends_with('\n') => break,
             Ok(_) => {}
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) => {}
             Err(_) => return,
         }
     }
@@ -606,7 +660,9 @@ fn serve_live(live: &Live, modes: &BTreeSet<String>, s: std::net::TcpStream, qui
             return;
         }
     };
-    if w.write_all(format!("OK {}\n", link_type(&mode)).as_bytes()).is_err() {
+    if w.write_all(format!("OK {}\n", link_type(&mode)).as_bytes())
+        .is_err()
+    {
         return;
     }
     let (tx, rx) = bounded::<Arc<Vec<u8>>>(1024);
@@ -626,6 +682,7 @@ mod tests {
     use std::io::Read;
 
     /// Read a pcapng file back: (link types, packets (interface, time, bytes)).
+    #[allow(clippy::type_complexity)]
     fn read_pcapng(b: &[u8]) -> (Vec<u32>, Vec<(u32, u64, Vec<u8>)>) {
         let u32le = |p: usize| u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]);
         let (mut links, mut pk) = (Vec::new(), Vec::new());
@@ -661,7 +718,10 @@ mod tests {
         let ip = udp_in_ipv4(10110, b"x", 10110);
         assert_eq!(ip.len(), 29);
         // the IPv4 header checksum sums to 0xFFFF
-        let mut s: u32 = (0..20).step_by(2).map(|i| u32::from(ip[i]) << 8 | u32::from(ip[i + 1])).sum();
+        let mut s: u32 = (0..20)
+            .step_by(2)
+            .map(|i| u32::from(ip[i]) << 8 | u32::from(ip[i + 1]))
+            .sum();
         while s >> 16 != 0 {
             s = (s & 0xFFFF) + (s >> 16);
         }
@@ -689,7 +749,9 @@ mod tests {
     #[test]
     fn packets_of_decodes() {
         let ev = |d: Decode| Event::from_decode(&d, 162e6);
-        let a = ev(Decode::new(ModeId("ais"), "x").field("nmea", "!A").field("nmea", "!B"));
+        let a = ev(Decode::new(ModeId("ais"), "x")
+            .field("nmea", "!A")
+            .field("nmea", "!B"));
         let p = packets_of(&a);
         assert_eq!(p.len(), 2);
         assert_eq!(&p[1][28..], b"!B\r\n");
@@ -735,7 +797,13 @@ mod tests {
         for _ in 0..3 {
             w.event(&e, &d);
         }
-        w.event(&Arc::new(Event::from_decode(&Decode::new(ModeId("ais"), "x").field("nmea", "!x"), 0.0)), &d);
+        w.event(
+            &Arc::new(Event::from_decode(
+                &Decode::new(ModeId("ais"), "x").field("nmea", "!x"),
+                0.0,
+            )),
+            &d,
+        );
         let mut rec = [0u8; 16 + 14];
         c.read_exact(&mut rec).unwrap();
         assert_eq!(u32::from_le_bytes([rec[8], rec[9], rec[10], rec[11]]), 14);
@@ -747,7 +815,15 @@ mod tests {
         w.stop();
         let files = w.files();
         assert_eq!(files.len(), 1);
-        assert!(files[0].1.file_name().unwrap().to_str().unwrap().starts_with("adsb-"));
+        assert!(
+            files[0]
+                .1
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("adsb-")
+        );
         let b = std::fs::read(&files[0].1).unwrap();
         let (links, pk) = read_pcapng(&b);
         assert_eq!(links, [147]);

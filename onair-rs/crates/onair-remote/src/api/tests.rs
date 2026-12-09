@@ -58,7 +58,13 @@ fn routes_and_controls() {
     assert!(!h.to_ascii_lowercase().contains("access-control"));
     assert_eq!(json(&get(port, "/api/v1/status", "").2)["running"], false);
     assert_eq!(json(&get(port, "/api/v1/devices", "").2)[0]["kind"], "test");
-    assert!(json(&get(port, "/api/v1/modes", "").2).as_array().unwrap().len() > 10);
+    assert!(
+        json(&get(port, "/api/v1/modes", "").2)
+            .as_array()
+            .unwrap()
+            .len()
+            > 10
+    );
     let (c, _, body) = get(port, "/api/v1/spectrum?bins=5", "");
     assert_eq!((c, json(&body)["running"].clone()), (200, false.into()));
     assert_eq!(get(port, "/api/v1/nothing", "").0, 404);
@@ -72,26 +78,91 @@ fn routes_and_controls() {
     assert!(c == 200 && m.contains("onair_receiver_running 0"));
 
     // POST: content type, flat JSON, checks, then the control waits in the bridge
-    assert_eq!(post(port, "/api/v1/frequency", "{\"mhz\":162.55}", "text/plain").0, 415);
-    assert_eq!(post(port, "/api/v1/frequency", "{\"a\":{}}", "application/json").0, 400);
-    assert_eq!(post(port, "/api/v1/frequency", "{\"mhz\":-1}", "application/json").0, 400);
-    let (c, body) = post(port, "/api/v1/frequency", "{\"mhz\":162.55}", "application/json");
-    assert_eq!((c, body.as_str()), (200, "{\"ok\":true}"));
-    assert_eq!(post(port, "/api/v1/mode", "{\"id\":\"ais\"}", "application/json").0, 200);
-    let n = crate::bridge::mode_number(ModeId("pocsag")).unwrap();
     assert_eq!(
-        post(port, "/api/v1/mode", &format!("{{\"family\":{n}}}"), "application/json").0,
+        post(port, "/api/v1/frequency", "{\"mhz\":162.55}", "text/plain").0,
+        415
+    );
+    assert_eq!(
+        post(port, "/api/v1/frequency", "{\"a\":{}}", "application/json").0,
+        400
+    );
+    assert_eq!(
+        post(
+            port,
+            "/api/v1/frequency",
+            "{\"mhz\":-1}",
+            "application/json"
+        )
+        .0,
+        400
+    );
+    let (c, body) = post(
+        port,
+        "/api/v1/frequency",
+        "{\"mhz\":162.55}",
+        "application/json",
+    );
+    assert_eq!((c, body.as_str()), (200, "{\"ok\":true}"));
+    assert_eq!(
+        post(port, "/api/v1/mode", "{\"id\":\"ais\"}", "application/json").0,
         200
     );
-    assert_eq!(post(port, "/api/v1/mode", "{\"family\":99999}", "application/json").0, 400);
-    assert_eq!(post(port, "/api/v1/start", "{\"device\":0}", "application/json").0, 200);
-    assert_eq!(post(port, "/api/v1/start", "{\"device\":50}", "application/json").0, 400);
-    assert_eq!(post(port, "/api/v1/gain", "{\"db\":30}", "application/json").0, 200);
-    assert_eq!(post(port, "/api/v1/autogain", "{\"on\":1}", "application/json").0, 400);
-    assert_eq!(post(port, "/api/v1/volume", "{\"level\":0.5}", "application/json").0, 200);
-    assert_eq!(post(port, "/api/v1/mute", "{\"on\":true}", "application/json").0, 200);
+    let n = crate::bridge::mode_number(ModeId("pocsag")).unwrap();
+    assert_eq!(
+        post(
+            port,
+            "/api/v1/mode",
+            &format!("{{\"family\":{n}}}"),
+            "application/json"
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        post(
+            port,
+            "/api/v1/mode",
+            "{\"family\":99999}",
+            "application/json"
+        )
+        .0,
+        400
+    );
+    assert_eq!(
+        post(port, "/api/v1/start", "{\"device\":0}", "application/json").0,
+        200
+    );
+    assert_eq!(
+        post(port, "/api/v1/start", "{\"device\":50}", "application/json").0,
+        400
+    );
+    assert_eq!(
+        post(port, "/api/v1/gain", "{\"db\":30}", "application/json").0,
+        200
+    );
+    assert_eq!(
+        post(port, "/api/v1/autogain", "{\"on\":1}", "application/json").0,
+        400
+    );
+    assert_eq!(
+        post(
+            port,
+            "/api/v1/volume",
+            "{\"level\":0.5}",
+            "application/json"
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        post(port, "/api/v1/mute", "{\"on\":true}", "application/json").0,
+        200
+    );
     assert_eq!(post(port, "/api/v1/stop", "", "application/json").0, 200);
-    assert_eq!(post(port, "/api/v1/tx/start", "{}", "application/json").0, 501);
+    assert_eq!(
+        post(port, "/api/v1/tx/start", "{}", "application/json").0,
+        501
+    );
     let c = b.take_controls(100);
     assert_eq!(
         c,
@@ -118,11 +189,17 @@ fn routes_and_controls() {
     assert_eq!(json(&body)["next"], 0);
     b.publish(
         Arc::new(snap),
-        &[Decode::new(ModeId("ais"), "a"), Decode::new(ModeId("ais"), "b")],
+        &[
+            Decode::new(ModeId("ais"), "a"),
+            Decode::new(ModeId("ais"), "b"),
+        ],
         0.0,
     );
     let v = json(&get(port, "/api/v1/events?since=0&max=1", "").2);
-    assert_eq!((v["next"].as_u64(), v["gap"].as_bool()), (Some(1), Some(false)));
+    assert_eq!(
+        (v["next"].as_u64(), v["gap"].as_bool()),
+        (Some(1), Some(false))
+    );
     assert_eq!(v["events"][0]["fields"]["summary"], "a");
     assert_eq!(get(port, "/api/v1/events?since=x", "").0, 400);
     let st = srv.status();
@@ -236,8 +313,20 @@ fn extra_mcp_and_static() {
     );
     assert_eq!(get(port, "/api/v1/x/server", "").2, "{\"name\":\"t\"}");
     assert_eq!(get(port, "/api/v1/x/other", "").0, 404);
-    assert_eq!(post(port, "/api/v1/x/autostart", "{\"on\":true}", "application/json").0, 200);
-    assert_eq!(post(port, "/api/v1/x/autostart", "{}", "application/json").0, 400);
+    assert_eq!(
+        post(
+            port,
+            "/api/v1/x/autostart",
+            "{\"on\":true}",
+            "application/json"
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        post(port, "/api/v1/x/autostart", "{}", "application/json").0,
+        400
+    );
     let (c, body) = post(port, "/mcp", "{\"jsonrpc\":\"2.0\"}", "application/json");
     assert_eq!((c, body.as_str()), (200, "{\"jsonrpc\":\"2.0\"}"));
     assert_eq!(get(port, "/mcp", "").0, 405);
@@ -334,7 +423,10 @@ fn websocket() {
     let head = String::from_utf8(head).unwrap();
     assert!(head.starts_with("HTTP/1.1 101"), "{head}");
     // RFC 6455's example key and answer
-    assert!(head.contains("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGJ0WzQOFKDDk="));
+    assert!(
+        head.contains("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo="),
+        "{head}"
+    );
     // telemetry comes at once
     let (op, p) = ws_read(&mut s);
     assert_eq!(op, 1);
@@ -350,19 +442,25 @@ fn websocket() {
     };
     b.publish(Arc::new(snap), &[], 0.0);
     ws_send(&mut s, 1, b"{\"spectrum\":true,\"bins\":64,\"fmt\":\"u8\",\"events\":true,\"audio\":true,\"arate\":8000}");
-    let (_, p) = ws_until(&mut s, |op, p| op == 1 && p.starts_with(b"{\"type\":\"subscribed\""));
+    let (_, p) = ws_until(&mut s, |op, p| {
+        op == 1 && p.starts_with(b"{\"type\":\"subscribed\"")
+    });
     let v = json(std::str::from_utf8(&p).unwrap());
-    assert_eq!((v["spectrum"].as_bool(), v["audio"].as_bool()), (Some(true), Some(true)));
+    assert_eq!(
+        (v["spectrum"].as_bool(), v["audio"].as_bool()),
+        (Some(true), Some(true))
+    );
     let (_, p) = ws_until(&mut s, |op, p| op == 2 && p.first() == Some(&1));
     assert_eq!(p.len(), 21 + 64);
     // a message and some audio
-    b.publish(
-        b.snapshot(),
-        &[Decode::new(ModeId("fm"), "hello")],
-        0.0,
+    b.publish(b.snapshot(), &[Decode::new(ModeId("fm"), "hello")], 0.0);
+    let (_, p) = ws_until(&mut s, |op, p| {
+        op == 1 && p.starts_with(b"{\"type\":\"event\"")
+    });
+    assert_eq!(
+        json(std::str::from_utf8(&p).unwrap())["data"]["fields"]["summary"],
+        "hello"
     );
-    let (_, p) = ws_until(&mut s, |op, p| op == 1 && p.starts_with(b"{\"type\":\"event\""));
-    assert_eq!(json(std::str::from_utf8(&p).unwrap())["data"]["fields"]["summary"], "hello");
     b.audio.push(&onair_core::AudioBlock {
         rate: 8000,
         channels: 1,
@@ -372,13 +470,20 @@ fn websocket() {
     assert_eq!(p.len(), 1 + 1600);
     // bad text, ping, close
     ws_send(&mut s, 1, b"nope");
-    ws_until(&mut s, |op, p| op == 1 && p.starts_with(b"{\"type\":\"error\""));
+    ws_until(&mut s, |op, p| {
+        op == 1 && p.starts_with(b"{\"type\":\"error\"")
+    });
     ws_send(&mut s, 9, b"hi");
     let (_, p) = ws_until(&mut s, |op, _| op == 10);
     assert_eq!(p, b"hi");
     ws_send(&mut s, 8, &[0x03, 0xe8]);
     let (_, p) = ws_until(&mut s, |op, _| op == 8);
     assert_eq!(p, [0x03, 0xe8]);
+    // The session ends just after the close frame.
+    let t0 = std::time::Instant::now();
+    while b.audio.listeners() != 0 && t0.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(b.audio.listeners(), 0);
 
     // an unmasked client frame closes with 1002

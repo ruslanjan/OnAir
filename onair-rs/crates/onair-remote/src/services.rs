@@ -9,7 +9,9 @@
 //! binds to 127.0.0.1 unless its `lan` setting is on. [`NetServices::apply`]
 //! changes only the services whose settings changed.
 
-use crate::api::{ApiConfig, ApiOptions, ApiServer, ApiStatus, DEFAULT_MCP_PORT, Extra, McpHandler};
+use crate::api::{
+    ApiConfig, ApiOptions, ApiServer, ApiStatus, DEFAULT_MCP_PORT, Extra, McpHandler,
+};
 use crate::bridge::{AudioTap, Bridge};
 use crate::feeds::{FEEDS, FeedConfig, Feeds};
 use crate::mcp::{Mcp, McpOptions};
@@ -201,35 +203,35 @@ impl NetServices {
         let mut api = s.api.clone();
         api.mcp_only = false;
         self.gate.on.store(s.mcp_on_api, Ordering::Relaxed);
-        if first || api != old.api || self.api.port().is_none() == api.on {
-            if let Err(e) = self.api.configure(api) {
-                errs.push(("api", e));
-            }
+        if (first || api != old.api || self.api.port().is_none() == api.on)
+            && let Err(e) = self.api.configure(api)
+        {
+            errs.push(("api", e));
         }
         let mut m = s.mcp.clone();
         m.mcp_only = true;
-        if first || m != old.mcp || self.mcp_api.port().is_none() == m.on {
-            if let Err(e) = self.mcp_api.configure(m) {
-                errs.push(("mcp", e));
-            }
+        if (first || m != old.mcp || self.mcp_api.port().is_none() == m.on)
+            && let Err(e) = self.mcp_api.configure(m)
+        {
+            errs.push(("mcp", e));
         }
-        if first || s.share != old.share || self.share.port().is_none() == s.share.on {
-            if let Err(e) = self.share.configure(s.share.clone()) {
-                errs.push(("share", e));
-            }
+        if (first || s.share != old.share || self.share.port().is_none() == s.share.on)
+            && let Err(e) = self.share.configure(s.share.clone())
+        {
+            errs.push(("share", e));
         }
         if first || s.feeds != old.feeds {
             self.feeds.configure(&s.feeds);
         }
-        if first || s.mqtt != old.mqtt {
-            if let Err(e) = self.mqtt.configure(&s.mqtt) {
-                errs.push(("mqtt", e));
-            }
+        if (first || s.mqtt != old.mqtt)
+            && let Err(e) = self.mqtt.configure(&s.mqtt)
+        {
+            errs.push(("mqtt", e));
         }
-        if first || s.wire != old.wire {
-            if let Err(e) = self.wire.configure(&s.wire) {
-                errs.push(("wireshark", e));
-            }
+        if (first || s.wire != old.wire)
+            && let Err(e) = self.wire.configure(&s.wire)
+        {
+            errs.push(("wireshark", e));
         }
         if first || s.psk != old.psk {
             self.psk.configure(&s.psk);
@@ -338,7 +340,16 @@ impl NetServices {
         let p = self.psk.status();
         v.push((
             "PSK Reporter".into(),
-            format!("{}, {} spots sent{}", p.state, p.spots_sent, if p.last_error.is_empty() { String::new() } else { format!(", {}", p.last_error) }),
+            format!(
+                "{}, {} spots sent{}",
+                p.state,
+                p.spots_sent,
+                if p.last_error.is_empty() {
+                    String::new()
+                } else {
+                    format!(", {}", p.last_error)
+                }
+            ),
         ));
         v
     }
@@ -415,7 +426,11 @@ mod tests {
         let port = n.api_status().port;
         assert!(port > 0);
         assert!(n.share.port().is_some());
-        let (code, _, body) = http_roundtrip(port, b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").unwrap();
+        let (code, _, body) = http_roundtrip(
+            port,
+            b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n",
+        )
+        .unwrap();
         assert_eq!(code, 200);
         assert!(String::from_utf8_lossy(&body).contains("OnAir server"));
         // /mcp answers while the gate is on.

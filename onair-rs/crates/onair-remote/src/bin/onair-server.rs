@@ -170,7 +170,11 @@ impl Extra for ServerExtra {
 }
 
 /// The source of a --device text.
-fn parse_device(text: &str, list: &[DeviceEntry], mode: ModeId) -> Result<(SourceKind, Option<usize>), String> {
+fn parse_device(
+    text: &str,
+    list: &[DeviceEntry],
+    mode: ModeId,
+) -> Result<(SourceKind, Option<usize>), String> {
     let t = text.trim();
     if t.is_empty() || t == "test" {
         return Ok((SourceKind::TestSignal(mode), Some(0)));
@@ -185,7 +189,9 @@ fn parse_device(text: &str, list: &[DeviceEntry], mode: ModeId) -> Result<(Sourc
         let (h, p) = hp
             .rsplit_once(':')
             .ok_or("rtl_tcp needs HOST:PORT, for example rtl_tcp:127.0.0.1:1234")?;
-        let port = p.parse::<u16>().map_err(|_| "bad rtl_tcp port".to_owned())?;
+        let port = p
+            .parse::<u16>()
+            .map_err(|_| "bad rtl_tcp port".to_owned())?;
         return Ok((
             SourceKind::RtlTcp {
                 host: h.to_owned(),
@@ -226,7 +232,8 @@ fn main() -> ExitCode {
             Ok(t) => match serde_json::from_str::<ServerFile>(&t) {
                 Ok(mut v) => {
                     // Normalise the listener roles.
-                    match NetSettings::from_json(&serde_json::to_string(&v.net).unwrap_or_default()) {
+                    match NetSettings::from_json(&serde_json::to_string(&v.net).unwrap_or_default())
+                    {
                         Ok(n) => v.net = n,
                         Err(e) => {
                             eprintln!("onair-server: {}: {e}", p.display());
@@ -325,13 +332,14 @@ fn main() -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
-    let (source, dev_index) = match parse_device(f.device.as_deref().unwrap_or("test"), &devices, mode) {
-        Ok(v) => v,
-        Err(e) => {
-            eprintln!("onair-server: {e}");
-            return ExitCode::from(2);
-        }
-    };
+    let (source, dev_index) =
+        match parse_device(f.device.as_deref().unwrap_or("test"), &devices, mode) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("onair-server: {e}");
+                return ExitCode::from(2);
+            }
+        };
     if !f.net.any_on() && !a.mcp_stdio {
         eprintln!(
             "onair-server: every service is off; give --api, --mcp-http, --mcp-stdio, --share-rtltcp or a --config file"
@@ -360,7 +368,11 @@ fn main() -> ExitCode {
     if p > 0 {
         log::info!(
             "API and web page on http://{}:{p}/",
-            if f.net.api.lan { "0.0.0.0" } else { "127.0.0.1" }
+            if f.net.api.lan {
+                "0.0.0.0"
+            } else {
+                "127.0.0.1"
+            }
         );
     }
 
@@ -375,10 +387,10 @@ fn main() -> ExitCode {
     );
     engine.add_tap(Box::new(services.share_tap()));
     engine.add_tap(Box::new(services.audio_tap()));
-    if let Some(mhz) = f.freq_mhz {
-        if let Err(e) = bridge.set_frequency(mhz * 1e6) {
-            eprintln!("onair-server: --freq: {e}");
-        }
+    if let Some(mhz) = f.freq_mhz
+        && let Err(e) = bridge.set_frequency(mhz * 1e6)
+    {
+        eprintln!("onair-server: --freq: {e}");
     }
     if f.autostart {
         let _ = bridge.control(Control::Start(None));
@@ -424,7 +436,9 @@ mod tests {
         }
         assert!(parse_device("rtl_tcp:x", &list, m).is_err());
         match parse_device("hackrf:serial=12", &list, m).unwrap().0 {
-            SourceKind::Device { driver, args } => assert!(driver == "hackrf" && args == "serial=12"),
+            SourceKind::Device { driver, args } => {
+                assert!(driver == "hackrf" && args == "serial=12")
+            }
             k => panic!("{k:?}"),
         }
     }
@@ -443,7 +457,12 @@ mod tests {
         let mut on = Map::new();
         on.insert("on".into(), Value::Bool(true));
         assert_eq!(x.handle("POST", "/api/v1/x/autostart", &on).unwrap().0, 200);
-        assert!(x.handle("GET", "/api/v1/x/server", &Map::new()).unwrap().1.contains("\"autostart\":true"));
+        assert!(
+            x.handle("GET", "/api/v1/x/server", &Map::new())
+                .unwrap()
+                .1
+                .contains("\"autostart\":true")
+        );
         let mut p = Map::new();
         p.insert("key".into(), Value::String("squelch".into()));
         p.insert("value".into(), Value::from(3));

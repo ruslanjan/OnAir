@@ -397,7 +397,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!((c, b.as_slice()), (200, &b"POST /p x y 1 abc"[..]));
-        let (c, _, b) = http_roundtrip(port, b"GET / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n").unwrap();
+        let (c, _, b) = http_roundtrip(
+            port,
+            b"GET / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n",
+        )
+        .unwrap();
         assert_eq!(c, 501, "{}", String::from_utf8_lossy(&b));
         let big = format!("GET / HTTP/1.1\r\nX: {}\r\n\r\n", "a".repeat(9000));
         assert_eq!(http_roundtrip(port, big.as_bytes()).unwrap().0, 431);

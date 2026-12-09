@@ -348,7 +348,11 @@ fn route(c: &mut Conn<'_>, rq: &Request, cfg: &ApiConfig) {
         };
         let (code, out) = m.handle_http(&rq.method, &String::from_utf8_lossy(&rq.body));
         match code {
-            405 => c.err(405, if out.is_empty() { "use POST" } else { &out }, "Allow: POST\r\n"),
+            405 => c.err(
+                405,
+                if out.is_empty() { "use POST" } else { &out },
+                "Allow: POST\r\n",
+            ),
             c4 if c4 >= 400 && out.is_empty() => c.err(c4, "failed", ""),
             _ => c.ok(code, &out),
         }
@@ -420,7 +424,12 @@ fn route(c: &mut Conn<'_>, rq: &Request, cfg: &ApiConfig) {
         Ep::Audio => c.ok(200, &b.audio_json()),
         Ep::Metrics => {
             let t = policy::metrics_text(&b.metrics());
-            let r = response(200, t.as_bytes(), "text/plain; version=0.0.4; charset=utf-8", "");
+            let r = response(
+                200,
+                t.as_bytes(),
+                "text/plain; version=0.0.4; charset=utf-8",
+                "",
+            );
             c.send(&r);
         }
         Ep::Events => {
@@ -476,12 +485,11 @@ fn extra(c: &mut Conn<'_>, rq: &Request) {
             }
         }
     }
-    let r = c
-        .sh
-        .opt
-        .extra
-        .as_ref()
-        .and_then(|x| x.handle(&rq.method, &rq.path, &body));
+    let r =
+        c.sh.opt
+            .extra
+            .as_ref()
+            .and_then(|x| x.handle(&rq.method, &rq.path, &body));
     match r {
         None => c.err(404, "no such endpoint", ""),
         Some((code, t)) if code >= 400 => c.err(code, &t, ""),
@@ -623,7 +631,11 @@ fn serve_app(c: &mut Conn<'_>, rq: &Request) {
         sub = "/index.html".into();
     }
     if sub.starts_with("/v1/") {
-        c.err(501, "the browser app's API (/app/v1/) is not available in this program", "");
+        c.err(
+            501,
+            "the browser app's API (/app/v1/) is not available in this program",
+            "",
+        );
         return;
     }
     let Some(root) = c.sh.opt.app_root.clone() else {
@@ -680,7 +692,10 @@ impl Drop for AudioGuard<'_> {
 fn serve_ws(c: &mut Conn<'_>, rq: &Request, quit: &AtomicBool) {
     let key = rq.hdr("sec-websocket-key").to_owned();
     if !rq.hdr("upgrade").eq_ignore_ascii_case("websocket")
-        || !rq.hdr("connection").to_ascii_lowercase().contains("upgrade")
+        || !rq
+            .hdr("connection")
+            .to_ascii_lowercase()
+            .contains("upgrade")
         || rq.hdr("sec-websocket-version") != "13"
         || key.len() != 24
     {
@@ -695,7 +710,12 @@ fn serve_ws(c: &mut Conn<'_>, rq: &Request, quit: &AtomicBool) {
     if sh.ws.fetch_add(1, Ordering::AcqRel) >= MAX_WS {
         sh.ws.fetch_sub(1, Ordering::AcqRel);
         sh.rejected.fetch_add(1, Ordering::Relaxed);
-        let r = response(503, b"{\"error\":\"too many WebSocket clients\"}", "application/json", "");
+        let r = response(
+            503,
+            b"{\"error\":\"too many WebSocket clients\"}",
+            "application/json",
+            "",
+        );
         c.send(&r);
         return;
     }
@@ -765,7 +785,11 @@ fn serve_ws(c: &mut Conn<'_>, rq: &Request, quit: &AtomicBool) {
                         10 => continue,
                         _ => {}
                     }
-                    let parsed = if pl.trim_ascii().is_empty() { None } else { flat_json(pl) };
+                    let parsed = if pl.trim_ascii().is_empty() {
+                        None
+                    } else {
+                        flat_json(pl)
+                    };
                     let Some(j) = parsed else {
                         let e = "{\"type\":\"error\",\"error\":\"send a flat JSON object like {\\\"spectrum\\\":true}\"}";
                         if !c.send(&ws_frame(1, e.as_bytes())) {
@@ -800,10 +824,12 @@ fn serve_ws(c: &mut Conn<'_>, rq: &Request, quit: &AtomicBool) {
                             b.audio.close(id);
                         }
                         if on {
-                            let rate = n("arate").map_or(16000, |v| v.clamp(8000.0, 48000.0) as u32);
+                            let rate =
+                                n("arate").map_or(16000, |v| v.clamp(8000.0, 48000.0) as u32);
                             audio.1 = b.audio.open(rate);
                             if audio.1.is_none() {
-                                let e = "{\"type\":\"error\",\"error\":\"too many audio listeners\"}";
+                                let e =
+                                    "{\"type\":\"error\",\"error\":\"too many audio listeners\"}";
                                 if !c.send(&ws_frame(1, e.as_bytes())) {
                                     return;
                                 }
@@ -845,7 +871,10 @@ fn serve_ws(c: &mut Conn<'_>, rq: &Request, quit: &AtomicBool) {
                 Some(bytes) => ws_frame(2, &bytes),
                 None => {
                     let j = b.spectrum_json(bins, &mut sq);
-                    ws_frame(1, format!("{{\"type\":\"spectrum\",\"data\":{j}}}").as_bytes())
+                    ws_frame(
+                        1,
+                        format!("{{\"type\":\"spectrum\",\"data\":{j}}}").as_bytes(),
+                    )
                 }
             };
             if sq != spec_seq {
@@ -868,7 +897,9 @@ fn serve_ws(c: &mut Conn<'_>, rq: &Request, quit: &AtomicBool) {
         }
         if want_ev {
             let mut lines = Vec::new();
-            if b.events_since(&mut ev_cur, 20, &mut lines) && !c.send(&ws_frame(1, b"{\"type\":\"gap\"}")) {
+            if b.events_since(&mut ev_cur, 20, &mut lines)
+                && !c.send(&ws_frame(1, b"{\"type\":\"gap\"}"))
+            {
                 return;
             }
             for l in lines {

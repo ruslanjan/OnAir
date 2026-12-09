@@ -46,6 +46,7 @@ pub fn put_var_int(out: &mut Vec<u8>, mut v: u32) {
 
 /// Read a variable-length integer: Some((value, bytes)) ; Ok(None) when more
 /// bytes are needed; Err when longer than 4 bytes.
+#[allow(clippy::result_unit_err)]
 pub fn get_var_int(p: &[u8]) -> Result<Option<(u32, usize)>, ()> {
     let mut v = 0u32;
     for i in 0..4 {
@@ -70,6 +71,7 @@ pub struct Packet {
 
 /// The first packet of `buf`: Ok(Some((packet, bytes used))), Ok(None) when
 /// more bytes are needed, Err for a bad packet.
+#[allow(clippy::result_unit_err)]
 pub fn parse_packet(buf: &[u8]) -> Result<Option<(Packet, usize)>, ()> {
     if buf.len() < 2 {
         return Ok(None);
@@ -238,7 +240,10 @@ pub fn check_topic_template(tpl: &str) -> String {
     if tpl.starts_with('/') {
         return "the topic must not start with /".into();
     }
-    if tpl.chars().any(|c| c == '+' || c == '#' || (c as u32) < 0x20) {
+    if tpl
+        .chars()
+        .any(|c| c == '+' || c == '#' || (c as u32) < 0x20)
+    {
         return "the topic has a character a topic cannot have (+ # or a control character)".into();
     }
     let mut rest = tpl;
@@ -250,8 +255,10 @@ pub fn check_topic_template(tpl: &str) -> String {
             return "a { without a }".into();
         };
         let name = &rest[i + 1..i + e];
-        let ok = matches!(name, "family" | "type" | "sub" | "mode" | "ident" | "freq_mhz")
-            || (name.len() > 6 && name.starts_with("field:"));
+        let ok = matches!(
+            name,
+            "family" | "type" | "sub" | "mode" | "ident" | "freq_mhz"
+        ) || (name.len() > 6 && name.starts_with("field:"));
         if !ok {
             return format!("unknown placeholder {{{name}}}");
         }
@@ -264,11 +271,13 @@ pub fn check_topic_template(tpl: &str) -> String {
 fn level(v: &str) -> String {
     let mut o = String::new();
     for c in v.chars() {
-        o.push(if matches!(c, '/' | '+' | '#' | ' ') || (c as u32) < 0x20 || c == '\u{7f}' {
-            '_'
-        } else {
-            c
-        });
+        o.push(
+            if matches!(c, '/' | '+' | '#' | ' ') || (c as u32) < 0x20 || c == '\u{7f}' {
+                '_'
+            } else {
+                c
+            },
+        );
         if o.len() >= 120 {
             break;
         }
@@ -318,7 +327,11 @@ pub fn event_json(e: &Event) -> String {
         f.push(format!("{}:{}", json_string(k), json_string(v)));
     }
     if let Some((lat, lon)) = e.position {
-        f.push(format!("\"lat\":{},\"lon\":{}", json_num(lat), json_num(lon)));
+        f.push(format!(
+            "\"lat\":{},\"lon\":{}",
+            json_num(lat),
+            json_num(lon)
+        ));
     }
     format!(
         "{{\"source\":\"OnAir\",\"type\":{},\"mode\":{},\"freq_hz\":{},\"time\":{},\"ident\":{},\"fields\":{{{}}}}}",
@@ -416,7 +429,12 @@ impl Mqtt {
         }
         let (tx, rx) = bounded(1024);
         let quit = Arc::new(AtomicBool::new(false));
-        let (q, st, se, cfg) = (quit.clone(), self.state.clone(), self.sent.clone(), c.clone());
+        let (q, st, se, cfg) = (
+            quit.clone(),
+            self.state.clone(),
+            self.sent.clone(),
+            c.clone(),
+        );
         let th = std::thread::Builder::new()
             .name("onair-mqtt".into())
             .spawn(move || client_loop(&cfg, &rx, &q, &st, &se))
@@ -453,7 +471,12 @@ impl Drop for Mqtt {
     }
 }
 
-fn read_packet(s: &mut TcpStream, buf: &mut Vec<u8>, until: Instant, quit: &AtomicBool) -> Option<Packet> {
+fn read_packet(
+    s: &mut TcpStream,
+    buf: &mut Vec<u8>,
+    until: Instant,
+    quit: &AtomicBool,
+) -> Option<Packet> {
     let mut b = [0u8; 2048];
     loop {
         if let Ok(Some((p, n))) = parse_packet(buf) {
@@ -466,13 +489,23 @@ fn read_packet(s: &mut TcpStream, buf: &mut Vec<u8>, until: Instant, quit: &Atom
         match s.read(&mut b) {
             Ok(0) => return None,
             Ok(n) => buf.extend_from_slice(&b[..n]),
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) => {}
             Err(_) => return None,
         }
     }
 }
 
-fn client_loop(c: &MqttConfig, rx: &Receiver<Arc<Event>>, quit: &AtomicBool, state: &Mutex<String>, sent: &AtomicU64) {
+fn client_loop(
+    c: &MqttConfig,
+    rx: &Receiver<Arc<Event>>,
+    quit: &AtomicBool,
+    state: &Mutex<String>,
+    sent: &AtomicU64,
+) {
     let set = |s: String| *state.lock().unwrap_or_else(|e| e.into_inner()) = s;
     let broker = if c.broker.contains(':') {
         c.broker.trim().to_owned()
@@ -494,7 +527,9 @@ fn client_loop(c: &MqttConfig, rx: &Receiver<Arc<Event>>, quit: &AtomicBool, sta
         retry = Instant::now() + Duration::from_secs(30);
         set(format!("connecting to {broker}"));
         let addr = broker.to_socket_addrs().ok().and_then(|mut a| a.next());
-        let Some(mut s) = addr.and_then(|a| TcpStream::connect_timeout(&a, Duration::from_secs(10)).ok()) else {
+        let Some(mut s) =
+            addr.and_then(|a| TcpStream::connect_timeout(&a, Duration::from_secs(10)).ok())
+        else {
             set(format!("cannot connect to {broker}; retry in 30 s"));
             continue;
         };
@@ -512,10 +547,18 @@ fn client_loop(c: &MqttConfig, rx: &Receiver<Arc<Event>>, quit: &AtomicBool, sta
             continue;
         }
         let mut buf = Vec::new();
-        match read_packet(&mut s, &mut buf, Instant::now() + Duration::from_secs(10), quit) {
+        match read_packet(
+            &mut s,
+            &mut buf,
+            Instant::now() + Duration::from_secs(10),
+            quit,
+        ) {
             Some(p) if p.kind == CONNACK && p.body.len() == 2 && p.body[1] == 0 => {}
             Some(p) if p.kind == CONNACK && p.body.len() == 2 => {
-                set(format!("the broker refused the connection (code {}); retry in 30 s", p.body[1]));
+                set(format!(
+                    "the broker refused the connection (code {}); retry in 30 s",
+                    p.body[1]
+                ));
                 continue;
             }
             _ => {
@@ -543,7 +586,13 @@ fn client_loop(c: &MqttConfig, rx: &Receiver<Arc<Event>>, quit: &AtomicBool, sta
                     }
                     pid = pid.wrapping_add(1).max(1);
                     ok = s
-                        .write_all(&encode_publish(&topic, event_json(&e).as_bytes(), c.qos, c.retain, pid))
+                        .write_all(&encode_publish(
+                            &topic,
+                            event_json(&e).as_bytes(),
+                            c.qos,
+                            c.retain,
+                            pid,
+                        ))
                         .is_ok();
                     if ok {
                         sent.fetch_add(1, Ordering::Relaxed);
@@ -570,7 +619,11 @@ fn client_loop(c: &MqttConfig, rx: &Receiver<Arc<Event>>, quit: &AtomicBool, sta
                         buf.clear();
                     }
                 }
-                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) => {}
                 Err(_) => ok = false,
             }
         }
@@ -631,10 +684,19 @@ mod tests {
         assert!(check_topic_template("a/}").contains("without"));
         let d = onair_core::Decode::new(ModeId("ais"), "s").field("mmsi", "23/4 5#");
         let e = Event::from_decode(&d, 162.025e6);
-        assert_eq!(expand_topic("onair/{family}/{sub}/{ident}", &e), "onair/ais/decode/23_4_5_");
-        assert_eq!(expand_topic("{freq_mhz}/{mode}/{field:none}", &e), "162.025/AIS/_");
+        assert_eq!(
+            expand_topic("onair/{family}/{sub}/{ident}", &e),
+            "onair/ais/decode/23_4_5_"
+        );
+        assert_eq!(
+            expand_topic("{freq_mhz}/{mode}/{field:none}", &e),
+            "162.025/AIS/_"
+        );
         let j: serde_json::Value = serde_json::from_str(&event_json(&e)).unwrap();
-        assert_eq!((j["source"].as_str(), j["fields"]["mmsi"].as_str()), (Some("OnAir"), Some("23/4 5#")));
+        assert_eq!(
+            (j["source"].as_str(), j["fields"]["mmsi"].as_str()),
+            (Some("OnAir"), Some("23/4 5#"))
+        );
     }
 
     #[test]
@@ -674,7 +736,14 @@ mod tests {
         assert_eq!(topic, "onair/pocsag/decode/1234");
         let j: serde_json::Value = serde_json::from_slice(&payload).unwrap();
         assert_eq!(j["fields"]["summary"], "hello");
-        assert!(m.configure(&MqttConfig { on: true, topic: "#".into(), ..MqttConfig::default() }).is_err());
+        assert!(
+            m.configure(&MqttConfig {
+                on: true,
+                topic: "#".into(),
+                ..MqttConfig::default()
+            })
+            .is_err()
+        );
         m.configure(&MqttConfig::default()).unwrap();
         assert_eq!(m.state(), "off");
     }

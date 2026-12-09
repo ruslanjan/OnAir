@@ -157,7 +157,11 @@ impl RateLimiter {
         match self.b.get(key) {
             Some(&(tok, t)) if self.rate > 0.0 => {
                 let tok = (tok + (now - t).max(0.0) * self.rate).min(self.burst);
-                if tok >= 1.0 { 0.0 } else { (1.0 - tok) / self.rate }
+                if tok >= 1.0 {
+                    0.0
+                } else {
+                    (1.0 - tok) / self.rate
+                }
             }
             _ => 0.0,
         }
@@ -639,7 +643,11 @@ fn label_escape(v: &str) -> String {
 }
 
 fn prom_num(v: f64) -> String {
-    if v.is_finite() { format!("{v}") } else { "NaN".into() }
+    if v.is_finite() {
+        format!("{v}")
+    } else {
+        "NaN".into()
+    }
 }
 
 /// Prometheus / OpenMetrics text.
@@ -787,7 +795,11 @@ pub fn rigctl_handle(
     {
         return rprt(-1);
     }
-    let num = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite() && s.len() <= 32);
+    let num = |s: &str| {
+        s.parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && s.len() <= 32)
+    };
     if one {
         match c0 {
             'q' | 'Q' => {
@@ -827,7 +839,11 @@ pub fn rigctl_handle(
                 if !KNOWN.contains(&m.as_str()) {
                     return rprt(-1);
                 }
-                return rprt(if radio.set_mode(&m, pb as i64) { 0 } else { -11 });
+                return rprt(if radio.set_mode(&m, pb as i64) {
+                    0
+                } else {
+                    -11
+                });
             }
             't' => return if w.len() == 1 { "0\n".into() } else { rprt(-1) },
             'T' => {
@@ -841,7 +857,13 @@ pub fn rigctl_handle(
                     _ => rprt(-1),
                 };
             }
-            's' => return if w.len() == 1 { "0\nVFOA\n".into() } else { rprt(-1) },
+            's' => {
+                return if w.len() == 1 {
+                    "0\nVFOA\n".into()
+                } else {
+                    rprt(-1)
+                };
+            }
             'S' => {
                 return match (w.len(), w.get(1)) {
                     (3, Some(&"0")) => rprt(0),
@@ -849,8 +871,20 @@ pub fn rigctl_handle(
                     _ => rprt(-1),
                 };
             }
-            'v' => return if w.len() == 1 { "VFOA\n".into() } else { rprt(-1) },
-            'V' => return rprt(if w.len() == 2 && w[1] == "VFOA" { 0 } else { -11 }),
+            'v' => {
+                return if w.len() == 1 {
+                    "VFOA\n".into()
+                } else {
+                    rprt(-1)
+                };
+            }
+            'V' => {
+                return rprt(if w.len() == 2 && w[1] == "VFOA" {
+                    0
+                } else {
+                    -11
+                });
+            }
             'l' => {
                 if w.len() != 2 {
                     return rprt(-1);

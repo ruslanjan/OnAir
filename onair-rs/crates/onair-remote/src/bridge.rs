@@ -43,7 +43,10 @@ pub enum Control {
     Volume(f32),
     Mute(bool),
     /// A receiver setting (`Snapshot::params`).
-    Param { key: String, value: String },
+    Param {
+        key: String,
+        value: String,
+    },
 }
 
 /// One entry of `/devices`.
@@ -314,14 +317,15 @@ impl Bridge {
 
     /// Check and queue a mode change: `key` is an id, a name or a number from `/modes`.
     pub fn set_mode(&self, key: &str) -> Result<ModeId, String> {
-        let def = mode_by_key(key).ok_or_else(|| format!("no mode \"{key}\" (see /api/v1/modes)"))?;
+        let def =
+            mode_by_key(key).ok_or_else(|| format!("no mode \"{key}\" (see /api/v1/modes)"))?;
         self.control(Control::Mode(def.info.id))?;
         Ok(def.info.id)
     }
 
     /// Check and queue a frequency.
     pub fn set_frequency(&self, hz: f64) -> Result<(), String> {
-        if !(hz > 0.0) || hz > MAX_TUNE_HZ {
+        if hz.is_nan() || hz <= 0.0 || hz > MAX_TUNE_HZ {
             return Err("frequency out of range".into());
         }
         self.control(Control::Frequency(hz))
@@ -451,8 +455,9 @@ impl Bridge {
             json_string(sn.mode.map_or("", |m| m.0)),
             st.locked,
             json_num((f64::from(st.level_db) * 10.0).round() / 10.0),
-            st.snr_db
-                .map_or("null".into(), |v| json_num((f64::from(v) * 10.0).round() / 10.0)),
+            st.snr_db.map_or("null".into(), |v| json_num(
+                (f64::from(v) * 10.0).round() / 10.0
+            )),
             json_string(&st.text),
             st.decodes,
             params.join(","),
@@ -518,7 +523,10 @@ impl Bridge {
         let s = self.st();
         let sn = &s.snap;
         policy::Metrics {
-            mode: sn.mode.map_or("", |m| onair_modes::registry::name(m)).into(),
+            mode: sn
+                .mode
+                .map_or("", |m| onair_modes::registry::name(m))
+                .into(),
             device: sn.source.clone(),
             running: sn.running,
             frequency_hz: sn.center + sn.offset,
@@ -690,7 +698,11 @@ impl AudioHub {
             while l.phase < n {
                 let i = l.phase.floor();
                 let fr = (l.phase - i) as f32;
-                let prev = if i < 1.0 { l.last } else { mono[i as usize - 1] };
+                let prev = if i < 1.0 {
+                    l.last
+                } else {
+                    mono[i as usize - 1]
+                };
                 let cur = mono[i as usize];
                 let v = prev + (cur - prev) * fr;
                 l.ring
@@ -764,7 +776,10 @@ mod tests {
             "frequency: centre and offset"
         );
         let cmds = b.commands_for(&c[3]);
-        assert!(matches!(cmds[0], Command::SetSource(SourceKind::TestSignal(_))));
+        assert!(matches!(
+            cmds[0],
+            Command::SetSource(SourceKind::TestSignal(_))
+        ));
         assert_eq!(b.device_index(), Some(0));
         // a mode change on the test radio changes its signal too
         let cmds = b.commands_for(&Control::Mode(ModeId("ais")));

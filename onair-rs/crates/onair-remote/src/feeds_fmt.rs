@@ -75,7 +75,7 @@ pub fn sbs_type(m: &ModeS) -> u32 {
 /// message has no SBS type. The time is UTC.
 pub fn sbs_line(m: &ModeS, wall_ms: i64) -> String {
     let ty = sbs_type(m);
-    if ty == 0 {
+    if ty == 0 || m.icao == 0 {
         return String::new();
     }
     let (y, mo, d, h, mi, s, ms) = utc_parts(wall_ms);
@@ -134,7 +134,11 @@ pub fn sbs_line(m: &ModeS, wall_ms: i64) -> String {
 /// The Beast signal byte of a level in dBFS.
 pub fn beast_signal(level_dbfs: f32) -> u8 {
     let a = 10f64.powf(f64::from(level_dbfs) / 20.0) * 255.0;
-    if a.is_finite() { a.clamp(0.0, 255.0).round() as u8 } else { 0 }
+    if a.is_finite() {
+        a.clamp(0.0, 255.0).round() as u8
+    } else {
+        0
+    }
 }
 
 /// One Beast binary frame: 0x1A, '2' (7 bytes) or '3' (14 bytes), a 48-bit
@@ -223,7 +227,14 @@ pub fn ax25_ui(from: &str, to: &str, path: &str, info: &[u8]) -> Option<Vec<u8>>
 /// The APRS-IS line of a heard packet (q construct qAR), or "" when it must
 /// not be gated (third-party traffic, queries, TCPIP / NOGATE / RFONLY paths,
 /// not a UI frame with PID F0, or no call sign set).
-pub fn aprs_is_line(from: &str, to: &str, path: &str, info: &str, my_call: &str, ui_f0: bool) -> String {
+pub fn aprs_is_line(
+    from: &str,
+    to: &str,
+    path: &str,
+    info: &str,
+    my_call: &str,
+    ui_f0: bool,
+) -> String {
     if !ui_f0 || from.is_empty() || to.is_empty() || my_call.is_empty() {
         return String::new();
     }
@@ -385,8 +396,9 @@ fn lat_lon_nmea(lat: f64, lon: f64) -> (String, char, String, char) {
 }
 
 fn hms(f: &GnssFix) -> String {
-    f.time
-        .map_or(String::new(), |(_, _, _, h, m, s)| format!("{h:02}{m:02}{s:06.3}"))
+    f.time.map_or(String::new(), |(_, _, _, h, m, s)| {
+        format!("{h:02}{m:02}{s:06.3}")
+    })
 }
 
 /// RMC, or "" without a fix.
@@ -433,7 +445,15 @@ pub fn gnss_gsa(f: &GnssFix) -> String {
         301.. => 3,
         _ => 5,
     };
-    let in_sys = |n: i32| if n >= 401 { n - 400 } else if n >= 301 { n - 300 } else { n };
+    let in_sys = |n: i32| {
+        if n >= 401 {
+            n - 400
+        } else if n >= 301 {
+            n - 300
+        } else {
+            n
+        }
+    };
     let mut ids: [Vec<i32>; 6] = Default::default();
     for &n in f.used_prns.iter().filter(|n| **n > 0) {
         ids[system(n)].push(in_sys(n));
@@ -557,7 +577,7 @@ pub fn from_hex(h: &str) -> Option<Vec<u8>> {
         .bytes()
         .filter(|b| !matches!(b, b' ' | b':' | b'-'))
         .collect();
-    if digits.is_empty() || digits.len() % 2 != 0 {
+    if digits.is_empty() || !digits.len().is_multiple_of(2) {
         return None;
     }
     digits
@@ -651,7 +671,9 @@ mod tests {
         assert_eq!(o.len(), 2 + 7 + 2 + 16);
         assert_eq!(
             &o[..15],
-            &[0x1A, b'3', 0, 0, 0x1A, 0x1A, 0, 1, 2, 0x1A, 0x1A, 0x8D, 0x1A, 0x1A, 0x40]
+            &[
+                0x1A, b'3', 0, 0, 0x1A, 0x1A, 0, 1, 2, 0x1A, 0x1A, 0x8D, 0x1A, 0x1A, 0x40
+            ]
         );
         assert_eq!(&o[o.len() - 2..], &[0x1A, 0x1A]);
         let s = beast_frame(&b[..7], 0, 0x80);
@@ -665,7 +687,14 @@ mod tests {
     #[test]
     fn aprs() {
         assert_eq!(
-            aprs_is_line("N0CALL-9", "APRS", "WIDE1-1*,WIDE2-1", "!4903.50N/07201.75W-Test\r", "ly1abc", true),
+            aprs_is_line(
+                "N0CALL-9",
+                "APRS",
+                "WIDE1-1*,WIDE2-1",
+                "!4903.50N/07201.75W-Test\r",
+                "ly1abc",
+                true
+            ),
             "N0CALL-9>APRS,WIDE1-1*,WIDE2-1,qAR,LY1ABC:!4903.50N/07201.75W-Test\r\n"
         );
         assert_eq!(
@@ -673,21 +702,32 @@ mod tests {
             "N0CALL>APRS,qAR,LY1ABC:>status\r\n"
         );
         for p in ["NOGATE", "WIDE2-1,RFONLY", "TCPIP*", "WIDE1,qAR"] {
-            assert!(aprs_is_line("N0CALL", "APRS", p, ">x", "LY1ABC", true).is_empty(), "{p}");
+            assert!(
+                aprs_is_line("N0CALL", "APRS", p, ">x", "LY1ABC", true).is_empty(),
+                "{p}"
+            );
         }
-        assert!(aprs_is_line("N0CALL", "APRS", "", "}W1AW>APRS,TCPIP:>x", "LY1ABC", true).is_empty());
+        assert!(
+            aprs_is_line("N0CALL", "APRS", "", "}W1AW>APRS,TCPIP:>x", "LY1ABC", true).is_empty()
+        );
         assert!(aprs_is_line("N0CALL", "APRS", "", ">x", "LY1ABC", false).is_empty());
         assert!(aprs_is_line("N0CALL", "APRS", "", ">x", "", true).is_empty());
-        assert!(aprs_is_login("ly1abc-10", "12345").starts_with("user LY1ABC-10 pass 12345 vers OnAir "));
+        assert!(
+            aprs_is_login("ly1abc-10", "12345")
+                .starts_with("user LY1ABC-10 pass 12345 vers OnAir ")
+        );
         let k = kiss_frame(&[0x01, 0xC0, 0x02, 0xDB, 0x03]);
-        assert_eq!(k, [0xC0, 0x00, 0x01, 0xDB, 0xDC, 0x02, 0xDB, 0xDD, 0x03, 0xC0]);
+        assert_eq!(
+            k,
+            [0xC0, 0x00, 0x01, 0xDB, 0xDC, 0x02, 0xDB, 0xDD, 0x03, 0xC0]
+        );
         // the C++ test's frame: APRS <- N0CALL, UI, PID F0, ">hi"
         let f = ax25_ui("N0CALL", "APRS", "", b">hi").unwrap();
         assert_eq!(
             f,
             [
-                0x82, 0xA0, 0xA4, 0xA6, 0x40, 0x40, 0xE0, 0x9C, 0x60, 0x86, 0x82, 0x98, 0x98,
-                0x61, 0x03, 0xF0, b'>', b'h', b'i'
+                0x82, 0xA0, 0xA4, 0xA6, 0x40, 0x40, 0xE0, 0x9C, 0x60, 0x86, 0x82, 0x98, 0x98, 0x61,
+                0x03, 0xF0, b'>', b'h', b'i'
             ]
         );
         let f = ax25_ui("N0CALL-9", "APRS", "WIDE1-1*,WIDE2-1", b"x").unwrap();
@@ -750,17 +790,27 @@ mod tests {
             ..GnssFix::default()
         };
         let rmc = gnss_rmc(&fix);
-        assert!(rmc.starts_with("$GPRMC,123456.000,A,5441.2320,N,02516.7820,E,") && rmc.ends_with("\r\n"), "{rmc}");
+        assert!(
+            rmc.starts_with("$GPRMC,123456.000,A,5441.2320,N,02516.7820,E,")
+                && rmc.ends_with("\r\n"),
+            "{rmc}"
+        );
         assert!(rmc.contains(",141026,"));
         let gga = gnss_gga(&fix);
-        assert!(gga.starts_with("$GPGGA,") && gga.contains(",08,1.2,112.0,M,"), "{gga}");
+        assert!(
+            gga.starts_with("$GPGGA,") && gga.contains(",08,1.2,112.0,M,"),
+            "{gga}"
+        );
         // the C++ test vectors
         let mut g = fix.clone();
         g.used_prns = vec![4, 5, 9, 12, 24];
         g.pdop = 2.5;
         g.hdop = 1.3;
         g.vdop = 2.1;
-        assert_eq!(gnss_gsa(&g), "$GPGSA,A,3,04,05,09,12,24,,,,,,,,2.5,1.3,2.1*39\r\n");
+        assert_eq!(
+            gnss_gsa(&g),
+            "$GPGSA,A,3,04,05,09,12,24,,,,,,,,2.5,1.3,2.1*39\r\n"
+        );
         g.used_prns = vec![4, 5, 67, 307];
         assert_eq!(
             gnss_gsa(&g),
@@ -794,9 +844,19 @@ mod tests {
     fn json_lines() {
         let b = ble_json("C0:FF:EE:12:34:56", "Lock", -42.5);
         assert!(b.contains("\"type\":\"ble\"") && b.contains("\"rssi\":-42.5"));
-        let l = lora_json("meshtastic", "01 02 AA", 9.5, 869_525_000.0, 11, "\"from\":\"!1a2b3c4d\"");
+        let l = lora_json(
+            "meshtastic",
+            "01 02 AA",
+            9.5,
+            869_525_000.0,
+            11,
+            "\"from\":\"!1a2b3c4d\"",
+        );
         let v: serde_json::Value = serde_json::from_str(&l).unwrap();
-        assert_eq!((v["type"].as_str(), v["sf"].as_i64()), (Some("meshtastic"), Some(11)));
+        assert_eq!(
+            (v["type"].as_str(), v["sf"].as_i64()),
+            (Some("meshtastic"), Some(11))
+        );
         assert_eq!(v["from"], "!1a2b3c4d");
         assert_eq!(from_hex("8d 1A:00"), Some(vec![0x8D, 0x1A, 0x00]));
         assert_eq!(from_hex("abc"), None);

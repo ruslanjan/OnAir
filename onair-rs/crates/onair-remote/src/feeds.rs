@@ -176,10 +176,7 @@ impl Fanout {
         let f = self.clone();
         Arc::new(move |s, _peer, quit| {
             let (tx, rx) = bounded(CLIENT_QUEUE);
-            f.clients
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .push(tx);
+            f.clients.lock().unwrap_or_else(|e| e.into_inner()).push(tx);
             serve_fanout(&f, s, rx, quit);
         })
     }
@@ -556,7 +553,11 @@ pub fn acars_of(e: &Event) -> Option<fmt::Acars> {
         label,
         block_id: ch("block_id"),
         ack: ch("ack"),
-        reg: e.field("reg").unwrap_or("").trim_start_matches('.').to_owned(),
+        reg: e
+            .field("reg")
+            .unwrap_or("")
+            .trim_start_matches('.')
+            .to_owned(),
         downlink: e.field("direction") == Some("downlink"),
         flight: e.field("flight").unwrap_or("").to_owned(),
         msg_num: e.field("msg_num").unwrap_or("").to_owned(),
@@ -609,7 +610,9 @@ fn deliver(r: &Running, e: &Event) {
                 tcp(r, FeedId::Sbs, l.into_bytes());
             }
         }
-        if let Some(b) = raw_bytes(e, &["hex", "raw_hex", "frame_hex"]).filter(|b| b.len() == 7 || b.len() == 14) {
+        if let Some(b) =
+            raw_bytes(e, &["hex", "raw_hex", "frame_hex"]).filter(|b| b.len() == 7 || b.len() == 14)
+        {
             let ts12 = ((e.time.rem_euclid(86400.0)) * 12e6) as u64 & 0xFFFF_FFFF_FFFF;
             let sig = e
                 .field("level_dbfs")
@@ -637,7 +640,11 @@ fn deliver(r: &Running, e: &Event) {
     if id == "acars"
         && let Some(m) = acars_of(e)
     {
-        udp(r, FeedId::Acars, fmt::acars_json(&m, &r.cfg.station).as_bytes());
+        udp(
+            r,
+            FeedId::Acars,
+            fmt::acars_json(&m, &r.cfg.station).as_bytes(),
+        );
     }
     if id == "gnss"
         && let Some(f) = gnss_of(e)
@@ -856,8 +863,11 @@ mod tests {
             s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
             s
         };
-        let (mut sbs, mut beast, mut kiss) = (conn(FeedId::Sbs), conn(FeedId::Beast), conn(FeedId::Kiss));
-        assert!(wait(|| f.status(FeedId::Sbs).clients == 1 && f.status(FeedId::Kiss).clients == 1));
+        let (mut sbs, mut beast, mut kiss) =
+            (conn(FeedId::Sbs), conn(FeedId::Beast), conn(FeedId::Kiss));
+        assert!(wait(
+            || f.status(FeedId::Sbs).clients == 1 && f.status(FeedId::Kiss).clients == 1
+        ));
         std::thread::sleep(Duration::from_millis(50));
 
         let adsb = Decode::new(ModeId("adsb"), "KLM1023")
@@ -872,9 +882,23 @@ mod tests {
             line.extend(recv_n(&mut sbs, 1));
         }
         let line = String::from_utf8(line).unwrap();
-        assert!(line.starts_with("MSG,1,1,1,4840D6,") && line.contains(",KLM1023,"), "{line}");
-        let be = recv_n(&mut beast, 2 + 6 + 1 + 14);
-        assert_eq!((be[0], be[1], be[9]), (0x1A, b'3', 0x80));
+        assert!(
+            line.starts_with("MSG,1,1,1,4840D6,") && line.contains(",KLM1023,"),
+            "{line}"
+        );
+        // The time stamp can hold an escaped 0x1A: read and undo the escapes.
+        let mut be = recv_n(&mut beast, 2);
+        assert_eq!((be[0], be[1]), (0x1A, b'3'));
+        be.clear();
+        while be.len() < 6 + 1 + 14 {
+            let b = recv_n(&mut beast, 1)[0];
+            if b == 0x1A {
+                assert_eq!(recv_n(&mut beast, 1)[0], 0x1A);
+            }
+            be.push(b);
+        }
+        assert_eq!(be[6], 0x80);
+        assert_eq!(be[7], 0x8D);
 
         let aprs = Decode::new(ModeId("aprs"), "N0CALL>APRS:>hi")
             .field("from", "N0CALL")
@@ -893,22 +917,31 @@ mod tests {
         let n = ais_rx.recv(&mut b).unwrap();
         assert_eq!(&b[..n], format!("{s}\r\n").as_bytes());
 
-        let ac = Decode::new(ModeId("acars"), "x").field("label", "H1").field("reg", "N1");
+        let ac = Decode::new(ModeId("acars"), "x")
+            .field("label", "H1")
+            .field("reg", "N1");
         f.event(&ev(ac.clone()), &ac);
         let n = acars_rx.recv(&mut b).unwrap();
         assert!(String::from_utf8_lossy(&b[..n]).contains("\"label\":\"H1\""));
 
-        let g = Decode::new(ModeId("gnss"), "fix").at(1.0, 2.0).field("sats", 4);
+        let g = Decode::new(ModeId("gnss"), "fix")
+            .at(1.0, 2.0)
+            .field("sats", 4);
         f.event(&ev(g.clone()), &g);
         let n = gnss_rx.recv(&mut b).unwrap();
         let t = String::from_utf8_lossy(&b[..n]);
         assert!(t.starts_with("$GPRMC,") && t.contains("$GPGGA,"), "{t}");
 
-        let l = Decode::new(ModeId("meshtastic"), "x").field("hex", "AB CD").field("from", "!1");
+        let l = Decode::new(ModeId("meshtastic"), "x")
+            .field("hex", "AB CD")
+            .field("from", "!1");
         f.event(&ev(l.clone()), &l);
         let n = lora_rx.recv(&mut b).unwrap();
         let v: serde_json::Value = serde_json::from_slice(&b[..n]).unwrap();
-        assert_eq!((v["type"].as_str(), v["hex"].as_str()), (Some("meshtastic"), Some("AB CD")));
+        assert_eq!(
+            (v["type"].as_str(), v["hex"].as_str()),
+            (Some("meshtastic"), Some("AB CD"))
+        );
 
         // a client that goes away is dropped from the count
         drop(sbs);

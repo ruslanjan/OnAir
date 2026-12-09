@@ -100,8 +100,18 @@ fn num_arg(a: &Map<String, Value>, k: &str) -> Result<Option<f64>, ToolError> {
     let bad = || ToolError(format!("{k} must be a number"));
     match a.get(k) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(n)) => n.as_f64().filter(|v| v.is_finite()).map(Some).ok_or_else(bad),
-        Some(Value::String(s)) => s.trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(Some).ok_or_else(bad),
+        Some(Value::Number(n)) => n
+            .as_f64()
+            .filter(|v| v.is_finite())
+            .map(Some)
+            .ok_or_else(bad),
+        Some(Value::String(s)) => s
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .map(Some)
+            .ok_or_else(bad),
         _ => Err(bad()),
     }
 }
@@ -139,14 +149,38 @@ struct Tool {
     read_only: bool,
 }
 
-fn tool(name: &'static str, title: &'static str, description: &'static str, schema: Value, read_only: bool) -> Tool {
-    Tool { name, title, description, schema, read_only }
+fn tool(
+    name: &'static str,
+    title: &'static str,
+    description: &'static str,
+    schema: Value,
+    read_only: bool,
+) -> Tool {
+    Tool {
+        name,
+        title,
+        description,
+        schema,
+        read_only,
+    }
 }
 
 fn tools() -> Vec<Tool> {
     vec![
-        tool("list_radios", "List radios", "List the radios and sources OnAir knows (SDRs, the built-in test signal): index, name, kind. Use the index with set_radio / start_receiver.", schema(&[], &[]), true),
-        tool("get_status", "Receiver status", "The receiver's state: running or not, radio, mode, frequency, sample rate, gain, and any error.", schema(&[], &[]), true),
+        tool(
+            "list_radios",
+            "List radios",
+            "List the radios and sources OnAir knows (SDRs, the built-in test signal): index, name, kind. Use the index with set_radio / start_receiver.",
+            schema(&[], &[]),
+            true,
+        ),
+        tool(
+            "get_status",
+            "Receiver status",
+            "The receiver's state: running or not, radio, mode, frequency, sample rate, gain, and any error.",
+            schema(&[], &[]),
+            true,
+        ),
         tool(
             "set_radio",
             "Configure the radio",
@@ -154,28 +188,73 @@ fn tools() -> Vec<Tool> {
             schema(
                 &[
                     ("device", prop("integer", "Radio index from list_radios.")),
-                    ("gain_db", prop("number", "Total gain in dB (turns automatic gain off).")),
-                    ("auto_gain", prop("boolean", "Turn automatic gain on or off.")),
+                    (
+                        "gain_db",
+                        prop("number", "Total gain in dB (turns automatic gain off)."),
+                    ),
+                    (
+                        "auto_gain",
+                        prop("boolean", "Turn automatic gain on or off."),
+                    ),
                     ("frequency_mhz", prop("number", "Centre frequency in MHz.")),
                 ],
                 &[],
             ),
             false,
         ),
-        tool("tune", "Tune", "Tune the radio to a frequency (MHz). Starts the receiver if it is stopped. Returns the status.", schema(&[("frequency_mhz", prop("number", "Frequency in MHz, e.g. 162.55."))], &["frequency_mhz"]), false),
+        tool(
+            "tune",
+            "Tune",
+            "Tune the radio to a frequency (MHz). Starts the receiver if it is stopped. Returns the status.",
+            schema(
+                &[(
+                    "frequency_mhz",
+                    prop("number", "Frequency in MHz, e.g. 162.55."),
+                )],
+                &["frequency_mhz"],
+            ),
+            false,
+        ),
         tool(
             "start_receiver",
             "Start the receiver",
             "Start the receiver on the selected radio (or the radio with the given index) in the current mode and frequency.",
-            schema(&[("device", prop("integer", "Radio index from list_radios (optional)."))], &[]),
+            schema(
+                &[(
+                    "device",
+                    prop("integer", "Radio index from list_radios (optional)."),
+                )],
+                &[],
+            ),
             false,
         ),
-        tool("stop_receiver", "Stop the receiver", "Stop the receiver (the radio is released).", schema(&[], &[]), false),
+        tool(
+            "stop_receiver",
+            "Stop the receiver",
+            "Stop the receiver (the radio is released).",
+            schema(&[], &[]),
+            false,
+        ),
         tool(
             "list_modes",
             "List decoder modes",
             "The decoder modes OnAir has: number, id, name, group, usual frequency. Use query to narrow it (e.g. 'ais', 'pager'). Use the id with set_mode.",
-            schema(&[("query", prop("string", "Words to look for in the mode name, id, group or keys.")), ("limit", prop("integer", "At most this many (default 40, at most 200)."))], &[]),
+            schema(
+                &[
+                    (
+                        "query",
+                        prop(
+                            "string",
+                            "Words to look for in the mode name, id, group or keys.",
+                        ),
+                    ),
+                    (
+                        "limit",
+                        prop("integer", "At most this many (default 40, at most 200)."),
+                    ),
+                ],
+                &[],
+            ),
             true,
         ),
         tool(
@@ -184,20 +263,53 @@ fn tools() -> Vec<Tool> {
             "Choose the decoder mode (by id, name or number from list_modes). Optionally tune in the same step.",
             schema(
                 &[
-                    ("mode", prop("string", "Mode id, name or number, e.g. 'ais', 'adsb', 'fm'.")),
-                    ("frequency_mhz", prop("number", "Frequency to tune to afterwards (MHz).")),
-                    ("start", prop("boolean", "Start the receiver afterwards (default true).")),
+                    (
+                        "mode",
+                        prop(
+                            "string",
+                            "Mode id, name or number, e.g. 'ais', 'adsb', 'fm'.",
+                        ),
+                    ),
+                    (
+                        "frequency_mhz",
+                        prop("number", "Frequency to tune to afterwards (MHz)."),
+                    ),
+                    (
+                        "start",
+                        prop("boolean", "Start the receiver afterwards (default true)."),
+                    ),
                 ],
                 &["mode"],
             ),
             false,
         ),
-        tool("get_decoder_state", "Decoder state", "What the running decoder reports: lock, level, SNR, its text, its settings, and the names of its tables and images.", schema(&[], &[]), true),
+        tool(
+            "get_decoder_state",
+            "Decoder state",
+            "What the running decoder reports: lock, level, SNR, its text, its settings, and the names of its tables and images.",
+            schema(&[], &[]),
+            true,
+        ),
         tool(
             "get_messages",
             "Decoded messages",
             "Decoded messages since a cursor, each with type, time, mode, frequency and fields. Pass the 'next' value of the previous call as 'since' to get only new ones.",
-            schema(&[("since", prop("integer", "Cursor from the previous call (omit: the most recent messages).")), ("max", prop("integer", "At most this many (default 50, at most 200)."))], &[]),
+            schema(
+                &[
+                    (
+                        "since",
+                        prop(
+                            "integer",
+                            "Cursor from the previous call (omit: the most recent messages).",
+                        ),
+                    ),
+                    (
+                        "max",
+                        prop("integer", "At most this many (default 50, at most 200)."),
+                    ),
+                ],
+                &[],
+            ),
             true,
         ),
         tool(
@@ -206,15 +318,33 @@ fn tools() -> Vec<Tool> {
             "The current spectrum: centre, span, noise floor, the strongest peaks (frequency, dB over the floor, rough width) and optionally the bins (dBFS).",
             schema(
                 &[
-                    ("bins", prop("integer", "Resolution used to look for peaks (default 512, 16 to 4096).")),
-                    ("include_bins", prop("boolean", "Also return the bins (at most 256 values).")),
-                    ("max_peaks", prop("integer", "How many peaks to list (default 12).")),
+                    (
+                        "bins",
+                        prop(
+                            "integer",
+                            "Resolution used to look for peaks (default 512, 16 to 4096).",
+                        ),
+                    ),
+                    (
+                        "include_bins",
+                        prop("boolean", "Also return the bins (at most 256 values)."),
+                    ),
+                    (
+                        "max_peaks",
+                        prop("integer", "How many peaks to list (default 12)."),
+                    ),
                 ],
                 &[],
             ),
             true,
         ),
-        tool("get_receiver_health", "Receiver health (why it is not decoding)", "Lock, level, SNR and plain-language hints about why the decoder is not decoding.", schema(&[], &[]), true),
+        tool(
+            "get_receiver_health",
+            "Receiver health (why it is not decoding)",
+            "Lock, level, SNR and plain-language hints about why the decoder is not decoding.",
+            schema(&[], &[]),
+            true,
+        ),
     ]
 }
 
@@ -258,7 +388,13 @@ impl Mcp {
         Mcp {
             bridge,
             opt,
-            st: Mutex::new(State { log: VecDeque::new(), seq: 0, window: VecDeque::new(), client: String::new(), sink: None }),
+            st: Mutex::new(State {
+                log: VecDeque::new(),
+                seq: 0,
+                window: VecDeque::new(),
+                client: String::new(),
+                sink: None,
+            }),
             tool_lock: Mutex::new(()),
         }
     }
@@ -274,7 +410,12 @@ impl Mcp {
 
     /// The activity entries after `since`.
     pub fn activity(&self, since: u64) -> Vec<Activity> {
-        self.st().log.iter().filter(|a| a.seq > since).cloned().collect()
+        self.st()
+            .log
+            .iter()
+            .filter(|a| a.seq > since)
+            .cloned()
+            .collect()
     }
 
     /// The name the client gave in `initialize`.
@@ -290,7 +431,11 @@ impl Mcp {
                 seq: s.seq,
                 time: now(),
                 tool: tool.into(),
-                args: if args.is_null() { String::new() } else { clip(&args.to_string(), 300) },
+                args: if args.is_null() {
+                    String::new()
+                } else {
+                    clip(&args.to_string(), 300)
+                },
                 ok,
                 outcome: clip(outcome, 300),
             };
@@ -308,7 +453,11 @@ impl Mcp {
     fn rate_ok(&self) -> bool {
         let mut s = self.st();
         let t = Instant::now();
-        while s.window.front().is_some_and(|w| t.duration_since(*w) > Duration::from_secs(60)) {
+        while s
+            .window
+            .front()
+            .is_some_and(|w| t.duration_since(*w) > Duration::from_secs(60))
+        {
             s.window.pop_front();
         }
         if s.window.len() >= self.opt.max_calls_per_minute.max(1) {
@@ -334,7 +483,11 @@ impl Mcp {
         if let Some(i) = &id
             && !(i.is_string() || i.is_number())
         {
-            return rpc_error(Value::Null, -32600, "Invalid request: id must be a string or a number");
+            return rpc_error(
+                Value::Null,
+                -32600,
+                "Invalid request: id must be a string or a number",
+            );
         }
         let idv = id.clone().unwrap_or(Value::Null);
         let Some(method) = m.get("method") else {
@@ -343,8 +496,14 @@ impl Mcp {
             }
             return rpc_error(idv, -32600, "Invalid request: no method");
         };
-        let (Some(method), Some("2.0")) = (method.as_str(), m.get("jsonrpc").and_then(Value::as_str)) else {
-            return rpc_error(idv, -32600, "Invalid request: jsonrpc must be \"2.0\" and method a string");
+        let (Some(method), Some("2.0")) =
+            (method.as_str(), m.get("jsonrpc").and_then(Value::as_str))
+        else {
+            return rpc_error(
+                idv,
+                -32600,
+                "Invalid request: jsonrpc must be \"2.0\" and method a string",
+            );
         };
         if id.is_none() {
             return String::new(); // notifications/initialized, notifications/cancelled
@@ -358,14 +517,28 @@ impl Mcp {
     }
 
     fn dispatch(&self, idv: Value, method: &str, params: &Map<String, Value>) -> String {
-        let s = |k: &str| params.get(k).and_then(Value::as_str).unwrap_or("").to_owned();
+        let s = |k: &str| {
+            params
+                .get(k)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned()
+        };
         let pv = Value::Object(params.clone());
         match method {
             "initialize" => {
                 let want = s("protocolVersion");
-                let use_v = VERSIONS.iter().find(|v| **v == want).copied().unwrap_or(VERSIONS[0]);
+                let use_v = VERSIONS
+                    .iter()
+                    .find(|v| **v == want)
+                    .copied()
+                    .unwrap_or(VERSIONS[0]);
                 let ci = params.get("clientInfo").cloned().unwrap_or(Value::Null);
-                self.st().client = ci.get("name").and_then(Value::as_str).unwrap_or("").to_owned();
+                self.st().client = ci
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned();
                 self.record("initialize", &ci, true, &format!("protocol {use_v}"));
                 rpc_result(
                     idv,
@@ -378,7 +551,9 @@ impl Mcp {
                 )
             }
             "ping" | "logging/setLevel" => rpc_result(idv, json!({})),
-            "completion/complete" => rpc_result(idv, json!({"completion": {"values": [], "hasMore": false}})),
+            "completion/complete" => {
+                rpc_result(idv, json!({"completion": {"values": [], "hasMore": false}}))
+            }
             "tools/list" => {
                 let list: Vec<Value> = tools().iter().map(tool_json).collect();
                 rpc_result(idv, json!({"tools": list}))
@@ -412,7 +587,10 @@ impl Mcp {
                 match self.read_resource(&uri) {
                     Ok((mime, text)) => {
                         self.record("resources/read", &pv, true, &uri);
-                        rpc_result(idv, json!({"contents": [{"uri": uri, "mimeType": mime, "text": text}]}))
+                        rpc_result(
+                            idv,
+                            json!({"contents": [{"uri": uri, "mimeType": mime, "text": text}]}),
+                        )
                     }
                     Err(e) => {
                         self.record("resources/read", &pv, false, &e);
@@ -433,7 +611,10 @@ impl Mcp {
                 match prompt_text(&name, params.get("arguments")) {
                     Ok(text) => {
                         self.record("prompts/get", &pv, true, &name);
-                        rpc_result(idv, json!({"description": name, "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}))
+                        rpc_result(
+                            idv,
+                            json!({"description": name, "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}),
+                        )
                     }
                     Err(e) => rpc_error(idv, -32602, &e),
                 }
@@ -479,7 +660,10 @@ impl Mcp {
             return fail(&format!("Unknown tool '{name}'."));
         }
         if !self.rate_ok() {
-            return fail(&format!("Rate limit: more than {} tool calls in a minute. Wait a little.", self.opt.max_calls_per_minute));
+            return fail(&format!(
+                "Rate limit: more than {} tool calls in a minute. Wait a little.",
+                self.opt.max_calls_per_minute
+            ));
         }
         let _one = self.tool_lock.lock().unwrap_or_else(|e| e.into_inner());
         match self.run_tool(name, &a) {
@@ -491,7 +675,10 @@ impl Mcp {
                     while !txt.is_char_boundary(e) {
                         e -= 1;
                     }
-                    txt = format!("{}... [result cut at {max} bytes; ask for less, e.g. a smaller limit]", &txt[..e]);
+                    txt = format!(
+                        "{}... [result cut at {max} bytes; ask for less, e.g. a smaller limit]",
+                        &txt[..e]
+                    );
                 }
                 self.record(name, args, true, "ok");
                 json!({"content": [{"type": "text", "text": txt}], "isError": false})
@@ -541,7 +728,9 @@ impl Mcp {
     fn device_arg(&self, a: &Map<String, Value>) -> Result<Option<usize>, ToolError> {
         match num_arg(a, "device")? {
             None => Ok(None),
-            Some(v) if v >= 0.0 && v == v.floor() && (v as usize) < self.bridge.devices().len() => Ok(Some(v as usize)),
+            Some(v) if v >= 0.0 && v == v.floor() && (v as usize) < self.bridge.devices().len() => {
+                Ok(Some(v as usize))
+            }
             Some(_) => err("no such radio index (see list_radios)"),
         }
     }
@@ -549,7 +738,9 @@ impl Mcp {
     fn run_tool(&self, name: &str, a: &Map<String, Value>) -> ToolResult {
         let b = &self.bridge;
         match name {
-            "list_radios" => Ok(json!({"radios": serde_json::from_str::<Value>(&b.devices_json()).unwrap_or(Value::Null)})),
+            "list_radios" => Ok(
+                json!({"radios": serde_json::from_str::<Value>(&b.devices_json()).unwrap_or(Value::Null)}),
+            ),
             "get_status" => Ok(self.status()),
             "set_radio" => {
                 // Check all arguments before any change.
@@ -567,7 +758,11 @@ impl Mcp {
                     changed.push("device");
                 }
                 if let Some(on) = auto {
-                    self.ctl(Control::Gain(if on { None } else { Some(b.metrics().gain_db as f32) }))?;
+                    self.ctl(Control::Gain(if on {
+                        None
+                    } else {
+                        Some(b.metrics().gain_db as f32)
+                    }))?;
                     changed.push("auto_gain");
                 }
                 if let Some(g) = gain {
@@ -586,7 +781,9 @@ impl Mcp {
                 if !b.snapshot().running {
                     self.ctl(Control::Start(None))?;
                 }
-                self.wait_for(1500, |s| s.running && (s.center + s.offset - hz).abs() < 1.0);
+                self.wait_for(1500, |s| {
+                    s.running && (s.center + s.offset - hz).abs() < 1.0
+                });
                 Ok(self.status())
             }
             "start_receiver" => {
@@ -604,15 +801,28 @@ impl Mcp {
                 Ok(self.status())
             }
             "list_modes" => {
-                let q = a.get("query").and_then(Value::as_str).unwrap_or("").trim().to_lowercase();
+                let q = a
+                    .get("query")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim()
+                    .to_lowercase();
                 let lim = num_arg(a, "limit")?.unwrap_or(40.0).clamp(1.0, 200.0) as usize;
-                let rows: Vec<&onair_core::ModeDef> = onair_modes::registry::all().iter().filter(|d| q.is_empty() || d.info.matches(&q)).collect();
+                let rows: Vec<&onair_core::ModeDef> = onair_modes::registry::all()
+                    .iter()
+                    .filter(|d| q.is_empty() || d.info.matches(&q))
+                    .collect();
                 let modes: Vec<Value> = rows.iter().take(lim).map(|d| mode_row(d)).collect();
                 Ok(json!({"total_matching": rows.len(), "returned": modes.len(), "modes": modes}))
             }
             "set_mode" => {
-                let key = a.get("mode").and_then(Value::as_str).ok_or_else(|| ToolError("mode is required".into()))?;
-                let d = bridge::mode_by_key(key).ok_or_else(|| ToolError(format!("no mode '{key}': call list_modes to find the id")))?;
+                let key = a
+                    .get("mode")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError("mode is required".into()))?;
+                let d = bridge::mode_by_key(key).ok_or_else(|| {
+                    ToolError(format!("no mode '{key}': call list_modes to find the id"))
+                })?;
                 let freq = num_arg(a, "frequency_mhz")?;
                 let start = bool_arg(a, "start")?.unwrap_or(true);
                 self.ctl(Control::Mode(d.info.id))?;
@@ -624,12 +834,15 @@ impl Mcp {
                     self.ctl(Control::Start(None))?;
                 }
                 let id = d.info.id;
-                self.wait_for(2000, |s| s.mode == Some(id) && hz.is_none_or(|h| (s.center + s.offset - h).abs() < 1.0));
+                self.wait_for(2000, |s| {
+                    s.mode == Some(id) && hz.is_none_or(|h| (s.center + s.offset - h).abs() < 1.0)
+                });
                 Ok(json!({"mode": mode_row(d), "status": self.status()}))
             }
             "get_decoder_state" => {
                 let mut seq = 0;
-                let tel: Value = serde_json::from_str(&b.telemetry_json(&mut seq)).unwrap_or(Value::Null);
+                let tel: Value =
+                    serde_json::from_str(&b.telemetry_json(&mut seq)).unwrap_or(Value::Null);
                 Ok(json!({"status": self.status(), "decoder": tel}))
             }
             "get_messages" => {
@@ -648,8 +861,13 @@ impl Mcp {
                         (false, c)
                     }
                 };
-                let msgs: Vec<Value> = lines.iter().map(|l| serde_json::from_str(l).unwrap_or_else(|_| Value::String(l.clone()))).collect();
-                Ok(json!({"message_stream": true, "next": cur, "gap": gap, "count": msgs.len(), "messages": msgs}))
+                let msgs: Vec<Value> = lines
+                    .iter()
+                    .map(|l| serde_json::from_str(l).unwrap_or_else(|_| Value::String(l.clone())))
+                    .collect();
+                Ok(
+                    json!({"message_stream": true, "next": cur, "gap": gap, "count": msgs.len(), "messages": msgs}),
+                )
             }
             "get_spectrum" => {
                 let bins = num_arg(a, "bins")?.unwrap_or(512.0).clamp(16.0, 4096.0) as usize;
@@ -657,12 +875,17 @@ impl Mcp {
                 let with_bins = bool_arg(a, "include_bins")?.unwrap_or(false);
                 let snap = b.snapshot();
                 if !snap.running || snap.spectrum.is_empty() {
-                    return err("no spectrum: the receiver is not running or has not delivered samples (call start_receiver)");
+                    return err(
+                        "no spectrum: the receiver is not running or has not delivered samples (call start_receiver)",
+                    );
                 }
                 let db = bridge::decimate_max(&snap.spectrum, bins);
                 let mut o = spectrum_summary(&db, snap.center, snap.sample_rate, peaks);
                 if with_bins {
-                    let v: Vec<f64> = bridge::decimate_max(&db, 256).iter().map(|d| (f64::from(*d) * 10.0).round() / 10.0).collect();
+                    let v: Vec<f64> = bridge::decimate_max(&db, 256)
+                        .iter()
+                        .map(|d| (f64::from(*d) * 10.0).round() / 10.0)
+                        .collect();
                     o["bins_dbfs"] = json!(v);
                 }
                 Ok(o)
@@ -681,10 +904,15 @@ impl Mcp {
                     hints.push("The decoder has no lock: check the frequency and the mode (list_modes), or look at get_spectrum for a signal.".into());
                 }
                 if snap.running && st.level_db > -3.0 {
-                    hints.push("The input level is near full scale: lower the gain (set_radio gain_db).".into());
+                    hints.push(
+                        "The input level is near full scale: lower the gain (set_radio gain_db)."
+                            .into(),
+                    );
                 }
                 if snap.running && st.level_db < -90.0 {
-                    hints.push("The signal level is very low: raise the gain or check the antenna.".into());
+                    hints.push(
+                        "The signal level is very low: raise the gain or check the antenna.".into(),
+                    );
                 }
                 if snap.dropped > 0 {
                     hints.push(format!("{} blocks or messages were dropped: the computer may be too slow for this mode.", snap.dropped));
@@ -692,7 +920,9 @@ impl Mcp {
                 if hints.is_empty() {
                     hints.push("No problem seen.".into());
                 }
-                Ok(json!({"status": self.status(), "locked": st.locked, "level_db": st.level_db, "snr_db": st.snr_db, "hints": hints}))
+                Ok(
+                    json!({"status": self.status(), "locked": st.locked, "level_db": st.level_db, "snr_db": st.snr_db, "hints": hints}),
+                )
             }
             _ => err("unknown tool"),
         }
@@ -730,7 +960,10 @@ pub fn spectrum_summary(db: &[f32], center: f64, rate: f64, max_peaks: usize) ->
     let floor = sorted.get(sorted.len() / 2).copied().unwrap_or(-120.0);
     let bin = if n > 0 { rate / n as f64 } else { 0.0 };
     let f0 = center - rate / 2.0;
-    let mut pk: Vec<(f32, usize)> = (1..n.saturating_sub(1)).filter(|&i| db[i] >= floor + 8.0 && db[i] >= db[i - 1] && db[i] > db[i + 1]).map(|i| (db[i], i)).collect();
+    let mut pk: Vec<(f32, usize)> = (1..n.saturating_sub(1))
+        .filter(|&i| db[i] >= floor + 8.0 && db[i] >= db[i - 1] && db[i] > db[i + 1])
+        .map(|i| (db[i], i))
+        .collect();
     pk.sort_by(|x, y| y.0.total_cmp(&x.0));
     let mut taken: Vec<usize> = Vec::new();
     let mut peaks = Vec::new();
@@ -761,12 +994,19 @@ pub fn spectrum_summary(db: &[f32], center: f64, rate: f64, max_peaks: usize) ->
 impl crate::api::McpHandler for Mcp {
     fn handle_http(&self, method: &str, body: &str) -> (u16, String) {
         match method {
-            "GET" => (405, "this server has no event stream; POST JSON-RPC to /mcp".into()),
+            "GET" => (
+                405,
+                "this server has no event stream; POST JSON-RPC to /mcp".into(),
+            ),
             "DELETE" => (200, String::new()),
             _ if body.trim().is_empty() => (400, "{\"error\":\"empty body\"}".into()),
             _ => {
                 let out = self.handle_message(body);
-                if out.is_empty() { (202, out) } else { (200, out) }
+                if out.is_empty() {
+                    (202, out)
+                } else {
+                    (200, out)
+                }
             }
         }
     }
@@ -794,13 +1034,18 @@ pub fn run_stdio(m: &Mcp, input: impl BufRead, mut out: impl Write) -> std::io::
 pub fn snippet_claude_desktop(exe: &str, url: &str, token: &str) -> String {
     let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     if !exe.is_empty() {
-        return format!("{{\n  \"mcpServers\": {{\n    \"onair\": {{\n      \"command\": \"{}\",\n      \"args\": [\"--mcp-stdio\"]\n    }}\n  }}\n}}\n", esc(exe));
+        return format!(
+            "{{\n  \"mcpServers\": {{\n    \"onair\": {{\n      \"command\": \"{}\",\n      \"args\": [\"--mcp-stdio\"]\n    }}\n  }}\n}}\n",
+            esc(exe)
+        );
     }
     let mut a = format!("\"-y\", \"mcp-remote\", \"{}\"", esc(url));
     if !token.is_empty() {
         a += &format!(", \"--header\", \"Authorization:Bearer {}\"", esc(token));
     }
-    format!("{{\n  \"mcpServers\": {{\n    \"onair\": {{\n      \"command\": \"npx\",\n      \"args\": [{a}]\n    }}\n  }}\n}}\n")
+    format!(
+        "{{\n  \"mcpServers\": {{\n    \"onair\": {{\n      \"command\": \"npx\",\n      \"args\": [{a}]\n    }}\n  }}\n}}\n"
+    )
 }
 
 /// The command that adds the server to Claude Code.
