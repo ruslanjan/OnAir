@@ -1,134 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Globalstar activity monitor (port of C++ core/src/globalstar/globalstar_rx.cpp).
-//!
-//! The L-band 1610 - 1626.5 MHz band is the terminal UPLINK (mobile to satellite): 13 CDMA channels of 1.23 MHz.
-//! The CDMA signal is spread and encrypted; nothing of its content is decoded. Windowed FFT frames of the whole
-//! sampled band are averaged into 10 ms slots; each channel gets its power, a noise floor tracker, an on / off
-//! decision with hysteresis and, while on, the centroid of its spectrum (the Doppler shift against the channel
-//! centre). A finished stretch of activity is one decode.
-
-use crate::util::clean;
-use onair_core::{
-    Complex32, Decode, Error, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
-    TableOut,
-};
-use rustfft::{Fft, FftPlanner};
-use std::collections::VecDeque;
-use std::sync::Arc;
-
-pub const ID: ModeId = ModeId("globalstar");
-
-/// The 1.23 MHz CDMA channels of the 1610 - 1626.5 MHz terminal uplink band.
-pub const CHANNELS: usize = 13;
-/// Channel spacing, Hz.
-pub const CHAN_HZ: f64 = 1.23e6;
-/// Centre of channel 1, Hz.
-pub const FIRST_HZ: f64 = 1611.25e6;
-/// The band centre: the dial assumed when the tuned frequency is unknown.
-pub const DEFAULT_DIAL_HZ: f64 = 1618.25e6;
-/// The lowest input rate the monitor works at.
-pub const MIN_RATE: f64 = 3.0e6;
-
-const TRACK_MAX: usize = 2400;
-const EVENTS_MAX: usize = 200;
-const SLOT_SEC: f64 = 0.01;
-const PUBLISH_SEC: f64 = 0.25;
-const POWER_HALF: f64 = 0.615e6;
-const CENTROID_HALF: f64 = 0.64e6;
-const WARM_SLOTS: u32 = 20;
-const ON_DB: f64 = 0.8;
-const OFF_DB: f64 = 0.4;
-const ON_SLOTS: u32 = 3;
-const OFF_SLOTS: u32 = 10;
-const OCC_TAU: f64 = 60.0;
+use super::*;
 
 /// Centre of channel `idx` (0 .. 12), Hz.
 pub fn channel_hz(idx: usize) -> f64 {
     FIRST_HZ + CHAN_HZ * idx as f64
-}
-
-#[derive(Clone, Debug, Default)]
-struct Chan {
-    in_view: bool,
-    f_in: f64,
-    p_bins: Vec<usize>,
-    c_bins: Vec<usize>,
-    c_off: Vec<f64>,
-    warm_sum: f64,
-    nf: f64,
-    active: bool,
-    on_cnt: u32,
-    off_cnt: u32,
-    occ: f64,
-    power: f64,
-    snr: f64,
-    dop_sum: f64,
-    dop_n: u32,
-    snr_max: f32,
-    dop: f64,
-    ev_start: f64,
-    ev_last_on: f64,
-    ev_peak: f32,
-    ev_dop0: f32,
-    ev_dop0_set: bool,
-    last_active: f64,
-    events: u32,
-}
-
-/// One point of the Doppler track.
-#[derive(Clone, Copy, Debug)]
-pub struct DopplerPoint {
-    pub time_sec: f64,
-    pub chan: usize,
-    pub hz: f32,
-    pub snr_db: f32,
-}
-
-/// One stretch of activity on one channel.
-#[derive(Clone, Copy, Debug)]
-pub struct Event {
-    pub start_sec: f64,
-    pub duration_sec: f64,
-    pub chan: usize,
-    pub peak_snr_db: f32,
-    pub doppler_start_hz: f32,
-    pub doppler_end_hz: f32,
-}
-
-/// The receiver.
-pub struct GlobalstarRx {
-    fs: f64,
-    ready: bool,
-    dial_hz: f64,
-    local_cap: bool,
-    nf_len: usize,
-    frames_per_slot: u32,
-    fft: Option<Arc<dyn Fft<f32>>>,
-    scratch: Vec<Complex32>,
-    win: Vec<f32>,
-    w_norm: f64,
-    blk: Vec<Complex32>,
-    blk_n: usize,
-    acc: Vec<f64>,
-    frames_acc: u32,
-    elapsed: u32,
-    ch: Vec<Chan>,
-    slots: u32,
-    now: f64,
-    next_publish: f64,
-    last_any: f64,
-    track: VecDeque<DopplerPoint>,
-    events: VecDeque<Event>,
-    events_done: u64,
-    last_dop: f64,
-    last_snr: f32,
-    active_now: usize,
-    /// Events finished since the last `process` output.
-    pending: Vec<Event>,
-    publish_due: bool,
-    level_db: f32,
 }
 
 impl GlobalstarRx {
@@ -172,7 +49,7 @@ impl GlobalstarRx {
         r
     }
 
-    fn dial(&self) -> f64 {
+    pub(super) fn dial(&self) -> f64 {
         if self.dial_hz > 0.0 {
             self.dial_hz
         } else {
@@ -180,7 +57,7 @@ impl GlobalstarRx {
         }
     }
 
-    fn plan(&mut self) {
+    pub(super) fn plan(&mut self) {
         let dial = self.dial();
         let n = self.nf_len;
         let df = self.fs / n.max(1) as f64;
@@ -214,7 +91,7 @@ impl GlobalstarRx {
         }
     }
 
-    fn configure(&mut self, rate: f64) {
+    pub(super) fn configure(&mut self, rate: f64) {
         self.fs = if rate.is_finite() { rate } else { 0.0 };
         self.ready = self.fs >= MIN_RATE - 1.0 && self.fs <= 200e6;
         if !self.ready {
@@ -243,7 +120,7 @@ impl GlobalstarRx {
         self.reset_state();
     }
 
-    fn reset_state(&mut self) {
+    pub(super) fn reset_state(&mut self) {
         let shift = self.now;
         for p in &mut self.track {
             p.time_sec -= shift;
@@ -281,7 +158,7 @@ impl GlobalstarRx {
         self.publish();
     }
 
-    fn close_event(&mut self, c: usize, end_sec: f64) {
+    pub(super) fn close_event(&mut self, c: usize, end_sec: f64) {
         let ch = &mut self.ch[c];
         let dur = end_sec - ch.ev_start;
         if dur < 0.05 {
@@ -304,7 +181,7 @@ impl GlobalstarRx {
         }
     }
 
-    fn on_slot(&mut self) {
+    pub(super) fn on_slot(&mut self) {
         let per = 1.0 / (self.frames_acc as f64 * self.nf_len as f64 * self.w_norm);
         self.slots += 1;
         let mut warm_min = 1e30f64;
@@ -439,7 +316,7 @@ impl GlobalstarRx {
         self.elapsed = 0;
     }
 
-    fn publish(&mut self) {
+    pub(super) fn publish(&mut self) {
         self.active_now = 0;
         let (mut dop_sum, mut dop_n, mut snr_max) = (0.0, 0, -100.0f32);
         for c in 0..CHANNELS {
@@ -476,7 +353,7 @@ impl GlobalstarRx {
         self.publish_due = true;
     }
 
-    fn frame_done(&mut self) {
+    pub(super) fn frame_done(&mut self) {
         self.now += self.nf_len as f64 / self.fs;
         self.elapsed += 1;
         if self.elapsed >= self.frames_per_slot && self.frames_acc > 0 {
@@ -488,7 +365,7 @@ impl GlobalstarRx {
         }
     }
 
-    fn feed(&mut self, x: &[Complex32]) {
+    pub(super) fn feed(&mut self, x: &[Complex32]) {
         let Some(fft) = self.fft.clone() else { return };
         let n = self.nf_len;
         let mut i = 0;
@@ -541,252 +418,41 @@ impl GlobalstarRx {
     pub fn channel_active(&self, c: usize) -> bool {
         self.ch.get(c).is_some_and(|ch| ch.active)
     }
+
     /// The last Doppler (spectral centroid) of channel `c`, Hz.
     pub fn channel_doppler(&self, c: usize) -> f64 {
         self.ch.get(c).map_or(0.0, |ch| ch.dop)
     }
+
     /// The SNR of channel `c` in the channel bandwidth while active, dB.
     pub fn channel_snr(&self, c: usize) -> f64 {
         self.ch
             .get(c)
             .map_or(0.0, |ch| if ch.active { ch.snr } else { 0.0 })
     }
+
     /// Occupancy of channel `c` over the last minute, 0 .. 1.
     pub fn channel_occupancy(&self, c: usize) -> f64 {
         self.ch.get(c).map_or(0.0, |ch| ch.occ)
     }
+
     /// True when channel `c` is inside the sampled band.
     pub fn channel_in_view(&self, c: usize) -> bool {
         self.ch.get(c).is_some_and(|ch| ch.in_view)
     }
+
     /// The Doppler track, oldest first.
     pub fn track(&self) -> impl Iterator<Item = &DopplerPoint> {
         self.track.iter()
     }
+
     /// The event log, newest first.
     pub fn events(&self) -> impl Iterator<Item = &Event> {
         self.events.iter()
     }
+
     /// Seconds of input seen since the last reset.
     pub fn time_sec(&self) -> f64 {
         self.now
-    }
-
-    fn channels_table(&self) -> TableOut {
-        let rows = self
-            .ch
-            .iter()
-            .enumerate()
-            .map(|(i, c)| {
-                let db = |x: f64| format!("{:.1}", 10.0 * x.max(1e-12).log10());
-                if !c.in_view {
-                    return vec![
-                        format!("{}", i + 1),
-                        format!("{:.2}", channel_hz(i) / 1e6),
-                        "out of band".into(),
-                        String::new(),
-                        String::new(),
-                        String::new(),
-                        String::new(),
-                        String::new(),
-                        String::new(),
-                    ];
-                }
-                vec![
-                    format!("{}", i + 1),
-                    format!("{:.2}", channel_hz(i) / 1e6),
-                    if c.active { "active" } else { "idle" }.into(),
-                    db(c.power),
-                    if c.nf > 0.0 { db(c.nf) } else { "-".into() },
-                    if c.active {
-                        format!("{:.1}", c.snr)
-                    } else {
-                        String::new()
-                    },
-                    format!("{:.0}", c.occ * 100.0),
-                    if c.active {
-                        format!("{:+.1}", c.dop / 1e3)
-                    } else {
-                        String::new()
-                    },
-                    format!("{}", c.events),
-                ]
-            })
-            .collect();
-        TableOut {
-            key: "globalstar.channels".into(),
-            title: "Globalstar channels (uplink, 1.23 MHz CDMA)".into(),
-            columns: [
-                "Ch",
-                "MHz",
-                "State",
-                "Power dBFS",
-                "Floor dBFS",
-                "SNR dB",
-                "Occupancy %",
-                "Doppler kHz",
-                "Events",
-            ]
-            .iter()
-            .map(|s| (*s).to_string())
-            .collect(),
-            rows,
-        }
-    }
-
-    /// The Doppler track as a picture: time across (the last 60 s), Doppler up (+-40 kHz), a colour per channel.
-    fn track_image(&self) -> ImageOut {
-        const W: usize = 480;
-        const H: usize = 200;
-        let mut px = vec![0u8; W * H * 4];
-        for p in px.chunks_exact_mut(4) {
-            p.copy_from_slice(&[16, 16, 24, 255]);
-        }
-        // zero line
-        for x in 0..W {
-            let i = ((H / 2) * W + x) * 4;
-            px[i..i + 4].copy_from_slice(&[60, 60, 70, 255]);
-        }
-        let t1 = self.now;
-        let t0 = t1 - 60.0;
-        for p in &self.track {
-            if p.time_sec < t0 || !p.hz.is_finite() {
-                continue;
-            }
-            let x = ((p.time_sec - t0) / 60.0 * (W - 1) as f64).round() as i64;
-            let y = ((0.5 - p.hz as f64 / 80_000.0) * (H - 1) as f64).round() as i64;
-            let hue = p.chan as f32 / CHANNELS as f32;
-            let rgb = hue_rgb(hue);
-            for dy in -1..=1 {
-                for dx in -1..=1 {
-                    let (xx, yy) = (x + dx, y + dy);
-                    if (0..W as i64).contains(&xx) && (0..H as i64).contains(&yy) {
-                        let i = (yy as usize * W + xx as usize) * 4;
-                        px[i..i + 4].copy_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
-                    }
-                }
-            }
-        }
-        ImageOut {
-            key: "globalstar.doppler".into(),
-            title: "Doppler track (last 60 s, +-40 kHz)".into(),
-            width: W as u32,
-            height: H as u32,
-            rgba: px,
-            partial: true,
-        }
-    }
-}
-
-fn hue_rgb(h: f32) -> [u8; 3] {
-    let h6 = (h.fract() * 6.0).clamp(0.0, 5.999);
-    let f = h6.fract();
-    let (r, g, b) = match h6 as u32 {
-        0 => (1.0, f, 0.0),
-        1 => (1.0 - f, 1.0, 0.0),
-        2 => (0.0, 1.0, f),
-        3 => (0.0, 1.0 - f, 1.0),
-        4 => (f, 0.0, 1.0),
-        _ => (1.0, 0.0, 1.0 - f),
-    };
-    let s = |v: f32| (60.0 + 195.0 * v) as u8;
-    [s(r), s(g), s(b)]
-}
-
-impl Receiver for GlobalstarRx {
-    fn mode(&self) -> ModeId {
-        ID
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        if !self.ready || iq.is_empty() {
-            return;
-        }
-        self.feed(iq);
-        for e in std::mem::take(&mut self.pending) {
-            out.decodes.push(
-                Decode::new(
-                    ID,
-                    format!(
-                        "Ch {} ({:.2} MHz): {:.2} s of activity, peak SNR {:.1} dB, Doppler {:+.1} -> {:+.1} kHz",
-                        e.chan + 1,
-                        channel_hz(e.chan) / 1e6,
-                        e.duration_sec,
-                        e.peak_snr_db,
-                        e.doppler_start_hz / 1e3,
-                        e.doppler_end_hz / 1e3
-                    ),
-                )
-                .field("channel", e.chan + 1)
-                .field("centre_mhz", format!("{:.2}", channel_hz(e.chan) / 1e6))
-                .field("start_s", format!("{:.2}", e.start_sec))
-                .field("duration_s", format!("{:.3}", e.duration_sec))
-                .field("peak_snr_db", format!("{:.1}", e.peak_snr_db))
-                .field("doppler_start_hz", format!("{:.0}", e.doppler_start_hz))
-                .field("doppler_end_hz", format!("{:.0}", e.doppler_end_hz)),
-            );
-        }
-        if self.publish_due {
-            self.publish_due = false;
-            out.tables.push(self.channels_table());
-            out.images.push(self.track_image());
-        }
-    }
-
-    fn status(&self) -> RxStatus {
-        RxStatus {
-            locked: self.active_now > 0,
-            level_db: self.level_db,
-            snr_db: (self.active_now > 0).then_some(self.last_snr),
-            text: if self.ready {
-                self.summary()
-            } else {
-                format!("sample rate {:.0} Hz is below 3 MHz", self.fs)
-            },
-            decodes: self.events_done,
-        }
-    }
-
-    fn reset(&mut self) {
-        if self.ready {
-            self.reset_state();
-        }
-    }
-
-    fn params(&self) -> Vec<Param> {
-        vec![Param::bool(
-            "local_floor_cap",
-            "Cap a busy channel's first floor over its neighbours'",
-            self.local_cap,
-        )]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        match key {
-            "local_floor_cap" => {
-                onair_core::ParamKind::Bool.check(value)?;
-                self.local_cap = value == "true";
-                Ok(())
-            }
-            _ => Err(Error::Unsupported(format!("no setting \"{key}\""))),
-        }
-    }
-
-    fn set_tuning(&mut self, center: f64, offset: f64) {
-        // the input is centred on center + offset; a frequency outside the band (a file) leaves the default dial
-        let f = center + offset;
-        let dial = if f.is_finite() && (1.55e9..=1.70e9).contains(&f) {
-            f
-        } else {
-            0.0
-        };
-        if dial == self.dial_hz {
-            return;
-        }
-        self.dial_hz = dial;
-        if self.ready {
-            self.plan();
-            self.reset_state();
-        }
     }
 }
