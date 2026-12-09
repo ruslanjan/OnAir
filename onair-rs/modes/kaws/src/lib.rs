@@ -3,6 +3,7 @@
 
 //! OnAir modes of the KAAL family on narrow channels: KAWS (HF weak-signal chat and beacons) and KAPP (packet data).
 
+pub mod kapp;
 pub mod kaws;
 #[cfg(test)]
 mod testutil;
@@ -10,4 +11,4 @@ mod testutil;
 use onair_core::ModeDef;
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[kaws::MODE];
+pub const MODES: &[ModeDef] = &[kaws::MODE, kapp::MODE];

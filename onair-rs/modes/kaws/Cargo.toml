@@ -12,4 +12,5 @@ onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
 num-complex.workspace = true
+onair-mode-kaal.workspace = true
 onair_kaws = { path = "../../../rust/onair_kaws" }

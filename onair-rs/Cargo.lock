@@ -2866,6 +2866,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-mode-kaal",
  "onair_kaws",
 ]
 
