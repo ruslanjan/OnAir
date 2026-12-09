@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: kaws (not ported yet).
+//! OnAir modes of the KAAL family on narrow channels: KAWS (HF weak-signal chat and beacons) and KAPP (packet data).
+
+pub mod kaws;
+#[cfg(test)]
+mod testutil;
 
 use onair_core::ModeDef;
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[kaws::MODE];
