@@ -141,6 +141,9 @@ impl Worker {
             dc_remove: true,
             bias_tee: None,
             ppm: None,
+            radio: RadioSettings::default(),
+            rate_request: None,
+            asked_rate: 0.0,
             adc_peak: None,
             pace: None,
             seconds: 0.0,
@@ -401,9 +404,10 @@ impl Worker {
             return;
         }
         self.center = Some(c);
+        let conv = &self.radio.converter;
         if let Some(s) = self.source.as_mut() {
-            match s.set_center_frequency(c) {
-                Ok(used) => self.center = Some(used),
+            match s.set_center_frequency(conv.rf_to_if(c)) {
+                Ok(used) => self.center = Some(conv.if_to_rf(used)),
                 Err(e) => self.error = Some(format!("retune: {e}")),
             }
         }

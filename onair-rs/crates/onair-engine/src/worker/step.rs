@@ -93,6 +93,11 @@ impl Worker {
         self.backoff = BACKOFF_FIRST;
         let peak = peak_magnitude(&self.buf[..n]);
         self.adc_peak = Some(self.adc_peak.map_or(peak, |p| p.max(peak)));
+        if self.radio.converter.inverts() {
+            let mut b = std::mem::take(&mut self.buf);
+            self.unmirror(&mut b[..n]);
+            self.buf = b;
+        }
         if self.dc_remove {
             remove_dc(&mut self.buf[..n], &mut self.dc);
         }
@@ -259,7 +264,7 @@ impl Worker {
     }
     pub(super) fn publish(&mut self) {
         let center = match (self.source.as_ref(), self.center) {
-            (Some(s), _) => s.center_frequency(),
+            (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()),
             (None, Some(c)) => c,
             (None, None) => match &self.kind {
                 SourceKind::File {
@@ -271,7 +276,7 @@ impl Worker {
                 _ => 0.0,
             },
         };
-        let snap = Snapshot {
+        let mut snap = Snapshot {
             running: self.running,
             source: self.source_name.clone(),
             center,
@@ -297,7 +302,9 @@ impl Worker {
                 .map(|p| (20.0 * p.max(1e-6).log10()).clamp(-120.0, 20.0)),
             dc_removal: self.dc_remove,
             cleanup: self.cleanup_state(),
+            ..Snapshot::default()
         };
+        self.radio_snapshot(&mut snap);
         self.shared.publish(snap);
         self.dirty = false;
         self.last_publish = Instant::now();

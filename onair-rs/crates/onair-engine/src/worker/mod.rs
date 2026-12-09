@@ -16,8 +16,8 @@ use crossbeam_channel::{
     Receiver as ChanRx, RecvTimeoutError, Sender as ChanTx, TryRecvError, TrySendError,
 };
 use onair_core::{
-    Complex32, Decode, Error, Hz, ImageOut, ModeId, ModeInfo, Param, Receiver, Result,
-    RetuneRequest, RxOutput, RxStatus, Source, SourceKind, Station, TableOut, TextOut,
+    Complex32, Decode, Error, Hz, ImageOut, ModeId, ModeInfo, Param, RadioSettings, Receiver,
+    Result, RetuneRequest, RxOutput, RxStatus, Source, SourceKind, Station, TableOut, TextOut,
 };
 use onair_dsp::cleanup::{CleanupBank, CleanupChain};
 use onair_modes::registry;
@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 mod cleanup;
 mod commands;
 mod pipeline;
+mod radio;
 mod step;
 
 use pipeline::dispatch;
@@ -47,8 +48,9 @@ const SPECTRUM_AVERAGING: f32 = 0.5;
 /// A paced source that is this far behind real time restarts its clock.
 const PACE_SLACK: Duration = Duration::from_millis(500);
 
-/// Opens a source; the mode tells a radio which sample rate to use.
-pub(crate) type OpenFn = Box<dyn Fn(&SourceKind, ModeId) -> Result<Box<dyn Source>> + Send>;
+/// Opens a source with the rate and the radio settings asked for.
+pub(crate) type OpenFn =
+    Box<dyn Fn(&SourceKind, &deps::OpenRequest) -> Result<Box<dyn Source>> + Send>;
 /// Makes the receiver of a mode; None for an unknown mode.
 pub(crate) type RxFn = Box<dyn Fn(ModeId) -> Option<Box<dyn Receiver>> + Send>;
 
@@ -150,6 +152,11 @@ pub(crate) struct Worker {
     /// radio keeps its own setting).
     bias_tee: Option<bool>,
     ppm: Option<f64>,
+    /// Radio settings (`Command::SetRadioSettings`) and the rate chosen.
+    radio: RadioSettings,
+    rate_request: Option<f64>,
+    /// The rate asked at the last open.
+    asked_rate: f64,
     /// Highest sample magnitude since the last publish (linear, full scale 1).
     adc_peak: Option<f32>,
     pace: Option<(Instant, f64)>,

@@ -215,3 +215,32 @@ impl UsbTransfer for Dead {
         code::NO_DEVICE
     }
 }
+
+#[test]
+fn radio_settings_direct_sampling_and_models() {
+    let cfg = RtlUsbConfig {
+        center: 7.1e6,
+        ..RtlUsbConfig::default()
+    };
+    let (mut s, _tx) = fake_source(FakeChip::R820T, &cfg);
+    assert!(s.controls().rtl);
+    assert_eq!(s.sample_rates().len(), RTL_RATES.len());
+    // generic dongle at 7.1 MHz: Auto samples the Q input, with a note
+    assert!(s.notes().iter().any(|n| n.contains("Q input")), "{:?}", s.notes());
+    let mut r = onair_core::RadioSettings {
+        rtl_agc: true,
+        ..Default::default()
+    };
+    s.apply_radio_settings(&r).unwrap();
+    r.treat_as_v4 = true;
+    s.apply_radio_settings(&r).unwrap();
+    assert!(s.describe().contains("Blog V4"), "{}", s.describe());
+    assert!(s.notes().is_empty(), "{:?}", s.notes());
+    r.treat_as_v4 = false;
+    r.direct_sampling = onair_core::DirectSampling::Off;
+    s.apply_radio_settings(&r).unwrap();
+    s.set_center_frequency(100e6).unwrap();
+    assert!(s.notes().is_empty());
+    let (v4, _tx) = fake_source(FakeChip::R828D, &RtlUsbConfig::default());
+    assert!(v4.describe().contains("Blog V4"));
+}

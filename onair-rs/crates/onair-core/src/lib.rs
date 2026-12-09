@@ -4,6 +4,10 @@
 //! receivers, the sources, the engine and the UI talk only through these types.
 
 pub mod codec;
+pub mod radio;
+pub use radio::{
+    CONVERTER_PRESETS, Converter, ConverterMode, ConverterPreset, DirectSampling, RadioSettings,
+};
 
 pub use num_complex::Complex32;
 
@@ -349,6 +353,13 @@ pub struct SourceControls {
     pub bias_tee: bool,
     /// Frequency correction in ppm, [`Source::set_ppm`].
     pub ppm: bool,
+    /// The RTL-SDR settings of [`RadioSettings`]: direct sampling, RTL AGC
+    /// and the model overrides ([`Source::apply_radio_settings`]).
+    #[serde(default)]
+    pub rtl: bool,
+    /// Offset tuning (an RTL-SDR with an E4000 or FC00xx tuner).
+    #[serde(default)]
+    pub offset_tuning: bool,
 }
 
 /// A source of complex samples.
@@ -380,6 +391,23 @@ pub trait Source: Send {
     fn set_ppm(&mut self, ppm: f64) -> Result<()> {
         let _ = ppm;
         Err(Error::Unsupported("frequency correction".into()))
+    }
+    /// Apply the radio settings that the source has (direct sampling, RTL
+    /// AGC, offset tuning ...). A source ignores the others; the default
+    /// ignores all. The converter, decimation and dBm offset are the
+    /// engine's.
+    fn apply_radio_settings(&mut self, s: &RadioSettings) -> Result<()> {
+        let _ = s;
+        Ok(())
+    }
+    /// The sample rates the radio offers (empty: any, or not known).
+    fn sample_rates(&self) -> Vec<f64> {
+        Vec::new()
+    }
+    /// Notes about the radio's state that the UI shows (a rate the radio
+    /// cannot give, a frequency outside its range ...). Empty by default.
+    fn notes(&self) -> Vec<String> {
+        Vec::new()
     }
 }
 

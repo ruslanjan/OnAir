@@ -23,8 +23,8 @@ pub use onair_dsp::cleanup::{
 };
 
 use onair_core::{
-    Decode, Hz, ImageOut, ModeId, Param, RxStatus, SourceControls, SourceKind, Station, TableOut,
-    TextOut,
+    Decode, Hz, ImageOut, ModeId, Param, RadioSettings, RxStatus, SourceControls, SourceKind,
+    Station, TableOut, TextOut,
 };
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -96,6 +96,15 @@ pub enum Command {
     SetBiasTee(bool),
     /// Frequency correction of the radio's clock, in ppm (kept, as above).
     SetPpm(f64),
+    /// The radio settings (kept and applied again when the radio opens):
+    /// direct sampling, RTL AGC, offset tuning and the model overrides go to
+    /// the source; the converter (the UI then works in antenna
+    /// frequencies), the decimation (reopens the radio) and the dBm offset
+    /// are the engine's.
+    SetRadioSettings(RadioSettings),
+    /// The sample rate to ask of the radio; None = Auto (the mode's rate).
+    /// A radio that sets its rate at open is opened again.
+    SetSampleRate(Option<f64>),
     /// Audio clean-up: the settings of one kind of sound. They apply to the
     /// sound played (never to the decoders or the taps) of every mode whose
     /// kind it is.
@@ -188,6 +197,23 @@ pub struct Snapshot {
     pub dc_removal: bool,
     /// The audio clean-up of the sound played now.
     pub cleanup: CleanupState,
+    /// The radio settings in use (`Command::SetRadioSettings`).
+    pub radio: RadioSettings,
+    /// The radio's own frequency (`center` is the antenna frequency; they
+    /// differ when a converter is in use).
+    pub radio_center: Hz,
+    /// The rate chosen (`Command::SetSampleRate`); None = Auto.
+    pub rate_request: Option<f64>,
+    /// The rate Auto asks for the current mode ("Auto (2.4 Msps)").
+    pub auto_rate: f64,
+    /// The rate asked of the radio (with the decimation in OnAir).
+    pub asked_rate: f64,
+    /// The rates the open radio offers (empty: any or not known).
+    pub rates: Vec<f64>,
+    /// Set when the radio does not run at the rate asked for.
+    pub rate_note: Option<String>,
+    /// The open source's notes (a frequency outside its range ...).
+    pub source_notes: Vec<String>,
 }
 
 /// The audio clean-up that applies now (`Snapshot::cleanup`).

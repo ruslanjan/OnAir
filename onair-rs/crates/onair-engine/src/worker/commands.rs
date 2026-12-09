@@ -32,11 +32,7 @@ impl Worker {
                 if registry::info(m).is_none() {
                     self.error = Some(format!("unknown mode \"{m}\""));
                 }
-                let reopen = (self.f.rate_follows_mode)(&self.kind)
-                    && self
-                        .source
-                        .as_ref()
-                        .is_some_and(|s| (s.sample_rate() - deps::source_rate(m)).abs() > 0.5);
+                let reopen = self.rate_needs_reopen();
                 if reopen {
                     // the radio needs another rate: open() asks for it and
                     // rebuilds the pipeline
@@ -50,10 +46,11 @@ impl Worker {
                     return Flow::Go;
                 }
                 self.center = Some(f);
+                let conv = &self.radio.converter;
                 if let Some(s) = self.source.as_mut() {
-                    match s.set_center_frequency(f) {
+                    match s.set_center_frequency(conv.rf_to_if(f)) {
                         Ok(used) => {
-                            self.center = Some(used);
+                            self.center = Some(conv.if_to_rf(used));
                             // the average holds the old frequency: start again
                             self.spectrum.reset();
                             if let Some(p) = self.pipeline.as_mut() {
@@ -140,6 +137,8 @@ impl Worker {
                 self.cleanup_bank = b;
                 self.sync_cleanup();
             }
+            Command::SetRadioSettings(r) => self.set_radio(r),
+            Command::SetSampleRate(r) => self.set_rate_request(r),
             Command::SetVolume(v) => self.audio_ctl.set_volume(v),
             Command::SetMute(m) => self.audio_ctl.set_muted(m),
             Command::SetStation(st) => {
@@ -178,13 +177,19 @@ impl Worker {
     pub(super) fn open(&mut self) {
         self.dirty = true;
         let (open, mode) = (&self.f.open_source, self.mode);
+        let req = self.open_request();
         let opened =
-            guarded(mode, || open(&self.kind, mode)).unwrap_or_else(|e| Err(Error::Unsupported(e)));
+            guarded(mode, || open(&self.kind, &req)).unwrap_or_else(|e| Err(Error::Unsupported(e)));
         match opened {
             Ok(mut s) => {
+                self.asked_rate = req.rate;
+                if let Err(e) = s.apply_radio_settings(&self.radio) {
+                    self.error = Some(format!("radio settings: {e}"));
+                }
+                let conv = &self.radio.converter;
                 if let Some(c) = self.center {
-                    match s.set_center_frequency(c) {
-                        Ok(used) => self.center = Some(used),
+                    match s.set_center_frequency(conv.rf_to_if(c)) {
+                        Ok(used) => self.center = Some(conv.if_to_rf(used)),
                         Err(e) => self.error = Some(format!("tune: {e}")),
                     }
                 }
@@ -219,7 +224,7 @@ impl Worker {
                     }
                     let block = (rate * 0.01).clamp(256.0, 131_072.0) as usize;
                     self.buf.resize(block, Complex32::default());
-                    let center = s.center_frequency();
+                    let center = self.radio.converter.if_to_rf(s.center_frequency());
                     if let Some(p) = self.pipeline.as_mut() {
                         let o = self.offset;
                         let _ = catch_unwind(AssertUnwindSafe(|| p.rx.set_tuning(center, o)));
@@ -324,7 +329,7 @@ impl Worker {
     /// The centre frequency in use: the source's, or the one asked for.
     pub(super) fn tuned_center(&self) -> Hz {
         match (self.source.as_ref(), self.center) {
-            (Some(s), _) => s.center_frequency(),
+            (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()),
             (None, Some(c)) => c,
             (None, None) => 0.0,
         }

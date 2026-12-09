@@ -89,6 +89,9 @@ struct Settings {
     ppm: i32,
     agc: bool,
     bias_tee: bool,
+    /// Direct sampling sent to the server (None: the server's own choice).
+    direct: Option<u32>,
+    offset_tuning: bool,
 }
 
 enum Link {
