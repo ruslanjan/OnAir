@@ -2782,8 +2782,14 @@ name = "onair-mode-hfbeacon"
 version = "0.1.0"
 dependencies = [
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-mode-cw",
+ "onair-mode-fldigi",
+ "onair-mode-wsjt",
+ "rustfft",
+ "serde_json",
 ]
 
 [[package]]
