@@ -1,42 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! "Time machine" (port of the C++ `time_machine`): a rolling memory of the
-//! last seconds of the radio's IQ, so the signal from just BEFORE an event
-//! can be saved too. The engine tap converts each block to 8 bits and copies
-//! it into a ring that is allocated in advance (no lock, no allocation,
-//! never waits). A trigger names how much to keep before it and how much to
-//! wait after it; a save thread copies that window out of the ring and
-//! writes one `.cs8` file with SigMF metadata. A memory budget limits the
-//! ring; a decimation (boxcar mean of 2, 4, 8 or 16) stretches it. A retune
-//! throws the history away (it was at another centre frequency).
-
-use crate::iqrec::{SigmfInfo, write_sigmf_beside};
-use crate::timefmt::Utc;
-use onair_core::{Complex32, Hz};
-use onair_engine::{Tap, TapCtx, TapEvent, TapMask};
-use onair_source::IqFormat;
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
-
-/// A saved file never gets bigger than this.
-pub const MAX_FILE_BYTES: u64 = 4 << 30;
-
-struct Ring {
-    /// One stored sample per entry: I in the low byte, Q in the high byte.
-    data: Box<[AtomicU16]>,
-    decim: u32,
-    rate: f64,
-    /// Stored samples written so far (the position of the next one).
-    head: AtomicU64,
-    /// History older than this is not valid (a retune).
-    base: AtomicU64,
-    cancel: AtomicBool,
-}
+use super::*;
 
 impl Ring {
     fn cap(&self) -> u64 {
@@ -46,79 +11,18 @@ impl Ring {
         let v = u16::from(i as u8) | (u16::from(q as u8) << 8);
         self.data[(pos % self.cap()) as usize].store(v, Ordering::Relaxed);
     }
-    fn get(&self, pos: u64) -> [u8; 2] {
+    pub(super) fn get(&self, pos: u64) -> [u8; 2] {
         let v = self.data[(pos % self.cap()) as usize].load(Ordering::Relaxed);
         [v as u8, (v >> 8) as u8]
     }
 }
 
-fn q8(v: f32) -> i8 {
+pub(super) fn q8(v: f32) -> i8 {
     if v.is_finite() {
         (v * 127.0).round().clamp(-127.0, 127.0) as i8
     } else {
         0
     }
-}
-
-/// What the time machine holds and did.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct TimeMachineStats {
-    pub enabled: bool,
-    /// The ring's rate: the radio's rate divided by the decimation.
-    pub stored_rate: f64,
-    /// The radio's rate the ring was made for.
-    pub radio_rate: f64,
-    /// How far back the ring reaches when full.
-    pub window_seconds: f64,
-    /// History in the ring now.
-    pub filled_seconds: f64,
-    /// Memory the ring holds.
-    pub bytes: u64,
-    /// A save waits for its "after" part, or writes.
-    pub saving: bool,
-    /// Progress of the save, 0..100.
-    pub save_pct: f64,
-    /// Files written since the ring was made.
-    pub saves: u32,
-    pub last_path: PathBuf,
-    pub last_seconds: f64,
-    /// Samples of the window that were overwritten before they were saved.
-    pub last_missing: u64,
-    /// Why the last save failed.
-    pub error: String,
-}
-
-#[derive(Default)]
-struct Results {
-    saves: u32,
-    last_path: PathBuf,
-    last_seconds: f64,
-    last_missing: u64,
-    error: String,
-}
-
-#[derive(Default)]
-struct Shared {
-    ring: Mutex<Option<Arc<Ring>>>,
-    /// Changes each time the ring is replaced.
-    generation: AtomicU64,
-    /// The radio rate of the ring (f64 bits).
-    radio_rate: AtomicU64,
-    busy: AtomicBool,
-    save_pos: AtomicU64,
-    save_span: AtomicU64,
-    results: Mutex<Results>,
-}
-
-/// The engine side: fills the ring.
-pub struct TimeMachineTap {
-    shared: Arc<Shared>,
-    generation: u64,
-    ring: Option<Arc<Ring>>,
-    acc: Complex32,
-    acc_n: u32,
-    center: Hz,
-    rate: f64,
 }
 
 impl TimeMachineTap {
@@ -168,7 +72,7 @@ impl TimeMachineTap {
         r.head.store(h, Ordering::Release);
     }
 
-    fn discard(&self) {
+    pub(super) fn discard(&self) {
         if let Some(r) = &self.ring {
             r.base
                 .store(r.head.load(Ordering::Acquire), Ordering::Release);
@@ -203,12 +107,6 @@ impl Tap for TimeMachineTap {
             _ => {}
         }
     }
-}
-
-/// The UI side of the time machine.
-pub struct TimeMachine {
-    shared: Arc<Shared>,
-    worker: Option<JoinHandle<()>>,
 }
 
 impl Default for TimeMachine {
@@ -302,7 +200,7 @@ impl TimeMachine {
         self.configure(0.0, 0.0, 1, 0);
     }
 
-    fn ring(&self) -> Option<Arc<Ring>> {
+    pub(super) fn ring(&self) -> Option<Arc<Ring>> {
         self.shared
             .ring
             .lock()
@@ -520,128 +418,4 @@ fn save(
     }
     drop(res);
     sh.busy.store(false, Ordering::Release);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use onair_core::ModeId;
-    use onair_engine::Tuning;
-
-    fn tun(center: f64) -> Tuning {
-        Tuning {
-            mode: ModeId("fm"),
-            center,
-            offset: 0.0,
-            source_rate: 10_000.0,
-            channel_rate: 1000.0,
-        }
-    }
-
-    fn block(start: usize, n: usize) -> Vec<Complex32> {
-        // a ramp, so the position of each sample can be checked
-        (start..start + n)
-            .map(|i| Complex32::new(((i % 200) as f32 - 100.0) / 127.0, 0.5))
-            .collect()
-    }
-
-    fn feed(tap: &mut Box<dyn Tap>, t: &Tuning, from: usize, n: usize) {
-        let mut ctx = TapCtx::default();
-        let b = block(from, n);
-        tap.event(
-            &TapEvent::Iq {
-                samples: &b,
-                tuning: t,
-            },
-            &mut ctx,
-        );
-    }
-
-    #[test]
-    fn ring_bounds_and_window() {
-        let mut tm = TimeMachine::new();
-        // 10 s at 10 kHz is 200 kB; a 16 MB budget holds it all
-        assert_eq!(tm.configure(10.0, 10_000.0, 1, 16), 10.0);
-        // 1 hour at 10 Msps does not fit in 16 MB: cut to the budget
-        let w = tm.configure(3600.0, 10e6, 1, 16);
-        assert!((w - 16.0 * 1_048_576.0 / 2.0 / 10e6).abs() < 1e-9);
-        assert_eq!(tm.stats().bytes, 16 * 1_048_576);
-        // decimation stretches the window
-        let w4 = tm.configure(3600.0, 10e6, 5, 16);
-        assert!((w4 - 4.0 * w).abs() < 1e-9);
-        assert_eq!(tm.stats().stored_rate, 2.5e6);
-        assert_eq!(tm.configure(0.0, 10e6, 1, 16), 0.0);
-        assert!(!tm.stats().enabled);
-    }
-
-    #[test]
-    fn saves_the_window_around_a_trigger() {
-        let d = std::env::temp_dir().join(format!("onair-tm-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        let mut tm = TimeMachine::new();
-        let mut tap = tm.tap();
-        tm.configure(2.0, 10_000.0, 1, 16); // 20 000 samples
-        let t = tun(100e6);
-        for k in 0..5 {
-            feed(&mut tap, &t, k * 10_000, 10_000); // 5 s: the ring wraps
-        }
-        let s = tm.stats();
-        assert_eq!(s.filled_seconds, 2.0);
-        let p = d.join("tm.cs8");
-        tm.trigger(&p, 1.0, 0.5, 100e6, true).unwrap();
-        assert!(tm.trigger(&p, 1.0, 0.5, 100e6, true).is_err()); // busy
-        feed(&mut tap, &t, 50_000, 10_000);
-        tm.wait();
-        let s = tm.stats();
-        assert_eq!(s.error, "");
-        assert_eq!(s.saves, 1);
-        assert_eq!(s.last_seconds, 1.5);
-        let raw = std::fs::read(&p).unwrap();
-        assert_eq!(raw.len(), 15_000 * 2);
-        // the first sample is sample 40 000 of the stream
-        let want = block(40_000, 15_000);
-        for (i, w) in want.iter().enumerate() {
-            assert_eq!(raw[2 * i] as i8, q8(w.re), "sample {i}");
-        }
-        assert!(d.join("tm.sigmf-meta").exists());
-        std::fs::remove_dir_all(d).ok();
-    }
-
-    #[test]
-    fn retune_forgets_the_history() {
-        let mut tm = TimeMachine::new();
-        let mut tap = tm.tap();
-        tm.configure(2.0, 10_000.0, 1, 16);
-        feed(&mut tap, &tun(100e6), 0, 10_000);
-        assert_eq!(tm.stats().filled_seconds, 1.0);
-        let mut ctx = TapCtx::default();
-        tap.event(&TapEvent::Tuned(&tun(101e6)), &mut ctx);
-        assert_eq!(tm.stats().filled_seconds, 0.0);
-        let p = std::env::temp_dir().join(format!("onair-tm-none-{}.cs8", std::process::id()));
-        assert!(tm.trigger(&p, 5.0, 0.0, 0.0, false).is_err());
-        tm.discard();
-    }
-
-    #[test]
-    fn decimation_averages() {
-        let mut tm = TimeMachine::new();
-        let mut tap = tm.tap();
-        tm.configure(1.0, 10_000.0, 2, 16);
-        let mut ctx = TapCtx::default();
-        let x = [
-            Complex32::new(0.5, -0.5),
-            Complex32::new(0.0, f32::NAN),
-            Complex32::new(1.0, 1.0),
-        ];
-        tap.event(
-            &TapEvent::Iq {
-                samples: &x,
-                tuning: &tun(1.0),
-            },
-            &mut ctx,
-        );
-        let tap2 = tm.ring().unwrap();
-        assert_eq!(tap2.head.load(Ordering::Relaxed), 1);
-        assert_eq!(tap2.get(0), [q8(0.25) as u8, q8(-0.25) as u8]);
-    }
 }

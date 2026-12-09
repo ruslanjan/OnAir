@@ -1,60 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Recording the radio's IQ samples to a file (port of the C++
-//! `iq_record`), for bug reports and for replaying a signal later. An engine
-//! tap copies each block into a bounded queue (a byte budget); a writer
-//! thread converts and writes with `onair_source::IqWriter`. When the queue
-//! is full the block is dropped and counted. A SigMF meta file can go beside
-//! the recording (with a `.sigmf-data` hard link, so IQEngine pairs them).
-//! The file name has the mode, the frequency and the rate, so a replay can
-//! read them back.
-
-use crate::timefmt::{Utc, safe_id};
-use crossbeam_channel::{Receiver, Sender, unbounded};
-use onair_core::{Complex32, Hz};
-use onair_engine::{Tap, TapCtx, TapEvent, TapMask, Tuning};
-use onair_source::{IqFormat, IqWriter};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
-use std::time::Duration;
-
-/// Bytes of samples the queue may hold (as complex f32).
-pub const QUEUE_BYTES: usize = 64 << 20;
-/// A recording stops by itself at this size (default cap).
-pub const MAX_BYTES: u64 = 4 << 30;
-
-/// Which samples to record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-pub enum IqTapPoint {
-    /// The source's samples, at the source rate.
-    #[default]
-    Radio,
-    /// The receiver's channel, at the channel rate (small files).
-    Channel,
-}
-
-/// SigMF fields of a recording.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct SigmfInfo {
-    pub format: Option<IqFormat>,
-    pub rate: f64,
-    /// 0: not known (left out).
-    pub center: Hz,
-    /// "2026-10-13T09:15:30Z" ("" leaves it out).
-    pub datetime: String,
-    /// The data file's own name (core:dataset; "" leaves it out).
-    pub data_file: String,
-    /// 0 leaves it out.
-    pub samples: u64,
-    pub description: String,
-    /// core:hw: the radio ("" leaves it out).
-    pub hw: String,
-    /// core:geolocation (only when the user allows it).
-    pub position: Option<(f64, f64)>,
-}
+use super::*;
 
 /// The text of a `.sigmf-meta` file.
 pub fn sigmf_meta(i: &SigmfInfo) -> String {
@@ -221,21 +168,6 @@ pub fn iq_file_name(
     )
 }
 
-/// The settings of one IQ recording.
-#[derive(Debug, Clone, PartialEq)]
-pub struct IqRecOptions {
-    pub format: IqFormat,
-    pub point: IqTapPoint,
-    pub sigmf: bool,
-    /// SigMF description (the mode the recording was made in).
-    pub description: String,
-    pub hw: String,
-    /// Only when the user allows it.
-    pub position: Option<(f64, f64)>,
-    /// The recording stops by itself at this size.
-    pub max_bytes: u64,
-}
-
 impl Default for IqRecOptions {
     fn default() -> Self {
         IqRecOptions {
@@ -248,46 +180,6 @@ impl Default for IqRecOptions {
             max_bytes: MAX_BYTES,
         }
     }
-}
-
-/// What the IQ recorder did so far.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct IqRecStats {
-    pub active: bool,
-    pub path: PathBuf,
-    /// Seconds of signal recorded.
-    pub seconds: f64,
-    /// Size of the file (with what still waits in the queue).
-    pub bytes: u64,
-    /// Samples left out because the disk could not keep up.
-    pub dropped: u64,
-    /// The size cap ended the recording.
-    pub cap_reached: bool,
-    pub rate: f64,
-    pub center: Hz,
-    /// Why the recording ended by itself.
-    pub error: String,
-}
-
-struct Blk {
-    samples: Vec<Complex32>,
-    rate: f64,
-    center: Hz,
-}
-
-#[derive(Default)]
-struct Shared {
-    active: AtomicBool,
-    channel: AtomicBool,
-    queued: AtomicUsize,
-    dropped: AtomicU64,
-    stats: Mutex<IqRecStats>,
-}
-
-/// The engine side of the IQ recorder.
-pub struct IqRecTap {
-    tx: Sender<Blk>,
-    shared: Arc<Shared>,
 }
 
 impl IqRecTap {
@@ -336,15 +228,6 @@ impl Tap for IqRecTap {
             _ => {}
         }
     }
-}
-
-/// The UI side of the IQ recorder.
-pub struct IqRecorder {
-    tx: Sender<Blk>,
-    rx: Receiver<Blk>,
-    shared: Arc<Shared>,
-    stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
 }
 
 impl Default for IqRecorder {
@@ -546,161 +429,4 @@ fn writer_loop(
         s.error = error.clone();
         s.active = false;
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use onair_core::ModeId;
-
-    fn tuning(rate: f64) -> Tuning {
-        Tuning {
-            mode: ModeId("fm"),
-            center: 100e6,
-            offset: 25e3,
-            source_rate: rate,
-            channel_rate: 48e3,
-        }
-    }
-
-    fn tmp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("onair-iqrec-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        d
-    }
-
-    fn feed(tap: &mut Box<dyn Tap>, t: &Tuning, n: usize, blocks: usize) {
-        let x: Vec<Complex32> = (0..n)
-            .map(|i| Complex32::new((i as f32 * 0.1).cos() * 0.5, 0.25))
-            .collect();
-        let mut ctx = TapCtx::default();
-        for _ in 0..blocks {
-            tap.event(
-                &TapEvent::Iq {
-                    samples: &x,
-                    tuning: t,
-                },
-                &mut ctx,
-            );
-            tap.event(
-                &TapEvent::ChannelIq {
-                    samples: &x[..n / 10],
-                    tuning: t,
-                },
-                &mut ctx,
-            );
-        }
-    }
-
-    #[test]
-    fn record_and_read_back_sigmf() {
-        let d = tmp("a");
-        let p = d.join("rec.cs8");
-        let mut r = IqRecorder::new();
-        let mut tap = r.tap();
-        let o = IqRecOptions {
-            description: "fm".into(),
-            hw: "test".into(),
-            ..Default::default()
-        };
-        r.start(&p, o).unwrap();
-        let t = tuning(1e6);
-        feed(&mut tap, &t, 10_000, 50);
-        std::thread::sleep(Duration::from_millis(50));
-        r.stop();
-        let s = r.stats();
-        assert_eq!(s.error, "");
-        assert!((s.seconds - 0.5).abs() < 1e-9, "{s:?}");
-        assert_eq!(std::fs::metadata(&p).unwrap().len(), 500_000 * 2);
-        let meta = std::fs::read_to_string(d.join("rec.sigmf-meta")).unwrap();
-        let m = onair_source::sigmf::parse_meta(&meta).unwrap();
-        assert_eq!(m.format, IqFormat::Cs8);
-        assert_eq!(m.rate, Some(1e6));
-        assert_eq!(m.center, Some(100e6));
-        let v: serde_json::Value = serde_json::from_str(&meta).unwrap();
-        assert_eq!(v["global"]["core:hw"], "test");
-        assert_eq!(v["annotations"][0]["core:sample_count"], 500_000);
-        assert!(d.join("rec.sigmf-data").exists());
-        // the IQ reads back
-        let raw = std::fs::read(&p).unwrap();
-        let mut out = vec![Complex32::default(); 2];
-        IqFormat::Cs8.decode(&raw[..4], &mut out);
-        assert!((out[0].re - 0.5).abs() < 0.01 && (out[0].im - 0.25).abs() < 0.01);
-        std::fs::remove_dir_all(d).ok();
-    }
-
-    #[test]
-    fn channel_point_and_cap() {
-        let d = tmp("b");
-        let p = d.join("ch.cf32");
-        let mut r = IqRecorder::new();
-        let mut tap = r.tap();
-        let o = IqRecOptions {
-            format: IqFormat::CF32,
-            point: IqTapPoint::Channel,
-            sigmf: false,
-            max_bytes: 8 * 2500,
-            ..Default::default()
-        };
-        r.start(&p, o).unwrap();
-        feed(&mut tap, &tuning(1e6), 10_000, 10); // 10 x 1000 channel samples
-        std::thread::sleep(Duration::from_millis(50));
-        r.stop();
-        let s = r.stats();
-        assert!(s.cap_reached);
-        assert_eq!(s.rate, 48e3);
-        assert_eq!(s.center, 100.025e6);
-        assert_eq!(std::fs::metadata(&p).unwrap().len(), 8 * 2500);
-        assert!(!d.join("ch.sigmf-meta").exists());
-        std::fs::remove_dir_all(d).ok();
-    }
-
-    #[test]
-    fn rate_change_ends() {
-        let d = tmp("c");
-        let p = d.join("x.cs16");
-        let mut r = IqRecorder::new();
-        let mut tap = r.tap();
-        r.start(
-            &p,
-            IqRecOptions {
-                format: IqFormat::CI16,
-                sigmf: false,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        feed(&mut tap, &tuning(1e6), 100, 2);
-        feed(&mut tap, &tuning(2e6), 100, 2);
-        std::thread::sleep(Duration::from_millis(50));
-        r.stop();
-        assert!(r.stats().error.contains("rate"));
-        assert_eq!(std::fs::metadata(&p).unwrap().len(), 4 * 200);
-        std::fs::remove_dir_all(d).ok();
-    }
-
-    #[test]
-    fn names_and_patterns() {
-        let t = Utc::from_unix(1_791_530_130); // 2026-10-09 07:15:30
-        assert_eq!(
-            iq_file_name("dvb", 554e6, 10e6, IqFormat::Cs8, "", t),
-            "onair_dvb_554.000MHz_10Msps_20261009-071530.cs8"
-        );
-        assert_eq!(
-            iq_file_name(
-                "fm",
-                100e6,
-                2.4e6,
-                IqFormat::CF32,
-                "{mode}-{freq}MHz-{rate}Msps {date}/{x}",
-                t
-            ),
-            "fm-100.000MHz-2.4Msps 20261009_{x}.cf32"
-        );
-        assert_eq!(
-            expand_pattern("{khz}{utctime}", "", 7_074_000.0, 0.0, t),
-            "7074071530Z"
-        );
-        assert_eq!(expand_pattern("..{", "", 0.0, 0.0, t), "{");
-    }
 }
