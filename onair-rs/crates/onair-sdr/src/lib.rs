@@ -13,10 +13,13 @@
 //!
 //! [`SourceKind::Device`]: onair_core::SourceKind::Device
 
+pub mod airspy;
+pub mod airspyhf;
 pub mod args;
 pub mod feed;
 pub mod gain;
 pub mod hackrf;
+pub mod realiq;
 pub mod usb;
 
 use args::Args;
@@ -35,7 +38,7 @@ pub struct DeviceInfo {
 
 /// The driver keys that [`open`] knows.
 pub fn drivers() -> &'static [&'static str] {
-    &["hackrf"]
+    &["hackrf", "airspy", "airspyhf"]
 }
 
 /// The radios connected now (USB) or announced (network). Never blocks for
@@ -44,6 +47,12 @@ pub fn list_devices() -> Vec<DeviceInfo> {
     let mut v = Vec::new();
     for f in usb::find(&hackrf::IDS) {
         v.push(usb_info("hackrf", "HackRF", &f));
+    }
+    for f in usb::find(&airspy::IDS) {
+        v.push(usb_info("airspy", "Airspy", &f));
+    }
+    for f in usb::find(&airspyhf::IDS) {
+        v.push(usb_info("airspyhf", "Airspy HF+", &f));
     }
     v
 }
@@ -77,6 +86,8 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
     let a = Args::parse(args);
     Ok(match driver {
         "hackrf" => Box::new(hackrf::HackRfSource::open(&a, rate)?),
+        "airspy" => Box::new(airspy::AirspySource::open(&a, rate)?),
+        "airspyhf" => Box::new(airspyhf::AirspyHfSource::open(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
                 "radio driver \"{driver}\" is not available"
