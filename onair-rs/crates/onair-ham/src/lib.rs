@@ -17,6 +17,7 @@ pub mod cluster;
 pub mod contest;
 pub mod dxcc;
 pub mod echolink;
+pub mod keyer;
 pub mod log;
 pub mod repeaters;
 pub mod spots;
