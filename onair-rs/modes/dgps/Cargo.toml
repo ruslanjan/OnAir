@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-dgps"
-description = "OnAir modes: dgps"
+description = "OnAir modes: DGPS beacons, SBAS and NavIC"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,7 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+
+[dev-dependencies]
+onair-mode-gnss.workspace = true
