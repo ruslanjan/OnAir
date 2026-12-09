@@ -22,6 +22,7 @@ mod right;
 mod settings_window;
 mod side;
 mod status;
+mod whole_span;
 
 use crate::engine_slot::EngineSlot;
 use crate::format::snap_offset;
@@ -169,6 +170,8 @@ pub struct OnAirApp {
     menu_freq: Option<Hz>,
     /// A region to identify (Hz from the centre), for the identifier panel.
     identify: Option<(Hz, Hz)>,
+    /// The user asked to identify all the signals of the span (the search panel takes it).
+    identify_all: bool,
     /// The user's speech codec plug-ins (installed for the voice modes at start) and Help > Voice codecs.
     codecs: Arc<onair_codecs::Codecs>,
     codecs_window: crate::widgets::codecs::CodecsWindow,
@@ -238,6 +241,7 @@ impl OnAirApp {
             repaint_tap: false,
             menu_freq: None,
             identify: None,
+            identify_all: false,
             codecs,
             codecs_window: Default::default(),
             waterfall_center: None,

@@ -11,7 +11,11 @@
 //! 2. the extra folder of the settings (or `--codecs` of the CLI);
 //! 3. the folder in `ONAIR_CODEC_DIR`;
 //! 4. `codecs` next to the program (macOS: also next to `OnAir.app` and in
-//!    `OnAir.app/Contents/Resources/codecs`).
+//!    `OnAir.app/Contents/Resources/codecs`);
+//! 5. a `codecs` folder that exists beside a folder above the program, at
+//!    most 6 levels up. A program run from a source tree
+//!    (`<work>/OnAir/onair-rs/target/release`) thus finds `<work>/codecs`,
+//!    which is outside the repository. The C++ app does not do this.
 //!
 //! In each folder the plug-in is looked for directly, then in the
 //! subfolder of this OS (`windows`, `macos` or `linux`). The C++ build
@@ -23,7 +27,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodecDir {
     pub path: PathBuf,
-    /// "user", "extra", "ONAIR_CODEC_DIR" or "program".
+    /// "user", "extra", "ONAIR_CODEC_DIR", "program" or "above the program".
     pub source: &'static str,
 }
 
@@ -99,9 +103,18 @@ pub fn search_dirs(input: &SearchInput) -> Vec<CodecDir> {
             }
             add(&app.join("Contents/Resources/codecs"), "program");
         }
+        for up in exe.ancestors().skip(1).take(ABOVE_LEVELS) {
+            let c = up.join("codecs");
+            if c.is_dir() {
+                add(&c, "above the program");
+            }
+        }
     }
     v
 }
+
+/// How many folders above the program are looked at for a `codecs` folder.
+pub const ABOVE_LEVELS: usize = 6;
 
 /// The per-user codecs folder of this machine (see the module text).
 pub fn user_codec_dir() -> Option<PathBuf> {
@@ -207,6 +220,33 @@ mod tests {
         let p: Vec<_> = d.iter().map(|d| d.path.clone()).collect();
         assert!(p.contains(&PathBuf::from("/Apps/codecs")));
         assert!(p.contains(&PathBuf::from("/Apps/OnAir.app/Contents/Resources/codecs")));
+    }
+
+    #[test]
+    fn codecs_folder_above_the_program() {
+        let work = std::env::temp_dir().join(format!("onair-above-{}", std::process::id()));
+        let exe = work.join("OnAir/onair-rs/target/release");
+        std::fs::create_dir_all(&exe).unwrap();
+        let d = search_dirs(&SearchInput {
+            exe_dir: Some(exe.clone()),
+            ..SearchInput::default()
+        });
+        assert_eq!(
+            d.len(),
+            1,
+            "a folder that is not there is not listed: {d:?}"
+        );
+        std::fs::create_dir_all(work.join("codecs")).unwrap();
+        let d = search_dirs(&SearchInput {
+            exe_dir: Some(exe),
+            ..SearchInput::default()
+        });
+        assert_eq!(d.len(), 2, "{d:?}");
+        assert_eq!(
+            (d[1].path.clone(), d[1].source),
+            (work.join("codecs"), "above the program")
+        );
+        std::fs::remove_dir_all(work).ok();
     }
 
     #[test]

@@ -21,6 +21,7 @@ pub mod bank;
 pub mod capture;
 pub mod carrierfind;
 pub mod channel;
+pub mod follow;
 pub mod notch;
 pub mod pfb;
 pub mod quality;

@@ -27,6 +27,9 @@ impl Receiver for DmrReceiver {
     fn status(&self) -> RxStatus {
         DmrReceiver::status(self)
     }
+    fn voice_active(&self) -> bool {
+        DmrReceiver::voice_active(self)
+    }
     fn reset(&mut self) {
         *self = DmrReceiver::new();
     }

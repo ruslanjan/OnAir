@@ -154,6 +154,16 @@ impl DmrReceiver {
         }
     }
 
+    /// True while a voice call runs on a time slot: voice bursts in the last 0.5 s of a call that has its IDs or two
+    /// good embedded signalling bursts (one false voice sync in noise is not a call).
+    pub fn voice_active(&self) -> bool {
+        self.slots.iter().filter_map(|s| s.call.as_ref()).any(|c| {
+            (c.ids || c.emb_ok >= 2)
+                && c.voice_bursts >= 2
+                && self.ring.n.saturating_sub(c.last_voice) < 24_000
+        })
+    }
+
     pub fn status(&self) -> RxStatus {
         let locked = self.ring.n.saturating_sub(self.last_good) < 24_000 && self.last_good > 0;
         let mut text = String::new();

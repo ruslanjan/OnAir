@@ -399,3 +399,29 @@ fn auto_in_the_worker() {
     let st = wide.status();
     assert!(!st.auto_on && st.bank.channels.is_empty());
 }
+
+/// Whole span: every carrier gets a receiver of the forced mode at once,
+/// and a DMR receiver of the bank says that it has a voice call.
+#[test]
+fn auto_forced_mode_and_voice_flag() {
+    use crate::auto::{Auto, AutoConfig, AutoState};
+    let rate = 250e3;
+    let x = span(&[(ModeId("dmr"), 50e3)], rate, 4.0, 0.01);
+    let mut b = Bank::new();
+    let mut auto = Auto::new(AutoConfig {
+        force: "dmr".into(),
+        ..AutoConfig::default()
+    });
+    let mut voice = false;
+    for blk in x.chunks(16_384) {
+        auto.process(blk, CENTER, rate, &mut b);
+        b.process(blk, CENTER, rate);
+        voice |= b.view().channels.iter().any(|c| c.voice);
+    }
+    let e = auto.entries();
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert_eq!(e[0].mode, Some(ModeId("dmr")));
+    assert_eq!(e[0].identity, "whole span");
+    assert!(matches!(e[0].state, AutoState::Running(_)), "{e:?}");
+    assert!(voice, "the DMR test signal has a voice call");
+}

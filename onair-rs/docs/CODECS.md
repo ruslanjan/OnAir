@@ -1,0 +1,104 @@
+# Voice codecs in the Rust port
+
+The digital voice modes of the Rust port play sound through speech codec plug-ins.
+OnAir does not include, download or ship a patented speech codec. You build the plug-ins on your computer,
+and the app loads them when it starts. The plug-in files are the same as the C++ OnAir uses
+(`onair-codec-<id>.dll`, `.so` or `.dylib`), so one set of files serves the two apps.
+
+**Do not commit plug-in files or codec source to this repository.**
+
+Some voice codecs are covered by patents in some countries. To build, install and use them is your choice and
+your responsibility. Obey the law of your country on listening to radio traffic. Encrypted calls are never decoded.
+
+## Plug-in ids
+
+| Id | Codec | Modes | Frame that the plug-in gets |
+|---|---|---|---|
+| `tetra` | TETRA ACELP | TETRA | 137 bytes, one bit per byte, B(1)..B(137) of EN 300 395-2 table 4 |
+| `ambe2` | AMBE+2 (3600x2450) | DMR, NXDN, dPMR, P25 phase 2 | 12 bytes: code words C0..C3 (4 x 24 bits), MSB first |
+| `ambe` | AMBE (3600x2400) | D-STAR | 12 bytes, the same layout |
+| `imbe` | IMBE (7200x4400) | P25 phase 1 | 23 bytes: code words c0..c7 (8 x 23 bits), MSB first |
+| `ysf` | AMBE+2 (Yaesu) | Yaesu System Fusion | 7 bytes: the 49 voice bits of V/D mode 2 |
+| `aeroambe`, `iridium`, `tetrapol` | | Inmarsat Aero, Iridium, TETRAPOL | The build helper does not make them |
+
+The interface is the C ABI of `core/include/dect2/codec/speech_codec.h` (`onair_speech_open`, `onair_speech_close`,
+`onair_speech_sample_rate`, `onair_speech_decode`, and `onair_speech_abi`, which must return 1).
+`crates/onair-codecs` loads the files. A mode crate uses only `onair_core::codec`.
+
+## Folders that are searched
+
+The first folder that has the file is used:
+
+1. The user folder: `%LOCALAPPDATA%\OnAir\codecs` (Windows), `~/Library/Application Support/OnAir/codecs` (macOS),
+   `~/.local/share/onair/codecs` (Linux). `DECT2_DATA_DIR` changes it.
+2. The extra folder of the settings (Help > Voice codecs), or `--codecs <dir>` of `onair-cli`.
+3. The folder in the environment variable `ONAIR_CODEC_DIR`.
+4. `codecs` next to the program.
+5. A `codecs` folder that exists beside a folder above the program, at most 6 levels up. If you run the program from
+   a source tree, for example `C:\work\onair\OnAir\onair-rs\target\release\onair.exe`, the app finds `C:\work\onair\codecs`.
+   This folder is outside the repository.
+
+In each folder the app looks for the file directly, then in the subfolder of the operating system
+(`windows`, `macos` or `linux`).
+
+`onair-cli --list-codecs` and Help > Voice codecs show the folders and the status of each id.
+
+## Build the plug-ins (Install helper)
+
+The helpers build the five plug-ins `tetra`, `ambe2`, `ambe`, `imbe` and `ysf` from mbelib-neo 2.6.2 (GPL-2.0-or-later),
+at the pinned commit `a3c7bbdae9eb21cbfab57006c1a5daca7bdcba7f`. Each helper shows a notice and asks before it downloads the source.
+The wrapper `tools/codec-builder/onair_codec_wrapper.c` contains no codec.
+
+Run the command in the OnAir source folder.
+
+**Windows** (MSYS2 with `gcc`, `cmake`, and `ninja` or `mingw32-make`; the script finds MSYS2 in `C:\msys64` and in scoop):
+
+```
+powershell -ExecutionPolicy Bypass -File onair-rs\tools\codecs\build-codecs.ps1 -Ids all
+```
+
+Options: `-Out <folder>` puts the files in another folder, `-Yes` accepts the notice without a question,
+`-Src <folder or .tar.gz>` uses a source that you already have. Example, for a codecs folder beside the source tree:
+
+```
+powershell -ExecutionPolicy Bypass -File onair-rs\tools\codecs\build-codecs.ps1 -Ids all -Yes -Out C:\work\onair\codecs\windows
+```
+
+The script writes `BUILD-INFO.txt` into the output folder: the source, the compiler and the SHA-256 of each file.
+The same source, compiler version and options give the same files.
+
+**Linux and macOS** (`git`, `cmake`, a C compiler):
+
+```
+bash tools/codec-builder/build-codecs.sh --ids all [--yes] [--out <folder>] [--src <folder>]
+```
+
+After the build, press Rescan in Help > Voice codecs. A restart is not necessary.
+
+## TETRA voice
+
+The TETRA mode plays a clear call on the carrier that it receives:
+
+- The traffic channel decoding (TCH/S, EN 300 395-2 clause 5.5) is in `modes/dmr/src/tetra/traffic.rs`.
+  The `tetra` plug-in makes the sound.
+- A call is played only when its set-up message (D-SETUP or D-CONNECT) said "no encryption" and named the received carrier.
+  Bursts that come up to 2 s before the set-up message wait and are played when the message arrives.
+- An encrypted call is never decoded. A call whose set-up was not heard is not played. The setting
+  "Play calls whose set-up was not heard" changes that; an encrypted call then gives noise, and nothing is decrypted.
+- One timeslot is played at a time. The setting "Voice timeslot" selects it (0: the first timeslot with clear voice).
+- A call on another carrier of the cell is not played. Tune to that carrier.
+
+The cell table shows the row "Voice": the timeslot that is played, why a call is not played, or that the codec is missing.
+
+## Check that it works
+
+```
+onair-cli --list-codecs
+onair-cli --mode tetra --file tetra.cs8 --rate 2000000 --save-audio tetra.wav
+onair-cli --mode dmr --file dmr.cs8 --rate 2400000 --offset 31400 --save-audio dmr.wav
+```
+
+The decodes list shows "TETRA clear voice on timeslot N" and "end of voice ... speech frames" (DMR: "end of voice call").
+When the codec is missing, the status line says "voice codec <id> missing".
+
+A plug-in that crashes stops the program. The C++ app calls a plug-in on a guard thread; this port does not yet.

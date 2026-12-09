@@ -60,7 +60,7 @@ pub const MODES: &[ModeDef] = &[
             source_rate: 2_000_000.0,
             bandwidth: 25_000.0,
             band_center: 0.0,
-            audio: false,
+            audio: true,
             keys: "tetra trunked radio emergency services police pmr mcc mnc colour color code bsch bnch sysinfo base station network info",
         },
         receiver: tetra::receiver,
