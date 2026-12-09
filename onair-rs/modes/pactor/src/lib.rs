@@ -8,6 +8,7 @@
 #![allow(clippy::too_many_arguments)]
 
 pub mod ale3g;
+pub mod hdr;
 pub mod link11;
 pub mod pactor1;
 pub mod rpr;
@@ -89,5 +90,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: ale3g::receiver,
         generator: Some(ale3g::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: hdr::ID,
+            name: "STANAG 4539",
+            group: HF_DATA,
+            blurb: "STANAG 4539: MIL-STD-188-110C high-rate HF data modem, 3200 to 12800 bit/s (simulated signals only)",
+            default_frequency: 7.0e6,
+            sample_rate: RATE24,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_800.0,
+            audio: false,
+            keys: "stanag 4539 mil-std-188-110c 110b appendix c high rate hdr hf modem qam 9600 64qam 5066 data utility",
+        },
+        receiver: hdr::receiver,
+        generator: Some(hdr::generator),
     },
 ];

@@ -273,12 +273,17 @@ pub fn rrc() -> Vec<f32> {
 
 /// C.5.1.8: 8-PSK on 1800 Hz at 2400 Bd, 24 kHz complex.
 pub fn modulate(sy: &[u8], lead_sec: f64, tail_sec: f64) -> Vec<Cf> {
+    let pts: Vec<Cf> = sy.iter().map(|&v| psk8(v)).collect();
+    modulate_points(&pts, lead_sec, tail_sec)
+}
+
+/// Any constellation points at 2400 Bd, root raised cosine, on 1800 Hz, 24 kHz complex.
+pub fn modulate_points(sy: &[Cf], lead_sec: f64, tail_sec: f64) -> Vec<Cf> {
     let h = rrc();
     let lead = (lead_sec * FS) as usize;
     let tail = (tail_sec * FS) as usize;
     let mut out = vec![Cf::default(); lead + sy.len() * SPS + h.len() + tail];
     for (s, &v) in sy.iter().enumerate() {
-        let v = psk8(v);
         for (k, &hk) in h.iter().enumerate() {
             out[lead + s * SPS + k] += v * hk;
         }
