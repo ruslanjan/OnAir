@@ -23,3 +23,5 @@ pub mod iqrec;
 pub use iqrec::{IqRecOptions, IqRecStats, IqRecorder, IqTapPoint, iq_file_name};
 pub mod time_machine;
 pub use time_machine::{TimeMachine, TimeMachineStats};
+pub mod listen;
+pub use listen::{ListenStats, Listener, StereoRateChanger};
