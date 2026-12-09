@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+serde_json.workspace = true
+num-complex.workspace = true
