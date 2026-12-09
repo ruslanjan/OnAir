@@ -2870,8 +2870,10 @@ name = "onair-mode-kaal"
 version = "0.1.0"
 dependencies = [
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "rustfft",
 ]
 
 [[package]]
@@ -2879,8 +2881,11 @@ name = "onair-mode-kaws"
 version = "0.1.0"
 dependencies = [
  "log",
+ "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-mode-kaal",
+ "onair_kaws",
 ]
 
 [[package]]
@@ -3363,6 +3368,13 @@ dependencies = [
 
 [[package]]
 name = "onair_hfdl"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_kaws"
 version = "0.1.0"
 dependencies = [
  "onair_common",

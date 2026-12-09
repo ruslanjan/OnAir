@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-kaws"
-description = "OnAir modes: kaws"
+description = "OnAir modes: KAWS (HF weak-signal chat) and KAPP (packet data)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,6 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+num-complex.workspace = true
+onair-mode-kaal.workspace = true
+onair_kaws = { path = "../../../rust/onair_kaws" }
