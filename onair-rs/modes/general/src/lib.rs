@@ -8,25 +8,53 @@
 #![allow(clippy::needless_range_loop)]
 
 pub mod common;
+pub mod m17;
 pub mod simplex;
 
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[ModeDef {
-    info: ModeInfo {
-        id: simplex::ID,
-        name: "Simplex FM",
-        group: "Amateur - Voice & Packet",
-        blurb: "Simplex FM voice on the amateur bands (the general receiver in narrow FM with squelch, 12.5 or 25 kHz filter, CTCSS sub-tone read and tone gate)",
-        default_frequency: 145.500e6,
-        sample_rate: simplex::FS,
-        source_rate: 2_000_000.0,
-        bandwidth: 12_500.0,
-        band_center: 0.0,
-        audio: true,
-        keys: "simplex fm nfm 2m 70cm 145.500 433.500 146.520 446.000 calling frequency amateur ham voice analogue analog repeater walkie ctcss",
+pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: simplex::ID,
+            name: "Simplex FM",
+            group: "Amateur - Voice & Packet",
+            blurb: "Simplex FM voice on the amateur bands (the general receiver in narrow FM with squelch, 12.5 or 25 kHz filter, CTCSS sub-tone read and tone gate)",
+            default_frequency: 145.500e6,
+            sample_rate: simplex::FS,
+            source_rate: 2_000_000.0,
+            bandwidth: 12_500.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "simplex fm nfm 2m 70cm 145.500 433.500 146.520 446.000 calling frequency amateur ham voice analogue analog repeater walkie ctcss",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(simplex::SimplexFmRx::new()) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(simplex::SimplexFmGen::new(Some(30.0)))
+        }),
     },
-    receiver: || -> Box<dyn Receiver> { Box::new(simplex::SimplexFmRx::new()) },
-    generator: Some(|| -> Box<dyn Generator> { Box::new(simplex::SimplexFmGen::new(Some(30.0))) }),
-}];
+    ModeDef {
+        info: ModeInfo {
+            id: m17::rx::ID,
+            name: "M17",
+            group: "Amateur - Voice & Packet",
+            blurb: "M17 open digital voice and data (4FSK, 9 kHz), 2 m and 70 cm: callsigns, text, positions, SMS packets and Codec 2 voice",
+            default_frequency: 433.475e6,
+            sample_rate: m17::rx::FS,
+            source_rate: 2_000_000.0,
+            bandwidth: 12_500.0,
+            band_center: 0.0,
+            audio: true,
+            keys: "m17 digital voice codec2 codec 2 amateur vhf uhf 4fsk sms gnss",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(m17::rx::M17Rx::new()) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(m17::signal::M17Gen::new(
+                m17::signal::test_schedule(),
+                Some(30.0),
+                1,
+            ))
+        }),
+    },
+];
