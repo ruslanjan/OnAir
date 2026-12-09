@@ -217,7 +217,21 @@ mod tests {
             .first()
             .unwrap_or_else(|| panic!("{tag}: {}", r.note));
         assert_eq!(c.demod, want_demod, "{tag}");
-        assert_eq!(c.coding, coding, "{tag}");
+        let all: Vec<String> = r
+            .candidates
+            .iter()
+            .map(|c| {
+                format!(
+                    "{:?} {:.0} Bd score {:.1} crc {:?} sync {}",
+                    c.coding,
+                    c.baud,
+                    c.score,
+                    c.crc.first().map(|h| h.name.clone()),
+                    c.sync.total
+                )
+            })
+            .collect();
+        assert_eq!(c.coding, coding, "{tag}: {all:#?}");
         assert!(
             (c.baud - baud).abs() < baud * 0.03,
             "{tag}: baud {}",

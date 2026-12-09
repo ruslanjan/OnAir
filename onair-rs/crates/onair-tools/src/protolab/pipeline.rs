@@ -355,7 +355,8 @@ fn stages(raw: &[Vec<u8>], base: &Candidate) -> Vec<Stage> {
         phase[i] = (f1 > f0) as usize;
         sum += f0.max(f1);
     }
-    if sum / raw.len() as f64 >= 0.93 {
+    let manchester = sum / raw.len() as f64 >= 0.93;
+    if manchester {
         for c in [
             Coding::ManchesterIeee,
             Coding::ManchesterThomas,
@@ -367,6 +368,17 @@ fn stages(raw: &[Vec<u8>], base: &Candidate) -> Vec<Stage> {
                 .map(|(i, p)| decode_line(p, c, phase[i]))
                 .collect();
             make(c, d, false);
+        }
+    }
+    if manchester {
+        // Almost all chip pairs are valid, so the NRZ and NRZI readings show
+        // chips, not bits. A CRC can match chips by chance (the packets are
+        // much the same), so these readings must lose to the decoded ones.
+        // (Change from the C++.)
+        for s in out.iter_mut() {
+            if matches!(s.c.coding, Coding::Nrz | Coding::Nrzi) {
+                s.structural -= 15.0;
+            }
         }
     }
     out

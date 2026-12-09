@@ -128,19 +128,33 @@ mod tests {
             (Mod::Psk, 8, Mod::Psk),
         ];
         for (m, order, want) in cases {
-            let mut g = spec(m, order, 250_000.0, 9600.0);
+            // as the C++ test: 12500 Bd, then channelise before classify
+            let mut g = spec(m, order, 250_000.0, 12_500.0);
             g.gap_sec = 0.0;
             g.frames = 6;
-            let (x, _) = generate(&g);
-            let c = measure_channel(&x, g.fs, &ChannelOptions::default());
-            let r = classify(&x, g.fs, c.bw99_hz, Some(&c.bursts));
+            let (x0, _) = generate(&g);
+            let c0 = measure_channel(&x0, g.fs, &ChannelOptions::default());
+            let (x, f2) = crate::util::channelise(&x0, g.fs, c0.offset_hz, c0.bw99_hz * 1.25);
+            let c = measure_channel(&x, f2, &ChannelOptions::default());
+            let r = classify(&x, f2, c.bw99_hz, Some(&c.bursts));
             let b = r.best();
             assert!(
                 b.modulation == want && (m == Mod::Ook || b.order == order),
-                "{}-{order} classified as {}-{}",
+                "{}-{order} classified as {}-{}: clusters {} sep {:.1} env {:.2} low {:.2} lines {:.0}/{:.0}/{:.0} ranked {:?}",
                 m.name(),
                 b.modulation.name(),
-                b.order
+                b.order,
+                r.f.freq_clusters,
+                r.f.freq_sep,
+                r.f.env_cv,
+                r.f.low_frac,
+                r.f.line[2],
+                r.f.line[4],
+                r.f.line[8],
+                r.ranked
+                    .iter()
+                    .map(|m| (m.modulation.name(), m.order, m.confidence))
+                    .collect::<Vec<_>>()
             );
             assert!(
                 b.confidence > 0.3,
@@ -216,8 +230,20 @@ mod tests {
             let h = find_checksums(&frames, &sync, 5);
             assert!(!h.is_empty(), "algo {algo}");
             let h0 = h[0];
-            let twin = CHECK_ALGOS[h0.algo].check == CHECK_ALGOS[algo].check;
-            assert!(twin || h0.algo == algo, "algo {} want {algo}", h0.algo);
+            let (got, want) = (CHECK_ALGOS[h0.algo], CHECK_ALGOS[algo]);
+            let twin = got.check == want.check;
+            // A reflected CRC over LSB-first bits is the same as the plain one
+            // over the bits read MSB first: both descriptions are right.
+            let mirror = got.poly == want.poly
+                && got.init == want.init
+                && got.xorout == want.xorout
+                && got.refin != want.refin
+                && h0.lsb_first != lsb;
+            assert!(
+                twin || mirror || h0.algo == algo,
+                "algo {} want {algo}",
+                h0.algo
+            );
             assert_eq!(h0.cover_start, 16);
             assert_eq!(h0.cover_end, 96);
             assert_eq!(h0.inverted, inv);
@@ -309,8 +335,23 @@ mod tests {
         assert_eq!(ab.frame.frames.len(), 6);
         assert_eq!(ab.frame.frame_bits, 64);
         let mut rf = ab.clone();
+        // The payload is random: NRZ and NRZI both fit it. The user picks
+        // NRZ, then gives the sync word and the length.
+        apply_line_code(
+            &mut rf,
+            &LineCodeGuess {
+                code: LineCode::Nrz,
+                ..ab.line
+            },
+        );
         reframe(&mut rf, &string_to_bits("11110000"), 32);
-        assert!(rf.frame.frames.len() >= 6 && rf.frame.frame_bits == 32);
+        assert!(
+            rf.frame.frames.len() >= 6 && rf.frame.frame_bits == 32,
+            "{} frames of {} bits, line {:?}",
+            rf.frame.frames.len(),
+            rf.frame.frame_bits,
+            ab.line
+        );
     }
 
     #[test]

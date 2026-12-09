@@ -370,8 +370,9 @@ mod tests {
                     0xA5,
                     0x3C,
                     10 + k,
-                    b'A' + k,
-                    b'z' - k,
+                    // text that is not a counter itself
+                    b"QWERTYUIOP"[k as usize],
+                    b"zxcvbnmlkj"[k as usize],
                     k.wrapping_mul(37),
                     k.wrapping_mul(91),
                 ])
@@ -384,7 +385,7 @@ mod tests {
         assert_eq!(f[1].start, 16);
         assert_eq!(f[2].kind, FieldType::Ascii);
         assert_eq!(f[2].length, 16);
-        assert_eq!(f[2].value, "Az");
+        assert_eq!(f[2].value, "Qz");
     }
 
     #[test]

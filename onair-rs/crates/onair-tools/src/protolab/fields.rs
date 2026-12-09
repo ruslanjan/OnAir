@@ -100,7 +100,12 @@ pub fn analyse_fields(pk: &[Vec<u8>], crc_bytes: usize) -> FieldReport {
                     best_step = *k;
                 }
             }
-            if pk.len() >= 4 && best_step != 0 && best_count as f64 >= ((n - 1.0) * 0.8).floor() {
+            // (a field of three values that cycles is an enum, not a counter)
+            if pk.len() >= 4
+                && best_step != 0
+                && col.distinct > 3
+                && best_count as f64 >= ((n - 1.0) * 0.8).floor()
+            {
                 col.kind = FieldKind::Counter;
                 col.counter_step = best_step;
             } else if col.distinct <= 3.max((n / 3.0) as usize) {
