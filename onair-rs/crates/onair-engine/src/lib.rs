@@ -19,7 +19,8 @@
 //!   `Snapshot::error` and retries a radio after a delay.
 
 use onair_core::{
-    Decode, Hz, ImageOut, ModeId, Param, RxStatus, SourceKind, Station, TableOut, TextOut,
+    Decode, Hz, ImageOut, ModeId, Param, RxStatus, SourceControls, SourceKind, Station, TableOut,
+    TextOut,
 };
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -83,6 +84,14 @@ pub enum Command {
     SetFftSize(usize),
     /// The user's station; each receiver gets it (`Receiver::set_station`).
     SetStation(Station),
+    /// Remove the DC spike of the radio (on by default). Off keeps the
+    /// samples as the source gives them.
+    SetDcRemoval(bool),
+    /// Antenna power (bias-tee) of the radio. It is kept and applied again
+    /// when the radio opens. A source that cannot do it gives an error.
+    SetBiasTee(bool),
+    /// Frequency correction of the radio's clock, in ppm (kept, as above).
+    SetPpm(f64),
     /// Engine stops the thread.
     Shutdown,
 }
@@ -150,6 +159,13 @@ pub struct Snapshot {
     pub tune_seq: u64,
     /// The names of the taps now in use.
     pub taps: Arc<Vec<String>>,
+    /// What the open source can change (None: no source is open).
+    pub controls: Option<SourceControls>,
+    /// Highest sample magnitude of the radio since the last snapshot, in
+    /// dBFS (the ADC level; None when no samples came).
+    pub adc_peak_db: Option<f32>,
+    /// The engine removes the DC spike (`Command::SetDcRemoval`).
+    pub dc_removal: bool,
 }
 
 /// Handle to the engine thread. Dropping it stops the thread.

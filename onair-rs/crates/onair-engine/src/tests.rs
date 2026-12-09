@@ -272,6 +272,19 @@ fn commands_work() {
     wait_for(&e, 5.0, |s| s.spectrum.len() == 4096);
     assert!(e.send(Command::SetCenter(123e6)));
     wait_for(&e, 5.0, |s| s.center == 123e6);
+    // the radio's controls: the fake source has none, so the engine says so
+    let s = wait_for(&e, 5.0, |s| s.adc_peak_db.is_some());
+    assert_eq!(s.controls, Some(onair_core::SourceControls::default()));
+    assert!(s.dc_removal);
+    assert!(e.send(Command::SetDcRemoval(false)));
+    wait_for(&e, 5.0, |s| !s.dc_removal && s.adc_peak_db.is_some());
+    assert!(e.send(Command::SetBiasTee(true)));
+    wait_for(&e, 5.0, |s| {
+        s.error
+            .as_deref()
+            .is_some_and(|t| t.starts_with("antenna power"))
+    });
+    assert!(e.send(Command::SetDcRemoval(true)));
     assert!(
         e.send(Command::SetVolume(0.3))
             && e.send(Command::SetMute(true))
