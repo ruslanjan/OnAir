@@ -1,71 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! GOES-R HRIT receiver (port of core/src/goes/goes_rx.cpp; GOES-16 / 18 / 19 on 1694.1 MHz, BPSK
-//! 927 ksym/s). BPSK demodulator (FFT carrier search on the squared signal, root raised cosine 0.5,
-//! Gardner, Costas); the frame start is found from the coded sync word in the soft symbols over three
-//! frames, which also gives the pairing of the code symbols, whether G2 is inverted and whether the
-//! frame bits are NRZ-M coded (GOES-19); then Viterbi, sync word, randomiser, Reed-Solomon (dual or
-//! conventional basis, found out), and the transport layer and the files (proto.rs).
+// GOES-R HRIT receiver (port of core/src/goes/goes_rx.cpp; GOES-16 / 18 / 19 on 1694.1 MHz, BPSK
+// 927 ksym/s). BPSK demodulator (FFT carrier search on the squared signal, root raised cosine 0.5,
+// Gardner, Costas); the frame start is found from the coded sync word in the soft symbols over three
+// frames, which also gives the pairing of the code symbols, whether G2 is inverted and whether the
+// frame bits are NRZ-M coded (GOES-19); then Viterbi, sync word, randomiser, Reed-Solomon (dual or
+// conventional basis, found out), and the transport layer and the files (proto.rs).
 
-use super::proto::{Assembler, Product};
-use crate::apt::parse_bool;
-use crate::ccsds::{self, Viterbi};
-use crate::demod::{Demod, Mod};
-use onair_core::{
-    Complex32, Decode, Error, ImageOut, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
-    TextOut,
-};
-use std::collections::HashSet;
-
-pub const ID: ModeId = ModeId("goes_hrit");
-pub const RATE: f64 = 2_400_000.0;
-pub const SYM_RATE: f64 = 927_000.0;
-const CODED: usize = 1020;
-const FRAME_SYMS: usize = 2 * 8 * (CODED + 4);
-const SYNC_FRAMES: usize = 3;
-const PUB_SEC: f64 = 0.5;
-/// Published pictures are scaled down to at most this many pixels on a side.
-const MAX_SIDE: usize = 2048;
-
-pub struct GoesReceiver {
-    rate: f64,
-    dem: Demod,
-    pat: [[f32; 64]; 4],
-    syms: Vec<(f32, f32)>,
-    sync_buf: Vec<f32>,
-    sync_base: i64,
-    sym_idx: i64,
-    next_search: i64,
-    sym_sync: bool,
-    g2inv: bool,
-    nrzm: bool,
-    nrz_prev: u8,
-    align: i64,
-    first: f32,
-    vit: Viterbi,
-    fstate: u8,
-    reg: u32,
-    reg_bits: u32,
-    collected: usize,
-    misses: u32,
-    inv: bool,
-    frame: Vec<u8>,
-    rs_dual: bool,
-    asmb: Assembler,
-    pub frames: u64,
-    pub ok: u64,
-    pub bad: u64,
-    corrected: u64,
-    n_in: u64,
-    next_pub: u64,
-    last_good: u64,
-    acq_at: u64,
-    reported: HashSet<u64>,
-    jpeg: Vec<(u64, ImageOut)>,
-    pending: Vec<Decode>,
-    texts: Vec<TextOut>,
-}
+use super::*;
 
 impl GoesReceiver {
     pub fn new(rate: f64) -> Self {
@@ -127,7 +70,7 @@ impl GoesReceiver {
         &self.asmb
     }
 
-    fn reset_fec(&mut self) {
+    pub(super) fn reset_fec(&mut self) {
         self.sym_sync = false;
         self.vit.reset();
         self.vit.out().clear();
@@ -139,7 +82,7 @@ impl GoesReceiver {
         self.next_search = self.sym_idx + (SYNC_FRAMES * FRAME_SYMS + 64) as i64;
     }
 
-    fn code_sym(&mut self, s: f32) {
+    pub(super) fn code_sym(&mut self, s: f32) {
         self.sync_buf.push(s);
         let k = self.sym_idx;
         self.sym_idx += 1;
@@ -160,7 +103,7 @@ impl GoesReceiver {
         }
     }
 
-    fn vit_push(&mut self, a: i32, b: i32) {
+    pub(super) fn vit_push(&mut self, a: i32, b: i32) {
         self.vit.push(a, b);
         let mut out = std::mem::take(self.vit.out());
         for &bit in &out {
@@ -170,7 +113,7 @@ impl GoesReceiver {
         *self.vit.out() = out;
     }
 
-    fn sync_search(&mut self) {
+    pub(super) fn sync_search(&mut self) {
         let need = SYNC_FRAMES * FRAME_SYMS + 64;
         if self.sync_buf.len() > need {
             let cut = self.sync_buf.len() - need;
@@ -239,7 +182,7 @@ impl GoesReceiver {
         self.sync_buf = buf;
     }
 
-    fn frame_bit(&mut self, mut bit: u8) {
+    pub(super) fn frame_bit(&mut self, mut bit: u8) {
         if self.nrzm {
             let d = bit ^ self.nrz_prev;
             self.nrz_prev = bit;
@@ -309,7 +252,7 @@ impl GoesReceiver {
         }
     }
 
-    fn do_frame(&mut self) {
+    pub(super) fn do_frame(&mut self) {
         self.frames += 1;
         let mut v = vec![0u8; 892];
         let r = match ccsds::decode_frame(&self.frame, 4, self.rs_dual, &mut v) {
@@ -334,7 +277,7 @@ impl GoesReceiver {
     }
 
     /// Products finished: one decode each (a picture when its last segment is in), text, JPEG pictures.
-    fn collect(&mut self) {
+    pub(super) fn collect(&mut self) {
         if self.asmb.finished.is_empty() {
             return;
         }
@@ -350,7 +293,7 @@ impl GoesReceiver {
             let Some(p) = self.asmb.product(id) else {
                 continue;
             };
-            let comp = super::proto::compression_name(&p.hdr);
+            let comp = super::super::proto::compression_name(&p.hdr);
             let mut d = Decode::new(ID, format!("{}: {}", p.kind.name(), p.name))
                 .field("kind", p.kind.name())
                 .field("name", &p.name)
@@ -396,7 +339,7 @@ impl GoesReceiver {
         self.reported.retain(|id| live.contains(id));
     }
 
-    fn publish(&mut self, out: &mut RxOutput, all: bool) {
+    pub(super) fn publish(&mut self, out: &mut RxOutput, all: bool) {
         out.decodes.append(&mut self.pending);
         out.text.append(&mut self.texts);
         for (_, im) in self.jpeg.drain(..) {
@@ -410,7 +353,7 @@ impl GoesReceiver {
         }
     }
 
-    fn supervise(&mut self) {
+    pub(super) fn supervise(&mut self) {
         let sec = |s: f64| (s * self.rate) as u64;
         if !self.dem.acquired {
             self.acq_at = self.n_in;
@@ -427,174 +370,5 @@ impl GoesReceiver {
 
     pub fn flush(&mut self, out: &mut RxOutput) {
         self.publish(out, true);
-    }
-}
-
-fn grey_image(p: &Product) -> ImageOut {
-    let step = p.w.max(p.h).div_ceil(MAX_SIDE).max(1);
-    let (w, h) = (p.w.div_ceil(step), p.h.div_ceil(step));
-    let mut rgba = Vec::with_capacity(w * h * 4);
-    for y in 0..h {
-        for x in 0..w {
-            let v = p.pix[(y * step) * p.w + x * step];
-            rgba.extend_from_slice(&[v, v, v, 255]);
-        }
-    }
-    let scale = if step > 1 {
-        format!(" (1:{step})")
-    } else {
-        String::new()
-    };
-    ImageOut {
-        key: format!("goes_{}", p.id),
-        title: format!("{}: {}{scale}", p.kind.name(), p.name),
-        width: w as u32,
-        height: h as u32,
-        rgba,
-        partial: !p.complete,
-    }
-}
-
-/// A relayed JPEG picture as an image; None when it does not decode.
-fn jpeg_image(data: &[u8], key: &str, title: &str) -> Option<ImageOut> {
-    let r = std::panic::catch_unwind(|| {
-        let mut d = jpeg_decoder::Decoder::new(data);
-        d.set_max_decoding_buffer_size(64 << 20);
-        let px = d.decode().ok()?;
-        let info = d.info()?;
-        Some((px, info))
-    });
-    let (px, info) = r.ok()??;
-    let (w, h) = (info.width as usize, info.height as usize);
-    if w == 0 || h == 0 || w * h > 4096 * 4096 {
-        return None;
-    }
-    let mut rgba = Vec::with_capacity(w * h * 4);
-    for i in 0..w * h {
-        let p = match info.pixel_format {
-            jpeg_decoder::PixelFormat::L8 => [px.get(i).copied()?; 3],
-            jpeg_decoder::PixelFormat::L16 => [px.get(2 * i).copied()?; 3],
-            jpeg_decoder::PixelFormat::RGB24 => [
-                px.get(3 * i).copied()?,
-                px.get(3 * i + 1).copied()?,
-                px.get(3 * i + 2).copied()?,
-            ],
-            jpeg_decoder::PixelFormat::CMYK32 => {
-                let c = px.get(4 * i..4 * i + 4)?;
-                let k = 255 - c[3] as u32;
-                [
-                    ((255 - c[0] as u32) * k / 255) as u8,
-                    ((255 - c[1] as u32) * k / 255) as u8,
-                    ((255 - c[2] as u32) * k / 255) as u8,
-                ]
-            }
-        };
-        rgba.extend_from_slice(&[p[0], p[1], p[2], 255]);
-    }
-    Some(ImageOut {
-        key: key.into(),
-        title: title.into(),
-        width: w as u32,
-        height: h as u32,
-        rgba,
-        partial: false,
-    })
-}
-
-impl Receiver for GoesReceiver {
-    fn mode(&self) -> ModeId {
-        ID
-    }
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        let mut syms = std::mem::take(&mut self.syms);
-        for chunk in iq.chunks(8192) {
-            syms.clear();
-            self.dem.feed(chunk, &mut |i, q| syms.push((i, q)));
-            for &(i, _) in &syms {
-                self.code_sym(-i);
-            }
-            self.n_in += chunk.len() as u64;
-            if self.n_in >= self.next_pub {
-                self.next_pub = self.n_in + (PUB_SEC * self.rate) as u64;
-                self.supervise();
-                self.publish(out, false);
-            }
-        }
-        self.syms = syms;
-    }
-    fn status(&self) -> RxStatus {
-        let locked = self.ok > 0 && self.n_in - self.last_good < (2.0 * self.rate) as u64;
-        let state = if locked {
-            "decoding"
-        } else if self.fstate != 0 {
-            "frame sync"
-        } else if self.dem.acquired {
-            "carrier, searching for frames"
-        } else {
-            "searching"
-        };
-        let mut text = format!(
-            "{state}: {} frames ({} bad), RS corrected {}, {} files ({} with errors), {} packets ({} CRC errors), carrier {:+.0} Hz",
-            self.ok,
-            self.bad,
-            self.corrected,
-            self.asmb.files_done,
-            self.asmb.file_errors,
-            self.asmb.packets,
-            self.asmb.crc_errors,
-            self.dem.current_cfo()
-        );
-        if self.sym_sync {
-            text.push_str(&format!(
-                "; G2 {}, {}, RS {} basis",
-                if self.g2inv { "inverted" } else { "plain" },
-                if self.nrzm { "NRZ-M" } else { "NRZ-L" },
-                if self.rs_dual { "dual" } else { "conventional" }
-            ));
-        }
-        if let Some(s) = self.asmb.scid {
-            text.push_str(&format!(", spacecraft {s:#x}"));
-        }
-        let products = self.asmb.products().count();
-        text.push_str(&format!(", {products} products"));
-        RxStatus {
-            locked,
-            level_db: 10.0
-                * self
-                    .dem
-                    .agc
-                    .max(1e-10)
-                    .recip()
-                    .powi(2)
-                    .log10()
-                    .clamp(-200.0, 100.0),
-            snr_db: Some(self.dem.snr_db()),
-            text,
-            decodes: self.ok,
-        }
-    }
-    fn reset(&mut self) {
-        // the products stay through a reset (as in the C++): only "clear" empties them
-        let asmb = std::mem::take(&mut self.asmb);
-        let reported = std::mem::take(&mut self.reported);
-        *self = GoesReceiver::new(self.rate);
-        self.asmb = asmb;
-        self.asmb.reset();
-        self.reported = reported;
-    }
-    fn params(&self) -> Vec<Param> {
-        vec![Param::bool("clear", "Clear products", false)]
-    }
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        match key {
-            "clear" => {
-                if parse_bool(value)? {
-                    self.asmb.clear();
-                    self.reported.clear();
-                }
-                Ok(())
-            }
-            _ => Err(Error::Unsupported(format!("no setting \"{key}\""))),
-        }
     }
 }
