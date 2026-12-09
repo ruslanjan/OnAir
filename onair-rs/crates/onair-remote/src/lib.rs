@@ -14,6 +14,7 @@ pub mod api;
 pub mod bridge;
 pub mod feeds;
 pub mod feeds_fmt;
+pub mod mcp;
 pub mod mqtt;
 pub mod net;
 pub mod policy;
