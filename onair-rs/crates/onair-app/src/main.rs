@@ -11,11 +11,13 @@ mod colormap;
 mod engine_slot;
 mod format;
 mod panels;
+mod receivers;
 mod settings;
 mod shot;
 mod widgets;
 
-use app::{OnAirApp, Options};
+use app::Options;
+use receivers::Receivers;
 use std::process::ExitCode;
 
 /// Parse the command line. `--screenshot <path.png>`,
@@ -77,7 +79,7 @@ fn main() -> ExitCode {
     let result = eframe::run_native(
         "onair",
         native,
-        Box::new(move |cc| Ok(Box::new(OnAirApp::new(cc, opts)))),
+        Box::new(move |cc| Ok(Box::new(Receivers::new(cc, opts)))),
     );
     if let Err(e) = result {
         eprintln!("onair: {e}");

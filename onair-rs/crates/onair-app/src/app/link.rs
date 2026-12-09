@@ -159,7 +159,9 @@ impl OnAirApp {
             }
         }
         push!(volume, s.volume, Command::SetVolume(s.volume));
-        push!(muted, s.muted, Command::SetMute(s.muted));
+        // only one receiver plays its sound
+        let mute = s.muted || self.silenced;
+        push!(muted, mute, Command::SetMute(mute));
         if self.sent.cleanup.as_ref() != Some(&s.cleanup) && self.send(Command::SetCleanupBank(s.cleanup.clone())) {
             self.sent.cleanup = Some(s.cleanup.clone());
         }

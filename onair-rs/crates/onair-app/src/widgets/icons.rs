@@ -22,6 +22,8 @@ pub enum Icon {
     Ham,
     /// Scan: a target.
     Scan,
+    Plus,
+    Close,
 }
 
 /// Paint `icon` centred in `rect` (it uses the smaller side).
@@ -71,6 +73,14 @@ pub fn paint_icon(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Ham => {
             let pts = vec![at(-0.9, 0.1), at(-0.5, 0.1), at(-0.3, -0.7), at(0.05, 0.75), at(0.35, -0.35), at(0.55, 0.1), at(0.9, 0.1)];
             p.add(Shape::line(pts, line));
+        }
+        Icon::Plus => {
+            p.line_segment([at(-0.8, 0.0), at(0.8, 0.0)], line);
+            p.line_segment([at(0.0, -0.8), at(0.0, 0.8)], line);
+        }
+        Icon::Close => {
+            p.line_segment([at(-0.6, -0.6), at(0.6, 0.6)], line);
+            p.line_segment([at(-0.6, 0.6), at(0.6, -0.6)], line);
         }
         Icon::Scan => {
             p.circle_stroke(c, r * 0.85, line);

@@ -56,7 +56,7 @@ impl OnAirApp {
             let id = p.id().to_owned();
             let mut open = self.s.open_panels.contains(&id);
             // a panel on the page of the workspace tab has no window too
-            if !open || self.page_panels.contains(&p.id()) {
+            if !open || self.background || self.page_panels.contains(&p.id()) {
                 continue;
             }
             egui::Window::new(p.title().to_owned())

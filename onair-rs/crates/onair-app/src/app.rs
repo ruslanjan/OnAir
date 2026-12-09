@@ -28,6 +28,7 @@ mod whole_span;
 use crate::engine_slot::EngineSlot;
 use crate::format::snap_offset;
 use crate::panels::{Panel as PlatformPanel, storage_key};
+use crate::receivers::rx_key;
 use crate::settings::{STORAGE_KEY, Settings, SourceType, Theme, Workspace, default_frequency};
 use crate::shot::Shot;
 use crate::widgets::about::about_window;
@@ -44,7 +45,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Options from the command line.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Options {
     pub screenshot: Option<std::path::PathBuf>,
     pub screenshot_frames: u64,
@@ -194,16 +195,28 @@ pub struct OnAirApp {
     starred: bool,
     /// The Identify tool of the plot is on: a click identifies a signal.
     identify_tool: bool,
+    /// The number of this receiver (1..=4), see `crate::receivers`.
+    pub(crate) rx_id: u8,
+    /// Another receiver plays its sound: this one is silent.
+    pub(crate) silenced: bool,
+    /// Not the receiver on the screen: the panels work, but draw nothing.
+    background: bool,
     /// Radio settings and the Tuner section.
     more: more::MoreUi,
 }
 
 impl OnAirApp {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> Self {
+        Self::with_id(&cc.egui_ctx, cc.storage, opts, 1)
+    }
+
+    /// Receiver `rx_id`; the receivers after the first keep their settings
+    /// under their own keys (`rx_key`).
+    pub fn with_id(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>, opts: Options, rx_id: u8) -> Self {
         let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
-        let s = match (&shot, cc.storage) {
-            (None, Some(st)) => eframe::get_value::<Settings>(st, STORAGE_KEY).unwrap_or_default(),
+        let s = match (&shot, storage) {
+            (None, Some(st)) => eframe::get_value::<Settings>(st, &rx_key(STORAGE_KEY, rx_id)).unwrap_or_default(),
             _ => Settings::default(),
         }
         .sanitized();
@@ -243,7 +256,7 @@ impl OnAirApp {
             view_pan: 0.0,
             followed_offset: None,
             wheel_acc: 0.0,
-            egui_ctx: cc.egui_ctx.clone(),
+            egui_ctx: ctx.clone(),
             repaint_tap: false,
             menu_freq: None,
             identify: None,
@@ -259,13 +272,16 @@ impl OnAirApp {
             memories_in: Vec::new(),
             starred: false,
             identify_tool: false,
+            rx_id,
+            silenced: false,
+            background: false,
             more: more::MoreUi::default(),
         };
-        if let Some(st) = cc.storage
+        if let Some(st) = storage
             && app.shot.is_none()
         {
             for p in &mut app.panels {
-                if let Some(text) = st.get_string(&storage_key(p.id())) {
+                if let Some(text) = st.get_string(&rx_key(&storage_key(p.id()), rx_id)) {
                     p.load(&text);
                 }
             }
@@ -433,10 +449,10 @@ impl eframe::App for OnAirApp {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         if self.shot.is_none() {
-            eframe::set_value(storage, STORAGE_KEY, &self.s);
+            eframe::set_value(storage, &rx_key(STORAGE_KEY, self.rx_id), &self.s);
             for p in &self.panels {
                 if let Some(text) = p.save() {
-                    storage.set_string(&storage_key(p.id()), text);
+                    storage.set_string(&rx_key(&storage_key(p.id()), self.rx_id), text);
                 }
             }
         }
