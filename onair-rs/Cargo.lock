@@ -2441,6 +2441,7 @@ name = "onair-ham"
 version = "0.1.0"
 dependencies = [
  "onair-core",
+ "onair_ax25",
  "serde",
  "serde_json",
 ]
