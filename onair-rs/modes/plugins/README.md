@@ -32,7 +32,7 @@ the plugin's **stderr** is its log (the last 50 lines are kept, `PluginRx::plugi
   dropped, positions only through `Decode::at` (checked).
 * Why not WASM: no WASM runtime that is pure Rust, mature and small enough was worth the dependency for this; a process is
   simpler, works with any language and isolates crashes and hangs. Nothing in this design stops a plugin program from doing
-  what any program the user runs can do: like the C++ host, install only plugins you trust (the README of `docs/plugins.md` says
+  what any program the user runs can do: like the C++ host, install only plugins you trust (`docs/plugins.md` says
   the same). OS sandboxing (seccomp, macOS sandbox) is left for later.
 
 ### Protocol, version 1
