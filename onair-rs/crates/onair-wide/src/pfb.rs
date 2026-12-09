@@ -66,7 +66,10 @@ impl Pfb {
     /// A bank of `bins` bins (a power of two, clamped to `MIN_BINS ..= MAX_BINS`)
     /// for input at `rate` samples per second.
     pub fn new(bins: usize, rate: f64) -> Pfb {
-        let m = bins.clamp(MIN_BINS, MAX_BINS).next_power_of_two().min(MAX_BINS);
+        let m = bins
+            .clamp(MIN_BINS, MAX_BINS)
+            .next_power_of_two()
+            .min(MAX_BINS);
         let rate = if rate.is_finite() && rate > 0.0 {
             rate
         } else {

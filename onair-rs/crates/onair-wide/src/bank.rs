@@ -20,8 +20,8 @@
 use crate::channel::{ChannelPath, Source};
 use crate::pfb::{Pfb, bins_for};
 use onair_core::{
-    Complex32, Decode, Hz, ImageOut, ModeId, ModeInfo, Receiver, RetuneRequest, RxOutput,
-    RxStatus, Station, TableOut,
+    Complex32, Decode, Hz, ImageOut, ModeId, ModeInfo, Receiver, RetuneRequest, RxOutput, RxStatus,
+    Station, TableOut,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -545,8 +545,8 @@ impl Bank {
             if self.scratch.is_empty() {
                 continue;
             }
-            let p = self.scratch.iter().map(|x| x.norm_sqr()).sum::<f32>()
-                / self.scratch.len() as f32;
+            let p =
+                self.scratch.iter().map(|x| x.norm_sqr()).sum::<f32>() / self.scratch.len() as f32;
             let db = 10.0 * p.max(1e-20).log10();
             c.level = if c.level < -190.0 {
                 db
@@ -630,9 +630,7 @@ impl Bank {
             }
             let rx = &mut c.rx;
             match catch_unwind(AssertUnwindSafe(|| rx.flush())) {
-                Ok(mut o) => {
-                    take_output(c, &mut o, self.out.as_deref(), &mut self.dropped_decodes)
-                }
+                Ok(mut o) => take_output(c, &mut o, self.out.as_deref(), &mut self.dropped_decodes),
                 Err(_) => failed.push(i),
             }
         }

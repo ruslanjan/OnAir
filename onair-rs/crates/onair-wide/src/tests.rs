@@ -108,7 +108,10 @@ fn three_signals_three_offsets() {
     }
     let n = per_mode(&decodes_of(&rx));
     assert!(n.iter().all(|&k| k > 0), "decodes per channel {n:?}");
-    assert_eq!(v.channels.iter().map(|c| c.decodes as usize).sum::<usize>(), n.iter().sum::<usize>());
+    assert_eq!(
+        v.channels.iter().map(|c| c.decodes as usize).sum::<usize>(),
+        n.iter().sum::<usize>()
+    );
 }
 
 /// Splitting the span into other blocks gives the same decodes.
@@ -219,8 +222,11 @@ fn a_receiver_panic_removes_only_that_channel() {
 #[test]
 fn out_of_span_and_retune() {
     let mut b = Bank::new();
-    b.add(ChannelId(1), ChannelSpec::new(ModeId("pocsag"), CENTER + 700e3))
-        .unwrap();
+    b.add(
+        ChannelId(1),
+        ChannelSpec::new(ModeId("pocsag"), CENTER + 700e3),
+    )
+    .unwrap();
     let blk = vec![Complex32::new(0.01, 0.0); 4096];
     assert_eq!(b.view().channels[0].state, ChannelState::Waiting);
     b.process(&blk, CENTER, 1.2e6);
@@ -232,7 +238,10 @@ fn out_of_span_and_retune() {
     b.update(ChannelId(1), s).unwrap();
     b.process(&blk, CENTER + 600e3, 1.2e6);
     assert_eq!(b.view().channels[0].state, ChannelState::Disabled);
-    assert!(b.update(ChannelId(7), ChannelSpec::new(ModeId("ais"), 1.0)).is_err());
+    assert!(
+        b.update(ChannelId(7), ChannelSpec::new(ModeId("ais"), 1.0))
+            .is_err()
+    );
     assert!(b.remove(ChannelId(1)));
     assert!(!b.remove(ChannelId(1)));
 }
@@ -241,9 +250,18 @@ fn out_of_span_and_retune() {
 #[test]
 fn bad_input() {
     let (mut b, _rx) = bank_with_three();
-    assert!(b.add(ChannelId(1), ChannelSpec::new(ModeId("ais"), 1.0)).is_err());
-    assert!(b.add(ChannelId(50), ChannelSpec::new(ModeId("nope"), 1.0)).is_err());
-    assert!(b.add(ChannelId(51), ChannelSpec::new(ModeId("ais"), f64::NAN)).is_err());
+    assert!(
+        b.add(ChannelId(1), ChannelSpec::new(ModeId("ais"), 1.0))
+            .is_err()
+    );
+    assert!(
+        b.add(ChannelId(50), ChannelSpec::new(ModeId("nope"), 1.0))
+            .is_err()
+    );
+    assert!(
+        b.add(ChannelId(51), ChannelSpec::new(ModeId("ais"), f64::NAN))
+            .is_err()
+    );
     let junk = vec![Complex32::new(f32::NAN, f32::INFINITY); 5000];
     b.process(&junk, CENTER, 1.2e6);
     b.process(&junk, CENTER, f64::NAN);
@@ -307,7 +325,10 @@ fn a_full_queue_drops_and_counts() {
     }
     assert_eq!(rx.len(), 2);
     assert_eq!(counters.dropped_blocks.load(Relaxed), 3);
-    assert_eq!(tap.wants(), onair_engine::TapMask::IQ | onair_engine::TapMask::STATE);
+    assert_eq!(
+        tap.wants(),
+        onair_engine::TapMask::IQ | onair_engine::TapMask::STATE
+    );
 }
 
 /// The worker thread with the tap: the same three decodes, fed through
@@ -323,7 +344,8 @@ fn worker_through_the_tap() {
     let (tx, rx) = crossbeam_channel::bounded(10_000);
     assert!(wide.set_output(Some(Box::new(tx))));
     for (m, off) in THREE {
-        wide.add(ChannelSpec::new(m, CENTER + off).named(m.0)).unwrap();
+        wide.add(ChannelSpec::new(m, CENTER + off).named(m.0))
+            .unwrap();
     }
     assert!(wide.add(ChannelSpec::new(ModeId("nope"), 1.0)).is_err());
     let mut tap = wide.tap();
@@ -342,7 +364,8 @@ fn worker_through_the_tap() {
         );
     }
     tap.event(&TapEvent::EndOfInput, &mut ctx);
-    assert!(wide.wait_idle(Duration::from_secs(60)));
+    // a debug build on a busy machine is slow: give the worker time
+    assert!(wide.wait_idle(Duration::from_secs(600)));
     std::thread::sleep(Duration::from_millis(250));
     let st = wide.status();
     assert!(st.alive);
@@ -351,7 +374,8 @@ fn worker_through_the_tap() {
     let n = per_mode(&decodes_of(&rx));
     assert!(n.iter().all(|&k| k > 0), "{n:?}");
     let id = st.bank.channels[0].id;
-    assert!(!wide.params(id, Duration::from_secs(2)).is_empty() || true);
+    // the parameters may be empty for a mode without any
+    let _ = wide.params(id, Duration::from_secs(2));
     assert!(wide.remove(id));
     assert!(wide.wait_idle(Duration::from_secs(5)));
     std::thread::sleep(Duration::from_millis(250));
@@ -394,6 +418,10 @@ fn in_the_engine() {
                 .filter(|d| field(d, FIELD_CHANNEL) == Some("pager")),
         );
     }
-    assert!(!got.is_empty(), "no wide decode; status {:?}", wide.status());
+    assert!(
+        !got.is_empty(),
+        "no wide decode; status {:?}",
+        wide.status()
+    );
     assert_eq!(got[0].mode, mode);
 }

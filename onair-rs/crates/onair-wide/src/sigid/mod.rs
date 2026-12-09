@@ -330,7 +330,13 @@ fn kmeans(v: &[f64], k: usize) -> Option<([f64; 4], [usize; 4], f64)> {
         *cj = quantile(v, (j as f64 + 0.5) / k as f64);
     }
     let nearest = |c: &[f64; 4], x: f64| {
-        (1..k).fold(0, |b, j| if (x - c[j]).abs() < (x - c[b]).abs() { j } else { b })
+        (1..k).fold(0, |b, j| {
+            if (x - c[j]).abs() < (x - c[b]).abs() {
+                j
+            } else {
+                b
+            }
+        })
     };
     for _ in 0..25 {
         let mut s = [0.0; 4];
@@ -413,8 +419,10 @@ fn psd(x: &[Complex32], fs: f64, want_bin: f64) -> Psd {
     let dbv: Vec<f64> = (0..size)
         .map(|i| db(acc[(i + size / 2) % size] / segs / (ws * ws)))
         .collect();
-    // the floor: the median of the quietest half
-    let floor_db = quantile(&dbv, 0.25);
+    // the floor: the 10th percentile of the inner 92 % of the bins (the
+    // edges may be the roll-off of the radio's filter)
+    let e = size / 25;
+    let floor_db = quantile(&dbv[e..size - e], 0.10);
     Psd {
         db: dbv,
         bin_hz: fs / size as f64,
@@ -427,8 +435,8 @@ impl Psd {
         (i as f64 - (self.db.len() / 2) as f64) * self.bin_hz
     }
     fn index(&self, hz: f64) -> usize {
-        ((hz / self.bin_hz).round() + (self.db.len() / 2) as f64).clamp(0.0, (self.db.len() - 1) as f64)
-            as usize
+        ((hz / self.bin_hz).round() + (self.db.len() / 2) as f64)
+            .clamp(0.0, (self.db.len() - 1) as f64) as usize
     }
 
     /// Runs of bins above floor + thr (3-bin smoothed), joined over small gaps.
@@ -605,7 +613,13 @@ fn gate(w: &mut Work, f: &mut Features, sig_bw: f64) {
         return;
     }
     let p: Vec<f64> = (0..nb)
-        .map(|b| w.y[b * bl..(b + 1) * bl].iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / bl as f64)
+        .map(|b| {
+            w.y[b * bl..(b + 1) * bl]
+                .iter()
+                .map(|v| v.norm_sqr() as f64)
+                .sum::<f64>()
+                / bl as f64
+        })
         .collect();
     let lo = quantile(&p, 0.10).max(w.noise);
     let mut hi = quantile(&p, 0.90);
@@ -639,7 +653,8 @@ fn gate(w: &mut Work, f: &mut Features, sig_bw: f64) {
         while e < nb && ob[e] {
             e += 1;
         }
-        w.runs.push((b.saturating_sub(1) * bl, ((e + 1) * bl).min(m)));
+        w.runs
+            .push((b.saturating_sub(1) * bl, ((e + 1) * bl).min(m)));
         lens.push((e - b) as f64 * bl as f64 / w.fsd);
         b = e;
     }
@@ -936,7 +951,11 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     let (lo, hi) = if region {
         (o.lo_hz, o.hi_hz)
     } else {
-        match sp.regions(6.0).into_iter().max_by(|a, b| a.power_db.total_cmp(&b.power_db)) {
+        match sp
+            .regions(6.0)
+            .into_iter()
+            .max_by(|a, b| a.power_db.total_cmp(&b.power_db))
+        {
             Some(r) => (r.lo_hz - 2.0 * sp.bin_hz, r.hi_hz + 2.0 * sp.bin_hz),
             None => (0.0, 0.0),
         }
@@ -1006,7 +1025,13 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     {
         let m = w.y.len().min(1 << 20);
         let z: Vec<Complex32> = (0..m)
-            .map(|i| if w.core[i] { w.y[i] } else { Complex32::default() })
+            .map(|i| {
+                if w.core[i] {
+                    w.y[i]
+                } else {
+                    Complex32::default()
+                }
+            })
             .collect();
         let p = power_spec(&z);
         let tol = (4.0 * w.fsd / p.len() as f64).max((0.04 * sig_w).min(400.0));
@@ -1042,13 +1067,53 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
             }
         })
         .collect();
-    let (le, _pe) = rate_line(&env, w.fsd, fmin.max(0.25 * sig_w), fmax);
-    let (ld, _pd) = rate_line(&dsq, w.fsd, fmin, fmax);
+    let (le, pe) = rate_line(&env, w.fsd, fmin.max(0.25 * sig_w), fmax);
+    let (ld, pd) = rate_line(&dsq, w.fsd, fmin, fmax);
+    // The strongest line is not always the symbol rate: the rates of the
+    // table with a line of their own (dB, rate), strongest first.
+    let table_lines = || {
+        let mut out: Vec<(f64, f64)> = Vec::new();
+        let mut seen: Vec<f64> = Vec::new();
+        for sg in sigs.iter().filter(|s| s.k.source == 0) {
+            for &r in sg.k.rates {
+                if r < 30.0 || r < fmin || r > fmax || seen.contains(&r) {
+                    continue;
+                }
+                seen.push(r);
+                let mut d = 0.0;
+                let a = find_line(&pd, w.fsd, r * 0.99, r * 1.01);
+                if a.ok {
+                    d = a.db;
+                }
+                if r >= 0.25 * sig_w {
+                    let b = find_line(&pe, w.fsd, r * 0.99, r * 1.01);
+                    if b.ok {
+                        d = f64::max(d, b.db - 4.0);
+                    }
+                }
+                if d >= 9.0 {
+                    out.push((d, r));
+                }
+            }
+        }
+        out.sort_by(|a, b| b.0.total_cmp(&a.0));
+        out.truncate(4);
+        out
+    };
     // tones in the discriminator (analog FM with a tone), the FM pilot
     let mut tone_frac = 0.0;
     {
         let z: Vec<Complex32> = (0..w.d.len())
-            .map(|i| Complex32::new(if w.on[i] { (w.d[i] as f64 - dm) as f32 } else { 0.0 }, 0.0))
+            .map(|i| {
+                Complex32::new(
+                    if w.on[i] {
+                        (w.d[i] as f64 - dm) as f32
+                    } else {
+                        0.0
+                    },
+                    0.0,
+                )
+            })
             .collect();
         let p = power_spec(&z);
         let t = find_line(&p, w.fsd, 20.0, 0.45 * w.fsd);
@@ -1099,30 +1164,62 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
             f.module = Mod::Fm;
         } else {
             let line_min = if f.duty < 0.5 { 7.0 } else { 9.0 };
-            let rl = if ld.ok && ld.db > line_min {
+            let mut rl = if ld.ok && ld.db > line_min {
                 ld
             } else if le.ok && le.db > line_min {
                 le
             } else {
                 Line::default()
             };
+            let tl = table_lines();
+            if !rl.ok
+                && let Some(&(d, r)) = tl.first()
+            {
+                rl = Line {
+                    hz: r,
+                    db: d,
+                    ok: true,
+                };
+            }
             if rl.ok && rl.hz >= sig_w / 30.0 && tone_frac < 0.85 {
-                let mut rs = snap(sigs, rl.hz);
+                // the rate whose symbols fall into the cleanest levels
+                let first = snap(sigs, rl.hz);
+                let mut rs = first;
+                let mut best_q = f64::MAX;
+                let mut cands = vec![first];
+                cands.extend(
+                    tl.iter()
+                        .map(|t| t.1)
+                        .filter(|r| (r / first - 1.0).abs() > 0.02),
+                );
+                for &c in &cands {
+                    smooth(&mut w, c);
+                    let mut g = f.clone();
+                    if fsk_test(&w, &mut g, c).is_none() {
+                        continue;
+                    }
+                    let gap = if g.fsk_levels == 4 {
+                        g.dev_hz[2] - g.dev_hz[1]
+                    } else {
+                        g.dev_hz[1] - g.dev_hz[0]
+                    };
+                    let q = g.dev_spread / gap.max(1e-9) * if c == first { 1.0 } else { 1.15 };
+                    if q < best_q {
+                        best_q = q;
+                        rs = c;
+                    }
+                }
                 // a sharply keyed FSK can show its second harmonic: try half the rate
                 smooth(&mut w, rs);
                 let mut g = f.clone();
                 if let Some((sy, m2)) = fsk_test(&w, &mut g, rs) {
                     let lv: Vec<i32> = sy
                         .iter()
-                        .map(|&s| {
-                            if s.is_nan() {
-                                -1
-                            } else {
-                                (s > m2) as i32
-                            }
-                        })
+                        .map(|&s| if s.is_nan() { -1 } else { (s > m2) as i32 })
                         .collect();
-                    let pairs = lv.chunks(2).filter(|c| c.len() == 2 && c[0] >= 0 && c[1] >= 0);
+                    let pairs = lv
+                        .chunks(2)
+                        .filter(|c| c.len() == 2 && c[0] >= 0 && c[1] >= 0);
                     let (mut agree, mut np) = (0, 0);
                     for c in pairs {
                         np += 1;
@@ -1171,7 +1268,11 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     }
     if f.module == Mod::Unknown {
         // linear modulation from the lines of (x/|x|)^n near the centre
-        let mut rs = if le.ok && le.db > 9.0 { snap(sigs, le.hz) } else { 0.0 };
+        let mut rs = if le.ok && le.db > 9.0 {
+            snap(sigs, le.hz)
+        } else {
+            0.0
+        };
         if rs > 0.0 && snap(sigs, rs) == rs && snap(sigs, rs / 2.0) != rs / 2.0 {
             rs = snap(sigs, rs / 2.0);
         }
@@ -1179,11 +1280,19 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
             f.sym_rate = rs;
             f.sym_line_db = le.db;
         }
-        let near = |j: usize, k: f64| f.line_db[j] > 18.0 && f.line_hz[j].abs() < (0.05 * sig_w * k).max(3.0 * w.fsd / w.p[j].len().max(1) as f64);
+        let near = |j: usize, k: f64| {
+            f.line_db[j] > 18.0
+                && f.line_hz[j].abs()
+                    < (0.05 * sig_w * k).max(3.0 * w.fsd / w.p[j].len().max(1) as f64)
+        };
         f.module = if near(1, 2.0) && f.line_db[0] < f.line_db[1] - 6.0 {
             Mod::Bpsk
         } else if near(2, 4.0) {
-            if f.env_kurt > 1.5 { Mod::Qam } else { Mod::Qpsk }
+            if f.env_kurt > 1.5 {
+                Mod::Qam
+            } else {
+                Mod::Qpsk
+            }
         } else if near(3, 8.0) {
             Mod::Psk8
         } else if f.carrier_db > 12.0 {
@@ -1201,13 +1310,7 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     if matches!(f.module, Mod::Fsk2 | Mod::Gmsk) && !syms.is_empty() {
         let bits: Vec<u8> = syms
             .iter()
-            .map(|&s| {
-                if s.is_nan() {
-                    255
-                } else {
-                    (s > mid) as u8
-                }
-            })
+            .map(|&s| if s.is_nan() { 255 } else { (s > mid) as u8 })
             .collect();
         pocsag_hits = Some(count_word(&bits, 0x7CD2_15D8, 32, 2));
         if (f.sym_rate - 9600.0).abs() < 100.0 {
@@ -1227,7 +1330,10 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
         if nb >= 60 {
             let pb: Vec<f64> = (0..nb)
                 .map(|b| {
-                    (w.y[b * bl..(b + 1) * bl].iter().map(|v| v.norm_sqr() as f64).sum::<f64>()
+                    (w.y[b * bl..(b + 1) * bl]
+                        .iter()
+                        .map(|v| v.norm_sqr() as f64)
+                        .sum::<f64>()
                         / bl as f64
                         - w.noise)
                         .max(0.0)
@@ -1280,11 +1386,26 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
         if f.module == k.module {
             rule(&mut c, 35.0, 35.0, format!("modulation {mn} fits"));
         } else if accepted {
-            rule(&mut c, 25.0, 35.0, format!("modulation {mn} is one it can show as"));
+            rule(
+                &mut c,
+                25.0,
+                35.0,
+                format!("modulation {mn} is one it can show as"),
+            );
         } else if related(f.module, k.module) {
-            rule(&mut c, 8.0, 35.0, format!("modulation {mn} is related to its own"));
+            rule(
+                &mut c,
+                8.0,
+                35.0,
+                format!("modulation {mn} is related to its own"),
+            );
         } else {
-            rule(&mut c, -25.0, 35.0, format!("modulation {mn} is not what it uses"));
+            rule(
+                &mut c,
+                -25.0,
+                35.0,
+                format!("modulation {mn} is not what it uses"),
+            );
         }
         if !k.rates.is_empty() {
             if k.module == Mod::Ofdm {
@@ -1296,11 +1417,26 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
                         .fold(f64::MAX, f64::min);
                     let tu = f.ofdm_tu_sec * 1e6;
                     if e < 0.03 {
-                        rule(&mut c, 30.0, 30.0, format!("OFDM useful symbol {tu:.4} us matches"));
+                        rule(
+                            &mut c,
+                            30.0,
+                            30.0,
+                            format!("OFDM useful symbol {tu:.4} us matches"),
+                        );
                     } else if e < 0.08 {
-                        rule(&mut c, 12.0, 30.0, format!("OFDM useful symbol {tu:.4} us is close"));
+                        rule(
+                            &mut c,
+                            12.0,
+                            30.0,
+                            format!("OFDM useful symbol {tu:.4} us is close"),
+                        );
                     } else {
-                        rule(&mut c, -12.0, 30.0, format!("OFDM useful symbol {tu:.4} us does not match"));
+                        rule(
+                            &mut c,
+                            -12.0,
+                            30.0,
+                            format!("OFDM useful symbol {tu:.4} us does not match"),
+                        );
                     }
                 }
             } else if f.sym_rate > 0.0 {
@@ -1313,27 +1449,46 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
                 if e < 0.02 {
                     rule(&mut c, 25.0, 25.0, format!("symbol rate {r:.0} Bd matches"));
                 } else if e < 0.06 {
-                    rule(&mut c, 12.0, 25.0, format!("symbol rate {r:.0} Bd is close"));
+                    rule(
+                        &mut c,
+                        12.0,
+                        25.0,
+                        format!("symbol rate {r:.0} Bd is close"),
+                    );
                 } else {
-                    rule(&mut c, -15.0, 25.0, format!("symbol rate {r:.0} Bd does not match"));
+                    rule(
+                        &mut c,
+                        -15.0,
+                        25.0,
+                        format!("symbol rate {r:.0} Bd does not match"),
+                    );
                 }
             } else {
-                rule(&mut c, 0.0, 25.0, "no symbol rate found, one was expected".into());
+                rule(
+                    &mut c,
+                    0.0,
+                    25.0,
+                    "no symbol rate found, one was expected".into(),
+                );
             }
         }
         if !k.bw.is_empty() && f.obw_hz > 0.0 {
             let analog = k.rates.is_empty() && matches!(k.module, Mod::Am | Mod::Fm | Mod::Carrier);
-            let lr = k
-                .bw
-                .iter()
-                .map(|b| (f.obw_hz / b).ln().abs())
-                .fold(f64::MAX, f64::min);
+            let lr =
+                k.bw.iter()
+                    .map(|b| (f.obw_hz / b).ln().abs())
+                    .fold(f64::MAX, f64::min);
             let wd = f.obw_hz;
             if analog {
                 if wd > 1.5 * k.bw[0] {
                     rule(&mut c, -10.0, 10.0, format!("width {wd:.0} Hz is too wide"));
                 } else if wd < 0.15 * k.bw[0] && k.module == Mod::Fm {
-                    rule(&mut c, -10.0, 10.0, format!("width {wd:.0} Hz is far narrower than this mode"));
+                    rule(
+                        &mut c,
+                        -10.0,
+                        10.0,
+                        format!("width {wd:.0} Hz is far narrower than this mode"),
+                    );
                 } else {
                     rule(&mut c, 10.0, 10.0, format!("width {wd:.0} Hz fits"));
                 }
@@ -1342,11 +1497,21 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
             } else if lr < 0.18 {
                 rule(&mut c, 8.0, 15.0, format!("width {wd:.0} Hz is close"));
             } else if lr < 0.4 {
-                rule(&mut c, 0.0, 15.0, format!("width {wd:.0} Hz is roughly right"));
+                rule(
+                    &mut c,
+                    0.0,
+                    15.0,
+                    format!("width {wd:.0} Hz is roughly right"),
+                );
             } else if lr < 1.0 {
                 rule(&mut c, -8.0, 15.0, format!("width {wd:.0} Hz is off"));
             } else {
-                rule(&mut c, -18.0, 15.0, format!("width {wd:.0} Hz does not fit"));
+                rule(
+                    &mut c,
+                    -18.0,
+                    15.0,
+                    format!("width {wd:.0} Hz does not fit"),
+                );
             }
         }
         if f.module == k.module && k.module == Mod::Fm && f.fm_pilot {
@@ -1356,11 +1521,26 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
             let outer = f.dev_hz[0].abs().max(f.dev_hz[f.fsk_levels - 1].abs());
             let e = (outer / k.dev_outer - 1.0).abs();
             if e < 0.15 {
-                rule(&mut c, 12.0, 12.0, format!("deviation +-{outer:.0} Hz matches"));
+                rule(
+                    &mut c,
+                    12.0,
+                    12.0,
+                    format!("deviation +-{outer:.0} Hz matches"),
+                );
             } else if e < 0.3 {
-                rule(&mut c, 5.0, 12.0, format!("deviation +-{outer:.0} Hz is close"));
+                rule(
+                    &mut c,
+                    5.0,
+                    12.0,
+                    format!("deviation +-{outer:.0} Hz is close"),
+                );
             } else {
-                rule(&mut c, -8.0, 12.0, format!("deviation +-{outer:.0} Hz does not match"));
+                rule(
+                    &mut c,
+                    -8.0,
+                    12.0,
+                    format!("deviation +-{outer:.0} Hz does not match"),
+                );
             }
         }
         match k.duty {
@@ -1372,28 +1552,61 @@ fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
         }
         if k.burst_ms > 0.0 && f.bursts >= 3 {
             if (f.burst_ms / k.burst_ms).ln().abs() < 0.35 {
-                rule(&mut c, 10.0, 10.0, format!("bursts of {:.3} ms match", f.burst_ms));
+                rule(
+                    &mut c,
+                    10.0,
+                    10.0,
+                    format!("bursts of {:.3} ms match", f.burst_ms),
+                );
             } else {
-                rule(&mut c, -6.0, 10.0, format!("bursts of {:.3} ms do not match", f.burst_ms));
+                rule(
+                    &mut c,
+                    -6.0,
+                    10.0,
+                    format!("bursts of {:.3} ms do not match", f.burst_ms),
+                );
             }
         }
         if k.period_ms > 0.0 && f.burst_period_ms > 0.0 {
             if (f.burst_period_ms / k.period_ms).ln().abs() < 0.1 {
-                rule(&mut c, 10.0, 10.0, format!("burst period {:.3} ms matches", f.burst_period_ms));
+                rule(
+                    &mut c,
+                    10.0,
+                    10.0,
+                    format!("burst period {:.3} ms matches", f.burst_period_ms),
+                );
             } else {
-                rule(&mut c, -6.0, 10.0, format!("burst period {:.3} ms does not match", f.burst_period_ms));
+                rule(
+                    &mut c,
+                    -6.0,
+                    10.0,
+                    format!("burst period {:.3} ms does not match", f.burst_period_ms),
+                );
             }
         }
         if !k.bands.is_empty() && o.rf_hz > 0.0 {
-            let inb = k.bands.chunks(2).any(|b| b.len() == 2 && rf >= b[0] && rf <= b[1]);
+            let inb = k
+                .bands
+                .chunks(2)
+                .any(|b| b.len() == 2 && rf >= b[0] && rf <= b[1]);
             if inb {
                 rule(&mut c, 12.0, 12.0, format!("{rf:.3} MHz is in its band"));
             } else {
-                rule(&mut c, -3.0, 12.0, format!("{rf:.3} MHz is outside its band"));
+                rule(
+                    &mut c,
+                    -3.0,
+                    12.0,
+                    format!("{rf:.3} MHz is outside its band"),
+                );
             }
         }
         if k.bands.is_empty() && at_usual(s) {
-            rule(&mut c, 12.0, 12.0, format!("{rf:.3} MHz is the mode's usual frequency"));
+            rule(
+                &mut c,
+                12.0,
+                12.0,
+                format!("{rf:.3} MHz is the mode's usual frequency"),
+            );
         }
         let hits = match k.sync {
             Sync::Pocsag => pocsag_hits,
@@ -1524,7 +1737,11 @@ fn summary(f: &Features) -> String {
     if f.duty >= 0.97 {
         s += ", continuous";
     } else {
-        s += &format!(", bursts ({:.0} % on, {:.3} ms)", f.duty * 100.0, f.burst_ms);
+        s += &format!(
+            ", bursts ({:.0} % on, {:.3} ms)",
+            f.duty * 100.0,
+            f.burst_ms
+        );
     }
     s
 }

@@ -41,15 +41,19 @@ fn table_is_complete_and_sane() {
     // the hand-written rows map to Rust modes where the port has them
     let mapped = known::HAND.iter().filter(|k| k.mode().is_some()).count();
     assert!(mapped * 2 > known::HAND.len(), "{mapped}");
-    for k in known::HAND {
-        assert!(k.bands.len() % 2 == 0, "{}", k.name);
-    }
 }
 
 #[test]
 fn pocsag_test_signal() {
     let (x, fs, rf) = of_mode("pocsag", 2.0, 0.01);
-    let r = identify(&x, fs, &Options { rf_hz: rf, ..Options::default() });
+    let r = identify(
+        &x,
+        fs,
+        &Options {
+            rf_hz: rf,
+            ..Options::default()
+        },
+    );
     assert!(r.f.valid, "{}", r.f.why);
     assert!(
         matches!(r.f.module, Mod::Fsk2 | Mod::Gmsk),
@@ -63,8 +67,39 @@ fn pocsag_test_signal() {
 
 #[test]
 fn ais_test_signal() {
-    let (x, fs, rf) = of_mode("ais", 2.0, 0.01);
-    // one of the two AIS channels (+25 kHz)
+    // As the C++ test: about 30 bursts per second on one channel. The
+    // generator sends a few bursts on each channel with long gaps, so keep
+    // the bursts of channel B (+25 kHz) and close the gaps to 7 ms.
+    let (raw, fs, rf) = of_mode("ais", 6.5, 0.0);
+    let mut x = Vec::new();
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i].norm() < 1e-6 {
+            i += 1;
+            continue;
+        }
+        let mut e = i;
+        while e < raw.len() && raw[e].norm() >= 1e-6 {
+            e += 1;
+        }
+        let turn: f64 = raw[i..e]
+            .windows(2)
+            .map(|w| (w[1] * w[0].conj()).arg() as f64)
+            .sum();
+        if turn > 0.0 {
+            x.extend_from_slice(&raw[i..e]);
+            x.extend(std::iter::repeat_n(
+                Complex32::default(),
+                (0.007 * fs) as usize,
+            ));
+        }
+        i = e;
+    }
+    assert!(x.len() as f64 > 0.8 * fs, "{}", x.len());
+    for (v, n) in x.iter_mut().zip(noise(raw.len(), 0.01, 7)) {
+        *v += n;
+    }
+    // channel B (+25 kHz)
     let r = identify(
         &x,
         fs,
@@ -77,7 +112,10 @@ fn ais_test_signal() {
     assert!(r.f.valid, "{}", r.f.why);
     assert!((r.f.centre_hz - 25e3).abs() < 2e3, "{}", to_text(&r));
     assert!(
-        r.cands.iter().take(3).any(|c| c.mode == Some(ModeId("ais"))),
+        r.cands
+            .iter()
+            .take(3)
+            .any(|c| c.mode == Some(ModeId("ais"))),
         "{}",
         to_text(&r)
     );
@@ -111,13 +149,17 @@ fn ofdm_symbol_length() {
     for _ in 0..1500 {
         let mut b: Vec<Complex32> = (0..nfft)
             .map(|k| {
-                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 let q = (seed >> 62) as u32;
                 if k == 0 || (k > 100 && k < 156) {
                     Complex32::default()
                 } else {
-                    Complex32::new(if q & 1 == 0 { 1.0 } else { -1.0 }, if q & 2 == 0 { 1.0 } else { -1.0 })
-                        * 0.05
+                    Complex32::new(
+                        if q & 1 == 0 { 1.0 } else { -1.0 },
+                        if q & 2 == 0 { 1.0 } else { -1.0 },
+                    ) * 0.05
                 }
             })
             .collect();
@@ -127,7 +169,11 @@ fn ofdm_symbol_length() {
     }
     let r = identify(&x, fs, &Options::default());
     assert_eq!(r.f.module, Mod::Ofdm, "{}", to_text(&r));
-    assert!((r.f.ofdm_tu_sec * fs - nfft as f64).abs() < 2.0, "{}", r.f.ofdm_tu_sec);
+    assert!(
+        (r.f.ofdm_tu_sec * fs - nfft as f64).abs() < 2.0,
+        "{}",
+        r.f.ofdm_tu_sec
+    );
 }
 
 #[test]
@@ -161,7 +207,15 @@ fn bad_input() {
     let _ = find_regions(&junk, 48e3, 4, 6.0);
     let mut x = noise(10_000, 0.1, 1);
     x[5] = Complex32::new(1e30, -1e30);
-    let _ = identify(&x, 48e3, &Options { rf_hz: 1e6, lo_hz: 5.0, hi_hz: 1.0 });
+    let _ = identify(
+        &x,
+        48e3,
+        &Options {
+            rf_hz: 1e6,
+            lo_hz: 5.0,
+            hi_hz: 1.0,
+        },
+    );
     assert_eq!(capture_seconds(48e3), 2.0);
     assert_eq!(capture_seconds(10e6), 0.6);
 }

@@ -63,9 +63,10 @@ pub fn snap_roll_off(a: f64) -> f64 {
         return 0.0;
     }
     let k = [0.05, 0.10, 0.15, 0.20, 0.25, 0.35];
-    k.iter()
-        .copied()
-        .fold(k[0], |b, v| if (v - a).abs() < (b - a).abs() { v } else { b })
+    k.iter().copied().fold(
+        k[0],
+        |b, v| if (v - a).abs() < (b - a).abs() { v } else { b },
+    )
 }
 
 fn to_db(v: f64) -> f64 {
@@ -82,13 +83,21 @@ pub fn detect_transponders(psd_db: &[f32], rate: f64, p: &TransponderParams) -> 
     }
     let bin = rate / n as f64;
     let lo = ((n / 2) as f64 - p.edge_frac * n as f64).round().max(0.0) as i64;
-    let hi = ((n / 2) as f64 + p.edge_frac * n as f64).round().min(n as f64) as i64;
+    let hi = ((n / 2) as f64 + p.edge_frac * n as f64)
+        .round()
+        .min(n as f64) as i64;
     if hi - lo < 64 {
         return out;
     }
     let mut lin: Vec<f64> = psd_db
         .iter()
-        .map(|&d| if d.is_finite() { 10f64.powf(d as f64 / 10.0) } else { 1e-30 })
+        .map(|&d| {
+            if d.is_finite() {
+                10f64.powf(d as f64 / 10.0)
+            } else {
+                1e-30
+            }
+        })
         .collect();
     // the SDR's DC spike
     {
@@ -103,7 +112,9 @@ pub fn detect_transponders(psd_db: &[f32], rate: f64, p: &TransponderParams) -> 
             let mid = nb.len() / 2;
             nb.select_nth_unstable_by(mid, |a, b| a.total_cmp(b));
             let med = nb[mid];
-            let pk = ((c - w)..=(c + w)).map(|k| lin[k as usize]).fold(0.0, f64::max);
+            let pk = ((c - w)..=(c + w))
+                .map(|k| lin[k as usize])
+                .fold(0.0, f64::max);
             if pk > 2.0 * med {
                 for k in (c - w)..=(c + w) {
                     lin[k as usize] = med;
@@ -157,7 +168,11 @@ pub fn detect_transponders(psd_db: &[f32], rate: f64, p: &TransponderParams) -> 
         };
         let max_slope = 20.0 / (hi - lo) as f64;
         fb = fb.clamp(-max_slope, max_slope);
-        fa = if cnt > 0.0 { (sy - fb * sx) / cnt } else { -200.0 };
+        fa = if cnt > 0.0 {
+            (sy - fb * sx) / cnt
+        } else {
+            -200.0
+        };
         let mut worst = None;
         let mut wr = 1.5;
         for i in 0..xs.len() {

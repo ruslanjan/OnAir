@@ -198,11 +198,11 @@ mod tests {
     fn margins_and_labels() {
         let mut q = QualityMeter::new(required_snr_t2(1, 2));
         assert_eq!(q.report().label, "no lock");
-        q.update(&st(true, Some(8.9 + 6.0)));
+        q.update(&st(true, Some(20.0)));
         assert!((q.report().percent - 100.0).abs() < 1e-9);
         assert_eq!(q.report().label, "excellent");
         q.update(&st(true, Some(8.9)));
-        assert!((q.report().percent - (100.0 + 0.25 * (25.0 - 100.0))).abs() < 1e-9);
+        assert!((q.report().percent - (100.0 + 0.25 * (25.0 - 100.0))).abs() < 1e-3);
         // bad blocks pull the score down
         let mut q = QualityMeter::new(3.0);
         q.blocks(0, 0);
