@@ -3419,7 +3419,13 @@ dependencies = [
 name = "onair-scan"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
  "onair-core",
+ "onair-engine",
+ "regex",
+ "rustfft",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

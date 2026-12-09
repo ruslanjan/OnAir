@@ -9,3 +9,9 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
+onair-engine.workspace = true
+crossbeam-channel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rustfft.workspace = true
+regex = "1.13"
