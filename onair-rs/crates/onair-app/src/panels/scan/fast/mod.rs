@@ -178,6 +178,7 @@ impl FastPanel {
     pub(super) fn save_hit(&mut self, cx: &mut PanelCtx<'_>, h: &Hit) {
         let mode = guess_mode(h.freq_hz);
         cx.add_memory(NewMemory {
+            toggle: false,
             freq_hz: h.freq_hz,
             mode: mode.into(),
             name: format!("{mode} {:.4}", h.freq_hz / 1e6),

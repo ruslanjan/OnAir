@@ -66,6 +66,26 @@ pub fn parse_stat_cpu(text: &str) -> Option<f64> {
 }
 
 impl OnAirApp {
+    /// For the receiver row: receiving or not, and "FM broadcast 98.000 MHz".
+    pub(crate) fn rx_summary(&self) -> (bool, String) {
+        let freq = if self.snap.center > 0.0 { self.snap.center } else { self.s.center } + self.s.offset;
+        (self.snap.running, format!("{}  {:.3} MHz", registry::name(self.s.mode), freq / 1e6))
+    }
+
+    /// A frame of a receiver that is not on the screen: the engine's data
+    /// goes to the panels (recorders, logs) and the settings to the engine.
+    pub(crate) fn background(&mut self, ctx: &egui::Context) {
+        self.background = true;
+        self.poll();
+        self.run_panels(ctx);
+        self.sync();
+        self.background = false;
+    }
+
+    pub(crate) fn running(&self) -> bool {
+        self.snap.running
+    }
+
     pub(super) fn status_bar(&self, ui: &mut Ui) {
         let snap = &self.snap;
         ui.horizontal(|ui| {
@@ -82,7 +102,7 @@ impl OnAirApp {
             ui.weak("mode");
             ui.label(RichText::new(registry::name(self.s.mode)).monospace());
             ui.separator();
-            ui.label("RX 1").on_hover_text(if snap.source.is_empty() { "no source".to_owned() } else { snap.source.clone() });
+            ui.label(format!("RX {}", self.rx_id)).on_hover_text(if snap.source.is_empty() { "no source".to_owned() } else { snap.source.clone() });
             ui.weak(format_rate(snap.sample_rate));
             ui.separator();
             ui.weak("cpu");

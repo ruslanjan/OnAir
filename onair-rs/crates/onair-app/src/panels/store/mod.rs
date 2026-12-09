@@ -33,6 +33,7 @@ mod backups;
 mod bandplans;
 mod history;
 mod memories;
+mod memory_star;
 mod presets;
 #[cfg(test)]
 mod tests;

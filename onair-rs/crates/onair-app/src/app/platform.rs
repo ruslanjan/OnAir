@@ -56,13 +56,15 @@ impl OnAirApp {
             let id = p.id().to_owned();
             let mut open = self.s.open_panels.contains(&id);
             // a panel on the page of the workspace tab has no window too
-            if !open || self.page_panels.contains(&p.id()) {
+            if !open || self.background || self.page_panels.contains(&p.id()) {
                 continue;
             }
             egui::Window::new(p.title().to_owned())
                 .id(egui::Id::unique(("platform-panel", p.id())))
                 .open(&mut open)
                 .default_size([420.0, 320.0])
+                // below the top bar, beside the left panel (not over the Start button)
+                .default_pos([380.0, 150.0])
                 .resizable(true)
                 .show(ctx, |ui| p.ui(ui, &mut cx));
             if !open {
@@ -163,12 +165,44 @@ impl OnAirApp {
         }
     }
 
+    /// The star of the top bar: store the tuned frequency and mode in the
+    /// memories, or remove them when they are there (the Memory panel does
+    /// it in the next frame).
+    pub(super) fn toggle_star(&mut self) {
+        let (freq, mode) = (self.s.center + self.s.offset, self.s.mode);
+        if !freq.is_finite() || freq <= 0.0 {
+            return;
+        }
+        let info = onair_modes::registry::info(mode);
+        self.memories_next.push(crate::panels::NewMemory {
+            freq_hz: freq,
+            mode: mode.0.to_owned(),
+            name: format!("{} {:.4} MHz", info.map_or(mode.0, |i| i.name), freq / 1e6),
+            group: String::new(),
+            bandwidth_hz: info.map_or(0.0, |i| i.bandwidth),
+            toggle: true,
+        });
+        // lit at once; the panel confirms it in the next frame
+        self.starred = !self.starred;
+        self.egui_ctx.request_repaint();
+    }
+
     /// Do what the panels asked for.
     pub(super) fn apply_requests(&mut self, req: Requests) {
         for id in req.open {
             self.open_panel(id);
         }
         self.memories_next.extend(req.memories);
+        if let Some(b) = req.starred {
+            self.starred = b;
+        }
+        if let Some(p) = req.open_file {
+            // rate and centre come from the file (SigMF, WAV header or name)
+            let f = &mut self.s.source;
+            (f.kind, f.file_path) = (crate::settings::SourceType::File, p);
+            f.file_rate.clear();
+            f.file_center.clear();
+        }
         if req.start && !self.snap.running {
             self.start();
         }

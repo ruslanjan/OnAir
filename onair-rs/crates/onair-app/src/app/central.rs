@@ -17,6 +17,7 @@ use super::plot_mouse::read_wheel;
 use crate::format::{format_rate, mode_band, snap_offset};
 use crate::settings::{MAX_ZOOM, SourceType};
 use crate::widgets::spectrum::{Band, CENTER_COLOR, SpectrumOut, SpectrumParams, TunePlan, paint_center_arrow, tune_plan};
+use crate::widgets::waterfall_scale::paint_scales;
 use crate::widgets::view::{FreqView, bin_range, max_zoom_for};
 use egui::{Align2, Color32, CursorIcon, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
 use onair_core::Hz;
@@ -229,6 +230,7 @@ impl OnAirApp {
             ui.weak(if self.snap.running { "running" } else { "stopped" });
             ui.separator();
             ui.toggle_value(&mut self.s.show_labels, "Labels").on_hover_text("The channel label on the spectrum");
+            self.plot_tool_buttons(ui);
             self.whole_span_buttons(ui);
             if ui
                 .add_enabled(self.s.zoom > 1.0, egui::Button::new("Panorama"))
@@ -428,6 +430,7 @@ impl OnAirApp {
             painter.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.0, marker));
         }
         paint_center_arrow(&painter, rect, axis.x(band.center));
+        paint_scales(&painter, rect, self.s.colormap, out.wf_range, super::SPECTRUM_FPS, ui.ctx().pixels_per_point());
         if !snap.running {
             let msg = match (self.engine.is_ok(), self.engine.error()) {
                 (false, Some(_)) => "No engine. Press Start to try again.",

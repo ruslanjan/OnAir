@@ -135,16 +135,19 @@ impl Panel for OutputPanel {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct RecSaved {
-    dir: String,
-    gated: bool,
-    split: bool,
-    gate_db: f64,
-    hang_sec: f64,
-    clean: bool,
-    iq_format: String,
-    iq_channel: bool,
-    sigmf: bool,
-    pattern: String,
+    pub(super) dir: String,
+    pub(super) gated: bool,
+    pub(super) split: bool,
+    pub(super) gate_db: f64,
+    pub(super) hang_sec: f64,
+    pub(super) clean: bool,
+    pub(super) iq_format: String,
+    pub(super) iq_channel: bool,
+    pub(super) sigmf: bool,
+    pub(super) pattern: String,
+    pub(super) format: AudioFormat,
+    /// Go on when the mode or the frequency changes, or the receiver stops.
+    pub(super) keep: bool,
 }
 
 impl Default for RecSaved {
@@ -161,6 +164,8 @@ impl Default for RecSaved {
             iq_channel: false,
             sigmf: true,
             pattern: String::new(),
+            format: AudioFormat::Wav,
+            keep: false,
         }
     }
 }
@@ -181,11 +186,15 @@ pub(super) fn iq_format(s: &str) -> IqFormat {
 
 #[derive(Default)]
 pub(super) struct RecorderPanel {
-    audio: AudioRecorder,
-    iq: IqRecorder,
-    s: RecSaved,
+    pub(super) audio: AudioRecorder,
+    pub(super) iq: IqRecorder,
+    pub(super) s: RecSaved,
     cleanup: CleanupSettings,
-    error: String,
+    pub(super) error: String,
+    /// The mode and the frequency the audio recording started in.
+    pub(super) started: (String, f64),
+    /// The recordings folder, for the Recording library panel.
+    pub(super) dir_out: Arc<std::sync::Mutex<String>>,
 }
 
 impl RecorderPanel {
@@ -199,12 +208,14 @@ impl RecorderPanel {
             gate_db: self.s.gate_db,
             hang_sec: self.s.hang_sec,
             cleanup: self.s.clean.then(|| self.cleanup.clone()),
+            format: if mp3_available() { self.s.format } else { AudioFormat::Wav },
             ..Default::default()
         };
         if o.cleanup.is_none() {
             o = o.with_cleanup(live);
         }
         self.error = self.audio.start(&p, o).err().unwrap_or_default();
+        self.started = (mode.to_owned(), freq);
     }
 
     pub(super) fn start_iq(&mut self, cx: &PanelCtx<'_>) {
@@ -233,100 +244,6 @@ impl RecorderPanel {
         };
         self.error = self.iq.start(&p, o).err().unwrap_or_default();
     }
-
-    /// The Record section of the left panel: the C++ app's two rows
-    /// (Record IQ + format, SigMF; Record audio + format; Skip silence, Split).
-    pub(super) fn record_slot(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
-        let red = egui::Color32::from_rgb(220, 60, 50);
-        ui.horizontal(|ui| {
-            let on = self.iq.active();
-            let label = if on {
-                egui::RichText::new("Stop IQ").color(red)
-            } else {
-                egui::RichText::new("Record IQ")
-            };
-            if ui
-                .add(egui::Button::new(label).selected(on))
-                .on_hover_text("Record the radio's IQ samples to a file")
-                .clicked()
-            {
-                if on {
-                    self.iq.stop();
-                } else {
-                    self.start_iq(cx);
-                }
-            }
-            ui.add_enabled_ui(!on, |ui| {
-                egui::ComboBox::from_id_salt("side-iq-fmt")
-                    .selected_text(self.s.iq_format.clone())
-                    .width(64.0)
-                    .show_ui(ui, |ui| {
-                        for (n, _) in IQ_FORMATS {
-                            ui.selectable_value(&mut self.s.iq_format, (*n).to_owned(), *n);
-                        }
-                    });
-            });
-            ui.checkbox(&mut self.s.sigmf, "SigMF")
-                .on_hover_text("Write a SigMF metadata file beside the IQ file");
-        });
-        ui.horizontal(|ui| {
-            let on = self.audio.active();
-            let label = if on {
-                egui::RichText::new("Stop audio").color(red)
-            } else {
-                egui::RichText::new("Record audio")
-            };
-            if ui
-                .add(egui::Button::new(label).selected(on))
-                .on_hover_text("Record the sound of the channel")
-                .clicked()
-            {
-                if on {
-                    self.audio.stop();
-                } else {
-                    self.start_audio(cx.mode.0, cx.center + cx.offset, &cx.snapshot.cleanup.settings);
-                }
-            }
-            ui.add_enabled_ui(false, |ui| {
-                egui::ComboBox::from_id_salt("side-audio-fmt")
-                    .selected_text("WAV")
-                    .width(64.0)
-                    .show_ui(ui, |_| {});
-            })
-            .response
-            .on_disabled_hover_text(
-                "Audio is saved as WAV. Other formats (MP3) are not available yet.",
-            );
-        });
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.s.gated, "Skip silence")
-                .on_hover_text("Save only while there is signal");
-            ui.add_enabled(
-                self.s.gated,
-                egui::Checkbox::new(&mut self.s.split, "Split"),
-            )
-            .on_hover_text("One file for each transmission");
-        });
-        let (q, a) = (self.iq.stats(), self.audio.stats());
-        if q.active {
-            ui.weak(format!("IQ {:.1} s, {}", q.seconds, mb(q.bytes)));
-        }
-        if a.active {
-            ui.weak(format!("audio {:.1} s, {} files", a.seconds, a.files));
-        }
-        for e in [&q.error, &a.error, &self.error] {
-            if !e.is_empty() {
-                ui.colored_label(egui::Color32::LIGHT_RED, e);
-            }
-        }
-        if ui
-            .small_button("Recorder…")
-            .on_hover_text("Folder, names and the other recorder settings")
-            .clicked()
-        {
-            cx.open_panel("audio_recorder");
-        }
-    }
 }
 
 impl Panel for RecorderPanel {
@@ -345,6 +262,9 @@ impl Panel for RecorderPanel {
         self.iq.stop();
         engine.add_tap(self.audio.tap());
         engine.add_tap(self.iq.tap());
+    }
+    fn tick(&mut self, cx: &mut PanelCtx<'_>) {
+        self.keep_or_stop(cx);
     }
     fn slot_ui(&mut self, slot: Slot, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> bool {
         if slot != Slot::Record {

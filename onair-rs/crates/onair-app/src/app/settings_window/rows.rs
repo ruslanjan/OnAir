@@ -223,6 +223,15 @@ pub fn rows() -> Vec<Row> {
         },
         Row {
             cat: Category::Radio,
+            label: "Correct IQ imbalance",
+            keys: "iq imbalance image mirror",
+            differs: |s, d| s.iq_correction != d.iq_correction,
+            ui: |ui, s| {
+                ui.checkbox(&mut s.iq_correction, "");
+            },
+        },
+        Row {
+            cat: Category::Radio,
             label: "Frequency correction (ppm)",
             keys: "ppm clock calibration",
             differs: |s, d| s.ppm != d.ppm,

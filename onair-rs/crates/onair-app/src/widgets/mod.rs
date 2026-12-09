@@ -7,6 +7,7 @@ pub mod about;
 pub mod cleanup_popup;
 pub mod codecs;
 pub mod decodes;
+pub mod icons;
 pub mod mode_picker;
 pub mod outputs;
 pub mod radio_settings;
@@ -17,6 +18,7 @@ pub mod toolbar;
 pub mod tuner;
 pub mod view;
 pub mod waterfall;
+pub mod waterfall_scale;
 #[cfg(test)]
 mod more_tests;
 #[cfg(test)]
