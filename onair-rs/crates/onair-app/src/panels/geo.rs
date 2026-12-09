@@ -14,7 +14,9 @@
 //! * Propagation: HF circuit prediction, path loss, link budgets.
 
 use super::{Panel, PanelCtx, PanelGroup};
-use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, TextureHandle, TextureOptions, Ui, Vec2};
+use egui::{
+    Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, TextureHandle, TextureOptions, Ui, Vec2,
+};
 use onair_core::ModeId;
 use onair_geo::airports::{AirportDb, airband_channels};
 use onair_geo::locator::{great_circle, to_dms, to_locator};
@@ -204,7 +206,10 @@ impl MapPanel {
         let frame = self.frame;
         if let Some(t) = self.textures.get_mut(&k) {
             t.1 = frame;
-            return Some((t.0.id(), Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0))));
+            return Some((
+                t.0.id(),
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            ));
         }
         for up in 1..=4u8 {
             if k.z < up {
@@ -219,7 +224,10 @@ impl MapPanel {
                 t.1 = frame;
                 let n = f32::from(1u8 << up);
                 let (fx, fy) = ((k.x - (p.x << up)) as f32, (k.y - (p.y << up)) as f32);
-                let uv = Rect::from_min_max(Pos2::new(fx / n, fy / n), Pos2::new((fx + 1.0) / n, (fy + 1.0) / n));
+                let uv = Rect::from_min_max(
+                    Pos2::new(fx / n, fy / n),
+                    Pos2::new((fx + 1.0) / n, (fy + 1.0) / n),
+                );
                 return Some((t.0.id(), uv));
             }
         }
@@ -239,7 +247,11 @@ impl MapPanel {
         }
         if resp.hovered() {
             let (scroll, zoom) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
-            let f = if zoom != 1.0 { f64::from(zoom) } else { 2f64.powf(f64::from(scroll) / 200.0) };
+            let f = if zoom != 1.0 {
+                f64::from(zoom)
+            } else {
+                2f64.powf(f64::from(scroll) / 200.0)
+            };
             if f != 1.0 {
                 let m = resp.hover_pos().unwrap_or(c) - c;
                 self.view.zoom_at(f, f64::from(m.x), f64::from(m.y));
@@ -257,7 +269,9 @@ impl MapPanel {
         };
         painter.rect_filled(rect, 0.0, Color32::from_rgb(170, 211, 223));
         // tiles
-        let tiles = self.view.tiles(f64::from(rect.width()), f64::from(rect.height()));
+        let tiles = self
+            .view
+            .tiles(f64::from(rect.width()), f64::from(rect.height()));
         let mut want = Vec::new();
         let mut drawn = 0;
         for t in &tiles {
@@ -302,9 +316,19 @@ impl MapPanel {
                 if let Some(a) = db.all().get(i) {
                     let p = to(&v, a.lat, a.lon);
                     if rect.contains(p) {
-                        painter.rect_filled(Rect::from_center_size(p, Vec2::splat(7.0)), 1.0, Color32::from_rgb(90, 60, 150));
+                        painter.rect_filled(
+                            Rect::from_center_size(p, Vec2::splat(7.0)),
+                            1.0,
+                            Color32::from_rgb(90, 60, 150),
+                        );
                         if self.s.show_labels {
-                            painter.text(p + Vec2::new(6.0, -6.0), Align2::LEFT_BOTTOM, &a.icao, label_font.clone(), Color32::from_rgb(60, 30, 110));
+                            painter.text(
+                                p + Vec2::new(6.0, -6.0),
+                                Align2::LEFT_BOTTOM,
+                                &a.icao,
+                                label_font.clone(),
+                                Color32::from_rgb(60, 30, 110),
+                            );
                         }
                     }
                 }
@@ -313,16 +337,41 @@ impl MapPanel {
         // satellites: footprint, ground track, sub-point
         if self.s.show_sats {
             for s in sh.sats.iter().filter(|s| sh.sats_on_map.contains(&s.norad)) {
-                let Some((la, lo, alt)) = passes::sub_point(s, now) else { continue };
+                let Some((la, lo, alt)) = passes::sub_point(s, now) else {
+                    continue;
+                };
                 let (tr, _) = passes::ground_track(s, now, 0.0, 90.0, 1.0);
-                draw_polyline(&painter, &v, c, &tr, Stroke::new(1.0, Color32::from_rgba_unmultiplied(200, 120, 0, 160)));
-                let fp = onair_geo::locator::circle_points(la, lo, passes::footprint_radius_km(alt, 0.0), 90);
+                draw_polyline(
+                    &painter,
+                    &v,
+                    c,
+                    &tr,
+                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(200, 120, 0, 160)),
+                );
+                let fp = onair_geo::locator::circle_points(
+                    la,
+                    lo,
+                    passes::footprint_radius_km(alt, 0.0),
+                    90,
+                );
                 let mut ring = fp.clone();
                 ring.push(fp[0]);
-                draw_polyline(&painter, &v, c, &ring, Stroke::new(1.0, Color32::from_rgb(230, 140, 0)));
+                draw_polyline(
+                    &painter,
+                    &v,
+                    c,
+                    &ring,
+                    Stroke::new(1.0, Color32::from_rgb(230, 140, 0)),
+                );
                 let p = to(&v, la, lo);
                 painter.circle_filled(p, 5.0, Color32::from_rgb(230, 140, 0));
-                painter.text(p + Vec2::new(7.0, 0.0), Align2::LEFT_CENTER, &s.name, label_font.clone(), Color32::BLACK);
+                painter.text(
+                    p + Vec2::new(7.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    &s.name,
+                    label_font.clone(),
+                    Color32::BLACK,
+                );
             }
         }
         // tracks
@@ -336,7 +385,10 @@ impl MapPanel {
                     if let Some(m) = mouse {
                         let d = m.distance(q);
                         if d < 8.0 && hover.as_ref().is_none_or(|h| d < h.0) {
-                            hover = Some((d, format!("{mode}: {summary}\n{} ago", age_text(now - p.t))));
+                            hover = Some((
+                                d,
+                                format!("{mode}: {summary}\n{} ago", age_text(now - p.t)),
+                            ));
                         }
                     }
                 }
@@ -349,20 +401,34 @@ impl MapPanel {
                 let col = mode_colour(&t.mode);
                 let pts: Vec<(f64, f64)> = t.points.iter().map(|p| (p.lat, p.lon)).collect();
                 if pts.len() > 1 {
-                    draw_polyline(&painter, &v, c, &pts, Stroke::new(if sel { 2.5 } else { 1.2 }, col));
+                    draw_polyline(
+                        &painter,
+                        &v,
+                        c,
+                        &pts,
+                        Stroke::new(if sel { 2.5 } else { 1.2 }, col),
+                    );
                 }
                 let q = to(&v, last.lat, last.lon);
                 if !rect.expand(20.0).contains(q) {
                     continue;
                 }
                 let age = now - last.t;
-                let fill = if age > 300.0 { col.gamma_multiply(0.5) } else { col };
+                let fill = if age > 300.0 {
+                    col.gamma_multiply(0.5)
+                } else {
+                    col
+                };
                 if let Some(course) = t.course() {
                     let a = (course as f32).to_radians();
                     let dir = Vec2::new(a.sin(), -a.cos());
                     let side = Vec2::new(dir.y, -dir.x);
                     painter.add(egui::Shape::convex_polygon(
-                        vec![q + dir * 9.0, q - dir * 5.0 + side * 5.0, q - dir * 5.0 - side * 5.0],
+                        vec![
+                            q + dir * 9.0,
+                            q - dir * 5.0 + side * 5.0,
+                            q - dir * 5.0 - side * 5.0,
+                        ],
                         fill,
                         Stroke::new(1.0, Color32::BLACK),
                     ));
@@ -370,7 +436,13 @@ impl MapPanel {
                     painter.circle(q, 5.0, fill, Stroke::new(1.0, Color32::BLACK));
                 }
                 if self.s.show_labels {
-                    painter.text(q + Vec2::new(8.0, -2.0), Align2::LEFT_BOTTOM, &t.label, label_font.clone(), Color32::BLACK);
+                    painter.text(
+                        q + Vec2::new(8.0, -2.0),
+                        Align2::LEFT_BOTTOM,
+                        &t.label,
+                        label_font.clone(),
+                        Color32::BLACK,
+                    );
                 }
                 if let Some(m) = mouse {
                     let d = m.distance(q);
@@ -385,7 +457,13 @@ impl MapPanel {
                         if let Some(cr) = t.course() {
                             s += &format!("\nCourse {cr:.0}°");
                         }
-                        s += &format!("\n{}  {}\n{} ago, {} reports", to_dms(last.lat, true), to_dms(last.lon, false), age_text(age), t.count);
+                        s += &format!(
+                            "\n{}  {}\n{} ago, {} reports",
+                            to_dms(last.lat, true),
+                            to_dms(last.lon, false),
+                            age_text(age),
+                            t.count
+                        );
                         hover = Some((d, s));
                         if resp.clicked() {
                             self.selected = Some(t.key.clone());
@@ -399,21 +477,52 @@ impl MapPanel {
         if let Some((la, lo)) = cx.station.position {
             let p = to(&v, la, lo);
             painter.circle_stroke(p, 7.0, Stroke::new(2.0, Color32::RED));
-            painter.line_segment([p - Vec2::X * 10.0, p + Vec2::X * 10.0], Stroke::new(1.5, Color32::RED));
-            painter.line_segment([p - Vec2::Y * 10.0, p + Vec2::Y * 10.0], Stroke::new(1.5, Color32::RED));
+            painter.line_segment(
+                [p - Vec2::X * 10.0, p + Vec2::X * 10.0],
+                Stroke::new(1.5, Color32::RED),
+            );
+            painter.line_segment(
+                [p - Vec2::Y * 10.0, p + Vec2::Y * 10.0],
+                Stroke::new(1.5, Color32::RED),
+            );
         }
         // the credit of the map data (OSM licence), the scale, the mouse position
         let credit = "\u{a9} OpenStreetMap contributors";
-        let cr = painter.text(rect.right_bottom() - Vec2::new(4.0, 2.0), Align2::RIGHT_BOTTOM, credit, FontId::proportional(11.0), Color32::BLACK);
+        let cr = painter.text(
+            rect.right_bottom() - Vec2::new(4.0, 2.0),
+            Align2::RIGHT_BOTTOM,
+            credit,
+            FontId::proportional(11.0),
+            Color32::BLACK,
+        );
         painter.rect_filled(cr.expand(2.0), 2.0, Color32::from_white_alpha(200));
-        painter.text(rect.right_bottom() - Vec2::new(4.0, 2.0), Align2::RIGHT_BOTTOM, credit, FontId::proportional(11.0), Color32::BLACK);
+        painter.text(
+            rect.right_bottom() - Vec2::new(4.0, 2.0),
+            Align2::RIGHT_BOTTOM,
+            credit,
+            FontId::proportional(11.0),
+            Color32::BLACK,
+        );
         let mpp = v.metres_per_px();
         let bar_m = nice_length(mpp * 100.0);
         let bar_px = (bar_m / mpp) as f32;
         let b0 = rect.left_bottom() + Vec2::new(8.0, -10.0);
-        painter.line_segment([b0, b0 + Vec2::X * bar_px], Stroke::new(3.0, Color32::BLACK));
-        let bt = if bar_m >= 1000.0 { format!("{} km", bar_m / 1000.0) } else { format!("{bar_m} m") };
-        painter.text(b0 + Vec2::new(0.0, -4.0), Align2::LEFT_BOTTOM, bt, FontId::proportional(11.0), Color32::BLACK);
+        painter.line_segment(
+            [b0, b0 + Vec2::X * bar_px],
+            Stroke::new(3.0, Color32::BLACK),
+        );
+        let bt = if bar_m >= 1000.0 {
+            format!("{} km", bar_m / 1000.0)
+        } else {
+            format!("{bar_m} m")
+        };
+        painter.text(
+            b0 + Vec2::new(0.0, -4.0),
+            Align2::LEFT_BOTTOM,
+            bt,
+            FontId::proportional(11.0),
+            Color32::BLACK,
+        );
         if let Some(m) = mouse {
             let d = m - c;
             let (la, lo) = v.from_screen(f64::from(d.x), f64::from(d.y));
@@ -422,7 +531,13 @@ impl MapPanel {
                 let (km, brg) = great_circle(sla, slo, la, lo);
                 s += &format!("  {km:.1} km {brg:.0}°");
             }
-            painter.text(rect.left_top() + Vec2::new(4.0, 4.0), Align2::LEFT_TOP, s, FontId::monospace(11.0), Color32::BLACK);
+            painter.text(
+                rect.left_top() + Vec2::new(4.0, 4.0),
+                Align2::LEFT_TOP,
+                s,
+                FontId::monospace(11.0),
+                Color32::BLACK,
+            );
         }
         if let Some((_, h)) = hover {
             resp.on_hover_text(h);
@@ -431,17 +546,29 @@ impl MapPanel {
 
     fn draw_graticule(&self, painter: &egui::Painter, rect: Rect) {
         let c = rect.center();
-        let step = if self.view.zoom < 4.0 { 30.0 } else if self.view.zoom < 7.0 { 5.0 } else { 1.0 };
+        let step = if self.view.zoom < 4.0 {
+            30.0
+        } else if self.view.zoom < 7.0 {
+            5.0
+        } else {
+            1.0
+        };
         let stroke = Stroke::new(0.5, Color32::from_rgb(110, 150, 170));
         let mut lat = -80.0;
         while lat <= 80.0 {
-            let pts: Vec<(f64, f64)> = (-180..=180).step_by(5).map(|lo| (lat, f64::from(lo))).collect();
+            let pts: Vec<(f64, f64)> = (-180..=180)
+                .step_by(5)
+                .map(|lo| (lat, f64::from(lo)))
+                .collect();
             draw_polyline(painter, &self.view, c, &pts, stroke);
             lat += step;
         }
         let mut lon = -180.0;
         while lon < 180.0 {
-            let pts: Vec<(f64, f64)> = (-80..=80).step_by(5).map(|la| (f64::from(la), lon)).collect();
+            let pts: Vec<(f64, f64)> = (-80..=80)
+                .step_by(5)
+                .map(|la| (f64::from(la), lon))
+                .collect();
             draw_polyline(painter, &self.view, c, &pts, stroke);
             lon += step;
         }
@@ -475,7 +602,14 @@ impl MapPanel {
         }
         ui.horizontal(|ui| {
             ui.label("Cache size limit");
-            if ui.add(egui::DragValue::new(&mut self.s.cap_mb).range(10..=20_000).suffix(" MB")).changed() {
+            if ui
+                .add(
+                    egui::DragValue::new(&mut self.s.cap_mb)
+                        .range(10..=20_000)
+                        .suffix(" MB"),
+                )
+                .changed()
+            {
                 // takes effect when the tile service starts again
                 self.service = None;
             }
@@ -483,7 +617,11 @@ impl MapPanel {
         ui.label(format!("Cache: {}", default_cache_root().display()));
         ui.horizontal(|ui| {
             ui.label("Remove tracks after");
-            ui.add(egui::DragValue::new(&mut self.s.max_age_min).range(1.0..=1440.0).suffix(" min"));
+            ui.add(
+                egui::DragValue::new(&mut self.s.max_age_min)
+                    .range(1.0..=1440.0)
+                    .suffix(" min"),
+            );
         });
         if let Some(s) = &self.service {
             use std::sync::atomic::Ordering::Relaxed;
@@ -496,7 +634,10 @@ impl MapPanel {
             ));
         }
         if let Some(e) = &self.last_error {
-            ui.colored_label(Color32::from_rgb(180, 60, 0), format!("Last tile error: {e}"));
+            ui.colored_label(
+                Color32::from_rgb(180, 60, 0),
+                format!("Last tile error: {e}"),
+            );
         }
         ui.label("Map data \u{a9} OpenStreetMap contributors, ODbL. Tiles: openstreetmap.org.");
     }
@@ -508,18 +649,32 @@ fn nice_length(m: f64) -> f64 {
     }
     let p = 10f64.powf(m.log10().floor());
     let f = m / p;
-    p * if f >= 5.0 { 5.0 } else if f >= 2.0 { 2.0 } else { 1.0 }
+    p * if f >= 5.0 {
+        5.0
+    } else if f >= 2.0 {
+        2.0
+    } else {
+        1.0
+    }
 }
 
 fn mode_colour(mode: &str) -> Color32 {
-    let h = mode.bytes().fold(2166136261u32, |h, b| (h ^ u32::from(b)).wrapping_mul(16777619));
+    let h = mode.bytes().fold(2166136261u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(16777619)
+    });
     let hue = (h % 360) as f32 / 360.0;
     egui::ecolor::Hsva::new(hue, 0.85, 0.75, 1.0).into()
 }
 
 /// A polyline in positions; a segment that jumps more than half the screen
 /// round the world (the date line) is not drawn.
-fn draw_polyline(painter: &egui::Painter, v: &MapView, c: Pos2, pts: &[(f64, f64)], stroke: Stroke) {
+fn draw_polyline(
+    painter: &egui::Painter,
+    v: &MapView,
+    c: Pos2,
+    pts: &[(f64, f64)],
+    stroke: Stroke,
+) {
     let mut run: Vec<Pos2> = Vec::new();
     let mut prev_lon: Option<f64> = None;
     let flush = |run: &mut Vec<Pos2>| {
@@ -594,7 +749,11 @@ impl Panel for MapPanel {
             let sh = self.sh.borrow();
             let sel = self.selected.as_ref().and_then(|k| sh.tracks.get(k));
             ui.horizontal(|ui| {
-                ui.label(format!("{} tracks, {} other positions", sh.tracks.len(), sh.tracks.loose.len()));
+                ui.label(format!(
+                    "{} tracks, {} other positions",
+                    sh.tracks.len(),
+                    sh.tracks.loose.len()
+                ));
                 if let Some(t) = sel {
                     ui.separator();
                     ui.strong(&t.label);
@@ -607,7 +766,8 @@ impl Panel for MapPanel {
         self.s.lon = self.view.lon;
         self.s.zoom = self.view.zoom;
         if !self.pending.is_empty() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
     fn save(&self) -> Option<String> {
@@ -617,9 +777,21 @@ impl Panel for MapPanel {
         if let Ok(s) = serde_json::from_str::<MapSettings>(saved) {
             self.s = s;
             self.view = MapView {
-                lat: if self.s.lat.is_finite() { self.s.lat.clamp(-85.0, 85.0) } else { 0.0 },
-                lon: if self.s.lon.is_finite() { onair_geo::locator::wrap180(self.s.lon) } else { 0.0 },
-                zoom: if self.s.zoom.is_finite() { self.s.zoom.clamp(1.0, 19.0) } else { 2.0 },
+                lat: if self.s.lat.is_finite() {
+                    self.s.lat.clamp(-85.0, 85.0)
+                } else {
+                    0.0
+                },
+                lon: if self.s.lon.is_finite() {
+                    onair_geo::locator::wrap180(self.s.lon)
+                } else {
+                    0.0
+                },
+                zoom: if self.s.zoom.is_finite() {
+                    self.s.zoom.clamp(1.0, 19.0)
+                } else {
+                    2.0
+                },
             };
         }
     }
@@ -713,11 +885,14 @@ impl Panel for PassesPanel {
     }
     fn tick(&mut self, cx: &mut PanelCtx<'_>) {
         // Doppler following runs also while the window is closed
-        let (Some(f), Some(o), Some(sel)) = (self.follower.as_mut(), observer(cx), self.s.selected) else {
+        let (Some(f), Some(o), Some(sel)) = (self.follower.as_mut(), observer(cx), self.s.selected)
+        else {
             return;
         };
         let sh = self.sh.borrow();
-        let Some(s) = sh.sats.iter().find(|s| s.norad == sel) else { return };
+        let Some(s) = sh.sats.iter().find(|s| s.norad == sel) else {
+            return;
+        };
         let now = now_unix();
         if passes::look_at(s, &o, now).is_some_and(|l| l.el_deg > -1.0)
             && let Some(hz) = f.step(s, &o, now)
@@ -728,7 +903,9 @@ impl Panel for PassesPanel {
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         ui.horizontal(|ui| {
             if ui.button("Open TLE file…").clicked()
-                && let Some(p) = rfd::FileDialog::new().add_filter("Elements", &["txt", "tle", "3le"]).pick_file()
+                && let Some(p) = rfd::FileDialog::new()
+                    .add_filter("Elements", &["txt", "tle", "3le"])
+                    .pick_file()
             {
                 match std::fs::read(&p) {
                     Ok(b) if b.len() <= 8_000_000 => self.load_text(&String::from_utf8_lossy(&b)),
@@ -739,7 +916,11 @@ impl Panel for PassesPanel {
             ui.label(&self.message);
         });
         ui.collapsing("Paste elements", |ui| {
-            ui.add(egui::TextEdit::multiline(&mut self.paste).desired_rows(3).hint_text("Name\n1 25544U ...\n2 25544 ..."));
+            ui.add(
+                egui::TextEdit::multiline(&mut self.paste)
+                    .desired_rows(3)
+                    .hint_text("Name\n1 25544U ...\n2 25544 ..."),
+            );
             if ui.button("Read").clicked() {
                 let t = std::mem::take(&mut self.paste);
                 self.load_text(&t);
@@ -754,7 +935,14 @@ impl Panel for PassesPanel {
             let sh = self.sh.borrow();
             sh.sats
                 .iter()
-                .map(|s| (s.norad, s.name.clone(), passes::tle_age_days(s, now), s.period_min()))
+                .map(|s| {
+                    (
+                        s.norad,
+                        s.name.clone(),
+                        passes::tle_age_days(s, now),
+                        s.period_min(),
+                    )
+                })
                 .collect()
         };
         if sats.is_empty() {
@@ -763,50 +951,66 @@ impl Panel for PassesPanel {
         }
         ui.horizontal(|ui| {
             ui.label("Peak at least");
-            ui.add(egui::DragValue::new(&mut self.s.min_peak_deg).range(0.0..=90.0).suffix("°"));
+            ui.add(
+                egui::DragValue::new(&mut self.s.min_peak_deg)
+                    .range(0.0..=90.0)
+                    .suffix("°"),
+            );
             ui.label("Next");
-            ui.add(egui::DragValue::new(&mut self.s.hours).range(1.0..=240.0).suffix(" h"));
+            ui.add(
+                egui::DragValue::new(&mut self.s.hours)
+                    .range(1.0..=240.0)
+                    .suffix(" h"),
+            );
         });
-        egui::ScrollArea::vertical().id_salt("geo-sats").max_height(140.0).show(ui, |ui| {
-            egui::Grid::new("geo-sat-grid").striped(true).show(ui, |ui| {
-                ui.strong("Satellite");
-                ui.strong("Az");
-                ui.strong("El");
-                ui.strong("Elements");
-                ui.strong("Map");
-                ui.end_row();
-                let sh = self.sh.borrow();
-                for (norad, name, age, _) in &sats {
-                    let s = sh.sats.iter().find(|s| s.norad == *norad);
-                    let look = s.and_then(|s| passes::look_at(s, &o, now));
-                    if ui.selectable_label(self.s.selected == Some(*norad), name).clicked() {
-                        self.s.selected = Some(*norad);
-                        self.follower = None;
-                        self.list_for = None;
-                    }
-                    match look {
-                        Some(l) => {
-                            ui.label(format!("{:.0}°", l.az_deg));
-                            ui.label(format!("{:.0}°", l.el_deg));
+        egui::ScrollArea::vertical()
+            .id_salt("geo-sats")
+            .max_height(140.0)
+            .show(ui, |ui| {
+                egui::Grid::new("geo-sat-grid")
+                    .striped(true)
+                    .show(ui, |ui| {
+                        ui.strong("Satellite");
+                        ui.strong("Az");
+                        ui.strong("El");
+                        ui.strong("Elements");
+                        ui.strong("Map");
+                        ui.end_row();
+                        let sh = self.sh.borrow();
+                        for (norad, name, age, _) in &sats {
+                            let s = sh.sats.iter().find(|s| s.norad == *norad);
+                            let look = s.and_then(|s| passes::look_at(s, &o, now));
+                            if ui
+                                .selectable_label(self.s.selected == Some(*norad), name)
+                                .clicked()
+                            {
+                                self.s.selected = Some(*norad);
+                                self.follower = None;
+                                self.list_for = None;
+                            }
+                            match look {
+                                Some(l) => {
+                                    ui.label(format!("{:.0}°", l.az_deg));
+                                    ui.label(format!("{:.0}°", l.el_deg));
+                                }
+                                None => {
+                                    ui.label("--");
+                                    ui.label("--");
+                                }
+                            }
+                            let fresh = passes::tle_freshness(*age);
+                            ui.label(format!("{age:.1} d ({fresh:?})"));
+                            let mut on = self.s.on_map.contains(norad);
+                            if ui.checkbox(&mut on, "").changed() {
+                                self.s.on_map.retain(|n| n != norad);
+                                if on {
+                                    self.s.on_map.push(*norad);
+                                }
+                            }
+                            ui.end_row();
                         }
-                        None => {
-                            ui.label("--");
-                            ui.label("--");
-                        }
-                    }
-                    let fresh = passes::tle_freshness(*age);
-                    ui.label(format!("{age:.1} d ({fresh:?})"));
-                    let mut on = self.s.on_map.contains(norad);
-                    if ui.checkbox(&mut on, "").changed() {
-                        self.s.on_map.retain(|n| n != norad);
-                        if on {
-                            self.s.on_map.push(*norad);
-                        }
-                    }
-                    ui.end_row();
-                }
+                    });
             });
-        });
         self.sh.borrow_mut().sats_on_map = self.s.on_map.iter().copied().collect();
         let Some(sel) = self.s.selected else { return };
         let key = (sel, self.s.min_peak_deg, self.s.hours, (now / 60.0).floor());
@@ -816,7 +1020,16 @@ impl Panel for PassesPanel {
                 .sats
                 .iter()
                 .find(|s| s.norad == sel)
-                .map(|s| passes::find_passes_peak(s, &o, now, now + self.s.hours * 3600.0, 0.0, self.s.min_peak_deg))
+                .map(|s| {
+                    passes::find_passes_peak(
+                        s,
+                        &o,
+                        now,
+                        now + self.s.hours * 3600.0,
+                        0.0,
+                        self.s.min_peak_deg,
+                    )
+                })
                 .unwrap_or_default();
             self.list_for = Some(key);
         }
@@ -824,7 +1037,16 @@ impl Panel for PassesPanel {
         let mut f = self.downlink(sel).unwrap_or(0.0) / 1e6;
         ui.horizontal(|ui| {
             ui.label("Downlink");
-            if ui.add(egui::DragValue::new(&mut f).range(0.0..=100_000.0).speed(0.001).max_decimals(6).suffix(" MHz")).changed() {
+            if ui
+                .add(
+                    egui::DragValue::new(&mut f)
+                        .range(0.0..=100_000.0)
+                        .speed(0.001)
+                        .max_decimals(6)
+                        .suffix(" MHz"),
+                )
+                .changed()
+            {
                 self.s.downlinks.retain(|d| d.0 != sel);
                 if f > 0.0 {
                     self.s.downlinks.push((sel, f * 1e6));
@@ -834,7 +1056,12 @@ impl Panel for PassesPanel {
         });
         if f > 0.0 {
             let sh = self.sh.borrow();
-            if let Some(l) = sh.sats.iter().find(|s| s.norad == sel).and_then(|s| passes::look_at(s, &o, now)) {
+            if let Some(l) = sh
+                .sats
+                .iter()
+                .find(|s| s.norad == sel)
+                .and_then(|s| passes::look_at(s, &o, now))
+            {
                 let d = passes::doppler_hz(f * 1e6, l.range_rate_kms);
                 ui.label(format!(
                     "Now: azimuth {:.1}°, elevation {:.1}°, range {:.0} km, Doppler {:+.0} Hz",
@@ -844,7 +1071,10 @@ impl Panel for PassesPanel {
             drop(sh);
             let mut on = self.follower.is_some();
             if ui
-                .checkbox(&mut on, "Follow the Doppler shift (retunes the radio while the satellite is up)")
+                .checkbox(
+                    &mut on,
+                    "Follow the Doppler shift (retunes the radio while the satellite is up)",
+                )
                 .changed()
             {
                 self.follower = on.then(|| DopplerFollower::new(f * 1e6, 150.0));
@@ -854,27 +1084,38 @@ impl Panel for PassesPanel {
             }
         }
         ui.label("Passes (UTC):");
-        egui::ScrollArea::vertical().id_salt("geo-passes").show(ui, |ui| {
-            egui::Grid::new("geo-pass-grid").striped(true).show(ui, |ui| {
-                for h in ["Rise", "Peak", "Set", "Max el", "Rise az", "Set az", "Length"] {
-                    ui.strong(h);
-                }
-                ui.end_row();
-                for p in &self.list {
-                    let day = ((p.aos - now) / 86400.0).floor();
-                    let tag = if day >= 1.0 { format!(" +{day:.0}d") } else { String::new() };
-                    ui.label(format!("{}{tag}", utc_hms(p.aos)));
-                    ui.label(utc_hms(p.tca));
-                    ui.label(utc_hms(p.los));
-                    ui.label(format!("{:.0}°", p.max_el_deg));
-                    ui.label(format!("{:.0}°", p.aos_az_deg));
-                    ui.label(format!("{:.0}°", p.los_az_deg));
-                    ui.label(format!("{:.0} min", p.duration() / 60.0));
-                    ui.end_row();
-                }
+        egui::ScrollArea::vertical()
+            .id_salt("geo-passes")
+            .show(ui, |ui| {
+                egui::Grid::new("geo-pass-grid")
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for h in [
+                            "Rise", "Peak", "Set", "Max el", "Rise az", "Set az", "Length",
+                        ] {
+                            ui.strong(h);
+                        }
+                        ui.end_row();
+                        for p in &self.list {
+                            let day = ((p.aos - now) / 86400.0).floor();
+                            let tag = if day >= 1.0 {
+                                format!(" +{day:.0}d")
+                            } else {
+                                String::new()
+                            };
+                            ui.label(format!("{}{tag}", utc_hms(p.aos)));
+                            ui.label(utc_hms(p.tca));
+                            ui.label(utc_hms(p.los));
+                            ui.label(format!("{:.0}°", p.max_el_deg));
+                            ui.label(format!("{:.0}°", p.aos_az_deg));
+                            ui.label(format!("{:.0}°", p.los_az_deg));
+                            ui.label(format!("{:.0} min", p.duration() / 60.0));
+                            ui.end_row();
+                        }
+                    });
             });
-        });
-        ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs(1));
     }
     fn save(&self) -> Option<String> {
         serde_json::to_string(&self.s).ok()
@@ -927,10 +1168,17 @@ impl Panel for LocatorPanel {
                         let (_, back) = great_circle(la, lo, sla, slo);
                         let g = onair_geo::kin::geodesic_inverse(sla, slo, la, lo);
                         ui.label("From the station");
-                        ui.monospace(format!("{km:.1} km ({:.1} km on WGS-84), bearing {brg:.1}°, back {back:.1}°", g.dist_m / 1000.0));
+                        ui.monospace(format!(
+                            "{km:.1} km ({:.1} km on WGS-84), bearing {brg:.1}°, back {back:.1}°",
+                            g.dist_m / 1000.0
+                        ));
                         ui.end_row();
                         ui.label("Long path");
-                        ui.monospace(format!("{:.1} km, bearing {:.1}°", 40_030.2 - km, (brg + 180.0) % 360.0));
+                        ui.monospace(format!(
+                            "{:.1} km, bearing {:.1}°",
+                            40_030.2 - km,
+                            (brg + 180.0) % 360.0
+                        ));
                         ui.end_row();
                     }
                 });
@@ -940,7 +1188,10 @@ impl Panel for LocatorPanel {
             }
             None if self.text.trim().is_empty() => {}
             None => {
-                ui.colored_label(Color32::from_rgb(180, 60, 0), "Not a locator or a position.");
+                ui.colored_label(
+                    Color32::from_rgb(180, 60, 0),
+                    "Not a locator or a position.",
+                );
             }
         }
         if let Some(l) = cx.station.locator() {
@@ -953,13 +1204,15 @@ impl Panel for LocatorPanel {
 // ------------------------------------------------------------------ airports
 
 type DbSlot = std::sync::Arc<std::sync::OnceLock<&'static AirportDb>>;
+/// The query, radius and home position that gave the current hits.
+type HitsKey = (String, f64, Option<(f64, f64)>);
 
 struct AirportsPanel {
     sh: SharedRc,
     query: String,
     radius_km: f64,
     hits: Vec<onair_geo::airports::AirportHit>,
-    hits_for: Option<(String, f64, Option<(f64, f64)>)>,
+    hits_for: Option<HitsKey>,
     selected: Option<usize>,
     db: DbSlot,
     loading: bool,
@@ -1010,20 +1263,28 @@ impl Panel for AirportsPanel {
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let Some(db) = self.db() else {
             ui.label("Reading the airport table…");
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
             return;
         };
         ui.horizontal(|ui| {
             ui.label("Search");
-            ui.text_edit_singleline(&mut self.query).on_hover_text("ICAO or IATA code, name or city. Empty: airports near the station.");
+            ui.text_edit_singleline(&mut self.query).on_hover_text(
+                "ICAO or IATA code, name or city. Empty: airports near the station.",
+            );
             ui.label("Near");
-            ui.add(egui::DragValue::new(&mut self.radius_km).range(1.0..=1000.0).suffix(" km"));
+            ui.add(
+                egui::DragValue::new(&mut self.radius_km)
+                    .range(1.0..=1000.0)
+                    .suffix(" km"),
+            );
         });
         let from = cx.station.position;
         let key = (self.query.trim().to_owned(), self.radius_km, from);
         if self.hits_for.as_ref() != Some(&key) {
             self.hits = if key.0.is_empty() {
-                from.map(|(la, lo)| db.nearby(la, lo, self.radius_km, 200, true)).unwrap_or_default()
+                from.map(|(la, lo)| db.nearby(la, lo, self.radius_km, 200, true))
+                    .unwrap_or_default()
             } else {
                 db.search(&key.0, 60, from, false)
             };
@@ -1037,17 +1298,25 @@ impl Panel for AirportsPanel {
                 "No airport found."
             });
         }
-        egui::ScrollArea::vertical().id_salt("geo-airports").max_height(200.0).show(ui, |ui| {
-            for h in &self.hits {
-                let a = &db.all()[h.index];
-                let km = h.km.map(|k| format!("  {k:.0} km")).unwrap_or_default();
-                let t = format!("{}  {}  {}, {}{km}", a.icao, a.name, a.city, a.country);
-                if ui.selectable_label(self.selected == Some(h.index), t).clicked() {
-                    self.selected = Some(h.index);
+        egui::ScrollArea::vertical()
+            .id_salt("geo-airports")
+            .max_height(200.0)
+            .show(ui, |ui| {
+                for h in &self.hits {
+                    let a = &db.all()[h.index];
+                    let km = h.km.map(|k| format!("  {k:.0} km")).unwrap_or_default();
+                    let t = format!("{}  {}  {}, {}{km}", a.icao, a.name, a.city, a.country);
+                    if ui
+                        .selectable_label(self.selected == Some(h.index), t)
+                        .clicked()
+                    {
+                        self.selected = Some(h.index);
+                    }
                 }
-            }
-        });
-        let Some(a) = self.selected.and_then(|i| db.all().get(i)) else { return };
+            });
+        let Some(a) = self.selected.and_then(|i| db.all().get(i)) else {
+            return;
+        };
         ui.separator();
         ui.horizontal(|ui| {
             ui.strong(format!("{} {}", a.icao, a.name));
@@ -1055,10 +1324,19 @@ impl Panel for AirportsPanel {
                 self.sh.borrow_mut().goto = Some((a.lat, a.lon));
             }
         });
-        ui.label(format!("{}  {}, elevation {} ft", to_dms(a.lat, true), to_dms(a.lon, false), a.elev_ft));
+        ui.label(format!(
+            "{}  {}, elevation {} ft",
+            to_dms(a.lat, true),
+            to_dms(a.lon, false),
+            a.elev_ft
+        ));
         for ch in airband_channels(a) {
             ui.horizontal(|ui| {
-                ui.monospace(format!("{:.4} MHz{}", ch.hz / 1e6, if ch.is_833 { " (8.33)" } else { "" }));
+                ui.monospace(format!(
+                    "{:.4} MHz{}",
+                    ch.hz / 1e6,
+                    if ch.is_833 { " (8.33)" } else { "" }
+                ));
                 ui.label(&ch.label);
                 if ui.small_button("Tune").clicked() {
                     cx.set_mode(ModeId("airband"));
@@ -1154,7 +1432,10 @@ impl PropPanel {
     fn hf_path(&self, st: (f64, f64), to: (f64, f64)) -> onair_prop::hf::Path {
         let (y, m, d) = civil_from_days((now_unix() / 86_400.0).floor() as i64);
         let (bw, snr) = match onair_prop::mode_snr::find_mode_threshold(&self.s.mode) {
-            Some(t) => (t.bw_hz, t.required_snr_db(onair_prop::mode_snr::Condition::Fading)),
+            Some(t) => (
+                t.bw_hz,
+                t.required_snr_db(onair_prop::mode_snr::Condition::Fading),
+            ),
             None => (self.s.bandwidth_hz, self.s.required_snr_db),
         };
         onair_prop::hf::Path {
@@ -1163,7 +1444,11 @@ impl PropPanel {
             rx_lat: to.0,
             rx_lon: to.1,
             year: y,
-            month: if (1..=12).contains(&self.s.month) { self.s.month } else { m },
+            month: if (1..=12).contains(&self.s.month) {
+                self.s.month
+            } else {
+                m
+            },
             day: d,
             r12: self.s.r12,
             tx_power_dbw: 10.0 * self.s.tx_power_w.max(1e-3).log10(),
@@ -1177,56 +1462,62 @@ impl PropPanel {
     }
 
     fn hf_ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
-        egui::Grid::new("geo-prop-hf").num_columns(2).show(ui, |ui| {
-            ui.label("Far end (locator or position)");
-            ui.text_edit_singleline(&mut self.s.target);
-            ui.end_row();
-            ui.label("Month (0: this month)");
-            ui.add(egui::DragValue::new(&mut self.s.month).range(0..=12));
-            ui.end_row();
-            ui.label("Sunspot number R12");
-            ui.add(egui::DragValue::new(&mut self.s.r12).range(0.0..=250.0));
-            ui.end_row();
-            ui.label("Power (W)");
-            ui.add(egui::DragValue::new(&mut self.s.tx_power_w).range(0.01..=100_000.0));
-            ui.end_row();
-            ui.label("Antenna gain TX / RX (dBi)");
-            ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut self.s.tx_gain_dbi).range(-30.0..=30.0));
-                ui.add(egui::DragValue::new(&mut self.s.rx_gain_dbi).range(-30.0..=30.0));
-            });
-            ui.end_row();
-            ui.label("Mode");
-            egui::ComboBox::from_id_salt("geo-prop-mode")
-                .selected_text(match onair_prop::mode_snr::find_mode_threshold(&self.s.mode) {
-                    Some(t) => t.name,
-                    None => "Custom",
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.s.mode, String::new(), "Custom");
-                    for t in &onair_prop::mode_snr::MODE_THRESHOLDS {
-                        ui.selectable_value(&mut self.s.mode, t.id.to_string(), t.name);
-                    }
-                });
-            ui.end_row();
-            if onair_prop::mode_snr::find_mode_threshold(&self.s.mode).is_none() {
-                ui.label("Bandwidth (Hz) / required SNR (dB)");
+        egui::Grid::new("geo-prop-hf")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Far end (locator or position)");
+                ui.text_edit_singleline(&mut self.s.target);
+                ui.end_row();
+                ui.label("Month (0: this month)");
+                ui.add(egui::DragValue::new(&mut self.s.month).range(0..=12));
+                ui.end_row();
+                ui.label("Sunspot number R12");
+                ui.add(egui::DragValue::new(&mut self.s.r12).range(0.0..=250.0));
+                ui.end_row();
+                ui.label("Power (W)");
+                ui.add(egui::DragValue::new(&mut self.s.tx_power_w).range(0.01..=100_000.0));
+                ui.end_row();
+                ui.label("Antenna gain TX / RX (dBi)");
                 ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut self.s.bandwidth_hz).range(1.0..=1e7));
-                    ui.add(egui::DragValue::new(&mut self.s.required_snr_db).range(-40.0..=60.0));
+                    ui.add(egui::DragValue::new(&mut self.s.tx_gain_dbi).range(-30.0..=30.0));
+                    ui.add(egui::DragValue::new(&mut self.s.rx_gain_dbi).range(-30.0..=30.0));
                 });
                 ui.end_row();
-            }
-            ui.label("Noise at the far end");
-            egui::ComboBox::from_id_salt("geo-prop-noise")
-                .selected_text(NOISE_ENVS[self.s.noise_env.min(3)])
-                .show_ui(ui, |ui| {
-                    for (i, n) in NOISE_ENVS.iter().enumerate() {
-                        ui.selectable_value(&mut self.s.noise_env, i, *n);
-                    }
-                });
-            ui.end_row();
-        });
+                ui.label("Mode");
+                egui::ComboBox::from_id_salt("geo-prop-mode")
+                    .selected_text(
+                        match onair_prop::mode_snr::find_mode_threshold(&self.s.mode) {
+                            Some(t) => t.name,
+                            None => "Custom",
+                        },
+                    )
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.s.mode, String::new(), "Custom");
+                        for t in &onair_prop::mode_snr::MODE_THRESHOLDS {
+                            ui.selectable_value(&mut self.s.mode, t.id.to_string(), t.name);
+                        }
+                    });
+                ui.end_row();
+                if onair_prop::mode_snr::find_mode_threshold(&self.s.mode).is_none() {
+                    ui.label("Bandwidth (Hz) / required SNR (dB)");
+                    ui.horizontal(|ui| {
+                        ui.add(egui::DragValue::new(&mut self.s.bandwidth_hz).range(1.0..=1e7));
+                        ui.add(
+                            egui::DragValue::new(&mut self.s.required_snr_db).range(-40.0..=60.0),
+                        );
+                    });
+                    ui.end_row();
+                }
+                ui.label("Noise at the far end");
+                egui::ComboBox::from_id_salt("geo-prop-noise")
+                    .selected_text(NOISE_ENVS[self.s.noise_env.min(3)])
+                    .show_ui(ui, |ui| {
+                        for (i, n) in NOISE_ENVS.iter().enumerate() {
+                            ui.selectable_value(&mut self.s.noise_env, i, *n);
+                        }
+                    });
+                ui.end_row();
+            });
         let Some(st) = cx.station.position else {
             ui.label("Set the station position first (for example in the locator panel).");
             return;
@@ -1246,19 +1537,22 @@ impl PropPanel {
         if self.job.is_none() && self.chart_for.as_deref() != Some(key.as_str()) {
             let slot = ChartSlot::default();
             let out = slot.clone();
-            let spawned = std::thread::Builder::new().name("geo-prop-chart".into()).spawn(move || {
-                let c = onair_prop::hf::chart(path, &onair_prop::hf::HAM_BANDS_MHZ);
-                if let Ok(mut g) = out.lock() {
-                    *g = Some(c);
-                }
-            });
+            let spawned = std::thread::Builder::new()
+                .name("geo-prop-chart".into())
+                .spawn(move || {
+                    let c = onair_prop::hf::chart(path, &onair_prop::hf::HAM_BANDS_MHZ);
+                    if let Ok(mut g) = out.lock() {
+                        *g = Some(c);
+                    }
+                });
             if spawned.is_ok() {
                 self.job = Some(slot);
                 self.chart_for = Some(key);
             }
         }
         if self.job.is_some() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
         }
         let (km, brg) = great_circle(st.0, st.1, to.0, to.1);
         ui.label(format!(
@@ -1280,26 +1574,52 @@ impl PropPanel {
         let text = ui.visuals().text_color();
         for (i, f) in c.freq_mhz.iter().enumerate() {
             let y = rect.top() + cell.y * (nf - 1 - i) as f32;
-            p.text(Pos2::new(rect.left() + 2.0, y + cell.y / 2.0), Align2::LEFT_CENTER, format!("{f:.2}"), font.clone(), text);
+            p.text(
+                Pos2::new(rect.left() + 2.0, y + cell.y / 2.0),
+                Align2::LEFT_CENTER,
+                format!("{f:.2}"),
+                font.clone(),
+                text,
+            );
             for h in 0..24 {
                 let r = c.rel[h * nf + i].clamp(0.0, 1.0);
-                let col = Color32::from_rgb((200.0 * (1.0 - r)) as u8 + 30, (190.0 * r) as u8 + 30, 40);
+                let col =
+                    Color32::from_rgb((200.0 * (1.0 - r)) as u8 + 30, (190.0 * r) as u8 + 30, 40);
                 let x = rect.left() + left + cell.x * h as f32;
-                p.rect_filled(Rect::from_min_size(Pos2::new(x, y), cell - Vec2::splat(1.0)), 0.0, col);
+                p.rect_filled(
+                    Rect::from_min_size(Pos2::new(x, y), cell - Vec2::splat(1.0)),
+                    0.0,
+                    col,
+                );
             }
         }
         let yb = rect.top() + cell.y * nf as f32;
         for h in (0..24).step_by(3) {
             let x = rect.left() + left + cell.x * h as f32;
-            p.text(Pos2::new(x, yb + 2.0), Align2::LEFT_TOP, format!("{h:02}"), font.clone(), text);
+            p.text(
+                Pos2::new(x, yb + 2.0),
+                Align2::LEFT_TOP,
+                format!("{h:02}"),
+                font.clone(),
+                text,
+            );
         }
         let xn = rect.left() + left + cell.x * (now_h as f32 + 0.5);
-        p.line_segment([Pos2::new(xn, rect.top()), Pos2::new(xn, yb)], Stroke::new(1.5, Color32::WHITE));
-        p.text(Pos2::new(rect.left() + 2.0, yb + 2.0), Align2::LEFT_TOP, "UTC", font, text);
+        p.line_segment(
+            [Pos2::new(xn, rect.top()), Pos2::new(xn, yb)],
+            Stroke::new(1.5, Color32::WHITE),
+        );
+        p.text(
+            Pos2::new(rect.left() + 2.0, yb + 2.0),
+            Align2::LEFT_TOP,
+            "UTC",
+            font,
+            text,
+        );
         if let Some(pos) = resp.hover_pos() {
             let h = ((pos.x - rect.left() - left) / cell.x).floor();
             let row = ((pos.y - rect.top()) / cell.y).floor();
-            if h >= 0.0 && h < 24.0 && row >= 0.0 && (row as usize) < nf {
+            if (0.0..24.0).contains(&h) && row >= 0.0 && (row as usize) < nf {
                 let (h, i) = (h as usize, nf - 1 - row as usize);
                 resp.on_hover_text(format!(
                     "{h:02} UTC, {:.2} MHz: reliability {:.0} %, SNR {:.0} dB, MUF {:.1} MHz",
@@ -1314,7 +1634,11 @@ impl PropPanel {
             "Now ({now_h:02} UTC): MUF {:.1} MHz, OWF {:.1} MHz, LUF {}",
             c.muf[now_h],
             c.owf[now_h],
-            if c.luf[now_h] > 0.0 { format!("{:.1} MHz", c.luf[now_h]) } else { "none".into() }
+            if c.luf[now_h] > 0.0 {
+                format!("{:.1} MHz", c.luf[now_h])
+            } else {
+                "none".into()
+            }
         ));
         ui.small("Green: the band works on most days. ITU-R P.533 monthly median prediction.");
     }
@@ -1322,61 +1646,98 @@ impl PropPanel {
     fn sat_ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let l = &mut self.s.link;
         let mut geo = self.s.geo_lon.is_some();
-        egui::Grid::new("geo-prop-sat").num_columns(2).show(ui, |ui| {
-            ui.label("Frequency (GHz)");
-            ui.add(egui::DragValue::new(&mut l.f_ghz).range(0.1..=50.0).speed(0.01));
-            ui.end_row();
-            ui.label("Satellite EIRP (dBW)");
-            ui.add(egui::DragValue::new(&mut l.eirp_dbw).range(-30.0..=80.0));
-            ui.end_row();
-            ui.label("Dish gain (dBi) / diameter (m)");
-            ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut l.rx_gain_dbi).range(-10.0..=70.0));
-                ui.add(egui::DragValue::new(&mut l.antenna_m).range(0.05..=20.0).speed(0.01));
-            });
-            ui.end_row();
-            ui.label("LNB noise figure / feeder loss (dB)");
-            ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut l.rx_noise_figure_db).range(0.0..=20.0).speed(0.05));
-                ui.add(egui::DragValue::new(&mut l.rx_feeder_db).range(0.0..=30.0).speed(0.05));
-            });
-            ui.end_row();
-            ui.label("Bandwidth (MHz) / required C/N (dB)");
-            let mut mhz = l.bandwidth_hz / 1e6;
-            ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut mhz).range(0.001..=500.0).speed(0.01));
-                ui.add(egui::DragValue::new(&mut l.required_snr_db).range(-20.0..=40.0));
-            });
-            l.bandwidth_hz = mhz * 1e6;
-            ui.end_row();
-            ui.label("Rain R0.01 (mm/h) / availability (%)");
-            ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut l.rain_r001).range(0.0..=200.0));
-                ui.add(egui::DragValue::new(&mut l.availability_pct).range(50.0..=99.999).speed(0.01));
-            });
-            ui.end_row();
-            ui.checkbox(&mut geo, "Geostationary slot (°E)");
-            if geo {
-                let mut v = self.s.geo_lon.unwrap_or(0.0);
-                ui.add(egui::DragValue::new(&mut v).range(-180.0..=180.0).speed(0.1));
-                self.s.geo_lon = Some(v);
-            } else {
-                self.s.geo_lon = None;
+        egui::Grid::new("geo-prop-sat")
+            .num_columns(2)
+            .show(ui, |ui| {
+                ui.label("Frequency (GHz)");
+                ui.add(
+                    egui::DragValue::new(&mut l.f_ghz)
+                        .range(0.1..=50.0)
+                        .speed(0.01),
+                );
+                ui.end_row();
+                ui.label("Satellite EIRP (dBW)");
+                ui.add(egui::DragValue::new(&mut l.eirp_dbw).range(-30.0..=80.0));
+                ui.end_row();
+                ui.label("Dish gain (dBi) / diameter (m)");
                 ui.horizontal(|ui| {
-                    ui.label("elevation");
-                    ui.add(egui::DragValue::new(&mut l.elev_deg).range(0.1..=90.0));
-                    ui.label("range km");
-                    ui.add(egui::DragValue::new(&mut l.range_km).range(100.0..=50_000.0));
+                    ui.add(egui::DragValue::new(&mut l.rx_gain_dbi).range(-10.0..=70.0));
+                    ui.add(
+                        egui::DragValue::new(&mut l.antenna_m)
+                            .range(0.05..=20.0)
+                            .speed(0.01),
+                    );
                 });
-            }
-            ui.end_row();
-        });
+                ui.end_row();
+                ui.label("LNB noise figure / feeder loss (dB)");
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::DragValue::new(&mut l.rx_noise_figure_db)
+                            .range(0.0..=20.0)
+                            .speed(0.05),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut l.rx_feeder_db)
+                            .range(0.0..=30.0)
+                            .speed(0.05),
+                    );
+                });
+                ui.end_row();
+                ui.label("Bandwidth (MHz) / required C/N (dB)");
+                let mut mhz = l.bandwidth_hz / 1e6;
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::DragValue::new(&mut mhz)
+                            .range(0.001..=500.0)
+                            .speed(0.01),
+                    );
+                    ui.add(egui::DragValue::new(&mut l.required_snr_db).range(-20.0..=40.0));
+                });
+                l.bandwidth_hz = mhz * 1e6;
+                ui.end_row();
+                ui.label("Rain R0.01 (mm/h) / availability (%)");
+                ui.horizontal(|ui| {
+                    ui.add(egui::DragValue::new(&mut l.rain_r001).range(0.0..=200.0));
+                    ui.add(
+                        egui::DragValue::new(&mut l.availability_pct)
+                            .range(50.0..=99.999)
+                            .speed(0.01),
+                    );
+                });
+                ui.end_row();
+                ui.checkbox(&mut geo, "Geostationary slot (°E)");
+                if geo {
+                    let mut v = self.s.geo_lon.unwrap_or(0.0);
+                    ui.add(
+                        egui::DragValue::new(&mut v)
+                            .range(-180.0..=180.0)
+                            .speed(0.1),
+                    );
+                    self.s.geo_lon = Some(v);
+                } else {
+                    self.s.geo_lon = None;
+                    ui.horizontal(|ui| {
+                        ui.label("elevation");
+                        ui.add(egui::DragValue::new(&mut l.elev_deg).range(0.1..=90.0));
+                        ui.label("range km");
+                        ui.add(egui::DragValue::new(&mut l.range_km).range(100.0..=50_000.0));
+                    });
+                }
+                ui.end_row();
+            });
         let mut link = *l;
         if let (Some(slot), Some((la, lo))) = (self.s.geo_lon, cx.station.position) {
-            let k = onair_prop::sat::look(la, lo, cx.station.altitude_m / 1000.0, 0.0, slot, 35_786.0);
-            ui.label(format!("Look angles: azimuth {:.1}°, elevation {:.1}°, range {:.0} km", k.az_deg, k.elev_deg, k.range_km));
+            let k =
+                onair_prop::sat::look(la, lo, cx.station.altitude_m / 1000.0, 0.0, slot, 35_786.0);
+            ui.label(format!(
+                "Look angles: azimuth {:.1}°, elevation {:.1}°, range {:.0} km",
+                k.az_deg, k.elev_deg, k.range_km
+            ));
             if k.elev_deg <= 0.0 {
-                ui.colored_label(Color32::from_rgb(180, 60, 0), "The satellite is below the horizon.");
+                ui.colored_label(
+                    Color32::from_rgb(180, 60, 0),
+                    "The satellite is below the horizon.",
+                );
                 return;
             }
             link.elev_deg = k.elev_deg;
@@ -1388,50 +1749,70 @@ impl PropPanel {
             return;
         }
         let b = onair_prop::sat::budget(&link);
-        egui::Grid::new("geo-prop-budget").num_columns(2).striped(true).show(ui, |ui| {
-            for (k, v) in [
-                ("Free-space loss", format!("{:.2} dB", b.fspl_db)),
-                ("Gases / rain / scintillation", format!("{:.2} / {:.2} / {:.2} dB", b.gas_db, b.rain_db, b.scint_db)),
-                ("Sky / system temperature", format!("{:.0} K / {:.0} K", b.sky_k, b.tsys_k)),
-                ("G/T", format!("{:.1} dB/K", b.gt_db_k)),
-                ("C/N0", format!("{:.1} dBHz", b.cn0_db_hz)),
-                ("C/N clear sky", format!("{:.1} dB", b.clear_sky_cn_db)),
-                (
-                    "C/N with rain",
-                    format!("{:.1} dB ({:.3} % of the year)", b.cn_db, 100.0 - link.availability_pct),
-                ),
-                ("Margin", format!("{:+.1} dB", b.margin_db)),
-            ] {
-                ui.label(k);
-                ui.monospace(v);
-                ui.end_row();
-            }
-        });
+        egui::Grid::new("geo-prop-budget")
+            .num_columns(2)
+            .striped(true)
+            .show(ui, |ui| {
+                for (k, v) in [
+                    ("Free-space loss", format!("{:.2} dB", b.fspl_db)),
+                    (
+                        "Gases / rain / scintillation",
+                        format!("{:.2} / {:.2} / {:.2} dB", b.gas_db, b.rain_db, b.scint_db),
+                    ),
+                    (
+                        "Sky / system temperature",
+                        format!("{:.0} K / {:.0} K", b.sky_k, b.tsys_k),
+                    ),
+                    ("G/T", format!("{:.1} dB/K", b.gt_db_k)),
+                    ("C/N0", format!("{:.1} dBHz", b.cn0_db_hz)),
+                    ("C/N clear sky", format!("{:.1} dB", b.clear_sky_cn_db)),
+                    (
+                        "C/N with rain",
+                        format!(
+                            "{:.1} dB ({:.3} % of the year)",
+                            b.cn_db,
+                            100.0 - link.availability_pct
+                        ),
+                    ),
+                    ("Margin", format!("{:+.1} dB", b.margin_db)),
+                ] {
+                    ui.label(k);
+                    ui.monospace(v);
+                    ui.end_row();
+                }
+            });
     }
 
     fn modes_ui(&mut self, ui: &mut Ui) {
         ui.label("Measured decode thresholds (90 % decoded, generated signals):");
-        egui::ScrollArea::vertical().max_height(400.0).show(ui, |ui| {
-            egui::Grid::new("geo-prop-modes").num_columns(5).striped(true).show(ui, |ui| {
-                for h in ["Mode", "Bandwidth", "White noise", "Impairments", "Fading"] {
-                    ui.strong(h);
-                }
-                ui.end_row();
-                let opt = |v: Option<f64>| v.map_or_else(|| "-".to_string(), |v| format!("{v:.0} dB"));
-                for t in &onair_prop::mode_snr::MODE_THRESHOLDS {
-                    ui.label(t.name);
-                    ui.monospace(if t.bw_hz >= 1e6 {
-                        format!("{:.2} MHz", t.bw_hz / 1e6)
-                    } else {
-                        format!("{:.1} kHz", t.bw_hz / 1e3)
+        egui::ScrollArea::vertical()
+            .max_height(400.0)
+            .show(ui, |ui| {
+                egui::Grid::new("geo-prop-modes")
+                    .num_columns(5)
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for h in ["Mode", "Bandwidth", "White noise", "Impairments", "Fading"] {
+                            ui.strong(h);
+                        }
+                        ui.end_row();
+                        let opt = |v: Option<f64>| {
+                            v.map_or_else(|| "-".to_string(), |v| format!("{v:.0} dB"))
+                        };
+                        for t in &onair_prop::mode_snr::MODE_THRESHOLDS {
+                            ui.label(t.name);
+                            ui.monospace(if t.bw_hz >= 1e6 {
+                                format!("{:.2} MHz", t.bw_hz / 1e6)
+                            } else {
+                                format!("{:.1} kHz", t.bw_hz / 1e3)
+                            });
+                            ui.monospace(format!("{:.0} dB", t.awgn_db));
+                            ui.monospace(opt(t.combined_db));
+                            ui.monospace(opt(t.fading_db));
+                            ui.end_row();
+                        }
                     });
-                    ui.monospace(format!("{:.0} dB", t.awgn_db));
-                    ui.monospace(opt(t.combined_db));
-                    ui.monospace(opt(t.fading_db));
-                    ui.end_row();
-                }
             });
-        });
     }
 }
 
@@ -1499,7 +1880,10 @@ mod tests {
         assert_eq!(civil_from_days(20_796), (2026, 12, 9));
         let mut pp = PropPanel::default();
         pp.load("{\"noise_env\": 9, \"month\": 40, \"target\": \"KO24\"}");
-        assert_eq!((pp.s.noise_env, pp.s.month, pp.s.target.as_str()), (3, 12, "KO24"));
+        assert_eq!(
+            (pp.s.noise_env, pp.s.month, pp.s.target.as_str()),
+            (3, 12, "KO24")
+        );
         assert!(pp.save().unwrap().contains("KO24"));
     }
 }
