@@ -3360,6 +3360,7 @@ dependencies = [
  "nusb",
  "onair-core",
  "onair-source",
+ "onair_net",
 ]
 
 [[package]]
@@ -3493,6 +3494,13 @@ dependencies = [
 
 [[package]]
 name = "onair_mesh"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
+]
+
+[[package]]
+name = "onair_net"
 version = "0.1.0"
 dependencies = [
  "onair_common",

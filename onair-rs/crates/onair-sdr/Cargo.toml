@@ -12,3 +12,4 @@ onair-core.workspace = true
 onair-source.workspace = true
 nusb.workspace = true
 log.workspace = true
+onair_net = { path = "../../../rust/onair_net" }

@@ -19,7 +19,9 @@ pub mod args;
 pub mod feed;
 pub mod gain;
 pub mod hackrf;
+pub mod net;
 pub mod realiq;
+pub mod spyserver;
 pub mod usb;
 
 use args::Args;
@@ -38,7 +40,7 @@ pub struct DeviceInfo {
 
 /// The driver keys that [`open`] knows.
 pub fn drivers() -> &'static [&'static str] {
-    &["hackrf", "airspy", "airspyhf"]
+    &["hackrf", "airspy", "airspyhf", "spyserver"]
 }
 
 /// The radios connected now (USB) or announced (network). Never blocks for
@@ -88,6 +90,7 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
         "hackrf" => Box::new(hackrf::HackRfSource::open(&a, rate)?),
         "airspy" => Box::new(airspy::AirspySource::open(&a, rate)?),
         "airspyhf" => Box::new(airspyhf::AirspyHfSource::open(&a, rate)?),
+        "spyserver" => Box::new(spyserver::SpyServerSource::open(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
                 "radio driver \"{driver}\" is not available"
