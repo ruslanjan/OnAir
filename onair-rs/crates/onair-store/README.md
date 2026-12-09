@@ -10,7 +10,7 @@ Platform package `store` (number 1): see [docs/PLATFORM_PLAN.md](../../docs/PLAT
 
 | Module | What | C++ source |
 |---|---|---|
-| `history` | Decode history: one JSON lines file per UTC day (`history/YYYY-MM-DD.jsonl`) and an index (`history/index.json`). Queries (time span, mode, session, text, frequency span, newest first, pages) read only the day files that can hold a match. Retention by age and by size. | `session/session_store.cpp`, `session/retention.cpp`, `results/` |
+| `history` | Decode history: one JSON lines file per UTC day (`history/YYYY-MM-DD.jsonl`) and an index (`history/index.json`). Queries (time span, mode, session, text, only with a position, newest or oldest first, pages) read only the day files that can hold a match. Retention by age and by size. | `session/session_store.cpp`, `session/retention.cpp`, `results/` |
 | `session` | Sessions (one listening run): `sessions.jsonl`, one session per line, later lines replace earlier ones, compaction, orphan sessions closed at the next open. | `session/session_db.cpp`, `session/session_id.cpp` |
 | `store` | The store thread. `HistoryStore::feed` gives a `StoreFeed` for the engine tap: the engine thread only copies a decode into a bounded queue (a full queue drops and counts). The thread writes in batches, runs the retention and applies edits. Queries run on their own thread. | `results/engine_results.cpp` |
 | `memory` | Memories (frequency, mode, receiver settings, bank, group, tags). Reads and writes the C++ `memories.json` and memory CSV files. | `channels/memory_bank.cpp`, `memory_io.cpp`, `memory_json.cpp`, `channel.cpp`, `channel_db.cpp` |
