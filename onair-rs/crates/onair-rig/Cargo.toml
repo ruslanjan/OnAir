@@ -9,3 +9,10 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
+log.workspace = true
+# MPL-2.0; without libudev (pure Rust on Linux)
+serialport = { version = "4.10", default-features = false, optional = true }
+
+[features]
+default = ["serial"]
+serial = ["dep:serialport"]
