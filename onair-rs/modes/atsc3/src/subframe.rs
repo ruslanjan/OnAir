@@ -5,7 +5,6 @@
 //! symbols, continual and edge pilots, null cells, frequency interleaving; the modulator and the demodulator with the
 //! channel estimate (interpolated, then from the pilot combs of the symbol and its neighbours with the noise taps
 //! dropped) and the channel state of each cell. After `core/src/atsc3/atsc3_subframe.cpp` and `atsc3_cellmux.cpp`.
-
 use crate::ofdm::*;
 use crate::util::{C32, bb_scramble_sequence, c32};
 
@@ -325,73 +324,6 @@ pub fn receive_symbol(s: &SubframeParams, l: usize, x: &[C32]) -> Option<SymbolR
     Some(SymbolRx { y, hch, nv: nvs })
 }
 
-/// Symbol l's channel from the scattered pilots of its neighbours as well (a comb of spacing dx).
-fn time_comb_channel(
-    s: &SubframeParams,
-    rx: &[SymbolRx],
-    kinds: &[Vec<u8>],
-    l: usize,
-) -> Option<Vec<C32>> {
-    let noc = num_carriers(s.fft_size, s.cred);
-    let (dx, dy) = (sp_dx(s.sp_pattern), sp_dy(s.sp_pattern));
-    let ll = rx.len();
-    if dy < 2 || is_boundary(s, l) || ll < 2 {
-        return None;
-    }
-    let r = reference_sequence();
-    let (asp, acp) = (sp_amplitude(s), continual_pilot_amplitude());
-    let mid = (noc - 1) / 2;
-    let mut rot = vec![c32(1.0, 0.0); ll];
-    let lo = l.saturating_sub(dy);
-    let hi = (l + dy).min(ll - 1);
-    for j in lo..=hi {
-        if j == l {
-            continue;
-        }
-        let mut c = (0.0f64, 0.0f64);
-        for k in 0..noc {
-            let v = rx[l].hch[k] * rx[j].hch[k].conj();
-            c.0 += v.re as f64;
-            c.1 += v.im as f64;
-        }
-        let m = (c.0 * c.0 + c.1 * c.1).sqrt();
-        if m > 0.0 {
-            rot[j] = c32((c.0 / m) as f32, (c.1 / m) as f32);
-        }
-    }
-    let pilot = |j: usize, k: usize| -> Option<C32> {
-        let kd = kinds[j][k];
-        if (kd != 1 && kd != 2 && kd != 4) || (k.abs_diff(mid) <= 1 && noc > 64) {
-            return None;
-        }
-        Some(rx[j].y[k] / pilot_value(kd, r[k], asp, acp) * rot[j])
-    };
-    let mut est = vec![c32(0.0, 0.0); noc];
-    let mut ok = vec![false; noc];
-    for k in (0..noc).step_by(dx) {
-        if let Some(v) = pilot(l, k) {
-            est[k] = v;
-            ok[k] = true;
-            continue;
-        }
-        let before = (lo..l).rev().find_map(|j| pilot(j, k).map(|v| (j, v)));
-        let after = (l + 1..=hi).find_map(|j| pilot(j, k).map(|v| (j, v)));
-        match (before, after) {
-            (Some((j1, v1)), Some((j2, v2))) => {
-                let t = (l - j1) as f32 / (j2 - j1) as f32;
-                est[k] = v1 * (1.0 - t) + v2 * t;
-                ok[k] = true;
-            }
-            (Some((_, v)), None) | (None, Some((_, v))) => {
-                est[k] = v;
-                ok[k] = true;
-            }
-            _ => {}
-        }
-    }
-    cir_denoise_channel(s.fft_size, noc, dx, 0, &est, &ok)
-}
-
 /// The equalised cells of symbol l (in their original order) and their weights.
 fn symbol_cells(s: &SubframeParams, l: usize, rx: &SymbolRx, kind: &[u8]) -> (Vec<C32>, Vec<f32>) {
     let noc = kind.len();
@@ -516,43 +448,8 @@ pub fn multiplex(s: &SubframeParams, prefix: usize, plps: &[(PlpAlloc, Vec<C32>)
     all
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+mod time_comb_channel;
+use time_comb_channel::*;
 
-    #[test]
-    fn symbols_round_trip() {
-        for (sp, sbs) in [(4usize, true), (1, false), (11, true)] {
-            let s = SubframeParams {
-                sp_pattern: sp,
-                sbs_first: sbs,
-                sbs_last: sbs,
-                num_symbols: 6,
-                sbs_null_cells: 16,
-                guard: 1024,
-                fi_offset: 1,
-                ..Default::default()
-            };
-            let n = total_cells(&s, 0);
-            let cells: Vec<C32> = (0..n)
-                .map(|i| {
-                    c32(
-                        if i % 3 == 0 { 0.7 } else { -0.7 },
-                        if i % 5 < 2 { 0.7 } else { -0.7 },
-                    )
-                })
-                .collect();
-            let x = modulate_subframe(&s, &cells);
-            let r = demodulate_subframe(&s, &x).expect("demod");
-            assert_eq!(r.cells.len(), n);
-            let err: f32 = r
-                .cells
-                .iter()
-                .zip(&cells)
-                .map(|(a, b)| (a - b).norm_sqr())
-                .sum::<f32>()
-                / n as f32;
-            assert!(err < 1e-6, "sp {sp}: {err}");
-        }
-    }
-}
+#[cfg(test)]
+mod tests;
