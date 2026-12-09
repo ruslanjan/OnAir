@@ -29,3 +29,29 @@ Fixed on the way: the C++ AFC mixed out the carrier error per input block, so th
 
 Not ported (SAME): the user's county name table (CSV loader; county names are never built in, so locations read
 "county FIPS 201, Texas"), "listen" audio, saving / loading the alert history.
+
+## `e_czas_225_khz_poland` (Weather & Sondes)
+
+Input 8 kHz IQ centred on the 225 kHz carrier. Frame layout, check byte (CRC-8 0x07) and the "\nGUM+" scrambler follow
+GUM's frame description v1.0; the sync search and bit slicer are ported from main.c of sp5wwp/e-Czas (GPL-3.0, see
+THIRD_PARTY.md) through the C++ `eczas_rx.cpp`; the streaming front end from `eczas_live.cpp`: a coarse frequency
+search (+-250 Hz) and a slow frequency loop, a 45 Hz 4th order channel filter, and two detectors with their own
+slicer at 500 Hz, the phase change over a bit and a coherent one (a time packet either finds counts once). A packet
+that disagrees with the established time is held back until a second one confirms it (the check byte is only 8 bits).
+
+Output: one `Decode` per time packet (UTC, Polish local time, the offset, leap second and time zone change flags,
+transmitter state, confirmed, the computer clock offset after the propagation delay from Solec Kujawski); table
+`eczas.frames` (every frame behind a sync word: time, bad check, another slot's packet, disagreeing); status with the
+running received time. Settings: `clock` (compare with the computer clock as samples arrive), receiver `lat` / `lon`.
+
+Tests (`eczas_tests.rs`, generator = port of `eczas_gen.cpp`, carrier to noise in 100 Hz):
+* the frame codec round trip, all 48 single bit errors of the protected part caught, the calendar and Poland's summer time;
+* clean, 0.63 ms path delay: >= 4 packets a minute, frame timing bias < 12 ms, max < 25 ms, clock offset < 25 ms;
+* carrier offsets -150 .. +140 Hz at 30 dB: decoded, tracked within 3 Hz;
+* 22 dB: >= 7 of the 10 time packets in 2 minutes (the C++ test asks 8; it varies 7 - 9 with the noise seed), 17 dB:
+  no wrong stamp, SNR measured within 3 dB; amplitude 0.03; 60 % fading; a radio clock +-100 ppm off;
+* every flag and time zone value; noise alone and a bare carrier give nothing; 5 dB gives no wrong stamp;
+* blocks of 1, 37 and 4096 samples give the same decodes; NaN / random input.
+
+Not ported (e-Czas): the audio-input path (a BFO recording of the station as real samples, `eczas_preproc.cpp` and its
+taps) and the WAV tools; the phase plot and symbol trace pictures of the C++ screen.
