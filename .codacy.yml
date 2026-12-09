@@ -1,12 +1,6 @@
-# Codacy analysis scope: only OnAir's own source. Vendored libraries, generated and data files are not ours to grade.
+# Codacy analysis scope: only the fork's own source. legacy/ is the upstream C++ program (the porting reference, not built).
+# Vendored libraries, generated and data files are not ours to grade.
 exclude_paths:
-  - "third_party/**"
-  - "app/i18n/**"
-  - "packaging/**"
-  - "web/**/package-lock.json"
-  - "web/**/node_modules/**"
-  - "docs/**"
-  - "voice_listen/**"
-  - "tests/data/**"
+  - "legacy/**"
   - "**/*.txt"
   - "**/generated/**"

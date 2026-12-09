@@ -37,16 +37,16 @@ SPDX-License-Identifier = "Unicode-3.0"
 # (NOTICE.md and TRADEMARKS.md are covered by the default entry above; TRADEMARKS.md describes the policy for these files.)
 [[annotations]]
 path = [
-  "assets/branding/**",
-  "packaging/icons/**",
-  "packaging/windows/OnAir.ico",
-  "packaging/windows/header.bmp",
-  "packaging/windows/welcome.bmp",
-  "android/app/src/main/res/drawable/ic_launcher*.xml",
-  "android/app/src/main/res/drawable/ic_notification.xml",
-  "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
-  "web/**/apple-touch-icon.png",
-  "web/**/favicon.png",
+  "legacy/assets/branding/**",
+  "legacy/packaging/icons/**",
+  "legacy/packaging/windows/OnAir.ico",
+  "legacy/packaging/windows/header.bmp",
+  "legacy/packaging/windows/welcome.bmp",
+  "legacy/android/app/src/main/res/drawable/ic_launcher*.xml",
+  "legacy/android/app/src/main/res/drawable/ic_notification.xml",
+  "legacy/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+  "legacy/web/**/apple-touch-icon.png",
+  "legacy/web/**/favicon.png",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 Kristijonas Adomaitis. All rights reserved."
@@ -54,7 +54,7 @@ SPDX-License-Identifier = "LicenseRef-OnAir-Logo"
 
 # The branding notes are text written by the owner, under the project licence.
 [[annotations]]
-path = "assets/branding/README.md"
+path = "legacy/assets/branding/README.md"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
@@ -62,17 +62,17 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # ---------------------------------------------------------------- plug-in SDK (public domain by design, docs/plugins.md)
 [[annotations]]
 path = [
-  "sdk/include/**",
-  "sdk/examples/**",
-  "sdk/rust/**",
-  "sdk/cmake/**",
+  "legacy/sdk/include/**",
+  "legacy/sdk/examples/**",
+  "legacy/sdk/rust/**",
+  "legacy/sdk/cmake/**",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = "sdk/template/**"
+path = "legacy/sdk/template/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors"
 SPDX-License-Identifier = "MIT"
@@ -81,7 +81,7 @@ SPDX-License-Identifier = "MIT"
 # data/frequencies, data/bandplans/*.json|csv, data/modes: compiled from public regulations and standards, text written for
 # OnAir (docs/frequency-db.md, docs/band-plans.md): the project licence applies (default entry).
 [[annotations]]
-path = "data/airports/airports.tsv"
+path = "onair-rs/crates/onair-geo/data/airports.tsv"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "OurAirports contributors (David Megginson), https://ourairports.com/data/",
@@ -91,7 +91,7 @@ SPDX-License-Identifier = "LicenseRef-OurAirports-PD"
 
 # ---------------------------------------------------------------- fonts
 [[annotations]]
-path = ["third_party/fonts/noto-cjk/*.otf", "third_party/fonts/noto-cjk/LICENSE"]
+path = ["legacy/third_party/fonts/noto-cjk/*.otf", "legacy/third_party/fonts/noto-cjk/LICENSE"]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright 2014-2021 Adobe (http://www.adobe.com/)"
 SPDX-License-Identifier = "OFL-1.1"
@@ -99,8 +99,8 @@ SPDX-License-Identifier = "OFL-1.1"
 
 [[annotations]]
 path = [
-  "third_party/fonts/*.ttf",
-  "android/app/src/main/res/font/inter_*.ttf",
+  "legacy/third_party/fonts/*.ttf",
+  "legacy/android/app/src/main/res/font/inter_*.ttf",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)"
@@ -108,8 +108,8 @@ SPDX-License-Identifier = "OFL-1.1"
 
 [[annotations]]
 path = [
-  "third_party/fonts/JetBrainsMono-*.ttf",
-  "android/app/src/main/res/font/jetbrains_mono_*.ttf",
+  "legacy/third_party/fonts/JetBrainsMono-*.ttf",
+  "legacy/android/app/src/main/res/font/jetbrains_mono_*.ttf",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
@@ -117,7 +117,7 @@ SPDX-License-Identifier = "OFL-1.1"
 
 # Deflate-compressed subsets of the four fonts above (tools/gen_typo_fonts.py).
 [[annotations]]
-path = "app/ui/typo_fonts.inc"
+path = "legacy/app/ui/typo_fonts.inc"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)",
@@ -127,19 +127,19 @@ SPDX-License-Identifier = "OFL-1.1"
 
 # ---------------------------------------------------------------- third_party/ (vendored, own licences)
 [[annotations]]
-path = "third_party/imgui/**"
+path = "legacy/third_party/imgui/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) 2014-2025 Omar Cornut and Dear ImGui contributors"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "third_party/imgui/imstb_*.h"
+path = "legacy/third_party/imgui/imstb_*.h"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) 2017 Sean Barrett and contributors (stb)"
 SPDX-License-Identifier = "MIT OR Unlicense"
 
 [[annotations]]
-path = "third_party/imgui/backends/imgui_impl_opengl3_loader.h"
+path = "legacy/third_party/imgui/backends/imgui_impl_opengl3_loader.h"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "imgl3w authors (https://github.com/dearimgui/gl3w_stripped)",
@@ -148,25 +148,25 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "Unlicense AND MIT"
 
 [[annotations]]
-path = "third_party/miniaudio/**"
+path = "legacy/third_party/miniaudio/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright 2026 David Reid"
 SPDX-License-Identifier = "MIT-0"   # the file offers "public domain or MIT-0"; MIT-0 is the one with a standard text
 
 [[annotations]]
-path = "third_party/sqlite/**"
+path = "legacy/third_party/sqlite/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "The SQLite authors (D. Richard Hipp and contributors); the author disclaims copyright"
 SPDX-License-Identifier = "blessing"
 
 [[annotations]]
-path = "third_party/lua/**"
+path = "legacy/third_party/lua/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 1994-2026 Lua.org, PUC-Rio"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "third_party/whisper/**"
+path = "legacy/third_party/whisper/**"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "Copyright (c) 2023-2026 The ggml authors",
@@ -176,7 +176,7 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "third_party/rnnoise/**"
+path = "legacy/third_party/rnnoise/**"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "Copyright (c) 2017 Mozilla",
@@ -187,7 +187,7 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
-path = "third_party/openjpeg/**"
+path = "legacy/third_party/openjpeg/**"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "Copyright (c) 2002-2014 Universite catholique de Louvain (UCL), Belgium",
@@ -205,16 +205,16 @@ SPDX-License-Identifier = "BSD-2-Clause"
 
 # codec2: the directory COPYING is LGPL-2.1; the files say "version 2.1, as published by the FSF" (no "or later").
 [[annotations]]
-path = "third_party/codec2/**"
+path = "legacy/third_party/codec2/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) David Rowe and codec2 contributors"
 SPDX-License-Identifier = "LGPL-2.1-only"
 
 [[annotations]]
 path = [
-  "third_party/codec2/src/_kiss_fft_guts.h",
-  "third_party/codec2/src/kiss_fft.c",
-  "third_party/codec2/src/kiss_fftr.c",
+  "legacy/third_party/codec2/src/_kiss_fft_guts.h",
+  "legacy/third_party/codec2/src/kiss_fft.c",
+  "legacy/third_party/codec2/src/kiss_fftr.c",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) 2003-2010 Mark Borgerding"
@@ -222,15 +222,15 @@ SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
 path = [
-  "third_party/codec2/src/lpcnet_freq.c",
-  "third_party/codec2/src/lpcnet_freq.h",
+  "legacy/third_party/codec2/src/lpcnet_freq.c",
+  "legacy/third_party/codec2/src/lpcnet_freq.h",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) 2017-2018 Mozilla"
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
-path = "third_party/codec2/src/optparse.h"
+path = "legacy/third_party/codec2/src/optparse.h"
 precedence = "closest"
 SPDX-FileCopyrightText = "optparse authors (public domain dedication in the file)"
 SPDX-License-Identifier = "Unlicense"
@@ -238,7 +238,7 @@ SPDX-License-Identifier = "Unlicense"
 # codec2's varicode.c names "GNU General Public License version 2.1", which does not exist; the directory COPYING is LGPL-2.1.
 # Not guessed: the owner decides (docs/PROVENANCE.md, "Open points").
 [[annotations]]
-path = "third_party/codec2/src/varicode.c"
+path = "legacy/third_party/codec2/src/varicode.c"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) David Rowe"
 SPDX-License-Identifier = "LicenseRef-Unknown"
@@ -246,10 +246,10 @@ SPDX-License-Identifier = "LicenseRef-Unknown"
 # uat_fec: Oliver Jowett's dump978 files (GPL-2.0-or-later) and Phil Karn's Reed-Solomon library ("LGPL", no version stated).
 [[annotations]]
 path = [
-  "third_party/uat_fec/fec.c",
-  "third_party/uat_fec/fec.h",
-  "third_party/uat_fec/uat.h",
-  "third_party/uat_fec_wrapper.h",
+  "legacy/third_party/uat_fec/fec.c",
+  "legacy/third_party/uat_fec/fec.h",
+  "legacy/third_party/uat_fec/uat.h",
+  "legacy/third_party/uat_fec_wrapper.h",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright 2015, Oliver Jowett <oliver@mutability.co.uk>"
@@ -257,20 +257,20 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 
 [[annotations]]
 path = [
-  "third_party/uat_fec/char.h",
-  "third_party/uat_fec/rs.h",
-  "third_party/uat_fec/rs-common.h",
-  "third_party/uat_fec/init_rs.h",
-  "third_party/uat_fec/init_rs_char.c",
-  "third_party/uat_fec/decode_rs.h",
-  "third_party/uat_fec/decode_rs_char.c",
+  "legacy/third_party/uat_fec/char.h",
+  "legacy/third_party/uat_fec/rs.h",
+  "legacy/third_party/uat_fec/rs-common.h",
+  "legacy/third_party/uat_fec/init_rs.h",
+  "legacy/third_party/uat_fec/init_rs_char.c",
+  "legacy/third_party/uat_fec/decode_rs.h",
+  "legacy/third_party/uat_fec/decode_rs_char.c",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright 2002-2004 Phil Karn, KA9Q"
 SPDX-License-Identifier = "LicenseRef-Karn-LGPL"
 
 [[annotations]]
-path = "third_party/sddc_fx3/SDDC_FX3.img"
+path = "legacy/third_party/sddc_fx3/SDDC_FX3.img"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "Copyright (c) 2017-2020 Oscar Steila ik1xpv (ExtIO_sddc, SDDC_Driver)",
@@ -280,8 +280,8 @@ SPDX-License-Identifier = "LicenseRef-Unknown"
 
 [[annotations]]
 path = [
-  "third_party/sddc_fx3/LICENSE-SDDC_Driver.txt",
-  "third_party/sddc_fx3/README-OnAir.md",
+  "legacy/third_party/sddc_fx3/LICENSE-SDDC_Driver.txt",
+  "legacy/third_party/sddc_fx3/README-OnAir.md",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) 2017-2020 Oscar Steila ik1xpv"
@@ -290,9 +290,9 @@ SPDX-License-Identifier = "MIT"
 # OnAir's own notes inside the vendored directories.
 [[annotations]]
 path = [
-  "third_party/*/README-OnAir.md",
-  "third_party/sqlite/README.md",
-  "third_party/fonts/README.md",
+  "legacy/third_party/*/README-OnAir.md",
+  "legacy/third_party/sqlite/README.md",
+  "legacy/third_party/fonts/README.md",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors"
@@ -305,25 +305,25 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # decoder. The directories also hold OnAir-written files; the Arclamp line is added to the whole set until the owner narrows it.
 [[annotations]]
 path = [
-  "core/src/dvbs/**",
-  "core/include/dect2/dvbs/**",
-  "core/src/ccsds/**",
-  "core/include/dect2/ccsds/**",
-  "core/src/satbeacon/**",
-  "core/include/dect2/satbeacon/**",
-  "core/src/tv/dsmcc.cpp",
-  "core/src/tv/rcs.cpp",
-  "core/src/tv/si_tables.cpp",
-  "core/src/tv/ts_data.cpp",
-  "core/include/dect2/tv/dsmcc.h",
-  "core/include/dect2/tv/rcs.h",
-  "core/include/dect2/tv/si_tables.h",
-  "core/include/dect2/tv/ts_data.h",
-  "app/dvbs/dvbs_ui.cpp",
-  "app/satbeacon/**",
-  "tests/dvbs/**",
-  "tests/ccsds/**",
-  "tests/satbeacon/**",
+  "legacy/core/src/dvbs/**",
+  "legacy/core/include/dect2/dvbs/**",
+  "legacy/core/src/ccsds/**",
+  "legacy/core/include/dect2/ccsds/**",
+  "legacy/core/src/satbeacon/**",
+  "legacy/core/include/dect2/satbeacon/**",
+  "legacy/core/src/tv/dsmcc.cpp",
+  "legacy/core/src/tv/rcs.cpp",
+  "legacy/core/src/tv/si_tables.cpp",
+  "legacy/core/src/tv/ts_data.cpp",
+  "legacy/core/include/dect2/tv/dsmcc.h",
+  "legacy/core/include/dect2/tv/rcs.h",
+  "legacy/core/include/dect2/tv/si_tables.h",
+  "legacy/core/include/dect2/tv/ts_data.h",
+  "legacy/app/dvbs/dvbs_ui.cpp",
+  "legacy/app/satbeacon/**",
+  "legacy/tests/dvbs/**",
+  "legacy/tests/ccsds/**",
+  "legacy/tests/satbeacon/**",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -335,8 +335,8 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # etisnoop FIG analyser (GPL-3.0-or-later)
 [[annotations]]
 path = [
-  "core/src/dab/dab_fig*",
-  "core/include/dect2/dab/dab_fig.h",
+  "legacy/core/src/dab/dab_fig*",
+  "legacy/core/include/dect2/dab/dab_fig.h",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -350,9 +350,9 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # nrsc5 (Theori and contributors; THIRD_PARTY.md says GPL-3.0-or-later, the file headers say GPL-3.0: owner to confirm)
 [[annotations]]
 path = [
-  "core/src/hdr/hdr_fec.cpp",
-  "core/src/hdr/hdr_l2*",
-  "core/src/hdr/hdr_phy.cpp",
+  "legacy/core/src/hdr/hdr_fec.cpp",
+  "legacy/core/src/hdr/hdr_l2*",
+  "legacy/core/src/hdr/hdr_phy.cpp",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -364,8 +364,8 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # e-Czas by sp5wwp (GPL-3.0, no "or later" stated)
 [[annotations]]
 path = [
-  "core/src/eczas/eczas_rx.cpp",
-  "core/include/dect2/eczas/eczas_rx.h",
+  "legacy/core/src/eczas/eczas_rx.cpp",
+  "legacy/core/include/dect2/eczas/eczas_rx.h",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -377,8 +377,8 @@ SPDX-License-Identifier = "GPL-3.0-only"
 # railair-terminal by frank-1225 (GPL-3.0-or-later), Chinese railway messages; MIT parts from CRRD (Alex L Manstein)
 [[annotations]]
 path = [
-  "core/include/dect2/railway/railway_proto.h",
-  "core/src/lbj/lbj_proto.cpp",
+  "legacy/core/include/dect2/railway/railway_proto.h",
+  "legacy/core/src/lbj/lbj_proto.cpp",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -391,8 +391,8 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # dump978 uat_decode.c by Oliver Jowett (GPL-2.0-or-later) and its Rust port
 [[annotations]]
 path = [
-  "core/src/uat/uat_decode.c",
-  "core/include/dect2/uat/uat_decode_c.h",
+  "legacy/core/src/uat/uat_decode.c",
+  "legacy/core/include/dect2/uat/uat_decode_c.h",
   "rust/onair_uat/src/downlink.rs",
   "rust/onair_uat/src/uplink.rs",
   "rust/onair_uat/src/lib.rs",
@@ -424,7 +424,7 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 # welle.io EBU Latin table (GPL-2.0-or-later), checked against ODR-PadEnc; glibc iso_6937 table (LGPL-2.1-or-later)
 [[annotations]]
 path = [
-  "core/src/common/text_charset.cpp",
+  "legacy/core/src/common/text_charset.cpp",
   "rust/onair_dvbsi/src/tables.rs",
 ]
 precedence = "closest"
@@ -437,7 +437,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later AND LGPL-2.1-or-later"
 
 # gr-dvbt2 tables (GPL-3.0)
 [[annotations]]
-path = "core/src/t2/t2_tables.cpp"
+path = "legacy/core/src/t2/t2_tables.cpp"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors",
@@ -448,9 +448,9 @@ SPDX-License-Identifier = "GPL-3.0-only"
 # WSJT-X tables and algorithms (GPL-3.0), fldigi tables (GPL; THIRD_PARTY.md: keyboard modes GPL-3.0, MT63 GPL-3.0-or-later)
 [[annotations]]
 path = [
-  "core/src/hfdig/hfdig_jt4.cpp",
-  "core/src/hfdig/hfdig_q65_tables.cpp",
-  "core/src/hfdig/hfdig_wsjt_tables.cpp",
+  "legacy/core/src/hfdig/hfdig_jt4.cpp",
+  "legacy/core/src/hfdig/hfdig_q65_tables.cpp",
+  "legacy/core/src/hfdig/hfdig_wsjt_tables.cpp",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -461,8 +461,8 @@ SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
 path = [
-  "core/src/hfdig/hfdig_kbd_tables.cpp",
-  "core/src/hfdig/hfdig_kbd_tables.h",
+  "legacy/core/src/hfdig/hfdig_kbd_tables.cpp",
+  "legacy/core/src/hfdig/hfdig_kbd_tables.h",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -472,7 +472,7 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "GPL-3.0-only"
 
 [[annotations]]
-path = "core/src/mt63/mt63_proto.cpp"
+path = "legacy/core/src/mt63/mt63_proto.cpp"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors",
@@ -483,8 +483,8 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # DTMB tables from dtmb-sdr (MIT)
 [[annotations]]
 path = [
-  "core/src/dtmb/dtmb_defs.cpp",
-  "core/src/dtmb/dtmb_ldpc_tables.cpp",
+  "legacy/core/src/dtmb/dtmb_defs.cpp",
+  "legacy/core/src/dtmb/dtmb_ldpc_tables.cpp",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -495,7 +495,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later AND MIT"
 
 # AAC window and scale-factor values copied from FFmpeg libavcodec/aactab.c by a script (LGPL-2.1-or-later)
 [[annotations]]
-path = "core/src/drm/drm_aactab.cpp"
+path = "legacy/core/src/drm/drm_aactab.cpp"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors",
@@ -505,13 +505,13 @@ SPDX-License-Identifier = "GPL-3.0-or-later AND LGPL-2.1-or-later"
 
 # ---------------------------------------------------------------- recordings of unknown origin
 [[annotations]]
-path = "voice_listen/**"
+path = "legacy/voice_listen/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright holder of the spoken test phrase: not recorded in the repository"
 SPDX-License-Identifier = "LicenseRef-Unknown"
 
 [[annotations]]
-path = "voice_listen/LISTEN.txt"
+path = "legacy/voice_listen/LISTEN.txt"
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
@@ -519,8 +519,8 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 # Gradle wrapper (Apache-2.0, the gradlew script carries its own SPDX tag)
 [[annotations]]
 path = [
-  "android/gradlew",
-  "android/gradle/wrapper/gradle-wrapper.jar",
+  "legacy/android/gradlew",
+  "legacy/android/gradle/wrapper/gradle-wrapper.jar",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) the original Gradle authors"
@@ -529,8 +529,8 @@ SPDX-License-Identifier = "Apache-2.0"
 # ssdv (Philip Heron, GPL-3.0-or-later; rs8.c is Phil Karn's Reed-Solomon library, LGPL) and the stb single-file headers (public domain / MIT).
 [[annotations]]
 path = [
-  "third_party/ssdv/ssdv.c",
-  "third_party/ssdv/ssdv.h",
+  "legacy/third_party/ssdv/ssdv.c",
+  "legacy/third_party/ssdv/ssdv.h",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright 2011-2016 Philip Heron <phil@sanslogic.co.uk>"
@@ -538,8 +538,8 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
 path = [
-  "third_party/ssdv/rs8.c",
-  "third_party/ssdv/rs8.h",
+  "legacy/third_party/ssdv/rs8.c",
+  "legacy/third_party/ssdv/rs8.h",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright 2003-2004 Phil Karn, KA9Q; tweaked by Philip Heron"
@@ -547,8 +547,8 @@ SPDX-License-Identifier = "LicenseRef-Karn-LGPL"
 
 [[annotations]]
 path = [
-  "third_party/stb/stb_image.h",
-  "third_party/stb/stb_image_write.h",
+  "legacy/third_party/stb/stb_image.h",
+  "legacy/third_party/stb/stb_image_write.h",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) 2017 Sean Barrett"
@@ -556,7 +556,7 @@ SPDX-License-Identifier = "MIT"
 
 [[annotations]]
 path = [
-  "third_party/rtl_433/**",
+  "legacy/third_party/rtl_433/**",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright the rtl_433 authors (Benjamin Larsson, Christian W. Zuckschwerdt, Tommy Vestermark and contributors; see the header of each file)"
@@ -564,7 +564,7 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 
 [[annotations]]
 path = [
-  "third_party/libacars/**",
+  "legacy/third_party/libacars/**",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (c) 2018-2023 Tomasz Lemiech (libacars); asn1c runtime Copyright (c) 2003-2017 Lev Walkin; see the header of each file"
