@@ -6,6 +6,7 @@
 
 pub mod kaft;
 pub mod kait;
+pub mod kavb;
 pub mod kris;
 #[cfg(test)]
 mod testutil;
@@ -13,4 +14,4 @@ mod testutil;
 use onair_core::ModeDef;
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[kaft::MODE, kait::MODE];
+pub const MODES: &[ModeDef] = &[kaft::MODE, kavb::MODE, kait::MODE];
