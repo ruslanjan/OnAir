@@ -9,3 +9,18 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
+onair-engine.workspace = true
+onair-modes.workspace = true
+onair-sdr.workspace = true
+# The pure protocol layers that the C++ remote API also uses (HTTP head,
+# WebSocket frames, SHA-1 and base64, URL text).
+onair_net = { path = "../../../rust/onair_net" }
+crossbeam-channel.workspace = true
+serde_json.workspace = true
+log.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+
+[[bin]]
+name = "onair-server"
+path = "src/bin/onair-server.rs"
