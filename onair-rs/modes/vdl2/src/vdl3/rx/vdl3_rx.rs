@@ -1,70 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! VDL Mode 3 receiver: one 25 kHz VHF channel, the D8PSK bursts of ICAO Annex 10 Vol III 6.4.4.
-//!
-//! The channel comes in at 0 Hz and 16 samples per symbol; it is low-pass filtered (+-13.5 kHz) and taken at 8 samples per symbol.
-//! Two differential correlators look for the S1 and S2 training sequences; the sign of the correlation tells S1 from S1* and S2 from
-//! S2* (their phase changes are 180 degrees apart), which holds for carrier offsets up to +-2.6 kHz. A found burst gets its carrier
-//! offset and phase from the training, a decision-directed phase loop and differential decoding of the D8PSK decisions. S2* bursts
-//! come in four lengths (poll response 16, M uplink 32, handoff check 40, 3T M uplink 128 symbols): the length is where the burst's
-//! power ends, before the next training sequence. Then descrambling, Golay (24,12) and, for V/D bursts, the Reed-Solomon (72,62) word:
-//! a good word is a data burst, anything else a voice burst (the Mode 3 vocoder is not decoded).
+// The channel comes in at 0 Hz and 16 samples per symbol; it is low-pass filtered (+-13.5 kHz) and taken at 8 samples per symbol.
+// Two differential correlators look for the S1 and S2 training sequences; the sign of the correlation tells S1 from S1* and S2 from
+// S2* (their phase changes are 180 degrees apart), which holds for carrier offsets up to +-2.6 kHz. A found burst gets its carrier
+// offset and phase from the training, a decision-directed phase loop and differential decoding of the D8PSK decisions. S2* bursts
+// come in four lengths (poll response 16, M uplink 32, handoff check 40, 3T M uplink 128 symbols): the length is where the burst's
+// power ends, before the next training sequence. Then descrambling, Golay (24,12) and, for V/D bursts, the Reed-Solomon (72,62) word:
+// a good word is a data burst, anything else a voice burst (the Mode 3 vocoder is not decoded).
 
-use super::proto::*;
-use crate::d8psk::SYMBOL_RATE;
-use onair_core::{Complex32, Decode, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
-use std::collections::VecDeque;
-use std::f64::consts::PI;
+use super::*;
 
-/// The receiver's input rate: 16 samples per symbol.
-pub const RATE: f64 = 16.0 * SYMBOL_RATE;
-pub const DEFAULT_CENTER: f64 = 136.9e6;
-/// Samples per symbol after the filter.
-const SPS: i64 = 8;
-const TAPS: usize = 63;
-const CUT_HZ: f64 = 10_000.0;
-/// Normalised differential correlation over the 15 phase changes (random D8PSK symbols pass 0.6 several hundred times a second,
-/// 0.8 a few times, and those are masked by the burst around them).
-const SYNC_THR: f32 = 0.8;
-/// Samples after the first crossing in which the peak is looked for.
-const WIN: i32 = 12;
-const MAX_PAYLOAD: usize = 200;
-/// Rms phase error of the decisions in symbol steps (pi/4): above this the burst is noise.
-const EVM_MAX: f64 = 0.3;
-/// Above this the Golay words may be miscorrected: the burst is shown as weak.
-const EVM_GOOD: f64 = 0.25;
-/// Noise floor: the quietest 128-sample block of the last 0.3 s.
-const FLOOR_BLOCK: usize = 128;
-const FLOOR_BLOCKS: usize = 200;
-const Z_MAX: usize = 65_536;
-const RECENT_MAX: usize = 200;
-
-#[derive(Clone, Copy)]
-struct Pend {
-    sync_end: i64,
-    mu: f64,
-    d: Complex32,
-    fam: usize,
-    m: f32,
-}
-
-/// One burst as shown in the table.
-#[derive(Clone, Debug)]
-pub struct Burst {
-    pub time: f64,
-    pub kind: Kind,
-    pub sync: Sync,
-    pub symbols: usize,
-    pub info: String,
-    pub data: String,
-    pub snr_db: f32,
-    pub cfo_hz: f32,
-    pub evm_pct: f32,
-    pub good: bool,
-}
-
-fn fir_taps() -> [f32; TAPS] {
+pub(super) fn fir_taps() -> [f32; TAPS] {
     let fc = CUT_HZ / RATE;
     let mut h = [0f32; TAPS];
     let mut s = 0.0;
@@ -83,44 +30,8 @@ fn fir_taps() -> [f32; TAPS] {
     h
 }
 
-fn polar(a: f64) -> Complex32 {
+pub(super) fn polar(a: f64) -> Complex32 {
     Complex32::new(a.cos() as f32, a.sin() as f32)
-}
-
-pub struct Vdl3Rx {
-    h: [f32; TAPS],
-    /// The filter's noise bandwidth over the symbol rate (SNR as Es/N0).
-    noise_bw_ratio: f64,
-    hist: [Complex32; 2 * TAPS],
-    hpos: usize,
-    dec2: bool,
-    /// 8 samples per symbol; `z[0]` is sample `z_base`.
-    z: Vec<Complex32>,
-    z_base: i64,
-    floor: f32,
-    blk_sum: f32,
-    blk_n: usize,
-    blk_means: VecDeque<f32>,
-    win_left: i32,
-    best_m: f32,
-    best_idx: i64,
-    best_d: Complex32,
-    best_fam: usize,
-    /// The last symbol of the last good burst: training sequences starting inside it are its own data.
-    busy_until: i64,
-    pend: VecDeque<Pend>,
-    /// Recent training ends (absolute) and their correlation, for the S2* length.
-    syncs: VecDeque<(i64, f32)>,
-    n_in: u64,
-    next_table: u64,
-    syncs_found: u64,
-    good: u64,
-    bad: u64,
-    counts: [u64; 8],
-    recent: VecDeque<Burst>,
-    last_good: f64,
-    last_snr: f32,
-    last_cfo: f32,
 }
 
 impl Default for Vdl3Rx {
@@ -165,12 +76,12 @@ impl Vdl3Rx {
         }
     }
 
-    fn now(&self) -> f64 {
+    pub(super) fn now(&self) -> f64 {
         self.n_in as f64 / RATE
     }
 
     /// Linear interpolation, `rel` relative to `z[0]`.
-    fn z_at(&self, rel: f64) -> Complex32 {
+    pub(super) fn z_at(&self, rel: f64) -> Complex32 {
         let rel = rel.max(0.0);
         let i = rel as usize;
         if i + 1 >= self.z.len() {
@@ -181,7 +92,7 @@ impl Vdl3Rx {
     }
 
     /// Differential correlation of the training ending at relative index `r` against S1 (fam 0) or S2 (fam 1).
-    fn corr(&self, r: i64, fam: usize) -> (f32, Complex32) {
+    pub(super) fn corr(&self, r: i64, fam: usize) -> (f32, Complex32) {
         let mut d = Complex32::default();
         let n = SYNC_SYMS as i64;
         if r < SPS * (n - 1) || r >= self.z.len() as i64 {
@@ -206,7 +117,7 @@ impl Vdl3Rx {
         (if m.is_finite() { m } else { 0.0 }, d)
     }
 
-    fn decode(&mut self, p: Pend, out: &mut RxOutput) {
+    pub(super) fn decode(&mut self, p: Pend, out: &mut RxOutput) {
         let neg = p.d.re < 0.0;
         let sy = match (p.fam, neg) {
             (1, false) => Sync::S2,
@@ -363,7 +274,7 @@ impl Vdl3Rx {
         self.last_snr = snr_db;
         self.last_cfo = cfo_hz;
         let mut dd = Decode::new(
-            super::ID,
+            super::super::ID,
             format!("{} ({}): {what}", kind.name(), sy.name()),
         )
         .field("kind", kind.name())
@@ -389,7 +300,7 @@ impl Vdl3Rx {
         out.decodes.push(dd);
     }
 
-    fn on_z(&mut self, v: Complex32, out: &mut RxOutput) {
+    pub(super) fn on_z(&mut self, v: Complex32, out: &mut RxOutput) {
         self.z.push(v);
         self.blk_sum += v.norm_sqr();
         self.blk_n += 1;
@@ -463,7 +374,7 @@ impl Vdl3Rx {
     }
 
     /// The end of a peak search: the training's end refined to a fraction of a sample.
-    fn found(&mut self) {
+    pub(super) fn found(&mut self) {
         let br = self.best_idx - self.z_base;
         let (mm, _) = self.corr(br - 1, self.best_fam);
         let (mp, _) = self.corr(br + 1, self.best_fam);
@@ -510,7 +421,7 @@ impl Vdl3Rx {
         }
     }
 
-    fn tables(&self, out: &mut RxOutput) {
+    pub(super) fn tables(&self, out: &mut RxOutput) {
         let now = self.now();
         let cols = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
         out.tables.push(TableOut {
@@ -557,88 +468,5 @@ impl Vdl3Rx {
                 })
                 .collect(),
         });
-    }
-}
-
-impl Receiver for Vdl3Rx {
-    fn mode(&self) -> onair_core::ModeId {
-        super::ID
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        for &x in iq {
-            let x = if x.re.is_finite() && x.im.is_finite() && x.norm_sqr() < 1e12 {
-                x
-            } else {
-                Complex32::default()
-            };
-            self.hist[self.hpos] = x;
-            self.hist[self.hpos + TAPS] = x;
-            self.hpos = (self.hpos + 1) % TAPS;
-            self.n_in += 1;
-            self.dec2 = !self.dec2;
-            if self.dec2 {
-                continue;
-            }
-            let mut y = Complex32::default();
-            for (v, h) in self.hist[self.hpos..self.hpos + TAPS].iter().zip(&self.h) {
-                y += v * h;
-            }
-            self.on_z(y, out);
-            if self.n_in >= self.next_table {
-                self.next_table = self.n_in + RATE as u64;
-                self.tables(out);
-            }
-        }
-    }
-
-    fn status(&self) -> RxStatus {
-        let locked = self.now() - self.last_good < 30.0;
-        RxStatus {
-            locked,
-            level_db: 10.0 * self.floor.max(1e-15).log10(),
-            snr_db: (self.good > 0).then_some(self.last_snr),
-            text: format!(
-                "{}, {} training sequences, {} good, {} bad bursts{}",
-                if locked { "receiving" } else { "listening" },
-                self.syncs_found,
-                self.good,
-                self.bad,
-                if self.good > 0 {
-                    format!(", CFO {:.0} Hz", self.last_cfo)
-                } else {
-                    String::new()
-                }
-            ),
-            decodes: self.good,
-        }
-    }
-
-    fn reset(&mut self) {
-        let (good, bad, counts, recent, syncs_found) = (
-            self.good,
-            self.bad,
-            self.counts,
-            std::mem::take(&mut self.recent),
-            self.syncs_found,
-        );
-        *self = Vdl3Rx::new();
-        (
-            self.good,
-            self.bad,
-            self.counts,
-            self.recent,
-            self.syncs_found,
-        ) = (good, bad, counts, recent, syncs_found);
-    }
-
-    fn params(&self) -> Vec<Param> {
-        Vec::new()
-    }
-
-    fn set_param(&mut self, key: &str, _value: &str) -> Result<()> {
-        Err(onair_core::Error::Unsupported(format!(
-            "no setting \"{key}\""
-        )))
     }
 }

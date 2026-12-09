@@ -1,233 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! ADS-L receiver: traffic, status and ground uplink on 868.2, 868.4 MHz (M-band) and 869.525 MHz (O-band LDR and HDR), every channel
-//! inside the capture at once.
-//!
-//! Per channel (as the C++ receiver): mix, resample to a whole number of samples per chip, low-pass; the chip value is integrated over one
-//! chip at every sampling phase (the FM discriminator for the O-band, the energy at +50 kHz minus that at -50 kHz for the M-band); the
-//! sync word is hunted at every phase. Manchester needs no threshold (a pair of chips is a bit); the O-band thresholds against the mean of
-//! the last 32 chips. The best phase of a group of sync hits is read: the parity (CRC-24 or Reed-Solomon), a repair of the four weakest
-//! bits plus one free bit for Traffic packets, then the packet.
-
-use super::proto::*;
-use crate::common::Channelizer;
-use onair_core::{Complex32, Decode, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
-use onair_dsp::ComplexFir;
-use onair_dsp::fir::{Window, lowpass_taps_with};
-use std::collections::{HashMap, VecDeque};
-
-pub const RATE: f64 = 2_000_000.0;
-pub const DEFAULT_CENTER: f64 = 868.875e6;
-const MAX_SPS: usize = 8;
-/// Chips kept; a 255 byte Manchester packet is 4096.
-const RING: usize = 8192;
-const DC_CHIPS: i64 = 32;
-const MAX_AIRCRAFT: usize = 500;
-
-/// e^{j pi n / 8}: +50 kHz at 800 ksps.
-fn lo16(n: usize) -> Complex32 {
-    let a = std::f32::consts::PI * (n & 15) as f32 / 8.0;
-    Complex32::new(a.cos(), a.sin())
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct Cand {
-    p: usize,
-    k0: i64,
-    inv: bool,
-    err: u32,
-    score: f32,
-    dc: f32,
-    need: usize,
-}
-
-struct Chan {
-    band: Band,
-    on: bool,
-    sps: usize,
-    work_rate: f64,
-    kd: f32,
-    chz: Channelizer,
-    lp: ComplexFir,
-    buf: Vec<Complex32>,
-    buf2: Vec<Complex32>,
-    prev: Complex32,
-    n: i64,
-    dring: [f32; MAX_SPS],
-    t1: [Complex32; MAX_SPS],
-    t0: [Complex32; MAX_SPS],
-    b1: Complex32,
-    b0: Complex32,
-    s: f32,
-    soft: Vec<f32>,
-    pw: Vec<f32>,
-    pw_acc: f32,
-    reg: [[u32; 2]; MAX_SPS],
-    dc_sum: [f32; MAX_SPS],
-    blk_sum: f64,
-    blk_n: usize,
-    blocks: VecDeque<f64>,
-    nf: f64,
-    grp_open: bool,
-    grp_n0: i64,
-    best: Cand,
-    jobs: VecDeque<Cand>,
-    done_k0: VecDeque<i64>,
-}
-
-impl Chan {
-    fn new(band: Band, offset: f64) -> Chan {
-        let (pass, stop, sps) = match band {
-            Band::M0 | Band::M1 => (85e3, 140e3, 8),
-            Band::Ldr => (32e3, 60e3, 8),
-            Band::Hdr => (130e3, 210e3, 4),
-        };
-        let work_rate = band.chip_rate() * sps as f64;
-        let taps = lowpass_taps_with(
-            ((pass + stop) / 2.0 / work_rate) as f32,
-            ((stop - pass) / work_rate) as f32,
-            Window::Kaiser { atten_db: 50.0 },
-        );
-        Chan {
-            band,
-            on: false,
-            sps,
-            work_rate,
-            kd: (work_rate / (2.0 * std::f64::consts::PI * band.deviation())) as f32,
-            chz: Channelizer::new(RATE, work_rate, offset, None),
-            lp: ComplexFir::new(taps),
-            buf: Vec::new(),
-            buf2: Vec::new(),
-            prev: Complex32::new(1.0, 0.0),
-            n: 0,
-            dring: [0.0; MAX_SPS],
-            t1: [Complex32::default(); MAX_SPS],
-            t0: [Complex32::default(); MAX_SPS],
-            b1: Complex32::default(),
-            b0: Complex32::default(),
-            s: 0.0,
-            soft: vec![0.0; sps * RING],
-            pw: vec![0.0; RING],
-            pw_acc: 0.0,
-            reg: [[0; 2]; MAX_SPS],
-            dc_sum: [0.0; MAX_SPS],
-            blk_sum: 0.0,
-            blk_n: 0,
-            blocks: VecDeque::new(),
-            nf: 0.0,
-            grp_open: false,
-            grp_n0: 0,
-            best: Cand::default(),
-            jobs: VecDeque::new(),
-            done_k0: VecDeque::new(),
-        }
-    }
-
-    fn at(&self, p: usize, k: i64) -> f32 {
-        self.soft[p * RING + (k.rem_euclid(RING as i64)) as usize]
-    }
-
-    fn set(&mut self, p: usize, k: i64, v: f32) {
-        self.soft[p * RING + (k.rem_euclid(RING as i64)) as usize] = v;
-    }
-
-    fn chips_per_bit(&self) -> i64 {
-        if self.band.manchester() { 2 } else { 1 }
-    }
-
-    fn read_byte(&self, cd: &Cand, idx: usize, margin: Option<&mut [f32]>) -> u8 {
-        let mut v = 0u8;
-        let mut m = [0f32; 8];
-        for i in 0..8 {
-            let base = cd.k0 + 1 + (idx * 8 + i) as i64 * self.chips_per_bit();
-            let (mut bit, mg) = if self.band.manchester() {
-                let (a, b) = (self.at(cd.p, base), self.at(cd.p, base + 1));
-                ((b > a) as u8, (b - a).abs())
-            } else {
-                let a = self.at(cd.p, base) - cd.dc;
-                ((a > 0.0) as u8, a.abs())
-            };
-            if cd.inv {
-                bit ^= 1;
-            }
-            v = v << 1 | bit;
-            m[i] = mg;
-        }
-        if let Some(out) = margin {
-            out[..8].copy_from_slice(&m);
-        }
-        v
-    }
-
-    fn header_bytes(&self) -> usize {
-        if self.band == Band::Ldr {
-            LDR_HEADER.len()
-        } else {
-            1
-        }
-    }
-
-    /// SNR of a packet in dB (power over the noise floor).
-    fn packet_level(&self, cd: &Cand, bytes: usize) -> f64 {
-        let k_end = cd.k0 + (bytes * 8) as i64 * self.chips_per_bit();
-        let (mut p, mut cnt) = (0.0, 0.0);
-        let mut k = cd.k0 - 16;
-        while k <= k_end {
-            p += self.pw[k.rem_euclid(RING as i64) as usize] as f64;
-            cnt += 1.0;
-            k += 1;
-        }
-        p /= cnt * self.sps as f64;
-        let nf = if self.nf > 0.0 { self.nf } else { 1e-12 };
-        10.0 * ((p - nf).max(nf * 0.01) / nf).log10()
-    }
-}
-
-/// A good packet as found by a channel.
-struct Found {
-    t: f64,
-    band: Band,
-    snr: f64,
-    fixed: usize,
-    parsed: Parsed,
-}
-
-#[derive(Clone, Debug, Default)]
-struct Aircraft {
-    amt: u8,
-    addr: u32,
-    last: Traffic,
-    band: Option<Band>,
-    via_uplink: bool,
-    status: Option<Status>,
-    packets: u32,
-    snr: f64,
-    first: f64,
-    seen: f64,
-}
-
-pub struct AdslRx {
-    center: f64,
-    offset: f64,
-    ch: Vec<Chan>,
-    samples: u64,
-    aircraft: HashMap<u32, Aircraft>,
-    expiry: f64,
-    next_table: u64,
-    decodes: u64,
-    bad: u64,
-    last_good: f64,
-    last_snr: f32,
-    counts: [u64; 4],
-    rebuild: bool,
-}
-
-impl Default for AdslRx {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+use super::*;
 
 impl AdslRx {
     pub fn new() -> AdslRx {
@@ -250,7 +24,7 @@ impl AdslRx {
         r
     }
 
-    fn setup(&mut self) {
+    pub(super) fn setup(&mut self) {
         self.rebuild = false;
         let tuned = self.center + self.offset;
         self.ch = BANDS
@@ -269,11 +43,16 @@ impl AdslRx {
             .collect();
     }
 
-    fn now(&self) -> f64 {
+    pub(super) fn now(&self) -> f64 {
         self.samples as f64 / RATE
     }
 
-    fn process_chan(c: &mut Chan, x: &[Complex32], found: &mut Vec<Found>, bad: &mut u64) {
+    pub(super) fn process_chan(
+        c: &mut Chan,
+        x: &[Complex32],
+        found: &mut Vec<Found>,
+        bad: &mut u64,
+    ) {
         let mut y = std::mem::take(&mut c.buf);
         c.chz.process(x, &mut y);
         let mut z = std::mem::take(&mut c.buf2);
@@ -432,7 +211,7 @@ impl AdslRx {
         c.buf2 = z;
     }
 
-    fn try_net(c: &Chan, cd: &Cand, start: usize, n: usize, snr: f64) -> Option<Found> {
+    pub(super) fn try_net(c: &Chan, cd: &Cand, start: usize, n: usize, snr: f64) -> Option<Found> {
         let mut net = vec![0u8; n];
         let mut margin = vec![0f32; n * 8];
         for i in 0..n {
@@ -460,7 +239,7 @@ impl AdslRx {
         })
     }
 
-    fn try_job(c: &Chan, cd: &Cand) -> Option<Found> {
+    pub(super) fn try_job(c: &Chan, cd: &Cand) -> Option<Found> {
         let hb = c.header_bytes();
         let snr = c.packet_level(cd, hb + 32);
         if c.band == Band::Ldr {
@@ -483,7 +262,7 @@ impl AdslRx {
             .find_map(|n| Self::try_net(c, cd, 1, n, snr))
     }
 
-    fn on_packet(&mut self, f: Found, out: &mut RxOutput) {
+    pub(super) fn on_packet(&mut self, f: Found, out: &mut RxOutput) {
         let q = &f.parsed;
         let trusted = f.fixed == 0;
         self.counts[f.band as usize] += 1;
@@ -540,7 +319,7 @@ impl AdslRx {
                     if t.emergency >= 2 {
                         s += &format!(" EMERGENCY: {}", emergency_name(t.emergency));
                     }
-                    let mut d = Decode::new(super::ID, s)
+                    let mut d = Decode::new(super::super::ID, s)
                         .field("address", format!("{:06X}", t.addr))
                         .field("address_type", amt_name(t.amt))
                         .field("category", category_name(t.category))
@@ -579,7 +358,7 @@ impl AdslRx {
                 }
                 let st = &q.status;
                 let d = Decode::new(
-                    super::ID,
+                    super::super::ID,
                     format!(
                         "ADS-L status {} {:06X}: version {}",
                         amt_name(q.amt),
@@ -600,7 +379,7 @@ impl AdslRx {
             Kind::Encrypted => {
                 self.decodes += 1;
                 out.decodes.push(common(Decode::new(
-                    super::ID,
+                    super::super::ID,
                     format!("ADS-L encrypted packet (key index {})", q.key_index),
                 )));
             }
@@ -612,7 +391,7 @@ impl AdslRx {
                 };
                 self.decodes += 1;
                 out.decodes.push(common(Decode::new(
-                    super::ID,
+                    super::super::ID,
                     format!(
                         "ADS-L {what} packet (type {}) from {} {:06X}",
                         q.typ,
@@ -624,7 +403,7 @@ impl AdslRx {
         }
     }
 
-    fn tables(&mut self, out: &mut RxOutput) {
+    pub(super) fn tables(&mut self, out: &mut RxOutput) {
         let now = self.now();
         let ex = self.expiry;
         self.aircraft.retain(|_, a| now - a.seen <= ex);
@@ -684,125 +463,5 @@ impl AdslRx {
             .collect(),
             rows,
         });
-    }
-}
-
-impl Receiver for AdslRx {
-    fn mode(&self) -> onair_core::ModeId {
-        super::ID
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        if self.rebuild {
-            self.setup();
-        }
-        for chunk in iq.chunks(32768) {
-            let mut found = Vec::new();
-            let mut bad = 0;
-            for c in self.ch.iter_mut().filter(|c| c.on) {
-                Self::process_chan(c, chunk, &mut found, &mut bad);
-            }
-            self.bad += bad;
-            found.sort_by(|a, b| {
-                a.t.total_cmp(&b.t)
-                    .then((a.band as u8).cmp(&(b.band as u8)))
-            });
-            for f in found {
-                self.on_packet(f, out);
-            }
-            self.samples += chunk.len() as u64;
-            if self.samples >= self.next_table {
-                self.next_table = self.samples + RATE as u64;
-                self.tables(out);
-            }
-        }
-    }
-
-    fn status(&self) -> RxStatus {
-        let on: Vec<&str> = self
-            .ch
-            .iter()
-            .filter(|c| c.on)
-            .map(|c| c.band.name())
-            .collect();
-        let nf = self
-            .ch
-            .iter()
-            .filter(|c| c.on && c.nf > 0.0)
-            .map(|c| c.nf)
-            .fold(0.0, f64::max);
-        RxStatus {
-            locked: self.now() - self.last_good < 30.0,
-            level_db: if nf > 0.0 {
-                (10.0 * nf.log10()) as f32
-            } else {
-                -120.0
-            },
-            snr_db: (self.decodes > 0).then_some(self.last_snr),
-            text: format!(
-                "{} aircraft; packets M0 {} M1 {} LDR {} HDR {}, {} bad; channels: {}",
-                self.aircraft.len(),
-                self.counts[0],
-                self.counts[1],
-                self.counts[2],
-                self.counts[3],
-                self.bad,
-                if on.is_empty() {
-                    "none in the capture".to_string()
-                } else {
-                    on.join(", ")
-                }
-            ),
-            decodes: self.decodes,
-        }
-    }
-
-    fn reset(&mut self) {
-        self.rebuild = true;
-        self.samples = 0;
-        self.next_table = 0;
-        self.aircraft.clear();
-        self.last_good = -1e9;
-    }
-
-    fn params(&self) -> Vec<Param> {
-        vec![Param::float(
-            "expiry",
-            "Forget aircraft after (s)",
-            self.expiry,
-            5.0,
-            3600.0,
-        )]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        match key {
-            "expiry" => {
-                let v: f64 = value
-                    .trim()
-                    .parse()
-                    .ok()
-                    .filter(|v: &f64| v.is_finite())
-                    .ok_or_else(|| {
-                        onair_core::Error::Format(format!("\"{value}\" is not a number"))
-                    })?;
-                self.expiry = v.clamp(5.0, 3600.0);
-                Ok(())
-            }
-            _ => Err(onair_core::Error::Unsupported(format!(
-                "no setting \"{key}\""
-            ))),
-        }
-    }
-
-    fn set_tuning(&mut self, center: onair_core::Hz, offset: onair_core::Hz) {
-        if center.is_finite()
-            && offset.is_finite()
-            && (center != self.center || offset != self.offset)
-        {
-            self.center = center;
-            self.offset = offset;
-            self.rebuild = true;
-        }
     }
 }

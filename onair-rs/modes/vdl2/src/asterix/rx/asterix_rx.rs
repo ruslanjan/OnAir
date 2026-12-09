@@ -1,192 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! ASTERIX receiver: ignores the IQ samples and reads surveillance data from a UDP port, a file (data blocks or a pcap capture) or the
-//! built-in demo traffic. The samples only drive the clock: track ages and the demo run on it, and each call reads what has arrived.
+// ASTERIX receiver: ignores the IQ samples and reads surveillance data from a UDP port, a file (data blocks or a pcap capture) or the
+// built-in demo traffic. The samples only drive the clock: track ages and the demo run on it, and each call reads what has arrived.
 
-use super::proto::*;
-use onair_core::{Complex32, Decode, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
-use std::collections::{BTreeMap, VecDeque};
-use std::net::{Ipv4Addr, UdpSocket};
-
-pub const RATE: f64 = 48_000.0;
-/// Files larger than this are refused.
-const MAX_FILE: u64 = 128 << 20;
-const MAX_TRACKS: usize = 2000;
-const TRAIL: usize = 40;
-/// Decodes per call at most (the rest of a file waits for the next call).
-const MAX_DECODES: usize = 500;
-/// Datagrams read per call at most.
-const MAX_DATAGRAMS: usize = 256;
-const DEFAULT_ORIGIN: (f64, f64) = (54.687, 25.28);
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Input {
-    Udp,
-    File,
-    Demo,
-    Direct,
-}
-
-impl Input {
-    fn name(self) -> &'static str {
-        match self {
-            Input::Udp => "udp",
-            Input::File => "file",
-            Input::Demo => "demo",
-            Input::Direct => "direct",
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-struct Track {
-    t: Target,
-    pos: Option<(f64, f64)>,
-    /// The position came as WGS-84 (not converted from polar / Cartesian).
-    reported: bool,
-    trail: VecDeque<(f64, f64)>,
-    reports: u64,
-    last: f64,
-}
-
-#[derive(Clone, Debug, Default)]
-struct Source {
-    per_cat: [u64; 3],
-    reports: u64,
-    last: f64,
-}
-
-/// The demo aircraft: (radius NM, start bearing, GS kt, FL, vrate, callsign, address, squawk, clockwise).
-type DemoAc = (f64, f64, f64, f64, f64, &'static str, u32, u32, bool);
-const RADAR_AC: [DemoAc; 5] = [
-    (
-        28.0, 10.0, 200.0, 120.0, 1200.0, "SAS4321", 0x4A1B2C, 2301, true,
-    ),
-    (
-        45.0, 100.0, 250.0, 240.0, 0.0, "RYR58NK", 0x4CA7B1, 4521, true,
-    ),
-    (
-        62.0, 200.0, 430.0, 330.0, 0.0, "DLH7PA", 0x3C65A1, 1234, false,
-    ),
-    (
-        75.0, 280.0, 450.0, 370.0, -800.0, "BAW88Z", 0x400F3A, 7001, true,
-    ),
-    (
-        90.0, 330.0, 470.0, 390.0, 0.0, "AFR1141", 0x3944C8, 5567, false,
-    ),
-];
-const ADSB_AC: [DemoAc; 6] = [
-    (
-        20.0, 40.0, 160.0, 45.0, 2000.0, "WZZ1432", 0x471F2A, 0, true,
-    ),
-    (38.0, 80.0, 230.0, 180.0, 0.0, "FIN7CE", 0x461E40, 0, false),
-    (55.0, 150.0, 300.0, 280.0, 0.0, "LOT3AW", 0x48AD0B, 0, true),
-    (70.0, 220.0, 440.0, 340.0, 0.0, "UAE77", 0x896A11, 0, false),
-    (
-        82.0, 300.0, 460.0, 360.0, 500.0, "KLM1823", 0x484A21, 0, true,
-    ),
-    (100.0, 20.0, 480.0, 410.0, 0.0, "SIA321", 0x76CD0E, 0, false),
-];
-const TRACK_AC: [DemoAc; 5] = [
-    (33.0, 0.0, 190.0, 100.0, 0.0, "TVS3FD", 0, 3711, false),
-    (50.0, 120.0, 260.0, 220.0, -1500.0, "EZY91", 0, 5201, true),
-    (66.0, 190.0, 420.0, 310.0, 0.0, "ITY540", 0, 2000, false),
-    (80.0, 250.0, 450.0, 350.0, 0.0, "QTR9", 0, 1000, true),
-    (95.0, 340.0, 470.0, 400.0, 0.0, "ETH715", 0, 6314, true),
-];
-
-/// A data block of the demo: source 0 radar (CAT 048, polar), 1 ADS-B (CAT 021), 2 tracker (CAT 062); `t` seconds into the demo.
-pub fn demo_block(source: usize, t: f64, lat0: f64, lon0: f64) -> Vec<u8> {
-    let (cat, set): (u8, &[DemoAc]) = match source {
-        0 => (48, &RADAR_AC),
-        1 => (21, &ADSB_AC),
-        _ => (62, &TRACK_AC),
-    };
-    let tod = (43200.0 + t).rem_euclid(86400.0);
-    let recs: Vec<Vec<u8>> = set
-        .iter()
-        .enumerate()
-        .map(|(i, a)| {
-            let (radius, ph0, gs, fl, vr, cs, addr, sq, cw) = *a;
-            let dir = if cw { 1.0 } else { -1.0 };
-            let deg_s = gs / 3600.0 / radius * 180.0 / std::f64::consts::PI;
-            let brg = (ph0 + dir * deg_s * t).rem_euclid(360.0);
-            let trk = (brg + if cw { 90.0 } else { 270.0 }).rem_euclid(360.0);
-            let mut x = Target {
-                cat,
-                sac: 25,
-                sic: source as i32 + 1,
-                tod_s: Some(tod),
-                flight_level: Some(fl),
-                gs_kt: Some(gs),
-                track_deg: Some(trk),
-                callsign: cs.into(),
-                squawk: (sq != 0).then_some(sq),
-                address: (addr != 0).then_some(addr),
-                ..Target::default()
-            };
-            if source == 0 {
-                x.polar = Some((radius, brg));
-                x.track_no = Some(100 + i as u32);
-                x.kind = "Mode S roll-call + PSR".into();
-            } else {
-                x.lat_lon = Some(polar_to_lat_lon(lat0, lon0, radius, brg, 0.0));
-                x.alt_ft = (source == 2).then_some(fl * 100.0);
-                x.vrate_fpm = Some(vr);
-                x.track_no = Some(if source == 2 { 1000 } else { 500 } + i as u32);
-            }
-            encode_record(&x)
-        })
-        .collect();
-    wrap_block(cat, &recs)
-}
-
-enum FileData {
-    /// A stream of data blocks and the read position.
-    Raw(Vec<u8>, usize),
-    /// pcap UDP payloads.
-    Datagrams(VecDeque<Vec<u8>>, usize),
-}
-
-pub struct AsterixRx {
-    samples: u64,
-    tracks: BTreeMap<u64, Track>,
-    sources: BTreeMap<u32, Source>,
-    stats: BlockStats,
-    origin: Option<(f64, f64)>,
-    max_age: f64,
-    // UDP
-    udp_port: u16,
-    udp_lan: bool,
-    udp_group: String,
-    sock: Option<UdpSocket>,
-    udp_buf: Vec<u8>,
-    datagrams: u64,
-    bytes: u64,
-    // file
-    file_path: String,
-    file: Option<FileData>,
-    file_total: usize,
-    // demo
-    demo: bool,
-    demo_start: u64,
-    demo_next: u64,
-    next_table: u64,
-    no_identity: u64,
-    decodes: u64,
-    error: String,
-}
-
-impl Default for AsterixRx {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-fn opt<T: std::fmt::Display>(v: Option<T>) -> String {
-    v.map(|x| x.to_string()).unwrap_or_default()
-}
+use super::*;
 
 impl AsterixRx {
     pub fn new() -> AsterixRx {
@@ -217,7 +35,7 @@ impl AsterixRx {
         }
     }
 
-    fn now(&self) -> f64 {
+    pub(super) fn now(&self) -> f64 {
         self.samples as f64 / RATE
     }
 
@@ -231,7 +49,7 @@ impl AsterixRx {
         used
     }
 
-    fn apply(&mut self, t: Target, from: Input, out: &mut RxOutput) {
+    pub(super) fn apply(&mut self, t: Target, from: Input, out: &mut RxOutput) {
         let now = self.now();
         let sk = ((t.sac & 255) as u32) << 8 | (t.sic & 255) as u32;
         let s = self.sources.entry(sk).or_default();
@@ -341,13 +159,19 @@ impl AsterixRx {
         }
     }
 
-    fn key(&self, t: &Target, id: u64) -> Option<u64> {
+    pub(super) fn key(&self, t: &Target, id: u64) -> Option<u64> {
         Some(
             (t.cat as u64) << 56 | ((t.sac & 255) as u64) << 48 | ((t.sic & 255) as u64) << 40 | id,
         )
     }
 
-    fn emit(&mut self, t: &Target, pos: Option<(f64, f64)>, from: Input, out: &mut RxOutput) {
+    pub(super) fn emit(
+        &mut self,
+        t: &Target,
+        pos: Option<(f64, f64)>,
+        from: Input,
+        out: &mut RxOutput,
+    ) {
         let mut s = format!("CAT {:03} {}/{}", t.cat, t.sac, t.sic);
         if let Some(n) = t.track_no {
             s += &format!(" trk {n}");
@@ -377,7 +201,7 @@ impl AsterixRx {
         if t.partial {
             s += " (record cut at an item of unknown length)";
         }
-        let mut d = Decode::new(super::ID, s)
+        let mut d = Decode::new(super::super::ID, s)
             .field("cat", format!("{:03}", t.cat))
             .field("source", format!("{}/{}", t.sac, t.sic))
             .field("input", from.name())
@@ -433,7 +257,7 @@ impl AsterixRx {
         out.decodes.push(d);
     }
 
-    fn open_udp(&mut self) -> std::result::Result<(), String> {
+    pub(super) fn open_udp(&mut self) -> std::result::Result<(), String> {
         self.sock = None;
         let multi = !self.udp_group.is_empty();
         let group: Option<Ipv4Addr> = if multi {
@@ -468,7 +292,7 @@ impl AsterixRx {
     }
 
     /// Reads a file of data blocks or a classic pcap capture.
-    fn load_file(&mut self, path: &str) -> std::result::Result<(), String> {
+    pub(super) fn load_file(&mut self, path: &str) -> std::result::Result<(), String> {
         self.file = None;
         self.file_total = 0;
         if path.is_empty() {
@@ -509,7 +333,7 @@ impl AsterixRx {
         Ok(())
     }
 
-    fn poll_udp(&mut self, out: &mut RxOutput) {
+    pub(super) fn poll_udp(&mut self, out: &mut RxOutput) {
         let Some(sock) = self.sock.take() else { return };
         let mut buf = std::mem::take(&mut self.udp_buf);
         for _ in 0..MAX_DATAGRAMS {
@@ -531,7 +355,7 @@ impl AsterixRx {
         self.sock = Some(sock);
     }
 
-    fn feed_file(&mut self, out: &mut RxOutput) {
+    pub(super) fn feed_file(&mut self, out: &mut RxOutput) {
         let Some(mut f) = self.file.take() else {
             return;
         };
@@ -573,7 +397,7 @@ impl AsterixRx {
         }
     }
 
-    fn tables(&mut self, out: &mut RxOutput) {
+    pub(super) fn tables(&mut self, out: &mut RxOutput) {
         let now = self.now();
         let age = self.max_age;
         self.tracks.retain(|_, k| now - k.last <= age);
@@ -651,205 +475,5 @@ impl AsterixRx {
             .collect(),
             rows,
         });
-    }
-}
-
-impl Receiver for AsterixRx {
-    fn mode(&self) -> onair_core::ModeId {
-        super::ID
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        let end = self.samples + iq.len() as u64;
-        // the demo: a block of each source every second of the sample clock
-        while self.demo && self.demo_next <= end {
-            self.samples = self.demo_next;
-            let t = (self.demo_next - self.demo_start) as f64 / RATE;
-            let (la, lo) = self.origin.unwrap_or(DEFAULT_ORIGIN);
-            for s in 0..3 {
-                let b = demo_block(s, t, la, lo);
-                self.ingest(&b, Input::Demo, out);
-            }
-            self.demo_next += RATE as u64;
-        }
-        self.samples = end;
-        self.poll_udp(out);
-        self.feed_file(out);
-        if self.samples >= self.next_table {
-            self.next_table = self.samples + RATE as u64;
-            self.tables(out);
-        }
-    }
-
-    fn status(&self) -> RxStatus {
-        let mut inputs = Vec::new();
-        if self.sock.is_some() {
-            inputs.push(format!(
-                "UDP port {}{}",
-                self.udp_port,
-                if !self.udp_group.is_empty() {
-                    format!(" (multicast {})", self.udp_group)
-                } else if self.udp_lan {
-                    " (all interfaces)".into()
-                } else {
-                    " (this computer only)".into()
-                }
-            ));
-        }
-        if let Some(f) = &self.file {
-            let frac = match f {
-                FileData::Raw(d, p) => *p as f64 / d.len().max(1) as f64,
-                FileData::Datagrams(_, n) => *n as f64 / self.file_total.max(1) as f64,
-            };
-            inputs.push(format!("file {:.0}%", frac * 100.0));
-        }
-        if self.demo {
-            inputs.push("demo".into());
-        }
-        let mut text = format!(
-            "{}; {} tracks, {} blocks, {} records ({} cut), {} bad blocks, {} other categories, {} datagrams",
-            if inputs.is_empty() {
-                "idle".to_string()
-            } else {
-                inputs.join(", ")
-            },
-            self.tracks.len(),
-            self.stats.blocks,
-            self.stats.records,
-            self.stats.partial_records,
-            self.stats.bad_blocks,
-            self.stats.other_category,
-            self.datagrams
-        );
-        if !self.error.is_empty() {
-            text += &format!("; {}", self.error);
-        }
-        RxStatus {
-            locked: !self.tracks.is_empty(),
-            level_db: -120.0,
-            snr_db: None,
-            text,
-            decodes: self.decodes,
-        }
-    }
-
-    fn reset(&mut self) {
-        // the inputs are not radio: a retune changes nothing
-    }
-
-    fn params(&self) -> Vec<Param> {
-        vec![
-            Param::int(
-                "udp_port",
-                "UDP port (0: off)",
-                self.udp_port as i64,
-                0,
-                65535,
-            ),
-            Param::bool("udp_lan", "Listen on all interfaces", self.udp_lan),
-            Param::text(
-                "udp_group",
-                "Multicast group (empty: none)",
-                &self.udp_group,
-            ),
-            Param::text(
-                "file",
-                "File (data blocks or pcap; empty: none)",
-                &self.file_path,
-            ),
-            Param::bool("demo", "Demo traffic", self.demo),
-            Param::text(
-                "origin",
-                "Radar origin \"lat, lon\" (for polar and Cartesian positions)",
-                &self
-                    .origin
-                    .map(|(a, b)| format!("{a}, {b}"))
-                    .unwrap_or_default(),
-            ),
-            Param::float(
-                "max_age",
-                "Forget tracks after (s)",
-                self.max_age,
-                5.0,
-                3600.0,
-            ),
-        ]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        let v = value.trim();
-        let fmt = |m: String| onair_core::Error::Format(m);
-        let as_bool = || match v.to_ascii_lowercase().as_str() {
-            "1" | "true" | "yes" | "on" => Ok(true),
-            "0" | "false" | "no" | "off" => Ok(false),
-            _ => Err(fmt(format!("\"{v}\" is not yes / no"))),
-        };
-        match key {
-            "udp_port" => {
-                let p: u16 = v
-                    .parse()
-                    .map_err(|_| fmt("the port must be 0 to 65535".into()))?;
-                self.udp_port = p;
-                self.open_udp().map_err(|e| {
-                    self.udp_port = 0;
-                    fmt(e)
-                })?;
-            }
-            "udp_lan" => {
-                self.udp_lan = as_bool()?;
-                self.open_udp().map_err(fmt)?;
-            }
-            "udp_group" => {
-                let old = std::mem::replace(&mut self.udp_group, v.to_string());
-                if let Err(e) = self.open_udp() {
-                    self.udp_group = old;
-                    let _ = self.open_udp();
-                    return Err(fmt(e));
-                }
-            }
-            "file" => {
-                self.load_file(v).map_err(fmt)?;
-                self.file_path = v.to_string();
-            }
-            "demo" => {
-                let on = as_bool()?;
-                if on && !self.demo {
-                    self.demo_start = self.samples;
-                    self.demo_next = self.samples;
-                }
-                self.demo = on;
-            }
-            "origin" => {
-                if v.is_empty() {
-                    self.origin = None;
-                } else {
-                    let p: Vec<f64> = v
-                        .split([',', ' '])
-                        .filter(|s| !s.is_empty())
-                        .filter_map(|s| s.parse().ok())
-                        .collect();
-                    match p[..] {
-                        [la, lo] if la.abs() <= 90.0 && lo.abs() <= 180.0 => {
-                            self.origin = Some((la, lo))
-                        }
-                        _ => return Err(fmt(format!("\"{v}\": latitude, longitude in degrees"))),
-                    }
-                }
-            }
-            "max_age" => {
-                let a: f64 = v
-                    .parse()
-                    .ok()
-                    .filter(|a: &f64| a.is_finite())
-                    .ok_or_else(|| fmt(format!("\"{v}\" is not a number")))?;
-                self.max_age = a.clamp(5.0, 3600.0);
-            }
-            _ => {
-                return Err(onair_core::Error::Unsupported(format!(
-                    "no setting \"{key}\""
-                )));
-            }
-        }
-        Ok(())
     }
 }

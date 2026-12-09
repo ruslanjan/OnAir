@@ -1,177 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! VDL Mode 4 receiver: every channel of a list at once (default: the six European VDL4 channels).
-//!
-//! Per channel (as the C++ receiver 4.1): mix to baseband, a linear-phase Gaussian channel filter (-3 dB at +-11 kHz) at 8 samples per
-//! bit, a one-bit differential detector (the phase turned over one bit, from three neighbouring products), the carrier error taken out
-//! as the angle of the summed products over the 24 training bits, a squelch on the in-channel power, the sync hunted at the tail of the
-//! stream with up to 6 errors and the best fit within 5 bits, then the alignment refined to the sample over the ramp and the training
-//! sequence before the bits are read. A burst heard on a neighbouring channel too counts once, on the channel where it is strongest.
-
-use super::proto::*;
-use crate::common::{Channelizer, channels_text, dist_nm, parse_channels, pos_plausible};
-use onair_core::{Complex32, Decode, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
-use onair_dsp::fir::{Window, lowpass_taps_with};
-use std::collections::{HashMap, VecDeque};
-use std::f64::consts::PI;
-
-pub const RATE: f64 = 614_400.0;
-pub const DEFAULT_CENTER: f64 = 136.85e6;
-/// Samples per bit of the demodulator.
-const OSR: usize = 8;
-/// The channel filter's rate (16 samples per bit).
-const FS1: f64 = BIT_RATE * 16.0;
-const FIR_HALF: usize = 12;
-const FIR_LEN: usize = 2 * FIR_HALF + 1;
-const CHAN_F3: f64 = 11_000.0;
-/// Line bits kept after the sync.
-const BURST_BITS: usize = 480;
-const SYNC_SAMPLES: usize = OSR * SYNC_BITS;
-const SYNC_ERR: usize = 6;
-const LINE_MAX: usize = 4 * OSR * (BURST_BITS + 64);
-const MAX_AIRCRAFT: usize = 500;
-
-pub fn europe() -> Vec<f64> {
-    vec![
-        136.725e6, 136.775e6, 136.825e6, 136.875e6, 136.900e6, 136.975e6,
-    ]
-}
-
-fn wrap_pi(a: f64) -> f64 {
-    (a + PI).rem_euclid(2.0 * PI) - PI
-}
-
-struct Chan {
-    freq: f64,
-    in_band: bool,
-    chz: Channelizer,
-    buf: Vec<Complex32>,
-    hist: [Complex32; 2 * FIR_LEN],
-    hpos: usize,
-    dec: usize,
-    /// Samples at 8 per bit so far.
-    n_out: u64,
-    line: Vec<f32>,
-    /// `line[0]` is sample `line_base` of the stream.
-    line_base: u64,
-    ch_pwr: f32,
-    floor: f32,
-    floor_n: u32,
-    d8: [Complex32; OSR],
-    d8pos: usize,
-    z1: Complex32,
-    z2: Complex32,
-    zr: [Complex32; SYNC_SAMPLES],
-    zr_pos: usize,
-    z_sum: Complex32,
-    z_recalc: u32,
-    /// Bursts found and waiting for their data: (line index where the data is in, line index of the sync's end, power at the sync).
-    pending: VecDeque<(usize, usize, f32)>,
-    cool: usize,
-    lock_left: usize,
-    best_err: usize,
-    best_n: usize,
-    lock_pwr: f32,
-    bursts: u64,
-    good: u64,
-    bad: u64,
-    level_db: f32,
-    last_heard: f64,
-}
-
-impl Chan {
-    fn new(freq: f64, off: f64, in_band: bool) -> Chan {
-        let taps = lowpass_taps_with(
-            (24e3 / RATE) as f32,
-            (40e3 / RATE) as f32,
-            Window::Kaiser { atten_db: 60.0 },
-        );
-        Chan {
-            freq,
-            in_band,
-            chz: Channelizer::new(RATE, FS1, off, Some(taps)),
-            buf: Vec::new(),
-            hist: [Complex32::default(); 2 * FIR_LEN],
-            hpos: 0,
-            dec: 0,
-            n_out: 0,
-            line: Vec::new(),
-            line_base: 0,
-            ch_pwr: 0.0,
-            floor: 0.0,
-            floor_n: 0,
-            d8: [Complex32::default(); OSR],
-            d8pos: 0,
-            z1: Complex32::default(),
-            z2: Complex32::default(),
-            zr: [Complex32::default(); SYNC_SAMPLES],
-            zr_pos: 0,
-            z_sum: Complex32::default(),
-            z_recalc: 0,
-            pending: VecDeque::new(),
-            cool: 0,
-            lock_left: 0,
-            best_err: 99,
-            best_n: 0,
-            lock_pwr: 0.0,
-            bursts: 0,
-            good: 0,
-            bad: 0,
-            level_db: -120.0,
-            last_heard: -1e9,
-        }
-    }
-}
-
-/// A good frame as found on a channel.
-struct Frame {
-    t: f64,
-    ch: usize,
-    snr: f32,
-    level: f32,
-    cfo: f64,
-    bytes: Vec<u8>,
-}
-
-#[derive(Clone, Debug, Default)]
-struct Aircraft {
-    addr: u32,
-    src_type: u32,
-    freq: f64,
-    msgs: u32,
-    last: f64,
-    level: f32,
-    pos: Option<(f64, f64, f64)>,
-    alt_ft: Option<i32>,
-    /// The last even and odd CPR reports: (lat, lon, time).
-    cpr: [Option<(u32, u32, f64)>; 2],
-    rejects: u32,
-}
-
-pub struct Vdl4Rx {
-    center: f64,
-    offset: f64,
-    want: Vec<f64>,
-    ch: Vec<Chan>,
-    taps: [f32; FIR_LEN],
-    rebuild: bool,
-    samples: u64,
-    held: Vec<Frame>,
-    aircraft: HashMap<u32, Aircraft>,
-    reference: Option<(f64, f64)>,
-    expiry: f64,
-    next_table: u64,
-    decodes: u64,
-    last_good: f64,
-    last_snr: f32,
-}
-
-impl Default for Vdl4Rx {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+use super::*;
 
 impl Vdl4Rx {
     pub fn new() -> Vdl4Rx {
@@ -207,7 +37,7 @@ impl Vdl4Rx {
         r
     }
 
-    fn setup(&mut self) {
+    pub(super) fn setup(&mut self) {
         self.rebuild = false;
         let tuned = self.center + self.offset;
         self.ch = self
@@ -221,11 +51,11 @@ impl Vdl4Rx {
         self.held.clear();
     }
 
-    fn now(&self) -> f64 {
+    pub(super) fn now(&self) -> f64 {
         self.samples as f64 / RATE
     }
 
-    fn run_chan(
+    pub(super) fn run_chan(
         c: &mut Chan,
         idx: usize,
         taps: &[f32; FIR_LEN],
@@ -259,7 +89,7 @@ impl Vdl4Rx {
         c.buf = y;
     }
 
-    fn demod_sample(c: &mut Chan, idx: usize, d: Complex32, frames: &mut Vec<Frame>) {
+    pub(super) fn demod_sample(c: &mut Chan, idx: usize, d: Complex32, frames: &mut Vec<Frame>) {
         let z = d * c.d8[c.d8pos].conj();
         c.d8[c.d8pos] = d;
         c.d8pos = (c.d8pos + 1) % OSR;
@@ -396,7 +226,7 @@ impl Vdl4Rx {
         }
     }
 
-    fn decode_burst(
+    pub(super) fn decode_burst(
         c: &mut Chan,
         idx: usize,
         sync_end: usize,
@@ -467,7 +297,7 @@ impl Vdl4Rx {
         c.last_heard = t;
     }
 
-    fn handle(&mut self, f: Frame, out: &mut RxOutput) {
+    pub(super) fn handle(&mut self, f: Frame, out: &mut RxOutput) {
         let Some(b) = parse_burst(&f.bytes[..f.bytes.len() - 2]) else {
             return;
         };
@@ -476,7 +306,7 @@ impl Vdl4Rx {
         let typ = b.src_type();
         self.last_good = f.t;
         self.last_snr = f.snr;
-        let mut d = Decode::new(super::ID, "")
+        let mut d = Decode::new(super::super::ID, "")
             .field("freq_mhz", format!("{:.3}", freq / 1e6))
             .field("src", format!("{addr:06X}"))
             .field("src_type", addr_type_name(typ))
@@ -545,7 +375,7 @@ impl Vdl4Rx {
         out.decodes.push(d);
     }
 
-    fn touch(
+    pub(super) fn touch(
         &mut self,
         addr: u32,
         typ: u32,
@@ -570,7 +400,7 @@ impl Vdl4Rx {
 
     /// A position from a sync burst: global from an even and an odd report of the last 10 s, else local near the aircraft's last
     /// position (30 min) or the reference; checked against the last position for an impossible speed.
-    fn position(
+    pub(super) fn position(
         &mut self,
         addr: u32,
         typ: u32,
@@ -624,7 +454,7 @@ impl Vdl4Rx {
     }
 
     /// Frames are held for 0.1 s: a burst a neighbouring channel also decodes counts once, on the channel where it is strongest.
-    fn flush(&mut self, now: f64, all: bool, out: &mut RxOutput) {
+    pub(super) fn flush(&mut self, now: f64, all: bool, out: &mut RxOutput) {
         self.held
             .sort_by(|a, b| a.t.total_cmp(&b.t).then(a.ch.cmp(&b.ch)));
         let mut keep = Vec::new();
@@ -664,224 +494,5 @@ impl Vdl4Rx {
             self.handle(f, out);
         }
         self.held = rest;
-    }
-
-    fn tables(&mut self, out: &mut RxOutput) {
-        let now = self.now();
-        let ex = self.expiry;
-        self.aircraft.retain(|_, a| now - a.last <= ex);
-        let mut v: Vec<&Aircraft> = self.aircraft.values().collect();
-        v.sort_by(|a, b| b.last.total_cmp(&a.last));
-        let rows = v
-            .iter()
-            .take(300)
-            .map(|a| {
-                vec![
-                    format!("{:06X}", a.addr),
-                    addr_type_name(a.src_type).to_string(),
-                    format!("{:.3}", a.freq / 1e6),
-                    a.pos.map(|p| format!("{:.4}", p.0)).unwrap_or_default(),
-                    a.pos.map(|p| format!("{:.4}", p.1)).unwrap_or_default(),
-                    a.alt_ft.map(|x| x.to_string()).unwrap_or_default(),
-                    a.msgs.to_string(),
-                    format!("{:.1}", a.level),
-                    format!("{:.0}", now - a.last),
-                ]
-            })
-            .collect();
-        out.tables.push(TableOut {
-            key: "vdl4_aircraft".into(),
-            title: "VDL4 stations".into(),
-            columns: [
-                "Address", "Type", "MHz", "Lat", "Lon", "Alt ft", "Msgs", "dB", "Age s",
-            ]
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
-            rows,
-        });
-        let rows = self
-            .ch
-            .iter()
-            .map(|c| {
-                vec![
-                    format!("{:.3}", c.freq / 1e6),
-                    if c.in_band {
-                        "yes"
-                    } else {
-                        "outside the capture"
-                    }
-                    .to_string(),
-                    format!("{:.1}", 10.0 * c.floor.max(1e-12).log10()),
-                    c.bursts.to_string(),
-                    c.good.to_string(),
-                    c.bad.to_string(),
-                    if now - c.last_heard < 2.0 {
-                        "active".into()
-                    } else {
-                        String::new()
-                    },
-                ]
-            })
-            .collect();
-        out.tables.push(TableOut {
-            key: "vdl4_channels".into(),
-            title: "VDL4 channels".into(),
-            columns: [
-                "MHz",
-                "In capture",
-                "Noise dB",
-                "Bursts",
-                "Good",
-                "Bad",
-                "State",
-            ]
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
-            rows,
-        });
-    }
-}
-
-impl Receiver for Vdl4Rx {
-    fn mode(&self) -> onair_core::ModeId {
-        super::ID
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        if self.rebuild {
-            self.setup();
-        }
-        for chunk in iq.chunks(32768) {
-            let mut frames = Vec::new();
-            let taps = self.taps;
-            for (i, c) in self.ch.iter_mut().enumerate().filter(|(_, c)| c.in_band) {
-                Self::run_chan(c, i, &taps, chunk, &mut frames);
-            }
-            self.samples += chunk.len() as u64;
-            self.held.extend(frames);
-            if self.held.len() > 256 {
-                let n = self.held.len() - 256;
-                self.held.drain(..n);
-            }
-            // a frame is final once every channel has passed 0.1 s beyond it
-            let now = self
-                .ch
-                .iter()
-                .filter(|c| c.in_band)
-                .map(|c| c.n_out as f64 / (BIT_RATE * OSR as f64))
-                .fold(f64::MAX, f64::min);
-            if now < f64::MAX {
-                self.flush(now, false, out);
-            }
-            if self.samples >= self.next_table {
-                self.next_table = self.samples + RATE as u64;
-                self.tables(out);
-            }
-        }
-    }
-
-    fn status(&self) -> RxStatus {
-        let inb = self.ch.iter().filter(|c| c.in_band).count();
-        RxStatus {
-            locked: self.now() - self.last_good < 30.0,
-            level_db: self
-                .ch
-                .iter()
-                .filter(|c| c.floor > 0.0)
-                .map(|c| 10.0 * c.floor.log10())
-                .fold(-120.0, f32::max),
-            snr_db: (self.decodes > 0).then_some(self.last_snr),
-            text: format!(
-                "{inb} of {} channels in the capture, {} stations, {} good, {} bad",
-                self.ch.len(),
-                self.aircraft.len(),
-                self.ch.iter().map(|c| c.good).sum::<u64>(),
-                self.ch.iter().map(|c| c.bad).sum::<u64>()
-            ),
-            decodes: self.decodes,
-        }
-    }
-
-    fn reset(&mut self) {
-        self.rebuild = true;
-        self.samples = 0;
-        self.next_table = 0;
-        self.last_good = -1e9;
-        self.aircraft.clear();
-    }
-
-    fn params(&self) -> Vec<Param> {
-        vec![
-            Param::text(
-                "channels",
-                "Channels (MHz, or europe)",
-                &channels_text(&self.want),
-            ),
-            Param::text(
-                "reference",
-                "Receiver position \"lat, lon\" (for the first fix of an aircraft)",
-                &self
-                    .reference
-                    .map(|(a, b)| format!("{a}, {b}"))
-                    .unwrap_or_default(),
-            ),
-        ]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        let v = value.trim();
-        let bad = |w: &str| Err(onair_core::Error::Format(format!("\"{value}\": {w}")));
-        match key {
-            "channels" => {
-                let w = if v.eq_ignore_ascii_case("europe") {
-                    europe()
-                } else {
-                    match parse_channels(v, 117.975, 137.0) {
-                        Some(w) => w,
-                        None => return bad("a list of frequencies between 118 and 137 MHz"),
-                    }
-                };
-                if w != self.want {
-                    self.want = w;
-                    self.rebuild = true;
-                }
-            }
-            "reference" => {
-                if v.is_empty() {
-                    self.reference = None;
-                } else {
-                    let p: Vec<f64> = v
-                        .split([',', ' '])
-                        .filter(|s| !s.is_empty())
-                        .filter_map(|s| s.parse().ok())
-                        .collect();
-                    match p[..] {
-                        [la, lo] if la.abs() <= 90.0 && lo.abs() <= 180.0 => {
-                            self.reference = Some((la, lo))
-                        }
-                        _ => return bad("latitude, longitude in degrees"),
-                    }
-                }
-            }
-            _ => {
-                return Err(onair_core::Error::Unsupported(format!(
-                    "no setting \"{key}\""
-                )));
-            }
-        }
-        Ok(())
-    }
-
-    fn set_tuning(&mut self, center: onair_core::Hz, offset: onair_core::Hz) {
-        if center.is_finite()
-            && offset.is_finite()
-            && (center != self.center || offset != self.offset)
-        {
-            self.center = center;
-            self.offset = offset;
-            self.rebuild = true;
-        }
     }
 }
