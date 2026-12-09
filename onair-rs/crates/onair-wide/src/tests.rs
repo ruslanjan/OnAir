@@ -425,3 +425,117 @@ fn in_the_engine() {
     );
     assert_eq!(got[0].mode, mode);
 }
+
+/// The automatic search on a bank: the carriers of a span get channels.
+fn auto_run(auto: &mut crate::auto::Auto, b: &mut Bank, x: &[Complex32], rate: f64) {
+    for blk in x.chunks(16_384) {
+        auto.process(blk, CENTER, rate, b);
+        b.process(blk, CENTER, rate);
+    }
+}
+
+/// Known channels: the carriers on them get their modes at once.
+#[test]
+fn auto_known_channels() {
+    use crate::auto::{Auto, AutoConfig, AutoState};
+    let rate = 250e3;
+    let two = [(ModeId("pocsag"), -50e3), (ModeId("aprs"), 50e3)];
+    let x = span(&two, rate, 6.0, 0.01);
+    let mut b = Bank::new();
+    let (tx, rx) = crossbeam_channel::bounded(10_000);
+    b.set_output(Some(Box::new(tx)));
+    let mut auto = Auto::new(AutoConfig {
+        known: vec![
+            (CENTER - 50e3, "pocsag".into()),
+            (CENTER + 50e3 + 2e3, "aprs".into()),
+        ],
+        ..AutoConfig::default()
+    });
+    auto_run(&mut auto, &mut b, &x, rate);
+    let e = auto.entries();
+    assert_eq!(e.len(), 2, "{e:?}");
+    for en in &e {
+        assert!(matches!(en.state, AutoState::Running(_)), "{en:?}");
+        assert_eq!(en.identity, "known channel");
+    }
+    let modes: Vec<ModeId> = e.iter().filter_map(|e| e.mode).collect();
+    assert!(modes.contains(&ModeId("pocsag")) && modes.contains(&ModeId("aprs")));
+    assert_eq!(b.len(), 2);
+    let ds = decodes_of(&rx);
+    for m in ["pocsag", "aprs"] {
+        assert!(ds.iter().any(|d| d.mode == ModeId(m)), "no {m} decode");
+    }
+    // off: the channel goes; clear: everything goes
+    let id = e[0].id;
+    auto.set_enabled(id, false, &mut b);
+    assert_eq!(b.len(), 1);
+    assert_eq!(
+        auto.entries().iter().find(|x| x.id == id).unwrap().state,
+        AutoState::Off
+    );
+    auto.clear(&mut b);
+    assert!(b.is_empty());
+    assert!(auto.entries().is_empty());
+}
+
+/// No list: the identifier finds out that a carrier is POCSAG.
+#[test]
+fn auto_identifies_a_carrier() {
+    use crate::auto::{Auto, AutoConfig, AutoState};
+    let rate = 250e3;
+    let x = span(&[(ModeId("pocsag"), 75e3)], rate, 8.0, 0.01);
+    let mut b = Bank::new();
+    let (tx, rx) = crossbeam_channel::bounded(10_000);
+    b.set_output(Some(Box::new(tx)));
+    let mut auto = Auto::new(AutoConfig::default());
+    auto_run(&mut auto, &mut b, &x, rate);
+    let e = auto.entries();
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert_eq!(e[0].mode, Some(ModeId("pocsag")), "{e:?}");
+    assert!(matches!(e[0].state, AutoState::Running(_)), "{e:?}");
+    assert!((e[0].abs_hz - CENTER - 75e3).abs() < 3e3);
+    assert!(decodes_of(&rx).iter().any(|d| d.mode == ModeId("pocsag")));
+}
+
+/// The worker with the automatic search through the tap (no channel added
+/// by hand: the tap copies because the search is on).
+#[test]
+fn auto_in_the_worker() {
+    let rate = 250e3;
+    let x = span(&[(ModeId("pocsag"), -25e3)], rate, 4.0, 0.01);
+    let wide = Wide::spawn(WideConfig {
+        queue_blocks: 1 << 12,
+        queue_samples: 1 << 24,
+    });
+    let (tx, rx) = crossbeam_channel::bounded(10_000);
+    assert!(wide.set_output(Some(Box::new(tx))));
+    assert!(wide.set_auto(Some(crate::auto::AutoConfig {
+        known: vec![(CENTER - 25e3, "pocsag".into())],
+        ..Default::default()
+    })));
+    let mut tap = wide.tap();
+    let t = tuning(rate);
+    let mut ctx = TapCtx::default();
+    assert!(wide.wait_idle(Duration::from_secs(5)));
+    for blk in x.chunks(16_384) {
+        tap.event(
+            &TapEvent::Iq {
+                samples: blk,
+                tuning: &t,
+            },
+            &mut ctx,
+        );
+    }
+    assert!(wide.wait_idle(Duration::from_secs(600)));
+    std::thread::sleep(Duration::from_millis(250));
+    let st = wide.status();
+    assert!(st.auto_on);
+    assert_eq!(st.auto.len(), 1, "{:?}", st.auto);
+    assert_eq!(st.bank.channels.len(), 1);
+    assert!(decodes_of(&rx).iter().any(|d| d.mode == ModeId("pocsag")));
+    assert!(wide.set_auto(None));
+    assert!(wide.wait_idle(Duration::from_secs(5)));
+    std::thread::sleep(Duration::from_millis(250));
+    let st = wide.status();
+    assert!(!st.auto_on && st.bank.channels.is_empty());
+}

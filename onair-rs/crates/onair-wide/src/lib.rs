@@ -16,6 +16,7 @@
 // several arrays with one counter, as the C++ does.
 #![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
 
+pub mod auto;
 pub mod bank;
 pub mod capture;
 pub mod carrierfind;

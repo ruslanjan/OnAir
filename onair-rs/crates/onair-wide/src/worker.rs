@@ -10,9 +10,10 @@
 //! dropped and counted; the engine never waits. While the bank has no
 //! channel, the tap copies nothing.
 
+use crate::auto::{Auto, AutoConfig, AutoEntry};
 use crate::bank::{Bank, BankView, ChannelId, ChannelSpec, DecodeOut};
 use crossbeam_channel::{Receiver as ChanRx, Sender as ChanTx, bounded};
-use onair_core::{Complex32, Hz, Param, Station};
+use onair_core::{Complex32, Hz, ModeId, Param, Station};
 use onair_engine::{Tap, TapCtx, TapEvent, TapMask};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -62,8 +63,11 @@ pub struct Counters {
     pub dropped_blocks: AtomicU64,
     pub dropped_samples: AtomicU64,
     pub queued_samples: AtomicUsize,
-    /// Channels in the bank (the tap copies nothing while it is 0).
+    /// Channels in the bank (the tap copies nothing while it is 0 and the
+    /// automatic search is off).
     pub channels: AtomicUsize,
+    /// The automatic search is on.
+    pub auto: AtomicBool,
 }
 
 /// The engine tap of the wideband receivers. Make it with [`crate::Wide::tap`].
@@ -111,7 +115,9 @@ impl Tap for WideTap {
         match ev {
             TapEvent::Iq { samples, tuning } => {
                 let c = &self.counters;
-                if c.channels.load(Ordering::Relaxed) == 0 || samples.is_empty() {
+                if (c.channels.load(Ordering::Relaxed) == 0 && !c.auto.load(Ordering::Relaxed))
+                    || samples.is_empty()
+                {
                     return;
                 }
                 c.blocks.fetch_add(1, Ordering::Relaxed);
@@ -156,6 +162,9 @@ pub(crate) enum Control {
     Output(Option<Box<dyn DecodeOut>>),
     Station(Station),
     Params(ChannelId, ChanTx<Vec<Param>>),
+    Auto(Option<AutoConfig>),
+    AutoEnable(u32, bool),
+    AutoMode(u32, Option<ModeId>),
     Shutdown,
 }
 
@@ -168,6 +177,12 @@ pub struct WideStatus {
     pub dropped_samples: u64,
     /// True while the worker thread runs.
     pub alive: bool,
+    /// The automatic search is on.
+    pub auto_on: bool,
+    /// The carriers of the automatic search, strongest first.
+    pub auto: Vec<AutoEntry>,
+    /// Noise floor of the span (automatic search), dB full scale.
+    pub noise_db: f64,
 }
 
 /// Most requests waiting for the worker.
@@ -196,6 +211,7 @@ impl Wide {
         let status = Arc::new(Mutex::new(Arc::new(WideStatus::default())));
         let w = Worker {
             bank: Bank::new(),
+            auto: None,
             ctl: ctl_rx,
             data: data_rx,
             pool: pool_tx,
@@ -270,6 +286,23 @@ impl Wide {
         self.send(Control::Station(st))
     }
 
+    /// Switch the automatic search on (with these settings) or off. Off
+    /// removes the automatic channels.
+    pub fn set_auto(&self, cfg: Option<AutoConfig>) -> bool {
+        self.counters.auto.store(cfg.is_some(), Ordering::Relaxed);
+        self.send(Control::Auto(cfg))
+    }
+
+    /// Switch an entry of the automatic search off or on.
+    pub fn auto_enable(&self, carrier: u32, on: bool) -> bool {
+        self.send(Control::AutoEnable(carrier, on))
+    }
+
+    /// Give an entry of the automatic search a mode (None: identify again).
+    pub fn auto_mode(&self, carrier: u32, mode: Option<ModeId>) -> bool {
+        self.send(Control::AutoMode(carrier, mode))
+    }
+
     /// The settings of a channel's receiver. Waits at most `timeout`.
     pub fn params(&self, id: ChannelId, timeout: Duration) -> Vec<Param> {
         let (tx, rx) = bounded(1);
@@ -319,6 +352,7 @@ impl Drop for Wide {
 
 struct Worker {
     bank: Bank,
+    auto: Option<Auto>,
     ctl: ChanRx<Control>,
     data: ChanRx<Msg>,
     pool: ChanTx<Vec<Complex32>>,
@@ -375,6 +409,25 @@ impl Worker {
             Control::Params(id, tx) => {
                 let _ = tx.try_send(self.bank.params(id));
             }
+            Control::Auto(cfg) => match (cfg, self.auto.as_mut()) {
+                (Some(cfg), Some(a)) => a.set_config(cfg, &mut self.bank),
+                (Some(cfg), None) => self.auto = Some(Auto::new(cfg)),
+                (None, Some(a)) => {
+                    a.clear(&mut self.bank);
+                    self.auto = None;
+                }
+                (None, None) => {}
+            },
+            Control::AutoEnable(id, on) => {
+                if let Some(a) = self.auto.as_mut() {
+                    a.set_enabled(id, on, &mut self.bank);
+                }
+            }
+            Control::AutoMode(id, m) => {
+                if let Some(a) = self.auto.as_mut() {
+                    a.set_mode(id, m, &mut self.bank);
+                }
+            }
             Control::Shutdown => return false,
         }
         self.counters
@@ -393,10 +446,18 @@ impl Worker {
                 self.counters
                     .queued_samples
                     .fetch_sub(b.samples.len(), Ordering::AcqRel);
+                if let Some(a) = self.auto.as_mut() {
+                    a.process(&b.samples, b.center, b.rate, &mut self.bank);
+                }
                 self.bank.process(&b.samples, b.center, b.rate);
                 let _ = self.pool.try_send(b.samples);
             }
-            Msg::Started => self.bank.reset(),
+            Msg::Started => {
+                if let Some(a) = self.auto.as_mut() {
+                    a.clear(&mut self.bank);
+                }
+                self.bank.reset();
+            }
             Msg::End => {
                 self.bank.flush();
                 self.dirty = true;
@@ -416,6 +477,9 @@ impl Worker {
             dropped_blocks: c.dropped_blocks.load(Ordering::Relaxed),
             dropped_samples: c.dropped_samples.load(Ordering::Relaxed),
             alive,
+            auto_on: self.auto.is_some(),
+            auto: self.auto.as_ref().map(|a| a.entries()).unwrap_or_default(),
+            noise_db: self.auto.as_ref().map(|a| a.noise_db()).unwrap_or(-200.0),
         };
         if let Ok(mut s) = self.status.lock() {
             *s = Arc::new(st);
