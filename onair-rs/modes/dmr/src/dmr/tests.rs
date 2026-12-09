@@ -230,3 +230,19 @@ fn bad_input() {
     assert!(out.decodes.is_empty());
     let _ = rx.status();
 }
+
+/// Real Capacity Plus recordings (403.825 MHz) carry CSBKs with FID 0x10, opcode 0x3E: they are named as in the C++ receiver.
+#[test]
+fn vendor_csbk_names() {
+    use super::rx::vendor_csbk_name;
+    assert_eq!(
+        vendor_csbk_name(0x10, 0x3E),
+        Some("Capacity Plus: channel status")
+    );
+    assert_eq!(vendor_csbk_name(0x10, 0x01), Some("Capacity Plus"));
+    assert_eq!(
+        vendor_csbk_name(0x06, 0x03),
+        Some("Connect Plus: voice grant")
+    );
+    assert_eq!(vendor_csbk_name(0, 0x04), None);
+}

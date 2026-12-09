@@ -145,6 +145,23 @@ impl Default for DmrReceiver {
     }
 }
 
+/// The name of a Motorola Capacity Plus (FID 0x10) or Connect Plus (FID 0x06) CSBK (port of `vendorCsbkName` in
+/// core/src/dmr/dmr_vendor.cpp); None for other feature sets.
+pub(crate) fn vendor_csbk_name(fid: i32, op: i32) -> Option<&'static str> {
+    match (fid, op) {
+        (0x10, 0x3A) => Some("Capacity Plus: control"),
+        (0x10, 0x3B) => Some("Capacity Plus: adjacent sites"),
+        (0x10, 0x3E) => Some("Capacity Plus: channel status"),
+        (0x10, _) => Some("Capacity Plus"),
+        (0x06, 0x01) => Some("Connect Plus: adjacent sites"),
+        (0x06, 0x03) => Some("Connect Plus: voice grant"),
+        (0x06, 0x06) => Some("Connect Plus: data grant"),
+        (0x06, 0x0C) => Some("Connect Plus: slot termination"),
+        (0x06, _) => Some("Connect Plus"),
+        _ => None,
+    }
+}
+
 fn data_short(dt: i32) -> &'static str {
     cstr(data_type_name(dt))
 }
@@ -872,7 +889,8 @@ impl DmrReceiver {
                     return;
                 }
                 self.slots[slot].last_csbk = Some((key, now));
-                let name = cstr(csbk_name(c.opcode, c.fid));
+                let name = vendor_csbk_name(c.fid, c.opcode)
+                    .unwrap_or_else(|| cstr(csbk_name(c.opcode, c.fid)));
                 let d = Decode::new(
                     super::ID,
                     format!(
