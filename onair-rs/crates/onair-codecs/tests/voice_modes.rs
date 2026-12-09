@@ -137,3 +137,33 @@ fn p25p2_voice_through_the_fake_codec() {
     let r = run(onair_mode_chanvoice::MODES, "p25_phase_2", 10.0);
     check_tone(&r, 12, 0.3);
 }
+
+#[test]
+fn dstar_voice_through_the_fake_codec() {
+    let c = fake_codecs("dstar", &["ambe"]);
+    let _g = onair_core::codec::install_local(c);
+    let r = run(
+        onair_mode_general::MODES,
+        onair_mode_general::dstar::rx::ID.as_str(),
+        8.0,
+    );
+    check_tone(&r, 12, 0.5);
+}
+
+#[test]
+fn fusion_voice_through_the_fake_codec() {
+    // only `ysf`: every frame goes to it as sent (9, 7 or 18 bytes): the loudest is the 18 byte voice FR frame
+    let c = fake_codecs("ysf", &["ysf"]);
+    let _g = onair_core::codec::install_local(c);
+    let r = run(onair_mode_general::MODES, "yaesu_fusion", 12.0);
+    check_tone(&r, 18, 0.5);
+    // with `ambe2` too, V/D mode 1 frames go to it in the DMR layout (12 bytes)
+    let c = fake_codecs("ysf2", &["ysf", "ambe2"]);
+    let _g = onair_core::codec::install_local(c);
+    let r = run(onair_mode_general::MODES, "yaesu_fusion", 12.0);
+    let has12 = r
+        .samples
+        .iter()
+        .any(|v| (v.abs() - 1200.0 / 32768.0).abs() < 0.002);
+    assert!(has12, "no V/D mode 1 audio through ambe2");
+}

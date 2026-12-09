@@ -4,10 +4,13 @@
 //! Yaesu System Fusion receiver (port of `core/src/fusion/fusion_rx.cpp`): channel filter, FM discriminator, a short triangular
 //! smoothing, frame sync search (either polarity), level and offset fitted on the sync and then the whole frame, soft FICH and
 //! DCH decoding, callsigns (CSD1..3) of V/D mode 1 and 2, data FR and voice FR, the slow data (text and the GPS block), call mode,
-//! routing and squelch code. Voice sub-frames are counted (AMBE+2 is not decoded). One decode per transmission.
+//! routing and squelch code. One decode per transmission. Voice goes to the user's codec plug-ins (onair_core::codec), as the
+//! C++ app: a V/D mode 1 frame (9 bytes, the 72 bit AMBE+2 frame of DMR and NXDN) to `ambe2` when it is installed, else and
+//! every other frame (7 bytes V/D mode 2, 18 bytes voice FR) as it is to `ysf`.
 
 use super::proto::{self as p, FrameContent};
 use crate::common::{FmFront, Level, Ring, ls_fit, pearson};
+use onair_core::codec::{CallVoice, append_audio};
 use onair_core::{Complex32, Decode, ModeId, Receiver, RxOutput, RxStatus};
 
 pub const ID: ModeId = ModeId("yaesu_fusion");
@@ -81,7 +84,13 @@ pub struct FusionRx {
     voice_total: u64,
     frames_ok: u64,
     frames_bad: u64,
+    /// The voice decoders of the transmission: `ambe2` (V/D mode 1) and `ysf` (the rest).
+    vd1: CallVoice,
+    ysf: CallVoice,
 }
+
+/// The audio rate of the Fusion voice (the codec's own rate).
+pub const AUDIO_RATE: u32 = 8000;
 
 impl Default for FusionRx {
     fn default() -> Self {
@@ -115,7 +124,29 @@ impl FusionRx {
             voice_total: 0,
             frames_ok: 0,
             frames_bad: 0,
+            vd1: CallVoice::new("ambe2", AUDIO_RATE),
+            ysf: CallVoice::new("ysf", AUDIO_RATE),
         }
+    }
+
+    /// One voice frame to its codec plug-in.
+    fn voice_unit(&mut self, v: &p::VoiceUnit) {
+        if v.kind == 1 && v.bytes.len() == 9 && onair_core::codec::available("ambe2") {
+            let mut bits = [0u8; 72];
+            for (i, b) in bits.iter_mut().enumerate() {
+                *b = (v.bytes[i / 8] >> (7 - i % 8)) & 1;
+            }
+            let mut fr = [0u8; 96];
+            onair_nxdn::msg::ambe_frame(&bits, &mut fr);
+            self.vd1.frame(&onair_core::codec::pack_code_words(&fr));
+        } else {
+            self.ysf.frame(&v.bytes);
+        }
+    }
+
+    /// Voice frames given to the codec plug-ins.
+    pub fn voice_frames_decoded(&self) -> u64 {
+        self.vd1.frames() + self.ysf.frames()
     }
 
     fn sig_sec(&self) -> f64 {
@@ -265,6 +296,8 @@ impl FusionRx {
     }
 
     fn end_tx(&mut self) {
+        self.vd1.end_call();
+        self.ysf.end_call();
         if !self.tx_on {
             return;
         }
@@ -476,6 +509,9 @@ impl FusionRx {
         }
         self.tx.voice += c.voice.len() as u32;
         self.voice_total += c.voice.len() as u64;
+        for v in &c.voice {
+            self.voice_unit(v);
+        }
         if f.fi == 2 {
             self.tx.term = true;
             self.end_tx();
@@ -509,6 +545,11 @@ impl Receiver for FusionRx {
         }
         self.f = f;
         out.decodes.append(&mut self.pending);
+        for v in [&mut self.vd1, &mut self.ysf] {
+            if let Some(a) = v.take_audio() {
+                append_audio(&mut out.audio, a);
+            }
+        }
     }
 
     fn status(&self) -> RxStatus {
@@ -537,8 +578,13 @@ impl Receiver for FusionRx {
             level_db: self.level.db,
             snr_db: if self.tx_on { self.snr } else { None },
             text: format!(
-                "{text}; frames {} good, {} bad; {} voice sub-frames counted (AMBE+2 not decoded)",
-                self.frames_ok, self.frames_bad, self.voice_total
+                "{text}; frames {} good, {} bad; {} voice sub-frames, {}",
+                self.frames_ok,
+                self.frames_bad,
+                self.voice_total,
+                self.ysf
+                    .status()
+                    .unwrap_or_else(|| format!("{} decoded", self.voice_frames_decoded()))
             ),
             decodes: self.decodes,
         }

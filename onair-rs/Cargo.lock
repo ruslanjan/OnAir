@@ -2893,6 +2893,7 @@ dependencies = [
  "onair-core",
  "onair-dsp",
  "onair_dstar",
+ "onair_nxdn",
 ]
 
 [[package]]
