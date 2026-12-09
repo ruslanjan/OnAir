@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
-/// One caption with its time span (seconds of the presentation clock).
+
 use super::*;
 
 impl CaptionDecoder {
