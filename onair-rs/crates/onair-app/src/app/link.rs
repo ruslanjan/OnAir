@@ -151,6 +151,9 @@ impl OnAirApp {
         }
         push!(volume, s.volume, Command::SetVolume(s.volume));
         push!(muted, s.muted, Command::SetMute(s.muted));
+        if self.sent.cleanup.as_ref() != Some(&s.cleanup) && self.send(Command::SetCleanupBank(s.cleanup.clone())) {
+            self.sent.cleanup = Some(s.cleanup.clone());
+        }
         push!(station, s.station.clone(), Command::SetStation(s.station.clone()));
         if self.sent.fft != Some(s.fft_size) && self.send(Command::SetFftSize(s.fft_size)) {
             self.sent.fft = Some(s.fft_size);

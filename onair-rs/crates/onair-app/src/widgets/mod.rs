@@ -4,6 +4,7 @@
 //! The parts of the window.
 
 pub mod about;
+pub mod cleanup_popup;
 pub mod codecs;
 pub mod decodes;
 pub mod mode_picker;
@@ -16,3 +17,5 @@ pub mod view;
 pub mod waterfall;
 #[cfg(test)]
 mod ui_tests;
+#[cfg(test)]
+mod cleanup_tests;

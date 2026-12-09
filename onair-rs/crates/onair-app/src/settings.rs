@@ -7,6 +7,7 @@
 use crate::colormap::ColorMap;
 use crate::format::{parse_freq_mhz, parse_rate};
 use onair_core::{Hz, ModeId, SourceKind, Station};
+use onair_engine::{AudioProfile, CleanupBank};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -233,6 +234,11 @@ pub struct Settings {
     pub ui_scale: f32,
     /// The extra folder for the voice codec plug-ins (Help > Voice codecs); empty: none.
     pub codec_dir: String,
+    /// Audio cleanup: the settings of each kind of sound and the kind chosen
+    /// per mode (the pop-up next to the volume).
+    pub cleanup: CleanupBank,
+    /// The Audio cleanup pop-up shows the Advanced tab.
+    pub cleanup_advanced: bool,
 }
 
 /// Highest spectrum zoom.
@@ -277,6 +283,8 @@ impl Default for Settings {
             start_on_launch: false,
             ui_scale: 1.0,
             codec_dir: String::new(),
+            cleanup: CleanupBank::default(),
+            cleanup_advanced: false,
         }
     }
 }
@@ -313,6 +321,11 @@ impl Settings {
             self.volume = d.volume;
         }
         self.volume = self.volume.clamp(0.0, 1.0);
+        // a hand-edited bank: one entry per kind, each value in its range
+        self.cleanup.profiles.truncate(AudioProfile::ALL.len());
+        for p in AudioProfile::ALL {
+            self.cleanup.set(p, self.cleanup.get(p));
+        }
         if !self.gain_db.is_finite() {
             self.gain_db = d.gain_db;
         }

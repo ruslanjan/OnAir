@@ -4,14 +4,16 @@
 //! The workspace tabs (RX / TX / Ham / Scan) and the top bar of the RX tab,
 //! as in the C++ app: Start/Stop, the big frequency display with its step, the Modes button and
 //! the mode, the rec light, Memory, the offset, the ADC level meter, and the
-//! volume with mute. It edits the settings and reports what the app must act
+//! volume with mute and the Audio cleanup button. It edits the settings and reports what the app must act
 //! on; it never talks to the engine itself.
 
 use crate::format::{FREQ_DIGITS, first_significant, format_offset, freq_digits, step_digit};
 use crate::settings::{Settings, TUNE_STEPS, Workspace};
+use crate::widgets::cleanup_popup::cleanup_button;
 use crate::widgets::mode_picker::mode_tree;
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Rect, RichText, Sense, Ui, pos2, vec2};
 use onair_core::{Hz, RxStatus};
+use onair_engine::CleanupStats;
 use onair_modes::registry;
 
 /// What the top bar asks the app to do this frame.
@@ -43,6 +45,8 @@ pub struct ToolbarState<'a> {
     /// The tuned frequency (radio centre plus channel offset) that the big
     /// readout shows.
     pub listen: Hz,
+    /// The live state of the audio clean-up chain of the engine.
+    pub cleanup: &'a CleanupStats,
 }
 
 /// Text of the editable fields (kept between frames).
@@ -219,6 +223,7 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
         ui.add_enabled(!s.muted, egui::Slider::new(&mut s.volume, 0.0..=1.0).show_value(false))
             .on_hover_text(format!("Volume {:.0} %", s.volume * 100.0));
         ui.label(format!("{:>3.0} %", s.volume * 100.0));
+        cleanup_button(ui, &mut s.cleanup, &mut s.cleanup_advanced, s.mode, st.cleanup);
         if !has_audio {
             ui.weak("(no sound)").on_hover_text("This mode makes no sound");
         }

@@ -36,7 +36,7 @@ use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar, workspace_tabs
 use crate::widgets::waterfall::Waterfall;
 use egui::{Panel, Ui};
 use onair_core::{Decode, Hz, ModeId, SourceKind, Station, TextOut};
-use onair_engine::Snapshot;
+use onair_engine::{CleanupBank, Snapshot};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -72,6 +72,7 @@ struct Sent {
     dc_removal: Option<bool>,
     bias_tee: Option<bool>,
     ppm: Option<f64>,
+    cleanup: Option<CleanupBank>,
 }
 
 /// Least time between two device commands that a slider sends (gain, ppm):
@@ -310,6 +311,7 @@ impl OnAirApp {
             recording: self.recording(),
             adc_peak_db: self.snap.adc_peak_db,
             listen: self.band().center + self.s.offset,
+            cleanup: &self.snap.cleanup.stats,
         };
         let s = &mut self.s;
         let text = &mut self.toolbar_text;

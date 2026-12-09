@@ -42,6 +42,7 @@ fn is_tetra(label: &str) -> bool {
 #[test]
 fn top_bar_tabs_step_and_mute() {
     let status = RxStatus::default();
+    let stats = onair_engine::CleanupStats::default();
     let mut harness = Harness::builder().with_size(egui::vec2(1800.0, 300.0)).build_ui_state(
         |ui, (s, text, out): &mut (Settings, ToolbarText, Vec<crate::widgets::toolbar::ToolbarOut>)| {
             let st = ToolbarState {
@@ -51,6 +52,7 @@ fn top_bar_tabs_step_and_mute() {
                 recording: false,
                 adc_peak_db: Some(-12.0),
                 listen: 100e6,
+                cleanup: &stats,
             };
             crate::widgets::toolbar::workspace_tabs(ui, s);
             out.push(toolbar(ui, s, &st, text));
