@@ -1,6 +1,6 @@
 [package]
 name = "onair-store"
-description = "Results store: decode history, sessions, message database, memories, presets, band plans, exports, backup"
+description = "Results store: decode history, sessions, memories, band plans, presets, exports, backup, data packs"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,3 +9,11 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
+crossbeam-channel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+directories.workspace = true
+log.workspace = true
+# Pure Rust (MIT OR Apache-2.0): checksums of the data packs and the backup zip.
+sha2 = "0.11.3"
+crc32fast = "1.5.6"
