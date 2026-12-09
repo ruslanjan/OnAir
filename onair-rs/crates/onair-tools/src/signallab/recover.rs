@@ -35,9 +35,7 @@ pub struct Symbols {
 }
 
 /// A sample that the timing loop can take: a real or a complex value.
-pub trait Sample:
-    Copy + Add<Output = Self> + Sub<Output = Self> + Mul<f32, Output = Self>
-{
+pub trait Sample: Copy + Add<Output = Self> + Sub<Output = Self> + Mul<f32, Output = Self> {
     fn mag2(self) -> f32;
     fn ted(mid: Self, prev: Self, cur: Self) -> f32;
 }
@@ -144,7 +142,8 @@ pub fn rrc(t: f64, a: f64) -> f64 {
     }
     if a > 0.0 && (t.abs() - 1.0 / (4.0 * a)).abs() < 1e-6 {
         return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin() + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
+            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
+                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
     }
     ((PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos())
         / (PI * t * (1.0 - 16.0 * a * a * t * t))
@@ -152,7 +151,9 @@ pub fn rrc(t: f64, a: f64) -> f64 {
 
 fn rrc_filter(x: &[Cf], sps: f64, a: f64) -> Vec<Cf> {
     let half = (4.0 * sps).ceil() as i64;
-    let mut h: Vec<f32> = (-half..=half).map(|i| rrc(i as f64 / sps, a) as f32).collect();
+    let mut h: Vec<f32> = (-half..=half)
+        .map(|i| rrc(i as f64 / sps, a) as f32)
+        .collect();
     let e: f64 = h.iter().map(|v| (*v as f64) * (*v as f64)).sum();
     for v in h.iter_mut() {
         *v = (*v as f64 / e.sqrt()) as f32;
@@ -303,7 +304,11 @@ pub fn recover_symbols(x: &[Cf], fs: f64, baud: f64, m: Mod, order: usize) -> Sy
         return s;
     }
     let mut v = symbol_signal(x, fs, m);
-    let frac = if m == Mod::Ook || m == Mod::Ask { 0.8 } else { 0.7 };
+    let frac = if m == Mod::Ook || m == Mod::Ask {
+        0.8
+    } else {
+        0.7
+    };
     v = moving_average(&v, ((sps * frac).round() as usize).max(1));
     let c2 = kmeans1d(&v, 2, 25);
     let mid = 0.5 * (c2[0] + c2[1]);

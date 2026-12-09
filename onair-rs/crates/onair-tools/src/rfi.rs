@@ -310,7 +310,14 @@ pub fn find_humps(s: &Sweep, reference: &[f32], min_rise_db: f64, min_width_hz: 
     }
     let use_ref = reference.len() == n;
     let d: Vec<f32> = (0..n)
-        .map(|i| s.db[i] - if use_ref { reference[i] } else { s.floor_overall_db })
+        .map(|i| {
+            s.db[i]
+                - if use_ref {
+                    reference[i]
+                } else {
+                    s.floor_overall_db
+                }
+        })
         .collect();
     let w = odd_bins(min_width_hz / 2.0, s.bin_hz, 5, 201);
     let sm = running_quantile(&d, w, 0.3);
@@ -450,7 +457,8 @@ pub fn find_comb(spurs: &[Spur], bin_hz: f64) -> Comb {
                 if (fit.pos.len() as f64) < 0.6 * expected as f64 {
                     continue;
                 }
-                if fit.pos.len() > best.pos.len() || (fit.pos.len() == best.pos.len() && s > best.s) {
+                if fit.pos.len() > best.pos.len() || (fit.pos.len() == best.pos.len() && s > best.s)
+                {
                     best = fit;
                 }
             }
@@ -508,7 +516,9 @@ pub fn classify(spurs: &[Spur], humps: &[Hump], bin_hz: f64) -> Vec<Finding> {
     // 1. Wide humps: LED lamps, powerline adapters.
     for h in humps {
         let inside: Vec<usize> = (0..spurs.len())
-            .filter(|&i| !used[i] && spurs[i].freq_hz >= h.start_hz && spurs[i].freq_hz <= h.stop_hz)
+            .filter(|&i| {
+                !used[i] && spurs[i].freq_hz >= h.start_hz && spurs[i].freq_hz <= h.stop_hz
+            })
             .collect();
         let sub: Vec<Spur> = inside.iter().map(|&i| spurs[i]).collect();
         let cb = find_comb(&sub, bin_hz);
@@ -534,7 +544,11 @@ pub fn classify(spurs: &[Spur], humps: &[Hump], bin_hz: f64) -> Vec<Finding> {
         } else {
             f.kind = Kind::LedLamp;
             let comb_bonus = if cb.ok() {
-                if (20e3..=300e3).contains(&cb.spacing_hz) { 0.25 } else { 0.1 }
+                if (20e3..=300e3).contains(&cb.spacing_hz) {
+                    0.25
+                } else {
+                    0.1
+                }
             } else {
                 0.0
             };
@@ -562,10 +576,13 @@ pub fn classify(spurs: &[Spur], humps: &[Hump], bin_hz: f64) -> Vec<Finding> {
             kind: Kind::SwitchingSupply,
             spacing_hz: cb.spacing_hz,
             count: cb.hits,
-            confidence: cap(
-                0.5 + 0.08 * (cb.hits - 4).min(5) as f32
-                    + if (20e3..=1e6).contains(&cb.spacing_hz) { 0.05 } else { 0.0 },
-            ),
+            confidence: cap(0.5
+                + 0.08 * (cb.hits - 4).min(5) as f32
+                + if (20e3..=1e6).contains(&cb.spacing_hz) {
+                    0.05
+                } else {
+                    0.0
+                }),
             start_hz: f64::INFINITY,
             ..Default::default()
         };
@@ -862,13 +879,17 @@ impl Monitor {
         let fresh: Vec<Spur> = find_spurs(s, &self.cfg.spur)
             .into_iter()
             .filter(|sp| {
-                !self
-                    .base_spurs
-                    .iter()
-                    .any(|b| (b.freq_hz - sp.freq_hz).abs() <= tol && sp.level_db < b.level_db + 8.0)
+                !self.base_spurs.iter().any(|b| {
+                    (b.freq_hz - sp.freq_hz).abs() <= tol && sp.level_db < b.level_db + 8.0
+                })
             })
             .collect();
-        let humps = find_humps(s, &self.base, self.cfg.hump_rise_db, self.cfg.hump_min_width_hz);
+        let humps = find_humps(
+            s,
+            &self.base,
+            self.cfg.hump_rise_db,
+            self.cfg.hump_min_width_hz,
+        );
         let mut seen = vec![false; self.cands.len()];
         for sp in &fresh {
             let hit = (0..self.cands.len()).find(|&i| {
@@ -957,7 +978,11 @@ impl Monitor {
         self.cands = keep;
         let (mut cs, mut ch) = (Vec::new(), Vec::new());
         let mut newly = false;
-        for c in self.cands.iter().filter(|c| c.hits >= self.cfg.confirm_sweeps) {
+        for c in self
+            .cands
+            .iter()
+            .filter(|c| c.hits >= self.cfg.confirm_sweeps)
+        {
             newly |= !c.alerted;
             if !c.hump {
                 cs.push(Spur {
@@ -978,7 +1003,11 @@ impl Monitor {
         if newly || cs.len() + ch.len() != self.active.len() {
             self.active = classify(&cs, &ch, bin);
         }
-        for c in self.cands.iter_mut().filter(|c| c.hits >= self.cfg.confirm_sweeps) {
+        for c in self
+            .cands
+            .iter_mut()
+            .filter(|c| c.hits >= self.cfg.confirm_sweeps)
+        {
             let mut fnd: Option<&Finding> = None;
             for f in &self.active {
                 let inside = if !c.hump {
@@ -1103,7 +1132,10 @@ impl Monitor {
     pub fn floor_csv(&self) -> String {
         let mut s = String::from("unix_time,floor_dbfs,change_vs_baseline_db\n");
         for p in &self.hist {
-            s.push_str(&format!("{:.0},{:.2},{:.2}\n", p.time, p.floor_db, p.delta_db));
+            s.push_str(&format!(
+                "{:.0},{:.2},{:.2}\n",
+                p.time, p.floor_db, p.delta_db
+            ));
         }
         s
     }
@@ -1309,7 +1341,9 @@ impl Walk {
     }
 
     pub fn csv(&self) -> String {
-        let mut s = String::from("time_utc,unix_time,latitude,longitude,power_dbfs,level_db,floor_dbfs,strongest_spur_hz,strongest_spur_db,source\n");
+        let mut s = String::from(
+            "time_utc,unix_time,latitude,longitude,power_dbfs,level_db,floor_dbfs,strongest_spur_hz,strongest_spur_db,source\n",
+        );
         for r in &self.rd {
             let pos = r
                 .pos
@@ -1333,7 +1367,9 @@ impl Walk {
 
     /// One waypoint per reading with a position.
     pub fn gpx(&self) -> String {
-        let mut s = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"OnAir interference hunter\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n");
+        let mut s = String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"OnAir interference hunter\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n",
+        );
         for r in &self.rd {
             if let Some((la, lo)) = r.pos {
                 s.push_str(&format!("<wpt lat=\"{la:.6}\" lon=\"{lo:.6}\"><time>{}</time><name>{:+.1} dB</name><desc>{}, strongest spur {:.4} MHz</desc></wpt>\n", iso_time(r.time), r.level_db, r.kind.name(), r.peak_hz / 1e6));
@@ -1500,7 +1536,11 @@ mod tests {
         let h = find_humps(&s, &[], 4.0, 400e3);
         assert!(!h.is_empty());
         let f = classify(&[], &h, s.bin_hz);
-        assert!(f.iter().any(|f| f.kind == Kind::Powerline && f.ham_notches >= 2), "{f:?} {h:?}");
+        assert!(
+            f.iter()
+                .any(|f| f.kind == Kind::Powerline && f.ham_notches >= 2),
+            "{f:?} {h:?}"
+        );
     }
 
     #[test]
@@ -1527,7 +1567,11 @@ mod tests {
             add_spur(&mut s, 7.3e6, 25.0);
             raised.extend(m.add(&s));
         }
-        assert!(raised.iter().any(|a| a.kind_of_alert == AlertType::FloorRise));
+        assert!(
+            raised
+                .iter()
+                .any(|a| a.kind_of_alert == AlertType::FloorRise)
+        );
         let mut cleared = Vec::new();
         for k in 0..3 {
             cleared.extend(m.add(&flat(40 + k)));
@@ -1563,11 +1607,16 @@ mod tests {
 
     #[test]
     fn nmea_and_time() {
-        let f = parse_nmea("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47").unwrap();
+        let f = parse_nmea("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47")
+            .unwrap();
         assert!(f.valid && (f.lat - 48.1173).abs() < 1e-4 && (f.lon - 11.516_666).abs() < 1e-4);
         assert_eq!(f.sats, 8);
-        assert!(parse_nmea("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*48").is_none());
-        let r = parse_nmea("$GPRMC,123519,A,4807.038,S,01131.000,W,022.4,084.4,230394,003.1,W").unwrap();
+        assert!(
+            parse_nmea("$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*48")
+                .is_none()
+        );
+        let r = parse_nmea("$GPRMC,123519,A,4807.038,S,01131.000,W,022.4,084.4,230394,003.1,W")
+            .unwrap();
         assert!(r.valid && r.lat < 0.0 && r.lon < 0.0);
         assert!(parse_nmea("$\u{1F600}\u{1F600}*zz").is_none());
         assert_eq!(iso_time(0.0), "1970-01-01T00:00:00Z");
@@ -1581,7 +1630,10 @@ mod tests {
         crate::util::add_noise(&mut x, 30.0, &mut Rng::new(4));
         let s = sweep_from_clip(&x, fs, 7e6, 1024, 0.0);
         let sp = find_spurs(&s, &SpurConfig::default());
-        assert!(sp.iter().any(|p| (p.freq_hz - 7.123e6).abs() < 2e3), "{sp:?}");
+        assert!(
+            sp.iter().any(|p| (p.freq_hz - 7.123e6).abs() < 2e3),
+            "{sp:?}"
+        );
         let mut bad = flat(1);
         bad.db[5] = f32::NAN;
         assert!(find_spurs(&bad, &SpurConfig::default()).is_empty());

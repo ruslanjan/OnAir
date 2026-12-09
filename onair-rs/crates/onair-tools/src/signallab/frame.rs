@@ -158,10 +158,17 @@ fn agree(a: &[u8], pa: usize, b: &[u8], pb: usize, n: usize, inv: bool) -> f64 {
 
 /// Runs, alternations and any pattern of period up to 8 are not sync words.
 fn trivial(v: u32, bits: u32) -> bool {
-    let m = if bits >= 32 { u32::MAX } else { (1 << bits) - 1 };
+    let m = if bits >= 32 {
+        u32::MAX
+    } else {
+        (1 << bits) - 1
+    };
     let v = v & m;
     (1..=8).any(|p| ((v >> p) ^ v) & (m >> p) == 0)
 }
+
+/// Scores a sync pattern at a start: (score, hits).
+type RateFn<'a> = &'a dyn Fn(i64, &[u8]) -> (f64, usize);
 
 /// Adds the variants of a sync word: other starts and lengths (whole bytes
 /// mostly), each a little lower in score. `maj_at(k)` gives the shared bit at
@@ -173,7 +180,7 @@ fn add_variants(
     lc: usize,
     min_len: usize,
     max_len: usize,
-    rate: &dyn Fn(i64, &[u8]) -> (f64, usize),
+    rate: RateFn<'_>,
 ) {
     let make = |start: i64, len: usize, pen: f64, out: &mut Vec<SyncCandidate>| {
         let mut pattern = Vec::with_capacity(len);
@@ -216,7 +223,11 @@ fn add_variants(
     }
 }
 
-pub fn find_sync_candidates(streams: &[Bits], min_len: usize, max_len: usize) -> Vec<SyncCandidate> {
+pub fn find_sync_candidates(
+    streams: &[Bits],
+    min_len: usize,
+    max_len: usize,
+) -> Vec<SyncCandidate> {
     let mut out: Vec<SyncCandidate> = Vec::new();
     // ---- bursts: align at the end of the preamble
     let ss: Vec<&Bits> = streams.iter().filter(|s| s.len() >= min_len + 8).collect();
@@ -398,7 +409,10 @@ pub fn find_sync_candidates(streams: &[Bits], min_len: usize, max_len: usize) ->
             if d.len() >= 2 {
                 d.sort_unstable();
                 let med = d[d.len() / 2];
-                let near = d.iter().filter(|v| **v + 2 >= med && **v <= med + 2).count();
+                let near = d
+                    .iter()
+                    .filter(|v| **v + 2 >= med && **v <= med + 2)
+                    .count();
                 reg = near as f64 / d.len() as f64;
             }
             let expect = total_bits as f64 / (1u64 << K) as f64;
@@ -495,8 +509,16 @@ pub fn frames_for(streams: &[Bits], sync: &SyncCandidate, frame_bits: usize) -> 
         if p.is_empty() {
             at.push((0, false));
         } else {
-            at.extend(find_pattern(s, p, max_err, 0).into_iter().map(|q| (q, false)));
-            at.extend(find_pattern(s, &pinv, max_err, 0).into_iter().map(|q| (q, true)));
+            at.extend(
+                find_pattern(s, p, max_err, 0)
+                    .into_iter()
+                    .map(|q| (q, false)),
+            );
+            at.extend(
+                find_pattern(s, &pinv, max_err, 0)
+                    .into_iter()
+                    .map(|q| (q, true)),
+            );
         }
         at.sort_unstable();
         for k in 0..at.len() {

@@ -23,11 +23,11 @@ pub mod classify;
 pub mod export;
 pub mod fields;
 pub mod frame;
-pub mod testgen;
 pub mod linecode;
 pub mod pipeline;
 pub mod rate;
 pub mod recover;
+pub mod testgen;
 
 pub use channel::{Burst, ChannelInfo, ChannelOptions, measure_channel};
 pub use checksum::{CHECK_ALGOS, ChecksumHit, find_checksums};
@@ -41,7 +41,9 @@ pub use pipeline::{Analysis, Options, analyse, analyse_bits, apply_line_code, re
 pub type Bits = Vec<u8>;
 
 pub fn bits_to_string(b: &[u8]) -> String {
-    b.iter().map(|v| if v & 1 == 1 { '1' } else { '0' }).collect()
+    b.iter()
+        .map(|v| if v & 1 == 1 { '1' } else { '0' })
+        .collect()
 }
 
 /// 0 and 1 characters; the others are ignored.
@@ -140,7 +142,12 @@ mod tests {
                 b.modulation.name(),
                 b.order
             );
-            assert!(b.confidence > 0.3, "{} confidence {}", m.name(), b.confidence);
+            assert!(
+                b.confidence > 0.3,
+                "{} confidence {}",
+                m.name(),
+                b.confidence
+            );
         }
     }
 
@@ -166,9 +173,17 @@ mod tests {
             cont.extend(rand_bits(&mut r, 104));
         }
         let fc = frame::find_frames(&[cont]);
-        assert!(fc.frame_bits == 104 && fc.frames.len() >= 18, "{} of {}", fc.frames.len(), fc.frame_bits);
-        assert!(!fc.autocorr_peaks.is_empty() && fc.autocorr_peaks[0] % 120 == 0);
-        assert_eq!(frame::find_pattern(&string_to_bits("0001011000"), &string_to_bits("1011"), 0, 0).len(), 1);
+        assert!(
+            fc.frame_bits == 104 && fc.frames.len() >= 18,
+            "{} of {}",
+            fc.frames.len(),
+            fc.frame_bits
+        );
+        assert!(!fc.autocorr_peaks.is_empty() && fc.autocorr_peaks[0].is_multiple_of(120));
+        assert_eq!(
+            frame::find_pattern(&string_to_bits("0001011000"), &string_to_bits("1011"), 0, 0).len(),
+            1
+        );
         assert_eq!(frame::preamble_length(&string_to_bits("1010101100"), 0), 7);
     }
 
@@ -189,7 +204,11 @@ mod tests {
                 }
                 for b in bytes {
                     for i in 0..8 {
-                        f.push(if lsb { (b >> i) & 1 } else { (b >> (7 - i)) & 1 });
+                        f.push(if lsb {
+                            (b >> i) & 1
+                        } else {
+                            (b >> (7 - i)) & 1
+                        });
                     }
                 }
                 frames.push(if inv { linecode::invert(&f) } else { f });
@@ -234,8 +253,15 @@ mod tests {
             bits_to_string(&a.frame.sync.pattern),
             a.log.join("\n")
         );
-        assert!(found * 10 >= t.payloads.len() * 8, "{found} of {} frames; {what}", t.payloads.len());
-        assert!(a.checks.first().is_some_and(|h| Some(h.algo) == g.crc_algo), "checksum; {what}");
+        assert!(
+            found * 10 >= t.payloads.len() * 8,
+            "{found} of {} frames; {what}",
+            t.payloads.len()
+        );
+        assert!(
+            a.checks.first().is_some_and(|h| Some(h.algo) == g.crc_algo),
+            "checksum; {what}"
+        );
         assert_eq!(a.frame.frame_bits, t.frame_bits, "{what}");
     }
 
@@ -346,10 +372,18 @@ mod tests {
     fn evaluation_gate() {
         let r = testgen::evaluate(36, 1000);
         println!("{}", r.text);
-        let need = [0.85, 0.85, 0.80, 0.80, 0.80, 0.85, 0.60, 0.60, 0.65, 0.55, 0.70, 0.60];
+        let need = [
+            0.85, 0.85, 0.80, 0.80, 0.80, 0.85, 0.60, 0.60, 0.65, 0.55, 0.70, 0.60,
+        ];
         for (s, n) in r.stages.iter().zip(need) {
             if s.tested > 0 {
-                assert!(s.ok as f64 / s.tested as f64 >= n, "{}: {} of {}", s.name, s.ok, s.tested);
+                assert!(
+                    s.ok as f64 / s.tested as f64 >= n,
+                    "{}: {} of {}",
+                    s.name,
+                    s.ok,
+                    s.tested
+                );
             }
         }
     }

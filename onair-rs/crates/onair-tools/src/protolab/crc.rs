@@ -22,7 +22,14 @@ pub struct CrcModel {
     pub xorout: u32,
 }
 
-const fn m(name: &'static str, width: u32, poly: u32, init: u32, refl: bool, xorout: u32) -> CrcModel {
+const fn m(
+    name: &'static str,
+    width: u32,
+    poly: u32,
+    init: u32,
+    refl: bool,
+    xorout: u32,
+) -> CrcModel {
     CrcModel {
         name,
         width,
@@ -48,20 +55,48 @@ pub const CRC_CATALOG: &[CrcModel] = &[
     m("CRC-8/SAE-J1850", 8, 0x1D, 0xFF, false, 0xFF),
     m("CRC-8/AUTOSAR", 8, 0x2F, 0xFF, false, 0xFF),
     m("CRC-8/BLUETOOTH", 8, 0xA7, 0x00, true, 0x00),
-    m("CRC-8/NRSC-5 (poly 0x31, init 0xFF)", 8, 0x31, 0xFF, false, 0x00),
+    m(
+        "CRC-8/NRSC-5 (poly 0x31, init 0xFF)",
+        8,
+        0x31,
+        0xFF,
+        false,
+        0x00,
+    ),
     m("CRC-8 (poly 0x31, init 0)", 8, 0x31, 0x00, false, 0x00),
     m("CRC-16/ARC", 16, 0x8005, 0x0000, true, 0x0000),
     m("CRC-16/CCITT-FALSE", 16, 0x1021, 0xFFFF, false, 0x0000),
     m("CRC-16/XMODEM", 16, 0x1021, 0x0000, false, 0x0000),
-    m("CRC-16/KERMIT (CCITT-TRUE)", 16, 0x1021, 0x0000, true, 0x0000),
-    m("CRC-16/X-25 (HDLC, PPP FCS)", 16, 0x1021, 0xFFFF, true, 0xFFFF),
+    m(
+        "CRC-16/KERMIT (CCITT-TRUE)",
+        16,
+        0x1021,
+        0x0000,
+        true,
+        0x0000,
+    ),
+    m(
+        "CRC-16/X-25 (HDLC, PPP FCS)",
+        16,
+        0x1021,
+        0xFFFF,
+        true,
+        0xFFFF,
+    ),
     m("CRC-16/GENIBUS", 16, 0x1021, 0xFFFF, false, 0xFFFF),
     m("CRC-16/AUG-CCITT", 16, 0x1021, 0x1D0F, false, 0x0000),
     m("CRC-16/MODBUS", 16, 0x8005, 0xFFFF, true, 0x0000),
     m("CRC-16/USB", 16, 0x8005, 0xFFFF, true, 0xFFFF),
     m("CRC-16/MAXIM", 16, 0x8005, 0x0000, true, 0xFFFF),
     m("CRC-16/DNP", 16, 0x3D65, 0x0000, true, 0xFFFF),
-    m("CRC-16/EN-13757 (wM-Bus)", 16, 0x3D65, 0x0000, false, 0xFFFF),
+    m(
+        "CRC-16/EN-13757 (wM-Bus)",
+        16,
+        0x3D65,
+        0x0000,
+        false,
+        0xFFFF,
+    ),
     m("CRC-16/T10-DIF", 16, 0x8BB7, 0x0000, false, 0x0000),
     m("CRC-16/TELEDISK", 16, 0xA097, 0x0000, false, 0x0000),
     m("CRC-16/CDMA2000", 16, 0xC867, 0xFFFF, false, 0x0000),
@@ -74,12 +109,40 @@ pub const CRC_CATALOG: &[CrcModel] = &[
     m("CRC-16/DDS-110", 16, 0x8005, 0x800D, false, 0x0000),
     m("CRC-16/BUYPASS", 16, 0x8005, 0x0000, false, 0x0000),
     m("CRC-16/CMS", 16, 0x8005, 0xFFFF, false, 0x0000),
-    m("CRC-32/ISO-HDLC (Ethernet, zip)", 32, 0x04C1_1DB7, 0xFFFF_FFFF, true, 0xFFFF_FFFF),
-    m("CRC-32/BZIP2", 32, 0x04C1_1DB7, 0xFFFF_FFFF, false, 0xFFFF_FFFF),
+    m(
+        "CRC-32/ISO-HDLC (Ethernet, zip)",
+        32,
+        0x04C1_1DB7,
+        0xFFFF_FFFF,
+        true,
+        0xFFFF_FFFF,
+    ),
+    m(
+        "CRC-32/BZIP2",
+        32,
+        0x04C1_1DB7,
+        0xFFFF_FFFF,
+        false,
+        0xFFFF_FFFF,
+    ),
     m("CRC-32/MPEG-2", 32, 0x04C1_1DB7, 0xFFFF_FFFF, false, 0),
-    m("CRC-32C (Castagnoli)", 32, 0x1EDC_6F41, 0xFFFF_FFFF, true, 0xFFFF_FFFF),
+    m(
+        "CRC-32C (Castagnoli)",
+        32,
+        0x1EDC_6F41,
+        0xFFFF_FFFF,
+        true,
+        0xFFFF_FFFF,
+    ),
     m("CRC-32/JAMCRC", 32, 0x04C1_1DB7, 0xFFFF_FFFF, true, 0),
-    m("CRC-32/POSIX (cksum)", 32, 0x04C1_1DB7, 0, false, 0xFFFF_FFFF),
+    m(
+        "CRC-32/POSIX (cksum)",
+        32,
+        0x04C1_1DB7,
+        0,
+        false,
+        0xFFFF_FFFF,
+    ),
     m("CRC-32/XFER", 32, 0x0000_00AF, 0, false, 0),
     m("CRC-32D", 32, 0xA833_982B, 0xFFFF_FFFF, true, 0xFFFF_FFFF),
     m("CRC-32Q", 32, 0x8141_41AB, 0, false, 0),
@@ -110,7 +173,11 @@ pub fn crc_compute(m: &CrcModel, d: &[u8]) -> u32 {
         for &b in d {
             reg ^= b as u32;
             for _ in 0..8 {
-                reg = if reg & 1 != 0 { (reg >> 1) ^ rp } else { reg >> 1 };
+                reg = if reg & 1 != 0 {
+                    (reg >> 1) ^ rp
+                } else {
+                    reg >> 1
+                };
             }
         }
     } else {
@@ -182,7 +249,12 @@ fn name_of(w: u32, poly: u32, init: u32, ri: bool, ro: bool, xo: u32) -> String 
     CRC_CATALOG
         .iter()
         .find(|m| {
-            m.width == w && m.poly == poly && m.init == init && m.refin == ri && m.refout == ro && m.xorout == xo
+            m.width == w
+                && m.poly == poly
+                && m.init == init
+                && m.refin == ri
+                && m.refout == ro
+                && m.xorout == xo
         })
         .map(|m| m.name.to_owned())
         .unwrap_or_else(|| format!("CRC-{w}/unnamed"))
@@ -297,7 +369,11 @@ fn models() -> &'static Vec<Fast> {
         list.into_iter()
             .map(|m| Fast {
                 tab: build_tab(m.width, m.poly, m.refin),
-                init_reg: if m.refin { reflect(m.init, m.width) } else { m.init },
+                init_reg: if m.refin {
+                    reflect(m.init, m.width)
+                } else {
+                    m.init
+                },
                 m,
             })
             .collect()
@@ -313,7 +389,8 @@ fn fast_crc(f: &Fast, d: &[u8]) -> u32 {
         }
     } else {
         for &b in d {
-            reg = ((reg << 8) ^ f.tab[(((reg >> (w - 8)) ^ b as u32) & 0xFF) as usize]) & mask_of(w);
+            reg =
+                ((reg << 8) ^ f.tab[(((reg >> (w - 8)) ^ b as u32) & 0xFF) as usize]) & mask_of(w);
         }
     }
     if f.m.refin != f.m.refout {
@@ -327,7 +404,7 @@ pub fn search_crc(pk: &[Vec<u8>], hint: usize, o: &CrcOptions) -> Vec<CrcHit> {
     let mut usable: Vec<&Vec<u8>> = Vec::new();
     for p in pk {
         // a repeated packet is one observation, not two
-        if p.len() >= 4 && !usable.iter().any(|q| *q == p) {
+        if p.len() >= 4 && !usable.contains(&p) {
             usable.push(p);
         }
     }
@@ -365,7 +442,8 @@ pub fn search_crc(pk: &[Vec<u8>], hint: usize, o: &CrcOptions) -> Vec<CrcHit> {
                         continue;
                     }
                     let g = Geo { w, d, s, be };
-                    let rd: Vec<Option<(u32, usize)>> = usable.iter().map(|p| read_crc(p, &g)).collect();
+                    let rd: Vec<Option<(u32, usize)>> =
+                        usable.iter().map(|p| read_crc(p, &g)).collect();
                     if rd.iter().flatten().count() < need {
                         continue;
                     }
@@ -428,7 +506,9 @@ pub fn search_crc(pk: &[Vec<u8>], hint: usize, o: &CrcOptions) -> Vec<CrcHit> {
                     let g = Geo { w, d, s, be };
                     let mut matched = 0;
                     for p in &usable {
-                        let Some((val, len)) = read_crc(p, &g) else { continue };
+                        let Some((val, len)) = read_crc(p, &g) else {
+                            continue;
+                        };
                         let data = &p[d..d + len];
                         let sum: u32 = data.iter().map(|v| *v as u32).sum();
                         let x = data.iter().fold(0u32, |a, v| a ^ *v as u32);
@@ -443,7 +523,12 @@ pub fn search_crc(pk: &[Vec<u8>], hint: usize, o: &CrcOptions) -> Vec<CrcHit> {
                         }
                     }
                     if matched >= need {
-                        let name = ["sum of bytes (8 bit)", "XOR of bytes", "two's complement sum (8 bit)", "sum of bytes (16 bit)"][kind];
+                        let name = [
+                            "sum of bytes (8 bit)",
+                            "XOR of bytes",
+                            "two's complement sum (8 bit)",
+                            "sum of bytes (16 bit)",
+                        ][kind];
                         add_hit(
                             &mut hits,
                             CrcHit {
@@ -465,7 +550,9 @@ pub fn search_crc(pk: &[Vec<u8>], hint: usize, o: &CrcOptions) -> Vec<CrcHit> {
         }
     }
     // phase 3: solve the polynomial from the differences of packets of equal length
-    let has_crc = hits.iter().any(|h| !h.is_checksum && h.matches >= need && total >= 3);
+    let has_crc = hits
+        .iter()
+        .any(|h| !h.is_checksum && h.matches >= need && total >= 3);
     if o.generic && !has_crc && total >= o.min_packets {
         for w in [8u32, 16] {
             if w < o.min_width {
@@ -478,7 +565,9 @@ pub fn search_crc(pk: &[Vec<u8>], hint: usize, o: &CrcOptions) -> Vec<CrcHit> {
                             continue;
                         }
                         let g = Geo { w, d, s, be };
-                        solve_generic(&usable, &g, o.min_packets, total, &mut |h| add_hit(&mut hits, h));
+                        solve_generic(&usable, &g, o.min_packets, total, &mut |h| {
+                            add_hit(&mut hits, h)
+                        });
                     }
                 }
             }
@@ -521,7 +610,13 @@ fn raw_crc(w: u32, poly: u32, rp: u32, ri: bool, ro: bool, d: &[u8]) -> u32 {
     if ri != ro { reflect(reg, w) } else { reg }
 }
 
-fn solve_generic(usable: &[&Vec<u8>], g: &Geo, min_packets: usize, total: usize, add: &mut dyn FnMut(CrcHit)) {
+fn solve_generic(
+    usable: &[&Vec<u8>],
+    g: &Geo,
+    min_packets: usize,
+    total: usize,
+    add: &mut dyn FnMut(CrcHit),
+) {
     let w = g.w;
     let d = g.d;
     let rd: Vec<Option<(u32, usize)>> = usable.iter().map(|p| read_crc(p, g)).collect();
@@ -707,7 +802,10 @@ mod tests {
     #[test]
     fn catalogue_search() {
         let mut r = Rng::new(4);
-        let m = CRC_CATALOG.iter().find(|m| m.name == "CRC-16/CCITT-FALSE").unwrap();
+        let m = CRC_CATALOG
+            .iter()
+            .find(|m| m.name == "CRC-16/CCITT-FALSE")
+            .unwrap();
         let pk = packets(m, &mut r, 8, 10, &[0x2D, 0xD4]);
         let h = search_crc(&pk, 2, &CrcOptions::default());
         assert!(!h.is_empty());
@@ -730,7 +828,10 @@ mod tests {
         };
         let pk = packets(&odd, &mut r, 6, 12, &[]);
         let h = search_crc(&pk, 0, &CrcOptions::default());
-        assert!(h.iter().any(|h| h.poly == 0x4F13 && h.matches == 6), "{h:?}");
+        assert!(
+            h.iter().any(|h| h.poly == 0x4F13 && h.matches == 6),
+            "{h:?}"
+        );
         let odd8 = CrcModel {
             name: "",
             width: 8,
@@ -754,7 +855,10 @@ mod tests {
                 .map(|_| (0..14).map(|_| r.int(0, 255) as u8).collect())
                 .collect();
             let h = search_crc(&pk, 0, &CrcOptions::default());
-            confident += h.iter().filter(|h| h.matches * 10 >= h.total * 6 && h.matches >= 3).count();
+            confident += h
+                .iter()
+                .filter(|h| h.matches * 10 >= h.total * 6 && h.matches >= 3)
+                .count();
         }
         assert_eq!(confident, 0);
     }

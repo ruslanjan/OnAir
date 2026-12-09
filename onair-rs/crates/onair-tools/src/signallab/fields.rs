@@ -129,13 +129,23 @@ pub fn interpret_ascii(b: &[u8], start: usize, len: usize, lsb_first: bool) -> S
     let mut i = 0;
     while i + 8 <= len {
         let v = bits_value(b, start + i, 8, lsb_first) as u8;
-        o.push(if (0x20..0x7F).contains(&v) { v as char } else { '.' });
+        o.push(if (0x20..0x7F).contains(&v) {
+            v as char
+        } else {
+            '.'
+        });
         i += 8;
     }
     o
 }
 
-pub fn interpret_decimal(b: &[u8], start: usize, len: usize, lsb_first: bool, signed: bool) -> String {
+pub fn interpret_decimal(
+    b: &[u8],
+    start: usize,
+    len: usize,
+    lsb_first: bool,
+    signed: bool,
+) -> String {
     let len = len.min(64);
     let v = bits_value(b, start, len, lsb_first);
     if signed && len > 0 && len < 64 && (v >> (len - 1)) & 1 == 1 {
@@ -177,7 +187,11 @@ fn is_counter(v: &[u64], len: usize) -> bool {
     if v.len() < 4 {
         return false;
     }
-    let m = if len >= 64 { u64::MAX } else { (1u64 << len) - 1 };
+    let m = if len >= 64 {
+        u64::MAX
+    } else {
+        (1u64 << len) - 1
+    };
     let inc = v
         .windows(2)
         .filter(|w| w[1].wrapping_sub(w[0]) & m == 1)
@@ -351,7 +365,17 @@ mod tests {
     #[test]
     fn finds_constant_counter_and_text() {
         let frames: Vec<Bits> = (0..10u8)
-            .map(|k| byte_bits(&[0xA5, 0x3C, 10 + k, b'A' + k, b'z' - k, k.wrapping_mul(37), k.wrapping_mul(91)]))
+            .map(|k| {
+                byte_bits(&[
+                    0xA5,
+                    0x3C,
+                    10 + k,
+                    b'A' + k,
+                    b'z' - k,
+                    k.wrapping_mul(37),
+                    k.wrapping_mul(91),
+                ])
+            })
             .collect();
         let f = suggest_fields(&frames, &[]);
         assert_eq!(f[0].kind, FieldType::Constant);

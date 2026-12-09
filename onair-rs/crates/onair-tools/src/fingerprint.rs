@@ -70,7 +70,12 @@ fn lowpass(x: &[f32], fs: f64, fc: f64) -> Vec<f32> {
     let sum: f64 = h.iter().sum();
     let h: Vec<f64> = h.iter().map(|v| v / sum).collect();
     (0..x.len() - l + 1)
-        .map(|i| h.iter().zip(&x[i..i + l]).map(|(a, b)| a * *b as f64).sum::<f64>() as f32)
+        .map(|i| {
+            h.iter()
+                .zip(&x[i..i + l])
+                .map(|(a, b)| a * *b as f64)
+                .sum::<f64>() as f32
+        })
         .collect()
 }
 
@@ -183,7 +188,11 @@ pub struct Channel {
 impl Channel {
     /// `chan_bw_hz` 0: the usual width of the kind.
     pub fn new(in_rate: f64, offset_hz: f64, kind: Kind, chan_bw_hz: f64) -> Channel {
-        let in_rate = if in_rate > 0.0 && in_rate.is_finite() { in_rate } else { 1.0 };
+        let in_rate = if in_rate > 0.0 && in_rate.is_finite() {
+            in_rate
+        } else {
+            1.0
+        };
         let mut target = match kind {
             Kind::Wfm => 300e3,
             Kind::Nfm => 50e3,
@@ -341,7 +350,13 @@ pub fn analyse(z: &[Cf], fs: f64, o: &Options) -> Features {
     let w = ((fs * 0.0005) as usize).max(2);
     let nb = n / w;
     let pb: Vec<f64> = (0..nb)
-        .map(|b| z[b * w..(b + 1) * w].iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / w as f64)
+        .map(|b| {
+            z[b * w..(b + 1) * w]
+                .iter()
+                .map(|v| v.norm_sqr() as f64)
+                .sum::<f64>()
+                / w as f64
+        })
         .collect();
     let (lo, hi) = (pct(&pb, 10.0), pct(&pb, 90.0));
     let keyed = nb > 20 && hi > lo * 10.0 && lo > 0.0;
@@ -474,7 +489,11 @@ pub fn analyse(z: &[Cf], fs: f64, o: &Options) -> Features {
     let modulated = !f.carrier_only && f.snr_db >= 12.0 && !aud_hp.is_empty();
     if modulated && f.snr_db >= 15.0 {
         let t = if o.kind == Kind::Wfm {
-            if fs > 30_000.0 { tilt_of(&dem, fs, 2000.0, 12000.0) } else { None }
+            if fs > 30_000.0 {
+                tilt_of(&dem, fs, 2000.0, 12000.0)
+            } else {
+                None
+            }
         } else {
             tilt_of(&dem, fs, 400.0, 2800.0)
         };
@@ -611,7 +630,9 @@ pub fn analyse(z: &[Cf], fs: f64, o: &Options) -> Features {
                     let lim = dev.len().min(60);
                     let first = (0..lim.saturating_sub(2))
                         .find(|&k| {
-                            dev[k].abs() <= tol && dev[k + 1].abs() <= tol && dev[k + 2].abs() <= tol
+                            dev[k].abs() <= tol
+                                && dev[k + 1].abs() <= tol
+                                && dev[k + 2].abs() <= tol
                         })
                         .unwrap_or(lim);
                     f.settle_ms = first as f64;
@@ -647,7 +668,11 @@ impl WidePsd {
 
     pub fn new(rate: f64, memory_sec: f64) -> WidePsd {
         let n = Self::N;
-        let rate = if rate > 0.0 && rate.is_finite() { rate } else { 1.0 };
+        let rate = if rate > 0.0 && rate.is_finite() {
+            rate
+        } else {
+            1.0
+        };
         let seg_t = n as f64 / rate;
         WidePsd {
             rate,
@@ -858,7 +883,13 @@ pub fn compare(a: &Features, b: &Features, mo: &MatchOptions) -> Match {
         3.0,
     );
     if a.pilot && b.pilot {
-        add(&mut m, "pilot frequency", a.pilot_err_hz - b.pilot_err_hz, 0.05, 3.0);
+        add(
+            &mut m,
+            "pilot frequency",
+            a.pilot_err_hz - b.pilot_err_hz,
+            0.05,
+            3.0,
+        );
         add(
             &mut m,
             "pilot level",
@@ -892,7 +923,13 @@ pub fn compare(a: &Features, b: &Features, mo: &MatchOptions) -> Match {
             0.5,
         );
         if a.tilt_valid && b.tilt_valid {
-            add(&mut m, "pre-emphasis", a.tilt_db_oct - b.tilt_db_oct, 3.0, 0.5);
+            add(
+                &mut m,
+                "pre-emphasis",
+                a.tilt_db_oct - b.tilt_db_oct,
+                3.0,
+                0.5,
+            );
         }
     }
     for k in 0..4 {
@@ -912,7 +949,13 @@ pub fn compare(a: &Features, b: &Features, mo: &MatchOptions) -> Match {
             0.35,
             2.0,
         );
-        add(&mut m, "overshoot", a.overshoot_pct - b.overshoot_pct, 8.0, 0.7);
+        add(
+            &mut m,
+            "overshoot",
+            a.overshoot_pct - b.overshoot_pct,
+            8.0,
+            0.7,
+        );
         add(
             &mut m,
             "start-up chirp",
@@ -946,7 +989,10 @@ pub fn compare(a: &Features, b: &Features, mo: &MatchOptions) -> Match {
                 w: 2.0,
             });
         }
-        if a.image_dbc < 90.0 && b.image_dbc < 90.0 && (a.rx_offset_hz - b.rx_offset_hz).abs() < 25_000.0 {
+        if a.image_dbc < 90.0
+            && b.image_dbc < 90.0
+            && (a.rx_offset_hz - b.rx_offset_hz).abs() < 25_000.0
+        {
             add(&mut m, "I/Q image", a.image_dbc - b.image_dbc, 3.0, 0.7);
         }
     }
@@ -1099,7 +1145,11 @@ mod tests {
         assert!((f.cfo_hz - 230.0).abs() < 2.0, "{}", f.cfo_hz);
         assert!(f.snr_db > 30.0);
         assert!(!f.carrier_only);
-        assert!((f.dev_rms_hz - 1500.0 / 2f64.sqrt()).abs() < 150.0, "{}", f.dev_rms_hz);
+        assert!(
+            (f.dev_rms_hz - 1500.0 / 2f64.sqrt()).abs() < 150.0,
+            "{}",
+            f.dev_rms_hz
+        );
         assert!(f.transient);
         assert!(f.rise_us > 1000.0 && f.rise_us < 2500.0, "{}", f.rise_us);
         assert!(f.chirp_hz > 50.0, "{}", f.chirp_hz);
@@ -1170,7 +1220,8 @@ mod tests {
         let x: Vec<Cf> = (0..(fs * 0.5) as usize)
             .map(|i| {
                 let t = i as f64 / fs;
-                let f = 7_000.0 * (2.0 * PI * 19_000.3 * t).sin() + 20_000.0 * (2.0 * PI * 700.0 * t).sin();
+                let f = 7_000.0 * (2.0 * PI * 19_000.3 * t).sin()
+                    + 20_000.0 * (2.0 * PI * 700.0 * t).sin();
                 ph += 2.0 * PI * f / fs;
                 Cf::new(ph.cos() as f32, ph.sin() as f32) + rng.noise(1e-4)
             })
@@ -1184,7 +1235,11 @@ mod tests {
             },
         );
         assert!(f.pilot, "{f:?}");
-        assert!((f.pilot_dev_hz - 7000.0).abs() < 300.0, "{}", f.pilot_dev_hz);
+        assert!(
+            (f.pilot_dev_hz - 7000.0).abs() < 300.0,
+            "{}",
+            f.pilot_dev_hz
+        );
         assert!((f.pilot_err_hz - 0.3).abs() < 0.1, "{}", f.pilot_err_hz);
     }
 

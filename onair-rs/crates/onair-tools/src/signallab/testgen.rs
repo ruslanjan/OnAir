@@ -114,7 +114,11 @@ fn modulate(g: &GenSpec, sym: &[usize], rng: &mut Rng) -> Vec<Cf> {
     if sym.is_empty() {
         return y;
     }
-    let m = if g.modulation == Mod::Qam { 16 } else { g.order };
+    let m = if g.modulation == Mod::Qam {
+        16
+    } else {
+        g.order
+    };
     let ph0 = 2.0 * PI * rng.u01();
     if g.modulation.is_fsk() {
         let h = if g.modulation == Mod::Fsk { g.h } else { 0.5 };
@@ -206,7 +210,11 @@ fn bytes_to_bits(b: &[u8]) -> Bits {
 pub fn generate(g: &GenSpec) -> (Vec<Cf>, GenTruth) {
     let mut rng = Rng::new(g.seed.wrapping_mul(2_654_435_761).wrapping_add(12345));
     let bps = bits_per_sym(g.modulation, g.order);
-    let m = if g.modulation == Mod::Qam { 16 } else { g.order };
+    let m = if g.modulation == Mod::Qam {
+        16
+    } else {
+        g.order
+    };
     let multi = g.scrambler.is_some_and(|k| !SCRAMBLERS[k].additive);
     // the data-level preamble that comes out alternating on the air
     let mut pre: Bits = Vec::new();
@@ -230,7 +238,11 @@ pub fn generate(g: &GenSpec) -> (Vec<Cf>, GenTruth) {
         }
     } else {
         let a = 0usize;
-        let b = if g.modulation == Mod::Psk { m / 2 } else { m - 1 };
+        let b = if g.modulation == Mod::Psk {
+            m / 2
+        } else {
+            m - 1
+        };
         let (ga, gb) = (a ^ (a >> 1), b ^ (b >> 1));
         for s in 0..g.preamble_bits / bps {
             let v = if s & 1 == 1 { gb } else { ga };
@@ -369,7 +381,11 @@ pub fn random_spec(seed: u64) -> GenSpec {
             _ => LineCode::DiffManchester,
         }
     } else if g.modulation == Mod::Psk && g.order == 2 {
-        if lc < 60 { LineCode::Nrz } else { LineCode::Differential }
+        if lc < 60 {
+            LineCode::Nrz
+        } else {
+            LineCode::Differential
+        }
     } else if g.order == 2 {
         match lc {
             0..=49 => LineCode::Nrz,
@@ -407,7 +423,14 @@ pub fn random_spec(seed: u64) -> GenSpec {
     g.gap_sec = if r.int(0, 99) < 20 {
         0.0
     } else {
-        r.uniform(if g.modulation == Mod::Ook { 0.015 } else { 0.008 }, 0.03)
+        r.uniform(
+            if g.modulation == Mod::Ook {
+                0.015
+            } else {
+                0.008
+            },
+            0.03,
+        )
     };
     g
 }
@@ -501,7 +524,11 @@ pub fn evaluate(cases: usize, seed: u64) -> EvalReport {
             s.name,
             s.ok,
             s.tested,
-            if s.tested > 0 { 100.0 * s.ok as f64 / s.tested as f64 } else { 0.0 }
+            if s.tested > 0 {
+                100.0 * s.ok as f64 / s.tested as f64
+            } else {
+                0.0
+            }
         ));
     }
     EvalReport {

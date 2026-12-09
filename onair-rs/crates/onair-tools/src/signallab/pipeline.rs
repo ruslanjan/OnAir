@@ -424,7 +424,14 @@ struct Attempt {
     log: Vec<String>,
 }
 
-fn attempt(xc: &[Cf], fs: f64, ch: &ChannelInfo, modulation: Mod, order: usize, o: &Options) -> Attempt {
+fn attempt(
+    xc: &[Cf],
+    fs: f64,
+    ch: &ChannelInfo,
+    modulation: Mod,
+    order: usize,
+    o: &Options,
+) -> Attempt {
     let mut at = Attempt {
         modulation,
         order,
@@ -445,7 +452,8 @@ fn attempt(xc: &[Cf], fs: f64, ch: &ChannelInfo, modulation: Mod, order: usize, 
     if linear {
         let off = power_law_offset(xc, fs, mp, Some(&segs));
         xr = mix(xc, fs, -off);
-        at.log.push(format!("  carrier from the x^{mp} line: {off:+.1} Hz"));
+        at.log
+            .push(format!("  carrier from the x^{mp} line: {off:+.1} Hz"));
     }
     // stage 3a: the rate
     let mut ss: Vec<Vec<f32>> = Vec::new();
@@ -529,10 +537,19 @@ fn attempt(xc: &[Cf], fs: f64, ch: &ChannelInfo, modulation: Mod, order: usize, 
     }
     let baud = at.rate.baud;
     // stage 3b: the symbols of each burst
-    let ord_used = if matches!(modulation, Mod::Msk | Mod::Gmsk) { 2 } else { order };
+    let ord_used = if matches!(modulation, Mod::Msk | Mod::Gmsk) {
+        2
+    } else {
+        order
+    };
     for b in &segs {
-        at.sym
-            .push(recover_symbols(&xr[b.start..b.end], fs, baud, modulation, ord_used));
+        at.sym.push(recover_symbols(
+            &xr[b.start..b.end],
+            fs,
+            baud,
+            modulation,
+            ord_used,
+        ));
     }
     // FSK: tone spacing from the recovered levels; index 0.5 is MSK / GMSK
     if modulation.is_fsk() {
@@ -621,7 +638,8 @@ fn attempt(xc: &[Cf], fs: f64, ch: &ChannelInfo, modulation: Mod, order: usize, 
         for s in at.sym.iter_mut() {
             *s = rotate(s, modulation, best_r);
         }
-        at.log.push(format!("  phase rotation {best_r}/{m} fits best"));
+        at.log
+            .push(format!("  phase rotation {best_r}/{m} fits best"));
     }
     // how well the symbols sit on the constellation or levels
     let (mut evm, mut ns) = (0.0, 0usize);
@@ -657,8 +675,9 @@ fn attempt(xc: &[Cf], fs: f64, ch: &ChannelInfo, modulation: Mod, order: usize, 
             }
             if modulation == Mod::Psk && cv > 0.3 {
                 at.score -= 100.0;
-                at.log
-                    .push(format!("  several amplitude rings (spread {cv:.2}): not PSK"));
+                at.log.push(format!(
+                    "  several amplitude rings (spread {cv:.2}): not PSK"
+                ));
             }
         }
         // QPSK read as 8PSK uses every other point only: the lower order is the signal
@@ -673,7 +692,11 @@ fn attempt(xc: &[Cf], fs: f64, ch: &ChannelInfo, modulation: Mod, order: usize, 
                     }
                 }
             }
-            let share = if ev + od > 0.0 { ev.min(od) / (ev + od) } else { 0.0 };
+            let share = if ev + od > 0.0 {
+                ev.min(od) / (ev + od)
+            } else {
+                0.0
+            };
             if ev + od > 64.0 && share < 0.12 {
                 at.score -= 100.0;
                 at.log.push(format!(
@@ -741,7 +764,11 @@ pub fn analyse(x: &[Cf], fs: f64, o: &Options) -> Analysis {
         a.log.push(format!(
             "2 modulation: {}{} {:.0} % - {}",
             g.modulation.name(),
-            if g.order > 0 { format!("-{}", g.order) } else { String::new() },
+            if g.order > 0 {
+                format!("-{}", g.order)
+            } else {
+                String::new()
+            },
             g.confidence * 100.0,
             g.why
         ));
@@ -825,8 +852,10 @@ pub fn analyse(x: &[Cf], fs: f64, o: &Options) -> Analysis {
             n += s.sym.len();
         }
         if n > 0 {
-            a.log
-                .push(format!("  {n} symbols, EVM {:.0} %", evm / n as f64 * 100.0));
+            a.log.push(format!(
+                "  {n} symbols, EVM {:.0} %",
+                evm / n as f64 * 100.0
+            ));
         }
     }
     let sc = a
@@ -852,7 +881,11 @@ pub fn analyse(x: &[Cf], fs: f64, o: &Options) -> Analysis {
             a.frame.sync.hits,
             a.frame.frames.len(),
             a.frame.frame_bits,
-            if a.frame.variable_length { " (variable length)" } else { "" }
+            if a.frame.variable_length {
+                " (variable length)"
+            } else {
+                ""
+            }
         ));
     } else {
         a.log.push("5 frames: no sync word found".into());
@@ -865,7 +898,11 @@ pub fn analyse(x: &[Cf], fs: f64, o: &Options) -> Analysis {
             h.cover_start,
             if h.length_from_end { 0 } else { h.cover_end },
             if h.lsb_first { "LSB" } else { "MSB" },
-            if h.little_endian { ", stored little-endian" } else { "" },
+            if h.little_endian {
+                ", stored little-endian"
+            } else {
+                ""
+            },
             h.matched,
             h.tested
         ));

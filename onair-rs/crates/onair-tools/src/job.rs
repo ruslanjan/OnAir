@@ -19,13 +19,12 @@ impl<T: Send + 'static> Job<T> {
         let r = std::thread::Builder::new()
             .name(format!("tools-{name}"))
             .spawn(move || {
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
-                    .map_err(|e| {
-                        e.downcast_ref::<&str>()
-                            .map(|s| s.to_string())
-                            .or_else(|| e.downcast_ref::<String>().cloned())
-                            .unwrap_or_else(|| "the job failed".into())
-                    });
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|e| {
+                    e.downcast_ref::<&str>()
+                        .map(|s| s.to_string())
+                        .or_else(|| e.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "the job failed".into())
+                });
                 let _ = tx.send(r);
             });
         let mut job = Job { rx, done: false };

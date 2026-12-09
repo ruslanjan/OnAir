@@ -178,7 +178,11 @@ fn welch(x: &[Cf]) -> Vec<f64> {
         .collect();
     let wp: f64 = w.iter().map(|v| v * v).sum();
     let hop = KN / 2;
-    let total = if x.len() >= KN { (x.len() - KN) / hop + 1 } else { 0 };
+    let total = if x.len() >= KN {
+        (x.len() - KN) / hop + 1
+    } else {
+        0
+    };
     let step = if total > 64 { total / 64 } else { 1 };
     let mut buf = vec![Complex64::new(0.0, 0.0); KN];
     let mut segs = 0;
@@ -337,9 +341,15 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
                 Code::WeakSignal,
                 Severity::Warn,
                 if at_max {
-                    format!("The level is only {:.0} dBFS with the gain already at maximum: check the antenna and cable, or add an LNA at the antenna.", m.rms_dbfs)
+                    format!(
+                        "The level is only {:.0} dBFS with the gain already at maximum: check the antenna and cable, or add an LNA at the antenna.",
+                        m.rms_dbfs
+                    )
                 } else {
-                    format!("The level is only {:.0} dBFS, close to the converter's own noise: raise the gain.", m.rms_dbfs)
+                    format!(
+                        "The level is only {:.0} dBFS, close to the converter's own noise: raise the gain.",
+                        m.rms_dbfs
+                    )
                 },
             );
             f.a = m.rms_dbfs;
@@ -353,7 +363,10 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
             let mut f = Finding::new(
                 Code::NoSignal,
                 Severity::Warn,
-                format!("Nothing stands out of the noise (strongest {:.0} dB over the floor): the spectrum is flat. No antenna, a wrong frequency or a dead band.", m.strongest_over_floor_db),
+                format!(
+                    "Nothing stands out of the noise (strongest {:.0} dB over the floor): the spectrum is flat. No antenna, a wrong frequency or a dead band.",
+                    m.strongest_over_floor_db
+                ),
             );
             f.a = m.strongest_over_floor_db;
             out.push(f);
@@ -365,7 +378,11 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
             let mut f = Finding::new(
                 Code::RateTooNarrow,
                 Severity::Bad,
-                format!("The mode needs about {:.0} kHz of bandwidth but the sample rate is only {:.0} kHz: widen the sample rate.", c.mode_bw_hz / 1e3, c.rate_hz / 1e3),
+                format!(
+                    "The mode needs about {:.0} kHz of bandwidth but the sample rate is only {:.0} kHz: widen the sample rate.",
+                    c.mode_bw_hz / 1e3,
+                    c.rate_hz / 1e3
+                ),
             );
             f.a = c.mode_bw_hz;
             f.b = c.rate_hz;
@@ -380,7 +397,11 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
                 let mut f = Finding::new(
                     Code::OffCentre,
                     Severity::Warn,
-                    format!("A signal {:.0} kHz wide sits {:+.1} kHz from where this mode listens: move the capture onto it.", m.strongest_bw_hz / 1e3, delta / 1e3),
+                    format!(
+                        "A signal {:.0} kHz wide sits {:+.1} kHz from where this mode listens: move the capture onto it.",
+                        m.strongest_bw_hz / 1e3,
+                        delta / 1e3
+                    ),
                 );
                 f.a = delta;
                 f.b = m.strongest_bw_hz;
@@ -398,7 +419,9 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
                 continue;
             }
             let hz = hz_of(i);
-            if hz >= c.mode_offset_hz - c.mode_bw_hz / 2.0 && hz <= c.mode_offset_hz + c.mode_bw_hz / 2.0 {
+            if hz >= c.mode_offset_hz - c.mode_bw_hz / 2.0
+                && hz <= c.mode_offset_hz + c.mode_bw_hz / 2.0
+            {
                 in_pk = in_pk.max(*v);
             } else if (hz < lo || hz > hi) && *v > out_pk {
                 out_pk = *v;
@@ -409,8 +432,16 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
             let a = out_pk - in_pk.max(floor_db);
             let mut f = Finding::new(
                 Code::Interferer,
-                if clipping { Severity::Bad } else { Severity::Warn },
-                format!("A strong signal {:+.0} kHz away is {:.0} dB above the wanted channel and can swamp the receiver: lower the gain or add a filter.", (out_hz - c.mode_offset_hz) / 1e3, a),
+                if clipping {
+                    Severity::Bad
+                } else {
+                    Severity::Warn
+                },
+                format!(
+                    "A strong signal {:+.0} kHz away is {:.0} dB above the wanted channel and can swamp the receiver: lower the gain or add a filter.",
+                    (out_hz - c.mode_offset_hz) / 1e3,
+                    a
+                ),
             );
             f.a = a;
             f.b = out_hz;
@@ -430,7 +461,10 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
                 Code::UsbDrops,
                 Severity::Bad,
                 if c.delivered_pct >= 0.0 {
-                    format!("The radio delivers only {:.0} % of its sample rate (USB or driver losses): use another port or cable, no hub, or a lower sample rate.", c.delivered_pct)
+                    format!(
+                        "The radio delivers only {:.0} % of its sample rate (USB or driver losses): use another port or cable, no hub, or a lower sample rate.",
+                        c.delivered_pct
+                    )
                 } else {
                     "The radio is losing samples (USB or driver): use another port or cable, no hub, or a lower sample rate.".into()
                 },
@@ -453,15 +487,24 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
         let rf = db(nb / 82.0);
         let dc = db(sp[h] + sp[h - 1] + sp[h + 1]) - 4.77 - rf;
         m.dc_over_db = dc;
-        let in_chan = c.mode_bw_hz > 0.0 && c.mode_offset_hz.abs() < c.mode_bw_hz / 2.0 + 2.0 * bin_hz;
+        let in_chan =
+            c.mode_bw_hz > 0.0 && c.mode_offset_hz.abs() < c.mode_bw_hz / 2.0 + 2.0 * bin_hz;
         if dc > 15.0 && c.live && !c.locked {
             let mut f = Finding::new(
                 Code::DcSpike,
-                if in_chan { Severity::Warn } else { Severity::Info },
                 if in_chan {
-                    format!("A DC spike {dc:.0} dB high sits on the middle of the channel: tune the radio a little off the signal (offset tuning) or switch on Remove DC spike.")
+                    Severity::Warn
                 } else {
-                    format!("There is a DC spike {dc:.0} dB above its surroundings; it is outside the wanted channel, so it should not matter.")
+                    Severity::Info
+                },
+                if in_chan {
+                    format!(
+                        "A DC spike {dc:.0} dB high sits on the middle of the channel: tune the radio a little off the signal (offset tuning) or switch on Remove DC spike."
+                    )
+                } else {
+                    format!(
+                        "There is a DC spike {dc:.0} dB above its surroundings; it is outside the wanted channel, so it should not matter."
+                    )
                 },
             );
             f.a = dc;
@@ -492,7 +535,10 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
             let mut f = Finding::new(
                 Code::IqImbalance,
                 Severity::Warn,
-                format!("A mirror image only {:.0} dB below the strongest tone: the radio's I/Q branches are unbalanced. Switch on IQ correction in the radio settings.", m.image_rej_db),
+                format!(
+                    "A mirror image only {:.0} dB below the strongest tone: the radio's I/Q branches are unbalanced. Switch on IQ correction in the radio settings.",
+                    m.image_rej_db
+                ),
             );
             f.a = m.image_rej_db;
             out.push(f);
@@ -528,11 +574,12 @@ pub fn diagnose(x: &[Cf], c: &Context, identify: Option<Identifier<'_>>) -> Repo
             if c.locked {
                 "The decoder is locked and the front end looks healthy.".into()
             } else {
-                "The front end looks healthy: no overload, a usable level, the signal in place.".into()
+                "The front end looks healthy: no overload, a usable level, the signal in place."
+                    .into()
             },
         ));
     }
-    out.sort_by(|a, b| b.severity.cmp(&a.severity));
+    out.sort_by_key(|f| std::cmp::Reverse(f.severity));
     r.findings = out;
     r.m = m;
     r
@@ -736,7 +783,8 @@ pub fn write_clip(base: &Path, x: &[Cf], info: &ClipInfo) -> Result<(), String> 
     let mut meta = base.as_os_str().to_owned();
     meta.push(".sigmf-meta");
     std::fs::write(&data, d).map_err(|e| format!("could not write the data file: {e}"))?;
-    std::fs::write(&meta, clip_meta(info)).map_err(|e| format!("could not write the meta file: {e}"))?;
+    std::fs::write(&meta, clip_meta(info))
+        .map_err(|e| format!("could not write the meta file: {e}"))?;
     Ok(())
 }
 
@@ -761,7 +809,9 @@ impl Advice {
             Advice::GainUp => "Raise the gain: the level is close to the converter's own noise.",
             Advice::GainGood => "The gain is good.",
             Advice::LnaHelps => "The gain is at its maximum: an LNA at the antenna would help.",
-            Advice::NeedsAntennaForBand => "Your antenna is not made for this band: use one that is.",
+            Advice::NeedsAntennaForBand => {
+                "Your antenna is not made for this band: use one that is."
+            }
             Advice::AntennaOk => "Your antenna suits this band.",
             Advice::MoveAntenna => "Put the antenna higher, outdoors or away from electronics.",
             Advice::NoAdvice => "No advice.",
@@ -794,7 +844,11 @@ pub fn coach(rep: &Report, c: &Context, antenna_known: bool, antenna_for_band: b
         out.advice.push(Advice::GainDown);
         out.gain_delta_db = if m.clip_pct > 2.0 { 12.0 } else { 6.0 };
         gain_said = true;
-    } else if m.rms_dbfs < -45.0 && m.strongest_over_floor_db <= 20.0 && headroom > 3.0 && !c.level_compensated {
+    } else if m.rms_dbfs < -45.0
+        && m.strongest_over_floor_db <= 20.0
+        && headroom > 3.0
+        && !c.level_compensated
+    {
         out.advice.push(Advice::GainUp);
         out.gain_delta_db = headroom.min(10.0);
         gain_said = true;
@@ -852,7 +906,10 @@ mod tests {
     fn clipping_is_found() {
         let mut x = noise(65536, 1e-4, 1);
         add(&mut x, &tone(65536, 1e6, 100e3, 1.5));
-        let x: Vec<Cf> = x.iter().map(|v| Cf::new(v.re.clamp(-1.0, 1.0), v.im.clamp(-1.0, 1.0))).collect();
+        let x: Vec<Cf> = x
+            .iter()
+            .map(|v| Cf::new(v.re.clamp(-1.0, 1.0), v.im.clamp(-1.0, 1.0)))
+            .collect();
         let r = diagnose(&x, &ctx(), None);
         assert_eq!(r.findings[0].code, Code::Clipping);
         assert_eq!(r.findings[0].fix, Fix::LowerGain);
@@ -864,7 +921,11 @@ mod tests {
         let r = diagnose(&x, &ctx(), None);
         assert!(r.has(Code::WeakSignal));
         assert!(r.has(Code::NoSignal));
-        let w = r.findings.iter().find(|f| f.code == Code::WeakSignal).unwrap();
+        let w = r
+            .findings
+            .iter()
+            .find(|f| f.code == Code::WeakSignal)
+            .unwrap();
         assert_eq!(w.fix, Fix::RaiseGain);
     }
 
@@ -875,12 +936,20 @@ mod tests {
         // a 25 kHz wide noise-like signal at +150 kHz
         let sig: Vec<Cf> = (0..65536).map(|_| r.noise(0.05)).collect();
         let (lp, _) = crate::util::channelise(&sig, 1e6, 0.0, 12_500.0);
-        let up: Vec<Cf> = lp.iter().flat_map(|v| std::iter::repeat_n(*v, 20)).take(65536).collect();
+        let up: Vec<Cf> = lp
+            .iter()
+            .flat_map(|v| std::iter::repeat_n(*v, 20))
+            .take(65536)
+            .collect();
         add(&mut x, &crate::util::mix(&up, 1e6, 150e3));
         let mut c = ctx();
         c.mode_bw_hz = 25_000.0;
         let rep = diagnose(&x, &c, None);
-        let f = rep.findings.iter().find(|f| f.code == Code::OffCentre).expect("off centre");
+        let f = rep
+            .findings
+            .iter()
+            .find(|f| f.code == Code::OffCentre)
+            .expect("off centre");
         assert!((f.value - 150e3).abs() < 10e3, "{}", f.value);
     }
 
@@ -893,7 +962,11 @@ mod tests {
         c.delivered_pct = 80.0;
         c.cpu_drops = true;
         let r = diagnose(&x, &c, None);
-        let f = r.findings.iter().find(|f| f.code == Code::RateTooNarrow).unwrap();
+        let f = r
+            .findings
+            .iter()
+            .find(|f| f.code == Code::RateTooNarrow)
+            .unwrap();
         assert_eq!(f.value, 7.5e6);
         assert!(r.has(Code::UsbDrops) && r.has(Code::CpuDrops));
         assert_eq!(r.findings[0].severity, Severity::Bad);
@@ -921,14 +994,19 @@ mod tests {
             (0..65536).map(|_| r.noise(0.03)).collect()
         };
         let (lp, _) = crate::util::channelise(&sig, 1e6, 0.0, 50_000.0);
-        let up: Vec<Cf> = lp.iter().flat_map(|v| std::iter::repeat_n(*v, 5)).take(65536).collect();
+        let up: Vec<Cf> = lp
+            .iter()
+            .flat_map(|v| std::iter::repeat_n(*v, 5))
+            .take(65536)
+            .collect();
         add(&mut x, &up);
         let mut c = ctx();
         c.identify = false;
         let r = diagnose(&x, &c, None);
         assert_eq!(r.findings[0].code, Code::LooksFine, "{:?}", r.findings);
         c.identify = true;
-        let id = |_: &[Cf], _: f64, _: f64, _: f64| Some(("ais".to_string(), "AIS".to_string(), 0.9));
+        let id =
+            |_: &[Cf], _: f64, _: f64, _: f64| Some(("ais".to_string(), "AIS".to_string(), 0.9));
         let r = diagnose(&x, &c, Some(&id));
         assert_eq!(r.findings[0].code, Code::WrongMode);
         assert_eq!(r.findings[0].mode_id, "ais");
@@ -958,8 +1036,18 @@ mod tests {
                 blocks_bad: Some(1),
             },
         );
-        assert_eq!((p.carrier, p.sync, p.fec, p.furthest), (StageState::Yes, StageState::Yes, StageState::Yes, Some(3)));
-        let p = progress(&rep, &StageInput { samples: true, sync_state: Some(0), ..Default::default() });
+        assert_eq!(
+            (p.carrier, p.sync, p.fec, p.furthest),
+            (StageState::Yes, StageState::Yes, StageState::Yes, Some(3))
+        );
+        let p = progress(
+            &rep,
+            &StageInput {
+                samples: true,
+                sync_state: Some(0),
+                ..Default::default()
+            },
+        );
         assert_eq!((p.carrier, p.furthest), (StageState::No, Some(0)));
         let mut a = AutoOpen::default();
         assert!(!a.update(0.0, true, false, "dmr"));
@@ -991,7 +1079,9 @@ mod tests {
         assert_eq!(d.len(), clip_bytes(100));
         assert_eq!(d[0] as i8, 127);
         assert_eq!(d[1] as i8, -64);
-        let m: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("clip.sigmf-meta")).unwrap()).unwrap();
+        let m: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join("clip.sigmf-meta")).unwrap())
+                .unwrap();
         assert_eq!(m["global"]["core:datatype"], "ci8");
         let _ = std::fs::remove_dir_all(&dir);
         let mut rep = Report {
@@ -1005,7 +1095,8 @@ mod tests {
         assert_eq!(k.gain_delta_db, 12.0);
         rep.m.clip_pct = 0.0;
         rep.m.rms_dbfs = -60.0;
-        rep.findings.push(Finding::new(Code::NoSignal, Severity::Warn, String::new()));
+        rep.findings
+            .push(Finding::new(Code::NoSignal, Severity::Warn, String::new()));
         let k = coach(&rep, &c, true, false);
         assert_eq!(k.advice, vec![Advice::GainUp, Advice::NeedsAntennaForBand]);
     }

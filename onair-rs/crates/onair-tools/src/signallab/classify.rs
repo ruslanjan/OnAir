@@ -126,7 +126,10 @@ pub fn kmeans1d(v: &[f32], k: usize, iters: usize) -> Vec<f32> {
     if v.is_empty() || k < 1 {
         return c;
     }
-    let mut s: Vec<f32> = v.iter().map(|x| if x.is_finite() { *x } else { 0.0 }).collect();
+    let mut s: Vec<f32> = v
+        .iter()
+        .map(|x| if x.is_finite() { *x } else { 0.0 })
+        .collect();
     s.sort_by(|a, b| a.total_cmp(b));
     for (i, ci) in c.iter_mut().enumerate() {
         let j = (((i as f64 + 0.5) / k as f64) * s.len() as f64) as usize;
@@ -305,7 +308,11 @@ pub fn mod_features(x: &[Cf], fs: f64, bw_hz: f64, segs: Option<&[Burst]>) -> Mo
     };
     f.env_kurt = if m2 > 0.0 { m4 / (m2 * m2) } else { 0.0 };
     let lv = kmeans1d(&amp, 2, 25);
-    f.ask2_ratio = if lv[1] > 0.0 { (lv[0] / lv[1]) as f64 } else { 0.0 };
+    f.ask2_ratio = if lv[1] > 0.0 {
+        (lv[0] / lv[1]) as f64
+    } else {
+        0.0
+    };
     let low = amp.iter().filter(|a| **a < 0.3 * lv[1]).count();
     f.low_frac = low as f64 / na;
     for n in [1usize, 2, 4, 8] {
@@ -487,7 +494,10 @@ pub fn classify(x: &[Cf], fs: f64, bw_hz: f64, segs: Option<&[Burst]>) -> ModRes
             Mod::Ask,
             2,
             0.6,
-            format!("two amplitude levels ({:.2}) and a carrier line", f.ask2_ratio),
+            format!(
+                "two amplitude levels ({:.2}) and a carrier line",
+                f.ask2_ratio
+            ),
         );
     }
     if f.freq_clusters >= 2 {
@@ -527,9 +537,7 @@ pub fn classify(x: &[Cf], fs: f64, bw_hz: f64, segs: Option<&[Burst]>) -> ModRes
         r.tone_spacing_hz = (f.freq_levels[k - 1] - f.freq_levels[0]) / (k - 1) as f64;
     }
     // phase-shift keying: the x^M line where x^(M/2) has none
-    let ps = if f.freq_clusters >= 2 && const_env {
-        0.3
-    } else if f.low_frac > 0.12 {
+    let ps = if (f.freq_clusters >= 2 && const_env) || f.low_frac > 0.12 {
         0.3
     } else {
         1.0

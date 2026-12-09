@@ -308,7 +308,13 @@ pub fn rate_autocorr(segs: &[Vec<f32>], fs: f64) -> RateEstimate {
         while st + 32 < s.len() {
             let e = s.len().min(st + blk);
             b.iter_mut().for_each(|v| *v = zero());
-            let tr = |i: usize| if (s[i] > 0.0) != (s[i - 1] > 0.0) { 1.0 } else { 0.0 };
+            let tr = |i: usize| {
+                if (s[i] > 0.0) != (s[i - 1] > 0.0) {
+                    1.0
+                } else {
+                    0.0
+                }
+            };
             let mut mean = 0.0;
             for i in st + 1..e {
                 mean += tr(i);
@@ -356,7 +362,13 @@ pub fn rate_autocorr(segs: &[Vec<f32>], fs: f64) -> RateEstimate {
     let (mut sxy, mut sxx) = (0.0f64, 0.0f64);
     for k in 1..=12 {
         let kf = k as f64;
-        let c = kf * t1 as f64 * if sxx > 0.0 { (sxy / sxx) / t1 as f64 } else { 1.0 };
+        let c = kf
+            * t1 as f64
+            * if sxx > 0.0 {
+                (sxy / sxx) / t1 as f64
+            } else {
+                1.0
+            };
         let a = (c - t1 as f64 * 0.3).max(2.0) as usize;
         let e = (max_lag - 2).min((c + t1 as f64 * 0.3).max(0.0) as usize);
         if e <= a {

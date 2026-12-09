@@ -439,7 +439,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("clip.sigmf-data");
         let clip = IqClip {
-            samples: (0..5000).map(|i| Cf::new(i as f32 / 5000.0, -0.25)).collect(),
+            samples: (0..5000)
+                .map(|i| Cf::new(i as f32 / 5000.0, -0.25))
+                .collect(),
             rate: 250_000.0,
             center: 433.92e6,
             label: "test".into(),

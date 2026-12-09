@@ -539,9 +539,7 @@ impl Store {
     pub fn value(&self, serial: &str) -> Option<f64> {
         let h = self.history(serial);
         let last = h.last()?;
-        let settled = self
-            .drift(serial, 3600.0)
-            .is_some_and(|d| d.abs() < 0.01);
+        let settled = self.drift(serial, 3600.0).is_some_and(|d| d.abs() < 0.01);
         if !settled {
             return Some(last.ppm);
         }
@@ -723,8 +721,10 @@ impl LiveCal {
         buf.reserve(x.len());
         for v in x {
             if self.n & 4095 == 0 {
-                self.rot =
-                    Cd::from_polar(1.0, -2.0 * PI * (self.hz - self.center) / rate * self.n as f64);
+                self.rot = Cd::from_polar(
+                    1.0,
+                    -2.0 * PI * (self.hz - self.center) / rate * self.n as f64,
+                );
             }
             let (re, im) = if v.re.is_finite() && v.im.is_finite() {
                 (v.re as f64, v.im as f64)
@@ -1038,7 +1038,11 @@ impl PpmAverager {
         self.n
     }
     pub fn mean(&self) -> f64 {
-        if self.sw > 0.0 { self.swx / self.sw } else { 0.0 }
+        if self.sw > 0.0 {
+            self.swx / self.sw
+        } else {
+            0.0
+        }
     }
     pub fn sigma(&self) -> f64 {
         if self.n == 0 {
@@ -1141,11 +1145,18 @@ pub fn quick_check(residual: f64, sigma: f64) -> QuickResult {
             format!("The correction is still good: {residual:+.2} ppm is left (+-{sigma:.2})."),
         )
     } else if a <= 2.0 {
-        (QuickVerdict::Warm, format!("{residual:+.2} ppm is left: the radio has drifted (warm-up?). Measure again after the radio has been on for 10 minutes."))
+        (
+            QuickVerdict::Warm,
+            format!(
+                "{residual:+.2} ppm is left: the radio has drifted (warm-up?). Measure again after the radio has been on for 10 minutes."
+            ),
+        )
     } else {
         (
             QuickVerdict::Off,
-            format!("{residual:+.2} ppm is left: the correction is wrong, do the full calibration."),
+            format!(
+                "{residual:+.2} ppm is left: the correction is wrong, do the full calibration."
+            ),
         )
     };
     QuickResult {
@@ -1232,7 +1243,9 @@ impl DriftTrack {
             Some(m) if m.abs() < 0.02 => {
                 format!("Steady ({m:+.3} ppm per minute): the radio has settled.")
             }
-            Some(m) => format!("Drifting {m:+.3} ppm per minute: the radio is still warming up. Measure again when this is near zero."),
+            Some(m) => format!(
+                "Drifting {m:+.3} ppm per minute: the radio is still warming up. Measure again when this is near zero."
+            ),
         }
     }
 }
@@ -1453,7 +1466,13 @@ pub fn all_references() -> Vec<RefChannel> {
 
 /// One-shot measurement on a clip: a carrier at `absolute_hz` (or an FM
 /// station there), in a clip at `rate` with `center` at DC.
-pub fn measure_clip(x: &[Cf], rate: f64, center: f64, kind: LiveKind, absolute_hz: f64) -> Estimate {
+pub fn measure_clip(
+    x: &[Cf],
+    rate: f64,
+    center: f64,
+    kind: LiveKind,
+    absolute_hz: f64,
+) -> Estimate {
     let mut l = LiveCal::new(kind, absolute_hz);
     for c in x.chunks(16384) {
         l.push(c, rate, center);

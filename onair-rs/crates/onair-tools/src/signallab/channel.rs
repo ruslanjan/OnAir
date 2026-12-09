@@ -117,7 +117,10 @@ pub fn find_bursts(x: &[Cf], fs: f64, min_gap_sec: f64, min_burst_sec: f64) -> (
     // frames separated by long silences, with short symbol-level gaps inside
     // (OOK zeros): merge gaps well below the long ones
     if m.len() >= 4 {
-        let g: Vec<f64> = m.windows(2).map(|w| (w[1].start - w[0].end) as f64).collect();
+        let g: Vec<f64> = m
+            .windows(2)
+            .map(|w| (w[1].start - w[0].end) as f64)
+            .collect();
         let gl = pct(&g, 0.85);
         let mut mm: Vec<Burst> = Vec::new();
         for b in m {

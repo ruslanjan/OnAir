@@ -140,7 +140,8 @@ pub fn channelise(x: &[Cf], fs: f64, off_hz: f64, bw_hz: f64) -> (Vec<Cf>, f64) 
             (2.0 * PI * fc * t).sin() / (PI * t)
         };
         let d = (taps - 1) as f64;
-        let w = 0.42 - 0.5 * (2.0 * PI * i as f64 / d).cos() + 0.08 * (4.0 * PI * i as f64 / d).cos();
+        let w =
+            0.42 - 0.5 * (2.0 * PI * i as f64 / d).cos() + 0.08 * (4.0 * PI * i as f64 / d).cos();
         *hv = (s * w) as f32;
         hs += *hv as f64;
     }
@@ -167,7 +168,10 @@ pub fn pct(v: &[f64], q: f64) -> f64 {
     if v.is_empty() {
         return 0.0;
     }
-    let mut v: Vec<f64> = v.iter().map(|x| if x.is_nan() { 0.0 } else { *x }).collect();
+    let mut v: Vec<f64> = v
+        .iter()
+        .map(|x| if x.is_nan() { 0.0 } else { *x })
+        .collect();
     let k = ((q.clamp(0.0, 1.0) * (v.len() - 1) as f64) as usize).min(v.len() - 1);
     v.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
     v[k]

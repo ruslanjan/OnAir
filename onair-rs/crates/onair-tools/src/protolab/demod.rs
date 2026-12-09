@@ -68,7 +68,10 @@ pub fn channelise(iq: &[Cf], fs: f64, offset_hz: f64, bandwidth_hz: f64) -> (Vec
                 if i >= d {
                     acc -= c64(x[i - d]);
                 }
-                y.push(Cf::new((acc.re / d as f64) as f32, (acc.im / d as f64) as f32));
+                y.push(Cf::new(
+                    (acc.re / d as f64) as f32,
+                    (acc.im / d as f64) as f32,
+                ));
             }
             x = y;
         }
@@ -108,7 +111,10 @@ pub(crate) fn pctf(v: &[f32], p: f64) -> f32 {
     if v.is_empty() {
         return 0.0;
     }
-    let mut v: Vec<f32> = v.iter().map(|x| if x.is_finite() { *x } else { 0.0 }).collect();
+    let mut v: Vec<f32> = v
+        .iter()
+        .map(|x| if x.is_finite() { *x } else { 0.0 })
+        .collect();
     let k = ((p * (v.len() - 1) as f64) as usize).min(v.len() - 1);
     v.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
     v[k]
@@ -234,7 +240,10 @@ pub fn demodulate(x: &[Cf], d: Demod, fs: f64) -> Soft {
                     }
                     let mut f = Vec::with_capacity(n);
                     for i in 0..n {
-                        f.push(Cf::new((sum.re / m as f64) as f32, (sum.im / m as f64) as f32));
+                        f.push(Cf::new(
+                            (sum.re / m as f64) as f32,
+                            (sum.im / m as f64) as f32,
+                        ));
                         let add = i + m - h;
                         let sub = i.saturating_sub(h);
                         sum += c64(y[add.min(n - 1)]) - c64(y[sub]);
@@ -382,7 +391,7 @@ fn boxcar(x: &[f32], w: usize) -> Vec<f32> {
     let h = w / 2;
     let mut acc = 0.0f64;
     for i in 0..w {
-        acc += x[(if i > h { i - h } else { 0 }).min(n - 1)] as f64;
+        acc += x[i.saturating_sub(h).min(n - 1)] as f64;
     }
     let mut y = Vec::with_capacity(n);
     for i in 0..n {

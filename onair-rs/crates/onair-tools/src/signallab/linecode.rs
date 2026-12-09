@@ -83,7 +83,11 @@ pub fn decode_line(inp: &[u8], c: LineCode, phase: usize) -> (Bits, f64) {
                 if inp[i] == inp[i + 1] {
                     b = inp[i + 1];
                 }
-                o.push(if c == LineCode::ManchesterInv { b ^ 1 } else { b });
+                o.push(if c == LineCode::ManchesterInv {
+                    b ^ 1
+                } else {
+                    b
+                });
                 i += 2;
             }
         }
@@ -118,7 +122,11 @@ pub fn decode_line(inp: &[u8], c: LineCode, phase: usize) -> (Bits, f64) {
             }
         }
     }
-    let vr = if tot > 0 { bad as f64 / tot as f64 } else { 0.0 };
+    let vr = if tot > 0 {
+        bad as f64 / tot as f64
+    } else {
+        0.0
+    };
     (o, vr)
 }
 
@@ -139,7 +147,11 @@ pub fn encode_line(inp: &[u8], c: LineCode) -> Bits {
         }
         LineCode::Manchester | LineCode::ManchesterInv => {
             for &b in inp {
-                let v = if c == LineCode::ManchesterInv { b ^ 1 } else { b };
+                let v = if c == LineCode::ManchesterInv {
+                    b ^ 1
+                } else {
+                    b
+                };
                 o.push(if v != 0 { 0 } else { 1 });
                 o.push(if v != 0 { 1 } else { 0 });
             }
@@ -401,7 +413,11 @@ pub fn rank_line_codes(streams: &[Bits]) -> Vec<LineCodeGuess> {
             // valid chip pairs are strong evidence: random NRZ bits break
             // them half the time
             if c != LineCode::Nrz && c != LineCode::Nrzi {
-                score += if c == LineCode::DiffManchester { 0.9 } else { 1.0 } * (1.0 - viol / 0.08);
+                score += if c == LineCode::DiffManchester {
+                    0.9
+                } else {
+                    1.0
+                } * (1.0 - viol / 0.08);
             }
             out.push(LineCodeGuess {
                 code: c,

@@ -79,23 +79,87 @@ pub const CHECK_ALGOS: &[CheckAlgo] = &[
     crc("CRC-8/DVB-S2", 8, 0xD5, 0x00, false, 0x00, 0xBC),
     crc("CRC-8/AUTOSAR", 8, 0x2F, 0xFF, false, 0xFF, 0xDF),
     crc("CRC-8/WCDMA", 8, 0x9B, 0x00, true, 0x00, 0x25),
-    crc("CRC-16/IBM-3740 (CCITT-FALSE)", 16, 0x1021, 0xFFFF, false, 0x0000, 0x29B1),
+    crc(
+        "CRC-16/IBM-3740 (CCITT-FALSE)",
+        16,
+        0x1021,
+        0xFFFF,
+        false,
+        0x0000,
+        0x29B1,
+    ),
     crc("CRC-16/XMODEM", 16, 0x1021, 0x0000, false, 0x0000, 0x31C3),
     crc("CRC-16/KERMIT", 16, 0x1021, 0x0000, true, 0x0000, 0x2189),
-    crc("CRC-16/IBM-SDLC (X-25)", 16, 0x1021, 0xFFFF, true, 0xFFFF, 0x906E),
+    crc(
+        "CRC-16/IBM-SDLC (X-25)",
+        16,
+        0x1021,
+        0xFFFF,
+        true,
+        0xFFFF,
+        0x906E,
+    ),
     crc("CRC-16/GENIBUS", 16, 0x1021, 0xFFFF, false, 0xFFFF, 0xD64E),
     crc("CRC-16/MCRF4XX", 16, 0x1021, 0xFFFF, true, 0x0000, 0x6F91),
     crc("CRC-16/ARC", 16, 0x8005, 0x0000, true, 0x0000, 0xBB3D),
     crc("CRC-16/MODBUS", 16, 0x8005, 0xFFFF, true, 0x0000, 0x4B37),
     crc("CRC-16/USB", 16, 0x8005, 0xFFFF, true, 0xFFFF, 0xB4C8),
-    crc("CRC-16/UMTS (BUYPASS)", 16, 0x8005, 0x0000, false, 0x0000, 0xFEE8),
+    crc(
+        "CRC-16/UMTS (BUYPASS)",
+        16,
+        0x8005,
+        0x0000,
+        false,
+        0x0000,
+        0xFEE8,
+    ),
     crc("CRC-16/DNP", 16, 0x3D65, 0x0000, true, 0xFFFF, 0xEA82),
     crc("CRC-16/EN-13757", 16, 0x3D65, 0x0000, false, 0xFFFF, 0xC2B7),
-    crc("CRC-32/ISO-HDLC", 32, 0x04C1_1DB7, 0xFFFF_FFFF, true, 0xFFFF_FFFF, 0xCBF4_3926),
-    crc("CRC-32/BZIP2", 32, 0x04C1_1DB7, 0xFFFF_FFFF, false, 0xFFFF_FFFF, 0xFC89_1918),
-    crc("CRC-32/MPEG-2", 32, 0x04C1_1DB7, 0xFFFF_FFFF, false, 0, 0x0376_E6E7),
-    crc("CRC-32/CKSUM", 32, 0x04C1_1DB7, 0, false, 0xFFFF_FFFF, 0x765E_7680),
-    crc("CRC-32C (ISCSI)", 32, 0x1EDC_6F41, 0xFFFF_FFFF, true, 0xFFFF_FFFF, 0xE306_9283),
+    crc(
+        "CRC-32/ISO-HDLC",
+        32,
+        0x04C1_1DB7,
+        0xFFFF_FFFF,
+        true,
+        0xFFFF_FFFF,
+        0xCBF4_3926,
+    ),
+    crc(
+        "CRC-32/BZIP2",
+        32,
+        0x04C1_1DB7,
+        0xFFFF_FFFF,
+        false,
+        0xFFFF_FFFF,
+        0xFC89_1918,
+    ),
+    crc(
+        "CRC-32/MPEG-2",
+        32,
+        0x04C1_1DB7,
+        0xFFFF_FFFF,
+        false,
+        0,
+        0x0376_E6E7,
+    ),
+    crc(
+        "CRC-32/CKSUM",
+        32,
+        0x04C1_1DB7,
+        0,
+        false,
+        0xFFFF_FFFF,
+        0x765E_7680,
+    ),
+    crc(
+        "CRC-32C (ISCSI)",
+        32,
+        0x1EDC_6F41,
+        0xFFFF_FFFF,
+        true,
+        0xFFFF_FFFF,
+        0xE306_9283,
+    ),
     sum("Fletcher-16", CheckKind::Fletcher16, 16, 0x1EDE),
     sum("Sum-8", CheckKind::Sum8, 8, 0xDD),
     sum("XOR-8", CheckKind::Xor8, 8, 0x31),
@@ -310,7 +374,7 @@ pub fn find_checksums(frames0: &[Bits], sync: &[u8], max_hits: usize) -> Vec<Che
     let variable = lmax > l + 16;
     let nf = frames.len();
     let need = ((0.8 * nf as f64).ceil() as usize).max(2);
-    let sync_bytes = sync.len() >= 8 && sync.len() % 8 == 0;
+    let sync_bytes = sync.len() >= 8 && sync.len().is_multiple_of(8);
     for inv in [false, true] {
         let fr: Vec<Bits> = if inv {
             frames.iter().map(|f| invert(f)).collect()
@@ -399,7 +463,7 @@ pub fn find_checksums(frames0: &[Bits], sync: &[u8], max_hits: usize) -> Vec<Che
                                         continue;
                                     }
                                     let at = f.len() - w - t;
-                                    if (at - s) % 8 != 0 {
+                                    if !(at - s).is_multiple_of(8) {
                                         continue;
                                     }
                                     let j = (at - s) / 8;

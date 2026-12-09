@@ -8,7 +8,7 @@
 
 use super::crc::{CrcHit, CrcOptions, search_crc};
 use super::demod::{
-    BurstParams, Burst, Demod, Soft, demodulate, estimate_baud, find_bursts, slice_bits,
+    Burst, BurstParams, Demod, Soft, demodulate, estimate_baud, find_bursts, slice_bits,
 };
 use super::fields::{FieldReport, analyse_fields};
 use super::frame::{
@@ -90,7 +90,11 @@ fn pair_fraction_one(p: &[u8], phase: usize) -> f64 {
         good += (p[i] != p[i + 1]) as usize;
         i += 2;
     }
-    if all > 0 { good as f64 / all as f64 } else { 0.0 }
+    if all > 0 {
+        good as f64 / all as f64
+    } else {
+        0.0
+    }
 }
 
 /// A catalogue model beats one fitted to the packets; a longer covered range
@@ -106,7 +110,11 @@ fn crc_score(h: &CrcHit) -> f64 {
     };
     base + 10.0 * h.matches as f64 / h.total.max(1) as f64
         + h.covered_bytes.min(10) as f64 * 0.5
-        + if h.init == 0 && h.xorout == 0 { 1.0 } else { 0.0 }
+        + if h.init == 0 && h.xorout == 0 {
+            1.0
+        } else {
+            0.0
+        }
 }
 
 /// The first hit that holds in enough packets.
@@ -156,8 +164,16 @@ fn catalog_pass(s: &mut Stage, o: &AnalyseOptions) {
             if bytes.len() < 3 {
                 continue;
             }
-            co.max_start = if s.hdlc { 2 } else { ((d + sync_bits) / 8 + 4).min(12) };
-            let hint = if s.hdlc { 0 } else { (d + sync_bits).div_ceil(8) };
+            co.max_start = if s.hdlc {
+                2
+            } else {
+                ((d + sync_bits) / 8 + 4).min(12)
+            };
+            let hint = if s.hdlc {
+                0
+            } else {
+                (d + sync_bits).div_ceil(8)
+            };
             let hits = search_crc(&bytes, hint, &co);
             let mut sc = best_confident(&hits)
                 .map(|i| hits[i].matches * 10 + if hits[i].is_checksum { 0 } else { 5 })
@@ -239,10 +255,18 @@ fn deep_pass(s: &mut Stage, o: &AnalyseOptions) {
             }
             let co = CrcOptions {
                 generic: true,
-                max_start: if s.hdlc { 2 } else { ((s.delta0 + sync_bits) / 8 + 4).min(12) },
+                max_start: if s.hdlc {
+                    2
+                } else {
+                    ((s.delta0 + sync_bits) / 8 + 4).min(12)
+                },
                 ..Default::default()
             };
-            let hint = if s.hdlc { 0 } else { (s.delta0 + sync_bits).div_ceil(8) };
+            let hint = if s.hdlc {
+                0
+            } else {
+                (s.delta0 + sync_bits).div_ceil(8)
+            };
             let hits = search_crc(&bytes, hint, &co);
             if let Some(bi) = best_confident(&hits) {
                 s.c.lsb_first = l;
@@ -292,7 +316,11 @@ fn stages(raw: &[Vec<u8>], base: &Candidate) -> Vec<Stage> {
             if s.c.sync.total > 0 {
                 s.structural = 20.0 * s.c.sync.found as f64 / s.c.sync.total as f64
                     + (s.c.sync.sync.len() as f64).min(32.0) / 4.0
-                    + if s.c.sync.preamble_bits >= 16 { 10.0 } else { 0.0 };
+                    + if s.c.sync.preamble_bits >= 16 {
+                        10.0
+                    } else {
+                        0.0
+                    };
                 if s.c.sync.found < 2 {
                     s.structural = 0.0;
                 }
@@ -309,7 +337,10 @@ fn stages(raw: &[Vec<u8>], base: &Candidate) -> Vec<Stage> {
         }
     };
     make(Coding::Nrz, raw.to_vec(), false);
-    let d: Vec<Vec<u8>> = raw.iter().map(|p| decode_line(p, Coding::Nrzi, 0)).collect();
+    let d: Vec<Vec<u8>> = raw
+        .iter()
+        .map(|p| decode_line(p, Coding::Nrzi, 0))
+        .collect();
     let with_flag = d.iter().filter(|p| has_flag(p)).count();
     let frames: Vec<Vec<u8>> = d.iter().flat_map(|p| hdlc_frames(p)).collect();
     make(Coding::Nrzi, d.clone(), false);
@@ -325,7 +356,11 @@ fn stages(raw: &[Vec<u8>], base: &Candidate) -> Vec<Stage> {
         sum += f0.max(f1);
     }
     if sum / raw.len() as f64 >= 0.93 {
-        for c in [Coding::ManchesterIeee, Coding::ManchesterThomas, Coding::DiffManchester] {
+        for c in [
+            Coding::ManchesterIeee,
+            Coding::ManchesterThomas,
+            Coding::DiffManchester,
+        ] {
             let d: Vec<Vec<u8>> = raw
                 .iter()
                 .enumerate()
@@ -352,7 +387,11 @@ pub fn analyse_packets(raw: &[Vec<u8>], baud: f64, o: &AnalyseOptions) -> Report
         ..Default::default()
     };
     let base = Candidate {
-        demod: if o.demod == Demod::Auto { Demod::Fsk2 } else { o.demod },
+        demod: if o.demod == Demod::Auto {
+            Demod::Fsk2
+        } else {
+            o.demod
+        },
         baud,
         baud_quality: 1.0,
         levels: 2,
@@ -396,7 +435,13 @@ pub fn analyse(iq: &[Cf], fs: f64, o: &AnalyseOptions) -> Report {
         return r;
     }
     let demods: Vec<Demod> = if o.demod == Demod::Auto {
-        vec![Demod::Ook, Demod::Fsk2, Demod::Fsk4, Demod::Psk2, Demod::Psk4]
+        vec![
+            Demod::Ook,
+            Demod::Fsk2,
+            Demod::Fsk4,
+            Demod::Psk2,
+            Demod::Psk4,
+        ]
     } else {
         vec![o.demod]
     };

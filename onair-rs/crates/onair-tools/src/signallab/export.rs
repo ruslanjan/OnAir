@@ -84,7 +84,11 @@ fn description(a: &Analysis) -> serde_json::Map<String, Value> {
     o.insert("line_code".into(), json!(line_id(a.line.code, a.used_mod)));
     o.insert(
         "polarity".into(),
-        json!(if a.line.inverted { "inverted" } else { "normal" }),
+        json!(if a.line.inverted {
+            "inverted"
+        } else {
+            "normal"
+        }),
     );
     o.insert(
         "scrambler".into(),
@@ -161,8 +165,16 @@ fn description(a: &Analysis) -> serde_json::Map<String, Value> {
                 } else {
                     v["position_bit"] = json!(h.cover_end);
                 }
-                v["byte_order"] = json!(if h.little_endian { "little-endian" } else { "big-endian" });
-                v["bit_order"] = json!(if h.lsb_first { "lsb-first" } else { "msb-first" });
+                v["byte_order"] = json!(if h.little_endian {
+                    "little-endian"
+                } else {
+                    "big-endian"
+                });
+                v["bit_order"] = json!(if h.lsb_first {
+                    "lsb-first"
+                } else {
+                    "msb-first"
+                });
                 v["inverted"] = json!(h.inverted);
                 v["matched"] = json!(h.matched);
                 v["tested"] = json!(h.tested);
@@ -268,14 +280,23 @@ pub fn load_analysis_json(text: &str) -> Result<Analysis, String> {
     a.fs = an["sample_rate"].as_f64().unwrap_or(0.0);
     let strs = |v: &Value| -> Vec<Bits> {
         v.as_array()
-            .map(|x| x.iter().filter_map(|s| s.as_str()).map(string_to_bits).collect())
+            .map(|x| {
+                x.iter()
+                    .filter_map(|s| s.as_str())
+                    .map(string_to_bits)
+                    .collect()
+            })
             .unwrap_or_default()
     };
     a.frame.frames = strs(&an["frames"]);
     a.bits = strs(&an["streams"]);
     a.raw_bits = a.bits.clone();
     if let Some(l) = an["log"].as_array() {
-        a.log = l.iter().filter_map(|s| s.as_str()).map(str::to_owned).collect();
+        a.log = l
+            .iter()
+            .filter_map(|s| s.as_str())
+            .map(str::to_owned)
+            .collect();
     }
     if !a.frame.frames.is_empty() {
         a.checks = super::checksum::find_checksums(&a.frame.frames, &a.frame.sync.pattern, 5);

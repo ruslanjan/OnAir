@@ -16,8 +16,8 @@ pub mod crc;
 pub mod demod;
 pub mod fields;
 pub mod frame;
-pub mod testgen;
 pub mod pipeline;
+pub mod testgen;
 
 pub use crc::{CRC_CATALOG, CrcHit, CrcModel, CrcOptions, crc_compute, search_crc};
 pub use demod::{BaudEstimate, Burst, BurstParams, Demod, Soft};
@@ -29,7 +29,11 @@ use serde_json::{Value, json};
 
 /// The protocol description (JSON, `onair-protocol-lab` version 1).
 pub fn protocol_json(c: &Candidate, f: &FieldReport, name: &str, fs: f64) -> String {
-    let bits = |b: &[u8]| -> String { b.iter().map(|v| if v & 1 == 1 { '1' } else { '0' }).collect() };
+    let bits = |b: &[u8]| -> String {
+        b.iter()
+            .map(|v| if v & 1 == 1 { '1' } else { '0' })
+            .collect()
+    };
     let mn = c.packets.iter().map(|p| p.len()).min().unwrap_or(0);
     let mx = c.packets.iter().map(|p| p.len()).max().unwrap_or(0);
     let crc = match c
@@ -60,10 +64,12 @@ pub fn protocol_json(c: &Candidate, f: &FieldReport, name: &str, fs: f64) -> Str
         }
         let mut v = json!({"offset_bytes": i, "length_bytes": k - i + 1, "kind": kind.name()});
         if kind == FieldKind::Constant {
-            v["value_hex"] = json!(f.cols[i..=k]
-                .iter()
-                .map(|c| format!("{:02X}", c.constant_value))
-                .collect::<String>());
+            v["value_hex"] = json!(
+                f.cols[i..=k]
+                    .iter()
+                    .map(|c| format!("{:02X}", c.constant_value))
+                    .collect::<String>()
+            );
         }
         if kind == FieldKind::Counter {
             v["step"] = json!(f.cols[i].counter_step);
@@ -97,7 +103,10 @@ pub fn protocol_json(c: &Candidate, f: &FieldReport, name: &str, fs: f64) -> Str
 /// An rtl_433 "-X" flex decoder line, best effort (not run against rtl_433).
 pub fn rtl433_spec(c: &Candidate, name: &str) -> String {
     if matches!(c.demod, Demod::Fsk4 | Demod::Psk2 | Demod::Psk4)
-        || matches!(c.coding, Coding::Hdlc | Coding::Nrzi | Coding::DiffManchester)
+        || matches!(
+            c.coding,
+            Coding::Hdlc | Coding::Nrzi | Coding::DiffManchester
+        )
     {
         return format!(
             "# rtl_433 flex decoders cover plain two-level signals (PCM, PWM, Manchester); this one ({}, {}) needs a C decoder: use the protocol JSON as the description.\n",
@@ -111,7 +120,7 @@ pub fn rtl433_spec(c: &Candidate, name: &str) -> String {
     let mut pre = String::new();
     if !c.sync.sync.is_empty() {
         let mut b = c.sync.sync.clone();
-        while b.len() % 4 != 0 {
+        while !b.len().is_multiple_of(4) {
             b.push(0);
         }
         let hex: String = b
@@ -136,7 +145,11 @@ pub fn rtl433_spec(c: &Candidate, name: &str) -> String {
         sym_us,
         sym_us,
         (sym_us * 20.0).max(1000.0),
-        if c.invert || c.coding == Coding::ManchesterThomas { ",invert" } else { "" }
+        if c.invert || c.coding == Coding::ManchesterThomas {
+            ",invert"
+        } else {
+            ""
+        }
     )
 }
 
@@ -185,18 +198,35 @@ mod tests {
     use super::*;
     use crate::util::{Cf, Rng};
 
-    fn check(p: TestProto, g: &GenOptions, want_demod: Demod, coding: Coding, baud: f64, crc: &str, whitened: bool) {
+    fn check(
+        p: TestProto,
+        g: &GenOptions,
+        want_demod: Demod,
+        coding: Coding,
+        baud: f64,
+        crc: &str,
+        whitened: bool,
+    ) {
         let (iq, sent) = generate_test_signal(p, g);
         let t = std::time::Instant::now();
         let r = analyse(&iq, g.fs, &AnalyseOptions::default());
         let tag = format!("{} fs {} scale {}", p.name(), g.fs, g.baud_scale);
         assert_eq!(r.bursts.len(), g.packets, "{tag}");
-        let c = r.candidates.first().unwrap_or_else(|| panic!("{tag}: {}", r.note));
+        let c = r
+            .candidates
+            .first()
+            .unwrap_or_else(|| panic!("{tag}: {}", r.note));
         assert_eq!(c.demod, want_demod, "{tag}");
         assert_eq!(c.coding, coding, "{tag}");
-        assert!((c.baud - baud).abs() < baud * 0.03, "{tag}: baud {}", c.baud);
         assert!(
-            !c.crc.is_empty() && c.crc[0].matches + 2 >= g.packets && c.crc[0].name.starts_with(crc),
+            (c.baud - baud).abs() < baud * 0.03,
+            "{tag}: baud {}",
+            c.baud
+        );
+        assert!(
+            !c.crc.is_empty()
+                && c.crc[0].matches + 2 >= g.packets
+                && c.crc[0].name.starts_with(crc),
             "{tag}: crc {:?}",
             c.crc.first().map(|h| &h.name)
         );
@@ -204,7 +234,11 @@ mod tests {
         if p != TestProto::ManchesterOok && p != TestProto::HdlcFsk {
             let exact = sent
                 .iter()
-                .filter(|s| c.packets.iter().any(|q| q.windows(s.len()).any(|w| w == &s[..])))
+                .filter(|s| {
+                    c.packets
+                        .iter()
+                        .any(|q| q.windows(s.len()).any(|w| w == &s[..]))
+                })
                 .count();
             assert!(exact + 2 >= g.packets, "{tag}: {exact} payloads");
         }
@@ -213,23 +247,63 @@ mod tests {
 
     #[test]
     fn fsk_crc16() {
-        check(TestProto::FskCrc16, &GenOptions::default(), Demod::Fsk2, Coding::Nrz, 4800.0, "CRC-16/CCITT-FALSE", false);
+        check(
+            TestProto::FskCrc16,
+            &GenOptions::default(),
+            Demod::Fsk2,
+            Coding::Nrz,
+            4800.0,
+            "CRC-16/CCITT-FALSE",
+            false,
+        );
     }
     #[test]
     fn manchester_ook() {
-        check(TestProto::ManchesterOok, &GenOptions::default(), Demod::Ook, Coding::ManchesterIeee, 2000.0, "CRC-8 (poly 0x31, init 0)", false);
+        check(
+            TestProto::ManchesterOok,
+            &GenOptions::default(),
+            Demod::Ook,
+            Coding::ManchesterIeee,
+            2000.0,
+            "CRC-8 (poly 0x31, init 0)",
+            false,
+        );
     }
     #[test]
     fn hdlc_fsk() {
-        check(TestProto::HdlcFsk, &GenOptions::default(), Demod::Fsk2, Coding::Hdlc, 9600.0, "CRC-16/X-25", false);
+        check(
+            TestProto::HdlcFsk,
+            &GenOptions::default(),
+            Demod::Fsk2,
+            Coding::Hdlc,
+            9600.0,
+            "CRC-16/X-25",
+            false,
+        );
     }
     #[test]
     fn whitened_fsk() {
-        check(TestProto::WhitenedFsk, &GenOptions::default(), Demod::Fsk2, Coding::Nrz, 9600.0, "CRC-16", true);
+        check(
+            TestProto::WhitenedFsk,
+            &GenOptions::default(),
+            Demod::Fsk2,
+            Coding::Nrz,
+            9600.0,
+            "CRC-16",
+            true,
+        );
     }
     #[test]
     fn fsk4_crc8() {
-        check(TestProto::Fsk4Crc8, &GenOptions::default(), Demod::Fsk4, Coding::Nrz, 4800.0, "CRC-8/NRSC-5", false);
+        check(
+            TestProto::Fsk4Crc8,
+            &GenOptions::default(),
+            Demod::Fsk4,
+            Coding::Nrz,
+            4800.0,
+            "CRC-8/NRSC-5",
+            false,
+        );
     }
 
     #[test]
@@ -250,8 +324,16 @@ mod tests {
             };
             let (iq, _) = generate_test_signal(p, &g);
             let r = analyse(&iq, fs, &AnalyseOptions::default());
-            let ok = r.candidates.first().is_some_and(|c| best_confident(&c.crc) == Some(0));
-            assert!(ok, "{} fs {fs}: {:?}", p.name(), r.candidates.first().map(|c| &c.crc));
+            let ok = r
+                .candidates
+                .first()
+                .is_some_and(|c| best_confident(&c.crc) == Some(0));
+            assert!(
+                ok,
+                "{} fs {fs}: {:?}",
+                p.name(),
+                r.candidates.first().map(|c| &c.crc)
+            );
         }
     }
 
@@ -278,7 +360,11 @@ mod tests {
     fn noise_and_one_burst_give_no_candidate() {
         let mut r = Rng::new(3);
         let n: Vec<Cf> = (0..250_000).map(|_| r.noise(0.01)).collect();
-        assert!(analyse(&n, 250_000.0, &AnalyseOptions::default()).candidates.is_empty());
+        assert!(
+            analyse(&n, 250_000.0, &AnalyseOptions::default())
+                .candidates
+                .is_empty()
+        );
         let g = GenOptions {
             packets: 1,
             ..Default::default()
@@ -286,7 +372,11 @@ mod tests {
         let (iq, _) = generate_test_signal(TestProto::FskCrc16, &g);
         let r1 = analyse(&iq, g.fs, &AnalyseOptions::default());
         assert!(r1.candidates.is_empty() && !r1.note.is_empty());
-        let _ = analyse(&[Cf::new(f32::NAN, 1.0); 1000], 1e5, &AnalyseOptions::default());
+        let _ = analyse(
+            &[Cf::new(f32::NAN, 1.0); 1000],
+            1e5,
+            &AnalyseOptions::default(),
+        );
         let _ = analyse(&[], 0.0, &AnalyseOptions::default());
     }
 
@@ -306,7 +396,10 @@ mod tests {
         let t = packet_text(c);
         assert!(t.contains('\n') && t.chars().all(|ch| ch == '0' || ch == '1' || ch == '\n'));
         let x = rtl433_spec(c, "my sensor");
-        assert!(x.contains("m=FSK_PCM") && x.contains("n=my_sensor") && x.contains("s=208"), "{x}");
+        assert!(
+            x.contains("m=FSK_PCM") && x.contains("n=my_sensor") && x.contains("s=208"),
+            "{x}"
+        );
         // the bits of the packets, pasted back as text
         let pk = parse_packets(&t);
         let r2 = analyse_packets(&pk, 4800.0, &AnalyseOptions::default());

@@ -142,7 +142,11 @@ pub fn bytes_to_bits(bytes: &[u8], lsb: bool) -> Vec<u8> {
     let mut o = Vec::with_capacity(bytes.len() * 8);
     for v in bytes {
         for j in 0..8 {
-            o.push(if lsb { (v >> j) & 1 } else { (v >> (7 - j)) & 1 });
+            o.push(if lsb {
+                (v >> j) & 1
+            } else {
+                (v >> (7 - j)) & 1
+            });
         }
     }
     o
@@ -374,19 +378,31 @@ mod tests {
     #[test]
     fn codings() {
         let bits = vec![1u8, 0, 1, 1, 0, 0, 1];
-        let chips: Vec<u8> = bits.iter().flat_map(|b| if *b == 1 { [0, 1] } else { [1, 0] }).collect();
+        let chips: Vec<u8> = bits
+            .iter()
+            .flat_map(|b| if *b == 1 { [0, 1] } else { [1, 0] })
+            .collect();
         assert_eq!(decode_line(&chips, Coding::ManchesterIeee, 0), bits);
         let inv: Vec<u8> = bits.iter().map(|b| b ^ 1).collect();
         assert_eq!(decode_line(&chips, Coding::ManchesterThomas, 0), inv);
         assert!(decode_line(&[0, 0, 1, 1], Coding::ManchesterIeee, 0).is_empty());
-        assert_eq!(decode_line(&[0, 0, 1, 1, 1, 0], Coding::Nrzi, 0), vec![1, 0, 1, 1, 0]);
+        assert_eq!(
+            decode_line(&[0, 0, 1, 1, 1, 0], Coding::Nrzi, 0),
+            vec![1, 0, 1, 1, 0]
+        );
         assert_eq!(
             bits_to_bytes(&[1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1], 0, false),
             vec![0xAB, 0x01]
         );
-        assert_eq!(bits_to_bytes(&[1, 0, 1, 0, 1, 0, 1, 1], 0, true), vec![0xD5]);
+        assert_eq!(
+            bits_to_bytes(&[1, 0, 1, 0, 1, 0, 1, 1], 0, true),
+            vec![0xD5]
+        );
         assert_eq!(bytes_to_bits(&[0xA5], false), vec![1, 0, 1, 0, 0, 1, 0, 1]);
-        assert_eq!(bits_to_bytes(&bytes_to_bits(&[1, 2, 3, 200], true), 0, true), vec![1, 2, 3, 200]);
+        assert_eq!(
+            bits_to_bytes(&bytes_to_bits(&[1, 2, 3, 200], true), 0, true),
+            vec![1, 2, 3, 200]
+        );
     }
 
     #[test]
@@ -418,7 +434,10 @@ mod tests {
         let mut pk = Vec::new();
         for i in 0..8u8 {
             let mut b: Vec<u8> = (0..32).map(|k| ((k + 1) & 1) as u8).collect();
-            b.extend(bytes_to_bits(&[0x2D, 0xD4, i, i.wrapping_mul(37), 0x55 ^ i], false));
+            b.extend(bytes_to_bits(
+                &[0x2D, 0xD4, i, i.wrapping_mul(37), 0x55 ^ i],
+                false,
+            ));
             pk.push(b);
         }
         let si = find_sync(&pk);

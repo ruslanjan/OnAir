@@ -102,11 +102,13 @@ pub fn geod_inverse(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> (f64, f64, f6
         let (p1, p2) = (lat1 * D2R, lat2 * D2R);
         let h = ((p2 - p1) / 2.0).sin();
         let k = (l / 2.0).sin();
-        let d = 2.0 * (h * h + p1.cos() * p2.cos() * k * k).sqrt().clamp(0.0, 1.0).asin();
+        let d = 2.0
+            * (h * h + p1.cos() * p2.cos() * k * k)
+                .sqrt()
+                .clamp(0.0, 1.0)
+                .asin();
         let a1 = wrap360(
-            (l.sin() * p2.cos())
-                .atan2(p1.cos() * p2.sin() - p1.sin() * p2.cos() * l.cos())
-                / D2R,
+            (l.sin() * p2.cos()).atan2(p1.cos() * p2.sin() - p1.sin() * p2.cos() * l.cos()) / D2R,
         );
         return (6_371_008.8 * d, a1, wrap360(a1 + 180.0), false);
     }
@@ -152,7 +154,10 @@ pub fn geod_direct(lat1: f64, lon1: f64, az1: f64, s: f64) -> (f64, f64) {
             * (cos2sm
                 + bb / 4.0
                     * (cs * (-1.0 + 2.0 * cos2sm * cos2sm)
-                        - bb / 6.0 * cos2sm * (-3.0 + 4.0 * ss * ss) * (-3.0 + 4.0 * cos2sm * cos2sm)));
+                        - bb / 6.0
+                            * cos2sm
+                            * (-3.0 + 4.0 * ss * ss)
+                            * (-3.0 + 4.0 * cos2sm * cos2sm)));
         let sp = sig;
         sig = s / (WB * aa) + ds;
         if (sig - sp).abs() < 1e-12 {
@@ -168,7 +173,10 @@ pub fn geod_direct(lat1: f64, lon1: f64, az1: f64, s: f64) -> (f64, f64) {
     let lam = (ss * sa).atan2(cu1 * cs - su1 * ss * ca);
     let c = WF / 16.0 * cos_sq_al * (4.0 + WF * (4.0 - 3.0 * cos_sq_al));
     let l = lam
-        - (1.0 - c) * WF * sin_al * (sig + c * ss * (cos2sm + c * cs * (-1.0 + 2.0 * cos2sm * cos2sm)));
+        - (1.0 - c)
+            * WF
+            * sin_al
+            * (sig + c * ss * (cos2sm + c * cs * (-1.0 + 2.0 * cos2sm * cos2sm)));
     let lon2 = (lon1 + l / D2R + 540.0).rem_euclid(360.0) - 180.0;
     (p2 / D2R, lon2)
 }
@@ -200,7 +208,10 @@ impl Frame2 {
     }
     fn to_ll(&self, e: f64, n: f64) -> (f64, f64) {
         let lo = self.lon0 + e / self.me;
-        (self.lat0 + n / self.mn, (lo + 540.0).rem_euclid(360.0) - 180.0)
+        (
+            self.lat0 + n / self.mn,
+            (lo + 540.0).rem_euclid(360.0) - 180.0,
+        )
     }
 }
 
@@ -252,7 +263,10 @@ fn stansfield(l: &[BearingLine], use_: &[usize], passes: usize) -> Option<(f64, 
     }
     let k = use_.len() as f64;
     let slat: f64 = use_.iter().map(|&i| l[i].lat).sum();
-    let dlon: f64 = use_.iter().map(|&i| wrap180(l[i].lon - l[use_[0]].lon)).sum();
+    let dlon: f64 = use_
+        .iter()
+        .map(|&i| wrap180(l[i].lon - l[use_[0]].lon))
+        .sum();
     let fr = Frame2::new(slat / k, wrap180(l[use_[0]].lon + dlon / k));
     let mut range = vec![1.0; use_.len()];
     let (mut e, mut n) = (0.0, 0.0);
@@ -351,8 +365,11 @@ fn ml_fit(l: &[BearingLine], use_: &[usize], lat: f64, lon: f64, gauss_newton: b
 }
 
 fn fit_subset(l: &[BearingLine], use_: &[usize], m: FixMethod) -> Fix {
-    let start = stansfield(l, use_, if m == FixMethod::Stansfield { 4 } else { 2 })
-        .or_else(|| (use_.len() >= 2).then(|| intersect_pair(&l[use_[0]], &l[use_[1]])).flatten());
+    let start = stansfield(l, use_, if m == FixMethod::Stansfield { 4 } else { 2 }).or_else(|| {
+        (use_.len() >= 2)
+            .then(|| intersect_pair(&l[use_[0]], &l[use_[1]]))
+            .flatten()
+    });
     match start {
         Some((lat, lon)) => ml_fit(l, use_, lat, lon, m == FixMethod::MaxLikelihood),
         None => Fix::default(),
@@ -436,7 +453,11 @@ pub fn fix_position_robust(
     if best.ok {
         let use2: Vec<usize> = (0..n)
             .filter(|&k| {
-                ang_diff(lines[k].bearing_deg, azimuth_to(&lines[k], best.lat, best.lon)).abs()
+                ang_diff(
+                    lines[k].bearing_deg,
+                    azimuth_to(&lines[k], best.lat, best.lon),
+                )
+                .abs()
                     <= gate(k)
             })
             .collect();
@@ -484,12 +505,21 @@ mod tests {
     #[test]
     fn geodesics_known_values() {
         // Flinders Peak to Buninyong (Vincenty's test): 54 972.271 m.
-        let (lat1, lon1) = (-(37.0 + 57.0 / 60.0 + 3.72030 / 3600.0), 144.0 + 25.0 / 60.0 + 29.52440 / 3600.0);
-        let (lat2, lon2) = (-(37.0 + 39.0 / 60.0 + 10.15610 / 3600.0), 143.0 + 55.0 / 60.0 + 35.38390 / 3600.0);
+        let (lat1, lon1) = (
+            -(37.0 + 57.0 / 60.0 + 3.72030 / 3600.0),
+            144.0 + 25.0 / 60.0 + 29.52440 / 3600.0,
+        );
+        let (lat2, lon2) = (
+            -(37.0 + 39.0 / 60.0 + 10.15610 / 3600.0),
+            143.0 + 55.0 / 60.0 + 35.38390 / 3600.0,
+        );
         let (d, a1, _, ok) = geod_inverse(lat1, lon1, lat2, lon2);
         assert!(ok);
         assert!((d - 54_972.271).abs() < 0.01, "{d}");
-        assert!((a1 - (306.0 + 52.0 / 60.0 + 5.37 / 3600.0)).abs() < 1e-3, "{a1}");
+        assert!(
+            (a1 - (306.0 + 52.0 / 60.0 + 5.37 / 3600.0)).abs() < 1e-3,
+            "{a1}"
+        );
         let (la, lo) = geod_direct(lat1, lon1, a1, d);
         assert!((la - lat2).abs() < 1e-8 && (lo - lon2).abs() < 1e-8);
     }
@@ -515,11 +545,23 @@ mod tests {
             assert!(f.ok);
             let (d, _, _, _) = geod_inverse(f.lat, f.lon, t.0, t.1);
             // Stansfield works in a flat local frame: tens of metres here.
-            assert!(d < if m == FixMethod::Stansfield { 100.0 } else { 5.0 }, "{m:?} {d}");
+            assert!(
+                d < if m == FixMethod::Stansfield {
+                    100.0
+                } else {
+                    5.0
+                },
+                "{m:?} {d}"
+            );
             assert!(f.e95.semi_major_m > f.e95.semi_minor_m && f.cep50_m > 0.0);
         }
         // A bad line is rejected.
-        let st4 = [(54.60, 25.10), (54.80, 25.10), (54.65, 25.60), (54.90, 25.40)];
+        let st4 = [
+            (54.60, 25.10),
+            (54.80, 25.10),
+            (54.65, 25.60),
+            (54.90, 25.40),
+        ];
         let f = fix_position_robust(
             &lines_to(t, &st4, &[0.5, -0.5, 0.3, 40.0]),
             FixMethod::MaxLikelihood,

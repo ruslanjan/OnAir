@@ -480,7 +480,11 @@ fn find_peaks(res: &mut DfResult) {
         if c > l && c >= r {
             let (ll, lc, lr) = (l.max(1e-30).ln(), c.max(1e-30).ln(), r.max(1e-30).ln());
             let den = ll - 2.0 * lc + lr;
-            let off = if den != 0.0 { 0.5 * (ll - lr) / den } else { 0.0 };
+            let off = if den != 0.0 {
+                0.5 * (ll - lr) / den
+            } else {
+                0.0
+            };
             pk.push(Peak {
                 bearing_deg: wrap360(res.bearings[i] + off * step),
                 value: c,
@@ -496,7 +500,11 @@ pub fn estimate(r0: &CMat, arr0: &Array, lambda: f64, opt: &Options) -> DfResult
     let mut res = DfResult::default();
     let mut r = r0.clone();
     let mut arr = arr0.clone();
-    if r.n < 2 || arr.n() != r.n || !(lambda > 0.0) || r.a.iter().any(|v| !v.re.is_finite() || !v.im.is_finite()) {
+    if r.n < 2
+        || arr.n() != r.n
+        || !(lambda > 0.0)
+        || r.a.iter().any(|v| !v.re.is_finite() || !v.im.is_finite())
+    {
         return res;
     }
     if opt.forward_backward {
@@ -870,7 +878,10 @@ mod tests {
         assert_eq!(res.sources_used, 2);
         let mut b: Vec<f64> = res.peaks[..2].iter().map(|p| p.bearing_deg).collect();
         b.sort_by(f64::total_cmp);
-        assert!((b[0] - 40.0).abs() < 1.0 && (b[1] - 200.0).abs() < 1.0, "{b:?}");
+        assert!(
+            (b[0] - 40.0).abs() < 1.0 && (b[1] - 200.0).abs() < 1.0,
+            "{b:?}"
+        );
     }
 
     #[test]
@@ -908,7 +919,14 @@ mod tests {
             .map(|i| Cd::from_polar(1.0 + 0.1 * i as f64, 0.7 * i as f64))
             .collect();
         // Noise source: same signal on all elements.
-        let mut cal = simulate(&Array::custom(vec![[0.0, 0.0]; 5]), LAMBDA, &[(0.0, 1.0)], 0.001, 500, 1);
+        let mut cal = simulate(
+            &Array::custom(vec![[0.0, 0.0]; 5]),
+            LAMBDA,
+            &[(0.0, 1.0)],
+            0.001,
+            500,
+            1,
+        );
         cal.iter_mut()
             .zip(&gains)
             .for_each(|(c, g)| c.iter_mut().for_each(|v| *v *= g));
@@ -924,7 +942,11 @@ mod tests {
             .for_each(|(c, gg)| c.iter_mut().for_each(|v| *v *= gg));
         let r = apply_calibration(&covariance(&x), &g);
         let res = estimate(&r, &arr, LAMBDA, &Options::default());
-        assert!(ang_diff(res.bearing_deg, 77.0).abs() < 1.5, "{}", res.bearing_deg);
+        assert!(
+            ang_diff(res.bearing_deg, 77.0).abs() < 1.5,
+            "{}",
+            res.bearing_deg
+        );
     }
 
     #[test]
@@ -947,7 +969,10 @@ mod tests {
 
     #[test]
     fn circular_statistics() {
-        assert!((circ_mean(&[350.0, 10.0], None) - 0.0).abs() < 1e-9 || (circ_mean(&[350.0, 10.0], None) - 360.0).abs() < 1e-9);
+        assert!(
+            (circ_mean(&[350.0, 10.0], None) - 0.0).abs() < 1e-9
+                || (circ_mean(&[350.0, 10.0], None) - 360.0).abs() < 1e-9
+        );
         assert_eq!(ang_diff(10.0, 350.0), 20.0);
         assert_eq!(wrap360(-90.0), 270.0);
         assert!(circ_std(&[5.0, 5.0, 5.0]) < 1e-3);
@@ -968,8 +993,16 @@ mod tests {
         assert!(res.confidence <= 1.0);
         let mut nan = CMat::new(5);
         nan.a[3] = Cd::new(f64::NAN, 0.0);
-        assert!(estimate(&nan, &arr, LAMBDA, &Options::default()).peaks.is_empty());
-        assert!(estimate(&CMat::new(0), &arr, LAMBDA, &Options::default()).peaks.is_empty());
+        assert!(
+            estimate(&nan, &arr, LAMBDA, &Options::default())
+                .peaks
+                .is_empty()
+        );
+        assert!(
+            estimate(&CMat::new(0), &arr, LAMBDA, &Options::default())
+                .peaks
+                .is_empty()
+        );
         assert!(root_music(&r, &arr, LAMBDA, 1).is_empty());
         assert!(covariance(&[]).n == 0);
         assert!(solve(CMat::new(3), vec![Cd::default(); 3]).is_none());

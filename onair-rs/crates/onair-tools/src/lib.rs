@@ -12,6 +12,10 @@
 //!
 //! Owned by the platform package `tools` (see `docs/PLATFORM_PLAN.md`).
 
+// `!(x > 0.0)` is meant: it is also true for NaN. DSP loops index several
+// arrays at once.
+#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
+
 pub mod capture;
 pub mod df;
 pub mod doctor;

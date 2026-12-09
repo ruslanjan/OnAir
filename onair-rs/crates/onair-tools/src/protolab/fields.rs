@@ -221,7 +221,10 @@ pub fn interpret(b: &[u8]) -> Vec<Interpretation> {
                 out.push(Interpretation {
                     offset: i,
                     kind: if be { "float32 BE" } else { "float32 LE" }.into(),
-                    text: format!("{:.4}", f).trim_end_matches('0').trim_end_matches('.').to_owned(),
+                    text: format!("{:.4}", f)
+                        .trim_end_matches('0')
+                        .trim_end_matches('.')
+                        .to_owned(),
                 });
             }
         }
@@ -272,7 +275,17 @@ mod tests {
         let pk: Vec<Vec<u8>> = (0..12u8)
             .map(|i| {
                 let v = r.int(0, 255) as u8;
-                vec![0xAA, 0x55, 7 + 3 * i, v, v / 2, (i % 3) * 10, r.int(0, 255) as u8, r.int(0, 255) as u8, r.int(0, 255) as u8]
+                vec![
+                    0xAA,
+                    0x55,
+                    7 + 3 * i,
+                    v,
+                    v / 2,
+                    (i % 3) * 10,
+                    r.int(0, 255) as u8,
+                    r.int(0, 255) as u8,
+                    r.int(0, 255) as u8,
+                ]
             })
             .collect();
         let f = analyse_fields(&pk, 2);
@@ -284,10 +297,15 @@ mod tests {
 
     #[test]
     fn interpretations() {
-        let b = [b'H', b'E', b'L', b'L', b'O', 0x12, 0x34, 0x56, 0x00, 0x00, 0x20, 0x41];
+        let b = [
+            b'H', b'E', b'L', b'L', b'O', 0x12, 0x34, 0x56, 0x00, 0x00, 0x20, 0x41,
+        ];
         let i = interpret(&b);
         assert!(i.iter().any(|x| x.kind == "ASCII" && x.text == "HELLO"));
-        assert!(i.iter().any(|x| x.kind == "BCD" && x.text.starts_with("123456")));
+        assert!(
+            i.iter()
+                .any(|x| x.kind == "BCD" && x.text.starts_with("123456"))
+        );
         assert!(i.iter().any(|x| x.kind == "float32 LE" && x.text == "10"));
         let d = bit_diff(&[0xF1], &[0xF0]);
         assert!(d.contains("11110001") && d.contains("       ^"));

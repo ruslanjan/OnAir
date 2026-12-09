@@ -134,7 +134,11 @@ pub fn generate_test_signal(proto: TestProto, o: &GenOptions) -> (Vec<Cf>, Vec<V
             out.push(Cf::from_polar(v, ph as f32) + rng.noise(p_noise));
         }
     };
-    let as_levels = |bits: &[u8]| -> Vec<f32> { bits.iter().map(|b| if *b != 0 { 1.0 } else { -1.0 }).collect() };
+    let as_levels = |bits: &[u8]| -> Vec<f32> {
+        bits.iter()
+            .map(|b| if *b != 0 { 1.0 } else { -1.0 })
+            .collect()
+    };
     let mut ctr = rng.int(0, 255) as u8;
     let mut temp: i32 = 215;
     for _ in 0..o.packets {
@@ -145,11 +149,27 @@ pub fn generate_test_signal(proto: TestProto, o: &GenOptions) -> (Vec<Cf>, Vec<V
         let mut body: Vec<u8>;
         match proto {
             TestProto::FskCrc16 => {
-                body = vec![9, 0xA3, 0x1C, ctr, th, tl, hum, (180 + rng.int(0, 39)) as u8, 0x01];
+                body = vec![
+                    9,
+                    0xA3,
+                    0x1C,
+                    ctr,
+                    th,
+                    tl,
+                    hum,
+                    (180 + rng.int(0, 39)) as u8,
+                    0x01,
+                ];
                 crc_append(&mut body, model(16, 0x1021, 0xFFFF, false, 0), true);
                 let mut all = vec![0xAA, 0xAA, 0xAA, 0xAA, 0x2D, 0xD4];
                 all.extend(&body);
-                fsk_burst(&mut out, &mut rng, &as_levels(&bytes_to_bits(&all, false)), 4800.0, 2400.0);
+                fsk_burst(
+                    &mut out,
+                    &mut rng,
+                    &as_levels(&bytes_to_bits(&all, false)),
+                    4800.0,
+                    2400.0,
+                );
             }
             TestProto::ManchesterOok => {
                 body = vec![0x5B, ctr, th, tl, hum];
@@ -203,13 +223,31 @@ pub fn generate_test_signal(proto: TestProto, o: &GenOptions) -> (Vec<Cf>, Vec<V
                 fsk_burst(&mut out, &mut rng, &as_levels(&nrzi), 9600.0, 3000.0);
             }
             TestProto::WhitenedFsk => {
-                body = vec![11, 0xC4, 0x07, ctr, th, tl, hum, 0x00, 0x7F, rng.int(0, 255) as u8, 0x22];
+                body = vec![
+                    11,
+                    0xC4,
+                    0x07,
+                    ctr,
+                    th,
+                    tl,
+                    hum,
+                    0x00,
+                    0x7F,
+                    rng.int(0, 255) as u8,
+                    0x22,
+                ];
                 crc_append(&mut body, model(16, 0x8005, 0xFFFF, false, 0), true);
                 let mut w = body.clone();
                 whiten(&mut w, &WHITENINGS[0]);
                 let mut all = vec![0xAA, 0xAA, 0xAA, 0xAA, 0xD3, 0x91];
                 all.extend(&w);
-                fsk_burst(&mut out, &mut rng, &as_levels(&bytes_to_bits(&all, false)), 9600.0, 4000.0);
+                fsk_burst(
+                    &mut out,
+                    &mut rng,
+                    &as_levels(&bytes_to_bits(&all, false)),
+                    9600.0,
+                    4000.0,
+                );
             }
             TestProto::Fsk4Crc8 => {
                 body = vec![0x52, 0x10, ctr, th, tl, hum, rng.int(0, 63) as u8];
@@ -219,7 +257,11 @@ pub fn generate_test_signal(proto: TestProto, o: &GenOptions) -> (Vec<Cf>, Vec<V
                 // Gray: 00 -> -3, 01 -> -1, 11 -> +1, 10 -> +3 (as the slicer reads them)
                 const LEV: [f32; 4] = [-1.0, -1.0 / 3.0, 1.0, 1.0 / 3.0];
                 let bits = bytes_to_bits(&all, false);
-                let sym: Vec<f32> = bits.chunks(2).filter(|c| c.len() == 2).map(|c| LEV[(c[0] * 2 + c[1]) as usize]).collect();
+                let sym: Vec<f32> = bits
+                    .chunks(2)
+                    .filter(|c| c.len() == 2)
+                    .map(|c| LEV[(c[0] * 2 + c[1]) as usize])
+                    .collect();
                 fsk_burst(&mut out, &mut rng, &sym, 4800.0, 3000.0);
             }
         }
