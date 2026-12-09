@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 // Copied from rust/onair_kris/src/ldpc.rs (that crate installs a libc global allocator, so it cannot be linked into the app; see README).
+#![allow(clippy::needless_range_loop)]
 
 //! The Kris LDPC family: systematic quasi-cyclic IRA codes with a dual-diagonal parity part.
 //!
@@ -32,7 +33,7 @@ pub fn info_len(n: usize, rate: usize) -> Option<usize> {
         return None;
     }
     let (a, b) = RATES[rate];
-    if (n * a) % b != 0 {
+    if !(n * a).is_multiple_of(b) {
         return None;
     }
     Some(n * a / b)
@@ -48,7 +49,7 @@ pub fn lifting(n: usize, k: usize) -> usize {
     let g = gcd(n, k);
     let mut d = pref;
     while d > 1 {
-        if g % d == 0 {
+        if g.is_multiple_of(d) {
             return d;
         }
         d -= 1;
