@@ -12,6 +12,7 @@
 use onair_core::{ModeDef, ModeInfo};
 
 pub mod railway;
+pub mod tdscdma;
 pub mod util;
 
 const GROUP: &str = "Cellular & Rail";
@@ -74,6 +75,31 @@ pub const MODES: &[ModeDef] = &[
                 0.0,
                 0.0,
                 false,
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: tdscdma::TDSCDMA,
+            name: "TD-SCDMA cells",
+            group: GROUP,
+            blurb: "TD-SCDMA (3G TDD, 1.28 Mcps) cells in a 1.6 MHz channel: the downlink pilot's SYNC-DL code (code group), the cell parameter (scrambling code and midamble) from time slot 0, the frame parity and P-CCPCH position from the SYNC-DL phases, level and carrier offset. Receive only; the broadcast channel is not decoded",
+            default_frequency: 2017.4e6,
+            sample_rate: tdscdma::phy::FS,
+            source_rate: tdscdma::phy::FS,
+            bandwidth: 1.6e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "td-scdma tdscdma 3g tdd china mobile 1.28 mcps dwpts sync-dl midamble cell parameter code group band a f 2010 1880",
+        },
+        receiver: || Box::new(tdscdma::rx::TdscdmaReceiver::new()),
+        generator: Some(|| {
+            Box::new(tdscdma::testsig::TdscdmaGen::new(
+                &tdscdma::testsig::test_cells(),
+                0.0,
+                10.0,
+                0.0,
                 1,
             ))
         }),

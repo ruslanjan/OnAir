@@ -144,6 +144,89 @@ pub fn scale_rms(v: &mut [Complex32], rms: f64) {
     }
 }
 
+/// A looped test signal: one clean loop per transmitter, each turned by its own carrier offset (continuous across
+/// the loop), read with an optional sample clock error (cubic interpolation), scaled, plus fresh white noise.
+pub struct LoopGen {
+    loops: Vec<(Vec<Complex32>, f64)>,
+    rate: f64,
+    pos: f64,
+    step: f64,
+    n: u64,
+    gain: f32,
+    sigma: f64,
+    rng: Rng,
+}
+
+impl LoopGen {
+    /// `loops`: (samples, carrier offset Hz), all the same length. The sum is scaled to an RMS of `rms`; `snr_db` over the
+    /// whole band (>= 200: no noise); `clock_ppm`: the transmitters' clock error.
+    pub fn new(
+        loops: Vec<(Vec<Complex32>, f64)>,
+        rate: f64,
+        rms: f64,
+        snr_db: f64,
+        clock_ppm: f64,
+        seed: u64,
+    ) -> LoopGen {
+        let len = loops.iter().map(|l| l.0.len()).min().unwrap_or(0);
+        let p: f64 = (0..len)
+            .map(|i| f64::from(loops.iter().map(|l| l.0[i]).sum::<Complex32>().norm_sqr()))
+            .sum::<f64>()
+            / len.max(1) as f64;
+        let gain = if p > 0.0 { rms / p.sqrt() } else { 0.0 };
+        let sigma = if snr_db.is_nan() || snr_db >= 200.0 {
+            0.0
+        } else {
+            (rms * rms * 10f64.powf(-snr_db / 10.0) / 2.0).sqrt()
+        };
+        LoopGen {
+            loops,
+            rate,
+            pos: 0.0,
+            step: 1.0 + clock_ppm * 1e-6,
+            n: 0,
+            gain: gain as f32,
+            sigma,
+            rng: Rng::new(seed),
+        }
+    }
+
+    pub fn fill(&mut self, out: &mut [Complex32]) {
+        let len = self.loops.iter().map(|l| l.0.len()).min().unwrap_or(0);
+        if len < 4 {
+            out.fill(Complex32::new(0.0, 0.0));
+            return;
+        }
+        for o in out.iter_mut() {
+            let k = self.pos as usize;
+            let fr = (self.pos - k as f64) as f32;
+            let w = [
+                -fr * (fr - 1.0) * (fr - 2.0) / 6.0,
+                (fr + 1.0) * (fr - 1.0) * (fr - 2.0) / 2.0,
+                -(fr + 1.0) * fr * (fr - 2.0) / 2.0,
+                (fr + 1.0) * fr * (fr - 1.0) / 6.0,
+            ];
+            let t = self.n as f64 / self.rate;
+            let mut v = Complex32::new(0.0, 0.0);
+            for (l, cfo) in &self.loops {
+                let s = if fr == 0.0 {
+                    l[k % len]
+                } else {
+                    (0..4).map(|j| l[(k + len + j - 1) % len] * w[j]).sum()
+                };
+                let ph = 2.0 * PI * (cfo * t).fract();
+                v += s * Complex32::new(ph.cos() as f32, ph.sin() as f32);
+            }
+            *o = v * self.gain + self.rng.noise(self.sigma);
+            self.n += 1;
+            self.pos += self.step;
+            if self.pos >= len as f64 {
+                self.pos -= len as f64;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 pub mod testing {
     //! The driver the mode tests share.
