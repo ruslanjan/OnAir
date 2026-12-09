@@ -225,6 +225,9 @@ pub struct Settings {
     pub ppm: f64,
     /// Spectrum zoom: 1 = the whole band (panorama), up to [`MAX_ZOOM`].
     pub zoom: f32,
+    /// Share of the height of the middle that the spectrum takes (the rest
+    /// is the waterfall).
+    pub spec_frac: f32,
     /// Labels on the spectrum (channel, band edges).
     pub show_labels: bool,
     /// The right panel shows only the main settings of the mode.
@@ -272,6 +275,7 @@ impl Default for Settings {
             bias_tee: false,
             ppm: 0.0,
             zoom: 1.0,
+            spec_frac: 0.42,
             show_labels: true,
             simple: true,
             tune_step: 0.0,
@@ -326,6 +330,7 @@ impl Settings {
             self.zoom = 1.0;
         }
         self.zoom = self.zoom.clamp(1.0, MAX_ZOOM);
+        self.spec_frac = if self.spec_frac.is_finite() { self.spec_frac.clamp(0.15, 0.85) } else { 0.42 };
         if !TUNE_STEPS.contains(&self.tune_step) {
             self.tune_step = 0.0;
         }

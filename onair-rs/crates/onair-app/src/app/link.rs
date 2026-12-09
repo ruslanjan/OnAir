@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! The app's side of the engine: start it, send it each setting once per
+//! change, and read its latest state. The app never waits on the engine.
+
+use super::{CENTER_PERIOD, DECODES_PER_FRAME, DEVICE_PERIOD, GRACE, OnAirApp, SPECTRUM_FPS, Sent, TEXT_PER_FRAME, central};
+use crate::engine_slot::EngineSlot;
+use onair_core::SourceKind;
+use onair_engine::{Command, EngineConfig, Snapshot};
+use std::sync::Arc;
+use std::time::Instant;
+
+impl OnAirApp {
+    pub(super) fn spawn_engine(&mut self, start_now: bool) {
+        self.engine.shutdown();
+        let source = match self.s.source.to_kind() {
+            Ok(k) => k,
+            Err(e) => {
+                self.source_error = Some(e);
+                SourceKind::TestSignal(self.s.mode)
+            }
+        };
+        let cfg = EngineConfig {
+            source: source.clone(),
+            mode: self.s.mode,
+            offset: self.s.offset,
+            fft_size: self.s.fft_size,
+            spectrum_fps: SPECTRUM_FPS,
+            audio: true,
+            unpaced: false,
+        };
+        self.engine = EngineSlot::spawn(cfg, start_now);
+        self.tune_seq = 0;
+        self.sent = Sent {
+            source: Some(source),
+            mode: Some(self.s.mode),
+            offset: Some(self.s.offset),
+            fft: Some(self.s.fft_size),
+            ..Sent::default()
+        };
+        self.waterfall.clear();
+        self.spectrum.reset_peak();
+        self.send_saved_params();
+        self.attach_panels();
+        let tap = Box::new(central::RepaintTap(self.egui_ctx.clone()));
+        self.repaint_tap = self.engine.is_ok() && self.engine.add_tap(tap).is_some();
+        self.poke();
+    }
+
+    /// Send the settings the user changed earlier for the current mode.
+    pub(super) fn send_saved_params(&mut self) {
+        let saved = self.s.params.get(self.s.mode.0).cloned().unwrap_or_default();
+        for (key, value) in saved {
+            self.send(Command::SetParam { key, value });
+        }
+    }
+
+    /// A setting changed in the Settings tab: remember it and send it.
+    pub(super) fn set_param(&mut self, key: String, value: String) {
+        self.s.params.entry(self.s.mode.0.to_owned()).or_default().insert(key.clone(), value.clone());
+        self.send(Command::SetParam { key, value });
+    }
+
+    /// Poll the engine for a short while (after a command).
+    pub(super) fn poke(&mut self) {
+        self.poll_until = Some(Instant::now() + GRACE);
+    }
+
+    pub(super) fn send(&mut self, cmd: Command) -> bool {
+        self.poke();
+        self.engine.send(cmd)
+    }
+
+    /// Send the source form to the engine (or show what is wrong with it).
+    pub(super) fn apply_source(&mut self) {
+        match self.s.source.to_kind() {
+            Ok(k) => {
+                self.source_error = None;
+                if self.engine.is_ok() && self.send(Command::SetSource(k.clone())) {
+                    self.sent.source = Some(k);
+                    self.waterfall.clear();
+                    self.spectrum.reset_peak();
+                }
+            }
+            Err(e) => self.source_error = Some(e),
+        }
+    }
+
+    pub(super) fn start(&mut self) {
+        if !self.engine.is_ok() {
+            self.spawn_engine(true);
+            return;
+        }
+        self.apply_source();
+        if self.source_error.is_none() {
+            self.sync();
+            self.send(Command::Start);
+        }
+    }
+
+    pub(super) fn stop(&mut self) {
+        self.send(Command::Stop);
+    }
+
+    /// Send every setting that changed since it was last sent.
+    pub(super) fn sync(&mut self) {
+        if !self.engine.is_ok() {
+            return;
+        }
+        let s = self.s.clone();
+        macro_rules! push {
+            ($field:ident, $value:expr, $cmd:expr) => {
+                if self.sent.$field != Some($value) {
+                    if self.send($cmd) {
+                        self.sent.$field = Some($value);
+                    }
+                }
+            };
+        }
+        if self.sent.mode != Some(s.mode) && self.send(Command::SetMode(s.mode)) {
+            self.sent.mode = Some(s.mode);
+            self.send_saved_params();
+        }
+        // a drag sends many centres: the radio gets at most one per CENTER_PERIOD
+        if self.sent.center != Some(s.center) {
+            if self.last_center_send.is_none_or(|t| t.elapsed() >= CENTER_PERIOD) {
+                push!(center, s.center, Command::SetCenter(s.center));
+                self.last_center_send = Some(Instant::now());
+            } else {
+                self.poke();
+            }
+        }
+        push!(offset, s.offset, Command::SetOffset(s.offset));
+        // gain and ppm go to the device: at most 5 per second while a slider moves
+        let device_ready = self.last_device_send.is_none_or(|t| t.elapsed() >= DEVICE_PERIOD);
+        let device_pending = self.sent.gain != Some(s.gain()) || self.sent.ppm != Some(s.ppm);
+        if device_pending && device_ready {
+            push!(gain, s.gain(), Command::SetGain(s.gain()));
+            push!(ppm, s.ppm, Command::SetPpm(s.ppm));
+            self.last_device_send = Some(Instant::now());
+        } else if device_pending {
+            self.poke();
+        }
+        push!(dc_removal, s.dc_removal, Command::SetDcRemoval(s.dc_removal));
+        if self.sent.bias_tee != Some(s.bias_tee) && (s.bias_tee || self.sent.bias_tee.is_some()) {
+            // the bias-tee is sent once the user turned it on (off is the radio's own default)
+            if self.send(Command::SetBiasTee(s.bias_tee)) {
+                self.sent.bias_tee = Some(s.bias_tee);
+            }
+        }
+        push!(volume, s.volume, Command::SetVolume(s.volume));
+        push!(muted, s.muted, Command::SetMute(s.muted));
+        push!(station, s.station.clone(), Command::SetStation(s.station.clone()));
+        if self.sent.fft != Some(s.fft_size) && self.send(Command::SetFftSize(s.fft_size)) {
+            self.sent.fft = Some(s.fft_size);
+            self.waterfall.clear();
+            self.spectrum.reset_peak();
+        }
+    }
+
+    /// Read the latest state of the engine.
+    pub(super) fn poll(&mut self) {
+        let had_engine = self.engine.is_ok();
+        if let Some(snap) = self.engine.snapshot() {
+            if snap.tune_seq != self.tune_seq {
+                // the engine tuned by itself (a receiver or a tap): follow it
+                self.tune_seq = snap.tune_seq;
+                if snap.center.is_finite() && snap.center > 0.0 {
+                    self.s.center = snap.center;
+                    self.sent.center = Some(snap.center);
+                }
+                self.s.offset = snap.offset;
+                self.sent.offset = Some(snap.offset);
+            }
+            self.snap = snap;
+            let d = self.engine.take_decodes(DECODES_PER_FRAME);
+            let t = self.engine.take_text(TEXT_PER_FRAME);
+            self.frame_decodes.clear();
+            self.frame_text.clear();
+            if !self.panels.is_empty() {
+                self.frame_decodes.extend_from_slice(&d);
+                self.frame_text.extend_from_slice(&t);
+            }
+            self.decodes.log.extend(d);
+            self.text.push(t);
+        } else if had_engine {
+            // the engine failed just now: show it as stopped
+            self.snap = Arc::new(Snapshot::default());
+        }
+    }
+}

@@ -17,6 +17,7 @@ Licence: GPL-3.0-or-later. Based on OnAir by Kristijonas Adomaitis - https://on-
 | `scanner` | `ScannerTap` (`SPECTRUM \| STATUS \| STATE`): tune, settle, listen, hold, hang, dwell, priority visits, hits. It sends `SetCenter` / `SetOffset` / `SetMode` through `TapCtx::send`. | `engine/scanner.cpp`, the retune-and-listen part of `fastscan/hunt.cpp` |
 | `hitlog` | The hit log: JSON lines with rotation, CSV export. `HitWriter` writes on its own thread. | `scan/hit_log.cpp` |
 | `sweep` | `SweepTap`: steps the centre, averages the engine's spectrum frames per step, joins them on one bin grid, noise floor, signal finder, signal log, CSV files, sweep compare. | `sweep/sweep.cpp`, `sweep_io.cpp`, `panorama.cpp` |
+| `fastscan` | The scan of a range ("390-600", "Whole span"): `FastScanTap` (`IQ \| STATE`) steps the centre, drops the settle samples, averages its own FFTs per step, keeps current / average / max / min / floor traces with coverage, finds channels over the floor (hit tracker, confirmation, spur / image / DC flags, rough type), lockout and priority. The UI uses `FastScanHandle` (commands in, `FastScanSnapshot` out). | `fastscan/plan.cpp`, `floor.cpp`, `hits.cpp`, `qualify.cpp`, `profile.cpp`, `radio_caps.cpp`, the per-step part of `scanner.cpp` |
 | `sched` | Scheduler: once, every N seconds, daily, weekly, cron; overlap, missed runs, disk guard, file names, JSON. `SchedRunner` runs it on its own thread with the wall clock. | `sched/sched.cpp` |
 | `trigger` | Record-on-decode rules, the clip planner, the oldest-first disk limit, SigMF annotations. | `trigger/trigger.cpp` |
 | `watchlist` | Aircraft, ships, APRS calls, frequencies and words; alerts with rate limit, cooldown and quiet hours; ntfy / Telegram / webhook requests are built (not sent). | `watchlist/watchlist.cpp` |
@@ -37,6 +38,9 @@ threads. All queues are bounded; a full queue drops the item and counts it.
 
 `cargo test -p onair-scan`. Each module has known-answer tests. Nothing needs a radio or the network.
 
+* Fast scan: a fake engine loop retunes a simulated band with tones at known frequencies over 4 steps; the tones are found within
+  one bin, the trace covers the range, stop tunes back; a source that does not retune; lockout and priority. One test runs the
+  real engine on the simulated radio (`bandsim` driver of `onair-sdr`).
 * Scanner and sweep: a fake engine loop calls `Tap::event` with made-up spectrum, status and state events and checks the commands
   (retune, offset, mode), the squelch, dwell, hang and settle times, priority visits, lockouts and the joined sweep trace.
 * Lockout: three empty opens lock, the ageing schedule, a proven open clears, timed and permanent locks, the noise guard.
@@ -50,8 +54,8 @@ threads. All queues are bounded; a full queue drops the item and counts it.
 ## Not ported
 
 * `scan/learn.cpp`, `learnwire.cpp` (learn mode), `spur_db.cpp` (spur database), `trace.cpp`, `radio_pool.cpp`, `log_view.cpp`.
-* `fastscan/` except the retune-and-listen loop: firmware sweep (`fwsweep`), floor profiles, qualify, radio capabilities, plans,
-  fast-scan recording.
+* From `fastscan/`: the HackRF firmware sweep (`fwsweep`), the floor file, fast-scan recording, "name new signals", the smart
+  revisit order, the measured settle time (`calibrateSettle`). The hunt (`hunt.cpp`) is the `scanner` part.
 * `sweep/station_health.cpp`, `sweep/survey.cpp`.
 * `sched/recmgr.cpp` (the recording manager). The scheduler asks the panel to tune; recording needs the `audio` package.
 * `automation/catalog.cpp`, `recipes.cpp`, `script.cpp`; the `run` action (start a program) is always refused. `json_mini.cpp` is

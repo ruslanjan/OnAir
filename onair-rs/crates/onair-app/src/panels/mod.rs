@@ -183,6 +183,9 @@ pub struct PanelCtx<'a> {
     pub center: Hz,
     pub offset: Hz,
     pub station: &'a Station,
+    /// The user asked on the spectrum to identify the signal in this region
+    /// (low and high edge, Hz from the centre). The identifier panel takes it.
+    pub identify: Option<(Hz, Hz)>,
     pub(crate) requests: &'a mut Requests,
 }
 
@@ -327,6 +330,7 @@ mod tests {
             center: 100e6,
             offset: 0.0,
             station: &st,
+            identify: None,
             requests: &mut r,
         };
         assert!(!cx.send(Command::SetCenter(1.0)));

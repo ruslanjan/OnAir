@@ -18,6 +18,7 @@ pub mod automation;
 pub mod autoparam;
 pub mod event;
 pub mod expr;
+pub mod fastscan;
 pub mod hitlog;
 pub mod lists;
 pub mod lockout;
