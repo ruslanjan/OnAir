@@ -224,7 +224,7 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
         ui.add_enabled(!s.muted, egui::Slider::new(&mut s.volume, 0.0..=1.0).show_value(false))
             .on_hover_text(format!("Volume {:.0} %", s.volume * 100.0));
         ui.label(format!("{:>3.0} %", s.volume * 100.0));
-        let r = ui.add(egui::Button::new("Clean-up").selected(st.cleanup_on)).on_hover_text(crate::widgets::cleanup::BUTTON_TIP);
+        let r = sliders_button(ui, st.cleanup_on).on_hover_text(crate::widgets::cleanup::BUTTON_TIP);
         out.cleanup_clicked = r.clicked();
         out.cleanup_button = Some(r.rect);
         if !has_audio {
@@ -238,6 +238,24 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
     });
     ui.add_space(2.0);
     out
+}
+
+/// The audio clean-up button: a small "sliders" icon (as the C++ app),
+/// filled while the clean-up is on.
+fn sliders_button(ui: &mut Ui, on: bool) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(vec2(24.0, 22.0), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Audio cleanup"));
+    let v = ui.style().interact_selectable(&r, on);
+    ui.painter().rect_filled(rect, CornerRadius::same(3), v.weak_bg_fill);
+    let stroke = egui::Stroke::new(1.5, v.fg_stroke.color);
+    for (i, k) in [0.3f32, 0.7, 0.45].into_iter().enumerate() {
+        let y = rect.top() + 6.0 + i as f32 * 5.0;
+        let (x0, x1) = (rect.left() + 5.0, rect.right() - 5.0);
+        ui.painter().line_segment([pos2(x0, y), pos2(x1, y)], stroke);
+        let x = x0 + (x1 - x0) * k;
+        ui.painter().line_segment([pos2(x, y - 2.0), pos2(x, y + 2.0)], egui::Stroke::new(2.5, v.fg_stroke.color));
+    }
+    r
 }
 
 /// "ADC level" and a row of segments; the peak holds for 1.5 s.

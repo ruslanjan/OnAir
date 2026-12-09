@@ -21,8 +21,27 @@ pub(super) struct MoreUi {
     pub show: Option<String>,
     pub radio: RadioUi,
     pub tuner: TunerUi,
-    /// The pop-up of `show` was opened.
+    /// The part of `show` was opened.
     opened: bool,
+    /// Frames that scrolled to it.
+    frames: u32,
+}
+
+impl MoreUi {
+    /// `Some(true)` in the first frames when `show` names this part (a
+    /// collapsing header opens for the screenshot), else None.
+    pub fn show_once(&self, part: &str) -> Option<bool> {
+        (self.show.as_deref() == Some(part) && !self.opened).then_some(true)
+    }
+
+    /// Scroll the left panel to the part that `show` names (once).
+    pub fn scroll_once(&mut self, part: &str, header: &egui::Response) {
+        if self.show.as_deref() == Some(part) && !self.opened {
+            header.scroll_to_me(Some(egui::Align::TOP));
+            self.frames += 1;
+            self.opened = self.frames > 3;
+        }
+    }
 }
 
 impl OnAirApp {
@@ -33,8 +52,10 @@ impl OnAirApp {
         let id = popup_id();
         if clicked {
             egui::Popup::toggle_id(&ctx, id);
-        } else if !self.more.opened && self.more.show.as_deref() == Some("cleanup") {
+        } else if !self.more.opened && self.more.show.as_deref().is_some_and(|s| s.starts_with("cleanup")) {
+            // screenshots: "cleanup" or "cleanup-advanced"
             egui::Popup::open_id(&ctx, id);
+            self.s.cleanup_advanced |= self.more.show.as_deref() == Some("cleanup-advanced");
             self.more.opened = true;
         }
         let snap = Arc::clone(&self.snap);

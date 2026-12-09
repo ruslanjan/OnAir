@@ -280,7 +280,10 @@ impl OnAirApp {
                 self.s.ham_tab = n;
             }
         }
-        if let Some(d) = &opts.device {
+        if opts.device.as_deref() == Some("rtlusb") {
+            // the RTL-SDR on USB (screenshots of its Radio settings)
+            self.s.source.kind = SourceType::RtlUsb;
+        } else if let Some(d) = &opts.device {
             let (driver, args) = d.split_once(':').unwrap_or((d.as_str(), ""));
             self.s.source.kind = SourceType::Device;
             self.s.source.device_driver = driver.to_owned();

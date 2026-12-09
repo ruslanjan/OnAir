@@ -63,14 +63,17 @@ impl OnAirApp {
             CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| self.gain_part(ui));
             CollapsingHeader::new(RichText::new("Corrections").strong()).default_open(true).show(ui, |ui| self.corrections_part(ui));
             CollapsingHeader::new(RichText::new("Antenna power").strong()).default_open(true).show(ui, |ui| self.antenna_part(ui));
-            let radio_open = self.more.show.as_deref() == Some("radio");
-            CollapsingHeader::new(RichText::new("Radio settings").strong()).default_open(radio_open).show(ui, |ui| self.radio_part(ui));
+            let r = CollapsingHeader::new(RichText::new("Radio settings").strong())
+                .open(self.more.show_once("radio"))
+                .show(ui, |ui| self.radio_part(ui));
+            self.more.scroll_once("radio", &r.header_response);
             CollapsingHeader::new(RichText::new("Presets").strong()).default_open(true).show(ui, |ui| {
                 if !self.panel_slot(ui, Slot::Presets) {
                     ui.weak("No presets in this build");
                 }
             });
-            CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
+            let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
+            self.more.scroll_once("tuner", &r.header_response);
             CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
                 if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
                     self.mode_changed();
