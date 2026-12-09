@@ -11,6 +11,7 @@ mod colormap;
 mod engine_slot;
 mod format;
 mod panels;
+mod radio_saved;
 mod settings;
 mod shot;
 mod widgets;

@@ -8,15 +8,13 @@
 //! radio.
 
 use super::OnAirApp;
-use crate::format::{format_rate, parse_freq_mhz};
+use crate::format::format_rate;
 use crate::panels::Slot;
 use crate::widgets::mode_picker::mode_tree;
+use crate::widgets::radio_settings::{self, NOT_THIS_RADIO};
 use crate::widgets::source::source_section;
 use egui::{CollapsingHeader, RichText, Ui};
 use onair_modes::registry;
-
-/// The reason a control is off when the open radio does not have it.
-const NOT_THIS_RADIO: &str = "The radio that is open now does not have this setting.";
 
 impl OnAirApp {
     /// Diagnostics for a bug report: version, source, mode, state, errors.
@@ -63,7 +61,8 @@ impl OnAirApp {
             CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| self.gain_part(ui));
             CollapsingHeader::new(RichText::new("Corrections").strong()).default_open(true).show(ui, |ui| self.corrections_part(ui));
             CollapsingHeader::new(RichText::new("Antenna power").strong()).default_open(true).show(ui, |ui| self.antenna_part(ui));
-            CollapsingHeader::new(RichText::new("Radio settings").strong()).default_open(false).show(ui, |ui| self.radio_part(ui));
+            let title = radio_settings::title(self.s.radio.changed(self.s.ppm));
+            CollapsingHeader::new(RichText::new(title).strong()).id_salt("side-radio-settings").default_open(false).show(ui, |ui| self.radio_part(ui));
             CollapsingHeader::new(RichText::new("Presets").strong()).default_open(true).show(ui, |ui| {
                 if !self.panel_slot(ui, Slot::Presets) {
                     ui.weak("No presets in this build");
@@ -147,7 +146,6 @@ impl OnAirApp {
     }
 
     fn corrections_part(&mut self, ui: &mut Ui) {
-        let controls = self.snap.controls;
         egui::Grid::new("side-corrections").num_columns(2).show(ui, |ui| {
             ui.weak("DC spike");
             egui::ComboBox::from_id_salt("side-dc")
@@ -165,12 +163,6 @@ impl OnAirApp {
             ui.add_enabled(false, egui::Checkbox::new(&mut iq, "IQ correction"))
                 .on_disabled_hover_text("IQ imbalance correction is not in the Rust engine yet.");
             ui.end_row();
-            ui.weak("PPM");
-            let ok = controls.is_none_or(|c| c.ppm);
-            ui.add_enabled(ok, egui::DragValue::new(&mut self.s.ppm).range(-1000.0..=1000.0).speed(0.1).max_decimals(1))
-                .on_hover_text("Frequency correction of the radio's clock, in parts per million")
-                .on_disabled_hover_text(NOT_THIS_RADIO);
-            ui.end_row();
         });
     }
 
@@ -181,54 +173,5 @@ impl OnAirApp {
                 "Send DC power up the antenna cable (for an active antenna or an LNA). Do not use it with a plain antenna on a DC short.",
             )
             .on_disabled_hover_text(NOT_THIS_RADIO);
-    }
-
-    fn radio_part(&mut self, ui: &mut Ui) {
-        egui::Grid::new("side-radio").num_columns(2).show(ui, |ui| {
-            ui.weak("Direct sampling");
-            ui.add_enabled_ui(false, |ui| {
-                egui::ComboBox::from_id_salt("side-direct").selected_text("Off").show_ui(ui, |_| {});
-            })
-            .response
-            .on_disabled_hover_text("Direct sampling (HF on an RTL-SDR) is not in the Rust sources yet.");
-            ui.end_row();
-            ui.weak("FFT size");
-            egui::ComboBox::from_id_salt("side-fft").selected_text(self.s.fft_size.to_string()).show_ui(ui, |ui| {
-                for n in crate::settings::FFT_SIZES {
-                    ui.selectable_value(&mut self.s.fft_size, n, n.to_string());
-                }
-            });
-            ui.end_row();
-        });
-        if ui.button("Rig control…").on_hover_text("A CAT radio next to the receiver").clicked() {
-            self.open_panel("sdr_rig");
-        }
-    }
-
-    fn tuner_part(&mut self, ui: &mut Ui) {
-        let rate = self.band().rate;
-        ui.horizontal(|ui| {
-            ui.weak("RATE");
-            ui.add_enabled_ui(false, |ui| {
-                egui::ComboBox::from_id_salt("side-rate").selected_text(format_rate(rate)).width(110.0).show_ui(ui, |_| {});
-            })
-            .response
-            .on_disabled_hover_text("The sample rate follows the mode: each mode asks the radio for the rate it needs.");
-        });
-        ui.horizontal(|ui| {
-            ui.weak("Centre");
-            let buf = self.center_text.get_or_insert_with(|| format!("{:.6}", self.s.center / 1e6));
-            let resp = ui.add(egui::TextEdit::singleline(buf).id_salt("center-mhz").desired_width(110.0));
-            if resp.lost_focus() {
-                if let Some(f) = parse_freq_mhz(buf) {
-                    self.s.center = f;
-                }
-                self.center_text = None;
-            } else if !resp.has_focus() {
-                self.center_text = Some(format!("{:.6}", self.s.center / 1e6));
-            }
-            ui.label("MHz");
-        });
-        self.panel_slot(ui, Slot::KnownFrequencies);
     }
 }

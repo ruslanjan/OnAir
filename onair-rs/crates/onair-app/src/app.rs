@@ -18,7 +18,9 @@ mod pages;
 mod platform;
 mod plot_mouse;
 mod right;
+mod calibrate;
 mod settings_window;
+mod side_radio;
 mod side;
 mod status;
 mod whole_span;
@@ -74,6 +76,9 @@ struct Sent {
     bias_tee: Option<bool>,
     ppm: Option<f64>,
     cleanup: Option<CleanupBank>,
+    radio: Option<onair_core::RadioSettings>,
+    rate: Option<Option<f64>>,
+    second: Option<Option<onair_engine::SecondSpec>>,
 }
 
 /// Least time between two device commands that a slider sends (gain, ppm):
@@ -181,6 +186,10 @@ pub struct OnAirApp {
     /// the panels in this frame (see `panels::PanelCtx::new_memories`).
     memories_next: Vec<crate::panels::NewMemory>,
     memories_in: Vec<crate::panels::NewMemory>,
+    /// The Calibrate window of the Radio settings.
+    cal: calibrate::CalUi,
+    /// Text of the fields of the Tuner section.
+    tuner_text: crate::widgets::tuner::TunerText,
 }
 
 impl OnAirApp {
@@ -242,6 +251,8 @@ impl OnAirApp {
             page_panels: Vec::new(),
             memories_next: Vec::new(),
             memories_in: Vec::new(),
+            cal: calibrate::CalUi::default(),
+            tuner_text: Default::default(),
         };
         if let Some(st) = cc.storage
             && app.shot.is_none()
@@ -391,6 +402,7 @@ impl eframe::App for OnAirApp {
         menu::station_window(&ctx, &mut self.station_open, &mut self.s.station);
         self.settings_ui(&ctx);
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
+        self.calibrate_window(&ctx);
         self.run_panels(&ctx);
 
         self.sync();

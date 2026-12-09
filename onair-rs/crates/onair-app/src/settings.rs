@@ -243,6 +243,8 @@ pub struct Settings {
     pub cleanup: CleanupBank,
     /// The Audio cleanup pop-up shows the Advanced tab.
     pub cleanup_advanced: bool,
+    /// The Radio settings and the Tuner section (rate per mode, second mode).
+    pub radio: crate::radio_saved::RadioSaved,
 }
 
 /// Highest spectrum zoom.
@@ -291,6 +293,7 @@ impl Default for Settings {
             codec_dir: String::new(),
             cleanup: CleanupBank::default(),
             cleanup_advanced: false,
+            radio: Default::default(),
         }
     }
 }
@@ -327,6 +330,7 @@ impl Settings {
             self.volume = d.volume;
         }
         self.volume = self.volume.clamp(0.0, 1.0);
+        self.radio = self.radio.sanitized();
         // a hand-edited bank: one entry per kind, each value in its range
         self.cleanup.profiles.truncate(AudioProfile::ALL.len());
         for p in AudioProfile::ALL {
