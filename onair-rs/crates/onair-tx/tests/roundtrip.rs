@@ -163,12 +163,14 @@ fn adsb_decodes_after_tx() {
 
 #[test]
 fn rtty_decodes_after_tx() {
-    round_trip("rtty", 8.0, 96_000.0, 10_000.0);
+    // one loop of the test text is about 9 s
+    round_trip("rtty", 20.0, 48_000.0, 8_000.0);
 }
 
 #[test]
 fn psk31_decodes_after_tx() {
-    round_trip("psk31", 8.0, 96_000.0, 10_000.0);
+    // a decode needs a full line of the test band
+    round_trip("psk31", 30.0, 48_000.0, 8_000.0);
 }
 
 #[test]

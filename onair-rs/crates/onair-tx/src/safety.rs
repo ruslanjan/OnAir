@@ -10,7 +10,7 @@
 //! * Radio output is off by default ([`SafetyConfig::radio_output`]). The panel never saves it as on.
 //! * A radio transmission needs a licence class, a valid call sign, a signal wholly inside one band of that class,
 //!   a power at or below the band's limit, a duration at or below the time limit, and room in the duty-cycle window.
-//! * The station identifies itself (a CW identification, see [`crate::cwid`]) at most every
+//! * The station identifies itself (a CW identification, see [`crate::payload::CwId`]) at most every
 //!   [`SafetyConfig::id_interval_s`] seconds and at the end. A radio transmission cannot turn this off.
 //! * The stop of a session always works (see [`crate::session`]).
 //!
