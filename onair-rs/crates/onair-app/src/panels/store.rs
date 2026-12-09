@@ -1447,7 +1447,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let mut h = HistoryPanel::new(Rc::default());
+        let h = HistoryPanel::new(Rc::default());
         h.sh.borrow_mut().settings.max_days = 7;
         let s = h.save().unwrap();
         let mut h2 = HistoryPanel::new(Rc::default());
