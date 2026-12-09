@@ -7,6 +7,7 @@
 pub mod common;
 pub mod ltr;
 pub mod mpt1327;
+pub mod opensky;
 #[cfg(test)]
 mod testutil;
 pub mod tetradmo;
@@ -65,5 +66,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: tetradmo::receiver,
         generator: Some(tetradmo::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: opensky::ID,
+            name: "OpenSky identifier",
+            group: "Two-way Radio",
+            blurb: "OpenSky: identification only, the channel is measured and nothing is decoded",
+            default_frequency: 851.0125e6,
+            sample_rate: 96_000.0,
+            source_rate: 240_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "opensky macom harris fmp",
+        },
+        receiver: opensky::receiver,
+        generator: Some(opensky::generator),
     },
 ];
