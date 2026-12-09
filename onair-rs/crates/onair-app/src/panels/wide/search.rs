@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! The search for transponders and signals.
+
+use super::*;
+
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(default)]
+pub(super) struct SearchSaved {
+    on: bool,
+    cfg: AutoConfig,
+}
+
+pub(super) struct Search {
+    wide: Rc<Wide>,
+    on: bool,
+    cfg: AutoConfig,
+    /// The settings differ from what the worker has.
+    changed: bool,
+    known_mode: ModeId,
+    known_mhz: f64,
+    search: String,
+    fallback_search: String,
+    /// Per entry: the mode picked to give it by hand.
+    pick: HashMap<u32, ModeId>,
+}
+
+impl Search {
+    pub(super) fn new(wide: Rc<Wide>) -> Search {
+        Search {
+            wide,
+            on: false,
+            cfg: AutoConfig::default(),
+            changed: false,
+            known_mode: ModeId("pocsag"),
+            known_mhz: 0.0,
+            search: String::new(),
+            fallback_search: String::new(),
+            pick: HashMap::new(),
+        }
+    }
+
+    pub(super) fn apply(&mut self) {
+        self.wide.set_auto(self.on.then(|| self.cfg.clone()));
+        self.changed = false;
+    }
+}
+
+impl Panel for Search {
+    fn id(&self) -> &'static str {
+        "wide_search"
+    }
+    fn title(&self) -> &str {
+        "Wide search"
+    }
+    fn group(&self) -> PanelGroup {
+        PanelGroup::Radio
+    }
+
+    fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
+        let st = self.wide.status();
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .checkbox(&mut self.on, "Find and decode the carriers of the span")
+                .changed()
+            {
+                self.apply();
+            }
+            if st.auto_on {
+                ui.label(format!(
+                    "{} carriers, floor {:.0} dBFS",
+                    st.auto.len(),
+                    st.noise_db
+                ));
+            }
+        });
+        ui.collapsing("Settings", |ui| {
+            let mut ch = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Raster");
+                egui::ComboBox::from_id_salt("wide-search-step")
+                    .selected_text(format!("{} kHz", self.cfg.step_hz / 1e3))
+                    .show_ui(ui, |ui| {
+                        for s in [6_250.0, 12_500.0, 25_000.0, 100_000.0, 200_000.0] {
+                            ch |= ui
+                                .selectable_value(
+                                    &mut self.cfg.step_hz,
+                                    s,
+                                    format!("{} kHz", s / 1e3),
+                                )
+                                .changed();
+                        }
+                    });
+                ui.label("threshold");
+                ch |= ui
+                    .add(
+                        egui::DragValue::new(&mut self.cfg.on_db)
+                            .range(3.0..=40.0)
+                            .suffix(" dB"),
+                    )
+                    .changed();
+                ui.label("at most");
+                ch |= ui
+                    .add(egui::DragValue::new(&mut self.cfg.max_carriers).range(1..=64))
+                    .changed();
+                ui.label("carriers, hold");
+                ch |= ui
+                    .add(
+                        egui::DragValue::new(&mut self.cfg.hold_sec)
+                            .range(0.0..=600.0)
+                            .suffix(" s"),
+                    )
+                    .changed();
+            });
+            ui.horizontal_wrapped(|ui| {
+                ch |= ui
+                    .checkbox(
+                        &mut self.cfg.analogue,
+                        "AM / NFM receivers for analogue carriers",
+                    )
+                    .changed();
+                ch |= ui
+                    .checkbox(&mut self.cfg.airband, "Air band (118 to 137 MHz) is AM")
+                    .changed();
+            });
+            ui.horizontal_wrapped(|ui| {
+                let mut fb = registry::lookup(&self.cfg.fallback)
+                    .map(|d| d.info.id)
+                    .unwrap_or(ModeId(""));
+                let mut use_fb = !self.cfg.fallback.is_empty();
+                ch |= ui
+                    .checkbox(&mut use_fb, "Unidentified carriers get")
+                    .changed();
+                if use_fb {
+                    if fb.0.is_empty() {
+                        fb = ModeId("nfm");
+                    }
+                    mode_picker(
+                        ui,
+                        "wide-search-fallback",
+                        &mut fb,
+                        &mut self.fallback_search,
+                    );
+                    if self.cfg.fallback != fb.0 {
+                        self.cfg.fallback = fb.0.to_owned();
+                        ch = true;
+                    }
+                } else if !self.cfg.fallback.is_empty() {
+                    self.cfg.fallback.clear();
+                    ch = true;
+                }
+            });
+            ui.label("Known channels (a carrier within 7 kHz gets this mode):");
+            let mut del = None;
+            for (i, (hz, m)) in self.cfg.known.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.label(format!("{} MHz  {}", mhz(*hz), m));
+                    if ui.small_button("x").clicked() {
+                        del = Some(i);
+                    }
+                });
+            }
+            if let Some(i) = del {
+                self.cfg.known.remove(i);
+                ch = true;
+            }
+            ui.horizontal_wrapped(|ui| {
+                mode_picker(
+                    ui,
+                    "wide-search-known",
+                    &mut self.known_mode,
+                    &mut self.search,
+                );
+                ui.label("at");
+                ui.add(
+                    egui::DragValue::new(&mut self.known_mhz)
+                        .range(0.0..=100_000.0)
+                        .speed(0.001)
+                        .max_decimals(6)
+                        .suffix(" MHz"),
+                );
+                if ui.button("Here").clicked() {
+                    self.known_mhz = (cx.center + cx.offset) / 1e6;
+                    self.known_mode = cx.mode;
+                }
+                if ui.button("Add").clicked() && self.known_mhz > 0.0 {
+                    self.cfg
+                        .known
+                        .push((self.known_mhz * 1e6, self.known_mode.0.to_owned()));
+                    ch = true;
+                }
+            });
+            self.changed |= ch;
+            if self.changed && ui.button("Apply (the search starts again)").clicked() {
+                self.apply();
+            }
+        });
+        ui.separator();
+        if !st.auto_on {
+            ui.label("The search is off.");
+            return;
+        }
+        if st.auto.is_empty() {
+            ui.label("No carrier found yet.");
+            return;
+        }
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            egui::Grid::new("wide-search-grid")
+                .striped(true)
+                .num_columns(7)
+                .show(ui, |ui| {
+                    for h in ["MHz", "width", "SNR", "state", "mode", "identity", ""] {
+                        ui.strong(h);
+                    }
+                    ui.end_row();
+                    for e in &st.auto {
+                        let mhz_text = mhz(e.abs_hz);
+                        if e.active {
+                            ui.strong(mhz_text);
+                        } else {
+                            ui.label(mhz_text);
+                        }
+                        ui.label(format!("{:.1} kHz", e.width_hz / 1e3));
+                        ui.label(format!("{:.0} dB", e.snr_db));
+                        ui.label(e.state.text());
+                        ui.label(e.mode.map(registry::name).unwrap_or("-"));
+                        ui.label(&e.identity);
+                        ui.horizontal(|ui| {
+                            if e.state == AutoState::Off {
+                                if ui.small_button("On").clicked() {
+                                    self.wide.auto_enable(e.id, true);
+                                }
+                            } else if ui.small_button("Off").clicked() {
+                                self.wide.auto_enable(e.id, false);
+                            }
+                            if ui
+                                .small_button("Tune")
+                                .on_hover_text("The main receiver to this carrier")
+                                .clicked()
+                            {
+                                cx.tune(None, Some(e.abs_hz - cx.center));
+                            }
+                            let m = self
+                                .pick
+                                .entry(e.id)
+                                .or_insert(e.mode.unwrap_or(ModeId("nfm")));
+                            let mut s = String::new();
+                            mode_picker(ui, &format!("wide-search-pick-{}", e.id), m, &mut s);
+                            if ui
+                                .small_button("Set")
+                                .on_hover_text("Give it this mode")
+                                .clicked()
+                            {
+                                self.wide.auto_mode(e.id, Some(*m));
+                            }
+                        });
+                        ui.end_row();
+                    }
+                });
+        });
+        if self.pick.len() > st.auto.len() * 2 + 16 {
+            self.pick.retain(|k, _| st.auto.iter().any(|e| e.id == *k));
+        }
+    }
+
+    fn save(&self) -> Option<String> {
+        serde_json::to_string(&SearchSaved {
+            on: self.on,
+            cfg: self.cfg.clone(),
+        })
+        .ok()
+    }
+
+    fn load(&mut self, saved: &str) {
+        if let Ok(v) = serde_json::from_str::<SearchSaved>(saved) {
+            self.on = v.on;
+            self.cfg = v.cfg;
+            self.apply();
+        }
+    }
+}
