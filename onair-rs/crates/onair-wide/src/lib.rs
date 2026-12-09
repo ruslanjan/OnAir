@@ -12,13 +12,19 @@
 //!
 //! Owned by the platform package `wide` (see `docs/PLATFORM_PLAN.md`).
 
+// `!(x > 0.0)` is on purpose: it is also true for NaN. The DSP loops index
+// several arrays with one counter, as the C++ does.
+#![allow(clippy::neg_cmp_op_on_partial_ord, clippy::needless_range_loop)]
+
 pub mod bank;
 pub mod capture;
+pub mod carrierfind;
 pub mod channel;
 pub mod pfb;
 pub mod quality;
 pub mod sigid;
 pub mod transponders;
+pub mod widespan;
 mod worker;
 
 pub use bank::{
