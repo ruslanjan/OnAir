@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-wifi"
-description = "OnAir modes: wifi"
+description = "OnAir modes: Wi-Fi networks, ESP-NOW, Bluetooth LE, BLE tracker detector, Bluetooth Classic, Auracast"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,4 +10,6 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-halow.workspace = true
 log.workspace = true
+rustfft.workspace = true
