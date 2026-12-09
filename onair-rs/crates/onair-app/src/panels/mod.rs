@@ -27,6 +27,7 @@ pub mod store;
 pub mod tools;
 pub mod tx;
 pub mod wide;
+pub mod wide_search;
 
 use egui::Ui;
 use onair_core::{Decode, Hz, ModeId, Station, TextOut};
@@ -186,6 +187,12 @@ pub struct PanelCtx<'a> {
     /// The user asked on the spectrum to identify the signal in this region
     /// (low and high edge, Hz from the centre). The identifier panel takes it.
     pub identify: Option<(Hz, Hz)>,
+    /// The user asked on the spectrum to identify all the signals of the
+    /// span. The search panel takes it.
+    pub identify_all: bool,
+    /// The "Whole span" and "Follow calls" switches above the spectrum.
+    pub whole_span: bool,
+    pub follow_calls: bool,
     pub(crate) requests: &'a mut Requests,
 }
 
@@ -331,6 +338,9 @@ mod tests {
             offset: 0.0,
             station: &st,
             identify: None,
+            identify_all: false,
+            whole_span: false,
+            follow_calls: false,
             requests: &mut r,
         };
         assert!(!cx.send(Command::SetCenter(1.0)));

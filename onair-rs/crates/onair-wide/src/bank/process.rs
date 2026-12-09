@@ -98,6 +98,7 @@ impl Bank {
             offset: 0.0,
             level: -200.0,
             status: RxStatus::default(),
+            voice: false,
             decodes: 0,
             recent: VecDeque::new(),
             text: String::new(),
@@ -335,10 +336,13 @@ impl Bank {
             let iq = &self.scratch;
             let ok = catch_unwind(AssertUnwindSafe(|| {
                 rx.process(iq, out);
-                rx.status()
+                (rx.status(), rx.voice_active())
             }));
             match ok {
-                Ok(st) => c.status = st,
+                Ok((st, voice)) => {
+                    c.status = st;
+                    c.voice = voice;
+                }
                 Err(_) => {
                     failed.push(i);
                     continue;
@@ -439,6 +443,7 @@ impl Bank {
                     },
                     level_db: c.level,
                     status: c.status.clone(),
+                    voice: c.voice,
                     decodes: c.decodes,
                     recent: c.recent.iter().cloned().collect(),
                     text: c.text.clone(),

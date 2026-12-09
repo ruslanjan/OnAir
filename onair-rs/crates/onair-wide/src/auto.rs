@@ -55,6 +55,10 @@ pub struct AutoConfig {
     pub airband: bool,
     /// The mode for a carrier that stays unidentified (empty: none).
     pub fallback: String,
+    /// Every carrier gets a receiver of this mode at once, without
+    /// identification (empty: identify). The C++ "Whole span" switch: the
+    /// mode of the main receiver on every signal of the span.
+    pub force: String,
 }
 
 impl Default for AutoConfig {
@@ -70,6 +74,7 @@ impl Default for AutoConfig {
             analogue: true,
             airband: true,
             fallback: String::new(),
+            force: String::new(),
         }
     }
 }
@@ -138,7 +143,14 @@ pub struct Auto {
     entries: Vec<Entry>,
     next_chan: u32,
     mix: Vec<Complex32>,
+    /// What the identifier found before: (absolute Hz, mode). A carrier
+    /// that comes back there gets its receiver at once (a trunked system
+    /// keys a carrier only for the call, and the call must not wait).
+    learned: Vec<(Hz, ModeId)>,
 }
+
+/// Entries of the learned list at most.
+const MAX_LEARNED: usize = 64;
 
 /// Identifications that run at the same time at most (each keeps a buffer).
 const MAX_IDENT: usize = 4;
@@ -162,6 +174,7 @@ impl Auto {
             entries: Vec::new(),
             next_chan: 0,
             mix: Vec::new(),
+            learned: Vec::new(),
         }
     }
 
@@ -199,9 +212,17 @@ impl Auto {
             .and_then(|k| onair_modes::registry::lookup(&k.1).map(|d| d.info.id))
     }
 
+    fn learned_mode(&self, abs: Hz) -> Option<ModeId> {
+        self.learned
+            .iter()
+            .find(|k| (k.0 - abs).abs() <= 3_000.0)
+            .map(|k| k.1)
+    }
+
     /// New settings: the search starts again (the automatic channels go).
     pub fn set_config(&mut self, cfg: AutoConfig, bank: &mut Bank) {
         self.cfg = cfg;
+        self.learned.clear();
         self.clear(bank);
         if self.rate > 0.0 {
             self.finder.configure(self.rate, self.finder_cfg());
@@ -335,6 +356,8 @@ impl Auto {
         for &(id, hz, width) in &cars {
             let abs = self.center + hz;
             let known = self.known_mode(abs);
+            let learned = self.learned_mode(abs);
+            let force = onair_modes::registry::lookup(&self.cfg.force).map(|d| d.info.id);
             let Some(e) = self.entries.iter_mut().find(|e| e.id == id) else {
                 continue;
             };
@@ -342,10 +365,22 @@ impl Auto {
                 continue;
             }
             if e.mode.is_none()
+                && let Some(m) = force
+            {
+                e.mode = Some(m);
+                e.identity = "whole span".into();
+            }
+            if e.mode.is_none()
                 && let Some(m) = known
             {
                 e.mode = Some(m);
                 e.identity = "known channel".into();
+            }
+            if e.mode.is_none()
+                && let Some(m) = learned
+            {
+                e.mode = Some(m);
+                e.identity = format!("{} (seen before)", onair_modes::registry::name(m));
             }
             if e.mode.is_none() {
                 // collect the carrier at baseband
@@ -384,7 +419,13 @@ impl Auto {
                 let (mode, identity) = choose(&r, abs, width, &self.cfg);
                 e.identity = identity;
                 match mode {
-                    Some(m) => e.mode = Some(m),
+                    Some(m) => {
+                        e.mode = Some(m);
+                        // analogue speech changes; only a digital mode is kept
+                        if m.0 != "am" && m.0 != "nfm" && self.learned.len() < MAX_LEARNED {
+                            self.learned.push((abs, m));
+                        }
+                    }
                     None if r.verdict == sigid::Verdict::Likely
                         && r.cands.first().is_some_and(|c| c.mode.is_none()) =>
                     {

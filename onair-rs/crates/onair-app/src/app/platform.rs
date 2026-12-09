@@ -34,6 +34,7 @@ impl OnAirApp {
         let mut req = Requests::default();
         let mut panels = std::mem::take(&mut self.panels);
         let identify = self.identify.take();
+        let identify_all = std::mem::take(&mut self.identify_all);
         for p in &mut panels {
             let mut cx = PanelCtx {
                 snapshot: &snap,
@@ -44,6 +45,9 @@ impl OnAirApp {
                 offset: self.s.offset,
                 station: &self.s.station,
                 identify,
+                identify_all,
+                whole_span: self.s.whole_span,
+                follow_calls: self.s.follow_calls,
                 requests: &mut req,
             };
             p.tick(&mut cx);
@@ -86,6 +90,9 @@ impl OnAirApp {
                 offset: self.s.offset,
                 station: &self.s.station,
                 identify: None,
+                identify_all: false,
+                whole_span: self.s.whole_span,
+                follow_calls: self.s.follow_calls,
                 requests: &mut req,
             };
             drew |= p.slot_ui(slot, ui, &mut cx);

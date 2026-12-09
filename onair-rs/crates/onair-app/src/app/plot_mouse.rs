@@ -15,6 +15,8 @@ use onair_core::Hz;
 
 /// The id of the panel that identifies signals (`panels::wide`).
 const IDENTIFY_PANEL: &str = "wide_identify";
+/// The id of the panel that identifies and decodes all the signals of the span (`panels::wide_search`).
+const SEARCH_PANEL: &str = "wide_search";
 /// Ctrl + wheel zooms this much faster than egui's own zoom.
 const ZOOM_GAIN: f32 = 2.0;
 /// Share of the view that Shift + wheel moves per notch.
@@ -135,6 +137,15 @@ impl OnAirApp {
         if ui.button("Identify signal").on_hover_text("Find out what the signal at this frequency is (the Signal identifier window)").clicked() {
             self.identify = Some(self.identify_region(self.band(), axis, freq));
             self.open_panel(IDENTIFY_PANEL);
+            ui.close();
+        }
+        if ui
+            .button("Identify all signals")
+            .on_hover_text("Find the carriers of the span, identify each one and decode it (the Wide search window)")
+            .clicked()
+        {
+            self.identify_all = true;
+            self.open_panel(SEARCH_PANEL);
             ui.close();
         }
         if ui.button("Listen here").clicked() {

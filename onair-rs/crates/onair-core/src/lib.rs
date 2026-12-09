@@ -203,6 +203,11 @@ pub trait Receiver: Send {
     /// Feed samples at the mode's `ModeInfo::sample_rate`.
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput);
     fn status(&self) -> RxStatus;
+    /// True while the receiver decodes a voice call on its channel. A
+    /// program that follows calls (whole-span decoding) reads it.
+    fn voice_active(&self) -> bool {
+        false
+    }
     /// Forget the state (after a retune).
     fn reset(&mut self);
     /// The mode's own settings, with their current values. The engine reads

@@ -229,6 +229,7 @@ impl OnAirApp {
             ui.weak(if self.snap.running { "running" } else { "stopped" });
             ui.separator();
             ui.toggle_value(&mut self.s.show_labels, "Labels").on_hover_text("The channel label on the spectrum");
+            self.whole_span_buttons(ui);
             if ui
                 .add_enabled(self.s.zoom > 1.0, egui::Button::new("Panorama"))
                 .on_hover_text("Show the whole band (zoom 1)")

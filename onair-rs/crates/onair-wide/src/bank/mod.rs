@@ -107,6 +107,8 @@ pub struct ChannelView {
     /// Channel power after the filter, dBFS.
     pub level_db: f32,
     pub status: RxStatus,
+    /// The receiver decodes a voice call now (`Receiver::voice_active`).
+    pub voice: bool,
     pub decodes: u64,
     /// The newest decodes, newest last.
     pub recent: Vec<(SystemTime, String)>,
@@ -146,6 +148,7 @@ struct Chan {
     offset: Hz,
     level: f32,
     status: RxStatus,
+    voice: bool,
     decodes: u64,
     recent: VecDeque<(SystemTime, String)>,
     text: String,
