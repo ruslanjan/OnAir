@@ -20,7 +20,7 @@ Platform package `sdr`: see [docs/PLATFORM_PLAN.md](../../docs/PLATFORM_PLAN.md)
 | `tci` | TCI (ExpertSDR, SunSDR) | IQ over WebSocket. |
 | `hermeslite2`, `hpsdr` | Hermes-Lite 2, Red Pitaya (HPSDR protocol 1) | One receiver. |
 | `iqstream` | Raw or framed IQ over TCP or UDP (multicast also) | cu8, cs8, cs16, cf32, little or big endian. |
-| `bluefile` | An X-Midas BLUE file (type 1000 and 2000) | Source (`path=`, `loop=on`, `freq=`) and sink (`path=`, `kind=B|I|L|F|D`, `big=on`). Not a radio: the engine paces it. |
+| `bluefile` | An X-Midas BLUE file (type 1000 and 2000) | Source (`path=`, `loop=on`, `freq=`) and sink (`path=`, `kind=` B, I, L, F or D, `big=on`). Not a radio: the engine paces it. |
 | `audio` | A sound card | Stereo IQ, or a real IF / AF output made IQ (USB, LSB). Optional feature `audio` (default on). |
 
 The arguments are `key=value` pairs, split by `,` or `;` (see `args.rs` and the module documentation of each driver). Examples:
@@ -62,6 +62,8 @@ All drivers are untested on real radios.
 - `autogain*.cpp` per-mode targets, `margin.cpp`, `agc.cpp`, `gain_cal.cpp`, `gain_meter.cpp`, `gain_opt.cpp`.
 - Mirics isochronous transfers (only bulk on alternate setting 3 is used).
 - RX888 Windows driver hints.
+- Combined sources: `synth_group.cpp` (several radios joined into one wide span) and `diversity_source.cpp` (two radios aligned and combined). They need the wide-span stitcher of the engine; they fit better in the `wide` package.
+- `synth_media.cpp` (pictures and sound for the test signal generator): not a radio.
 - `core/src/esp32` (ESP32 Wi-Fi / nRF24 sensor link).
 - Vendor-SDK radios (see the plan, section 4).
 
