@@ -8,6 +8,7 @@
 //! Every source implements [`onair_core::Source`]; [`open`] makes one from a
 //! [`SourceKind`].
 
+pub mod band_sim;
 pub mod file;
 pub mod format;
 pub mod hints;
@@ -19,6 +20,7 @@ pub mod test_signal;
 pub mod wav;
 pub mod writer;
 
+pub use band_sim::{BandSimSource, DEMO_SIGNALS, SimSignal, parse_signals};
 pub use file::{Container, FileInfo, FileOptions, IqFileSource, probe};
 pub use format::IqFormat;
 pub use hints::NameHints;
