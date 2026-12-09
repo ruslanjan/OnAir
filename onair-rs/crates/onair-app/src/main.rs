@@ -6,6 +6,7 @@
 //! `onair`: the graphical app of the OnAir Rust port (egui / eframe).
 
 mod app;
+mod applog;
 mod colormap;
 mod engine_slot;
 mod format;
@@ -47,7 +48,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String>
 }
 
 fn main() -> ExitCode {
-    env_logger::init();
+    applog::init();
     let opts = match parse_args(std::env::args().skip(1)) {
         Ok(o) => o,
         Err(e) => {

@@ -551,7 +551,10 @@ impl RtlUsbSource {
         }
         if cfg.ppm != 0 {
             retry_once(&mut dev, "frequency correction", |d| {
-                d.set_freq_correction(cfg.ppm)
+                match d.set_freq_correction(cfg.ppm) {
+                    -2 => 0,
+                    r => r,
+                }
             })?;
         }
         let freq = freq_u32(cfg.center);
@@ -637,8 +640,14 @@ impl RtlUsbSource {
 
     /// Frequency correction in ppm.
     pub fn set_ppm(&mut self, ppm: i32) -> Result<()> {
-        self.with_dev(|d| retry_once(d, "frequency correction", |d| d.set_freq_correction(ppm)))
-            .map(|_| ())
+        // librtlsdr answers -2 when the value is already set: that is not an error.
+        self.with_dev(|d| {
+            retry_once(d, "frequency correction", |d| match d.set_freq_correction(ppm) {
+                -2 => 0,
+                r => r,
+            })
+        })
+        .map(|_| ())
     }
 
     /// Antenna power (bias-T on GPIO 0; RTL-SDR Blog V3 / V4).
