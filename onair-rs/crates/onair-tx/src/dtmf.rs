@@ -47,7 +47,8 @@ impl DtmfTiming {
     /// The values kept in their ranges (NaN gives the default).
     pub fn clamped(self) -> DtmfTiming {
         let d = DtmfTiming::default();
-        let c = |v: f64, lo: f64, hi: f64, def: f64| if v.is_finite() { v.clamp(lo, hi) } else { def };
+        let c =
+            |v: f64, lo: f64, hi: f64, def: f64| if v.is_finite() { v.clamp(lo, hi) } else { def };
         DtmfTiming {
             tone_ms: c(self.tone_ms, 10.0, 2000.0, d.tone_ms),
             gap_ms: c(self.gap_ms, 10.0, 2000.0, d.gap_ms),
@@ -60,7 +61,9 @@ impl DtmfTiming {
 /// The row and column frequency of a key (lower-case a-d are accepted).
 pub fn freqs(c: char) -> Option<(f64, f64)> {
     let u = c.to_ascii_uppercase();
-    KEYS.iter().position(|&k| k == u).map(|i| (ROWS[i / 4], COLS[i % 4]))
+    KEYS.iter()
+        .position(|&k| k == u)
+        .map(|i| (ROWS[i / 4], COLS[i % 4]))
 }
 
 /// The DTMF keys of `keys`, upper case; everything else is dropped.
@@ -161,7 +164,11 @@ pub struct DtmfSequencer {
 impl DtmfSequencer {
     pub fn new(fs: f64) -> DtmfSequencer {
         DtmfSequencer {
-            fs: if fs.is_finite() && fs > 0.0 { fs } else { 48_000.0 },
+            fs: if fs.is_finite() && fs > 0.0 {
+                fs
+            } else {
+                48_000.0
+            },
             left: 0,
             tone_left: 0,
             ramp: 1,
@@ -186,7 +193,9 @@ impl DtmfSequencer {
         self.tone_left = ((t.tone_ms * 1e-3 * self.fs).round() as i64).max(1);
         self.left = self.tone_left + ((t.gap_ms * 1e-3 * self.fs).round() as i64).max(1);
         // 2 ms raised-cosine edges: no clicks, no splatter
-        self.ramp = (self.tone_left / 4).min((2e-3 * self.fs).round() as i64).max(1);
+        self.ramp = (self.tone_left / 4)
+            .min((2e-3 * self.fs).round() as i64)
+            .max(1);
         self.pos = 0;
         self.w1 = 2.0 * PI * r / self.fs;
         self.w2 = 2.0 * PI * c / self.fs;
@@ -263,7 +272,10 @@ mod tests {
         let lo = tone_amplitude(tone, 48_000.0, 770.0);
         let hi = tone_amplitude(tone, 48_000.0, 1336.0);
         let other = tone_amplitude(tone, 48_000.0, 697.0);
-        assert!((lo - 0.35).abs() < 0.03 && (hi - 0.35).abs() < 0.03, "{lo} {hi}");
+        assert!(
+            (lo - 0.35).abs() < 0.03 && (hi - 0.35).abs() < 0.03,
+            "{lo} {hi}"
+        );
         assert!(other < 0.05, "{other}");
         assert!(a[4900..].iter().all(|&v| v == 0.0));
     }
@@ -284,6 +296,9 @@ mod tests {
             twist_db: 99.0,
         });
         let t = q.timing();
-        assert_eq!((t.tone_ms, t.gap_ms, t.level_pct, t.twist_db), (100.0, 2000.0, 1.0, 6.0));
+        assert_eq!(
+            (t.tone_ms, t.gap_ms, t.level_pct, t.twist_db),
+            (100.0, 2000.0, 1.0, 6.0)
+        );
     }
 }

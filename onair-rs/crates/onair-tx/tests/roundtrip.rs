@@ -22,7 +22,14 @@ fn tmp(name: &str) -> PathBuf {
 const CENTER: f64 = 145.0e6;
 
 /// Send `payload` for at most `secs` into a SigMF file at `rate` with the signal at `offset`; return the path.
-fn send_to_file(name: &str, payload: Box<dyn Payload>, rate: f64, offset: f64, secs: Option<f64>, f: FileFormat) -> PathBuf {
+fn send_to_file(
+    name: &str,
+    payload: Box<dyn Payload>,
+    rate: f64,
+    offset: f64,
+    secs: Option<f64>,
+    f: FileFormat,
+) -> PathBuf {
     let p = tmp(&format!("{name}{}", f.extension()));
     let sink = IqFileSink::create(&p, f, rate, CENTER, name, false).unwrap();
     let mut s = TxSession::start(
@@ -36,7 +43,10 @@ fn send_to_file(name: &str, payload: Box<dyn Payload>, rate: f64, offset: f64, s
             ..SessionConfig::default()
         },
     );
-    assert!(s.wait(Duration::from_secs(120)), "{name}: the session did not end");
+    assert!(
+        s.wait(Duration::from_secs(120)),
+        "{name}: the session did not end"
+    );
     let st = s.stats();
     assert!(st.error.is_none() && st.finished, "{name}: {st:?}");
     p
@@ -44,7 +54,8 @@ fn send_to_file(name: &str, payload: Box<dyn Payload>, rate: f64, offset: f64, s
 
 /// Read a file back, bring the signal at `offset` to DC at `out_rate`.
 fn read_back(p: &PathBuf, offset: f64, out_rate: f64) -> Vec<Complex32> {
-    let mut src = onair_source::IqFileSource::open(p, &onair_source::FileOptions::default()).unwrap();
+    let mut src =
+        onair_source::IqFileSource::open(p, &onair_source::FileOptions::default()).unwrap();
     assert_eq!(src.center_frequency(), CENTER);
     let rate = src.sample_rate();
     let mut mix = Mixer::new(rate, -offset);
@@ -89,11 +100,14 @@ fn direct(id: ModeId, secs: f64) -> Vec<String> {
     decode(rx.as_mut(), &x)
 }
 
-fn round_trip(id: &str, secs: f64, rate: f64, offset: f64) {
+fn round_trip(id: &'static str, secs: f64, rate: f64, offset: f64) {
     let id = ModeId(id);
     let def = registry::get(id).unwrap_or_else(|| panic!("{id}: not in the registry"));
     let base = direct(id, secs);
-    assert!(!base.is_empty(), "{id}: the generator gives no decode in {secs} s");
+    assert!(
+        !base.is_empty(),
+        "{id}: the generator gives no decode in {secs} s"
+    );
     let p = send_to_file(
         id.0,
         Box::new(ModePayload::new(def).unwrap()),
@@ -114,7 +128,10 @@ fn round_trip(id: &str, secs: f64, rate: f64, offset: f64) {
         base.len()
     );
     let common = got.iter().filter(|g| base.contains(g)).count();
-    assert!(common >= 1, "{id}: no decode in common\nTX: {got:?}\ndirect: {base:?}");
+    assert!(
+        common >= 1,
+        "{id}: no decode in common\nTX: {got:?}\ndirect: {base:?}"
+    );
     let _ = std::fs::remove_file(&p);
 }
 
@@ -170,7 +187,10 @@ fn dtmf_decodes_in_the_tone_decoder() {
     let def = registry::get(ModeId("tones")).unwrap();
     let mut x = read_back(&p, 30_000.0, def.info.sample_rate);
     // an unmodulated carrier after the keys: the decoder reports the keys after 2.5 s of quiet
-    x.extend(std::iter::repeat_n(Complex32::new(0.5, 0.0), (3.0 * def.info.sample_rate) as usize));
+    x.extend(std::iter::repeat_n(
+        Complex32::new(0.5, 0.0),
+        (3.0 * def.info.sample_rate) as usize,
+    ));
     let mut rx = (def.receiver)();
     rx.set_tuning(CENTER + 30_000.0, 0.0);
     let got = decode(rx.as_mut(), &x);
@@ -192,12 +212,21 @@ fn voice_from_a_wav_file() {
         },
         None,
     );
-    let p = send_to_file("voice", Box::new(v), 192_000.0, 20_000.0, None, FileFormat::WavIq16);
+    let p = send_to_file(
+        "voice",
+        Box::new(v),
+        192_000.0,
+        20_000.0,
+        None,
+        FileFormat::WavIq16,
+    );
     let x = read_back(&p, 20_000.0, 48_000.0);
     assert!((x.len() as i64 - 48_000).abs() < 1000, "{}", x.len());
     let f: Vec<f32> = x
         .windows(2)
-        .map(|w| ((w[1] * w[0].conj()).arg() as f64 * 48_000.0 / (2.0 * std::f64::consts::PI)) as f32)
+        .map(|w| {
+            ((w[1] * w[0].conj()).arg() as f64 * 48_000.0 / (2.0 * std::f64::consts::PI)) as f32
+        })
         .collect();
     let mid = &f[5000..40_000];
     let a1k = onair_dsp::goertzel::tone_amplitude(mid, 48_000.0, 1000.0);

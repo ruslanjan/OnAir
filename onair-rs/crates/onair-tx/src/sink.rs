@@ -25,7 +25,11 @@ pub struct Pacer {
 impl Pacer {
     pub fn new(rate: f64) -> Pacer {
         Pacer {
-            rate: if rate.is_finite() && rate > 0.0 { rate } else { 1e6 },
+            rate: if rate.is_finite() && rate > 0.0 {
+                rate
+            } else {
+                1e6
+            },
             next: None,
         }
     }
@@ -93,7 +97,9 @@ impl Sink for DummyLoad {
         if let Some(p) = &mut self.pacer {
             p.wait(iq.len());
         }
-        self.counters.samples.fetch_add(iq.len() as u64, Ordering::Relaxed);
+        self.counters
+            .samples
+            .fetch_add(iq.len() as u64, Ordering::Relaxed);
         Ok(iq.len())
     }
     fn finish(&mut self) -> Result<()> {
@@ -145,7 +151,10 @@ impl FileFormat {
     }
 
     fn is_sigmf(self) -> bool {
-        matches!(self, FileFormat::SigmfCf32 | FileFormat::SigmfCi16 | FileFormat::SigmfCi8)
+        matches!(
+            self,
+            FileFormat::SigmfCf32 | FileFormat::SigmfCi16 | FileFormat::SigmfCi8
+        )
     }
 
     pub fn extension(self) -> &'static str {
@@ -167,7 +176,11 @@ pub fn file_base_name(mode: &str, center_hz: f64, rate: f64) -> String {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
-    format!("onair_tx_{mode}_{:.3}MHz_{:.0}sps_{t}", center_hz / 1e6, rate)
+    format!(
+        "onair_tx_{mode}_{:.3}MHz_{:.0}sps_{t}",
+        center_hz / 1e6,
+        rate
+    )
 }
 
 /// The data file path: a folder gets `base` added; the format's extension is added when the path has none
@@ -219,7 +232,9 @@ impl IqFileSink {
             return Err(Error::Format("the IQ file needs a sample rate".into()));
         }
         if path.as_os_str().is_empty() {
-            return Err(Error::Format("no file name was chosen for the IQ file".into()));
+            return Err(Error::Format(
+                "no file name was chosen for the IQ file".into(),
+            ));
         }
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir)?;
@@ -299,7 +314,9 @@ impl Sink for IqFileSink {
     }
     fn write(&mut self, iq: &[Complex32]) -> Result<usize> {
         let bps = self.format.iq().bytes_per_sample() as u64;
-        if self.format == FileFormat::WavIq16 && self.data_bytes + iq.len() as u64 * bps > 0xFFFF_FFFF - 200 {
+        if self.format == FileFormat::WavIq16
+            && self.data_bytes + iq.len() as u64 * bps > 0xFFFF_FFFF - 200
+        {
             return Err(Error::Unsupported(
                 "a WAV file cannot be larger than 4 GB: choose SigMF or raw for a longer transmission".into(),
             ));
@@ -310,8 +327,12 @@ impl Sink for IqFileSink {
             .ok_or_else(|| Error::Device("the IQ file is closed".into()))?;
         w.write(iq)?;
         self.data_bytes += iq.len() as u64 * bps;
-        self.counters.samples.fetch_add(iq.len() as u64, Ordering::Relaxed);
-        self.counters.bytes.store(self.data_bytes, Ordering::Relaxed);
+        self.counters
+            .samples
+            .fetch_add(iq.len() as u64, Ordering::Relaxed);
+        self.counters
+            .bytes
+            .store(self.data_bytes, Ordering::Relaxed);
         if let Some(p) = &mut self.pacer {
             p.wait(iq.len());
         }
@@ -321,7 +342,10 @@ impl Sink for IqFileSink {
         let Some(w) = self.writer.take() else {
             return Ok(());
         };
-        let mut f = w.finish()?.into_inner().map_err(|e| Error::Io(e.into_error()))?;
+        let mut f = w
+            .finish()?
+            .into_inner()
+            .map_err(|e| Error::Io(e.into_error()))?;
         if self.format == FileFormat::WavIq16 {
             let h = wav_header(self.rate, self.data_bytes / 4, self.center)?;
             f.seek(SeekFrom::Start(0))?;
@@ -350,8 +374,16 @@ pub const NET_PORT: u16 = 7355;
 
 /// One OnAir IQ-stream packet (`docs/IQ-STREAM.md`): a 36-byte header and `x` as cf32, appended to `out`.
 pub fn iq_packet(x: &[Complex32], seq: u32, rate: f64, center: Hz, out: &mut Vec<u8>) {
-    let c = if center.is_finite() && center > 0.0 { center.round() as u64 } else { 0 };
-    let r = if rate.is_finite() && rate > 0.0 { rate.round().min(u32::MAX as f64) as u32 } else { 0 };
+    let c = if center.is_finite() && center > 0.0 {
+        center.round() as u64
+    } else {
+        0
+    };
+    let r = if rate.is_finite() && rate > 0.0 {
+        rate.round().min(u32::MAX as f64) as u32
+    } else {
+        0
+    };
     let ns = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos() as u64)
@@ -365,7 +397,11 @@ pub fn iq_packet(x: &[Complex32], seq: u32, rate: f64, center: Hz, out: &mut Vec
     out.extend_from_slice(&((((c >> 32) & 0xFFFF) << 16) as u32).to_le_bytes());
     out.extend_from_slice(&32u32.to_le_bytes());
     for v in x {
-        let (re, im) = if v.re.is_finite() && v.im.is_finite() { (v.re, v.im) } else { (0.0, 0.0) };
+        let (re, im) = if v.re.is_finite() && v.im.is_finite() {
+            (v.re, v.im)
+        } else {
+            (0.0, 0.0)
+        };
         out.extend_from_slice(&re.to_le_bytes());
         out.extend_from_slice(&im.to_le_bytes());
     }
@@ -450,7 +486,9 @@ impl NetSink {
     }
 
     fn serve(&mut self) {
-        let Some((l, clients)) = &mut self.tcp else { return };
+        let Some((l, clients)) = &mut self.tcp else {
+            return;
+        };
         while let Ok((s, _)) = l.accept() {
             if clients.len() < 16 && s.set_nonblocking(true).is_ok() {
                 let _ = s.set_nodelay(true);
@@ -478,7 +516,9 @@ impl NetSink {
             }
             true
         });
-        self.counters.clients.store(clients.len() as u64, Ordering::Relaxed);
+        self.counters
+            .clients
+            .store(clients.len() as u64, Ordering::Relaxed);
     }
 }
 
@@ -511,7 +551,9 @@ impl Sink for NetSink {
             self.seq = self.seq.wrapping_add(1);
         }
         self.serve();
-        self.counters.samples.fetch_add(iq.len() as u64, Ordering::Relaxed);
+        self.counters
+            .samples
+            .fetch_add(iq.len() as u64, Ordering::Relaxed);
         self.pacer.wait(iq.len());
         Ok(iq.len())
     }
@@ -567,9 +609,17 @@ mod tests {
             file_path(Path::new("/a/b.sigmf-meta"), "x", FileFormat::SigmfCi16),
             PathBuf::from("/a/b.sigmf-data")
         );
-        assert_eq!(file_path(Path::new("/a/b.wav"), "x", FileFormat::WavIq16), PathBuf::from("/a/b.wav"));
-        assert_eq!(file_path(Path::new("/a/b"), "x", FileFormat::RawCf32), PathBuf::from("/a/b.cf32"));
-        assert!(file_base_name("p/q", 145.5e6, 48e3).starts_with("onair_tx_p_q_145.500MHz_48000sps_"));
+        assert_eq!(
+            file_path(Path::new("/a/b.wav"), "x", FileFormat::WavIq16),
+            PathBuf::from("/a/b.wav")
+        );
+        assert_eq!(
+            file_path(Path::new("/a/b"), "x", FileFormat::RawCf32),
+            PathBuf::from("/a/b.cf32")
+        );
+        assert!(
+            file_base_name("p/q", 145.5e6, 48e3).starts_with("onair_tx_p_q_145.500MHz_48000sps_")
+        );
     }
 
     #[test]
@@ -598,7 +648,11 @@ mod tests {
                 }
             }
             assert_eq!(got, 5000, "{f:?}");
-            let tol = if f == FileFormat::SigmfCi8 { 0.01 } else { 1e-4 };
+            let tol = if f == FileFormat::SigmfCi8 {
+                0.01
+            } else {
+                1e-4
+            };
             for (a, b) in x.iter().zip(&back) {
                 assert!((a - b).norm() < tol, "{f:?} {a} {b}");
             }
@@ -611,8 +665,20 @@ mod tests {
 
     #[test]
     fn bad_file_settings() {
-        assert!(IqFileSink::create(Path::new(""), FileFormat::RawCf32, 1e3, 0.0, "", false).is_err());
-        assert!(IqFileSink::create(&tmp("r.cf32"), FileFormat::RawCf32, f64::NAN, 0.0, "", false).is_err());
+        assert!(
+            IqFileSink::create(Path::new(""), FileFormat::RawCf32, 1e3, 0.0, "", false).is_err()
+        );
+        assert!(
+            IqFileSink::create(
+                &tmp("r.cf32"),
+                FileFormat::RawCf32,
+                f64::NAN,
+                0.0,
+                "",
+                false
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -620,7 +686,10 @@ mod tests {
         let mut v = Vec::new();
         iq_packet(&ramp(3), 7, 2e6, 5.8e9, &mut v);
         assert_eq!(v.len(), 36 + 24);
-        assert_eq!(parse_iq_packet_header(&v), Some((60, 7, 2_000_000, 5_800_000_000)));
+        assert_eq!(
+            parse_iq_packet_header(&v),
+            Some((60, 7, 2_000_000, 5_800_000_000))
+        );
         assert_eq!(&v[32..36], &32u32.to_le_bytes());
         assert_eq!(f32::from_le_bytes([v[36], v[37], v[38], v[39]]), -0.5);
     }

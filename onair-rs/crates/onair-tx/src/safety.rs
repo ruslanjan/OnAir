@@ -263,9 +263,19 @@ pub enum Refusal {
     BadCallsign,
     BadNumbers(String),
     OutOfBand(String),
-    PowerTooHigh { band: String, max_w: f64, asked_w: f64 },
-    TooLong { asked_s: f64, limit_s: f64 },
-    DutyCycle { used_s: f64, allowed_s: f64 },
+    PowerTooHigh {
+        band: String,
+        max_w: f64,
+        asked_w: f64,
+    },
+    TooLong {
+        asked_s: f64,
+        limit_s: f64,
+    },
+    DutyCycle {
+        used_s: f64,
+        allowed_s: f64,
+    },
 }
 
 impl std::fmt::Display for Refusal {
@@ -275,11 +285,20 @@ impl std::fmt::Display for Refusal {
                 f,
                 "radio output is off: send to the dummy load or an IQ file, or enable radio output"
             ),
-            Refusal::NoLicence => write!(f, "no licence class is set: a radio transmission needs one"),
-            Refusal::BadCallsign => write!(f, "the call sign is empty or not valid: the station must identify"),
+            Refusal::NoLicence => {
+                write!(f, "no licence class is set: a radio transmission needs one")
+            }
+            Refusal::BadCallsign => write!(
+                f,
+                "the call sign is empty or not valid: the station must identify"
+            ),
             Refusal::BadNumbers(w) => write!(f, "{w}"),
             Refusal::OutOfBand(w) => write!(f, "{w}"),
-            Refusal::PowerTooHigh { band, max_w, asked_w } => write!(
+            Refusal::PowerTooHigh {
+                band,
+                max_w,
+                asked_w,
+            } => write!(
                 f,
                 "{asked_w:.1} W is more than the {max_w:.1} W of your licence on {band}"
             ),
@@ -351,7 +370,11 @@ pub fn check(
         return Err(Refusal::BadNumbers("the power is not valid".into()));
     }
     let Some(band) = bands.iter().find(|b| lo >= b.lo_hz && hi <= b.hi_hz) else {
-        let cb = if cb_band(lo) { " (11 m is CB, not an amateur band)" } else { "" };
+        let cb = if cb_band(lo) {
+            " (11 m is CB, not an amateur band)"
+        } else {
+            ""
+        };
         return Err(Refusal::OutOfBand(format!(
             "{} .. {} is not wholly inside a band of your {} licence{cb}",
             fmt_mhz(lo),
@@ -378,7 +401,9 @@ pub fn check(
                 limit_s: limit,
             });
         }
-        None => warnings.push(format!("the transmission ends after the time limit of {limit:.0} s")),
+        None => warnings.push(format!(
+            "the transmission ends after the time limit of {limit:.0} s"
+        )),
         _ => {}
     }
     let window = if cfg.duty_window_s.is_finite() && cfg.duty_window_s > 0.0 {
@@ -453,7 +478,11 @@ pub fn audit_clean(text: &str) -> String {
 }
 
 fn utc_text(t: f64) -> String {
-    let s = if t.is_finite() && t > 0.0 { t.floor() as i64 } else { 0 };
+    let s = if t.is_finite() && t > 0.0 {
+        t.floor() as i64
+    } else {
+        0
+    };
     let days = s.div_euclid(86_400);
     let rem = s.rem_euclid(86_400);
     // civil date from days since 1970 (Howard Hinnant's algorithm)
@@ -485,7 +514,11 @@ pub fn audit_line(e: &AuditEntry) -> String {
         audit_clean(&e.result),
         e.center_hz,
         e.seconds,
-        if e.call.is_empty() { "-".to_owned() } else { audit_clean(&e.call) }
+        if e.call.is_empty() {
+            "-".to_owned()
+        } else {
+            audit_clean(&e.call)
+        }
     );
     if !e.reason.is_empty() {
         s.push_str(" : ");
@@ -514,7 +547,11 @@ impl AuditLog {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(p) = &g.1 {
             use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(p)
+            {
                 let _ = writeln!(f, "{}", audit_line(&e));
             }
         }
@@ -617,7 +654,12 @@ mod tests {
         let cfg = licensed();
         assert!(check(&cfg, &radio(145.5e6, 12.5e3, 5.0, Some(10.0)), &[], 0.0).is_ok());
         // CB, FM broadcast, a pager channel, and a signal over the band edge
-        for (c, bw) in [(27.185e6, 10e3), (100.0e6, 200e3), (466.075e6, 12.5e3), (145.998e6, 12.5e3)] {
+        for (c, bw) in [
+            (27.185e6, 10e3),
+            (100.0e6, 200e3),
+            (466.075e6, 12.5e3),
+            (145.998e6, 12.5e3),
+        ] {
             let r = check(&cfg, &radio(c, bw, 5.0, Some(10.0)), &[], 0.0);
             assert!(matches!(r, Err(Refusal::OutOfBand(_))), "{c}: {r:?}");
         }
@@ -682,7 +724,7 @@ mod tests {
     fn duty_cycle() {
         let log = [(0.0, 100.0), (200.0, 100.0), (450.0, 100.0)];
         assert_eq!(duty_used(&log, 600.0, 600.0), 300.0);
-        assert_eq!(duty_used(&log, 700.0, 600.0), 250.0);
+        assert_eq!(duty_used(&log, 700.0, 600.0), 200.0);
         let cfg = licensed();
         let r = check(&cfg, &radio(145.5e6, 12.5e3, 5.0, Some(60.0)), &log, 600.0);
         assert!(matches!(r, Err(Refusal::DutyCycle { .. })));

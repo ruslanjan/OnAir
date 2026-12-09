@@ -105,7 +105,11 @@ pub fn parse_wav(b: &[u8]) -> Result<(Vec<f32>, f64)> {
             ));
         } else if id == b"data" {
             // a streaming writer leaves the length 0 or 0xFFFFFFFF: take the rest of the file
-            let end = if len == 0 || len == 0xFFFF_FFFF { b.len() } else { end };
+            let end = if len == 0 || len == 0xFFFF_FFFF {
+                b.len()
+            } else {
+                end
+            };
             data = Some(&b[body..end]);
             break;
         }
@@ -124,7 +128,11 @@ pub fn parse_wav(b: &[u8]) -> Result<(Vec<f32>, f64)> {
         (1, 32) => |s| i32::from_le_bytes([s[0], s[1], s[2], s[3]]) as f32 / 2_147_483_648.0,
         (3, 32) => |s| f32::from_le_bytes([s[0], s[1], s[2], s[3]]),
         (3, 64) => |s| f64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]) as f32,
-        _ => return Err(bad(&format!("format {tag} with {bits} bits is not supported"))),
+        _ => {
+            return Err(bad(&format!(
+                "format {tag} with {bits} bits is not supported"
+            )));
+        }
     };
     let frame = bps * ch;
     let max_frames = (MAX_AUDIO_S * rate) as usize;
@@ -133,7 +141,11 @@ pub fn parse_wav(b: &[u8]) -> Result<(Vec<f32>, f64)> {
         .take(max_frames)
         .map(|f| {
             let s: f32 = f.chunks_exact(bps).map(conv).sum::<f32>() / ch as f32;
-            if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 }
+            if s.is_finite() {
+                s.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            }
         })
         .collect();
     Ok((out, rate))
@@ -168,7 +180,12 @@ pub fn write_wav_mono16(a: &[f32], rate: u32) -> Vec<u8> {
     h.extend_from_slice(b"data");
     h.extend_from_slice(&n.to_le_bytes());
     for &v in a {
-        let s = (if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 } * 32767.0).round() as i16;
+        let s = (if v.is_finite() {
+            v.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        } * 32767.0)
+            .round() as i16;
         h.extend_from_slice(&s.to_le_bytes());
     }
     h
@@ -208,7 +225,11 @@ pub struct VoicePayload {
 }
 
 impl VoicePayload {
-    pub fn new(modulation: Modulation, source: AudioSource, dtmf: Option<Arc<DtmfQueue>>) -> VoicePayload {
+    pub fn new(
+        modulation: Modulation,
+        source: AudioSource,
+        dtmf: Option<Arc<DtmfQueue>>,
+    ) -> VoicePayload {
         let finite = match &source {
             AudioSource::Samples { looped, .. } => !looped,
             _ => false,
@@ -309,7 +330,8 @@ impl Payload for VoicePayload {
             let l = self.level;
             *o = match self.modulation {
                 Modulation::Nfm | Modulation::NfmNarrow => {
-                    self.phase = (self.phase + 2.0 * PI * dev * f64::from(a) / VOICE_RATE) % (2.0 * PI);
+                    self.phase =
+                        (self.phase + 2.0 * PI * dev * f64::from(a) / VOICE_RATE) % (2.0 * PI);
                     Complex32::new(self.phase.cos() as f32 * l, self.phase.sin() as f32 * l)
                 }
                 Modulation::Am => Complex32::new(l * 0.5 * (1.0 + 0.85 * a), 0.0),
@@ -324,7 +346,11 @@ impl Payload for VoicePayload {
                     }
                     let re = self.hist[(self.hpos + n - HIL_N) % n];
                     self.hpos = (self.hpos + 1) % n;
-                    let q = if self.modulation == Modulation::Usb { q } else { -q };
+                    let q = if self.modulation == Modulation::Usb {
+                        q
+                    } else {
+                        -q
+                    };
                     Complex32::new(re * l * 0.5, q * l * 0.5)
                 }
             };
@@ -334,7 +360,9 @@ impl Payload for VoicePayload {
 
     fn describe(&self) -> String {
         let src = match &self.source {
-            AudioSource::Samples { audio, .. } => format!("{:.1} s of audio", audio.len() as f64 / VOICE_RATE),
+            AudioSource::Samples { audio, .. } => {
+                format!("{:.1} s of audio", audio.len() as f64 / VOICE_RATE)
+            }
             AudioSource::Tone { hz, .. } => format!("a {hz:.0} Hz tone"),
             AudioSource::Silence => "keys".into(),
         };
@@ -374,10 +402,15 @@ mod tests {
 
     #[test]
     fn nfm_deviation_and_end() {
-        let tone: Vec<f32> = (0..4800).map(|i| (2.0 * PI * 1000.0 * i as f64 / VOICE_RATE).sin() as f32).collect();
+        let tone: Vec<f32> = (0..4800)
+            .map(|i| (2.0 * PI * 1000.0 * i as f64 / VOICE_RATE).sin() as f32)
+            .collect();
         let mut v = VoicePayload::new(
             Modulation::Nfm,
-            AudioSource::Samples { audio: Arc::new(tone), looped: false },
+            AudioSource::Samples {
+                audio: Arc::new(tone),
+                looped: false,
+            },
             None,
         );
         let mut buf = vec![Complex32::default(); 10_000];
@@ -392,7 +425,14 @@ mod tests {
     #[test]
     fn ssb_sideband() {
         for (m, sign) in [(Modulation::Usb, 1.0), (Modulation::Lsb, -1.0)] {
-            let mut v = VoicePayload::new(m, AudioSource::Tone { hz: 1500.0, level: 0.8 }, None);
+            let mut v = VoicePayload::new(
+                m,
+                AudioSource::Tone {
+                    hz: 1500.0,
+                    level: 0.8,
+                },
+                None,
+            );
             let mut buf = vec![Complex32::default(); 4800];
             v.fill(&mut buf);
             let f = fm_demod(&buf[1000..]);

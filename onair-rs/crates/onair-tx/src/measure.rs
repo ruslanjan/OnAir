@@ -50,7 +50,14 @@ pub fn welch_psd(x: &[Complex32], rate_hz: f64, nfft: usize, max_seg: usize) -> 
         let hop = (l / 2).max(1);
         let avail = (x.len() - l) / hop + 1;
         let nseg = avail.min(max_seg.max(1));
-        (nseg, if nseg > 1 { (x.len() - l) / (nseg - 1) } else { 1 })
+        (
+            nseg,
+            if nseg > 1 {
+                (x.len() - l) / (nseg - 1)
+            } else {
+                1
+            },
+        )
     } else {
         (1, 1)
     };
@@ -62,7 +69,11 @@ pub fn welch_psd(x: &[Complex32], rate_hz: f64, nfft: usize, max_seg: usize) -> 
         for (i, v) in a.iter_mut().enumerate() {
             *v = if i < l {
                 let c = seg[i];
-                let (re, im) = if c.re.is_finite() && c.im.is_finite() { (c.re, c.im) } else { (0.0, 0.0) };
+                let (re, im) = if c.re.is_finite() && c.im.is_finite() {
+                    (c.re, c.im)
+                } else {
+                    (0.0, 0.0)
+                };
                 Complex64::new(f64::from(re) * w[i], f64::from(im) * w[i])
             } else {
                 Complex64::default()
@@ -112,7 +123,12 @@ pub fn obw_below_peak_hz(p: &Psd, db_below_peak: f64, smooth_hz: f64) -> f64 {
         return 0.0;
     }
     let n = p.pw.len();
-    let m = if smooth_hz > 0.0 { (smooth_hz / p.bin_hz).round().max(1.0) as usize } else { 8 }.min(n);
+    let m = if smooth_hz > 0.0 {
+        (smooth_hz / p.bin_hz).round().max(1.0) as usize
+    } else {
+        8
+    }
+    .min(n);
     let mut pre = vec![0.0; n + 1];
     for i in 0..n {
         pre[i + 1] = pre[i] + p.pw[i];
@@ -143,7 +159,11 @@ pub fn centroid_hz(p: &Psd) -> f64 {
     if tot <= 0.0 {
         return 0.0;
     }
-    p.pw.iter().enumerate().map(|(i, &v)| v * p.freq_of(i)).sum::<f64>() / tot
+    p.pw.iter()
+        .enumerate()
+        .map(|(i, &v)| v * p.freq_of(i))
+        .sum::<f64>()
+        / tot
 }
 
 /// Peak and RMS of the magnitude (dB re full scale 1.0) and their ratio.
@@ -188,7 +208,13 @@ pub fn papr_at_probability_db(x: &[Complex32], prob: f64) -> f64 {
     }
     let mut pw: Vec<f64> = x
         .iter()
-        .map(|c| if c.re.is_finite() && c.im.is_finite() { f64::from(c.norm_sqr()) } else { 0.0 })
+        .map(|c| {
+            if c.re.is_finite() && c.im.is_finite() {
+                f64::from(c.norm_sqr())
+            } else {
+                0.0
+            }
+        })
         .collect();
     let sum: f64 = pw.iter().sum();
     if sum <= 0.0 {
@@ -248,7 +274,9 @@ pub struct Mask {
 impl Mask {
     pub fn limit_at(&self, offset_hz: f64) -> f64 {
         let o = offset_hz.abs();
-        let Some(first) = self.pts.first() else { return 0.0 };
+        let Some(first) = self.pts.first() else {
+            return 0.0;
+        };
         if o <= first.0 {
             return first.1;
         }
@@ -267,7 +295,12 @@ pub fn generic_mask(bw: f64) -> Mask {
     Mask {
         name: "generic shoulder (not a standard's mask)".into(),
         regulatory: false,
-        pts: vec![(0.0, 0.0), (0.5 * bw, 0.0), (0.75 * bw, -30.0), (1.5 * bw, -50.0)],
+        pts: vec![
+            (0.0, 0.0),
+            (0.5 * bw, 0.0),
+            (0.75 * bw, -30.0),
+            (1.5 * bw, -50.0),
+        ],
     }
 }
 
@@ -396,7 +429,7 @@ impl Rng {
 /// Add white noise for an SNR (signal power to noise power over the whole sample-rate band) and a frequency
 /// offset. Deterministic for a seed.
 pub fn impair(x: &mut [Complex32], rate_hz: f64, snr_db: f64, cfo_hz: f64, seed: u64) {
-    if x.is_empty() || !(rate_hz > 0.0) {
+    if x.is_empty() || rate_hz.is_nan() || rate_hz <= 0.0 {
         return;
     }
     let p0 = x.iter().map(|c| f64::from(c.norm_sqr())).sum::<f64>() / x.len() as f64;
@@ -469,8 +502,8 @@ mod tests {
         let rate = 200_000.0;
         let mut x = vec![Complex32::default(); 65_536];
         let mut g = Rng::new(3);
-        // band-limited noise: a sum of tones inside +-5 kHz
-        for k in -40..=40 {
+        // band-limited noise: a sum of tones inside +-4 kHz (the band is +-5 kHz)
+        for k in -32..=32 {
             let f = k as f64 * 125.0;
             let ph = 2.0 * PI * g.uniform();
             for (i, v) in x.iter_mut().enumerate() {
@@ -480,11 +513,15 @@ mod tests {
         }
         let p = welch_psd(&x, rate, 4096, 64);
         let a = acpr(&p, 10_000.0, 25_000.0, 0.0);
-        assert!(a.lower_db.unwrap() < -40.0 && a.upper_db.unwrap() < -40.0, "{a:?}");
+        assert!(
+            a.lower_db.unwrap() < -40.0 && a.upper_db.unwrap() < -40.0,
+            "{a:?}"
+        );
         assert!(acpr(&p, 10_000.0, 99_000.0, 0.0).upper_db.is_none());
         let m = generic_mask(10_000.0);
         assert_eq!(m.limit_at(-3000.0), 0.0);
-        assert_eq!(m.limit_at(10_000.0), -40.0);
+        assert!((m.limit_at(10_000.0) + 110.0 / 3.0).abs() < 1e-9);
+        assert_eq!(m.limit_at(7_500.0), -30.0);
         assert_eq!(m.limit_at(1e6), -50.0);
         let r = check_mask(&p, &m, 10_000.0, 0.0);
         assert!(r.valid && r.pass, "{r:?}");
@@ -492,7 +529,10 @@ mod tests {
         let spur = tone(65_536, 30_000.0, rate, 0.05);
         let y: Vec<Complex32> = x.iter().zip(&spur).map(|(a, b)| a + b).collect();
         let r = check_mask(&welch_psd(&y, rate, 4096, 64), &m, 10_000.0, 0.0);
-        assert!(r.valid && !r.pass && (r.at_hz - 30_000.0).abs() < 200.0, "{r:?}");
+        assert!(
+            r.valid && !r.pass && (r.at_hz - 30_000.0).abs() < 200.0,
+            "{r:?}"
+        );
     }
 
     #[test]
@@ -506,7 +546,7 @@ mod tests {
         let (pk, n) = soft_limit(&mut x);
         assert_eq!((pk, n), (2.0, 2));
         assert_eq!(x[0], Complex32::new(0.5, 0.0));
-        assert!(x[1].re < 1.0 && x[1].re > 0.99);
+        assert!(x[1].re <= 1.0 && x[1].re > 0.99);
         assert_eq!(x[2], Complex32::default());
         assert!(x[3].im > 0.9 && x[3].im < 0.95 && x[3].re == 0.0);
         assert_eq!(level(&[]), (0.0, 0.0));

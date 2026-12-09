@@ -151,7 +151,11 @@ impl TxSession {
             s.running = false;
             s.error = Some("the transmit thread could not start".into());
         }
-        TxSession { shared, thread, rate }
+        TxSession {
+            shared,
+            thread,
+            rate,
+        }
     }
 
     /// Stop now and wait for the thread: no sample is written after this returns. Safe to call twice.
@@ -187,17 +191,32 @@ impl TxSession {
     }
 
     pub fn stats(&self) -> Stats {
-        self.shared.stats.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.shared
+            .stats
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// What happened, oldest first.
     pub fn log(&self) -> Vec<String> {
-        self.shared.log.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.shared
+            .log
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// The last 0.5 s of samples written to the sink, and their rate.
     pub fn tap(&self) -> (Vec<Complex32>, f64) {
-        (self.shared.tap.lock().unwrap_or_else(|e| e.into_inner()).clone(), self.rate)
+        (
+            self.shared
+                .tap
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
+            self.rate,
+        )
     }
 }
 
@@ -282,30 +301,56 @@ enum Phase {
     Id { then_end: bool },
 }
 
-fn run(mut sink: Box<dyn Sink>, payload: Box<dyn Payload>, cfg: SessionConfig, sh: Arc<Shared>, epoch: u64) {
+fn run(
+    mut sink: Box<dyn Sink>,
+    payload: Box<dyn Payload>,
+    cfg: SessionConfig,
+    sh: Arc<Shared>,
+    epoch: u64,
+) {
     let rate = sink.sample_rate();
     let started = unix_now();
     let stopped = || sh.stop.load(Ordering::SeqCst) || STOP_EPOCH.load(Ordering::SeqCst) != epoch;
-    sh.note(format!("start: {} into {}", payload.describe(), sink.describe()));
-    let mut main: Box<dyn Payload> = if (payload.sample_rate() - rate).abs() > 1e-6 || cfg.offset_hz != 0.0 {
-        Box::new(Placed::new(payload, rate, cfg.offset_hz))
-    } else {
-        payload
-    };
-    let mut id = cfg.id.as_ref().filter(|i| !i.callsign.trim().is_empty()).map(|i| {
-        let cw = CwId::new(&i.callsign, i.wpm, rate, cfg.offset_hz + i.tone_hz, 0.7);
-        (cw, ((i.interval_s.max(1.0)) * rate) as u64)
-    });
+    sh.note(format!(
+        "start: {} into {}",
+        payload.describe(),
+        sink.describe()
+    ));
+    let mut main: Box<dyn Payload> =
+        if (payload.sample_rate() - rate).abs() > 1e-6 || cfg.offset_hz != 0.0 {
+            Box::new(Placed::new(payload, rate, cfg.offset_hz))
+        } else {
+            payload
+        };
+    let mut id = cfg
+        .id
+        .as_ref()
+        .filter(|i| !i.callsign.trim().is_empty())
+        .map(|i| {
+            let cw = CwId::new(&i.callsign, i.wpm, rate, cfg.offset_hz + i.tone_hz, 0.7);
+            (cw, ((i.interval_s.max(1.0)) * rate) as u64)
+        });
     let id_len = id.as_ref().map_or(0, |(c, _)| c.len() as u64);
     // the total, with room for the last identification
-    let limit = cfg.time_limit_s.filter(|t| t.is_finite() && *t > 0.0).map(|t| (t * rate) as u64);
+    let limit = cfg
+        .time_limit_s
+        .filter(|t| t.is_finite() && *t > 0.0)
+        .map(|t| (t * rate) as u64);
     let main_limit = limit.map(|l| l.saturating_sub(id_len));
     if let Some(t) = cfg.time_limit_s {
         sh.note(format!("time limit: the transmission ends after {t:.0} s"));
     }
     let block = ((rate * BLOCK_S) as usize).clamp(64, 1 << 16);
     let ramp = ((cfg.ramp_ms.max(0.0) * 1e-3 * rate) as u64).min(rate as u64);
-    let trim = 10f32.powf((if cfg.trim_db.is_finite() { cfg.trim_db } else { 0.0 }).min(6.0) as f32 / 20.0);
+    let trim = 10f32.powf(
+        (if cfg.trim_db.is_finite() {
+            cfg.trim_db
+        } else {
+            0.0
+        })
+        .min(6.0) as f32
+            / 20.0,
+    );
     let tap_len = (rate * 0.5).clamp(1024.0, 4e6) as usize;
     let mut buf = vec![Complex32::default(); block];
     let mut sent: u64 = 0;
@@ -329,7 +374,11 @@ fn run(mut sink: Box<dyn Sink>, payload: Box<dyn Payload>, cfg: SessionConfig, s
                 if let Some((_, every)) = &id {
                     want = want.min(every.saturating_sub(since_id).max(1) as usize);
                 }
-                let n = if want == 0 { 0 } else { main.fill(&mut buf[..want]) };
+                let n = if want == 0 {
+                    0
+                } else {
+                    main.fill(&mut buf[..want])
+                };
                 since_id += n as u64;
                 let payload_end = n < want;
                 let limit_end = main_limit.is_some_and(|ml| sent + n as u64 >= ml);
@@ -340,7 +389,10 @@ fn run(mut sink: Box<dyn Sink>, payload: Box<dyn Payload>, cfg: SessionConfig, s
                     Some((cw, every)) if (end && since_id > 0) || since_id >= *every => {
                         cw.rewind();
                         phase = Phase::Id { then_end: end };
-                        sh.stats.lock().unwrap_or_else(|e| e.into_inner()).sending_id = true;
+                        sh.stats
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .sending_id = true;
                         (n, false)
                     }
                     _ => (n, end),
@@ -373,7 +425,10 @@ fn run(mut sink: Box<dyn Sink>, payload: Box<dyn Payload>, cfg: SessionConfig, s
             if last && ramp > 0 {
                 let left = (n - i) as u64;
                 if left <= ramp {
-                    g *= 0.5 - 0.5 * (std::f64::consts::PI * (left as f64 - 0.5) / ramp as f64).cos() as f32;
+                    g *= 0.5
+                        - 0.5
+                            * (std::f64::consts::PI * (left as f64 - 0.5) / ramp as f64).cos()
+                                as f32;
                 }
             }
             *v *= g;
@@ -410,7 +465,11 @@ fn run(mut sink: Box<dyn Sink>, payload: Box<dyn Payload>, cfg: SessionConfig, s
             s.seconds = sent as f64 / rate;
             s.peak = pk;
             s.rms = rms;
-            s.limited_pct = if sent > 0 { 100.0 * limited as f64 / sent as f64 } else { 0.0 };
+            s.limited_pct = if sent > 0 {
+                100.0 * limited as f64 / sent as f64
+            } else {
+                0.0
+            };
         }
         if last {
             break;
@@ -517,7 +576,10 @@ mod tests {
         let (sink, out) = keep(8000.0, false);
         let mut s = TxSession::start(
             sink,
-            Box::new(Silence { rate: 8000.0, left: Some(1000) }),
+            Box::new(Silence {
+                rate: 8000.0,
+                left: Some(1000),
+            }),
             SessionConfig::default(),
         );
         assert!(s.wait(Duration::from_secs(5)));
@@ -528,7 +590,10 @@ mod tests {
         let (sink, out) = keep(8000.0, false);
         let mut s = TxSession::start(
             sink,
-            Box::new(Carrier { rate: 8000.0, level: 0.5 }),
+            Box::new(Carrier {
+                rate: 8000.0,
+                level: 0.5,
+            }),
             SessionConfig {
                 time_limit_s: Some(0.5),
                 ramp_ms: 5.0,
@@ -547,7 +612,14 @@ mod tests {
     fn stop_always_works() {
         // an endless payload into a paced sink: stop ends it within a block
         let (sink, out) = keep(100_000.0, true);
-        let mut s = TxSession::start(sink, Box::new(Carrier { rate: 100_000.0, level: 1.0 }), SessionConfig::default());
+        let mut s = TxSession::start(
+            sink,
+            Box::new(Carrier {
+                rate: 100_000.0,
+                level: 1.0,
+            }),
+            SessionConfig::default(),
+        );
         std::thread::sleep(Duration::from_millis(100));
         assert!(s.running());
         let t = Instant::now();
@@ -559,12 +631,26 @@ mod tests {
         assert!(s.stats().stopped);
         // the handle and the emergency stop
         let (sink, _) = keep(100_000.0, true);
-        let s = TxSession::start(sink, Box::new(Carrier { rate: 100_000.0, level: 1.0 }), SessionConfig::default());
+        let s = TxSession::start(
+            sink,
+            Box::new(Carrier {
+                rate: 100_000.0,
+                level: 1.0,
+            }),
+            SessionConfig::default(),
+        );
         s.stop_handle().stop();
         let mut s = s;
         assert!(s.wait(Duration::from_secs(1)));
         let (sink, _) = keep(100_000.0, true);
-        let mut s = TxSession::start(sink, Box::new(Carrier { rate: 100_000.0, level: 1.0 }), SessionConfig::default());
+        let mut s = TxSession::start(
+            sink,
+            Box::new(Carrier {
+                rate: 100_000.0,
+                level: 1.0,
+            }),
+            SessionConfig::default(),
+        );
         std::thread::sleep(Duration::from_millis(20));
         stop_all();
         assert!(s.wait(Duration::from_secs(1)));
@@ -576,13 +662,16 @@ mod tests {
         let (sink, out) = keep(8000.0, false);
         let mut s = TxSession::start(
             sink,
-            Box::new(Silence { rate: 8000.0, left: None }),
+            Box::new(Silence {
+                rate: 8000.0,
+                left: None,
+            }),
             SessionConfig {
                 time_limit_s: Some(40.0),
                 id: Some(IdConfig {
                     callsign: "LY1ABC".into(),
                     wpm: 25.0,
-                    interval_s: 15.0,
+                    interval_s: 10.0,
                     tone_hz: 0.0,
                 }),
                 ..SessionConfig::default()
@@ -591,12 +680,12 @@ mod tests {
         assert!(s.wait(Duration::from_secs(20)));
         let st = s.stats();
         let v = out.lock().unwrap().clone();
-        assert_eq!(v.len(), 40 * 8000);
-        // 15 s, 15 s + ID + 15 s, and the end
+        assert_eq!(v.len(), 40 * 8000, "{:?} {st:?}", s.log());
+        // the ID is 39 936 samples (about 5 s): at 10 s, at 10 s + ID + 10 s, and at the end
         assert_eq!(st.ids_sent, 3, "{:?}", s.log());
-        // the last identification ends at the time limit; the signal before 15 s is silence
-        assert!(v[..15 * 8000].iter().all(|c| c.norm() == 0.0));
-        assert!(v[15 * 8000..16 * 8000].iter().any(|c| c.norm() > 0.5));
+        // the last identification ends at the time limit; the signal before 10 s is silence
+        assert!(v[..10 * 8000].iter().all(|c| c.norm() == 0.0));
+        assert!(v[10 * 8000..11 * 8000].iter().any(|c| c.norm() > 0.5));
         assert!(v[v.len() - 8000 * 3..].iter().any(|c| c.norm() > 0.5));
     }
 
@@ -618,7 +707,10 @@ mod tests {
             &safe,
             &plan,
             Box::new(DummyLoad::new(8000.0, false)),
-            Box::new(Carrier { rate: 8000.0, level: 0.1 }),
+            Box::new(Carrier {
+                rate: 8000.0,
+                level: 0.1,
+            }),
             cfg.clone(),
         );
         assert!(matches!(r, Err(Refusal::RadioOutputOff)));
@@ -635,7 +727,10 @@ mod tests {
             &safe,
             &plan,
             Box::new(DummyLoad::new(8000.0, false)),
-            Box::new(Carrier { rate: 8000.0, level: 0.1 }),
+            Box::new(Carrier {
+                rate: 8000.0,
+                level: 0.1,
+            }),
             cfg,
         )
         .unwrap();
@@ -644,7 +739,10 @@ mod tests {
         assert_eq!(st.samples, 5 * 8000);
         assert_eq!(st.ids_sent, 1);
         let last = audit.recent(1)[0].clone();
-        assert_eq!((last.result.as_str(), last.path.as_str()), ("sent", "radio"));
+        assert_eq!(
+            (last.result.as_str(), last.path.as_str()),
+            ("sent", "radio")
+        );
         assert!((last.seconds - 5.0).abs() < 1e-9);
     }
 }

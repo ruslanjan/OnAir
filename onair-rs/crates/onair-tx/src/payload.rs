@@ -43,7 +43,11 @@ impl ModePayload {
 
     /// Scale the samples (1 = as the generator makes them).
     pub fn with_level(mut self, level: f32) -> Self {
-        self.level = if level.is_finite() { level.clamp(0.0, 4.0) } else { 1.0 };
+        self.level = if level.is_finite() {
+            level.clamp(0.0, 4.0)
+        } else {
+            1.0
+        };
         self
     }
 
@@ -80,7 +84,11 @@ impl Payload for Carrier {
     }
     fn fill(&mut self, out: &mut [Complex32]) -> usize {
         let v = Complex32::new(
-            if self.level.is_finite() { self.level.clamp(0.0, 1.0) } else { 0.0 },
+            if self.level.is_finite() {
+                self.level.clamp(0.0, 1.0)
+            } else {
+                0.0
+            },
             0.0,
         );
         out.fill(v);
@@ -137,9 +145,17 @@ pub struct Placed {
 impl Placed {
     pub fn new(src: Box<dyn Payload>, rate: f64, offset_hz: f64) -> Placed {
         let in_rate = src.sample_rate();
-        let rate = if rate.is_finite() && rate > 0.0 { rate } else { in_rate };
+        let rate = if rate.is_finite() && rate > 0.0 {
+            rate
+        } else {
+            in_rate
+        };
         let resampler = ((in_rate - rate).abs() > 1e-6).then(|| Resampler::new(in_rate, rate));
-        let offset = if offset_hz.is_finite() { offset_hz } else { 0.0 };
+        let offset = if offset_hz.is_finite() {
+            offset_hz
+        } else {
+            0.0
+        };
         Placed {
             src,
             rate,
@@ -225,13 +241,47 @@ impl Payload for Placed {
 /// The Morse code of a character ('.' and '-'), for the characters of a call sign and a few more.
 pub fn morse(c: char) -> Option<&'static str> {
     const T: &[(char, &str)] = &[
-        ('A', ".-"), ('B', "-..."), ('C', "-.-."), ('D', "-.."), ('E', "."), ('F', "..-."), ('G', "--."),
-        ('H', "...."), ('I', ".."), ('J', ".---"), ('K', "-.-"), ('L', ".-.."), ('M', "--"), ('N', "-."),
-        ('O', "---"), ('P', ".--."), ('Q', "--.-"), ('R', ".-."), ('S', "..."), ('T', "-"), ('U', "..-"),
-        ('V', "...-"), ('W', ".--"), ('X', "-..-"), ('Y', "-.--"), ('Z', "--.."), ('0', "-----"),
-        ('1', ".----"), ('2', "..---"), ('3', "...--"), ('4', "....-"), ('5', "....."), ('6', "-...."),
-        ('7', "--..."), ('8', "---.."), ('9', "----."), ('/', "-..-."), ('?', "..--.."), ('=', "-...-"),
-        ('.', ".-.-.-"), (',', "--..--"),
+        ('A', ".-"),
+        ('B', "-..."),
+        ('C', "-.-."),
+        ('D', "-.."),
+        ('E', "."),
+        ('F', "..-."),
+        ('G', "--."),
+        ('H', "...."),
+        ('I', ".."),
+        ('J', ".---"),
+        ('K', "-.-"),
+        ('L', ".-.."),
+        ('M', "--"),
+        ('N', "-."),
+        ('O', "---"),
+        ('P', ".--."),
+        ('Q', "--.-"),
+        ('R', ".-."),
+        ('S', "..."),
+        ('T', "-"),
+        ('U', "..-"),
+        ('V', "...-"),
+        ('W', ".--"),
+        ('X', "-..-"),
+        ('Y', "-.--"),
+        ('Z', "--.."),
+        ('0', "-----"),
+        ('1', ".----"),
+        ('2', "..---"),
+        ('3', "...--"),
+        ('4', "....-"),
+        ('5', "....."),
+        ('6', "-...."),
+        ('7', "--..."),
+        ('8', "---.."),
+        ('9', "----."),
+        ('/', "-..-."),
+        ('?', "..--.."),
+        ('=', "-...-"),
+        ('.', ".-.-.-"),
+        (',', "--..--"),
     ];
     let u = c.to_ascii_uppercase();
     T.iter().find(|p| p.0 == u).map(|p| p.1)
@@ -276,8 +326,16 @@ pub struct CwId {
 impl CwId {
     pub fn new(callsign: &str, wpm: f64, rate: f64, tone_hz: f64, level: f32) -> CwId {
         let text = format!("DE {}", callsign.trim().to_ascii_uppercase());
-        let rate = if rate.is_finite() && rate > 0.0 { rate } else { 48_000.0 };
-        let wpm = if wpm.is_finite() { wpm.clamp(5.0, 40.0) } else { 20.0 };
+        let rate = if rate.is_finite() && rate > 0.0 {
+            rate
+        } else {
+            48_000.0
+        };
+        let wpm = if wpm.is_finite() {
+            wpm.clamp(5.0, 40.0)
+        } else {
+            20.0
+        };
         let unit_len = ((1.2 / wpm) * rate).round().max(1.0) as usize;
         let mut units = morse_units(&text);
         units.extend([false; 4]);
@@ -291,7 +349,11 @@ impl CwId {
             total,
             w: 2.0 * PI * if tone_hz.is_finite() { tone_hz } else { 0.0 } / rate,
             phase: 0.0,
-            level: if level.is_finite() { level.clamp(0.0, 1.0) } else { 0.5 },
+            level: if level.is_finite() {
+                level.clamp(0.0, 1.0)
+            } else {
+                0.5
+            },
             text,
         }
     }
