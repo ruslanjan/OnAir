@@ -14,7 +14,6 @@
 //!   appendix F).
 //! - constellations: 4/16/64QAM reflected Gray labels per axis, the 32QAM cross constellation (dtmb-sdr core.cpp).
 //! - 4QAM-NR: the Nordstrom-Robinson table of appendix C (via dtmb-sdr).
-
 use onair_core::Complex32;
 use std::sync::OnceLock;
 
@@ -100,36 +99,6 @@ impl HeaderInfo {
     }
 }
 
-static HEADERS: [HeaderInfo; 3] = [
-    HeaderInfo {
-        length: 420,
-        core: 255,
-        prefix: 82,
-        suffix: 83,
-        frames_per_super: 225,
-        power_ratio: 2.0,
-        name: "PN420",
-    },
-    HeaderInfo {
-        length: 595,
-        core: 595,
-        prefix: 0,
-        suffix: 0,
-        frames_per_super: 216,
-        power_ratio: 1.0,
-        name: "PN595",
-    },
-    HeaderInfo {
-        length: 945,
-        core: 511,
-        prefix: 217,
-        suffix: 217,
-        frames_per_super: 200,
-        power_ratio: 2.0,
-        name: "PN945",
-    },
-];
-
 pub fn frame_length(h: Header) -> usize {
     h.info().length + BODY
 }
@@ -165,34 +134,6 @@ const PN_GEN: [PnGen; 3] = [
         taps: &[0, 1, 2, 7],
     },
 ];
-
-/// PN chips (+1 / -1) of the header of the first frame of a super-frame, length = header length. For PN420 and PN945 the
-/// sequence is the m-sequence continued periodically.
-pub fn pn_chips(h: Header) -> &'static [i8] {
-    static T: OnceLock<[Vec<i8>; 3]> = OnceLock::new();
-    let t = T.get_or_init(|| {
-        let mk = |k: usize| {
-            let g = &PN_GEN[k];
-            let n = HEADERS[k].length;
-            let mut b = vec![0u8; n];
-            for (i, c) in g.seed.bytes().enumerate() {
-                b[i] = c - b'0';
-            }
-            for i in g.len..n {
-                let mut v = 0u8;
-                for &t in g.taps {
-                    v ^= b[i - g.len + t];
-                }
-                b[i] = v;
-            }
-            b.iter()
-                .map(|&v| if v != 0 { -1 } else { 1 })
-                .collect::<Vec<i8>>()
-        };
-        [mk(0), mk(1), mk(2)]
-    });
-    &t[h as usize]
-}
 
 /// The PN phase of frame `frame` of a super-frame: 0 for PN595; 0, +1, -1, +2, -2, ... for the others.
 pub fn pn_phase(h: Header, frame: usize) -> usize {
@@ -466,81 +407,6 @@ pub fn net_bitrate(h: Header, p: &Profile, sym_rate: f64) -> f64 {
     packets_per_frame(p) as f64 * TS_BITS as f64 * sym_rate / frame_length(h) as f64
 }
 
-/// Constellation points of a mapping with unit mean power, indexed by the label whose bit 0 is the first transmitted bit.
-/// 4QAM (and 4QAM-NR): bit 0 -> I, bit 1 -> Q. 16QAM / 64QAM: the I label bits first (least significant first), then the Q label
-/// bits; each axis uses the reflected Gray code of the level number. 32QAM: the cross constellation of the standard.
-pub fn qam_points(m: Mapping) -> &'static [Complex32] {
-    static T: OnceLock<[Vec<Complex32>; 4]> = OnceLock::new();
-    let t = T.get_or_init(|| {
-        let square = |axis_bits: usize, levels: &[f64], norm: f64| {
-            let l = 1usize << axis_bits;
-            let mut v = vec![Complex32::new(0.0, 0.0); l * l];
-            for i in 0..l {
-                for q in 0..l {
-                    let li = i ^ (i >> 1);
-                    let lq = q ^ (q >> 1);
-                    v[li | (lq << axis_bits)] =
-                        Complex32::new((levels[i] / norm) as f32, (levels[q] / norm) as f32);
-                }
-            }
-            v
-        };
-        const P32: [[f64; 2]; 32] = [
-            [-1.5, -1.5],
-            [-7.5, -4.5],
-            [1.5, -1.5],
-            [7.5, -4.5],
-            [-4.5, -1.5],
-            [-7.5, -1.5],
-            [4.5, -1.5],
-            [7.5, -1.5],
-            [-1.5, 1.5],
-            [-7.5, 4.5],
-            [1.5, 1.5],
-            [7.5, 4.5],
-            [-4.5, 1.5],
-            [-7.5, 1.5],
-            [4.5, 1.5],
-            [7.5, 1.5],
-            [-1.5, -4.5],
-            [-1.5, -7.5],
-            [1.5, -4.5],
-            [1.5, -7.5],
-            [-4.5, -4.5],
-            [-4.5, -7.5],
-            [4.5, -4.5],
-            [4.5, -7.5],
-            [-1.5, 4.5],
-            [-1.5, 7.5],
-            [1.5, 4.5],
-            [1.5, 7.5],
-            [-4.5, 4.5],
-            [-4.5, 7.5],
-            [4.5, 4.5],
-            [4.5, 7.5],
-        ];
-        let n32 = 45f64.sqrt();
-        [
-            square(1, &[-4.5, 4.5], 40.5f64.sqrt()),
-            square(2, &[-6.0, -2.0, 2.0, 6.0], 40f64.sqrt()),
-            P32.iter()
-                .map(|p| Complex32::new((p[0] / n32) as f32, (p[1] / n32) as f32))
-                .collect(),
-            square(
-                3,
-                &[-7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0],
-                42f64.sqrt(),
-            ),
-        ]
-    });
-    match m {
-        Mapping::Qam4Nr | Mapping::Qam4 => &t[0],
-        Mapping::Qam16 => &t[1],
-        Mapping::Qam32 => &t[2],
-        Mapping::Qam64 => &t[3],
-    }
-}
-
 /// Square-root raised cosine pulse (roll-off 0.05) at time t in symbol periods, unit energy.
 pub fn srrc_pulse(t: f64) -> f64 {
     let a = ROLL_OFF;
@@ -582,62 +448,8 @@ pub fn nr_parity(x: u8) -> u8 {
     NR[x as usize]
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+mod qam_points;
+pub use qam_points::*;
 
-    #[test]
-    fn tables() {
-        // phases: 0, 1, core-1, 2, core-2 ...
-        assert_eq!(pn_phase(Header::Pn945, 0), 0);
-        assert_eq!(pn_phase(Header::Pn945, 1), 1);
-        assert_eq!(pn_phase(Header::Pn945, 2), 510);
-        assert_eq!(pn_phase(Header::Pn595, 7), 0);
-        // the m-sequences are balanced over a period
-        for h in [Header::Pn420, Header::Pn945] {
-            let c = pn_chips(h);
-            let core = h.info().core;
-            let s: i32 = c[..core].iter().map(|&v| v as i32).sum();
-            assert_eq!(s.abs(), 1);
-            // periodic continuation
-            for i in core..c.len() {
-                assert_eq!(c[i], c[i - core]);
-            }
-        }
-        // the carrier map is a permutation
-        let mut seen = vec![false; BODY];
-        for &p in carrier_map() {
-            assert!(!seen[p as usize]);
-            seen[p as usize] = true;
-        }
-        // system information words: distance 16 except complementary pairs
-        for a in 3..=24 {
-            assert_eq!(profile_from_si(a).and_then(|p| si_index(&p)), Some(a));
-            for b in a + 1..=24 {
-                let (ca, cb) = (si_chips(a), si_chips(b));
-                let d = ca.iter().zip(cb.iter()).filter(|(x, y)| x != y).count();
-                assert!(d == 16 || d == 32, "{a} {b} {d}");
-            }
-        }
-        // NR: minimum distance 6
-        for x in 0..256u32 {
-            for y in x + 1..256 {
-                let w = ((x ^ y).count_ones())
-                    + ((nr_parity(x as u8) ^ nr_parity(y as u8)) as u32).count_ones();
-                assert!(w >= 6);
-            }
-        }
-        // unit power constellations
-        for m in [
-            Mapping::Qam4,
-            Mapping::Qam16,
-            Mapping::Qam32,
-            Mapping::Qam64,
-        ] {
-            let p = qam_points(m);
-            let e: f32 = p.iter().map(|v| v.norm_sqr()).sum::<f32>() / p.len() as f32;
-            assert!((e - 1.0).abs() < 1e-3, "{m:?} {e}");
-        }
-        assert_eq!(packets_per_frame(&Profile::default()), 9);
-    }
-}
+#[cfg(test)]
+mod tests;
