@@ -101,7 +101,9 @@ impl Cis12Decoder {
         let mut act = 0;
         for k in 0..12 {
             let f = 700.0 + 200.0 * k as f64 + cfo;
-            if self.psd.band(f - 50.0, f + 50.0) > 40.0 * nz * (100.0 / bh) {
+            // 8 x the noise in 100 Hz (the C++ asked 40 x, which needs about 13 dB SNR in 3 kHz; the comb test below
+            // keeps a flat OFDM signal out)
+            if self.psd.band(f - 50.0, f + 50.0) > 8.0 * nz * (100.0 / bh) {
                 act += 1;
             }
         }
@@ -268,7 +270,11 @@ impl Cis12Decoder {
                 self.quiet += 1;
                 if self.quiet > 60 {
                     self.data_on = false;
-                    s.event(format!("symbols stopped ({} symbols read)", self.symbols));
+                    s.event(format!(
+                        "symbols stopped ({} symbols read, D{})",
+                        self.symbols,
+                        psk_name(self.mom.order())
+                    ));
                     s.text("\n");
                 }
             }

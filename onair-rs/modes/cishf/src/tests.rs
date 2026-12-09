@@ -219,75 +219,70 @@ fn block_sizes_cis14() {
     block_text(Kind::Cis14, cis14_burst(120).0, 1.0);
 }
 
-// ---------------------------------------------------------------- CIS-14
+// ---------------------------------------------------------------- CIS-12
 
-fn cis14_burst(n: usize) -> (Vec<Complex32>, Vec<String>) {
+/// (fraction of the sent symbols read right, the decoded symbol count) at the best alignment.
+fn cis12_score(text: &str, steps: &[Vec<u8>]) -> (f64, usize) {
+    let got: Vec<Vec<u8>> = text
+        .split_whitespace()
+        .filter(|w| w.len() == 12)
+        .map(|w| w.bytes().map(|b| b.wrapping_sub(b'0')).collect())
+        .collect();
+    let sent: Vec<Vec<u8>> = steps.to_vec();
+    let mut best = 0usize;
+    for off in -(got.len() as i64)..(sent.len() as i64) {
+        let mut ok = 0;
+        for (i, gl) in got.iter().enumerate() {
+            let j = i as i64 + off;
+            if j >= 0 && (j as usize) < sent.len() && *gl == sent[j as usize] {
+                ok += 1;
+            }
+        }
+        best = best.max(ok);
+    }
+    (best as f64 / sent.len().max(1) as f64, got.len())
+}
+
+fn cis12_case(variant: i32, cfo: f64, ppm: f64, snr: f64) -> (f64, Run) {
     let o = GenOpts {
-        invert: true,
+        variant,
+        symbols: 400,
         ..Default::default()
     };
-    let f = rx::cis14_test_frames(n);
-    let lines = f
-        .iter()
-        .map(|&w| {
-            let mut a = 0;
-            let mut b = 0;
-            for i in 0..5 {
-                a = (a << 1) | ((w >> (2 + 2 * i)) & 1);
-                b = (b << 1) | ((w >> (3 + 2 * i)) & 1);
-            }
-            format!("{}{} {a:02X} {b:02X} {}{}", w & 1, (w >> 1) & 1, (w >> 12) & 1, (w >> 13) & 1)
-        })
-        .collect();
-    (g::gen_cis14(&o, &f), lines)
-}
-
-/// The longest run of decoded lines that follows the sent frames in order.
-fn cis14_run_len(text: &str, sent: &[String]) -> usize {
-    let got: Vec<&str> = text.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
-    let mut best = 0;
-    for s0 in 0..got.len() {
-        if let Some(p) = sent.iter().position(|x| x == got[s0]) {
-            let mut k = 0;
-            while s0 + k < got.len() && p + k < sent.len() && got[s0 + k] == sent[p + k] {
-                k += 1;
-            }
-            best = best.max(k);
-        }
-    }
-    best
+    let mut steps = Vec::new();
+    let b = g::gen_cis12(&o, Some(&mut steps));
+    let r = cis_run(Kind::Cis12, b, cfo, ppm, snr, 1.6, 4096);
+    let (q, _) = cis12_score(&r.text, &steps);
+    (q, r)
 }
 
 #[test]
-fn cis14_frames_with_offsets() {
-    let (b, sent) = cis14_burst(200);
-    let r = cis_run(Kind::Cis14, b, -42.0, 80.0, 10.0, 1.0, 4096);
-    assert!(r.decodes.iter().any(|d| d.summary.starts_with("14-bit frame found")), "{:?}", r.decodes);
-    let k = cis14_run_len(&r.text, &sent);
-    assert!(k >= 120, "run {k}\n{}", r.text);
-    assert!(r.status.locked);
+fn cis12_dqpsk_with_offsets() {
+    let (q, r) = cis12_case(0, 23.0, 50.0, 15.0);
+    assert!(q > 0.9, "{q}\n{:?}\n{}", r.decodes, r.status.text);
+    assert!(r.decodes.iter().any(|d| d.summary.contains("DQPSK")), "{:?}", r.decodes);
+    assert!(r.decodes.iter().any(|d| d.summary.starts_with("12 carriers found")));
 }
 
 #[test]
-fn cis14_low_snr() {
-    let (b, sent) = cis14_burst(200);
-    let r = cis_run(Kind::Cis14, b, 15.0, 20.0, CIS14_SNR, 1.0, 4096);
-    let k = cis14_run_len(&r.text, &sent);
-    assert!(k >= 100, "run {k}\n{}", r.text);
-}
-const CIS14_SNR: f64 = 0.0;
-
-#[test]
-fn block_sizes_cis14() {
-    block_text(Kind::Cis14, cis14_burst(120).0, 1.0);
+fn cis12_dbpsk() {
+    let (q, r) = cis12_case(1, -31.0, -50.0, 10.0);
+    assert!(q > 0.9, "{q}\n{}", r.status.text);
+    assert!(r.decodes.iter().any(|d| d.summary.contains("DBPSK")), "{:?}", r.decodes);
 }
 
 #[test]
-#[ignore]
-fn dbg_bee100() {
-    for (cfo, ppm, snr) in [(-55.0, -40.0, 10.0), (0.0, 0.0, 10.0), (0.0, 0.0, 40.0), (-55.0, 0.0, 40.0), (0.0, -40.0, 40.0)] {
-        let (b, hex, key) = bee_burst(100.0, 40);
-        let r = cis_run(Kind::Bee, b, cfo, ppm, snr, 1.3, 4096);
-        println!("{cfo} {ppm} {snr}: {} {}", bee_ok(&r, &hex, &key), r.text.replace('\n', " | "));
-    }
+fn cis12_low_snr() {
+    let (q, r) = cis12_case(0, 5.0, 20.0, CIS12_SNR);
+    assert!(q > 0.8, "{q}\n{}", r.status.text);
+}
+const CIS12_SNR: f64 = 12.0;
+
+#[test]
+fn block_sizes_cis12() {
+    let o = GenOpts {
+        symbols: 200,
+        ..Default::default()
+    };
+    block_text(Kind::Cis12, g::gen_cis12(&o, None), 1.0);
 }
