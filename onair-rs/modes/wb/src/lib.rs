@@ -15,6 +15,7 @@ pub mod measure;
 pub mod plot;
 pub mod specan;
 pub mod specx;
+pub mod wb;
 
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
@@ -34,8 +35,40 @@ fn specan_gen() -> Box<dyn Generator> {
     Box::new(specan::SpecanGen::new(25.0))
 }
 
+fn wb_rx() -> Box<dyn Receiver> {
+    Box::new(wb::WbReceiver::new())
+}
+fn wb_gen() -> Box<dyn Generator> {
+    Box::new(wb::signal::WbGen::new(wb::signal::GenSpec {
+        kind: wb::Kind::Qpsk,
+        rate: wb::RATE,
+        baud: 25_000.0,
+        offset_hz: 150e3,
+        snr_db: 20.0,
+        differential: true,
+        ..wb::signal::GenSpec::default()
+    }))
+}
+
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: wb::ID,
+            name: "Signal workbench",
+            group: GROUP,
+            blurb: "Signal workbench: analyse, demodulate and read any recording",
+            default_frequency: 100e6,
+            sample_rate: wb::RATE,
+            source_rate: wb::RATE,
+            bandwidth: wb::RATE,
+            band_center: 0.0,
+            audio: false,
+            keys: "signal workbench analyser analyzer inspectrum universal radio hacker urh bandwidth symbol rate baud modulation constellation eye fsk psk qam ask bits",
+        },
+        receiver: wb_rx,
+        generator: Some(wb_gen),
+    },
     ModeDef {
         info: ModeInfo {
             id: specx::ID,
