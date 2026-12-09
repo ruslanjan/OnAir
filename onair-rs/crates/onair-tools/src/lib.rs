@@ -13,9 +13,13 @@
 //! Owned by the platform package `tools` (see `docs/PLATFORM_PLAN.md`).
 
 pub mod capture;
+pub mod df;
 pub mod doctor;
+pub mod fingerprint;
 pub mod job;
 pub mod protolab;
+pub mod rfi;
+pub mod selfcal;
 pub mod signallab;
 pub mod util;
 
