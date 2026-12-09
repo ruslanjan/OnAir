@@ -1,0 +1,11 @@
+[package]
+name = "onair-tx"
+description = "Transmit: TX sessions, payloads, DTMF, voice, IQ file and network sinks, safety checks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true

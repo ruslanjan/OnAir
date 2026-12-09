@@ -7,15 +7,17 @@
 
 use crate::audio::{AudioCtl, AudioOut};
 use crate::deps::{self, AudioResampler, Mixer, Resampler, Spectrum};
+use crate::tap::{Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
 use crate::{
-    Command, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TEXT_PIECE, Snapshot,
+    Command, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TAPS, MAX_TEXT_PIECE,
+    Snapshot,
 };
 use crossbeam_channel::{
     Receiver as ChanRx, RecvTimeoutError, Sender as ChanTx, TryRecvError, TrySendError,
 };
 use onair_core::{
-    Complex32, Decode, Error, Hz, ImageOut, ModeId, ModeInfo, Param, Receiver, Result, RxOutput,
-    RxStatus, Source, SourceKind, TableOut, TextOut,
+    Complex32, Decode, Error, Hz, ImageOut, ModeId, ModeInfo, Param, Receiver, Result,
+    RetuneRequest, RxOutput, RxStatus, Source, SourceKind, Station, TableOut, TextOut,
 };
 use onair_modes::registry;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -130,12 +132,64 @@ enum Flow {
 }
 
 /// The output queues to the handle (both ends: the engine drops the oldest
-/// item itself when a queue is full).
+/// item itself when a queue is full), and the input queues of taps and
+/// injected decodes.
 pub(crate) struct Queues {
     pub dec_tx: ChanTx<Decode>,
     pub dec_rx: ChanRx<Decode>,
     pub text_tx: ChanTx<TextOut>,
     pub text_rx: ChanRx<TextOut>,
+    pub tap_rx: ChanRx<TapMsg>,
+    pub inject_rx: ChanRx<Decode>,
+}
+
+/// Messages from `Engine::add_tap` and `Engine::remove_tap`.
+pub(crate) enum TapMsg {
+    Add(TapId, Box<dyn Tap>),
+    Remove(TapId),
+}
+
+struct TapEntry {
+    id: TapId,
+    name: String,
+    mask: TapMask,
+    tap: Box<dyn Tap>,
+}
+
+/// Most injected decodes handled per loop.
+const INJECT_PER_LOOP: usize = 1000;
+
+/// Give `ev` to the taps that want it. A tap that panics is removed; the
+/// result is the commands the taps asked for and the error text.
+fn dispatch(
+    taps: &mut Vec<TapEntry>,
+    ev: &TapEvent<'_>,
+    commands: &mut Vec<Command>,
+) -> Option<String> {
+    let bit = ev.mask();
+    let mut err = None;
+    taps.retain_mut(|t| {
+        if !t.mask.contains(bit) {
+            return true;
+        }
+        let mut ctx = TapCtx::default();
+        let tap = &mut t.tap;
+        match catch_unwind(AssertUnwindSafe(|| tap.event(ev, &mut ctx))) {
+            Ok(()) => {
+                commands.append(&mut ctx.commands);
+                true
+            }
+            Err(e) => {
+                err = Some(format!(
+                    "tap {} failed ({}); removed it",
+                    t.name,
+                    panic_text(e.as_ref())
+                ));
+                false
+            }
+        }
+    });
+    err
 }
 
 pub(crate) struct Worker {
@@ -188,6 +242,19 @@ pub(crate) struct Worker {
 
     dirty: bool,
     last_publish: Instant,
+
+    taps: Vec<TapEntry>,
+    /// The union of the taps' masks (to skip work no tap wants).
+    tap_mask: TapMask,
+    tap_names: Arc<Vec<String>>,
+    /// Commands from taps, run at the top of the next loop.
+    tap_commands: Vec<Command>,
+    /// A receiver's retune request, run at the top of the next loop.
+    retune: Option<RetuneRequest>,
+    station: Station,
+    tune_seq: u64,
+    last_tuning: Option<Tuning>,
+    was_reading: bool,
 }
 
 impl Worker {
@@ -242,6 +309,15 @@ impl Worker {
             tables_out: Arc::default(),
             dirty: true,
             last_publish: Instant::now(),
+            taps: Vec::new(),
+            tap_mask: TapMask::NONE,
+            tap_names: Arc::default(),
+            tap_commands: Vec::new(),
+            retune: None,
+            station: Station::default(),
+            tune_seq: 0,
+            last_tuning: None,
+            was_reading: false,
             cfg,
             f,
             cmd_rx,
@@ -252,6 +328,9 @@ impl Worker {
 
     pub fn run(mut self) {
         loop {
+            if let Flow::Quit = self.service() {
+                return self.quit();
+            }
             // Commands between blocks.
             loop {
                 match self.cmd_rx.try_recv() {
@@ -302,8 +381,182 @@ impl Worker {
         self.running = false;
         self.source = None;
         self.audio = None;
+        if self.was_reading {
+            self.emit_state(&TapEvent::Stopped);
+        }
+        self.taps.clear();
         self.publish();
         self.shared.idle.store(true, Ordering::Release);
+    }
+
+    /// Between blocks: add and remove taps, run the taps' commands and the
+    /// receiver's retune request, take the injected decodes, and tell the
+    /// taps about a new tuning or a start or stop.
+    fn service(&mut self) -> Flow {
+        while let Ok(m) = self.q.tap_rx.try_recv() {
+            match m {
+                TapMsg::Add(id, tap) => {
+                    if self.taps.len() >= MAX_TAPS {
+                        self.error = Some(format!("too many taps; {} refused", tap.name()));
+                        continue;
+                    }
+                    let entry = catch_unwind(AssertUnwindSafe(|| TapEntry {
+                        id,
+                        name: tap.name().to_owned(),
+                        mask: tap.wants(),
+                        tap,
+                    }));
+                    match entry {
+                        Ok(e) => self.taps.push(e),
+                        Err(e) => {
+                            self.error =
+                                Some(format!("tap failed to start ({})", panic_text(e.as_ref())))
+                        }
+                    }
+                    // a new tap learns the tuning at once
+                    self.last_tuning = None;
+                    self.was_reading = false;
+                }
+                TapMsg::Remove(id) => self.taps.retain(|t| t.id != id),
+            }
+            self.taps_changed();
+        }
+        for c in std::mem::take(&mut self.tap_commands) {
+            if matches!(c, Command::SetCenter(_) | Command::SetOffset(_)) {
+                self.tune_seq += 1;
+            }
+            if let Flow::Quit = self.handle(c) {
+                return Flow::Quit;
+            }
+        }
+        if let Some(r) = self.retune.take() {
+            self.apply_retune(r);
+        }
+        for d in self
+            .q
+            .inject_rx
+            .try_iter()
+            .take(INJECT_PER_LOOP)
+            .collect::<Vec<_>>()
+        {
+            self.deliver_decode(d);
+        }
+        if self.taps.is_empty() {
+            return Flow::Go;
+        }
+        let reading = self.running && self.source.is_some();
+        if reading != self.was_reading {
+            self.was_reading = reading;
+            self.emit_state(if reading {
+                &TapEvent::Started
+            } else {
+                &TapEvent::Stopped
+            });
+        }
+        let t = self.tuning();
+        if self.last_tuning != Some(t) {
+            self.last_tuning = Some(t);
+            self.emit_state(&TapEvent::Tuned(&t));
+        }
+        Flow::Go
+    }
+
+    fn taps_changed(&mut self) {
+        self.tap_mask = TapMask(self.taps.iter().fold(0, |m, t| m | t.mask.0));
+        self.tap_names = Arc::new(self.taps.iter().map(|t| t.name.clone()).collect());
+        self.dirty = true;
+    }
+
+    /// Give an event that does not borrow the worker to the taps.
+    fn emit_state(&mut self, ev: &TapEvent<'_>) {
+        let mut taps = std::mem::take(&mut self.taps);
+        let err = dispatch(&mut taps, ev, &mut self.tap_commands);
+        self.taps = taps;
+        self.after_dispatch(err);
+    }
+
+    fn after_dispatch(&mut self, err: Option<String>) {
+        if let Some(e) = err {
+            self.error = Some(e);
+            self.taps_changed();
+        }
+    }
+
+    /// Where the engine is tuned now.
+    fn tuning(&self) -> Tuning {
+        Tuning {
+            mode: self.mode,
+            center: self.tuned_center(),
+            offset: self.offset,
+            source_rate: self.rate,
+            channel_rate: registry::info(self.mode).map_or(0.0, |i| i.sample_rate),
+        }
+    }
+
+    /// A decode: to the taps, then to the queue of the handle.
+    fn deliver_decode(&mut self, d: Decode) {
+        if self.tap_mask.contains(TapMask::DECODES) {
+            let mut taps = std::mem::take(&mut self.taps);
+            let err = dispatch(&mut taps, &TapEvent::Decode(&d), &mut self.tap_commands);
+            self.taps = taps;
+            self.after_dispatch(err);
+        }
+        push_drop_oldest(&self.q.dec_tx, &self.q.dec_rx, &self.shared.dropped, d);
+    }
+
+    /// A receiver's `RxOutput::retune`. The receiver is not reset (it asked
+    /// for the change and keeps its state, for example a Doppler loop).
+    fn apply_retune(&mut self, r: RetuneRequest) {
+        self.dirty = true;
+        self.tune_seq += 1;
+        let half = self.rate * 0.45;
+        match r {
+            RetuneRequest::Offset(o) => self.move_offset(o),
+            RetuneRequest::Center(c) => self.move_center(c),
+            RetuneRequest::Channel(f) => {
+                if !f.is_finite() {
+                    return;
+                }
+                let center = self.tuned_center();
+                if (f - center).abs() > half {
+                    self.move_center(f - self.offset);
+                }
+                let center = self.tuned_center();
+                if self.rate > 0.0 && (f - center).abs() <= half {
+                    self.move_offset(f - center);
+                } else {
+                    self.error = Some(format!(
+                        "retune: {:.6} MHz is out of the band of the source",
+                        f / 1e6
+                    ));
+                }
+            }
+        }
+    }
+
+    fn move_offset(&mut self, o: Hz) {
+        if !o.is_finite() {
+            return;
+        }
+        self.offset = o;
+        if let Some(p) = self.pipeline.as_mut() {
+            p.mixer.set_shift(-o);
+        }
+        self.tune_receiver();
+    }
+
+    fn move_center(&mut self, c: Hz) {
+        if !c.is_finite() {
+            return;
+        }
+        self.center = Some(c);
+        if let Some(s) = self.source.as_mut() {
+            match s.set_center_frequency(c) {
+                Ok(used) => self.center = Some(used),
+                Err(e) => self.error = Some(format!("retune: {e}")),
+            }
+        }
+        self.tune_receiver();
     }
 
     fn handle(&mut self, c: Command) -> Flow {
@@ -400,6 +653,13 @@ impl Worker {
             }
             Command::SetVolume(v) => self.audio_ctl.set_volume(v),
             Command::SetMute(m) => self.audio_ctl.set_muted(m),
+            Command::SetStation(st) => {
+                self.station = st;
+                if let Some(p) = self.pipeline.as_mut() {
+                    let (rx, st) = (&mut p.rx, &self.station);
+                    let _ = catch_unwind(AssertUnwindSafe(|| rx.set_station(st)));
+                }
+            }
             Command::SetFftSize(n) => {
                 let n = fft_size(n);
                 if n != self.spectrum.size() {
@@ -421,7 +681,7 @@ impl Worker {
     fn retryable(&self) -> bool {
         matches!(
             self.kind,
-            SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. }
+            SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. } | SourceKind::Device { .. }
         )
     }
 
@@ -519,8 +779,10 @@ impl Worker {
         let center = self.tuned_center();
         let offset = self.offset;
         let values = &mut self.param_values;
+        let station = &self.station;
         let mut refused = None;
         let applied = catch_unwind(AssertUnwindSafe(|| {
+            rx.set_station(station);
             values.retain(|(k, v)| match rx.set_param(k, v) {
                 Ok(()) => true,
                 Err(e) => {
@@ -622,6 +884,50 @@ impl Worker {
         }
     }
 
+    /// Everything a receiver gave in one block (or in `flush`): decodes and
+    /// text to the taps and the queues, audio to the taps and the device,
+    /// the latest image and table of each key to the snapshot, and the
+    /// retune request for the next loop.
+    fn deliver(&mut self, out: &mut RxOutput) {
+        if let Some(r) = out.retune.take() {
+            self.retune = Some(r);
+        }
+        for d in out.decodes.drain(..) {
+            self.deliver_decode(d);
+        }
+        if let Some(a) = out.audio.as_ref() {
+            if self.tap_mask.contains(TapMask::AUDIO) {
+                let mut taps = std::mem::take(&mut self.taps);
+                let err = dispatch(&mut taps, &TapEvent::Audio(a), &mut self.tap_commands);
+                self.taps = taps;
+                self.after_dispatch(err);
+            }
+            if let Some((dev, rs)) = self.audio.as_mut() {
+                self.audio_frames.clear();
+                rs.process(a, &mut self.audio_frames);
+                if !dev.push(&self.audio_frames) {
+                    self.shared.dropped.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+        if self.tap_mask.contains(TapMask::TEXT) || self.tap_mask.contains(TapMask::PICTURES) {
+            let mut taps = std::mem::take(&mut self.taps);
+            let mut err = None;
+            for t in &out.text {
+                err = dispatch(&mut taps, &TapEvent::Text(t), &mut self.tap_commands).or(err);
+            }
+            for i in out.images.iter().filter(|i| i.is_valid()) {
+                err = dispatch(&mut taps, &TapEvent::Image(i), &mut self.tap_commands).or(err);
+            }
+            for t in &out.tables {
+                err = dispatch(&mut taps, &TapEvent::Table(t), &mut self.tap_commands).or(err);
+            }
+            self.taps = taps;
+            self.after_dispatch(err);
+        }
+        self.collect_outputs(out);
+    }
+
     /// Keep the latest image and table of each key; queue the text.
     fn collect_outputs(&mut self, out: &mut RxOutput) {
         for t in out.text.drain(..) {
@@ -685,10 +991,12 @@ impl Worker {
         let n = match src.read(&mut self.buf) {
             Ok(n) => n.min(self.buf.len()),
             Err(Error::EndOfStream) => {
+                self.flush_receiver();
                 self.finished = true;
                 self.running = false;
                 self.close_source();
                 self.dirty = true;
+                self.emit_state(&TapEvent::EndOfInput);
                 return Flow::Go;
             }
             Err(e) => {
@@ -715,11 +1023,37 @@ impl Worker {
             .store(self.seconds.to_bits(), Ordering::Relaxed);
 
         self.spectrum.push(block);
+        let mut new_frame = false;
         if let Some(frame) = self.spectrum.take() {
             self.spec_out = frame;
             self.spec_seq += 1;
             self.dirty = true;
+            new_frame = true;
         }
+        if self.tap_mask.contains(TapMask::IQ)
+            || (new_frame && self.tap_mask.contains(TapMask::SPECTRUM))
+        {
+            let t = self.tuning();
+            let mut taps = std::mem::take(&mut self.taps);
+            let mut err = None;
+            if self.tap_mask.contains(TapMask::IQ) {
+                let ev = TapEvent::Iq {
+                    samples: &self.buf[..n],
+                    tuning: &t,
+                };
+                err = dispatch(&mut taps, &ev, &mut self.tap_commands).or(err);
+            }
+            if new_frame && self.tap_mask.contains(TapMask::SPECTRUM) {
+                let ev = TapEvent::Spectrum {
+                    db: &self.spec_out,
+                    tuning: &t,
+                };
+                err = dispatch(&mut taps, &ev, &mut self.tap_commands).or(err);
+            }
+            self.taps = taps;
+            self.after_dispatch(err);
+        }
+        let block = &self.buf[..n];
 
         let mut restart = false;
         if let Some(p) = self.pipeline.as_mut() {
@@ -744,21 +1078,31 @@ impl Worker {
                     self.dirty = true;
                 }
             }
-            for d in p.out.decodes.drain(..) {
-                push_drop_oldest(&self.q.dec_tx, &self.q.dec_rx, &self.shared.dropped, d);
-            }
-            if let (Some(a), Some((dev, rs))) = (p.out.audio.as_ref(), self.audio.as_mut()) {
-                self.audio_frames.clear();
-                rs.process(a, &mut self.audio_frames);
-                if !dev.push(&self.audio_frames) {
-                    self.shared.dropped.fetch_add(1, Ordering::Relaxed);
-                }
-            }
         }
 
         if let Some(p) = self.pipeline.as_mut() {
             let mut out = std::mem::take(&mut p.out);
-            self.collect_outputs(&mut out);
+            if !self.taps.is_empty() {
+                let mut taps = std::mem::take(&mut self.taps);
+                let mut err = None;
+                if self.tap_mask.contains(TapMask::CHANNEL_IQ)
+                    && let Some(p) = self.pipeline.as_ref()
+                {
+                    let t = self.tuning();
+                    let ev = TapEvent::ChannelIq {
+                        samples: &p.resampled,
+                        tuning: &t,
+                    };
+                    err = dispatch(&mut taps, &ev, &mut self.tap_commands).or(err);
+                }
+                if self.tap_mask.contains(TapMask::STATUS) {
+                    let ev = TapEvent::Status(&self.status);
+                    err = dispatch(&mut taps, &ev, &mut self.tap_commands).or(err);
+                }
+                self.taps = taps;
+                self.after_dispatch(err);
+            }
+            self.deliver(&mut out);
             if let Some(p) = self.pipeline.as_mut() {
                 p.out = out;
             }
@@ -790,6 +1134,28 @@ impl Worker {
             }
         }
         Flow::Go
+    }
+
+    /// The input ended: take what the receiver still holds back.
+    fn flush_receiver(&mut self) {
+        let Some(p) = self.pipeline.as_mut() else {
+            return;
+        };
+        let rx = &mut p.rx;
+        match catch_unwind(AssertUnwindSafe(|| (rx.flush(), rx.status()))) {
+            Ok((mut out, status)) => {
+                out.audio = None; // nothing plays after the end
+                self.status = status;
+                self.deliver(&mut out);
+            }
+            Err(e) => {
+                self.error = Some(format!(
+                    "receiver {} failed in flush ({})",
+                    registry::name(self.mode),
+                    panic_text(e.as_ref())
+                ));
+            }
+        }
     }
 
     /// Wait until `t`, handling commands that arrive meanwhile.
@@ -844,6 +1210,9 @@ impl Worker {
             params: self.params.clone(),
             images: self.images_out.clone(),
             tables: self.tables_out.clone(),
+            station: self.station.clone(),
+            tune_seq: self.tune_seq,
+            taps: self.tap_names.clone(),
         };
         self.shared.publish(snap);
         self.dirty = false;
@@ -910,5 +1279,7 @@ fn describe_kind(k: &SourceKind) -> String {
         SourceKind::File { path, .. } => format!("File {path}"),
         SourceKind::RtlTcp { host, port } => format!("rtl_tcp {host}:{port}"),
         SourceKind::RtlUsb { index } => format!("RTL-SDR USB #{index}"),
+        SourceKind::Device { driver, args } if args.is_empty() => format!("Radio {driver}"),
+        SourceKind::Device { driver, args } => format!("Radio {driver} ({args})"),
     }
 }

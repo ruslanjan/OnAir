@@ -2361,6 +2361,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "onair-audio"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
 name = "onair-cli"
 version = "0.1.0"
 dependencies = [
@@ -2405,7 +2412,22 @@ dependencies = [
  "onair-core",
  "onair-dsp",
  "onair-modes",
+ "onair-sdr",
  "onair-source",
+]
+
+[[package]]
+name = "onair-geo"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-ham"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
 ]
 
 [[package]]
@@ -3290,6 +3312,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "onair-prop"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-remote"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-rig"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-scan"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-sdr"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
 name = "onair-source"
 version = "0.1.0"
 dependencies = [
@@ -3298,6 +3355,41 @@ dependencies = [
  "onair-core",
  "onair_usb",
  "serde_json",
+]
+
+[[package]]
+name = "onair-store"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-tools"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-tx"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-voice"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+]
+
+[[package]]
+name = "onair-wide"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
 ]
 
 [[package]]

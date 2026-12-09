@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! Taps: the extension point of the engine. A tap sees what the engine sees
+//! (source IQ, channel IQ, spectrum, decodes, text, audio, images, tables,
+//! status, tuning, start and end of input) and may ask for commands. The
+//! store, the network services, the recorder, the scanner and the wideband
+//! receivers are taps; they never change the worker.
+//!
+//! Rules:
+//! * A tap runs on the engine thread. `event` must return quickly: copy what
+//!   you need into your own bounded queue and do the slow work (disk,
+//!   network, heavy DSP) on your own thread. Never block, never sleep.
+//! * A tap that panics is removed, and the snapshot shows an error.
+//! * The engine gives only the events in [`Tap::wants`] (IQ events are
+//!   large: ask for them only when you use them).
+
+use crate::Command;
+use onair_core::{
+    AudioBlock, Complex32, Decode, Hz, ImageOut, ModeId, RxStatus, TableOut, TextOut,
+};
+
+/// Which events a tap wants (bits; combine with `|`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TapMask(pub u32);
+
+impl TapMask {
+    pub const NONE: TapMask = TapMask(0);
+    /// [`TapEvent::Iq`]: every source block, at the source rate.
+    pub const IQ: TapMask = TapMask(1);
+    /// [`TapEvent::ChannelIq`]: every channel block, at the receiver rate.
+    pub const CHANNEL_IQ: TapMask = TapMask(1 << 1);
+    /// [`TapEvent::Spectrum`]: each new spectrum frame.
+    pub const SPECTRUM: TapMask = TapMask(1 << 2);
+    /// [`TapEvent::Decode`]: each decode (also the injected ones).
+    pub const DECODES: TapMask = TapMask(1 << 3);
+    /// [`TapEvent::Text`].
+    pub const TEXT: TapMask = TapMask(1 << 4);
+    /// [`TapEvent::Audio`]: the receiver's audio, before the volume.
+    pub const AUDIO: TapMask = TapMask(1 << 5);
+    /// [`TapEvent::Image`] and [`TapEvent::Table`].
+    pub const PICTURES: TapMask = TapMask(1 << 6);
+    /// [`TapEvent::Status`]: the receiver status after each block.
+    pub const STATUS: TapMask = TapMask(1 << 7);
+    /// [`TapEvent::Tuned`], [`TapEvent::Started`], [`TapEvent::Stopped`],
+    /// [`TapEvent::EndOfInput`].
+    pub const STATE: TapMask = TapMask(1 << 8);
+    pub const ALL: TapMask = TapMask(u32::MAX);
+
+    pub fn contains(self, other: TapMask) -> bool {
+        self.0 & other.0 == other.0 && other.0 != 0
+    }
+}
+
+impl std::ops::BitOr for TapMask {
+    type Output = TapMask;
+    fn bitor(self, rhs: TapMask) -> TapMask {
+        TapMask(self.0 | rhs.0)
+    }
+}
+
+/// Where the engine is tuned.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tuning {
+    pub mode: ModeId,
+    /// Centre frequency of the source, Hz.
+    pub center: Hz,
+    /// Offset of the channel from the centre, Hz.
+    pub offset: Hz,
+    /// Sample rate of the source, samples per second (0 when no source).
+    pub source_rate: f64,
+    /// Sample rate of the receiver's channel, samples per second.
+    pub channel_rate: f64,
+}
+
+/// One thing the engine saw. The data is borrowed: copy it to keep it.
+#[derive(Debug)]
+pub enum TapEvent<'a> {
+    /// A source block (DC = `tuning.center`), at `tuning.source_rate`.
+    Iq {
+        samples: &'a [Complex32],
+        tuning: &'a Tuning,
+    },
+    /// The channel after the mixer and the resampler (DC = centre + offset),
+    /// at `tuning.channel_rate`.
+    ChannelIq {
+        samples: &'a [Complex32],
+        tuning: &'a Tuning,
+    },
+    /// Power spectrum in dBFS, DC in the middle.
+    Spectrum {
+        db: &'a [f32],
+        tuning: &'a Tuning,
+    },
+    Decode(&'a Decode),
+    Text(&'a TextOut),
+    Audio(&'a AudioBlock),
+    Image(&'a ImageOut),
+    Table(&'a TableOut),
+    Status(&'a RxStatus),
+    /// The mode, the frequency or the rate changed (also after a source opens).
+    Tuned(&'a Tuning),
+    /// The engine started reading a source.
+    Started,
+    /// The engine stopped (by command or source error).
+    Stopped,
+    /// A file that does not loop ended (after the receiver's `flush`).
+    EndOfInput,
+}
+
+impl TapEvent<'_> {
+    /// The mask bit of this event.
+    pub fn mask(&self) -> TapMask {
+        match self {
+            TapEvent::Iq { .. } => TapMask::IQ,
+            TapEvent::ChannelIq { .. } => TapMask::CHANNEL_IQ,
+            TapEvent::Spectrum { .. } => TapMask::SPECTRUM,
+            TapEvent::Decode(_) => TapMask::DECODES,
+            TapEvent::Text(_) => TapMask::TEXT,
+            TapEvent::Audio(_) => TapMask::AUDIO,
+            TapEvent::Image(_) | TapEvent::Table(_) => TapMask::PICTURES,
+            TapEvent::Status(_) => TapMask::STATUS,
+            TapEvent::Tuned(_) | TapEvent::Started | TapEvent::Stopped | TapEvent::EndOfInput => {
+                TapMask::STATE
+            }
+        }
+    }
+}
+
+/// Most commands one tap may ask for per event; more are dropped.
+pub const MAX_TAP_COMMANDS: usize = 16;
+
+/// What a tap may do back: ask the engine for commands (retune, change the
+/// mode, a setting). The engine runs them after the event, in order.
+#[derive(Debug, Default)]
+pub struct TapCtx {
+    pub(crate) commands: Vec<Command>,
+}
+
+impl TapCtx {
+    /// Ask for a command. False when the tap asked for too many this event.
+    pub fn send(&mut self, c: Command) -> bool {
+        if self.commands.len() >= MAX_TAP_COMMANDS || matches!(c, Command::Shutdown) {
+            return false;
+        }
+        self.commands.push(c);
+        true
+    }
+}
+
+/// An extension of the engine (see the module text for the rules).
+pub trait Tap: Send {
+    /// Short name for error messages ("store", "recorder").
+    fn name(&self) -> &str;
+    /// The events this tap wants. Read once, when the tap is added.
+    fn wants(&self) -> TapMask;
+    fn event(&mut self, ev: &TapEvent<'_>, ctx: &mut TapCtx);
+}
+
+/// The number of a tap, from [`crate::Engine::add_tap`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TapId(pub u64);
+
+/// A tap that copies decodes into a bounded queue that another thread reads
+/// (the commonest tap). When the queue is full the decode is dropped and
+/// counted.
+pub struct DecodeTap {
+    name: String,
+    tx: crossbeam_channel::Sender<Decode>,
+    dropped: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl DecodeTap {
+    /// The tap and the receiving end of its queue (at most `cap` decodes).
+    pub fn new(name: &str, cap: usize) -> (DecodeTap, crossbeam_channel::Receiver<Decode>) {
+        let (tx, rx) = crossbeam_channel::bounded(cap.max(1));
+        let tap = DecodeTap {
+            name: name.to_owned(),
+            tx,
+            dropped: Default::default(),
+        };
+        (tap, rx)
+    }
+
+    /// The count of dropped decodes (shared; read it from any thread).
+    pub fn dropped(&self) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
+        self.dropped.clone()
+    }
+}
+
+impl Tap for DecodeTap {
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn wants(&self) -> TapMask {
+        TapMask::DECODES
+    }
+    fn event(&mut self, ev: &TapEvent<'_>, _ctx: &mut TapCtx) {
+        if let TapEvent::Decode(d) = ev
+            && self.tx.try_send((*d).clone()).is_err()
+        {
+            self.dropped
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+/// Puts decodes from another thread (a wideband receiver, a network feed)
+/// into the engine's decode stream: the UI, the CLI and the taps see them as
+/// if the receiver made them. Cheap to clone. Never blocks.
+#[derive(Clone)]
+pub struct DecodeInjector {
+    pub(crate) tx: crossbeam_channel::Sender<Decode>,
+}
+
+impl DecodeInjector {
+    /// False when the queue is full or the engine has ended (the decode is lost).
+    pub fn send(&self, d: Decode) -> bool {
+        self.tx.try_send(d).is_ok()
+    }
+}

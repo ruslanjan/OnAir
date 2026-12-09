@@ -1,0 +1,11 @@
+[package]
+name = "onair-wide"
+description = "Wideband: secondary receivers, channeliser, wide-span decoding, signal identification, DSP extras"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true

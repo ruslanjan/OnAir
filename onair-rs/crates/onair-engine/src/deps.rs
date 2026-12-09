@@ -34,6 +34,7 @@ pub fn open_source(kind: &SourceKind, mode: ModeId) -> Result<Box<dyn Source>> {
             };
             Ok(Box::new(RtlUsbSource::open_with(*index, cfg)?))
         }
+        SourceKind::Device { driver, args } => onair_sdr::open(driver, args, source_rate(mode)),
         _ => onair_source::open(kind, &make_generator),
     }
 }
@@ -41,7 +42,10 @@ pub fn open_source(kind: &SourceKind, mode: ModeId) -> Result<Box<dyn Source>> {
 /// True when the source of `kind` sets its rate from the mode, so a mode
 /// change with another `source_rate` must reopen it.
 pub fn rate_follows_mode(kind: &SourceKind) -> bool {
-    matches!(kind, SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. })
+    matches!(
+        kind,
+        SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. } | SourceKind::Device { .. }
+    )
 }
 
 /// The receiver of a mode; None for a mode that is not registered.

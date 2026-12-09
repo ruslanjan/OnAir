@@ -1,0 +1,11 @@
+[package]
+name = "onair-prop"
+description = "Radio propagation: ITU-R P.533 HF, P.1812, P.676, satellite links"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true

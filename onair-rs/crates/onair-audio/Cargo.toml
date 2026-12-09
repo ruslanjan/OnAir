@@ -1,0 +1,11 @@
+[package]
+name = "onair-audio"
+description = "Audio devices, audio and IQ recording, time machine, audio clean-up"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true

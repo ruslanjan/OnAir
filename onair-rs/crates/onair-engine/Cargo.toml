@@ -12,6 +12,7 @@ onair-core.workspace = true
 onair-dsp.workspace = true
 onair-source.workspace = true
 onair-modes.workspace = true
+onair-sdr.workspace = true
 crossbeam-channel.workspace = true
 cpal = { workspace = true, optional = true }
 log.workspace = true

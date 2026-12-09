@@ -1,0 +1,11 @@
+[package]
+name = "onair-ham"
+description = "Amateur radio: logbook, DXCC, spots, contests, keyer, Winlink, EchoLink, APRS board, antenna designer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true
