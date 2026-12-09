@@ -44,7 +44,7 @@ The C++ source of upstream stays in this repository (`app/`, `core/`, `server/` 
 
 ## Status
 
-The Rust port has most of the modes of the C++ app. The full list, with the status of each mode, is in [onair-rs/PORT_STATUS.md](onair-rs/PORT_STATUS.md).
+The Rust port has most of the modes of the C++ app. All modes, by group, are in [MODES.md](MODES.md). The status of each mode in the Rust port is in [onair-rs/PORT_STATUS.md](onair-rs/PORT_STATUS.md).
 The plan is in [onair-rs/PLAN.md](onair-rs/PLAN.md).
 
 Sources: the built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16 .cu16 .cf32`, two-channel WAV, SigMF), rtl_tcp, and an RTL-SDR on USB (own driver, no librtlsdr).
