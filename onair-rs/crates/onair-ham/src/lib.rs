@@ -15,5 +15,6 @@ pub mod band;
 pub mod contest;
 pub mod dxcc;
 pub mod log;
+pub mod repeaters;
 pub mod spots;
 mod util;
