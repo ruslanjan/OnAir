@@ -3,11 +3,11 @@
 
 //! The "Whole span" and "Follow calls" switches above the spectrum (the C++
 //! `wideDecode` and `wideFollow`). The switches are settings; the "Wide
-//! search" panel (`panels::wide_search`) reads them each frame and does the
+//! search" panel (`panels::wide`) reads them each frame and does the
 //! work.
 
 use super::OnAirApp;
-use crate::panels::wide_search::mode_supports_whole_span;
+use crate::panels::wide::mode_supports_whole_span;
 use egui::Ui;
 
 impl OnAirApp {

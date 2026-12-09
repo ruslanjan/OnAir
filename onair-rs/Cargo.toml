@@ -121,6 +121,8 @@ egui_plot = "0.39.0"
 rfd = "0.18.0"
 directories = "6.0.0"
 nusb = "0.2.9"
+# RNNoise in Rust (BSD-3-Clause), the neural voice noise remover of the audio clean-up.
+nnnoiseless = { version = "0.5.2", default-features = false }
 log = "0.4"
 env_logger = "0.11"
 

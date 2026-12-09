@@ -163,7 +163,7 @@ fn source_error_triggers_retry_with_backoff() {
 #[test]
 fn file_open_failure_is_reported_and_idle() {
     let f = Factories {
-        open_source: Box::new(|_k: &SourceKind, _m: ModeId| {
+        open_source: Box::new(|_k: &SourceKind, _r: &crate::deps::OpenRequest| {
             Err(Error::Format("no such file".into()))
         }),
         make_receiver: Box::new(|_m| panic!("not called: the source does not open")),
@@ -222,7 +222,8 @@ fn audio_failure_is_soft() {
 #[test]
 fn real_test_signal_source_with_fake_modes() {
     let (mut f, _) = factories(tone_src(0.0), 1, None);
-    f.open_source = Box::new(|k: &SourceKind, _m: ModeId| onair_source::open(k, &fake_gen));
+    f.open_source =
+        Box::new(|k: &SourceKind, _r: &crate::deps::OpenRequest| onair_source::open(k, &fake_gen));
     let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
     let rate = info(ModeId("ais")).sample_rate;
     let s = wait_for(&e, 5.0, |s| s.spectrum_seq > 2 && s.status.decodes > 0);

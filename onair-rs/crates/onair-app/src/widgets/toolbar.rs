@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The top bar, as in the C++ app: the RX / TX / Ham / Scan tabs, then
-//! Start/Stop, the big frequency display with its step, the Modes button and
+//! The workspace tabs (RX / TX / Ham / Scan) and the top bar of the RX tab,
+//! as in the C++ app: Start/Stop, the big frequency display with its step, the Modes button and
 //! the mode, the rec light, Memory, the offset, the ADC level meter, and the
 //! volume with mute. It edits the settings and reports what the app must act
 //! on; it never talks to the engine itself.
@@ -21,8 +21,6 @@ pub struct ToolbarOut {
     pub stop: bool,
     /// The mode changed (the app retunes to the mode's default frequency).
     pub mode_changed: bool,
-    /// The workspace tab changed (the app opens its panels).
-    pub workspace_changed: bool,
     /// Open the memories (Memory button) or store the frequency (star).
     pub open_memories: bool,
     /// Open the settings window.
@@ -88,27 +86,34 @@ pub fn adc_segments(db: Option<f32>) -> usize {
     }
 }
 
-pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut ToolbarText) -> ToolbarOut {
-    let mut out = ToolbarOut::default();
+/// The workspace tabs under the menu (RX, TX, Ham, Scan), as in the C++
+/// app: big buttons; each tab is a whole page. True when the tab changed.
+pub fn workspace_tabs(ui: &mut Ui, s: &mut Settings) -> bool {
+    let mut changed = false;
     ui.add_space(4.0);
-    // the workspace tabs
     ui.horizontal(|ui| {
         for w in Workspace::ALL {
             let sel = s.workspace == w;
-            let b = egui::Button::selectable(sel, RichText::new(w.name()).size(15.0)).min_size(vec2(84.0, 30.0));
+            let b = egui::Button::selectable(sel, RichText::new(w.name()).size(15.0)).min_size(vec2(92.0, 34.0));
             let tip = match w {
-                Workspace::Rx => "Receive",
-                Workspace::Tx => "Transmit (opens the Transmit window)",
-                Workspace::Ham => "Amateur radio (opens the logbook and the DX spots)",
-                Workspace::Scan => "Scan (opens the scanner)",
+                Workspace::Rx => "Receive: the radio, the spectrum, the waterfall and the decodes",
+                Workspace::Tx => "Transmit",
+                Workspace::Ham => "Amateur radio: operate, logbook, awards, spots",
+                Workspace::Scan => "Scan: sweep a frequency range, hunt a channel list, the hit log",
             };
             if ui.add(b).on_hover_text(tip).clicked() && !sel {
                 s.workspace = w;
-                out.workspace_changed = true;
+                changed = true;
             }
         }
     });
-    ui.add_space(2.0);
+    ui.add_space(4.0);
+    changed
+}
+
+pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut ToolbarText) -> ToolbarOut {
+    let mut out = ToolbarOut::default();
+    ui.add_space(4.0);
     ui.horizontal(|ui| {
         // Start / Stop, like the play button of the C++ app.
         let (label, fill) = if st.running { ("Stop", Color32::from_rgb(200, 55, 50)) } else { ("Start", Color32::from_rgb(40, 140, 70)) };

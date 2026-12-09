@@ -6,7 +6,8 @@
 //! the spectrum, mixer and resamplers.
 
 use onair_core::{
-    AudioBlock, Error, Generator, ModeId, ModeInfo, Receiver, Result, Source, SourceKind,
+    AudioBlock, Error, Generator, ModeId, ModeInfo, RadioSettings, Receiver, Result, Source,
+    SourceKind,
 };
 use onair_modes::registry;
 use onair_source::{RtlTcpSource, RtlUsbConfig, RtlUsbSource};
@@ -18,23 +19,63 @@ pub fn source_rate(mode: ModeId) -> f64 {
     registry::info(mode).map_or(2_400_000.0, |i| i.source_rate)
 }
 
-/// Open a source. A radio that can choose its rate (rtl_tcp, RTL-SDR on USB)
-/// is set to the mode's `source_rate`.
-pub fn open_source(kind: &SourceKind, mode: ModeId) -> Result<Box<dyn Source>> {
+/// What the engine asks of a source when it opens it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenRequest {
+    pub mode: ModeId,
+    /// The sample rate for a radio that can choose its rate.
+    pub rate: f64,
+    /// The radio settings (the RTL-SDR on USB takes them before its first
+    /// tune; the engine gives them to the other sources after the open).
+    pub radio: RadioSettings,
+}
+
+#[cfg(test)]
+impl OpenRequest {
+    pub fn for_mode(mode: ModeId) -> OpenRequest {
+        OpenRequest {
+            mode,
+            rate: source_rate(mode),
+            radio: RadioSettings::default(),
+        }
+    }
+}
+
+/// Highest rate asked of an RTL-SDR (USB or rtl_tcp).
+pub const RTL_MAX_RATE: f64 = 3_200_000.0;
+
+/// The rate to ask of a radio: the rate chosen ("Auto": the mode's
+/// `source_rate`) times the decimation in OnAir, at most what an RTL-SDR
+/// gives.
+pub fn wanted_rate(kind: &SourceKind, mode: ModeId, chosen: Option<f64>, decim: u32) -> f64 {
+    let base = chosen
+        .filter(|r| r.is_finite() && *r > 0.0)
+        .unwrap_or_else(|| source_rate(mode));
+    let r = base * f64::from(decim.max(1));
+    match kind {
+        SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. } if decim > 1 => r.min(RTL_MAX_RATE),
+        _ => r,
+    }
+}
+
+/// Open a source. A radio that can choose its rate (rtl_tcp, RTL-SDR on USB,
+/// the onair-sdr radios) is set to `req.rate`.
+pub fn open_source(kind: &SourceKind, req: &OpenRequest) -> Result<Box<dyn Source>> {
     match kind {
         SourceKind::RtlTcp { host, port } => {
             let mut s = RtlTcpSource::connect(host, *port)?;
-            s.set_sample_rate(source_rate(mode))?;
+            s.set_sample_rate(req.rate)?;
             Ok(Box::new(s))
         }
         SourceKind::RtlUsb { index } => {
             let cfg = RtlUsbConfig {
-                sample_rate: source_rate(mode).round() as u32,
+                sample_rate: req.rate.round() as u32,
+                radio: req.radio.clone(),
                 ..RtlUsbConfig::default()
             };
             Ok(Box::new(RtlUsbSource::open_with(*index, cfg)?))
         }
-        SourceKind::Device { driver, args } => onair_sdr::open(driver, args, source_rate(mode)),
+        SourceKind::Device { driver, args } => onair_sdr::open(driver, args, req.rate),
         _ => onair_source::open(kind, &make_generator),
     }
 }
@@ -177,7 +218,7 @@ mod tests {
             center: None,
             looped: false,
         };
-        let mut s = open_source(&kind, ModeId("ais")).unwrap();
+        let mut s = open_source(&kind, &OpenRequest::for_mode(ModeId("ais"))).unwrap();
         assert_eq!(s.sample_rate(), 1000.0);
         let mut b = [onair_core::Complex32::default(); 8];
         assert_eq!(s.read(&mut b).unwrap(), 3);
@@ -191,17 +232,25 @@ mod tests {
 
     #[test]
     fn test_signals_from_the_registry() {
-        let mut s = open_source(&SourceKind::TestSignal(ModeId("ais")), ModeId("ais")).unwrap();
+        let mut s = open_source(
+            &SourceKind::TestSignal(ModeId("ais")),
+            &OpenRequest::for_mode(ModeId("ais")),
+        )
+        .unwrap();
         assert_eq!(s.sample_rate(), 96_000.0);
         let mut b = [onair_core::Complex32::default(); 64];
         assert_eq!(s.read(&mut b).unwrap(), 64);
         let unknown = SourceKind::TestSignal(ModeId("no-such-mode"));
         assert!(matches!(
-            open_source(&unknown, ModeId("ais")),
+            open_source(&unknown, &OpenRequest::for_mode(ModeId("ais"))),
             Err(Error::Unsupported(_))
         ));
         assert_eq!(source_rate(ModeId("adsb")), 2e6);
         assert_eq!(source_rate(ModeId("no-such-mode")), 2.4e6);
+        let usb = SourceKind::RtlUsb { index: 0 };
+        assert_eq!(wanted_rate(&usb, ModeId("adsb"), None, 1), 2e6);
+        assert_eq!(wanted_rate(&usb, ModeId("adsb"), Some(1.024e6), 2), 2.048e6);
+        assert_eq!(wanted_rate(&usb, ModeId("adsb"), None, 4), RTL_MAX_RATE);
     }
 
     #[test]
@@ -211,14 +260,14 @@ mod tests {
             host: "127.0.0.1".into(),
             port: 9,
         };
-        assert!(open_source(&kind, ModeId("adsb")).is_err());
+        assert!(open_source(&kind, &OpenRequest::for_mode(ModeId("adsb"))).is_err());
     }
 
     #[test]
     fn rtl_usb_without_a_dongle_is_an_error() {
         // no dongle has this number
         let kind = SourceKind::RtlUsb { index: 999 };
-        assert!(open_source(&kind, ModeId("adsb")).is_err());
+        assert!(open_source(&kind, &OpenRequest::for_mode(ModeId("adsb"))).is_err());
         assert!(rate_follows_mode(&kind));
     }
 }

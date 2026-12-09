@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! The Settings window, as in the C++ app: a search box over all settings,
+//! the categories on the left (with the count of settings that differ from
+//! their defaults), and the rows of the category on the right. Each row
+//! edits the app settings, which are saved with the app.
+
+use super::OnAirApp;
+use crate::settings::Settings;
+use egui::{RichText, Ui};
+
+mod rows;
+pub use rows::rows;
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Category {
+    #[default]
+    General,
+    Appearance,
+    Spectrum,
+    Radio,
+    Audio,
+    Recording,
+    Location,
+    Advanced,
+}
+
+impl Category {
+    pub const ALL: [Category; 8] = [
+        Category::General,
+        Category::Appearance,
+        Category::Spectrum,
+        Category::Radio,
+        Category::Audio,
+        Category::Recording,
+        Category::Location,
+        Category::Advanced,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Category::General => "General",
+            Category::Appearance => "Appearance",
+            Category::Spectrum => "Spectrum and waterfall",
+            Category::Radio => "Radio",
+            Category::Audio => "Audio",
+            Category::Recording => "Recording and files",
+            Category::Location => "Location",
+            Category::Advanced => "Advanced",
+        }
+    }
+}
+
+/// One row: its category, label, search words, a test for "differs from the
+/// default", and its widget.
+pub struct Row {
+    pub cat: Category,
+    pub label: &'static str,
+    pub keys: &'static str,
+    pub differs: fn(&Settings, &Settings) -> bool,
+    pub ui: fn(&mut Ui, &mut Settings),
+}
+
+/// The rows that match the search words (label, keys, category).
+pub fn search<'a>(rows: &'a [Row], query: &str) -> Vec<&'a Row> {
+    let words: Vec<String> = query
+        .to_lowercase()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    rows.iter()
+        .filter(|r| {
+            let hay = format!("{} {} {}", r.label, r.keys, r.cat.name()).to_lowercase();
+            words.iter().all(|w| hay.contains(w.as_str()))
+        })
+        .collect()
+}
+
+/// The state of the window.
+#[derive(Default)]
+pub struct SettingsWindow {
+    pub open: bool,
+    pub search: String,
+    pub cat: Category,
+}
+
+impl OnAirApp {
+    pub(super) fn settings_ui(&mut self, ctx: &egui::Context) {
+        if !self.settings_window.open {
+            return;
+        }
+        let mut open = true;
+        let rows = rows();
+        let defaults = Settings::default();
+        let w = &mut self.settings_window;
+        let s = &mut self.s;
+        egui::Window::new("Settings")
+            .id(egui::Id::unique("settings-window"))
+            .open(&mut open)
+            .default_size([900.0, 560.0])
+            .resizable(true)
+            .show(ctx, |ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut w.search)
+                        .id_salt("settings-search")
+                        .hint_text("Search all settings")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.separator();
+                let searching = !w.search.trim().is_empty();
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(200.0);
+                        for c in Category::ALL {
+                            let changed = rows.iter().filter(|r| r.cat == c && (r.differs)(s, &defaults)).count();
+                            let label = if changed > 0 { format!("{}  ({changed})", c.name()) } else { c.name().to_owned() };
+                            if ui.selectable_label(!searching && w.cat == c, label).clicked() {
+                                w.cat = c;
+                                w.search.clear();
+                            }
+                        }
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        let shown: Vec<&Row> =
+                            if searching { search(&rows, &w.search) } else { rows.iter().filter(|r| r.cat == w.cat).collect() };
+                        if !searching && ui.button("Reset this page").clicked() {
+                            reset_page(s, w.cat);
+                        }
+                        egui::ScrollArea::vertical().id_salt("settings-rows").show(ui, |ui| {
+                            egui::Grid::new("settings-grid").num_columns(2).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {
+                                if shown.is_empty() {
+                                    ui.weak("No setting matches");
+                                    ui.end_row();
+                                }
+                                for r in shown {
+                                    let mark = if (r.differs)(s, &defaults) { " *" } else { "" };
+                                    let label = if searching {
+                                        format!("{}: {}{mark}", r.cat.name(), r.label)
+                                    } else {
+                                        format!("{}{mark}", r.label)
+                                    };
+                                    ui.label(label);
+                                    ui.push_id(r.label, |ui| (r.ui)(ui, s));
+                                    ui.end_row();
+                                }
+                            });
+                        });
+                    });
+                });
+                ui.separator();
+                ui.label(
+                    RichText::new("* marks a setting that differs from its default. Changes apply at once and are saved.").weak().small(),
+                );
+            });
+        if !open {
+            self.settings_window.open = false;
+        }
+    }
+}
+
+/// Put the settings of a category back to their defaults.
+pub fn reset_page(s: &mut Settings, cat: Category) {
+    let d = Settings::default();
+    match cat {
+        Category::General => {
+            s.start_on_launch = d.start_on_launch;
+            s.tune_step = d.tune_step;
+        }
+        Category::Appearance => {
+            s.theme = d.theme;
+            s.ui_scale = d.ui_scale;
+            s.show_left = d.show_left;
+            s.show_decodes = d.show_decodes;
+        }
+        Category::Spectrum => {
+            s.fft_size = d.fft_size;
+            s.colormap = d.colormap;
+            s.auto_range = d.auto_range;
+            s.spec_min_db = d.spec_min_db;
+            s.spec_max_db = d.spec_max_db;
+            s.wf_min_db = d.wf_min_db;
+            s.wf_max_db = d.wf_max_db;
+            s.peak_hold = d.peak_hold;
+            s.show_labels = d.show_labels;
+        }
+        Category::Radio => {
+            s.gain_auto = d.gain_auto;
+            s.gain_db = d.gain_db;
+            s.dc_removal = d.dc_removal;
+            s.ppm = d.ppm;
+            s.bias_tee = d.bias_tee;
+        }
+        Category::Audio => {
+            s.volume = d.volume;
+            s.muted = d.muted;
+        }
+        Category::Recording => {}
+        Category::Location => s.station = d.station,
+        Category::Advanced => s.params.clear(),
+    }
+}

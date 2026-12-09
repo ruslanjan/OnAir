@@ -9,24 +9,28 @@ use crate::audio::{AudioCtl, AudioOut};
 use crate::deps::{self, AudioResampler, Mixer, Resampler, Spectrum};
 use crate::tap::{Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
 use crate::{
-    Command, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TAPS, MAX_TEXT_PIECE,
-    Snapshot,
+    CleanupState, Command, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TAPS,
+    MAX_TEXT_PIECE, Snapshot,
 };
 use crossbeam_channel::{
     Receiver as ChanRx, RecvTimeoutError, Sender as ChanTx, TryRecvError, TrySendError,
 };
 use onair_core::{
-    Complex32, Decode, Error, Hz, ImageOut, ModeId, ModeInfo, Param, Receiver, Result,
-    RetuneRequest, RxOutput, RxStatus, Source, SourceKind, Station, TableOut, TextOut,
+    Complex32, Decode, Error, Hz, ImageOut, ModeId, ModeInfo, Param, RadioSettings, Receiver,
+    Result, RetuneRequest, RxOutput, RxStatus, Source, SourceKind, Station, TableOut, TextOut,
 };
+use onair_dsp::cleanup::{CleanupBank, CleanupChain};
 use onair_modes::registry;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod cleanup;
 mod commands;
 mod pipeline;
+mod radio;
+pub(crate) mod second;
 mod step;
 
 use pipeline::dispatch;
@@ -45,8 +49,9 @@ const SPECTRUM_AVERAGING: f32 = 0.5;
 /// A paced source that is this far behind real time restarts its clock.
 const PACE_SLACK: Duration = Duration::from_millis(500);
 
-/// Opens a source; the mode tells a radio which sample rate to use.
-pub(crate) type OpenFn = Box<dyn Fn(&SourceKind, ModeId) -> Result<Box<dyn Source>> + Send>;
+/// Opens a source with the rate and the radio settings asked for.
+pub(crate) type OpenFn =
+    Box<dyn Fn(&SourceKind, &deps::OpenRequest) -> Result<Box<dyn Source>> + Send>;
 /// Makes the receiver of a mode; None for an unknown mode.
 pub(crate) type RxFn = Box<dyn Fn(ModeId) -> Option<Box<dyn Receiver>> + Send>;
 
@@ -148,6 +153,11 @@ pub(crate) struct Worker {
     /// radio keeps its own setting).
     bias_tee: Option<bool>,
     ppm: Option<f64>,
+    /// Radio settings (`Command::SetRadioSettings`) and the rate chosen.
+    radio: RadioSettings,
+    rate_request: Option<f64>,
+    /// The rate asked at the last open.
+    asked_rate: f64,
     /// Highest sample magnitude since the last publish (linear, full scale 1).
     adc_peak: Option<f32>,
     pace: Option<(Instant, f64)>,
@@ -158,6 +168,12 @@ pub(crate) struct Worker {
     audio_error: Option<String>,
     audio_tried: bool,
     audio_frames: Vec<[f32; 2]>,
+    /// Audio clean-up: the settings, and the chain at the device rate.
+    cleanup_bank: CleanupBank,
+    cleanup: Option<CleanupChain>,
+    /// Second mode (`Command::SetSecondMode`).
+    second: Option<second::Second>,
+    second_state: second::SecondState,
 
     /// The receiver's settings (read after each build and `SetParam`).
     params: Vec<Param>,

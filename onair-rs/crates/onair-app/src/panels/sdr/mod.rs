@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! The panels of the platform package `sdr` (onair-sdr, onair-rig); see
+//! `docs/PLATFORM_PLAN.md`. Only that package edits this file.
+//!
+//! - Radios: the radio drivers, the radios found now and the serial ports
+//!   (read on a background thread: USB can be slow).
+//! - Rig control: a CAT rig through `onair_rig::worker::RigWorker`.
+//! - Rotator: an antenna rotator through `onair_rig::worker::RotatorWorker`.
+//!
+//! No call here waits for a device: the workers do the I/O.
+
+use super::{Panel, PanelCtx, PanelGroup};
+use egui::{RichText, Ui};
+use onair_rig::cal::Calibration;
+use onair_rig::keeper::State;
+use onair_rig::worker::{RigCmd, RigWorker, RotCmd, RotatorWorker};
+use serde::{Deserialize, Serialize};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+mod rig;
+mod rotator;
+#[cfg(test)]
+mod tests;
+
+use rig::*;
+use rotator::*;
+
+/// The panels of this package, in menu order.
+pub fn panels() -> Vec<Box<dyn Panel>> {
+    vec![
+        Box::new(Radios::default()),
+        Box::new(RigPanel::default()),
+        Box::new(RotatorPanel::default()),
+    ]
+}
+
+// ---------------------------------------------------------------- radios
+
+type Found = (Vec<onair_sdr::DeviceInfo>, Vec<String>, Vec<String>);
+
+#[derive(Default)]
+struct Radios {
+    found: Option<Found>,
+    pending: Option<Receiver<Found>>,
+}
+
+impl Radios {
+    fn refresh(&mut self) {
+        if self.pending.is_some() {
+            return;
+        }
+        let (tx, rx) = channel();
+        let ok = std::thread::Builder::new()
+            .name("onair-sdr-list".into())
+            .spawn(move || {
+                let _ = tx.send((
+                    onair_sdr::list_devices(),
+                    onair_rig::link::serial_ports(),
+                    onair_sdr::soundcard::input_devices(),
+                ));
+            })
+            .is_ok();
+        if ok {
+            self.pending = Some(rx);
+        }
+    }
+}
+
+impl Panel for Radios {
+    fn id(&self) -> &'static str {
+        "sdr_radios"
+    }
+    fn title(&self) -> &str {
+        "Radios"
+    }
+    fn group(&self) -> PanelGroup {
+        PanelGroup::Radio
+    }
+    fn tick(&mut self, _cx: &mut PanelCtx<'_>) {
+        if let Some(rx) = &self.pending {
+            match rx.try_recv() {
+                Ok(f) => {
+                    self.found = Some(f);
+                    self.pending = None;
+                }
+                Err(TryRecvError::Disconnected) => self.pending = None,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+    }
+    fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
+        if self.found.is_none() {
+            self.refresh();
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Look again").clicked() {
+                self.refresh();
+            }
+            if self.pending.is_some() {
+                ui.spinner();
+            }
+        });
+        ui.label(RichText::new("Radio drivers").strong());
+        ui.label(onair_sdr::drivers().join(", "));
+        ui.weak("Choose a radio in the source picker of the top bar (type \"Device\").");
+        let Some((devs, ports, cards)) = &self.found else {
+            return;
+        };
+        ui.separator();
+        ui.label(RichText::new("Radios on USB").strong());
+        if devs.is_empty() {
+            ui.weak("None found.");
+        }
+        egui::Grid::new("sdr-radios")
+            .num_columns(3)
+            .striped(true)
+            .show(ui, |ui| {
+                for d in devs {
+                    ui.label(&d.name);
+                    ui.monospace(&d.driver);
+                    ui.monospace(&d.args);
+                    ui.end_row();
+                }
+            });
+        ui.separator();
+        ui.label(RichText::new("Serial ports (rig control)").strong());
+        if ports.is_empty() {
+            ui.weak("None found.");
+        }
+        for p in ports {
+            ui.monospace(p);
+        }
+        ui.separator();
+        ui.label(RichText::new("Sound cards that record (driver \"audio\")").strong());
+        if cards.is_empty() {
+            ui.weak("None found.");
+        }
+        for c in cards {
+            ui.label(c);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- link settings
+
+const RIG_KINDS: [(&str, &str); 5] = [
+    ("rigctld", "Hamlib rigctld (network)"),
+    ("civ", "Icom CI-V"),
+    ("kenwood", "Kenwood / QRP Labs / Xiegu CAT"),
+    ("elecraft", "Elecraft CAT"),
+    ("yaesu", "Yaesu CAT (FT-991, FT-710, FTDX)"),
+];
+const ROT_KINDS: [(&str, &str); 2] = [
+    ("rotctld", "Hamlib rotctld (network)"),
+    ("gs232", "Yaesu GS-232"),
+];
+
+/// How to reach a rig or rotator; saved with the app settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct LinkSettings {
+    kind: String,
+    /// A serial port; empty = TCP.
+    device: String,
+    baud: u32,
+    host: String,
+    port: u16,
+    /// CI-V address (hex).
+    addr: String,
+}
+
+impl Default for LinkSettings {
+    fn default() -> Self {
+        LinkSettings {
+            kind: "rigctld".into(),
+            device: String::new(),
+            baud: 19_200,
+            host: "127.0.0.1".into(),
+            port: 4532,
+            addr: "94".into(),
+        }
+    }
+}
+
+impl LinkSettings {
+    fn network(&self) -> bool {
+        self.kind == "rigctld" || self.kind == "rotctld"
+    }
+
+    fn spec(&self) -> String {
+        let mut s = format!("kind={}", self.kind);
+        if !self.network() && !self.device.trim().is_empty() {
+            s += &format!(",device={},baud={}", self.device.trim(), self.baud);
+        } else {
+            s += &format!(",host={},port={}", self.host.trim(), self.port);
+        }
+        if self.kind == "civ" && !self.addr.trim().is_empty() {
+            s += &format!(",addr={}", self.addr.trim());
+        }
+        s
+    }
+
+    fn ui(&mut self, ui: &mut Ui, id: &str, kinds: &[(&str, &str)]) {
+        egui::Grid::new(id).num_columns(2).show(ui, |ui| {
+            ui.label("Type");
+            let current = kinds
+                .iter()
+                .find(|k| k.0 == self.kind)
+                .map_or(self.kind.as_str(), |k| k.1);
+            egui::ComboBox::from_id_salt(format!("{id}-kind"))
+                .selected_text(current)
+                .width(240.0)
+                .show_ui(ui, |ui| {
+                    for (k, name) in kinds {
+                        ui.selectable_value(&mut self.kind, (*k).to_owned(), *name);
+                    }
+                });
+            ui.end_row();
+            if !self.network() {
+                ui.label("Serial port");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.device)
+                        .hint_text("/dev/ttyUSB0, COM3; empty: TCP"),
+                );
+                ui.end_row();
+                ui.label("Baud rate");
+                ui.add(egui::DragValue::new(&mut self.baud).range(1200..=230_400));
+                ui.end_row();
+            }
+            if self.network() || self.device.trim().is_empty() {
+                ui.label("Host");
+                ui.text_edit_singleline(&mut self.host);
+                ui.end_row();
+                ui.label("Port");
+                ui.add(egui::DragValue::new(&mut self.port).range(1..=65_535));
+                ui.end_row();
+            }
+            if self.kind == "civ" {
+                ui.label("CI-V address (hex)");
+                ui.add(egui::TextEdit::singleline(&mut self.addr).desired_width(40.0));
+                ui.end_row();
+            }
+        });
+    }
+}
+
+fn error_line(ui: &mut Ui, e: &str) {
+    if !e.is_empty() {
+        ui.colored_label(ui.visuals().error_fg_color, e);
+    }
+}

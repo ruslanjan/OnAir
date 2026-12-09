@@ -148,3 +148,37 @@ fn names() {
         "onair_audio_audio_20261017-101500.wav"
     );
 }
+
+#[test]
+fn cleaned_recording_skips_silence() {
+    let d = tmp("clean");
+    let p = d.join("a.wav");
+    let mut s = crate::AudioProfile::Nfm.preset().with_master(true);
+    s.rec_cleaned = true;
+    s.skip_silence = true;
+    let o = AudioRecOptions::default().with_cleanup(&s);
+    assert!(o.cleanup.is_some());
+    assert!(
+        AudioRecOptions::default()
+            .with_cleanup(&CleanupSettings::default())
+            .cleanup
+            .is_none()
+    );
+    let mut w = RecWriter::new(p.clone(), o);
+    // 6 s of faint noise: the clean-up gate closes, the file stays short
+    let mut x = 1u32;
+    for _ in 0..300 {
+        let blk: Vec<f32> = (0..320)
+            .flat_map(|_| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let v = 0.002 * ((x >> 8) as f32 / (1u32 << 24) as f32 - 0.5);
+                [v, v]
+            })
+            .collect();
+        w.push(16000, &blk);
+    }
+    w.close();
+    let frames = read_wav(&p).map(|a| a.frames()).unwrap_or(0);
+    assert!(frames < 16000 * 5, "{frames}");
+    std::fs::remove_dir_all(d).ok();
+}

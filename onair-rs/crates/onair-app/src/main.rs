@@ -18,8 +18,9 @@ mod widgets;
 use app::{OnAirApp, Options};
 use std::process::ExitCode;
 
-/// Parse the command line. `--screenshot <path.png>` and
-/// `--screenshot-frames <n>` are for testing and are not in the help text.
+/// Parse the command line. `--screenshot <path.png>`,
+/// `--screenshot-frames <n>`, `--tab`, `--device` and `--sweep` are for
+/// testing and are not in the help text.
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
     let mut o = Options {
         screenshot_frames: 30,
@@ -38,6 +39,12 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String>
                     .ok_or("--screenshot-frames needs a number")?;
             }
             "--start" => o.autostart = true,
+            // for screenshots of the pages: --tab scan/sweep
+            "--tab" => o.tab = Some(it.next().ok_or("--tab needs a name")?),
+            // another radio: --device bandsim:signals=401:-30
+            "--device" => o.device = Some(it.next().ok_or("--device needs a driver")?),
+            // start the sweep of these bands (MHz) once the receiver runs
+            "--sweep" => o.sweep = Some(it.next().ok_or("--sweep needs bands")?),
             "-h" | "--help" => {
                 return Err("usage: onair [--start]\n  --start  start receiving at once".to_owned());
             }

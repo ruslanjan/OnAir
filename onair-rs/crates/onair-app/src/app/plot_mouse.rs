@@ -15,7 +15,7 @@ use onair_core::Hz;
 
 /// The id of the panel that identifies signals (`panels::wide`).
 const IDENTIFY_PANEL: &str = "wide_identify";
-/// The id of the panel that identifies and decodes all the signals of the span (`panels::wide_search`).
+/// The id of the panel that identifies and decodes all the signals of the span (`panels::wide`).
 const SEARCH_PANEL: &str = "wide_search";
 /// Ctrl + wheel zooms this much faster than egui's own zoom.
 const ZOOM_GAIN: f32 = 2.0;

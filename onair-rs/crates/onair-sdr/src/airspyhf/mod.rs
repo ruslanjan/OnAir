@@ -371,7 +371,7 @@ impl Source for AirspyHfSource {
     fn controls(&self) -> onair_core::SourceControls {
         onair_core::SourceControls {
             bias_tee: self.has_bias,
-            ppm: false,
+            ..Default::default()
         }
     }
 

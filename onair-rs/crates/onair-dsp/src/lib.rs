@@ -25,8 +25,10 @@
 //! | [`clock`] | Gardner symbol timing recovery |
 //! | [`biquad`] | RBJ cookbook biquads |
 //! | [`util`] | power / dB helpers, the `Sample` trait |
+//! | [`cleanup`] | audio clean-up chain for listening (noise reduction, notch, leveller ...) |
 
 pub mod biquad;
+pub mod cleanup;
 pub mod clock;
 pub mod demod;
 pub mod fir;
@@ -40,6 +42,9 @@ pub mod util;
 pub use onair_core::Complex32;
 
 pub use biquad::Biquad;
+pub use cleanup::{
+    AudioProfile, CleanupBank, CleanupChain, CleanupChoice, CleanupSettings, CleanupStats,
+};
 pub use clock::ClockRecovery;
 pub use demod::{Agc, AmDemod, DcBlocker, Deemphasis, FmDemod, Sideband, Squelch, SsbDemod};
 pub use fir::{ComplexFir, ComplexTapFir, Fir, FirDecimator, RealFir, Window};

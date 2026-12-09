@@ -52,6 +52,7 @@ fn top_bar_tabs_step_and_mute() {
                 adc_peak_db: Some(-12.0),
                 listen: 100e6,
             };
+            crate::widgets::toolbar::workspace_tabs(ui, s);
             out.push(toolbar(ui, s, &st, text));
         },
         (Settings::default(), ToolbarText::default(), Vec::new()),
@@ -59,7 +60,6 @@ fn top_bar_tabs_step_and_mute() {
     harness.get_by_label("Scan").click();
     harness.run();
     assert_eq!(harness.state().0.workspace, crate::settings::Workspace::Scan);
-    assert!(harness.state().2.iter().any(|o| o.workspace_changed));
     harness.get_by_label("Mute").click();
     harness.run();
     assert!(harness.state().0.muted);

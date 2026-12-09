@@ -48,12 +48,15 @@ impl OnAirApp {
                 identify_all,
                 whole_span: self.s.whole_span,
                 follow_calls: self.s.follow_calls,
+                source: self.sent.source.as_ref(),
+                new_memories: &self.memories_in,
                 requests: &mut req,
             };
             p.tick(&mut cx);
             let id = p.id().to_owned();
             let mut open = self.s.open_panels.contains(&id);
-            if !open {
+            // a panel on the page of the workspace tab has no window too
+            if !open || self.page_panels.contains(&p.id()) {
                 continue;
             }
             egui::Window::new(p.title().to_owned())
@@ -67,6 +70,8 @@ impl OnAirApp {
             }
         }
         self.panels = panels;
+        self.page_panels.clear();
+        self.memories_in = std::mem::take(&mut self.memories_next);
         // the decodes go to the panels once
         self.frame_decodes.clear();
         self.frame_text.clear();
@@ -93,6 +98,8 @@ impl OnAirApp {
                 identify_all: false,
                 whole_span: self.s.whole_span,
                 follow_calls: self.s.follow_calls,
+                source: self.sent.source.as_ref(),
+                new_memories: &[],
                 requests: &mut req,
             };
             drew |= p.slot_ui(slot, ui, &mut cx);
@@ -100,6 +107,48 @@ impl OnAirApp {
         self.panels = panels;
         self.apply_requests(req);
         drew
+    }
+
+    /// Draw a panel (by id) on the page of a workspace tab: its part
+    /// `section` when it has one, else its whole window contents. False
+    /// when there is no such panel.
+    pub(super) fn panel_page(&mut self, ui: &mut Ui, id: &'static str, section: Option<&str>) -> bool {
+        let Some(i) = self.panels.iter().position(|p| p.id() == id) else {
+            return false;
+        };
+        let snap = Arc::clone(&self.snap);
+        let mut req = Requests::default();
+        let mut panels = std::mem::take(&mut self.panels);
+        {
+            let p = &mut panels[i];
+            let mut cx = PanelCtx {
+                snapshot: &snap,
+                new_decodes: &[],
+                new_text: &[],
+                mode: self.s.mode,
+                center: self.s.center,
+                offset: self.s.offset,
+                station: &self.s.station,
+                identify: None,
+                source: self.sent.source.as_ref(),
+                new_memories: &[],
+                identify_all: false,
+                whole_span: self.s.whole_span,
+                follow_calls: self.s.follow_calls,
+                requests: &mut req,
+            };
+            ui.push_id(("page-panel", id, section), |ui| {
+                if !section.is_some_and(|s| p.section_ui(s, ui, &mut cx)) {
+                    p.ui(ui, &mut cx);
+                }
+            });
+        }
+        self.panels = panels;
+        if !self.page_panels.contains(&id) {
+            self.page_panels.push(id);
+        }
+        self.apply_requests(req);
+        true
     }
 
     /// True while a panel records.
@@ -118,6 +167,10 @@ impl OnAirApp {
     pub(super) fn apply_requests(&mut self, req: Requests) {
         for id in req.open {
             self.open_panel(id);
+        }
+        self.memories_next.extend(req.memories);
+        if req.start && !self.snap.running {
+            self.start();
         }
         if let Some(m) = req.mode
             && onair_modes::registry::info(m).is_some()
