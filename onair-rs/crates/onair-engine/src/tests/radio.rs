@@ -65,7 +65,10 @@ fn chosen_rate_and_decimation_reopen_the_radio() {
     c.source = SourceKind::RtlUsb { index: 0 };
     let e = Engine::spawn_with(c, true, f);
     let s = wait_for(&e, 5.0, |s| s.sample_rate == 2.4e6);
-    assert_eq!((s.auto_rate, s.asked_rate, s.rate_request), (2.4e6, 2.4e6, None));
+    assert_eq!(
+        (s.auto_rate, s.asked_rate, s.rate_request),
+        (2.4e6, 2.4e6, None)
+    );
     assert!(s.rate_note.is_none());
     assert!(e.send(Command::SetSampleRate(Some(1.024e6))));
     wait_for(&e, 5.0, |s| s.sample_rate == 1.024e6 && s.running);
@@ -104,4 +107,44 @@ fn cleanup_choice_and_settings_reach_the_snapshot() {
     let s = wait_for(&e, 5.0, |s| s.mode == Some(ModeId("ais")));
     assert_eq!(s.cleanup.profile, Some(AudioProfile::Off));
     assert!(s.cleanup.automatic);
+}
+
+#[test]
+fn second_mode_decodes_its_own_channel() {
+    // the tone is 10 kHz above the centre (100 MHz); the first mode is at
+    // the centre, the second at the tone
+    let (f, _) = factories(tone_src(10_000.0), 1, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
+    wait_for(&e, 5.0, |s| s.status.text == "10000");
+    assert!(e.send(Command::SetSecondMode(Some(crate::SecondSpec {
+        mode: ModeId("ais"),
+        freq: 100.01e6,
+        audio: false,
+    }))));
+    let s = wait_for(&e, 5.0, |s| s.second.active && s.second.status.text == "0");
+    assert!(s.second.note.is_none());
+    assert_eq!(s.status.text, "10000");
+    // the decodes of both receivers come out
+    let t0 = std::time::Instant::now();
+    let mut at_dc = false;
+    while !at_dc && t0.elapsed().as_secs() < 5 {
+        at_dc = e.take_decodes(1000).iter().any(|d| {
+            d.fields
+                .iter()
+                .any(|(k, v)| k == "freq" && v.parse::<f32>().is_ok_and(|f| f.abs() < 100.0))
+        });
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(at_dc);
+    // a frequency out of the band stops it, with a note
+    assert!(e.send(Command::SetSecondMode(Some(crate::SecondSpec {
+        mode: ModeId("ais"),
+        freq: 200e6,
+        audio: false,
+    }))));
+    wait_for(&e, 5.0, |s| {
+        !s.second.active && s.second.note.as_deref() == Some("does not fit in the captured band")
+    });
+    assert!(e.send(Command::SetSecondMode(None)));
+    wait_for(&e, 5.0, |s| s.second.spec.is_none());
 }

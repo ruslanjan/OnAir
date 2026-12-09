@@ -187,10 +187,18 @@ impl Worker {
                 self.taps = taps;
                 self.after_dispatch(err);
             }
+            if self.second_plays() {
+                out.audio = None;
+            }
             self.deliver(&mut out);
             if let Some(p) = self.pipeline.as_mut() {
                 p.out = out;
             }
+        }
+        if self.second_state.spec.is_some() {
+            let buf = std::mem::take(&mut self.buf);
+            self.second_step(&buf[..n]);
+            self.buf = buf;
         }
 
         if restart {
@@ -302,6 +310,7 @@ impl Worker {
                 .map(|p| (20.0 * p.max(1e-6).log10()).clamp(-120.0, 20.0)),
             dc_removal: self.dc_remove,
             cleanup: self.cleanup_state(),
+            second: self.second_state.clone(),
             ..Snapshot::default()
         };
         self.radio_snapshot(&mut snap);

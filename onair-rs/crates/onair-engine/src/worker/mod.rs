@@ -30,6 +30,7 @@ mod cleanup;
 mod commands;
 mod pipeline;
 mod radio;
+pub(crate) mod second;
 mod step;
 
 use pipeline::dispatch;
@@ -170,6 +171,9 @@ pub(crate) struct Worker {
     /// Audio clean-up: the settings, and the chain at the device rate.
     cleanup_bank: CleanupBank,
     cleanup: Option<CleanupChain>,
+    /// Second mode (`Command::SetSecondMode`).
+    second: Option<second::Second>,
+    second_state: second::SecondState,
 
     /// The receiver's settings (read after each build and `SetParam`).
     params: Vec<Param>,

@@ -153,6 +153,8 @@ impl Worker {
             audio_tried: false,
             audio_frames: Vec::new(),
             cleanup_bank: CleanupBank::default(),
+            second: None,
+            second_state: Default::default(),
             cleanup: None,
             params: Vec::new(),
             param_values: Vec::new(),

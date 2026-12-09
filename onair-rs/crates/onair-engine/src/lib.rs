@@ -39,6 +39,7 @@ mod tests;
 mod worker;
 
 pub use tap::{DecodeInjector, DecodeTap, Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
+pub use worker::second::{SecondSpec, SecondState};
 use worker::{Factories, Shared, TapMsg};
 
 /// Most decodes waiting for `take_decodes`; older ones are dropped and counted.
@@ -121,6 +122,10 @@ pub enum Command {
     /// All audio clean-up settings at once (the UI loads them from its
     /// preferences at start).
     SetCleanupBank(CleanupBank),
+    /// Second mode: a second receiver on the same capture at an antenna
+    /// frequency (None: off). Its decodes go to the same queue. It runs
+    /// only while its frequency is in the captured band.
+    SetSecondMode(Option<SecondSpec>),
     /// Engine stops the thread.
     Shutdown,
 }
@@ -214,6 +219,8 @@ pub struct Snapshot {
     pub rate_note: Option<String>,
     /// The open source's notes (a frequency outside its range ...).
     pub source_notes: Vec<String>,
+    /// The second mode (`Command::SetSecondMode`).
+    pub second: SecondState,
 }
 
 /// The audio clean-up that applies now (`Snapshot::cleanup`).

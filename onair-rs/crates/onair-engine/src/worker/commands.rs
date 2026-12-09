@@ -139,6 +139,7 @@ impl Worker {
             }
             Command::SetRadioSettings(r) => self.set_radio(r),
             Command::SetSampleRate(r) => self.set_rate_request(r),
+            Command::SetSecondMode(s) => self.set_second(s),
             Command::SetVolume(v) => self.audio_ctl.set_volume(v),
             Command::SetMute(m) => self.audio_ctl.set_muted(m),
             Command::SetStation(st) => {
@@ -393,22 +394,7 @@ impl Worker {
             self.deliver_decode(d);
         }
         if let Some(a) = out.audio.as_ref() {
-            if self.tap_mask.contains(TapMask::AUDIO) {
-                let mut taps = std::mem::take(&mut self.taps);
-                let err = dispatch(&mut taps, &TapEvent::Audio(a), &mut self.tap_commands);
-                self.taps = taps;
-                self.after_dispatch(err);
-            }
-            if let Some((dev, rs)) = self.audio.as_mut() {
-                self.audio_frames.clear();
-                rs.process(a, &mut self.audio_frames);
-                if let Some(c) = self.cleanup.as_mut() {
-                    c.process(self.audio_frames.as_flattened_mut());
-                }
-                if !dev.push(&self.audio_frames) {
-                    self.shared.dropped.fetch_add(1, Ordering::Relaxed);
-                }
-            }
+            self.play_audio(a);
         }
         if self.tap_mask.contains(TapMask::TEXT) || self.tap_mask.contains(TapMask::PICTURES) {
             let mut taps = std::mem::take(&mut self.taps);
