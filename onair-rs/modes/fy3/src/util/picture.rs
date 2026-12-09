@@ -1,19 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Small pieces shared by the receivers and generators of this crate: a
-//! deterministic noise source, the root raised cosine, streaming filters and
-//! the pictures (channel planes kept line by line, turned into `ImageOut`).
-
-use onair_core::{Complex32, Error, ImageOut, Result};
-use std::f64::consts::PI;
-
-/// Deterministic PRNG (xorshift64*), with Gaussian samples (Box-Muller).
-#[derive(Clone, Debug)]
-pub struct Rng {
-    s: u64,
-    spare: Option<f32>,
-}
+use super::*;
 
 impl Rng {
     pub fn new(seed: u64) -> Self {
@@ -89,18 +77,6 @@ pub fn sat8(v: f32) -> i8 {
     v.round().clamp(-127.0, 127.0) as i8
 }
 
-/// Decimating FIR (Hamming windowed sinc), complex data on a doubled ring.
-#[derive(Clone, Debug)]
-pub struct FirDec {
-    taps: Vec<f32>,
-    re: Vec<f32>,
-    im: Vec<f32>,
-    pos: usize,
-    n: usize,
-    dec: usize,
-    cnt: usize,
-}
-
 impl FirDec {
     /// `ratio` the decimation, `cutoff` in cycles per input sample.
     pub fn new(ratio: usize, cutoff: f64) -> Self {
@@ -163,16 +139,6 @@ impl FirDec {
     }
 }
 
-/// Root raised cosine matched filter (unit energy), streaming.
-#[derive(Clone, Debug)]
-pub struct RrcFilter {
-    h: Vec<f32>,
-    re: Vec<f32>,
-    im: Vec<f32>,
-    np: usize,
-    pos: usize,
-}
-
 impl RrcFilter {
     pub fn new(sps: f64, alpha: f64) -> Self {
         let sps = if sps.is_finite() && sps > 0.5 {
@@ -206,7 +172,7 @@ impl RrcFilter {
         self.im.fill(0.0);
         self.pos = 0;
     }
-    fn dot(h: &[f32], r: &[f32]) -> f32 {
+    pub(super) fn dot(h: &[f32], r: &[f32]) -> f32 {
         let mut a = [0f32; 8];
         for (hc, rc) in h.chunks_exact(8).zip(r.chunks_exact(8)) {
             for k in 0..8 {
@@ -229,16 +195,6 @@ impl RrcFilter {
         self.im[p + np] = x.im;
         Complex32::new(a, Self::dot(&self.h, &self.im[p..p + np]))
     }
-}
-
-/// A table of a windowed root raised cosine, for the generators.
-#[derive(Clone, Debug)]
-pub struct PulseTable {
-    tab: Vec<f32>,
-    pub span: i64,
-    res: usize,
-    /// Energy of the pulse (sum of squares per symbol).
-    pub energy: f64,
 }
 
 impl PulseTable {
@@ -270,21 +226,6 @@ impl PulseTable {
         let f = (u - i as f64) as f32;
         self.tab[i] + f * (self.tab[i + 1] - self.tab[i])
     }
-}
-
-/// A picture of `channels` planes, `width` wide, kept line by line (8 bit,
-/// channel major per line: px[c * width + x]). Lines never received stay
-/// absent (black). At most `max_lines` lines.
-#[derive(Clone, Debug)]
-pub struct Picture {
-    pub key: String,
-    pub name: String,
-    pub width: usize,
-    pub channels: usize,
-    pub max_lines: usize,
-    pub lines: Vec<Option<Vec<u8>>>,
-    pub dirty: bool,
-    pub got: u64,
 }
 
 impl Picture {
@@ -341,7 +282,7 @@ impl Picture {
         }
     }
 
-    fn rgba_from(
+    pub(super) fn rgba_from(
         &self,
         title: String,
         key: String,
@@ -445,13 +386,6 @@ impl Picture {
     }
 }
 
-/// Signal-time publishing cadence: true every `period` samples.
-#[derive(Clone, Debug)]
-pub struct Every {
-    period: u64,
-    next: u64,
-}
-
 impl Every {
     pub fn new(period: u64) -> Self {
         Every {
@@ -475,41 +409,5 @@ pub fn parse_bool(v: &str) -> Result<bool> {
         "true" => Ok(true),
         "false" => Ok(false),
         _ => Err(Error::Format(format!("\"{v}\": not true or false"))),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rng_is_deterministic_and_gaussian() {
-        let mut a = Rng::new(5);
-        let mut b = Rng::new(5);
-        let (mut s, mut s2) = (0.0f64, 0.0f64);
-        for _ in 0..20000 {
-            let v = a.gauss();
-            assert_eq!(v, b.gauss());
-            s += v as f64;
-            s2 += (v * v) as f64;
-        }
-        assert!((s / 20000.0).abs() < 0.05);
-        assert!((s2 / 20000.0 - 1.0).abs() < 0.05);
-    }
-
-    #[test]
-    fn picture_cap_and_images() {
-        let mut p = Picture::new("k", "K", 4, 2, 3);
-        p.set_line(0, &[1, 2, 3, 4, 5, 6, 7, 8]);
-        p.set_line(5, &[9; 8]);
-        assert_eq!(p.height(), 1);
-        let im = p.channel_image(1, "2");
-        assert!(im.is_valid());
-        assert_eq!(im.rgba[0], 5);
-        let im = p.composite([1, 0, 0], [false, false, true], "c", "c");
-        assert_eq!(&im.rgba[..4], &[5, 1, 254, 255]);
-        let im = p.crop_image(1, 2, "a", "a");
-        assert_eq!(im.width, 2);
-        assert_eq!(im.rgba[0], 2);
     }
 }
