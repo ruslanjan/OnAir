@@ -2705,9 +2705,11 @@ dependencies = [
 name = "onair-mode-general"
 version = "0.1.0"
 dependencies = [
+ "codec2",
  "log",
  "onair-core",
  "onair-dsp",
+ "onair_dstar",
 ]
 
 [[package]]
@@ -3301,6 +3303,13 @@ version = "0.1.0"
 dependencies = [
  "onair_common",
  "onair_dab",
+]
+
+[[package]]
+name = "onair_dstar"
+version = "0.1.0"
+dependencies = [
+ "onair_common",
 ]
 
 [[package]]
