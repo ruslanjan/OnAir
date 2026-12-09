@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-sferics"
-description = "OnAir modes: sferics"
+description = "OnAir modes: sferics (lightning), lightning position, ionospheric sounders, radio astronomy, meteor scatter"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
