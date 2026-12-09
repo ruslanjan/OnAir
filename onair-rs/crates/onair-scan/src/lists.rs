@@ -225,7 +225,12 @@ impl ScanList {
             }
         }
         // a header line is not "bad"
-        if bad > 0 && text.lines().next().is_some_and(|h| parse_freq(h.split(',').next().unwrap_or("")).is_none()) {
+        if bad > 0
+            && text
+                .lines()
+                .next()
+                .is_some_and(|h| parse_freq(h.split(',').next().unwrap_or("")).is_none())
+        {
             bad -= 1;
         }
         (l, bad)
@@ -335,7 +340,12 @@ mod tests {
         let (ch, cut) = l.channels();
         assert!(!cut);
         let f: Vec<f64> = ch.iter().map(|c| c.freq_hz).collect();
-        assert_eq!(f, vec![145.5e6, 145.5125e6, 145.525e6, 145.5375e6, 145.55e6, 145.5e6]);
+        assert_eq!(
+            f,
+            vec![
+                145.5e6, 145.5125e6, 145.525e6, 145.5375e6, 145.55e6, 145.5e6
+            ]
+        );
         assert_eq!(ch[5].mode, "am");
     }
 

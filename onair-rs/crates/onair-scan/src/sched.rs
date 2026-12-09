@@ -37,7 +37,11 @@ pub enum Zone {
 fn days_in_month(y: i64, m: u32) -> u32 {
     const D: [u32; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    if m == 2 && leap { 29 } else { D[(m as usize - 1).min(11)] }
+    if m == 2 && leap {
+        29
+    } else {
+        D[(m as usize - 1).min(11)]
+    }
 }
 
 fn last_sunday(y: i64, m: u32) -> i64 {
@@ -211,7 +215,11 @@ pub enum Schedule {
     /// Each day at this local time.
     Daily { hour: u32, minute: u32 },
     /// On the weekdays of the mask (bit 0 = Sunday) at this local time.
-    Weekly { hour: u32, minute: u32, weekdays: u8 },
+    Weekly {
+        hour: u32,
+        minute: u32,
+        weekdays: u8,
+    },
     /// A cron line, local time.
     Cron { line: String },
     /// A satellite pass (the times come from the host).
@@ -265,7 +273,9 @@ impl Schedule {
     /// Why the schedule cannot run (None: it can).
     pub fn problem(&self) -> Option<String> {
         match self {
-            Schedule::Every { every_s, .. } if *every_s <= 0 => Some("the interval must be above 0".into()),
+            Schedule::Every { every_s, .. } if *every_s <= 0 => {
+                Some("the interval must be above 0".into())
+            }
             Schedule::Cron { line } => parse_cron(line).err(),
             Schedule::Daily { .. } | Schedule::Weekly { .. } if self.fields().is_none() => {
                 Some("bad time or no weekday".into())
@@ -356,7 +366,10 @@ impl Schedule {
                 weekdays,
             } => {
                 const DN: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-                let d: Vec<&str> = (0..7).filter(|i| (weekdays >> i) & 1 == 1).map(|i| DN[i]).collect();
+                let d: Vec<&str> = (0..7)
+                    .filter(|i| (weekdays >> i) & 1 == 1)
+                    .map(|i| DN[i])
+                    .collect();
                 format!("{} {hour:02}:{minute:02}", d.join(","))
             }
             Schedule::Cron { line } => format!("cron {line}"),
@@ -388,12 +401,16 @@ pub struct NameFields {
 }
 
 fn bad_char(c: char) -> bool {
-    (c as u32) < 32 || c as u32 == 127 || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '\\')
+    (c as u32) < 32
+        || c as u32 == 127
+        || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*' | '\\')
 }
 
 /// Characters a file name may not have become `_` (also `/`).
 pub fn sanitize_name(s: &str) -> String {
-    s.chars().map(|c| if bad_char(c) || c == '/' { '_' } else { c }).collect()
+    s.chars()
+        .map(|c| if bad_char(c) || c == '/' { '_' } else { c })
+        .collect()
 }
 
 fn clean_path(p: &str) -> String {
@@ -480,7 +497,10 @@ pub fn expand_name(pattern: &str, f: &NameFields) -> String {
         }
     }
     out += rest;
-    let cleaned: String = out.chars().map(|c| if bad_char(c) { '_' } else { c }).collect();
+    let cleaned: String = out
+        .chars()
+        .map(|c| if bad_char(c) { '_' } else { c })
+        .collect();
     let r = clean_path(&cleaned);
     if r.is_empty() { "recording".into() } else { r }
 }
@@ -1040,7 +1060,10 @@ impl Scheduler {
         if !self.active {
             return;
         }
-        if self.find(&self.cur.job_id).is_some_and(|j| j.action.records()) {
+        if self
+            .find(&self.cur.job_id)
+            .is_some_and(|j| j.action.records())
+        {
             self.cur.files = host.stop_recording();
         }
         let b = self.before.clone();
@@ -1066,10 +1089,15 @@ impl Scheduler {
         else {
             return None;
         };
-        host.passes(satellite, *min_elevation_deg, from, now + self.settings.pass_horizon_s)
-            .into_iter()
-            .map(|w| (w.aos - lead_s, w.los))
-            .find(|(st, _)| *st > from)
+        host.passes(
+            satellite,
+            *min_elevation_deg,
+            from,
+            now + self.settings.pass_horizon_s,
+        )
+        .into_iter()
+        .map(|w| (w.aos - lead_s, w.los))
+        .find(|(st, _)| *st > from)
     }
 
     fn collect_due(&mut self, now: i64, host: &mut dyn Host) {
@@ -1199,13 +1227,23 @@ impl Scheduler {
             } else if let Some(j) = self.find(&self.cur.job_id).cloned()
                 && j.action.records()
             {
-                match disk_guard(host.free_bytes(&j.action.folder), self.settings.min_free_bytes, self.rate, 120) {
+                match disk_guard(
+                    host.free_bytes(&j.action.folder),
+                    self.settings.min_free_bytes,
+                    self.rate,
+                    120,
+                ) {
                     DiskState::Stop => {
                         self.warn(
                             host,
                             format!("free disk space is below the limit: the recording of {} was stopped", j.name),
                         );
-                        self.finish(now, host, RunResult::DiskFull, "free disk space below the limit");
+                        self.finish(
+                            now,
+                            host,
+                            RunResult::DiskFull,
+                            "free disk space below the limit",
+                        );
                     }
                     DiskState::Warn if !self.warning.contains("running out") => {
                         self.warn(host, format!("disk space is running out during {}", j.name));
@@ -1219,7 +1257,9 @@ impl Scheduler {
             let p = self.pending[i].clone();
             let j = self.find(&p.job_id).cloned();
             let window_over = p.fixed_end && p.end - now < cp.min_run_s;
-            let stale = j.as_ref().is_none_or(|j| !j.enabled) || now - p.start > cp.max_delay_s || window_over;
+            let stale = j.as_ref().is_none_or(|j| !j.enabled)
+                || now - p.start > cp.max_delay_s
+                || window_over;
             if stale {
                 if let Some(j) = j {
                     self.add_record(RunRecord {
@@ -1246,7 +1286,12 @@ impl Scheduler {
         self.pending
             .sort_by(|a, b| b.priority.cmp(&a.priority).then(a.start.cmp(&b.start)));
         if self.active && self.pending[0].priority > self.cur_priority {
-            self.finish(now, host, RunResult::Preempted, "cut short by a higher priority job");
+            self.finish(
+                now,
+                host,
+                RunResult::Preempted,
+                "cut short by a higher priority job",
+            );
         }
         while !self.pending.is_empty() && !self.active {
             let p = self.pending.remove(0);
@@ -1289,7 +1334,12 @@ impl Scheduler {
             if j.priority <= self.cur_priority {
                 return false;
             }
-            self.finish(now, host, RunResult::Preempted, &format!("cut short by {}", j.name));
+            self.finish(
+                now,
+                host,
+                RunResult::Preempted,
+                &format!("cut short by {}", j.name),
+            );
         }
         self.begin(&j, now, now, now + duration_of(&j), host)
     }
@@ -1326,7 +1376,10 @@ impl Scheduler {
                     }
                 }
             } else {
-                for st in j.when.runs_between(self.settings.zone, now, now + horizon_s, 60) {
+                for st in j
+                    .when
+                    .runs_between(self.settings.zone, now, now + horizon_s, 60)
+                {
                     all.push(PlannedRun {
                         job_id: j.id.clone(),
                         priority: j.priority,
@@ -1344,7 +1397,8 @@ impl Scheduler {
 
 /// The jobs and settings as JSON text.
 pub fn to_json(jobs: &[Job], s: &Settings) -> String {
-    serde_json::to_string_pretty(&serde_json::json!({ "jobs": jobs, "settings": s })).unwrap_or_default()
+    serde_json::to_string_pretty(&serde_json::json!({ "jobs": jobs, "settings": s }))
+        .unwrap_or_default()
 }
 
 pub fn from_json(text: &str) -> Result<(Vec<Job>, Settings), String> {
@@ -1498,7 +1552,9 @@ impl SchedRunner {
                             SchedCmd::RunNow(id) => {
                                 s.run_now(&id, now(), &mut host);
                             }
-                            SchedCmd::StopActive => s.stop_active(now(), &mut host, RunResult::Stopped),
+                            SchedCmd::StopActive => {
+                                s.stop_active(now(), &mut host, RunResult::Stopped)
+                            }
                             SchedCmd::ClearHistory => s.history.clear(),
                         }
                     }
@@ -1514,7 +1570,9 @@ impl SchedRunner {
                             v.jobs = s.jobs.clone();
                             v.history = s.history.clone();
                             v.upcoming = up;
-                            v.active = s.active().then(|| (s.active_job_id().to_owned(), s.active_end()));
+                            v.active = s
+                                .active()
+                                .then(|| (s.active_job_id().to_owned(), s.active_end()));
                             v.warning = s.last_warning().to_owned();
                             v.settings = s.settings.clone();
                         }
@@ -1577,7 +1635,16 @@ mod tests {
         assert!(c.dow[1] && c.dow[5] && !c.dow[0]);
         assert!(parse_cron("0 0 * * 7").unwrap().dow[0]);
         assert!(parse_cron("5/10 * * * *").unwrap().min[55]);
-        for bad in ["", "* * * *", "60 * * * *", "* * 0 * *", "*/0 * * * *", "a * * * *", "1,,2 * * * *", "5-1 * * * *"] {
+        for bad in [
+            "",
+            "* * * *",
+            "60 * * * *",
+            "* * 0 * *",
+            "*/0 * * * *",
+            "a * * * *",
+            "1,,2 * * * *",
+            "5-1 * * * *",
+        ] {
             assert!(parse_cron(bad).is_err(), "{bad}");
         }
     }
@@ -1586,26 +1653,55 @@ mod tests {
     fn next_runs() {
         let z = Zone::Utc;
         let t = utc(2026, 10, 22, 14, 5);
-        let d = Schedule::Daily { hour: 6, minute: 30 };
+        let d = Schedule::Daily {
+            hour: 6,
+            minute: 30,
+        };
         assert_eq!(d.next_run(z, t), Some(utc(2026, 10, 23, 6, 30)));
-        assert_eq!(d.next_run(z, utc(2026, 10, 23, 6, 29)), Some(utc(2026, 10, 23, 6, 30)));
-        assert_eq!(d.next_run(z, utc(2026, 10, 23, 6, 30)), Some(utc(2026, 10, 24, 6, 30)));
+        assert_eq!(
+            d.next_run(z, utc(2026, 10, 23, 6, 29)),
+            Some(utc(2026, 10, 23, 6, 30))
+        );
+        assert_eq!(
+            d.next_run(z, utc(2026, 10, 23, 6, 30)),
+            Some(utc(2026, 10, 24, 6, 30))
+        );
         // 2026-10-22 is a Thursday; next Monday is the 26th
-        let w = Schedule::Weekly { hour: 9, minute: 0, weekdays: 1 << 1 };
+        let w = Schedule::Weekly {
+            hour: 9,
+            minute: 0,
+            weekdays: 1 << 1,
+        };
         assert_eq!(w.next_run(z, t), Some(utc(2026, 10, 26, 9, 0)));
-        let c = Schedule::Cron { line: "0 */6 * * *".into() };
+        let c = Schedule::Cron {
+            line: "0 */6 * * *".into(),
+        };
         assert_eq!(c.next_run(z, t), Some(utc(2026, 10, 22, 18, 0)));
         // day of month or weekday: the 1st, or a Sunday
-        let c2 = Schedule::Cron { line: "0 0 1 * 0".into() };
+        let c2 = Schedule::Cron {
+            line: "0 0 1 * 0".into(),
+        };
         assert_eq!(c2.next_run(z, t), Some(utc(2026, 10, 25, 0, 0)));
-        assert_eq!(c2.next_run(z, utc(2026, 10, 25, 0, 0)), Some(utc(2026, 11, 1, 0, 0)));
-        let e = Schedule::Every { at: 1000, every_s: 3600 };
+        assert_eq!(
+            c2.next_run(z, utc(2026, 10, 25, 0, 0)),
+            Some(utc(2026, 11, 1, 0, 0))
+        );
+        let e = Schedule::Every {
+            at: 1000,
+            every_s: 3600,
+        };
         assert_eq!(e.next_run(z, 0), Some(1000));
         assert_eq!(e.next_run(z, 1000), Some(4600));
         assert_eq!(Schedule::Once { at: 50 }.next_run(z, 50), None);
         assert_eq!(c.runs_between(z, t, t + 86_400, 100).len(), 4);
         // February 30 never comes
-        assert_eq!(Schedule::Cron { line: "0 0 30 2 *".into() }.next_run(z, t), None);
+        assert_eq!(
+            Schedule::Cron {
+                line: "0 0 30 2 *".into()
+            }
+            .next_run(z, t),
+            None
+        );
     }
 
     #[test]
@@ -1614,11 +1710,20 @@ mod tests {
         assert_eq!(eu.offset(utc(2026, 1, 15, 12, 0)), 3600);
         assert_eq!(eu.offset(utc(2026, 7, 15, 12, 0)), 7200);
         // 2026-03-29 is the last Sunday of March: 02:30 local does not exist
-        assert_eq!(local_to_utc(eu, 2026, 3, 29, 2, 30, 0), utc(2026, 3, 29, 1, 30));
+        assert_eq!(
+            local_to_utc(eu, 2026, 3, 29, 2, 30, 0),
+            utc(2026, 3, 29, 1, 30)
+        );
         // 2026-10-25: 02:30 local is there twice; the first is 00:30 UTC
-        assert_eq!(local_to_utc(eu, 2026, 10, 25, 2, 30, 0), utc(2026, 10, 25, 0, 30));
+        assert_eq!(
+            local_to_utc(eu, 2026, 10, 25, 2, 30, 0),
+            utc(2026, 10, 25, 0, 30)
+        );
         let d = Schedule::Daily { hour: 6, minute: 0 };
-        assert_eq!(d.next_run(eu, utc(2026, 7, 1, 0, 0)), Some(utc(2026, 7, 1, 4, 0)));
+        assert_eq!(
+            d.next_run(eu, utc(2026, 7, 1, 0, 0)),
+            Some(utc(2026, 7, 1, 4, 0))
+        );
         let us = Zone::Us(-5 * 3600);
         assert_eq!(us.offset(utc(2026, 7, 1, 12, 0)), -4 * 3600);
         assert_eq!(us.offset(utc(2026, 12, 1, 12, 0)), -5 * 3600);
@@ -1640,7 +1745,10 @@ mod tests {
             ..NameFields::default()
         };
         assert_eq!(expand_name("", &f), "2026-10-22_15-05-09_fm_93.900MHz");
-        assert_eq!(expand_name("{job}/{utctime}_{n:3}", &f), "Morning_ news/14-05-09_007");
+        assert_eq!(
+            expand_name("{job}/{utctime}_{n:3}", &f),
+            "Morning_ news/14-05-09_007"
+        );
         assert_eq!(expand_name("../{mode}/./x..", &f), "fm/x");
         assert_eq!(expand_name("{bogus}", &f), "recording");
         assert_eq!(validate_name("{date}_{n:2}"), None);
@@ -1753,7 +1861,16 @@ mod tests {
         let t0 = 1_000_000;
         let mut s = Scheduler::new(
             vec![
-                job("a", Schedule::Every { at: t0 + 10, every_s: 100_000 }, 300, 0, 100e6),
+                job(
+                    "a",
+                    Schedule::Every {
+                        at: t0 + 10,
+                        every_s: 100_000,
+                    },
+                    300,
+                    0,
+                    100e6,
+                ),
                 job("b", Schedule::Once { at: t0 + 100 }, 60, 5, 200e6),
             ],
             Settings::default(),
@@ -1771,10 +1888,17 @@ mod tests {
             s.tick(t, &mut h);
             t += 5;
         }
-        let res: Vec<(String, RunResult)> = s.history.iter().map(|r| (r.job_id.clone(), r.result)).collect();
+        let res: Vec<(String, RunResult)> = s
+            .history
+            .iter()
+            .map(|r| (r.job_id.clone(), r.result))
+            .collect();
         assert_eq!(
             res,
-            vec![("a".into(), RunResult::Preempted), ("b".into(), RunResult::Done)]
+            vec![
+                ("a".into(), RunResult::Preempted),
+                ("b".into(), RunResult::Done)
+            ]
         );
         assert_eq!(h.applied.len(), 2);
         assert_eq!(h.radio.freq_hz, 1e6, "tuned back");
@@ -1784,7 +1908,16 @@ mod tests {
     #[test]
     fn missed_runs_while_closed() {
         let t0 = 2_000_000;
-        let mut j = job("a", Schedule::Every { at: t0, every_s: 3600 }, 1200, 0, 1e6);
+        let mut j = job(
+            "a",
+            Schedule::Every {
+                at: t0,
+                every_s: 3600,
+            },
+            1200,
+            0,
+            1e6,
+        );
         j.missed = Missed::RunLate;
         let st = Settings {
             last_seen: t0 - 10,
@@ -1795,12 +1928,16 @@ mod tests {
             free: i64::MAX,
             ..FakeHost::default()
         };
-        // the program comes back 2.1 h later: runs at t0 and t0+3600 were missed
+        // the program comes back 2.1 h later: runs at t0, t0+3600 and t0+7200 were missed
         s.tick(t0 + 7600, &mut h);
-        let missed = s.history.iter().filter(|r| r.result == RunResult::Missed).count();
-        assert_eq!(missed, 1);
+        let missed = s
+            .history
+            .iter()
+            .filter(|r| r.result == RunResult::Missed)
+            .count();
+        assert_eq!(missed, 2);
         assert!(s.active(), "the last one runs late");
-        // Skip: both are missed, nothing runs
+        // Skip: all three are missed, nothing runs
         j.missed = Missed::Skip;
         let mut s = Scheduler::new(vec![j], st);
         s.tick(t0 + 7600, &mut h);
@@ -1817,7 +1954,10 @@ mod tests {
         assert_eq!(disk_guard(10_000, 200, 10.0, 120), DiskState::Ok);
         let mut j = job("a", Schedule::Once { at: 10 }, 60, 0, 1e6);
         j.action.record_audio = true;
-        let mut s = Scheduler::new(vec![j, job("b", Schedule::Once { at: 1000 }, 60, 0, -1.0)], Settings::default());
+        let mut s = Scheduler::new(
+            vec![j, job("b", Schedule::Once { at: 1000 }, 60, 0, -1.0)],
+            Settings::default(),
+        );
         let mut h = FakeHost {
             free: 0,
             ..FakeHost::default()
@@ -1864,8 +2004,26 @@ mod tests {
     #[test]
     fn json_round_trip() {
         let jobs = vec![
-            job("a", Schedule::Cron { line: "0 6 * * *".into() }, 60, 1, 1e6),
-            job("b", Schedule::Weekly { hour: 1, minute: 2, weekdays: 3 }, 60, 1, 1e6),
+            job(
+                "a",
+                Schedule::Cron {
+                    line: "0 6 * * *".into(),
+                },
+                60,
+                1,
+                1e6,
+            ),
+            job(
+                "b",
+                Schedule::Weekly {
+                    hour: 1,
+                    minute: 2,
+                    weekdays: 3,
+                },
+                60,
+                1,
+                1e6,
+            ),
         ];
         let st = Settings {
             zone: Zone::Eu(3600),
@@ -1882,7 +2040,8 @@ mod tests {
     #[test]
     fn runner_thread_sends_requests() {
         let mut s = Scheduler::default();
-        s.jobs.push(job("a", Schedule::Once { at: i64::MAX - 10 }, 60, 0, 7e6));
+        s.jobs
+            .push(job("a", Schedule::Once { at: i64::MAX - 10 }, 60, 0, 7e6));
         let r = SchedRunner::spawn(s, None);
         assert!(r.send(SchedCmd::RunNow("a".into())));
         let mut got = Vec::new();

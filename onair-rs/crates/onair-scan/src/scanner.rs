@@ -85,11 +85,7 @@ impl ScanSettings {
     pub fn checked(&self) -> ScanSettings {
         let d = ScanSettings::default();
         let pick = |v: f64, def: f64, lo: f64, hi: f64| {
-            if v.is_finite() {
-                v.clamp(lo, hi)
-            } else {
-                def
-            }
+            if v.is_finite() { v.clamp(lo, hi) } else { def }
         };
         ScanSettings {
             squelch_db: pick(self.squelch_db, d.squelch_db, 0.0, 100.0),
@@ -586,12 +582,7 @@ impl ScannerTap {
     }
 
     fn on_spectrum(&mut self, db: &[f32], t: &Tuning, now: f64, out: &mut Vec<Command>) {
-        let State::Listening {
-            since,
-            frames,
-            ..
-        } = self.state
-        else {
+        let State::Listening { since, frames, .. } = self.state else {
             return;
         };
         let Some(ch) = self.current().cloned() else {
@@ -1057,7 +1048,11 @@ mod tests {
             })
             .unwrap();
         assert_eq!(hit.freq_hz, 100.2e6);
-        assert!((3400..=4500).contains(&hit.duration_ms), "{}", hit.duration_ms);
+        assert!(
+            (3400..=4500).contains(&hit.duration_ms),
+            "{}",
+            hit.duration_ms
+        );
         assert!(hit.level_db > 20.0);
         assert_eq!(hit.mode, "fm");
         // three empty opens lock it
@@ -1093,15 +1088,14 @@ mod tests {
         f.event(&TapEvent::Decode(&d));
         f.signals.clear();
         f.run(3.0);
-        let hit = f
-            .h
-            .take_events(100)
-            .into_iter()
-            .find_map(|e| match e {
-                ScanEvent::Hit(h) => Some(h),
-                _ => None,
-            })
-            .unwrap();
+        let hit =
+            f.h.take_events(100)
+                .into_iter()
+                .find_map(|e| match e {
+                    ScanEvent::Hit(h) => Some(h),
+                    _ => None,
+                })
+                .unwrap();
         assert_eq!(hit.proof, "RDS PS=TEST");
         let b = f.h.lockouts();
         assert_eq!(b.record(100_100_000).unwrap().proven_hits, 1);
@@ -1160,7 +1154,11 @@ mod tests {
         // the priority channel comes between the others
         let p = seq.iter().filter(|&&x| x == 100.4e6).count();
         assert!(p >= 2, "{seq:?}");
-        assert!(f.log.iter().any(|c| matches!(c, Command::SetMode(m) if *m == ModeId::intern("am"))));
+        assert!(
+            f.log
+                .iter()
+                .any(|c| matches!(c, Command::SetMode(m) if *m == ModeId::intern("am")))
+        );
     }
 
     #[test]

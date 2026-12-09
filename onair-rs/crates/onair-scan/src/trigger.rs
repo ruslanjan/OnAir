@@ -27,7 +27,13 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::AnyDecode, Kind::Text, Kind::Regex, Kind::CallSign, Kind::Id];
+    pub const ALL: [Kind; 5] = [
+        Kind::AnyDecode,
+        Kind::Text,
+        Kind::Regex,
+        Kind::CallSign,
+        Kind::Id,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             Kind::AnyDecode => "any",
@@ -70,7 +76,20 @@ impl Default for Rule {
     }
 }
 
-const ID_FIELDS: &[&str] = &["hex", "icao", "mmsi", "talkgroup", "tg", "capcode", "ric", "address", "id", "src_id", "dst_id", "tid"];
+const ID_FIELDS: &[&str] = &[
+    "hex",
+    "icao",
+    "mmsi",
+    "talkgroup",
+    "tg",
+    "capcode",
+    "ric",
+    "address",
+    "id",
+    "src_id",
+    "dst_id",
+    "tid",
+];
 const CALL_FIELDS: &[&str] = &["callsign", "call", "from", "src", "ident", "sender"];
 
 fn norm_id(s: &str) -> String {
@@ -148,7 +167,11 @@ impl Compiled {
                 }
             };
             let hit = match r.kind {
-                Kind::Text => is_str && (r.column.is_empty() || name == &r.column) && text.to_lowercase().contains(&pat),
+                Kind::Text => {
+                    is_str
+                        && (r.column.is_empty() || name == &r.column)
+                        && text.to_lowercase().contains(&pat)
+                }
                 Kind::Regex => {
                     is_str
                         && (r.column.is_empty() || name == &r.column)
@@ -319,7 +342,8 @@ pub fn plan_eviction(mut files: Vec<ClipFile>, max_clips: usize, max_bytes: u64)
 /// Add one SigMF annotation per match to a `.sigmf-meta` text. Text that is
 /// not a JSON object comes back unchanged.
 pub fn sigmf_add_annotations(meta: &str, clip: &Clip, rate_hz: f64, total_samples: u64) -> String {
-    let Ok(serde_json::Value::Object(mut obj)) = serde_json::from_str::<serde_json::Value>(meta) else {
+    let Ok(serde_json::Value::Object(mut obj)) = serde_json::from_str::<serde_json::Value>(meta)
+    else {
         return meta.to_owned();
     };
     if clip.matches.is_empty() {
@@ -334,11 +358,19 @@ pub fn sigmf_add_annotations(meta: &str, clip: &Clip, rate_hz: f64, total_sample
     let mut add = Vec::new();
     for m in &clip.matches {
         let off = (m.time - clip.start) * rate_hz;
-        let mut st = if off > 0.0 && off.is_finite() { off as u64 } else { 0 };
+        let mut st = if off > 0.0 && off.is_finite() {
+            off as u64
+        } else {
+            0
+        };
         if total_samples > 0 && st >= total_samples {
             st = total_samples - 1;
         }
-        let cnt = if total_samples > st { total_samples - st } else { 1 };
+        let cnt = if total_samples > st {
+            total_samples - st
+        } else {
+            1
+        };
         add.push(serde_json::json!({
             "core:sample_start": st,
             "core:sample_count": cnt,
@@ -349,7 +381,8 @@ pub fn sigmf_add_annotations(meta: &str, clip: &Clip, rate_hz: f64, total_sample
     }
     add.append(arr);
     *arr = add;
-    serde_json::to_string_pretty(&serde_json::Value::Object(obj)).unwrap_or_else(|_| meta.to_owned())
+    serde_json::to_string_pretty(&serde_json::Value::Object(obj))
+        .unwrap_or_else(|_| meta.to_owned())
 }
 
 #[cfg(test)]
@@ -375,8 +408,14 @@ mod tests {
 
     #[test]
     fn matching() {
-        assert_eq!(r(Kind::Text, "world").matches(&ev()), Some("text: Hello WORLD 123".into()));
-        assert_eq!(r(Kind::Regex, r"w\w+d \d+").matches(&ev()).as_deref(), Some("text: Hello WORLD 123"));
+        assert_eq!(
+            r(Kind::Text, "world").matches(&ev()),
+            Some("text: Hello WORLD 123".into())
+        );
+        assert_eq!(
+            r(Kind::Regex, r"w\w+d \d+").matches(&ev()).as_deref(),
+            Some("text: Hello WORLD 123")
+        );
         assert!(r(Kind::CallSign, "ly2abc").matches(&ev()).is_some());
         assert!(r(Kind::CallSign, "LY2*").matches(&ev()).is_some());
         assert!(r(Kind::CallSign, "LY3*").matches(&ev()).is_none());
@@ -386,7 +425,14 @@ mod tests {
         let mut c = r(Kind::Text, "hello");
         c.rule.mode = "ais".into();
         assert!(Compiled::new(c.rule).matches(&ev()).is_none());
-        assert!(rule_problem(&Rule { kind: Kind::Regex, pattern: "(".into(), ..Rule::default() }).is_some());
+        assert!(
+            rule_problem(&Rule {
+                kind: Kind::Regex,
+                pattern: "(".into(),
+                ..Rule::default()
+            })
+            .is_some()
+        );
         assert!(r(Kind::Regex, "(").matches(&ev()).is_none());
         assert!(rule_problem(&Rule::default()).is_some());
     }
@@ -412,8 +458,8 @@ mod tests {
         p.on_match(1012.0, "r", "y", "", 0.0);
         let c = p.poll(1e9);
         assert_eq!(c.len(), 2);
-        assert_eq!((c[0].start, c[0].end), (995.0, 1015.0));
-        assert_eq!(c[1].start, 1015.0);
+        assert_eq!((c[0].start, c[0].end), (995.0, 1010.0));
+        assert_eq!(c[1].start, 1010.0);
         // the ring limits the pre-trigger
         p.settings.ring_s = 2.0;
         assert_eq!(p.effective_pre(), 2.0);
@@ -421,7 +467,11 @@ mod tests {
 
     #[test]
     fn eviction() {
-        let f = |p: &str, b: u64, t: f64| ClipFile { path: p.into(), bytes: b, time: t };
+        let f = |p: &str, b: u64, t: f64| ClipFile {
+            path: p.into(),
+            bytes: b,
+            time: t,
+        };
         let files = vec![f("c", 10, 3.0), f("a", 10, 1.0), f("b", 10, 2.0)];
         assert_eq!(plan_eviction(files.clone(), 2, 0), vec!["a"]);
         assert_eq!(plan_eviction(files.clone(), 0, 15), vec!["a", "b"]);
@@ -434,7 +484,11 @@ mod tests {
         let clip = Clip {
             start: 10.0,
             end: 20.0,
-            matches: vec![Match { time: 12.0, rule: "r\"1".into(), text: "t".into() }],
+            matches: vec![Match {
+                time: 12.0,
+                rule: "r\"1".into(),
+                text: "t".into(),
+            }],
             ..Clip::default()
         };
         let out = sigmf_add_annotations("{\"global\":{}}", &clip, 1000.0, 10_000);

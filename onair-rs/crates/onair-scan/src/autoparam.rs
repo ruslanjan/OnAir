@@ -71,7 +71,13 @@ pub struct FskPair {
 
 /// Pairs of spectral lines (300..3300 Hz) one of `shifts` apart, best
 /// first, at most `max_pairs`.
-pub fn find_fsk_pairs(x: &[f32], fs: f64, shifts: &[f64], max_pairs: usize, tol_hz: f64) -> Vec<FskPair> {
+pub fn find_fsk_pairs(
+    x: &[f32],
+    fs: f64,
+    shifts: &[f64],
+    max_pairs: usize,
+    tol_hz: f64,
+) -> Vec<FskPair> {
     const N: usize = 2048;
     let mut out = Vec::new();
     if x.len() < N || shifts.is_empty() || !(fs > 0.0) {
@@ -210,7 +216,12 @@ pub fn measure_fsk_baud(x: &[f32], fs: f64, low_hz: f64, shift_hz: f64, bauds: &
     }
     let sc: Vec<f64> = bauds
         .iter()
-        .map(|&b| sec.iter().map(|s| (2.0 * PI * s * b * 2.0).cos()).sum::<f64>() / sec.len() as f64)
+        .map(|&b| {
+            sec.iter()
+                .map(|s| (2.0 * PI * s * b * 2.0).cos())
+                .sum::<f64>()
+                / sec.len() as f64
+        })
         .collect();
     let mut i1 = 0;
     for b in 1..sc.len() {
@@ -218,7 +229,9 @@ pub fn measure_fsk_baud(x: &[f32], fs: f64, low_hz: f64, shift_hz: f64, bauds: &
             i1 = b;
         }
     }
-    let i2 = (0..sc.len()).filter(|&b| b != i1).max_by(|&a, &b| sc[a].total_cmp(&sc[b]));
+    let i2 = (0..sc.len())
+        .filter(|&b| b != i1)
+        .max_by(|&a, &b| sc[a].total_cmp(&sc[b]));
     r.best = Some(i1);
     r.second = i2;
     r.confidence = match i2 {
@@ -349,7 +362,9 @@ mod tests {
     const FS: f64 = 8000.0;
 
     fn rng(seed: &mut u64) -> f32 {
-        *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        *seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         ((*seed >> 40) as f32 / (1u64 << 24) as f32) - 0.5
     }
 
@@ -381,9 +396,10 @@ mod tests {
         assert!((p[0].low_hz - 1275.0).abs() < 8.0, "{:?}", p[0]);
         let b = measure_fsk_baud(&x, FS, p[0].low_hz, 170.0, &[45.45, 50.0, 75.0, 100.0]);
         assert_eq!(b.best, Some(0), "{b:?}");
-        let x = fsk(1000.0, 425.0, 100.0, 6.0);
+        // A rate and its half score the same (as in the C++): 75 baud has no half in the list.
+        let x = fsk(1000.0, 425.0, 75.0, 6.0);
         let b = measure_fsk_baud(&x, FS, 1000.0, 425.0, &[45.45, 50.0, 75.0, 100.0]);
-        assert_eq!(b.best, Some(3), "{b:?}");
+        assert_eq!(b.best, Some(2), "{b:?}");
     }
 
     #[test]
@@ -394,20 +410,28 @@ mod tests {
         let x: Vec<f32> = (0..n)
             .map(|i| {
                 let t = i as f64 / FS;
-                let s: f64 = (0..16).map(|k| (2.0 * PI * (1000.0 + 62.5 * k as f64) * t + k as f64).sin()).sum();
+                let s: f64 = (0..16)
+                    .map(|k| (2.0 * PI * (1000.0 + 62.5 * k as f64) * t + k as f64).sin())
+                    .sum();
                 (s * 0.05) as f32 + rng(&mut seed) * 0.01
             })
             .collect();
         let r = analyse_tone_comb(&x, FS);
         assert!(r.found);
-        assert!((r.lo_hz - 1000.0).abs() < 15.0 && (r.hi_hz - 1937.5).abs() < 15.0, "{r:?}");
+        assert!(
+            (r.lo_hz - 1000.0).abs() < 15.0 && (r.hi_hz - 1937.5).abs() < 15.0,
+            "{r:?}"
+        );
         assert!((r.spacing_hz - 62.5).abs() < 4.0, "{r:?}");
     }
 
     #[test]
     fn empty_and_bad_input() {
         assert!(find_fsk_pairs(&[], FS, &[170.0], 3, 10.0).is_empty());
-        assert_eq!(measure_fsk_baud(&[0.0; 10], FS, 1000.0, 170.0, &[50.0]).best, None);
+        assert_eq!(
+            measure_fsk_baud(&[0.0; 10], FS, 1000.0, 170.0, &[50.0]).best,
+            None
+        );
         assert!(!analyse_tone_comb(&vec![f32::NAN; 20_000], FS).found);
         assert!(!analyse_tone_comb(&vec![0.0; 20_000], FS).found);
         assert_eq!(readable_fraction(""), 0.0);

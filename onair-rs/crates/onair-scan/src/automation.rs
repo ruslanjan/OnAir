@@ -24,11 +24,30 @@ use std::sync::{Arc, Mutex};
 
 /// The action types.
 pub const ACTION_TYPES: &[&str] = &[
-    "notify", "sound", "record_iq", "record_audio", "tune", "memory", "log", "webhook", "run",
+    "notify",
+    "sound",
+    "record_iq",
+    "record_audio",
+    "tune",
+    "memory",
+    "log",
+    "webhook",
+    "run",
 ];
 /// The operators of the condition rows.
 pub const COND_OPS: &[&str] = &[
-    "==", "!=", "<", "<=", ">", ">=", "contains", "startswith", "endswith", "matches", "in", "has",
+    "==",
+    "!=",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "contains",
+    "startswith",
+    "endswith",
+    "matches",
+    "in",
+    "has",
 ];
 const MAX_ACTIONS: usize = 8;
 const KEY_MAX: usize = 5000;
@@ -146,7 +165,9 @@ pub fn make_id(name: &str) -> String {
             o.push('-');
         }
     }
-    let mut o = crate::util::cut(o.trim_end_matches('-'), 48).trim_end_matches('-').to_owned();
+    let mut o = crate::util::cut(o.trim_end_matches('-'), 48)
+        .trim_end_matches('-')
+        .to_owned();
     if o.is_empty() {
         o = "rule".into();
     }
@@ -154,7 +175,11 @@ pub fn make_id(name: &str) -> String {
 }
 
 pub fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 48 && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+    !id.is_empty()
+        && id.len() <= 48
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
 }
 
 fn valid_field(f: &str) -> bool {
@@ -162,7 +187,8 @@ fn valid_field(f: &str) -> bool {
     !b.is_empty()
         && b.len() <= 40
         && (b[0].is_ascii_alphabetic() || b[0] == b'_')
-        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'.')
+        && b.iter()
+            .all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'.')
 }
 
 /// A number (also with a unit), true / false, or a quoted text.
@@ -179,7 +205,9 @@ fn literal_of(v: &str) -> String {
     let digits = &v[..num_end];
     if digits.chars().any(|c| c.is_ascii_digit()) {
         let unit = v[num_end..].to_lowercase();
-        const UNITS: &[&str] = &["", "hz", "khz", "mhz", "ghz", "ms", "s", "min", "h", "km", "nm", "mi", "ft", "kt"];
+        const UNITS: &[&str] = &[
+            "", "hz", "khz", "mhz", "ghz", "ms", "s", "min", "h", "km", "nm", "mi", "ft", "kt",
+        ];
         if UNITS.contains(&unit.as_str()) && unit.chars().all(|c| c.is_ascii_alphabetic()) {
             return v.into();
         }
@@ -203,7 +231,11 @@ pub fn condition_expr(r: &Rule) -> String {
             "in" => format!(
                 "{} in [{}]",
                 c.field,
-                c.value.split(',').map(literal_of).collect::<Vec<_>>().join(", ")
+                c.value
+                    .split(',')
+                    .map(literal_of)
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             op => format!("{} {op} {}", c.field, literal_of(&c.value)),
         };
@@ -266,7 +298,9 @@ pub fn validate_rule(r: &Rule) -> Option<String> {
             }
         }
         Geo::Polygon if parse_polygon(&r.geo_polygon).is_none() => {
-            return Some("geofence polygon: write 3 to 64 points as \"lat,lon; lat,lon; ...\"".into());
+            return Some(
+                "geofence polygon: write 3 to 64 points as \"lat,lon; lat,lon; ...\"".into(),
+            );
         }
         _ => {}
     }
@@ -286,7 +320,9 @@ pub fn validate_rule(r: &Rule) -> Option<String> {
             "memory" => need("name", "memory needs a name"),
             "log" => need("file", "log needs a file name"),
             "run" => Some("'run' actions are not available in this version".into()),
-            "webhook" => build_webhook(a, &Event::default(), "x").err().map(|e| format!("webhook: {e}")),
+            "webhook" => build_webhook(a, &Event::default(), "x")
+                .err()
+                .map(|e| format!("webhook: {e}")),
             k if !ACTION_TYPES.contains(&k) => Some(format!("unknown action '{k}'")),
             _ => None,
         };
@@ -402,7 +438,11 @@ pub fn build_webhook(a: &ActionSpec, ev: &Event, rule: &str) -> Result<WebReques
         }
         "ntfy" => {
             let topic = a.get("topic");
-            if topic.is_empty() || !topic.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_') {
+            if topic.is_empty()
+                || !topic
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_')
+            {
                 return Err("ntfy needs a topic of letters, digits, '-' and '_'".into());
             }
             let server = if a.get("server").is_empty() {
@@ -436,7 +476,12 @@ pub fn hash_text(s: &str) -> String {
 /// webhook, record_iq, record_audio. `p`: the values filled in. Must not
 /// block. Returns what was done, or why not.
 pub trait ActionSink: Send {
-    fn perform(&mut self, kind: &str, p: &BTreeMap<String, String>, web: Option<&WebRequest>) -> Result<String, String>;
+    fn perform(
+        &mut self,
+        kind: &str,
+        p: &BTreeMap<String, String>,
+        web: Option<&WebRequest>,
+    ) -> Result<String, String>;
 }
 
 /// One time a rule fired.
@@ -524,17 +569,21 @@ impl RuleEngine {
     }
 
     fn local_hour(&self, now: f64) -> i32 {
-        ((now.floor() as i64 + i64::from(self.settings.tz_offset_s)).rem_euclid(86_400) / 3600) as i32
+        ((now.floor() as i64 + i64::from(self.settings.tz_offset_s)).rem_euclid(86_400) / 3600)
+            as i32
     }
 
     /// Run one event through the rules at time `now`. Returns the firings.
     pub fn process(&mut self, ev0: &Event, now: f64, sink: &mut dyn ActionSink) -> Vec<Firing> {
         let mut ev = ev0.clone();
-        if let (Some((sl, so)), Some(la), Some(lo)) = (self.station, ev.get("lat").num(), ev.get("lon").num())
+        if let (Some((sl, so)), Some(la), Some(lo)) =
+            (self.station, ev.get("lat").num(), ev.get("lon").num())
             && !ev.fields.contains_key("distance_km")
         {
-            ev.fields
-                .insert("distance_km".into(), Value::Num(distance_km(sl, so, la, lo)));
+            ev.fields.insert(
+                "distance_km".into(),
+                Value::Num(distance_km(sl, so, la, lo)),
+            );
         }
         let mut out = Vec::new();
         for r in self.rules.clone() {
@@ -624,7 +673,11 @@ impl RuleEngine {
                 }
             }
             rr.stats.matched += 1;
-            let cooling = r.cooldown_s > 0.0 && rr.last_fire.get(&key).is_some_and(|t| now - t < r.cooldown_s);
+            let cooling = r.cooldown_s > 0.0
+                && rr
+                    .last_fire
+                    .get(&key)
+                    .is_some_and(|t| now - t < r.cooldown_s);
             while rr.hour_fires.front().is_some_and(|t| now - t > 3600.0) {
                 rr.hour_fires.pop_front();
             }
@@ -632,7 +685,8 @@ impl RuleEngine {
             while self.minute.front().is_some_and(|t| now - t > 60.0) {
                 self.minute.pop_front();
             }
-            let throttled = self.minute.len() >= self.settings.max_actions_per_minute.max(1) as usize;
+            let throttled =
+                self.minute.len() >= self.settings.max_actions_per_minute.max(1) as usize;
             if cooling || over || throttled {
                 rr.stats.suppressed += 1;
                 continue;
@@ -671,11 +725,10 @@ impl RuleEngine {
         let mut out = Vec::new();
         let mut ok = true;
         for a in &r.actions {
-            let p: BTreeMap<String, String> = a
-                .p
-                .iter()
-                .map(|(k, v)| (k.clone(), render_template(v, ev, &r.name, false)))
-                .collect();
+            let p: BTreeMap<String, String> =
+                a.p.iter()
+                    .map(|(k, v)| (k.clone(), render_template(v, ev, &r.name, false)))
+                    .collect();
             let res = match a.kind.as_str() {
                 "run" => Err("not available in this version".to_owned()),
                 "log" => self.log_line(&p, ev, &r.name),
@@ -698,7 +751,12 @@ impl RuleEngine {
 
     /// `log`: one CSV line (time, rule, type, mode, freq, summary, and the
     /// `fields` template) to `<log_dir>/<file>.csv`.
-    fn log_line(&self, p: &BTreeMap<String, String>, ev: &Event, rule: &str) -> Result<String, String> {
+    fn log_line(
+        &self,
+        p: &BTreeMap<String, String>,
+        ev: &Event,
+        rule: &str,
+    ) -> Result<String, String> {
         use crate::util::csv_field_safe as f;
         if self.settings.log_dir.is_empty() {
             return Err("no log folder is set".into());
@@ -734,7 +792,10 @@ impl RuleEngine {
     /// would the actions be.
     pub fn dry_run(&self, r: &Rule, ev: &Event, now: f64) -> Result<Vec<String>, String> {
         if !trigger_matches(&r.trigger, &ev.kind) {
-            return Err(format!("the trigger '{}' does not take '{}'", r.trigger, ev.kind));
+            return Err(format!(
+                "the trigger '{}' does not take '{}'",
+                r.trigger, ev.kind
+            ));
         }
         let x = Expr::parse(&condition_expr(r)).map_err(|e| format!("condition: {e}"))?;
         let env = Env {
@@ -743,17 +804,20 @@ impl RuleEngine {
             tz_offset_s: self.settings.tz_offset_s,
             station: self.station,
         };
-        if !x.eval(&env).map_err(|e| format!("condition fault: {e}"))?.truthy() {
+        if !x
+            .eval(&env)
+            .map_err(|e| format!("condition fault: {e}"))?
+            .truthy()
+        {
             return Err("the condition is false for this event".into());
         }
         Ok(r.actions
             .iter()
             .map(|a| {
-                let p: Vec<String> = a
-                    .p
-                    .iter()
-                    .map(|(k, v)| format!("{k}={}", render_template(v, ev, &r.name, false)))
-                    .collect();
+                let p: Vec<String> =
+                    a.p.iter()
+                        .map(|(k, v)| format!("{k}={}", render_template(v, ev, &r.name, false)))
+                        .collect();
                 format!("{}: {}", a.kind, p.join(", "))
             })
             .collect())
@@ -775,11 +839,18 @@ struct QueueSink {
 }
 
 impl ActionSink for QueueSink {
-    fn perform(&mut self, kind: &str, p: &BTreeMap<String, String>, web: Option<&WebRequest>) -> Result<String, String> {
+    fn perform(
+        &mut self,
+        kind: &str,
+        p: &BTreeMap<String, String>,
+        web: Option<&WebRequest>,
+    ) -> Result<String, String> {
         match kind {
             "notify" | "tune" | "sound" | "webhook" => {}
             "memory" => return Err("memories come with the store package".into()),
-            "record_iq" | "record_audio" => return Err("recording comes with the audio package".into()),
+            "record_iq" | "record_audio" => {
+                return Err("recording comes with the audio package".into());
+            }
             k => return Err(format!("'{k}' is not available")),
         }
         self.tx
@@ -901,7 +972,12 @@ mod tests {
     #[derive(Default)]
     struct Rec(Vec<(String, BTreeMap<String, String>)>);
     impl ActionSink for Rec {
-        fn perform(&mut self, k: &str, p: &BTreeMap<String, String>, _w: Option<&WebRequest>) -> Result<String, String> {
+        fn perform(
+            &mut self,
+            k: &str,
+            p: &BTreeMap<String, String>,
+            _w: Option<&WebRequest>,
+        ) -> Result<String, String> {
             self.0.push((k.into(), p.clone()));
             Ok("ok".into())
         }
@@ -928,7 +1004,10 @@ mod tests {
             }],
             cooldown_s: 60.0,
             cooldown_key: "hex".into(),
-            actions: vec![ActionSpec::new("notify", &[("title", "{{hex}} squawks {{squawk}}")])],
+            actions: vec![ActionSpec::new(
+                "notify",
+                &[("title", "{{hex}} squawks {{squawk}}")],
+            )],
             ..Rule::default()
         }
     }
@@ -940,9 +1019,15 @@ mod tests {
         let mut s = Rec::default();
         assert_eq!(e.process(&plane("a1", "7700", 54.0), 0.0, &mut s).len(), 1);
         assert_eq!(s.0[0].1["title"], "a1 squawks 7700");
-        assert!(e.process(&plane("a1", "7700", 54.0), 10.0, &mut s).is_empty());
+        assert!(
+            e.process(&plane("a1", "7700", 54.0), 10.0, &mut s)
+                .is_empty()
+        );
         assert_eq!(e.process(&plane("b2", "7700", 54.0), 10.0, &mut s).len(), 1);
-        assert!(e.process(&plane("c3", "1200", 54.0), 10.0, &mut s).is_empty());
+        assert!(
+            e.process(&plane("c3", "1200", 54.0), 10.0, &mut s)
+                .is_empty()
+        );
         assert_eq!(e.process(&plane("a1", "7700", 54.0), 61.0, &mut s).len(), 1);
         let (st, _) = e.stats("sq");
         assert_eq!((st.matched, st.fired, st.suppressed), (4, 3, 1));
@@ -964,9 +1049,19 @@ mod tests {
         };
         e.set_rules(vec![r.clone()]);
         let mut s = Rec::default();
-        assert!(e.process(&plane("a", "1", 56.0), 0.0, &mut s).is_empty(), "outside");
-        assert_eq!(e.process(&plane("a", "1", 54.1), 1.0, &mut s).len(), 1, "comes in");
-        assert!(e.process(&plane("a", "1", 54.2), 2.0, &mut s).is_empty(), "stays in");
+        assert!(
+            e.process(&plane("a", "1", 56.0), 0.0, &mut s).is_empty(),
+            "outside"
+        );
+        assert_eq!(
+            e.process(&plane("a", "1", 54.1), 1.0, &mut s).len(),
+            1,
+            "comes in"
+        );
+        assert!(
+            e.process(&plane("a", "1", 54.2), 2.0, &mut s).is_empty(),
+            "stays in"
+        );
         // the distance from the station is a field
         let mut r2 = rule();
         r2.id = "d".into();
@@ -975,8 +1070,16 @@ mod tests {
         r2.window_from_hour = 22;
         r2.window_to_hour = 6;
         e.set_rules(vec![r2]);
-        assert!(e.process(&plane("a", "1", 54.1), 12.0 * 3600.0, &mut s).is_empty(), "noon");
-        assert_eq!(e.process(&plane("a", "1", 54.1), 23.0 * 3600.0, &mut s).len(), 1);
+        assert!(
+            e.process(&plane("a", "1", 54.1), 12.0 * 3600.0, &mut s)
+                .is_empty(),
+            "noon"
+        );
+        assert_eq!(
+            e.process(&plane("a", "1", 54.1), 23.0 * 3600.0, &mut s)
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -988,7 +1091,9 @@ mod tests {
         let mut e = RuleEngine::default();
         e.set_rules(vec![r]);
         let mut s = Rec::default();
-        let n: usize = (0..10).map(|i| e.process(&plane("a", "1", 0.0), f64::from(i), &mut s).len()).sum();
+        let n: usize = (0..10)
+            .map(|i| e.process(&plane("a", "1", 0.0), f64::from(i), &mut s).len())
+            .sum();
         assert_eq!(n, 3);
         assert_eq!(e.process(&plane("a", "1", 0.0), 3700.0, &mut s).len(), 1);
     }
@@ -997,15 +1102,30 @@ mod tests {
     fn condition_text_and_validation() {
         let r = Rule {
             conds: vec![
-                Cond { field: "alt".into(), op: ">".into(), value: "10km".into() },
-                Cond { field: "name".into(), op: "contains".into(), value: "o'k".into() },
-                Cond { field: "x".into(), op: "has".into(), value: String::new() },
+                Cond {
+                    field: "alt".into(),
+                    op: ">".into(),
+                    value: "10km".into(),
+                },
+                Cond {
+                    field: "name".into(),
+                    op: "contains".into(),
+                    value: "o'k".into(),
+                },
+                Cond {
+                    field: "x".into(),
+                    op: "has".into(),
+                    value: String::new(),
+                },
             ],
             cond_any: true,
             when: "a == 1".into(),
             ..Rule::default()
         };
-        assert_eq!(condition_expr(&r), "(alt > 10km or name contains 'o\\'k' or has('x')) and (a == 1)");
+        assert_eq!(
+            condition_expr(&r),
+            "(alt > 10km or name contains 'o\\'k' or has('x')) and (a == 1)"
+        );
         let mut ok = rule();
         assert_eq!(validate_rule(&ok), None);
         ok.actions.push(ActionSpec::new("run", &[("program", "x")]));
@@ -1027,17 +1147,47 @@ mod tests {
     #[test]
     fn templates_and_webhooks() {
         let e = plane("a\"1", "7700", 54.0);
-        assert_eq!(render_template("{{hex}}/{{ mode }}/{{freq_mhz}}/{{nope}}", &e, "R", false), "a\"1/adsb/1090.0000/");
+        assert_eq!(
+            render_template("{{hex}}/{{ mode }}/{{freq_mhz}}/{{nope}}", &e, "R", false),
+            "a\"1/adsb/1090.0000/"
+        );
         assert_eq!(render_template("{{hex}}", &e, "R", true), "a\\\"1");
-        assert_eq!(render_template("{{time_iso}}", &e, "R", false), "1970-01-01T00:16:40Z");
-        let w = build_webhook(&ActionSpec::new("webhook", &[("url", "https://example.org/h")]), &e, "R").unwrap();
+        assert_eq!(
+            render_template("{{time_iso}}", &e, "R", false),
+            "1970-01-01T00:16:40Z"
+        );
+        let w = build_webhook(
+            &ActionSpec::new("webhook", &[("url", "https://example.org/h")]),
+            &e,
+            "R",
+        )
+        .unwrap();
         let j: serde_json::Value = serde_json::from_str(&w.body).unwrap();
         assert_eq!(j["fields"]["hex"], "a\"1");
-        let w = build_webhook(&ActionSpec::new("webhook", &[("preset", "ntfy"), ("topic", "t1")]), &e, "R").unwrap();
-        assert_eq!(w.url, "https://ntfy.sh/t1");
-        assert!(build_webhook(&ActionSpec::new("webhook", &[("preset", "ntfy"), ("topic", "a/b")]), &e, "R").is_err());
         let w = build_webhook(
-            &ActionSpec::new("webhook", &[("preset", "slack"), ("url", "https://h.example/x"), ("text", "{{hex}}")]),
+            &ActionSpec::new("webhook", &[("preset", "ntfy"), ("topic", "t1")]),
+            &e,
+            "R",
+        )
+        .unwrap();
+        assert_eq!(w.url, "https://ntfy.sh/t1");
+        assert!(
+            build_webhook(
+                &ActionSpec::new("webhook", &[("preset", "ntfy"), ("topic", "a/b")]),
+                &e,
+                "R"
+            )
+            .is_err()
+        );
+        let w = build_webhook(
+            &ActionSpec::new(
+                "webhook",
+                &[
+                    ("preset", "slack"),
+                    ("url", "https://h.example/x"),
+                    ("text", "{{hex}}"),
+                ],
+            ),
             &e,
             "R",
         )
@@ -1051,7 +1201,10 @@ mod tests {
         let mut e = RuleEngine::default();
         e.settings.log_dir = dir.to_string_lossy().into();
         let mut r = rule();
-        r.actions = vec![ActionSpec::new("log", &[("file", "../planes"), ("text", "=cmd")])];
+        r.actions = vec![ActionSpec::new(
+            "log",
+            &[("file", "../planes"), ("text", "=cmd")],
+        )];
         e.set_rules(vec![r]);
         let f = e.process(&plane("a", "7700", 1.0), 0.0, &mut Rec::default());
         assert!(f[0].ok, "{:?}", f[0]);

@@ -29,7 +29,13 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 5] = [Kind::Aircraft, Kind::Ship, Kind::Aprs, Kind::Frequency, Kind::Words];
+    pub const ALL: [Kind; 5] = [
+        Kind::Aircraft,
+        Kind::Ship,
+        Kind::Aprs,
+        Kind::Frequency,
+        Kind::Words,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             Kind::Aircraft => "aircraft",
@@ -161,7 +167,11 @@ pub fn norm_id(s: &str) -> String {
 }
 
 fn id_eq(want: &str, prefix: bool, have: &str) -> bool {
-    if prefix { have.starts_with(want) } else { have == want }
+    if prefix {
+        have.starts_with(want)
+    } else {
+        have == want
+    }
 }
 
 /// A frequency entry as a range, Hz.
@@ -175,7 +185,12 @@ pub fn freq_range(e: &str, tol: f64) -> Option<(f64, f64)> {
             break;
         }
     }
-    let num = |t: &str| t.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0);
+    let num = |t: &str| {
+        t.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v > 0.0)
+    };
     match s.get(1..).and_then(|r| r.find('-')).map(|d| d + 1) {
         Some(d) => {
             let (a, b) = (num(&s[..d])?, num(&s[d + 1..])?);
@@ -194,7 +209,10 @@ fn field(ev: &Event, k: &str) -> String {
 }
 
 fn first_of(ev: &Event, keys: &[&str]) -> String {
-    keys.iter().map(|k| field(ev, k)).find(|v| !v.is_empty()).unwrap_or_default()
+    keys.iter()
+        .map(|k| field(ev, k))
+        .find(|v| !v.is_empty())
+        .unwrap_or_default()
 }
 
 /// The words of `hay` hold `w` (as a whole word, or a word start when
@@ -237,12 +255,20 @@ pub fn match_list(l: &List, ev: &Event) -> Option<(String, String)> {
             });
         }
         Kind::Words => {
-            let hay: String = ["text", "info", "summary", "destination", "name", "callsign", "message"]
-                .iter()
-                .map(|k| field(ev, k).to_lowercase())
-                .filter(|v| !v.is_empty())
-                .collect::<Vec<_>>()
-                .join("\n");
+            let hay: String = [
+                "text",
+                "info",
+                "summary",
+                "destination",
+                "name",
+                "callsign",
+                "message",
+            ]
+            .iter()
+            .map(|k| field(ev, k).to_lowercase())
+            .filter(|v| !v.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
             if hay.is_empty() {
                 return None;
             }
@@ -255,13 +281,23 @@ pub fn match_list(l: &List, ev: &Event) -> Option<(String, String)> {
                 word_in(&hay, &body.to_lowercase(), pre).then(|| {
                     (
                         w.to_owned(),
-                        first_of(ev, &["tail", "hex", "icao", "mmsi", "from", "src", "serial", "id", "address"]),
+                        first_of(
+                            ev,
+                            &[
+                                "tail", "hex", "icao", "mmsi", "from", "src", "serial", "id",
+                                "address",
+                            ],
+                        ),
                     )
                 })
             });
         }
     };
-    let cand: Vec<String> = keys.iter().map(|k| field(ev, k)).filter(|v| !v.is_empty()).collect();
+    let cand: Vec<String> = keys
+        .iter()
+        .map(|k| field(ev, k))
+        .filter(|v| !v.is_empty())
+        .collect();
     for raw in &l.values {
         let e = raw.trim();
         if e.is_empty() {
@@ -277,7 +313,8 @@ pub fn match_list(l: &List, ev: &Event) -> Option<(String, String)> {
                 let have = c.trim().to_uppercase();
                 let has_ssid = want.contains('-');
                 let base = have.split('-').next().unwrap_or("");
-                id_eq(&want, pre, if has_ssid { &have } else { base }) || (!has_ssid && id_eq(&want, pre, &have))
+                id_eq(&want, pre, if has_ssid { &have } else { base })
+                    || (!has_ssid && id_eq(&want, pre, &have))
             } else {
                 id_eq(&norm_id(body), pre, &norm_id(c))
             };
@@ -303,7 +340,10 @@ pub fn in_quiet_hours(s: &Settings, t: f64) -> bool {
 }
 
 fn chars_ok(s: &str, extra: &str, max: usize) -> bool {
-    !s.is_empty() && s.len() <= max && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
+    !s.is_empty()
+        && s.len() <= max
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || extra.contains(c))
 }
 
 fn token_ok(s: &str) -> bool {
@@ -311,12 +351,20 @@ fn token_ok(s: &str) -> bool {
 }
 
 fn url_ok(u: &str) -> bool {
-    (u.starts_with("https://") || u.starts_with("http://")) && u.len() > 10 && u.bytes().all(|c| c.is_ascii_graphic())
+    (u.starts_with("https://") || u.starts_with("http://"))
+        && u.len() > 10
+        && u.bytes().all(|c| c.is_ascii_graphic())
 }
 
 fn ascii_line(s: &str, max: usize) -> String {
     s.chars()
-        .map(|c| if c.is_ascii_graphic() || c == ' ' { c } else { '?' })
+        .map(|c| {
+            if c.is_ascii_graphic() || c == ' ' {
+                c
+            } else {
+                '?'
+            }
+        })
         .take(max)
         .collect()
 }
@@ -354,9 +402,13 @@ pub fn build_telegram(c: &Channels, title: &str, body: &str) -> Result<WebReques
     }
     Ok(WebRequest {
         label: "telegram".into(),
-        url: format!("https://api.telegram.org/bot{}/sendMessage", c.telegram_token),
+        url: format!(
+            "https://api.telegram.org/bot{}/sendMessage",
+            c.telegram_token
+        ),
         content_type: "application/json".into(),
-        body: serde_json::json!({"chat_id": c.telegram_chat, "text": format!("{title}\n{body}")}).to_string(),
+        body: serde_json::json!({"chat_id": c.telegram_chat, "text": format!("{title}\n{body}")})
+            .to_string(),
         headers: Vec::new(),
     })
 }
@@ -448,7 +500,11 @@ impl Watcher {
             };
             let mut h = Hit {
                 time: now,
-                list: if l.name.is_empty() { l.kind.name().into() } else { l.name.clone() },
+                list: if l.name.is_empty() {
+                    l.kind.name().into()
+                } else {
+                    l.name.clone()
+                },
                 kind: l.kind.name().into(),
                 matched,
                 ident,
@@ -456,13 +512,21 @@ impl Watcher {
                 mode: ev.mode.clone(),
                 ..Hit::default()
             };
-            let txt = first_of(ev, &["text", "info", "summary", "name", "callsign", "destination"]).replace(['\n', '\r'], " ");
+            let txt = first_of(
+                ev,
+                &["text", "info", "summary", "name", "callsign", "destination"],
+            )
+            .replace(['\n', '\r'], " ");
             let who = if l.kind == Kind::Frequency && ev.freq_hz > 0.0 {
                 format!("{:.4} MHz", ev.freq_hz / 1e6)
             } else {
                 h.ident.clone()
             };
-            let head = if ev.mode.is_empty() { &ev.kind } else { &ev.mode };
+            let head = if ev.mode.is_empty() {
+                &ev.kind
+            } else {
+                &ev.mode
+            };
             let mut s = head.clone();
             if !who.is_empty() {
                 s += &format!(" {who}");
@@ -472,7 +536,11 @@ impl Watcher {
             }
             h.summary = crate::util::cut(&s, 220).to_owned();
             let key = format!("{}|{}|{}", l.id, h.matched, h.ident);
-            if self.last_alert.get(&key).is_some_and(|&t| now >= t && now - t < self.settings.cooldown_s) {
+            if self
+                .last_alert
+                .get(&key)
+                .is_some_and(|&t| now >= t && now - t < self.settings.cooldown_s)
+            {
                 continue;
             }
             if self.last_alert.len() > 20_000 {
@@ -484,7 +552,9 @@ impl Watcher {
             }
             if in_quiet_hours(&self.settings, now) {
                 h.why = "quiet hours".into();
-            } else if self.settings.max_per_hour > 0 && self.send_times.len() >= self.settings.max_per_hour as usize {
+            } else if self.settings.max_per_hour > 0
+                && self.send_times.len() >= self.settings.max_per_hour as usize
+            {
                 h.why = "rate limit".into();
             } else {
                 h.delivered = true;
@@ -542,7 +612,8 @@ impl Watcher {
 
 /// The lists and settings as JSON.
 pub fn to_json(lists: &[List], s: &Settings) -> String {
-    serde_json::to_string_pretty(&serde_json::json!({"lists": lists, "settings": s})).unwrap_or_default()
+    serde_json::to_string_pretty(&serde_json::json!({"lists": lists, "settings": s}))
+        .unwrap_or_default()
 }
 
 pub fn from_json(text: &str) -> Result<(Vec<List>, Settings), String> {
@@ -573,8 +644,13 @@ mod tests {
 
     #[test]
     fn matching() {
-        let plane = Event::new("adsb.decode").str("hex", "3C6444").str("callsign", "DLH4AB");
-        assert_eq!(match_list(&list(Kind::Aircraft, &["3c-6444"]), &plane), Some(("3c-6444".into(), "3C6444".into())));
+        let plane = Event::new("adsb.decode")
+            .str("hex", "3C6444")
+            .str("callsign", "DLH4AB");
+        assert_eq!(
+            match_list(&list(Kind::Aircraft, &["3c-6444"]), &plane),
+            Some(("3c-6444".into(), "3C6444".into()))
+        );
         assert!(match_list(&list(Kind::Aircraft, &["DLH*"]), &plane).is_some());
         assert!(match_list(&list(Kind::Aircraft, &["BAW*"]), &plane).is_none());
         let aprs = Event::new("aprs.decode").str("from", "LY2ABC-9");
@@ -644,7 +720,11 @@ mod tests {
         let a = w.process(&Event::new("adsb.decode").str("hex", "x"), 0.0);
         assert_eq!(a[0].requests.len(), 2);
         assert_eq!(a[0].requests[0].url, "https://ntfy.sh/alerts");
-        assert!(a[0].requests[0].headers.contains(&"Authorization: Bearer tk_secret".into()));
+        assert!(
+            a[0].requests[0]
+                .headers
+                .contains(&"Authorization: Bearer tk_secret".into())
+        );
         assert_eq!(a[0].errors.len(), 1);
         assert!(!a[0].errors[0].contains("secret"));
         assert!(!format!("{:?}", w.history()).contains("secret"));

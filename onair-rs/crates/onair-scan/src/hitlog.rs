@@ -83,7 +83,11 @@ pub const CSV_HEADER: &str =
 
 pub fn to_csv_row(h: &HitRecord) -> String {
     let proof = h.proof.replace(['\n', '\r'], " ");
-    let tags: Vec<String> = h.tags.iter().map(|t| t.replace([';', '\n', '\r'], " ")).collect();
+    let tags: Vec<String> = h
+        .tags
+        .iter()
+        .map(|t| t.replace([';', '\n', '\r'], " "))
+        .collect();
     format!(
         "{},{},{},{},{},{},{},{},{},{}",
         iso_utc_ms(h.at_ms),

@@ -137,7 +137,9 @@ pub fn plan_hops(c: &SweepConfig, rate_hz: f64) -> Option<HopPlan> {
         return None;
     }
     let centers = (0..hops)
-        .map(|h| c.start_hz + ((h * bins_per_hop) as f64 + bins_per_hop as f64 / 2.0 - 0.5) * c.bin_hz)
+        .map(|h| {
+            c.start_hz + ((h * bins_per_hop) as f64 + bins_per_hop as f64 / 2.0 - 0.5) * c.bin_hz
+        })
         .collect();
     Some(HopPlan {
         centers,
@@ -372,7 +374,9 @@ impl SignalLog {
             for (k, r) in self.rec.iter().enumerate() {
                 let tol = r.bw_hz.max(d.bw_hz) / 2.0 + 2.0 * s.bin_hz;
                 let dist = (r.freq_hz - d.freq_hz).abs();
-                if dist <= tol && best.is_none_or(|b| dist < (self.rec[b].freq_hz - d.freq_hz).abs()) {
+                if dist <= tol
+                    && best.is_none_or(|b| dist < (self.rec[b].freq_hz - d.freq_hz).abs())
+                {
                     best = Some(k);
                 }
             }
@@ -404,8 +408,7 @@ impl SignalLog {
             }
         }
         if self.rec.len() > MAX_SIGNALS {
-            self.rec
-                .sort_by(|a, b| b.last_seen.total_cmp(&a.last_seen));
+            self.rec.sort_by(|a, b| b.last_seen.total_cmp(&a.last_seen));
             self.rec.truncate(MAX_SIGNALS);
         }
         self.rec.sort_by(|a, b| a.freq_hz.total_cmp(&b.freq_hz));
@@ -503,11 +506,18 @@ pub fn from_csv(text: &str) -> Result<Vec<Sweep>, String> {
         if date.len() != 3 || time.len() != 3 {
             continue;
         }
-        let (Ok(lo), Ok(hi), Ok(step)) = (t[2].parse::<f64>(), t[3].parse::<f64>(), t[4].parse::<f64>())
-        else {
+        let (Ok(lo), Ok(hi), Ok(step)) = (
+            t[2].parse::<f64>(),
+            t[3].parse::<f64>(),
+            t[4].parse::<f64>(),
+        ) else {
             continue;
         };
-        if !(step > 0.0) || !(hi > lo) || !(1..=12).contains(&date[1]) || !(1..=31).contains(&date[2]) {
+        if !(step > 0.0)
+            || !(hi > lo)
+            || !(1..=12).contains(&date[1])
+            || !(1..=31).contains(&date[2])
+        {
             continue;
         }
         let n = t.len() - 6;
@@ -555,7 +565,14 @@ pub fn signals_csv(r: &[SignalRecord]) -> String {
     for x in r {
         o += &format!(
             "{:.0},{:.0},{:.2},{:.2},{:.2},{:.0},{:.0},{}\n",
-            x.freq_hz, x.bw_hz, x.peak_db, x.snr_db, x.max_snr_db, x.first_seen, x.last_seen, x.count
+            x.freq_hz,
+            x.bw_hz,
+            x.peak_db,
+            x.snr_db,
+            x.max_snr_db,
+            x.first_seen,
+            x.last_seen,
+            x.count
         );
     }
     o
@@ -688,10 +705,19 @@ enum St {
     Idle,
     /// Waiting for the source rate (the first `Tuned` with a rate).
     NeedRate,
-    Tuning { since: f64 },
-    Settling { since: f64 },
-    Measuring { frames: u32, used: u32 },
-    Waiting { until: f64 },
+    Tuning {
+        since: f64,
+    },
+    Settling {
+        since: f64,
+    },
+    Measuring {
+        frames: u32,
+        used: u32,
+    },
+    Waiting {
+        until: f64,
+    },
 }
 
 /// The sweep tap (see the module text).
@@ -707,6 +733,7 @@ pub struct SweepTap {
     tuning: Option<Tuning>,
     before: Option<Tuning>,
     acc: Vec<f64>,
+    per_cell: u32,
     cur: Sweep,
     hop_floors: Vec<f32>,
     started: f64,
@@ -736,6 +763,7 @@ impl SweepTap {
                 tuning: None,
                 before: None,
                 acc: Vec::new(),
+                per_cell: 1,
                 cur: Sweep::default(),
                 hop_floors: Vec::new(),
                 started: 0.0,
@@ -878,10 +906,12 @@ impl SweepTap {
         }
         let fbin = t.source_rate / n as f64;
         let fstart = t.center - t.source_rate / 2.0;
+        let mut bins_seen = 0usize;
         for (j, acc) in self.acc.iter_mut().enumerate() {
             let gf = self.cur.freq_of(g0 + j);
             let lo = ((gf - plan.bin_hz / 2.0 - fstart) / fbin).ceil().max(0.0) as usize;
-            let hi = (((gf + plan.bin_hz / 2.0 - fstart) / fbin).floor().max(0.0) as usize).min(n - 1);
+            let hi =
+                (((gf + plan.bin_hz / 2.0 - fstart) / fbin).floor().max(0.0) as usize).min(n - 1);
             let (mut s, mut k) = (0.0, 0);
             if hi >= lo && lo < n {
                 for &v in &frame[lo..=hi] {
@@ -901,7 +931,10 @@ impl SweepTap {
             if k > 0 {
                 *acc += s / f64::from(k);
             }
+            bins_seen += k as usize;
         }
+        // the FFT bins in one grid bin: the floor bias correction uses the number of averaged values
+        self.per_cell = (bins_seen / gn.max(1)).max(1) as u32;
         let used = used + 1;
         if used < self.cfg.frames.max(1) {
             self.st = St::Measuring {
@@ -916,7 +949,11 @@ impl SweepTap {
             .map(|&p| (10.0 * (p / f64::from(used)).max(1e-15).log10()) as f32)
             .collect();
         self.acc.clear();
-        let fl = noise_floor_db(&hop_db, self.cfg.floor_percentile, used);
+        let fl = noise_floor_db(
+            &hop_db,
+            self.cfg.floor_percentile,
+            used.saturating_mul(self.per_cell),
+        );
         self.hop_floors.push(fl);
         self.cur.db[g0..g0 + gn].copy_from_slice(&hop_db);
         self.cur.floor_db[g0..g0 + gn].fill(fl);
@@ -1036,7 +1073,9 @@ mod tests {
     fn noise_db(n: usize, floor: f32, seed: &mut u64) -> Vec<f32> {
         (0..n)
             .map(|_| {
-                *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+                *seed = seed
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
                 let u = ((*seed >> 11) as f64 / (1u64 << 53) as f64).max(1e-12);
                 floor + (10.0 * (-u.ln()).log10()) as f32
             })
@@ -1117,7 +1156,12 @@ mod tests {
         assert_eq!(back[0].bins(), 300);
         assert!((back[0].start_hz - s.start_hz).abs() < 1e-6);
         assert_eq!(back[0].time_s, s.time_s);
-        assert!(back[0].signals.iter().any(|d| (d.freq_hz - 100.1505e6).abs() < 600.0));
+        assert!(
+            back[0]
+                .signals
+                .iter()
+                .any(|d| (d.freq_hz - 100.1505e6).abs() < 600.0)
+        );
         let mut b = back[1].clone();
         b.db[10] += 20.0;
         let d = compare_sweeps(&back[0], &b);
@@ -1141,10 +1185,7 @@ mod tests {
         assert_eq!(p.total_bins, 1001);
         assert_eq!(p.centers.len(), 6);
         assert!(plan_hops(&c, 0.0).is_none());
-        let bad = SweepConfig {
-            stop_hz: 1.0,
-            ..c
-        };
+        let bad = SweepConfig { stop_hz: 1.0, ..c };
         assert!(bad.problem().is_some());
         let pc = panorama_config(100e6, 10e6);
         assert_eq!(pc.bin_hz, 10e3);
@@ -1154,7 +1195,8 @@ mod tests {
     fn tap_sweeps_a_fake_engine() {
         let time = Arc::new(AtomicU64::new(0f64.to_bits()));
         let t2 = time.clone();
-        let (mut tap, h) = SweepTap::with_clock(Arc::new(move || f64::from_bits(t2.load(Ordering::Relaxed))));
+        let (mut tap, h) =
+            SweepTap::with_clock(Arc::new(move || f64::from_bits(t2.load(Ordering::Relaxed))));
         let rate = 2.048e6;
         let mut tuning = Tuning {
             mode: ModeId("fm"),
@@ -1213,7 +1255,11 @@ mod tests {
         assert_eq!(st.sweeps, 1);
         let s = st.last.unwrap();
         assert_eq!(s.hops, 5);
-        assert!((s.floor_overall_db + 95.0 - 10.0 * 2f32.log10()).abs() < 1.5, "{}", s.floor_overall_db);
+        assert!(
+            (s.floor_overall_db + 95.0).abs() < 1.0,
+            "{}",
+            s.floor_overall_db
+        );
         assert_eq!(s.signals.len(), 1, "{:?}", s.signals);
         assert!((s.signals[0].freq_hz - carrier).abs() < 2e3);
         // tuned back

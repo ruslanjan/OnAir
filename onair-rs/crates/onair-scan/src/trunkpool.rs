@@ -57,7 +57,10 @@ impl Proto {
     }
     /// True when the voice is digital.
     pub fn digital_voice(self) -> bool {
-        !matches!(self, Proto::Mpt1327 | Proto::Ltr | Proto::Other | Proto::MotorolaTypeII)
+        !matches!(
+            self,
+            Proto::Mpt1327 | Proto::Ltr | Proto::Other | Proto::MotorolaTypeII
+        )
     }
 }
 
@@ -106,8 +109,23 @@ impl Default for GrantEvent {
 }
 
 /// An MPT 1327 grant: the channel is a step from the control channel.
-pub fn grant_mpt1327(channel: i64, control_channel: i64, control_hz: f64, spacing_hz: f64, called: i64, caller: i64, group: bool) -> GrantEvent {
-    let mut g = GrantEvent { proto: Proto::Mpt1327, tg: called, src: caller, channel, group, ..Default::default() };
+pub fn grant_mpt1327(
+    channel: i64,
+    control_channel: i64,
+    control_hz: f64,
+    spacing_hz: f64,
+    called: i64,
+    caller: i64,
+    group: bool,
+) -> GrantEvent {
+    let mut g = GrantEvent {
+        proto: Proto::Mpt1327,
+        tg: called,
+        src: caller,
+        channel,
+        group,
+        ..Default::default()
+    };
     if channel >= 0 && control_channel >= 0 && spacing_hz > 0.0 && control_hz > 0.0 {
         let f = control_hz + (channel - control_channel) as f64 * spacing_hz;
         g.freq_hz = f.max(0.0);
@@ -117,12 +135,40 @@ pub fn grant_mpt1327(channel: i64, control_channel: i64, control_hz: f64, spacin
 
 /// A grant that names a logical channel number (DMR, EDACS, LTR, NXDN).
 #[allow(clippy::too_many_arguments)]
-pub fn grant_from_lcn(proto: Proto, plan: &ChannelPlan, lcn: i64, tg: i64, src: i64, group: bool, emergency: bool, encrypted: bool, slot: i32) -> GrantEvent {
-    GrantEvent { proto, tg, src, channel: lcn, group, emergency, encrypted, slot, freq_hz: plan.channel_hz(lcn), ..Default::default() }
+pub fn grant_from_lcn(
+    proto: Proto,
+    plan: &ChannelPlan,
+    lcn: i64,
+    tg: i64,
+    src: i64,
+    group: bool,
+    emergency: bool,
+    encrypted: bool,
+    slot: i32,
+) -> GrantEvent {
+    GrantEvent {
+        proto,
+        tg,
+        src,
+        channel: lcn,
+        group,
+        emergency,
+        encrypted,
+        slot,
+        freq_hz: plan.channel_hz(lcn),
+        ..Default::default()
+    }
 }
 
 /// A P25 grant: the channel is (identifier << 12) | number.
-pub fn grant_p25(plan: &ChannelPlan, channel: i64, tg: i64, src: i64, encrypted: bool, emergency: bool) -> GrantEvent {
+pub fn grant_p25(
+    plan: &ChannelPlan,
+    channel: i64,
+    tg: i64,
+    src: i64,
+    encrypted: bool,
+    emergency: bool,
+) -> GrantEvent {
     let (freq_hz, slot, tdma) = match plan.p25_freq(channel) {
         Some((f, s)) => (f, s, s >= 0),
         None => (0.0, -1, false),
@@ -141,9 +187,25 @@ pub fn grant_p25(plan: &ChannelPlan, channel: i64, tg: i64, src: i64, encrypted:
 }
 
 /// A TETRA grant: the carrier is a 25 kHz step from the base frequency.
-pub fn grant_tetra(base_hz: f64, carrier: i64, offset_code: i32, slot: i32, ssi: i64, gssi: i64, encrypted: bool) -> GrantEvent {
+pub fn grant_tetra(
+    base_hz: f64,
+    carrier: i64,
+    offset_code: i32,
+    slot: i32,
+    ssi: i64,
+    gssi: i64,
+    encrypted: bool,
+) -> GrantEvent {
     const OFF: [f64; 4] = [0.0, 6250.0, -6250.0, 12500.0];
-    let mut g = GrantEvent { proto: Proto::Tetra, tg: gssi, src: ssi, channel: carrier, slot, encrypted, ..Default::default() };
+    let mut g = GrantEvent {
+        proto: Proto::Tetra,
+        tg: gssi,
+        src: ssi,
+        channel: carrier,
+        slot,
+        encrypted,
+        ..Default::default()
+    };
     if base_hz > 0.0 && carrier >= 0 && (0..4).contains(&offset_code) {
         g.freq_hz = base_hz + carrier as f64 * 25000.0 + OFF[offset_code as usize];
     }
@@ -223,7 +285,8 @@ fn offset_hz(s: &str) -> Option<f64> {
 }
 
 fn col(h: &[String], names: &[&str]) -> Option<usize> {
-    h.iter().position(|c| names.iter().any(|n| c.to_lowercase() == *n))
+    h.iter()
+        .position(|c| names.iter().any(|n| c.to_lowercase() == *n))
 }
 
 /// The result of a CSV import.
@@ -259,7 +322,14 @@ pub struct IdenRow {
 
 impl Default for IdenRow {
     fn default() -> Self {
-        IdenRow { id: 0, base_hz: 0.0, spacing_hz: 0.0, tx_offset_hz: 0.0, bw_hz: 12500.0, slots: 1 }
+        IdenRow {
+            id: 0,
+            base_hz: 0.0,
+            spacing_hz: 0.0,
+            tx_offset_hz: 0.0,
+            bw_hz: 12500.0,
+            slots: 1,
+        }
     }
 }
 
@@ -276,7 +346,14 @@ pub struct ChannelPlan {
 
 impl Default for ChannelPlan {
     fn default() -> Self {
-        ChannelPlan { name: String::new(), wacn: -1, sys_id: -1, nac: -1, iden: BTreeMap::new(), chan: BTreeMap::new() }
+        ChannelPlan {
+            name: String::new(),
+            wacn: -1,
+            sys_id: -1,
+            nac: -1,
+            iden: BTreeMap::new(),
+            chan: BTreeMap::new(),
+        }
     }
 }
 
@@ -300,7 +377,11 @@ impl ChannelPlan {
         }
         let n = channel & 0xFFF;
         let slots = i64::from(r.slots.max(1));
-        let (carrier, slot) = if slots > 1 { (n / slots, (n % slots) as i32) } else { (n, -1) };
+        let (carrier, slot) = if slots > 1 {
+            (n / slots, (n % slots) as i32)
+        } else {
+            (n, -1)
+        };
         let f = r.base_hz + carrier as f64 * r.spacing_hz;
         (f > 0.0).then_some((f, slot))
     }
@@ -355,7 +436,13 @@ impl ChannelPlan {
                     out.bad(line_no, "system row needs a name");
                     continue;
                 }
-                let opt = |n: usize| if cell(n).is_empty() { Some(-1) } else { integer(cell(n)) };
+                let opt = |n: usize| {
+                    if cell(n).is_empty() {
+                        Some(-1)
+                    } else {
+                        integer(cell(n))
+                    }
+                };
                 let (Some(w), Some(s), Some(n)) = (opt(2), opt(3), opt(4)) else {
                     out.bad(line_no, "bad system numbers");
                     continue;
@@ -393,7 +480,10 @@ impl ChannelPlan {
                     None => out.bad(line_no, "bad iden row"),
                 }
             } else if k == "chan" || k == "channel" || k == "lcn" {
-                match (integer(cell(1)).filter(|n| (0..=0xFFFFF).contains(n)), freq_hz(cell(2))) {
+                match (
+                    integer(cell(1)).filter(|n| (0..=0xFFFFF).contains(n)),
+                    freq_hz(cell(2)),
+                ) {
                     (Some(n), Some(hz)) => {
                         self.set_channel(n, hz);
                         out.taken += 1;
@@ -401,7 +491,10 @@ impl ChannelPlan {
                     _ => out.bad(line_no, "bad channel row"),
                 }
             } else if let Some((c, q)) = table.filter(|(c, q)| (*c).max(*q) < f.len()) {
-                match (integer(&f[c]).filter(|n| (0..=0xFFFFF).contains(n)), freq_hz(&f[q])) {
+                match (
+                    integer(&f[c]).filter(|n| (0..=0xFFFFF).contains(n)),
+                    freq_hz(&f[q]),
+                ) {
                     (Some(n), Some(hz)) => {
                         self.set_channel(n, hz);
                         out.taken += 1;
@@ -418,10 +511,19 @@ impl ChannelPlan {
     pub fn export_csv(&self) -> String {
         let mut o = String::from("# OnAir trunk channel plan\n");
         if !self.name.is_empty() || self.wacn >= 0 || self.sys_id >= 0 {
-            o += &format!("system,{},0x{:X},{},{}\n", self.name.replace(',', " "), self.wacn.max(0), self.sys_id, self.nac);
+            o += &format!(
+                "system,{},0x{:X},{},{}\n",
+                self.name.replace(',', " "),
+                self.wacn.max(0),
+                self.sys_id,
+                self.nac
+            );
         }
         for r in self.iden.values() {
-            o += &format!("iden,{},{:.0},{:.0},{:.0},{:.0},{}\n", r.id, r.base_hz, r.spacing_hz, r.tx_offset_hz, r.bw_hz, r.slots);
+            o += &format!(
+                "iden,{},{:.0},{:.0},{:.0},{:.0},{}\n",
+                r.id, r.base_hz, r.spacing_hz, r.tx_offset_hz, r.bw_hz, r.slots
+            );
         }
         for (n, hz) in &self.chan {
             o += &format!("chan,{n},{hz:.0}\n");
@@ -457,7 +559,15 @@ pub struct AccessRule {
 
 impl Default for AccessRule {
     fn default() -> Self {
-        AccessRule { kind: RuleKind::Talkgroup, lo: 0, hi: 0, allow: true, priority: 0, record: true, label: String::new() }
+        AccessRule {
+            kind: RuleKind::Talkgroup,
+            lo: 0,
+            hi: 0,
+            allow: true,
+            priority: 0,
+            record: true,
+            label: String::new(),
+        }
     }
 }
 
@@ -480,7 +590,10 @@ pub struct AccessList {
 
 impl Default for AccessList {
     fn default() -> Self {
-        AccessList { allow_by_default: true, rules: Vec::new() }
+        AccessList {
+            allow_by_default: true,
+            rules: Vec::new(),
+        }
     }
 }
 
@@ -492,13 +605,21 @@ impl AccessList {
             allow: self.allow_by_default,
             priority: 0,
             record: true,
-            reason: if self.allow_by_default { String::new() } else { "not on the allow list".into() },
+            reason: if self.allow_by_default {
+                String::new()
+            } else {
+                "not on the allow list".into()
+            },
         };
         for r in &self.rules {
             if r.kind == RuleKind::Unit && src >= r.lo && src <= r.hi && !r.allow {
                 d.allow = false;
                 d.priority = 0;
-                d.reason = if r.label.is_empty() { "unit denied".into() } else { format!("unit denied: {}", r.label) };
+                d.reason = if r.label.is_empty() {
+                    "unit denied".into()
+                } else {
+                    format!("unit denied: {}", r.label)
+                };
                 return d;
             }
         }
@@ -553,14 +674,29 @@ impl AccessList {
                 cols = Some(h);
                 continue;
             };
-            let [c_kind, c_id, c_from, c_to, c_act, c_pri, c_rec, c_lab, c_mode] = c;
-            let cell = |n: Option<usize>| n.and_then(|n| f.get(n)).map(String::as_str).unwrap_or("");
+            let [
+                c_kind,
+                c_id,
+                c_from,
+                c_to,
+                c_act,
+                c_pri,
+                c_rec,
+                c_lab,
+                c_mode,
+            ] = c;
+            let cell =
+                |n: Option<usize>| n.and_then(|n| f.get(n)).map(String::as_str).unwrap_or("");
             let (lo, hi) = if c_from.is_some() {
                 let Some(lo) = integer(cell(c_from)) else {
                     out.bad(line_no, "bad id");
                     continue;
                 };
-                let hi = if cell(c_to).is_empty() { Some(lo) } else { integer(cell(c_to)) };
+                let hi = if cell(c_to).is_empty() {
+                    Some(lo)
+                } else {
+                    integer(cell(c_to))
+                };
                 let Some(hi) = hi else {
                     out.bad(line_no, "bad range end");
                     continue;
@@ -587,14 +723,22 @@ impl AccessList {
             if act.is_empty() && cell(c_mode).contains('E') {
                 allow = false;
             }
-            let priority = if cell(c_pri).is_empty() { Some(0) } else { integer(cell(c_pri)).filter(|p| (0..=10).contains(p)) };
+            let priority = if cell(c_pri).is_empty() {
+                Some(0)
+            } else {
+                integer(cell(c_pri)).filter(|p| (0..=10).contains(p))
+            };
             let Some(priority) = priority else {
                 out.bad(line_no, "priority is 0 to 10");
                 continue;
             };
             let rec = cell(c_rec).to_lowercase();
             self.rules.push(AccessRule {
-                kind: if matches!(kind.as_str(), "unit" | "radio" | "id") { RuleKind::Unit } else { RuleKind::Talkgroup },
+                kind: if matches!(kind.as_str(), "unit" | "radio" | "id") {
+                    RuleKind::Unit
+                } else {
+                    RuleKind::Talkgroup
+                },
                 lo,
                 hi,
                 allow,
@@ -612,7 +756,11 @@ impl AccessList {
         for r in &self.rules {
             o += &format!(
                 "{},{},{},{},{},{},\"{}\"\n",
-                if r.kind == RuleKind::Unit { "Unit" } else { "TG" },
+                if r.kind == RuleKind::Unit {
+                    "Unit"
+                } else {
+                    "TG"
+                },
                 r.lo,
                 r.hi,
                 if r.allow { "Allow" } else { "Deny" },
@@ -835,7 +983,11 @@ impl CallRecord {
         self.state != CallState::Ended
     }
     pub fn duration_s(&self) -> f64 {
-        (if self.state == CallState::Ended { self.end_s } else { self.last_voice_s }) - self.start_s
+        (if self.state == CallState::Ended {
+            self.end_s
+        } else {
+            self.last_voice_s
+        }) - self.start_s
     }
 }
 
@@ -1018,7 +1170,15 @@ impl TrunkPool {
         let slices = rx.max_slices();
         let present = rx.present();
         let can = rx.can_control();
-        self.dev.push(Dev { rx: Some(rx), enabled: true, was_present: present, role: Role::Idle, call: 0, slice_calls: vec![0; slices], calls: 0 });
+        self.dev.push(Dev {
+            rx: Some(rx),
+            enabled: true,
+            was_present: present,
+            role: Role::Idle,
+            call: 0,
+            slice_calls: vec![0; slices],
+            calls: 0,
+        });
         let i = self.dev.len() - 1;
         if self.ctl.is_none() && can && present {
             self.ctl = Some(i);
@@ -1049,7 +1209,11 @@ impl TrunkPool {
     }
 
     pub fn set_control(&mut self, i: usize) -> bool {
-        let ok = self.dev.get(i).and_then(|d| d.rx.as_ref()).is_some_and(|r| r.can_control() && r.present());
+        let ok = self
+            .dev
+            .get(i)
+            .and_then(|d| d.rx.as_ref())
+            .is_some_and(|r| r.can_control() && r.present());
         if !ok {
             return false;
         }
@@ -1074,7 +1238,12 @@ impl TrunkPool {
         }
         self.dev[i].enabled = on;
         if !on && self.ctl != Some(i) {
-            let ids: Vec<u64> = self.live.iter().filter(|l| l.dev == Some(i)).map(|l| l.id).collect();
+            let ids: Vec<u64> = self
+                .live
+                .iter()
+                .filter(|l| l.dev == Some(i))
+                .map(|l| l.id)
+                .collect();
             for id in ids {
                 self.end_call(id, "radio switched off", self.last_now, false);
             }
@@ -1092,7 +1261,11 @@ impl TrunkPool {
     }
 
     pub fn device(&self, i: usize) -> DeviceInfo {
-        let mut o = DeviceInfo { index: i, tg: -1, ..Default::default() };
+        let mut o = DeviceInfo {
+            index: i,
+            tg: -1,
+            ..Default::default()
+        };
         let Some(d) = self.dev.get(i) else { return o };
         o.name = d.rx.as_ref().map_or("(removed)".into(), |r| r.name());
         o.role = d.role;
@@ -1104,8 +1277,16 @@ impl TrunkPool {
         if self.ctl == Some(i) {
             o.freq_hz = self.cc_hz;
         }
-        o.slices = self.live.iter().filter(|l| l.dev == Some(i) && l.slice.is_some()).count();
-        let show = if d.call != 0 { d.call } else { d.slice_calls.iter().copied().find(|c| *c != 0).unwrap_or(0) };
+        o.slices = self
+            .live
+            .iter()
+            .filter(|l| l.dev == Some(i) && l.slice.is_some())
+            .count();
+        let show = if d.call != 0 {
+            d.call
+        } else {
+            d.slice_calls.iter().copied().find(|c| *c != 0).unwrap_or(0)
+        };
         if let Some(r) = self.log.iter().find(|r| show != 0 && r.id == show) {
             o.tg = r.tg;
             o.freq_hz = r.freq_hz;
@@ -1118,16 +1299,24 @@ impl TrunkPool {
     }
 
     fn usable(d: &Dev) -> bool {
-        d.enabled && d.role != Role::Lost && d.role != Role::Off && d.rx.as_ref().is_some_and(|r| r.present())
+        d.enabled
+            && d.role != Role::Lost
+            && d.role != Role::Off
+            && d.rx.as_ref().is_some_and(|r| r.present())
     }
 
     /// Sets the control radio (the hint, else the present one, else the
     /// first that can), and makes all other present radios voice radios.
     pub fn auto_assign(&mut self, hint: Option<usize>) {
-        let can = |d: &Dev| d.rx.as_ref().is_some_and(|r| r.can_control() && r.present());
+        let can = |d: &Dev| {
+            d.rx.as_ref()
+                .is_some_and(|r| r.can_control() && r.present())
+        };
         let mut c = hint.filter(|&h| self.dev.get(h).is_some_and(can));
         if c.is_none() {
-            c = self.ctl.filter(|&h| self.dev[h].rx.as_ref().is_some_and(|r| r.present()));
+            c = self
+                .ctl
+                .filter(|&h| self.dev[h].rx.as_ref().is_some_and(|r| r.present()));
         }
         if c.is_none() {
             c = self.dev.iter().position(can);
@@ -1152,7 +1341,11 @@ impl TrunkPool {
             None => "Auto-assign: no radio can take the control channel".to_string(),
             Some(c) => format!(
                 "Auto-assign: {} on the control channel, {voice} voice radio{}",
-                self.dev[c].rx.as_ref().map(|r| r.name()).unwrap_or_default(),
+                self.dev[c]
+                    .rx
+                    .as_ref()
+                    .map(|r| r.name())
+                    .unwrap_or_default(),
                 if voice == 1 { "" } else { "s" }
             ),
         };
@@ -1212,7 +1405,9 @@ impl TrunkPool {
         let mut worst_rank = mine;
         let mut worst_start = 0.0;
         for l in &self.live {
-            let Some(r) = self.row(l.id).map(|k| &self.log[k]) else { continue };
+            let Some(r) = self.row(l.id).map(|k| &self.log[k]) else {
+                continue;
+            };
             if !r.followed {
                 continue;
             }
@@ -1250,7 +1445,12 @@ impl TrunkPool {
         self.next += 1;
         self.log.push(r);
         if self.log.len() > MAX_LOG {
-            let drop = self.log.iter().take(200).take_while(|r| !r.active()).count();
+            let drop = self
+                .log
+                .iter()
+                .take(200)
+                .take_while(|r| !r.active())
+                .count();
             self.log.drain(..drop);
         }
         self.st.calls += 1;
@@ -1273,7 +1473,9 @@ impl TrunkPool {
         self.dev
             .iter()
             .enumerate()
-            .filter(|(i, d)| Some(*i) != self.ctl && d.rx.is_some() && d.enabled && d.role != Role::Lost)
+            .filter(|(i, d)| {
+                Some(*i) != self.ctl && d.rx.is_some() && d.enabled && d.role != Role::Lost
+            })
             .count()
     }
 
@@ -1289,14 +1491,23 @@ impl TrunkPool {
             if self.noted_recently(key, now) {
                 return;
             }
-            self.note(format!("Grant for channel {} has no frequency: add it to the channel plan", g.channel));
+            self.note(format!(
+                "Grant for channel {} has no frequency: add it to the channel plan",
+                g.channel
+            ));
             return;
         }
         // A late grant for a call that just ended does not open it again.
-        if self.ended.iter().any(|&(tg, f, t)| tg == g.tg && (f - g.freq_hz).abs() < 1.0 && now - t < self.cfg.ended_cooldown_s) {
+        if self.ended.iter().any(|&(tg, f, t)| {
+            tg == g.tg && (f - g.freq_hz).abs() < 1.0 && now - t < self.cfg.ended_cooldown_s
+        }) {
             return;
         }
-        if self.block.iter().any(|&(tg, until)| tg == g.tg && now < until) {
+        if self
+            .block
+            .iter()
+            .any(|&(tg, until)| tg == g.tg && now < until)
+        {
             return;
         }
         // The same call from another site is one call.
@@ -1337,7 +1548,10 @@ impl TrunkPool {
             }
         }
         // A call that runs now (followed or not).
-        let running = self.log.iter().position(|r| r.tg == g.tg && r.group == g.group && r.active());
+        let running = self
+            .log
+            .iter()
+            .position(|r| r.tg == g.tg && r.group == g.group && r.active());
         if let Some(k) = running {
             let r = &mut self.log[k];
             if (r.freq_hz - g.freq_hz).abs() < 1.0 && r.slot == g.slot {
@@ -1360,7 +1574,14 @@ impl TrunkPool {
             .iter()
             .rev()
             .take_while(|r| now - r.end_s < 3600.0)
-            .find(|r| r.missed && r.tg == g.tg && r.group == g.group && (r.freq_hz - g.freq_hz).abs() < 1.0 && r.slot == g.slot && now - r.last_grant_s <= window)
+            .find(|r| {
+                r.missed
+                    && r.tg == g.tg
+                    && r.group == g.group
+                    && (r.freq_hz - g.freq_hz).abs() < 1.0
+                    && r.slot == g.slot
+                    && now - r.last_grant_s <= window
+            })
             .map(|r| r.id);
         let id = match revive {
             Some(id) => {
@@ -1395,7 +1616,15 @@ impl TrunkPool {
         if !d.allow {
             if revive.is_none() {
                 self.st.missed_denied += 1;
-                self.miss(id, if d.reason.is_empty() { "denied" } else { &d.reason }, now);
+                self.miss(
+                    id,
+                    if d.reason.is_empty() {
+                        "denied"
+                    } else {
+                        &d.reason
+                    },
+                    now,
+                );
             }
             return;
         }
@@ -1419,8 +1648,17 @@ impl TrunkPool {
     }
 
     fn assign(&mut self, id: u64, dev: usize, slice: Option<usize>, now: f64) {
-        self.live.push(Live { id, dev: Some(dev), slice, tune_at: now });
-        let name = self.dev[dev].rx.as_ref().map(|r| r.name()).unwrap_or_default();
+        self.live.push(Live {
+            id,
+            dev: Some(dev),
+            slice,
+            tune_at: now,
+        });
+        let name = self.dev[dev]
+            .rx
+            .as_ref()
+            .map(|r| r.name())
+            .unwrap_or_default();
         let k = self.row(id).expect("row");
         let r = &mut self.log[k];
         r.device = Some(dev);
@@ -1453,7 +1691,14 @@ impl TrunkPool {
     }
 
     fn start(&mut self, g: &GrantEvent, d: &AccessDecision, id: u64, now: f64) {
-        let tr = TuneRequest { freq_hz: g.freq_hz, proto: g.proto, slot: g.slot, tg: g.tg, src: g.src, control: false };
+        let tr = TuneRequest {
+            freq_hz: g.freq_hz,
+            proto: g.proto,
+            slot: g.slot,
+            tg: g.tg,
+            src: g.src,
+            control: false,
+        };
         let was_missed = |p: &Self| p.row(id).is_some_and(|k| p.log[k].missed);
         if self.live.len() >= self.cfg.max_calls {
             if !was_missed(self) {
@@ -1478,11 +1723,25 @@ impl TrunkPool {
             let mut cand: Vec<usize> = (0..self.dev.len())
                 .filter(|&i| {
                     let dv = &self.dev[i];
-                    Some(i) != self.ctl && Self::usable(dv) && dv.call == 0 && dv.slice_calls.iter().all(|c| *c == 0)
+                    Some(i) != self.ctl
+                        && Self::usable(dv)
+                        && dv.call == 0
+                        && dv.slice_calls.iter().all(|c| *c == 0)
                 })
                 .collect();
-            let dist = |p: &Self, i: usize| (p.dev[i].rx.as_ref().map_or(f64::MAX, |r| r.capture_centre_hz()) - g.freq_hz).abs();
-            cand.sort_by(|&a, &b| dist(self, a).total_cmp(&dist(self, b)).then(self.dev[a].calls.cmp(&self.dev[b].calls)));
+            let dist = |p: &Self, i: usize| {
+                (p.dev[i]
+                    .rx
+                    .as_ref()
+                    .map_or(f64::MAX, |r| r.capture_centre_hz())
+                    - g.freq_hz)
+                    .abs()
+            };
+            cand.sort_by(|&a, &b| {
+                dist(self, a)
+                    .total_cmp(&dist(self, b))
+                    .then(self.dev[a].calls.cmp(&self.dev[b].calls))
+            });
             for i in cand {
                 if self.dev[i].rx.as_mut().is_some_and(|r| r.tune(&tr)) {
                     self.assign(id, i, None, now);
@@ -1507,17 +1766,22 @@ impl TrunkPool {
         }
         // No radio can take it.
         let first = !was_missed(self);
-        let inside = self
-            .dev
-            .iter()
-            .any(|d| Self::usable(d) && d.rx.as_ref().is_some_and(|r| r.max_slices() > 0 && self.covers(r.as_ref(), g.freq_hz)));
+        let inside = self.dev.iter().any(|d| {
+            Self::usable(d)
+                && d.rx
+                    .as_ref()
+                    .is_some_and(|r| r.max_slices() > 0 && self.covers(r.as_ref(), g.freq_hz))
+        });
         if inside && self.cfg.allow_slices {
             if first {
                 self.st.missed_busy += 1;
             }
             self.miss(id, "busy: every voice slot is in use", now);
         } else if self.voice_radios() == 0 {
-            let span = self.ctl.and_then(|c| self.dev[c].rx.as_ref()).map_or(0.0, |r| r.capture_span_hz());
+            let span = self
+                .ctl
+                .and_then(|c| self.dev[c].rx.as_ref())
+                .map_or(0.0, |r| r.capture_span_hz());
             let need = (g.freq_hz - self.cc_hz).abs() + 2.0 * self.cfg.edge_guard_hz;
             let b = format!(
                 "outside the capture, needs {:.1} MHz ({}, the capture is {:.1} MHz wide): add a second radio or widen the capture",
@@ -1566,7 +1830,9 @@ impl TrunkPool {
     }
 
     fn end_call(&mut self, id: u64, why: &str, now: f64, cooldown: bool) {
-        let Some(li) = self.live.iter().position(|l| l.id == id) else { return };
+        let Some(li) = self.live.iter().position(|l| l.id == id) else {
+            return;
+        };
         let l = self.live.remove(li);
         let mut ended = None;
         if let Some(k) = self.row(id) {
@@ -1589,7 +1855,12 @@ impl TrunkPool {
     }
 
     fn device_lost(&mut self, di: usize, now: f64) {
-        let ids: Vec<u64> = self.live.iter().filter(|l| l.dev == Some(di)).map(|l| l.id).collect();
+        let ids: Vec<u64> = self
+            .live
+            .iter()
+            .filter(|l| l.dev == Some(di))
+            .map(|l| l.id)
+            .collect();
         let name = self.dev[di].rx.as_ref().map_or("?".into(), |r| r.name());
         for id in ids {
             self.st.device_lost += 1;
@@ -1613,7 +1884,14 @@ impl TrunkPool {
             }
             return;
         }
-        let tr = TuneRequest { freq_hz: self.cc_hz, control: true, slot: -1, tg: -1, src: -1, ..Default::default() };
+        let tr = TuneRequest {
+            freq_hz: self.cc_hz,
+            control: true,
+            slot: -1,
+            tg: -1,
+            src: -1,
+            ..Default::default()
+        };
         for i in 0..self.dev.len() {
             let cc = self.cc_hz;
             let d = &mut self.dev[i];
@@ -1630,7 +1908,9 @@ impl TrunkPool {
             self.cc_seen = true;
             self.last_cc = now;
             self.why.clear();
-            self.note(format!("Control radio lost: {name} now on the control channel"));
+            self.note(format!(
+                "Control radio lost: {name} now on the control channel"
+            ));
             return;
         }
         self.why = "No control radio: every other radio is busy or gone".into();
@@ -1643,7 +1923,9 @@ impl TrunkPool {
         self.last_now = self.last_now.max(now);
         // Radios that go and come back.
         for i in 0..self.dev.len() {
-            let Some(p) = self.dev[i].rx.as_ref().map(|r| r.present()) else { continue };
+            let Some(p) = self.dev[i].rx.as_ref().map(|r| r.present()) else {
+                continue;
+            };
             if self.dev[i].was_present && !p {
                 self.dev[i].was_present = false;
                 self.device_lost(i, now);
@@ -1655,7 +1937,11 @@ impl TrunkPool {
                 self.dev[i].was_present = true;
                 if self.dev[i].enabled {
                     self.dev[i].role = Role::Idle;
-                    let name = self.dev[i].rx.as_ref().map(|r| r.name()).unwrap_or_default();
+                    let name = self.dev[i]
+                        .rx
+                        .as_ref()
+                        .map(|r| r.name())
+                        .unwrap_or_default();
                     self.note(format!("Radio {name} is back"));
                 }
                 if self.ctl.is_none() {
@@ -1668,11 +1954,19 @@ impl TrunkPool {
         }
         // A radio with a new number of slices.
         for i in 0..self.dev.len() {
-            let Some(want) = self.dev[i].rx.as_ref().map(|r| r.max_slices()) else { continue };
+            let Some(want) = self.dev[i].rx.as_ref().map(|r| r.max_slices()) else {
+                continue;
+            };
             if self.dev[i].slice_calls.len() == want {
                 continue;
             }
-            let gone: Vec<u64> = self.dev[i].slice_calls.iter().skip(want).copied().filter(|c| *c != 0).collect();
+            let gone: Vec<u64> = self.dev[i]
+                .slice_calls
+                .iter()
+                .skip(want)
+                .copied()
+                .filter(|c| *c != 0)
+                .collect();
             for id in gone {
                 self.end_call(id, "voice slots reduced", now, false);
             }
@@ -1680,7 +1974,9 @@ impl TrunkPool {
         }
         let ids: Vec<u64> = self.live.iter().map(|l| l.id).collect();
         for id in ids {
-            let Some(l) = self.live.iter().find(|l| l.id == id) else { continue };
+            let Some(l) = self.live.iter().find(|l| l.id == id) else {
+                continue;
+            };
             let (dev, slice, tune_at) = (l.dev, l.slice, l.tune_at);
             let k = self.row(id);
             let rx = dev.and_then(|d| self.dev[d].rx.as_mut());
@@ -1693,18 +1989,31 @@ impl TrunkPool {
                 None => rx.hearing_voice(),
             };
             let encrypted = rx.encrypted_heard();
-            let state = if slice.is_some() { RxState::Locked } else { rx.state() };
+            let state = if slice.is_some() {
+                RxState::Locked
+            } else {
+                rx.state()
+            };
             let terminated = slice.is_none() && rx.terminated();
             if encrypted {
                 self.log[k].encrypted = true;
                 self.st.encrypted += 1;
-                self.end_call(id, "encrypted (heard on the voice channel): left", now, true);
+                self.end_call(
+                    id,
+                    "encrypted (heard on the voice channel): left",
+                    now,
+                    true,
+                );
                 continue;
             }
             let r = &mut self.log[k];
             if r.state == CallState::Tuning {
                 if hearing || state == RxState::Locked {
-                    r.state = if hearing { CallState::Active } else { CallState::Hold };
+                    r.state = if hearing {
+                        CallState::Active
+                    } else {
+                        CallState::Hold
+                    };
                     r.setup_s = now - tune_at;
                     if hearing {
                         r.last_voice_s = now;
@@ -1735,7 +2044,9 @@ impl TrunkPool {
             let r = &self.log[k];
             if terminated {
                 self.end_call(id, "terminator", now, true);
-            } else if r.state != CallState::Tuning && now - r.last_voice_s.max(r.last_grant_s) > self.cfg.hang_s {
+            } else if r.state != CallState::Tuning
+                && now - r.last_voice_s.max(r.last_grant_s) > self.cfg.hang_s
+            {
                 self.end_call(id, "hang time over", now, true);
             } else if now - r.start_s > self.cfg.max_call_s {
                 self.end_call(id, "too long", now, true);
@@ -1744,7 +2055,11 @@ impl TrunkPool {
         // Calls that no radio follows end by silence on the control channel.
         let hang2 = self.cfg.hang_s * 2.0;
         for r in &mut self.log {
-            if r.missed && r.state == CallState::Ended && now - r.last_grant_s > hang2 && r.end_reason == "not followed" {
+            if r.missed
+                && r.state == CallState::Ended
+                && now - r.last_grant_s > hang2
+                && r.end_reason == "not followed"
+            {
                 r.end_reason = "ended".into();
             }
         }
@@ -1765,15 +2080,26 @@ impl TrunkPool {
     /// One line for the UI: what the pool does now, or why it cannot follow calls.
     pub fn status_line(&self, now: f64) -> String {
         if self.ctl.is_none() {
-            return if self.why.is_empty() { "No control radio".into() } else { self.why.clone() };
+            return if self.why.is_empty() {
+                "No control radio".into()
+            } else {
+                self.why.clone()
+            };
         }
         if self.control_lost(now) {
-            return format!("Control channel lost: no messages for {} s", (now - self.last_cc) as i64);
+            return format!(
+                "Control channel lost: no messages for {} s",
+                (now - self.last_cc) as i64
+            );
         }
         let talking = self.now_talking();
         let calls = talking.len();
         if !self.why.is_empty() {
-            return if calls > 0 { format!("{} (following {calls})", self.why) } else { self.why.clone() };
+            return if calls > 0 {
+                format!("{} (following {calls})", self.why)
+            } else {
+                self.why.clone()
+            };
         }
         if let Some(first) = talking.first() {
             return format!(
@@ -1785,13 +2111,22 @@ impl TrunkPool {
             );
         }
         let voice = self.voice_radios();
-        format!("Listening on the control channel, {voice} voice radio{} ready", if voice == 1 { "" } else { "s" })
+        format!(
+            "Listening on the control channel, {voice} voice radio{} ready",
+            if voice == 1 { "" } else { "s" }
+        )
     }
 
     pub fn call_log_csv(&self) -> String {
-        let mut o = String::from("id,start_unix,protocol,talkgroup,source,frequency_mhz,slot,duration_s,state,followed,device,setup_s,note\n");
+        let mut o = String::from(
+            "id,start_unix,protocol,talkgroup,source,frequency_mhz,slot,duration_s,state,followed,device,setup_s,note\n",
+        );
         for r in &self.log {
-            let note = if r.note.is_empty() { &r.end_reason } else { &r.note };
+            let note = if r.note.is_empty() {
+                &r.end_reason
+            } else {
+                &r.note
+            };
             o += &format!(
                 "{},{},{},{},{},{:.5},{},{:.1},{},{},{},{:.3},{}\n",
                 r.id,
@@ -1854,9 +2189,27 @@ mod tests {
         s: Arc<Mutex<FakeState>>,
     }
 
-    fn fake(name: &str, centre: f64, span: f64, slices: usize) -> (Box<dyn VoiceReceiver>, Arc<Mutex<FakeState>>) {
-        let s = Arc::new(Mutex::new(FakeState { present: true, slices: vec![false; slices], ..Default::default() }));
-        (Box::new(Fake { name: name.into(), centre, span, control: true, s: s.clone() }), s)
+    fn fake(
+        name: &str,
+        centre: f64,
+        span: f64,
+        slices: usize,
+    ) -> (Box<dyn VoiceReceiver>, Arc<Mutex<FakeState>>) {
+        let s = Arc::new(Mutex::new(FakeState {
+            present: true,
+            slices: vec![false; slices],
+            ..Default::default()
+        }));
+        (
+            Box::new(Fake {
+                name: name.into(),
+                centre,
+                span,
+                control: true,
+                s: s.clone(),
+            }),
+            s,
+        )
     }
 
     impl VoiceReceiver for Fake {
@@ -1910,12 +2263,18 @@ mod tests {
             self.s.lock().unwrap().slices[k] = false;
         }
         fn slice_hearing(&self, _k: usize) -> bool {
-            true
+            self.s.lock().unwrap().hearing
         }
     }
 
     fn grant(tg: i64, hz: f64) -> GrantEvent {
-        GrantEvent { proto: Proto::P25p1, tg, src: 100, freq_hz: hz, ..Default::default() }
+        GrantEvent {
+            proto: Proto::P25p1,
+            tg,
+            src: 100,
+            freq_hz: hz,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -1925,7 +2284,10 @@ mod tests {
         assert_eq!(r.taken, 4);
         assert_eq!(r.skipped, 1);
         assert_eq!(p.wacn, 0xBEE00);
-        assert_eq!(p.p25_freq((1 << 12) | 10), Some((851_006_250.0 + 10.0 * 6250.0, -1)));
+        assert_eq!(
+            p.p25_freq((1 << 12) | 10),
+            Some((851_006_250.0 + 10.0 * 6250.0, -1))
+        );
         let (f, slot) = p.p25_freq((2 << 12) | 7).unwrap();
         assert_eq!((f, slot), (769_006_250.0 + 3.0 * 12500.0, 1));
         assert_eq!(p.p25_freq(3 << 12), None);
@@ -1934,7 +2296,10 @@ mod tests {
         assert_eq!(q.import_csv(&p.export_csv()).skipped, 0);
         assert_eq!(q, p);
         let mut t = ChannelPlan::default();
-        assert_eq!(t.import_csv("LCN,Frequency\n1,453.1\n2,453.2\n3,x\n").taken, 2);
+        assert_eq!(
+            t.import_csv("LCN,Frequency\n1,453.1\n2,453.2\n3,x\n").taken,
+            2
+        );
         assert_eq!(t.channel_hz(2), 453_200_000.0);
         let g = grant_p25(&p, (2 << 12) | 7, 1, 2, false, false);
         assert_eq!(g.proto, Proto::P25p2);
@@ -1950,7 +2315,10 @@ mod tests {
         assert_eq!(grant_tetra(380e6, 4, 9, 2, 1, 2, false).freq_hz, 0.0);
         let mut p = ChannelPlan::default();
         p.set_channel(3, 450e6);
-        assert_eq!(grant_from_lcn(Proto::DmrCapPlus, &p, 3, 1, 2, true, false, false, 1).freq_hz, 450e6);
+        assert_eq!(
+            grant_from_lcn(Proto::DmrCapPlus, &p, 3, 1, 2, true, false, false, 1).freq_hz,
+            450e6
+        );
     }
 
     #[test]
@@ -2011,9 +2379,24 @@ mod tests {
         let (v, vs) = fake("voice", 0.0, 0.0, 0);
         p.add_device(c);
         p.add_device(v);
-        p.access.rules.push(AccessRule { lo: 7, hi: 7, allow: false, ..Default::default() });
-        p.access.rules.push(AccessRule { lo: 1, hi: 1, priority: 1, ..Default::default() });
-        p.access.rules.push(AccessRule { lo: 2, hi: 2, priority: 5, ..Default::default() });
+        p.access.rules.push(AccessRule {
+            lo: 7,
+            hi: 7,
+            allow: false,
+            ..Default::default()
+        });
+        p.access.rules.push(AccessRule {
+            lo: 1,
+            hi: 1,
+            priority: 1,
+            ..Default::default()
+        });
+        p.access.rules.push(AccessRule {
+            lo: 2,
+            hi: 2,
+            priority: 5,
+            ..Default::default()
+        });
         let mut e = grant(3, 852e6);
         e.encrypted = true;
         p.on_grant(&e, 0.0);
@@ -2025,7 +2408,10 @@ mod tests {
         assert_eq!(vs.lock().unwrap().tuned, 853e6);
         p.on_grant(&grant(9, 854e6), 0.1);
         assert_eq!(p.stats().missed_busy, 1);
-        assert_eq!(p.calls().last().unwrap().note, "busy: every voice radio is on a call");
+        assert_eq!(
+            p.calls().last().unwrap().note,
+            "busy: every voice radio is on a call"
+        );
         p.on_grant(&grant(1, 855e6), 0.2);
         assert_eq!(p.stats().preempted, 1);
         assert_eq!(vs.lock().unwrap().tuned, 855e6);
@@ -2064,16 +2450,34 @@ mod tests {
         assert_eq!(p.now_talking().len(), 2);
         assert_eq!(p.device(0).slices, 2);
         p.on_grant(&grant(3, 851.6e6), 0.0);
-        assert_eq!(p.calls().last().unwrap().note, "busy: every voice slot is in use");
+        assert_eq!(
+            p.calls().last().unwrap().note,
+            "busy: every voice slot is in use"
+        );
         p.on_grant(&grant(4, 860e6), 0.0);
-        assert!(p.calls().last().unwrap().note.starts_with("outside the capture"));
+        assert!(
+            p.calls()
+                .last()
+                .unwrap()
+                .note
+                .starts_with("outside the capture")
+        );
         assert!(p.status_line(0.0).starts_with("Control channel only"));
         assert_eq!(p.stats().missed_outside, 1);
         p.tick(1.0);
         p.tick(5.0);
-        assert!(p.now_talking().is_empty(), "the slices end at the hang time");
+        assert!(
+            p.now_talking().is_empty(),
+            "the slices end at the hang time"
+        );
         assert!(cs.lock().unwrap().slices.iter().all(|b| !b));
-        p.on_grant(&GrantEvent { channel: 77, ..grant(5, 0.0) }, 6.0);
+        p.on_grant(
+            &GrantEvent {
+                channel: 77,
+                ..grant(5, 0.0)
+            },
+            6.0,
+        );
         assert!(p.messages.last().unwrap().contains("channel 77"));
     }
 
@@ -2097,7 +2501,11 @@ mod tests {
         cs.lock().unwrap().present = false;
         p.tick(1.0);
         assert_eq!(p.control_device(), Some(2));
-        assert!(p.messages.iter().any(|m| m.contains("spare now on the control channel")));
+        assert!(
+            p.messages
+                .iter()
+                .any(|m| m.contains("spare now on the control channel"))
+        );
         assert!(p.call_log_csv().lines().count() >= 2);
         p.clear();
         assert!(p.calls().is_empty());
@@ -2112,8 +2520,22 @@ mod tests {
         p.add_device(c);
         p.add_device(v);
         p.add_device(w);
-        p.on_grant(&GrantEvent { site: 1, quality_db: 10.0, ..grant(1, 852e6) }, 0.0);
-        p.on_grant(&GrantEvent { site: 2, quality_db: 11.0, ..grant(1, 853e6) }, 0.1);
+        p.on_grant(
+            &GrantEvent {
+                site: 1,
+                quality_db: 10.0,
+                ..grant(1, 852e6)
+            },
+            0.0,
+        );
+        p.on_grant(
+            &GrantEvent {
+                site: 2,
+                quality_db: 11.0,
+                ..grant(1, 853e6)
+            },
+            0.1,
+        );
         assert_eq!(p.now_talking().len(), 1);
         assert_eq!(p.stats().duplicates, 1);
         assert_eq!(ws.lock().unwrap().tunes, 0);

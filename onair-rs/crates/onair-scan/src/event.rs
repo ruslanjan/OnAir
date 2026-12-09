@@ -111,8 +111,10 @@ impl Event {
         self
     }
     pub fn str(mut self, k: &str, v: &str) -> Event {
-        self.fields
-            .insert(k.to_owned(), Value::Str(crate::util::cut(v, MAX_FIELD_TEXT).to_owned()));
+        self.fields.insert(
+            k.to_owned(),
+            Value::Str(crate::util::cut(v, MAX_FIELD_TEXT).to_owned()),
+        );
         self
     }
     pub fn flag(mut self, k: &str, v: bool) -> Event {
@@ -135,7 +137,9 @@ impl Event {
             }
             let val = match num_from_text(v) {
                 // ids such as "0042" or hex stay text
-                Some(n) if !(v.len() > 1 && v.starts_with('0') && !v.starts_with("0.")) => Value::Num(n),
+                Some(n) if !(v.len() > 1 && v.starts_with('0') && !v.starts_with("0.")) => {
+                    Value::Num(n)
+                }
                 _ => Value::Str(crate::util::cut(v, MAX_FIELD_TEXT).to_owned()),
             };
             e.fields.insert(key, val);

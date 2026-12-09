@@ -360,9 +360,13 @@ impl Parser<'_> {
                 return self.fail("unterminated text", at);
             }
             self.i += 1;
-            return Ok(Node::Lit(Value::Str(String::from_utf8_lossy(&s).into_owned())));
+            return Ok(Node::Lit(Value::Str(
+                String::from_utf8_lossy(&s).into_owned(),
+            )));
         }
-        if c.is_ascii_digit() || (c == b'.' && self.t.get(self.i + 1).is_some_and(u8::is_ascii_digit)) {
+        if c.is_ascii_digit()
+            || (c == b'.' && self.t.get(self.i + 1).is_some_and(u8::is_ascii_digit))
+        {
             let mut j = self.i;
             while j < self.t.len() && (self.t[j].is_ascii_digit() || self.t[j] == b'.') {
                 j += 1;
@@ -448,8 +452,22 @@ impl Parser<'_> {
                 }
                 return Ok(Node::Call(name, kids));
             }
-            if ["and", "or", "not", "in", "contains", "startswith", "endswith", "matches"].contains(&id.as_str()) {
-                return self.fail(format!("'{id}' is an operator, a value is expected here"), at);
+            if [
+                "and",
+                "or",
+                "not",
+                "in",
+                "contains",
+                "startswith",
+                "endswith",
+                "matches",
+            ]
+            .contains(&id.as_str())
+            {
+                return self.fail(
+                    format!("'{id}' is an operator, a value is expected here"),
+                    at,
+                );
             }
             self.i = j;
             return Ok(Node::Field(id));
@@ -492,7 +510,9 @@ fn loose_eq(a: &Value, b: &Value) -> bool {
 fn order(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
     match (a, b) {
         (Value::Str(x), Value::Str(y)) => Some(x.cmp(y)),
-        (Value::Num(_) | Value::Str(_), Value::Num(_) | Value::Str(_)) => a.num()?.partial_cmp(&b.num()?),
+        (Value::Num(_) | Value::Str(_), Value::Num(_) | Value::Str(_)) => {
+            a.num()?.partial_cmp(&b.num()?)
+        }
         _ => None,
     }
 }
@@ -532,7 +552,8 @@ pub fn glob_match(p: &str, s: &str) -> bool {
 pub fn distance_km(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let d = std::f64::consts::PI / 180.0;
     let (dla, dlo) = ((lat2 - lat1) * d, (lon2 - lon1) * d);
-    let a = (dla / 2.0).sin().powi(2) + (lat1 * d).cos() * (lat2 * d).cos() * (dlo / 2.0).sin().powi(2);
+    let a =
+        (dla / 2.0).sin().powi(2) + (lat1 * d).cos() * (lat2 * d).cos() * (dlo / 2.0).sin().powi(2);
     2.0 * 6371.0088 * a.sqrt().min(1.0).asin()
 }
 
@@ -646,7 +667,12 @@ impl Ctx<'_> {
                     };
                     (sl, so, need_num(&a[0], f)?, need_num(&a[1], f)?)
                 } else {
-                    (need_num(&a[0], f)?, need_num(&a[1], f)?, need_num(&a[2], f)?, need_num(&a[3], f)?)
+                    (
+                        need_num(&a[0], f)?,
+                        need_num(&a[1], f)?,
+                        need_num(&a[2], f)?,
+                        need_num(&a[3], f)?,
+                    )
                 };
                 Value::Num(if f == "distance_km" {
                     distance_km(la1, lo1, la2, lo2)
@@ -665,7 +691,11 @@ impl Ctx<'_> {
                     _ => None,
                 }
                 .ok_or("inside needs a polygon text such as \"54.1,24.3; 54.1,25.0; 54.7,24.6\"")?;
-                Value::Bool(point_in_polygon(need_num(&a[0], "inside")?, need_num(&a[1], "inside")?, &pts))
+                Value::Bool(point_in_polygon(
+                    need_num(&a[0], "inside")?,
+                    need_num(&a[1], "inside")?,
+                    &pts,
+                ))
             }
             _ => return Err(format!("unknown function {f}")),
         })
@@ -689,8 +719,16 @@ impl Ctx<'_> {
                 };
             }
             Node::Not(e) => return Ok(Value::Bool(!self.eval(e)?.truthy())),
-            Node::And(a, b) => return Ok(Value::Bool(self.eval(a)?.truthy() && self.eval(b)?.truthy())),
-            Node::Or(a, b) => return Ok(Value::Bool(self.eval(a)?.truthy() || self.eval(b)?.truthy())),
+            Node::And(a, b) => {
+                return Ok(Value::Bool(
+                    self.eval(a)?.truthy() && self.eval(b)?.truthy(),
+                ));
+            }
+            Node::Or(a, b) => {
+                return Ok(Value::Bool(
+                    self.eval(a)?.truthy() || self.eval(b)?.truthy(),
+                ));
+            }
             Node::Call(f, kids) => return self.call(f, kids),
             Node::Bin(op, l, r) => (*op, l, r),
         };
@@ -722,9 +760,21 @@ impl Ctx<'_> {
                     },
                 })
             }
-            Op::Contains => Value::Bool(both && lv.text().to_lowercase().contains(&rv.text().to_lowercase())),
-            Op::Starts => Value::Bool(both && lv.text().to_lowercase().starts_with(&rv.text().to_lowercase())),
-            Op::Ends => Value::Bool(both && lv.text().to_lowercase().ends_with(&rv.text().to_lowercase())),
+            Op::Contains => {
+                Value::Bool(both && lv.text().to_lowercase().contains(&rv.text().to_lowercase()))
+            }
+            Op::Starts => Value::Bool(
+                both && lv
+                    .text()
+                    .to_lowercase()
+                    .starts_with(&rv.text().to_lowercase()),
+            ),
+            Op::Ends => Value::Bool(
+                both && lv
+                    .text()
+                    .to_lowercase()
+                    .ends_with(&rv.text().to_lowercase()),
+            ),
             Op::Matches => Value::Bool(both && glob_match(&rv.text(), &lv.text())),
             Op::Add => {
                 if !both {
@@ -832,7 +882,9 @@ mod tests {
             tz_offset_s: 3600,
             station: Some((54.68, 25.28)),
         };
-        Expr::parse(src).unwrap_or_else(|e| panic!("{src}: {e}")).test(&env)
+        Expr::parse(src)
+            .unwrap_or_else(|e| panic!("{src}: {e}"))
+            .test(&env)
     }
 
     #[test]
@@ -856,7 +908,9 @@ mod tests {
         assert!(t("len(callsign) == 6 and upper('a') == 'A'"));
         assert!(t("10 % 3 == 1 and -2 * 3 == -6 and 1 + 2 * 3 == 7"));
         assert!(t("'a' + 1 == 'a1'"));
-        assert!(t("round(2.6) == 3 and abs(-1) == 1 and min(1, 2) == 1 and max(1, 2) == 2"));
+        assert!(t(
+            "round(2.6) == 3 and abs(-1) == 1 and min(1, 2) == 1 and max(1, 2) == 2"
+        ));
         assert!(t("num('12') == 12 and str(12) == '12'"));
         assert!(t("bearing_deg(0, 0, 1, 0) == 0"));
         assert!(t("1e3 == 1000 and 2min == 120 and 1nm > 1.8"));
@@ -872,7 +926,17 @@ mod tests {
     #[test]
     fn syntax_errors() {
         for bad in [
-            "(1", "1 +", "x in 3", "foo(1)", "abs(1, 2)", "distance_km(1, 2, 3)", "'abc", "12qq", "and", "1 2", "#",
+            "(1",
+            "1 +",
+            "x in 3",
+            "foo(1)",
+            "abs(1, 2)",
+            "distance_km(1, 2, 3)",
+            "'abc",
+            "12qq",
+            "and",
+            "1 2",
+            "#",
         ] {
             assert!(Expr::parse(bad).is_err(), "{bad}");
         }
@@ -880,7 +944,10 @@ mod tests {
         assert_eq!(e.to_string(), "missing ')' at character 8");
         assert!(Expr::parse(&"x".repeat(3000)).is_err());
         assert!(Expr::parse(&("(".repeat(100) + "1" + &")".repeat(100))).is_err());
-        let long = (0..400).map(|i| format!("a == {i}")).collect::<Vec<_>>().join(" or ");
+        let long = (0..400)
+            .map(|i| format!("a == {i}"))
+            .collect::<Vec<_>>()
+            .join(" or ");
         assert!(Expr::parse(&long).is_err());
     }
 
