@@ -6,21 +6,27 @@
 //! Each frame the app reads the latest engine snapshot (an `Arc` clone),
 //! takes the new decodes, draws, and then sends the engine a command for each
 //! setting that differs from what it sent before. It never waits on the engine.
+//!
+//! The window follows the C++ app: the menu, the top bar (`widgets::toolbar`),
+//! the left panel (`side`), the right panel of the mode (`right`), the
+//! spectrum and waterfall in the middle, and the status bar (`status`).
+
+mod right;
+mod settings_window;
+mod side;
+mod status;
 
 use crate::colormap::ColorMap;
 use crate::engine_slot::EngineSlot;
-use crate::format::{
-    format_rate, mode_band, offset_from_pixel, pixel_from_offset, snap_offset, tuning_step,
-};
-use crate::panels::{
-    EngineHost, Panel as PlatformPanel, PanelCtx, PanelGroup, Requests, storage_key,
-};
-use crate::settings::{FFT_SIZES, STORAGE_KEY, Settings, SourceType, Theme, default_frequency};
+use crate::format::{format_rate, mode_band, offset_from_pixel, pixel_from_offset, snap_offset};
+use crate::panels::{EngineHost, Panel as PlatformPanel, PanelCtx, PanelGroup, Requests, Slot, storage_key};
+use crate::settings::{FFT_SIZES, MAX_ZOOM, STORAGE_KEY, Settings, SourceType, Theme, default_frequency};
 use crate::shot::Shot;
 use crate::widgets::about::about_window;
 use crate::widgets::decodes::DecodePanel;
 use crate::widgets::outputs::{ImagesPanel, ParamsPanel, TablesPanel, TextPanel};
-use crate::widgets::spectrum::{Band, SpectrumParams, SpectrumView};
+use crate::widgets::source::SourceUi;
+use crate::widgets::spectrum::{Band, SpectrumParams, SpectrumView, zoom_window};
 use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar};
 use crate::widgets::waterfall::{MAX_COLUMNS, Waterfall};
 use egui::{Align2, Color32, Panel, RichText, Sense, Stroke, Ui, ViewportCommand, pos2};
@@ -52,7 +58,14 @@ struct Sent {
     muted: Option<bool>,
     fft: Option<usize>,
     station: Option<Station>,
+    dc_removal: Option<bool>,
+    bias_tee: Option<bool>,
+    ppm: Option<f64>,
 }
+
+/// Least time between two device commands that a slider sends (gain, ppm):
+/// at most 5 per second while the slider moves.
+const DEVICE_PERIOD: Duration = Duration::from_millis(200);
 
 /// Most decodes taken from the engine per frame.
 const DECODES_PER_FRAME: usize = 1000;
@@ -63,8 +76,8 @@ const TEXT_PER_FRAME: usize = 2000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Tab {
     #[default]
-    Decodes,
     Params,
+    Decodes,
     Text,
     Images,
     Tables,
@@ -101,13 +114,28 @@ pub struct OnAirApp {
     /// The last `Snapshot::tune_seq` the top bar took.
     tune_seq: u64,
     station_open: bool,
+    /// The Source section of the left panel.
+    source_ui: SourceUi,
+    /// Search text of the mode tree of the left panel.
+    mode_search: String,
+    /// The centre frequency field of the Tuner section while it is edited.
+    center_text: Option<String>,
+    settings_window: settings_window::SettingsWindow,
+    cpu: status::CpuMeter,
+    /// When the last device command of a slider (gain, ppm) went out.
+    last_device_send: Option<Instant>,
+    /// The frequency a zoomed spectrum keeps in view.
+    zoom_focus: Option<Hz>,
+    /// The visible bins of the spectrum last frame (the waterfall restarts
+    /// when they change).
+    zoom_bins: Option<std::ops::Range<usize>>,
+    /// Last result of "Save results".
+    save_message: Option<(String, bool)>,
 }
 
 impl OnAirApp {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> Self {
-        let shot = opts
-            .screenshot
-            .map(|p| Shot::new(p, opts.screenshot_frames));
+        let shot = opts.screenshot.map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
         let s = match (&shot, cc.storage) {
             (None, Some(st)) => eframe::get_value::<Settings>(st, STORAGE_KEY).unwrap_or_default(),
@@ -138,6 +166,15 @@ impl OnAirApp {
             frame_text: Vec::new(),
             tune_seq: 0,
             station_open: false,
+            source_ui: SourceUi::default(),
+            mode_search: String::new(),
+            center_text: None,
+            settings_window: settings_window::SettingsWindow::default(),
+            cpu: status::CpuMeter::default(),
+            last_device_send: None,
+            zoom_focus: None,
+            zoom_bins: None,
+            save_message: None,
         };
         if let Some(st) = cc.storage
             && app.shot.is_none()
@@ -149,7 +186,8 @@ impl OnAirApp {
             }
         }
         if !opts.no_engine {
-            app.spawn_engine(opts.autostart);
+            let start = opts.autostart || (app.shot.is_none() && app.s.start_on_launch);
+            app.spawn_engine(start);
         }
         app
     }
@@ -196,10 +234,7 @@ impl OnAirApp {
         let injector = self.engine.decode_injector();
         let engine = &mut self.engine;
         let mut add = |t| engine.add_tap(t);
-        let mut host = EngineHost {
-            add: &mut add,
-            injector,
-        };
+        let mut host = EngineHost { add: &mut add, injector };
         for p in &mut self.panels {
             p.attach(&mut host);
         }
@@ -207,12 +242,7 @@ impl OnAirApp {
 
     /// Send the settings the user changed earlier for the current mode.
     fn send_saved_params(&mut self) {
-        let saved = self
-            .s
-            .params
-            .get(self.s.mode.0)
-            .cloned()
-            .unwrap_or_default();
+        let saved = self.s.params.get(self.s.mode.0).cloned().unwrap_or_default();
         for (key, value) in saved {
             self.send(Command::SetParam { key, value });
         }
@@ -220,11 +250,7 @@ impl OnAirApp {
 
     /// A setting changed in the Settings tab: remember it and send it.
     fn set_param(&mut self, key: String, value: String) {
-        self.s
-            .params
-            .entry(self.s.mode.0.to_owned())
-            .or_default()
-            .insert(key.clone(), value.clone());
+        self.s.params.entry(self.s.mode.0.to_owned()).or_default().insert(key.clone(), value.clone());
         self.send(Command::SetParam { key, value });
     }
 
@@ -290,14 +316,26 @@ impl OnAirApp {
         }
         push!(center, s.center, Command::SetCenter(s.center));
         push!(offset, s.offset, Command::SetOffset(s.offset));
-        push!(gain, s.gain(), Command::SetGain(s.gain()));
+        // gain and ppm go to the device: at most 5 per second while a slider moves
+        let device_ready = self.last_device_send.is_none_or(|t| t.elapsed() >= DEVICE_PERIOD);
+        let device_pending = self.sent.gain != Some(s.gain()) || self.sent.ppm != Some(s.ppm);
+        if device_pending && device_ready {
+            push!(gain, s.gain(), Command::SetGain(s.gain()));
+            push!(ppm, s.ppm, Command::SetPpm(s.ppm));
+            self.last_device_send = Some(Instant::now());
+        } else if device_pending {
+            self.poke();
+        }
+        push!(dc_removal, s.dc_removal, Command::SetDcRemoval(s.dc_removal));
+        if self.sent.bias_tee != Some(s.bias_tee) && (s.bias_tee || self.sent.bias_tee.is_some()) {
+            // the bias-tee is sent once the user turned it on (off is the radio's own default)
+            if self.send(Command::SetBiasTee(s.bias_tee)) {
+                self.sent.bias_tee = Some(s.bias_tee);
+            }
+        }
         push!(volume, s.volume, Command::SetVolume(s.volume));
         push!(muted, s.muted, Command::SetMute(s.muted));
-        push!(
-            station,
-            s.station.clone(),
-            Command::SetStation(s.station.clone())
-        );
+        push!(station, s.station.clone(), Command::SetStation(s.station.clone()));
         if self.sent.fft != Some(s.fft_size) && self.send(Command::SetFftSize(s.fft_size)) {
             self.sent.fft = Some(s.fft_size);
             self.waterfall.clear();
@@ -338,11 +376,7 @@ impl OnAirApp {
 
     fn band(&self) -> Band {
         let snap = &self.snap;
-        let center = if snap.center > 0.0 && snap.center.is_finite() {
-            snap.center
-        } else {
-            self.s.center
-        };
+        let center = if snap.center > 0.0 && snap.center.is_finite() { snap.center } else { self.s.center };
         let rate = if snap.sample_rate > 0.0 && snap.sample_rate.is_finite() {
             snap.sample_rate
         } else {
@@ -354,28 +388,13 @@ impl OnAirApp {
     fn set_offset(&mut self, offset: Hz) {
         let band = self.band();
         let half = band.rate / 2.0;
-        self.s.offset = snap_offset(offset, tuning_step(self.s.mode)).clamp(-half, half);
+        self.s.offset = snap_offset(offset, self.s.step()).clamp(-half, half);
     }
 
     fn open_file(&mut self) {
         let picked = rfd::FileDialog::new()
             .set_title("Open IQ file")
-            .add_filter(
-                "IQ recordings",
-                &[
-                    "cu8",
-                    "cs8",
-                    "cs16",
-                    "ci16",
-                    "cf32",
-                    "iq",
-                    "raw",
-                    "bin",
-                    "wav",
-                    "sigmf-meta",
-                    "sigmf-data",
-                ],
-            )
+            .add_filter("IQ recordings", &["cu8", "cs8", "cs16", "ci16", "cf32", "iq", "raw", "bin", "wav", "sigmf-meta", "sigmf-data"])
             .add_filter("All files", &["*"])
             .pick_file();
         if let Some(p) = picked {
@@ -406,18 +425,46 @@ impl OnAirApp {
                     ui.close();
                     self.station_open = true;
                 }
+                if ui.button("Settings…").clicked() {
+                    ui.close();
+                    self.settings_window.open = true;
+                }
                 ui.separator();
                 if ui.button("Quit").clicked() {
                     ui.close();
                     ui.ctx().send_viewport_cmd(ViewportCommand::Close);
                 }
             });
+            ui.menu_button("Mode", |ui| {
+                // every group with its count, and its modes (TETRA is under Two-way Radio)
+                let mut picked = None;
+                for (group, defs) in crate::widgets::mode_picker::matching("", false) {
+                    ui.menu_button(format!("{group}  ({})", defs.len()), |ui| {
+                        egui::ScrollArea::vertical().max_height(500.0).show(ui, |ui| {
+                            for d in defs {
+                                if ui.selectable_label(self.s.mode == d.info.id, d.info.name).on_hover_text(d.info.blurb).clicked() {
+                                    picked = Some(d.info.id);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    });
+                }
+                if let Some(m) = picked
+                    && m != self.s.mode
+                {
+                    self.s.mode = m;
+                    self.mode_changed();
+                }
+            });
             ui.menu_button("View", |ui| {
+                ui.checkbox(&mut self.s.show_left, "Left panel");
+                ui.checkbox(&mut self.s.show_decodes, "Right panel (mode)");
+                ui.separator();
                 ui.label(RichText::new("Theme").weak());
                 ui.radio_value(&mut self.s.theme, Theme::Dark, "Dark");
                 ui.radio_value(&mut self.s.theme, Theme::Light, "Light");
                 ui.separator();
-                ui.checkbox(&mut self.s.show_decodes, "Decode table");
                 ui.checkbox(&mut self.s.peak_hold, "Peak hold");
                 if ui.button("Reset peak hold").clicked() {
                     self.spectrum.reset_peak();
@@ -437,28 +484,12 @@ impl OnAirApp {
                 ui.add_enabled_ui(!self.s.auto_range, |ui| {
                     egui::Grid::new("level-grid").num_columns(3).show(ui, |ui| {
                         ui.label("Spectrum");
-                        ui.add(
-                            egui::DragValue::new(&mut self.s.spec_min_db)
-                                .range(-200.0..=0.0)
-                                .suffix(" dB"),
-                        );
-                        ui.add(
-                            egui::DragValue::new(&mut self.s.spec_max_db)
-                                .range(-200.0..=20.0)
-                                .suffix(" dB"),
-                        );
+                        ui.add(egui::DragValue::new(&mut self.s.spec_min_db).range(-200.0..=0.0).suffix(" dB"));
+                        ui.add(egui::DragValue::new(&mut self.s.spec_max_db).range(-200.0..=20.0).suffix(" dB"));
                         ui.end_row();
                         ui.label("Waterfall");
-                        ui.add(
-                            egui::DragValue::new(&mut self.s.wf_min_db)
-                                .range(-200.0..=0.0)
-                                .suffix(" dB"),
-                        );
-                        ui.add(
-                            egui::DragValue::new(&mut self.s.wf_max_db)
-                                .range(-200.0..=20.0)
-                                .suffix(" dB"),
-                        );
+                        ui.add(egui::DragValue::new(&mut self.s.wf_min_db).range(-200.0..=0.0).suffix(" dB"));
+                        ui.add(egui::DragValue::new(&mut self.s.wf_max_db).range(-200.0..=20.0).suffix(" dB"));
                         ui.end_row();
                     });
                 });
@@ -481,6 +512,16 @@ impl OnAirApp {
                     }
                 });
             }
+            ui.menu_button("Settings", |ui| {
+                if ui.button("All settings…").clicked() {
+                    ui.close();
+                    self.settings_window.open = true;
+                }
+                if ui.button("Station…").clicked() {
+                    ui.close();
+                    self.station_open = true;
+                }
+            });
             ui.menu_button("Help", |ui| {
                 if ui.button("About OnAir").clicked() {
                     ui.close();
@@ -491,101 +532,6 @@ impl OnAirApp {
                 ui.weak(onair_core::ATTRIBUTION);
             });
         });
-    }
-
-    fn status_bar(&self, ui: &mut Ui) {
-        let snap = &self.snap;
-        ui.horizontal(|ui| {
-            let ok = Color32::from_rgb(110, 200, 120);
-            if snap.running {
-                ui.colored_label(ok, "Receiving");
-            } else {
-                ui.weak("Stopped");
-            }
-            ui.separator();
-            ui.label(if snap.source.is_empty() { "no source" } else { &snap.source });
-            ui.separator();
-            ui.monospace(format_rate(snap.sample_rate));
-            ui.separator();
-            let st = &snap.status;
-            if snap.running {
-                ui.monospace(format!("level {:.1} dBFS", st.level_db));
-                ui.separator();
-                ui.monospace(match st.snr_db {
-                    Some(s) => format!("SNR {s:.1} dB"),
-                    None => "SNR --".to_owned(),
-                });
-                ui.separator();
-                if st.locked {
-                    ui.colored_label(ok, "locked");
-                } else {
-                    ui.weak("no lock");
-                }
-                if !st.text.is_empty() {
-                    ui.separator();
-                    ui.label(&st.text);
-                }
-            }
-            ui.separator();
-            ui.label(format!("decodes {}", st.decodes));
-            if snap.dropped > 0 || self.decodes.log.dropped > 0 {
-                ui.separator();
-                ui.colored_label(ui.visuals().warn_fg_color, format!("dropped {}", snap.dropped + self.decodes.log.dropped))
-                    .on_hover_text("Blocks or decodes dropped because a consumer was slow, or old rows dropped from the table");
-            }
-            if snap.finished {
-                ui.separator();
-                ui.weak("end of file");
-            }
-            let err = self.engine.error().map(str::to_owned).or_else(|| snap.error.clone());
-            if let Some(e) = err {
-                ui.separator();
-                ui.colored_label(ui.visuals().error_fg_color, e);
-            }
-        });
-    }
-
-    /// The decode table and the other outputs of the receiver, as tabs.
-    fn right_panel(&mut self, ui: &mut Ui) {
-        let snap = Arc::clone(&self.snap);
-        let count = |n: usize| {
-            if n > 0 {
-                format!(" ({n})")
-            } else {
-                String::new()
-            }
-        };
-        ui.horizontal_wrapped(|ui| {
-            let tabs = [
-                (
-                    Tab::Decodes,
-                    format!("Decodes{}", count(self.decodes.log.len())),
-                ),
-                (Tab::Params, format!("Settings{}", count(snap.params.len()))),
-                (
-                    Tab::Text,
-                    format!("Text{}", if self.text.is_empty() { "" } else { " *" }),
-                ),
-                (Tab::Images, format!("Images{}", count(snap.images.len()))),
-                (Tab::Tables, format!("Tables{}", count(snap.tables.len()))),
-            ];
-            for (t, label) in tabs {
-                ui.selectable_value(&mut self.tab, t, label);
-            }
-        });
-        ui.separator();
-        match self.tab {
-            Tab::Decodes => self.decodes.ui(ui),
-            Tab::Params => {
-                let mode = snap.mode.unwrap_or(self.s.mode);
-                for (k, v) in self.params.ui(ui, mode, &snap.params) {
-                    self.set_param(k, v);
-                }
-            }
-            Tab::Text => self.text.ui(ui),
-            Tab::Images => self.images.ui(ui, &snap.images),
-            Tab::Tables => self.tables.ui(ui, &snap.tables),
-        }
     }
 
     /// Run the platform panels: `tick` for all, a window for each open one;
@@ -628,6 +574,51 @@ impl OnAirApp {
         // the decodes go to the panels once
         self.frame_decodes.clear();
         self.frame_text.clear();
+        self.apply_requests(req);
+    }
+
+    /// Let each panel draw its compact controls of `slot` (the left panel).
+    /// Returns true when a panel drew something.
+    fn panel_slot(&mut self, ui: &mut Ui, slot: Slot) -> bool {
+        let snap = Arc::clone(&self.snap);
+        let mut req = Requests::default();
+        let mut panels = std::mem::take(&mut self.panels);
+        let mut drew = false;
+        for p in &mut panels {
+            let mut cx = PanelCtx {
+                snapshot: &snap,
+                new_decodes: &[],
+                new_text: &[],
+                mode: self.s.mode,
+                center: self.s.center,
+                offset: self.s.offset,
+                station: &self.s.station,
+                requests: &mut req,
+            };
+            drew |= p.slot_ui(slot, ui, &mut cx);
+        }
+        self.panels = panels;
+        self.apply_requests(req);
+        drew
+    }
+
+    /// True while a panel records.
+    fn recording(&self) -> bool {
+        self.panels.iter().any(|p| p.recording())
+    }
+
+    /// Open a platform panel's window (by id).
+    fn open_panel(&mut self, id: &str) {
+        if self.panels.iter().any(|p| p.id() == id) {
+            self.s.open_panels.insert(id.to_owned());
+        }
+    }
+
+    /// Do what the panels asked for.
+    fn apply_requests(&mut self, req: Requests) {
+        for id in req.open {
+            self.open_panel(id);
+        }
         if let Some(m) = req.mode
             && onair_modes::registry::info(m).is_some()
             && m != self.s.mode
@@ -653,6 +644,7 @@ impl OnAirApp {
     fn mode_changed(&mut self) {
         self.s.center = default_frequency(self.s.mode);
         self.s.offset = 0.0;
+        self.zoom_focus = None;
         self.spectrum.reset_peak();
         self.text.clear();
         if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
@@ -661,77 +653,211 @@ impl OnAirApp {
         }
     }
 
+    /// The line above the spectrum: the state of the receiver.
+    fn state_line(&self, ui: &mut Ui) {
+        let snap = &self.snap;
+        ui.horizontal(|ui| {
+            ui.weak("State");
+            let st = &snap.status;
+            let text = if !st.text.is_empty() {
+                st.text.clone()
+            } else if snap.running {
+                if st.locked { "locked".to_owned() } else { "looking for a signal".to_owned() }
+            } else {
+                "stopped".to_owned()
+            };
+            ui.label(text);
+        });
+    }
+
+    /// The header of the spectrum: title, labels, panorama and resolution.
+    fn spectrum_header(&mut self, ui: &mut Ui, band: Band, vis: Band, bins: usize, plot_px: f32) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("SPECTRUM").strong());
+            ui.monospace(format!("{:.4} MHz", (band.center + self.s.offset) / 1e6));
+            ui.weak(if self.snap.running { "running" } else { "stopped" });
+            ui.separator();
+            ui.toggle_value(&mut self.s.show_labels, "Labels").on_hover_text("The channel label on the spectrum");
+            if ui
+                .add_enabled(self.s.zoom > 1.0, egui::Button::new("Panorama"))
+                .on_hover_text("Show the whole band (zoom 1)")
+                .on_disabled_hover_text("The whole band is shown")
+                .clicked()
+            {
+                self.s.zoom = 1.0;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (rbw, per_px) = resolution(band.rate, self.s.fft_size, vis.rate, plot_px);
+                ui.weak(format!("RBW {}  {}/px  BW {}", hz_text(rbw), hz_text(per_px), hz_text(vis.rate))).on_hover_text(format!(
+                    "Resolution bandwidth: {} per FFT bin ({} bins of {}). The plot shows {} bins.",
+                    hz_text(rbw),
+                    self.s.fft_size,
+                    format_rate(band.rate),
+                    bins
+                ));
+            });
+        });
+    }
+
+    /// The vertical sliders beside the spectrum: zoom, max and min dB.
+    fn level_sliders(&mut self, ui: &mut Ui, height: f32) {
+        let h = ((height - 3.0 * 20.0) / 3.0).max(40.0);
+        ui.vertical_centered(|ui| {
+            ui.weak("Zoom");
+            ui.add_sized([24.0, h], egui::Slider::new(&mut self.s.zoom, 1.0..=MAX_ZOOM).vertical().logarithmic(true).show_value(false))
+                .on_hover_text(format!("Zoom x{:.1} around the channel", self.s.zoom));
+            ui.weak("Max");
+            let max_lo = self.s.spec_min_db + 5.0;
+            let r1 = ui
+                .add_sized([24.0, h], egui::Slider::new(&mut self.s.spec_max_db, max_lo..=20.0).vertical().show_value(false))
+                .on_hover_text(format!("Top of the spectrum: {:.0} dB", self.s.spec_max_db));
+            ui.weak("Min");
+            let min_hi = self.s.spec_max_db - 5.0;
+            let r2 = ui
+                .add_sized([24.0, h], egui::Slider::new(&mut self.s.spec_min_db, -200.0..=min_hi).vertical().show_value(false))
+                .on_hover_text(format!("Bottom of the spectrum: {:.0} dB", self.s.spec_min_db));
+            if r1.changed() || r2.changed() {
+                // a level slider turns the automatic levels off; the waterfall follows
+                self.s.auto_range = false;
+                self.s.wf_max_db = self.s.spec_max_db - 10.0;
+                self.s.wf_min_db = self.s.spec_min_db + 10.0;
+            }
+            if ui.selectable_label(self.s.auto_range, "auto").on_hover_text("The levels follow the noise floor").clicked() {
+                self.s.auto_range = !self.s.auto_range;
+            }
+        });
+    }
+
     fn central(&mut self, ui: &mut Ui) {
         let band = self.band();
         let snap = Arc::clone(&self.snap);
-        let spec_h = (ui.available_height() * 0.42).max(120.0);
-        let out = self.spectrum.ui(
-            ui,
-            &SpectrumParams {
-                spectrum: &snap.spectrum,
-                seq: snap.spectrum_seq,
-                band,
-                mode: self.s.mode,
-                offset: self.s.offset,
-                peak_hold: self.s.peak_hold,
-                auto_range: self.s.auto_range,
-                spec_range: (self.s.spec_min_db, self.s.spec_max_db),
-                wf_range: (self.s.wf_min_db, self.s.wf_max_db),
-                height: spec_h,
-            },
-        );
-        if let Some(o) = out.tune {
-            self.set_offset(o);
+        self.state_line(ui);
+        ui.separator();
+        // the zoomed part of the band, around the channel
+        let channel = band.center + self.s.offset;
+        let n = snap.spectrum.len();
+        let focus = match self.zoom_focus {
+            Some(f) if self.s.zoom > 1.0 => f,
+            _ => channel,
+        };
+        let (mut vis, mut bins) = zoom_window(band, n, self.s.zoom, focus);
+        if self.s.zoom > 1.0 && !(vis.lo()..=vis.hi()).contains(&channel) {
+            // the channel left the view: centre it again
+            (vis, bins) = zoom_window(band, n, self.s.zoom, channel);
+            self.zoom_focus = Some(channel);
+        } else if self.s.zoom > 1.0 {
+            self.zoom_focus = Some(focus);
+        } else {
+            self.zoom_focus = None;
         }
+        if self.zoom_bins.as_ref() != Some(&bins) {
+            if self.zoom_bins.is_some() {
+                self.waterfall.clear();
+                self.spectrum.reset_peak();
+            }
+            self.zoom_bins = Some(bins.clone());
+        }
+        let shown = snap.spectrum.get(bins.clone()).unwrap_or(&[]);
+        // offsets relative to the centre of the visible part
+        let shift = vis.center - band.center;
+        let vis_offset = self.s.offset - shift;
 
-        // the waterfall, lined up with the plot's frequency axis
+        let slider_w = 48.0;
+        let plot_w = (ui.available_width() - slider_w - 8.0).max(100.0);
+        self.spectrum_header(ui, band, vis, bins.len(), plot_w);
+        let full_h = ui.available_height();
+        let spec_h = (full_h * 0.42).max(120.0);
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(egui::vec2(plot_w, full_h), egui::Layout::top_down(egui::Align::Min), |ui| {
+                let out = self.spectrum.ui(
+                    ui,
+                    &SpectrumParams {
+                        spectrum: shown,
+                        seq: snap.spectrum_seq,
+                        band: vis,
+                        mode: self.s.mode,
+                        offset: vis_offset,
+                        peak_hold: self.s.peak_hold,
+                        auto_range: self.s.auto_range,
+                        spec_range: (self.s.spec_min_db, self.s.spec_max_db),
+                        wf_range: (self.s.wf_min_db, self.s.wf_max_db),
+                        height: spec_h,
+                        labels: self.s.show_labels,
+                    },
+                );
+                if let Some(o) = out.tune {
+                    self.set_offset(o + shift);
+                }
+                self.waterfall_area(ui, &snap, shown, vis, vis_offset, shift, &out);
+            });
+            ui.allocate_ui_with_layout(egui::vec2(slider_w, full_h), egui::Layout::top_down(egui::Align::Center), |ui| {
+                self.level_sliders(ui, full_h)
+            });
+        });
+    }
+
+    /// The waterfall, lined up with the plot's frequency axis.
+    #[allow(clippy::too_many_arguments)]
+    fn waterfall_area(
+        &mut self,
+        ui: &mut Ui,
+        snap: &Snapshot,
+        shown: &[f32],
+        vis: Band,
+        vis_offset: Hz,
+        shift: Hz,
+        out: &crate::widgets::spectrum::SpectrumOut,
+    ) {
         let avail = ui.available_rect_before_wrap();
         let (x0, x1) = out.x_range;
-        let rect = egui::Rect::from_min_max(
-            pos2(x0.max(avail.left()), avail.top() + 2.0),
-            pos2(x1.min(avail.right()), avail.bottom()),
-        );
+        let rect = egui::Rect::from_min_max(pos2(x0.max(avail.left()), avail.top() + 2.0), pos2(x1.min(avail.right()), avail.bottom()));
         ui.allocate_rect(avail, Sense::hover());
         let cols = ((rect.width() * ui.ctx().pixels_per_point()) as usize).clamp(64, MAX_COLUMNS);
-        self.waterfall.feed(&snap.spectrum, snap.spectrum_seq, cols);
-        self.waterfall
-            .paint(ui, rect, self.s.colormap, out.wf_range.0, out.wf_range.1);
+        self.waterfall.feed(shown, snap.spectrum_seq, cols);
+        self.waterfall.paint(ui, rect, self.s.colormap, out.wf_range.0, out.wf_range.1);
 
-        let resp = ui.interact(
-            rect,
-            ui.make_persistent_id("waterfall"),
-            Sense::click_and_drag(),
-        );
+        let resp = ui.interact(rect, ui.make_persistent_id("waterfall"), Sense::click_and_drag());
         if (resp.clicked() || resp.dragged())
             && let Some(p) = resp.interact_pointer_pos()
         {
-            self.set_offset(offset_from_pixel(p.x, x0, x1 - x0, band.rate));
+            self.set_offset(offset_from_pixel(p.x, x0, x1 - x0, vis.rate) + shift);
         }
 
         // channel marker on the waterfall
         let painter = ui.painter_at(rect);
         let (lo, hi) = mode_band(self.s.mode);
         let marker = Color32::from_rgba_unmultiplied(255, 255, 255, 90);
-        for e in [self.s.offset + lo, self.s.offset + hi] {
-            let x = pixel_from_offset(e, x0, x1 - x0, band.rate);
-            painter.line_segment(
-                [pos2(x, rect.top()), pos2(x, rect.bottom())],
-                Stroke::new(1.0, marker),
-            );
+        for e in [vis_offset + lo, vis_offset + hi] {
+            let x = pixel_from_offset(e, x0, x1 - x0, vis.rate);
+            painter.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.0, marker));
         }
         if !snap.running {
             let msg = match (self.engine.is_ok(), self.engine.error()) {
                 (false, Some(_)) => "No engine. Press Start to try again.",
                 _ => "Stopped. Press Start.",
             };
-            painter.text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                msg,
-                egui::FontId::proportional(16.0),
-                Color32::from_gray(170),
-            );
+            painter.text(rect.center(), Align2::CENTER_CENTER, msg, egui::FontId::proportional(16.0), Color32::from_gray(170));
         }
+    }
+}
+
+/// Resolution of the spectrum: (Hz per FFT bin, Hz per screen pixel).
+pub fn resolution(rate: f64, fft: usize, shown: f64, px: f32) -> (f64, f64) {
+    let rbw = if fft > 0 { rate / fft as f64 } else { 0.0 };
+    let per_px = if px > 0.0 { shown / f64::from(px) } else { 0.0 };
+    (rbw, per_px)
+}
+
+/// "281 Hz", "2.87 kHz", "1.8 MHz".
+pub fn hz_text(hz: f64) -> String {
+    if !hz.is_finite() {
+        "--".to_owned()
+    } else if hz >= 1e6 {
+        format!("{:.3} MHz", hz / 1e6).replace(".000 ", " ")
+    } else if hz >= 1e3 {
+        format!("{:.2} kHz", hz / 1e3)
+    } else {
+        format!("{hz:.0} Hz")
     }
 }
 
@@ -739,7 +865,11 @@ impl eframe::App for OnAirApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.apply_theme(&ctx);
+        if self.shot.is_none() && (ctx.zoom_factor() - self.s.ui_scale).abs() > 1e-3 {
+            ctx.set_zoom_factor(self.s.ui_scale);
+        }
         self.poll();
+        self.cpu.sample();
 
         Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
 
@@ -747,23 +877,25 @@ impl eframe::App for OnAirApp {
             running: self.snap.running,
             engine_ok: self.engine.is_ok(),
             status: &self.snap.status,
-            source_pending: self.engine.is_ok() && self.s.source.to_kind().ok() != self.sent.source,
-            source_error: self.source_error.as_deref(),
-            band_center: self.band().center,
+            recording: self.recording(),
+            adc_peak_db: self.snap.adc_peak_db,
         };
         let s = &mut self.s;
         let text = &mut self.toolbar_text;
-        let tb = Panel::top("toolbar")
-            .show(ui, |ui| toolbar(ui, s, &st, text))
-            .inner;
+        let tb = Panel::top("toolbar").show(ui, |ui| toolbar(ui, s, &st, text)).inner;
         if tb.mode_changed {
             self.mode_changed();
         }
-        if tb.browse_file {
-            self.open_file();
+        if tb.workspace_changed {
+            for id in self.s.workspace.panels() {
+                self.open_panel(id);
+            }
         }
-        if tb.apply_source {
-            self.apply_source();
+        if tb.open_memories {
+            self.open_panel("store_memories");
+        }
+        if tb.open_settings {
+            self.settings_window.open = true;
         }
         if tb.start {
             self.start();
@@ -773,16 +905,21 @@ impl eframe::App for OnAirApp {
         }
 
         Panel::bottom("status-bar").show(ui, |ui| self.status_bar(ui));
-        if self.s.show_decodes {
-            Panel::right("decode-panel")
-                .resizable(true)
-                .default_size(430.0)
-                .min_size(260.0)
-                .show(ui, |ui| self.right_panel(ui));
+        if self.s.show_left {
+            Panel::left("left-panel").resizable(true).default_size(330.0).min_size(240.0).show(ui, |ui| self.left_panel(ui));
         }
-        egui::CentralPanel::default().show(ui, |ui| self.central(ui));
+        if self.s.show_decodes {
+            Panel::right("decode-panel").resizable(true).default_size(400.0).min_size(260.0).show(ui, |ui| self.right_panel(ui));
+        }
+        egui::CentralPanel::default().show(ui, |ui| {
+            if !self.s.show_left && ui.small_button(">>").on_hover_text("Show the left panel").clicked() {
+                self.s.show_left = true;
+            }
+            self.central(ui)
+        });
         about_window(&ctx, &mut self.about_open);
         station_window(&ctx, &mut self.station_open, &mut self.s.station);
+        self.settings_ui(&ctx);
         self.run_panels(&ctx);
 
         self.sync();
@@ -815,68 +952,34 @@ impl eframe::App for OnAirApp {
 /// The user's station: call sign, position, height. The engine gives it to
 /// the receivers; the platform panels read it.
 fn station_window(ctx: &egui::Context, open: &mut bool, st: &mut Station) {
-    egui::Window::new("Station")
-        .id(egui::Id::unique("station-window"))
-        .open(open)
-        .resizable(false)
-        .show(ctx, |ui| {
-            egui::Grid::new("station-grid")
-                .num_columns(2)
-                .show(ui, |ui| {
-                    ui.label("Call sign");
-                    let mut call = st.callsign.clone();
-                    if ui
-                        .add(egui::TextEdit::singleline(&mut call).desired_width(120.0))
-                        .changed()
-                    {
-                        st.callsign = call.trim().to_uppercase();
-                    }
-                    ui.end_row();
-                    let mut known = st.position.is_some();
-                    ui.label("Position");
-                    ui.checkbox(&mut known, "known");
-                    ui.end_row();
-                    let (mut lat, mut lon) = st.position.unwrap_or((0.0, 0.0));
-                    ui.label("Latitude");
-                    ui.add_enabled(
-                        known,
-                        egui::DragValue::new(&mut lat)
-                            .range(-90.0..=90.0)
-                            .speed(0.001)
-                            .max_decimals(5)
-                            .suffix("°"),
-                    );
-                    ui.end_row();
-                    ui.label("Longitude");
-                    ui.add_enabled(
-                        known,
-                        egui::DragValue::new(&mut lon)
-                            .range(-180.0..=180.0)
-                            .speed(0.001)
-                            .max_decimals(5)
-                            .suffix("°"),
-                    );
-                    ui.end_row();
-                    *st = if known {
-                        st.clone().at(lat, lon)
-                    } else {
-                        Station {
-                            position: None,
-                            ..st.clone()
-                        }
-                    };
-                    ui.label("Height");
-                    ui.add(
-                        egui::DragValue::new(&mut st.altitude_m)
-                            .range(-500.0..=10_000.0)
-                            .suffix(" m"),
-                    );
-                    ui.end_row();
-                    ui.label("Locator");
-                    ui.monospace(st.locator().unwrap_or_else(|| "--".to_owned()));
-                    ui.end_row();
-                });
+    egui::Window::new("Station").id(egui::Id::unique("station-window")).open(open).resizable(false).show(ctx, |ui| {
+        egui::Grid::new("station-grid").num_columns(2).show(ui, |ui| {
+            ui.label("Call sign");
+            let mut call = st.callsign.clone();
+            if ui.add(egui::TextEdit::singleline(&mut call).desired_width(120.0)).changed() {
+                st.callsign = call.trim().to_uppercase();
+            }
+            ui.end_row();
+            let mut known = st.position.is_some();
+            ui.label("Position");
+            ui.checkbox(&mut known, "known");
+            ui.end_row();
+            let (mut lat, mut lon) = st.position.unwrap_or((0.0, 0.0));
+            ui.label("Latitude");
+            ui.add_enabled(known, egui::DragValue::new(&mut lat).range(-90.0..=90.0).speed(0.001).max_decimals(5).suffix("°"));
+            ui.end_row();
+            ui.label("Longitude");
+            ui.add_enabled(known, egui::DragValue::new(&mut lon).range(-180.0..=180.0).speed(0.001).max_decimals(5).suffix("°"));
+            ui.end_row();
+            *st = if known { st.clone().at(lat, lon) } else { Station { position: None, ..st.clone() } };
+            ui.label("Height");
+            ui.add(egui::DragValue::new(&mut st.altitude_m).range(-500.0..=10_000.0).suffix(" m"));
+            ui.end_row();
+            ui.label("Locator");
+            ui.monospace(st.locator().unwrap_or_else(|| "--".to_owned()));
+            ui.end_row();
         });
+    });
 }
 
 #[cfg(test)]
@@ -909,13 +1012,7 @@ mod tests {
     use onair_core::{Decode, ImageOut, Param, RxStatus, TableOut, TextOut};
 
     fn input() -> egui::RawInput {
-        egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(1400.0, 840.0),
-            )),
-            ..Default::default()
-        }
+        egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 840.0))), ..Default::default() }
     }
 
     /// Run whole frames without a window: the layout, the plot, the waterfall
@@ -924,13 +1021,7 @@ mod tests {
     fn headless_frames() {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        let mut app = OnAirApp::new(
-            &cc,
-            Options {
-                no_engine: true,
-                ..Options::default()
-            },
-        );
+        let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
         let mut frame = eframe::Frame::_new_kittest();
         for i in 0..40u64 {
             if i == 10 {
@@ -944,19 +1035,10 @@ mod tests {
                     mode: Some(ModeId("fm")),
                     spectrum,
                     spectrum_seq: i,
-                    status: RxStatus {
-                        locked: true,
-                        level_db: -20.0,
-                        snr_db: Some(30.0),
-                        text: "stereo".into(),
-                        decodes: 1,
-                    },
+                    status: RxStatus { locked: true, level_db: -20.0, snr_db: Some(30.0), text: "stereo".into(), decodes: 1 },
                     ..Snapshot::default()
                 });
-                app.decodes.log.extend(
-                    (0..50)
-                        .map(|k| Decode::new(ModeId("ais"), format!("ship {k}")).field("mmsi", k)),
-                );
+                app.decodes.log.extend((0..50).map(|k| Decode::new(ModeId("ais"), format!("ship {k}")).field("mmsi", k)));
                 app.decodes.selected = Some(3);
                 app.s.peak_hold = true;
                 let snap = Arc::make_mut(&mut app.snap);
@@ -979,14 +1061,9 @@ mod tests {
                     key: "stations".into(),
                     title: "Stations".into(),
                     columns: vec!["PI".into(), "Name".into()],
-                    rows: (0..300)
-                        .map(|k| vec![format!("{k:04X}"), "RADIO".into()])
-                        .collect(),
+                    rows: (0..300).map(|k| vec![format!("{k:04X}"), "RADIO".into()]).collect(),
                 })]);
-                app.text.push(vec![TextOut {
-                    channel: "RT".into(),
-                    text: "radiotext\n".into(),
-                }]);
+                app.text.push(vec![TextOut { channel: "RT".into(), text: "radiotext\n".into() }]);
             }
             match i {
                 12 => app.tab = Tab::Params,
@@ -1000,6 +1077,21 @@ mod tests {
                     Arc::make_mut(&mut app.snap).images = Arc::new(vec![Arc::new(img)]);
                 }
                 22 => app.tab = Tab::Decodes,
+                24 => {
+                    // the zoomed spectrum, the settings window and the mode reset
+                    app.s.zoom = 8.0;
+                    app.s.simple = false;
+                    app.settings_window.open = true;
+                    app.s.params.insert("fm".into(), [("k".to_owned(), "v".to_owned())].into());
+                    app.reset_mode();
+                    assert!(app.s.params.is_empty() && app.sent.mode.is_none());
+                }
+                30 => app.settings_window.search = "bias".into(),
+                34 => {
+                    // zoom 8 of 1024 bins: 128 bins, one column each
+                    assert_eq!(app.waterfall_width(), 128);
+                    app.s.zoom = 1.0;
+                }
                 _ => {}
             }
             if i == 20 {
@@ -1018,25 +1110,16 @@ mod tests {
         assert_eq!(app.decodes.log.len(), 50);
         // one column per pixel of the waterfall, at most one per bin
         let w = app.waterfall_width();
-        assert!((600..=1024).contains(&w), "{w}");
+        // the left and the right panels take part of the 1400 points
+        assert!((400..=1024).contains(&w), "{w}");
     }
 
     #[test]
     fn offset_is_snapped_and_clamped() {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx);
-        let mut app = OnAirApp::new(
-            &cc,
-            Options {
-                no_engine: true,
-                ..Options::default()
-            },
-        );
-        app.snap = Arc::new(Snapshot {
-            center: 100e6,
-            sample_rate: 2.4e6,
-            ..Snapshot::default()
-        });
+        let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+        app.snap = Arc::new(Snapshot { center: 100e6, sample_rate: 2.4e6, ..Snapshot::default() });
         app.set_offset(123_456.0);
         assert_eq!(app.s.offset, 120_000.0);
         app.set_offset(5e6);
