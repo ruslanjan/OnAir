@@ -309,7 +309,8 @@ mod tests {
             if i == 2 {
                 app.test_push_decodes(vec![Decode::new(ModeId("ais"), "x"); 3]);
             }
-            let _ = ctx.run_ui(input(), |ui| app.ui(ui, &mut frame));
+            let mut out = ctx.run_ui(input(), |ui| app.ui(ui, &mut frame));
+            out.textures_delta.clear();
         }
         let (offset, saved) = app.test_panel_state();
         assert_eq!(offset, 200_000.0);
