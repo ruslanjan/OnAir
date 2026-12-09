@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-ssdv"
-description = "OnAir modes: ssdv"
+description = "OnAir modes: SSDV pictures, e-Czas (225 kHz Polish time signal), NOAA Weather Radio SAME"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,6 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+onair_same = { path = "../../../rust/onair_same" }
+jpeg-decoder = { version = "0.3.2", default-features = false }
+jpeg-encoder = "0.7.1"
