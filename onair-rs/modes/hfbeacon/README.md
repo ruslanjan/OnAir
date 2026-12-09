@@ -72,3 +72,32 @@ the marker (the C++ about +-6.4 kHz); the offset setting moves it. The CRC searc
 
 Not ported: the spectrum, bit stream, symbol scatter and displacement plots (the numbers are in the decodes and
 tables), the channel preset buttons (the channel name is shown when the frequency matches the sigidwiki list).
+
+## HF waveform ID (`hf_waveform_id`)
+
+Identification only: says what kind of HF data signal is in the channel (an estimate from measured physical-layer
+features); nothing is decoded and no content is read. Port of core/src/milhf. The input is a 12 kHz complex channel
+with the dial at 0 Hz; as the C++ front end, a 63-tap low pass at 5.16 kHz and twice the real part give the audio.
+Every 2 s the latest 5.5 s of audio are analysed: occupied band and SNR, envelope (symbol) clock, PSK order, frame
+repeat period, tone comb and spacing, FSK shift, the 605 / 2915 Hz Link 11 tones, carrier, envelope modulation and
+bursts; the rules rank candidates (STANAG 4285 / 4539 / 4481, MIL-STD-188-110A/B, Link 11, Link 22 style, 2G-ALE,
+PACTOR, CIS-12, CIS-36-50, multi-tone MFSK, buzzer, AM voice carrier and others) with the C++ confidences, basis
+text and sigidwiki links. A decode when the top candidate changes; tables of candidates and measured features; an
+audio waterfall image (0 - 3.6 kHz, 80 rows of 0.2 s).
+
+Test signal (port of the C++ test's synthetic waveforms, streaming): 2400 Bd 8PSK serial tone with a 256 symbol
+(STANAG 4285-like) or 48 symbol (110A-like) frame, Link 11-like 16 tones, 12-tone MFSK, 2G-ALE-like 8FSK bursts, a
+buzzer (1 kHz carrier, 0.2 s buzz twice a second), noise; the mode's generator cycles through them, 20 s each, at
+15 dB.
+
+Tests at 10 dB SNR in 3 kHz of audio, 8 seeds each (the C++ shares of 20): STANAG 4285 first in >= 7 (baud 2400,
+order 8, frame 256 measured), the 2400 Bd family listed in 8, 110A first >= 7, 4285 at 1830 Hz (30 Hz offset)
+>= 7, Link 11 >= 7, MFSK >= 7, ALE >= 7; the buzzer (carrier 1 kHz, 2 Hz buzz); a 300 ppm clock with a 40 Hz offset
+>= 3 of 4; 60 noise runs (real white noise as the C++, and complex noise through the front end) give no signal and no
+candidate; the receiver over 45 s decodes each change once, the same for blocks of 1, 37 and 4096 samples; abuse.
+
+Changes from the C++: the C++ took 250 ksps and decimated with an offset; here the 12 kHz channel is given directly.
+The C++ test made 1 Hz buzzes, which fall just under the rule's 1 Hz limit at the analysis' frequency step; the
+buzzer test signal buzzes at 2 Hz.
+
+Not ported: the "save a 20 s clip" WAV button.

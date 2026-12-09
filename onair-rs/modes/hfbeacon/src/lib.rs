@@ -9,6 +9,7 @@
 pub mod beacon;
 pub mod common;
 pub mod datawell;
+pub mod milhf;
 
 use onair_core::{ModeDef, ModeInfo};
 
@@ -49,5 +50,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: datawell::receiver,
         generator: Some(datawell::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: milhf::ID,
+            name: "HF waveform ID",
+            group: HF_MON,
+            blurb: "HF waveform ID: what kind of HF data signal this is (an estimate; identification only)",
+            default_frequency: milhf::DEFAULT_HZ,
+            sample_rate: milhf::RATE,
+            source_rate: 240_000.0,
+            bandwidth: 3600.0,
+            band_center: 1800.0,
+            audio: false,
+            keys: "hf waveform identifier identification military government stanag 4285 4539 4481 mil-std-188-110 link 11 clew slew link 22 ale pactor cis-12 cis-36-50 mfsk buzzer uvb-76 numbers station sigidwiki",
+        },
+        receiver: milhf::receiver,
+        generator: Some(milhf::generator),
     },
 ];
