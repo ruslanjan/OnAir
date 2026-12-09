@@ -17,4 +17,5 @@ pub mod dxcc;
 pub mod log;
 pub mod repeaters;
 pub mod spots;
+pub mod winlink;
 mod util;
