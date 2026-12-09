@@ -7,6 +7,7 @@
 
 #![allow(clippy::needless_range_loop)]
 
+pub mod cats;
 pub mod common;
 pub mod dstar;
 pub mod fusion;
@@ -103,6 +104,25 @@ pub const MODES: &[ModeDef] = &[
                 Some(30.0),
                 1,
             ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: cats::rx::ID,
+            name: "CATS",
+            group: "Amateur - Voice & Packet",
+            blurb: "CATS (Communication And Telemetry System), receive only: the balloon packet radio. 2-FSK 9600 bd, LDPC rate 1/2; callsign and SSID, time, GPS position and altitude, speed and comment",
+            default_frequency: 432.0e6,
+            sample_rate: cats::rx::FS,
+            source_rate: 2_000_000.0,
+            bandwidth: 25_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "cats communication and telemetry system balloon packet radio high altitude aprs replacement 9600 baud 2fsk ldpc libcats ve3kcn",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(cats::rx::CatsRx::new()) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(cats::rx::CatsGen::new(Some(30.0), 1))
         }),
     },
 ];
