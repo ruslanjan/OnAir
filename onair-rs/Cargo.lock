@@ -3333,7 +3333,7 @@ dependencies = [
 name = "onair-prop"
 version = "0.1.0"
 dependencies = [
- "onair-core",
+ "serde",
 ]
 
 [[package]]
