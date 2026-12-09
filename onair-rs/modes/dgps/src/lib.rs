@@ -1,9 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! OnAir modes: dgps (not ported yet).
+//! OnAir modes: DGPS beacons (MSK, RTCM SC-104 v2), SBAS (L1 250 bit
+//! messages, DO-229) and NavIC (IRNSS L5 SPS navigation messages).
 
-use onair_core::ModeDef;
+pub mod dgps;
+pub mod util;
+
+use onair_core::{ModeDef, ModeInfo};
 
 /// The modes of this crate.
-pub const MODES: &[ModeDef] = &[];
+pub const MODES: &[ModeDef] = &[ModeDef {
+    info: ModeInfo {
+        id: dgps::ID,
+        name: "DGPS beacon",
+        group: "Navigation",
+        blurb: "DGPS beacons: the differential correction stations that broadcast GPS corrections (283.5 - 325 kHz, MSK 50 / 100 / 200 bit/s, RTCM SC-104)",
+        default_frequency: 300.0e3,
+        sample_rate: dgps::FS,
+        source_rate: 960_000.0,
+        bandwidth: 500.0,
+        band_center: 0.0,
+        audio: false,
+        keys: "dgps beacon differential gps rtcm sc-104 msk 300 khz 200 bit",
+    },
+    receiver: || Box::new(dgps::DgpsRx::new()),
+    generator: Some(|| Box::new(dgps::DgpsGen::default())),
+}];
