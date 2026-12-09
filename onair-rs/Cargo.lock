@@ -2499,6 +2499,7 @@ dependencies = [
  "anyhow",
  "clap",
  "env_logger",
+ "onair-codecs",
  "onair-core",
  "onair-dsp",
  "onair-engine",
