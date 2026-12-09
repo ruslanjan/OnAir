@@ -48,3 +48,16 @@ Tests (500 ksps, 2 MHz): the two test sounders at -10 dB per sample (C++ test si
 period (30 / 20 s) and offset (2 / 7 s), every sweep at its exact second, ionogram echo rows exactly at 1.6 / 2.4 and
 1.8 / 2.9 ms; at -16 dB with a 1.5 kHz carrier offset: both sounders, periods and offsets; noise only: nothing;
 blocks 1 / 37 / 4096 identical; NaN / huge input, retune to NaN and 29.9 MHz.
+
+### `radio_astronomy` — Radio astronomy
+Hann-windowed power spectra (1024 .. 16384 bins) averaged over the integration time; each finished integration is
+processed: DC spike bridged, on / median - 1 or (on - off) / off with a stored reference, a polynomial baseline
+(degree 0 .. 9) fitted outside the line window (-150 .. +150 km/s) and the band edges, smoothing, the peak and the
+centroid of its upper half as the radial velocity (radio convention, topocentric) of H I or an OH line. One decode per
+integration (velocity, frequency, % over the baseline, S/N when >= 5 sigma), a table, the spectrum plot and a
+drift-scan waterfall (one row per integration); `AstroRx::csv` / `dsp::from_csv` for the CSV.
+
+Tests: the C++ test line (-20 dB per bin, 20 km/s FWHM at -42 km/s on a sloped band) in 16 s at 2.5 Msps: found
+within 3 km/s, S/N >= 5, height 1 % +- 0.35; -13 dB with the radio 50 kHz off the rest frequency: within 3 km/s;
+off-source reference stored then on - off without a baseline fit: within 3 km/s, CSV round trip; noise only: no line;
+blocks 1 / 37 / 4096 give identical spectra; NaN / huge input.

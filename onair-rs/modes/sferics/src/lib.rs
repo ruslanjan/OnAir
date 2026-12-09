@@ -11,6 +11,7 @@
     clippy::neg_cmp_op_on_partial_ord
 )]
 
+pub mod astro;
 pub mod iono;
 pub mod ltpos;
 pub mod sferics;
@@ -84,6 +85,29 @@ pub const MODES: &[ModeDef] = &[
                 iono::RATE,
                 iono::DEFAULT_MHZ * 1e6,
                 0.063,
+                1,
+            ))
+        }),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: astro::ID,
+            name: "Radio astronomy",
+            group: "Science & Sensing",
+            blurb: "Radio astronomy: the hydrogen line of the Milky Way",
+            default_frequency: astro::dsp::HI_HZ,
+            sample_rate: astro::RATE,
+            source_rate: astro::RATE,
+            bandwidth: astro::RATE,
+            band_center: 0.0,
+            audio: false,
+            keys: "radio astronomy hydrogen line 21 cm h1 hi neutral hydrogen oh maser milky way galaxy radial velocity doppler lsr telescope dish horn integration",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(astro::AstroRx::new(astro::RATE)) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(astro::AstroGen::new(
+                astro::RATE,
+                Some(astro::SYNTH_LINE_DB),
                 1,
             ))
         }),
