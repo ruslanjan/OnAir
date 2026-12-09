@@ -186,9 +186,8 @@ impl Panel for MemoriesPanel {
         }
         // the built-in table and the user's memories of this mode
         let mode = cx.mode.as_str();
-        let mut known: Vec<(u64, String)> = freqdb::builtin()
-            .iter()
-            .filter(|e| onair_store::known::entry_is_for(e, mode))
+        let mut known: Vec<(u64, String)> = onair_store::known::known_for_mode(mode)
+            .into_iter()
             .map(|e| {
                 (
                     e.hz,

@@ -32,7 +32,7 @@ pub fn mode_picker(ui: &mut Ui, salt: &str, mode: &mut ModeId, search: &mut Stri
     let before = *mode;
     let selected = registry::name(*mode);
     let dark = ui.visuals().dark_mode;
-    egui::ComboBox::from_id_salt(salt)
+    let resp = egui::ComboBox::from_id_salt(salt)
         .selected_text(selected)
         .width(150.0)
         .height(LIST_HEIGHT + 40.0)
@@ -64,7 +64,15 @@ pub fn mode_picker(ui: &mut Ui, salt: &str, mode: &mut ModeId, search: &mut Stri
                     }
                 }
             });
-        });
+        })
+        .response;
+    // the accessible name (the box has no label of its own)
+    let enabled = ui.is_enabled();
+    resp.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ComboBox, enabled, "Mode");
+        info.current_text_value = Some(selected.to_owned());
+        info
+    });
     *mode != before
 }
 

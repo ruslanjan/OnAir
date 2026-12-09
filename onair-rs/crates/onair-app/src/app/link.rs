@@ -149,18 +149,19 @@ impl OnAirApp {
                 self.sent.bias_tee = Some(s.bias_tee);
             }
         }
+        push!(radio, s.radio.clone(), Command::SetRadioSettings(s.radio.clone()));
+        push!(rate, s.sample_rate, Command::SetSampleRate(s.sample_rate));
+        if self.sent.second != Some(s.second.spec()) && (s.second.on || self.sent.second.is_some()) {
+            // the second mode is sent once the user ran it (off is the engine's own default)
+            if self.send(Command::SetSecondMode(s.second.spec())) {
+                self.sent.second = Some(s.second.spec());
+            }
+        }
         push!(volume, s.volume, Command::SetVolume(s.volume));
         push!(muted, s.muted, Command::SetMute(s.muted));
         if self.sent.cleanup.as_ref() != Some(&s.cleanup) && self.send(Command::SetCleanupBank(s.cleanup.clone())) {
             self.sent.cleanup = Some(s.cleanup.clone());
         }
-        if self.sent.radio.as_ref() != Some(&s.radio.radio) && self.send(Command::SetRadioSettings(s.radio.radio.clone())) {
-            self.sent.radio = Some(s.radio.radio.clone());
-        }
-        let rate = s.radio.rate_for(s.mode);
-        push!(rate, rate, Command::SetSampleRate(rate));
-        let second = s.radio.second.spec();
-        push!(second, second, Command::SetSecondMode(second));
         push!(station, s.station.clone(), Command::SetStation(s.station.clone()));
         if self.sent.fft != Some(s.fft_size) && self.send(Command::SetFftSize(s.fft_size)) {
             self.sent.fft = Some(s.fft_size);

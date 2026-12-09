@@ -14,13 +14,12 @@
 mod central;
 mod link;
 mod menu;
+mod more;
 mod pages;
 mod platform;
 mod plot_mouse;
 mod right;
-mod calibrate;
 mod settings_window;
-mod side_radio;
 mod side;
 mod status;
 mod whole_span;
@@ -57,6 +56,9 @@ pub struct Options {
     pub device: Option<String>,
     /// Start the sweep of these bands (MHz) once the receiver runs.
     pub sweep: Option<String>,
+    /// Open a part for a screenshot: "radio" (Radio settings of the left
+    /// panel) or "tuner" (the Tuner section).
+    pub show: Option<String>,
 }
 
 /// What the engine was last told, so a setting is sent once per change.
@@ -186,10 +188,8 @@ pub struct OnAirApp {
     /// the panels in this frame (see `panels::PanelCtx::new_memories`).
     memories_next: Vec<crate::panels::NewMemory>,
     memories_in: Vec<crate::panels::NewMemory>,
-    /// The Calibrate window of the Radio settings.
-    cal: calibrate::CalUi,
-    /// Text of the fields of the Tuner section.
-    tuner_text: crate::widgets::tuner::TunerText,
+    /// Radio settings and the Tuner section.
+    more: more::MoreUi,
 }
 
 impl OnAirApp {
@@ -251,8 +251,7 @@ impl OnAirApp {
             page_panels: Vec::new(),
             memories_next: Vec::new(),
             memories_in: Vec::new(),
-            cal: calibrate::CalUi::default(),
-            tuner_text: Default::default(),
+            more: more::MoreUi::default(),
         };
         if let Some(st) = cc.storage
             && app.shot.is_none()
@@ -285,12 +284,16 @@ impl OnAirApp {
                 self.s.ham_tab = n;
             }
         }
-        if let Some(d) = &opts.device {
+        if opts.device.as_deref() == Some("rtlusb") {
+            // the RTL-SDR on USB (screenshots of its Radio settings)
+            self.s.source.kind = SourceType::RtlUsb;
+        } else if let Some(d) = &opts.device {
             let (driver, args) = d.split_once(':').unwrap_or((d.as_str(), ""));
             self.s.source.kind = SourceType::Device;
             self.s.source.device_driver = driver.to_owned();
             self.s.source.device_args = args.to_owned();
         }
+        self.more.show = opts.show.clone();
         if let Some(bands) = &opts.sweep
             && let Some(p) = self.panels.iter_mut().find(|p| p.id() == "scan_fastscan")
         {
@@ -402,7 +405,6 @@ impl eframe::App for OnAirApp {
         menu::station_window(&ctx, &mut self.station_open, &mut self.s.station);
         self.settings_ui(&ctx);
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
-        self.calibrate_window(&ctx);
         self.run_panels(&ctx);
 
         self.sync();

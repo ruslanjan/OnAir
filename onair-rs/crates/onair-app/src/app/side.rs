@@ -8,13 +8,15 @@
 //! radio.
 
 use super::OnAirApp;
-use crate::format::format_rate;
+use crate::format::{format_rate, parse_freq_mhz};
 use crate::panels::Slot;
 use crate::widgets::mode_picker::mode_tree;
-use crate::widgets::radio_settings::{self, NOT_THIS_RADIO};
 use crate::widgets::source::source_section;
 use egui::{CollapsingHeader, RichText, Ui};
 use onair_modes::registry;
+
+/// The reason a control is off when the open radio does not have it.
+const NOT_THIS_RADIO: &str = "The radio that is open now does not have this setting.";
 
 impl OnAirApp {
     /// Diagnostics for a bug report: version, source, mode, state, errors.
@@ -61,14 +63,17 @@ impl OnAirApp {
             CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| self.gain_part(ui));
             CollapsingHeader::new(RichText::new("Corrections").strong()).default_open(true).show(ui, |ui| self.corrections_part(ui));
             CollapsingHeader::new(RichText::new("Antenna power").strong()).default_open(true).show(ui, |ui| self.antenna_part(ui));
-            let title = radio_settings::title(self.s.radio.changed(self.s.ppm));
-            CollapsingHeader::new(RichText::new(title).strong()).id_salt("side-radio-settings").default_open(false).show(ui, |ui| self.radio_part(ui));
+            let r = CollapsingHeader::new(RichText::new("Radio settings").strong())
+                .open(self.more.show_once("radio"))
+                .show(ui, |ui| self.radio_part(ui));
+            self.more.scroll_once("radio", &r.header_response);
             CollapsingHeader::new(RichText::new("Presets").strong()).default_open(true).show(ui, |ui| {
                 if !self.panel_slot(ui, Slot::Presets) {
                     ui.weak("No presets in this build");
                 }
             });
-            CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
+            let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
+            self.more.scroll_once("tuner", &r.header_response);
             CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
                 if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
                     self.mode_changed();
@@ -89,6 +94,9 @@ impl OnAirApp {
         }
         if !self.snap.source.is_empty() {
             ui.add(egui::Label::new(RichText::new(&self.snap.source).weak().small()).truncate());
+        }
+        for n in &self.snap.source_notes {
+            ui.colored_label(ui.visuals().warn_fg_color, n);
         }
         ui.horizontal(|ui| {
             if ui.button("Copy diagnostics").on_hover_text("Copy the state of the radio and the engine, for a bug report").clicked() {
@@ -173,5 +181,41 @@ impl OnAirApp {
                 "Send DC power up the antenna cable (for an active antenna or an LNA). Do not use it with a plain antenna on a DC short.",
             )
             .on_disabled_hover_text(NOT_THIS_RADIO);
+    }
+
+    fn radio_part(&mut self, ui: &mut Ui) {
+        self.radio_settings_part(ui);
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.weak("FFT size");
+            egui::ComboBox::from_id_salt("side-fft").selected_text(self.s.fft_size.to_string()).show_ui(ui, |ui| {
+                for n in crate::settings::FFT_SIZES {
+                    ui.selectable_value(&mut self.s.fft_size, n, n.to_string());
+                }
+            });
+        });
+        if ui.button("Rig control…").on_hover_text("A CAT radio next to the receiver").clicked() {
+            self.open_panel("sdr_rig");
+        }
+    }
+
+    fn tuner_part(&mut self, ui: &mut Ui) {
+        self.tuner_rate(ui);
+        ui.horizontal(|ui| {
+            ui.weak("Centre");
+            let buf = self.center_text.get_or_insert_with(|| format!("{:.6}", self.s.center / 1e6));
+            let resp = ui.add(egui::TextEdit::singleline(buf).id_salt("center-mhz").desired_width(110.0));
+            if resp.lost_focus() {
+                if let Some(f) = parse_freq_mhz(buf) {
+                    self.s.center = f;
+                }
+                self.center_text = None;
+            } else if !resp.has_focus() {
+                self.center_text = Some(format!("{:.6}", self.s.center / 1e6));
+            }
+            ui.label("MHz");
+        });
+        self.tuner_second(ui);
+        self.panel_slot(ui, Slot::KnownFrequencies);
     }
 }

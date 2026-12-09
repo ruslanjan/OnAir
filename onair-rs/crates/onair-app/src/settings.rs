@@ -243,8 +243,14 @@ pub struct Settings {
     pub cleanup: CleanupBank,
     /// The Audio cleanup pop-up shows the Advanced tab.
     pub cleanup_advanced: bool,
-    /// The Radio settings and the Tuner section (rate per mode, second mode).
-    pub radio: crate::radio_saved::RadioSaved,
+    /// The radio settings (Radio settings of the left panel).
+    pub radio: onair_core::RadioSettings,
+    /// The radio settings saved as presets (`onair_store::preset` text).
+    pub radio_presets: Vec<String>,
+    /// The sample rate chosen in the Tuner section (None: Auto).
+    pub sample_rate: Option<f64>,
+    /// The second mode of the Tuner section.
+    pub second: crate::widgets::tuner::SecondForm,
 }
 
 /// Highest spectrum zoom.
@@ -293,7 +299,10 @@ impl Default for Settings {
             codec_dir: String::new(),
             cleanup: CleanupBank::default(),
             cleanup_advanced: false,
-            radio: Default::default(),
+            radio: onair_core::RadioSettings::default(),
+            radio_presets: Vec::new(),
+            sample_rate: None,
+            second: crate::widgets::tuner::SecondForm::default(),
         }
     }
 }
@@ -330,7 +339,6 @@ impl Settings {
             self.volume = d.volume;
         }
         self.volume = self.volume.clamp(0.0, 1.0);
-        self.radio = self.radio.sanitized();
         // a hand-edited bank: one entry per kind, each value in its range
         self.cleanup.profiles.truncate(AudioProfile::ALL.len());
         for p in AudioProfile::ALL {
@@ -356,6 +364,10 @@ impl Settings {
             self.ui_scale = 1.0;
         }
         self.ui_scale = self.ui_scale.clamp(0.5, 3.0);
+        self.sample_rate = self.sample_rate.filter(|r| r.is_finite() && *r > 0.0);
+        self.radio.decimation = self.radio.decimation();
+        self.radio.dbm_offset_db = self.radio.dbm_offset();
+        self.second = self.second.sanitized();
         for (lo, hi, dlo, dhi) in [
             (&mut self.spec_min_db, &mut self.spec_max_db, d.spec_min_db, d.spec_max_db),
             (&mut self.wf_min_db, &mut self.wf_max_db, d.wf_min_db, d.wf_max_db),

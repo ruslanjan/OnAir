@@ -32,7 +32,7 @@ impl PresetsPanel {
         }
     }
 
-    /// Apply what this program can: the frequency, the gain, the radio settings.
+    /// Apply what this program can: the frequency, the gain.
     pub(super) fn apply(&mut self, p: &Preset, cx: &mut PanelCtx<'_>) {
         let r = preset::apply_preset(p, &preset::RadioCaps::default());
         let mut done = Vec::new();
@@ -50,13 +50,7 @@ impl PresetsPanel {
             cx.send(Command::SetGain(Some(*g as f32)));
             done.push("gain");
         }
-        let radio_keys = r.apply.keys().filter(|k| *k == "ppm" || k.starts_with("radio.")).count();
-        if radio_keys > 0 {
-            let (radio, ppm) = preset::radio_from(&r.apply, &cx.snapshot.radio);
-            cx.set_radio(radio, ppm);
-            done.push("radio settings");
-        }
-        let rest = (r.apply.len() + 1).saturating_sub(done.len() + radio_keys.max(1));
+        let rest = r.apply.len().saturating_sub(done.len());
         self.status = format!(
             "{}: set {}{}{}",
             p.name,
@@ -207,8 +201,7 @@ impl Panel for PresetsPanel {
                     .desired_width(140.0),
             );
             if ui
-                .button("Save as a preset")
-                .on_hover_text("Save the frequency and the Radio settings (correction, converter, direct sampling ...) under this name")
+                .button("Save the current frequency as a preset")
                 .clicked()
             {
                 let mut p = Preset {
@@ -225,7 +218,6 @@ impl Panel for PresetsPanel {
                 if preset::validate("freqMhz", &PValue::Num(mhz)).is_ok() {
                     p.values.insert("freqMhz".into(), PValue::Num(mhz));
                 }
-                preset::put_radio(&mut p, &cx.snapshot.radio, cx.ppm);
                 if let Some(s) = self.store.as_mut() {
                     s.add(p);
                 }

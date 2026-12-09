@@ -1,208 +1,183 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The Tuner section of the left panel (port of the C++ `sampleRateControl`
-//! and `secondModeControl`): the RATE box and the "Second mode" button with
-//! its pop-up. They edit the saved settings; the app sends them to the
-//! engine.
+//! The RATE box and the second mode of the Tuner section (port of the C++
+//! `toolbar_source.cpp` rate box and `secondModeControl` of `toolbar.cpp`).
+//! The section edits the settings and puts the engine commands in `out`.
 
-use crate::format::parse_rate;
-use crate::radio_saved::{RadioSaved, msps_text, second_fit};
-use crate::settings::SourceType;
-use egui::{Color32, RichText, Ui};
+use crate::settings::Settings;
+use crate::widgets::mode_picker::mode_picker;
+use egui::Ui;
 use onair_core::{Hz, ModeId};
-use onair_engine::Snapshot;
+use onair_engine::{Command, SecondSpec, Snapshot};
 use onair_modes::registry;
+use serde::{Deserialize, Serialize};
 
-const AMBER: Color32 = Color32::from_rgb(240, 185, 75);
-
-/// Text of the fields of the Tuner section (kept between frames).
-#[derive(Default)]
-pub struct TunerText {
-    /// "Manual…": the rate being typed (None: the field is not shown).
-    manual: Option<String>,
-    /// The frequency of the second mode while it is typed.
-    second_mhz: Option<String>,
+/// The second mode as the user set it (kept in the settings).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SecondForm {
+    /// It runs (Run was clicked and not Off).
+    pub on: bool,
+    pub mode: ModeId,
+    /// The antenna frequency, Hz.
+    pub freq: Hz,
+    /// Play its sound in place of the sound of the first mode.
+    pub audio: bool,
 }
 
-/// The rate that Auto gives for the mode (the engine's value, or the
-/// registry's before the engine said it).
-fn auto_rate(snap: &Snapshot, mode: ModeId) -> f64 {
-    if snap.auto_rate > 0.0 { snap.auto_rate } else { registry::info(mode).map_or(0.0, |i| i.source_rate) }
-}
-
-/// The text of the RATE box: "Auto (2 Msps)" or the chosen rate.
-pub fn rate_text(chosen: Option<f64>, auto: f64) -> String {
-    match chosen {
-        Some(r) => msps_text(r),
-        None => format!("Auto ({})", msps_text(auto)),
+impl Default for SecondForm {
+    fn default() -> Self {
+        SecondForm { on: false, mode: ModeId("ais"), freq: 162.0e6, audio: false }
     }
 }
 
-/// The detail behind the "(?)" beside the RATE box.
-pub fn rate_help(snap: &Snapshot, mode: ModeId) -> String {
-    let mut t = String::new();
-    if let Some(i) = registry::info(mode) {
-        t.push_str(&format!("This mode asks for {}.\n", msps_text(i.source_rate)));
+impl SecondForm {
+    /// The engine's second mode (None: off).
+    pub fn spec(&self) -> Option<SecondSpec> {
+        self.on.then_some(SecondSpec { mode: self.mode, freq: self.freq, audio: self.audio })
     }
-    if let (Some(lo), Some(hi)) = (snap.rates.iter().copied().reduce(f64::min), snap.rates.iter().copied().reduce(f64::max)) {
-        t.push_str(&format!("This radio: {} to {}.\n", msps_text(lo), msps_text(hi)));
-    }
-    t.push_str("A higher rate shows more spectrum but needs more USB bandwidth and processor time: when samples are lost, choose a lower rate.");
-    if snap.running && snap.asked_rate > 0.0 {
-        t.push_str(&format!("\nThe radio was asked for {}.", msps_text(snap.asked_rate)));
-    }
-    t
-}
 
-/// The RATE row. `source`: the kind of source of the Source section.
-pub fn rate_row(ui: &mut Ui, saved: &mut RadioSaved, text: &mut TunerText, mode: ModeId, snap: &Snapshot, source: SourceType) {
-    ui.horizontal(|ui| {
-        let name = ui.weak("RATE").on_hover_text("Sample rate of the radio for this mode").id;
-        if source == SourceType::File {
-            let rate = if snap.sample_rate > 0.0 { snap.sample_rate } else { auto_rate(snap, mode) };
-            ui.label(format!("{} (file)", msps_text(rate))).on_hover_text("A recording plays at the rate it was made at: set it with the file.");
-            return;
+    /// Repair a value from an old or a hand-edited settings file.
+    pub fn sanitized(mut self) -> Self {
+        match crate::settings::known_mode(self.mode) {
+            Some(m) => self.mode = m,
+            None => self = SecondForm::default(),
         }
-        let chosen = saved.rate_for(mode);
-        let auto = auto_rate(snap, mode);
-        let mut pick: Option<Option<f64>> = None;
+        if !self.freq.is_finite() || self.freq <= 0.0 {
+            self.freq = registry::info(self.mode).map_or(100e6, |i| i.default_frequency);
+        }
+        self
+    }
+}
+
+/// State of the Tuner section between frames.
+#[derive(Default)]
+pub struct TunerUi {
+    second_search: String,
+}
+
+/// Rates offered when the radio does not give its list.
+const COMMON_RATES: [f64; 9] = [0.25e6, 1.024e6, 1.4e6, 1.8e6, 1.92e6, 2.048e6, 2.4e6, 2.56e6, 3.2e6];
+
+/// "2.4 Msps", "250 ksps".
+pub fn msps(r: f64) -> String {
+    if !r.is_finite() || r <= 0.0 {
+        return "--".to_owned();
+    }
+    let (v, unit) = if r >= 1e6 { (r / 1e6, "Msps") } else { (r / 1e3, "ksps") };
+    let t = format!("{v:.3}");
+    let t = t.trim_end_matches('0').trim_end_matches('.');
+    format!("{t} {unit}")
+}
+
+/// The RATE row.
+pub fn rate_row(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, out: &mut Vec<Command>) {
+    let auto = if snap.auto_rate > 0.0 { snap.auto_rate } else { registry::info(s.mode).map_or(2.4e6, |i| i.source_rate) };
+    ui.horizontal(|ui| {
+        let l = ui.weak("RATE");
+        let shown = match s.sample_rate {
+            Some(r) => msps(r),
+            None => format!("Auto ({})", msps(auto)),
+        };
+        let rates: &[f64] = if snap.rates.is_empty() { &COMMON_RATES } else { &snap.rates };
+        let mut pick = None;
         egui::ComboBox::from_id_salt("side-rate")
-            .selected_text(rate_text(chosen, auto))
-            .width(130.0)
+            .selected_text(shown)
+            .width(140.0)
             .show_ui(ui, |ui| {
-                if ui.selectable_label(chosen.is_none(), rate_text(None, auto)).clicked() {
+                if ui.selectable_label(s.sample_rate.is_none(), format!("Auto ({})", msps(auto))).clicked() {
                     pick = Some(None);
                 }
-                for &r in &snap.rates {
-                    if ui.selectable_label(chosen.is_some_and(|c| (c - r).abs() <= 1.0), msps_text(r)).clicked() {
+                for &r in rates {
+                    let sel = s.sample_rate.is_some_and(|c| (c - r).abs() <= 1.0);
+                    if ui.selectable_label(sel, msps(r)).clicked() {
                         pick = Some(Some(r));
                     }
                 }
-                ui.separator();
-                if ui.selectable_label(false, "Manual…").clicked() {
-                    text.manual = Some(chosen.map_or_else(String::new, |c| format!("{}", c / 1e6)));
-                }
             })
             .response
-            .labelled_by(name)
-            .on_hover_text("Sample rate of the radio for this mode, remembered for the mode. Auto is the mode's own rate.");
-        if let Some(p) = pick {
-            saved.set_rate(mode, p);
-            text.manual = None;
-        }
-        ui.weak("(?)").on_hover_text(format!("About the sample rate\n\n{}", rate_help(snap, mode)));
-    });
-    if let Some(buf) = text.manual.as_mut() {
-        let mut done = false;
-        ui.horizontal(|ui| {
-            let name = ui.weak("Rate").id;
-            let r = ui.add(egui::TextEdit::singleline(buf).desired_width(70.0).hint_text("2.4")).labelled_by(name);
-            ui.weak("Msps");
-            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.small_button("Set").clicked() || enter {
-                // a bare number is in Msps; "250k" and "2.4M" are taken too
-                let typed = buf.trim();
-                let rate = typed.parse::<f64>().ok().map(|v| v * 1e6).or_else(|| parse_rate(typed));
-                if let Some(rate) = rate.filter(|r| (1e3..=1e9).contains(r)) {
-                    saved.set_rate(mode, Some(rate));
-                    done = true;
-                }
-            }
-            if ui.small_button("Cancel").clicked() {
-                done = true;
-            }
-        });
-        if done {
-            text.manual = None;
-        }
-    }
-    if let Some(note) = &snap.rate_note {
-        ui.label(RichText::new(note).color(AMBER).small());
-    }
-}
-
-/// The text of the "Second mode" button.
-pub fn second_button_text(saved: &RadioSaved) -> String {
-    match saved.second.spec() {
-        Some(s) => format!("Second: {} {:.3} MHz", registry::name(s.mode), s.freq / 1e6),
-        None => "Second mode".to_owned(),
-    }
-}
-
-/// The "Second mode" button and its pop-up. `tuned`: the tuned antenna
-/// frequency (the start value of the frequency).
-pub fn second_mode(ui: &mut Ui, saved: &mut RadioSaved, text: &mut TunerText, mode: ModeId, snap: &Snapshot, tuned: Hz) {
-    let button = ui
-        .button(second_button_text(saved))
-        .on_hover_text("Decode a second mode from the same radio samples. Its frequency must lie inside the band the radio captures.");
-    egui::Popup::from_toggle_button_response(&button).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(380.0).show(|ui| {
-        ui.set_min_width(340.0);
-        second_popup(ui, saved, text, mode, snap, tuned);
-    });
-}
-
-/// The contents of the pop-up (also used by the tests).
-pub fn second_popup(ui: &mut Ui, saved: &mut RadioSaved, text: &mut TunerText, mode: ModeId, snap: &Snapshot, tuned: Hz) {
-    let s = &mut saved.second;
-    ui.weak("A second receiver decodes from the same samples as the first mode; its sound stays off unless chosen.");
-    let picked = s.mode_id();
-    ui.horizontal(|ui| {
-        let combo = egui::ComboBox::from_id_salt("second-mode").selected_text(picked.map_or("choose a mode", registry::name)).width(200.0).height(360.0).show_ui(ui, |ui| {
-            for d in registry::all() {
-                let id = d.info.id;
-                if id == mode {
-                    continue;
-                }
-                if ui.selectable_label(picked == Some(id), d.info.name).clicked() {
-                    s.mode = id.0.to_owned();
-                    // start at the tuned frequency when the mode's own is far from the band
-                    let own = d.info.default_frequency;
-                    let fits = snap.sample_rate > 0.0 && second_fit(snap.center, snap.sample_rate, own).is_ok();
-                    s.mhz = if fits { own } else { tuned } / 1e6;
-                    text.second_mhz = None;
-                }
-            }
-        });
-        let name = ui.label("Mode").id;
-        combo.response.labelled_by(name);
-    });
-    ui.horizontal(|ui| {
-        let buf = text.second_mhz.get_or_insert_with(|| format!("{:.4}", s.mhz));
-        let field = ui.add(egui::TextEdit::singleline(buf).desired_width(200.0));
-        if let Ok(v) = buf.trim().parse::<f64>()
-            && v.is_finite()
-            && v > 0.0
+            .labelled_by(l.id)
+            .on_hover_text("Sample rate of the radio for this mode. Auto is the mode's own rate.");
+        if let Some(p) = pick
+            && p != s.sample_rate
         {
-            s.mhz = v;
+            s.sample_rate = p;
+            out.push(Command::SetSampleRate(p));
         }
-        if !field.has_focus() {
-            text.second_mhz = None;
+        let mut more = String::new();
+        if let Some(i) = registry::info(s.mode) {
+            more.push_str(&format!("This mode asks for {}.\n", msps(i.source_rate)));
         }
-        let name = ui.label("MHz").id;
-        field.labelled_by(name);
+        more.push_str(
+            "A higher rate shows more spectrum but needs more USB bandwidth and processor time: when the status bar reports samples lost on the radio side, choose a lower rate.",
+        );
+        if snap.running && snap.asked_rate > 0.0 {
+            more.push_str(&format!("\nThe radio runs at {}.", msps(snap.asked_rate)));
+        }
+        ui.weak("About the sample rate").on_hover_text(more);
     });
-    ui.checkbox(&mut s.audio, "Play its sound").on_hover_text("In place of the sound of the first mode");
-    if picked.is_some() {
-        let (center, rate) = if snap.sample_rate > 0.0 { (snap.center, snap.sample_rate) } else { (tuned, registry::info(mode).map_or(0.0, |i| i.source_rate)) };
-        match second_fit(center, rate, s.mhz * 1e6) {
-            Ok(t) => ui.weak(t),
-            Err(t) => ui.colored_label(AMBER, t),
-        };
+    if let Some(n) = &snap.rate_note {
+        ui.colored_label(ui.visuals().warn_fg_color, n);
     }
-    ui.horizontal(|ui| {
-        if ui.add_enabled(picked.is_some(), egui::Button::new("Run")).clicked() {
-            s.on = true;
+}
+
+/// The Second mode button and its pop-up.
+pub fn second_mode(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, t: &mut TunerUi, out: &mut Vec<Command>) {
+    let f = &mut s.second;
+    let name = registry::info(f.mode).map_or(f.mode.0, |i| i.name);
+    let label = if f.on { format!("Second: {name} {:.3} MHz", f.freq / 1e6) } else { "Second mode".to_owned() };
+    let resp = ui
+        .small_button(label)
+        .on_hover_text("Decode a second mode from the same radio samples.\nIts frequency must lie inside the band the radio captures.");
+    let before = f.clone();
+    egui::Popup::from_toggle_button_response(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        ui.set_max_width(380.0);
+        ui.weak("A second receiver decodes from the same samples as the first mode; its sound stays off unless chosen.");
+        ui.horizontal(|ui| {
+            if mode_picker(ui, "second-mode-picker", &mut f.mode, &mut t.second_search, false) {
+                f.freq = registry::info(f.mode).map_or(f.freq, |i| i.default_frequency);
+            }
+            ui.label("Mode");
+        });
+        ui.horizontal(|ui| {
+            let mut mhz = f.freq / 1e6;
+            let d = ui.add(egui::DragValue::new(&mut mhz).speed(0.001).max_decimals(4).range(0.001..=100_000.0));
+            if d.changed() {
+                f.freq = mhz * 1e6;
+            }
+            d.labelled_by(ui.label("MHz").id);
+        });
+        ui.checkbox(&mut f.audio, "Play its sound");
+        ui.horizontal(|ui| {
+            if ui.button("Run").clicked() {
+                f.on = true;
+            }
+            if ui.add_enabled(f.on, egui::Button::new("Off")).clicked() {
+                f.on = false;
+            }
+        });
+        if let Some(n) = &snap.second.note {
+            ui.colored_label(ui.visuals().warn_fg_color, n);
         }
-        if ui.add_enabled(s.on, egui::Button::new("Off")).clicked() {
-            s.on = false;
+        if snap.second.active {
+            let st = &snap.second.status;
+            let text = if st.text.is_empty() { String::new() } else { format!(", {}", st.text) };
+            ui.weak(format!(
+                "Running: {}level {:.1} dBFS, {} decodes{text}",
+                if st.locked { "locked, " } else { "" },
+                st.level_db,
+                st.decodes
+            ));
         }
     });
-    if let Some(note) = &snap.second.note {
-        ui.colored_label(AMBER, note);
+    // a running second mode follows its changes at once; a stopped one waits for Run
+    if *f != before && (f.on || before.on) {
+        out.push(Command::SetSecondMode(f.spec()));
     }
-    if snap.second.active {
-        let st = &snap.second.status;
-        ui.weak(if st.locked { "Running: locked" } else { "Running: searching" });
+    if f.on
+        && let Some(n) = &snap.second.note
+    {
+        ui.colored_label(ui.visuals().warn_fg_color, n);
     }
 }

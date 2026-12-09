@@ -50,7 +50,6 @@ impl OnAirApp {
                 follow_calls: self.s.follow_calls,
                 source: self.sent.source.as_ref(),
                 new_memories: &self.memories_in,
-                ppm: self.s.ppm,
                 requests: &mut req,
             };
             p.tick(&mut cx);
@@ -101,7 +100,6 @@ impl OnAirApp {
                 follow_calls: self.s.follow_calls,
                 source: self.sent.source.as_ref(),
                 new_memories: &[],
-                ppm: self.s.ppm,
                 requests: &mut req,
             };
             drew |= p.slot_ui(slot, ui, &mut cx);
@@ -137,7 +135,6 @@ impl OnAirApp {
                 identify_all: false,
                 whole_span: self.s.whole_span,
                 follow_calls: self.s.follow_calls,
-                ppm: self.s.ppm,
                 requests: &mut req,
             };
             ui.push_id(("page-panel", id, section), |ui| {
@@ -190,13 +187,6 @@ impl OnAirApp {
         }
         if let Some(st) = req.station {
             self.s.station = st;
-        }
-        if let Some((radio, ppm)) = req.radio {
-            self.s.radio.radio = radio;
-            if let Some(p) = ppm.filter(|p| p.is_finite()) {
-                self.s.ppm = p.clamp(-1000.0, 1000.0);
-            }
-            self.s.radio = self.s.radio.clone().sanitized();
         }
         for c in req.commands {
             self.send(c);

@@ -177,8 +177,6 @@ pub struct Requests {
     /// Frequencies to put in the memories (the Memories panel takes them
     /// in the next frame, see [`PanelCtx::new_memories`]).
     pub memories: Vec<NewMemory>,
-    /// Radio settings to use (a preset): the settings and the ppm.
-    pub radio: Option<(onair_core::RadioSettings, Option<f64>)>,
 }
 
 /// A frequency that a panel asks to keep in the memories.
@@ -222,8 +220,6 @@ pub struct PanelCtx<'a> {
     /// Frequencies that panels asked to keep in the last frame (the
     /// Memories panel stores them).
     pub new_memories: &'a [NewMemory],
-    /// The frequency correction of the Radio settings, ppm.
-    pub ppm: f64,
     pub(crate) requests: &'a mut Requests,
 }
 
@@ -236,11 +232,6 @@ impl PanelCtx<'_> {
         if let Some(o) = offset.filter(|o| o.is_finite()) {
             self.requests.offset = Some(o);
         }
-    }
-
-    /// Use these radio settings (and this ppm), as the Radio settings do.
-    pub fn set_radio(&mut self, radio: onair_core::RadioSettings, ppm: Option<f64>) {
-        self.requests.radio = Some((radio, ppm));
     }
 
     /// Change the mode, as the mode picker does.
@@ -391,7 +382,6 @@ mod tests {
             follow_calls: false,
             source: None,
             new_memories: &[],
-            ppm: 0.0,
             requests: &mut r,
         };
         assert!(!cx.send(Command::SetCenter(1.0)));

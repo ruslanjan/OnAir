@@ -18,8 +18,8 @@ pub mod tuner;
 pub mod view;
 pub mod waterfall;
 #[cfg(test)]
+mod more_tests;
+#[cfg(test)]
 mod ui_tests;
 #[cfg(test)]
 mod cleanup_tests;
-#[cfg(test)]
-mod radio_tests;
