@@ -51,6 +51,7 @@ fn top_bar_tabs_step_and_mute() {
                 recording: false,
                 adc_peak_db: Some(-12.0),
                 listen: 100e6,
+                cleanup_on: false,
             };
             crate::widgets::toolbar::workspace_tabs(ui, s);
             out.push(toolbar(ui, s, &st, text));

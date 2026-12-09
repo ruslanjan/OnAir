@@ -91,6 +91,12 @@ impl EngineSlot {
         self.guard("add_tap", |e| e.add_tap(tap)).flatten()
     }
 
+    /// Remove a tap. False without an engine.
+    pub fn remove_tap(&mut self, id: TapId) -> bool {
+        self.guard("remove_tap", |e| e.remove_tap(id))
+            .unwrap_or(false)
+    }
+
     pub fn decode_injector(&mut self) -> Option<DecodeInjector> {
         self.guard("decode_injector", Engine::decode_injector)
     }

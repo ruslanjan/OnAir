@@ -14,6 +14,7 @@
 mod central;
 mod link;
 mod menu;
+mod more;
 mod pages;
 mod platform;
 mod plot_mouse;
@@ -54,6 +55,9 @@ pub struct Options {
     pub device: Option<String>,
     /// Start the sweep of these bands (MHz) once the receiver runs.
     pub sweep: Option<String>,
+    /// Open a part for a screenshot: "cleanup" (the audio clean-up pop-up)
+    /// or "radio" (Radio settings of the left panel).
+    pub show: Option<String>,
 }
 
 /// What the engine was last told, so a setting is sent once per change.
@@ -72,6 +76,10 @@ struct Sent {
     dc_removal: Option<bool>,
     bias_tee: Option<bool>,
     ppm: Option<f64>,
+    radio: Option<onair_core::RadioSettings>,
+    rate: Option<Option<f64>>,
+    cleanup: Option<onair_engine::CleanupBank>,
+    second: Option<Option<onair_engine::SecondSpec>>,
 }
 
 /// Least time between two device commands that a slider sends (gain, ppm):
@@ -177,6 +185,8 @@ pub struct OnAirApp {
     /// the panels in this frame (see `panels::PanelCtx::new_memories`).
     memories_next: Vec<crate::panels::NewMemory>,
     memories_in: Vec<crate::panels::NewMemory>,
+    /// The audio clean-up pop-up, Radio settings and the Tuner section.
+    more: more::MoreUi,
 }
 
 impl OnAirApp {
@@ -237,6 +247,7 @@ impl OnAirApp {
             page_panels: Vec::new(),
             memories_next: Vec::new(),
             memories_in: Vec::new(),
+            more: more::MoreUi::default(),
         };
         if let Some(st) = cc.storage
             && app.shot.is_none()
@@ -275,6 +286,7 @@ impl OnAirApp {
             self.s.source.device_driver = driver.to_owned();
             self.s.source.device_args = args.to_owned();
         }
+        self.more.show = opts.show.clone();
         if let Some(bands) = &opts.sweep
             && let Some(p) = self.panels.iter_mut().find(|p| p.id() == "scan_fastscan")
         {
@@ -310,6 +322,7 @@ impl OnAirApp {
             recording: self.recording(),
             adc_peak_db: self.snap.adc_peak_db,
             listen: self.band().center + self.s.offset,
+            cleanup_on: self.s.cleanup.settings_for(self.s.mode.0).master,
         };
         let s = &mut self.s;
         let text = &mut self.toolbar_text;
@@ -326,6 +339,7 @@ impl OnAirApp {
         if let Some(f) = tb.tune {
             self.tune_to(f, false);
         }
+        self.cleanup_popup(ui, tb.cleanup_button, tb.cleanup_clicked);
         if tb.start {
             self.start();
         }

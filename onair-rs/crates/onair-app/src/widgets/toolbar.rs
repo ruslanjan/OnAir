@@ -29,6 +29,9 @@ pub struct ToolbarOut {
     /// (Hz, absolute). The app moves the channel inside the band and retunes
     /// the radio outside it.
     pub tune: Option<Hz>,
+    /// The audio clean-up button: where it is, and it was clicked.
+    pub cleanup_button: Option<Rect>,
+    pub cleanup_clicked: bool,
 }
 
 /// Read-only state the top bar shows.
@@ -43,6 +46,8 @@ pub struct ToolbarState<'a> {
     /// The tuned frequency (radio centre plus channel offset) that the big
     /// readout shows.
     pub listen: Hz,
+    /// The audio clean-up of the current mode is on.
+    pub cleanup_on: bool,
 }
 
 /// Text of the editable fields (kept between frames).
@@ -219,6 +224,9 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
         ui.add_enabled(!s.muted, egui::Slider::new(&mut s.volume, 0.0..=1.0).show_value(false))
             .on_hover_text(format!("Volume {:.0} %", s.volume * 100.0));
         ui.label(format!("{:>3.0} %", s.volume * 100.0));
+        let r = ui.add(egui::Button::new("Clean-up").selected(st.cleanup_on)).on_hover_text(crate::widgets::cleanup::BUTTON_TIP);
+        out.cleanup_clicked = r.clicked();
+        out.cleanup_button = Some(r.rect);
         if !has_audio {
             ui.weak("(no sound)").on_hover_text("This mode makes no sound");
         }
