@@ -53,6 +53,7 @@ Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
 ### `tetra`
 
 - **Physical layer:** a port of `decodeCarrier` from the C++ code.
+  - The mean of each block is removed. This removes the radio's DC spike when the carrier is at the centre of the capture (the C++ engine does this before the mode; the Rust engine does not).
   - RRC matched filter.
   - Two-pass frequency estimate from the fourth power of the symbol differential.
   - The slot grid is found by folding the training-sequence scores, then each slot is tracked to ±3 samples.

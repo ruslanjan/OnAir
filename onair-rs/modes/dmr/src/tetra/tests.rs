@@ -167,3 +167,63 @@ fn bad_input() {
     rx.process(&w, &mut out);
     assert!(!rx.status().locked || out.decodes.is_empty());
 }
+
+/// A radio's DC spike (local oscillator leak) on a carrier at the centre of the capture: the receiver must remove it
+/// before the frequency estimate, else the fourth-power estimate is pulled off and no slot is found.
+#[test]
+fn dc_spike_on_carrier() {
+    let opt = GenOptions::default();
+    let amp = opt.amp;
+    let dc = Complex32::new(amp, amp);
+    let mut g = TetraGen::new(opt);
+    let mut rx = TetraReceiver::new();
+    let mut rng = Rng::new(9);
+    let var = amp * amp / 10f32.powf(2.0) * (RATE as f32 / 25_000.0);
+    let mut buf = vec![Complex32::default(); 4096];
+    let mut out = RxOutput::default();
+    let mut d = Vec::new();
+    for _ in 0..(3.0 * RATE / 4096.0) as usize {
+        g.generate(&mut buf);
+        add_noise(&mut rng, &mut buf, var);
+        for v in buf.iter_mut() {
+            *v += dc;
+        }
+        out.clear();
+        Receiver::process(&mut rx, &buf, &mut out);
+        d.append(&mut out.decodes);
+    }
+    assert!(
+        has(
+            &d,
+            &format!("TETRA cell MCC {MCC} MNC {MNC}, colour code {CC}")
+        ),
+        "{:?} {:?}",
+        d.iter().map(|x| &x.summary).collect::<Vec<_>>(),
+        rx.counts()
+    );
+}
+
+/// The first second of a real recording (392.775 MHz, a cell of MCC 401 MNC 11), resampled to 72 kHz with the
+/// recording's DC spike kept: the carrier sits on the spike (tests/data/README.md).
+#[test]
+fn real_recording_with_dc() {
+    let raw = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/tetra_392775_72k_dc.cs8"
+    ));
+    let iq: Vec<Complex32> = raw
+        .chunks_exact(2)
+        .map(|c| Complex32::new(f32::from(c[0] as i8) / 128.0, f32::from(c[1] as i8) / 128.0))
+        .collect();
+    let mut rx = TetraReceiver::new();
+    let mut out = RxOutput::default();
+    Receiver::process(&mut rx, &iq, &mut out);
+    let s: Vec<&str> = out.decodes.iter().map(|x| x.summary.as_str()).collect();
+    assert!(
+        has(&out.decodes, "TETRA cell MCC 401 MNC 11, colour code 43"),
+        "{s:#?} {:?}",
+        rx.counts()
+    );
+    let (ok, bad, _, _) = rx.counts();
+    assert!(ok >= 50 && bad <= 2, "{:?}", rx.counts());
+}

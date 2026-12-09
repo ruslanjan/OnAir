@@ -295,6 +295,14 @@ impl TetraReceiver {
         let n = self.buf.len();
         self.x.clear();
         self.x.extend_from_slice(&self.buf);
+        // A radio's DC spike on a carrier at the centre pulls the fourth-power frequency estimate off and no slot is
+        // found. pi/4-DQPSK has no component at 0 Hz, so the mean of the block is removed.
+        if n > 0 {
+            let mean = self.x.iter().sum::<Complex32>() / n as f32;
+            for v in self.x.iter_mut() {
+                *v -= mean;
+            }
+        }
         let mut y = std::mem::take(&mut self.y);
         filter(&self.x, &self.h, &mut y);
         let f1 = freq_estimate(&y);
