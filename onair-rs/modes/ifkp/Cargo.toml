@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-ifkp"
-description = "OnAir modes: ifkp"
+description = "OnAir modes: IFKP (fldigi incremental frequency keying)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+onair-mode-cw.workspace = true
+rustfft.workspace = true
