@@ -484,63 +484,7 @@ pub fn line_plot(
 
 /// Test helpers shared by the module tests.
 #[cfg(test)]
-pub mod testutil {
-    use super::Rng;
-
-    /// Adds white noise so that the SNR in `bw_hz` is `snr_db` for a real signal of mean power `sig_power`
-    /// (the C++ `addNoiseSnr`).
-    pub fn add_noise_snr(
-        x: &mut [f32],
-        fs: f64,
-        snr_db: f64,
-        bw_hz: f64,
-        seed: u32,
-        sig_power: f64,
-    ) {
-        let mut r = Rng::new(seed);
-        let sg = (sig_power / 10f64.powf(snr_db / 10.0) * (fs / 2.0) / bw_hz).sqrt();
-        for v in x.iter_mut() {
-            *v = (f64::from(*v) + sg * r.gauss()) as f32;
-        }
-    }
-
-    pub fn noise_only(n: usize, sigma: f64, seed: u32) -> Vec<f32> {
-        let mut r = Rng::new(seed);
-        (0..n).map(|_| (sigma * r.gauss()) as f32).collect()
-    }
-}
+pub mod testutil;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn fano_round_trip() {
-        let data: Vec<u8> = (0..42).map(|i| ((i * 7 + 3) % 5 == 0) as u8).collect();
-        let mut reg = 0u32;
-        let mut llr = Vec::new();
-        for i in 0..73 {
-            let b = if i < 42 { data[i] } else { 0 };
-            reg = (reg << 1) | u32::from(b);
-            let (p, q) = conv_bits(reg);
-            llr.push(if p == 1 { 3.0 } else { -3.0 });
-            llr.push(if q == 1 { 3.0 } else { -3.0 });
-        }
-        assert_eq!(fano(&llr, 73, 42, 100_000).unwrap(), data);
-        assert!(fano(&llr[..10], 73, 42, 100).is_none());
-    }
-
-    #[test]
-    fn morse_and_pictures() {
-        assert_eq!(
-            morse_tokens("cq  de <SK>"),
-            vec!["C", "Q", " ", "D", "E", " ", "<SK>"]
-        );
-        assert_eq!(morse_decode("-.-."), Some("C"));
-        let img = spectrogram("k", "t", &[vec![0.0, 1.0], vec![2.0]], 0.0, 2.0).unwrap();
-        assert!(img.is_valid());
-        let p = line_plot("p", "t", &[&[1.0, f32::NAN, 3.0]], 50, 20).unwrap();
-        assert!(p.is_valid());
-        assert!(line_plot("p", "t", &[&[]], 50, 20).is_none());
-    }
-}
+mod tests;
