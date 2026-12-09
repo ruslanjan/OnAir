@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+onair_pager = { path = "../../../rust/onair_pager" }
+rustfft.workspace = true

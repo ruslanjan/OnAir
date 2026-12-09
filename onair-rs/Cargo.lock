@@ -2935,6 +2935,8 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair_pager",
+ "rustfft",
 ]
 
 [[package]]
