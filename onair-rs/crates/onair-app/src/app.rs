@@ -12,6 +12,9 @@ use crate::engine_slot::EngineSlot;
 use crate::format::{
     format_rate, mode_band, offset_from_pixel, pixel_from_offset, snap_offset, tuning_step,
 };
+use crate::panels::{
+    EngineHost, Panel as PlatformPanel, PanelCtx, PanelGroup, Requests, storage_key,
+};
 use crate::settings::{FFT_SIZES, STORAGE_KEY, Settings, SourceType, Theme, default_frequency};
 use crate::shot::Shot;
 use crate::widgets::about::about_window;
@@ -21,7 +24,7 @@ use crate::widgets::spectrum::{Band, SpectrumParams, SpectrumView};
 use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar};
 use crate::widgets::waterfall::{MAX_COLUMNS, Waterfall};
 use egui::{Align2, Color32, Panel, RichText, Sense, Stroke, Ui, ViewportCommand, pos2};
-use onair_core::{Hz, ModeId, SourceKind};
+use onair_core::{Decode, Hz, ModeId, SourceKind, Station, TextOut};
 use onair_engine::{Command, EngineConfig, Snapshot};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -48,6 +51,7 @@ struct Sent {
     volume: Option<f32>,
     muted: Option<bool>,
     fft: Option<usize>,
+    station: Option<Station>,
 }
 
 /// Most decodes taken from the engine per frame.
@@ -89,6 +93,14 @@ pub struct OnAirApp {
     about_open: bool,
     theme_applied: Option<Theme>,
     shot: Option<Shot>,
+    /// The platform panels (`panels::all`).
+    panels: Vec<Box<dyn PlatformPanel>>,
+    /// The decodes and text of this frame, for the panels.
+    frame_decodes: Vec<Decode>,
+    frame_text: Vec<TextOut>,
+    /// The last `Snapshot::tune_seq` the top bar took.
+    tune_seq: u64,
+    station_open: bool,
 }
 
 impl OnAirApp {
@@ -121,7 +133,21 @@ impl OnAirApp {
             about_open: false,
             theme_applied: None,
             shot,
+            panels: crate::panels::all(),
+            frame_decodes: Vec::new(),
+            frame_text: Vec::new(),
+            tune_seq: 0,
+            station_open: false,
         };
+        if let Some(st) = cc.storage
+            && app.shot.is_none()
+        {
+            for p in &mut app.panels {
+                if let Some(text) = st.get_string(&storage_key(p.id())) {
+                    p.load(&text);
+                }
+            }
+        }
         if !opts.no_engine {
             app.spawn_engine(opts.autostart);
         }
@@ -147,6 +173,7 @@ impl OnAirApp {
             unpaced: false,
         };
         self.engine = EngineSlot::spawn(cfg, start_now);
+        self.tune_seq = 0;
         self.sent = Sent {
             source: Some(source),
             mode: Some(self.s.mode),
@@ -157,7 +184,25 @@ impl OnAirApp {
         self.waterfall.clear();
         self.spectrum.reset_peak();
         self.send_saved_params();
+        self.attach_panels();
         self.poke();
+    }
+
+    /// Give each panel the new engine (its taps and the decode injector).
+    fn attach_panels(&mut self) {
+        if !self.engine.is_ok() {
+            return;
+        }
+        let injector = self.engine.decode_injector();
+        let engine = &mut self.engine;
+        let mut add = |t| engine.add_tap(t);
+        let mut host = EngineHost {
+            add: &mut add,
+            injector,
+        };
+        for p in &mut self.panels {
+            p.attach(&mut host);
+        }
     }
 
     /// Send the settings the user changed earlier for the current mode.
@@ -248,6 +293,11 @@ impl OnAirApp {
         push!(gain, s.gain(), Command::SetGain(s.gain()));
         push!(volume, s.volume, Command::SetVolume(s.volume));
         push!(muted, s.muted, Command::SetMute(s.muted));
+        push!(
+            station,
+            s.station.clone(),
+            Command::SetStation(s.station.clone())
+        );
         if self.sent.fft != Some(s.fft_size) && self.send(Command::SetFftSize(s.fft_size)) {
             self.sent.fft = Some(s.fft_size);
             self.waterfall.clear();
@@ -259,10 +309,27 @@ impl OnAirApp {
     fn poll(&mut self) {
         let had_engine = self.engine.is_ok();
         if let Some(snap) = self.engine.snapshot() {
+            if snap.tune_seq != self.tune_seq {
+                // the engine tuned by itself (a receiver or a tap): follow it
+                self.tune_seq = snap.tune_seq;
+                if snap.center.is_finite() && snap.center > 0.0 {
+                    self.s.center = snap.center;
+                    self.sent.center = Some(snap.center);
+                }
+                self.s.offset = snap.offset;
+                self.sent.offset = Some(snap.offset);
+            }
             self.snap = snap;
             let d = self.engine.take_decodes(DECODES_PER_FRAME);
+            let t = self.engine.take_text(TEXT_PER_FRAME);
+            self.frame_decodes.clear();
+            self.frame_text.clear();
+            if !self.panels.is_empty() {
+                self.frame_decodes.extend_from_slice(&d);
+                self.frame_text.extend_from_slice(&t);
+            }
             self.decodes.log.extend(d);
-            self.text.push(self.engine.take_text(TEXT_PER_FRAME));
+            self.text.push(t);
         } else if had_engine {
             // the engine failed just now: show it as stopped
             self.snap = Arc::new(Snapshot::default());
@@ -335,6 +402,10 @@ impl OnAirApp {
                     ui.close();
                     self.open_file();
                 }
+                if ui.button("Station…").clicked() {
+                    ui.close();
+                    self.station_open = true;
+                }
                 ui.separator();
                 if ui.button("Quit").clicked() {
                     ui.close();
@@ -392,6 +463,24 @@ impl OnAirApp {
                     });
                 });
             });
+            for g in PanelGroup::ALL {
+                if !self.panels.iter().any(|p| p.group() == g) {
+                    continue;
+                }
+                ui.menu_button(g.name(), |ui| {
+                    for p in self.panels.iter().filter(|p| p.group() == g) {
+                        let id = p.id().to_owned();
+                        let mut open = self.s.open_panels.contains(&id);
+                        if ui.checkbox(&mut open, p.title()).changed() {
+                            if open {
+                                self.s.open_panels.insert(id);
+                            } else {
+                                self.s.open_panels.remove(&id);
+                            }
+                        }
+                    }
+                });
+            }
             ui.menu_button("Help", |ui| {
                 if ui.button("About OnAir").clicked() {
                     ui.close();
@@ -499,6 +588,79 @@ impl OnAirApp {
         }
     }
 
+    /// Run the platform panels: `tick` for all, a window for each open one;
+    /// then do what they asked for.
+    fn run_panels(&mut self, ctx: &egui::Context) {
+        if self.panels.is_empty() {
+            return;
+        }
+        let snap = Arc::clone(&self.snap);
+        let mut req = Requests::default();
+        let mut panels = std::mem::take(&mut self.panels);
+        for p in &mut panels {
+            let mut cx = PanelCtx {
+                snapshot: &snap,
+                new_decodes: &self.frame_decodes,
+                new_text: &self.frame_text,
+                mode: self.s.mode,
+                center: self.s.center,
+                offset: self.s.offset,
+                station: &self.s.station,
+                requests: &mut req,
+            };
+            p.tick(&mut cx);
+            let id = p.id().to_owned();
+            let mut open = self.s.open_panels.contains(&id);
+            if !open {
+                continue;
+            }
+            egui::Window::new(p.title().to_owned())
+                .id(egui::Id::unique(("platform-panel", p.id())))
+                .open(&mut open)
+                .default_size([420.0, 320.0])
+                .resizable(true)
+                .show(ctx, |ui| p.ui(ui, &mut cx));
+            if !open {
+                self.s.open_panels.remove(&id);
+            }
+        }
+        self.panels = panels;
+        // the decodes go to the panels once
+        self.frame_decodes.clear();
+        self.frame_text.clear();
+        if let Some(m) = req.mode
+            && onair_modes::registry::info(m).is_some()
+            && m != self.s.mode
+        {
+            self.s.mode = m;
+            self.mode_changed();
+        }
+        if let Some(c) = req.center {
+            self.s.center = c;
+        }
+        if let Some(o) = req.offset {
+            self.set_offset(o);
+        }
+        if let Some(st) = req.station {
+            self.s.station = st;
+        }
+        for c in req.commands {
+            self.send(c);
+        }
+    }
+
+    /// The mode changed (picker or panel): reset what belongs to the old mode.
+    fn mode_changed(&mut self) {
+        self.s.center = default_frequency(self.s.mode);
+        self.s.offset = 0.0;
+        self.spectrum.reset_peak();
+        self.text.clear();
+        if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
+            self.s.source.test_mode = self.s.mode;
+            self.apply_source();
+        }
+    }
+
     fn central(&mut self, ui: &mut Ui) {
         let band = self.band();
         let snap = Arc::clone(&self.snap);
@@ -595,14 +757,7 @@ impl eframe::App for OnAirApp {
             .show(ui, |ui| toolbar(ui, s, &st, text))
             .inner;
         if tb.mode_changed {
-            self.s.center = default_frequency(self.s.mode);
-            self.s.offset = 0.0;
-            self.spectrum.reset_peak();
-            self.text.clear();
-            if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
-                self.s.source.test_mode = self.s.mode;
-                self.apply_source();
-            }
+            self.mode_changed();
         }
         if tb.browse_file {
             self.open_file();
@@ -627,6 +782,8 @@ impl eframe::App for OnAirApp {
         }
         egui::CentralPanel::default().show(ui, |ui| self.central(ui));
         about_window(&ctx, &mut self.about_open);
+        station_window(&ctx, &mut self.station_open, &mut self.s.station);
+        self.run_panels(&ctx);
 
         self.sync();
 
@@ -642,6 +799,11 @@ impl eframe::App for OnAirApp {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         if self.shot.is_none() {
             eframe::set_value(storage, STORAGE_KEY, &self.s);
+            for p in &self.panels {
+                if let Some(text) = p.save() {
+                    storage.set_string(&storage_key(p.id()), text);
+                }
+            }
         }
     }
 
@@ -650,10 +812,93 @@ impl eframe::App for OnAirApp {
     }
 }
 
+/// The user's station: call sign, position, height. The engine gives it to
+/// the receivers; the platform panels read it.
+fn station_window(ctx: &egui::Context, open: &mut bool, st: &mut Station) {
+    egui::Window::new("Station")
+        .id(egui::Id::unique("station-window"))
+        .open(open)
+        .resizable(false)
+        .show(ctx, |ui| {
+            egui::Grid::new("station-grid")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    ui.label("Call sign");
+                    let mut call = st.callsign.clone();
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut call).desired_width(120.0))
+                        .changed()
+                    {
+                        st.callsign = call.trim().to_uppercase();
+                    }
+                    ui.end_row();
+                    let mut known = st.position.is_some();
+                    ui.label("Position");
+                    ui.checkbox(&mut known, "known");
+                    ui.end_row();
+                    let (mut lat, mut lon) = st.position.unwrap_or((0.0, 0.0));
+                    ui.label("Latitude");
+                    ui.add_enabled(
+                        known,
+                        egui::DragValue::new(&mut lat)
+                            .range(-90.0..=90.0)
+                            .speed(0.001)
+                            .max_decimals(5)
+                            .suffix("°"),
+                    );
+                    ui.end_row();
+                    ui.label("Longitude");
+                    ui.add_enabled(
+                        known,
+                        egui::DragValue::new(&mut lon)
+                            .range(-180.0..=180.0)
+                            .speed(0.001)
+                            .max_decimals(5)
+                            .suffix("°"),
+                    );
+                    ui.end_row();
+                    *st = if known {
+                        st.clone().at(lat, lon)
+                    } else {
+                        Station {
+                            position: None,
+                            ..st.clone()
+                        }
+                    };
+                    ui.label("Height");
+                    ui.add(
+                        egui::DragValue::new(&mut st.altitude_m)
+                            .range(-500.0..=10_000.0)
+                            .suffix(" m"),
+                    );
+                    ui.end_row();
+                    ui.label("Locator");
+                    ui.monospace(st.locator().unwrap_or_else(|| "--".to_owned()));
+                    ui.end_row();
+                });
+        });
+}
+
 #[cfg(test)]
 impl OnAirApp {
     fn waterfall_width(&self) -> usize {
         self.waterfall.width()
+    }
+
+    pub(crate) fn test_add_panel(&mut self, p: Box<dyn PlatformPanel>, open: bool) {
+        if open {
+            self.s.open_panels.insert(p.id().to_owned());
+        }
+        self.panels.push(p);
+    }
+
+    /// Decodes as if the engine gave them this frame (no engine in tests).
+    pub(crate) fn test_push_decodes(&mut self, d: Vec<Decode>) {
+        self.frame_decodes = d;
+    }
+
+    pub(crate) fn test_panel_state(&self) -> (Hz, Option<String>) {
+        (self.s.offset, self.panels.last().and_then(|p| p.save()))
     }
 }
 

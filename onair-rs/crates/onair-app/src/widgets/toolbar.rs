@@ -49,6 +49,8 @@ pub struct ToolbarText {
     test_search: String,
     /// The RTL-SDR dongles on USB (index, name); None = not looked yet.
     rtl_devices: Option<Vec<(u32, String)>>,
+    /// The other radios (`onair_sdr::list_devices`); None = not looked yet.
+    sdr_devices: Option<Vec<onair_sdr::DeviceInfo>>,
 }
 
 pub fn toolbar(
@@ -217,6 +219,67 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut ToolbarOut, text: &mut
     let enter =
         |r: &egui::Response| r.lost_focus() && r.ctx.input(|i| i.key_pressed(egui::Key::Enter));
     match f.kind {
+        SourceType::Device => {
+            let devices = text.sdr_devices.get_or_insert_with(onair_sdr::list_devices);
+            let current = devices
+                .iter()
+                .find(|d| d.driver == f.device_driver && d.args == f.device_args)
+                .map(|d| d.name.clone())
+                .unwrap_or_else(|| {
+                    if f.device_driver.is_empty() {
+                        "(choose)".to_owned()
+                    } else {
+                        f.device_driver.clone()
+                    }
+                });
+            let before = (f.device_driver.clone(), f.device_args.clone());
+            egui::ComboBox::from_id_salt("sdr-device-picker")
+                .selected_text(current)
+                .width(200.0)
+                .show_ui(ui, |ui| {
+                    for d in devices.iter() {
+                        if ui
+                            .selectable_label(
+                                d.driver == f.device_driver && d.args == f.device_args,
+                                &d.name,
+                            )
+                            .clicked()
+                        {
+                            f.device_driver = d.driver.clone();
+                            f.device_args = d.args.clone();
+                        }
+                    }
+                    if !devices.is_empty() {
+                        ui.separator();
+                    }
+                    ui.weak("Drivers");
+                    for drv in onair_sdr::drivers() {
+                        if ui.selectable_label(f.device_driver == *drv, *drv).clicked() {
+                            f.device_driver = (*drv).to_owned();
+                        }
+                    }
+                    if onair_sdr::drivers().is_empty() {
+                        ui.weak("No radio drivers yet");
+                    }
+                });
+            if (f.device_driver.clone(), f.device_args.clone()) != before {
+                out.apply_source = true;
+            }
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut f.device_args)
+                    .id_salt("sdr-device-args")
+                    .hint_text("arguments")
+                    .desired_width(140.0),
+            );
+            out.apply_source |= enter(&r);
+            if ui
+                .button("Refresh")
+                .on_hover_text("Look for radios again")
+                .clicked()
+            {
+                text.sdr_devices = Some(onair_sdr::list_devices());
+            }
+        }
         SourceType::TestSignal => {
             ui.checkbox(&mut f.test_follows_mode, "of the mode")
                 .on_hover_text("The test signal follows the selected mode");

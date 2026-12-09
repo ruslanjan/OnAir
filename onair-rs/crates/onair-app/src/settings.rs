@@ -6,9 +6,9 @@
 
 use crate::colormap::ColorMap;
 use crate::format::{parse_freq_mhz, parse_rate};
-use onair_core::{Hz, ModeId, SourceKind};
+use onair_core::{Hz, ModeId, SourceKind, Station};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The mode the app starts in.
 pub const DEFAULT_MODE: ModeId = ModeId("fm");
@@ -45,14 +45,17 @@ pub enum SourceType {
     RtlTcp,
     /// RTL-SDR on USB, without rtl_tcp.
     RtlUsb,
+    /// Another radio, through `onair-sdr` (driver key and arguments).
+    Device,
 }
 
 impl SourceType {
-    pub const ALL: [SourceType; 4] = [
+    pub const ALL: [SourceType; 5] = [
         SourceType::TestSignal,
         SourceType::File,
         SourceType::RtlUsb,
         SourceType::RtlTcp,
+        SourceType::Device,
     ];
 
     pub fn name(self) -> &'static str {
@@ -61,6 +64,7 @@ impl SourceType {
             SourceType::File => "IQ file",
             SourceType::RtlTcp => "rtl_tcp",
             SourceType::RtlUsb => "RTL-SDR (USB)",
+            SourceType::Device => "Other radio",
         }
     }
 }
@@ -83,6 +87,10 @@ pub struct SourceForm {
     pub rtl_port: u16,
     /// Number of the RTL-SDR on USB (0 = the first found).
     pub rtl_usb_index: u32,
+    /// Driver key of another radio (`onair_sdr::drivers`).
+    pub device_driver: String,
+    /// Arguments of that radio ("serial=...", "host=...:port").
+    pub device_args: String,
 }
 
 impl Default for SourceForm {
@@ -98,6 +106,8 @@ impl Default for SourceForm {
             rtl_host: "127.0.0.1".to_owned(),
             rtl_port: 1234,
             rtl_usb_index: 0,
+            device_driver: String::new(),
+            device_args: String::new(),
         }
     }
 }
@@ -142,6 +152,16 @@ impl SourceForm {
                     port: self.rtl_port,
                 })
             }
+            SourceType::Device => {
+                let driver = self.device_driver.trim();
+                if driver.is_empty() {
+                    return Err("choose a radio".to_owned());
+                }
+                Ok(SourceKind::Device {
+                    driver: driver.to_owned(),
+                    args: self.device_args.trim().to_owned(),
+                })
+            }
             SourceType::RtlUsb => Ok(SourceKind::RtlUsb {
                 index: self.rtl_usb_index,
             }),
@@ -174,6 +194,10 @@ pub struct Settings {
     pub show_decodes: bool,
     /// Receiver settings the user changed: mode id -> key -> value.
     pub params: BTreeMap<String, BTreeMap<String, String>>,
+    /// The user's station (the engine gives it to the receivers).
+    pub station: Station,
+    /// The ids of the platform panels that are open (`panels::Panel::id`).
+    pub open_panels: BTreeSet<String>,
 }
 
 impl Default for Settings {
@@ -198,6 +222,8 @@ impl Default for Settings {
             wf_max_db: -40.0,
             show_decodes: true,
             params: BTreeMap::new(),
+            station: Station::default(),
+            open_panels: BTreeSet::new(),
         }
     }
 }
@@ -215,6 +241,12 @@ impl Settings {
         self.mode = mode.unwrap_or(DEFAULT_MODE);
         self.source.test_mode = known_mode(self.source.test_mode).unwrap_or(self.mode);
         self.params.retain(|_, v| !v.is_empty());
+        if let Some((lat, lon)) = self.station.position {
+            self.station = self.station.clone().at(lat, lon);
+        }
+        if !self.station.altitude_m.is_finite() {
+            self.station.altitude_m = 0.0;
+        }
         if !FFT_SIZES.contains(&self.fft_size) {
             self.fft_size = d.fft_size;
         }
@@ -306,6 +338,17 @@ mod tests {
         f.kind = SourceType::RtlUsb;
         f.rtl_usb_index = 1;
         assert_eq!(f.to_kind(), Ok(SourceKind::RtlUsb { index: 1 }));
+        f.kind = SourceType::Device;
+        assert!(f.to_kind().is_err());
+        f.device_driver = " hackrf ".into();
+        f.device_args = "serial=925f".into();
+        assert_eq!(
+            f.to_kind(),
+            Ok(SourceKind::Device {
+                driver: "hackrf".into(),
+                args: "serial=925f".into()
+            })
+        );
     }
 
     #[test]
