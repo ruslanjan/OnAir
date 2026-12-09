@@ -2925,6 +2925,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-halow",
 ]
 
 [[package]]
