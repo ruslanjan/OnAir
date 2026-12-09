@@ -1,87 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Tests of the audio clean-up pop-up, Radio settings and the Tuner
+//! Tests of Radio settings and the Tuner
 //! section: headless frames, and the commands that a click sends.
 
 use crate::settings::{Settings, SourceType};
-use crate::widgets::cleanup::cleanup_popup;
 use crate::widgets::radio_settings::{RadioUi, radio_settings};
 use crate::widgets::tuner::{TunerUi, rate_row, second_mode};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use onair_core::{DirectSampling, ModeId};
-use onair_engine::{AudioProfile, CleanupBank, CleanupChoice, Command, SecondSpec, Snapshot};
+use onair_engine::{Command, SecondSpec, Snapshot};
 
 /// The combo box that shows `text`.
 fn combo<'a, S>(h: &'a Harness<'_, S>, text: &'a str) -> egui_kittest::Node<'a> {
     h.get_by(move |n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v == text))
-}
-
-type CleanupState = (CleanupBank, bool, Vec<Command>);
-
-fn cleanup_harness(mode: ModeId) -> Harness<'static, CleanupState> {
-    Harness::builder().with_size(egui::vec2(560.0, 560.0)).build_ui_state(
-        move |ui, (bank, adv, out): &mut CleanupState| cleanup_popup(ui, bank, adv, mode, None, out),
-        (CleanupBank::default(), false, Vec::new()),
-    )
-}
-
-#[test]
-fn cleanup_popup_sends_its_commands() {
-    let mut h = cleanup_harness(ModeId("dmr"));
-    h.run();
-    combo(&h, "Automatic (Digital voice)");
-    h.get_by_label("Voice noise remover (neural)");
-    h.get_by_label("On").click();
-    h.run();
-    let last = h.state().2.last().cloned();
-    match last {
-        Some(Command::SetCleanup { profile, settings }) => {
-            assert_eq!(profile, AudioProfile::DigitalVoice);
-            assert!(settings.master);
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(h.state().0.get(AudioProfile::DigitalVoice).master);
-    // Advanced: every switch of the chain
-    h.get_by_label("Advanced").click();
-    h.run();
-    assert!(h.state().1);
-    for l in [
-        "Noise reduction",
-        "Auto notch",
-        "Manual notch",
-        "Remove CTCSS/DCS tone",
-        "Leveller",
-        "Do not boost the noise between transmissions",
-        "Silence gate",
-        "Voice emphasis",
-        "De-esser",
-        "Record the cleaned sound",
-    ] {
-        h.get_by_label(l);
-    }
-    h.get_by_label("Silence gate").click();
-    h.run();
-    assert!(matches!(h.state().2.last(), Some(Command::SetCleanup { settings, .. }) if settings.gate));
-    h.get_by_label("Reset to the preset").click();
-    h.run();
-    let s = h.state().0.get(AudioProfile::DigitalVoice);
-    assert!(s.master && !s.gate, "the preset, with On kept");
-    // a chosen kind
-    combo(&h, "Automatic (Digital voice)").click();
-    h.run();
-    h.get_by_label("SSB / HF").click();
-    h.run();
-    assert!(
-        h.state()
-            .2
-            .iter()
-            .any(|c| matches!(c, Command::SetCleanupChoice { mode: ModeId("dmr"), choice: CleanupChoice::Profile(AudioProfile::Ssb) }))
-    );
-    combo(&h, "SSB / HF");
 }
 
 fn snap_rtl() -> Snapshot {
@@ -188,38 +122,31 @@ fn tuner_rate_and_second_mode() {
 #[test]
 fn old_settings_load_with_the_new_defaults() {
     let s: Settings = serde_json::from_str::<Settings>(r#"{"mode":"fm","sample_rate":-5}"#).unwrap().sanitized();
-    assert_eq!(s.cleanup, CleanupBank::default());
     assert_eq!(s.sample_rate, None);
     assert!(!s.second.on && s.radio_presets.is_empty());
     let mut n = Settings { sample_rate: Some(2.4e6), ..Settings::default() };
     n.radio.decimation = 4;
-    n.cleanup.choose("fm", CleanupChoice::Profile(AudioProfile::Nfm));
     let back: Settings = serde_json::from_str(&serde_json::to_string(&n).unwrap()).unwrap();
     assert_eq!(back, n);
 }
 
-/// The whole window with Radio settings and the clean-up pop-up open.
+/// The whole window with Radio settings open.
 #[test]
 fn headless_window_with_the_new_parts() {
     use crate::app::{OnAirApp, Options};
     use eframe::App as _;
-    for show in ["radio", "cleanup"] {
-        let ctx = egui::Context::default();
-        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        let opts = Options { no_engine: true, show: Some(show.into()), ..Options::default() };
-        let mut app = OnAirApp::new(&cc, opts);
-        let mut frame = eframe::Frame::_new_kittest();
-        for _ in 0..4 {
-            let input = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 1000.0))),
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| app.ui(ui, &mut frame));
-            out.textures_delta.clear();
-            assert!(!ctx.tessellate(out.shapes, out.pixels_per_point).is_empty());
-        }
-        if show == "cleanup" {
-            assert!(egui::Popup::is_id_open(&ctx, crate::widgets::cleanup::popup_id()));
-        }
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let opts = Options { no_engine: true, show: Some("radio".into()), ..Options::default() };
+    let mut app = OnAirApp::new(&cc, opts);
+    let mut frame = eframe::Frame::_new_kittest();
+    for _ in 0..4 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 1000.0))),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| app.ui(ui, &mut frame));
+        out.textures_delta.clear();
+        assert!(!ctx.tessellate(out.shapes, out.pixels_per_point).is_empty());
     }
 }

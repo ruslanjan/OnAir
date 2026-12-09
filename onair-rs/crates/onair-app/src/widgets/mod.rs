@@ -4,7 +4,6 @@
 //! The parts of the window.
 
 pub mod about;
-pub mod cleanup;
 pub mod codecs;
 pub mod decodes;
 pub mod mode_picker;

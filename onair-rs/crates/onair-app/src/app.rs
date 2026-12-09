@@ -56,8 +56,8 @@ pub struct Options {
     pub device: Option<String>,
     /// Start the sweep of these bands (MHz) once the receiver runs.
     pub sweep: Option<String>,
-    /// Open a part for a screenshot: "cleanup" (the audio clean-up pop-up)
-    /// or "radio" (Radio settings of the left panel).
+    /// Open a part for a screenshot: "radio" (Radio settings of the left
+    /// panel) or "tuner" (the Tuner section).
     pub show: Option<String>,
 }
 
@@ -79,7 +79,6 @@ struct Sent {
     ppm: Option<f64>,
     radio: Option<onair_core::RadioSettings>,
     rate: Option<Option<f64>>,
-    cleanup: Option<onair_engine::CleanupBank>,
     second: Option<Option<onair_engine::SecondSpec>>,
 }
 
@@ -188,7 +187,7 @@ pub struct OnAirApp {
     /// the panels in this frame (see `panels::PanelCtx::new_memories`).
     memories_next: Vec<crate::panels::NewMemory>,
     memories_in: Vec<crate::panels::NewMemory>,
-    /// The audio clean-up pop-up, Radio settings and the Tuner section.
+    /// Radio settings and the Tuner section.
     more: more::MoreUi,
 }
 
@@ -329,7 +328,6 @@ impl OnAirApp {
             recording: self.recording(),
             adc_peak_db: self.snap.adc_peak_db,
             listen: self.band().center + self.s.offset,
-            cleanup_on: self.s.cleanup.settings_for(self.s.mode.0).master,
         };
         let s = &mut self.s;
         let text = &mut self.toolbar_text;
@@ -346,7 +344,6 @@ impl OnAirApp {
         if let Some(f) = tb.tune {
             self.tune_to(f, false);
         }
-        self.cleanup_popup(ui, tb.cleanup_button, tb.cleanup_clicked);
         if tb.start {
             self.start();
         }

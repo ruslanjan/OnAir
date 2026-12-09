@@ -237,10 +237,6 @@ pub struct Settings {
     pub ui_scale: f32,
     /// The extra folder for the voice codec plug-ins (Help > Voice codecs); empty: none.
     pub codec_dir: String,
-    /// Audio clean-up: the settings of each kind of sound and the choice per mode.
-    pub cleanup: onair_engine::CleanupBank,
-    /// The audio clean-up pop-up shows its Advanced tab.
-    pub cleanup_advanced: bool,
     /// The radio settings (Radio settings of the left panel).
     pub radio: onair_core::RadioSettings,
     /// The radio settings saved as presets (`onair_store::preset` text).
@@ -295,8 +291,6 @@ impl Default for Settings {
             start_on_launch: false,
             ui_scale: 1.0,
             codec_dir: String::new(),
-            cleanup: onair_engine::CleanupBank::default(),
-            cleanup_advanced: false,
             radio: onair_core::RadioSettings::default(),
             radio_presets: Vec::new(),
             sample_rate: None,

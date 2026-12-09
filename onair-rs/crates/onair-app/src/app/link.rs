@@ -151,7 +151,6 @@ impl OnAirApp {
         }
         push!(radio, s.radio.clone(), Command::SetRadioSettings(s.radio.clone()));
         push!(rate, s.sample_rate, Command::SetSampleRate(s.sample_rate));
-        push!(cleanup, s.cleanup.clone(), Command::SetCleanupBank(s.cleanup.clone()));
         if self.sent.second != Some(s.second.spec()) && (s.second.on || self.sent.second.is_some()) {
             // the second mode is sent once the user ran it (off is the engine's own default)
             if self.send(Command::SetSecondMode(s.second.spec())) {
