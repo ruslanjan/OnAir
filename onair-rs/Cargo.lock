@@ -2501,7 +2501,12 @@ dependencies = [
 name = "onair-geo"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
  "onair-core",
+ "png",
+ "rustls",
+ "sgp4",
+ "ureq",
 ]
 
 [[package]]
@@ -3396,7 +3401,7 @@ dependencies = [
 name = "onair-prop"
 version = "0.1.0"
 dependencies = [
- "onair-core",
+ "serde",
 ]
 
 [[package]]
