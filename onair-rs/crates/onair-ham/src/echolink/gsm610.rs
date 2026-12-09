@@ -10,6 +10,9 @@
 //! Frame: 160 samples of 16-bit PCM at 8 kHz (20 ms) <-> 33 bytes: a 4-bit 0xD signature and the 260 coded bits, most significant bit
 //! first (the libgsm "gsm_frame" layout, RTP payload type 3, RFC 3551 section 4.5.8).
 
+// The loops keep the index form of the standard, so that they are easy to compare with it.
+#![allow(clippy::needless_range_loop)]
+
 pub const FRAME_SAMPLES: usize = 160;
 pub const FRAME_BYTES: usize = 33;
 
