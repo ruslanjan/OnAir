@@ -209,6 +209,12 @@ pub struct PanelCtx<'a> {
     /// The user asked on the spectrum to identify the signal in this region
     /// (low and high edge, Hz from the centre). The identifier panel takes it.
     pub identify: Option<(Hz, Hz)>,
+    /// The user asked on the spectrum to identify all the signals of the
+    /// span. The search panel takes it.
+    pub identify_all: bool,
+    /// The "Whole span" and "Follow calls" switches above the spectrum.
+    pub whole_span: bool,
+    pub follow_calls: bool,
     /// The source the engine was told to open (None: not yet).
     pub source: Option<&'a SourceKind>,
     /// Frequencies that panels asked to keep in the last frame (the
@@ -371,6 +377,9 @@ mod tests {
             offset: 0.0,
             station: &st,
             identify: None,
+            identify_all: false,
+            whole_span: false,
+            follow_calls: false,
             source: None,
             new_memories: &[],
             requests: &mut r,

@@ -1,21 +1,48 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The search for transponders and signals.
+//! The "Wide search" panel of the platform package `wide` : whole-span decoding and call follow.
+//!
+//! * The panel's own switch: find the carriers of the span, identify each
+//!   one and give it a receiver of its mode.
+//! * "Whole span" (the button above the spectrum, `PanelCtx::whole_span`):
+//!   every carrier of the span gets a receiver of the mode of the main
+//!   receiver, without identification (the C++ `wideDecode`).
+//! * "Follow calls" (`PanelCtx::follow_calls`, the C++ `wideFollow`): the
+//!   main receiver goes to the carrier whose receiver decodes a voice call
+//!   (`onair_wide::follow`). A trunked system such as DMR Capacity Plus puts
+//!   each call on another carrier.
 
 use super::*;
+use onair_wide::follow::{Carrier, Follower};
+use std::time::Instant;
+
+/// Whole span works for a mode with a narrow channel: the bank gives each
+/// carrier a receiver, and a wide mode fills the span with one channel.
+pub fn mode_supports_whole_span(mode: ModeId) -> bool {
+    registry::lookup(mode.0).is_some_and(|d| d.info.sample_rate <= 100_000.0)
+}
 
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 #[serde(default)]
-pub(super) struct SearchSaved {
+struct SearchSaved {
     on: bool,
     cfg: AutoConfig,
 }
 
 pub(super) struct Search {
     wide: Rc<Wide>,
+    /// The panel's own switch (search with identification).
     on: bool,
     cfg: AutoConfig,
+    /// What the worker has now (None: the search is off).
+    applied: Option<AutoConfig>,
+    /// The mode forced on every carrier (Whole span, Follow calls).
+    force: String,
+    follower: Follower,
+    started: Instant,
+    /// The last tune of the follower, for the panel.
+    followed: String,
     /// The settings differ from what the worker has.
     changed: bool,
     known_mode: ModeId,
@@ -32,6 +59,11 @@ impl Search {
             wide,
             on: false,
             cfg: AutoConfig::default(),
+            applied: None,
+            force: String::new(),
+            follower: Follower::default(),
+            started: Instant::now(),
+            followed: String::new(),
             changed: false,
             known_mode: ModeId("pocsag"),
             known_mhz: 0.0,
@@ -41,9 +73,66 @@ impl Search {
         }
     }
 
-    pub(super) fn apply(&mut self) {
-        self.wide.set_auto(self.on.then(|| self.cfg.clone()));
+    /// The settings the worker must have: the panel's, with the forced mode.
+    fn wanted(&self) -> Option<AutoConfig> {
+        (self.on || !self.force.is_empty()).then(|| AutoConfig {
+            force: self.force.clone(),
+            ..self.cfg.clone()
+        })
+    }
+
+    fn apply(&mut self) {
+        self.applied = self.wanted();
+        self.wide.set_auto(self.applied.clone());
         self.changed = false;
+    }
+
+    /// Whole span and Follow calls, each frame.
+    fn sync(&mut self, cx: &mut PanelCtx<'_>) {
+        if cx.identify_all && !self.on {
+            self.on = true;
+        }
+        let forced = (cx.whole_span || cx.follow_calls) && mode_supports_whole_span(cx.mode);
+        self.force = if forced {
+            cx.mode.0.to_owned()
+        } else {
+            String::new()
+        };
+        // the settings under "Settings" wait for the Apply button
+        let mut want = self.wanted();
+        if let (Some(w), Some(a)) = (&mut want, &self.applied)
+            && self.changed
+        {
+            *w = AutoConfig {
+                force: w.force.clone(),
+                ..a.clone()
+            };
+        }
+        if want != self.applied {
+            self.applied = want;
+            self.wide.set_auto(self.applied.clone());
+        }
+        if !(cx.follow_calls && forced && cx.snapshot.running) {
+            self.follower.reset();
+            return;
+        }
+        let st = self.wide.status();
+        let carriers: Vec<Carrier> = st
+            .bank
+            .channels
+            .iter()
+            .filter(|c| c.spec.mode == cx.mode)
+            .map(|c| Carrier {
+                hz: c.spec.freq_hz,
+                voice: c.voice,
+                level_db: c.level_db,
+            })
+            .collect();
+        let now = self.started.elapsed().as_secs_f64();
+        if let Some(hz) = self.follower.pick(now, cx.center + cx.offset, &carriers) {
+            cx.tune(None, Some(hz - cx.center));
+            self.followed = format!("Followed a call to {} MHz", mhz(hz));
+        }
     }
 }
 
@@ -58,11 +147,32 @@ impl Panel for Search {
         PanelGroup::Radio
     }
 
+    fn tick(&mut self, cx: &mut PanelCtx<'_>) {
+        self.sync(cx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let st = self.wide.status();
+        if !self.force.is_empty() {
+            ui.label(format!(
+                "Whole span is on: each carrier gets a {} receiver.{}",
+                registry::name(cx.mode),
+                if cx.follow_calls {
+                    " Follow calls is on."
+                } else {
+                    ""
+                }
+            ));
+            if cx.follow_calls && !self.followed.is_empty() {
+                ui.weak(&self.followed);
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             if ui
-                .checkbox(&mut self.on, "Find and decode the carriers of the span")
+                .checkbox(
+                    &mut self.on,
+                    "Find, identify and decode the carriers of the span",
+                )
                 .changed()
             {
                 self.apply();
@@ -275,7 +385,10 @@ impl Panel for Search {
     fn load(&mut self, saved: &str) {
         if let Ok(v) = serde_json::from_str::<SearchSaved>(saved) {
             self.on = v.on;
-            self.cfg = v.cfg;
+            self.cfg = AutoConfig {
+                force: String::new(),
+                ..v.cfg
+            };
             self.apply();
         }
     }

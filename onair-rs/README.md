@@ -37,7 +37,7 @@ Sources: built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16/.ci16 .cu
 Each mode has a test-signal generator and tests that send it through the receiver with noise, frequency and clock offsets.
 [PORT_STATUS.md](PORT_STATUS.md) lists all 409 modes of the C++ app and which are ported (`python3 tools/port_status.py` writes it).
 
-Digital voice (DMR, P25, NXDN, dPMR, D-STAR, Yaesu Fusion) plays through the speech codec plug-ins that you build yourself,
+Digital voice (TETRA, DMR, P25, NXDN, dPMR, D-STAR, Yaesu Fusion) plays through the speech codec plug-ins that you build yourself,
 the same files as the C++ app uses. OnAir ships no patented codec: see [docs/CODECS.md](docs/CODECS.md).
 
 ## Adding a mode

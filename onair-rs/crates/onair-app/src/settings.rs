@@ -223,6 +223,10 @@ pub struct Settings {
     pub spec_frac: f32,
     /// Labels on the spectrum (channel, band edges).
     pub show_labels: bool,
+    /// "Whole span": every signal of the span gets a receiver of the mode.
+    pub whole_span: bool,
+    /// "Follow calls": the main receiver goes to the carrier with a voice call.
+    pub follow_calls: bool,
     /// The right panel shows only the main settings of the mode.
     pub simple: bool,
     /// The tuning step in Hz (0 = the step of the mode).
@@ -272,6 +276,8 @@ impl Default for Settings {
             zoom: 1.0,
             spec_frac: 0.42,
             show_labels: true,
+            whole_span: false,
+            follow_calls: false,
             simple: true,
             tune_step: 0.0,
             start_on_launch: false,

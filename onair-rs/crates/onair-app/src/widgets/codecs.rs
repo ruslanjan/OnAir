@@ -144,10 +144,10 @@ impl CodecsWindow {
             ui.label(m);
         }
         ui.separator();
-        ui.label(RichText::new("Build the plug-ins on your computer (outside OnAir)").strong());
+        ui.label(RichText::new("Install helper: build the plug-ins on your computer (outside OnAir)").strong());
         ui.label(
-            "In the OnAir source folder (C++ repository, tools/codec-builder), with git, cmake and a C compiler \
-             (Windows: MSYS2 MINGW64):",
+            "Run this in the OnAir source folder, with git, cmake and a C compiler (Windows: MSYS2 with gcc, cmake and ninja). \
+             The helper shows a notice and asks before it downloads the codec source.",
         );
         for (os, cmd) in onair_codecs::BUILD_COMMANDS {
             ui.horizontal(|ui| {
@@ -158,7 +158,10 @@ impl CodecsWindow {
                 }
             });
         }
-        ui.label("Type the ids (or all), read the notice, type yes. Then put the files in a codecs folder above and press Rescan.");
+        ui.label(
+            "Read the notice, type yes, then press Rescan. The files go to the first folder above; add -Out <folder> (Windows) \
+             or --out <folder> for another one. Do not commit the plug-in files to a repository.",
+        );
         ui.add_space(4.0);
         ui.label(RichText::new(onair_codecs::NOTICE).italics());
     }
