@@ -4,7 +4,7 @@
 //! The store thread and its engine tap.
 //!
 //! [`HistoryStore::open`] starts one thread that owns the history folder and
-//! the sessions file. [`HistoryStore::tap`] gives a [`StoreTap`] for the
+//! the sessions file. [`HistoryStore::feed`] gives a [`StoreFeed`] for the
 //! engine: on the engine thread it only copies a decode into a bounded queue
 //! (a full queue drops it and counts it) and keeps track of the session. The
 //! thread writes the queue in batches (every `flush_ms` or `flush_items`),
