@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+use super::*;
+
+impl Worker {
+    pub(super) fn handle(&mut self, c: Command) -> Flow {
+        self.dirty = true;
+        match c {
+            Command::Shutdown => return Flow::Quit,
+            Command::SetSource(k) => {
+                self.source_name = describe_kind(&k);
+                self.kind = k;
+                self.close_source();
+                self.finished = false;
+                self.error = None;
+                self.backoff = BACKOFF_FIRST;
+            }
+            Command::SetMode(m) => {
+                self.mode = m;
+                self.error = None;
+                self.pipeline = None;
+                self.status = RxStatus::default();
+                self.params.clear();
+                self.param_values.clear();
+                self.images.clear();
+                self.tables.clear();
+                self.images_out = Arc::default();
+                self.tables_out = Arc::default();
+                self.audio_tried = false;
+                if registry::info(m).is_none() {
+                    self.error = Some(format!("unknown mode \"{m}\""));
+                }
+                let reopen = (self.f.rate_follows_mode)(&self.kind)
+                    && self
+                        .source
+                        .as_ref()
+                        .is_some_and(|s| (s.sample_rate() - deps::source_rate(m)).abs() > 0.5);
+                if reopen {
+                    // the radio needs another rate: open() asks for it and
+                    // rebuilds the pipeline
+                    self.close_source();
+                } else if self.rate > 0.0 {
+                    self.build_pipeline();
+                }
+            }
+            Command::SetCenter(f) => {
+                if !f.is_finite() {
+                    return Flow::Go;
+                }
+                self.center = Some(f);
+                if let Some(s) = self.source.as_mut() {
+                    match s.set_center_frequency(f) {
+                        Ok(used) => {
+                            self.center = Some(used);
+                            if let Some(p) = self.pipeline.as_mut() {
+                                p.rx.reset();
+                            }
+                            self.tune_receiver();
+                        }
+                        Err(e) => self.error = Some(format!("tune: {e}")),
+                    }
+                }
+            }
+            Command::SetOffset(o) => {
+                if !o.is_finite() {
+                    return Flow::Go;
+                }
+                self.offset = o;
+                if let Some(p) = self.pipeline.as_mut() {
+                    p.mixer.set_shift(-o);
+                    p.rx.reset();
+                }
+                self.tune_receiver();
+            }
+            Command::SetParam { key, value } => self.set_param(key, value),
+            Command::SetGain(g) => {
+                self.gain = g;
+                if let Some(s) = self.source.as_mut()
+                    && let Err(e) = s.set_gain(g)
+                {
+                    self.error = Some(format!("gain: {e}"));
+                }
+            }
+            Command::Start => {
+                if !self.running {
+                    self.running = true;
+                    self.finished = false;
+                    self.retry_at = None;
+                    self.backoff = BACKOFF_FIRST;
+                    self.audio_tried = false;
+                    self.shared.idle.store(false, Ordering::Release);
+                }
+            }
+            Command::Stop => {
+                self.running = false;
+                self.close_source();
+            }
+            Command::SetDcRemoval(on) => {
+                self.dc_remove = on;
+                self.dc = Complex32::default();
+            }
+            Command::SetBiasTee(on) => {
+                self.bias_tee = Some(on);
+                if let Some(s) = self.source.as_mut()
+                    && let Err(e) = s.set_bias_tee(on)
+                {
+                    self.error = Some(format!("antenna power: {e}"));
+                }
+            }
+            Command::SetPpm(p) => {
+                if !p.is_finite() {
+                    return Flow::Go;
+                }
+                self.ppm = Some(p);
+                if let Some(s) = self.source.as_mut() {
+                    // 0 ppm on a source without the setting is no error
+                    let r = if s.controls().ppm || p != 0.0 {
+                        s.set_ppm(p)
+                    } else {
+                        Ok(())
+                    };
+                    if let Err(e) = r {
+                        self.error = Some(format!("frequency correction: {e}"));
+                    }
+                }
+            }
+            Command::SetVolume(v) => self.audio_ctl.set_volume(v),
+            Command::SetMute(m) => self.audio_ctl.set_muted(m),
+            Command::SetStation(st) => {
+                self.station = st;
+                if let Some(p) = self.pipeline.as_mut() {
+                    let (rx, st) = (&mut p.rx, &self.station);
+                    let _ = catch_unwind(AssertUnwindSafe(|| rx.set_station(st)));
+                }
+            }
+            Command::SetFftSize(n) => {
+                let n = fft_size(n);
+                if n != self.spectrum.size() {
+                    self.spectrum = Spectrum::new(n, self.rate.max(1.0), self.cfg.spectrum_fps);
+                    self.spectrum.set_averaging(SPECTRUM_AVERAGING);
+                    self.spec_out.clear();
+                }
+            }
+        }
+        Flow::Go
+    }
+    pub(super) fn close_source(&mut self) {
+        self.source = None;
+        self.retry_at = None;
+        self.pace = None;
+    }
+    pub(super) fn retryable(&self) -> bool {
+        matches!(
+            self.kind,
+            SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. } | SourceKind::Device { .. }
+        )
+    }
+    pub(super) fn schedule_retry(&mut self) {
+        self.retry_at = Some(Instant::now() + self.backoff);
+        self.backoff = (self.backoff * 2).min(BACKOFF_MAX);
+    }
+    pub(super) fn open(&mut self) {
+        self.dirty = true;
+        let (open, mode) = (&self.f.open_source, self.mode);
+        let opened =
+            guarded(mode, || open(&self.kind, mode)).unwrap_or_else(|e| Err(Error::Unsupported(e)));
+        match opened {
+            Ok(mut s) => {
+                if let Some(c) = self.center {
+                    match s.set_center_frequency(c) {
+                        Ok(used) => self.center = Some(used),
+                        Err(e) => self.error = Some(format!("tune: {e}")),
+                    }
+                }
+                if self.gain.is_some()
+                    && let Err(e) = s.set_gain(self.gain)
+                {
+                    self.error = Some(format!("gain: {e}"));
+                }
+                let controls = s.controls();
+                if let Some(on) = self.bias_tee
+                    && controls.bias_tee
+                    && let Err(e) = s.set_bias_tee(on)
+                {
+                    self.error = Some(format!("antenna power: {e}"));
+                }
+                if let Some(p) = self.ppm
+                    && controls.ppm
+                    && let Err(e) = s.set_ppm(p)
+                {
+                    self.error = Some(format!("frequency correction: {e}"));
+                }
+                self.source_name = s.describe();
+                let rate = s.sample_rate();
+                self.retry_at = None;
+                self.pace = None;
+                self.finished = false;
+                if rate.is_finite() && rate > 0.0 {
+                    if rate != self.rate || self.pipeline.is_none() {
+                        self.rate = rate;
+                        self.spectrum.set_rate(rate, self.cfg.spectrum_fps);
+                        self.build_pipeline();
+                    }
+                    let block = (rate * 0.01).clamp(256.0, 131_072.0) as usize;
+                    self.buf.resize(block, Complex32::default());
+                    let center = s.center_frequency();
+                    if let Some(p) = self.pipeline.as_mut() {
+                        let o = self.offset;
+                        let _ = catch_unwind(AssertUnwindSafe(|| p.rx.set_tuning(center, o)));
+                    }
+                    if self
+                        .error
+                        .as_deref()
+                        .is_some_and(|e| e.starts_with("source"))
+                    {
+                        self.error = None;
+                    }
+                    self.source = Some(s);
+                } else {
+                    self.error = Some(format!("source: bad sample rate {rate}"));
+                    self.running = false;
+                }
+            }
+            Err(Error::Unsupported(e)) => {
+                // a generator that does not exist yet: retrying cannot help
+                self.error = Some(format!("source: {e}"));
+                self.running = false;
+            }
+            Err(e) => {
+                self.error = Some(format!("source: {e}"));
+                if self.retryable() {
+                    self.schedule_retry();
+                } else {
+                    self.running = false;
+                }
+            }
+        }
+    }
+    /// Make the receiver of the current mode, apply the settings the user
+    /// changed and the tuning, and read its settings. An unknown mode, or a
+    /// constructor that panics (a mode not written yet), leaves no receiver
+    /// and an error.
+    pub(super) fn new_receiver(&mut self) -> Option<Box<dyn Receiver>> {
+        let make = &self.f.make_receiver;
+        let mode = self.mode;
+        let made = guarded(mode, || make(mode));
+        let mut rx = match made {
+            Ok(Some(rx)) => rx,
+            Ok(None) => {
+                self.error = Some(format!("unknown mode \"{mode}\""));
+                self.dirty = true;
+                return None;
+            }
+            Err(e) => {
+                self.error = Some(e);
+                self.dirty = true;
+                return None;
+            }
+        };
+        let center = self.tuned_center();
+        let offset = self.offset;
+        let values = &mut self.param_values;
+        let station = &self.station;
+        let mut refused = None;
+        let applied = catch_unwind(AssertUnwindSafe(|| {
+            rx.set_station(station);
+            values.retain(|(k, v)| match rx.set_param(k, v) {
+                Ok(()) => true,
+                Err(e) => {
+                    refused = Some(format!("setting {k}: {e}"));
+                    false
+                }
+            });
+            rx.set_tuning(center, offset);
+            rx.params()
+        }));
+        match applied {
+            Ok(p) => {
+                self.params = p;
+                if refused.is_some() {
+                    self.error = refused;
+                }
+            }
+            Err(e) => {
+                self.error = Some(format!(
+                    "{}: settings failed ({})",
+                    registry::name(mode),
+                    panic_text(e.as_ref())
+                ));
+                self.params.clear();
+            }
+        }
+        self.dirty = true;
+        Some(rx)
+    }
+    fn build_pipeline(&mut self) {
+        let Some(info) = registry::info(self.mode) else {
+            self.pipeline = None;
+            self.params.clear();
+            self.error = Some(format!("unknown mode \"{}\"", self.mode));
+            self.dirty = true;
+            return;
+        };
+        self.pipeline = self
+            .new_receiver()
+            .map(|rx| Pipeline::new(rx, info, self.rate, self.offset));
+    }
+    /// The centre frequency in use: the source's, or the one asked for.
+    pub(super) fn tuned_center(&self) -> Hz {
+        match (self.source.as_ref(), self.center) {
+            (Some(s), _) => s.center_frequency(),
+            (None, Some(c)) => c,
+            (None, None) => 0.0,
+        }
+    }
+    /// Tell the receiver the centre and the offset (after a retune).
+    pub(super) fn tune_receiver(&mut self) {
+        let (center, offset) = (self.tuned_center(), self.offset);
+        if let Some(p) = self.pipeline.as_mut() {
+            let rx = &mut p.rx;
+            let _ = catch_unwind(AssertUnwindSafe(|| rx.set_tuning(center, offset)));
+        }
+    }
+    /// `Command::SetParam`: change it in the receiver and remember it.
+    fn set_param(&mut self, key: String, value: String) {
+        let Some(p) = self.pipeline.as_mut() else {
+            // no receiver now: keep it for the next one
+            self.param_values.retain(|(k, _)| *k != key);
+            self.param_values.push((key, value));
+            return;
+        };
+        let rx = &mut p.rx;
+        let r = catch_unwind(AssertUnwindSafe(|| {
+            let r = rx.set_param(&key, &value);
+            (r, rx.params())
+        }));
+        match r {
+            Ok((Ok(()), params)) => {
+                self.params = params;
+                self.param_values.retain(|(k, _)| *k != key);
+                self.param_values.push((key, value));
+                if self
+                    .error
+                    .as_deref()
+                    .is_some_and(|e| e.starts_with("setting"))
+                {
+                    self.error = None;
+                }
+            }
+            Ok((Err(e), params)) => {
+                self.params = params;
+                self.error = Some(format!("setting {key}: {e}"));
+            }
+            Err(e) => {
+                self.error = Some(format!(
+                    "{}: setting {key} failed ({})",
+                    registry::name(self.mode),
+                    panic_text(e.as_ref())
+                ));
+            }
+        }
+    }
+    /// Everything a receiver gave in one block (or in `flush`): decodes and
+    /// text to the taps and the queues, audio to the taps and the device,
+    /// the latest image and table of each key to the snapshot, and the
+    /// retune request for the next loop.
+    pub(super) fn deliver(&mut self, out: &mut RxOutput) {
+        if let Some(r) = out.retune.take() {
+            self.retune = Some(r);
+        }
+        for d in out.decodes.drain(..) {
+            self.deliver_decode(d);
+        }
+        if let Some(a) = out.audio.as_ref() {
+            if self.tap_mask.contains(TapMask::AUDIO) {
+                let mut taps = std::mem::take(&mut self.taps);
+                let err = dispatch(&mut taps, &TapEvent::Audio(a), &mut self.tap_commands);
+                self.taps = taps;
+                self.after_dispatch(err);
+            }
+            if let Some((dev, rs)) = self.audio.as_mut() {
+                self.audio_frames.clear();
+                rs.process(a, &mut self.audio_frames);
+                if !dev.push(&self.audio_frames) {
+                    self.shared.dropped.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+        if self.tap_mask.contains(TapMask::TEXT) || self.tap_mask.contains(TapMask::PICTURES) {
+            let mut taps = std::mem::take(&mut self.taps);
+            let mut err = None;
+            for t in &out.text {
+                err = dispatch(&mut taps, &TapEvent::Text(t), &mut self.tap_commands).or(err);
+            }
+            for i in out.images.iter().filter(|i| i.is_valid()) {
+                err = dispatch(&mut taps, &TapEvent::Image(i), &mut self.tap_commands).or(err);
+            }
+            for t in &out.tables {
+                err = dispatch(&mut taps, &TapEvent::Table(t), &mut self.tap_commands).or(err);
+            }
+            self.taps = taps;
+            self.after_dispatch(err);
+        }
+        self.collect_outputs(out);
+    }
+}
