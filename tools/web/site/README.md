@@ -2,7 +2,7 @@
 
 Cloudflare Worker serving the built OnAir web files (dect2.html, dect2.js, dect2.wasm).
 
-1. Download the CI artifact: `gh run download <id> -R adswill/OnAir -n onair-web -D <dir>`
+1. Download the CI artifact: `gh run download <id> -R ruslanjan/RustyAirSDR -n onair-web -D <dir>`
 2. Deploy (needs `npx wrangler` logged in): `tools/web/site/deploy.sh <dir>`
 
 Files over 25 MiB go to R2 bucket `onair-web-test` (create it once: `npx wrangler r2 bucket create onair-web-test`).

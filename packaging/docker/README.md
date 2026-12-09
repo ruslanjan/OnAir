@@ -25,7 +25,7 @@ docker run -d --name onair -p 3001:3001 -e CUSTOM_USER=onair -e PASSWORD=<a pass
   --device /dev/bus/usb -v onair-config:/config onair
 ```
 
-Every release is also published ready-made, for x86-64 and arm64: use `ghcr.io/adswill/onair:latest` (or `:<version>`) in place of
+Every release is also published ready-made, for x86-64 and arm64: use `ghcr.io/ruslanjan/onair:latest` (or `:<version>`) in place of
 `onair` above and skip the build.
 
 The image installs the release `.deb` of the version named in the `Dockerfile` (`ONAIR_VERSION`). For another release:

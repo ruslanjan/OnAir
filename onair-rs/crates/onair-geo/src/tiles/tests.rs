@@ -118,7 +118,7 @@ fn service_reads_the_cache_and_downloads_only_when_allowed() {
             let n = s.read(&mut buf).unwrap_or(0);
             let req = String::from_utf8_lossy(&buf[..n]).to_string();
             h2.fetch_add(1, Ordering::Relaxed);
-            assert!(req.contains("OnAir/"), "User-Agent: {req}");
+            assert!(req.contains("RustyAirSDR/"), "User-Agent: {req}");
             let (code, b): (&str, &[u8]) = if req.starts_with("GET /3/") {
                 ("200 OK", &body)
             } else {

@@ -1,0 +1,32 @@
+name: Bug report
+description: Tell us about a crash, a wrong decode or other incorrect behaviour of RustyAirSDR.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the bug tracker of RustyAirSDR, the Rust fork. Do not send bugs of this fork to the upstream OnAir project.
+        In the program, push **Copy diagnostics** and paste the text below.
+  - type: textarea
+    id: what
+    attributes:
+      label: What occurred
+      description: What you did, what you expected, and what occurred.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: The text of "Copy diagnostics". Add the log file if the program stopped.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Computer and operating system
+      placeholder: Raspberry Pi 4 (4 GB), Raspberry Pi OS 64-bit
+  - type: input
+    id: radio
+    attributes:
+      label: Radio, frequency and mode
+      placeholder: RTL-SDR Blog V4, 100.0 MHz, FM broadcast

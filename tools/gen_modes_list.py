@@ -114,8 +114,8 @@ def main():
     rd = open(README, encoding="utf-8").read() if os.path.exists(README) else ""
     new_rd = patch_readme(rd, render_readme(groups, rows), len(rows))
     if new_rd is None:
-        print("README.md has no %s ... %s block" % (START, END))
-        return 1
+        # RustyAirSDR: the fork README has no mode list (it links MODES.md and PORT_STATUS.md), so only MODES.md is kept current.
+        new_rd = rd
     if "--check" in sys.argv:
         cur = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
         if cur != text:
@@ -127,7 +127,8 @@ def main():
         print("MODES.md and README.md mode list: %d modes, up to date" % len(rows))
         return 0
     open(OUT, "w", encoding="utf-8").write(text)
-    open(README, "w", encoding="utf-8").write(new_rd)
+    if new_rd != rd:
+        open(README, "w", encoding="utf-8").write(new_rd)
     print("wrote MODES.md and README.md: %d modes" % len(rows))
     return 0
 

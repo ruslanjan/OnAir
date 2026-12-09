@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Releases of RustyAirSDR
+    url: https://github.com/ruslanjan/RustyAirSDR/releases
+    about: Download the latest version before you report a bug.

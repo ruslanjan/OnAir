@@ -77,7 +77,7 @@ def load_issue_authors(path):
         data = json.load(open(path))
     else:
         try:
-            r = subprocess.run(['gh', 'issue', 'list', '--repo', 'adswill/OnAir', '--state', 'all', '--limit', '500',
+            r = subprocess.run(['gh', 'issue', 'list', '--repo', 'ruslanjan/RustyAirSDR', '--state', 'all', '--limit', '500',
                                 '--json', 'number,author'], capture_output=True, text=True, timeout=60)
             data = json.loads(r.stdout) if r.returncode == 0 else None
         except Exception:
@@ -89,7 +89,7 @@ def contributors(base, since):
     for line in git('log', since + '..' + base, '--format=%an|%ae').splitlines():
         n, e = line.split('|', 1)
         m = re.match(r'\d+\+([^@]+)@users\.noreply\.github\.com', e)
-        if m and m.group(1) != 'adswill':
+        if m and m.group(1) != 'ruslanjan':
             names.setdefault(m.group(1), [n, 0])[1] += 1
     prs = git('log', since + '..' + base, '--grep=Merge pull request', '--format=%s').splitlines()
     return names, prs

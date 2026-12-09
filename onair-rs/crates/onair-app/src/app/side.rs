@@ -33,7 +33,7 @@ impl OnAirApp {
     pub(super) fn diagnostics(&self) -> String {
         let snap = &self.snap;
         let mut t = String::new();
-        t.push_str(&format!("OnAir (Rust) {}\n", env!("CARGO_PKG_VERSION")));
+        t.push_str(&format!("{} {}\n", onair_core::FORK_NAME, env!("CARGO_PKG_VERSION")));
         t.push_str(&format!("{}\n", onair_core::ATTRIBUTION));
         t.push_str(&format!("os: {} {}\n", std::env::consts::OS, std::env::consts::ARCH));
         t.push_str(&format!("source: {}\n", if snap.source.is_empty() { "(none)" } else { &snap.source }));
@@ -115,6 +115,8 @@ impl OnAirApp {
             if ui.button("Copy diagnostics").on_hover_text("Copy the state of the radio and the engine, for a bug report").clicked() {
                 ui.ctx().copy_text(self.diagnostics());
             }
+            ui.hyperlink_to("Report a bug", onair_core::ISSUES_URL)
+                .on_hover_text("Open the issue page of this fork. Paste the diagnostics into the report.");
             if ui.button("Radios…").on_hover_text("The radio drivers and the radios found").clicked() {
                 self.open_panel("sdr_radios");
             }

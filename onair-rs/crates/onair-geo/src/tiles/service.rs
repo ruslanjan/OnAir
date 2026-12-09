@@ -243,7 +243,12 @@ impl TileConfig {
             root,
             source: TileSource::osm(),
             cap_bytes: DEFAULT_CAP_BYTES,
-            user_agent: format!("OnAir/{} (+https://on-air.dev)", env!("CARGO_PKG_VERSION")),
+            user_agent: format!(
+                "{}/{} (+{})",
+                onair_core::FORK_NAME,
+                env!("CARGO_PKG_VERSION"),
+                onair_core::FORK_URL
+            ),
         }
     }
 
