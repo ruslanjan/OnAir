@@ -20,6 +20,7 @@ pub mod audioif;
 pub mod feed;
 pub mod gain;
 pub mod hackrf;
+pub mod hpsdr;
 pub mod iqstream;
 pub mod kiwisdr;
 pub mod net;
@@ -109,6 +110,7 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
         "sdrpp" => Box::new(sdrpp::SdrppSource::open(&a, rate)?),
         "tci" => Box::new(tci::TciSource::open(&a, rate)?),
         "iqstream" => Box::new(iqstream::IqStreamSource::open(&a, rate)?),
+        "hermeslite2" | "hpsdr" => Box::new(hpsdr::HpsdrSource::open(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
                 "radio driver \"{driver}\" is not available"
