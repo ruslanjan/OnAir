@@ -4,6 +4,36 @@ SSDV pictures, e-Czas (the Polish 225 kHz time signal) and NOAA Weather Radio SA
 `core/src/eczas` and `core/src/same`. `fm.rs` is the shared FM front end (port of C++ `pktdemod::FmFront` for input
 already at 96 kHz: channel filter, discriminator, noise floor, carrier, SNR, AFC).
 
+## `ssdv_pictures` (Weather & Sondes)
+
+Input 96 kHz FM (a 12 kHz wide channel and a 3.5 kHz narrow one, AFC +-12 kHz). Every speed and both polarities run
+at the same time: plain 2-FSK at 1200, 2400, 4800, 9600 and 19200 baud (sync word 0x55 0x66 / 0x67, MSB first, one
+bit error allowed) and RTTY-framed bytes at 300, 600 and 1200 baud; 2400 baud and below use the narrow channel. Each
+256-byte packet is checked with its CRC-32, else Reed-Solomon (up to 16 bytes) and the CRC again. The packet codec
+(`ssdv/codec.rs`) is a translation of fsphil/ssdv by Philip Heron (GPL-3.0-or-later), the Reed-Solomon code
+(`ssdv/rs8.rs`) of Phil Karn's (LGPL), both through the C++ port; JPEG decoding uses the `jpeg-decoder` crate, and
+blocks lost packets left flat are filled from the rows above and below.
+
+Output: an RGBA picture per call sign and image id (`ssdv.<call>.<id>`, partial until complete), rebuilt every
+0.25 s while packets arrive; one `Decode` per picture when it is complete, or when it stops coming for 20 s (and at
+`flush`); table `ssdv.packets`; settings `baud` (auto or one speed) and `save_dir` (write the JPEG there). Bounds: 20
+pictures of at most 8192 packets, 200 lines of packet log.
+
+Tests (`ssdv/tests.rs`, generator = port of `ssdv_gen.cpp`, Eb/N0):
+* codec: round trip of the 96x64 test picture, 1 - 16 damaged bytes repaired, 40 refused, packets out of order /
+  duplicated / late, no-FEC packets; 3000 random packets: none passes; gap fill lowers the error by 30 %;
+* every speed clean (FSK 1200 - 19200, RTTY 300 - 1200) gives the exact JPEG and the right speed;
+* 9600 baud: +-3 kHz, swapped tones, +-1000 ppm, 200 Hz/s drift, 16 dB, and +2 kHz + 500 ppm + drift + 17 dB +
+  swapped: complete;
+* weak, 700 Hz off: 1200 baud at 18 dB, 2400 and 9600 baud at 16 dB complete;
+* a fixed speed decodes, the wrong fixed speed gives nothing; Reed-Solomon repairs 6 damaged bytes in every packet;
+* noise alone and a stream with no sync word give nothing; NaN / random input; blocks of 1, 37 and 4096 samples give
+  the same decodes; saving.
+
+Not ported (SSDV): Wenet (115200 baud LDPC pictures and telemetry, `wenet_*.cpp`); WAV / audio input
+(`ssdv_audio.cpp`); the C++ codec's "input ended" fallback that built a last packet from leftover data (the C++
+driver never used it).
+
 ## `noaa_weather_radio_same` (Weather & Sondes)
 
 Input 96 kHz, narrow FM (a 4.5 kHz channel of its own), audio at 48 kHz. AFSK 520.83 baud (mark 2083.3 Hz, space

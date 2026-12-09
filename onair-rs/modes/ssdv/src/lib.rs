@@ -10,6 +10,7 @@ pub mod eczas_gen;
 pub mod fm;
 pub mod same;
 pub mod same_gen;
+pub mod ssdv;
 pub mod util;
 
 #[cfg(test)]
@@ -21,6 +22,25 @@ use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 
 /// The modes of this crate.
 pub const MODES: &[ModeDef] = &[
+    ModeDef {
+        info: ModeInfo {
+            id: ssdv::ID,
+            name: "SSDV pictures",
+            group: "Weather & Sondes",
+            blurb: "SSDV: balloon and satellite pictures, built up packet by packet",
+            default_frequency: 434.650e6,
+            sample_rate: ssdv::RATE,
+            source_rate: 1_000_000.0,
+            bandwidth: 50_000.0,
+            band_center: 0.0,
+            audio: false,
+            keys: "ssdv slow scan digital video balloon hab picture image jpeg horus ukhas satellite phil heron fsphil rtty fsk wenet ldpc project horus swift 115200 imagery",
+        },
+        receiver: || -> Box<dyn Receiver> { Box::new(ssdv::SsdvRx::new()) },
+        generator: Some(|| -> Box<dyn Generator> {
+            Box::new(ssdv::synth::SsdvGen::new(ssdv::synth::GenConfig::default()))
+        }),
+    },
     ModeDef {
         info: ModeInfo {
             id: same::ID,
