@@ -26,6 +26,7 @@ pub mod kiwisdr;
 pub mod net;
 pub mod openwebrx;
 pub mod realiq;
+pub mod rx888;
 pub mod sdrpp;
 pub mod soundcard;
 pub mod spyserver;
@@ -55,6 +56,12 @@ pub fn drivers() -> &'static [&'static str] {
         "spyserver",
         "kiwisdr",
         "openwebrx",
+        "sdrpp",
+        "tci",
+        "iqstream",
+        "hermeslite2",
+        "audio",
+        "rx888",
     ]
 }
 
@@ -70,6 +77,13 @@ pub fn list_devices() -> Vec<DeviceInfo> {
     }
     for f in usb::find(&airspyhf::IDS) {
         v.push(usb_info("airspyhf", "Airspy HF+", &f));
+    }
+    for f in rx888::list() {
+        let mut d = usb_info("rx888", "RX888 MkII", &f);
+        if f.pid == rx888::PID_BOOT {
+            d.name = "RX888 MkII (needs firmware=SDDC_FX3.img)".into();
+        }
+        v.push(d);
     }
     v
 }
@@ -112,6 +126,7 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
         "tci" => Box::new(tci::TciSource::open(&a, rate)?),
         "iqstream" => Box::new(iqstream::IqStreamSource::open(&a, rate)?),
         "hermeslite2" | "hpsdr" => Box::new(hpsdr::HpsdrSource::open(&a, rate)?),
+        "rx888" => Box::new(rx888::Rx888Source::open(&a, rate)?),
         "audio" => Box::new(soundcard::SoundCardSource::open(&a, rate)?),
         _ => {
             return Err(Error::Unsupported(format!(
