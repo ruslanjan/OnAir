@@ -94,7 +94,13 @@ impl OnAirApp {
             ui.separator();
             let st = &snap.status;
             if snap.running {
-                ui.monospace(format!("level {:.1} dBFS", st.level_db));
+                let off = snap.radio.dbm_offset();
+                if off != 0.0 {
+                    ui.monospace(format!("level {:.1} dBm", st.level_db + off))
+                        .on_hover_text(format!("{:.1} dBFS with the dBm offset of the radio ({off:+.1} dB)", st.level_db));
+                } else {
+                    ui.monospace(format!("level {:.1} dBFS", st.level_db));
+                }
                 ui.monospace(match st.snr_db {
                     Some(s) => format!("SNR {s:.1} dB"),
                     None => "SNR --".to_owned(),

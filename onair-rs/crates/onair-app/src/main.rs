@@ -45,6 +45,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String>
             "--device" => o.device = Some(it.next().ok_or("--device needs a driver")?),
             // start the sweep of these bands (MHz) once the receiver runs
             "--sweep" => o.sweep = Some(it.next().ok_or("--sweep needs bands")?),
+            // open a part for a screenshot: --show radio or tuner
+            "--show" => o.show = Some(it.next().ok_or("--show needs a name")?),
             "-h" | "--help" => {
                 return Err("usage: onair [--start]\n  --start  start receiving at once".to_owned());
             }
