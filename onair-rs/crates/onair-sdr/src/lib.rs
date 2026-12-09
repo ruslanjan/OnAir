@@ -3,8 +3,9 @@
 
 //! Radio drivers that are not in `onair-source`: USB radios (HackRF, Airspy,
 //! Airspy HF+, RX888, Mirics) over `nusb`, and network radios (SpyServer,
-//! KiwiSDR, OpenWebRX, HPSDR). A radio is named by a [`SourceKind::Device`]:
-//! a driver key and an argument text.
+//! KiwiSDR, OpenWebRX, SDR++ server, TCI, HPSDR, IQ streams). A radio is
+//! named by a [`SourceKind::Device`]: a driver key and an argument text
+//! (see [`args::Args`]).
 //!
 //! Owned by the platform package `sdr` (see `docs/PLATFORM_PLAN.md`). The
 //! engine calls [`open`]; the app lists [`list_devices`] in the source picker.
@@ -12,6 +13,13 @@
 //!
 //! [`SourceKind::Device`]: onair_core::SourceKind::Device
 
+pub mod args;
+pub mod feed;
+pub mod gain;
+pub mod hackrf;
+pub mod usb;
+
+use args::Args;
 use onair_core::{Error, Result, Sink, Source};
 
 /// A radio that [`list_devices`] found.
@@ -27,31 +35,67 @@ pub struct DeviceInfo {
 
 /// The driver keys that [`open`] knows.
 pub fn drivers() -> &'static [&'static str] {
-    &[]
+    &["hackrf"]
 }
 
 /// The radios connected now (USB) or announced (network). Never blocks for
 /// more than about one second.
 pub fn list_devices() -> Vec<DeviceInfo> {
-    Vec::new()
+    let mut v = Vec::new();
+    for f in usb::find(&hackrf::IDS) {
+        v.push(usb_info("hackrf", "HackRF", &f));
+    }
+    v
+}
+
+fn usb_info(driver: &str, kind: &str, f: &usb::Found) -> DeviceInfo {
+    let product = if f.product.is_empty() {
+        kind
+    } else {
+        &f.product
+    };
+    let tail = &f.serial[f.serial.len().saturating_sub(4)..];
+    DeviceInfo {
+        driver: driver.to_owned(),
+        args: if f.serial.is_empty() {
+            String::new()
+        } else {
+            format!("serial={}", f.serial)
+        },
+        name: if tail.is_empty() {
+            product.to_owned()
+        } else {
+            format!("{product} {tail}")
+        },
+    }
 }
 
 /// Open a radio for receiving. `rate` is the sample rate the mode wants
 /// (`ModeInfo::source_rate`); the driver uses the nearest rate the radio has
 /// and reports it in `Source::sample_rate`.
 pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
-    let _ = (args, rate);
-    Err(Error::Unsupported(format!(
-        "radio driver \"{driver}\" is not available"
-    )))
+    let a = Args::parse(args);
+    Ok(match driver {
+        "hackrf" => Box::new(hackrf::HackRfSource::open(&a, rate)?),
+        _ => {
+            return Err(Error::Unsupported(format!(
+                "radio driver \"{driver}\" is not available"
+            )));
+        }
+    })
 }
 
 /// Open a radio for transmitting (HackRF, ...).
 pub fn open_sink(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Sink>> {
-    let _ = (args, rate);
-    Err(Error::Unsupported(format!(
-        "radio driver \"{driver}\" cannot transmit"
-    )))
+    let a = Args::parse(args);
+    Ok(match driver {
+        "hackrf" => Box::new(hackrf::HackRfSink::open(&a, rate)?),
+        _ => {
+            return Err(Error::Unsupported(format!(
+                "radio driver \"{driver}\" cannot transmit"
+            )));
+        }
+    })
 }
 
 #[cfg(test)]
@@ -60,10 +104,26 @@ mod tests {
 
     #[test]
     fn unknown_driver_is_an_error() {
-        assert!(matches!(open("nope", "", 2.4e6), Err(Error::Unsupported(_))));
-        assert!(matches!(open_sink("nope", "", 2.4e6), Err(Error::Unsupported(_))));
+        assert!(matches!(
+            open("nope", "", 2.4e6),
+            Err(Error::Unsupported(_))
+        ));
+        assert!(matches!(
+            open_sink("nope", "", 2.4e6),
+            Err(Error::Unsupported(_))
+        ));
         for d in list_devices() {
             assert!(drivers().contains(&d.driver.as_str()));
         }
+    }
+
+    #[test]
+    fn missing_usb_radio_is_a_device_error() {
+        // no radios in CI; on a developer's machine a serial that no radio has
+        assert!(matches!(
+            open("hackrf", "serial=zzzz", 10e6),
+            Err(Error::Device(_))
+        ));
+        assert!(open_sink("hackrf", "serial=zzzz", 10e6).is_err());
     }
 }

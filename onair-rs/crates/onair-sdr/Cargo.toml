@@ -9,3 +9,6 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
+onair-source.workspace = true
+nusb.workspace = true
+log.workspace = true
