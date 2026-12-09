@@ -6,6 +6,7 @@
 //! decodes, map tiles (a disk cache and an optional downloader), satellite
 //! passes and Doppler, and the airport table.
 
+pub mod airports;
 pub mod kin;
 pub mod locator;
 pub mod passes;
