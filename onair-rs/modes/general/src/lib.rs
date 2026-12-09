@@ -126,3 +126,44 @@ pub const MODES: &[ModeDef] = &[
         }),
     },
 ];
+
+#[cfg(test)]
+mod registry_checks {
+    use super::MODES;
+    use onair_core::{Complex32, GROUPS, RxOutput};
+
+    /// The checks of `onair_modes::registry` for this crate's modes: sane infos, generators feed their receivers, bad input.
+    #[test]
+    fn modes_sane() {
+        for d in MODES {
+            let i = &d.info;
+            assert!(
+                i.id.0
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            );
+            assert!(GROUPS.contains(&i.group));
+            assert!(i.source_rate >= i.sample_rate && i.bandwidth > 0.0);
+            let mut rx = (d.receiver)();
+            assert_eq!(rx.mode(), i.id);
+            rx.set_tuning(i.default_frequency, 0.0);
+            let mut g = (d.generator.unwrap())();
+            assert_eq!(g.mode(), i.id);
+            let mut block = vec![Complex32::default(); 4096];
+            let mut out = RxOutput::default();
+            for _ in 0..((0.2 * i.sample_rate) as usize).div_ceil(4096) {
+                g.generate(&mut block);
+                rx.process(&block, &mut out);
+            }
+            rx.process(&block[..7], &mut out);
+            rx.process(&[], &mut out);
+            rx.reset();
+            let mut junk = vec![Complex32::new(f32::NAN, f32::INFINITY); 5000];
+            junk[100] = Complex32::new(1e30, -1e30);
+            rx.process(&junk, &mut out);
+            rx.process(&vec![Complex32::new(1.0, 0.0); 10_000], &mut out);
+            let _ = rx.status();
+            assert!(rx.set_param("no-such-key", "x").is_err());
+        }
+    }
+}
