@@ -1,52 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! GPS L1 C/A test signal: a simulated sky of satellites seen from a known
-//! place, each with its own ephemeris, full LNAV message (subframes 1 to 3,
-//! subframe 4 page 18 with the ionosphere and UTC, dummy pages otherwise),
-//! the orbit's delay and Doppler, the troposphere and the Klobuchar
-//! ionosphere, at a C/N0 that follows the elevation, in white noise.
-//!
-//! The orbit here is computed by the generator's own arrangement of the
-//! IS-GPS-200 model (inertial node, then the earth's rotation), not by the
-//! receiver's code, so a mistake in one shows in the test.
+// GPS L1 C/A test signal: a simulated sky of satellites seen from a known
+// place, each with its own ephemeris, full LNAV message (subframes 1 to 3,
+// subframe 4 page 18 with the ionosphere and UTC, dummy pages otherwise),
+// the orbit's delay and Doppler, the troposphere and the Klobuchar
+// ionosphere, at a C/N0 that follows the elevation, in white noise.
 
-use crate::acq::FS;
-use crate::codes::{CA_LEN, ca_code_f32};
-use crate::nav::{
-    C, CHIP_RATE, Ephemeris, F_REL, GPS_PI, Iono, L1_HZ, MU, OMEGA_E, Utc, encode_ephemeris,
-    encode_page18, encode_subframe, klobuchar, lla_to_ecef, put_bits, quantise, tlm_how,
-    troposphere,
-};
-use onair_core::{Complex32, Generator, ModeId};
-
-/// The simulated week (2026-12-06 .. 12).
-pub const SIM_WEEK: u16 = 2448;
-/// Reference time of every ephemeris and clock.
-const TOE: f64 = 201_600.0;
-
-/// What the simulated sky looks like.
-#[derive(Clone, Debug)]
-pub struct SimConfig {
-    pub seed: u64,
-    pub lat: f64,
-    pub lon: f64,
-    pub height: f64,
-    /// GPS time of week of the first sample. The default puts the start of
-    /// subframe 1 three seconds after it, in the frame whose subframe 4 is page 18.
-    pub start_tow: f64,
-    /// C/N0 of a satellite at the zenith, dB-Hz (low ones are 6 dB weaker).
-    pub cn0_top: f64,
-    /// Noise power per complex sample.
-    pub noise_power: f64,
-    /// Radio frequency error at L1, Hz.
-    pub cfo_hz: f64,
-    /// Sample clock error, parts per million.
-    pub sro_ppm: f64,
-    pub max_sats: usize,
-    /// Elevation mask of the simulated satellites, degrees.
-    pub min_el: f64,
-}
+use super::*;
 
 impl Default for SimConfig {
     fn default() -> Self {
@@ -66,45 +27,10 @@ impl Default for SimConfig {
     }
 }
 
-/// A satellite of the simulation (public for the tests).
-#[derive(Clone, Debug)]
-pub struct SimSat {
-    pub eph: Ephemeris,
-    pub cn0: f64,
-    pub el: f64,
-    pub az: f64,
-}
-
-struct Chan {
-    sat: SimSat,
-    words: [[u32; 10]; 3],
-    /// The code three times over, times the amplitude.
-    code3: Vec<f32>,
-    // running state over one segment: code phase (chips << 32 from the start of
-    // the code period the segment began in) and its step, the chip where the
-    // data bit changes and the bits before and after it
-    phase: u64,
-    step: u64,
-    edge: u64,
-    bits: [f32; 2],
-    /// Carrier phase and its step per sample (turns << 32).
-    cphase: u32,
-    cstep: u32,
-    sf_cache: (i64, [u8; 300]),
-}
-
-/// 65536 samples of a unit Gaussian (inverse of the normal distribution at
-/// evenly spaced probabilities), picked by random 16 bit indexes.
-static GAUSS: std::sync::LazyLock<Vec<f32>> = std::sync::LazyLock::new(|| {
-    (0..65_536)
-        .map(|k| inv_normal((f64::from(k) + 0.5) / 65_536.0) as f32)
-        .collect()
-});
-
 /// The inverse of the standard normal distribution (Acklam's rational
 /// approximation, relative error below 1.2e-9).
 #[allow(clippy::excessive_precision)]
-fn inv_normal(p: f64) -> f64 {
+pub(super) fn inv_normal(p: f64) -> f64 {
     const A: [f64; 6] = [
         -3.969683028665376e1,
         2.209460984245205e2,
@@ -150,36 +76,24 @@ fn inv_normal(p: f64) -> f64 {
     }
 }
 
-/// exp(+j 2 pi k / 4096).
-static CARRIER: std::sync::LazyLock<Vec<Complex32>> = std::sync::LazyLock::new(|| {
-    (0..4096)
-        .map(|k| {
-            let a = 2.0 * std::f64::consts::PI * f64::from(k) / 4096.0;
-            Complex32::new(a.cos() as f32, a.sin() as f32)
-        })
-        .collect()
-});
-
-struct Rng(u64);
-
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(super) fn next(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         self.0
     }
-    fn u(&mut self) -> f64 {
+    pub(super) fn u(&mut self) -> f64 {
         ((self.next() >> 11) as f64 + 0.5) / 9_007_199_254_740_992.0
     }
-    fn r(&mut self, a: f64, b: f64) -> f64 {
+    pub(super) fn r(&mut self, a: f64, b: f64) -> f64 {
         a + (b - a) * self.u()
     }
 }
 
 /// The generator's own orbit: position in the inertial frame of the week
 /// start, then turned by the earth's rotation (IS-GPS-200 arranged differently).
-fn sim_position(e: &Ephemeris, t: f64) -> ([f64; 3], f64) {
+pub(super) fn sim_position(e: &Ephemeris, t: f64) -> ([f64; 3], f64) {
     let a = e.sqrt_a * e.sqrt_a;
     let n = (MU / (a * a * a)).sqrt() + e.dn;
     let tk = t - e.toe;
@@ -211,7 +125,7 @@ fn sim_position(e: &Ephemeris, t: f64) -> ([f64; 3], f64) {
 }
 
 /// Delays of a satellite at receiver time `t`: (code delay s, carrier delay s, satellite clock s, az, el).
-fn geometry(
+pub(super) fn geometry(
     e: &Ephemeris,
     rx: &[f64; 3],
     lat: f64,
@@ -240,19 +154,6 @@ fn geometry(
     let dtc = t - tau - e.toc;
     let dtsv = e.af0 + e.af1 * dtc + e.af2 * dtc * dtc + F_REL * e.e * e.sqrt_a * se - e.tgd;
     (tau + iono + tropo, tau - iono + tropo, dtsv, az, el)
-}
-
-/// The simulated sky (usable on its own by tests and tools).
-pub struct GpsSim {
-    pub cfg: SimConfig,
-    rx: [f64; 3],
-    pub iono: Iono,
-    pub utc: Utc,
-    chans: Vec<Chan>,
-    n: u64,
-    rng: Rng,
-    noise_sigma: f32,
-    rate: f64,
 }
 
 impl GpsSim {
@@ -368,12 +269,12 @@ impl GpsSim {
         self.rx
     }
 
-    fn time_of(&self, n: u64) -> f64 {
+    pub(super) fn time_of(&self, n: u64) -> f64 {
         self.cfg.start_tow + n as f64 / self.rate
     }
 
     /// Subframe `s` (counted from the start of the week) of channel `c` as 300 bits.
-    fn subframe_bits(&self, c: &Chan, s: i64) -> [u8; 300] {
+    pub(super) fn subframe_bits(&self, c: &Chan, s: i64) -> [u8; 300] {
         let id = (s.rem_euclid(5) + 1) as u8;
         let page = (s.div_euclid(5).rem_euclid(25) + 1) as u8;
         let mut w = match id {
@@ -392,7 +293,7 @@ impl GpsSim {
     }
 
     /// The data bit (+1 / -1) of channel `k` at absolute chip `chip`.
-    fn bit_value(&mut self, k: usize, chip: i64) -> f32 {
+    pub(super) fn bit_value(&mut self, k: usize, chip: i64) -> f32 {
         let bit = chip.div_euclid(20_460);
         let s = bit.div_euclid(300);
         if self.chans[k].sf_cache.0 != s {
@@ -407,7 +308,7 @@ impl GpsSim {
     }
 
     /// Set every channel's state for samples `n0 .. n0 + len`.
-    fn segment(&mut self, n0: u64, len: usize) {
+    pub(super) fn segment(&mut self, n0: u64, len: usize) {
         let (t0, t1) = (self.time_of(n0), self.time_of(n0 + len as u64));
         let cfg = self.cfg.clone();
         for k in 0..self.chans.len() {
@@ -476,11 +377,6 @@ impl GpsSim {
             self.n += len as u64;
         }
     }
-}
-
-/// The mode's test signal.
-pub struct GpsGen {
-    sim: GpsSim,
 }
 
 impl GpsGen {

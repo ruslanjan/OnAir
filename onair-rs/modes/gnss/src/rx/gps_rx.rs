@@ -1,56 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The GPS L1 C/A receiver: acquisition, channels, navigation data base,
-//! measurements once a second, the fix and the outputs.
-
-use crate::acq::{ACQ_MS, Acquirer, FS, N};
-use crate::nav::{C, EphAssembler, Ephemeris, Iono, Utc, WEEK_S, decode_page18};
-use crate::sky::{self, SkySat};
-use crate::solve::{Fix, Obs, solve};
-use crate::track::{Channel, Stage};
-use onair_core::{Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
-
-/// Most satellites tracked at once.
-const MAX_CHANNELS: usize = 12;
-/// Milliseconds between two PRN searches (keeps the search at about a quarter of the work).
-const SEARCH_EVERY_MS: u64 = 4;
-/// PRNs searched in one captured block.
-const SEARCHES_PER_BLOCK: u32 = 4;
-/// Seconds between two searches of the whole sky once four or more satellites are tracked.
-const SWEEP_PAUSE_S: u64 = 5;
-/// Samples per second (an integer at 2.048 MS/s).
-const SECOND: u64 = 2_048_000;
-
-pub struct GpsRx {
-    acq: Acquirer,
-    buf: Vec<Complex32>,
-    capture: Vec<Complex32>,
-    /// Sample index where the captured block began, when it is full.
-    captured_at: Option<u64>,
-    searches_left: u32,
-    next_search: u64,
-    next_prn: u8,
-    channels: Vec<Channel>,
-    /// Samples processed.
-    n: u64,
-    noise_var: f64,
-    ms_pow: f64,
-    eph: Vec<Option<Ephemeris>>,
-    asm: Vec<EphAssembler>,
-    iono: Option<Iono>,
-    utc: Option<Utc>,
-    /// Receiver time of week at sample 0 (set by the first fix).
-    time_offset: Option<f64>,
-    fix: Option<Fix>,
-    last_fix_decode: Option<u64>,
-    fixes: u64,
-    decodes: u64,
-    // settings
-    mask: f64,
-    fix_every: u64,
-    week_ref: u32,
-}
+use super::*;
 
 impl Default for GpsRx {
     fn default() -> Self {
@@ -59,7 +10,7 @@ impl Default for GpsRx {
 }
 
 /// A GPS week near today, from the computer's clock (2448 when it is not set).
-fn week_now() -> u32 {
+pub(super) fn week_now() -> u32 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -77,7 +28,7 @@ pub fn full_week(week10: u16, reference: u32) -> u32 {
 }
 
 /// Civil date and time of GPS week and seconds, less `leap` seconds.
-fn utc_text(week: u32, tow: f64, leap: f64) -> String {
+pub(super) fn utc_text(week: u32, tow: f64, leap: f64) -> String {
     let secs = 315_964_800.0 + f64::from(week) * WEEK_S + tow - leap;
     if !secs.is_finite() || secs < 0.0 {
         return String::new();
@@ -154,7 +105,7 @@ impl GpsRx {
     }
 
     /// One chunk that never crosses a millisecond boundary.
-    fn chunk(&mut self, x: &[Complex32], out: &mut RxOutput) {
+    pub(super) fn chunk(&mut self, x: &[Complex32], out: &mut RxOutput) {
         for s in x {
             self.ms_pow += f64::from(s.norm_sqr());
         }
@@ -191,7 +142,7 @@ impl GpsRx {
     }
 
     /// Take the channels' subframes, drop lost channels.
-    fn collect(&mut self, out: &mut RxOutput) {
+    pub(super) fn collect(&mut self, out: &mut RxOutput) {
         for k in 0..self.channels.len() {
             let prn = self.channels[k].prn;
             let sfs = std::mem::take(&mut self.channels[k].subframes);
@@ -229,7 +180,7 @@ impl GpsRx {
         self.channels.retain(|c| !c.dead);
     }
 
-    fn millisecond(&mut self) {
+    pub(super) fn millisecond(&mut self) {
         let p = self.ms_pow / N as f64;
         self.ms_pow = 0.0;
         if p.is_finite() && p > 0.0 {
@@ -282,7 +233,7 @@ impl GpsRx {
     }
 
     /// Once a second: measurements, the fix and the outputs.
-    fn epoch(&mut self, out: &mut RxOutput) {
+    pub(super) fn epoch(&mut self, out: &mut RxOutput) {
         let obs: Vec<Obs> = self
             .channels
             .iter()
@@ -345,7 +296,7 @@ impl GpsRx {
         out.images.push(sky::draw(&sky));
     }
 
-    fn fix_decode(&self, f: &Fix) -> Decode {
+    pub(super) fn fix_decode(&self, f: &Fix) -> Decode {
         let week = self
             .eph
             .iter()
@@ -385,7 +336,7 @@ impl GpsRx {
         )
     }
 
-    fn table(&self) -> TableOut {
+    pub(super) fn table(&self) -> TableOut {
         let mut rows: Vec<Vec<String>> = self
             .channels
             .iter()
@@ -439,128 +390,5 @@ impl GpsRx {
             .collect(),
             rows,
         }
-    }
-}
-
-impl Receiver for GpsRx {
-    fn mode(&self) -> onair_core::ModeId {
-        crate::ID
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        let mut i = 0;
-        while i < iq.len() {
-            let room = N - (self.n % N as u64) as usize;
-            let len = room.min(iq.len() - i);
-            self.buf.clear();
-            self.buf.extend(iq[i..i + len].iter().map(|s| {
-                if s.re.is_finite() && s.im.is_finite() && s.re.abs() < 1e6 && s.im.abs() < 1e6 {
-                    *s
-                } else {
-                    Complex32::new(0.0, 0.0)
-                }
-            }));
-            let buf = std::mem::take(&mut self.buf);
-            self.chunk(&buf, out);
-            self.buf = buf;
-            i += len;
-        }
-    }
-
-    fn status(&self) -> RxStatus {
-        let tracked = self
-            .channels
-            .iter()
-            .filter(|c| c.stage() >= Stage::Tracking)
-            .count();
-        let cn0: Vec<f64> = self
-            .channels
-            .iter()
-            .map(|c| c.cn0)
-            .filter(|v| v.is_finite())
-            .collect();
-        let text = match &self.fix {
-            Some(f) => format!(
-                "{tracked} tracked, {} in fix: {:.5} {:.5} {:.0} m, PDOP {:.1}",
-                f.used, f.lat, f.lon, f.height, f.pdop
-            ),
-            None => format!(
-                "{tracked} tracked, {} with ephemeris, no fix",
-                self.channels
-                    .iter()
-                    .filter(|c| self.eph[usize::from(c.prn)].is_some())
-                    .count()
-            ),
-        };
-        RxStatus {
-            locked: self.fix.is_some(),
-            level_db: if self.noise_var > 0.0 {
-                (10.0 * self.noise_var.log10()) as f32
-            } else {
-                -120.0
-            },
-            snr_db: (!cn0.is_empty())
-                .then(|| (cn0.iter().fold(f64::MIN, |a, &b| a.max(b)) - 63.1) as f32),
-            text,
-            decodes: self.decodes,
-        }
-    }
-
-    fn reset(&mut self) {
-        let (mask, every, week, range) =
-            (self.mask, self.fix_every, self.week_ref, self.acq.range_hz);
-        *self = GpsRx::new();
-        self.mask = mask;
-        self.fix_every = every;
-        self.week_ref = week;
-        self.acq.range_hz = range;
-    }
-
-    fn params(&self) -> Vec<Param> {
-        vec![
-            Param::float("mask", "Elevation mask (deg)", self.mask, 0.0, 45.0),
-            Param::int(
-                "fix_every",
-                "Fix decode every (s)",
-                self.fix_every as i64,
-                1,
-                3600,
-            ),
-            Param::float(
-                "search_hz",
-                "Doppler search half width (Hz)",
-                self.acq.range_hz,
-                1000.0,
-                20_000.0,
-            ),
-            Param::int(
-                "week",
-                "A GPS week near today (for the 10 bit week)",
-                i64::from(self.week_ref),
-                2000,
-                9999,
-            ),
-        ]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        let p = self
-            .params()
-            .into_iter()
-            .find(|p| p.key == key)
-            .ok_or_else(|| Error::Unsupported(format!("no setting \"{key}\"")))?;
-        p.kind.check(value)?;
-        let v: f64 = value
-            .trim()
-            .parse()
-            .map_err(|_| Error::Format(value.into()))?;
-        match key {
-            "mask" => self.mask = v,
-            "fix_every" => self.fix_every = v as u64,
-            "search_hz" => self.acq.range_hz = v,
-            "week" => self.week_ref = v as u32,
-            _ => {}
-        }
-        Ok(())
     }
 }
