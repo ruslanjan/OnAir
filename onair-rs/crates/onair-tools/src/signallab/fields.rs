@@ -351,7 +351,7 @@ mod tests {
     #[test]
     fn finds_constant_counter_and_text() {
         let frames: Vec<Bits> = (0..10u8)
-            .map(|k| byte_bits(&[0xA5, 0x3C, 10 + k, b'A' + k, b'z' - k, k * 37, k * 91]))
+            .map(|k| byte_bits(&[0xA5, 0x3C, 10 + k, b'A' + k, b'z' - k, k.wrapping_mul(37), k.wrapping_mul(91)]))
             .collect();
         let f = suggest_fields(&frames, &[]);
         assert_eq!(f[0].kind, FieldType::Constant);

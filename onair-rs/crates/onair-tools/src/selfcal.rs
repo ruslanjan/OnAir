@@ -1626,7 +1626,7 @@ mod tests {
         }
         assert!((a.mean() - 1.0).abs() < 1e-9);
         assert!(a.sigma() > 0.03 && a.sigma() < 0.1);
-        assert!(!a.confident(0.1));
+        assert!(a.confident(0.1) && !a.confident(0.05));
         assert!(!check_ppm(80.0, Tcxo::Yes, false, 0.1).accepted);
         assert!(check_ppm(500.0, Tcxo::Unknown, true, 1.0).notes.len() == 3);
         assert_eq!(quick_check(0.1, 0.05).verdict, QuickVerdict::Good);

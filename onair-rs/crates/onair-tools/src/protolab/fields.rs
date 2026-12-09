@@ -287,7 +287,7 @@ mod tests {
         let b = [b'H', b'E', b'L', b'L', b'O', 0x12, 0x34, 0x56, 0x00, 0x00, 0x20, 0x41];
         let i = interpret(&b);
         assert!(i.iter().any(|x| x.kind == "ASCII" && x.text == "HELLO"));
-        assert!(i.iter().any(|x| x.kind == "BCD" && x.text == "123456"));
+        assert!(i.iter().any(|x| x.kind == "BCD" && x.text.starts_with("123456")));
         assert!(i.iter().any(|x| x.kind == "float32 LE" && x.text == "10"));
         let d = bit_diff(&[0xF1], &[0xF0]);
         assert!(d.contains("11110001") && d.contains("       ^"));

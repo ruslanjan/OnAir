@@ -514,7 +514,8 @@ mod tests {
             let f = fix_position(&lines_to(t, &st, &[0.0; 3]), m);
             assert!(f.ok);
             let (d, _, _, _) = geod_inverse(f.lat, f.lon, t.0, t.1);
-            assert!(d < 5.0, "{m:?} {d}");
+            // Stansfield works in a flat local frame: tens of metres here.
+            assert!(d < if m == FixMethod::Stansfield { 100.0 } else { 5.0 }, "{m:?} {d}");
             assert!(f.e95.semi_major_m > f.e95.semi_minor_m && f.cep50_m > 0.0);
         }
         // A bad line is rejected.

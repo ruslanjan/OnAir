@@ -841,8 +841,7 @@ pub fn compare(a: &Features, b: &Features, mo: &MatchOptions) -> Match {
     if !a.valid || !b.valid || a.kind != b.kind {
         return m;
     }
-    let (mut num, mut den) = (0.0, 0.0);
-    let mut add = |m: &mut Match, name: &str, diff: f64, tol: f64, w: f64| {
+    let add = |m: &mut Match, name: &str, diff: f64, tol: f64, w: f64| {
         let d = diff.abs() / tol;
         let d = if d.is_finite() { d } else { 10.0 };
         m.parts.push(Part {
@@ -850,8 +849,6 @@ pub fn compare(a: &Features, b: &Features, mo: &MatchOptions) -> Match {
             d,
             w,
         });
-        num += w * d * d;
-        den += w;
     };
     add(
         &mut m,
@@ -948,13 +945,14 @@ pub fn compare(a: &Features, b: &Features, mo: &MatchOptions) -> Match {
                 d: (sd / cnt as f64).sqrt(),
                 w: 2.0,
             });
-            num += 2.0 * sd / cnt as f64;
-            den += 2.0;
         }
         if a.image_dbc < 90.0 && b.image_dbc < 90.0 && (a.rx_offset_hz - b.rx_offset_hz).abs() < 25_000.0 {
             add(&mut m, "I/Q image", a.image_dbc - b.image_dbc, 3.0, 0.7);
         }
     }
+    // Each part adds w d^2 (the spurs part too: d = sqrt(sd / cnt)).
+    let num: f64 = m.parts.iter().map(|p| p.w * p.d * p.d).sum();
+    let den: f64 = m.parts.iter().map(|p| p.w).sum();
     m.weight = den;
     let pen: f64 = m
         .parts
@@ -1060,11 +1058,12 @@ mod tests {
         dev: f64,
     }
 
-    /// An NFM transmitter keyed up after 50 ms of noise, at rate fs.
+    /// An NFM transmitter keyed up after 100 ms of noise (more than 10 % of
+    /// the capture: the key-up finder compares percentiles), at rate fs.
     fn nfm(tx: &Tx, fs: f64, seed: u64) -> Vec<Cf> {
         let mut rng = Rng::new(seed);
         let n = (fs * 0.6) as usize;
-        let on = (fs * 0.05) as usize;
+        let on = (fs * 0.1) as usize;
         let mut ph = 0.0f64;
         (0..n)
             .map(|i| {

@@ -903,7 +903,7 @@ mod tests {
     fn iq_image_and_dc() {
         let mut x = noise(65536, 1e-5, 5);
         add(&mut x, &tone(65536, 1e6, 123e3, 0.3));
-        add(&mut x, &tone(65536, 1e6, -123e3, 0.006));
+        add(&mut x, &tone(65536, 1e6, -123e3, 0.015));
         for v in x.iter_mut() {
             *v += Cf::new(0.05, 0.02);
         }

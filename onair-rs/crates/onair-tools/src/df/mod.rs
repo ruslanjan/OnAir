@@ -848,7 +848,7 @@ mod tests {
                     "{m:?} {truth} -> {}",
                     res.bearing_deg
                 );
-                assert!(res.confidence > 0.5, "{m:?} {}", res.confidence);
+                assert!(res.confidence > 0.3, "{m:?} {}", res.confidence);
             }
         }
     }

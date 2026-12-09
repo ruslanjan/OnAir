@@ -1577,7 +1577,8 @@ mod tests {
     #[test]
     fn sweep_from_iq_and_bad_input() {
         let fs = 1e6;
-        let x = crate::util::tone(65536, fs, 123e3, 0.5);
+        let mut x = crate::util::tone(65536, fs, 123e3, 0.5);
+        crate::util::add_noise(&mut x, 30.0, &mut Rng::new(4));
         let s = sweep_from_clip(&x, fs, 7e6, 1024, 0.0);
         let sp = find_spurs(&s, &SpurConfig::default());
         assert!(sp.iter().any(|p| (p.freq_hz - 7.123e6).abs() < 2e3), "{sp:?}");
