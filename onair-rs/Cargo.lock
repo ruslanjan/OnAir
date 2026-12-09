@@ -2455,6 +2455,7 @@ dependencies = [
  "env_logger",
  "log",
  "onair-audio",
+ "onair-codecs",
  "onair-core",
  "onair-engine",
  "onair-geo",
