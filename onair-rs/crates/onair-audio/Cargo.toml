@@ -9,3 +9,16 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
+onair-dsp.workspace = true
+onair-source.workspace = true
+onair-engine.workspace = true
+crossbeam-channel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+cpal = { workspace = true, optional = true }
+
+[features]
+default = ["device"]
+# Audio output devices through cpal (ALSA on Linux, CoreAudio, WASAPI).
+device = ["dep:cpal"]

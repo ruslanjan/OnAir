@@ -740,6 +740,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 
 [[package]]
+name = "des"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "916a94e407b54f9034d71dd748234cd1e516ced6284009906ae246f177eafe5a"
+dependencies = [
+ "cipher",
+]
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2377,7 +2386,15 @@ dependencies = [
 name = "onair-audio"
 version = "0.1.0"
 dependencies = [
+ "cpal",
+ "crossbeam-channel",
+ "log",
  "onair-core",
+ "onair-dsp",
+ "onair-engine",
+ "onair-source",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3395,7 +3412,15 @@ dependencies = [
 name = "onair-voice"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "crossbeam-channel",
+ "des",
+ "log",
+ "onair-audio",
  "onair-core",
+ "onair-engine",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
