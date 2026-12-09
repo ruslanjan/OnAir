@@ -3408,7 +3408,17 @@ dependencies = [
 name = "onair-remote"
 version = "0.1.0"
 dependencies = [
+ "clap",
+ "crossbeam-channel",
+ "env_logger",
+ "log",
  "onair-core",
+ "onair-engine",
+ "onair-modes",
+ "onair-sdr",
+ "onair_net",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
