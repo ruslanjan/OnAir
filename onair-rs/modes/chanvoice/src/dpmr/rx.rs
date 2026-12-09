@@ -2,11 +2,14 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! The dPMR receiver (a port of the state machine of `dpmr_rx.cpp`): search for FS1 / FS2 / FS3 / FS4, then header,
-//! payload frames (FS2 or the colour code, CCH, TCH) and the end frame, with a flywheel over damaged syncs.
+//! payload frames (FS2 or the colour code, CCH, TCH) and the end frame, with a flywheel over damaged syncs. The four
+//! AMBE+2 frames of each TCH go to the user's `ambe2` codec plug-in (onair_core::codec) when one is installed.
 
 use super::ID;
 use super::proto::*;
+use crate::common::ambe72_plugin_frame;
 use crate::fsk::{FmFront, Ring, SyncHit, SyncSearch, fit_levels, fit_sync, hard4};
+use onair_core::codec::{CallVoice, append_audio};
 use onair_core::{Complex32, Decode, Receiver, RxOutput, RxStatus};
 
 const RATE: f64 = 48_000.0;
@@ -70,7 +73,12 @@ pub struct DpmrRx {
     snr: f32,
     decodes: u64,
     out: Vec<Decode>,
+    /// The call's voice decoder (codec plug-in `ambe2`).
+    voice: CallVoice,
 }
+
+/// The audio rate of the dPMR voice (the codec's own rate).
+pub const AUDIO_RATE: u32 = 8000;
 
 impl Default for DpmrRx {
     fn default() -> Self {
@@ -106,6 +114,7 @@ impl DpmrRx {
             snr: 0.0,
             decodes: 0,
             out: Vec::new(),
+            voice: CallVoice::new("ambe2", AUDIO_RATE),
         }
     }
 
@@ -554,11 +563,36 @@ impl DpmrRx {
                     && (ok || !self.fly)
                 {
                     call.voice += 4;
+                    self.tch_voice(s);
                 }
             }
             None => {}
         }
         (ok, cch.map(|c| c.frame))
+    }
+
+    /// The four AMBE+2 frames of the TCH of the frame at `s`: 144 symbols, hard bits (the first bit of a dibit is 1 below
+    /// zero, the second 1 on an outer level), PN9 removed, 72 bits per frame (as the C++ dpmr_rx.cpp).
+    fn tch_voice(&mut self, s: f64) {
+        let pn = pn9(288);
+        let mut air = [0u8; 288];
+        for k in 0..144 {
+            let l = hard4(self.x(s + 48.0 * SPS, k));
+            air[2 * k] = u8::from(l < 0) ^ (pn[2 * k] & 1);
+            air[2 * k + 1] = u8::from(l.abs() == 3) ^ (pn[2 * k + 1] & 1);
+        }
+        for vf in 0..4 {
+            let mut vb = [0u8; 72];
+            vb.copy_from_slice(&air[72 * vf..72 * vf + 72]);
+            if !self.voice.frame(&ambe72_plugin_frame(&vb)) {
+                return;
+            }
+        }
+    }
+
+    /// AMBE+2 frames given to the codec plug-in.
+    pub fn voice_frames_decoded(&self) -> u64 {
+        self.voice.frames()
     }
 
     fn decode_end(&mut self, first: f64) {
@@ -596,6 +630,7 @@ impl DpmrRx {
         });
     }
     fn end_call(&mut self, seen: bool) {
+        self.voice.end_call();
         if let Some(c) = self.call.take() {
             let dur = self.now() - c.start_s;
             let d = Decode::new(
@@ -674,6 +709,9 @@ impl Receiver for DpmrRx {
             }
         }
         out.decodes.append(&mut self.out);
+        if let Some(a) = self.voice.take_audio() {
+            append_audio(&mut out.audio, a);
+        }
     }
     fn status(&self) -> RxStatus {
         let locked = self.mode != Mode::Search;
@@ -684,6 +722,9 @@ impl Receiver for DpmrRx {
         };
         if let Some(c) = &self.call {
             text += &format!(", call {} -> {}", id_text(c.src), id_text(c.dst));
+        }
+        if let Some(m) = self.voice.status() {
+            text += &format!(", {m}");
         }
         RxStatus {
             locked,

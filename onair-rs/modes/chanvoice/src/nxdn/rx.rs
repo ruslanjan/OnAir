@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The NXDN receiver: one FM front end and one frame tracker per symbol rate (2400 and 4800 symbols/s).
+//! The NXDN receiver: one FM front end and one frame tracker per symbol rate (2400 and 4800 symbols/s). The AMBE+2
+//! voice frames of clear calls go to the user's `ambe2` codec plug-in (onair_core::codec); encrypted calls are never
+//! decoded.
 
 use super::{FRAME_SYM, FSW, ID, PAYLOAD_SYM};
-use crate::common::cstr;
+use crate::common::{ambe72_plugin_frame, cstr};
 use crate::fsk::{FmFront, FrameAt, Ring, Tracker, fit_levels, hard4};
+use onair_core::codec::{CallVoice, append_audio};
 use onair_core::{Complex32, Decode, Receiver, RxOutput, RxStatus};
 use onair_nxdn::{chan, chan::Ch, lich, msg, msg::Msg};
 
@@ -72,7 +75,12 @@ pub struct NxdnRx {
     frames: u64,
     decodes: u64,
     out: Vec<Decode>,
+    /// The call's voice decoder (codec plug-in `ambe2`).
+    voice: CallVoice,
 }
+
+/// The audio rate of the NXDN voice (the codec's own rate).
+pub const AUDIO_RATE: u32 = 8000;
 
 impl Default for NxdnRx {
     fn default() -> Self {
@@ -103,7 +111,13 @@ impl NxdnRx {
             frames: 0,
             decodes: 0,
             out: Vec::new(),
+            voice: CallVoice::new("ambe2", AUDIO_RATE),
         }
+    }
+
+    /// AMBE+2 frames given to the codec plug-in.
+    pub fn voice_frames_decoded(&self) -> u64 {
+        self.voice.frames()
     }
 
     fn now(&self) -> f64 {
@@ -116,6 +130,7 @@ impl NxdnRx {
     }
 
     fn end_call(&mut self, released: bool) {
+        self.voice.end_call();
         if let Some(c) = self.call.take() {
             let dur = self.now() - c.start_s;
             let d = Decode::new(
@@ -353,6 +368,7 @@ impl NxdnRx {
         let mut any = false;
         let mut sacch_ok = false;
         let mut voice = 0u32;
+        let mut frames: Vec<[u8; 72]> = Vec::new();
         let mut msgs: Vec<(Msg, i32, bool)> = Vec::new();
         if l.rfct == 0 {
             let mut info = [0u8; 155];
@@ -409,6 +425,14 @@ impl NxdnRx {
                     }
                 } else {
                     voice += 2;
+                    // two AMBE+2 frames of 72 bits in the half (as the C++ nxdn_rx.cpp: a bit is 1 when its soft value is > 0)
+                    for vf in 0..2 {
+                        let mut vb = [0u8; 72];
+                        for (i, b) in vb.iter_mut().enumerate() {
+                            *b = u8::from(hb[72 * vf + i] > 0.0);
+                        }
+                        frames.push(vb);
+                    }
                 }
             }
         }
@@ -435,6 +459,14 @@ impl NxdnRx {
             }
             if let Some(c) = &mut self.call {
                 c.voice += voice;
+            }
+            // an encrypted call (cipher type not 0) is never decoded
+            if self.call.as_ref().is_some_and(|c| c.cipher == 0) {
+                for vb in &frames {
+                    if !self.voice.frame(&ambe72_plugin_frame(vb)) {
+                        break;
+                    }
+                }
             }
         }
         if any {
@@ -489,6 +521,9 @@ impl Receiver for NxdnRx {
             }
         }
         out.decodes.append(&mut self.out);
+        if let Some(a) = self.voice.take_audio() {
+            append_audio(&mut out.audio, a);
+        }
     }
     fn status(&self) -> RxStatus {
         let locked = self.last_chain.is_some();
@@ -502,6 +537,9 @@ impl Receiver for NxdnRx {
         }
         if let Some(c) = &self.call {
             text += &format!(", call {} -> {}", id_text(c.src), id_text(c.dst));
+        }
+        if let Some(m) = self.voice.status() {
+            text += &format!(", {m}");
         }
         RxStatus {
             locked,

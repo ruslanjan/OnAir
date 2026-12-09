@@ -235,6 +235,8 @@ pub struct Settings {
     pub start_on_launch: bool,
     /// Size of the whole UI (egui zoom factor).
     pub ui_scale: f32,
+    /// The extra folder for the voice codec plug-ins (Help > Voice codecs); empty: none.
+    pub codec_dir: String,
 }
 
 /// Highest spectrum zoom.
@@ -275,6 +277,7 @@ impl Default for Settings {
             tune_step: 0.0,
             start_on_launch: false,
             ui_scale: 1.0,
+            codec_dir: String::new(),
         }
     }
 }

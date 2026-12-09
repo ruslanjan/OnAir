@@ -246,3 +246,25 @@ fn vendor_csbk_names() {
     );
     assert_eq!(vendor_csbk_name(0, 0x04), None);
 }
+
+#[test]
+fn voice_to_codec_clear_calls_only() {
+    let n = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let _g = crate::common::test_codec::install("ambe2", 12, n.clone());
+    let (d, rx) = run(GenOptions::default(), 12.0, 30.0, 4096);
+    let frames = |enc: &str| -> u64 {
+        d.iter()
+            .filter(|x| x.summary.contains("end of") && field(x, "encrypted") == Some(enc))
+            .filter_map(|x| field(x, "voice_frames")?.parse::<u64>().ok())
+            .sum()
+    };
+    let (clear, enc) = (frames("no"), frames("yes"));
+    let got = n.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(clear > 0 && enc > 0, "clear {clear}, encrypted {enc}");
+    // every frame of the clear calls (the first burst of a call may come before its header), none of the encrypted call
+    assert!(
+        got <= clear && got + 6 >= clear,
+        "decoded {got}, clear {clear}, encrypted {enc}"
+    );
+    assert_eq!(rx.voice_frames_decoded(), got);
+}

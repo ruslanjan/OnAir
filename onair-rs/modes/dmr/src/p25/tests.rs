@@ -194,3 +194,32 @@ fn bad_input() {
     rx.process(&vec![Complex32::new(1e38, 1e38); 3000], &mut out);
     assert!(out.decodes.is_empty());
 }
+
+#[test]
+fn voice_to_codec_clear_calls_only() {
+    let n = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let _g = crate::common::test_codec::install("imbe", 23, n.clone());
+    let (d, rx) = run(GenOptions::default(), 12.0, 30.0, 4096);
+    let field = |x: &Decode, k: &str| {
+        x.fields
+            .iter()
+            .find(|(a, _)| a == k)
+            .map(|(_, v)| v.clone())
+    };
+    let frames = |enc: &str| -> u64 {
+        d.iter()
+            .filter(|x| {
+                x.summary.contains("end of") && field(x, "encrypted").as_deref() == Some(enc)
+            })
+            .filter_map(|x| field(x, "voice_frames")?.parse::<u64>().ok())
+            .sum()
+    };
+    let (clear, enc) = (frames("no"), frames("yes"));
+    let got = n.load(std::sync::atomic::Ordering::Relaxed);
+    assert!(clear > 0 && enc > 0, "clear {clear}, encrypted {enc}");
+    assert!(
+        got > 0 && got <= clear && got + 18 >= clear,
+        "decoded {got}, clear {clear}, encrypted {enc}"
+    );
+    assert_eq!(rx.voice_frames_decoded(), got);
+}

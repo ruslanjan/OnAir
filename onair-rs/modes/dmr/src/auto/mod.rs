@@ -40,6 +40,8 @@ pub struct AutoReceiver {
     level_db: f32,
     decodes: u64,
     out: Vec<Decode>,
+    /// The voice of the DMR and P25 receivers (codec plug-ins).
+    audio: Option<onair_core::AudioBlock>,
     tables: Vec<TableOut>,
 }
 
@@ -67,6 +69,7 @@ impl AutoReceiver {
             level_db: -120.0,
             decodes: 0,
             out: Vec::new(),
+            audio: None,
             tables: Vec::new(),
         }
     }
@@ -83,6 +86,9 @@ impl AutoReceiver {
         }
         out.decodes.append(&mut self.out);
         out.tables.append(&mut self.tables);
+        if let Some(a) = self.audio.take() {
+            onair_core::codec::append_audio(&mut out.audio, a);
+        }
     }
 
     fn take(&mut self, sys: &'static str) {
@@ -97,6 +103,9 @@ impl AutoReceiver {
         for mut t in self.sub.tables.drain(..) {
             t.key = format!("auto_{}", t.key);
             self.tables.push(t);
+        }
+        if let Some(a) = self.sub.audio.take() {
+            onair_core::codec::append_audio(&mut self.audio, a);
         }
         self.sub.clear();
     }

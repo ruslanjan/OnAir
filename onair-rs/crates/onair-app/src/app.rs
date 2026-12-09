@@ -132,6 +132,9 @@ pub struct OnAirApp {
     zoom_bins: Option<std::ops::Range<usize>>,
     /// Last result of "Save results".
     save_message: Option<(String, bool)>,
+    /// The user's speech codec plug-ins (installed for the voice modes at start) and Help > Voice codecs.
+    codecs: Arc<onair_codecs::Codecs>,
+    codecs_window: crate::widgets::codecs::CodecsWindow,
 }
 
 impl OnAirApp {
@@ -143,6 +146,8 @@ impl OnAirApp {
             _ => Settings::default(),
         }
         .sanitized();
+        let extra = (!s.codec_dir.trim().is_empty()).then(|| std::path::PathBuf::from(s.codec_dir.trim()));
+        let codecs = onair_codecs::install_system(extra);
         let mut app = OnAirApp {
             s,
             engine: EngineSlot::default(),
@@ -176,6 +181,8 @@ impl OnAirApp {
             view: view::ViewState::default(),
             zoom_bins: None,
             save_message: None,
+            codecs,
+            codecs_window: Default::default(),
         };
         if let Some(st) = cc.storage
             && app.shot.is_none()
@@ -524,6 +531,10 @@ impl OnAirApp {
                 }
             });
             ui.menu_button("Help", |ui| {
+                if ui.button("Voice codecs…").clicked() {
+                    ui.close();
+                    self.codecs_window.open = true;
+                }
                 if ui.button("About OnAir").clicked() {
                     ui.close();
                     self.about_open = true;
@@ -907,6 +918,7 @@ impl eframe::App for OnAirApp {
             self.central(ui)
         });
         about_window(&ctx, &mut self.about_open);
+        self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         station_window(&ctx, &mut self.station_open, &mut self.s.station);
         self.settings_ui(&ctx);
         self.run_panels(&ctx);

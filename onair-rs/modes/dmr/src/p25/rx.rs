@@ -4,12 +4,14 @@
 //! P25 phase 1 receiver (after core/src/p25/p25_rx.cpp): FM front end, frame sync search, level calibration from the sync,
 //! the NID (NAC and data unit), the status symbols taken out, then per data unit: the header (Golay 18 + RS 36,20), the link
 //! control of LDU1 and the encryption sync of LDU2 (Hamming 10 + RS 24), the terminator with link control (Golay 24 + RS),
-//! TSBKs and the PDU header (trellis 1/2 + CRC). Voice code words are counted, never decoded (no IMBE).
+//! TSBKs and the PDU header (trellis 1/2 + CRC). The nine IMBE frames of each LDU go to the user's `imbe` codec plug-in
+//! (onair_core::codec) when one is installed; encrypted calls are never decoded.
 
 use super::signal::SYNC;
 use crate::common::{
     Cal, FmFront, RATE48, Ring, SPS, SyncHit, SyncSearch, cstr, fit_sync, hard_level,
 };
+use onair_core::codec::{CallVoice, append_audio};
 use onair_core::{Complex32, Decode, RxOutput, RxStatus, TableOut};
 use onair_dsp::fir::lowpass_taps;
 use onair_p25::golay::{golay18_decode, golay24_decode, hamming10_decode};
@@ -79,7 +81,15 @@ pub struct P25Receiver {
     next_table: u64,
     last_unit: &'static str,
     out: Vec<Decode>,
+    /// The call's voice decoder (codec plug-in `imbe`).
+    voice: CallVoice,
 }
+
+/// The audio rate of the P25 voice (the codec's own rate).
+pub const AUDIO_RATE: u32 = 8000;
+
+/// The first clean dibit (after sync and NID) of the nine IMBE frames of an LDU (as `vcOff` in the C++ p25_rx.cpp).
+const VOICE_OFF: [usize; 9] = [0, 72, 164, 256, 348, 440, 532, 624, 712];
 
 impl Default for P25Receiver {
     fn default() -> Self {
@@ -131,6 +141,33 @@ impl P25Receiver {
             next_table: 0,
             last_unit: "",
             out: Vec::new(),
+            voice: CallVoice::new("imbe", AUDIO_RATE),
+        }
+    }
+
+    /// The nine IMBE frames of an LDU in the plug-in layout: the dibits de-interleaved into mbelib's code words c0..c7
+    /// (`fr[8][23]`), packed row by row, MSB first (23 bytes).
+    fn imbe_frames(&self, p: &Pend) -> [Vec<u8>; 9] {
+        std::array::from_fn(|k| {
+            let mut d = [0u8; 72];
+            for (i, v) in d.iter_mut().enumerate() {
+                *v = self.dibit(p, 56 + VOICE_OFF[k] + i);
+            }
+            let mut fr = [0u8; 184];
+            onair_p25::imbe::deinterleave(&d, &mut fr);
+            onair_core::codec::pack_code_words(&fr)
+        })
+    }
+
+    /// Gives the frames of an LDU to the codec when the call is clear (algorithm 0x80); an encrypted call is never decoded.
+    fn ldu_voice(&mut self, frames: &[Vec<u8>; 9]) {
+        if self.call.as_ref().is_none_or(|c| c.alg != 0x80) {
+            return;
+        }
+        for f in frames {
+            if !self.voice.frame(f) {
+                return;
+            }
         }
     }
 
@@ -177,6 +214,9 @@ impl P25Receiver {
             }
         }
         out.decodes.append(&mut self.out);
+        if let Some(a) = self.voice.take_audio() {
+            append_audio(&mut out.audio, a);
+        }
     }
 
     fn on_hit(&mut self, h: &SyncHit) {
@@ -329,6 +369,7 @@ impl P25Receiver {
             }
             LDU1 | LDU2 => {
                 let one = duid == LDU1;
+                let frames = self.imbe_frames(p);
                 let mut hex = [0u8; 16];
                 let ok = self.ldu_hex(p, if one { 12 } else { 16 }, &mut hex);
                 if !ok {
@@ -350,6 +391,7 @@ impl P25Receiver {
                     c.last = now;
                 }
                 if !ok {
+                    self.ldu_voice(&frames);
                     return;
                 }
                 self.good(nac, if one { "LDU1" } else { "LDU2" });
@@ -402,6 +444,7 @@ impl P25Receiver {
                         call.key = c.key_id;
                     }
                 }
+                self.ldu_voice(&frames);
             }
             TDULC => {
                 let mut b = [0u8; 288];
@@ -536,6 +579,7 @@ impl P25Receiver {
     }
 
     fn end_call(&mut self, terminated: bool) {
+        self.voice.end_call();
         let Some(c) = self.call.take() else { return };
         self.hdr = None;
         if !c.announced && c.frames == 0 {
@@ -791,6 +835,9 @@ impl P25Receiver {
                 Some(c) if c.announced => t.push_str(&format!(" | {}", Self::call_text(c))),
                 _ => t.push_str(&format!(" | {}", self.last_unit)),
             }
+            if let Some(m) = self.voice.status() {
+                t.push_str(&format!(" | {m}"));
+            }
             t
         } else {
             "searching".into()
@@ -802,6 +849,11 @@ impl P25Receiver {
             text,
             decodes: self.decodes,
         }
+    }
+
+    /// IMBE frames given to the codec plug-in.
+    pub fn voice_frames_decoded(&self) -> u64 {
+        self.voice.frames()
     }
 
     pub fn counts(&self) -> (u64, u64) {

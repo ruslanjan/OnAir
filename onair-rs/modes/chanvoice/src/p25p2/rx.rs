@@ -4,12 +4,14 @@
 //! The P25 Phase 2 receiver (a port of `p25p2_rx.cpp`): root raised cosine matched filter at 48 kHz, a symbol-spaced differential
 //! detector, the 40-bit sync word looked for at every sample phase and at nine carrier offset hypotheses, burst framing from the
 //! sync and the I-ISCH, descrambling (with the WACN, system and NAC given as settings), the DUID, the voice bursts and the ESS,
-//! and the MAC PDUs of the SACCH / FACCH. Voice frames are counted and never decoded; an encrypted call is reported with its
-//! algorithm and key ID only.
+//! and the MAC PDUs of the SACCH / FACCH. The AMBE+2 voice frames of a call that the ESS or the MAC says is clear go to the
+//! user's `ambe2` codec plug-in (onair_core::codec), one slot at a time; an encrypted call is reported with its algorithm and
+//! key ID only and never decoded. Frames that come before the call's encryption is known are not played.
 
 use super::ID;
 use super::proto::*;
 use crate::common::clean;
+use onair_core::codec::{CallVoice, append_audio};
 use onair_core::{Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::PI;
@@ -137,7 +139,13 @@ pub struct P25p2Rx {
     decodes: u64,
     last_table_s: f64,
     out: Vec<Decode>,
+    /// The voice decoder of each slot (codec plug-in `ambe2`) and the slot that is played.
+    voice: [CallVoice; 2],
+    audio_slot: Option<usize>,
 }
+
+/// The audio rate of the P25 Phase 2 voice (the codec's own rate).
+pub const AUDIO_RATE: u32 = 8000;
 
 impl Default for P25p2Rx {
     fn default() -> Self {
@@ -209,7 +217,17 @@ impl P25p2Rx {
             decodes: 0,
             last_table_s: -1.0,
             out: Vec::new(),
+            voice: [
+                CallVoice::new("ambe2", AUDIO_RATE),
+                CallVoice::new("ambe2", AUDIO_RATE),
+            ],
+            audio_slot: None,
         }
+    }
+
+    /// AMBE+2 frames given to the codec plug-in.
+    pub fn voice_frames_decoded(&self) -> u64 {
+        self.voice.iter().map(CallVoice::frames).sum()
     }
 
     fn now(&self) -> f64 {
@@ -440,8 +458,9 @@ impl P25p2Rx {
                 let h = hexbits_get(&d[ESS_B_POS..], 4);
                 e.b[4 * e.nb..4 * e.nb + 4].copy_from_slice(&h);
                 e.nb += 1;
-                for _ in 0..4 {
-                    self.voice_frame(ci);
+                for off in VOICE_OFF {
+                    let v = voice_get(&d, off);
+                    self.voice_frame(ci, &v);
                 }
             }
             DUID_2V => {
@@ -456,8 +475,9 @@ impl P25p2Rx {
                     }
                     self.keyed(ci, e.alg, e.key);
                 }
-                for _ in 0..2 {
-                    self.voice_frame(ci);
+                for off in &VOICE_OFF[..2] {
+                    let v = voice_get(&d, *off);
+                    self.voice_frame(ci, &v);
                 }
             }
             duid @ (DUID_SACCH | DUID_FACCH | DUID_SACCH_CLEAR | DUID_FACCH_CLEAR) => {
@@ -552,6 +572,10 @@ impl P25p2Rx {
         }
         let c = std::mem::take(&mut self.calls[ci]);
         self.ess[ci].nb = 0;
+        self.voice[ci].end_call();
+        if self.audio_slot == Some(ci) {
+            self.audio_slot = None;
+        }
         let dur = (self.now() - c.start_s).max(0.0);
         if c.group {
             self.touch_tg(c.dst, c.src, c.encrypted);
@@ -610,13 +634,22 @@ impl P25p2Rx {
         c.encrypted = c.alg != ALG_CLEAR;
     }
 
-    fn voice_frame(&mut self, ci: usize) {
+    fn voice_frame(&mut self, ci: usize, v: &[u8; 72]) {
         self.last_act[ci] = self.now();
         if !self.calls[ci].active {
             self.start_call(ci, -1, -1, true, None, -1, true);
         }
         self.calls[ci].voice += 1;
         self.voice_frames += 1;
+        let c = &self.calls[ci];
+        if !c.crypto_known || c.encrypted {
+            return;
+        }
+        if *self.audio_slot.get_or_insert(ci) != ci {
+            return;
+        }
+        let fr = ambe_frame(v);
+        self.voice[ci].frame(&onair_core::codec::pack_code_words(&fr));
     }
 
     fn user_msg(&mut self, ci: usize, svc: i32, dst: i64, src: i64, group: bool) {
@@ -957,6 +990,11 @@ impl Receiver for P25p2Rx {
             }
         }
         out.decodes.append(&mut self.out);
+        for v in &mut self.voice {
+            if let Some(a) = v.take_audio() {
+                append_audio(&mut out.audio, a);
+            }
+        }
         if self.now() - self.last_table_s >= 1.0 && !self.talkgroups.is_empty() {
             self.last_table_s = self.now();
             out.tables.push(self.table());
@@ -981,6 +1019,9 @@ impl Receiver for P25p2Rx {
             ", {} bursts, MAC {} ok / {} bad, {} voice frames",
             self.bursts, self.mac_ok, self.mac_bad, self.voice_frames
         );
+        if let Some(m) = self.voice.iter().find_map(CallVoice::status) {
+            text += &format!(", {m}");
+        }
         RxStatus {
             locked: self.locked,
             level_db: self.level_db,

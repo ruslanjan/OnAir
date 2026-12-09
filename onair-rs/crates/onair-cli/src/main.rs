@@ -16,6 +16,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
+mod wav;
+
 #[derive(Parser, Debug)]
 #[command(
     name = "onair-cli",
@@ -25,7 +27,7 @@ use std::time::{Duration, UNIX_EPOCH};
 )]
 struct Args {
     /// Receive mode: a mode id (see --list-modes), for example fm, ais, adsb.
-    #[arg(long, required_unless_present_any = ["list_modes", "list_rtl"])]
+    #[arg(long, required_unless_present_any = ["list_modes", "list_rtl", "list_codecs"])]
     mode: Option<String>,
     /// A setting of the mode's receiver, as key=value (may be repeated).
     #[arg(long = "param", value_name = "KEY=VALUE")]
@@ -35,7 +37,7 @@ struct Args {
     #[arg(long, value_name = "DIR")]
     save_images: Option<PathBuf>,
     /// IQ recording (.cu8, .cs8, .ci16, .cf32).
-    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb", "device"], required_unless_present_any = ["test_signal", "list_modes", "list_rtl", "rtl_tcp", "rtl_usb", "device"])]
+    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb", "device"], required_unless_present_any = ["test_signal", "list_modes", "list_rtl", "list_codecs", "rtl_tcp", "rtl_usb", "device"])]
     file: Option<String>,
     /// rtl_tcp server, as host:port (for example 127.0.0.1:1234). Needs --duration.
     #[arg(long, conflicts_with_all = ["test_signal", "rtl_usb"])]
@@ -82,6 +84,16 @@ struct Args {
     /// List the modes and exit.
     #[arg(long)]
     list_modes: bool,
+    /// An extra folder with the voice codec plug-ins (onair-codec-<id>.dll / .so / .dylib) that you built
+    /// (docs/CODECS.md). The usual codecs folders are searched too.
+    #[arg(long, value_name = "DIR")]
+    codecs: Option<PathBuf>,
+    /// List the voice codec plug-ins (status and folders) and exit.
+    #[arg(long)]
+    list_codecs: bool,
+    /// Write the receiver's sound to this WAV file (16-bit mono).
+    #[arg(long, value_name = "FILE")]
+    save_audio: Option<PathBuf>,
 }
 
 /// How long a radio may fail to deliver anything before the CLI gives up.
@@ -90,6 +102,12 @@ const NO_RADIO_TIMEOUT: Duration = Duration::from_secs(5);
 fn main() -> ExitCode {
     env_logger::init();
     let args = Args::parse();
+    // the user's speech codec plug-ins, for the digital voice modes (none ship with OnAir)
+    let codecs = onair_codecs::install_system(args.codecs.clone());
+    if args.list_codecs {
+        print!("{}", onair_codecs::report(&codecs));
+        return ExitCode::SUCCESS;
+    }
     if args.list_modes {
         for d in registry::all() {
             let i = &d.info;
@@ -198,6 +216,17 @@ fn main() -> ExitCode {
         ..EngineConfig::default()
     };
     let engine = Engine::spawn(cfg, true);
+    if let Some(p) = &args.save_audio {
+        match wav::WavTap::create(p) {
+            Ok(t) => {
+                engine.add_tap(Box::new(t));
+            }
+            Err(e) => {
+                eprintln!("onair-cli: cannot write {}: {e}", p.display());
+                return ExitCode::from(2);
+            }
+        }
+    }
     if let Some(st) = station {
         engine.send(Command::SetStation(st));
     }

@@ -5,14 +5,16 @@
 //! frame sync search on the filtered discriminator output (five voice patterns, their negatives are the data patterns), the
 //! level calibration from each sync, time slot tracking of the voice superframe (bursts B to F carry no sync), the CACH
 //! (TDMA channel, short LC) and the burst layer: slot type, EMB, BPTC, link control, CSBK, data headers and blocks, the
-//! embedded LC with the talker alias, message text and LRRP positions. Voice is counted, never decoded (no AMBE).
+//! embedded LC with the talker alias, message text and LRRP positions. Voice goes to the user's `ambe2` codec plug-in
+//! (onair_core::codec) when one is installed; encrypted calls are never decoded.
 
 use super::lrrp;
 use super::signal::{DT_CSBK, DT_DATA_HEADER, DT_IDLE, DT_PI, DT_TLC, DT_VLC, MASK_DATA_HEADER};
 use crate::common::{
-    Cal, FmFront, RATE48, Ring, SPS, SyncHit, SyncSearch, buf_text, cstr, fit_sync, hard_level,
-    id_text, rrc_taps,
+    Cal, FmFront, RATE48, Ring, SPS, SyncHit, SyncSearch, buf_text, cstr, dmr_burst_frames,
+    fit_sync, hard_level, id_text, rrc_taps,
 };
+use onair_core::codec::{CallVoice, append_audio};
 use onair_core::{Complex32, Decode, RxOutput, RxStatus, TableOut};
 use onair_dmr::burst::{
     burst_emb, burst_slot_type, data_type_name, match_sync, sync_direct_slot, sync_symbols,
@@ -73,6 +75,8 @@ struct Call {
     alias: String,
     alias_reported: bool,
     late: bool,
+    /// A privacy indicator header came in this call (encrypted).
+    pi: bool,
 }
 
 #[derive(Default)]
@@ -137,7 +141,16 @@ pub struct DmrReceiver {
     dirty: bool,
     next_table: u64,
     out: Vec<Decode>,
+    /// The voice decoder of each slot (codec plug-in `ambe2`).
+    voice: [CallVoice; 2],
+    /// The slot that is played (one at a time, the first heard) and the voice burst count of each slot.
+    audio_slot: Option<usize>,
+    voice_tick: u64,
+    last_tick: [u64; 2],
 }
+
+/// The audio rate of the DMR voice (the codec's own rate).
+pub const AUDIO_RATE: u32 = 8000;
 
 impl Default for DmrReceiver {
     fn default() -> Self {
@@ -200,6 +213,42 @@ impl DmrReceiver {
             dirty: false,
             next_table: 0,
             out: Vec::new(),
+            voice: [
+                CallVoice::new("ambe2", AUDIO_RATE),
+                CallVoice::new("ambe2", AUDIO_RATE),
+            ],
+            audio_slot: None,
+            voice_tick: 0,
+            last_tick: [0; 2],
+        }
+    }
+
+    /// Decodes the three AMBE+2 frames of a voice burst on `slot` through the codec plug-in. One slot is played at a
+    /// time: the first one heard, until it has had no voice for 8 bursts of either slot (as the C++ app). An encrypted
+    /// call is never decoded.
+    fn voice_audio(&mut self, slot: usize, burst: &[u8; 264]) {
+        let enc = self.slots[slot]
+            .call
+            .as_ref()
+            .is_some_and(|c| c.svc & 0x40 != 0 || c.pi);
+        if enc {
+            return;
+        }
+        self.voice_tick += 1;
+        if let Some(a) = self.audio_slot
+            && a != slot
+            && self.voice_tick - self.last_tick[a] > 8
+        {
+            self.audio_slot = None;
+        }
+        self.last_tick[slot] = self.voice_tick;
+        if *self.audio_slot.get_or_insert(slot) != slot {
+            return;
+        }
+        for f in dmr_burst_frames(burst) {
+            if !self.voice[slot].frame(&f) {
+                return;
+            }
         }
     }
 
@@ -243,6 +292,11 @@ impl DmrReceiver {
             }
         }
         out.decodes.append(&mut self.out);
+        for v in &mut self.voice {
+            if let Some(a) = v.take_audio() {
+                append_audio(&mut out.audio, a);
+            }
+        }
     }
 
     fn on_hit(&mut self, h: &SyncHit) {
@@ -479,6 +533,7 @@ impl DmrReceiver {
         if voice {
             self.bursts_ok += 1;
             self.note_voice(slot, 0, None, p.start);
+            self.voice_audio(slot, bits);
             self.family = Some(family);
             self.last_good = self.ring.n;
             if let Some(c) = self.cc {
@@ -514,6 +569,7 @@ impl DmrReceiver {
                 self.remember(p.start);
                 self.bursts_ok += 1;
                 self.note_voice(slot, 0, None, p.start);
+                self.voice_audio(slot, bits);
                 self.schedule(slot, 1, 0, p.start + SUPER_STEP, p.cal);
             }
             return;
@@ -528,6 +584,7 @@ impl DmrReceiver {
                 self.bursts_ok += 1;
                 self.last_good = self.ring.n;
                 self.note_voice(slot, vpos, Some((lcss, emb32)), p.start);
+                self.voice_audio(slot, bits);
                 self.schedule(slot, vpos + 1, 0, p.start + SUPER_STEP, p.cal);
             }
             _ => {
@@ -645,6 +702,10 @@ impl DmrReceiver {
     }
 
     fn end_call(&mut self, slot: usize, terminated: bool) {
+        self.voice[slot].end_call();
+        if self.audio_slot == Some(slot) {
+            self.audio_slot = None;
+        }
         let Some(c) = self.slots[slot].call.take() else {
             return;
         };
@@ -923,6 +984,9 @@ impl DmrReceiver {
                     return self.bad();
                 }
                 self.good(fixed);
+                if let Some(c) = &mut self.slots[slot].call {
+                    c.pi = true;
+                }
                 let raw: String = d10.iter().map(|b| format!("{b:02X}")).collect();
                 let d = Decode::new(
                     super::ID,
@@ -1255,6 +1319,9 @@ impl DmrReceiver {
             if !self.slc_text.is_empty() {
                 text.push_str(&format!(" | {}", self.slc_text));
             }
+            if let Some(m) = self.voice.iter().find_map(CallVoice::status) {
+                text.push_str(&format!(" | {m}"));
+            }
         } else {
             text.push_str("searching");
         }
@@ -1270,6 +1337,11 @@ impl DmrReceiver {
     /// Bursts decoded and failed (for the tests and the status).
     pub fn counts(&self) -> (u64, u64, u64) {
         (self.bursts_ok, self.bursts_bad, self.fec_fixed)
+    }
+
+    /// AMBE+2 frames given to the codec plug-in.
+    pub fn voice_frames_decoded(&self) -> u64 {
+        self.voice.iter().map(CallVoice::frames).sum()
     }
 
     /// Seconds of signal seen.

@@ -4,11 +4,13 @@
 //! D-STAR receiver (port of `core/src/dstar/dstar_rx.cpp`): channel filter (+-4.5 kHz), FM discriminator, a one-bit moving average,
 //! the header found by its bit sync and frame sync (or a call already going on by two data syncs 420 ms apart), level and offset
 //! fitted on the sync, zero-crossing bit timing, the header decoded with its FEC and CRC (a damaged header repaired from the callsigns
-//! heard on the channel, never invented), the voice frames counted (AMBE is not decoded), the slow data (text message, GPS / D-PRS
+//! heard on the channel, never invented), the voice frames (to the user's `ambe` codec plug-in through onair_core::codec when one
+//! is installed), the slow data (text message, GPS / D-PRS
 //! text, the header resent, squelch code) and the end pattern. One decode per call.
 
 use super::*;
 use crate::common::{FmFront, Level, Ring, ls_fit, pearson};
+use onair_core::codec::{CallVoice, append_audio};
 use onair_core::{Complex32, Decode, ModeId, Receiver, RxOutput, RxStatus};
 use onair_dstar::fec;
 use onair_dstar::gps::{self, Fix, Outcome};
@@ -101,7 +103,14 @@ pub struct DstarRx {
     voice_total: u64,
     deviation: f32,
     inverted: bool,
+    /// The call's voice decoder (codec plug-in `ambe`) and the voice of weak frames, held back until a good frame shows
+    /// that the call goes on (as the C++ dstar_rx.cpp).
+    voice: CallVoice,
+    vpend: Vec<[u8; 72]>,
 }
+
+/// The audio rate of the D-STAR voice (the codec's own rate).
+pub const AUDIO_RATE: u32 = 8000;
 
 impl Default for DstarRx {
     fn default() -> Self {
@@ -169,7 +178,21 @@ impl DstarRx {
             voice_total: 0,
             deviation: 0.0,
             inverted: false,
+            voice: CallVoice::new("ambe", AUDIO_RATE),
+            vpend: Vec::new(),
         }
+    }
+
+    /// One AMBE frame (the first 72 bits of a voice frame, as sent) to the codec plug-in.
+    fn voice_frame(&mut self, vb: &[u8; 72]) {
+        let mut fr = [0u8; 96];
+        onair_dstar::header::ambe_frame(vb, &mut fr);
+        self.voice.frame(&onair_core::codec::pack_code_words(&fr));
+    }
+
+    /// AMBE frames given to the codec plug-in.
+    pub fn voice_frames_decoded(&self) -> u64 {
+        self.voice.frames()
     }
 
     fn sig_sec(&self) -> f64 {
@@ -423,6 +446,16 @@ impl DstarRx {
         }
         self.call.voice_frames += 1;
         self.voice_total += 1;
+        let mut vb = [0u8; 72];
+        vb.copy_from_slice(&self.fb[..72]);
+        if weak {
+            self.vpend.push(vb);
+        } else {
+            for p in std::mem::take(&mut self.vpend) {
+                self.voice_frame(&p);
+            }
+            self.voice_frame(&vb);
+        }
         self.last_any = self.sig_sec();
         let idx = self.fi % SUPERFRAME;
         self.fi += 1;
@@ -695,6 +728,8 @@ impl DstarRx {
     }
 
     fn end_tx(&mut self, end_seen: bool) {
+        self.voice.end_call();
+        self.vpend.clear();
         self.mode = Mode::Search;
         self.hc = None;
         self.dc_ = None;
@@ -820,6 +855,9 @@ impl Receiver for DstarRx {
         }
         self.f = f;
         out.decodes.append(&mut self.pending);
+        if let Some(a) = self.voice.take_audio() {
+            append_audio(&mut out.audio, a);
+        }
     }
 
     fn status(&self) -> RxStatus {
@@ -854,10 +892,14 @@ impl Receiver for DstarRx {
             } else {
                 None
             },
-            text: format!(
-                "{text}; {} voice frames counted (AMBE not decoded)",
-                self.voice_total
-            ),
+            text: match self.voice.status() {
+                Some(m) => format!("{text}; {} voice frames, {m}", self.voice_total),
+                None => format!(
+                    "{text}; {} voice frames, {} decoded",
+                    self.voice_total,
+                    self.voice.frames()
+                ),
+            },
             decodes: self.decodes,
         }
     }

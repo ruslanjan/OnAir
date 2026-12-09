@@ -18,6 +18,7 @@ Most are MIT and/or Apache-2.0; the others are listed here. Regenerate with `car
 | foldhash | 0.2.0 | Zlib |
 | glow | 0.17.0 | MIT OR Apache-2.0 OR Zlib |
 | libloading | 0.8.9 | ISC |
+| libloading | 0.9.1 | ISC |
 | mach2 | 0.5.0 | BSD-2-Clause OR MIT OR Apache-2.0 |
 | mach2 | 0.6.0 | BSD-2-Clause OR MIT OR Apache-2.0 |
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |

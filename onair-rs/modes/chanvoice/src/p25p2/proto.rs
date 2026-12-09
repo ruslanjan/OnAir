@@ -308,7 +308,7 @@ fn set_burst_bit(b: &mut [u8], pos: usize, v: u8) {
         *d &= !m;
     }
 }
-/// The 72 bits of a voice frame as sent (the AMBE+2 interleave is not undone: the frames are only counted).
+/// The 72 bits of a voice frame as sent (see [`ambe_frame`] for mbelib's code words).
 pub fn voice_get(b: &[u8], off: usize) -> [u8; 72] {
     let mut v = [0u8; 72];
     for (i, x) in v.iter_mut().enumerate() {
@@ -1004,6 +1004,34 @@ pub fn msg_iden_up(id: u64, bw125: u64, tx_off: u64, spacing125: u64, base5: u64
             | ((spacing125 & 0x3FF) << 32)
             | (base5 & 0xFFFF_FFFF),
     )
+}
+
+/// mbelib's AMBE+2 code words (`fr[4][24]`, row major) of the 72 voice bits of a frame as sent: each bit's row and
+/// column (TIA-102.BAAC, as `ambePos` / `ambeGet` in the C++ p25p2_proto.cpp, DSD-FME and XMC_SDR).
+pub fn ambe_frame(v: &[u8; 72]) -> [u8; 96] {
+    const C0: [u8; 24] = [
+        23, 5, 22, 4, 21, 3, 20, 2, 19, 1, 18, 0, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6,
+    ];
+    const C1: [u8; 23] = [
+        10, 9, 8, 7, 6, 5, 22, 4, 21, 3, 20, 2, 19, 1, 18, 0, 17, 16, 15, 14, 13, 12, 11,
+    ];
+    const C2: [u8; 11] = [3, 2, 1, 0, 10, 9, 8, 7, 6, 5, 4];
+    const C3: [u8; 14] = [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    const ROW: [u8; 72] = [
+        0, 0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 3, 0, 0, 1, 3, 0, 1, 1, 3, 0, 1,
+        1, 3, 0, 1, 1, 3, 0, 1, 1, 3, 0, 1, 1, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3,
+        0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3,
+    ];
+    let cols: [&[u8]; 4] = [&C0, &C1, &C2, &C3];
+    let mut q = [0usize; 4];
+    let mut fr = [0u8; 96];
+    for (x, &b) in v.iter().enumerate() {
+        let r = ROW[x] as usize;
+        let c = cols[r][q[r]] as usize;
+        q[r] += 1;
+        fr[r * 24 + c] = b & 1;
+    }
+    fr
 }
 
 #[cfg(test)]
