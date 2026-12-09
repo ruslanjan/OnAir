@@ -3065,6 +3065,9 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-cw",
+ "onair_adsb",
+ "rustfft",
 ]
 
 [[package]]
