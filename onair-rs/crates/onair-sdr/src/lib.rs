@@ -23,6 +23,7 @@ pub mod hackrf;
 pub mod hpsdr;
 pub mod iqstream;
 pub mod kiwisdr;
+pub mod mirics;
 pub mod net;
 pub mod openwebrx;
 pub mod realiq;
@@ -62,6 +63,7 @@ pub fn drivers() -> &'static [&'static str] {
         "hermeslite2",
         "audio",
         "rx888",
+        "mirics",
     ]
 }
 
@@ -77,6 +79,13 @@ pub fn list_devices() -> Vec<DeviceInfo> {
     }
     for f in usb::find(&airspyhf::IDS) {
         v.push(usb_info("airspyhf", "Airspy HF+", &f));
+    }
+    for f in usb::find(&mirics::ids()) {
+        let model = mirics::MODELS
+            .iter()
+            .find(|m| m.0 == f.vid && m.1 == f.pid)
+            .map_or("Mirics", |m| m.2);
+        v.push(usb_info("mirics", model, &f));
     }
     for f in rx888::list() {
         let mut d = usb_info("rx888", "RX888 MkII", &f);
@@ -126,6 +135,7 @@ pub fn open(driver: &str, args: &str, rate: f64) -> Result<Box<dyn Source>> {
         "tci" => Box::new(tci::TciSource::open(&a, rate)?),
         "iqstream" => Box::new(iqstream::IqStreamSource::open(&a, rate)?),
         "hermeslite2" | "hpsdr" => Box::new(hpsdr::HpsdrSource::open(&a, rate)?),
+        "mirics" => Box::new(mirics::MiricsSource::open(&a, rate)?),
         "rx888" => Box::new(rx888::Rx888Source::open(&a, rate)?),
         "audio" => Box::new(soundcard::SoundCardSource::open(&a, rate)?),
         _ => {
