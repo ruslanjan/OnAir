@@ -14,6 +14,7 @@ pub mod aprs_board;
 pub mod band;
 pub mod contest;
 pub mod dxcc;
+pub mod echolink;
 pub mod log;
 pub mod repeaters;
 pub mod spots;
