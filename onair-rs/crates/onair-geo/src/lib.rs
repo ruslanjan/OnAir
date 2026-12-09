@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Geography: locators, satellite passes, map layers and tiles, airports, tracks, station.
-//!
-//! Owned by the platform package `geo` (see `docs/PLATFORM_PLAN.md`).
-//! Empty until the package is done.
+//! Geography for OnAir: Maidenhead locators and coordinate text, distances
+//! and bearings, derived kinematics, the tracks of the positions in the
+//! decodes, map tiles (a disk cache and an optional downloader), satellite
+//! passes and Doppler, and the airport table.
+
+pub mod kin;
+pub mod locator;
+
+pub use locator::{
+    from_locator, great_circle, parse_coordinates, parse_position, to_dms, to_locator,
+};
