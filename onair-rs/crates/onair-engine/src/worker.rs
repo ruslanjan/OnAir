@@ -335,17 +335,29 @@ impl Worker {
             if let Flow::Quit = self.service() {
                 return self.quit();
             }
-            // Commands between blocks.
+            // Commands between blocks. A slider sends a command for each
+            // frame; only the last gain, centre, offset and volume of a batch
+            // are applied, because a gain change on a USB radio can take
+            // 100 ms.
+            let mut batch = Vec::new();
+            let mut gone = false;
             loop {
                 match self.cmd_rx.try_recv() {
-                    Ok(c) => {
-                        if let Flow::Quit = self.handle(c) {
-                            return self.quit();
-                        }
-                    }
+                    Ok(c) => batch.push(c),
                     Err(TryRecvError::Empty) => break,
-                    Err(TryRecvError::Disconnected) => return self.quit(),
+                    Err(TryRecvError::Disconnected) => {
+                        gone = true;
+                        break;
+                    }
                 }
+            }
+            for c in coalesce(batch) {
+                if let Flow::Quit = self.handle(c) {
+                    return self.quit();
+                }
+            }
+            if gone {
+                return self.quit();
             }
             if self.running
                 && self.source.is_none()
@@ -1289,6 +1301,33 @@ fn describe_kind(k: &SourceKind) -> String {
     }
 }
 
+/// Keeps only the last command of each kind that a slider can send many
+/// times (gain, centre, offset, volume). The order of the other commands
+/// does not change.
+fn coalesce(batch: Vec<Command>) -> Vec<Command> {
+    fn kind(c: &Command) -> Option<u8> {
+        match c {
+            Command::SetGain(_) => Some(0),
+            Command::SetCenter(_) => Some(1),
+            Command::SetOffset(_) => Some(2),
+            Command::SetVolume(_) => Some(3),
+            _ => None,
+        }
+    }
+    let mut last = [None; 4];
+    for (i, c) in batch.iter().enumerate() {
+        if let Some(k) = kind(c) {
+            last[k as usize] = Some(i);
+        }
+    }
+    batch
+        .into_iter()
+        .enumerate()
+        .filter(|(i, c)| kind(c).is_none_or(|k| last[k as usize] == Some(*i)))
+        .map(|(_, c)| c)
+        .collect()
+}
+
 /// One-pole DC remover: the time constant is 2^15 samples (about 14 ms at
 /// 2.4 Msps), so only a few hertz around 0 Hz are removed. A sample that is
 /// not finite is not added to the mean.
@@ -1305,6 +1344,22 @@ fn remove_dc(block: &mut [Complex32], dc: &mut Complex32) {
 #[cfg(test)]
 mod dc_tests {
     use super::*;
+
+    #[test]
+    fn coalesce_keeps_the_last_of_each_slider_command() {
+        let b = vec![
+            Command::SetGain(Some(1.0)),
+            Command::Start,
+            Command::SetGain(Some(2.0)),
+            Command::SetOffset(5.0),
+            Command::SetGain(None),
+        ];
+        let out = coalesce(b);
+        assert_eq!(out.len(), 3);
+        assert!(matches!(out[0], Command::Start));
+        assert!(matches!(out[1], Command::SetOffset(_)));
+        assert!(matches!(out[2], Command::SetGain(None)));
+    }
 
     #[test]
     fn dc_spike_is_removed_and_tone_kept() {
