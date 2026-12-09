@@ -448,8 +448,8 @@ impl Receiver for SbasRx {
         // in pieces of at most one table period, so the tables come on time
         for piece in iq.chunks(65_536) {
             self.front.process(piece);
-            let live: Vec<u8> = self.front.channels.iter().map(|c| c.prn).collect();
-            self.layers.retain(|p, _| live.contains(p));
+            let chans = &self.front.channels;
+            self.layers.retain(|p, _| chans.iter().any(|c| c.prn == *p));
             for k in 0..self.front.channels.len() {
                 let c = &mut self.front.channels[k];
                 let prompts = std::mem::take(&mut c.prompts);

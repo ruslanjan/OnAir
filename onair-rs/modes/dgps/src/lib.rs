@@ -8,6 +8,7 @@ pub mod dgps;
 pub mod dsss;
 pub mod fec;
 pub mod front;
+pub mod navic;
 pub mod sbas;
 pub mod util;
 

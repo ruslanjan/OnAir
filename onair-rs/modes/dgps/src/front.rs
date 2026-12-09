@@ -31,6 +31,7 @@ pub struct Front {
     /// PRN being searched.
     pub search_prn: u8,
     pub samples: u64,
+    seg: Vec<Complex32>,
 }
 
 impl Front {
@@ -68,6 +69,7 @@ impl Front {
             noise_var: 0.0,
             level_db: -200.0,
             samples: 0,
+            seg: Vec::new(),
         }
     }
 
@@ -92,7 +94,7 @@ impl Front {
     pub fn process(&mut self, iq: &[Complex32]) {
         let need = self.acq.block_len();
         let mut i = 0;
-        let mut seg: Vec<Complex32> = Vec::new();
+        let mut seg = std::mem::take(&mut self.seg);
         while i < iq.len() {
             let n = (need - self.buf.len()).min(iq.len() - i);
             seg.clear();
@@ -108,6 +110,7 @@ impl Front {
                 self.buf.clear();
             }
         }
+        self.seg = seg;
     }
 
     fn block(&mut self) {
