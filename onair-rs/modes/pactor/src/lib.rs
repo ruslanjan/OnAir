@@ -7,6 +7,7 @@
 #![allow(clippy::needless_range_loop)]
 #![allow(clippy::too_many_arguments)]
 
+pub mod ale3g;
 pub mod link11;
 pub mod pactor1;
 pub mod rpr;
@@ -71,5 +72,22 @@ pub const MODES: &[ModeDef] = &[
         },
         receiver: rpr::receiver,
         generator: Some(rpr::generator),
+    },
+    ModeDef {
+        info: ModeInfo {
+            id: ale3g::ID,
+            name: "3G-ALE",
+            group: HF_DATA,
+            blurb: "3G-ALE: third-generation HF link setup, traffic management and HDL / LDL data bursts BW0 to BW4 (simulated signals only)",
+            default_frequency: 7.0e6,
+            sample_rate: RATE24,
+            source_rate: SRC_RATE,
+            bandwidth: 3_000.0,
+            band_center: 1_800.0,
+            audio: false,
+            keys: "3g-ale 3g ale third generation stanag 4538 mil-std-188-141b appendix c bw0 hf link establishment le_call handshake bw1 bw2 bw3 bw4 hdl ldl tm_request traffic management",
+        },
+        receiver: ale3g::receiver,
+        generator: Some(ale3g::generator),
     },
 ];
