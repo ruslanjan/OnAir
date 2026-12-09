@@ -28,6 +28,8 @@ pub struct Cis12Decoder {
     active: u32,
     snr: f64,
     next: i64,
+    /// The absolute sample count at which the carriers were found (the end of that spectrum frame).
+    lock_end: i64,
     since_timing: u32,
     miss: u32,
     line_count: u64,
@@ -53,6 +55,7 @@ impl Cis12Decoder {
             active: 0,
             snr: 0.0,
             next: -1,
+            lock_end: 0,
             since_timing: 0,
             miss: 0,
             line_count: 0,
@@ -127,7 +130,8 @@ impl Cis12Decoder {
         }
         if self.locked && !was {
             s.event(format!("12 carriers found, pilot at {:.1} Hz (offset {:+.1} Hz)", 3300.0 + cfo, cfo));
-            if self.next < self.base {
+            self.lock_end = self.base + self.buf.len() as i64;
+            if self.next < self.lock_end - T * 150 {
                 self.next = -1;
             }
         }
@@ -151,46 +155,57 @@ impl Cis12Decoder {
         acc
     }
 
+    /// The symbol clock from 24 symbols starting at s0: the middle of the widest high stretch of the energy (the
+    /// window that does not straddle a phase change has the most energy).
+    fn timing(&self, s0: i64) -> i64 {
+        let mut ev = [0f64; (T / 2) as usize];
+        for d in (0..T).step_by(2) {
+            let mut e = 0.0;
+            for m in 0..24 {
+                for k in 0..12 {
+                    e += self.integ(k, s0 + d + m * T).norm_sqr();
+                }
+            }
+            ev[(d / 2) as usize] = e;
+        }
+        let h = (T / 2) as usize;
+        let (mut best, mut bd) = (-1.0, 0i64);
+        for c in 0..h {
+            let mut sc = 0.0;
+            for j in -10i64..=10 {
+                sc += ev[((c as i64 + j + h as i64) % h as i64) as usize];
+            }
+            if sc > best {
+                best = sc;
+                bd = 2 * c as i64;
+            }
+        }
+        s0 + bd
+    }
+
+    /// Reads the symbols. Every decision depends on the samples and the symbol count only, not on the input blocks.
     fn process(&mut self, s: &mut Sink) {
         let end = self.base + self.buf.len() as i64;
-        // timing every 24 symbols: the integration window that does not straddle a phase change has the most energy
-        let first = self.next < 0;
-        self.since_timing += 1;
-        if first || self.since_timing >= 24 {
+        const SPAN: i64 = 24 * T + T + WOFF + W;
+        if self.next < 0 {
+            // first: the 25 symbols before the lock (the carriers are on there), then back as far as the buffer goes
+            let s0 = (self.lock_end - SPAN - T).max(self.base);
+            if s0 + SPAN > end {
+                return;
+            }
+            let cand = self.timing(s0);
+            let floor = self.base.max(self.lock_end - T * 150);
+            self.next = cand - T * ((cand - floor - T / 2) / T);
             self.since_timing = 0;
-            let s0 = if first { end - 25 * T - T - WOFF - W } else { self.next - T / 2 };
-            if s0 < self.base || s0 + 24 * T + T + WOFF + W > end {
-                if first {
-                    return;
+        }
+        loop {
+            if self.since_timing >= 24 {
+                let s0 = self.next - T / 2;
+                if s0 + SPAN > end {
+                    break;
                 }
-            } else {
-                // the middle of the widest high stretch of the energy (a circular moving sum over +-20 samples)
-                let mut ev = [0f64; (T / 2) as usize];
-                for d in (0..T).step_by(2) {
-                    let mut e = 0.0;
-                    for m in 0..24 {
-                        for k in 0..12 {
-                            e += self.integ(k, s0 + d + m * T).norm_sqr();
-                        }
-                    }
-                    ev[(d / 2) as usize] = e;
-                }
-                let h = (T / 2) as usize;
-                let (mut best, mut bd) = (-1.0, 0i64);
-                for c in 0..h {
-                    let mut sc = 0.0;
-                    for j in -10i64..=10 {
-                        sc += ev[((c as i64 + j + h as i64) % h as i64) as usize];
-                    }
-                    if sc > best {
-                        best = sc;
-                        bd = 2 * c as i64;
-                    }
-                }
-                let cand = s0 + bd;
-                if first {
-                    self.next = cand - T * ((cand - self.base - T / 2) / T);
-                } else {
+                if s0 >= self.base {
+                    let cand = self.timing(s0);
                     let mut diff = (cand - self.next) % T;
                     if diff > T / 2 {
                         diff -= T;
@@ -200,9 +215,11 @@ impl Cis12Decoder {
                     }
                     self.next += (diff / 2).clamp(-5, 5); // small steps: noise does not throw the clock about
                 }
+                self.since_timing = 0;
             }
-        }
-        while self.next + WOFF + W <= end {
+            if self.next + WOFF + W > end {
+                break;
+            }
             if self.next < self.base {
                 self.next += T;
                 continue;
@@ -258,6 +275,7 @@ impl Cis12Decoder {
             self.prev = z;
             self.have_prev = on;
             self.next += T;
+            self.since_timing += 1;
         }
         let keep = (T * 30).max(end - self.next + T * 30);
         self.trim(keep.max(0) as usize);
@@ -275,15 +293,22 @@ impl Decoder for Cis12Decoder {
         *self = Cis12Decoder::new();
     }
     fn push(&mut self, x: &[Complex32], s: &mut Sink) {
-        self.buf.extend_from_slice(x);
-        if self.psd.push(x) && self.psd.frames() >= 4 {
-            self.search(s);
+        // cut at the spectrum's frames: the lock then falls on the same sample whatever the input block size
+        let mut x = x;
+        while !x.is_empty() {
+            let n = x.len().min(self.psd.until_frame());
+            let (piece, rest) = x.split_at(n);
+            x = rest;
+            self.buf.extend_from_slice(piece);
+            if self.psd.push(piece) && self.psd.frames() >= 4 {
+                self.search(s);
+            }
+            if !self.locked {
+                self.trim((T * 150) as usize); // 1.25 s kept: the symbols before the lock are read too
+                continue;
+            }
+            self.process(s);
         }
-        if !self.locked {
-            self.trim((T * 150) as usize); // 1.25 s kept: the symbols before the lock are read too
-            return;
-        }
-        self.process(s);
     }
     fn status(&self) -> Status {
         let mut s = Status {

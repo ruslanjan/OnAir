@@ -168,6 +168,11 @@ impl Psd {
     pub fn frames(&self) -> u64 {
         self.frames
     }
+    /// Samples still needed for the next frame: callers cut their input there so that what they do does not depend on
+    /// the input block size.
+    pub fn until_frame(&self) -> usize {
+        PSD_N - self.fill
+    }
     pub fn bin_hz(&self) -> f64 {
         RATE / PSD_N as f64
     }

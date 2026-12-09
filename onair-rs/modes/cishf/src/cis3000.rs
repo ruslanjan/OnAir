@@ -217,11 +217,18 @@ impl Decoder for Cis3000Decoder {
         self.reported = false;
     }
     fn push(&mut self, x: &[Complex32], s: &mut Sink) {
-        self.psd.push(x);
-        self.buf.extend_from_slice(x);
-        while self.buf.len() >= BLOCK {
-            self.block(s);
-            self.buf.drain(..BLOCK);
+        // cut at the block's end: the spectrum then holds the same samples whatever the input block size
+        let mut x = x;
+        while !x.is_empty() {
+            let n = x.len().min(BLOCK.saturating_sub(self.buf.len()).max(1));
+            let (piece, rest) = x.split_at(n);
+            x = rest;
+            self.psd.push(piece);
+            self.buf.extend_from_slice(piece);
+            if self.buf.len() >= BLOCK {
+                self.block(s);
+                self.buf.drain(..BLOCK);
+            }
         }
     }
     fn status(&self) -> Status {

@@ -195,6 +195,15 @@ impl BeeFramer {
     }
 
     fn end_message(&mut self, why: &str, s: &mut Sink) {
+        s.text("<EOM>\n");
+        // a follow-on message (no start sequence) that did not end with an end of message is most often idle reversals
+        // or noise read as 3:4 characters after the end of the last one (the C++ showed those as messages)
+        if self.start_word.is_none() && why != "end of message" {
+            let good = self.chars.saturating_sub(self.errs + 12);
+            if good < 20 || self.errs * 10 > self.chars {
+                return;
+            }
+        }
         let summary = format!(
             "BEE message at {:.0} Bd, {why}: {} characters, {} failed the 3:4 check",
             self.baud, self.chars, self.errs
@@ -216,7 +225,6 @@ impl BeeFramer {
         }
         f.push(kv("text (hex)", self.hex.trim_end().to_owned()));
         s.event_with(summary, f);
-        s.text("<EOM>\n");
     }
 
     fn put_hex(&mut self, t: &str, s: &mut Sink) {

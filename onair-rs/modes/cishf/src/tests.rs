@@ -155,3 +155,139 @@ fn abuse_all() {
         abuse(rx.as_mut(), m.info.sample_rate);
     }
 }
+
+// ---------------------------------------------------------------- CIS-14
+
+fn cis14_burst(n: usize) -> (Vec<Complex32>, Vec<String>) {
+    let o = GenOpts {
+        invert: true,
+        ..Default::default()
+    };
+    let f = rx::cis14_test_frames(n);
+    let lines = f
+        .iter()
+        .map(|&w| {
+            let mut a = 0;
+            let mut b = 0;
+            for i in 0..5 {
+                a = (a << 1) | ((w >> (2 + 2 * i)) & 1);
+                b = (b << 1) | ((w >> (3 + 2 * i)) & 1);
+            }
+            format!("{}{} {a:02X} {b:02X} {}{}", w & 1, (w >> 1) & 1, (w >> 12) & 1, (w >> 13) & 1)
+        })
+        .collect();
+    (g::gen_cis14(&o, &f), lines)
+}
+
+/// The longest run of decoded lines that follows the sent frames in order.
+fn cis14_run_len(text: &str, sent: &[String]) -> usize {
+    let got: Vec<&str> = text.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    let mut best = 0;
+    for s0 in 0..got.len() {
+        if let Some(p) = sent.iter().position(|x| x == got[s0]) {
+            let mut k = 0;
+            while s0 + k < got.len() && p + k < sent.len() && got[s0 + k] == sent[p + k] {
+                k += 1;
+            }
+            best = best.max(k);
+        }
+    }
+    best
+}
+
+#[test]
+fn cis14_frames_with_offsets() {
+    let (b, sent) = cis14_burst(200);
+    let r = cis_run(Kind::Cis14, b, -42.0, 80.0, 10.0, 1.0, 4096);
+    assert!(r.decodes.iter().any(|d| d.summary.starts_with("14-bit frame found")), "{:?}", r.decodes);
+    let k = cis14_run_len(&r.text, &sent);
+    assert!(k >= 120, "run {k}\n{}", r.text);
+    assert!(r.status.locked);
+}
+
+#[test]
+fn cis14_low_snr() {
+    let (b, sent) = cis14_burst(200);
+    let r = cis_run(Kind::Cis14, b, 15.0, 20.0, CIS14_SNR, 1.0, 4096);
+    let k = cis14_run_len(&r.text, &sent);
+    assert!(k >= 100, "run {k}\n{}", r.text);
+}
+const CIS14_SNR: f64 = 0.0;
+
+#[test]
+fn block_sizes_cis14() {
+    block_text(Kind::Cis14, cis14_burst(120).0, 1.0);
+}
+
+// ---------------------------------------------------------------- CIS-14
+
+fn cis14_burst(n: usize) -> (Vec<Complex32>, Vec<String>) {
+    let o = GenOpts {
+        invert: true,
+        ..Default::default()
+    };
+    let f = rx::cis14_test_frames(n);
+    let lines = f
+        .iter()
+        .map(|&w| {
+            let mut a = 0;
+            let mut b = 0;
+            for i in 0..5 {
+                a = (a << 1) | ((w >> (2 + 2 * i)) & 1);
+                b = (b << 1) | ((w >> (3 + 2 * i)) & 1);
+            }
+            format!("{}{} {a:02X} {b:02X} {}{}", w & 1, (w >> 1) & 1, (w >> 12) & 1, (w >> 13) & 1)
+        })
+        .collect();
+    (g::gen_cis14(&o, &f), lines)
+}
+
+/// The longest run of decoded lines that follows the sent frames in order.
+fn cis14_run_len(text: &str, sent: &[String]) -> usize {
+    let got: Vec<&str> = text.lines().map(|l| l.trim()).filter(|l| !l.is_empty()).collect();
+    let mut best = 0;
+    for s0 in 0..got.len() {
+        if let Some(p) = sent.iter().position(|x| x == got[s0]) {
+            let mut k = 0;
+            while s0 + k < got.len() && p + k < sent.len() && got[s0 + k] == sent[p + k] {
+                k += 1;
+            }
+            best = best.max(k);
+        }
+    }
+    best
+}
+
+#[test]
+fn cis14_frames_with_offsets() {
+    let (b, sent) = cis14_burst(200);
+    let r = cis_run(Kind::Cis14, b, -42.0, 80.0, 10.0, 1.0, 4096);
+    assert!(r.decodes.iter().any(|d| d.summary.starts_with("14-bit frame found")), "{:?}", r.decodes);
+    let k = cis14_run_len(&r.text, &sent);
+    assert!(k >= 120, "run {k}\n{}", r.text);
+    assert!(r.status.locked);
+}
+
+#[test]
+fn cis14_low_snr() {
+    let (b, sent) = cis14_burst(200);
+    let r = cis_run(Kind::Cis14, b, 15.0, 20.0, CIS14_SNR, 1.0, 4096);
+    let k = cis14_run_len(&r.text, &sent);
+    assert!(k >= 100, "run {k}\n{}", r.text);
+}
+const CIS14_SNR: f64 = 0.0;
+
+#[test]
+fn block_sizes_cis14() {
+    block_text(Kind::Cis14, cis14_burst(120).0, 1.0);
+}
+
+#[test]
+#[ignore]
+fn dbg_bee100() {
+    for (cfo, ppm, snr) in [(-55.0, -40.0, 10.0), (0.0, 0.0, 10.0), (0.0, 0.0, 40.0), (-55.0, 0.0, 40.0), (0.0, -40.0, 40.0)] {
+        let (b, hex, key) = bee_burst(100.0, 40);
+        let r = cis_run(Kind::Bee, b, cfo, ppm, snr, 1.3, 4096);
+        println!("{cfo} {ppm} {snr}: {} {}", bee_ok(&r, &hex, &key), r.text.replace('\n', " | "));
+    }
+}

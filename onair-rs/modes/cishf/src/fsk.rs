@@ -90,7 +90,8 @@ pub struct FskFront {
     cand_s: f64,
     cand_n: u32,
     lost: u32,
-    t: f64,
+    pc: f64,
+    pd: f64,
     snr: f64,
     forced_shift: f64,
 }
@@ -109,7 +110,8 @@ impl FskFront {
             cand_s: 0.0,
             cand_n: 0,
             lost: 0,
-            t: 0.0,
+            pc: 0.0,
+            pd: 0.0,
             snr: 0.0,
             forced_shift: 0.0,
         };
@@ -125,7 +127,8 @@ impl FskFront {
         self.cand_s = 0.0;
         self.cand_n = 0;
         self.lost = 0;
-        self.t = 0.0;
+        self.pc = 0.0;
+        self.pd = 0.0;
         self.snr = 0.0;
         self.dem = self.bauds.iter().map(|&b| FskDemod::new(b)).collect();
     }
@@ -134,21 +137,32 @@ impl FskFront {
         self.bauds = if baud.is_finite() && baud >= 5.0 && baud <= 1200.0 { vec![baud] } else { self.def_bauds.clone() };
         self.reset();
     }
-    /// `on_bit(demod index, bit)` for every bit of every demodulator.
+    /// `on_bit(demod index, bit)` for every bit of every demodulator. The input is cut at the spectrum's frames and each
+    /// piece is demodulated before the spectrum sees it, so the bits do not depend on the input block size.
     pub fn push(&mut self, x: &[Complex32], mut on_bit: impl FnMut(usize, u8)) {
-        if self.psd.push(x) && self.psd.frames() >= 3 {
-            self.search();
+        let mut x = x;
+        while !x.is_empty() {
+            let n = x.len().min(self.psd.until_frame());
+            let (piece, rest) = x.split_at(n);
+            x = rest;
+            self.demod(piece, &mut on_bit);
+            if self.psd.push(piece) && self.psd.frames() >= 3 {
+                self.search();
+            }
         }
+    }
+    fn demod(&mut self, x: &[Complex32], on_bit: &mut impl FnMut(usize, u8)) {
         if !self.locked {
-            self.t += x.len() as f64;
             return;
         }
+        // phase accumulators: a new centre or shift estimate changes the rate, not the phase (the C++ computed the phase
+        // as w * t, so every re-estimate made a phase jump that could flip a bit)
         let wc = 2.0 * PI * self.centre / RATE;
         let wd = PI * self.shift / RATE;
         for &v in x {
-            let a = (wc * self.t) % (2.0 * PI);
+            let a = self.pc;
             let base = v * Complex32::new(a.cos() as f32, -a.sin() as f32);
-            let b = (wd * self.t) % (2.0 * PI);
+            let b = self.pd;
             let r = Complex32::new(b.cos() as f32, -b.sin() as f32);
             let hi = base * r;
             let lo = base * r.conj();
@@ -157,10 +171,8 @@ impl FskFront {
                     on_bit(k, bit);
                 }
             }
-            self.t += 1.0;
-            if self.t > 1e12 {
-                self.t = 0.0;
-            }
+            self.pc = (self.pc + wc) % (2.0 * PI);
+            self.pd = (self.pd + wd) % (2.0 * PI);
         }
     }
     pub fn locked(&self) -> bool {
