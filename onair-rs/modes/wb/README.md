@@ -34,7 +34,7 @@ FFT as in the C++ explorer), `measure.rs` (the explorer's measurement maths, use
   4-FSK 4800 Bd 22 dB, MSK 9600 Bd 18 dB, OOK 2400 Bd 20 dB, BPSK 9600 Bd 15 dB, QPSK 9600 Bd 18 dB,
   8PSK 9600 Bd 22 dB, 16-QAM 9600 Bd 25 dB: the modulation is guessed right, the symbol rate within 1 %, the
   centre within 0.1 Rs, bit errors under 0.5 % (16-QAM: symbol SNR over 18 dB). A 200 ppm clock offset is
-  followed (rate within 0.5 Bd... measured over the second half of the capture). QPSK 20 kBd at 20 dB: 99 % width
+  followed: bits right and the rate within 1 Bd of 9601.9 (measured over the second half of the capture). QPSK 20 kBd at 20 dB: 99 % width
   within 6 %, -3 dB within 10 %, SNR within 2 dB. A burst of 0.5 s between noise: start within 5 ms, length within
   15 ms. Symbol-rate estimator alone (no band filter, 37 dB Es/N0 = 25 dB over the band as in the C++ test):
   2-FSK, 4-FSK, GMSK, OOK, BPSK, QPSK, 8PSK, 16-QAM within 2 %. Demodulators alone at 16 samples a symbol:
