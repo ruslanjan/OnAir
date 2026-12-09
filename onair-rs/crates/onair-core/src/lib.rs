@@ -379,6 +379,74 @@ pub trait Receiver: Send {
     fn set_tuning(&mut self, center: Hz, offset: Hz) {
         let _ = (center, offset);
     }
+    /// The user's station (position, call sign). Called after building and
+    /// after each change. Use it in place of an own `position` setting.
+    fn set_station(&mut self, station: &Station) {
+        let _ = station;
+    }
+    /// The input ended (the end of a file that does not loop). Give the
+    /// output that is still held back: the last partial frame, a summary, a
+    /// partial image. Called once; the receiver is not used after it unless
+    /// `reset` is called. Never panics.
+    fn flush(&mut self) -> RxOutput {
+        RxOutput::default()
+    }
+}
+
+/// A receiver asks the engine to tune (set in [`RxOutput::retune`]): a trunked
+/// system follows a voice grant, a satellite receiver corrects the Doppler
+/// shift, a scanner steps. The engine moves the channel offset when the new
+/// frequency is in the source's band, otherwise it retunes the source. A
+/// source that cannot tune (a file) leaves the request with an error in the
+/// snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum RetuneRequest {
+    /// Put the channel on this absolute frequency, Hz.
+    Channel(Hz),
+    /// Retune the source's centre frequency, Hz (the offset stays).
+    Center(Hz),
+    /// Move the channel offset from the centre, Hz.
+    Offset(Hz),
+}
+
+/// The user's station: where the receiver is and who operates it. The engine
+/// gives it to each receiver (`Receiver::set_station`); the map, the
+/// propagation tools and the ham log read it too.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Station {
+    /// Call sign or name, upper case; may be empty.
+    pub callsign: String,
+    /// Latitude and longitude in degrees, or None when not known.
+    pub position: Option<(f64, f64)>,
+    /// Antenna height above mean sea level, metres.
+    pub altitude_m: f64,
+}
+
+impl Station {
+    /// Set the position; refuse (None) a position out of range or NaN.
+    pub fn at(mut self, lat: f64, lon: f64) -> Self {
+        self.position =
+            (lat.is_finite() && lon.is_finite() && lat.abs() <= 90.0 && lon.abs() <= 180.0)
+                .then_some((lat, lon));
+        self
+    }
+
+    /// The 6-character Maidenhead locator of the position ("KO24pq").
+    pub fn locator(&self) -> Option<String> {
+        let (lat, lon) = self.position?;
+        let lon = (lon + 180.0).clamp(0.0, 359.999_999);
+        let lat = (lat + 90.0).clamp(0.0, 179.999_999);
+        let f = |v: f64, base: u8| char::from(base + v as u8);
+        let mut s = String::with_capacity(6);
+        s.push(f(lon / 20.0, b'A'));
+        s.push(f(lat / 10.0, b'A'));
+        s.push(f((lon % 20.0) / 2.0, b'0'));
+        s.push(f(lat % 10.0, b'0'));
+        s.push(f((lon % 2.0) * 12.0, b'a'));
+        s.push(f((lat % 1.0) * 24.0, b'a'));
+        Some(s)
+    }
 }
 
 /// A picture from a receiver (a weather satellite image, a TV frame, SSTV).
@@ -443,6 +511,8 @@ pub struct RxOutput {
     pub images: Vec<ImageOut>,
     pub text: Vec<TextOut>,
     pub tables: Vec<TableOut>,
+    /// A request to tune (see [`RetuneRequest`]); the last one of a block wins.
+    pub retune: Option<RetuneRequest>,
 }
 
 impl RxOutput {
@@ -452,6 +522,17 @@ impl RxOutput {
         self.images.clear();
         self.text.clear();
         self.tables.clear();
+        self.retune = None;
+    }
+
+    /// True when the block gave nothing.
+    pub fn is_empty(&self) -> bool {
+        self.decodes.is_empty()
+            && self.audio.is_none()
+            && self.images.is_empty()
+            && self.text.is_empty()
+            && self.tables.is_empty()
+            && self.retune.is_none()
     }
 }
 
@@ -481,6 +562,10 @@ pub enum SourceKind {
     /// RTL-SDR on USB, opened directly (no rtl_tcp); `index` counts the
     /// RTL2832U dongles found, from 0.
     RtlUsb { index: u32 },
+    /// Any other radio, opened by the `onair-sdr` crate: `driver` is its key
+    /// ("hackrf", "airspy", "spyserver", "kiwisdr"...), `args` is the text
+    /// that the driver reads ("serial=..., host=..."; may be empty).
+    Device { driver: String, args: String },
 }
 
 /// A source of complex samples.
@@ -497,6 +582,24 @@ pub trait Source: Send {
     /// True when `read` follows real time by itself (radios). Files and test
     /// signals are paced by the engine.
     fn is_realtime(&self) -> bool;
+    fn describe(&self) -> String;
+}
+
+/// A sink of complex samples: a transmitter, or a file or network stream of
+/// transmit samples. The `onair-sdr` crate gives radios that can transmit;
+/// the `onair-tx` crate gives files and streams and drives them.
+pub trait Sink: Send {
+    fn sample_rate(&self) -> f64;
+    fn center_frequency(&self) -> Hz;
+    /// Ask for a new centre frequency. Return the frequency in use now.
+    fn set_center_frequency(&mut self, f: Hz) -> Result<Hz>;
+    /// Ask for a transmit gain in dB.
+    fn set_gain(&mut self, db: f32) -> Result<()>;
+    /// Write the next samples. Return the count taken (0 = full now, try
+    /// again later). Never blocks for long.
+    fn write(&mut self, iq: &[Complex32]) -> Result<usize>;
+    /// Send what is still buffered and stop transmitting.
+    fn finish(&mut self) -> Result<()>;
     fn describe(&self) -> String;
 }
 
@@ -563,6 +666,25 @@ mod tests {
         };
         assert!(img.is_valid());
         assert!(!ImageOut::default().is_valid());
+    }
+
+    #[test]
+    fn station_and_output() {
+        let s = Station::default().at(54.6872, 25.2797);
+        assert_eq!(s.locator().as_deref(), Some("KO24pq"));
+        assert_eq!(Station::default().at(91.0, 0.0).position, None);
+        assert_eq!(Station::default().at(f64::NAN, 0.0).locator(), None);
+        let s = Station::default().at(-90.0, -180.0);
+        assert_eq!(s.locator().as_deref(), Some("AA00aa"));
+        let s = Station::default().at(90.0, 180.0);
+        assert_eq!(s.locator().as_deref(), Some("RR99xx"));
+
+        let mut o = RxOutput::default();
+        assert!(o.is_empty());
+        o.retune = Some(RetuneRequest::Channel(145.8e6));
+        assert!(!o.is_empty());
+        o.clear();
+        assert!(o.is_empty());
     }
 }
 

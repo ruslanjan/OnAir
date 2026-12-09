@@ -59,5 +59,10 @@ pub fn open(kind: &SourceKind, make_gen: &MakeGenerator) -> Result<Box<dyn Sourc
         }
         SourceKind::RtlTcp { host, port } => Box::new(RtlTcpSource::connect(host, *port)?),
         SourceKind::RtlUsb { index } => Box::new(RtlUsbSource::open(*index)?),
+        SourceKind::Device { driver, .. } => {
+            return Err(onair_core::Error::Unsupported(format!(
+                "radio \"{driver}\" is opened by onair-sdr, not onair-source"
+            )));
+        }
     })
 }

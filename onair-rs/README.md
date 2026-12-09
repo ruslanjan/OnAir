@@ -52,6 +52,13 @@ A mode is identified by `ModeId("dmr")`, a short stable key, and described by a 
    The registry tests then check the id is unique, the info is sane, and the generator's output goes through the receiver without a panic.
 `crates/onair-cli/tests/e2e_file.rs` writes each test signal into a 2.4 MS/s cu8 file at an offset and decodes it through the whole engine.
 
+## Platform (not modes)
+
+The plan for the rest of the app (radio drivers, store, scanner, map, network, tools, ham, transmit) is in
+[docs/PLATFORM_PLAN.md](docs/PLATFORM_PLAN.md); the rules for a package agent are in [docs/PLATFORM_AGENT_BRIEF.md](docs/PLATFORM_AGENT_BRIEF.md).
+The shared hooks: `Receiver::flush`, `RxOutput::retune`, `Station` (File > Station), `SourceKind::Device` (`onair-sdr`), the `Sink` trait,
+engine taps (`onair_engine::tap`) and the decode injector, and the platform panel registry (`crates/onair-app/src/panels/`).
+
 ## Check
 
 ```

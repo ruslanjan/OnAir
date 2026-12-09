@@ -1,0 +1,11 @@
+[package]
+name = "onair-remote"
+description = "Network services: remote API and web server, feeds, MCP server, MQTT, Wireshark capture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true

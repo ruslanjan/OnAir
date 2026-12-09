@@ -1,0 +1,11 @@
+[package]
+name = "onair-tools"
+description = "Tools: direction finding, interference hunter, self-calibration, reception doctor, Signal Lab, Protocol Lab, RF fingerprint, standard detection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true

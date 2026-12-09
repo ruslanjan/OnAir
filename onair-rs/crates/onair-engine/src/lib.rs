@@ -18,7 +18,9 @@
 //! * Source errors do not end the thread: the engine reports them in
 //!   `Snapshot::error` and retries a radio after a delay.
 
-use onair_core::{Decode, Hz, ImageOut, ModeId, Param, RxStatus, SourceKind, TableOut, TextOut};
+use onair_core::{
+    Decode, Hz, ImageOut, ModeId, Param, RxStatus, SourceKind, Station, TableOut, TextOut,
+};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
@@ -26,11 +28,13 @@ use std::time::Duration;
 
 mod audio;
 mod deps;
+pub mod tap;
 #[cfg(test)]
 mod tests;
 mod worker;
 
-use worker::{Factories, Shared};
+pub use tap::{DecodeInjector, DecodeTap, Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
+use worker::{Factories, Shared, TapMsg};
 
 /// Most decodes waiting for `take_decodes`; older ones are dropped and counted.
 pub const DECODE_QUEUE: usize = 10_000;
@@ -38,6 +42,10 @@ pub const DECODE_QUEUE: usize = 10_000;
 pub const TEXT_QUEUE: usize = 10_000;
 /// Most commands waiting for the engine thread.
 pub const COMMAND_QUEUE: usize = 256;
+/// Most taps at one time; `add_tap` refuses more.
+pub const MAX_TAPS: usize = 32;
+/// Most injected decodes waiting for the engine thread.
+pub const INJECT_QUEUE: usize = 10_000;
 /// Most images kept in the snapshot (by key); the oldest key goes first.
 pub const MAX_IMAGES: usize = 32;
 /// Most tables kept in the snapshot (by key); the oldest key goes first.
@@ -73,6 +81,8 @@ pub enum Command {
     SetMute(bool),
     /// FFT size of the spectrum (power of two, 256..=16384).
     SetFftSize(usize),
+    /// The user's station; each receiver gets it (`Receiver::set_station`).
+    SetStation(Station),
     /// Engine stops the thread.
     Shutdown,
 }
@@ -132,6 +142,14 @@ pub struct Snapshot {
     pub images: Arc<Vec<Arc<ImageOut>>>,
     /// The latest table of each key (in order of first arrival).
     pub tables: Arc<Vec<Arc<TableOut>>>,
+    /// The station that the receivers got.
+    pub station: Station,
+    /// Increments each time the engine tuned by itself (a receiver's
+    /// `RxOutput::retune`, or a tap's command): the UI then takes `center`
+    /// and `offset` from the snapshot.
+    pub tune_seq: u64,
+    /// The names of the taps now in use.
+    pub taps: Arc<Vec<String>>,
 }
 
 /// Handle to the engine thread. Dropping it stops the thread.
@@ -139,6 +157,9 @@ pub struct Engine {
     cmd_tx: Option<crossbeam_channel::Sender<Command>>,
     dec_rx: crossbeam_channel::Receiver<Decode>,
     text_rx: crossbeam_channel::Receiver<TextOut>,
+    tap_tx: crossbeam_channel::Sender<TapMsg>,
+    inject_tx: crossbeam_channel::Sender<Decode>,
+    next_tap: std::sync::atomic::AtomicU64,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
@@ -154,6 +175,8 @@ impl Engine {
         let (cmd_tx, cmd_rx) = crossbeam_channel::bounded(COMMAND_QUEUE);
         let (dec_tx, dec_rx) = crossbeam_channel::bounded(DECODE_QUEUE);
         let (text_tx, text_rx) = crossbeam_channel::bounded(TEXT_QUEUE);
+        let (tap_tx, tap_rx) = crossbeam_channel::bounded(MAX_TAPS * 2);
+        let (inject_tx, inject_rx) = crossbeam_channel::bounded(INJECT_QUEUE);
         let shared = Arc::new(Shared::new(&cfg, start_now));
         let w = worker::Worker::new(
             cfg,
@@ -165,6 +188,8 @@ impl Engine {
                 dec_rx: dec_rx.clone(),
                 text_tx,
                 text_rx: text_rx.clone(),
+                tap_rx,
+                inject_rx,
             },
             shared.clone(),
         );
@@ -182,8 +207,34 @@ impl Engine {
             cmd_tx: Some(cmd_tx),
             dec_rx,
             text_rx,
+            tap_tx,
+            inject_tx,
+            next_tap: std::sync::atomic::AtomicU64::new(1),
             shared,
             thread,
+        }
+    }
+
+    /// Add a tap (see [`tap`]). It gets events from the next block on. None
+    /// when the engine has ended or too many taps wait. A tap stays until
+    /// [`Engine::remove_tap`], a panic in the tap, or the end of the engine;
+    /// at most [`MAX_TAPS`] taps are kept (more are refused, with an error in
+    /// the snapshot).
+    pub fn add_tap(&self, tap: Box<dyn Tap>) -> Option<TapId> {
+        let id = TapId(self.next_tap.fetch_add(1, Ordering::Relaxed));
+        self.tap_tx.try_send(TapMsg::Add(id, tap)).ok()?;
+        Some(id)
+    }
+
+    /// Remove a tap. Its drop runs on the engine thread.
+    pub fn remove_tap(&self, id: TapId) -> bool {
+        self.tap_tx.try_send(TapMsg::Remove(id)).is_ok()
+    }
+
+    /// A handle that puts decodes from other threads into the decode stream.
+    pub fn decode_injector(&self) -> DecodeInjector {
+        DecodeInjector {
+            tx: self.inject_tx.clone(),
         }
     }
 

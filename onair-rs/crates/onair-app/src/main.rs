@@ -9,6 +9,7 @@ mod app;
 mod colormap;
 mod engine_slot;
 mod format;
+mod panels;
 mod settings;
 mod shot;
 mod widgets;

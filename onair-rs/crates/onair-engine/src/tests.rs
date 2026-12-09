@@ -125,6 +125,11 @@ impl Receiver for FakeRx {
         }
     }
     fn reset(&mut self) {}
+    fn flush(&mut self) -> RxOutput {
+        let mut o = RxOutput::default();
+        o.decodes.push(Decode::new(self.mode, "flushed"));
+        o
+    }
 }
 
 struct Counts {
@@ -726,4 +731,235 @@ fn params_images_tables_and_text() {
     wait_for(&e, 5.0, |s| {
         s.mode == Some(ModeId("nfm")) && s.params.first().is_some_and(|p| p.value == "1")
     });
+}
+
+// ---------------------------------------------------------------- taps, flush, retune, station
+
+use crate::tap::{Tap, TapCtx, TapEvent, TapMask};
+use onair_core::{RetuneRequest, Station};
+use std::sync::Mutex;
+
+/// Counts the events it sees, by name; panics on request; may ask for a command.
+struct CountTap {
+    seen: Arc<Mutex<Vec<String>>>,
+    mask: TapMask,
+    panic_on_decode: bool,
+    command: Option<Command>,
+}
+
+impl Tap for CountTap {
+    fn name(&self) -> &str {
+        "count"
+    }
+    fn wants(&self) -> TapMask {
+        self.mask
+    }
+    fn event(&mut self, ev: &TapEvent<'_>, ctx: &mut TapCtx) {
+        let name = match ev {
+            TapEvent::Iq { samples, tuning } => {
+                assert_eq!(tuning.source_rate, RATE);
+                assert!(!samples.is_empty());
+                "iq".to_owned()
+            }
+            TapEvent::ChannelIq { .. } => "channel".into(),
+            TapEvent::Spectrum { .. } => "spectrum".into(),
+            TapEvent::Decode(d) => {
+                if self.panic_on_decode {
+                    panic!("tap bug");
+                }
+                format!("decode {}", d.summary)
+            }
+            TapEvent::Status(_) => "status".into(),
+            TapEvent::Tuned(t) => format!("tuned {}", t.offset),
+            TapEvent::Started => "started".into(),
+            TapEvent::Stopped => "stopped".into(),
+            TapEvent::EndOfInput => "end".into(),
+            other => format!("{:?}", other.mask()),
+        };
+        if let Some(c) = self.command.take() {
+            assert!(ctx.send(c));
+        }
+        self.seen.lock().unwrap().push(name);
+    }
+}
+
+fn count_tap(mask: TapMask) -> (Box<CountTap>, Arc<Mutex<Vec<String>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let t = CountTap {
+        seen: seen.clone(),
+        mask,
+        panic_on_decode: false,
+        command: None,
+    };
+    (Box::new(t), seen)
+}
+
+fn has(seen: &Mutex<Vec<String>>, what: &str) -> bool {
+    seen.lock().unwrap().iter().any(|s| s.starts_with(what))
+}
+
+#[test]
+fn taps_see_events_and_can_be_removed() {
+    let (f, _) = factories(tone_src(1000.0), 1, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
+    let (tap, seen) = count_tap(TapMask::ALL);
+    let id = e.add_tap(tap).unwrap();
+    let (only_state, state_seen) = count_tap(TapMask::STATE);
+    e.add_tap(only_state).unwrap();
+    wait_for(&e, 5.0, |s| s.taps.len() == 2);
+    let t0 = Instant::now();
+    while ![
+        "iq", "channel", "spectrum", "decode", "status", "tuned", "started",
+    ]
+    .iter()
+    .all(|w| has(&seen, w))
+    {
+        assert!(
+            t0.elapsed() < Duration::from_secs(5),
+            "{:?}",
+            seen.lock().unwrap()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // the UI still gets the decodes
+    assert!(!e.take_decodes(10).is_empty());
+    assert!(e.send(Command::SetOffset(2000.0)));
+    wait_for(&e, 5.0, |_| has(&state_seen, "tuned 2000"));
+    assert!(!has(&state_seen, "iq") && !has(&state_seen, "decode"));
+    assert!(e.remove_tap(id));
+    wait_for(&e, 5.0, |s| s.taps.len() == 1);
+    assert!(e.send(Command::Stop));
+    wait_for(&e, 5.0, |_| has(&state_seen, "stopped"));
+}
+
+#[test]
+fn a_tap_that_panics_is_removed() {
+    let (f, _) = factories(tone_src(1000.0), 1, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
+    let (mut tap, _) = count_tap(TapMask::DECODES);
+    tap.panic_on_decode = true;
+    e.add_tap(tap).unwrap();
+    let s = wait_for(&e, 5.0, |s| {
+        s.error
+            .as_deref()
+            .is_some_and(|m| m.contains("tap count failed"))
+    });
+    assert!(s.taps.is_empty());
+    let seq = s.spectrum_seq;
+    wait_for(&e, 5.0, |s| s.spectrum_seq > seq + 3); // still running
+}
+
+#[test]
+fn a_tap_can_retune_and_the_ui_sees_it() {
+    let (f, _) = factories(tone_src(1000.0), 0, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
+    let (mut tap, _) = count_tap(TapMask::STATUS);
+    tap.command = Some(Command::SetOffset(-5000.0));
+    e.add_tap(tap).unwrap();
+    let s = wait_for(&e, 5.0, |s| s.offset == -5000.0);
+    assert!(s.tune_seq >= 1);
+}
+
+#[test]
+fn flush_at_end_of_file_and_end_event() {
+    let mut src = tone_src(1000.0);
+    src.len = Some(RATE as u64 / 4);
+    let (f, _) = factories(src, 0, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), false, f);
+    let (tap, seen) = count_tap(TapMask::DECODES | TapMask::STATE);
+    e.add_tap(tap).unwrap();
+    assert!(e.send(Command::Start));
+    wait_for(&e, 10.0, |s| s.finished);
+    let d = e.take_decodes(10);
+    assert_eq!(d.len(), 1);
+    assert_eq!(d[0].summary, "flushed");
+    wait_for(&e, 5.0, |_| has(&seen, "end"));
+    let seen = seen.lock().unwrap().clone();
+    let flushed = seen.iter().position(|s| s == "decode flushed").unwrap();
+    let end = seen.iter().position(|s| s == "end").unwrap();
+    assert!(flushed < end, "{seen:?}");
+}
+
+#[test]
+fn injected_decodes_reach_the_ui_and_the_taps() {
+    let (f, _) = factories(tone_src(1000.0), 0, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), false, f);
+    let (tap, seen) = count_tap(TapMask::DECODES);
+    e.add_tap(tap).unwrap();
+    let inj = e.decode_injector();
+    // also while stopped
+    assert!(inj.send(Decode::new(ModeId("ais"), "from far")));
+    let t0 = Instant::now();
+    let mut got = Vec::new();
+    while got.is_empty() {
+        assert!(t0.elapsed() < Duration::from_secs(5));
+        got = e.take_decodes(10);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(got[0].summary, "from far");
+    assert!(has(&seen, "decode from far"));
+}
+
+/// Asks for a retune, and shows the station and the tuning in its status.
+struct RetuneRx {
+    asks: Vec<RetuneRequest>,
+    tuned: (Hz, Hz),
+    station: String,
+}
+
+impl Receiver for RetuneRx {
+    fn mode(&self) -> ModeId {
+        ModeId("ais")
+    }
+    fn process(&mut self, _iq: &[Complex32], out: &mut RxOutput) {
+        if !self.asks.is_empty() {
+            out.retune = Some(self.asks.remove(0));
+        }
+    }
+    fn status(&self) -> RxStatus {
+        RxStatus {
+            text: format!("{} {} {}", self.tuned.0, self.tuned.1, self.station),
+            ..RxStatus::default()
+        }
+    }
+    fn reset(&mut self) {
+        panic!("a retune request must not reset the receiver");
+    }
+    fn set_tuning(&mut self, center: Hz, offset: Hz) {
+        self.tuned = (center, offset);
+    }
+    fn set_station(&mut self, s: &Station) {
+        self.station = s.locator().unwrap_or_default();
+    }
+}
+
+#[test]
+fn receiver_retune_requests_and_station() {
+    let (mut f, _) = factories(tone_src(1000.0), 0, None);
+    f.make_receiver = Box::new(|_| {
+        Some(Box::new(RetuneRx {
+            asks: vec![
+                RetuneRequest::Channel(100.03e6),
+                RetuneRequest::Channel(101e6),
+                RetuneRequest::Channel(f64::NAN),
+            ],
+            tuned: (0.0, 0.0),
+            station: String::new(),
+        }) as Box<dyn Receiver>)
+    });
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), false, f);
+    assert!(e.send(Command::SetStation(Station::default().at(54.6872, 25.2797))));
+    assert!(e.send(Command::Start));
+    // the first ask moves the offset, the second the centre (the offset stays)
+    let s = wait_for(&e, 5.0, |s| s.tune_seq >= 3);
+    assert_eq!(s.center, 101e6 - 30_000.0);
+    assert!((s.offset - 30_000.0).abs() < 1e-3, "{}", s.offset);
+    assert!(s.error.is_none(), "{:?}", s.error);
+    let s = wait_for(&e, 5.0, |s| s.status.text.ends_with("KO24pq"));
+    assert!(
+        s.status.text.starts_with("100970000 30000"),
+        "{}",
+        s.status.text
+    );
+    assert_eq!(s.station.locator().as_deref(), Some("KO24pq"));
 }

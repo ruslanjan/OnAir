@@ -7,7 +7,7 @@
 //! on without an engine until the user starts it again.
 
 use onair_core::{Decode, TextOut};
-use onair_engine::{Command, Engine, EngineConfig, Snapshot};
+use onair_engine::{Command, DecodeInjector, Engine, EngineConfig, Snapshot, Tap, TapId};
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
@@ -84,6 +84,15 @@ impl EngineSlot {
     pub fn take_text(&mut self, max: usize) -> Vec<TextOut> {
         self.guard("take_text", |e| e.take_text(max))
             .unwrap_or_default()
+    }
+
+    /// Add a tap to the engine (platform panels). None without an engine.
+    pub fn add_tap(&mut self, tap: Box<dyn Tap>) -> Option<TapId> {
+        self.guard("add_tap", |e| e.add_tap(tap)).flatten()
+    }
+
+    pub fn decode_injector(&mut self) -> Option<DecodeInjector> {
+        self.guard("decode_injector", Engine::decode_injector)
     }
 
     /// Ask the engine thread to stop and drop the handle.
