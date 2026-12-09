@@ -1,6 +1,6 @@
 [package]
 name = "onair-mode-mpt1327"
-description = "OnAir modes: mpt1327"
+description = "OnAir modes: MPT1327 trunking, TETRA DMO, LTR trunking, OpenSky identifier"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,3 +11,5 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
+rustfft.workspace = true
+onair-mode-dmr.workspace = true
