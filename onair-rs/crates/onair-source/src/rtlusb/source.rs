@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+use super::*;
+
+impl RtlUsbSource {
+    /// Opens dongle number `index` (see [`list_rtl_devices`]) with the default settings (2.4 Msps, 100 MHz, automatic gain).
+    pub fn open(index: u32) -> Result<Self> {
+        Self::open_with(index, RtlUsbConfig::default())
+    }
+
+    /// Opens dongle number `index`, sets it up and starts streaming.
+    pub fn open_with(index: u32, cfg: RtlUsbConfig) -> Result<Self> {
+        let (dev, stream, name) = open_device(index, &cfg)?;
+        Self::start(dev, Box::new(stream), name, &cfg)
+    }
+
+    /// Sets up an opened driver and starts the reader thread on `stream`.
+    pub(super) fn start(
+        mut dev: Dev,
+        stream: Box<dyn ByteStream>,
+        name: String,
+        cfg: &RtlUsbConfig,
+    ) -> Result<Self> {
+        let rate = cfg.sample_rate;
+        let r = dev.set_sample_rate(rate);
+        if r == -22 {
+            return Err(Error::Unsupported(format!(
+                "{name}: sample rate {rate} is not supported; use 225001..300000 or 900001..3200000"
+            )));
+        }
+        if r < 0 {
+            retry_once(&mut dev, "set sample rate", |d| d.set_sample_rate(rate))?;
+        }
+        if cfg.ppm != 0 {
+            retry_once(&mut dev, "frequency correction", |d| {
+                match d.set_freq_correction(cfg.ppm) {
+                    -2 => 0,
+                    r => r,
+                }
+            })?;
+        }
+        let freq = freq_u32(cfg.center);
+        retry_once(&mut dev, "tune", |d| d.set_center_freq(freq))?;
+        apply_gain(&mut dev, cfg.gain)?;
+        dev.reset_buffer();
+        let tuner = dev.get_tuner_type();
+        log::info!(
+            "{name}: opened ({}), {} S/s, {:.3} MHz",
+            tuner_name(tuner),
+            dev.get_sample_rate(),
+            f64::from(freq) / 1e6
+        );
+        let settings = Settings {
+            rate,
+            real_rate: dev.get_sample_rate(),
+            freq: dev.get_center_freq(),
+        };
+        let shared = Arc::new(Shared {
+            name,
+            tuner,
+            queue: SampleQueue::new(cfg.buffer_samples),
+            dev: Mutex::new(Some(dev)),
+            settings: Mutex::new(settings),
+            down: Mutex::new(None),
+            stop: AtomicBool::new(false),
+            stall_timeout: cfg.stall_timeout,
+        });
+        let sh = Arc::clone(&shared);
+        let thread = std::thread::Builder::new()
+            .name("onair-rtlusb".into())
+            .spawn(move || reader(sh, stream))?;
+        Ok(RtlUsbSource {
+            shared,
+            thread: Some(thread),
+        })
+    }
+
+    /// Runs `f` on the driver (never while the reader waits: it does not take this lock).
+    fn with_dev<R>(&self, f: impl FnOnce(&mut Dev) -> Result<R>) -> Result<R> {
+        let mut g = lock(&self.shared.dev);
+        match g.as_mut() {
+            Some(d) => f(d),
+            None => Err(Error::Device(format!("{}: closed", self.shared.name))),
+        }
+    }
+
+    /// Samples dropped because `read` did not keep up.
+    pub fn dropped_samples(&self) -> u64 {
+        self.shared.queue.dropped()
+    }
+
+    /// Samples waiting in the queue.
+    pub fn buffered(&self) -> usize {
+        self.shared.queue.len()
+    }
+
+    /// The tuner chip found at open.
+    pub fn tuner(&self) -> Tuner {
+        self.shared.tuner
+    }
+
+    /// Asks for a new sample rate; returns the rate in use. The queue is emptied.
+    pub fn set_sample_rate(&mut self, rate: f64) -> Result<f64> {
+        if !(rate.is_finite() && rate >= 1.0 && rate <= f64::from(u32::MAX)) {
+            return Err(Error::Device(format!("RTL-SDR: bad sample rate {rate}")));
+        }
+        let r = rate.round() as u32;
+        let real = self.with_dev(|d| {
+            retry_once(d, "set sample rate", |d| d.set_sample_rate(r))?;
+            d.reset_buffer();
+            Ok(d.get_sample_rate())
+        })?;
+        let s = {
+            let mut s = lock(&self.shared.settings);
+            s.rate = r;
+            s.real_rate = real;
+            *s
+        };
+        self.shared.queue.clear();
+        Ok(reported_rate(&s))
+    }
+
+    /// Frequency correction in ppm.
+    pub fn set_ppm(&mut self, ppm: i32) -> Result<()> {
+        // librtlsdr answers -2 when the value is already set: that is not an error.
+        self.with_dev(|d| {
+            retry_once(d, "frequency correction", |d| {
+                match d.set_freq_correction(ppm) {
+                    -2 => 0,
+                    r => r,
+                }
+            })
+        })
+        .map(|_| ())
+    }
+
+    /// Antenna power (bias-T on GPIO 0; RTL-SDR Blog V3 / V4).
+    pub fn set_bias_tee(&mut self, on: bool) -> Result<()> {
+        self.with_dev(|d| retry_once(d, "bias tee", |d| d.set_bias_tee(on)))
+            .map(|_| ())
+    }
+}
+
+/// A ppm value for the RTL2832 (whole ppm, -1000..=1000).
+fn ppm_i32(ppm: f64) -> i32 {
+    if ppm.is_finite() {
+        ppm.round().clamp(-1000.0, 1000.0) as i32
+    } else {
+        0
+    }
+}
+
+impl Source for RtlUsbSource {
+    fn sample_rate(&self) -> f64 {
+        reported_rate(&lock(&self.shared.settings))
+    }
+
+    fn center_frequency(&self) -> Hz {
+        f64::from(lock(&self.shared.settings).freq)
+    }
+
+    fn set_center_frequency(&mut self, f: Hz) -> Result<Hz> {
+        let hz = freq_u32(f);
+        let used = self.with_dev(|d| {
+            retry_once(d, "tune", |d| d.set_center_freq(hz))?;
+            Ok(d.get_center_freq())
+        })?;
+        lock(&self.shared.settings).freq = used;
+        Ok(f64::from(used))
+    }
+
+    fn set_gain(&mut self, db: Option<f32>) -> Result<()> {
+        self.with_dev(|d| apply_gain(d, db))
+    }
+
+    fn read(&mut self, out: &mut [Complex32]) -> Result<usize> {
+        let n = self.shared.queue.pop_into(out);
+        if n == 0
+            && let Some(why) = lock(&self.shared.down).as_ref()
+        {
+            return Err(Error::Device(format!("{}: {why}", self.shared.name)));
+        }
+        Ok(n)
+    }
+
+    fn is_realtime(&self) -> bool {
+        true
+    }
+
+    fn controls(&self) -> onair_core::SourceControls {
+        onair_core::SourceControls {
+            bias_tee: true,
+            ppm: true,
+        }
+    }
+
+    fn set_bias_tee(&mut self, on: bool) -> Result<()> {
+        RtlUsbSource::set_bias_tee(self, on)
+    }
+
+    fn set_ppm(&mut self, ppm: f64) -> Result<()> {
+        RtlUsbSource::set_ppm(self, ppm_i32(ppm))
+    }
+
+    fn describe(&self) -> String {
+        let t = tuner_name(self.shared.tuner);
+        match lock(&self.shared.down).as_ref() {
+            None => format!("{} ({t})", self.shared.name),
+            Some(w) => format!("{} ({t}, stopped: {w})", self.shared.name),
+        }
+    }
+}
+
+impl Drop for RtlUsbSource {
+    fn drop(&mut self) {
+        self.shared.stop.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+        // the stream (and its endpoint) is gone; power the dongle down
+        if let Some(d) = lock(&self.shared.dev).take() {
+            drop(d.close());
+        }
+    }
+}
+
+// ---- enumeration and open --------------------------------------------------------------------------------------------------------------
+
+/// The RTL2832U dongles, in a stable order (bus, then port).
+fn rtl_device_infos() -> std::result::Result<Vec<(nusb::DeviceInfo, &'static str)>, String> {
+    use nusb::MaybeFuture;
+    let list = nusb::list_devices()
+        .wait()
+        .map_err(|e| format!("cannot list USB devices: {e}"))?;
+    let mut v: Vec<(nusb::DeviceInfo, &'static str)> = list
+        .filter_map(|d| known_device(d.vendor_id(), d.product_id()).map(|n| (d, n)))
+        .collect();
+    v.sort_by(|a, b| {
+        (a.0.bus_id(), a.0.port_chain(), a.0.device_address()).cmp(&(
+            b.0.bus_id(),
+            b.0.port_chain(),
+            b.0.device_address(),
+        ))
+    });
+    Ok(v)
+}
+
+fn info_name(d: &nusb::DeviceInfo, known: &str) -> String {
+    device_name(
+        known,
+        d.manufacturer_string(),
+        d.product_string(),
+        d.serial_number(),
+    )
+}
+
+/// The RTL-SDR dongles connected now: index (for [`SourceKind::RtlUsb`](onair_core::SourceKind)) and a name
+/// such as "RTL-SDR Blog V4 (SN 00000001)". Empty when there are none or USB cannot be read.
+pub fn list_rtl_devices() -> Vec<(u32, String)> {
+    match rtl_device_infos() {
+        Ok(v) => v
+            .iter()
+            .enumerate()
+            .map(|(i, (d, n))| (i as u32, info_name(d, n)))
+            .collect(),
+        Err(e) => {
+            log::warn!("{e}");
+            Vec::new()
+        }
+    }
+}
+
+/// What to do about an error opening or claiming the dongle.
+fn access_hint(kind: nusb::ErrorKind) -> &'static str {
+    use nusb::ErrorKind as K;
+    if cfg!(windows) {
+        match kind {
+            K::Busy => "another program has the dongle open; close it",
+            _ => {
+                "no access or wrong driver: install the WinUSB driver with Zadig (Options > List All Devices, pick \"Bulk-In, Interface (Interface 0)\" of the dongle)"
+            }
+        }
+    } else {
+        match kind {
+            K::Busy => "another program (or a kernel driver) has the dongle; close it",
+            K::PermissionDenied => {
+                "no access: install the udev rules (packaging/linux/60-onair-sdr.rules) and plug the dongle in again"
+            }
+            K::Disconnected | K::NotFound => "the dongle went away; plug it in again",
+            _ => "check the USB connection and the driver",
+        }
+    }
+}
+
+fn open_error(name: &str, what: &str, e: &nusb::Error) -> Error {
+    Error::Device(format!("{name}: {what}: {e}; {}", access_hint(e.kind())))
+}
+
+/// Opens, claims interface 0 and runs the driver's open.
+fn open_device(index: u32, cfg: &RtlUsbConfig) -> Result<(Dev, NusbStream, String)> {
+    use nusb::MaybeFuture;
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let infos = rtl_device_infos().map_err(Error::Device)?;
+        let Some((info, known)) = infos.get(index as usize) else {
+            return Err(Error::Device(if infos.is_empty() {
+                "no RTL-SDR found on USB".to_owned()
+            } else {
+                format!(
+                    "no RTL-SDR number {index} on USB ({} found, numbered from 0)",
+                    infos.len()
+                )
+            }));
+        };
+        let name = info_name(info, known);
+        let device = info
+            .open()
+            .wait()
+            .map_err(|e| open_error(&name, "cannot open", &e))?;
+        let iface = if cfg!(target_os = "linux") {
+            device.detach_and_claim_interface(0).wait()
+        } else {
+            device.claim_interface(0).wait()
+        }
+        .map_err(|e| open_error(&name, "cannot claim interface 0", &e))?;
+        let reset_requested = Arc::new(AtomicBool::new(false));
+        let usb = NusbTransfer {
+            device,
+            iface: iface.clone(),
+            reset_requested: Arc::clone(&reset_requested),
+        };
+        let dev = match RtlSdr::open(AnyUsb(Box::new(usb))) {
+            Ok(d) => d,
+            Err((-95, _)) => {
+                return Err(Error::Unsupported(format!(
+                    "{name}: its tuner (FC0012 or FC2580) is not supported"
+                )));
+            }
+            Err((r, _)) => {
+                return Err(Error::Device(format!(
+                    "{name}: initialisation failed ({r})"
+                )));
+            }
+        };
+        // The driver reset the dongle: this handle is dead, the dongle comes back after re-enumeration.
+        if reset_requested.load(Ordering::Relaxed) && tries < 3 {
+            log::warn!("{name}: reset after its first register write failed; opening it again");
+            drop(dev);
+            std::thread::sleep(Duration::from_millis(500));
+            continue;
+        }
+        let ep = iface
+            .endpoint::<nusb::transfer::Bulk, nusb::transfer::In>(BULK_ENDPOINT)
+            .map_err(|e| open_error(&name, "cannot open the sample endpoint 0x81", &e))?;
+        let size = (cfg.transfer_size.max(512) / 512) * 512;
+        let stream = NusbStream {
+            ep,
+            transfers: cfg.transfers.clamp(1, 64),
+            size,
+        };
+        return Ok((dev, stream, name));
+    }
+}
