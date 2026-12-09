@@ -189,9 +189,11 @@ pub(super) struct RecorderPanel {
 }
 
 impl RecorderPanel {
-    pub(super) fn start_audio(&mut self, mode: &str, freq: f64) {
+    /// `live`: the Audio cleanup settings of the mode ("Record the cleaned
+    /// sound" of the pop-up); the recorder's own clean-up goes first.
+    pub(super) fn start_audio(&mut self, mode: &str, freq: f64, live: &CleanupSettings) {
         let p = Path::new(&self.s.dir).join(audio_file_name(mode, freq, Utc::now()));
-        let o = AudioRecOptions {
+        let mut o = AudioRecOptions {
             gated: self.s.gated,
             split: self.s.split,
             gate_db: self.s.gate_db,
@@ -199,6 +201,9 @@ impl RecorderPanel {
             cleanup: self.s.clean.then(|| self.cleanup.clone()),
             ..Default::default()
         };
+        if o.cleanup.is_none() {
+            o = o.with_cleanup(live);
+        }
         self.error = self.audio.start(&p, o).err().unwrap_or_default();
     }
 
@@ -279,7 +284,7 @@ impl RecorderPanel {
                 if on {
                     self.audio.stop();
                 } else {
-                    self.start_audio(cx.mode.0, cx.center + cx.offset);
+                    self.start_audio(cx.mode.0, cx.center + cx.offset, &cx.snapshot.cleanup.settings);
                 }
             }
             ui.add_enabled_ui(false, |ui| {
@@ -388,7 +393,7 @@ impl Panel for RecorderPanel {
                     self.audio.stop();
                 }
             } else if ui.button("Record audio").clicked() {
-                self.start_audio(mode, freq);
+                self.start_audio(mode, freq, &cx.snapshot.cleanup.settings);
             }
             let a = self.audio.stats();
             if a.active || a.files > 0 {
