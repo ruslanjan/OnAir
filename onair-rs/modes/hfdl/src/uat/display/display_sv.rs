@@ -2,39 +2,26 @@
 // Copyright 2015, Oliver Jowett <oliver@mutability.co.uk>
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors (Rust port)
 
-//! The display functions of dump978's `uat_decode.c` (Part of dump978, a UAT decoder), ported to Rust: the text
-//! dump978 prints for a downlink (ADS-B / TIS-B) message and for an uplink frame with its information frames and
-//! FIS-B APDUs. The decoding half of that file is `rust/onair_uat`.
-//!
-//! Licence notice of the original file:
-//!
-//! This file is free software: you may copy, redistribute and/or modify it
-//! under the terms of the GNU General Public License as published by the
-//! Free Software Foundation, either version 2 of the License, or (at your
-//! option) any later version.
-//!
-//! This file is distributed in the hope that it will be useful, but
-//! WITHOUT ANY WARRANTY; without even the implied warranty of
-//! MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-//! General Public License for more details.
-//!
-//! You should have received a copy of the GNU General Public License
-//! along with this program.  If not, see <http://www.gnu.org/licenses/>.
+// The display functions of dump978's `uat_decode.c` (Part of dump978, a UAT decoder), ported to Rust: the text
+// dump978 prints for a downlink (ADS-B / TIS-B) message and for an uplink frame with its information frames and
+// FIS-B APDUs. The decoding half of that file is `rust/onair_uat`.
+//
+// Licence notice of the original file:
+//
+// This file is free software: you may copy, redistribute and/or modify it
+// under the terms of the GNU General Public License as published by the
+// Free Software Foundation, either version 2 of the License, or (at your
+// option) any later version.
+//
+// This file is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-use onair_uat::downlink::*;
-use onair_uat::uplink::{Fisb, Info, Uplink};
-use std::fmt::Write;
-
-const ADDRESS_QUALIFIER_NAMES: [&str; 8] = [
-    "ICAO address via ADS-B",
-    "reserved (national use)",
-    "ICAO address via TIS-B",
-    "TIS-B track file address",
-    "Vehicle address",
-    "Fixed ADS-B Beacon Address",
-    "reserved (6)",
-    "reserved (7)",
-];
+use super::*;
 
 /// The call sign of a decoded message as text.
 pub fn callsign(m: &Adsb) -> String {
@@ -42,7 +29,7 @@ pub fn callsign(m: &Adsb) -> String {
     String::from_utf8_lossy(&m.callsign[..n]).into_owned()
 }
 
-fn display_hdr(m: &Adsb, to: &mut String) {
+pub(super) fn display_hdr(m: &Adsb, to: &mut String) {
     let _ = write!(
         to,
         "HDR:\n MDB Type:          {}\n Address:           {:06X} ({})\n",
@@ -52,7 +39,7 @@ fn display_hdr(m: &Adsb, to: &mut String) {
     );
 }
 
-fn display_sv(m: &Adsb, to: &mut String) {
+pub(super) fn display_sv(m: &Adsb, to: &mut String) {
     if m.has_sv == 0 {
         return;
     }
@@ -132,70 +119,16 @@ fn display_sv(m: &Adsb, to: &mut String) {
     );
 }
 
-const EMITTER_CATEGORY_NAMES: [&str; 40] = [
-    "No information",
-    "Light <= 7000kg",
-    "Medium Wake 7000-34000kg",
-    "Medium Wake 34000-136000kg",
-    "Medium Wake High Vortex 34000-136000kg",
-    "Heavy >= 136000kg",
-    "Highly Maneuverable",
-    "Rotorcraft",
-    "reserved (8)",
-    "Glider/Sailplane",
-    "Lighter than air",
-    "Parachutist / sky diver",
-    "Ultra light / hang glider / paraglider",
-    "reserved (13)",
-    "UAV",
-    "Space / transatmospheric",
-    "reserved (16)",
-    "Emergency vehicle",
-    "Service vehicle",
-    "Point obstacle",
-    "Cluster obstacle",
-    "Line obstacle",
-    "reserved (22)",
-    "reserved (23)",
-    "reserved (24)",
-    "reserved (25)",
-    "reserved (26)",
-    "reserved (27)",
-    "reserved (28)",
-    "reserved (29)",
-    "reserved (30)",
-    "reserved (31)",
-    "reserved (32)",
-    "reserved (33)",
-    "reserved (34)",
-    "reserved (35)",
-    "reserved (36)",
-    "reserved (37)",
-    "reserved (38)",
-    "reserved (39)",
-];
-
-const EMERGENCY_STATUS_NAMES: [&str; 8] = [
-    "No emergency",
-    "General emergency",
-    "Lifeguard / Medical emergency",
-    "Minimum fuel",
-    "No communications",
-    "Unlawful interference",
-    "Downed aircraft",
-    "reserved",
-];
-
 /// The emitter category's name.
 pub fn emitter_category_name(c: u8) -> &'static str {
     EMITTER_CATEGORY_NAMES[(c as usize) % 40]
 }
 
-fn flag(b: u8, s: &'static str) -> &'static str {
+pub(super) fn flag(b: u8, s: &'static str) -> &'static str {
     if b != 0 { s } else { "" }
 }
 
-fn display_ms(m: &Adsb, to: &mut String) {
+pub(super) fn display_ms(m: &Adsb, to: &mut String) {
     if m.has_ms == 0 {
         return;
     }
@@ -234,7 +167,7 @@ fn display_ms(m: &Adsb, to: &mut String) {
     );
 }
 
-fn display_auxsv(m: &Adsb, to: &mut String) {
+pub(super) fn display_auxsv(m: &Adsb, to: &mut String) {
     if m.has_auxsv == 0 {
         return;
     }
@@ -260,7 +193,7 @@ pub fn display_adsb(m: &Adsb) -> String {
     s
 }
 
-fn display_generic_data(data: &[u8], to: &mut String) {
+pub(super) fn display_generic_data(data: &[u8], to: &mut String) {
     to.push_str(" Data:              ");
     let mut i = 0;
     while i < data.len() {
@@ -285,9 +218,6 @@ fn display_generic_data(data: &[u8], to: &mut String) {
         i += 16;
     }
 }
-
-const DLAC_ALPHABET: &[u8; 64] =
-    b"\x03ABCDEFGHIJKLMNOPQRSTUVWXYZ\x1A\t\x1E\n| !\"#$%&'()*+,-./0123456789:;<=>?";
 
 /// `decode_dlac`: six-bit DLAC text (DO-358B). Code 28 is a tab: the next code is a count of spaces.
 pub fn decode_dlac(data: &[u8]) -> String {
@@ -399,7 +329,7 @@ pub fn fisb_product_format(id: u16) -> &'static str {
     }
 }
 
-fn display_fisb(a: &Fisb, app: &[u8], to: &mut String) {
+pub(super) fn display_fisb(a: &Fisb, app: &[u8], to: &mut String) {
     let _ = write!(
         to,
         "FIS-B:\n Flags:             {}{}{}{}\n Product ID:        {} ({}) - {}\n",
@@ -458,32 +388,13 @@ fn display_fisb(a: &Fisb, app: &[u8], to: &mut String) {
     }
 }
 
-const INFO_FRAME_TYPE_NAMES: [&str; 16] = [
-    "FIS-B APDU",
-    "Reserved for Developmental Use",
-    "Reserved for Future Use (2)",
-    "Reserved for Future Use (3)",
-    "Reserved for Future Use (4)",
-    "Reserved for Future Use (5)",
-    "Reserved for Future Use (6)",
-    "Reserved for Future Use (7)",
-    "Reserved for Future Use (8)",
-    "Reserved for Future Use (9)",
-    "Reserved for Future Use (10)",
-    "Reserved for Future Use (11)",
-    "Reserved for Future Use (12)",
-    "Reserved for Future Use (13)",
-    "Reserved for Future Use (14)",
-    "TIS-B/ADS-R Service Status",
-];
-
 /// `len` bytes of `d` from `off`, cut at its end.
 pub fn slice(d: &[u8], off: usize, len: usize) -> &[u8] {
     let a = off.min(d.len());
     &d[a..(a + len).min(d.len())]
 }
 
-fn display_info_frame(f: &Info, app: &[u8], to: &mut String) {
+pub(super) fn display_info_frame(f: &Info, app: &[u8], to: &mut String) {
     let _ = write!(
         to,
         "INFORMATION FRAME:\n Length:            {} bytes\n Type:              {} ({})\n",

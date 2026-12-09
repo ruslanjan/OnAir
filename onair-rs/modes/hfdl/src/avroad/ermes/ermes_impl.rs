@@ -1,37 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! ERMES paging, ETS 300 133-4: 4-level FM, 3125 baud, one batch of 154 (or, for the last batch of a subsequence, 190)
-//! codewords of 30 bits at a time. Written from the published specification. No public ERMES recording was found and no
-//! networks are known to be on the air: simulated signals only.
+use super::*;
 
-use super::{Dec, Facts, Sink};
-use crate::util::lowpass;
-use onair_core::Complex32;
-use onair_dsp::ComplexFir;
-use std::collections::HashMap;
-use std::f64::consts::PI;
-use std::sync::LazyLock;
-
-pub const BAUD: f64 = 3125.0;
-pub const SPS: usize = 8;
-/// The work rate.
-pub const RATE: f64 = BAUD * SPS as f64;
-const WORD_SYMS: u32 = 15;
-const BATCH: i32 = 154;
-const BATCH_LAST: i32 = 190;
-const OUTER: f32 = 4687.5;
-const INNER: f32 = 1562.5;
-const TRACK: f32 = 120.0; // hertz of mean early-late difference that moves the symbol clock by one sample
-
-pub const PREAMBLE: u32 = 0b001000100010001000100010001000;
-pub const SYNC: u32 = 0b100010100010000010100000101010;
-pub const APT: u32 = 0b100100111000011000100011100100;
-pub const DELIM: u32 = 0b110101011110011111101110111011;
-
-const GEN: u32 = 0b1101011001101; // x^12 + x^11 + x^9 + x^7 + x^6 + x^3 + x^2 + 1
-
-fn rem30(mut w: u32) -> u32 {
+pub(super) fn rem30(mut w: u32) -> u32 {
     for i in (12..=29).rev() {
         if (w >> i) & 1 != 0 {
             w ^= GEN << (i - 12);
@@ -46,17 +18,6 @@ pub fn ermes_encode(m: u32) -> u32 {
     w | rem30(w)
 }
 
-static TABLE: LazyLock<HashMap<u32, u32>> = LazyLock::new(|| {
-    let mut t = HashMap::new();
-    for i in 0..30 {
-        t.insert(rem30(1 << i), 1u32 << i);
-        for j in i + 1..30 {
-            t.insert(rem30((1 << i) | (1 << j)), (1u32 << i) | (1 << j));
-        }
-    }
-    t
-});
-
 /// Decodes a codeword, repairing up to two errors: (information, bits repaired).
 pub fn ermes_decode(mut w: u32) -> Option<(u32, u32)> {
     w &= 0x3FFF_FFFF;
@@ -68,22 +29,6 @@ pub fn ermes_decode(mut w: u32) -> Option<(u32, u32)> {
         fixed = e.count_ones();
     }
     Some((w >> 12, fixed))
-}
-
-/// The system information of a batch.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ErmesSystem {
-    pub country: u32,
-    pub oper: u32,
-    pub area: u32,
-    pub eti: u32,
-    pub bai: u32,
-    pub fsi: u32,
-    pub cycle: u32,
-    pub subseq: u32,
-    pub batch: u32,
-    pub ssit: u32,
-    pub ssif: u32,
 }
 
 pub fn ermes_system(a: u32, b: u32, c: u32) -> ErmesSystem {
@@ -171,7 +116,7 @@ pub fn ermes_message_text(cat: u32, d: &[u32]) -> String {
 }
 
 /// Gray: +4687 -> 10, +1562 -> 11, -1562 -> 01, -4687 -> 00
-fn sym2bits(v: f32) -> u32 {
+pub(super) fn sym2bits(v: f32) -> u32 {
     if v > 0.0 {
         if v > (OUTER + INNER) / 2.0 { 2 } else { 3 }
     } else if v < -(OUTER + INNER) / 2.0 {
@@ -179,52 +124,6 @@ fn sym2bits(v: f32) -> u32 {
     } else {
         1
     }
-}
-
-#[derive(Clone, Default)]
-struct Ph {
-    hist: [f32; 30],
-    hi: usize,
-    active: bool,
-    dc: f32,
-    nsym: u32,
-    words_done: i32,
-    cur: u32,
-    stage: u8,
-    apt_seen: u32,
-    blocks_left: i32,
-    total: i32,
-    si: [u32; 3],
-    addrs: Vec<u32>,
-    block: Vec<u32>,
-    bad_in_block: u32,
-    mstate: u8,
-    hdr0: u32,
-    cat: u32,
-    aii: u32,
-    addr: u32,
-    mdata: Vec<u32>,
-    sys: ErmesSystem,
-}
-
-pub struct Ermes {
-    lp: ComplexFir,
-    prev: Complex32,
-    n: u64,
-    integ: f32,
-    buf: [f32; SPS],
-    hist: [f32; 5],
-    ph: Vec<Ph>,
-    act: Option<usize>,
-    wait: i32,
-    terr: f32,
-    tn: u32,
-    batches: u64,
-    addresses: u64,
-    messages: u64,
-    repaired: u64,
-    syncs: u64,
-    net: String,
 }
 
 impl Default for Ermes {
@@ -256,7 +155,7 @@ impl Ermes {
         }
     }
 
-    fn tracked(&mut self, s: &mut Sink) {
+    pub(super) fn tracked(&mut self, s: &mut Sink) {
         let (mid, early, late) = (self.hist[2], self.hist[4], self.hist[0]);
         let Some(a) = self.act else { return };
         self.symbol(a, mid, s);
@@ -280,7 +179,7 @@ impl Ermes {
         }
     }
 
-    fn symbol(&mut self, pi: usize, v: f32, s: &mut Sink) {
+    pub(super) fn symbol(&mut self, pi: usize, v: f32, s: &mut Sink) {
         if self.ph[pi].active {
             let p = &mut self.ph[pi];
             p.cur = (p.cur << 2) | sym2bits(v - p.dc);
@@ -321,7 +220,7 @@ impl Ermes {
         }
     }
 
-    fn begin(&mut self, pi: usize, dc: f32, s: &mut Sink) {
+    pub(super) fn begin(&mut self, pi: usize, dc: f32, s: &mut Sink) {
         self.act = Some(pi);
         self.wait = SPS as i32;
         self.terr = 0.0;
@@ -348,7 +247,7 @@ impl Ermes {
         self.syncs += 1;
     }
 
-    fn word(&mut self, pi: usize, w: u32, s: &mut Sink) {
+    pub(super) fn word(&mut self, pi: usize, w: u32, s: &mut Sink) {
         self.ph[pi].words_done += 1;
         let dec = ermes_decode(w);
         if let Some((_, f)) = dec
@@ -412,7 +311,7 @@ impl Ermes {
         }
     }
 
-    fn start_messages(&mut self, pi: usize, s: &mut Sink) {
+    pub(super) fn start_messages(&mut self, pi: usize, s: &mut Sink) {
         let p = &mut self.ph[pi];
         p.stage = 2;
         p.blocks_left = (p.total - p.words_done) / 9;
@@ -431,7 +330,7 @@ impl Ermes {
         }
     }
 
-    fn codeblock(&mut self, pi: usize, s: &mut Sink) {
+    pub(super) fn codeblock(&mut self, pi: usize, s: &mut Sink) {
         let mut w = [0u32; 9];
         // 270 received bits in transmit order, column by column; "block" holds them in received 30 bit groups
         let mut bit = 0usize;
@@ -474,7 +373,7 @@ impl Ermes {
         }
     }
 
-    fn end_message(&mut self, pi: usize, s: &mut Sink) {
+    pub(super) fn end_message(&mut self, pi: usize, s: &mut Sink) {
         let p = &mut self.ph[pi];
         if p.mstate == 1 || p.mstate == 2 {
             self.messages += 1;
@@ -489,240 +388,13 @@ impl Ermes {
         p.mdata.clear();
     }
 
-    fn fail(&mut self, pi: usize, s: &mut Sink) {
+    pub(super) fn fail(&mut self, pi: usize, s: &mut Sink) {
         self.ph[pi].active = false;
         self.ph[pi].hi = 0;
         s.bad();
     }
-    fn finish(&mut self, pi: usize) {
+    pub(super) fn finish(&mut self, pi: usize) {
         self.ph[pi].active = false;
         self.ph[pi].hi = 0;
     }
-}
-
-impl Dec for Ermes {
-    fn feed(&mut self, x: &[Complex32], s: &mut Sink) {
-        let scale = (RATE / (2.0 * PI)) as f32;
-        for &v in x {
-            let v = self.lp.process_sample(v);
-            let mut f = (v * self.prev.conj()).arg() * scale;
-            if !f.is_finite() {
-                f = 0.0;
-            }
-            self.prev = v;
-            let k = (self.n % SPS as u64) as usize;
-            self.integ += f - self.buf[k];
-            self.buf[k] = f;
-            self.n += 1;
-            for i in (1..5).rev() {
-                self.hist[i] = self.hist[i - 1];
-            }
-            self.hist[0] = self.integ / SPS as f32;
-            if self.act.is_some() {
-                self.wait -= 1;
-                if self.wait <= 0 {
-                    self.wait = SPS as i32;
-                    self.tracked(s);
-                }
-            } else {
-                let h = self.hist[2];
-                self.symbol((self.n % SPS as u64) as usize, h, s);
-            }
-        }
-    }
-    fn reset(&mut self) {
-        let keep = (
-            self.batches,
-            self.addresses,
-            self.messages,
-            self.repaired,
-            self.syncs,
-            std::mem::take(&mut self.net),
-        );
-        *self = Ermes::new();
-        (
-            self.batches,
-            self.addresses,
-            self.messages,
-            self.repaired,
-            self.syncs,
-            self.net,
-        ) = keep;
-    }
-    fn fill(&self, t: &mut Facts) {
-        t.headline = if self.batches > 0 {
-            format!(
-                "{} batches, {} addresses, {} messages",
-                self.batches, self.addresses, self.messages
-            )
-        } else {
-            "listening for ERMES batches".into()
-        };
-        t.fact(
-            "network",
-            if self.net.is_empty() {
-                "-".to_owned()
-            } else {
-                self.net.clone()
-            },
-        );
-        t.fact("codewords repaired", self.repaired.to_string());
-        t.fact(
-            "channels",
-            "169.425 to 169.800 MHz, 25 kHz steps; tune one channel",
-        );
-    }
-}
-
-// ---------------------------------------------------------------- test signal
-
-/// One message of a generated batch.
-pub struct ErmesMsg {
-    pub addr: u32,
-    pub cat: u32,
-    pub data: Vec<u32>,
-}
-
-/// The codewords of one batch.
-pub fn ermes_batch(s: &ErmesSystem, addrs: &[u32], msgs: &[ErmesMsg]) -> Vec<u32> {
-    let mut w = vec![PREAMBLE, SYNC];
-    let si0 = (s.country << 11) | (s.oper << 8) | (s.area << 2) | (s.eti << 1) | s.bai;
-    let si1 = (s.fsi << 13) | (s.cycle << 7) | (s.subseq << 4) | s.batch;
-    let ssi = (s.ssit << 14) | s.ssif;
-    w.extend([ermes_encode(si0), ermes_encode(si1), ermes_encode(ssi)]);
-    w.extend(addrs.iter().map(|&a| ermes_encode(a)));
-    let j = 9 - (4 + addrs.len()) % 9;
-    w.extend(std::iter::repeat_n(APT, j));
-    let mut m = vec![DELIM];
-    for g in msgs {
-        m.push(ermes_encode(g.addr >> 4));
-        m.push(ermes_encode(
-            ((g.addr & 0xF) << 14) | (1 << 9) | (g.cat << 3),
-        ));
-        m.extend(g.data.iter().map(|&d| ermes_encode(d)));
-        m.push(DELIM);
-    }
-    let total = if s.batch == 15 { 190 } else { 154 };
-    while w.len() + m.len() < total {
-        m.push(DELIM);
-    }
-    while w.len() + m.len() > total {
-        m.pop();
-    }
-    for b in m.chunks_exact(9) {
-        let mut tx = [0u32; 9];
-        let mut k = 0;
-        for col in 0..30 {
-            for row in b {
-                if (row >> (29 - col)) & 1 != 0 {
-                    tx[k / 30] |= 1 << (29 - k % 30);
-                }
-                k += 1;
-            }
-        }
-        w.extend(tx);
-    }
-    w
-}
-
-/// 7 bit text in 18 bit words, padded with EOM.
-pub fn ermes_alpha(t: &str) -> Vec<u32> {
-    let mut b = Vec::new();
-    let put = |v: u8, b: &mut Vec<u8>| {
-        for i in (0..7).rev() {
-            b.push((v >> i) & 1);
-        }
-    };
-    for c in t.bytes() {
-        put(c, &mut b);
-    }
-    while b.len() % 18 != 0 {
-        put(0x11, &mut b);
-    }
-    b.chunks_exact(18)
-        .map(|c| c.iter().fold(0u32, |v, &x| (v << 1) | x as u32))
-        .collect()
-}
-
-/// Numeric digits in 18 bit words.
-pub fn ermes_digits(t: &str) -> Vec<u32> {
-    let mut b = Vec::new();
-    for c in t.bytes() {
-        let v = c.wrapping_sub(b'0');
-        for i in (0..4).rev() {
-            b.push((v >> i) & 1);
-        }
-    }
-    while b.len() % 18 != 0 {
-        let n = b.len() % 4;
-        b.push(if n == 1 || n == 0 { 1 } else { 0 });
-    }
-    b.chunks_exact(18)
-        .map(|c| c.iter().fold(0u32, |v, &x| (v << 1) | x as u32))
-        .collect()
-}
-
-const LEVEL: [f32; 4] = [-4687.5, -1562.5, 4687.5, 1562.5];
-
-/// Appends codewords as 4-level FM (a 3 kHz one-pole shaping filter).
-pub fn ermes_fm(x: &mut Vec<Complex32>, w: &[u32], fs: f64, phase: &mut f64, ppm: f64) {
-    let sps = fs / BAUD * (1.0 + ppm * 1e-6);
-    let (mut acc, mut wi, mut bi) = (0.0, 0usize, 28i32);
-    let mut lp = 0.0f32;
-    let a = (1.0 - (-2.0 * PI * 3000.0 / fs).exp()) as f32;
-    while wi < w.len() {
-        let cur = ((w[wi] >> bi) & 3) as usize;
-        lp += a * (LEVEL[cur] - lp);
-        *phase += 2.0 * PI * lp as f64 / fs;
-        x.push(Complex32::new(phase.cos() as f32, phase.sin() as f32));
-        acc += 1.0;
-        if acc >= sps {
-            acc -= sps;
-            bi -= 2;
-            if bi < 0 {
-                bi = 28;
-                wi += 1;
-            }
-        }
-    }
-}
-
-/// The test scene: one batch with three addresses and two messages.
-pub fn test_system() -> ErmesSystem {
-    ErmesSystem {
-        country: 40,
-        oper: 2,
-        area: 5,
-        cycle: 12,
-        subseq: 3,
-        batch: 4,
-        ssit: 0,
-        ssif: (3 << 11) | (18 << 6) | (21 << 1),
-        ..ErmesSystem::default()
-    }
-}
-pub fn test_scene(fs: f64, ppm: f64) -> Vec<Complex32> {
-    let msgs = [
-        ErmesMsg {
-            addr: 0x2ABCD5,
-            cat: 2,
-            data: ermes_alpha("HELLO WORLD"),
-        },
-        ErmesMsg {
-            addr: 0x123454,
-            cat: 1,
-            data: ermes_digits("1234567890"),
-        },
-    ];
-    let mut x = vec![Complex32::default(); (fs * 0.05) as usize];
-    let mut p = 0.0;
-    ermes_fm(
-        &mut x,
-        &ermes_batch(&test_system(), &[1000, 200, 30], &msgs),
-        fs,
-        &mut p,
-        ppm,
-    );
-    x.resize(x.len() + (fs * 0.1) as usize, Complex32::default());
-    x
 }

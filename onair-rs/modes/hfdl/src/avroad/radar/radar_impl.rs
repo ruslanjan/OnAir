@@ -1,35 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Pulse radar detection (marine and weather). One antenna sees the beam go past once per rotation: the crossings give the
-//! rotation period and, with their width, the beamwidth. The pulses give the repetition frequency (single or dual) and the
-//! width. The true bearing of the radar cannot be measured with one antenna (it needs direction finding with two coherent
-//! channels). Weather radar: the peak of each sweep is kept, and a sweep whose peak steps up starts a new volume.
-
-use super::{Dec, Facts, Sink};
-use crate::util::{Noise, db};
-use onair_core::{Complex32, TableOut};
-use std::collections::{BTreeMap, VecDeque};
-use std::f64::consts::PI;
-
-const ON: f32 = 20.0; // above the noise, in power
-const OFF: f32 = 5.0;
-
-/// One sweep of a weather radar.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sweep {
-    pub time_sec: f64,
-    pub peak_db: f32,
-    pub new_volume: bool,
-}
-
-/// The peak level of each sweep, for the sweep-peak chart.
-#[derive(Default, Clone)]
-pub struct SweepSeries {
-    s: VecDeque<Sweep>,
-    have: bool,
-    last: f32,
-}
+use super::*;
 
 impl SweepSeries {
     pub const KEEP: usize = 200;
@@ -57,58 +29,13 @@ impl SweepSeries {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Cross {
-    t: f64,
-    peak_db: f32,
-    width_sec: f32,
-}
-
-fn median(mut v: Vec<f32>) -> f32 {
+pub(super) fn median(mut v: Vec<f32>) -> f32 {
     if v.is_empty() {
         return 0.0;
     }
     let k = v.len() / 2;
     v.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
     v[k]
-}
-
-pub struct Radar {
-    weather: bool,
-    fs: f64,
-    bucket: i64,
-    n: i64,
-    noise: f32,
-    in_pulse: bool,
-    p_start: i64,
-    p_peak: f32,
-    last_start: i64,
-    bucket_at: i64,
-    bucket_peak: f32,
-    buckets: VecDeque<(f64, f32)>,
-    in_cross: bool,
-    ct: f64,
-    cw: f64,
-    cp: f32,
-    c_from: f64,
-    ct2: f64,
-    gap: i32,
-    crossings: VecDeque<Cross>,
-    pris: VecDeque<f32>,
-    widths: VecDeque<f32>,
-    prf_text: String,
-    prf_now: f32,
-    width_now: f32,
-    beam_deg: f32,
-    last_rotation: f32,
-    last_row: f64,
-    volumes: i32,
-    vol_sweeps: i32,
-    sweep_n: i32,
-    last_volume_sec: f32,
-    volume_start: f64,
-    series: SweepSeries,
-    pulses: u64,
 }
 
 impl Radar {
@@ -156,7 +83,7 @@ impl Radar {
         self.series.sweeps()
     }
 
-    fn pulse(&mut self, start: i64, len: i64, peak: f32, s: &mut Sink) {
+    pub(super) fn pulse(&mut self, start: i64, len: i64, peak: f32, s: &mut Sink) {
         self.pulses += 1;
         if self.last_start >= 0 {
             let pri = (start - self.last_start) as f64 / self.fs;
@@ -175,7 +102,7 @@ impl Radar {
         self.bucket_peak = self.bucket_peak.max(peak);
         s.energy();
     }
-    fn close_bucket(&mut self, s: &mut Sink) {
+    pub(super) fn close_bucket(&mut self, s: &mut Sink) {
         let lv = db((self.bucket_peak / self.noise.max(1e-12)) as f64);
         let t = self.bucket_at as f64 / self.fs;
         self.bucket_at = self.n;
@@ -220,7 +147,7 @@ impl Radar {
             }
         }
     }
-    fn close_cross(&mut self, s: &mut Sink) {
+    pub(super) fn close_cross(&mut self, s: &mut Sink) {
         self.in_cross = false;
         if self.cw <= 0.0 {
             return;
@@ -235,7 +162,7 @@ impl Radar {
         }
         self.update(s);
     }
-    fn update(&mut self, s: &mut Sink) {
+    pub(super) fn update(&mut self, s: &mut Sink) {
         let mut bins: BTreeMap<i64, i32> = BTreeMap::new();
         for &p in &self.pris {
             *bins.entry((p as f64 * 2e5).round() as i64).or_insert(0) += 1; // 5 us bins
@@ -437,33 +364,6 @@ impl Dec for Radar {
     }
 }
 
-// ---------------------------------------------------------------- test signal
-
-/// A rotating beam: Gaussian main lobe plus a flat sidelobe level.
-#[derive(Clone, Copy)]
-pub struct Beam {
-    pub rpm: f64,
-    pub beam_deg: f64,
-    pub width_us: f64,
-    pub peak_db: f32,
-    pub side_db: f32,
-}
-
-/// A streaming radar scene: noise of unit power, pulses at `pri(k)`, the beam from `beam(t)`.
-pub struct RadarScene {
-    fs: f64,
-    t_next: f64,
-    k: u64,
-    az: f64,
-    last_t: f64,
-    n: u64,
-    pulse_left: usize,
-    pulse_val: Complex32,
-    noise: Noise,
-    beam: fn(f64) -> Beam,
-    pri: fn(u64) -> f64,
-}
-
 impl RadarScene {
     pub fn new(fs: f64, beam: fn(f64) -> Beam, pri: fn(u64) -> f64, seed: u64) -> RadarScene {
         RadarScene {
@@ -510,12 +410,6 @@ impl RadarScene {
     }
 }
 
-/// The generator of the radar modes.
-pub struct RadarGen {
-    id: onair_core::ModeId,
-    scene: RadarScene,
-}
-
 impl RadarGen {
     pub fn new(id: onair_core::ModeId, weather: bool, fs: f64) -> RadarGen {
         let scene = if weather {
@@ -547,6 +441,7 @@ pub fn marine_beam(_t: f64) -> Beam {
         side_db: -28.0,
     }
 }
+
 /// Volume scan: four sweeps then repeat, the level steps down with the elevation.
 pub fn weather_beam(t: f64) -> Beam {
     const STEPS: [f32; 4] = [38.0, 34.0, 30.0, 26.0];
