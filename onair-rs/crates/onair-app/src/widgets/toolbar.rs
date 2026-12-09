@@ -10,6 +10,7 @@
 use crate::format::{FREQ_DIGITS, first_significant, format_offset, freq_digits, step_digit};
 use crate::settings::{Settings, TUNE_STEPS, Workspace};
 use crate::widgets::cleanup_popup::cleanup_button;
+use crate::widgets::icons::{Icon, icon_button};
 use crate::widgets::mode_picker::mode_tree;
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Rect, RichText, Sense, Ui, pos2, vec2};
 use onair_core::{Hz, RxStatus};
@@ -23,8 +24,11 @@ pub struct ToolbarOut {
     pub stop: bool,
     /// The mode changed (the app retunes to the mode's default frequency).
     pub mode_changed: bool,
-    /// Open the memories (Memory button) or store the frequency (star).
+    /// Open the Memory window (Memory button).
     pub open_memories: bool,
+    /// The star was pressed: store this frequency and mode in the memories,
+    /// or remove them when they are there.
+    pub star: bool,
     /// Open the settings window.
     pub open_settings: bool,
     /// The user changed the big frequency readout: tune to this frequency
@@ -47,6 +51,8 @@ pub struct ToolbarState<'a> {
     pub listen: Hz,
     /// The live state of the audio clean-up chain of the engine.
     pub cleanup: &'a CleanupStats,
+    /// The tuned frequency and mode are in the memories (the star is lit).
+    pub starred: bool,
 }
 
 /// Text of the editable fields (kept between frames).
@@ -98,14 +104,19 @@ pub fn workspace_tabs(ui: &mut Ui, s: &mut Settings) -> bool {
     ui.horizontal(|ui| {
         for w in Workspace::ALL {
             let sel = s.workspace == w;
-            let b = egui::Button::selectable(sel, RichText::new(w.name()).size(15.0)).min_size(vec2(92.0, 34.0));
+            let icon = match w {
+                Workspace::Rx => Icon::Rx,
+                Workspace::Tx => Icon::Tx,
+                Workspace::Ham => Icon::Ham,
+                Workspace::Scan => Icon::Scan,
+            };
             let tip = match w {
                 Workspace::Rx => "Receive: the radio, the spectrum, the waterfall and the decodes",
                 Workspace::Tx => "Transmit",
                 Workspace::Ham => "Amateur radio: operate, logbook, awards, spots",
                 Workspace::Scan => "Scan: sweep a frequency range, hunt a channel list, the hit log",
             };
-            if ui.add(b).on_hover_text(tip).clicked() && !sel {
+            if icon_button(ui, icon, w.name(), true, sel, vec2(92.0, 34.0), None).on_hover_text(tip).clicked() && !sel {
                 s.workspace = w;
                 changed = true;
             }
@@ -120,14 +131,15 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         // Start / Stop, like the play button of the C++ app.
-        let (label, fill) = if st.running { ("Stop", Color32::from_rgb(200, 55, 50)) } else { ("Start", Color32::from_rgb(40, 140, 70)) };
-        let b = egui::Button::new(RichText::new(label).size(17.0).color(Color32::WHITE)).fill(fill).min_size(vec2(72.0, 44.0));
+        // the play sign of the C++ app: green to start, a red square to stop
+        let (label, icon, fill) =
+            if st.running { ("Stop", Icon::Stop, Color32::from_rgb(200, 55, 50)) } else { ("Start", Icon::Play, Color32::from_rgb(40, 140, 70)) };
         let tip = match (st.engine_ok, st.running) {
             (false, _) => "Start the engine again",
             (true, true) => "Stop the receiver",
             (true, false) => "Start the receiver",
         };
-        if ui.add(b).on_hover_text(tip).clicked() {
+        if icon_button(ui, icon, label, false, false, vec2(52.0, 44.0), Some((fill, Color32::WHITE))).on_hover_text(tip).clicked() {
             if st.running {
                 out.stop = true;
             } else {
@@ -156,8 +168,8 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
                 s.tune_step = 0.0;
             }
         });
-        if ui.button("Store").on_hover_text("Store this frequency in the memories").clicked() {
-            out.open_memories = true;
+        if star_button(ui, st.starred).clicked() {
+            out.star = true;
         }
         ui.separator();
 
@@ -211,9 +223,8 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
         adc_meter(ui, st.adc_peak_db, &mut text.adc_hold);
         ui.separator();
 
-        let icon = "Mute";
-        if ui
-            .add(egui::Button::new(icon).selected(s.muted))
+        let icon = if s.muted { Icon::SpeakerOff } else { Icon::Speaker };
+        if icon_button(ui, icon, "Mute", false, s.muted, vec2(30.0, 24.0), None)
             .on_hover_text(if s.muted { "Sound is off. Click to hear it." } else { "Mute" })
             .clicked()
         {
@@ -235,6 +246,39 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
     });
     ui.add_space(2.0);
     out
+}
+
+/// The star beside the frequency, as in the C++ app: one press keeps this
+/// frequency and mode as a bookmark, the next removes it.
+fn star_button(ui: &mut Ui, on: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, "Bookmark"));
+    if ui.is_rect_visible(rect) {
+        let v = ui.style().interact_selectable(&resp, false);
+        if resp.hovered() {
+            ui.painter().rect_filled(rect, v.corner_radius, v.weak_bg_fill);
+        }
+        let c = rect.center() + vec2(0.0, 1.0);
+        let pt = |i: usize| {
+            let a = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
+            let r = if i.is_multiple_of(2) { 9.0 } else { 3.9 };
+            c + vec2(a.cos(), a.sin()) * r
+        };
+        let gold = Color32::from_rgb(245, 200, 70);
+        if on {
+            // a star is not convex: the inner pentagon and the five tips
+            let inner: Vec<_> = (0..5).map(|k| pt(2 * k + 1)).collect();
+            ui.painter().add(egui::Shape::convex_polygon(inner, gold, egui::Stroke::NONE));
+            for k in 0..5 {
+                let tip = vec![pt(2 * k), pt(2 * k + 1), pt((2 * k + 9) % 10)];
+                ui.painter().add(egui::Shape::convex_polygon(tip, gold, egui::Stroke::NONE));
+            }
+        } else {
+            let outline: Vec<_> = (0..10).map(pt).collect();
+            ui.painter().add(egui::Shape::closed_line(outline, egui::Stroke::new(1.5, v.fg_stroke.color)));
+        }
+    }
+    resp.on_hover_text(if on { "Bookmarked. Click to remove" } else { "Click to bookmark this frequency and mode" })
 }
 
 /// "ADC level" and a row of segments; the peak holds for 1.5 s.

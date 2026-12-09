@@ -18,6 +18,16 @@ use onair_modes::registry;
 /// The reason a control is off when the open radio does not have it.
 const NOT_THIS_RADIO: &str = "The radio that is open now does not have this setting.";
 
+/// A sub-heading inside a section of the left panel ("Record", "Level"),
+/// with a rule to the right edge, as in the C++ app.
+fn sub_heading(ui: &mut Ui, text: &str) {
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        ui.weak(text);
+        ui.add(egui::Separator::default().horizontal());
+    });
+}
+
 impl OnAirApp {
     /// Diagnostics for a bug report: version, source, mode, state, errors.
     pub(super) fn diagnostics(&self) -> String {
@@ -53,24 +63,27 @@ impl OnAirApp {
             });
         });
         egui::ScrollArea::vertical().id_salt("left-panel-scroll").auto_shrink([false, false]).show(ui, |ui| {
-            CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| self.source_part(ui));
-            CollapsingHeader::new(RichText::new("Record").strong()).default_open(true).show(ui, |ui| {
+            // the sections of the C++ app: Source (Radio, Record, Listen),
+            // Gain (Level, Corrections, Antenna power, Radio settings, Presets)
+            CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| {
+                self.source_part(ui);
+                sub_heading(ui, "Record");
                 if !self.panel_slot(ui, Slot::Record) {
                     ui.weak("No recorder in this build");
                 }
+                sub_heading(ui, "Listen");
+                self.listen_part(ui);
             });
-            CollapsingHeader::new(RichText::new("Listen").strong()).default_open(true).show(ui, |ui| self.listen_part(ui));
-            CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| self.gain_part(ui));
-            CollapsingHeader::new(RichText::new("Corrections").strong()).default_open(true).show(ui, |ui| self.corrections_part(ui));
-            CollapsingHeader::new(RichText::new("Antenna power").strong()).default_open(true).show(ui, |ui| self.antenna_part(ui));
-            let r = CollapsingHeader::new(RichText::new("Radio settings").strong())
-                .open(self.more.show_once("radio"))
-                .show(ui, |ui| self.radio_part(ui));
-            self.more.scroll_once("radio", &r.header_response);
-            CollapsingHeader::new(RichText::new("Presets").strong()).default_open(true).show(ui, |ui| {
-                if !self.panel_slot(ui, Slot::Presets) {
-                    ui.weak("No presets in this build");
-                }
+            CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| {
+                sub_heading(ui, "Level");
+                self.gain_part(ui);
+                sub_heading(ui, "Corrections");
+                self.corrections_part(ui);
+                sub_heading(ui, "Antenna power");
+                self.antenna_part(ui);
+                let r = CollapsingHeader::new("Radio settings").open(self.more.show_once("radio")).show(ui, |ui| self.radio_part(ui));
+                self.more.scroll_once("radio", &r.header_response);
+                self.panel_slot(ui, Slot::Presets);
             });
             let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
             self.more.scroll_once("tuner", &r.header_response);
@@ -146,10 +159,6 @@ impl OnAirApp {
                 .on_hover_text("Gain of the radio (sent at most 5 times per second while you drag)")
                 .on_disabled_hover_text("Set Auto gain to Off to set the gain");
             ui.end_row();
-            ui.weak("Stages");
-            ui.add_enabled(false, egui::Label::new("LNA / mixer / VGA"))
-                .on_disabled_hover_text("The radios do not report their gain stages to the engine yet. Use the single gain.");
-            ui.end_row();
         });
     }
 
@@ -167,9 +176,12 @@ impl OnAirApp {
                 .on_hover_text("Remove the spike at the centre of the band that most radios make");
             ui.end_row();
             ui.weak("IQ");
-            let mut iq = false;
-            ui.add_enabled(false, egui::Checkbox::new(&mut iq, "IQ correction"))
-                .on_disabled_hover_text("IQ imbalance correction is not in the Rust engine yet.");
+            let skipped = self.s.iq_correction && onair_engine::iq_not_circular(self.s.mode);
+            ui.checkbox(&mut self.s.iq_correction, "IQ correction").on_hover_text(if skipped {
+                "Not used in this mode: its signal is not symmetrical around the centre, and the correction would damage it."
+            } else {
+                "Removes the mirror image that the IQ imbalance of a radio makes. The imbalance is measured from the signal."
+            });
             ui.end_row();
         });
     }

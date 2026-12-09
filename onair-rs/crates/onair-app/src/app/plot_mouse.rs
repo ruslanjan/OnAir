@@ -14,7 +14,7 @@ use egui::{CursorIcon, PointerButton, Rect, Response, Sense, Ui, pos2};
 use onair_core::Hz;
 
 /// The id of the panel that identifies signals (`panels::wide`).
-const IDENTIFY_PANEL: &str = "wide_identify";
+pub(super) const IDENTIFY_PANEL: &str = "wide_identify";
 /// The id of the panel that identifies and decodes all the signals of the span (`panels::wide`).
 const SEARCH_PANEL: &str = "wide_search";
 /// Ctrl + wheel zooms this much faster than egui's own zoom.
@@ -93,7 +93,17 @@ impl OnAirApp {
         if k <= 0.0 {
             return;
         }
-        if (resp.clicked_by(PointerButton::Primary) || resp.dragged_by(PointerButton::Primary))
+        if self.identify_tool {
+            // the Identify tool takes the click: it does not tune
+            if resp.clicked_by(PointerButton::Primary)
+                && let Some(p) = resp.interact_pointer_pos()
+            {
+                self.identify_click(self.band(), axis, p.x);
+            }
+            if resp.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::Help);
+            }
+        } else if (resp.clicked_by(PointerButton::Primary) || resp.dragged_by(PointerButton::Primary))
             && let Some(p) = resp.interact_pointer_pos()
         {
             self.set_offset(axis.freq(p.x) - band.center);

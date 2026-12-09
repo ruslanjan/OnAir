@@ -53,6 +53,7 @@ fn top_bar_tabs_step_and_mute() {
                 adc_peak_db: Some(-12.0),
                 listen: 100e6,
                 cleanup: &stats,
+                starred: false,
             };
             crate::widgets::toolbar::workspace_tabs(ui, s);
             out.push(toolbar(ui, s, &st, text));
@@ -68,6 +69,10 @@ fn top_bar_tabs_step_and_mute() {
     harness.get_by_label_contains("step").click();
     harness.run();
     assert_eq!(harness.state().0.tune_step, 1.0);
+    assert!(!harness.state().2.iter().any(|o| o.star));
+    harness.get_by_label("Bookmark").click();
+    harness.run();
+    assert!(harness.state().2.iter().any(|o| o.star));
     harness.get_by_label("Start").click();
     harness.run();
     assert!(harness.state().2.iter().any(|o| o.start));

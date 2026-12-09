@@ -95,6 +95,11 @@ pub fn rate_row(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, out: &mut Vec<Co
                         pick = Some(Some(r));
                     }
                 }
+                ui.separator();
+                if ui.selectable_label(false, "Manual…").clicked() {
+                    let start = s.sample_rate.map_or_else(String::new, |r| format!("{}", r / 1e6));
+                    ui.data_mut(|d| d.insert_temp(manual_id(), start));
+                }
             })
             .response
             .labelled_by(l.id)
@@ -117,13 +122,67 @@ pub fn rate_row(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, out: &mut Vec<Co
         }
         ui.weak("About the sample rate").on_hover_text(more);
     });
+    // "Manual…": a typed rate in Msps
+    if let Some(mut buf) = ui.data(|d| d.get_temp::<String>(manual_id())) {
+        let mut done = false;
+        ui.horizontal(|ui| {
+            let l = ui.weak("Rate");
+            let r = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(70.0).hint_text("2.4")).labelled_by(l.id);
+            ui.weak("Msps");
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (ui.small_button("Set").clicked() || enter)
+                && let Some(rate) = manual_rate(&buf)
+            {
+                if s.sample_rate != Some(rate) {
+                    s.sample_rate = Some(rate);
+                    out.push(Command::SetSampleRate(Some(rate)));
+                }
+                done = true;
+            }
+            done |= ui.small_button("Cancel").clicked();
+        });
+        ui.data_mut(|d| {
+            if done {
+                d.remove::<String>(manual_id());
+            } else {
+                d.insert_temp(manual_id(), buf);
+            }
+        });
+    }
     if let Some(n) = &snap.rate_note {
         ui.colored_label(ui.visuals().warn_fg_color, n);
     }
 }
 
+fn manual_id() -> egui::Id {
+    egui::Id::unique("side-rate-manual")
+}
+
+/// A typed rate in Msps ("2.4"), from 1 ksps to 100 Msps.
+pub fn manual_rate(text: &str) -> Option<f64> {
+    let v = text.trim().replace(',', ".").parse::<f64>().ok()? * 1e6;
+    (v.is_finite() && (1e3..=100e6).contains(&v)).then_some(v)
+}
+
+/// Part of the captured band that a second channel must be in (as the
+/// engine checks it).
+const SECOND_FIT: f64 = 0.45;
+
+/// Says if a second channel at `freq` fits in the captured band (Ok) or
+/// not (Err), before Run.
+pub fn second_fit(center: Hz, rate: f64, freq: Hz) -> Result<String, String> {
+    let d = (freq - center) / 1e6;
+    if rate > 0.0 && (freq - center).abs() <= SECOND_FIT * rate {
+        Ok(format!("Fits: {d:.3} MHz from the centre of the {} capture", msps(rate)))
+    } else {
+        Err(format!("Does not fit: {d:.3} MHz from the centre; the {} capture reaches {:.3} MHz", msps(rate), SECOND_FIT * rate / 1e6))
+    }
+}
+
 /// The Second mode button and its pop-up.
 pub fn second_mode(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, t: &mut TunerUi, out: &mut Vec<Command>) {
+    let first_center = s.center;
+    let first_rate = registry::info(s.mode).map_or(0.0, |i| i.source_rate);
     let f = &mut s.second;
     let name = registry::info(f.mode).map_or(f.mode.0, |i| i.name);
     let label = if f.on { format!("Second: {name} {:.3} MHz", f.freq / 1e6) } else { "Second mode".to_owned() };
@@ -149,6 +208,12 @@ pub fn second_mode(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, t: &mut Tuner
             d.labelled_by(ui.label("MHz").id);
         });
         ui.checkbox(&mut f.audio, "Play its sound");
+        // the same check the engine makes, with what the radio runs at (or will)
+        let (center, rate) = if snap.sample_rate > 0.0 { (snap.center, snap.sample_rate) } else { (first_center, first_rate) };
+        match second_fit(center, rate, f.freq) {
+            Ok(t) => ui.weak(t),
+            Err(t) => ui.colored_label(ui.visuals().warn_fg_color, t),
+        };
         ui.horizontal(|ui| {
             if ui.button("Run").clicked() {
                 f.on = true;

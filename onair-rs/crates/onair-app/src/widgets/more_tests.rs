@@ -117,6 +117,42 @@ fn tuner_rate_and_second_mode() {
     let spec = SecondSpec { mode: ModeId("ais"), freq: 162e6, audio: true };
     assert!(matches!(h.state().2.last(), Some(Command::SetSecondMode(Some(x))) if *x == spec));
     h.get_by_label_contains("Second: ");
+    // AIS at 162 MHz is far from the capture of this test: the pop-up says so before Run
+    h.get_by_label_contains("Does not fit");
+}
+
+#[test]
+fn manual_rate_and_fit_check() {
+    use crate::widgets::tuner::{manual_rate, second_fit};
+    assert_eq!(manual_rate("2.4"), Some(2.4e6));
+    assert_eq!(manual_rate(" 0,25 "), Some(0.25e6));
+    assert_eq!(manual_rate("0"), None);
+    assert_eq!(manual_rate("500"), None);
+    assert_eq!(manual_rate("fast"), None);
+    assert!(second_fit(100e6, 2e6, 100.5e6).is_ok_and(|t| t.starts_with("Fits: 0.500 MHz")));
+    assert!(second_fit(100e6, 2e6, 101.5e6).is_err());
+    assert!(second_fit(100e6, 0.0, 100e6).is_err());
+
+    let snap = snap_rtl();
+    let mut h = Harness::builder().with_size(egui::vec2(420.0, 300.0)).build_ui_state(
+        move |ui, (s, _t, out): &mut TunerState| rate_row(ui, s, &snap, out),
+        (Settings::default(), TunerUi::default(), Vec::new()),
+    );
+    h.run();
+    assert!(h.query_by_label("Set").is_none());
+    combo(&h, "Auto (2 Msps)").click();
+    h.run();
+    h.get_by_label("Manual…").click();
+    h.run();
+    h.get_by(|n| n.role() == egui::accesskit::Role::TextInput).focus();
+    h.run();
+    h.get_by(|n| n.role() == egui::accesskit::Role::TextInput).type_text("1.2");
+    h.run();
+    h.get_by_label("Set").click();
+    h.run();
+    assert_eq!(h.state().0.sample_rate, Some(1.2e6));
+    assert!(matches!(h.state().2.last(), Some(Command::SetSampleRate(Some(r))) if *r == 1.2e6));
+    assert!(h.query_by_label("Set").is_none());
 }
 
 #[test]

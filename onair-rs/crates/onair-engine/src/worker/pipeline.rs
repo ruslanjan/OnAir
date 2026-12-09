@@ -19,6 +19,7 @@ impl Shared {
             mode: Some(cfg.mode),
             offset: cfg.offset,
             dc_removal: true,
+            iq_correction: false,
             ..Snapshot::default()
         };
         Shared {
@@ -139,6 +140,8 @@ impl Worker {
             buf: Vec::new(),
             dc: Complex32::default(),
             dc_remove: true,
+            iq_correct: false,
+            iq: onair_dsp::IqBalance::new(),
             bias_tee: None,
             ppm: None,
             radio: RadioSettings::default(),

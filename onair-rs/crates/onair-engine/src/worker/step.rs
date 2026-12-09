@@ -101,6 +101,9 @@ impl Worker {
         if self.dc_remove {
             remove_dc(&mut self.buf[..n], &mut self.dc);
         }
+        if self.iq_correct && !crate::iq_not_circular(self.mode) {
+            self.iq.process(&mut self.buf[..n]);
+        }
         let block = &self.buf[..n];
         self.seconds += n as f64 / self.rate;
         self.shared
@@ -309,6 +312,7 @@ impl Worker {
                 .take()
                 .map(|p| (20.0 * p.max(1e-6).log10()).clamp(-120.0, 20.0)),
             dc_removal: self.dc_remove,
+            iq_correction: self.iq_correct,
             cleanup: self.cleanup_state(),
             second: self.second_state.clone(),
             ..Snapshot::default()

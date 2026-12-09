@@ -9,8 +9,9 @@ use super::{EngineHost, Panel, PanelCtx, PanelGroup, Slot};
 use egui::Ui;
 use onair_audio::timefmt::Utc;
 use onair_audio::{
-    AudioProfile, AudioRecOptions, AudioRecorder, CleanupSettings, IqRecOptions, IqRecorder,
-    IqTapPoint, Listener, OutputDevice, TimeMachine, audio_file_name, iq_file_name, output_devices,
+    AudioFormat, AudioProfile, AudioRecOptions, AudioRecorder, CleanupSettings, IqRecOptions, IqRecorder,
+    IqTapPoint, Listener, OutputDevice, TimeMachine, audio_file_name, iq_file_name, mp3_available,
+    output_devices,
 };
 use onair_engine::Command;
 use onair_source::IqFormat;
@@ -27,19 +28,25 @@ use std::sync::Arc;
 
 mod codec_keys;
 mod output_rec;
+mod rec_library;
+mod record_slot;
 mod time_machine;
 mod voice_panel;
 
 use codec_keys::*;
 use output_rec::*;
+use rec_library::*;
 use time_machine::*;
 use voice_panel::*;
 
 /// The panels of this package, in menu order.
 pub fn panels() -> Vec<Box<dyn Panel>> {
+    let rec = RecorderPanel::default();
+    let library = LibraryPanel::new(rec.dir_out.clone());
     vec![
         Box::new(OutputPanel::default()),
-        Box::new(RecorderPanel::default()),
+        Box::new(rec),
+        Box::new(library),
         Box::new(TimeMachinePanel::default()),
         Box::new(VoicePanel::default()),
         Box::new(CodecKeyPanel::default()),

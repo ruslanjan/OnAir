@@ -177,6 +177,11 @@ pub struct Requests {
     /// Frequencies to put in the memories (the Memories panel takes them
     /// in the next frame, see [`PanelCtx::new_memories`]).
     pub memories: Vec<NewMemory>,
+    /// The Memories panel says each frame if the tuned frequency and mode
+    /// are in the memories (the star of the top bar).
+    pub starred: Option<bool>,
+    /// Make this IQ file the source (the Recording library).
+    pub open_file: Option<String>,
 }
 
 /// A frequency that a panel asks to keep in the memories.
@@ -188,6 +193,9 @@ pub struct NewMemory {
     pub name: String,
     pub group: String,
     pub bandwidth_hz: f64,
+    /// The star of the top bar: when this frequency and mode are in the
+    /// memories already, remove them (one press stores, the next removes).
+    pub toggle: bool,
 }
 
 /// Most commands the panels may ask for in one frame.

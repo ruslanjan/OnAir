@@ -149,6 +149,9 @@ pub(crate) struct Worker {
     dc: Complex32,
     /// Remove the DC spike (`Command::SetDcRemoval`).
     dc_remove: bool,
+    /// "IQ correction" (`Command::SetIqCorrection`) and its estimate.
+    iq_correct: bool,
+    iq: onair_dsp::IqBalance,
     /// Antenna power and ppm the user asked for (None: never asked; the
     /// radio keeps its own setting).
     bias_tee: Option<bool>,
