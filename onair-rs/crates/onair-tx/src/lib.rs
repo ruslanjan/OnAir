@@ -17,10 +17,15 @@
 
 pub mod dtmf;
 pub mod measure;
+pub mod mic;
+pub mod msg;
 pub mod payload;
+pub mod preview;
+pub mod radio;
 pub mod safety;
 pub mod session;
 pub mod sink;
+pub mod studio;
 pub mod voice;
 
 pub use payload::{ModePayload, Payload, Placed};

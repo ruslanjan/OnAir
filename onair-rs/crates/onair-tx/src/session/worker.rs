@@ -199,6 +199,7 @@ fn path_name(t: Target) -> &'static str {
         Target::DummyLoad => "dummy",
         Target::IqFile => "file",
         Target::Network => "network",
+        Target::SoundCard => "sound card",
         Target::Radio => "radio",
     }
 }
