@@ -19,6 +19,7 @@ mod dc;
 mod failures;
 mod radio;
 mod search;
+mod taps;
 
 fn info(id: ModeId) -> &'static onair_core::ModeInfo {
     registry::info(id).expect("registered mode")
@@ -126,7 +127,8 @@ impl Receiver for FakeRx {
     fn status(&self) -> RxStatus {
         RxStatus {
             locked: true,
-            text: format!("{:.0}", self.freq),
+            // "+ 0.0": a frequency a little below zero is "0", not "-0"
+            text: format!("{:.0}", self.freq.round() + 0.0),
             decodes: self.count,
             ..RxStatus::default()
         }
