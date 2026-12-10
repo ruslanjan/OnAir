@@ -297,6 +297,7 @@ pub(super) fn target_name(t: Target) -> &'static str {
         Target::IqFile => "IQ file",
         Target::Network => "network",
         Target::Radio => "radio",
+        Target::SoundCard => "sound card",
     }
 }
 

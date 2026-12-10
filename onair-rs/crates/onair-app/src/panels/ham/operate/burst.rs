@@ -151,6 +151,7 @@ fn open_sink(out: &TxOut, b: &Burst) -> Result<Box<dyn Sink>, String> {
             Box::new(IqFileSink::create(&path, FileFormat::SigmfCf32, SINK_RATE, b.dial_hz, &label, false).map_err(|e| e.to_string())?)
         }
         Target::Network => return Err("the Operate page does not send to the network".into()),
+        Target::SoundCard => return Err("the Operate page does not send to the sound card; choose the radio, the dummy load or an IQ file".into()),
         Target::Radio => {
             let mut k = onair_sdr::open_sink(&out.radio_driver, &out.radio_args, out.radio_rate).map_err(|e| e.to_string())?;
             k.set_center_frequency(b.dial_hz).map_err(|e| e.to_string())?;
