@@ -38,10 +38,11 @@ impl Panel for DoctorPanel {
             "Why does it not decode? Capture the source (full band) first, with the mode selected.",
         );
         clip_line(ui, &self.sh);
+        full_band_warning(ui, &self.sh);
         if self.job.is_some() {
             ui.spinner();
         } else if ui.button("Diagnose the clip").clicked()
-            && let Some(c) = take_clip(&self.sh, &mut self.msg)
+            && let Some(c) = take_full_band_clip(&self.sh, &mut self.msg)
         {
             self.msg.clear();
             let info = onair_modes::registry::info(cx.mode);
@@ -194,6 +195,7 @@ impl Panel for SelfCalPanel {
     fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
         ui.label("Measures the clock error (ppm) of the radio against a reference of known frequency in a source capture.");
         clip_line(ui, &self.sh);
+        full_band_warning(ui, &self.sh);
         let groups = ["FM", "ATSC", "DVB-T", "DAB", "GSM", "Time", "AM"];
         ui.horizontal(|ui| {
             egui::ComboBox::from_id_salt("sc_group")
@@ -257,7 +259,7 @@ impl Panel for SelfCalPanel {
             } else if ui
                 .add_enabled(measurable, egui::Button::new("Measure the clip"))
                 .clicked()
-                && let Some(c) = take_clip(&self.sh, &mut self.msg)
+                && let Some(c) = take_full_band_clip(&self.sh, &mut self.msg)
                 && let Some(r) = chosen.clone()
             {
                 self.msg.clear();

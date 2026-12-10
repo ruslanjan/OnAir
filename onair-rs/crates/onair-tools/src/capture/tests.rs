@@ -122,6 +122,7 @@ fn file_round_trip() {
         rate: 250_000.0,
         center: 433.92e6,
         label: "test".into(),
+        kind: None,
     };
     save_sigmf(&p, &clip).unwrap();
     let back = load_file(&p, 4000, 100).unwrap();
@@ -181,4 +182,65 @@ fn seconds_follow_the_rate_of_the_tap() {
     }
     assert_eq!(samples_for(2.0, 36_000.0, 1000), 1000);
     assert_eq!(samples_for(f64::NAN, 36_000.0, 1000), 1);
+}
+
+/// B14: a source capture armed while a channel capture runs gives a source
+/// clip; a channel block still in the queue does not go into it.
+#[cfg(feature = "engine")]
+#[test]
+fn new_kind_restarts_the_clip() {
+    let mut buf = CaptureBuffer::new(1000);
+    let mut tap = buf.tap();
+    let t = tuning(1e6);
+    let mut ctx = TapCtx::default();
+    let block = vec![Cf::new(0.5, 0.0); 100];
+    buf.arm(CaptureKind::Channel);
+    tap.event(
+        &TapEvent::ChannelIq {
+            samples: &block,
+            tuning: &t,
+        },
+        &mut ctx,
+    );
+    buf.pump();
+    assert_eq!(buf.clip().kind, Some(CaptureKind::Channel));
+    buf.arm(CaptureKind::Source);
+    // the tap read the old kind before the change: its block is late
+    buf.tx
+        .try_send(Block {
+            kind: CaptureKind::Channel,
+            samples: block.clone(),
+            rate: 1e5,
+            center: 100.025e6,
+        })
+        .unwrap();
+    tap.event(
+        &TapEvent::Iq {
+            samples: &block,
+            tuning: &t,
+        },
+        &mut ctx,
+    );
+    buf.pump();
+    let c = buf.clip();
+    assert_eq!(c.kind, Some(CaptureKind::Source));
+    assert_eq!(c.samples.len(), 100);
+    assert_eq!(c.rate, 1e6);
+    assert_eq!(c.center, 100e6);
+    assert!(c.full_band_note().is_none());
+    assert!(c.label.starts_with("source"));
+}
+
+/// B16: a channel clip has a note for the tools that need the full band.
+#[test]
+fn channel_clip_has_a_full_band_note() {
+    let mut c = IqClip {
+        kind: Some(CaptureKind::Channel),
+        ..IqClip::default()
+    };
+    assert!(c.full_band_note().is_some());
+    c.kind = Some(CaptureKind::Source);
+    assert!(c.full_band_note().is_none());
+    c.kind = None;
+    assert!(c.full_band_note().is_none());
 }

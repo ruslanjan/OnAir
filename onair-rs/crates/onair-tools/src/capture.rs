@@ -40,6 +40,8 @@ pub struct IqClip {
     pub center: Hz,
     /// A short text: where the clip came from.
     pub label: String,
+    /// The tap that filled the clip; `None` for a clip from a file.
+    pub kind: Option<CaptureKind>,
 }
 
 impl IqClip {
@@ -50,10 +52,21 @@ impl IqClip {
             0.0
         }
     }
+
+    /// A note when the clip is a channel capture (after the mixer and
+    /// resampler): the frequency calibration and the reception doctor
+    /// need the source (full band). `None` for a source capture or a file.
+    pub fn full_band_note(&self) -> Option<&'static str> {
+        (self.kind == Some(CaptureKind::Channel)).then_some(
+            "This clip is a channel capture (after the mixer). \
+             Capture with \"Source (full band)\" in Tools > IQ capture and try again.",
+        )
+    }
 }
 
 /// One block from the tap.
 struct Block {
+    kind: CaptureKind,
     samples: Vec<Cf>,
     rate: f64,
     center: Hz,
@@ -125,6 +138,7 @@ impl Tap for CaptureTap {
             return;
         }
         let b = Block {
+            kind,
             samples: samples.to_vec(),
             rate,
             center,
@@ -235,6 +249,11 @@ impl CaptureBuffer {
             if !self.shared.armed() && self.clip.samples.len() >= self.max_samples {
                 continue;
             }
+            // a block of the tap armed before (in the queue when the kind
+            // changed) never goes into the new clip
+            if b.kind != self.shared.kind() {
+                continue;
+            }
             // a new rate or frequency starts a new clip
             if !self.clip.samples.is_empty()
                 && (b.rate != self.clip.rate || b.center != self.clip.center)
@@ -243,6 +262,7 @@ impl CaptureBuffer {
             }
             self.clip.rate = b.rate;
             self.clip.center = b.center;
+            self.clip.kind = Some(b.kind);
             if let Some((sec, cap)) = self.seconds {
                 self.resize(samples_for(sec, b.rate, cap));
             }
@@ -277,6 +297,7 @@ impl CaptureBuffer {
     /// A copy of what is held.
     pub fn clip(&self) -> IqClip {
         let mut c = self.clip.clone();
+        c.kind = Some(self.shared.kind());
         c.label = format!(
             "{} capture, {} samples at {:.0} S/s",
             match self.shared.kind() {
@@ -341,6 +362,7 @@ pub fn load_file(path: &Path, max_samples: usize, skip: u64) -> Result<IqClip, S
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default(),
+        kind: None,
     })
 }
 
