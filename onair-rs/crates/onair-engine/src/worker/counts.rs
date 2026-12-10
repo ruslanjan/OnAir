@@ -9,10 +9,11 @@ use super::*;
 use crate::SPAN_STATUS_AGE;
 
 impl Worker {
-    /// A new start, source or mode: the decode counts start at 0.
+    /// A new start, source or mode: the decode and drop counts start at 0.
     pub(super) fn reset_counts(&mut self) {
         self.decodes = 0;
         self.injected = 0;
+        self.shared.dropped.store(0, Ordering::Relaxed);
         *self.shared.span.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 

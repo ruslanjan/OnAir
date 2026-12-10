@@ -49,6 +49,9 @@ const IDLE_WAIT: Duration = Duration::from_millis(100);
 const SPECTRUM_AVERAGING: f32 = 0.5;
 /// A paced source that is this far behind real time restarts its clock.
 const PACE_SLACK: Duration = Duration::from_millis(500);
+/// Most time a file waits for room in the sound card's ring per block (a
+/// stalled device then drops, as for a radio).
+const AUDIO_WAIT_MAX: Duration = Duration::from_millis(500);
 
 /// Opens a source with the rate and the radio settings asked for.
 pub(crate) type OpenFn =

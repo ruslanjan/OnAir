@@ -3,7 +3,8 @@
 
 //! The decode count and the lock of the status bar follow every decode
 //! (F8, F15, F22: decodes of the whole-span bank came in while the status
-//! said "searching", "decodes 0"), and the counts start at 0 at each start.
+//! said "searching", "decodes 0"), and the counts start at 0 at each start
+//! (F16: "dropped 7" stayed across sources, stops and starts).
 
 use super::*;
 use crate::SpanStatus;
@@ -92,7 +93,7 @@ fn counts_start_at_zero_at_each_start() {
     wait_for(&e, 5.0, |s| !s.running);
     assert!(e.send(Command::Start));
     let s = wait_for(&e, 5.0, |s| s.running);
-    assert_eq!((s.decodes, s.status.decodes), (0, 0));
+    assert_eq!((s.decodes, s.status.decodes, s.dropped), (0, 0, 0));
     assert!(s.span.is_none() && !s.status.locked);
 }
 
@@ -104,4 +105,39 @@ fn receiver_decodes_are_counted() {
     let s = wait_for(&e, 5.0, |s| s.decodes >= 10);
     assert_eq!(s.injected_decodes, 0);
     assert!(s.status.decodes >= 10);
+}
+
+#[test]
+fn dropped_starts_at_zero_at_each_start_and_source() {
+    let e = quiet_engine();
+    assert!(e.send(Command::Start));
+    wait_for(&e, 5.0, |s| s.running);
+    // nobody takes the decodes: the queue is full and the oldest go
+    let inj = e.decode_injector();
+    let mut sent = 0;
+    let t0 = Instant::now();
+    while sent < DECODE_QUEUE + 50 {
+        assert!(t0.elapsed() < Duration::from_secs(20));
+        if inj.send(Decode::new(ModeId("dmr"), "x")) {
+            sent += 1;
+        } else {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    let s = wait_for(&e, 10.0, |s| s.dropped >= 50);
+    assert_eq!(s.decodes, sent as u64);
+    assert!(e.send(Command::Stop));
+    wait_for(&e, 5.0, |s| !s.running);
+    assert!(e.send(Command::Start));
+    let s = wait_for(&e, 5.0, |s| s.running);
+    assert_eq!(s.dropped, 0);
+    let _ = e.take_decodes(usize::MAX);
+    for _ in 0..DECODE_QUEUE + 5 {
+        while !inj.send(Decode::new(ModeId("dmr"), "y")) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    wait_for(&e, 10.0, |s| s.dropped >= 5);
+    assert!(e.send(Command::SetSource(SourceKind::TestSignal(ModeId("dmr")))));
+    wait_for(&e, 5.0, |s| s.dropped == 0);
 }

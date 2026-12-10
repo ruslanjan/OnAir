@@ -197,7 +197,9 @@ pub struct Snapshot {
     /// [`SPAN_STATUS_AGE`]).
     pub span: Option<SpanStatus>,
     pub error: Option<String>,
-    /// Blocks or decodes dropped because a consumer was slow.
+    /// Blocks or decodes dropped because a consumer was slow, since the
+    /// last start, source or mode. A file waits for the sound card (no
+    /// sound is dropped).
     pub dropped: u64,
     /// True when a file source reached its end (no loop).
     pub finished: bool,
