@@ -13,6 +13,7 @@ onair-engine.workspace = true
 onair-source.workspace = true
 onair-modes.workspace = true
 onair-codecs.workspace = true
+onair-plugin.workspace = true
 clap.workspace = true
 png.workspace = true
 serde_json.workspace = true

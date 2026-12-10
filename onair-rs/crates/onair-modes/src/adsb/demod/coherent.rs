@@ -8,8 +8,9 @@
 //! (the guide), then a fine search turns all pulses into line. Each half bit is then the complex sum of its samples, and
 //! a phase reference from the pulses around each bit (16 on each side) gives one real number per bit: the difference of
 //! the two halves along the reference. Noise out of phase with the signal no longer counts (about 1.5 dB near the
-//! threshold). The sequence estimation on the coherent halves is `coherent_isi.rs`. The subtraction of a decoded reply is
-//! `cancel.rs`; the C++ separation slicer (`sep`) is not ported.
+//! threshold). The sequence estimation on the coherent halves is `coherent_isi.rs`, with the separation from a second
+//! reply on the air. The subtraction of a decoded reply is `cancel.rs`. The C++ multi-hypothesis try (bits of low
+//! confidence for the repair of the tracker) is not ported: the tracker here repairs one bit only.
 
 use super::cancel::Hit;
 use super::coherent_isi as isi;
@@ -41,6 +42,7 @@ enum Try {
     Coherent(u64),
     CoherentIsi(u64),
     Sequence(u64),
+    Separate(u64),
 }
 
 impl Demod {
@@ -62,7 +64,7 @@ impl Demod {
         p: u64,
         guide: &[u8; 14],
         out: &mut [u8; 14],
-        isi: Option<&mut [u8; 14]>,
+        isi: Option<(&mut [u8; 14], &mut Option<[u8; 14]>)>,
     ) -> bool {
         if p < self.base || p + 32 + 4 * 112 > self.base + self.z.len() as u64 {
             return false;
@@ -193,11 +195,25 @@ impl Demod {
             }
         }
         *out = pack(&bits);
-        if let Some(isi) = isi {
+        if let Some((isi, sep)) = isi {
             *isi = *out;
-            if let Some(seq) = isi::estimate(&a1, &a0, &pre, &mut bits, &mut refs, nb) {
+            // the deviation of the noise in a half bit (two samples; the mean magnitude of complex Gaussian noise is
+            // sqrt(pi) / 2 of its deviation), with the margin of the C++ code
+            let var = 4.0 / std::f64::consts::PI * (self.noise as f64).powi(2);
+            let sn = (1.5 * 2.0 * var).sqrt();
+            let mut sep_bits = None;
+            if let Some(seq) = isi::estimate(
+                &a1,
+                &a0,
+                &pre,
+                &mut bits,
+                &mut refs,
+                nb,
+                Some((&mut sep_bits, sn)),
+            ) {
                 *isi = pack(&seq);
             }
+            *sep = sep_bits.map(|b| pack(&b));
         }
         true
     }
@@ -227,10 +243,14 @@ impl Demod {
             Try::Power(p + 1, 0.6 * pulse),
             Try::Sequence(p),
         ]);
+        // the separation slicer only where another reply is likely: every try is a chance for noise
+        if self.coherent && self.separate && self.suspect(p, pulse) {
+            tries.push(Try::Separate(p));
+        }
         let mut repaired: Vec<(RawFrame, u64)> = Vec::new();
         let mut guide = [0u8; 14];
         // the coherent bits and the bits of its sequence estimation
-        let (mut coh_bits, mut isi) = ([0u8; 14], [0u8; 14]);
+        let (mut coh_bits, mut isi, mut sep) = ([0u8; 14], [0u8; 14], None);
         for t in tries {
             let mut b = [0u8; 14];
             let q = match t {
@@ -243,7 +263,7 @@ impl Demod {
                 }
                 Try::Coherent(q) => {
                     (coh_bits, isi) = (guide, guide);
-                    if !self.slice_coherent(q, &guide, &mut b, Some(&mut isi)) {
+                    if !self.slice_coherent(q, &guide, &mut b, Some((&mut isi, &mut sep))) {
                         isi = guide;
                         continue;
                     }
@@ -260,6 +280,13 @@ impl Demod {
                     b = isi;
                     q
                 }
+                Try::Separate(q) => match sep {
+                    Some(s) if s != coh_bits && s != isi => {
+                        b = s;
+                        q
+                    }
+                    _ => continue,
+                },
                 Try::Sequence(q) => {
                     if !self.viterbi(q, &mut b) {
                         continue;

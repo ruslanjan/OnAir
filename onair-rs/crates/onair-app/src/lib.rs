@@ -118,6 +118,11 @@ pub fn run() -> ExitCode {
         }
     };
     let shot = opts.screenshot.is_some();
+    // The plugins (docs/PLUGINS.md): before the first use of the mode list, so that it has their modes.
+    // Not for a screenshot, which must look the same on each machine.
+    if !shot {
+        onair_plugin::install_system();
+    }
     run_window(native_options(!shot, opts.size), opts)
 }
 

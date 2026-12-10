@@ -9,7 +9,7 @@ use onair_core::Complex32;
 /// Pairs of frames; the second one starts `gap_us` after the first one, `rel_db` weaker (negative: stronger), with its
 /// own carrier offset and phase. Returns the frames that were decoded and the demodulator.
 fn run(
-    overlap: bool,
+    overlap: (bool, bool),
     pairs: usize,
     gap_us: f64,
     rel_db: f32,
@@ -53,7 +53,7 @@ fn run(
         x.extend(s);
     }
     let mut d = Demod::new();
-    d.overlap = overlap;
+    (d.overlap, d.separate) = overlap;
     let mut got = Vec::new();
     let mut sink = |f: &RawFrame| {
         // only the extended squitters (their CRC is complete): what the test sent
@@ -84,8 +84,8 @@ fn count(got: &[[u8; 14]], icao0: u32, pairs: usize) -> usize {
 fn weaker_reply_under_a_stronger_one_is_recovered() {
     let pairs = 40;
     for (gap_us, rel_db) in [(30.0, 8.0), (61.3, 10.0), (20.0, -8.0)] {
-        let (off, _) = run(false, pairs, gap_us, rel_db, 0.01);
-        let (on, d) = run(true, pairs, gap_us, rel_db, 0.01);
+        let (off, _) = run((false, false), pairs, gap_us, rel_db, 0.01);
+        let (on, d) = run((true, true), pairs, gap_us, rel_db, 0.01);
         let (a_off, b_off) = (count(&off, 0x4840D6, pairs), count(&off, 0x3C6444, pairs));
         let (a_on, b_on) = (count(&on, 0x4840D6, pairs), count(&on, 0x3C6444, pairs));
         eprintln!(
@@ -104,8 +104,8 @@ fn weaker_reply_under_a_stronger_one_is_recovered() {
 #[test]
 fn single_frames_and_noise_are_not_changed() {
     // one frame alone: decoded once with and without the recovery; the second "reply" is 60 dB down
-    let (off, _) = run(false, 30, 30.0, 60.0, 0.02);
-    let (on, d) = run(true, 30, 30.0, 60.0, 0.02);
+    let (off, _) = run((false, false), 30, 30.0, 60.0, 0.02);
+    let (on, d) = run((true, true), 30, 30.0, 60.0, 0.02);
     assert_eq!(count(&off, 0x4840D6, 30), 30);
     assert_eq!((on.len(), count(&on, 0x4840D6, 30)), (30, 30));
     assert_eq!(d.cancelled, 30);
@@ -123,4 +123,25 @@ fn settings_switch_the_slicers_and_survive_a_reset() {
     assert!(!rx.demod.overlap && !rx.demod.coherent);
     assert!(rx.set_param("overlap", "1").is_err());
     assert!(rx.set_param("other", "true").is_err());
+}
+
+/// Two replies of near level (4 to 6 dB apart): the separation slicer adds decodes and gives no wrong frame.
+#[test]
+fn separation_slicer_adds_decodes_at_near_levels() {
+    let pairs = 40;
+    let (mut with, mut without) = (0, 0);
+    for (gap_us, rel_db) in [(23.1, 6.0), (36.4, 4.0), (51.8, 5.0), (9.7, 6.0)] {
+        let (on, _) = run((true, true), pairs, gap_us, rel_db, 0.01);
+        let (off, _) = run((true, false), pairs, gap_us, rel_db, 0.01);
+        let n = |g: &[[u8; 14]]| count(g, 0x4840D6, pairs) + count(g, 0x3C6444, pairs);
+        eprintln!(
+            "gap {gap_us} us, {rel_db} dB: separation {}, without {}",
+            n(&on),
+            n(&off)
+        );
+        assert_eq!(on.len(), n(&on));
+        with += n(&on);
+        without += n(&off);
+    }
+    assert!(with > without, "separation {with}, without {without}");
 }
