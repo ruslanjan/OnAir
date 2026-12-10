@@ -95,7 +95,8 @@ impl Field {
                     let squitter = d.summary.starts_with("Squitter") || field(d, "kind").is_some_and(|k| k.contains("quitter"));
                     let snr = num(d, "snr_db").unwrap_or(0.0) as f32;
                     let name = field(d, "ground_station").unwrap_or("");
-                    self.hfdl_heard(t, gs as u32, khz as u32, snr, squitter, name, d.position, out);
+                    let pos = num(d, "gs_lat").zip(num(d, "gs_lon"));
+                    self.hfdl_heard(t, gs as u32, khz as u32, snr, squitter, name, pos, out);
                 }
                 // not a field decode for the hub: the schedule analyser takes it too
                 return false;

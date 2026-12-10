@@ -14,6 +14,7 @@ mod esp32;
 mod esp32_tests;
 mod esp32_ui;
 mod insights;
+mod insights_field;
 mod modebuilder;
 #[cfg(test)]
 mod modebuilder_tests;

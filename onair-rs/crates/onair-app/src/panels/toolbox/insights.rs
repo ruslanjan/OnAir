@@ -5,6 +5,7 @@
 //! analysers of `onair_tools::insight` found in the decodes of this
 //! receiver. Who hears me, the antenna pattern, APRS health, talkgroup
 //! activity, trunk load, automatic pages and learned broadcast schedules.
+//! The aviation, marine and IoT pages are in `insights_field.rs`.
 //! All of it stays on this computer.
 
 use super::{now_unix, utc_text};
@@ -29,6 +30,9 @@ pub(super) enum Tab {
     Voice,
     Pagers,
     HfUtility,
+    Aviation,
+    Marine,
+    Iot,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -36,11 +40,13 @@ pub(super) enum Tab {
 struct Saved {
     /// "Analyse decodes" (on by default, as in the C++ program).
     on: bool,
+    /// The water meters that the user marked as their own.
+    my_meters: Vec<String>,
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved { on: true }
+        Saved { on: true, my_meters: Vec::new() }
     }
 }
 
@@ -80,11 +86,22 @@ impl InsightsPanel {
         if let Ok(t) = std::fs::read_to_string(self.heat_path()) {
             self.hub.heat.load(&t);
         }
+        for name in super::insights_field::KEPT_FILES {
+            if let Ok(t) = std::fs::read_to_string(self.dir.join(name)) {
+                self.hub.field.load(name, &t);
+            }
+        }
+        for m in &self.s.my_meters {
+            self.hub.field.set_my_meter(m, true);
+        }
     }
 
     fn save_heatmap(&self) {
         let _ = std::fs::create_dir_all(&self.dir);
         let _ = std::fs::write(self.heat_path(), self.hub.heat.save());
+        for (name, text) in self.hub.field.save() {
+            let _ = std::fs::write(self.dir.join(name), text);
+        }
     }
 
     /// Give the new decodes to the analysers and take the findings.
@@ -104,6 +121,8 @@ impl InsightsPanel {
             self.next_tick = now + TICK_SEC;
             let grid = cx.station.position.map(|(la, lo)| onair_ham::band::to_maidenhead(la, lo, 6)).unwrap_or_default();
             self.hub.set_station(&cx.station.callsign, &grid, cx.station.position);
+            let hfdl = if cx.mode.0 == "hfdl" { vec![(rf / 1e3).round() as u32] } else { Vec::new() };
+            self.hub.field.set_hfdl_listening(&hfdl);
             self.hub.tick(now, &[rf]);
             if now >= self.next_save {
                 if self.next_save > 0.0 {
@@ -293,6 +312,9 @@ impl Panel for InsightsPanel {
                 (Tab::Voice, "Voice"),
                 (Tab::Pagers, "Pagers"),
                 (Tab::HfUtility, "HF utility"),
+                (Tab::Aviation, "Aviation"),
+                (Tab::Marine, "Marine"),
+                (Tab::Iot, "IoT"),
             ] {
                 ui.selectable_value(&mut self.tab, t, name);
             }
@@ -304,13 +326,20 @@ impl Panel for InsightsPanel {
             Tab::Voice => self.voice(ui, now_unix()),
             Tab::Pagers => self.pagers(ui),
             Tab::HfUtility => self.hf(ui),
+            Tab::Aviation => super::insights_field::aviation(ui, &self.hub.field, now_unix()),
+            Tab::Marine => super::insights_field::marine(ui, &mut self.hub.field, now_unix()),
+            Tab::Iot => {
+                super::insights_field::iot(ui, &mut self.hub.field, now_unix());
+                self.s.my_meters = self.hub.field.my_meters();
+            }
         }
         ui.separator();
         egui::CollapsingHeader::new("Advanced").id_salt("ins_adv").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.checkbox(&mut self.s.on, "Analyse decodes").on_hover_text(
                     "Who hears me, antenna pattern, APRS health, talkgroup activity, trunk load, automatic pages, \
-                     overdue broadcasts. All of it stays on this computer.",
+                     overdue broadcasts, aircraft manoeuvres, thermals, HFDL propagation, AIS ducting, NAVTEX warnings, \
+                     mesh and LoRaWAN health, water meter leaks. All of it stays on this computer.",
                 );
                 if ui.button("Clear findings").clicked() {
                     self.rows.clear();

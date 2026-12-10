@@ -85,9 +85,45 @@ fn insights_take_decodes_and_draw_each_tab() {
     }
     // Switched off: the decodes are not analysed.
     p.load(r#"{"on":false}"#);
-    assert_eq!(p.save().as_deref(), Some(r#"{"on":false}"#));
+    assert_eq!(p.save().as_deref(), Some(r#"{"on":false,"my_meters":[]}"#));
     with_cx(&[ft8("CQ K1ABC FN42")], &st, 14.074e6, |cx| p.step(cx, 1030.0));
     assert_eq!(p.hub.calls.count("K1ABC"), 0);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn insights_field_pages_and_kept_state() {
+    let dir = temp_dir("insights_field");
+    let mut p = InsightsPanel::new(dir.clone());
+    let st = Station { callsign: String::new(), position: Some((54.0, 10.0)), altitude_m: 0.0 };
+    let t = 1_731_326_400.0;
+    let d = |mode: &'static str, f: &[(&str, &str)]| f.iter().fold(Decode::new(ModeId(mode), "Squitter"), |d, (k, v)| d.field(*k, *v));
+    let ds = [
+        d("ais", &[("type", "1"), ("mmsi", "211000001"), ("lat", "54.0"), ("lon", "13.1")]),
+        d("ais", &[("type", "1"), ("mmsi", "211000002"), ("lat", "54.0"), ("lon", "13.2")]),
+        d("sitor", &[("header", "EA42"), ("text", "NAV WARN 123/24\nBUOY ADRIFT")]),
+        d("hfdl", &[("direction", "uplink"), ("freq_khz", "8927"), ("gs_id", "7"), ("ground_station", "Shannon"), ("gs_lat", "52.7"), ("gs_lon", "-8.9")]),
+        d("meshtastic", &[("type", "text"), ("bytes", "40"), ("from", "!a1b2c3d4"), ("id", "0000002a"), ("hops", "1")]),
+        d("lorawan", &[("type", "Unconfirmed up"), ("DevAddr", "26011ABC"), ("FCnt", "5"), ("SF", "9")]),
+        d("wireless_m_bus_meters", &[("manufacturer", "KAM"), ("id", "12345678"), ("type", "Water"), ("1. Volume", "123.456 m3")]),
+    ];
+    with_cx(&[], &st, 8927e3, |cx| p.step(cx, t - 10.0));
+    with_cx(&ds, &st, 8927e3, |cx| p.step(cx, t));
+    assert!(p.rows.iter().any(|r| r.kind == "ais_ducting") && p.rows.iter().any(|r| r.kind == "navtex_in_force"), "{:?}", p.rows);
+    p.hub.field.set_my_meter("KAM 12345678", true);
+    for tab in [Tab::Aviation, Tab::Marine, Tab::Iot] {
+        p.tab = tab;
+        draw(&mut p, &st);
+    }
+    assert_eq!(p.save().as_deref(), Some(r#"{"on":true,"my_meters":["KAM 12345678"]}"#));
+    // The HFDL map, the NAVTEX set and the user's meters come back in the next run.
+    with_cx(&[], &st, 8927e3, |cx| p.step(cx, t + 700.0));
+    with_cx(&[], &st, 8927e3, |cx| p.step(cx, t + 1400.0));
+    let mut q = InsightsPanel::new(dir.clone());
+    q.load(&p.save().unwrap());
+    with_cx(&[], &st, 8927e3, |cx| q.step(cx, t + 1500.0));
+    assert_eq!((q.hub.field.hfdl.stations(), q.hub.field.navtex.total()), (vec![7], 1));
+    assert_eq!(q.hub.field.my_meters(), vec!["KAM 12345678"]);
     let _ = std::fs::remove_dir_all(dir);
 }
 

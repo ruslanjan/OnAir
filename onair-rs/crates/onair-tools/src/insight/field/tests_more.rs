@@ -189,10 +189,10 @@ fn the_hub_gives_the_decodes_to_the_field_analysers() {
     hub.feed(&decode("adsb", "", &[("icao", "4CA123"), ("squawk", "7700")]), t + 2.0, 1090e6);
     // NAVTEX, HFDL (these go to the schedule analyser too)
     hub.feed(&decode("sitor", "", &[("header", "EA42"), ("station", "E"), ("text", "NAV WARN 123/24\nBUOY ADRIFT")]), t, 518e3);
-    let sq = &[("direction", "uplink"), ("freq_khz", "8927"), ("gs_id", "7"), ("snr_db", "9.5"), ("ground_station", "Shannon")];
+    let sq = &[("direction", "uplink"), ("freq_khz", "8927"), ("gs_id", "7"), ("snr_db", "9.5"), ("ground_station", "Shannon"), ("gs_lat", "52.730"), ("gs_lon", "-8.930")];
     hub.feed(&decode("hfdl", "Squitter Shannon", sq), t, 8927e3);
     assert_eq!(hub.field.hfdl.stations(), vec![7]);
-    assert_eq!(hub.field.hfdl_name(7), "Shannon");
+    assert_eq!((hub.field.hfdl_name(7), hub.field.hfdl_position(7)), ("Shannon".to_string(), Some((52.73, -8.93))));
     assert_eq!(hub.field.navtex.total(), 1);
     // mesh, with the role of the sender
     let m = &[("type", "nodeinfo"), ("bytes", "40"), ("from", "!a1b2c3d4"), ("id", "0000002a"), ("hops", "1"), ("SF", "11"), ("bandwidth kHz", "250"), ("CR", "4/5"), ("role", "ROUTER")];

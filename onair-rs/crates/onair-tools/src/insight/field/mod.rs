@@ -61,8 +61,8 @@ pub struct Field {
     meters: BTreeMap<String, MeterSeen>,
     /// The last state of each aircraft (ADS-B messages carry parts of it).
     aircraft: BTreeMap<String, AdsbManState>,
-    /// HFDL ground stations: id -> name.
-    hfdl_names: BTreeMap<u32, String>,
+    /// HFDL ground stations: id -> name and position.
+    hfdl_names: BTreeMap<u32, (String, Option<(f64, f64)>)>,
     home: Option<(f64, f64)>,
     tz: i64,
     /// The HFDL frequencies (kHz) that the receiver is on now.
@@ -149,7 +149,7 @@ impl Field {
     #[allow(clippy::too_many_arguments)]
     pub fn hfdl_heard(&mut self, t: f64, gs_id: u32, khz: u32, snr: f32, squitter: bool, name: &str, gs: Option<(f64, f64)>, out: &mut Vec<Insight>) {
         if !name.is_empty() && (self.hfdl_names.len() < 200 || self.hfdl_names.contains_key(&gs_id)) {
-            self.hfdl_names.insert(gs_id, name.to_string());
+            self.hfdl_names.insert(gs_id, (name.to_string(), gs));
         }
         let Some(u) = self.hfdl.heard(t, gs_id, khz, snr, squitter) else { return };
         let nm = if name.is_empty() { format!("ground station {gs_id}") } else { name.to_string() };
@@ -168,7 +168,12 @@ impl Field {
 
     /// The name of an HFDL ground station, when a decode gave it.
     pub fn hfdl_name(&self, gs_id: u32) -> String {
-        self.hfdl_names.get(&gs_id).cloned().unwrap_or_else(|| format!("station {gs_id}"))
+        self.hfdl_names.get(&gs_id).map_or_else(|| format!("station {gs_id}"), |x| x.0.clone())
+    }
+
+    /// The position of an HFDL ground station, when a decode gave it.
+    pub fn hfdl_position(&self, gs_id: u32) -> Option<(f64, f64)> {
+        self.hfdl_names.get(&gs_id).and_then(|x| x.1)
     }
 
     pub fn navtex_msg(&mut self, station: char, subject: char, header: &str, text: &str, rx: i64, out: &mut Vec<Insight>) {
