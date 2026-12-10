@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 
 /// The folder of the workspace files (None: the system gives no data folder).
 pub fn dir() -> Option<PathBuf> {
-    eframe::storage_dir("onair").map(|d| d.join("workspaces"))
+    eframe::storage_dir("rustyairsdr").map(|d| d.join("workspaces"))
 }
 
 /// A name that is safe as a file name: letters, digits, space, "-" and "_".
