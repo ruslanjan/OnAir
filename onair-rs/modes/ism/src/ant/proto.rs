@@ -22,18 +22,7 @@ pub const ENVIRONMENT: u8 = 25;
 
 /// CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF.
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in p {
-        c ^= (b as u16) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(p) as u16
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

@@ -49,7 +49,7 @@ as generic output:
 Measurement modes (meters, analysers, finders) are receivers too: they read IQ and report tables, text and images.
 
 Reuse, do not duplicate: `onair-dsp` (FIR, resampler, mixer, FM/AM/SSB demod, PLL, Gardner clock recovery, Goertzel, AGC, biquad,
-spectrum, fixed-size FFT, single-carrier front end, test noise), `onair-fec` (BCH, Viterbi, Reed-Solomon; `onair-fec.workspace = true`,
+spectrum, fixed-size FFT, single-carrier front end, test noise), `onair-fec` (CRC with parameters, BCH, Viterbi, Reed-Solomon; `onair-fec.workspace = true`,
 it also exports the modules of `rust/onair_fec`), and the protocol crates that already exist in safe Rust in `rust/` (add them to your Cargo.toml with a path, for example
 `onair_dmr = { path = "../../../rust/onair_dmr" }`): onair_common, onair_dmr, onair_p25, onair_nxdn, onair_dstar, onair_tetra, onair_vdl2,
 onair_hfdl, onair_mesh, onair_wisun, onair_uat, onair_ts, onair_dvbsi, onair_dab, onair_drm, onair_fec, onair_files, onair_net, onair_kris,

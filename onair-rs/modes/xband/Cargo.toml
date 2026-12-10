@@ -10,5 +10,6 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-fec.workspace = true
 log.workspace = true
 rustfft.workspace = true
