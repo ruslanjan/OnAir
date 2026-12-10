@@ -128,33 +128,11 @@ pub fn d5066_type_name(t: i32) -> &'static str {
 }
 
 pub fn crc5066_header(p: &[u8]) -> u16 {
-    let mut c: u16 = 0;
-    for &b in p {
-        c ^= b as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x9299
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::Crc::lsb(16, 0x9299, 0, 0).bytes(p) as u16
 }
 
 pub fn crc5066_data(p: &[u8]) -> u32 {
-    let mut c: u32 = 0;
-    for &b in p {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0xF3A4_E550
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::Crc::lsb(32, 0xF3A4_E550, 0, 0).bytes(p)
 }
 
 /// Finds D_PDUs in a stream of bits (each byte sent least significant bit first).

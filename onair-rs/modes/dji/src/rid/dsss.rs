@@ -22,18 +22,7 @@ const MAX_BYTES: usize = 2400;
 
 /// CRC-32 (IEEE 802.3), the FCS.
 pub fn crc32(d: &[u8]) -> u32 {
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in d {
-        c ^= u32::from(b);
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0xEDB8_8320
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC32_IEEE.bytes(d)
 }
 
 pub fn append_fcs(f: &mut Vec<u8>) {
@@ -43,15 +32,7 @@ pub fn append_fcs(f: &mut Vec<u8>) {
 
 /// The PLCP header CRC-16 (CCITT, preset ones, ones complement) over bits in transmission order.
 fn header_crc(bits: &[u8]) -> u16 {
-    let mut c = 0xFFFFu16;
-    for &b in bits {
-        let fb = (c >> 15) as u8 ^ b;
-        c <<= 1;
-        if fb & 1 != 0 {
-            c ^= 0x1021;
-        }
-    }
-    !c
+    onair_fec::crc::CRC16_GENIBUS.bits(bits) as u16
 }
 
 fn lsb_bits(v: u32, n: usize) -> impl Iterator<Item = u8> {

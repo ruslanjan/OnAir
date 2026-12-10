@@ -88,15 +88,7 @@ fn gold_seq(init: u32, n: usize) -> Vec<u8> {
     (0..n).map(|i| (x1[i + 1600] + x2[i + 1600]) & 1).collect()
 }
 fn crc16(bits: &[u8]) -> u16 {
-    let mut c: u32 = 0;
-    for &b in bits {
-        let fb = ((c >> 15) ^ u32::from(b)) & 1;
-        c = (c << 1) & 0xFFFF;
-        if fb != 0 {
-            c ^= 0x1021;
-        }
-    }
-    c as u16
+    onair_fec::crc::CRC16_XMODEM.bits(bits) as u16
 }
 fn qpp_index(i: usize, k: usize) -> usize {
     let (f1, f2) = if k == 56 { (19, 42) } else { (11, 24) };

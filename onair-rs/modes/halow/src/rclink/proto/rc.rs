@@ -194,18 +194,7 @@ pub fn afhds2a_build(tx_id: u32, rx_id: u32, ch: &[u16; 14]) -> Vec<u8> {
 // ---------------------------------------------------------------- Futaba S-FHSS
 
 pub fn sfhss_crc(p: &[u8]) -> u16 {
-    let mut c = 0xFFFFu16;
-    for &b in p {
-        c ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(p) as u16
 }
 
 pub fn sfhss_next_channel(mut ch: i32, code: i32) -> i32 {

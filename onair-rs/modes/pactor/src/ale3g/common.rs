@@ -217,17 +217,7 @@ pub fn viterbi(c: &Code, soft: &[f32], tail_biting: bool) -> Vec<u8> {
 
 /// C.4.12 CRC over bits (first bit first), K = 4 .. 32 with the polynomial's terms below x^K as a mask.
 pub fn crc_bits(bits: &[u8], poly: u32, k: u32) -> u32 {
-    let top = 1u32 << (k - 1);
-    let mask = if k >= 32 { u32::MAX } else { (1u32 << k) - 1 };
-    let mut r = 0u32;
-    for &b in bits {
-        let fb = (b as u32 & 1) ^ u32::from(r & top != 0);
-        r = (r << 1) & mask;
-        if fb != 0 {
-            r ^= poly;
-        }
-    }
-    r & mask
+    onair_fec::crc::Crc::msb(k, poly, 0, 0).bits(bits)
 }
 pub const CRC12: u32 = 0xBCF;
 pub const CRC16: u32 = 0x897B;

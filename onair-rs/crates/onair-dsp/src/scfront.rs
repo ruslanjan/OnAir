@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Single-carrier receiver front end for SH-B (TDM): input samples -> symbols. Mixer with DC removal, half-band
-//! decimators, polyphase resampler to two samples per symbol, and a polyphase root raised cosine matched filter driven
-//! by a Gardner timing loop. Copied from `modes/dvbs/src/dsp.rs` (port of `core/src/dvbs/dvbs_dsp.cpp` and
-//! `dvbs_front.cpp`, which the C++ SH-B receiver uses as `dvbs::DvbsFront`).
+//! Single-carrier receiver front end: input samples -> symbols. Mixer with DC removal, half-band decimators,
+//! polyphase resampler to two samples per symbol, and a polyphase root raised cosine matched filter driven by a
+//! Gardner timing loop. Port of `core/src/dvbs/dvbs_dsp.cpp` and `dvbs_front.cpp`. DVB-S/S2 (`modes/dvbs`) and the
+//! TDM part of DVB-SH (`modes/dvbsh`) use it.
+
+// Kept as in the mode crates this file comes from: one counter for several arrays, and `!(a < b)` that also
+// takes NaN.
+#![allow(clippy::needless_range_loop, clippy::neg_cmp_op_on_partial_ord)]
+
 use onair_core::Complex32;
 use std::f64::consts::PI;
 
@@ -106,7 +111,7 @@ impl MixDc {
 /// Complex dot product of interleaved data `a` (re, im, re, im, ...) with coefficients `h` stored twice each (h0, h0,
 /// h1, h1, ...): the lanes vectorise.
 #[inline]
-pub(crate) fn cdot(h: &[f32], a: &[f32]) -> (f32, f32) {
+pub fn cdot(h: &[f32], a: &[f32]) -> (f32, f32) {
     let n = h.len().min(a.len());
     let (h, a) = (&h[..n], &a[..n]);
     let mut acc = [0f32; 16];

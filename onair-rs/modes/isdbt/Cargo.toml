@@ -13,7 +13,7 @@ onair-dsp.workspace = true
 log.workspace = true
 onair-mode-tvcore.workspace = true
 rustfft.workspace = true
-onair_fec = { path = "../../../rust/onair_fec" }
+onair-fec.workspace = true
 rayon.workspace = true
 encoding_rs = "0.8.44"
 

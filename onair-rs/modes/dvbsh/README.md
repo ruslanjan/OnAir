@@ -29,7 +29,7 @@ rate, the TDM front end resamples to two samples per symbol). Default frequency 
   errors corrected), channel estimate from scattered and continual pilots with common phase and timing slope tracking
   (FFT window moved a sample at a time), soft demapping, SH-frame alignment, int8 soft time de-interleaver, turbo
   decoder.
-* **SH-B, TDM** (`tdm.rs`, `front.rs`): QPSK, 8PSK, 16APSK (gamma 3), PL slots with their two pilot fields, the PL
+* **SH-B, TDM** (`tdm.rs`, `onair_dsp::scfront`): QPSK, 8PSK, 16APSK (gamma 3), PL slots with their two pilot fields, the PL
   scrambling (DVB-S2 Gold sequence, any code number), SOF, the signalling field (rate 1/5 turbo code, interleaver of
   table 5.6, both CRCs), frame width from the signalling field, the symbol rates of table 5.13 and the frame widths of
   table 5.12. Receiver: RRC matched filter with Gardner timing (the front end of `modes/dvbs`, copied), slot search on

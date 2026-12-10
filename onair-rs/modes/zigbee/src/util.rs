@@ -62,34 +62,12 @@ pub fn noise_sigma(sig_power: f64, snr_db: f64, noise_bw: f64, rate: f64) -> f64
 
 /// CRC-16/KERMIT (x^16 + x^12 + x^5 + 1, reflected, init 0): the IEEE 802.15.4 FCS. "123456789" gives 0x2189.
 pub fn crc16_kermit(d: &[u8]) -> u16 {
-    let mut c: u16 = 0;
-    for &b in d {
-        c ^= b as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_KERMIT.bytes(d) as u16
 }
 
 /// CRC-32 (IEEE, reflected, init and final xor 0xFFFFFFFF).
 pub fn crc32(d: &[u8]) -> u32 {
-    let mut c: u32 = 0xFFFF_FFFF;
-    for &b in d {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0xEDB8_8320
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC32_IEEE.bytes(d)
 }
 
 /// "0A:1B:..." with a separator, or plain when `sep` is empty.

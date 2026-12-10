@@ -22,7 +22,7 @@ interleavers, frame, baseband packets, ALP, IP, LLS, ROUTE, sync, receiver, synt
    16K LDPC + BCH, all seven protection modes), preamble and subframe symbols (8K/16K/32K, all guard intervals,
    scattered/continual/edge pilots, subframe boundary symbols, carrier reduction, frequency de-interleaver), channel
    estimation with time interpolation and CIR denoising, per-cell channel state weights.
-3. **BICM** (`bicm.rs`, `ldpc.rs`, `bch.rs`): all modulations (QPSK, uniform and non-uniform 16..4096QAM), 16K and
+3. **BICM** (`bicm.rs`, `ldpc.rs`, `onair_fec::bch`): all modulations (QPSK, uniform and non-uniform 16..4096QAM), 16K and
    64K codes of every rate (Type A and B), BCH / CRC / no outer code, bit interleavers; one layered normalised
    min-sum decoder (α 0.8, up to 50 iterations, early stop, checks taken in the quasi-cyclic order for cache locality).
 4. **Time interleaving** (`ti.rs`, `receiver.rs`): none (FEC blocks that straddle two frames are joined), the

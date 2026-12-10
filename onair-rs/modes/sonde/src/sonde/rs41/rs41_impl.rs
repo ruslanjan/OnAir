@@ -9,18 +9,7 @@ use super::*;
 
 /// CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF).
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut rem: u32 = 0xFFFF;
-    for &b in p {
-        rem ^= u32::from(b) << 8;
-        for _ in 0..8 {
-            rem = if rem & 0x8000 != 0 {
-                ((rem << 1) ^ 0x1021) & 0xFFFF
-            } else {
-                (rem << 1) & 0xFFFF
-            };
-        }
-    }
-    rem as u16
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(p) as u16
 }
 
 pub(super) fn read_cal(c: &[u8]) -> TCal {

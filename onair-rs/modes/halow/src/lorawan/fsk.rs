@@ -24,19 +24,7 @@ const WHITENING_SEED: u16 = 0x01FF;
 pub const MAX_PHY_PAYLOAD: usize = 255;
 
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut crc = CRC_SEED;
-    for &b in p {
-        let mut d = b;
-        for _ in 0..8 {
-            let x = ((crc & 0x8000) >> 8) as u8 ^ (d & 0x80) != 0;
-            crc <<= 1;
-            if x {
-                crc ^= CRC_POLY;
-            }
-            d <<= 1;
-        }
-    }
-    !crc
+    onair_fec::crc::Crc::msb(16, u32::from(CRC_POLY), u32::from(CRC_SEED), 0xFFFF).bytes(p) as u16
 }
 
 /// XORs with the PN9 sequence (x^9 + x^5 + 1); the same call de-whitens.

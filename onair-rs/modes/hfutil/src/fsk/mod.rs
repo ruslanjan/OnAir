@@ -173,18 +173,7 @@ pub fn gtor_golay_table() -> Vec<u16> {
 
 /// CRC-16 (CCITT reflected, 0x8408, preset 0xFFFF, inverted) of a G-TOR frame.
 pub fn gtor_crc(p: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in p {
-        c ^= b as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC16_X25.bytes(p) as u16
 }
 
 // ---- Generator ----

@@ -259,6 +259,8 @@ impl Default for Rx {
     }
 }
 
+// The receiver is the FSQ one (one source file); the constants of this module make it IFKP.
+#[path = "../../../cw/src/fsq/kbd33/rx.rs"]
 mod rx;
 
 #[cfg(test)]

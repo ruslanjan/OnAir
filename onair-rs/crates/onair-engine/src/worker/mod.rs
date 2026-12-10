@@ -32,6 +32,7 @@ mod counts;
 mod dc;
 mod finder;
 mod pipeline;
+mod playback;
 mod radio;
 pub(crate) mod second;
 mod step;
@@ -52,7 +53,8 @@ const SPECTRUM_AVERAGING: f32 = 0.5;
 /// A paced source that is this far behind real time restarts its clock.
 const PACE_SLACK: Duration = Duration::from_millis(500);
 /// Most time a file waits for room in the sound card's ring (a stalled
-/// device then drops, as for a radio, until the ring has room again).
+/// device then drops, as for a radio, until the ring has room again). The
+/// engine answers commands during the wait.
 const AUDIO_WAIT_MAX: Duration = Duration::from_millis(500);
 
 /// Opens a source with the rate and the radio settings asked for.
@@ -61,12 +63,18 @@ pub(crate) type OpenFn =
 /// Makes the receiver of a mode; None for an unknown mode.
 pub(crate) type RxFn = Box<dyn Fn(ModeId) -> Option<Box<dyn Receiver>> + Send>;
 
+/// Opens the sound card; the error is text for the user.
+pub(crate) type AudioFn =
+    Box<dyn Fn(Arc<AudioCtl>) -> std::result::Result<AudioOut, String> + Send>;
+
 /// How the engine makes sources and receivers (the tests give fakes).
 pub(crate) struct Factories {
     pub open_source: OpenFn,
     pub make_receiver: RxFn,
     /// True when a mode change must reopen the source to change its rate.
     pub rate_follows_mode: fn(&SourceKind) -> bool,
+    /// Opens the sound card.
+    pub open_audio: AudioFn,
 }
 
 /// State shared between the engine thread and the handle.
@@ -182,9 +190,7 @@ pub(crate) struct Worker {
     audio: Option<(AudioOut, AudioResampler)>,
     audio_error: Option<String>,
     audio_tried: bool,
-    audio_frames: Vec<[f32; 2]>,
-    /// Paces a file on the sound card; no wait after a stall.
-    audio_pacer: crate::audio::AudioPacer,
+    audio_frames: Vec<crate::audio::Frame>,
     /// Audio clean-up: the settings, and the chain at the device rate.
     cleanup_bank: CleanupBank,
     cleanup: Option<CleanupChain>,
