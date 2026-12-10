@@ -35,7 +35,7 @@ impl CodecKeyPanel {
         let r = self
             .reg
             .register_programs(&[self.folder()], &|id| acc.iter().any(|a| a == id));
-        self.msg = format!("{} codec programs found", r.len());
+        self.msg = onair_voice::codec::scan_summary(&r);
     }
 }
 
@@ -77,7 +77,7 @@ impl Panel for CodecKeyPanel {
                         changed = true;
                     }
                     ui.label(c.modes);
-                    ui.label(self.reg.status_line(c.id, &folder));
+                    ui.label(self.reg.status_line(c, &folder));
                     ui.end_row();
                 }
             });

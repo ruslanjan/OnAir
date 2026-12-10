@@ -98,6 +98,10 @@ struct SlotState {
     last_term: Option<(u64, u64)>,
     last_csbk: Option<(u64, u64)>,
     last_burst: String,
+    /// Bursts that decoded on this slot, the sample of the last one, and what it was (telemetry::STATE_*).
+    bursts: u64,
+    seen: u64,
+    state: u8,
 }
 
 /// A row of the call table.
@@ -147,6 +151,17 @@ pub struct DmrReceiver {
     audio_slot: Option<usize>,
     voice_tick: u64,
     last_tick: [u64; 2],
+    /// The live status (telemetry.rs): carrier offset and outer deviation from the sync fits, Hz; the DC gain of the
+    /// symbol filter; bits checked and repaired by the BPTC; calls seen; talkgroups; the last tables sent.
+    cfo_hz: Option<f32>,
+    dev_hz: Option<f32>,
+    sym_gain: f32,
+    bits_checked: u64,
+    bits_fixed: u64,
+    calls_seen: u64,
+    groups: Vec<telemetry::GroupRow>,
+    groups_dirty: bool,
+    sent: [Vec<Vec<String>>; 2],
 }
 
 /// The audio rate of the DMR voice (the codec's own rate).
@@ -187,6 +202,8 @@ mod data;
 
 mod msg;
 
+pub(crate) mod telemetry;
+
 impl DmrReceiver {
     pub fn new() -> DmrReceiver {
         let mut pats = [[0i8; 24]; 5];
@@ -196,6 +213,7 @@ impl DmrReceiver {
         let list: Vec<Vec<i8>> = pats.iter().map(|p| p.to_vec()).collect();
         DmrReceiver {
             front: FmFront::new(rrc_taps(SPS, 6, 0.2)),
+            sym_gain: rrc_taps(SPS, 6, 0.2).iter().sum(),
             ring: Ring::new(15),
             search: SyncSearch::new(&list, 0.70),
             pats,
@@ -228,6 +246,14 @@ impl DmrReceiver {
             audio_slot: None,
             voice_tick: 0,
             last_tick: [0; 2],
+            cfo_hz: None,
+            dev_hz: None,
+            bits_checked: 0,
+            bits_fixed: 0,
+            calls_seen: 0,
+            groups: Vec::new(),
+            groups_dirty: false,
+            sent: Default::default(),
         }
     }
 
@@ -298,6 +324,7 @@ impl DmrReceiver {
                 self.dirty = false;
                 out.tables.push(self.table());
             }
+            self.telemetry_tables(&mut out.tables);
         }
         out.decodes.append(&mut self.out);
         for v in &mut self.voice {

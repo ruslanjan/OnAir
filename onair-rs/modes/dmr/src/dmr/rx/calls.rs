@@ -83,6 +83,7 @@ impl DmrReceiver {
                 );
                 let d = self.call_decode(slot, &c, t);
                 self.emit(d);
+                self.note_group(&c);
                 return;
             }
             self.end_call(slot, false);
@@ -107,6 +108,7 @@ impl DmrReceiver {
         );
         let d = self.call_decode(slot, &c, t);
         self.emit(d);
+        self.note_group(&c);
         self.slots[slot].call = Some(c);
         self.dirty = true;
     }
@@ -143,6 +145,9 @@ impl DmrReceiver {
         };
         self.rows.push_front(row);
         self.rows.truncate(50);
+        if c.ids {
+            self.end_group(&c, dur);
+        }
         self.dirty = true;
         let what = if c.ids {
             Self::call_text(&c)
@@ -194,6 +199,9 @@ impl DmrReceiver {
                 c.last_voice = now;
             }
             st.last_burst = format!("Voice {}", (b'A' + vpos.min(5)) as char);
+            st.bursts += 1;
+            st.seen = now;
+            st.state = telemetry::STATE_VOICE;
         }
         let Some((lcss, e)) = emb else { return };
         if !(1..=4).contains(&vpos) {

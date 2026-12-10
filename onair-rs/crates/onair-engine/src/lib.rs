@@ -38,7 +38,9 @@ pub mod tap;
 mod tests;
 mod worker;
 
-pub use tap::{DecodeInjector, DecodeTap, Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
+pub use tap::{
+    DecodeInjector, DecodeTap, SpanStatus, Tap, TapCtx, TapEvent, TapId, TapMask, Tuning,
+};
 pub use worker::second::{SecondSpec, SecondState};
 use worker::{Factories, Shared, TapMsg};
 
@@ -52,6 +54,8 @@ pub const COMMAND_QUEUE: usize = 256;
 pub const MAX_TAPS: usize = 32;
 /// Most injected decodes waiting for the engine thread.
 pub const INJECT_QUEUE: usize = 10_000;
+/// A span report ([`DecodeInjector::report`]) older than this is not shown.
+pub const SPAN_STATUS_AGE: Duration = Duration::from_secs(3);
 /// Most images kept in the snapshot (by key); the oldest key goes first.
 pub const MAX_IMAGES: usize = 32;
 /// Most tables kept in the snapshot (by key); the oldest key goes first.
@@ -176,9 +180,26 @@ pub struct Snapshot {
     pub spectrum: Vec<f32>,
     /// Increments each time `spectrum` is new (the waterfall adds a row then).
     pub spectrum_seq: u64,
+    /// The status of the tuned receiver. Two changes by the engine:
+    /// `decodes` is at least [`Snapshot::decodes`] (every decode, from all
+    /// paths), and while the tuned receiver is not locked and the whole-span
+    /// bank has a locked channel ([`Snapshot::span`]), it is that channel's
+    /// lock, SNR and state ("whole span, 403.8230 MHz: ...").
     pub status: RxStatus,
+    /// The status of the tuned receiver as it gave it.
+    pub receiver_status: RxStatus,
+    /// Decodes since the last start, from all paths: the receiver, the
+    /// second mode and the injected ones (whole span, other threads).
+    pub decodes: u64,
+    /// Of `decodes`: the injected ones.
+    pub injected_decodes: u64,
+    /// The whole-span bank's best locked channel (a report of the last
+    /// [`SPAN_STATUS_AGE`]).
+    pub span: Option<SpanStatus>,
     pub error: Option<String>,
-    /// Blocks or decodes dropped because a consumer was slow.
+    /// Blocks or decodes dropped because a consumer was slow, since the
+    /// last start, source or mode. A file waits for the sound card (no
+    /// sound is dropped).
     pub dropped: u64,
     /// True when a file source reached its end (no loop).
     pub finished: bool,
@@ -202,6 +223,9 @@ pub struct Snapshot {
     /// Highest sample magnitude of the radio since the last snapshot, in
     /// dBFS (the ADC level; None when no samples came).
     pub adc_peak_db: Option<f32>,
+    /// The gain the engine gives the radio (`Command::SetGain`): dB, or
+    /// None for automatic gain. The app shows this one (B5).
+    pub gain: Option<f32>,
     /// The engine removes the DC spike (`Command::SetDcRemoval`).
     pub dc_removal: bool,
     /// The IQ correction is on (`Command::SetIqCorrection`).
@@ -329,6 +353,7 @@ impl Engine {
     pub fn decode_injector(&self) -> DecodeInjector {
         DecodeInjector {
             tx: self.inject_tx.clone(),
+            span: self.shared.span.clone(),
         }
     }
 
@@ -395,6 +420,9 @@ impl Drop for Engine {
 /// the IQ correction would take such a signal for an imbalance, so the
 /// engine does not correct these modes (`notCircular` in the C++ app).
 pub fn iq_not_circular(mode: ModeId) -> bool {
-    const IDS: &[&str] = &["atv", "dtmb", "uat", "nfc", "sferics", "ltpos", "uplink", "riometer", "schumann", "whistler"];
+    const IDS: &[&str] = &[
+        "atv", "dtmb", "uat", "nfc", "sferics", "ltpos", "uplink", "riometer", "schumann",
+        "whistler",
+    ];
     IDS.contains(&mode.0)
 }

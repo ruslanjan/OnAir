@@ -81,6 +81,11 @@ pub struct ChannelSpec {
 pub trait DecodeOut: Send {
     /// False when the decode was lost (a full queue, an ended engine).
     fn send(&self, d: Decode) -> bool;
+    /// The best locked channel after each block (None: no channel is
+    /// locked), for the status of the main window.
+    fn report(&self, s: Option<onair_engine::SpanStatus>) {
+        let _ = s;
+    }
 }
 
 /// The state of one channel.

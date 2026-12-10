@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 
 mod cleanup;
 mod commands;
+mod counts;
 mod pipeline;
 mod radio;
 pub(crate) mod second;
@@ -48,6 +49,9 @@ const IDLE_WAIT: Duration = Duration::from_millis(100);
 const SPECTRUM_AVERAGING: f32 = 0.5;
 /// A paced source that is this far behind real time restarts its clock.
 const PACE_SLACK: Duration = Duration::from_millis(500);
+/// Most time a file waits for room in the sound card's ring per block (a
+/// stalled device then drops, as for a radio).
+const AUDIO_WAIT_MAX: Duration = Duration::from_millis(500);
 
 /// Opens a source with the rate and the radio settings asked for.
 pub(crate) type OpenFn =
@@ -70,6 +74,8 @@ pub(crate) struct Shared {
     pub idle: AtomicBool,
     /// f64 bits: seconds of signal read.
     pub seconds: AtomicU64,
+    /// The last report of the whole-span bank (`DecodeInjector::report`).
+    pub span: crate::tap::SpanSlot,
 }
 
 /// Mixer + resampler + receiver for one mode at one input rate.
@@ -177,6 +183,9 @@ pub(crate) struct Worker {
     /// Second mode (`Command::SetSecondMode`).
     second: Option<second::Second>,
     second_state: second::SecondState,
+    /// Decodes delivered since the start (all paths) and of them the injected ones.
+    decodes: u64,
+    injected: u64,
 
     /// The receiver's settings (read after each build and `SetParam`).
     params: Vec<Param>,

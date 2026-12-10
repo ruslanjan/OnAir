@@ -119,6 +119,7 @@ impl Worker {
     /// The radio fields of the snapshot.
     pub(super) fn radio_snapshot(&self, snap: &mut Snapshot) {
         snap.radio = self.radio.clone();
+        snap.gain = self.gain;
         snap.radio_center = self.radio_center();
         snap.rate_request = self.rate_request;
         snap.auto_rate = deps::source_rate(self.mode);

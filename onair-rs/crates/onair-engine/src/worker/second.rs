@@ -187,11 +187,18 @@ impl Worker {
             self.taps = taps;
             self.after_dispatch(err);
         }
+        // a file waits for the sound card (no sound is lost); a radio never waits
+        let paced_file =
+            !self.cfg.unpaced && self.source.as_ref().is_some_and(|s| !s.is_realtime());
         if let Some((dev, rs)) = self.audio.as_mut() {
             self.audio_frames.clear();
             rs.process(a, &mut self.audio_frames);
             if let Some(c) = self.cleanup.as_mut() {
                 c.process(self.audio_frames.as_flattened_mut());
+            }
+            if paced_file {
+                let need = self.audio_frames.len();
+                crate::audio::wait_for_room(|| dev.free(), need, AUDIO_WAIT_MAX);
             }
             if !dev.push(&self.audio_frames) {
                 self.shared.dropped.fetch_add(1, Ordering::Relaxed);
