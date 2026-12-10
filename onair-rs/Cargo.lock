@@ -3762,6 +3762,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "onair-core",
+ "onair-mode-dmr",
  "serde",
  "toml",
  "wasmi",

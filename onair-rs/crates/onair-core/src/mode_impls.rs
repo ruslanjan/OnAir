@@ -142,7 +142,7 @@ impl Decode {
     pub fn new(mode: ModeId, summary: impl Into<String>) -> Self {
         Decode {
             mode,
-            time: SystemTime::now(),
+            time: now(),
             summary: summary.into(),
             fields: Vec::new(),
             position: None,
@@ -160,6 +160,16 @@ impl Decode {
         }
         self
     }
+}
+
+/// The time of a decode. A receiver that is built into a plugin (WebAssembly without a
+/// system interface, `docs/PLUGINS.md`) has no clock: `SystemTime::now` panics there. The
+/// program sets the time when it takes the decode from the plugin.
+fn now() -> SystemTime {
+    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+    return SystemTime::UNIX_EPOCH;
+    #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+    SystemTime::now()
 }
 
 impl Station {

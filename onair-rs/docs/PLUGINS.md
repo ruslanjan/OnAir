@@ -51,11 +51,19 @@ Three methods were compared:
 | Languages | C, C++, Rust | All | Rust, C, C++, Zig and others that compile to WebAssembly |
 
 Stability has priority in this project, and the program must run on small single-board computers and on phones.
-Thus WebAssembly is the plugin format. The cost is speed: an interpreter is slower than native code. As a guide,
-expect a plugin to run 5 to 20 times slower than the same code as a built-in mode (this range is an estimate, not a
-measurement). For narrow-band modes and speech codecs this is sufficient: on the x86-64 build machine, the example
-mode processes 10 s of 48 kHz samples in 0.04 s. This was not measured on an ARM board. A mode that needs more than
-some hundred thousand samples each second is better as a built-in mode crate (`modes/`).
+Thus WebAssembly is the plugin format. The cost is speed: an interpreter is slower than native code.
+These values were measured with the release build on an x86-64 server (not on an ARM board):
+
+| Plugin | Signal | Built-in code | Plugin | Result |
+|---|---|---|---|---|
+| Example tone burst finder | 10 s at 48 kHz | - | 0.04 s | 250 times faster than real time |
+| DMR receiver (`plugins/example-dmr`, the same code as the built-in mode) | 12 s at 48 kHz | 0.14 s | 4.9 s | 36 times slower than built-in; 2.4 times faster than real time |
+
+Thus a light mode, a speech codec or a slow data mode is good as a plugin. A heavy mode such as DMR runs in real
+time on a desktop computer, but it is too slow as a plugin on a small board. Such a mode is better as a built-in
+mode crate (`modes/`). The interface does not depend on the interpreter: a faster runtime (a JIT compiler) can
+replace it later and the same plugin files continue to work. In a test, the JIT runtime `wasmtime` ran the DMR
+plugin in 0.27 s (2 times slower than built-in).
 
 The interpreter was preferred to a compiler (JIT) runtime: it is small, it has no `unsafe` code in the host, and it
 runs on each target of the program, 32-bit ARM included.
@@ -66,6 +74,8 @@ is not guaranteed; without it, a long loop in a plugin overflowed the stack of t
 
 The folder [`onair-rs/plugins/example-tone`](../plugins/example-tone) is a complete plugin in Rust: one mode, one
 codec, one signature. [`onair-rs/plugins/example-c`](../plugins/example-c) is a small plugin in C.
+[`onair-rs/plugins/example-dmr`](../plugins/example-dmr) is the DMR receiver of the program as a plugin: a full digital
+voice mode that uses a speech codec of the program.
 
 ```
 rustup target add wasm32-unknown-unknown

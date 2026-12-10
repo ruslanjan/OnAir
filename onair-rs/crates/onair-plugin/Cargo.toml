@@ -18,3 +18,5 @@ wasmi.workspace = true
 [dev-dependencies]
 # WebAssembly text to binary, for the small test plugins that are written in the tests.
 wat.workspace = true
+# The built-in DMR receiver and its test signal: the DMR example plugin must give the same result.
+onair-mode-dmr = { path = "../../modes/dmr" }

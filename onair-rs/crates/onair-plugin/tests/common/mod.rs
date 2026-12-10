@@ -109,49 +109,62 @@ fn wasm_target_installed() -> bool {
 /// With `ONAIR_REQUIRE_WASM=1` (set on CI) a missing target is an error, not a skipped test.
 pub fn example_plugin() -> Option<&'static Path> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    DIR.get_or_init(|| {
-        if !wasm_target_installed() {
-            assert!(
-                std::env::var_os("ONAIR_REQUIRE_WASM").is_none(),
-                "the wasm32-unknown-unknown target is not installed"
-            );
-            eprintln!(
-                "note: no wasm32-unknown-unknown target; the tests of the example plugin do not run"
-            );
-            return None;
-        }
-        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/example-tone");
-        let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugins");
-        let st = Command::new(env!("CARGO"))
-            .args([
-                "build",
-                "--release",
-                "--target",
-                "wasm32-unknown-unknown",
-                "--manifest-path",
-            ])
-            .arg(src.join("Cargo.toml"))
-            .arg("--target-dir")
-            .arg(&target)
-            // the settings of the test run are not those of the plugin build
-            .env_remove("RUSTFLAGS")
-            .env_remove("CARGO_ENCODED_RUSTFLAGS")
-            .status()
-            .expect("cargo runs");
-        assert!(st.success(), "the example plugin did not build");
-        let dir = std::env::temp_dir()
-            .join(format!("onair-plugin-example-{}", std::process::id()))
-            .join("example_tone");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::copy(src.join("plugin.toml"), dir.join("plugin.toml")).unwrap();
-        std::fs::copy(
-            target.join("wasm32-unknown-unknown/release/example_tone.wasm"),
-            dir.join("example_tone.wasm"),
-        )
-        .unwrap();
-        Some(dir)
-    })
-    .as_deref()
+    DIR.get_or_init(|| rust_plugin("example-tone", "example_tone"))
+        .as_deref()
+}
+
+/// The folder of the DMR example plugin, built as [`example_plugin`].
+pub fn dmr_plugin() -> Option<&'static Path> {
+    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| rust_plugin("example-dmr", "example_dmr"))
+        .as_deref()
+}
+
+/// Builds the plugin `onair-rs/plugins/<source>` and makes its plugin folder `<id>`.
+fn rust_plugin(source: &str, id: &str) -> Option<PathBuf> {
+    if !wasm_target_installed() {
+        assert!(
+            std::env::var_os("ONAIR_REQUIRE_WASM").is_none(),
+            "the wasm32-unknown-unknown target is not installed"
+        );
+        eprintln!(
+            "note: no wasm32-unknown-unknown target; the tests of the example plugins do not run"
+        );
+        return None;
+    }
+    let src = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins")
+        .join(source);
+    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/plugins");
+    let st = Command::new(env!("CARGO"))
+        .args([
+            "build",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--manifest-path",
+        ])
+        .arg(src.join("Cargo.toml"))
+        .arg("--target-dir")
+        .arg(&target)
+        // the settings of the test run are not those of the plugin build
+        .env_remove("RUSTFLAGS")
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
+        .status()
+        .expect("cargo runs");
+    assert!(st.success(), "the plugin {source} did not build");
+    let dir = std::env::temp_dir()
+        .join(format!("onair-plugin-{source}-{}", std::process::id()))
+        .join(id);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(src.join("plugin.toml"), dir.join("plugin.toml")).unwrap();
+    let wasm = format!("{id}.wasm");
+    std::fs::copy(
+        target.join("wasm32-unknown-unknown/release").join(&wasm),
+        dir.join(&wasm),
+    )
+    .unwrap();
+    Some(dir)
 }
 
 /// Deterministic noise, about uniform in -1 to 1.

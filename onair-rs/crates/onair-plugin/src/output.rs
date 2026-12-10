@@ -244,10 +244,12 @@ impl Pending {
                 }
             }
         }
-        self.changed.sort();
-        self.changed.dedup();
-        for key in self.changed.drain(..) {
-            if let Some(t) = self.tables.get(&key) {
+        // each changed table one time, in the order in which the plugin changed them
+        let changed = std::mem::take(&mut self.changed);
+        for (i, key) in changed.iter().enumerate() {
+            if !changed[..i].contains(key)
+                && let Some(t) = self.tables.get(key)
+            {
                 out.tables.push(t.clone());
             }
         }
