@@ -127,6 +127,7 @@ pub struct Viterbi {
     m: [i32; 64],
     dec: Vec<u64>,
     out: Vec<u8>,
+    acc: i64,
 }
 
 // ------------------------------------------------------------------ deframer
@@ -148,6 +149,8 @@ pub struct Deframer {
     misses: u32,
     frame: Vec<u8>,
     pub hits: u64,
+    confirm: bool,
+    confirmed: bool,
 }
 
 // ------------------------------------------------------------------ space packets
@@ -198,6 +201,8 @@ pub struct RiceParams {
     pub block_size: usize,
     pub rsi_blocks: usize,
     pub preprocess: bool,
+    /// Every reference sample interval starts on a byte boundary (SZIP); false: the plain CCSDS 121 stream (VIIRS).
+    pub byte_align_rsi: bool,
 }
 
 struct BitRd<'a> {
