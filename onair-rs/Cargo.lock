@@ -2506,6 +2506,7 @@ dependencies = [
  "onair-engine",
  "onair-geo",
  "onair-ham",
+ "onair-mode-wsjt",
  "onair-modes",
  "onair-prop",
  "onair-remote",
