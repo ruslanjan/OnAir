@@ -32,9 +32,10 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 
 ## Upstream server code in this repository
 
-The C++ code of upstream stays in this repository as the reference for the port, with its links and server URLs unchanged
-(`app/`, `core/`, `server/`, `android/`, `relay/`, `web/`). The code that runs the upstream servers is also there
-(`tools/marketplace/server`, `tools/web/site`, the map and relay workers). The Rust port does not use any of it.
+The C++ code of upstream stays in this repository in `legacy/` as the reference for the port, with its links and server URLs
+unchanged (`legacy/app/`, `legacy/core/`, `legacy/server/`, `legacy/android/`, `legacy/relay/`, `legacy/web/`). The code that
+runs the upstream servers is also there (`legacy/tools/marketplace/server`, `legacy/tools/web/site`, the map and relay workers).
+The C++ paths in the table above are also under `legacy/`. The Rust port does not use any of it.
 Do not deploy it under the upstream domains.
 
 If one of these features is wanted later, add it as a separate crate that is off by default, and update this table.
