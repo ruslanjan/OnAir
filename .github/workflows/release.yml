@@ -28,6 +28,44 @@ env:
   CARGO_NET_RETRY: "10"
 
 jobs:
+  # The tests of the tagged code on each system of the release, before anything is published. The 32-bit ARM
+  # archive is a cross build: its programs do not run on the runner, so its code is tested on the other
+  # Linux runners only.
+  test:
+    name: Test ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the system packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -o Acquire::Retries=5
+          sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            onair-rs
+            rust
+          key: release-test
+          save-if: false
+      - name: Test the program (onair-rs)
+        working-directory: onair-rs
+        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (onair-rs), ${{ matrix.os }}"
+      - name: Test the protocol crates (rust)
+        working-directory: rust
+        run: cargo test --workspace --locked 2>&1 | ../tools/test_summary.sh "Protocol crates (rust/), ${{ matrix.os }}"
+
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
@@ -106,7 +144,7 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

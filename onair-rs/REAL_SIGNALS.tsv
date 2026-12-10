@@ -1,6 +1,9 @@
-# Modes that were checked with a real signal (not with the test signal of the program).
-# tools/port_status.py reads this file and fills the "Real signal" column of PORT_STATUS.md.
+# Modes that were checked with more than the test signal of the program: a real signal, or independent test vectors.
+# tools/port_status.py reads this file and fills the "Evidence" and "Proof" columns of PORT_STATUS.md.
 # Format: <rust id><TAB><kind><TAB><evidence>. Lines that start with # are comments.
+#   kind "vector": test vectors that this program did not make (a standards suite, another implementation), in the
+#                  repository, with an automated test that checks the whole decode of the mode. Give the path. (Level L2.)
+# The kinds "test" and "manual" are a real signal (level L3):
 #   kind "test":   a recording in the repository and an automated test that decodes it. Give the path of the file.
 #   kind "manual": a person decoded a signal off the air or from an IQ recording. Give the date, the signal and the
 #                  data that proves the decode (a checksum, a known network code). The recording is not in the repository.
