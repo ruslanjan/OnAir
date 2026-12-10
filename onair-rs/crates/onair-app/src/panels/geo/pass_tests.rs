@@ -77,3 +77,32 @@ fn the_table_lists_the_names_that_match() {
     let v = p.listed(rows);
     assert_eq!(v.iter().filter(|s| s.1.starts_with("SAT 49")).count(), 11);
 }
+
+#[test]
+fn the_map_hides_the_layers_that_are_off() {
+    use onair_core::Decode;
+    use onair_geo::layers::Layer;
+    let sh: SharedRc = Rc::default();
+    let mut m = MapPanel::new(sh.clone());
+    for (mode, id) in [("adsb", "3C6444"), ("adsb", "4B1234"), ("ais", "211000000"), ("aprs", "LY2ABC")] {
+        let d = Decode::new(ModeId(mode), format!("{id} here")).at(54.0, 25.0).field("mmsi", id);
+        sh.borrow_mut().tracks.feed(&d);
+    }
+    let n = m.layer_counts();
+    assert_eq!(n.iter().sum::<usize>(), 4, "{n:?}");
+    assert_eq!((n[0], n[1], n[2]), (2, 1, 1));
+    assert!(m.s.shows("adsb") && m.s.shows("ais"));
+    m.set_layer(Layer::Aircraft, false);
+    m.set_layer(Layer::Aircraft, false);
+    assert!(!m.s.shows("adsb") && !m.s.shows("uat") && m.s.shows("ais"));
+    assert_eq!(m.s.hidden_layers, ["aircraft"]);
+    // the choice comes back from the settings; old settings show all
+    let saved = m.save().unwrap();
+    let mut m2 = MapPanel::new(Rc::default());
+    m2.load(&saved);
+    assert!(!m2.s.shows("adsb"));
+    m2.load("{\"lat\": 54.0}");
+    assert!(m2.s.shows("adsb"));
+    m.set_layer(Layer::Aircraft, true);
+    assert!(m.s.hidden_layers.is_empty());
+}

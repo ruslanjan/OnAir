@@ -151,6 +151,9 @@ impl MapPanel {
         let mouse = resp.hover_pos();
         if self.s.show_loose {
             for (mode, p, summary) in sh.tracks.loose.iter() {
+                if !self.s.shows(mode) {
+                    continue;
+                }
                 let q = to(&v, p.lat, p.lon);
                 if rect.contains(q) {
                     painter.circle_filled(q, 3.0, Color32::from_rgb(120, 120, 120));
@@ -167,7 +170,7 @@ impl MapPanel {
             }
         }
         if self.s.show_tracks {
-            for t in sh.tracks.tracks() {
+            for t in sh.tracks.tracks().filter(|t| self.s.shows(&t.mode)) {
                 let Some(last) = t.last() else { continue };
                 let sel = self.selected.as_deref() == Some(t.key.as_str());
                 let col = mode_colour(&t.mode);

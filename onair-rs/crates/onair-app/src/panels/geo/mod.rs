@@ -19,6 +19,7 @@ use egui::{
 };
 use onair_core::ModeId;
 use onair_geo::airports::{AirportDb, airband_channels};
+use onair_geo::layers::layer_of;
 use onair_geo::locator::{great_circle, to_dms, to_locator};
 use onair_geo::passes::{self, DopplerFollower, Observer, Satellite};
 use onair_geo::tiles::{TileConfig, TileKey, TileResult, TileService, default_cache_root};
@@ -34,6 +35,7 @@ mod airport_panel;
 mod locator_panel;
 mod map;
 mod map_draw;
+mod map_layers;
 mod pass_sky;
 #[cfg(test)]
 mod pass_tests;
