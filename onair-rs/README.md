@@ -43,6 +43,7 @@ Each mode has a test-signal generator and tests that send it through the receive
 
 Digital voice (TETRA, DMR, P25, NXDN, dPMR, D-STAR, Yaesu Fusion) plays through the speech codec plug-ins that you build yourself,
 the same files as the C++ app uses. OnAir ships no patented codec: see [docs/CODECS.md](docs/CODECS.md).
+Plugins add modes, speech codecs and signals for Identify without a new build: see [docs/PLUGINS.md](docs/PLUGINS.md).
 
 ## Adding a mode
 

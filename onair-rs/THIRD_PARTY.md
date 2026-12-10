@@ -1,6 +1,6 @@
 # Third-party crates of the Rust port
 
-The port depends on 399 crates from crates.io. Their licences are all compatible with GPL-3.0-or-later.
+The port depends on 412 crates from crates.io. Their licences are all compatible with GPL-3.0-or-later.
 Most are MIT and/or Apache-2.0; the others are listed here. Regenerate with `cargo metadata` (see git history of this file).
 
 | Crate | Version | Licence |
@@ -48,6 +48,11 @@ Most are MIT and/or Apache-2.0; the others are listed here. Regenerate with `car
 | unicode-properties | 0.1.5 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | untrusted | 0.9.0 | ISC |
 | walkdir | 2.5.1 | Unlicense/MIT |
+| wasm-encoder | 0.264.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| wasmparser | 0.228.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| wasmparser | 0.264.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| wast | 264.0.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| wat | 1.264.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | webpki-roots | 1.0.12 | CDLA-Permissive-2.0 |
 | xkeysym | 0.2.1 | MIT OR Apache-2.0 OR Zlib |
 | yoke | 0.8.4 | Unicode-3.0 |

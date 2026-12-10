@@ -101,7 +101,12 @@ const LEGACY_IDS: &[(&str, &str)] = &[
 ];
 
 static ALL: LazyLock<Vec<ModeDef>> = LazyLock::new(|| {
-    let mut v: Vec<ModeDef> = MODULES.iter().flat_map(|m| m.iter().copied()).collect();
+    let built_in: Vec<ModeDef> = MODULES.iter().flat_map(|m| m.iter().copied()).collect();
+    // the modes of the plugins (docs/PLUGINS.md); the plugin loader put them there at the start of the program
+    let (mut v, refused) = crate::extra::merge(built_in, onair_core::extend::take_modes());
+    for (id, why) in refused {
+        log::warn!("plugin mode \"{id}\" is not used: {why}");
+    }
     // stable: within a group the modules' order is kept
     v.sort_by_key(|d| group_index(d.info.group));
     v

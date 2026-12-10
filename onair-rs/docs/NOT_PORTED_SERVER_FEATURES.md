@@ -13,7 +13,7 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 | OnAir Web: web share, web directory, heartbeat | `app/webshare/`, `server/web/web_directory*.cpp` | `web.on-air.dev` | Not ported. The local remote API and web page of `rustyairsdr-server` (`onair-remote`) stay; they listen on this computer or the LAN only. |
 | Relay for remote access | `app/webshare/webshare.cpp`, `server/web/web_relay.h` | `relay.on-air.dev` | Not ported. |
 | Rooms (shared listening rooms) | `app/rooms/` | `rooms.on-air.dev` | Not ported. |
-| Plug-in marketplace and store | `core/src/pstore/`, `app/pstore/` | `plugins.on-air.dev` | Not ported. Local plug-ins (`modes/plugins`) and codec plug-ins work from local files. |
+| Plug-in marketplace and store | `core/src/pstore/`, `app/pstore/` | `plugins.on-air.dev` | Not ported. Plugins (`docs/PLUGINS.md`), the external program mode (`modes/plugins`) and codec plug-ins work from local files only. |
 | Bug reports to the upstream project | upstream README, `CONTRIBUTING.md`, `docs/TROUBLESHOOTING.md` | `github.com/adswill/OnAir/issues`, Discord | Replaced. Bug reports go to https://github.com/ruslanjan/RustyAirSDR/issues (`onair_core::ISSUES_URL`). The app has a "Report a bug" link next to "Copy diagnostics" and in the About screen. |
 | Releases and release scripts | `tools/release/*.sh`, `.github/workflows/*.yml`, `packaging/` | `github.com/adswill/OnAir/releases`, `mirror.on-air.dev` | Replaced. The scripts use `ruslanjan/RustyAirSDR` (`onair_core::RELEASES_URL`). The check of the C++ update feed and the mirror links were removed from `tools/release/check_versions.sh`. |
 | Signal sample library | upstream README | `files.on-air.dev` | Not ported. No link. |

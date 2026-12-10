@@ -16,6 +16,7 @@
 //! 2. The integrator adds `pub mod <module>;` below and `<module>::MODES,` to
 //!    `MODULES` in `registry.rs`.
 
+mod extra;
 pub mod registry;
 
 pub mod acars;

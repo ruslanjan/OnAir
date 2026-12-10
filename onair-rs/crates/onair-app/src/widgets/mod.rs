@@ -8,6 +8,7 @@ pub mod calls;
 pub mod receiver;
 pub mod cleanup_popup;
 pub mod codecs;
+mod plugins;
 pub mod decodes;
 pub mod freq_entry;
 pub mod icons;

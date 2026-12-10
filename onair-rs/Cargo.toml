@@ -24,6 +24,7 @@ onair-prop = { path = "crates/onair-prop" }
 onair-audio = { path = "crates/onair-audio" }
 onair-voice = { path = "crates/onair-voice" }
 onair-codecs = { path = "crates/onair-codecs" }
+onair-plugin = { path = "crates/onair-plugin" }
 onair-sdr = { path = "crates/onair-sdr" }
 onair-rig = { path = "crates/onair-rig" }
 onair-tools = { path = "crates/onair-tools" }
@@ -125,6 +126,14 @@ nusb = "0.2.9"
 # RNNoise in Rust (BSD-3-Clause), the neural voice noise remover of the audio clean-up.
 nnnoiseless = { version = "0.5.2", default-features = false }
 log = "0.4"
+# The plugin host (crates/onair-plugin, docs/PLUGINS.md). Versions checked on crates.io, 2026-12-10.
+# wasmi: a WebAssembly interpreter in Rust (MIT OR Apache-2.0); no "wat" (text format) and no "memory64".
+# "portable-dispatch" is necessary, do not replace it with "auto-dispatch": the automatic (tail call) dispatch
+# needs an optimisation of the compiler that is not guaranteed. With the "ci" profile it was not done, and a long
+# loop in a plugin overflowed the stack of the program. The portable dispatch is a loop: slower, always safe.
+wasmi = { version = "2.0.5", default-features = false, features = ["std", "validate", "portable-dispatch"] }
+toml = "1.2.3"
+wat = "1.264.0"
 env_logger = "0.11"
 
 [profile.release]
