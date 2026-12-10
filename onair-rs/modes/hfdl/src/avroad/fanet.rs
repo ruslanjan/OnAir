@@ -218,6 +218,7 @@ pub fn fanet_params(bw: f64) -> Params {
         more_sync: Vec::new(),
         ldro: false,
         crc: true,
+        implicit_len: None,
     }
 }
 

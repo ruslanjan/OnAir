@@ -3,10 +3,17 @@
 //! code and offset words, block synchronisation, groups, and the programme
 //! service name (PS, groups 0A/0B) and radiotext (RT, groups 2A/2B).
 //!
-//! Port of `core/src/fm/fm_rds.cpp` (the sync and the PS/RT collection). Only
-//! blocks whose syndrome matches their offset word exactly are used: no burst
-//! correction, so a wrong character needs an undetected error (1 in 1024 of the
-//! damaged blocks) instead of a miscorrection.
+//! Port of `core/src/fm/fm_rds.cpp` (the sync, the burst error correction and
+//! the PS/RT collection). A block with a burst error of one or two bits is
+//! corrected; its group is used only when the same group came before (`ec`).
+
+mod ec;
+mod encoder;
+#[cfg(test)]
+mod tests;
+
+use ec::{Seen, rem};
+pub use encoder::RdsEncoder;
 
 /// Generator polynomial x^10 + x^8 + x^7 + x^5 + x^4 + x^3 + 1.
 const POLY: u32 = 0x5B9;
@@ -17,16 +24,6 @@ pub const OFFSET_C: u32 = 0x168;
 pub const OFFSET_C2: u32 = 0x350;
 pub const OFFSET_D: u32 = 0x1B4;
 const OFFSETS: [u32; 5] = [OFFSET_A, OFFSET_B, OFFSET_C, OFFSET_C2, OFFSET_D];
-
-/// Remainder of `v` (bit i = coefficient of x^i, `nbits` long) by the generator.
-fn rem(mut v: u32, nbits: u32) -> u32 {
-    for i in (10..nbits).rev() {
-        if (v >> i) & 1 != 0 {
-            v ^= POLY << (i - 10);
-        }
-    }
-    v
-}
 
 /// Syndrome of a received 26-bit block (equals the offset word when clean).
 pub fn syndrome(block: u32) -> u32 {
@@ -46,6 +43,11 @@ fn position_of(syn: u32) -> Option<usize> {
         4 => Some(3),
         p => Some(p),
     }
+}
+
+/// The offset word of a block position (C for position 2).
+fn offset_of_pos(pos: usize) -> u32 {
+    OFFSETS[if pos == 3 { 4 } else { pos }]
 }
 
 fn block_ok(syn: u32, pos: usize) -> bool {
@@ -88,8 +90,15 @@ pub struct RdsDecoder {
     bad_run: u32,
     hits: Vec<(u64, usize)>,
     blk: [u16; 4],
-    ok: [bool; 4],
-    /// Programme identification of the last clean block A (or C').
+    /// Each block of the group: 0 = clean, 1 = corrected, 2 = bad.
+    err: [u8; 4],
+    raw_hash: u32,
+    seen: Seen,
+    /// Blocks while synchronised: clean, corrected, bad.
+    pub blocks_good: u64,
+    pub blocks_corrected: u64,
+    pub blocks_bad: u64,
+    /// Programme identification of the last block A (or C').
     pub pi: Option<u16>,
     pub pty: u8,
     pub ps: String,
@@ -117,7 +126,12 @@ impl Default for RdsDecoder {
             bad_run: 0,
             hits: Vec::with_capacity(8),
             blk: [0; 4],
-            ok: [false; 4],
+            err: [2; 4],
+            raw_hash: 0,
+            seen: Seen::default(),
+            blocks_good: 0,
+            blocks_corrected: 0,
+            blocks_bad: 0,
             pi: None,
             pty: 0,
             ps: String::new(),
@@ -159,10 +173,24 @@ impl RdsDecoder {
                 return;
             }
             self.cnt = 0;
-            let good = block_ok(syndrome(self.reg), self.expect);
-            self.ok_pct += (if good { 100.0 } else { 0.0 } - self.ok_pct) * 0.05;
-            self.bad_run = if good { 0 } else { self.bad_run + 1 };
-            self.block(self.reg, good, self.expect);
+            let syn = syndrome(self.reg);
+            let mut w = self.reg;
+            let e: u8 = if block_ok(syn, self.expect) {
+                self.blocks_good += 1;
+                self.bad_run = 0;
+                0
+            } else if let Some(fixed) = ec::correct(w, syn, self.expect) {
+                // a corrected block neither ends nor extends a run of bad blocks
+                w = fixed;
+                self.blocks_corrected += 1;
+                1
+            } else {
+                self.blocks_bad += 1;
+                self.bad_run += 1;
+                2
+            };
+            self.ok_pct += (if e < 2 { 100.0 } else { 0.0 } - self.ok_pct) * 0.05;
+            self.block(w, e, self.expect, self.reg);
             self.expect = (self.expect + 1) & 3;
             // About two seconds without a good block: the boundaries are lost.
             if self.bad_run >= 24 {
@@ -188,8 +216,9 @@ impl RdsDecoder {
             self.bad_run = 0;
             self.ok_pct = 50.0;
             self.hits.clear();
-            self.ok = [false; 4];
-            self.block(self.reg, true, p);
+            self.err = [2; 4];
+            self.blocks_good += 1;
+            self.block(self.reg, 0, p, self.reg);
             self.expect = (p + 1) & 3;
             return;
         }
@@ -200,12 +229,17 @@ impl RdsDecoder {
         self.hits.push((now, p));
     }
 
-    fn block(&mut self, w: u32, good: bool, pos: usize) {
+    fn block(&mut self, w: u32, err: u8, pos: usize, raw: u32) {
         if pos == 0 {
-            self.ok = [false; 4];
+            self.err = [2; 4];
+            self.raw_hash = 0;
         }
         self.blk[pos] = (w >> 10) as u16;
-        self.ok[pos] = good;
+        self.err[pos] = err;
+        if err == 1 {
+            // what was received, before the correction
+            self.raw_hash = ec::raw_hash(self.raw_hash, raw, pos);
+        }
         if pos == 3 {
             self.group();
         }
@@ -213,27 +247,45 @@ impl RdsDecoder {
 
     fn group(&mut self) {
         let b = self.blk;
-        let ok = self.ok;
-        if ok[0] {
-            self.pi = Some(b[0]);
-        }
-        if !ok[1] {
-            return;
+        let err = self.err;
+        if err[1] >= 2 {
+            return; // block B holds the group type: nothing without it
         }
         let group_type = b[1] >> 12;
         let ver_b = (b[1] >> 11) & 1 == 1;
-        if ver_b && ok[2] {
+        let mut c_ok = err[2] < 2;
+        let d_ok = err[3] < 2;
+        let corrected = err[1] == 1 || (c_ok && err[2] == 1) || (d_ok && err[3] == 1);
+        // The PI: from a clean block A, or from C' in a version B group. A
+        // corrected one only when the group came the same before.
+        if err[0] == 0 {
+            self.pi = Some(b[0]);
+        }
+        if ver_b && err[2] == 0 {
             self.pi = Some(b[2]);
         }
-        if !ok[3] {
+        if !d_ok {
             return;
+        }
+        // Every group is remembered. One with a corrected block is used only
+        // when it came the same before (clean or corrected).
+        let raw = if corrected { self.raw_hash.max(1) } else { 0 };
+        let repeat = self.seen.seen_before(&b, &err, raw);
+        if corrected && !repeat {
+            if err[1] == 1 || err[3] == 1 {
+                return;
+            }
+            c_ok = false; // only C corrected: the group is used without it
+        }
+        if err[0] == 1 && repeat {
+            self.pi = Some(b[0]);
         }
         self.groups += 1;
         self.pty = ((b[1] >> 5) & 31) as u8;
         let low = b[1] & 31;
         match group_type {
             0 => self.ps_segment((low & 3) as usize, b[3]),
-            2 => self.rt_segment(low, ver_b, b[2], ok[2], b[3]),
+            2 => self.rt_segment(low, ver_b, b[2], c_ok, b[3]),
             _ => {}
         }
     }
@@ -299,132 +351,5 @@ impl RdsDecoder {
                 });
             }
         }
-    }
-}
-
-/// Group sequence of the test transmitter: four 0A groups (PS) and one 2A
-/// group (RT) per cycle, as the C++ generator.
-#[derive(Debug, Clone)]
-pub struct RdsEncoder {
-    pi: u16,
-    pty: u8,
-    ps: [u8; 8],
-    rt: Vec<u8>,
-    k: u64,
-    rt_seg: usize,
-    last: bool,
-}
-
-impl RdsEncoder {
-    pub fn new(pi: u16, pty: u8, ps: &str, rt: &str) -> Self {
-        let mut p = [b' '; 8];
-        for (d, s) in p.iter_mut().zip(ps.bytes()) {
-            *d = s;
-        }
-        let mut r: Vec<u8> = rt.bytes().take(64).collect();
-        if r.len() < 64 {
-            r.push(0x0D);
-        }
-        while !r.len().is_multiple_of(4) {
-            r.push(b' ');
-        }
-        RdsEncoder {
-            pi,
-            pty,
-            ps: p,
-            rt: r,
-            k: 0,
-            rt_seg: 0,
-            last: false,
-        }
-    }
-
-    /// The next group as 104 differentially encoded channel bits.
-    pub fn next_group(&mut self, out: &mut Vec<bool>) {
-        let k = self.k;
-        self.k += 1;
-        let common = (self.pty as u16 & 31) << 5;
-        let b: [u16; 4] = if k % 5 < 4 {
-            let seg = (k % 5) as usize;
-            // TP 0, TA 0, music, DI bit, segment address
-            let b1 = common | 8 | 4 | seg as u16;
-            [
-                self.pi,
-                b1,
-                0xCDCD,
-                u16::from_be_bytes([self.ps[seg * 2], self.ps[seg * 2 + 1]]),
-            ]
-        } else {
-            let nseg = self.rt.len() / 4;
-            let seg = self.rt_seg % nseg.max(1);
-            self.rt_seg = (seg + 1) % nseg.max(1);
-            let r = &self.rt[seg * 4..seg * 4 + 4];
-            [
-                self.pi,
-                0x2000 | common | seg as u16,
-                u16::from_be_bytes([r[0], r[1]]),
-                u16::from_be_bytes([r[2], r[3]]),
-            ]
-        };
-        let offs = [OFFSET_A, OFFSET_B, OFFSET_C, OFFSET_D];
-        for (info, off) in b.into_iter().zip(offs) {
-            let blk = encode_block(info, off);
-            for j in (0..26).rev() {
-                let d = ((blk >> j) & 1 == 1) ^ self.last;
-                out.push(d);
-                self.last = d;
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn checkword_and_offsets() {
-        for off in OFFSETS {
-            assert_eq!(syndrome(encode_block(0x1234, off)), off);
-        }
-        // a one-bit error never gives a valid syndrome of the same position
-        let b = encode_block(0xC201, OFFSET_A);
-        for i in 0..26 {
-            assert_ne!(syndrome(b ^ (1 << i)), OFFSET_A);
-        }
-    }
-
-    #[test]
-    fn encoder_to_decoder() {
-        let mut enc = RdsEncoder::new(0xC201, 10, "ONAIR RS", "OnAir Rust port test signal");
-        let mut dec = RdsDecoder::default();
-        let mut bits = Vec::new();
-        // start in the middle of a block
-        for _ in 0..80 {
-            enc.next_group(&mut bits);
-        }
-        let mut prev = false;
-        let mut ev = Vec::new();
-        for &d in &bits[13..] {
-            dec.push_bit(d ^ prev);
-            prev = d;
-            ev.extend(dec.drain_events());
-        }
-        assert!(
-            ev.contains(&RdsEvent::Ps {
-                pi: Some(0xC201),
-                ps: "ONAIR RS".into()
-            }),
-            "{ev:?}"
-        );
-        assert!(
-            ev.contains(&RdsEvent::Rt {
-                pi: Some(0xC201),
-                rt: "OnAir Rust port test signal".into()
-            }),
-            "{ev:?}"
-        );
-        assert_eq!(ev.len(), 2, "{ev:?}");
-        assert_eq!(dec.pty, 10);
     }
 }

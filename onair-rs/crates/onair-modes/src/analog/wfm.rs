@@ -86,6 +86,8 @@ pub struct WfmReceiver {
     /// Fine tuning on, the channel offset (`set_tuning`), samples until the
     /// next move may be asked.
     afc: bool,
+    /// Mono: the stereo difference signal is not used (less noise on a weak station).
+    mono: bool,
     offset: Hz,
     afc_hold: u32,
     /// Standard deviation over mean of the envelope of the last block.
@@ -147,6 +149,7 @@ impl WfmReceiver {
             tmp: Vec::new(),
             tmp2: Vec::new(),
             afc: true,
+            mono: false,
             offset: 0.0,
             afc_hold: AFC_HOLD / 2,
             env_cv: 1.0,
@@ -331,7 +334,7 @@ impl Receiver for WfmReceiver {
         self.audio_dec.process(&stereo, &mut self.tmp);
         let mut audio = Vec::with_capacity(self.tmp.len() * 2);
         for v in &self.tmp {
-            let (m, d) = (v.re, v.im);
+            let (m, d) = (v.re, if self.mono { 0.0 } else { v.im });
             let l = self.de_l.process_sample((m + d) / 0.9);
             let r = self.de_r.process_sample((m - d) / 0.9);
             let fix = |v: f32| {
@@ -396,7 +399,7 @@ impl Receiver for WfmReceiver {
     }
 
     fn status(&self) -> RxStatus {
-        let stereo = self.pilot_locked && self.blend > 0.5;
+        let stereo = self.pilot_locked && self.blend > 0.5 && !self.mono;
         let mut text = String::from(if stereo { "stereo" } else { "mono" });
         if !self.rds.ps.is_empty() {
             text.push_str(&format!(", RDS: PS={}", self.rds.ps.trim_end()));
@@ -423,10 +426,11 @@ impl Receiver for WfmReceiver {
     }
 
     fn reset(&mut self) {
-        let (us, afc, offset) = (self.deemphasis_us(), self.afc, self.offset);
+        let (us, afc, mono, offset) = (self.deemphasis_us(), self.afc, self.mono, self.offset);
         *self = WfmReceiver::new();
         self.set_deemphasis_us(us);
         self.afc = afc;
+        self.mono = mono;
         self.offset = offset;
     }
 
@@ -452,16 +456,22 @@ impl Receiver for WfmReceiver {
                 kind: ParamKind::Choice(vec!["50 us".into(), "75 us".into(), "off".into()]),
             },
             Param::bool("afc", "Fine tuning (AFC)", self.afc),
+            Param::bool("mono", "Mono", self.mono),
         ]
     }
 
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        if key == "afc" {
-            self.afc = match value {
+        if key == "afc" || key == "mono" {
+            let on = match value {
                 "true" => true,
                 "false" => false,
-                _ => return Err(Error::Format(format!("afc: \"{value}\""))),
+                _ => return Err(Error::Format(format!("{key}: \"{value}\""))),
             };
+            *(if key == "afc" {
+                &mut self.afc
+            } else {
+                &mut self.mono
+            }) = on;
             return Ok(());
         }
         if key != "deemphasis" {

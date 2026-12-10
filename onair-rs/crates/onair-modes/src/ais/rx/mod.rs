@@ -5,7 +5,8 @@
 //! per channel, mix to 0 Hz, low-pass and decimate to 48 kHz (5 samples per
 //! bit), channel filter; a power detector against a tracked noise floor finds
 //! each burst, which is cut out of a ring of samples and decoded offline by
-//! [`super::phy::decode_burst`]. Good frames go through the message layer of
+//! [`super::collide::decode_collided`] (bursts on top of each other, satellite
+//! Doppler; `collide_rx.rs`). Good frames go through the message layer of
 //! `onair_proto` (FCS already checked by the HDLC layer, then the message
 //! length and MMSI plausibility checks).
 
@@ -18,6 +19,7 @@ use onair_proto::msg::{Msg, decode_message};
 use onair_proto::nmea;
 use std::collections::VecDeque;
 
+mod collide_rx;
 mod receiver;
 
 #[cfg(test)]
@@ -80,6 +82,16 @@ pub struct AisReceiver {
     decodes: u64,
     last_good: Option<u64>,
     nmea_seq: u32,
+    /// Successive cancellation of bursts on top of each other (the C++ `collisionCancel`, on by default).
+    pub collision_cancel: bool,
+    /// Satellite mode (the C++ `setSatelliteMode`, off by default).
+    satellite: bool,
+    /// The channel filter at 48 kHz (the cancelled bursts go through it).
+    chan_taps: Vec<f32>,
+    /// Satellite mode: the frequencies of the bursts heard lately, per channel.
+    dop: [super::collide::DopplerTracker; 2],
+    /// Frames found only by the collision search.
+    recovered: u64,
 }
 
 const NAV_STATUS: [&str; 16] = [

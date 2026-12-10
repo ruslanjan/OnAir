@@ -148,6 +148,7 @@ impl MeshReceiver {
                 more_sync: Vec::new(),
                 ldro: s.ldro,
                 crc: true,
+                implicit_len: None,
             };
             let ci = match self.chans.iter().position(|c| {
                 (c.freq_hz - (self.tuned_hz + off)).abs() < 1.0 && c.decs[0].set.bw_hz == s.bw_hz

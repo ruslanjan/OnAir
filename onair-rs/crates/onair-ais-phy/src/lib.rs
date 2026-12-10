@@ -343,6 +343,24 @@ pub fn decode_burst(x: &[Complex32], core0: usize, core1: usize, taps: &[f32]) -
     decode_once(x, core0, core1)
 }
 
+/// Decode one burst at a given carrier offset (Hz) through the narrow filter: the frequency candidates of the collision search.
+pub fn decode_burst_at(
+    x: &[Complex32],
+    core0: usize,
+    core1: usize,
+    hz: f64,
+    taps: &[f32],
+) -> BurstResult {
+    if x.len() < 200 {
+        return BurstResult::default();
+    }
+    let w = 2.0 * PI * hz / WORK_RATE;
+    let y = narrow_at(x, w, taps);
+    let mut r = decode_once(&y, core0, core1);
+    r.cfo_hz += hz;
+    r
+}
+
 // ---- the transmit side (from ais/tx.rs)
 
 const BT: f64 = 0.4;

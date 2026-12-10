@@ -12,9 +12,15 @@ mod track;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_coherent;
+#[cfg(test)]
+mod tests_overlap;
 
 use crate::ModeDef;
-use onair_core::{Complex32, Generator, ModeId, ModeInfo, Receiver, RxOutput, RxStatus};
+use onair_core::{
+    Complex32, Error, Generator, ModeId, ModeInfo, Param, Receiver, Result, RxOutput, RxStatus,
+};
 
 pub use signal::{AdsbGen, GenOptions};
 
@@ -112,7 +118,39 @@ impl Receiver for AdsbReceiver {
     }
 
     fn reset(&mut self) {
+        let (coherent, overlap) = (self.demod.coherent, self.demod.overlap);
         *self = Self::new();
+        self.demod.coherent = coherent;
+        self.demod.overlap = overlap;
+    }
+
+    fn params(&self) -> Vec<Param> {
+        vec![
+            Param::bool(
+                "coherent",
+                "Coherent slicer (weak signals)",
+                self.demod.coherent,
+            ),
+            Param::bool(
+                "overlap",
+                "Separate two replies at the same time",
+                self.demod.overlap,
+            ),
+        ]
+    }
+
+    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
+        let on = match value {
+            "true" => true,
+            "false" => false,
+            _ => return Err(Error::Format(format!("{key}: \"{value}\""))),
+        };
+        match key {
+            "coherent" => self.demod.coherent = on,
+            "overlap" => self.demod.overlap = on,
+            _ => return Err(Error::Unsupported(format!("no setting \"{key}\""))),
+        }
+        Ok(())
     }
 }
 

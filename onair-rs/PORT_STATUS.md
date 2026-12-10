@@ -5,7 +5,7 @@ and `core/src/engine/modes.cpp` / `app/panels/modeui.cpp` (to guess each family'
 run `python3 onair-rs/tools/port_status.py` after a mode is registered.
 The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C++ program, kept as the porting reference.
 
-**407 of 409 C++ modes are registered and pass the synthetic tests (level L1 or higher).
+**409 of 409 C++ modes are registered and pass the synthetic tests (level L1 or higher).
 7 of them are proven with a real signal (L3), 0 with independent test vectors (L2).
 No mode is assessed as feature-equivalent to its C++ mode (L4).**
 
@@ -59,19 +59,19 @@ this repository gives L4 yet.
 | TV | MUSE | 908 | `muse` | L1 smoke |  | core/src/muse | modes/atv |
 | TV | CMMB | 901 | `cmmb` | L1 smoke |  | core/src/cmmb | modes/cmmb |
 | Broadcast Radio | DAB / DAB+ | 2 | `dab` | L1 smoke |  | core/src/dab | modes/dab |
-| Broadcast Radio | FM | 5 | `fm` | L3 off-air | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; no RDS error correction |
+| Broadcast Radio | FM | 5 | `fm` | L3 off-air | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; RDS burst error correction (1 and 2 bits); no soft or voted correction |
 | Broadcast Radio | DRM | 10 | `drm` | L1 smoke |  | core/src/drm | modes/drm |
 | Broadcast Radio | HD Radio | 21 | `hd_radio` | L1 smoke |  | core/src/hdr | modes/hdr |
-| Broadcast Radio | AM broadcast | 55 | `am` | L1 smoke |  | core/src/general | AM in the general receiver; no MW / SW presets, no AMSS |
+| Broadcast Radio | AM broadcast | 55 | `am` | L1 smoke |  | core/src/general | AM in the general receiver; MW and SW presets are in Known frequencies; AMSS station name and service identifier |
 | Broadcast Radio | AM stereo (C-QUAM) | 107 | `cquam` | L1 smoke |  | core/src/cquam | modes/hdr |
 | Broadcast Radio | CDR | 22 | `cdr` | L1 smoke |  | core/src/cdr | modes/hdr |
 | Broadcast Radio | FM modulation monitor | 889 | `fmmon` | L1 smoke |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | STL link (studio-to-transmitter) | 785 | `stl` | L1 smoke |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | DARC | 865 | `darc` | L1 smoke |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | AM modulation monitor | 890 | `ammon` | L1 smoke |  | core/src/x40 | modes/x40a |
-| Aircraft Datalinks | ADS-B | 11 | `adsb` | L1 smoke |  | core/src/adsb | no coherent slicer |
+| Aircraft Datalinks | ADS-B | 11 | `adsb` | L1 smoke |  | core/src/adsb | coherent slicer with sequence estimation, subtraction of a decoded reply (two replies at the same time); no separation slicer |
 | Aircraft Datalinks | Mode A/C | 142 | `mode_a_c` | L1 smoke |  | core/src/modeac | modes/vdl2 |
-| Aircraft Datalinks | ACARS | 16 | `acars` | L1 smoke |  | core/src/acars | no multi-block reassembly |
+| Aircraft Datalinks | ACARS | 16 | `acars` | L1 smoke |  | core/src/acars | multi-block reassembly |
 | Aircraft Datalinks | VDL2 | 27 | `vdl2` | L1 smoke |  | core/src/vdl2 | modes/vdl2 |
 | Aircraft Datalinks | VDL4 | 82 | `vdl4` | L1 smoke |  | core/src/vdl4 | modes/vdl2 |
 | Aircraft Datalinks | VDL3 | 640 | `vdl3` | L1 smoke |  | core/src/vdl3 | modes/vdl2 |
@@ -103,7 +103,7 @@ this repository gives L4 yet.
 | Drones & Light Aviation | FLARM | 66 | `flarm` | L1 smoke |  | core/src/flarm | modes/dji |
 | Drones & Light Aviation | PilotAware P3i | 909 | `pilotaware_p3i` | L1 smoke |  | core/src/p3i | modes/dji |
 | Drones & Light Aviation | DJI drones | 68 | `dji_drones` | L1 smoke |  | core/src/dji | modes/dji |
-| Maritime | AIS | 14 | `ais` | L1 smoke |  | core/src/ais | no collision cancelling or satellite mode |
+| Maritime | AIS | 14 | `ais` | L1 smoke |  | core/src/ais | collision cancelling, satellite mode without the TLE Doppler hints |
 | Maritime | VDES | 63 | `vdes` | L1 smoke |  | core/src/vdes | modes/marine |
 | Maritime | NAVTEX | 15 | `navtex` | L1 smoke |  | core/src/marine | modes/marine |
 | Maritime | DSC | 15 | `dsc` | L1 smoke |  | core/src/marine | modes/marine |
@@ -236,7 +236,7 @@ this repository gives L4 yet.
 | Two-way Radio | CB radio | 340 | `cb_radio` | L1 smoke |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | FRS / GMRS | 341 | `frs_gmrs` | L1 smoke |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | PMR446 analog | 342 | `pmr446_analog` | L1 smoke |  | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | FM (two-way radio) | 55 | `nfm` | L1 smoke |  | core/src/general | noise squelch; no channel presets |
+| Two-way Radio | FM (two-way radio) | 55 | `nfm` | L1 smoke |  | core/src/general | noise squelch; channel presets are in Known frequencies |
 | Two-way Radio | MDC-1200 | 345 | `mdc_1200` | L1 smoke |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | Wireless mic finder | 346 | `wireless_mic_finder` | L1 smoke |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | Kenwood FleetSync | 347 | `kenwood_fleetsync` | L1 smoke |  | core/src/chanvoice | modes/chanvoice |
@@ -252,7 +252,7 @@ this repository gives L4 yet.
 | Two-way Radio | Voice inversion scrambler | 801 | `voice_inversion_scrambler` | L1 smoke |  | core/src/w1a | modes/sarsat |
 | Two-way Radio | DCR (Japan digital convenience radio) | 782 | `dcr` | L1 smoke |  | core/src/x40 | modes/x40a |
 | Cellular & Rail | End of train (AAR EOT/HOT) | 405 | `eot` | L3 off-air | test: modes/hfdl/tests/data/demo3eot.wav (PyEOT recording) | core/src/avroad | modes/hfdl |
-| Cellular & Rail | Cell towers | 32 | `cell_towers` | todo |  | core/src/cell |  |
+| Cellular & Rail | Cell towers | 32 | `lte` | L1 smoke |  | core/src/cell | modes/cell |
 | Cellular & Rail | 5G NR cells | 57 | `nr` | L1 smoke |  | core/src/nr | modes/cell |
 | Cellular & Rail | NB-IoT cells | 69 | `nbiot` | L1 smoke |  | core/src/nbiot | modes/cell |
 | Cellular & Rail | GSM-R | 39 | `gsmr` | L1 smoke |  | core/src/gsmr | modes/cell |
@@ -265,7 +265,7 @@ this repository gives L4 yet.
 | Cellular & Rail | EBICab / Eurobalise (needs a user test) | 207 | `ebicab` | L1 smoke |  | core/src/ebicab | modes/cell |
 | Pagers | ERMES paging | 409 | `ermes` | L1 smoke |  | core/src/avroad | modes/hfdl |
 | Pagers | MOBITEX | 910 | `mobitex` | L1 smoke |  | core/src/mobitex | modes/pager |
-| Pagers | POCSAG | 23 | `pocsag` | L1 smoke |  | core/src/pager | FLEX not yet |
+| Pagers | POCSAG | 23 | `pocsag` | L1 smoke |  | core/src/pager | FLEX is the mode flex (modes/pager) |
 | Pagers | FLEX | 23 | `flex` | L1 smoke |  | core/src/pager | modes/pager |
 | Pagers | Golay paging (GSC) | 330 | `gsc` | L1 smoke |  | core/src/x40 | modes/x40a |
 | Pagers | Multitone Paging | 75 | `multitone_paging` | L1 smoke |  | core/src/multitone | modes/pager |
@@ -299,7 +299,7 @@ this repository gives L4 yet.
 | Mesh & LoRa | DECT NR+ | 600 | `dect_nr` | L1 smoke |  | core/src/xlink | modes/halow |
 | Mesh & LoRa | Flipper Zero Sub-GHz chat | 204 | `flipper_chat` | L1 smoke |  | core/src/esubghz | modes/zigbee |
 | Radio Control & Drones | RC model PPM (72 MHz) | 881 | `rc_ppm` | L1 smoke |  | core/src/x40 | modes/x40b |
-| Radio Control & Drones | ExpressLRS | 360 | `expresslrs` | todo |  | core/src/rclink |  |
+| Radio Control & Drones | ExpressLRS | 360 | `expresslrs` | L1 smoke |  | core/src/rclink | modes/halow |
 | Radio Control & Drones | MAVLink (SiK radio) | 360 | `mavlink_sik_radio` | L1 smoke |  | core/src/rclink | modes/halow |
 | Radio Control & Drones | FrSky RC (D8 / D16) | 360 | `frsky_rc_d8_d16` | L1 smoke |  | core/src/rclink | modes/halow |
 | Radio Control & Drones | FlySky RC (AFHDS / 2A) | 360 | `flysky_rc_afhds_2a` | L1 smoke |  | core/src/rclink | modes/halow |
@@ -364,7 +364,7 @@ this repository gives L4 yet.
 | Amateur - Voice & Packet | M17 | 31 | `m17` | L1 smoke |  | core/src/m17 | modes/general |
 | Amateur - Voice & Packet | D-STAR | 33 | `d_star` | L1 smoke |  | core/src/dstar | modes/general |
 | Amateur - Voice & Packet | Yaesu Fusion | 128 | `yaesu_fusion` | L1 smoke |  | core/src/fusion | modes/general |
-| Amateur - Voice & Packet | APRS (AFSK) | 24 | `aprs` | L1 smoke |  | core/src/packet | 1200 Bd only, no 9600 Bd |
+| Amateur - Voice & Packet | APRS (AFSK) | 24 | `aprs` | L1 smoke |  | core/src/packet | 1200 Bd AFSK, as the C++ row |
 | Amateur - Voice & Packet | LoRa APRS | 20 | `lora_aprs` | L1 smoke |  | core/src/mesh | modes/mesh |
 | Amateur - Voice & Packet | MeshCom | 20 | `meshcom` | L1 smoke |  | core/src/mesh | modes/mesh |
 | Amateur - Voice & Packet | Ham FM repeaters | 343 | `ham_fm_repeaters` | L1 smoke |  | core/src/chanvoice | modes/chanvoice |
@@ -411,7 +411,7 @@ this repository gives L4 yet.
 | HF Monitoring | HF beacons | 67 | `hf_beacons` | L1 smoke |  | core/src/hfbeacon | modes/hfbeacon |
 | HF Monitoring | HFGCS / HF voice | 344 | `hfgcs_hf_voice` | L1 smoke |  | core/src/chanvoice | modes/chanvoice |
 | Receivers & Analysers | Signal workbench | 73 | `signal_workbench` | L1 smoke |  | core/src/wb | modes/wb |
-| Receivers & Analysers | General receiver | 55 | `usb, lsb` | L1 smoke |  | core/src/general | NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); WFM mono and CW not yet |
+| Receivers & Analysers | General receiver | 55 | `usb, lsb` | L1 smoke |  | core/src/general | NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); CW and CW-L are the CW detector of usb and lsb, WFM mono is the Mono setting of fm; no DSB and RAW |
 | Receivers & Analysers | Spectrum explorer | 41 | `spectrum_explorer` | L1 smoke |  | core/src/specx | modes/wb |
 | Receivers & Analysers | Spectrum analyser | 42 | `spectrum_analyser` | L1 smoke |  | core/src/specan | modes/wb |
 | Meters | Modulation quality (MER) meter | 753 | `mer` | L1 smoke |  | core/src/x40 | modes/x40b |

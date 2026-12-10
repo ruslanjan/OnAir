@@ -38,6 +38,7 @@ fn mk(
             more_sync: Vec::new(),
             ldro: auto_ldro(sf, bw),
             crc,
+            implicit_len: None,
         },
         payload: text.to_vec(),
         snr_off_db: snr_off,

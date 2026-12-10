@@ -29,9 +29,19 @@ fn run(
     snr_db: f32,
     block: usize,
 ) -> (Vec<Decode>, AcarsGen, AcarsReceiver) {
+    run_rx(opt, seconds, snr_db, block, AcarsReceiver::new())
+}
+
+/// `run` with a receiver of the caller.
+pub(super) fn run_rx(
+    opt: GenOptions,
+    seconds: f64,
+    snr_db: f32,
+    block: usize,
+    mut rx: AcarsReceiver,
+) -> (Vec<Decode>, AcarsGen, AcarsReceiver) {
     let amp = opt.amp;
     let mut g = AcarsGen::new(opt);
-    let mut rx = AcarsReceiver::new();
     let mut noise = Noise(Rng::new(41));
     let var = amp * amp / 10f32.powf(snr_db / 10.0);
     let total = (seconds * 48_000.0) as usize;
@@ -51,7 +61,7 @@ fn run(
     (decodes, g, rx)
 }
 
-fn field<'a>(d: &'a Decode, k: &str) -> Option<&'a str> {
+pub(super) fn field<'a>(d: &'a Decode, k: &str) -> Option<&'a str> {
     d.fields
         .iter()
         .find(|(a, _)| a == k)
@@ -77,25 +87,46 @@ fn got(d: &Decode) -> (String, String, String) {
     )
 }
 
-/// Each decode is a block that was sent, in order; at least `min` of the finished blocks are there.
+/// The messages sent: (time of the last block, what the joined message decodes to, what each block alone decodes to).
+pub(super) type SentMsg = (f64, (String, String, String), Vec<(String, String, String)>);
+
+pub(super) fn messages(g: &AcarsGen) -> Vec<SentMsg> {
+    let mut v: Vec<SentMsg> = Vec::new();
+    let mut open = false;
+    for (t, s) in &g.sent {
+        let w = want(s);
+        match v.last_mut() {
+            Some(m) if open => {
+                m.0 = *t;
+                m.1.2.push_str(&w.2);
+                m.2.push(w);
+            }
+            _ => v.push((*t, w.clone(), vec![w])),
+        }
+        open = !s.last;
+    }
+    v
+}
+
+/// Each decode is a message (or a block of one) that was sent, in order; at least `min` of the finished messages are there.
 fn check(d: &[Decode], g: &AcarsGen, seconds: f64, min: f64) {
-    let sent: Vec<&(f64, BlockSpec)> = g.sent.iter().filter(|(t, _)| *t + 0.7 < seconds).collect();
-    assert!(sent.len() >= 5, "only {} blocks sent", sent.len());
-    let all: Vec<(String, String, String)> = g.sent.iter().map(|(_, s)| want(s)).collect();
+    let all = messages(g);
+    let sent = all.iter().filter(|(t, _, _)| *t + 0.7 < seconds).count();
+    assert!(sent >= 5, "only {sent} messages sent");
     let mut j = 0;
     for x in d {
         let gx = got(x);
         let k = all[j..]
             .iter()
-            .position(|w| *w == gx)
+            .position(|(_, whole, parts)| *whole == gx || parts.contains(&gx))
             .unwrap_or_else(|| panic!("not sent (or out of order): {}", x.summary));
         j += k + 1;
     }
     assert!(
-        d.len() as f64 >= min * sent.len() as f64,
+        d.len() as f64 >= min * sent as f64,
         "decoded {} of {}: {:#?}",
         d.len(),
-        sent.len(),
+        sent,
         d.iter().map(|x| &x.summary).collect::<Vec<_>>()
     );
 }

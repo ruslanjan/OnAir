@@ -92,15 +92,15 @@ fn erf(x: f64) -> f64 {
 
 /// Frequency pulse of GMSK: a one bit rectangle through the Gaussian filter
 /// (time in bits from the bit centre). Its integral is 1.
-fn freq_pulse(x: f64) -> f64 {
+pub(crate) fn freq_pulse(x: f64) -> f64 {
     let a = PI * BT * (2.0 / 2f64.ln()).sqrt();
     0.5 * (erf(a * (x + 0.5)) - erf(a * (x - 0.5)))
 }
 
 // ---- the fleet
 
-struct Ship {
-    mmsi: u32,
+pub(crate) struct Ship {
+    pub(crate) mmsi: u32,
     name: &'static str,
     call: &'static str,
     dest: &'static str,
@@ -114,7 +114,7 @@ struct Ship {
     nav: u32,
 }
 
-fn fleet() -> Vec<Ship> {
+pub(crate) fn fleet() -> Vec<Ship> {
     vec![
         Ship {
             mmsi: 244_123_456,
@@ -184,7 +184,7 @@ fn position(s: &Ship, t: f64) -> (f64, f64) {
     (lat, lon)
 }
 
-fn encode_position(typ: u32, s: &Ship, t: f64, radio: u32) -> Vec<u8> {
+pub(crate) fn encode_position(typ: u32, s: &Ship, t: f64, radio: u32) -> Vec<u8> {
     let mut b = Vec::with_capacity(168);
     let (lat, lon) = position(s, t);
     let lon = (lon * 600_000.0).round() as i32;
