@@ -6,6 +6,8 @@
 //! Help links, "Clear all", and the keys of these commands.
 
 use super::OnAirApp;
+use crate::colormap::ColorMap;
+use crate::settings::FFT_SIZES;
 use super::palette::PaletteUi;
 use egui::{Key, KeyboardShortcut, Modifiers, RichText, Ui, ViewportCommand};
 
@@ -245,5 +247,39 @@ impl OnAirApp {
         ui.hyperlink_to("Report a problem", onair_core::ISSUES_URL);
         ui.hyperlink_to("Releases", onair_core::RELEASES_URL);
         ui.separator();
+    }
+}
+
+impl OnAirApp {
+    /// The spectrum and waterfall options: View menu and the left "Display" section.
+    pub(super) fn display_items(&mut self, ui: &mut Ui) {
+        ui.checkbox(&mut self.s.peak_hold, "Peak hold");
+        if ui.button("Reset peak hold").clicked() {
+            self.spectrum.reset_peak();
+        }
+        ui.separator();
+        ui.menu_button("FFT size", |ui| {
+            for n in FFT_SIZES {
+                ui.radio_value(&mut self.s.fft_size, n, n.to_string());
+            }
+        });
+        ui.menu_button("Waterfall colours", |ui| {
+            for m in ColorMap::ALL {
+                ui.radio_value(&mut self.s.colormap, m, m.name());
+            }
+        });
+        ui.checkbox(&mut self.s.auto_range, "Automatic levels");
+        ui.add_enabled_ui(!self.s.auto_range, |ui| {
+            egui::Grid::new("level-grid").num_columns(3).show(ui, |ui| {
+                ui.label("Spectrum");
+                ui.add(egui::DragValue::new(&mut self.s.spec_min_db).range(-200.0..=0.0).suffix(" dB"));
+                ui.add(egui::DragValue::new(&mut self.s.spec_max_db).range(-200.0..=20.0).suffix(" dB"));
+                ui.end_row();
+                ui.label("Waterfall");
+                ui.add(egui::DragValue::new(&mut self.s.wf_min_db).range(-200.0..=0.0).suffix(" dB"));
+                ui.add(egui::DragValue::new(&mut self.s.wf_max_db).range(-200.0..=20.0).suffix(" dB"));
+                ui.end_row();
+            });
+        });
     }
 }

@@ -4,9 +4,8 @@
 //! The menu bar, the file dialog, the theme and the Station window.
 
 use super::OnAirApp;
-use crate::colormap::ColorMap;
 use crate::panels::PanelGroup;
-use crate::settings::{FFT_SIZES, SourceType, Theme};
+use crate::settings::{SourceType, Theme};
 use egui::{RichText, Ui, ViewportCommand};
 use onair_core::Station;
 
@@ -25,12 +24,10 @@ impl OnAirApp {
     }
 
     pub(super) fn apply_theme(&mut self, ctx: &egui::Context) {
-        if self.theme_applied != Some(self.s.theme) {
-            ctx.set_theme(match self.s.theme {
-                Theme::Dark => egui::ThemePreference::Dark,
-                Theme::Light => egui::ThemePreference::Light,
-            });
-            self.theme_applied = Some(self.s.theme);
+        let look = (self.s.theme, self.s.prefs.high_contrast, self.s.prefs.accent);
+        if self.theme_applied != Some(look) {
+            crate::prefs::apply_look(ctx, self.s.theme == Theme::Dark, &self.s.prefs);
+            self.theme_applied = Some(look);
         }
     }
 
@@ -88,36 +85,15 @@ impl OnAirApp {
                 ui.label(RichText::new("Theme").weak());
                 ui.radio_value(&mut self.s.theme, Theme::Dark, "Dark");
                 ui.radio_value(&mut self.s.theme, Theme::Light, "Light");
+                ui.checkbox(&mut self.s.prefs.high_contrast, "High contrast");
+                ui.menu_button("Accent colour", |ui| {
+                    for a in crate::prefs::Accent::ALL {
+                        ui.radio_value(&mut self.s.prefs.accent, a, a.name());
+                    }
+                });
                 ui.separator();
                 self.view_items(ui);
-                ui.checkbox(&mut self.s.peak_hold, "Peak hold");
-                if ui.button("Reset peak hold").clicked() {
-                    self.spectrum.reset_peak();
-                }
-                ui.separator();
-                ui.menu_button("FFT size", |ui| {
-                    for n in FFT_SIZES {
-                        ui.radio_value(&mut self.s.fft_size, n, n.to_string());
-                    }
-                });
-                ui.menu_button("Waterfall colours", |ui| {
-                    for m in ColorMap::ALL {
-                        ui.radio_value(&mut self.s.colormap, m, m.name());
-                    }
-                });
-                ui.checkbox(&mut self.s.auto_range, "Automatic levels");
-                ui.add_enabled_ui(!self.s.auto_range, |ui| {
-                    egui::Grid::new("level-grid").num_columns(3).show(ui, |ui| {
-                        ui.label("Spectrum");
-                        ui.add(egui::DragValue::new(&mut self.s.spec_min_db).range(-200.0..=0.0).suffix(" dB"));
-                        ui.add(egui::DragValue::new(&mut self.s.spec_max_db).range(-200.0..=20.0).suffix(" dB"));
-                        ui.end_row();
-                        ui.label("Waterfall");
-                        ui.add(egui::DragValue::new(&mut self.s.wf_min_db).range(-200.0..=0.0).suffix(" dB"));
-                        ui.add(egui::DragValue::new(&mut self.s.wf_max_db).range(-200.0..=20.0).suffix(" dB"));
-                        ui.end_row();
-                    });
-                });
+                self.display_items(ui);
             });
             for g in PanelGroup::ALL {
                 if !self.panels.iter().any(|p| p.group() == g) {

@@ -76,6 +76,28 @@ pub fn rows() -> Vec<Row> {
         },
         Row {
             cat: Category::Appearance,
+            label: "High contrast",
+            keys: "contrast black white text visible accessibility",
+            differs: |s, d| s.prefs.high_contrast != d.prefs.high_contrast,
+            ui: |ui, s| {
+                ui.checkbox(&mut s.prefs.high_contrast, "more contrast between the text and the background");
+            },
+        },
+        Row {
+            cat: Category::Appearance,
+            label: "Accent colour",
+            keys: "accent colour color selection highlight",
+            differs: |s, d| s.prefs.accent != d.prefs.accent,
+            ui: |ui, s| {
+                egui::ComboBox::from_id_salt("accent").selected_text(s.prefs.accent.name()).show_ui(ui, |ui| {
+                    for a in crate::prefs::Accent::ALL {
+                        ui.selectable_value(&mut s.prefs.accent, a, a.name());
+                    }
+                });
+            },
+        },
+        Row {
+            cat: Category::Appearance,
             label: "Touch interface",
             keys: "touch finger large controls small screen mobile tablet",
             differs: |s, d| s.prefs.touch != d.prefs.touch,

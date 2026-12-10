@@ -140,7 +140,7 @@ pub struct OnAirApp {
     tables: TablesPanel,
     toolbar_text: ToolbarText,
     about_open: bool,
-    theme_applied: Option<Theme>,
+    theme_applied: Option<(Theme, bool, crate::prefs::Accent)>,
     shot: Option<Shot>,
     /// The platform panels (`panels::all`).
     panels: Vec<Box<dyn PlatformPanel>>,

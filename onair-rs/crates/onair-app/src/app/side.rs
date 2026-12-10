@@ -87,6 +87,7 @@ impl OnAirApp {
             });
             let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
             self.more.scroll_once("tuner", &r.header_response);
+            CollapsingHeader::new(RichText::new("Display").strong()).default_open(false).show(ui, |ui| self.display_items(ui));
             CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
                 if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
                     self.mode_changed();
