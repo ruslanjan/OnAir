@@ -62,3 +62,5 @@ mod tests;
 mod tests_tap;
 #[cfg(test)]
 mod tests_width;
+#[cfg(test)]
+mod tests_qualify;
