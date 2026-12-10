@@ -171,11 +171,7 @@ impl Default for Waterfall {
 /// of the band (fractions, 0 = the low edge). At least one column.
 pub fn view_columns(width: usize, lo: f64, hi: f64) -> Range<usize> {
     let w = width.max(1);
-    let (lo, hi) = if lo.is_finite() && hi.is_finite() && hi > lo {
-        (lo, hi)
-    } else {
-        (0.0, 1.0)
-    };
+    let (lo, hi) = if lo.is_finite() && hi.is_finite() && hi > lo { (lo, hi) } else { (0.0, 1.0) };
     let a = ((lo * w as f64).floor().max(0.0) as usize).min(w - 1);
     let b = ((hi * w as f64).ceil().max(0.0) as usize).clamp(a + 1, w);
     a..b
@@ -214,13 +210,7 @@ impl Waterfall {
         let (cols, tex_w) = self.shown.clone();
         let row = self.ring.stored_row(stored);
         let part = row.get(cols).unwrap_or(row);
-        color_row(
-            &reduce_max(part, tex_w),
-            &self.lut,
-            lo,
-            hi,
-            &mut self.scratch,
-        );
+        color_row(&reduce_max(part, tex_w), &self.lut, lo, hi, &mut self.scratch);
         self.scratch.resize(tex_w, Color32::BLACK);
     }
 
@@ -264,13 +254,7 @@ impl Waterfall {
         let img = ColorImage::new([w, h], px);
         match &mut self.texture {
             Some(t) if t.resolution() == [w, h] => t.set(img, TextureOptions::LINEAR),
-            _ => {
-                self.texture = Some(ui.ctx().load_texture(
-                    "onair-waterfall",
-                    img,
-                    TextureOptions::LINEAR,
-                ))
-            }
+            _ => self.texture = Some(ui.ctx().load_texture("onair-waterfall", img, TextureOptions::LINEAR)),
         }
         self.full_upload = false;
     }
@@ -278,15 +262,7 @@ impl Waterfall {
     /// Draw into `rect` the part `view` of the band (fractions of the band,
     /// low and high edge). The history has one row per physical pixel of
     /// height, and the texture at most one column per pixel of width.
-    pub fn paint(
-        &mut self,
-        ui: &Ui,
-        rect: Rect,
-        view: (f64, f64),
-        map: ColorMap,
-        min_db: f32,
-        max_db: f32,
-    ) {
+    pub fn paint(&mut self, ui: &Ui, rect: Rect, view: (f64, f64), map: ColorMap, min_db: f32, max_db: f32) {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, Color32::BLACK);
         if rect.width() < 1.0 || rect.height() < 1.0 {
@@ -307,9 +283,7 @@ impl Waterfall {
             self.full_upload = true;
         }
         let recolor = match self.colored {
-            Some((m, lo, hi)) => {
-                m != map || (lo - min_db).abs() >= 1.0 || (hi - max_db).abs() >= 1.0
-            }
+            Some((m, lo, hi)) => m != map || (lo - min_db).abs() >= 1.0 || (hi - max_db).abs() >= 1.0,
             None => true,
         };
         if recolor {
@@ -326,8 +300,7 @@ impl Waterfall {
         // the texture covers whole columns: it can reach past the view edges
         let w = self.ring.width() as f64;
         let span = (view.1 - view.0).max(1e-12);
-        let x_of =
-            |col: usize| rect.left() + ((col as f64 / w - view.0) / span) as f32 * rect.width();
+        let x_of = |col: usize| rect.left() + ((col as f64 / w - view.0) / span) as f32 * rect.width();
         let (left, right) = (x_of(cols.start), x_of(cols.end));
         // storage rows head..h are the newest and go on top, then 0..head
         let h = self.ring.height() as f32;
@@ -449,10 +422,7 @@ mod tests {
         r.shift(1);
         assert_eq!(r.row_by_age(0), &[f32::NEG_INFINITY, 1.0, 2.0, 3.0]);
         r.shift(-2);
-        assert_eq!(
-            r.row_by_age(0),
-            &[2.0, 3.0, f32::NEG_INFINITY, f32::NEG_INFINITY]
-        );
+        assert_eq!(r.row_by_age(0), &[2.0, 3.0, f32::NEG_INFINITY, f32::NEG_INFINITY]);
         r.shift(9);
         assert!(r.row_by_age(0).iter().all(|v| *v == f32::NEG_INFINITY));
     }

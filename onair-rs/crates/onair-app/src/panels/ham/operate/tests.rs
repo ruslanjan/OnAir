@@ -13,16 +13,9 @@ const T: f64 = 1_794_485_100.0;
 
 fn loop_back(m: SlotMode, msg: &str) -> Vec<String> {
     let audio = burst::render_slot(m, msg, 1500.0, 0.5).expect("the encoder takes the message");
-    let mut s = Slot::new(
-        burst::wsjt_mode(m),
-        audio.iter().map(|c| c.re).collect(),
-        0.0,
-    );
+    let mut s = Slot::new(burst::wsjt_mode(m), audio.iter().map(|c| c.re).collect(), 0.0);
     s.period = m.period();
-    decode_slot(&s, &mut DecState::default())
-        .into_iter()
-        .map(|d| d.msg)
-        .collect()
+    decode_slot(&s, &mut DecState::default()).into_iter().map(|d| d.msg).collect()
 }
 
 #[test]
@@ -30,25 +23,14 @@ fn encode_then_decode_ft8_and_ft4() {
     for m in [SlotMode::Ft8, SlotMode::Ft4] {
         for msg in ["CQ K1ABC FN42", "W9XYZ K1ABC -12", "W9XYZ K1ABC RR73"] {
             let got = loop_back(m, msg);
-            assert!(
-                got.iter().any(|g| g == msg),
-                "{}: sent {msg:?}, decoded {got:?}",
-                m.name()
-            );
+            assert!(got.iter().any(|g| g == msg), "{}: sent {msg:?}, decoded {got:?}", m.name());
         }
     }
 }
 
 #[test]
 fn a_late_burst_is_refused_and_the_plan_is_above_the_dial() {
-    let b = Burst {
-        mode: SlotMode::Ft8,
-        msg: "CQ K1ABC FN42".into(),
-        dial_hz: 14.074e6,
-        audio_hz: 1500.0,
-        slot_start: T,
-        now: T + 0.1,
-    };
+    let b = Burst { mode: SlotMode::Ft8, msg: "CQ K1ABC FN42".into(), dial_hz: 14.074e6, audio_hz: 1500.0, slot_start: T, now: T + 0.1 };
     let s = b.samples(0.5).unwrap();
     assert!(s.len() as f64 / onair_mode_wsjt::common::AUDIO_RATE > 12.0);
     let late = Burst { now: T + 7.0, ..b };
@@ -96,11 +78,7 @@ fn cq_reply_report_rr73_log_through_the_page() {
     p.eng.start_cq(T);
     step(&mut p, T + 0.2, &[]);
     assert!(p.running.is_none(), "not armed: nothing starts");
-    assert!(
-        p.last_tx.starts_with("Not sent (not armed): CQ K1ABC FN42"),
-        "{}",
-        p.last_tx
-    );
+    assert!(p.last_tx.starts_with("Not sent (not armed): CQ K1ABC FN42"), "{}", p.last_tx);
     assert_eq!(p.slots.get(&slot_index(T + 0.01, 15.0)), Some(&'F'));
     // the operator side of the sequence, as if each burst went out
     p.eng.tx_sent(T);
@@ -114,14 +92,7 @@ fn cq_reply_report_rr73_log_through_the_page() {
     {
         let h = hub.borrow();
         assert_eq!(h.inbox.len(), 1);
-        assert_eq!(
-            (
-                h.inbox[0].call.as_str(),
-                h.inbox[0].rst_sent.as_str(),
-                h.inbox[0].rst_rcvd.as_str()
-            ),
-            ("W9XYZ", "-12", "-08")
-        );
+        assert_eq!((h.inbox[0].call.as_str(), h.inbox[0].rst_sent.as_str(), h.inbox[0].rst_rcvd.as_str()), ("W9XYZ", "-12", "-08"));
     }
     // Halt stops everything and disarms
     p.armed = true;

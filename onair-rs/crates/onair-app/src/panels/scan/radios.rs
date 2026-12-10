@@ -11,9 +11,7 @@ use super::super::{Panel, PanelCtx, PanelGroup};
 use super::shared::Sh;
 use egui::{Color32, RichText, Ui};
 use onair_core::SourceKind;
-use onair_scan::fastscan::{
-    RadioProfile, ceiling_mhz_per_s, radio_for_source, radio_profiles, whole_span,
-};
+use onair_scan::fastscan::{RadioProfile, ceiling_mhz_per_s, radio_for_source, radio_profiles, whole_span};
 
 pub(super) struct RadiosPanel {
     sh: Sh,
@@ -41,11 +39,7 @@ fn source_text(k: &SourceKind) -> String {
 pub(super) fn figures(r: &RadioProfile) -> (String, String, String) {
     let span = whole_span(r);
     (
-        format!(
-            "{} - {} MHz",
-            trim(span.lo_hz / 1e6),
-            trim(span.hi_hz / 1e6)
-        ),
+        format!("{} - {} MHz", trim(span.lo_hz / 1e6), trim(span.hi_hz / 1e6)),
         format!("{:.1} MHz", r.rate_hz * r.usable_frac / 1e6),
         format!("{:.1} MHz/s", ceiling_mhz_per_s(r, r.min_dwell_s)),
     )
@@ -75,9 +69,7 @@ impl Panel for RadiosPanel {
             ui.set_min_width(360.0);
             match cx.source {
                 None => {
-                    ui.label(
-                        RichText::new("No radio yet: start the receiver on the RX tab.").weak(),
-                    );
+                    ui.label(RichText::new("No radio yet: start the receiver on the RX tab.").weak());
                 }
                 Some(k) => {
                     let r = radio_for_source(k);
@@ -109,36 +101,21 @@ impl Panel for RadiosPanel {
         );
         ui.add_space(8.0);
         ui.label(RichText::new("Radio families that the sweep knows").strong());
-        egui::Grid::new("radio-families")
-            .striped(true)
-            .num_columns(6)
-            .spacing([16.0, 3.0])
-            .show(ui, |ui| {
-                for h in [
-                    "Radio",
-                    "Span",
-                    "Usable per step",
-                    "Settle",
-                    "Sweep (ceiling)",
-                    "Firmware sweep",
-                ] {
-                    ui.label(RichText::new(h).strong());
-                }
+        egui::Grid::new("radio-families").striped(true).num_columns(6).spacing([16.0, 3.0]).show(ui, |ui| {
+            for h in ["Radio", "Span", "Usable per step", "Settle", "Sweep (ceiling)", "Firmware sweep"] {
+                ui.label(RichText::new(h).strong());
+            }
+            ui.end_row();
+            for r in radio_profiles() {
+                let (span, usable, speed) = figures(&r);
+                ui.label(&r.name);
+                ui.label(span);
+                ui.label(usable);
+                ui.label(format!("{:.1} ms", r.settle_s * 1e3));
+                ui.label(speed);
+                ui.label(if r.native_sweep { "yes (not ported)" } else { "-" });
                 ui.end_row();
-                for r in radio_profiles() {
-                    let (span, usable, speed) = figures(&r);
-                    ui.label(&r.name);
-                    ui.label(span);
-                    ui.label(usable);
-                    ui.label(format!("{:.1} ms", r.settle_s * 1e3));
-                    ui.label(speed);
-                    ui.label(if r.native_sweep {
-                        "yes (not ported)"
-                    } else {
-                        "-"
-                    });
-                    ui.end_row();
-                }
-            });
+            }
+        });
     }
 }

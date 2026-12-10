@@ -18,11 +18,7 @@ const OPEN_KEY: &str = "onair-rx-open";
 
 /// The storage key of receiver `id`: the first receiver uses the plain key.
 pub fn rx_key(key: &str, id: u8) -> String {
-    if id <= 1 {
-        key.to_owned()
-    } else {
-        format!("{key}.rx{id}")
-    }
+    if id <= 1 { key.to_owned() } else { format!("{key}.rx{id}") }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,18 +42,8 @@ pub struct Receivers {
 impl Receivers {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> Receivers {
         let (shot, no_engine) = (opts.screenshot.is_some(), opts.no_engine);
-        let mut r = Receivers {
-            apps: vec![OnAirApp::new(cc, opts)],
-            shown: 1,
-            heard: 1,
-            no_engine,
-            shot,
-        };
-        let mask = cc
-            .storage
-            .filter(|_| !shot)
-            .and_then(|st| eframe::get_value::<u32>(st, OPEN_KEY))
-            .unwrap_or(0);
+        let mut r = Receivers { apps: vec![OnAirApp::new(cc, opts)], shown: 1, heard: 1, no_engine, shot };
+        let mask = cc.storage.filter(|_| !shot).and_then(|st| eframe::get_value::<u32>(st, OPEN_KEY)).unwrap_or(0);
         for id in 2..=MAX_RECEIVERS {
             if mask & (1 << id) != 0 {
                 r.open(&cc.egui_ctx, cc.storage, id);
@@ -67,10 +53,7 @@ impl Receivers {
     }
 
     fn open(&mut self, ctx: &egui::Context, storage: Option<&dyn eframe::Storage>, id: u8) {
-        let opts = Options {
-            no_engine: self.no_engine,
-            ..Options::default()
-        };
+        let opts = Options { no_engine: self.no_engine, ..Options::default() };
         self.apps.push(OnAirApp::with_id(ctx, storage, opts, id));
         self.apps.sort_by_key(|a| a.rx_id);
     }
@@ -109,79 +92,33 @@ impl Receivers {
                 let id = a.rx_id;
                 let (running, what) = a.rx_summary();
                 let (dot_rect, _) = ui.allocate_exact_size(vec2(14.0, 22.0), Sense::hover());
-                let dot = if running {
-                    Color32::from_rgb(110, 200, 120)
-                } else {
-                    Color32::from_gray(110)
-                };
+                let dot = if running { Color32::from_rgb(110, 200, 120) } else { Color32::from_gray(110) };
                 ui.painter().circle_filled(dot_rect.center(), 3.5, dot);
                 let chip = egui::Button::selectable(self.shown == id, format!("RX {id}  {what}"));
-                let tip = if running {
-                    "Receiving. Select to show this receiver."
-                } else {
-                    "Stopped. Select to show this receiver."
-                };
+                let tip = if running { "Receiving. Select to show this receiver." } else { "Stopped. Select to show this receiver." };
                 if ui.add(chip).on_hover_text(tip).clicked() {
                     act = Some(Act::Select(id));
                 }
                 let heard = self.heard == id;
-                let icon = if heard {
-                    Icon::Speaker
-                } else {
-                    Icon::SpeakerOff
-                };
-                if icon_button(
-                    ui,
-                    icon,
-                    &format!("Hear RX {id}"),
-                    false,
-                    heard,
-                    vec2(26.0, 22.0),
-                    None,
-                )
-                .on_hover_text(
-                    "Only one receiver plays its sound at a time: select to hear this one",
-                )
-                .clicked()
+                let icon = if heard { Icon::Speaker } else { Icon::SpeakerOff };
+                if icon_button(ui, icon, &format!("Hear RX {id}"), false, heard, vec2(26.0, 22.0), None)
+                    .on_hover_text("Only one receiver plays its sound at a time: select to hear this one")
+                    .clicked()
                 {
                     act = Some(Act::Hear(id));
                 }
                 if id > 1
-                    && icon_button(
-                        ui,
-                        Icon::Close,
-                        &format!("Close RX {id}"),
-                        false,
-                        false,
-                        vec2(22.0, 22.0),
-                        None,
-                    )
-                    .on_hover_text("Close this receiver: it stops and lets its radio go")
-                    .clicked()
+                    && icon_button(ui, Icon::Close, &format!("Close RX {id}"), false, false, vec2(22.0, 22.0), None)
+                        .on_hover_text("Close this receiver: it stops and lets its radio go")
+                        .clicked()
                 {
                     act = Some(Act::Close(id));
                 }
                 ui.separator();
             }
             let room = self.apps.len() < usize::from(MAX_RECEIVERS) && !self.shot;
-            let add = ui
-                .add_enabled_ui(room, |ui| {
-                    icon_button(
-                        ui,
-                        Icon::Plus,
-                        "Add a receiver",
-                        false,
-                        false,
-                        vec2(26.0, 22.0),
-                        None,
-                    )
-                })
-                .inner;
-            let tip = if room {
-                "Add a receiver: another radio with its own mode. Each receiver uses more CPU."
-            } else {
-                "The most receivers are open"
-            };
+            let add = ui.add_enabled_ui(room, |ui| icon_button(ui, Icon::Plus, "Add a receiver", false, false, vec2(26.0, 22.0), None)).inner;
+            let tip = if room { "Add a receiver: another radio with its own mode. Each receiver uses more CPU." } else { "The most receivers are open" };
             if add.on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
                 act = Some(Act::Add);
             }
@@ -227,11 +164,7 @@ impl eframe::App for Receivers {
         for a in &mut self.apps {
             a.save(storage);
         }
-        let mask = self
-            .apps
-            .iter()
-            .filter(|a| a.rx_id > 1)
-            .fold(0u32, |m, a| m | 1 << a.rx_id);
+        let mask = self.apps.iter().filter(|a| a.rx_id > 1).fold(0u32, |m, a| m | 1 << a.rx_id);
         eframe::set_value(storage, OPEN_KEY, &mask);
     }
 
@@ -259,29 +192,14 @@ mod tests {
     fn the_row_adds_selects_and_closes_receivers() {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx);
-        let mut rx = Receivers::new(
-            &cc,
-            Options {
-                no_engine: true,
-                ..Options::default()
-            },
-        );
+        let mut rx = Receivers::new(&cc, Options { no_engine: true, ..Options::default() });
         let mut frame = eframe::Frame::_new_kittest();
         // the check of the names is for the tests of the parts; this one is of the row
-        let mut h = Harness::builder()
-            .with_size(vec2(1400.0, 840.0))
-            .with_accessibility_check(false)
-            .build_ui(move |ui| {
-                rx.ui(ui, &mut frame);
-                ui.ctx().data_mut(|d| {
-                    d.insert_temp(egui::Id::NULL, (rx.apps.len(), rx.shown, rx.heard))
-                });
-            });
-        let state = |h: &Harness<'_>| {
-            h.ctx
-                .data(|d| d.get_temp::<(usize, u8, u8)>(egui::Id::NULL))
-                .unwrap()
-        };
+        let mut h = Harness::builder().with_size(vec2(1400.0, 840.0)).with_accessibility_check(false).build_ui(move |ui| {
+            rx.ui(ui, &mut frame);
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::NULL, (rx.apps.len(), rx.shown, rx.heard)));
+        });
+        let state = |h: &Harness<'_>| h.ctx.data(|d| d.get_temp::<(usize, u8, u8)>(egui::Id::NULL)).unwrap();
         h.run();
         assert_eq!(state(&h), (1, 1, 1));
         h.get_by_label("Add a receiver").click();

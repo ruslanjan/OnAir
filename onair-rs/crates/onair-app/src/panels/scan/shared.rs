@@ -13,8 +13,7 @@ use std::rc::Rc;
 pub(super) const MAX_LOG: usize = 5000;
 
 /// The hunt list when nothing was saved.
-pub(super) const DEFAULT_LIST: &str =
-    "freq_mhz,mode,name,step_khz\n# 446.00625,nfm,PMR 1\n# 446.0-446.2,nfm,PMR band,12.5\n";
+pub(super) const DEFAULT_LIST: &str = "freq_mhz,mode,name,step_khz\n# 446.00625,nfm,PMR 1\n# 446.0-446.2,nfm,PMR band,12.5\n";
 
 pub(super) struct ScanShared {
     /// The channel list of the hunt (CSV, as typed). Hunt and Lists edit it.
@@ -32,13 +31,7 @@ pub(super) struct ScanShared {
 
 impl Default for ScanShared {
     fn default() -> Self {
-        ScanShared {
-            list_csv: DEFAULT_LIST.into(),
-            hunt_request: None,
-            log: VecDeque::new(),
-            sweep_radio: String::new(),
-            sweeping: false,
-        }
+        ScanShared { list_csv: DEFAULT_LIST.into(), hunt_request: None, log: VecDeque::new(), sweep_radio: String::new(), sweeping: false }
     }
 }
 

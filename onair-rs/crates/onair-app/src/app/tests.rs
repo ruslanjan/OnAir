@@ -8,13 +8,7 @@ use eframe::App as _;
 use onair_core::{Decode, ImageOut, Param, RxStatus, TableOut, TextOut};
 
 fn input() -> egui::RawInput {
-    egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(1400.0, 840.0),
-        )),
-        ..Default::default()
-    }
+    egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 840.0))), ..Default::default() }
 }
 
 /// Run whole frames without a window: the layout, the plot, the waterfall
@@ -23,13 +17,7 @@ fn input() -> egui::RawInput {
 fn headless_frames() {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-    let mut app = OnAirApp::new(
-        &cc,
-        Options {
-            no_engine: true,
-            ..Options::default()
-        },
-    );
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
     let mut frame = eframe::Frame::_new_kittest();
     for i in 0..40u64 {
         if i == 10 {
@@ -43,18 +31,10 @@ fn headless_frames() {
                 mode: Some(ModeId("fm")),
                 spectrum,
                 spectrum_seq: i,
-                status: RxStatus {
-                    locked: true,
-                    level_db: -20.0,
-                    snr_db: Some(30.0),
-                    text: "stereo".into(),
-                    decodes: 1,
-                },
+                status: RxStatus { locked: true, level_db: -20.0, snr_db: Some(30.0), text: "stereo".into(), decodes: 1 },
                 ..Snapshot::default()
             });
-            app.decodes.log.extend(
-                (0..50).map(|k| Decode::new(ModeId("ais"), format!("ship {k}")).field("mmsi", k)),
-            );
+            app.decodes.log.extend((0..50).map(|k| Decode::new(ModeId("ais"), format!("ship {k}")).field("mmsi", k)));
             app.decodes.selected = Some(3);
             app.s.peak_hold = true;
             let snap = Arc::make_mut(&mut app.snap);
@@ -77,14 +57,9 @@ fn headless_frames() {
                 key: "stations".into(),
                 title: "Stations".into(),
                 columns: vec!["PI".into(), "Name".into()],
-                rows: (0..300)
-                    .map(|k| vec![format!("{k:04X}"), "RADIO".into()])
-                    .collect(),
+                rows: (0..300).map(|k| vec![format!("{k:04X}"), "RADIO".into()]).collect(),
             })]);
-            app.text.push(vec![TextOut {
-                channel: "RT".into(),
-                text: "radiotext\n".into(),
-            }]);
+            app.text.push(vec![TextOut { channel: "RT".into(), text: "radiotext\n".into() }]);
         }
         match i {
             12 => app.tab = Tab::Params,
@@ -103,9 +78,7 @@ fn headless_frames() {
                 app.s.zoom = 8.0;
                 app.s.simple = false;
                 app.settings_window.open = true;
-                app.s
-                    .params
-                    .insert("fm".into(), [("k".to_owned(), "v".to_owned())].into());
+                app.s.params.insert("fm".into(), [("k".to_owned(), "v".to_owned())].into());
                 app.reset_mode();
                 assert!(app.s.params.is_empty() && app.sent.mode.is_none());
             }
@@ -143,18 +116,8 @@ fn headless_frames() {
 fn offset_is_snapped_and_clamped() {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx);
-    let mut app = OnAirApp::new(
-        &cc,
-        Options {
-            no_engine: true,
-            ..Options::default()
-        },
-    );
-    app.snap = Arc::new(Snapshot {
-        center: 100e6,
-        sample_rate: 2.4e6,
-        ..Snapshot::default()
-    });
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+    app.snap = Arc::new(Snapshot { center: 100e6, sample_rate: 2.4e6, ..Snapshot::default() });
     app.set_offset(123_456.0);
     assert_eq!(app.s.offset, 120_000.0);
     app.set_offset(5e6);
@@ -166,13 +129,7 @@ fn a_mode_change_keeps_the_frequency() {
     use crate::settings::{SourceType, default_frequency};
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx);
-    let mut app = OnAirApp::new(
-        &cc,
-        Options {
-            no_engine: true,
-            ..Options::default()
-        },
-    );
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
     let adsb = onair_core::ModeId("adsb");
     assert!(onair_modes::registry::info(adsb).is_some());
     // a radio: the centre and the offset stay
@@ -194,13 +151,7 @@ fn commands_palette_and_panel_windows() {
     use super::view_menu::Cmd;
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-    let mut app = OnAirApp::new(
-        &cc,
-        Options {
-            no_engine: true,
-            ..Options::default()
-        },
-    );
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
     let mut frame = eframe::Frame::_new_kittest();
     let mut run = |app: &mut OnAirApp| {
         let mut out = ctx.run_ui(input(), |ui| app.ui(ui, &mut frame));
@@ -209,10 +160,7 @@ fn commands_palette_and_panel_windows() {
     // the view goes back to its defaults; the frequency stays
     (app.s.zoom, app.s.show_left, app.s.auto_range, app.s.center) = (8.0, false, false, 433e6);
     app.run_cmd(&ctx, Cmd::ResetView);
-    assert_eq!(
-        (app.s.zoom, app.s.show_left, app.s.auto_range, app.s.center),
-        (1.0, true, true, 433e6)
-    );
+    assert_eq!((app.s.zoom, app.s.show_left, app.s.auto_range, app.s.center), (1.0, true, true, 433e6));
     // the palette lists commands, windows and modes, and runs them
     let items = app.palette_items();
     for kind in ["Command", "Tab", "Window", "Mode"] {
@@ -230,9 +178,7 @@ fn commands_palette_and_panel_windows() {
     run(&mut app);
     let top = app.extras.panel_top;
     assert!(top > 40.0, "{top}");
-    let r = ctx
-        .memory(|m| m.area_rect(egui::Id::unique(("platform-panel", "audio_recorder"))))
-        .expect("the window");
+    let r = ctx.memory(|m| m.area_rect(egui::Id::unique(("platform-panel", "audio_recorder")))).expect("the window");
     assert!(r.top() >= top - 0.5, "window {r:?}, top {top}");
 }
 
@@ -242,26 +188,14 @@ fn commands_palette_and_panel_windows() {
 fn panel_gain_follows_into_settings() {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-    let mut app = OnAirApp::new(
-        &cc,
-        Options {
-            no_engine: true,
-            ..Options::default()
-        },
-    );
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
     app.s.gain_auto = false;
     app.s.gain_db = 0.0;
-    let req = crate::panels::Requests {
-        commands: vec![onair_engine::Command::SetGain(None)],
-        ..Default::default()
-    };
+    let req = crate::panels::Requests { commands: vec![onair_engine::Command::SetGain(None)], ..Default::default() };
     app.apply_requests(req);
     assert!(app.s.gain_auto);
     assert_eq!(app.s.gain(), None);
-    let req = crate::panels::Requests {
-        commands: vec![onair_engine::Command::SetGain(Some(35.0))],
-        ..Default::default()
-    };
+    let req = crate::panels::Requests { commands: vec![onair_engine::Command::SetGain(Some(35.0))], ..Default::default() };
     app.apply_requests(req);
     assert!(!app.s.gain_auto);
     assert_eq!(app.s.gain(), Some(35.0));
@@ -274,13 +208,7 @@ fn panel_gain_follows_into_settings() {
 fn voice_tabs_draw_and_the_marker_follows_the_bandwidth() {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-    let mut app = OnAirApp::new(
-        &cc,
-        Options {
-            no_engine: true,
-            ..Options::default()
-        },
-    );
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
     let mut frame = eframe::Frame::_new_kittest();
     app.s.mode = ModeId("p25");
     let mut spectrum = vec![-95.0f32; 4096];
@@ -292,24 +220,10 @@ fn voice_tabs_draw_and_the_marker_follows_the_bandwidth() {
         mode: Some(ModeId("p25")),
         spectrum,
         spectrum_seq: 1,
-        status: RxStatus {
-            locked: true,
-            level_db: -35.0,
-            snr_db: Some(17.8),
-            text: "NAC 3D0".into(),
-            decodes: 3,
-        },
+        status: RxStatus { locked: true, level_db: -35.0, snr_db: Some(17.8), text: "NAC 3D0".into(), decodes: 3 },
         tables: Arc::new(vec![
-            Arc::new(onair_core::quality::quality_table(
-                "decoding well",
-                vec![("TSBK", "306 good, 1 failed CRC".into())],
-            )),
-            Arc::new(TableOut {
-                key: "p25_sites".into(),
-                title: "P25 sites".into(),
-                columns: vec!["Site".into()],
-                rows: vec![],
-            }),
+            Arc::new(onair_core::quality::quality_table("decoding well", vec![("TSBK", "306 good, 1 failed CRC".into())])),
+            Arc::new(TableOut { key: "p25_sites".into(), title: "P25 sites".into(), columns: vec!["Site".into()], rows: vec![] }),
         ]),
         ..Snapshot::default()
     });
@@ -323,9 +237,7 @@ fn voice_tabs_draw_and_the_marker_follows_the_bandwidth() {
         app.tab = tab;
         for _ in 0..12 {
             Arc::make_mut(&mut app.snap).spectrum_seq += 1;
-            ctx.run_ui(input(), |ui| app.ui(ui, &mut frame))
-                .textures_delta
-                .clear();
+            ctx.run_ui(input(), |ui| app.ui(ui, &mut frame)).textures_delta.clear();
         }
     }
     assert_eq!(app.calls.len(), 1);
@@ -333,12 +245,6 @@ fn voice_tabs_draw_and_the_marker_follows_the_bandwidth() {
     assert_eq!(app.receiver.carriers.list().len(), 1);
     // the marker: the mode's own width, then the receiver's setting
     assert_eq!(app.channel_band(), (-6_250.0, 6_250.0));
-    Arc::make_mut(&mut app.snap).params = vec![Param::float(
-        "bandwidth_khz",
-        "Bandwidth (kHz)",
-        25.0,
-        1.0,
-        40.0,
-    )];
+    Arc::make_mut(&mut app.snap).params = vec![Param::float("bandwidth_khz", "Bandwidth (kHz)", 25.0, 1.0, 40.0)];
     assert_eq!(app.channel_band(), (-12_500.0, 12_500.0));
 }

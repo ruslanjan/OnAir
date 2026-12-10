@@ -29,12 +29,7 @@ pub(super) enum AudioIn {
 }
 
 impl AudioIn {
-    pub(super) const ALL: [AudioIn; 4] = [
-        AudioIn::Microphone,
-        AudioIn::Wav,
-        AudioIn::Tone,
-        AudioIn::Silence,
-    ];
+    pub(super) const ALL: [AudioIn; 4] = [AudioIn::Microphone, AudioIn::Wav, AudioIn::Tone, AudioIn::Silence];
     pub(super) fn name(self) -> &'static str {
         match self {
             AudioIn::Microphone => "Microphone",
@@ -133,33 +128,18 @@ impl Saved {
     /// The form values of a mode (the defaults the first time).
     pub(super) fn values(&mut self, mode: &str) -> Option<&mut Values> {
         let f = msg::form(mode)?;
-        Some(
-            self.msg
-                .entry(mode.to_owned())
-                .or_insert_with(|| f.defaults()),
-        )
+        Some(self.msg.entry(mode.to_owned()).or_insert_with(|| f.defaults()))
     }
 
     /// The settings without the safety and the presets: what a preset keeps.
     pub(super) fn preset_body(&self) -> Saved {
-        Saved {
-            safety: SafetyConfig::default(),
-            presets: Vec::new(),
-            ..self.clone()
-        }
+        Saved { safety: SafetyConfig::default(), presets: Vec::new(), ..self.clone() }
     }
 
     /// Use a preset: everything but the safety settings and the presets.
     pub(super) fn apply(&mut self, p: &Saved) {
-        let keep = (
-            std::mem::take(&mut self.safety),
-            std::mem::take(&mut self.presets),
-        );
-        *self = Saved {
-            safety: keep.0,
-            presets: keep.1,
-            ..p.clone()
-        };
+        let keep = (std::mem::take(&mut self.safety), std::mem::take(&mut self.presets));
+        *self = Saved { safety: keep.0, presets: keep.1, ..p.clone() };
     }
 }
 

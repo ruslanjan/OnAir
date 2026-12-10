@@ -27,16 +27,8 @@ pub(super) type SubTab = (&'static str, &'static str, Show);
 
 /// The sub-tabs of the Scan tab (C++ `scan_view.cpp`).
 pub(super) const SCAN_TABS: &[SubTab] = &[
-    (
-        "Sweep",
-        "Sweep a frequency range: traces of the whole range and a list of the channels found",
-        Show::Panel("scan_fastscan", None),
-    ),
-    (
-        "Hunt",
-        "Scan a channel list: stop on a signal, lockouts, hit log",
-        Show::Panel("scan_scanner", None),
-    ),
+    ("Sweep", "Sweep a frequency range: traces of the whole range and a list of the channels found", Show::Panel("scan_fastscan", None)),
+    ("Hunt", "Scan a channel list: stop on a signal, lockouts, hit log", Show::Panel("scan_scanner", None)),
     (
         "Channels",
         "The listening set",
@@ -44,88 +36,32 @@ pub(super) const SCAN_TABS: &[SubTab] = &[
             "Not ported yet: the listening set (the channels that the hunt opens, with mute, solo and record) is not in the Rust port. The channels that the sweep finds are in Sweep.",
         ),
     ),
-    (
-        "Radios",
-        "The radio that scans, and what each radio family can do",
-        Show::Panel("scan_radios", None),
-    ),
-    (
-        "Lists",
-        "The channel lists of the hunt",
-        Show::Panel("scan_lists", None),
-    ),
-    (
-        "Log",
-        "Every hit of the sweep and the hunt",
-        Show::Panel("scan_log", None),
-    ),
+    ("Radios", "The radio that scans, and what each radio family can do", Show::Panel("scan_radios", None)),
+    ("Lists", "The channel lists of the hunt", Show::Panel("scan_lists", None)),
+    ("Log", "Every hit of the sweep and the hunt", Show::Panel("scan_log", None)),
     (
         "Learn",
         "Watchlists, automation rules and decode triggers",
-        Show::Stack(&[
-            ("Watchlists", "scan_watchlists"),
-            ("Automation rules", "scan_rules"),
-            ("Decode triggers", "scan_triggers"),
-        ]),
+        Show::Stack(&[("Watchlists", "scan_watchlists"), ("Automation rules", "scan_rules"), ("Decode triggers", "scan_triggers")]),
     ),
 ];
 
 /// The sub-tabs of the Ham tab (C++ `ham_ui.cpp`), then the ham panels
 /// that the C++ app has in other places.
 pub(super) const HAM_TABS: &[SubTab] = &[
-    (
-        "Operate",
-        "Weak-signal operating (FT8, FT4 ...): the decodes, CQ, the auto-sequence, the TX slots",
-        Show::Panel("ham_operate", None),
-    ),
+    ("Operate", "Weak-signal operating (FT8, FT4 ...): the decodes, CQ, the auto-sequence, the TX slots", Show::Panel("ham_operate", None)),
     ("Log", "The logbook", Show::Panel("ham_log", None)),
-    (
-        "Awards",
-        "DXCC, WAS and the other awards of the logbook",
-        Show::Panel("ham_log", Some("awards")),
-    ),
+    ("Awards", "DXCC, WAS and the other awards of the logbook", Show::Panel("ham_log", Some("awards"))),
     ("Map", "The map", Show::Panel("geo_map", None)),
-    (
-        "Spots",
-        "The stations heard by your own decoders",
-        Show::Panel("ham_heard", None),
-    ),
-    (
-        "Cluster",
-        "The DX cluster connection and its spots",
-        Show::Panel("ham_spots", None),
-    ),
-    (
-        "Contest",
-        "Contest mode: exchange, dupes, serials, score, Cabrillo",
-        Show::Panel("ham_contest", None),
-    ),
-    (
-        "Activate",
-        "POTA, SOTA and WWFF activations",
-        Show::Panel("ham_activate", None),
-    ),
-    (
-        "Guide",
-        "A guide to the ham pages",
-        Show::Panel("ham_guide", None),
-    ),
-    (
-        "APRS",
-        "APRS stations and messages",
-        Show::Panel("ham_aprs", None),
-    ),
+    ("Spots", "The stations heard by your own decoders", Show::Panel("ham_heard", None)),
+    ("Cluster", "The DX cluster connection and its spots", Show::Panel("ham_spots", None)),
+    ("Contest", "Contest mode: exchange, dupes, serials, score, Cabrillo", Show::Panel("ham_contest", None)),
+    ("Activate", "POTA, SOTA and WWFF activations", Show::Panel("ham_activate", None)),
+    ("Guide", "A guide to the ham pages", Show::Panel("ham_guide", None)),
+    ("APRS", "APRS stations and messages", Show::Panel("ham_aprs", None)),
     ("Keyer", "The CW keyer", Show::Panel("ham_keyer", None)),
-    (
-        "Antenna",
-        "Antenna design",
-        Show::Panel("ham_antenna", None),
-    ),
-    (
-        "Repeaters",
-        "Repeaters near you",
-        Show::Panel("ham_repeaters", None),
-    ),
+    ("Antenna", "Antenna design", Show::Panel("ham_antenna", None)),
+    ("Repeaters", "Repeaters near you", Show::Panel("ham_repeaters", None)),
     ("Winlink", "Winlink mail", Show::Panel("ham_winlink", None)),
     ("EchoLink", "EchoLink", Show::Panel("ham_echolink", None)),
 ];
@@ -141,12 +77,9 @@ impl OnAirApp {
         match self.s.workspace {
             Workspace::Rx => {}
             Workspace::Tx => {
-                egui::ScrollArea::vertical()
-                    .id_salt("tx-page")
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        self.show(ui, Show::Panel("tx_transmit", None));
-                    });
+                egui::ScrollArea::vertical().id_salt("tx-page").auto_shrink([false, false]).show(ui, |ui| {
+                    self.show(ui, Show::Panel("tx_transmit", None));
+                });
             }
             Workspace::Ham => {
                 // the ham header (mode, band, station, Arm TX) above the sub-tabs, as in the C++ app
@@ -169,11 +102,7 @@ impl OnAirApp {
         let cur = tab_index(tabs, name);
         ui.horizontal_wrapped(|ui| {
             for (i, (n, tip, _)) in tabs.iter().enumerate() {
-                if ui
-                    .selectable_label(i == cur, *n)
-                    .on_hover_text(*tip)
-                    .clicked()
-                {
+                if ui.selectable_label(i == cur, *n).on_hover_text(*tip).clicked() {
                     *name = (*n).to_owned();
                 }
             }
@@ -189,10 +118,7 @@ impl OnAirApp {
             self.show(ui, show);
             return;
         }
-        egui::ScrollArea::vertical()
-            .id_salt((salt, "page", cur))
-            .auto_shrink([false, false])
-            .show(ui, |ui| self.show(ui, show));
+        egui::ScrollArea::vertical().id_salt((salt, "page", cur)).auto_shrink([false, false]).show(ui, |ui| self.show(ui, show));
     }
 
     fn show(&mut self, ui: &mut Ui, show: Show) {
@@ -204,12 +130,9 @@ impl OnAirApp {
             }
             Show::Stack(list) => {
                 for (title, id) in list {
-                    egui::CollapsingHeader::new(*title)
-                        .id_salt(("stack", *id))
-                        .default_open(true)
-                        .show(ui, |ui| {
-                            self.show(ui, Show::Panel(id, None));
-                        });
+                    egui::CollapsingHeader::new(*title).id_salt(("stack", *id)).default_open(true).show(ui, |ui| {
+                        self.show(ui, Show::Panel(id, None));
+                    });
                 }
             }
             Show::NotPorted(text) => {

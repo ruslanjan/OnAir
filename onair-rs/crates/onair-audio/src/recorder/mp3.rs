@@ -29,8 +29,7 @@ struct Api {
     set_brate: SetFn,
     set_quality: SetFn,
     init_params: unsafe extern "C" fn(*mut c_void) -> c_int,
-    encode:
-        unsafe extern "C" fn(*mut c_void, *const i16, *const i16, c_int, *mut u8, c_int) -> c_int,
+    encode: unsafe extern "C" fn(*mut c_void, *const i16, *const i16, c_int, *mut u8, c_int) -> c_int,
     encode_inter: unsafe extern "C" fn(*mut c_void, *const i16, c_int, *mut u8, c_int) -> c_int,
     flush: unsafe extern "C" fn(*mut c_void, *mut u8, c_int) -> c_int,
     close: unsafe extern "C" fn(*mut c_void) -> c_int,
@@ -51,9 +50,7 @@ const NAMES: &[&str] = &[
 fn load() -> Option<Api> {
     // SAFETY: LAME is a plain C library without load-time side effects; the
     // function types below are those of its public header (lame.h).
-    let lib = NAMES
-        .iter()
-        .find_map(|n| unsafe { Library::new(*n) }.ok())?;
+    let lib = NAMES.iter().find_map(|n| unsafe { Library::new(*n) }.ok())?;
     macro_rules! sym {
         ($name:literal) => {
             // SAFETY: the type of each field is the C prototype of the name.
@@ -103,9 +100,7 @@ unsafe impl Send for Mp3Writer {}
 
 impl Mp3Writer {
     pub fn create(path: &Path, rate: u32, channels: u16) -> Result<Mp3Writer> {
-        let api = api().ok_or_else(|| {
-            Error::other("MP3 needs the LAME library (libmp3lame), which is not installed")
-        })?;
+        let api = api().ok_or_else(|| Error::other("MP3 needs the LAME library (libmp3lame), which is not installed"))?;
         let channels = channels.clamp(1, 2);
         let out = BufWriter::new(File::create(path)?);
         // SAFETY: the handle comes from lame_init and is checked for null;
@@ -125,19 +120,9 @@ impl Mp3Writer {
         if !ok {
             // SAFETY: the handle is valid and not used after this.
             unsafe { (api.close)(gf) };
-            return Err(Error::other(format!(
-                "LAME does not accept {rate} Hz audio"
-            )));
+            return Err(Error::other(format!("LAME does not accept {rate} Hz audio")));
         }
-        Ok(Mp3Writer {
-            api,
-            gf,
-            out,
-            channels,
-            bytes: 0,
-            pcm: Vec::new(),
-            buf: Vec::new(),
-        })
+        Ok(Mp3Writer { api, gf, out, channels, bytes: 0, pcm: Vec::new(), buf: Vec::new() })
     }
 
     pub fn channels(&self) -> u16 {
@@ -165,14 +150,7 @@ impl Mp3Writer {
             if self.channels == 2 {
                 (self.api.encode_inter)(self.gf, self.pcm.as_ptr(), n, self.buf.as_mut_ptr(), size)
             } else {
-                (self.api.encode)(
-                    self.gf,
-                    self.pcm.as_ptr(),
-                    std::ptr::null(),
-                    n,
-                    self.buf.as_mut_ptr(),
-                    size,
-                )
+                (self.api.encode)(self.gf, self.pcm.as_ptr(), std::ptr::null(), n, self.buf.as_mut_ptr(), size)
             }
         };
         self.put(r)

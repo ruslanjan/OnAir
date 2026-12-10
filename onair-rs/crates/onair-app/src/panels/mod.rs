@@ -74,15 +74,8 @@ pub enum PanelGroup {
 }
 
 impl PanelGroup {
-    pub const ALL: [PanelGroup; 7] = [
-        PanelGroup::Radio,
-        PanelGroup::Scan,
-        PanelGroup::Data,
-        PanelGroup::Map,
-        PanelGroup::Tools,
-        PanelGroup::Ham,
-        PanelGroup::Network,
-    ];
+    pub const ALL: [PanelGroup; 7] =
+        [PanelGroup::Radio, PanelGroup::Scan, PanelGroup::Data, PanelGroup::Map, PanelGroup::Tools, PanelGroup::Ham, PanelGroup::Network];
 
     /// The menu title.
     pub fn name(self) -> &'static str {
@@ -272,10 +265,7 @@ impl PanelCtx<'_> {
 
     /// Keep a frequency in the memories.
     pub fn add_memory(&mut self, m: NewMemory) {
-        if m.freq_hz.is_finite()
-            && m.freq_hz > 0.0
-            && self.requests.memories.len() < MAX_PANEL_COMMANDS
-        {
+        if m.freq_hz.is_finite() && m.freq_hz > 0.0 && self.requests.memories.len() < MAX_PANEL_COMMANDS {
             self.requests.memories.push(m);
         }
     }
@@ -292,14 +282,7 @@ impl PanelCtx<'_> {
     /// and the mode, so the top bar follows. False when too many this frame.
     pub fn send(&mut self, c: Command) -> bool {
         if self.requests.commands.len() >= MAX_PANEL_COMMANDS
-            || matches!(
-                c,
-                Command::Shutdown
-                    | Command::SetCenter(_)
-                    | Command::SetOffset(_)
-                    | Command::SetMode(_)
-                    | Command::SetStation(_)
-            )
+            || matches!(c, Command::Shutdown | Command::SetCenter(_) | Command::SetOffset(_) | Command::SetMode(_) | Command::SetStation(_))
         {
             return false;
         }
@@ -323,13 +306,7 @@ mod tests {
         let mut seen = HashSet::new();
         for p in all() {
             let id = p.id();
-            assert!(
-                !id.is_empty()
-                    && id
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
-                "bad panel id {id:?}"
-            );
+            assert!(!id.is_empty() && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'), "bad panel id {id:?}");
             assert!(seen.insert(id), "panel id {id} twice");
             assert!(!p.title().is_empty());
         }
@@ -380,26 +357,12 @@ mod tests {
         use eframe::App as _;
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        let mut app = OnAirApp::new(
-            &cc,
-            Options {
-                no_engine: true,
-                ..Options::default()
-            },
-        );
-        let demo = Demo {
-            tap: None,
-            injector: None,
-            seen: 0,
-            drawn: false,
-        };
+        let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+        let demo = Demo { tap: None, injector: None, seen: 0, drawn: false };
         app.test_add_panel(Box::new(demo), true);
         let mut frame = eframe::Frame::_new_kittest();
         let input = || egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(1400.0, 840.0),
-            )),
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 840.0))),
             ..Default::default()
         };
         for i in 0..5 {

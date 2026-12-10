@@ -59,8 +59,8 @@ pub use tap::FastScanTap;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod tests_qualify;
-#[cfg(test)]
 mod tests_tap;
 #[cfg(test)]
 mod tests_width;
+#[cfg(test)]
+mod tests_qualify;

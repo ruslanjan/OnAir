@@ -15,14 +15,12 @@ use onair_engine::{AudioProfile, CleanupBank, CleanupStats};
 type State = (CleanupBank, bool);
 
 fn harness(mode: &'static str, advanced: bool) -> Harness<'static, State> {
-    Harness::builder()
-        .with_size(egui::vec2(560.0, 520.0))
-        .build_ui_state(
-            move |ui, (bank, adv): &mut State| {
-                popup_ui(ui, bank, adv, ModeId(mode), &CleanupStats::default());
-            },
-            (CleanupBank::default(), advanced),
-        )
+    Harness::builder().with_size(egui::vec2(560.0, 520.0)).build_ui_state(
+        move |ui, (bank, adv): &mut State| {
+            popup_ui(ui, bank, adv, ModeId(mode), &CleanupStats::default());
+        },
+        (CleanupBank::default(), advanced),
+    )
 }
 
 /// The text that the "Settings for" box shows.
@@ -32,23 +30,11 @@ fn chosen(h: &Harness<'static, State>) -> String {
 
 #[test]
 fn texts() {
-    assert_eq!(
-        choice_text(AudioProfile::DigitalVoice, true),
-        "Automatic (Digital voice)"
-    );
+    assert_eq!(choice_text(AudioProfile::DigitalVoice, true), "Automatic (Digital voice)");
     assert_eq!(choice_text(AudioProfile::Nfm, false), "NFM / VHF / UHF");
-    assert_eq!(
-        stages_text(&AudioProfile::DigitalVoice.preset()),
-        "leveller"
-    );
-    assert_eq!(
-        stages_text(&AudioProfile::Off.preset()),
-        "Nothing is on for this kind of mode. See Advanced."
-    );
-    assert_eq!(
-        stages_text(&AudioProfile::Generic.preset()),
-        "noise reduction, auto notch, leveller"
-    );
+    assert_eq!(stages_text(&AudioProfile::DigitalVoice.preset()), "leveller");
+    assert_eq!(stages_text(&AudioProfile::Off.preset()), "Nothing is on for this kind of mode. See Advanced.");
+    assert_eq!(stages_text(&AudioProfile::Generic.preset()), "noise reduction, auto notch, leveller");
 }
 
 #[test]
@@ -64,10 +50,7 @@ fn basic_tab_turns_the_clean_up_on_for_the_kind_of_the_mode() {
     let s = h.state().0.get(AudioProfile::DigitalVoice);
     assert!(s.master && s.neural);
     // the other kinds are untouched
-    assert_eq!(
-        h.state().0.get(AudioProfile::Nfm),
-        AudioProfile::Nfm.preset()
-    );
+    assert_eq!(h.state().0.get(AudioProfile::Nfm), AudioProfile::Nfm.preset());
     h.get_by_label("leveller, voice noise remover");
     h.get_by_label("Advanced").click();
     h.run();
@@ -90,16 +73,9 @@ fn advanced_tab_edits_each_stage_and_resets_to_the_preset() {
     let mut h = harness("nfm", true);
     h.get_by_label("On").click();
     h.run();
-    for label in [
-        "Noise reduction",
-        "Manual notch",
-        "Remove CTCSS/DCS tone",
-        "Do not boost the noise between transmissions",
-        "Record the cleaned sound",
-    ] {
+    for label in ["Noise reduction", "Manual notch", "Remove CTCSS/DCS tone", "Do not boost the noise between transmissions", "Record the cleaned sound"] {
         // the sliders of a stage carry the name of its switch: take the switch
-        h.get_by(|n| n.role() == Role::CheckBox && n.label().as_deref() == Some(label))
-            .click();
+        h.get_by(|n| n.role() == Role::CheckBox && n.label().as_deref() == Some(label)).click();
         h.run();
     }
     let s = h.state().0.get(AudioProfile::Nfm);
@@ -121,43 +97,26 @@ fn settings_for_chooses_a_kind_for_the_mode_only() {
     h.get_by_label("SSB / HF").click();
     h.run();
     assert_eq!(h.state().0.profile_for("dmr"), (AudioProfile::Ssb, false));
-    assert_eq!(
-        h.state().0.profile_for("tetra"),
-        (AudioProfile::DigitalVoice, true)
-    );
+    assert_eq!(h.state().0.profile_for("tetra"), (AudioProfile::DigitalVoice, true));
     assert_eq!(chosen(&h), "SSB / HF");
     h.get_by_role(Role::ComboBox).click();
     h.run();
     h.get_by_label("Automatic").click();
     h.run();
-    assert_eq!(
-        h.state().0.profile_for("dmr"),
-        (AudioProfile::DigitalVoice, true)
-    );
+    assert_eq!(h.state().0.profile_for("dmr"), (AudioProfile::DigitalVoice, true));
 }
 
 #[test]
 fn the_button_next_to_the_volume_opens_the_pop_up() {
     let status = RxStatus::default();
     let stats = CleanupStats::default();
-    let mut h = Harness::builder()
-        .with_size(egui::vec2(1800.0, 500.0))
-        .build_ui_state(
-            |ui, (s, text): &mut (Settings, ToolbarText)| {
-                let st = ToolbarState {
-                    running: false,
-                    engine_ok: true,
-                    status: &status,
-                    recording: false,
-                    adc_peak_db: None,
-                    listen: 100e6,
-                    cleanup: &stats,
-                    starred: false,
-                };
-                toolbar(ui, s, &st, text);
-            },
-            (Settings::default(), ToolbarText::default()),
-        );
+    let mut h = Harness::builder().with_size(egui::vec2(1800.0, 500.0)).build_ui_state(
+        |ui, (s, text): &mut (Settings, ToolbarText)| {
+            let st = ToolbarState { running: false, engine_ok: true, status: &status, recording: false, adc_peak_db: None, listen: 100e6, cleanup: &stats, starred: false };
+            toolbar(ui, s, &st, text);
+        },
+        (Settings::default(), ToolbarText::default()),
+    );
     assert!(h.query_by_role(Role::ComboBox).is_none());
     h.get_by_label("Audio cleanup").click();
     h.run();
@@ -173,10 +132,7 @@ fn the_button_next_to_the_volume_opens_the_pop_up() {
     h.run();
     h.get_by_label("SSB / HF").click();
     h.run();
-    assert_eq!(
-        h.get_by_role(Role::ComboBox).value().as_deref(),
-        Some("SSB / HF")
-    );
+    assert_eq!(h.get_by_role(Role::ComboBox).value().as_deref(), Some("SSB / HF"));
     let s = &h.state().0;
     assert_eq!(s.cleanup.profile_for(s.mode.0), (AudioProfile::Ssb, false));
 }
@@ -198,8 +154,5 @@ fn the_bank_is_saved_and_repaired() {
     let fixed = bad.sanitized();
     assert_eq!(fixed.cleanup.profiles.len(), AudioProfile::ALL.len());
     assert_eq!(fixed.cleanup.profiles[1].nr_strength, 1.0);
-    assert_eq!(
-        fixed.cleanup.get(AudioProfile::Cw),
-        AudioProfile::Cw.preset()
-    );
+    assert_eq!(fixed.cleanup.get(AudioProfile::Cw), AudioProfile::Cw.preset());
 }

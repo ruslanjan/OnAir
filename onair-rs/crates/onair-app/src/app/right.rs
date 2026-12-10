@@ -8,9 +8,9 @@
 use super::{OnAirApp, Tab};
 use crate::widgets::outputs::tables_csv;
 use crate::widgets::receiver::{self, ReceiverCtx};
-use egui::{Color32, RichText, Ui};
 use onair_core::TableOut;
 use onair_core::quality::QUALITY_KEY;
+use egui::{Color32, RichText, Ui};
 use onair_modes::registry;
 use std::sync::Arc;
 
@@ -48,13 +48,7 @@ impl OnAirApp {
 
     /// Save the decodes (JSON lines) or the tables (CSV) to a file.
     fn save_tables(&mut self) {
-        let tables: Vec<Arc<TableOut>> = self
-            .snap
-            .tables
-            .iter()
-            .filter(|t| t.key != QUALITY_KEY)
-            .cloned()
-            .collect();
+        let tables: Vec<Arc<TableOut>> = self.snap.tables.iter().filter(|t| t.key != QUALITY_KEY).cloned().collect();
         if tables.is_empty() {
             self.save_message = Some(("No tables to save".to_owned(), true));
             return;
@@ -68,10 +62,7 @@ impl OnAirApp {
             return;
         };
         self.save_message = Some(match std::fs::write(&path, tables_csv(&tables)) {
-            Ok(()) => (
-                format!("Saved {} tables to {}", tables.len(), path.display()),
-                false,
-            ),
+            Ok(()) => (format!("Saved {} tables to {}", tables.len(), path.display()), false),
             Err(e) => (format!("Save failed: {e}"), true),
         });
     }
@@ -84,11 +75,7 @@ impl OnAirApp {
             if snap.running {
                 ui.colored_label(ok, "ON");
                 let st = &snap.status;
-                ui.label(if st.locked {
-                    "Receiving. Locked."
-                } else {
-                    "Receiving. Looking for a signal."
-                });
+                ui.label(if st.locked { "Receiving. Locked." } else { "Receiving. Looking for a signal." });
                 if ui.button("Stop").clicked() {
                     self.stop();
                 }
@@ -119,22 +106,12 @@ impl OnAirApp {
         });
         let mode = snap.mode.unwrap_or(self.s.mode);
         if let Some(info) = registry::info(mode) {
-            ui.label(RichText::new(info.name).strong())
-                .on_hover_text(format!("id: {}", info.id));
+            ui.label(RichText::new(info.name).strong()).on_hover_text(format!("id: {}", info.id));
             ui.add(egui::Label::new(RichText::new(info.blurb).weak().small()).wrap());
         }
         // the quality table belongs to the Receiver tab, not to the tables
-        let quality = if snap.mode == Some(mode) {
-            receiver::quality_of(&snap.tables)
-        } else {
-            None
-        };
-        let tables: Vec<Arc<TableOut>> = snap
-            .tables
-            .iter()
-            .filter(|t| t.key != QUALITY_KEY)
-            .cloned()
-            .collect();
+        let quality = if snap.mode == Some(mode) { receiver::quality_of(&snap.tables) } else { None };
+        let tables: Vec<Arc<TableOut>> = snap.tables.iter().filter(|t| t.key != QUALITY_KEY).cloned().collect();
         let voice = receiver::voice_codec(mode).is_some() || quality.is_some();
         if voice {
             self.calls.tick(std::time::SystemTime::now());
@@ -143,26 +120,14 @@ impl OnAirApp {
         }
         ui.separator();
 
-        let count = |n: usize| {
-            if n > 0 {
-                format!(" ({n})")
-            } else {
-                String::new()
-            }
-        };
+        let count = |n: usize| if n > 0 { format!(" ({n})") } else { String::new() };
         ui.horizontal_wrapped(|ui| {
             let tabs = [
                 (Tab::Params, format!("Settings{}", count(snap.params.len()))),
                 (Tab::Calls, format!("Calls{}", count(self.calls.len()))),
                 (Tab::Receiver, "Receiver".to_owned()),
-                (
-                    Tab::Decodes,
-                    format!("Decodes{}", count(self.decodes.log.len())),
-                ),
-                (
-                    Tab::Text,
-                    format!("Text{}", if self.text.is_empty() { "" } else { " *" }),
-                ),
+                (Tab::Decodes, format!("Decodes{}", count(self.decodes.log.len()))),
+                (Tab::Text, format!("Text{}", if self.text.is_empty() { "" } else { " *" })),
                 (Tab::Images, format!("Images{}", count(snap.images.len()))),
                 (Tab::Tables, format!("Tables{}", count(tables.len()))),
             ];

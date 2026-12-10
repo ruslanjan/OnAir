@@ -24,19 +24,12 @@ pub struct FreqView {
 
 impl Default for FreqView {
     fn default() -> Self {
-        FreqView {
-            zoom: 1.0,
-            pan: 0.0,
-        }
+        FreqView { zoom: 1.0, pan: 0.0 }
     }
 }
 
 fn sane_zoom(zoom: f32, max_zoom: f32) -> f32 {
-    if zoom.is_finite() {
-        zoom.clamp(1.0, max_zoom.max(1.0))
-    } else {
-        1.0
-    }
+    if zoom.is_finite() { zoom.clamp(1.0, max_zoom.max(1.0)) } else { 1.0 }
 }
 
 impl FreqView {
@@ -47,20 +40,13 @@ impl FreqView {
             return FreqView { zoom, pan: 0.0 };
         }
         let room = (band.rate - band.rate / f64::from(zoom)) / 2.0;
-        let pan = if self.pan.is_finite() {
-            self.pan.clamp(-room, room)
-        } else {
-            0.0
-        };
+        let pan = if self.pan.is_finite() { self.pan.clamp(-room, room) } else { 0.0 };
         FreqView { zoom, pan }
     }
 
     /// The part of `band` on the screen (the view must be clamped).
     pub fn visible(self, band: Band) -> Band {
-        Band {
-            center: band.center + self.pan,
-            rate: band.rate / f64::from(self.zoom.max(1.0)),
-        }
+        Band { center: band.center + self.pan, rate: band.rate / f64::from(self.zoom.max(1.0)) }
     }
 
     /// Zoom by `factor` (> 1 = closer) and keep the frequency `anchor` at the
@@ -73,26 +59,14 @@ impl FreqView {
         let zoom = sane_zoom(self.zoom * factor, max_zoom);
         let rate = band.rate / f64::from(zoom);
         // the anchor keeps its fraction of the view width
-        let frac = if old.rate > 0.0 {
-            (anchor - old.lo()) / old.rate
-        } else {
-            0.5
-        };
+        let frac = if old.rate > 0.0 { (anchor - old.lo()) / old.rate } else { 0.5 };
         let lo = anchor - frac * rate;
-        FreqView {
-            zoom,
-            pan: lo + rate / 2.0 - band.center,
-        }
-        .clamped(band, max_zoom)
+        FreqView { zoom, pan: lo + rate / 2.0 - band.center }.clamped(band, max_zoom)
     }
 
     /// Move the view by `delta` Hz (positive = to higher frequencies).
     pub fn panned(self, band: Band, delta: Hz, max_zoom: f32) -> FreqView {
-        FreqView {
-            zoom: self.zoom,
-            pan: self.pan + delta,
-        }
-        .clamped(band, max_zoom)
+        FreqView { zoom: self.zoom, pan: self.pan + delta }.clamped(band, max_zoom)
     }
 
     /// When `freq` is not on the screen, centre the view on it.
@@ -101,11 +75,7 @@ impl FreqView {
         if (v.lo()..=v.hi()).contains(&freq) {
             self
         } else {
-            FreqView {
-                zoom: self.zoom,
-                pan: freq - band.center,
-            }
-            .clamped(band, max_zoom)
+            FreqView { zoom: self.zoom, pan: freq - band.center }.clamped(band, max_zoom)
         }
     }
 }
@@ -137,10 +107,7 @@ pub fn bins_band(band: Band, n: usize, bins: &Range<usize>) -> Band {
     let bin = band.rate / n as f64;
     let lo = band.lo() + bins.start as f64 * bin;
     let rate = bins.len() as f64 * bin;
-    Band {
-        center: lo + rate / 2.0,
-        rate,
-    }
+    Band { center: lo + rate / 2.0, rate }
 }
 
 /// Whole steps of a mouse wheel. A wheel with notches gives one step per
@@ -164,50 +131,22 @@ pub fn wheel_steps(acc: &mut f32, lines: f32, points: f32, points_per_step: f32)
 mod tests {
     use super::*;
 
-    const B: Band = Band {
-        center: 100e6,
-        rate: 2e6,
-    };
+    const B: Band = Band { center: 100e6, rate: 2e6 };
 
     #[test]
     fn whole_band_at_zoom_one() {
-        let v = FreqView {
-            zoom: 1.0,
-            pan: 5e5,
-        }
-        .clamped(B, 64.0);
+        let v = FreqView { zoom: 1.0, pan: 5e5 }.clamped(B, 64.0);
         assert_eq!(v, FreqView::default());
         assert_eq!(v.visible(B), B);
-        let v = FreqView {
-            zoom: f32::NAN,
-            pan: f64::NAN,
-        }
-        .clamped(B, 64.0);
+        let v = FreqView { zoom: f32::NAN, pan: f64::NAN }.clamped(B, 64.0);
         assert_eq!(v, FreqView::default());
-        assert_eq!(
-            FreqView {
-                zoom: 500.0,
-                pan: 0.0
-            }
-            .clamped(B, 64.0)
-            .zoom,
-            64.0
-        );
+        assert_eq!(FreqView { zoom: 500.0, pan: 0.0 }.clamped(B, 64.0).zoom, 64.0);
     }
 
     #[test]
     fn pan_stays_in_band() {
-        let v = FreqView {
-            zoom: 4.0,
-            pan: 0.0,
-        };
-        assert_eq!(
-            v.visible(B),
-            Band {
-                center: 100e6,
-                rate: 5e5
-            }
-        );
+        let v = FreqView { zoom: 4.0, pan: 0.0 };
+        assert_eq!(v.visible(B), Band { center: 100e6, rate: 5e5 });
         let r = v.panned(B, 1e5, 64.0);
         assert_eq!(r.pan, 1e5);
         let r = v.panned(B, 9e9, 64.0);
@@ -218,10 +157,7 @@ mod tests {
 
     #[test]
     fn zoom_keeps_the_anchor() {
-        let v = FreqView {
-            zoom: 2.0,
-            pan: 0.0,
-        };
+        let v = FreqView { zoom: 2.0, pan: 0.0 };
         // the anchor is at 3/4 of the view (99.5 .. 100.5 MHz)
         let anchor = 100.25e6;
         let z = v.zoom_at(B, 2.0, anchor, 64.0);
@@ -238,10 +174,7 @@ mod tests {
 
     #[test]
     fn follow_only_when_out_of_view() {
-        let v = FreqView {
-            zoom: 4.0,
-            pan: 0.0,
-        };
+        let v = FreqView { zoom: 4.0, pan: 0.0 };
         assert_eq!(v.following(B, 100.2e6, 64.0), v);
         let f = v.following(B, 100.6e6, 64.0);
         assert_eq!(f.visible(B).center, 100.6e6);
@@ -253,10 +186,7 @@ mod tests {
     #[test]
     fn bins_of_a_view() {
         assert_eq!(bin_range(B, 2000, B), 0..2000);
-        let v = Band {
-            center: 100e6,
-            rate: 2e5,
-        };
+        let v = Band { center: 100e6, rate: 2e5 };
         let r = bin_range(B, 2000, v);
         assert_eq!(r, 899..1101);
         let bb = bins_band(B, 2000, &r);

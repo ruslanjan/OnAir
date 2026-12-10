@@ -15,11 +15,7 @@ impl DmrReceiver {
         let mut rows = vec![(
             "state",
             if st.locked {
-                format!(
-                    "colour code {}, {} calls heard",
-                    self.cc.map_or("?".into(), |c| c.to_string()),
-                    self.calls_ended
-                )
+                format!("colour code {}, {} calls heard", self.cc.map_or("?".into(), |c| c.to_string()), self.calls_ended)
             } else if bursts == 0 {
                 "searching: no DMR sync on this channel".into()
             } else {
@@ -35,19 +31,8 @@ impl DmrReceiver {
                     self.front.offset()
                 ),
             ));
-            rows.push((
-                "bursts",
-                format!(
-                    "{} good, {} failed ({:.1} %)",
-                    self.bursts_ok,
-                    self.bursts_bad,
-                    100.0 * bad
-                ),
-            ));
-            rows.push((
-                "error correction",
-                format!("{} bursts repaired", self.fec_fixed),
-            ));
+            rows.push(("bursts", format!("{} good, {} failed ({:.1} %)", self.bursts_ok, self.bursts_bad, 100.0 * bad)));
+            rows.push(("error correction", format!("{} bursts repaired", self.fec_fixed)));
         }
         rows.push(("level", format!("{:.1} dBFS", self.level_db)));
         rows.push((
@@ -60,20 +45,9 @@ impl DmrReceiver {
         ));
         for (i, s) in self.slots.iter().enumerate() {
             if let Some(c) = &s.call {
-                let what = if c.ids {
-                    Self::call_text(c)
-                } else {
-                    "voice (IDs not received yet)".into()
-                };
-                let enc = if c.svc & 0x40 != 0 {
-                    ": encrypted, not decoded"
-                } else {
-                    ""
-                };
-                rows.push((
-                    if i == 0 { "slot 1" } else { "slot 2" },
-                    format!("{what}{enc}"),
-                ));
+                let what = if c.ids { Self::call_text(c) } else { "voice (IDs not received yet)".into() };
+                let enc = if c.svc & 0x40 != 0 { ": encrypted, not decoded" } else { "" };
+                rows.push((if i == 0 { "slot 1" } else { "slot 2" }, format!("{what}{enc}")));
             }
         }
         quality_table(verdict(st.locked, bad), rows)

@@ -211,12 +211,7 @@ pub fn match_list(l: &List, ev: &Event) -> Option<(String, String)> {
     // a plane-alert list is long (thousands of addresses), sorted and in
     // upper case: a binary search for each candidate
     if super::is_plane_alert_list(l) {
-        return cand.iter().find_map(|c| {
-            l.values
-                .binary_search(&norm_id(c))
-                .ok()
-                .map(|i| (l.values[i].clone(), c.clone()))
-        });
+        return cand.iter().find_map(|c| l.values.binary_search(&norm_id(c)).ok().map(|i| (l.values[i].clone(), c.clone())));
     }
     for raw in &l.values {
         let e = raw.trim();

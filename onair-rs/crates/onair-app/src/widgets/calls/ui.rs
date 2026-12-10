@@ -19,16 +19,8 @@ pub fn start_text(t: SystemTime) -> String {
 
 /// "0:06" or "1:02:03" of a length in seconds.
 pub fn length_text(secs: f64) -> String {
-    let s = if secs.is_finite() {
-        secs.max(0.0).round() as u64
-    } else {
-        0
-    };
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
+    let s = if secs.is_finite() { secs.max(0.0).round() as u64 } else { 0 };
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 fn state_color(ui: &Ui, c: &Call) -> Color32 {
@@ -42,11 +34,8 @@ fn state_color(ui: &Ui, c: &Call) -> Color32 {
 
 impl CallsPanel {
     fn export(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
-            .set_title("Export the calls")
-            .set_file_name("onair-calls.csv")
-            .add_filter("CSV", &["csv"])
-            .save_file()
+        let Some(path) =
+            rfd::FileDialog::new().set_title("Export the calls").set_file_name("onair-calls.csv").add_filter("CSV", &["csv"]).save_file()
         else {
             return;
         };
@@ -60,50 +49,29 @@ impl CallsPanel {
     pub fn ui(&mut self, ui: &mut Ui) {
         self.tick(SystemTime::now());
         ui.horizontal_wrapped(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .id_salt("calls-search")
-                    .hint_text("Search")
-                    .desired_width(160.0),
-            );
-            ui.checkbox(&mut self.only_active, "Active")
-                .on_hover_text("Show only the calls that are on the air now");
-            ui.checkbox(&mut self.only_kept, "Kept")
-                .on_hover_text("Show only the calls marked Keep");
+            ui.add(egui::TextEdit::singleline(&mut self.search).id_salt("calls-search").hint_text("Search").desired_width(160.0));
+            ui.checkbox(&mut self.only_active, "Active").on_hover_text("Show only the calls that are on the air now");
+            ui.checkbox(&mut self.only_kept, "Kept").on_hover_text("Show only the calls marked Keep");
             let name = |s: Sort| match s {
                 Sort::ActiveNewest => "Active, newest",
                 Sort::Newest => "Newest",
                 Sort::Longest => "Longest",
             };
-            egui::ComboBox::from_id_salt("calls-sort")
-                .selected_text(name(self.sort))
-                .show_ui(ui, |ui| {
-                    for s in [Sort::ActiveNewest, Sort::Newest, Sort::Longest] {
-                        ui.selectable_value(&mut self.sort, s, name(s));
-                    }
-                });
-            if ui
-                .add_enabled(!self.is_empty(), egui::Button::new("Export…"))
-                .on_hover_text("Save the shown calls as CSV")
-                .clicked()
-            {
+            egui::ComboBox::from_id_salt("calls-sort").selected_text(name(self.sort)).show_ui(ui, |ui| {
+                for s in [Sort::ActiveNewest, Sort::Newest, Sort::Longest] {
+                    ui.selectable_value(&mut self.sort, s, name(s));
+                }
+            });
+            if ui.add_enabled(!self.is_empty(), egui::Button::new("Export…")).on_hover_text("Save the shown calls as CSV").clicked() {
                 self.export();
             }
-            if ui
-                .add_enabled(!self.is_empty(), egui::Button::new("Clear"))
-                .on_hover_text("Remove the calls that are not marked Keep")
-                .clicked()
-            {
+            if ui.add_enabled(!self.is_empty(), egui::Button::new("Clear")).on_hover_text("Remove the calls that are not marked Keep").clicked() {
                 self.clear();
             }
         });
         let shown = self.visible();
         ui.horizontal(|ui| {
-            ui.weak(if shown.len() == self.len() {
-                format!("{} calls", self.len())
-            } else {
-                format!("{} of {} calls", shown.len(), self.len())
-            });
+            ui.weak(if shown.len() == self.len() { format!("{} calls", self.len()) } else { format!("{} of {} calls", shown.len(), self.len()) });
             if let Some((m, err)) = &self.message {
                 if *err {
                     ui.colored_label(ui.visuals().error_fg_color, m);
@@ -122,51 +90,43 @@ impl CallsPanel {
         let details_h = if self.selected.is_some() { 230.0 } else { 0.0 };
         let list_h = (ui.available_height() - details_h).max(80.0);
         let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
-        egui::ScrollArea::both()
-            .id_salt("calls-list")
-            .max_height(list_h)
-            .auto_shrink([false, false])
-            .show_rows(ui, row_h, shown.len() + 1, |ui, range| {
-                egui::Grid::new("calls-grid")
-                    .num_columns(5)
-                    .striped(true)
-                    .min_row_height(row_h - 4.0)
-                    .show(ui, |ui| {
-                        for r in range {
-                            if r == 0 {
-                                for h in ["Start (UTC)", "Name", "Length", "Events", "State"] {
-                                    ui.label(RichText::new(h).strong());
-                                }
-                                ui.end_row();
-                                continue;
+        egui::ScrollArea::both().id_salt("calls-list").max_height(list_h).auto_shrink([false, false]).show_rows(
+            ui,
+            row_h,
+            shown.len() + 1,
+            |ui, range| {
+                egui::Grid::new("calls-grid").num_columns(5).striped(true).min_row_height(row_h - 4.0).show(ui, |ui| {
+                    for r in range {
+                        if r == 0 {
+                            for h in ["Start (UTC)", "Name", "Length", "Events", "State"] {
+                                ui.label(RichText::new(h).strong());
                             }
-                            let Some(c) = shown.get(r - 1).and_then(|id| self.find(*id)) else {
-                                continue;
-                            };
-                            let id = c.id;
-                            let sel = self.selected == Some(id);
-                            let mut name = format!("{}, {:.0} s", c.name(), c.length_s());
-                            if c.keep {
-                                name.push_str("  [kept]");
-                            }
-                            let color = state_color(ui, c);
-                            let clicked = ui
-                                .selectable_label(
-                                    sel,
-                                    RichText::new(start_text(c.start)).monospace(),
-                                )
-                                .clicked()
-                                | ui.selectable_label(sel, name).clicked();
-                            ui.monospace(length_text(c.length_s()));
-                            ui.monospace(c.events.to_string());
-                            ui.colored_label(color, c.state());
                             ui.end_row();
-                            if clicked {
-                                self.selected = Some(id);
-                            }
+                            continue;
                         }
-                    });
-            });
+                        let Some(c) = shown.get(r - 1).and_then(|id| self.find(*id)) else {
+                            continue;
+                        };
+                        let id = c.id;
+                        let sel = self.selected == Some(id);
+                        let mut name = format!("{}, {:.0} s", c.name(), c.length_s());
+                        if c.keep {
+                            name.push_str("  [kept]");
+                        }
+                        let color = state_color(ui, c);
+                        let clicked = ui.selectable_label(sel, RichText::new(start_text(c.start)).monospace()).clicked()
+                            | ui.selectable_label(sel, name).clicked();
+                        ui.monospace(length_text(c.length_s()));
+                        ui.monospace(c.events.to_string());
+                        ui.colored_label(color, c.state());
+                        ui.end_row();
+                        if clicked {
+                            self.selected = Some(id);
+                        }
+                    }
+                });
+            },
+        );
         if let Some(id) = self.selected {
             ui.separator();
             self.details(ui, id);
@@ -177,73 +137,38 @@ impl CallsPanel {
         let Some(c) = self.find_mut(id) else {
             return;
         };
-        egui::ScrollArea::vertical()
-            .id_salt("call-details")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.label(RichText::new(format!("{}, {:.0} s", c.name(), c.length_s())).strong());
-                ui.weak(format!(
-                    "{} UTC  -  {}{}",
-                    start_text(c.start),
-                    length_text(c.length_s()),
-                    if c.active { "  (on the air)" } else { "" }
-                ));
-                ui.checkbox(&mut c.keep, "Keep (never delete)")
-                    .on_hover_text(
-                        "A kept call stays when the list is full and when you press Clear",
-                    );
-                let to = match (c.group, known(&c.to)) {
-                    (true, true) => format!("TG {}", c.to),
-                    (false, true) => c.to.clone(),
-                    _ => "not known".into(),
-                };
-                ui.label(format!(
-                    "From: {}",
-                    if known(&c.from) {
-                        c.from.as_str()
-                    } else {
-                        "not known"
+        egui::ScrollArea::vertical().id_salt("call-details").auto_shrink([false, false]).show(ui, |ui| {
+            ui.label(RichText::new(format!("{}, {:.0} s", c.name(), c.length_s())).strong());
+            ui.weak(format!("{} UTC  -  {}{}", start_text(c.start), length_text(c.length_s()), if c.active { "  (on the air)" } else { "" }));
+            ui.checkbox(&mut c.keep, "Keep (never delete)").on_hover_text("A kept call stays when the list is full and when you press Clear");
+            let to = match (c.group, known(&c.to)) {
+                (true, true) => format!("TG {}", c.to),
+                (false, true) => c.to.clone(),
+                _ => "not known".into(),
+            };
+            ui.label(format!("From: {}", if known(&c.from) { c.from.as_str() } else { "not known" }));
+            ui.label(format!("To: {to}"));
+            if !c.slot.is_empty() {
+                ui.label(format!("Slot: {}", c.slot));
+            }
+            if let Some(e) = c.errors_pct {
+                ui.label(format!("Errors {e:.1} %")).on_hover_text("Bit errors that the receiver found in the frames of this call");
+            }
+            ui.label(format!("Events: {}", c.events));
+            if c.encrypted {
+                ui.colored_label(Color32::from_rgb(230, 170, 60), "Encrypted: the call is listed but never decoded.");
+            }
+            ui.add(egui::TextEdit::singleline(&mut c.note).id_salt(("call-note", id)).hint_text("Note").desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::singleline(&mut c.tags).id_salt(("call-tags", id)).hint_text("Tags").desired_width(f32::INFINITY));
+            if !c.details.is_empty() {
+                egui::Grid::new(("call-fields", id)).num_columns(2).show(ui, |ui| {
+                    for (k, v) in &c.details {
+                        ui.weak(k);
+                        ui.monospace(v);
+                        ui.end_row();
                     }
-                ));
-                ui.label(format!("To: {to}"));
-                if !c.slot.is_empty() {
-                    ui.label(format!("Slot: {}", c.slot));
-                }
-                if let Some(e) = c.errors_pct {
-                    ui.label(format!("Errors {e:.1} %")).on_hover_text(
-                        "Bit errors that the receiver found in the frames of this call",
-                    );
-                }
-                ui.label(format!("Events: {}", c.events));
-                if c.encrypted {
-                    ui.colored_label(
-                        Color32::from_rgb(230, 170, 60),
-                        "Encrypted: the call is listed but never decoded.",
-                    );
-                }
-                ui.add(
-                    egui::TextEdit::singleline(&mut c.note)
-                        .id_salt(("call-note", id))
-                        .hint_text("Note")
-                        .desired_width(f32::INFINITY),
-                );
-                ui.add(
-                    egui::TextEdit::singleline(&mut c.tags)
-                        .id_salt(("call-tags", id))
-                        .hint_text("Tags")
-                        .desired_width(f32::INFINITY),
-                );
-                if !c.details.is_empty() {
-                    egui::Grid::new(("call-fields", id))
-                        .num_columns(2)
-                        .show(ui, |ui| {
-                            for (k, v) in &c.details {
-                                ui.weak(k);
-                                ui.monospace(v);
-                                ui.end_row();
-                            }
-                        });
-                }
-            });
+                });
+            }
+        });
     }
 }

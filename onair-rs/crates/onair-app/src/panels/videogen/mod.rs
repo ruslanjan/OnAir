@@ -163,9 +163,7 @@ impl VideoGenPanel {
         for ((text, name), saved) in texts.into_iter().zip(names).zip(self.saved.iter_mut()) {
             if text != *saved {
                 let _ = std::fs::create_dir_all(&self.root);
-                if let Err(e) =
-                    onair_store::util::write_atomic(&self.root.join(name), text.as_bytes())
-                {
+                if let Err(e) = onair_store::util::write_atomic(&self.root.join(name), text.as_bytes()) {
                     log::warn!("video generator: cannot write {name}: {e}");
                 }
                 *saved = text;

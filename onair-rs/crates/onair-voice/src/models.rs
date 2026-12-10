@@ -53,54 +53,12 @@ const fn model(
 /// The catalogue (the sizes and digests of the C++ list, which come from
 /// the file list of the model repository).
 pub const SPEECH_MODELS: [SpeechModel; 6] = [
-    model(
-        "tiny.en",
-        "ggml-tiny.en.bin",
-        77_704_715,
-        "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f",
-        false,
-        75,
-    ),
-    model(
-        "base.en",
-        "ggml-base.en.bin",
-        147_964_211,
-        "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
-        false,
-        142,
-    ),
-    model(
-        "small.en",
-        "ggml-small.en.bin",
-        487_614_201,
-        "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d",
-        false,
-        466,
-    ),
-    model(
-        "tiny",
-        "ggml-tiny.bin",
-        77_691_713,
-        "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
-        true,
-        75,
-    ),
-    model(
-        "base",
-        "ggml-base.bin",
-        147_951_465,
-        "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
-        true,
-        142,
-    ),
-    model(
-        "small",
-        "ggml-small.bin",
-        487_601_967,
-        "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
-        true,
-        466,
-    ),
+    model("tiny.en", "ggml-tiny.en.bin", 77_704_715, "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f", false, 75),
+    model("base.en", "ggml-base.en.bin", 147_964_211, "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002", false, 142),
+    model("small.en", "ggml-small.en.bin", 487_614_201, "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d", false, 466),
+    model("tiny", "ggml-tiny.bin", 77_691_713, "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21", true, 75),
+    model("base", "ggml-base.bin", 147_951_465, "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe", true, 142),
+    model("small", "ggml-small.bin", 487_601_967, "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b", true, 466),
 ];
 
 pub fn find_speech_model(id: &str) -> Option<&'static SpeechModel> {
@@ -172,7 +130,11 @@ pub fn auto_pick_model(dir: &Path, setting: &str) -> Option<String> {
         .iter()
         .find(|id| model_present(dir, id))
         .map(|id| (*id).to_owned())
-        .or_else(|| user_speech_models(dir).first().map(|f| format!("file:{f}")))
+        .or_else(|| {
+            user_speech_models(dir)
+                .first()
+                .map(|f| format!("file:{f}"))
+        })
 }
 
 /// What the downloader does now.
@@ -289,12 +251,7 @@ impl ModelDownloader {
         self.sh.total.store(m.bytes, Ordering::Relaxed);
         *self.sh.text() = (String::new(), m.id.to_owned());
         self.sh.set(DownloadState::Downloading);
-        let (sh, m, dir, url) = (
-            self.sh.clone(),
-            *m,
-            dir.to_owned(),
-            format!("{}{}", self.base, m.file),
-        );
+        let (sh, m, dir, url) = (self.sh.clone(), *m, dir.to_owned(), format!("{}{}", self.base, m.file));
         self.thread = std::thread::Builder::new()
             .name("onair-models".into())
             .spawn(move || {
@@ -350,21 +307,14 @@ fn agent() -> ureq::Agent {
         .new_agent()
 }
 
-fn download(
-    sh: &DlShared,
-    m: &SpeechModel,
-    dir: &Path,
-    url: &str,
-    part: &Path,
-) -> Result<(), String> {
+fn download(sh: &DlShared, m: &SpeechModel, dir: &Path, url: &str, part: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot make the models folder: {e}"))?;
     let resp = agent().get(url).call().map_err(|e| match e {
         ureq::Error::StatusCode(c) => format!("the model server answered HTTP {c}"),
         e => format!("the download failed: {e}"),
     })?;
     let mut body = resp.into_body().into_reader();
-    let mut f =
-        std::fs::File::create(part).map_err(|e| format!("cannot write the model file: {e}"))?;
+    let mut f = std::fs::File::create(part).map_err(|e| format!("cannot write the model file: {e}"))?;
     let mut hash = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
     let mut got = 0u64;
@@ -372,9 +322,7 @@ fn download(
         if sh.cancel.load(Ordering::Acquire) {
             return Err("the download was cancelled".into());
         }
-        let n = body
-            .read(&mut buf)
-            .map_err(|e| format!("the download failed: {e}"))?;
+        let n = body.read(&mut buf).map_err(|e| format!("the download failed: {e}"))?;
         if n == 0 {
             break;
         }
@@ -383,8 +331,7 @@ fn download(
             return Err("the downloaded file has the wrong size: not used".into());
         }
         hash.update(&buf[..n]);
-        f.write_all(&buf[..n])
-            .map_err(|e| format!("cannot write the model file: {e}"))?;
+        f.write_all(&buf[..n]).map_err(|e| format!("cannot write the model file: {e}"))?;
         sh.done.store(got, Ordering::Relaxed);
     }
     f.flush().map_err(|e| e.to_string())?;
@@ -395,10 +342,7 @@ fn download(
     }
     let hex: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if hex != m.sha256 {
-        return Err(
-            "the SHA-256 of the downloaded file does not match the expected one: deleted, not used"
-                .into(),
-        );
+        return Err("the SHA-256 of the downloaded file does not match the expected one: deleted, not used".into());
     }
     std::fs::rename(part, m.path(dir)).map_err(|e| format!("cannot move the model into place: {e}"))
 }
@@ -417,15 +361,8 @@ mod tests {
 
     #[test]
     fn catalogue_and_folder() {
-        assert_eq!(
-            find_speech_model("base").unwrap().url(),
-            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin"
-        );
-        assert!(
-            SPEECH_MODELS
-                .iter()
-                .all(|m| m.sha256.len() == 64 && m.multilingual != english_only_file(m.file))
-        );
+        assert_eq!(find_speech_model("base").unwrap().url(), "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin");
+        assert!(SPEECH_MODELS.iter().all(|m| m.sha256.len() == 64 && m.multilingual != english_only_file(m.file)));
         let d = tmp("folder");
         assert!(!model_present(&d, "tiny.en"));
         assert_eq!(auto_pick_model(&d, "tiny.en"), None);
@@ -438,10 +375,7 @@ mod tests {
         assert!(!model_present(&d, "file:../x.bin"));
         assert_eq!(model_file("file:a/b"), None);
         assert_eq!(model_file("small").as_deref(), Some("ggml-small.bin"));
-        assert_eq!(
-            auto_pick_model(&d, "tiny.en").as_deref(),
-            Some("file:ggml-large-v3.bin")
-        );
+        assert_eq!(auto_pick_model(&d, "tiny.en").as_deref(), Some("file:ggml-large-v3.bin"));
         assert_eq!(auto_pick_model(&d, "file:ggml-large-v3.bin"), None);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -454,11 +388,7 @@ mod tests {
             for mut s in l.incoming().take(connections).flatten() {
                 let mut req = [0u8; 2048];
                 let _ = s.read(&mut req);
-                let _ = write!(
-                    s,
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                );
+                let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
                 let _ = s.write_all(body);
             }
         });
@@ -479,44 +409,22 @@ mod tests {
     fn download_checks_the_size_and_the_digest() {
         let dir = tmp("dl");
         // SHA-256 of "hello"
-        let good = model(
-            "t",
-            "ggml-t.bin",
-            5,
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-            false,
-            1,
-        );
+        let good = model("t", "ggml-t.bin", 5, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", false, 1);
         let mut d = ModelDownloader::new();
         d.set_base_url(&serve(b"hello", 3));
         assert!(d.start(&good, &dir));
         assert_eq!(wait(&d), DownloadState::Done, "{}", d.error());
         assert_eq!(std::fs::read(dir.join("ggml-t.bin")).unwrap(), b"hello");
-        assert_eq!(
-            (d.done_bytes(), d.total_bytes(), d.model_id().as_str()),
-            (5, 5, "t")
-        );
-        let bad_hash = SpeechModel {
-            file: "ggml-u.bin",
-            sha256: "00",
-            ..good
-        };
+        assert_eq!((d.done_bytes(), d.total_bytes(), d.model_id().as_str()), (5, 5, "t"));
+        let bad_hash = SpeechModel { file: "ggml-u.bin", sha256: "00", ..good };
         assert!(d.start(&bad_hash, &dir));
         assert_eq!(wait(&d), DownloadState::Failed);
         assert!(d.error().contains("SHA-256"));
-        let bad_size = SpeechModel {
-            file: "ggml-v.bin",
-            bytes: 4,
-            ..good
-        };
+        let bad_size = SpeechModel { file: "ggml-v.bin", bytes: 4, ..good };
         assert!(d.start(&bad_size, &dir));
         assert_eq!(wait(&d), DownloadState::Failed);
         assert!(d.error().contains("wrong size"));
-        let names: Vec<String> = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().into_string().unwrap())
-            .collect();
+        let names: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
         assert_eq!(names, ["ggml-t.bin"], "no partial or bad file stays");
         let _ = std::fs::remove_dir_all(&dir);
     }

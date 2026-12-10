@@ -29,12 +29,8 @@ enum Scope {
 }
 
 impl Scope {
-    const ALL: [(Scope, &'static str); 4] = [
-        (Scope::All, "All"),
-        (Scope::Channel, "Channel"),
-        (Scope::Text, "Text"),
-        (Scope::Aircraft, "Aircraft"),
-    ];
+    const ALL: [(Scope, &'static str); 4] =
+        [(Scope::All, "All"), (Scope::Channel, "Channel"), (Scope::Text, "Text"), (Scope::Aircraft, "Aircraft")];
 
     fn hay(self, e: &TranscriptEntry) -> String {
         match self {
@@ -48,14 +44,10 @@ impl Scope {
 
 /// A table cell of a fixed width with its text at the left.
 fn left_cell(ui: &mut Ui, w: f32, h: f32, label: egui::Label) -> egui::Response {
-    ui.allocate_ui_with_layout(
-        egui::vec2(w, h),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.set_min_width(w);
-            ui.add(label)
-        },
-    )
+    ui.allocate_ui_with_layout(egui::vec2(w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+        ui.set_min_width(w);
+        ui.add(label)
+    })
     .inner
 }
 
@@ -113,48 +105,27 @@ impl TranscriptsPanel {
 
     fn refresh_rows(&mut self) {
         let store = &self.run.hub.store;
-        let key = (
-            store.version(),
-            self.query.clone(),
-            self.scope as u8,
-            self.freq.map_or(0, |f| f as i64),
-        );
+        let key = (store.version(), self.query.clone(), self.scope as u8, self.freq.map_or(0, |f| f as i64));
         if self.rows_key.as_ref() == Some(&key) {
             return;
         }
         self.rows_key = Some(key);
         let all = store.find(&TranscriptFilter::default(), 0);
         self.total = all.len();
-        let mut fr: Vec<i64> = all
-            .iter()
-            .filter(|e| e.freq_hz > 0.0)
-            .map(|e| (e.freq_hz / 1000.0).round() as i64)
-            .collect();
+        let mut fr: Vec<i64> = all.iter().filter(|e| e.freq_hz > 0.0).map(|e| (e.freq_hz / 1000.0).round() as i64).collect();
         fr.sort_unstable();
         fr.dedup();
         self.freqs = fr.into_iter().map(|k| k as f64 * 1000.0).collect();
-        if self
-            .freq
-            .is_some_and(|f| !self.freqs.iter().any(|x| (x - f).abs() < 1500.0))
-        {
+        if self.freq.is_some_and(|f| !self.freqs.iter().any(|x| (x - f).abs() < 1500.0)) {
             self.freq = None;
         }
-        let f = TranscriptFilter {
-            freq_hz: self.freq.unwrap_or(0.0),
-            ..Default::default()
-        };
+        let f = TranscriptFilter { freq_hz: self.freq.unwrap_or(0.0), ..Default::default() };
         let (q, scope) = (self.query.clone(), self.scope);
-        self.rows = all
-            .into_iter()
-            .filter(|e| TranscriptStore::matches(e, &f) && words_match(&scope.hay(e), &q))
-            .collect();
+        self.rows = all.into_iter().filter(|e| TranscriptStore::matches(e, &f) && words_match(&scope.hay(e), &q)).collect();
     }
 
     fn export(&mut self, ext: &str) {
-        let Some(path) = rfd::FileDialog::new()
-            .set_file_name(format!("rustyairsdr_transcripts.{ext}"))
-            .save_file()
-        else {
+        let Some(path) = rfd::FileDialog::new().set_file_name(format!("rustyairsdr_transcripts.{ext}")).save_file() else {
             return;
         };
         let data = match ext {
@@ -172,42 +143,20 @@ impl TranscriptsPanel {
 
     fn toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.query)
-                    .hint_text("Search the text ...")
-                    .desired_width(180.0),
-            );
-            let name = Scope::ALL
-                .iter()
-                .find(|s| s.0 == self.scope)
-                .map_or("All", |s| s.1);
-            egui::ComboBox::from_id_salt("stt_scope")
-                .selected_text(name)
-                .width(80.0)
-                .show_ui(ui, |ui| {
-                    for (s, n) in Scope::ALL {
-                        ui.selectable_value(&mut self.scope, s, n);
-                    }
-                })
-                .response
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Search in"));
-            let cur = self.freq.map_or("All frequencies".to_owned(), |f| {
-                format!("{:.3} MHz", f / 1e6)
-            });
-            egui::ComboBox::from_id_salt("stt_freq")
-                .selected_text(cur)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.freq, None, "All frequencies");
-                    for f in &self.freqs {
-                        ui.selectable_value(
-                            &mut self.freq,
-                            Some(*f),
-                            format!("{:.3} MHz", f / 1e6),
-                        );
-                    }
-                })
-                .response
-                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Frequency"));
+            ui.add(egui::TextEdit::singleline(&mut self.query).hint_text("Search the text ...").desired_width(180.0));
+            let name = Scope::ALL.iter().find(|s| s.0 == self.scope).map_or("All", |s| s.1);
+            egui::ComboBox::from_id_salt("stt_scope").selected_text(name).width(80.0).show_ui(ui, |ui| {
+                for (s, n) in Scope::ALL {
+                    ui.selectable_value(&mut self.scope, s, n);
+                }
+            }).response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Search in"));
+            let cur = self.freq.map_or("All frequencies".to_owned(), |f| format!("{:.3} MHz", f / 1e6));
+            egui::ComboBox::from_id_salt("stt_freq").selected_text(cur).show_ui(ui, |ui| {
+                ui.selectable_value(&mut self.freq, None, "All frequencies");
+                for f in &self.freqs {
+                    ui.selectable_value(&mut self.freq, Some(*f), format!("{:.3} MHz", f / 1e6));
+                }
+            }).response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Frequency"));
         });
         ui.horizontal_wrapped(|ui| {
             ui.weak(format!("{} of {}", self.rows.len(), self.total));
@@ -232,27 +181,15 @@ impl TranscriptsPanel {
         match col {
             0 => {
                 let u = Utc::from_unix(e.wall);
-                format!(
-                    "{:02}-{:02} {:02}:{:02}:{:02}",
-                    u.month, u.day, u.hour, u.minute, u.second
-                )
+                format!("{:02}-{:02} {:02}:{:02}:{:02}", u.month, u.day, u.hour, u.minute, u.second)
             }
             1 => chrono::DateTime::from_timestamp(e.wall, 0)
-                .map(|t| {
-                    t.with_timezone(&chrono::Local)
-                        .format("%m-%d %H:%M:%S")
-                        .to_string()
-                })
+                .map(|t| t.with_timezone(&chrono::Local).format("%m-%d %H:%M:%S").to_string())
                 .unwrap_or_default(),
             2 => e.channel.clone(),
             3 if e.freq_hz > 0.0 => format!("{:.3} MHz", e.freq_hz / 1e6),
             4 if !e.translation.is_empty() => {
-                format!(
-                    "{}  [{} > EN] {}",
-                    e.text,
-                    if e.lang.is_empty() { "?" } else { &e.lang },
-                    e.translation
-                )
+                format!("{}  [{} > EN] {}", e.text, if e.lang.is_empty() { "?" } else { &e.lang }, e.translation)
             }
             4 => e.text.clone(),
             5 if !e.callsign.is_empty() => e.callsign.clone(),
@@ -271,79 +208,50 @@ impl TranscriptsPanel {
             return;
         }
         let row_h = ui.text_style_height(&egui::TextStyle::Body) + 2.0;
-        let fixed: f32 = cols
-            .iter()
-            .map(|c| WIDTH[*c] + ui.spacing().item_spacing.x)
-            .sum();
+        let fixed: f32 = cols.iter().map(|c| WIDTH[*c] + ui.spacing().item_spacing.x).sum();
         let text_w = (ui.available_width() - fixed - 16.0).max(120.0);
         let width = |c: usize| if c == 4 { text_w } else { WIDTH[c] };
         ui.horizontal(|ui| {
             for c in &cols {
-                left_cell(
-                    ui,
-                    width(*c),
-                    row_h,
-                    egui::Label::new(egui::RichText::new(COLUMN_NAMES[*c]).strong()).truncate(),
-                );
+                left_cell(ui, width(*c), row_h, egui::Label::new(egui::RichText::new(COLUMN_NAMES[*c]).strong()).truncate());
             }
         });
         ui.separator();
         let shown = self.rows.len().min(600);
-        egui::ScrollArea::vertical()
-            .id_salt("stt_rows")
-            .auto_shrink([false, false])
-            .show_rows(ui, row_h, shown, |ui, range| {
-                for e in &self.rows[range] {
-                    ui.horizontal(|ui| {
-                        for c in &cols {
-                            let label = egui::Label::new(Self::cell(e, *c)).truncate();
-                            let r =
-                                left_cell(ui, width(*c), row_h, label.sense(egui::Sense::click()));
-                            match c {
-                                2 if !e.speaker.is_empty() => {
-                                    r.on_hover_text(format!(
-                                        "Speaker (a guess from the wording): {}",
-                                        e.speaker
-                                    ));
-                                }
-                                4 => {
-                                    let line = if e.translation.is_empty() {
-                                        e.text.clone()
-                                    } else {
-                                        format!("{}\n[EN] {}", e.text, e.translation)
-                                    };
-                                    if r.clicked() {
-                                        let ch = if e.channel.is_empty() {
-                                            String::new()
-                                        } else {
-                                            format!("{}: ", e.channel)
-                                        };
-                                        ui.ctx().copy_text(format!("{ch}{line}"));
-                                    }
-                                    r.on_hover_text(format!("{line}\n\nClick to copy this line"));
-                                }
-                                5 if !e.aircraft.is_empty() => {
-                                    r.on_hover_text(format!(
-                                        "Aircraft on the screen: {}",
-                                        e.aircraft
-                                    ));
-                                }
-                                _ => {}
+        egui::ScrollArea::vertical().id_salt("stt_rows").auto_shrink([false, false]).show_rows(ui, row_h, shown, |ui, range| {
+            for e in &self.rows[range] {
+                ui.horizontal(|ui| {
+                    for c in &cols {
+                        let label = egui::Label::new(Self::cell(e, *c)).truncate();
+                        let r = left_cell(ui, width(*c), row_h, label.sense(egui::Sense::click()));
+                        match c {
+                            2 if !e.speaker.is_empty() => {
+                                r.on_hover_text(format!("Speaker (a guess from the wording): {}", e.speaker));
                             }
+                            4 => {
+                                let line = if e.translation.is_empty() { e.text.clone() } else { format!("{}\n[EN] {}", e.text, e.translation) };
+                                if r.clicked() {
+                                    let ch = if e.channel.is_empty() { String::new() } else { format!("{}: ", e.channel) };
+                                    ui.ctx().copy_text(format!("{ch}{line}"));
+                                }
+                                r.on_hover_text(format!("{line}\n\nClick to copy this line"));
+                            }
+                            5 if !e.aircraft.is_empty() => {
+                                r.on_hover_text(format!("Aircraft on the screen: {}", e.aircraft));
+                            }
+                            _ => {}
                         }
-                    });
-                }
-            });
+                    }
+                });
+            }
+        });
     }
 
     fn modals(&mut self, ui: &mut Ui) {
         if let Some(m) = self.ask_model {
             egui::Modal::new(egui::Id::unique("stt_dl_ask")).show(ui.ctx(), |ui| {
                 ui.set_max_width(460.0);
-                ui.label(format!(
-                    "Download the speech model {} ({} MB)?",
-                    m.id, m.mib
-                ));
+                ui.label(format!("Download the speech model {} ({} MB)?", m.id, m.mib));
                 ui.weak(m.url());
                 ui.label(DOWNLOAD_NOTE);
                 ui.horizontal(|ui| {
@@ -402,10 +310,7 @@ impl Panel for TranscriptsPanel {
         if !self.attached {
             self.attached = true;
             self.run.hub.store.set_limits(20000, self.s.days);
-            let p = home()
-                .join("RustyAirSDR")
-                .join("transcripts")
-                .join("transcripts.jsonl");
+            let p = home().join("RustyAirSDR").join("transcripts").join("transcripts.jsonl");
             if let Err(e) = self.run.hub.store.attach_file(&p) {
                 self.note = e;
             }
@@ -424,19 +329,9 @@ impl Panel for TranscriptsPanel {
     fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
         // a useful first size, but not larger than a small screen
         let screen = ui.ctx().content_rect().size();
-        ui.set_min_size(egui::vec2(
-            (screen.x - 60.0).clamp(300.0, if self.s.show_settings { 900.0 } else { 600.0 }),
-            (screen.y - 220.0).clamp(240.0, 460.0),
-        ));
+        ui.set_min_size(egui::vec2((screen.x - 60.0).clamp(300.0, if self.s.show_settings { 900.0 } else { 600.0 }), (screen.y - 220.0).clamp(240.0, 460.0)));
         ui.horizontal(|ui| {
-            if ui
-                .small_button(if self.s.show_settings {
-                    "Hide settings"
-                } else {
-                    "Show settings"
-                })
-                .clicked()
-            {
+            if ui.small_button(if self.s.show_settings { "Hide settings" } else { "Show settings" }).clicked() {
                 self.s.show_settings = !self.s.show_settings;
             }
             let (level, text) = self.run.hub.status();
@@ -451,11 +346,7 @@ impl Panel for TranscriptsPanel {
         });
         ui.separator();
         if self.s.show_settings {
-            egui::Panel::left("stt_settings_pane")
-                .resizable(true)
-                .default_size(330.0)
-                .min_size(190.0)
-                .show(ui, |ui| self.settings_ui(ui));
+            egui::Panel::left("stt_settings_pane").resizable(true).default_size(330.0).min_size(190.0).show(ui, |ui| self.settings_ui(ui));
         }
         self.refresh_rows();
         egui::CentralPanel::default().show(ui, |ui| {
@@ -483,10 +374,7 @@ pub(super) struct CaptionsPanel {
 
 impl CaptionsPanel {
     pub(super) fn new(hub: Arc<SttHub>) -> CaptionsPanel {
-        CaptionsPanel {
-            hub,
-            msg: String::new(),
-        }
+        CaptionsPanel { hub, msg: String::new() }
     }
 }
 
@@ -512,23 +400,15 @@ impl Panel for CaptionsPanel {
         let cues = self.hub.track.visible(style.lines as usize);
         let size = ui.text_style_height(&egui::TextStyle::Body) * style.size_pct as f32 / 100.0;
         let bg = egui::Color32::from_black_alpha((255 * style.bg_alpha / 100) as u8);
-        egui::Frame::new()
-            .fill(bg)
-            .inner_margin(8.0)
-            .corner_radius(6.0)
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                if cues.is_empty() {
-                    ui.weak(format!("{}: {}", standard.name, self.hub.status().1));
-                }
-                for c in &cues {
-                    ui.label(
-                        egui::RichText::new(text.line(c))
-                            .size(size)
-                            .color(egui::Color32::WHITE),
-                    );
-                }
-            });
+        egui::Frame::new().fill(bg).inner_margin(8.0).corner_radius(6.0).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            if cues.is_empty() {
+                ui.weak(format!("{}: {}", standard.name, self.hub.status().1));
+            }
+            for c in &cues {
+                ui.label(egui::RichText::new(text.line(c)).size(size).color(egui::Color32::WHITE));
+            }
+        });
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             for (vtt, name) in [(false, "Save SRT"), (true, "Save VTT")] {
@@ -541,10 +421,7 @@ impl Panel for CaptionsPanel {
             }
             let st = self.hub.cap.stats();
             if st.avg_rtf > 1.0 {
-                ui.weak(format!(
-                    "behind real time ({:.1} x): the oldest speech is skipped",
-                    st.avg_rtf
-                ));
+                ui.weak(format!("behind real time ({:.1} x): the oldest speech is skipped", st.avg_rtf));
             } else {
                 ui.weak(format!("speed {:.2} x real time", st.avg_rtf));
             }
@@ -556,7 +433,6 @@ impl Panel for CaptionsPanel {
             ui.weak(&self.msg);
         }
         // the cues leave the screen by the audio clock
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(500));
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
     }
 }

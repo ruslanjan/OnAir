@@ -35,29 +35,19 @@ impl TxPanel {
             self.refresh_radios();
         }
         ui.horizontal(|ui| {
-            let shown = if self.s.radio_name.is_empty() {
-                "Choose a radio to transmit with".to_owned()
-            } else {
-                self.s.radio_name.clone()
-            };
-            egui::ComboBox::from_id_salt("tx_radio")
-                .selected_text(shown)
-                .width(260.0)
-                .show_ui(ui, |ui| {
-                    for d in self.radios.iter().flat_map(|l| l.tx.iter()) {
-                        let on = self.s.radio_driver == d.driver && self.s.radio_args == d.args;
-                        if ui.selectable_label(on, &d.name).clicked() {
-                            self.s.radio_driver = d.driver.clone();
-                            self.s.radio_args = d.args.clone();
-                            self.s.radio_name = d.name.clone();
-                        }
+            let shown = if self.s.radio_name.is_empty() { "Choose a radio to transmit with".to_owned() } else { self.s.radio_name.clone() };
+            egui::ComboBox::from_id_salt("tx_radio").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+                for d in self.radios.iter().flat_map(|l| l.tx.iter()) {
+                    let on = self.s.radio_driver == d.driver && self.s.radio_args == d.args;
+                    if ui.selectable_label(on, &d.name).clicked() {
+                        self.s.radio_driver = d.driver.clone();
+                        self.s.radio_args = d.args.clone();
+                        self.s.radio_name = d.name.clone();
                     }
-                });
+                }
+            });
             ui.label("Transmit radio");
-            if ui
-                .add_enabled(self.radios_loading.is_none(), egui::Button::new("Refresh"))
-                .clicked()
-            {
+            if ui.add_enabled(self.radios_loading.is_none(), egui::Button::new("Refresh")).clicked() {
                 self.radios = None;
                 self.refresh_radios();
             }
@@ -74,42 +64,25 @@ impl TxPanel {
                     );
                 }
                 if !l.receive_only.is_empty() {
-                    ui.small(format!(
-                        "{} receive-only radios hidden",
-                        l.receive_only.len()
-                    ))
-                    .on_hover_text(l.receive_only.join("\n"));
+                    ui.small(format!("{} receive-only radios hidden", l.receive_only.len())).on_hover_text(l.receive_only.join("\n"));
                 }
             }
         }
-        egui::CollapsingHeader::new("Driver and arguments")
-            .id_salt("tx_radio_manual")
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label("Driver");
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.s.radio_driver).desired_width(80.0),
-                    );
-                    ui.label("Arguments");
-                    ui.add(egui::TextEdit::singleline(&mut self.s.radio_args).desired_width(160.0));
-                });
-                if !self.s.radio_driver.is_empty()
-                    && !onair_tx::radio::can_transmit(&self.s.radio_driver)
-                {
-                    ui.colored_label(
-                        Color32::YELLOW,
-                        format!("\"{}\" cannot transmit", self.s.radio_driver),
-                    );
-                }
+        egui::CollapsingHeader::new("Driver and arguments").id_salt("tx_radio_manual").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Driver");
+                ui.add(egui::TextEdit::singleline(&mut self.s.radio_driver).desired_width(80.0));
+                ui.label("Arguments");
+                ui.add(egui::TextEdit::singleline(&mut self.s.radio_args).desired_width(160.0));
             });
+            if !self.s.radio_driver.is_empty() && !onair_tx::radio::can_transmit(&self.s.radio_driver) {
+                ui.colored_label(Color32::YELLOW, format!("\"{}\" cannot transmit", self.s.radio_driver));
+            }
+        });
         ui.horizontal(|ui| {
             ui.label("Power");
-            ui.add(
-                egui::DragValue::new(&mut self.s.power_w)
-                    .range(0.0..=2000.0)
-                    .suffix(" W"),
-            )
-            .on_hover_text("For the safety check of the licence class");
+            ui.add(egui::DragValue::new(&mut self.s.power_w).range(0.0..=2000.0).suffix(" W"))
+                .on_hover_text("For the safety check of the licence class");
         });
         if !self.s.safety.radio_output {
             ui.colored_label(Color32::YELLOW, "Radio output is off: tick \"Enable radio output\" in Safety, or the start is refused.");
@@ -118,37 +91,23 @@ impl TxPanel {
 
     fn sound_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            let shown = if self.s.sound_device.is_empty() {
-                "the default".to_owned()
-            } else {
-                self.s.sound_device.clone()
-            };
+            let shown = if self.s.sound_device.is_empty() { "the default".to_owned() } else { self.s.sound_device.clone() };
             ui.label("Output");
-            egui::ComboBox::from_id_salt("tx_sound")
-                .selected_text(shown)
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(self.s.sound_device.is_empty(), "the default")
-                        .clicked()
-                    {
-                        self.s.sound_device.clear();
+            egui::ComboBox::from_id_salt("tx_sound").selected_text(shown).show_ui(ui, |ui| {
+                if ui.selectable_label(self.s.sound_device.is_empty(), "the default").clicked() {
+                    self.s.sound_device.clear();
+                }
+                for d in onair_audio::output_devices() {
+                    if ui.selectable_label(self.s.sound_device == d.name, &d.name).clicked() {
+                        self.s.sound_device = d.name;
                     }
-                    for d in onair_audio::output_devices() {
-                        if ui
-                            .selectable_label(self.s.sound_device == d.name, &d.name)
-                            .clicked()
-                        {
-                            self.s.sound_device = d.name;
-                        }
-                    }
-                });
-            egui::ComboBox::from_id_salt("tx_sound_mode")
-                .selected_text(self.s.sound_mode.name())
-                .show_ui(ui, |ui| {
-                    for m in SoundMode::ALL {
-                        ui.selectable_value(&mut self.s.sound_mode, m, m.name());
-                    }
-                });
+                }
+            });
+            egui::ComboBox::from_id_salt("tx_sound_mode").selected_text(self.s.sound_mode.name()).show_ui(ui, |ui| {
+                for m in SoundMode::ALL {
+                    ui.selectable_value(&mut self.s.sound_mode, m, m.name());
+                }
+            });
             ui.label("Level");
             ui.add(egui::Slider::new(&mut self.s.sound_level, 0.0..=1.0));
         });
@@ -158,13 +117,7 @@ impl TxPanel {
     pub(super) fn target_ui(&mut self, ui: &mut Ui) {
         ui.strong("Send to");
         ui.horizontal(|ui| {
-            for t in [
-                Target::Radio,
-                Target::DummyLoad,
-                Target::IqFile,
-                Target::Network,
-                Target::SoundCard,
-            ] {
+            for t in [Target::Radio, Target::DummyLoad, Target::IqFile, Target::Network, Target::SoundCard] {
                 let text = match t {
                     Target::DummyLoad => "Dummy load (test, no RF)",
                     Target::Network => "Network (to RX)",
@@ -179,24 +132,18 @@ impl TxPanel {
             }
             Target::IqFile => {
                 ui.horizontal(|ui| {
-                    let f = self
-                        .s
-                        .folder
-                        .as_ref()
-                        .map_or("(the current folder)".into(), |p| p.display().to_string());
+                    let f = self.s.folder.as_ref().map_or("(the current folder)".into(), |p| p.display().to_string());
                     ui.label(f);
                     if ui.button("Folder...").clicked()
                         && let Some(p) = rfd::FileDialog::new().pick_folder()
                     {
                         self.s.folder = Some(p);
                     }
-                    egui::ComboBox::from_id_salt("tx_fmt")
-                        .selected_text(self.s.format.name())
-                        .show_ui(ui, |ui| {
-                            for f in FileFormat::ALL {
-                                ui.selectable_value(&mut self.s.format, f, f.name());
-                            }
-                        });
+                    egui::ComboBox::from_id_salt("tx_fmt").selected_text(self.s.format.name()).show_ui(ui, |ui| {
+                        for f in FileFormat::ALL {
+                            ui.selectable_value(&mut self.s.format, f, f.name());
+                        }
+                    });
                 });
             }
             Target::Network => {
@@ -212,43 +159,20 @@ impl TxPanel {
         ui.horizontal(|ui| {
             if !matches!(self.s.target, Target::Radio | Target::SoundCard) {
                 ui.label("Sample rate");
-                ui.add(
-                    egui::DragValue::new(&mut self.s.rate)
-                        .range(8_000.0..=20e6)
-                        .speed(1000.0)
-                        .suffix(" Hz"),
-                );
+                ui.add(egui::DragValue::new(&mut self.s.rate).range(8_000.0..=20e6).speed(1000.0).suffix(" Hz"));
             }
             ui.label("Output level");
-            ui.add(
-                egui::DragValue::new(&mut self.s.level_db)
-                    .range(-60.0..=0.0)
-                    .speed(0.5)
-                    .suffix(" dB"),
-            )
-            .on_hover_text("The level of the signal under full scale (0 dB = full scale)");
+            ui.add(egui::DragValue::new(&mut self.s.level_db).range(-60.0..=0.0).speed(0.5).suffix(" dB"))
+                .on_hover_text("The level of the signal under full scale (0 dB = full scale)");
         });
         ui.horizontal(|ui| {
             ui.label("Frequency");
-            ui.add(
-                egui::DragValue::new(&mut self.s.center_mhz)
-                    .range(0.0..=10_000.0)
-                    .speed(0.001)
-                    .suffix(" MHz"),
-            );
+            ui.add(egui::DragValue::new(&mut self.s.center_mhz).range(0.0..=10_000.0).speed(0.001).suffix(" MHz"));
             ui.label("Offset");
-            ui.add(
-                egui::DragValue::new(&mut self.s.offset_khz)
-                    .range(-10_000.0..=10_000.0)
-                    .suffix(" kHz"),
-            );
+            ui.add(egui::DragValue::new(&mut self.s.offset_khz).range(-10_000.0..=10_000.0).suffix(" kHz"));
             ui.checkbox(&mut self.s.endless, "until stopped");
             if !self.s.endless {
-                ui.add(
-                    egui::DragValue::new(&mut self.s.seconds)
-                        .range(0.1..=3600.0)
-                        .suffix(" s"),
-                );
+                ui.add(egui::DragValue::new(&mut self.s.seconds).range(0.1..=3600.0).suffix(" s"));
             }
         });
     }

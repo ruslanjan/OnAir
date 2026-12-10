@@ -17,10 +17,7 @@ use super::hub::Hub;
 use super::*;
 use onair_core::{Decode, ModeId};
 use onair_ham::log::WorkedIndex;
-use onair_ham::qso::{
-    QsoConfig, QsoEngine, QsoEvent, SlotMode, WsprBeacon, WsprBeaconConfig, slot_even, slot_index,
-    slot_start,
-};
+use onair_ham::qso::{QsoConfig, QsoEngine, QsoEvent, SlotMode, WsprBeacon, WsprBeaconConfig, slot_even, slot_index, slot_start};
 use onair_tx::TxSession;
 use onair_tx::safety::AuditLog;
 use std::collections::{BTreeMap, VecDeque};
@@ -78,10 +75,7 @@ pub(super) struct Row {
 }
 
 fn field<'a>(d: &'a Decode, k: &str) -> &'a str {
-    d.fields
-        .iter()
-        .find(|f| f.0 == k)
-        .map_or("", |f| f.1.as_str())
+    d.fields.iter().find(|f| f.0 == k).map_or("", |f| f.1.as_str())
 }
 
 /// The start of the slot of a decode: its "hhmmss" on the day of the decode, put on the slot grid.
@@ -107,16 +101,10 @@ pub(super) fn row_of(d: &Decode, mode: SlotMode) -> Option<Row> {
     if msg.is_empty() {
         return None;
     }
-    let time = d
-        .time
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|t| t.as_secs_f64())
-        .unwrap_or(0.0);
+    let time = d.time.duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs_f64()).unwrap_or(0.0);
     Some(Row {
         slot: slot_of(field(d, "slot_utc"), time, mode.period()),
-        snr: field(d, "snr_db")
-            .parse::<f64>()
-            .map_or(0, |v| v.round() as i32),
+        snr: field(d, "snr_db").parse::<f64>().map_or(0, |v| v.round() as i32),
         dt: field(d, "dt_s").parse().unwrap_or(0.0),
         hz: field(d, "audio_hz").parse().unwrap_or(0.0),
         call: field(d, "call").to_owned(),
@@ -205,8 +193,7 @@ impl OperatePanel {
     }
 
     fn station_ok(&self) -> bool {
-        onair_ham::band::call_valid(&self.eng.cfg.my_call)
-            && onair_ham::band::grid_valid(&self.s.grid)
+        onair_ham::band::call_valid(&self.eng.cfg.my_call) && onair_ham::band::grid_valid(&self.s.grid)
     }
 
     /// Stop at once: the burst, the QSO, the beacon; disarm.
@@ -228,8 +215,7 @@ impl OperatePanel {
         if !self.station_ok() || !self.s.mode.has_qso() || r.call.is_empty() {
             return;
         }
-        self.eng
-            .call_station(now, &r.call, &r.grid, r.snr, r.slot, r.hz);
+        self.eng.call_station(now, &r.call, &r.grid, r.snr, r.slot, r.hz);
         self.s.qso.tx_hz = self.eng.cfg.tx_hz;
         self.chosen.clear();
         self.status.clear();
@@ -245,9 +231,7 @@ impl OperatePanel {
         let mut dupes = self.dupes.borrow_mut();
         self.rows
             .iter()
-            .filter(|r| {
-                r.slot >= newest && r.cq && !r.call.is_empty() && r.call != self.eng.cfg.my_call
-            })
+            .filter(|r| r.slot >= newest && r.cq && !r.call.is_empty() && r.call != self.eng.cfg.my_call)
             .filter(|r| !hub.contest.on || !dupes.dupe(&hub, &r.call, band, mode))
             .map(|r| {
                 let m = self.marks(r, band);
@@ -264,28 +248,18 @@ impl OperatePanel {
     }
 
     fn marks(&self, r: &Row, band: &str) -> onair_ham::log::DecodeMarks {
-        let key = if r.call.is_empty() {
-            String::new()
-        } else {
-            DxccDb::builtin().lookup(&r.call).key()
-        };
-        self.worked
-            .mark(&r.call, &r.grid, band, self.s.mode.name(), &key)
+        let key = if r.call.is_empty() { String::new() } else { DxccDb::builtin().lookup(&r.call).key() };
+        self.worked.mark(&r.call, &r.grid, band, self.s.mode.name(), &key)
     }
 
     fn take_decodes(&mut self, now: f64, decodes: &[Decode]) {
         let per = self.period();
         for d in decodes {
-            let Some(r) = row_of(d, self.s.mode) else {
-                continue;
-            };
+            let Some(r) = row_of(d, self.s.mode) else { continue };
             if self.s.mode.has_qso() {
                 self.eng.on_decode(now, &r.msg, r.snr, r.slot);
             }
-            let k = self
-                .slots
-                .entry(slot_index(r.slot + 0.01, per))
-                .or_insert('R');
+            let k = self.slots.entry(slot_index(r.slot + 0.01, per)).or_insert('R');
             if *k != 'T' && *k != 'F' {
                 *k = 'R';
             }
@@ -331,8 +305,7 @@ impl OperatePanel {
                     let (slot, msg) = (r.slot, r.msg.clone());
                     self.running = None;
                     self.last_tx = format!("Not sent ({e}): {msg}");
-                    self.slots
-                        .insert(slot_index(slot + 0.01, self.period()), 'F');
+                    self.slots.insert(slot_index(slot + 0.01, self.period()), 'F');
                     return;
                 }
                 Err(_) => return,
@@ -359,26 +332,16 @@ impl OperatePanel {
             }
             self.last_tx = format!("Sent: {msg}");
         } else {
-            self.last_tx = format!(
-                "Not sent ({}): {msg}",
-                st.error.unwrap_or_else(|| "stopped".into())
-            );
+            self.last_tx = format!("Not sent ({}): {msg}", st.error.unwrap_or_else(|| "stopped".into()));
         }
-        self.slots.insert(
-            slot_index(slot + 0.01, self.period()),
-            if ok { 'T' } else { 'F' },
-        );
+        self.slots.insert(slot_index(slot + 0.01, self.period()), if ok { 'T' } else { 'F' });
     }
 
     /// The slot scheduler: the one place a transmission of this page starts.
     fn schedule(&mut self, now: f64) {
         let per = self.period();
         let beacon = self.s.mode == SlotMode::Wspr;
-        let due = if beacon {
-            self.beacon.active()
-        } else {
-            self.eng.active() || !self.chosen.is_empty()
-        };
+        let due = if beacon { self.beacon.active() } else { self.eng.active() || !self.chosen.is_empty() };
         let idx = slot_index(now, per);
         if !due || idx == self.last_tx_slot || self.running.is_some() {
             return;
@@ -410,25 +373,14 @@ impl OperatePanel {
             mode: self.s.mode,
             msg: msg.clone(),
             dial_hz: self.eng.cfg.dial_hz,
-            audio_hz: if beacon {
-                self.beacon.audio_hz()
-            } else {
-                self.eng.cfg.tx_hz
-            },
+            audio_hz: if beacon { self.beacon.audio_hz() } else { self.eng.cfg.tx_hz },
             slot_start: ss,
             now,
         };
         let out = self.s.out.clone();
         let audit = Some(self.audit.clone());
         let job = Job::start(move || burst::start(&out, &b, audit));
-        self.running = Some(Running {
-            session: None,
-            starting: job.0,
-            slot: ss,
-            msg,
-            beacon,
-            chosen,
-        });
+        self.running = Some(Running { session: None, starting: job.0, slot: ss, msg, beacon, chosen });
     }
 
     /// Everything of one frame but the drawing.
@@ -448,11 +400,7 @@ impl OperatePanel {
         c.cq_mod = self.s.qso.cq_mod.clone();
         c.contest = self.s.qso.contest;
         c.my_exch = self.s.qso.my_exch.clone();
-        self.beacon.cfg = WsprBeaconConfig {
-            my_call: cx.station.callsign.clone(),
-            my_grid: self.s.grid.clone(),
-            ..self.s.beacon.clone()
-        };
+        self.beacon.cfg = WsprBeaconConfig { my_call: cx.station.callsign.clone(), my_grid: self.s.grid.clone(), ..self.s.beacon.clone() };
         self.s.out.safety.callsign = cx.station.callsign.clone();
         {
             let mut h = self.hub.borrow_mut();
@@ -466,9 +414,7 @@ impl OperatePanel {
         self.take_events();
         self.end_of_burst();
         if !self.armed
-            && let Some(Running {
-                session: Some(s), ..
-            }) = &mut self.running
+            && let Some(Running { session: Some(s), .. }) = &mut self.running
             && s.running()
         {
             s.stop();
@@ -503,13 +449,8 @@ impl Panel for OperatePanel {
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         self.page_ui(ui, cx);
-        if self.eng.active()
-            || self.running.is_some()
-            || self.beacon.active()
-            || !self.chosen.is_empty()
-        {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(250));
+        if self.eng.active() || self.running.is_some() || self.beacon.active() || !self.chosen.is_empty() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
         }
     }
     fn save(&self) -> Option<String> {

@@ -28,23 +28,14 @@ pub struct SecondForm {
 
 impl Default for SecondForm {
     fn default() -> Self {
-        SecondForm {
-            on: false,
-            mode: ModeId("ais"),
-            freq: 162.0e6,
-            audio: false,
-        }
+        SecondForm { on: false, mode: ModeId("ais"), freq: 162.0e6, audio: false }
     }
 }
 
 impl SecondForm {
     /// The engine's second mode (None: off).
     pub fn spec(&self) -> Option<SecondSpec> {
-        self.on.then_some(SecondSpec {
-            mode: self.mode,
-            freq: self.freq,
-            audio: self.audio,
-        })
+        self.on.then_some(SecondSpec { mode: self.mode, freq: self.freq, audio: self.audio })
     }
 
     /// Repair a value from an old or a hand-edited settings file.
@@ -67,20 +58,14 @@ pub struct TunerUi {
 }
 
 /// Rates offered when the radio does not give its list.
-const COMMON_RATES: [f64; 9] = [
-    0.25e6, 1.024e6, 1.4e6, 1.8e6, 1.92e6, 2.048e6, 2.4e6, 2.56e6, 3.2e6,
-];
+const COMMON_RATES: [f64; 9] = [0.25e6, 1.024e6, 1.4e6, 1.8e6, 1.92e6, 2.048e6, 2.4e6, 2.56e6, 3.2e6];
 
 /// "2.4 Msps", "250 ksps".
 pub fn msps(r: f64) -> String {
     if !r.is_finite() || r <= 0.0 {
         return "--".to_owned();
     }
-    let (v, unit) = if r >= 1e6 {
-        (r / 1e6, "Msps")
-    } else {
-        (r / 1e3, "ksps")
-    };
+    let (v, unit) = if r >= 1e6 { (r / 1e6, "Msps") } else { (r / 1e3, "ksps") };
     let t = format!("{v:.3}");
     let t = t.trim_end_matches('0').trim_end_matches('.');
     format!("{t} {unit}")
@@ -88,11 +73,7 @@ pub fn msps(r: f64) -> String {
 
 /// The RATE row.
 pub fn rate_row(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, out: &mut Vec<Command>) {
-    let auto = if snap.auto_rate > 0.0 {
-        snap.auto_rate
-    } else {
-        registry::info(s.mode).map_or(2.4e6, |i| i.source_rate)
-    };
+    let auto = if snap.auto_rate > 0.0 { snap.auto_rate } else { registry::info(s.mode).map_or(2.4e6, |i| i.source_rate) };
     ui.horizontal(|ui| {
         let l = ui.weak("RATE");
         let shown = match s.sample_rate {
@@ -146,13 +127,7 @@ pub fn rate_row(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, out: &mut Vec<Co
         let mut done = false;
         ui.horizontal(|ui| {
             let l = ui.weak("Rate");
-            let r = ui
-                .add(
-                    egui::TextEdit::singleline(&mut buf)
-                        .desired_width(70.0)
-                        .hint_text("2.4"),
-                )
-                .labelled_by(l.id);
+            let r = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(70.0).hint_text("2.4")).labelled_by(l.id);
             ui.weak("Msps");
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if (ui.small_button("Set").clicked() || enter)
@@ -198,36 +173,19 @@ const SECOND_FIT: f64 = 0.45;
 pub fn second_fit(center: Hz, rate: f64, freq: Hz) -> Result<String, String> {
     let d = (freq - center) / 1e6;
     if rate > 0.0 && (freq - center).abs() <= SECOND_FIT * rate {
-        Ok(format!(
-            "Fits: {d:.3} MHz from the centre of the {} capture",
-            msps(rate)
-        ))
+        Ok(format!("Fits: {d:.3} MHz from the centre of the {} capture", msps(rate)))
     } else {
-        Err(format!(
-            "Does not fit: {d:.3} MHz from the centre; the {} capture reaches {:.3} MHz",
-            msps(rate),
-            SECOND_FIT * rate / 1e6
-        ))
+        Err(format!("Does not fit: {d:.3} MHz from the centre; the {} capture reaches {:.3} MHz", msps(rate), SECOND_FIT * rate / 1e6))
     }
 }
 
 /// The Second mode button and its pop-up.
-pub fn second_mode(
-    ui: &mut Ui,
-    s: &mut Settings,
-    snap: &Snapshot,
-    t: &mut TunerUi,
-    out: &mut Vec<Command>,
-) {
+pub fn second_mode(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, t: &mut TunerUi, out: &mut Vec<Command>) {
     let first_center = s.center;
     let first_rate = registry::info(s.mode).map_or(0.0, |i| i.source_rate);
     let f = &mut s.second;
     let name = registry::info(f.mode).map_or(f.mode.0, |i| i.name);
-    let label = if f.on {
-        format!("Second: {name} {:.3} MHz", f.freq / 1e6)
-    } else {
-        "Second mode".to_owned()
-    };
+    let label = if f.on { format!("Second: {name} {:.3} MHz", f.freq / 1e6) } else { "Second mode".to_owned() };
     let resp = ui
         .small_button(label)
         .on_hover_text("Decode a second mode from the same radio samples.\nIts frequency must lie inside the band the radio captures.");

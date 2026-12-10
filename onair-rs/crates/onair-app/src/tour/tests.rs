@@ -20,10 +20,7 @@ fn every_tour_has_steps_with_text() {
             assert!(!s.title.is_empty() && s.text.ends_with('.'), "{}", s.title);
         }
     }
-    assert_eq!(
-        body(FIRST_RUN[2].text, 123),
-        "123 modes, grouped by family. Use the search box to find one by name."
-    );
+    assert_eq!(body(FIRST_RUN[2].text, 123), "123 modes, grouped by family. Use the search box to find one by name.");
     assert_eq!(body("No number.", 5), "No number.");
 }
 
@@ -37,11 +34,7 @@ fn an_anchor_is_present_for_two_frames() {
     assert_eq!(a.get(Anchor::Source), Some(r()));
     assert_eq!(a.get(Anchor::Help), None);
     // an empty rectangle is not a part of the window
-    a.set(
-        Anchor::Help,
-        Rect::from_min_max(pos2(5.0, 5.0), pos2(5.0, 9.0)),
-        7,
-    );
+    a.set(Anchor::Help, Rect::from_min_max(pos2(5.0, 5.0), pos2(5.0, 9.0)), 7);
     assert!(!a.has(Anchor::Help, 7));
 }
 
@@ -64,14 +57,7 @@ fn steps_without_their_part_are_skipped() {
     assert_eq!(a.next(steps, Some(1), false, 1), None);
     assert_eq!(a.next(steps, None, false, 1), None);
     assert_eq!(a.next(steps, Some(99), false, 1), Some(10));
-    assert_eq!(
-        (
-            a.position(steps, 1, 1),
-            a.position(steps, 3, 1),
-            a.position(steps, 10, 1)
-        ),
-        (1, 2, 3)
-    );
+    assert_eq!((a.position(steps, 1, 1), a.position(steps, 3, 1), a.position(steps, 10, 1)), (1, 2, 3));
     assert_eq!(a.position(steps, 99, 1), 3);
     // the parts went away
     assert_eq!(a.visible_count(steps, 5), 0);

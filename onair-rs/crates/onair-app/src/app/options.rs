@@ -11,17 +11,10 @@ impl OnAirApp {
     pub(super) fn apply_options(&mut self, opts: &Options) {
         if let Some(t) = &opts.tab {
             let (w, sub) = t.split_once('/').unwrap_or((t.as_str(), ""));
-            if let Some(w) = Workspace::ALL
-                .into_iter()
-                .find(|x| x.name().eq_ignore_ascii_case(w))
-            {
+            if let Some(w) = Workspace::ALL.into_iter().find(|x| x.name().eq_ignore_ascii_case(w)) {
                 self.s.workspace = w;
             }
-            let pick = |tabs: &[pages::SubTab]| {
-                tabs.iter()
-                    .find(|x| x.0.eq_ignore_ascii_case(sub))
-                    .map(|x| x.0.to_owned())
-            };
+            let pick = |tabs: &[pages::SubTab]| tabs.iter().find(|x| x.0.eq_ignore_ascii_case(sub)).map(|x| x.0.to_owned());
             if let Some(n) = pick(pages::SCAN_TABS) {
                 self.s.scan_tab = n;
             } else if let Some(n) = pick(pages::HAM_TABS) {

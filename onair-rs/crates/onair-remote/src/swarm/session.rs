@@ -54,23 +54,10 @@ pub struct ControlSession {
 
 impl ControlSession {
     pub fn new(token: &str, nonce_c: &str, nonce_s: &str, is_client: bool) -> ControlSession {
-        let c = (
-            derive(token, "enc c2s", nonce_c, nonce_s),
-            derive(token, "mac c2s", nonce_c, nonce_s),
-        );
-        let s = (
-            derive(token, "enc s2c", nonce_c, nonce_s),
-            derive(token, "mac s2c", nonce_c, nonce_s),
-        );
+        let c = (derive(token, "enc c2s", nonce_c, nonce_s), derive(token, "mac c2s", nonce_c, nonce_s));
+        let s = (derive(token, "enc s2c", nonce_c, nonce_s), derive(token, "mac s2c", nonce_c, nonce_s));
         let (out, inp) = if is_client { (c, s) } else { (s, c) };
-        ControlSession {
-            enc_out: out.0,
-            mac_out: out.1,
-            enc_in: inp.0,
-            mac_in: inp.1,
-            send_seq: 0,
-            recv_seq: 0,
-        }
+        ControlSession { enc_out: out.0, mac_out: out.1, enc_in: inp.0, mac_in: inp.1, send_seq: 0, recv_seq: 0 }
     }
 
     /// The frame bytes (without the 4 length bytes). None when `plain` is too big.
@@ -134,11 +121,7 @@ pub struct Command {
 /// The control commands plus the read-only and sync names. Never transmit,
 /// keys, settings or tokens.
 pub fn command_allowed(name: &str) -> bool {
-    control_allowed(name)
-        || matches!(
-            name,
-            "nodeinfo" | "results" | "tracks" | "scan_slices" | "mem_get" | "mem_put"
-        )
+    control_allowed(name) || matches!(name, "nodeinfo" | "results" | "tracks" | "scan_slices" | "mem_get" | "mem_put")
 }
 
 pub fn parse_command(plain: &str) -> Result<Command, &'static str> {
@@ -162,11 +145,7 @@ pub fn parse_command(plain: &str) -> Result<Command, &'static str> {
     if w[1..].iter().any(|a| a.len() > 64) {
         return Err("argument too long");
     }
-    Ok(Command {
-        name: w[0].to_string(),
-        args: w[1..].iter().map(|s| s.to_string()).collect(),
-        body: body.to_string(),
-    })
+    Ok(Command { name: w[0].to_string(), args: w[1..].iter().map(|s| s.to_string()).collect(), body: body.to_string() })
 }
 
 fn tab_clean(s: &str) -> String {
@@ -205,15 +184,7 @@ pub struct SeqMsg {
 
 /// "seq\tkind\ttimeMs\ttext\n" per message.
 pub fn serialize_msgs(v: &[SeqMsg]) -> String {
-    budget(v.iter().map(|s| {
-        format!(
-            "{}\t{}\t{}\t{}\n",
-            s.seq,
-            s.m.kind,
-            s.m.time_ms,
-            tab_clean(&s.m.text)
-        )
-    }))
+    budget(v.iter().map(|s| format!("{}\t{}\t{}\t{}\n", s.seq, s.m.kind, s.m.time_ms, tab_clean(&s.m.text))))
 }
 
 /// Bad lines are dropped.
@@ -227,23 +198,10 @@ pub fn parse_msgs(s: &str, node_id: &str, max_lines: usize) -> Vec<SeqMsg> {
         let (Some(seq), Some(time_ms)) = (parse_u64(f[0]), parse_i64(f[2])) else {
             continue;
         };
-        if f[3].is_empty()
-            || f[3].len() > 512
-            || f[1].is_empty()
-            || f[1].len() > 16
-            || f[3].bytes().any(|c| c < 0x20 || c == 0x7f)
-        {
+        if f[3].is_empty() || f[3].len() > 512 || f[1].is_empty() || f[1].len() > 16 || f[3].bytes().any(|c| c < 0x20 || c == 0x7f) {
             continue;
         }
-        out.push(SeqMsg {
-            seq,
-            m: Msg {
-                kind: f[1].into(),
-                text: f[3].into(),
-                node_id: node_id.into(),
-                time_ms,
-            },
-        });
+        out.push(SeqMsg { seq, m: Msg { kind: f[1].into(), text: f[3].into(), node_id: node_id.into(), time_ms } });
     }
     out
 }
@@ -275,15 +233,7 @@ pub fn parse_mems(s: &str, max_lines: usize) -> Vec<Mem> {
         let (Some(hz), Some(modified_ms)) = (parse_double(f[3]), parse_i64(f[5])) else {
             continue;
         };
-        let m = Mem {
-            key: f[0].into(),
-            name: f[1].into(),
-            mode: f[2].into(),
-            freq_hz: hz,
-            note: f[4].into(),
-            modified_ms,
-            deleted: f[6] == "1",
-        };
+        let m = Mem { key: f[0].into(), name: f[1].into(), mode: f[2].into(), freq_hz: hz, note: f[4].into(), modified_ms, deleted: f[6] == "1" };
         if mem_valid(&m) {
             out.push(m);
         }
@@ -304,14 +254,7 @@ pub struct TrackRow {
 /// "kind\tid\tlatE6\tlonE6\ttimeMs\n" (positions in micro-degrees).
 pub fn serialize_tracks(v: &[TrackRow]) -> String {
     budget(v.iter().map(|t| {
-        format!(
-            "{}\t{}\t{}\t{}\t{}\n",
-            tab_clean(&t.kind),
-            tab_clean(&t.id),
-            (t.lat * 1e6).round() as i64,
-            (t.lon * 1e6).round() as i64,
-            t.time_ms
-        )
+        format!("{}\t{}\t{}\t{}\t{}\n", tab_clean(&t.kind), tab_clean(&t.id), (t.lat * 1e6).round() as i64, (t.lon * 1e6).round() as i64, t.time_ms)
     }))
 }
 
@@ -320,22 +263,13 @@ pub fn parse_tracks(s: &str, max_lines: usize) -> Vec<TrackRow> {
     let mut out = Vec::new();
     for l in s.split('\n').take(max_lines) {
         let f: Vec<&str> = l.split('\t').collect();
-        if f.len() != 5 || f[0].is_empty() || f[0].len() > 16 || f[1].is_empty() || f[1].len() > 16
-        {
+        if f.len() != 5 || f[0].is_empty() || f[0].len() > 16 || f[1].is_empty() || f[1].len() > 16 {
             continue;
         }
-        let (Some(la), Some(lo), Some(time_ms)) =
-            (parse_double(f[2]), parse_double(f[3]), parse_i64(f[4]))
-        else {
+        let (Some(la), Some(lo), Some(time_ms)) = (parse_double(f[2]), parse_double(f[3]), parse_i64(f[4])) else {
             continue;
         };
-        out.push(TrackRow {
-            kind: f[0].into(),
-            id: f[1].into(),
-            lat: la / 1e6,
-            lon: lo / 1e6,
-            time_ms,
-        });
+        out.push(TrackRow { kind: f[0].into(), id: f[1].into(), lat: la / 1e6, lon: lo / 1e6, time_ms });
     }
     out
 }

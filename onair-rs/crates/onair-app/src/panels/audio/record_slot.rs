@@ -7,8 +7,7 @@
 
 use super::*;
 
-const TIP_FORMAT: &str =
-    "WAV: 16-bit, large. MP3: small (needs the LAME library, libmp3lame). FM stereo stays stereo.";
+const TIP_FORMAT: &str = "WAV: 16-bit, large. MP3: small (needs the LAME library, libmp3lame). FM stereo stays stereo.";
 const TIP_KEEP: &str = "Audio recording continues when you change the mode or the frequency, or stop the receiver. Off: it stops by itself then. The Stop button always works.";
 
 impl RecorderPanel {
@@ -24,10 +23,7 @@ impl RecorderPanel {
             return;
         }
         let freq = cx.center + cx.offset;
-        if !cx.snapshot.running
-            || cx.mode.0 != self.started.0
-            || (freq - self.started.1).abs() > 1.0
-        {
+        if !cx.snapshot.running || cx.mode.0 != self.started.0 || (freq - self.started.1).abs() > 1.0 {
             self.stop_audio();
         }
     }
@@ -36,16 +32,8 @@ impl RecorderPanel {
         let red = egui::Color32::from_rgb(220, 60, 50);
         ui.horizontal(|ui| {
             let on = self.iq.active();
-            let label = if on {
-                egui::RichText::new("Stop IQ").color(red)
-            } else {
-                egui::RichText::new("Record IQ")
-            };
-            if ui
-                .add(egui::Button::new(label).selected(on))
-                .on_hover_text("Record the radio's IQ samples to a file")
-                .clicked()
-            {
+            let label = if on { egui::RichText::new("Stop IQ").color(red) } else { egui::RichText::new("Record IQ") };
+            if ui.add(egui::Button::new(label).selected(on)).on_hover_text("Record the radio's IQ samples to a file").clicked() {
                 if on {
                     self.iq.stop();
                 } else {
@@ -53,38 +41,22 @@ impl RecorderPanel {
                 }
             }
             ui.add_enabled_ui(!on, |ui| {
-                egui::ComboBox::from_id_salt("side-iq-fmt")
-                    .selected_text(self.s.iq_format.clone())
-                    .width(64.0)
-                    .show_ui(ui, |ui| {
-                        for (n, _) in IQ_FORMATS {
-                            ui.selectable_value(&mut self.s.iq_format, (*n).to_owned(), *n);
-                        }
-                    });
+                egui::ComboBox::from_id_salt("side-iq-fmt").selected_text(self.s.iq_format.clone()).width(64.0).show_ui(ui, |ui| {
+                    for (n, _) in IQ_FORMATS {
+                        ui.selectable_value(&mut self.s.iq_format, (*n).to_owned(), *n);
+                    }
+                });
             });
-            ui.checkbox(&mut self.s.sigmf, "SigMF")
-                .on_hover_text("Write a SigMF metadata file beside the IQ file");
+            ui.checkbox(&mut self.s.sigmf, "SigMF").on_hover_text("Write a SigMF metadata file beside the IQ file");
         });
         ui.horizontal(|ui| {
             let on = self.audio.active();
-            let label = if on {
-                egui::RichText::new("Stop audio").color(red)
-            } else {
-                egui::RichText::new("Record audio")
-            };
-            if ui
-                .add(egui::Button::new(label).selected(on))
-                .on_hover_text("Record the sound of the channel")
-                .clicked()
-            {
+            let label = if on { egui::RichText::new("Stop audio").color(red) } else { egui::RichText::new("Record audio") };
+            if ui.add(egui::Button::new(label).selected(on)).on_hover_text("Record the sound of the channel").clicked() {
                 if on {
                     self.stop_audio();
                 } else {
-                    self.start_audio(
-                        cx.mode.0,
-                        cx.center + cx.offset,
-                        &cx.snapshot.cleanup.settings,
-                    );
+                    self.start_audio(cx.mode.0, cx.center + cx.offset, &cx.snapshot.cleanup.settings);
                 }
             }
             let mp3 = mp3_available();
@@ -98,16 +70,11 @@ impl RecorderPanel {
                     .show_ui(ui, |ui| {
                         for f in AudioFormat::ALL {
                             let off = f == AudioFormat::Mp3 && !mp3;
-                            let r = ui.add_enabled(
-                                !off,
-                                egui::Button::selectable(self.s.format == f, f.name()),
-                            );
+                            let r = ui.add_enabled(!off, egui::Button::selectable(self.s.format == f, f.name()));
                             if r.clicked() {
                                 self.s.format = f;
                             }
-                            r.on_disabled_hover_text(
-                                "MP3 needs the LAME library (libmp3lame), which is not installed",
-                            );
+                            r.on_disabled_hover_text("MP3 needs the LAME library (libmp3lame), which is not installed");
                         }
                     })
                     .response
@@ -115,15 +82,9 @@ impl RecorderPanel {
             });
         });
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut self.s.gated, "Skip silence")
-                .on_hover_text("Save only while there is signal");
-            ui.add_enabled(
-                self.s.gated,
-                egui::Checkbox::new(&mut self.s.split, "Split"),
-            )
-            .on_hover_text("One file for each transmission");
-            ui.checkbox(&mut self.s.keep, "Keep recording")
-                .on_hover_text(TIP_KEEP);
+            ui.checkbox(&mut self.s.gated, "Skip silence").on_hover_text("Save only while there is signal");
+            ui.add_enabled(self.s.gated, egui::Checkbox::new(&mut self.s.split, "Split")).on_hover_text("One file for each transmission");
+            ui.checkbox(&mut self.s.keep, "Keep recording").on_hover_text(TIP_KEEP);
         });
         let (q, a) = (self.iq.stats(), self.audio.stats());
         if q.active {
@@ -138,18 +99,10 @@ impl RecorderPanel {
             }
         }
         ui.horizontal(|ui| {
-            if ui
-                .small_button("Library")
-                .on_hover_text("The recordings in the recordings folder: open one as the source")
-                .clicked()
-            {
+            if ui.small_button("Library").on_hover_text("The recordings in the recordings folder: open one as the source").clicked() {
                 cx.open_panel(LIBRARY_PANEL);
             }
-            if ui
-                .small_button("Recorder…")
-                .on_hover_text("Folder, names and the other recorder settings")
-                .clicked()
-            {
+            if ui.small_button("Recorder…").on_hover_text("Folder, names and the other recorder settings").clicked() {
                 cx.open_panel("audio_recorder");
             }
         });

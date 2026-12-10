@@ -26,10 +26,7 @@ impl CpuMeter {
     /// Take a new reading when a second has passed.
     pub fn sample(&mut self) {
         let now = Instant::now();
-        if self
-            .last
-            .is_some_and(|(t, _)| now.duration_since(t) < Duration::from_secs(1))
-        {
+        if self.last.is_some_and(|(t, _)| now.duration_since(t) < Duration::from_secs(1)) {
             return;
         }
         let Some(cpu) = process_cpu_seconds() else {
@@ -77,15 +74,8 @@ pub fn parse_stat_cpu(text: &str) -> Option<f64> {
 impl OnAirApp {
     /// For the receiver row: receiving or not, and "FM broadcast 98.000 MHz".
     pub(crate) fn rx_summary(&self) -> (bool, String) {
-        let freq = if self.snap.center > 0.0 {
-            self.snap.center
-        } else {
-            self.s.center
-        } + self.s.offset;
-        (
-            self.snap.running,
-            format!("{}  {:.3} MHz", registry::name(self.s.mode), freq / 1e6),
-        )
+        let freq = if self.snap.center > 0.0 { self.snap.center } else { self.s.center } + self.s.offset;
+        (self.snap.running, format!("{}  {:.3} MHz", registry::name(self.s.mode), freq / 1e6))
     }
 
     /// A frame of a receiver that is not on the screen: the engine's data

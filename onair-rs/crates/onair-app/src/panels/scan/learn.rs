@@ -58,9 +58,7 @@ impl Panel for RulesPanel {
         for q in r.take_requests() {
             match q.kind.as_str() {
                 "tune" => {
-                    let f =
-                        q.p.get("freq_mhz")
-                            .and_then(|s| s.trim().parse::<f64>().ok());
+                    let f = q.p.get("freq_mhz").and_then(|s| s.trim().parse::<f64>().ok());
                     if let Some(m) = q.p.get("mode").filter(|m| !m.is_empty()) {
                         cx.set_mode(ModeId::intern(m));
                     }
@@ -68,20 +66,11 @@ impl Panel for RulesPanel {
                         cx.tune(Some(f * 1e6), Some(0.0));
                     }
                 }
-                "webhook" => push_row(
-                    &mut self.notices,
-                    format!(
-                        "{} webhook built, not sent (sending comes with the net package)",
-                        clock(wall_now())
-                    ),
-                ),
+                "webhook" => push_row(&mut self.notices, format!("{} webhook built, not sent (sending comes with the net package)", clock(wall_now()))),
                 k => {
                     let t = q.p.get("title").cloned().unwrap_or_default();
                     let b = q.p.get("body").cloned().unwrap_or_default();
-                    push_row(
-                        &mut self.notices,
-                        format!("{} {k}: {t} {b}", clock(wall_now())),
-                    );
+                    push_row(&mut self.notices, format!("{} {k}: {t} {b}", clock(wall_now())));
                 }
             }
         }
@@ -91,16 +80,9 @@ impl Panel for RulesPanel {
         if self.text.is_empty() {
             self.text = serde_json::to_string_pretty(&self.saved.rules).unwrap_or_default();
         }
-        egui::ScrollArea::vertical()
-            .id_salt("rules_text")
-            .max_height(220.0)
-            .show(ui, |ui| {
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.text)
-                        .code_editor()
-                        .desired_width(f32::INFINITY),
-                );
-            });
+        egui::ScrollArea::vertical().id_salt("rules_text").max_height(220.0).show(ui, |ui| {
+            ui.add(egui::TextEdit::multiline(&mut self.text).code_editor().desired_width(f32::INFINITY));
+        });
         ui.horizontal(|ui| {
             if ui.button("Apply").clicked() {
                 match serde_json::from_str::<Vec<AutoRule>>(&self.text) {
@@ -132,10 +114,7 @@ impl Panel for RulesPanel {
                     name: "Emergency squawk".into(),
                     trigger: "adsb.*".into(),
                     when: "squawk == \"7700\"".into(),
-                    actions: vec![automation::ActionSpec::new(
-                        "notify",
-                        &[("title", "Squawk 7700"), ("body", "{{callsign}} {{hex}}")],
-                    )],
+                    actions: vec![automation::ActionSpec::new("notify", &[("title", "Squawk 7700"), ("body", "{{callsign}} {{hex}}")])],
                     ..AutoRule::default()
                 });
                 self.text = serde_json::to_string_pretty(&v).unwrap_or_default();
@@ -148,34 +127,19 @@ impl Panel for RulesPanel {
             let (firings, stats) = r.firings();
             egui::CollapsingHeader::new("Rule counters").show(ui, |ui| {
                 for (id, s, err) in &stats {
-                    ui.label(format!(
-                        "{id}: matched {}, fired {}, held back {}, errors {} {err}",
-                        s.matched, s.fired, s.suppressed, s.errors
-                    ));
+                    ui.label(format!("{id}: matched {}, fired {}, held back {}, errors {} {err}", s.matched, s.fired, s.suppressed, s.errors));
                 }
                 if r.dropped() > 0 {
                     ui.label(format!("{} events dropped (queue full)", r.dropped()));
                 }
             });
-            egui::CollapsingHeader::new(format!("Firings ({})", firings.len()))
-                .default_open(true)
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("rules_fire")
-                        .max_height(160.0)
-                        .show(ui, |ui| {
-                            for f in firings.iter().rev() {
-                                ui.label(format!(
-                                    "{} {} {} {} {}",
-                                    clock(f.time),
-                                    f.rule,
-                                    f.event_type,
-                                    f.summary,
-                                    f.actions.join(", ")
-                                ));
-                            }
-                        });
+            egui::CollapsingHeader::new(format!("Firings ({})", firings.len())).default_open(true).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("rules_fire").max_height(160.0).show(ui, |ui| {
+                    for f in firings.iter().rev() {
+                        ui.label(format!("{} {} {} {} {}", clock(f.time), f.rule, f.event_type, f.summary, f.actions.join(", ")));
+                    }
                 });
+            });
         }
         egui::CollapsingHeader::new("Notices").show(ui, |ui| {
             for n in self.notices.iter().rev() {
@@ -217,14 +181,7 @@ pub(super) struct TriggerPanel {
 
 impl TriggerPanel {
     fn compile(&mut self) {
-        self.compiled = self
-            .saved
-            .rules
-            .iter()
-            .filter(|r| r.enabled)
-            .cloned()
-            .map(Compiled::new)
-            .collect();
+        self.compiled = self.saved.rules.iter().filter(|r| r.enabled).cloned().map(Compiled::new).collect();
         self.planner.settings = self.saved.settings.clone();
     }
 }
@@ -250,8 +207,7 @@ impl Panel for TriggerPanel {
                     if let Some(text) = c.matches(&ev) {
                         let name = c.rule.name.clone();
                         push_row(&mut self.matches, format!("{} {name}: {text}", clock(now)));
-                        self.planner
-                            .on_match(now, &name, &text, &ev.mode, ev.freq_hz);
+                        self.planner.on_match(now, &name, &text, &ev.mode, ev.freq_hz);
                     }
                 }
             }
@@ -259,12 +215,7 @@ impl Panel for TriggerPanel {
         for c in self.planner.poll(now) {
             push_row(
                 &mut self.clips,
-                format!(
-                    "clip {} to {} ({} matches): not recorded, the IQ recorder comes with the audio package",
-                    clock(c.start),
-                    clock(c.end),
-                    c.matches.len()
-                ),
+                format!("clip {} to {} ({} matches): not recorded, the IQ recorder comes with the audio package", clock(c.start), clock(c.end), c.matches.len()),
             );
         }
     }
@@ -274,24 +225,16 @@ impl Panel for TriggerPanel {
         for (i, r) in self.saved.rules.iter_mut().enumerate() {
             ui.horizontal(|ui| {
                 changed |= ui.checkbox(&mut r.enabled, "").changed();
-                changed |= ui
-                    .add(egui::TextEdit::singleline(&mut r.name).desired_width(100.0))
-                    .changed();
-                egui::ComboBox::from_id_salt(("trig_kind", i))
-                    .selected_text(r.kind.name())
-                    .show_ui(ui, |ui| {
-                        for k in trigger::Kind::ALL {
-                            changed |= ui.selectable_value(&mut r.kind, k, k.name()).changed();
-                        }
-                    });
+                changed |= ui.add(egui::TextEdit::singleline(&mut r.name).desired_width(100.0)).changed();
+                egui::ComboBox::from_id_salt(("trig_kind", i)).selected_text(r.kind.name()).show_ui(ui, |ui| {
+                    for k in trigger::Kind::ALL {
+                        changed |= ui.selectable_value(&mut r.kind, k, k.name()).changed();
+                    }
+                });
                 ui.label("mode");
-                changed |= ui
-                    .add(egui::TextEdit::singleline(&mut r.mode).desired_width(60.0))
-                    .changed();
+                changed |= ui.add(egui::TextEdit::singleline(&mut r.mode).desired_width(60.0)).changed();
                 ui.label("pattern");
-                changed |= ui
-                    .add(egui::TextEdit::singleline(&mut r.pattern).desired_width(160.0))
-                    .changed();
+                changed |= ui.add(egui::TextEdit::singleline(&mut r.pattern).desired_width(160.0)).changed();
                 if let Some(p) = trigger::rule_problem(r) {
                     ui.colored_label(egui::Color32::LIGHT_RED, p);
                 }
@@ -305,45 +248,25 @@ impl Panel for TriggerPanel {
             changed = true;
         }
         if ui.button("Add a trigger").clicked() {
-            self.saved.rules.push(trigger::Rule {
-                id: format!("t{}", self.saved.rules.len() + 1),
-                ..trigger::Rule::default()
-            });
+            self.saved.rules.push(trigger::Rule { id: format!("t{}", self.saved.rules.len() + 1), ..trigger::Rule::default() });
             changed = true;
         }
         ui.horizontal(|ui| {
             ui.label("Before");
-            changed |= ui
-                .add(
-                    egui::DragValue::new(&mut self.saved.settings.pre_s)
-                        .range(0.0..=600.0)
-                        .suffix(" s"),
-                )
-                .changed();
+            changed |= ui.add(egui::DragValue::new(&mut self.saved.settings.pre_s).range(0.0..=600.0).suffix(" s")).changed();
             ui.label("After");
-            changed |= ui
-                .add(
-                    egui::DragValue::new(&mut self.saved.settings.post_s)
-                        .range(0.0..=600.0)
-                        .suffix(" s"),
-                )
-                .changed();
+            changed |= ui.add(egui::DragValue::new(&mut self.saved.settings.post_s).range(0.0..=600.0).suffix(" s")).changed();
         });
         if changed {
             self.compile();
         }
-        egui::CollapsingHeader::new(format!("Matches ({})", self.matches.len()))
-            .default_open(true)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("trig_m")
-                    .max_height(160.0)
-                    .show(ui, |ui| {
-                        for m in self.matches.iter().rev() {
-                            ui.label(m);
-                        }
-                    });
+        egui::CollapsingHeader::new(format!("Matches ({})", self.matches.len())).default_open(true).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("trig_m").max_height(160.0).show(ui, |ui| {
+                for m in self.matches.iter().rev() {
+                    ui.label(m);
+                }
             });
+        });
         egui::CollapsingHeader::new("Planned clips").show(ui, |ui| {
             for c in self.clips.iter().rev() {
                 ui.label(c);

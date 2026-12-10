@@ -9,19 +9,7 @@ fn all(_: &str) -> bool {
 
 fn boxes(t: &Node, alive: &dyn Fn(&str) -> bool) -> (Vec<LeafBox>, Vec<SplitBar>) {
     let (mut l, mut b) = (Vec::new(), Vec::new());
-    layout(
-        t,
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            w: 1000.0,
-            h: 600.0,
-        },
-        4.0,
-        alive,
-        &mut l,
-        &mut b,
-    );
+    layout(t, Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 }, 4.0, alive, &mut l, &mut b);
     (l, b)
 }
 
@@ -49,13 +37,7 @@ fn dock_and_remove() {
     assert!(!t.remove("c"));
     assert_eq!(t.panels(), ["a", "b"]);
     assert!(t.remove("a"));
-    assert_eq!(
-        t,
-        Node {
-            tabs: vec!["b".to_owned()],
-            ..Node::default()
-        }
-    );
+    assert_eq!(t, Node { tabs: vec!["b".to_owned()], ..Node::default() });
     assert!(t.remove("b"));
     assert!(t.is_empty());
 }
@@ -68,10 +50,7 @@ fn a_target_that_is_not_docked_is_the_whole_tree() {
     assert_eq!(t.kids[1].tabs, ["x"]);
     // a tab of the whole tree goes into its first leaf
     assert!(t.dock_at("", Zone::Centre, "y", 0.5));
-    assert_eq!(
-        t.leaf_of("y").map(|l| l.tabs.clone()),
-        Some(vec![CONTROLS.to_owned(), "y".to_owned()])
-    );
+    assert_eq!(t.leaf_of("y").map(|l| l.tabs.clone()), Some(vec![CONTROLS.to_owned(), "y".to_owned()]));
 }
 
 #[test]
@@ -99,15 +78,9 @@ fn tabs() {
 fn layout_of_the_default_tree() {
     let t = default_tree();
     let (l, b) = boxes(&t, &all);
-    assert_eq!(
-        l.iter().map(|x| x.tabs[0].as_str()).collect::<Vec<_>>(),
-        [CONTROLS, SPECTRUM, MODE]
-    );
+    assert_eq!(l.iter().map(|x| x.tabs[0].as_str()).collect::<Vec<_>>(), [CONTROLS, SPECTRUM, MODE]);
     assert_eq!(b.len(), 2);
-    assert!(
-        b.iter()
-            .all(|x| x.vertical && x.r.w == 4.0 && x.r.h == 600.0)
-    );
+    assert!(b.iter().all(|x| x.vertical && x.r.w == 4.0 && x.r.h == 600.0));
     // the boxes and the bars fill the width, in order
     assert_eq!(l[0].r.x, 0.0);
     assert_eq!(l[0].r.x + l[0].r.w, b[0].r.x);
@@ -153,44 +126,17 @@ fn ratios() {
 
 #[test]
 fn drop_targets() {
-    let r = Rect {
-        x: 100.0,
-        y: 50.0,
-        w: 400.0,
-        h: 300.0,
-    };
+    let r = Rect { x: 100.0, y: 50.0, w: 400.0, h: 300.0 };
     assert_eq!(hit_test(r, 300.0, 200.0, 40.0, false), Some(Zone::Centre));
-    assert_eq!(
-        hit_test(r, 300.0 - 48.0, 200.0, 40.0, false),
-        Some(Zone::Left)
-    );
-    assert_eq!(
-        hit_test(r, 300.0, 200.0 + 48.0, 40.0, false),
-        Some(Zone::Bottom)
-    );
+    assert_eq!(hit_test(r, 300.0 - 48.0, 200.0, 40.0, false), Some(Zone::Left));
+    assert_eq!(hit_test(r, 300.0, 200.0 + 48.0, 40.0, false), Some(Zone::Bottom));
     assert_eq!(hit_test(r, 110.0, 60.0, 40.0, false), None);
     assert_eq!(hit_test(r, 300.0, 200.0, 40.0, true), None);
     assert_eq!(hit_test(r, 120.0, 200.0, 40.0, true), Some(Zone::Left));
     assert_eq!(hit_test(r, 480.0, 200.0, 40.0, true), Some(Zone::Right));
     assert_eq!(hit_test(r, 300.0, 70.0, 40.0, true), Some(Zone::Top));
-    assert_eq!(
-        preview_rect(r, Zone::Right, 0.25),
-        Rect {
-            x: 400.0,
-            y: 50.0,
-            w: 100.0,
-            h: 300.0
-        }
-    );
-    assert_eq!(
-        preview_rect(r, Zone::Top, 0.5),
-        Rect {
-            x: 100.0,
-            y: 50.0,
-            w: 400.0,
-            h: 150.0
-        }
-    );
+    assert_eq!(preview_rect(r, Zone::Right, 0.25), Rect { x: 400.0, y: 50.0, w: 100.0, h: 300.0 });
+    assert_eq!(preview_rect(r, Zone::Top, 0.5), Rect { x: 100.0, y: 50.0, w: 400.0, h: 150.0 });
     assert_eq!(preview_rect(r, Zone::Centre, 0.5), r);
 }
 
@@ -210,18 +156,7 @@ fn text_form() {
     // an active tab that is out of range, a ratio that is out of range
     assert_eq!(parse("T(9|a|b)").map(|n| n.active), Some(0));
     assert_eq!(parse("V(99999,T(0|a),T(0|b))").map(|n| n.ratio), Some(0.95));
-    for bad in [
-        "T(",
-        "T()",
-        "T(0)",
-        "T(0|)",
-        "X(1)",
-        "H(5000,T(0|a))",
-        "H(5000,T(0|a),T(0|b)",
-        "T(0|a)x",
-        "H(,T(0|a),T(0|b))",
-        "T(0|a\\",
-    ] {
+    for bad in ["T(", "T()", "T(0)", "T(0|)", "X(1)", "H(5000,T(0|a))", "H(5000,T(0|a),T(0|b)", "T(0|a)x", "H(,T(0|a),T(0|b))", "T(0|a\\"] {
         assert_eq!(parse(bad), None, "{bad}");
     }
     // a panel twice
@@ -249,13 +184,7 @@ fn named_layouts() {
     assert!(!s.put("  ", "T(0|a)"));
     assert!(s.put(" Mine\t1 ", "T(0|a)"));
     assert!(s.put("Mine 1", "T(0|b)"));
-    assert_eq!(
-        s.layouts,
-        [Named {
-            name: "Mine 1".to_owned(),
-            tree: "T(0|b)".to_owned()
-        }]
-    );
+    assert_eq!(s.layouts, [Named { name: "Mine 1".to_owned(), tree: "T(0|b)".to_owned() }]);
     for i in 0..MAX_NAMED {
         s.put(&format!("n{i}"), "T(0|a)");
     }
@@ -263,24 +192,8 @@ fn named_layouts() {
     assert!(s.drop_named("Mine 1"));
     assert!(!s.drop_named("Mine 1"));
     // a broken file
-    let bad = DockSettings {
-        on: true,
-        tree: "H(".to_owned(),
-        layouts: vec![
-            Named {
-                name: "x".to_owned(),
-                tree: "??".to_owned(),
-            },
-            Named::default(),
-        ],
-    };
-    assert_eq!(
-        bad.sanitized(),
-        DockSettings {
-            on: true,
-            ..DockSettings::default()
-        }
-    );
+    let bad = DockSettings { on: true, tree: "H(".to_owned(), layouts: vec![Named { name: "x".to_owned(), tree: "??".to_owned() }, Named::default()] };
+    assert_eq!(bad.sanitized(), DockSettings { on: true, ..DockSettings::default() });
     let back: DockSettings = serde_json::from_str("{}").unwrap();
     assert_eq!(back, DockSettings::default());
 }

@@ -191,14 +191,9 @@ fn mp3_recording_makes_an_mp3_file() {
     }
     let dir = std::env::temp_dir().join(format!("onair-mp3-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let o = AudioRecOptions {
-        format: AudioFormat::Mp3,
-        ..Default::default()
-    };
+    let o = AudioRecOptions { format: AudioFormat::Mp3, ..Default::default() };
     let mut w = RecWriter::new(dir.join("a.wav"), o);
-    let tone: Vec<f32> = (0..48_000)
-        .flat_map(|i| [(i as f32 * 0.05).sin() * 0.5; 2])
-        .collect();
+    let tone: Vec<f32> = (0..48_000).flat_map(|i| [(i as f32 * 0.05).sin() * 0.5; 2]).collect();
     w.push(48_000, &tone);
     w.close();
     assert!(!w.failed(), "{}", w.stats().error);

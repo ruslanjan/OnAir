@@ -36,17 +36,13 @@ impl SignalLabPanel {
             return false;
         }
         self.msg.clear();
-        self.job = Some(Job::spawn("signallab-bits", move || {
-            signallab::analyse_bits(&streams, 0.0)
-        }));
+        self.job = Some(Job::spawn("signallab-bits", move || signallab::analyse_bits(&streams, 0.0)));
         true
     }
 
     /// Run a change of the result on a thread.
     pub(super) fn modify(&mut self, change: impl FnOnce(&mut Analysis) + Send + 'static) {
-        let Some(mut a) = self.res.clone() else {
-            return;
-        };
+        let Some(mut a) = self.res.clone() else { return };
         self.msg.clear();
         self.job = Some(Job::spawn("signallab-bits", move || {
             change(&mut a);
@@ -72,44 +68,28 @@ impl SignalLabPanel {
             a.frame.preamble_bits,
             a.frame.frames.len(),
             a.frame.frame_bits,
-            if a.frame.variable_length {
-                " (the lengths vary)"
-            } else {
-                ""
-            }
+            if a.frame.variable_length { " (the lengths vary)" } else { "" }
         );
         let idle = self.job.is_none();
         ui.collapsing("Bits and frames", |ui| {
             ui.label(summary);
             ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(idle, egui::Button::new("Invert the bits"))
-                    .clicked()
-                {
+                if ui.add_enabled(idle, egui::Button::new("Invert the bits")).clicked() {
                     let mut g = line;
                     g.inverted = !g.inverted;
                     self.modify(move |a| signallab::apply_line_code(a, &g));
                 }
-                egui::ComboBox::from_id_salt("sl_scrambler")
-                    .selected_text(SCRAMBLERS.get(self.bits.scrambler).map_or("", |s| s.name))
-                    .show_ui(ui, |ui| {
-                        for (i, s) in SCRAMBLERS.iter().enumerate() {
-                            ui.selectable_value(&mut self.bits.scrambler, i, s.name);
-                        }
-                    });
-                if ui
-                    .add_enabled(idle, egui::Button::new("Descramble with it"))
-                    .clicked()
-                {
+                egui::ComboBox::from_id_salt("sl_scrambler").selected_text(SCRAMBLERS.get(self.bits.scrambler).map_or("", |s| s.name)).show_ui(ui, |ui| {
+                    for (i, s) in SCRAMBLERS.iter().enumerate() {
+                        ui.selectable_value(&mut self.bits.scrambler, i, s.name);
+                    }
+                });
+                if ui.add_enabled(idle, egui::Button::new("Descramble with it")).clicked() {
                     let mut g = line;
                     g.scrambler = Some(self.bits.scrambler);
                     self.modify(move |a| signallab::apply_line_code(a, &g));
                 }
-                if line.scrambler.is_some()
-                    && ui
-                        .add_enabled(idle, egui::Button::new("No descrambler"))
-                        .clicked()
-                {
+                if line.scrambler.is_some() && ui.add_enabled(idle, egui::Button::new("No descrambler")).clicked() {
                     let mut g = line;
                     g.scrambler = None;
                     self.modify(move |a| signallab::apply_line_code(a, &g));
@@ -117,33 +97,18 @@ impl SignalLabPanel {
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label("Sync word (bits)");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.bits.sync)
-                        .desired_width(260.0)
-                        .font(egui::TextStyle::Monospace),
-                );
+                ui.add(egui::TextEdit::singleline(&mut self.bits.sync).desired_width(260.0).font(egui::TextStyle::Monospace));
                 ui.label("Length");
-                ui.add(egui::DragValue::new(&mut self.bits.frame_len).range(0..=65_536))
-                    .on_hover_text("Payload bits after the sync word. 0: automatic.");
-                if ui
-                    .add_enabled(idle, egui::Button::new("Re-frame"))
-                    .clicked()
-                {
+                ui.add(egui::DragValue::new(&mut self.bits.frame_len).range(0..=65_536)).on_hover_text("Payload bits after the sync word. 0: automatic.");
+                if ui.add_enabled(idle, egui::Button::new("Re-frame")).clicked() {
                     self.reframe();
                 }
             });
             for c in cands.iter().take(6) {
                 ui.horizontal(|ui| {
                     ui.monospace(signallab::bits_to_string(&c.pattern));
-                    ui.weak(format!(
-                        "{} hits{}",
-                        c.hits,
-                        if c.inverted { ", inverted" } else { "" }
-                    ));
-                    if ui
-                        .add_enabled(idle, egui::Button::new("Use").small())
-                        .clicked()
-                    {
+                    ui.weak(format!("{} hits{}", c.hits, if c.inverted { ", inverted" } else { "" }));
+                    if ui.add_enabled(idle, egui::Button::new("Use").small()).clicked() {
                         self.bits.sync = signallab::bits_to_string(&c.pattern);
                         self.bits.frame_len = 0;
                         self.reframe();
@@ -171,20 +136,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     fn panel() -> SignalLabPanel {
-        let sh = Rc::new(RefCell::new(Shared {
-            buf: CaptureBuffer::new(16),
-            clip: None,
-            seq: 0,
-            seconds: 1.0,
-            capturing: false,
-        }));
-        SignalLabPanel {
-            sh,
-            job: None,
-            res: None,
-            msg: String::new(),
-            bits: BitsUi::default(),
-        }
+        let sh = Rc::new(RefCell::new(Shared { buf: CaptureBuffer::new(16), clip: None, seq: 0, seconds: 1.0, capturing: false }));
+        SignalLabPanel { sh, job: None, res: None, msg: String::new(), bits: BitsUi::default() }
     }
 
     /// Wait for the thread, as `tick` does.
@@ -215,10 +168,7 @@ mod tests {
         finish(&mut p);
         let a = p.res.clone().unwrap();
         assert_eq!(a.raw_bits.len(), 4);
-        assert_eq!(
-            p.bits.sync,
-            signallab::bits_to_string(&a.frame.sync.pattern)
-        );
+        assert_eq!(p.bits.sync, signallab::bits_to_string(&a.frame.sync.pattern));
 
         // the user's sync word and length
         p.bits.sync = sync.into();
@@ -227,15 +177,8 @@ mod tests {
         finish(&mut p);
         let a = p.res.clone().unwrap();
         assert_eq!(a.frame.frames.len(), 4);
-        assert!(
-            a.frame.frames.iter().all(|f| f.len() == 32),
-            "{:?}",
-            a.frame.frames.iter().map(Vec::len).collect::<Vec<_>>()
-        );
-        assert_eq!(
-            signallab::bits_to_string(&a.frame.frames[0][..16]),
-            "1100101011110000"
-        );
+        assert!(a.frame.frames.iter().all(|f| f.len() == 32), "{:?}", a.frame.frames.iter().map(Vec::len).collect::<Vec<_>>());
+        assert_eq!(signallab::bits_to_string(&a.frame.frames[0][..16]), "1100101011110000");
 
         // invert: the polarity of the line code changes
         let was = a.line.inverted;

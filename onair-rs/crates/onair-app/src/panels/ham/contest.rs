@@ -40,43 +40,26 @@ impl ContestPanel {
         ui.horizontal_wrapped(|ui| {
             for f in d.fields {
                 let (label, val): (&str, &mut String) = match f {
-                    ContestField::State | ContestField::StateOrSerial => {
-                        ("My state", &mut st.my_state)
-                    }
+                    ContestField::State | ContestField::StateOrSerial => ("My state", &mut st.my_state),
                     ContestField::Name => ("My name", &mut st.my_name),
                     ContestField::Class => ("My class", &mut st.my_class),
                     ContestField::Section => ("My section", &mut st.my_section),
                     ContestField::Power => ("My power", &mut st.power),
                     ContestField::Grid => ("My grid", &mut st.my_grid),
                     ContestField::CqZone | ContestField::ItuZone => {
-                        let z = if *f == ContestField::CqZone {
-                            &mut st.cq_zone
-                        } else {
-                            &mut st.itu_zone
-                        };
-                        ui.label(if *f == ContestField::CqZone {
-                            "My CQ zone"
-                        } else {
-                            "My ITU zone"
-                        });
+                        let z = if *f == ContestField::CqZone { &mut st.cq_zone } else { &mut st.itu_zone };
+                        ui.label(if *f == ContestField::CqZone { "My CQ zone" } else { "My ITU zone" });
                         ui.add(egui::DragValue::new(z).range(0..=90));
                         if *z == 0 && ui.small_button("From my call").clicked() {
                             let h = DxccDb::builtin().lookup(my_call);
-                            *z = if *f == ContestField::CqZone {
-                                h.cqz
-                            } else {
-                                h.ituz
-                            };
+                            *z = if *f == ContestField::CqZone { h.cqz } else { h.ituz };
                         }
                         continue;
                     }
                     _ => continue,
                 };
                 ui.label(label);
-                if ui
-                    .add(egui::TextEdit::singleline(val).desired_width(70.0))
-                    .changed()
-                {
+                if ui.add(egui::TextEdit::singleline(val).desired_width(70.0)).changed() {
                     *val = val.trim().to_ascii_uppercase();
                 }
             }
@@ -110,8 +93,7 @@ impl ContestPanel {
         let hhmm = onair_ham::adif::adif_time(now);
         let on = h.contest.on;
         h.contest.on = true;
-        h.contest
-            .apply(&mut q, &self.rcvd.to_ascii_uppercase(), &hhmm[..4]);
+        h.contest.apply(&mut q, &self.rcvd.to_ascii_uppercase(), &hhmm[..4]);
         h.contest.on = on;
         h.log_qso(q);
         self.status = format!("Logged {call}");
@@ -167,18 +149,12 @@ impl Panel for ContestPanel {
             ui.add(egui::TextEdit::singleline(&mut self.call).desired_width(90.0));
             ui.label("Rcvd");
             let names: Vec<&str> = def.fields.iter().map(|f| f.name()).collect();
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut self.rcvd)
-                    .hint_text(names.join(" "))
-                    .desired_width(120.0),
-            );
+            let r = ui.add(egui::TextEdit::singleline(&mut self.rcvd).hint_text(names.join(" ")).desired_width(120.0));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if ui.button("Log").clicked() || enter {
                 self.log_entry(cx);
             }
-            let dupe =
-                self.dupes
-                    .dupe(&self.hub.borrow(), self.call.trim(), band, cx.mode.as_str());
+            let dupe = self.dupes.dupe(&self.hub.borrow(), self.call.trim(), band, cx.mode.as_str());
             if dupe {
                 ui.colored_label(Color32::LIGHT_RED, "DUPE");
             }
@@ -199,34 +175,23 @@ impl Panel for ContestPanel {
         ui.label(RichText::new("Dupe sheet").strong());
         let sheet = &self.cache.sheet;
         if sheet.is_empty() {
-            ui.label(
-                RichText::new(format!(
-                    "No QSOs in {} yet.",
-                    onair_ham::contest::contest_id_of(def)
-                ))
-                .weak(),
-            );
+            ui.label(RichText::new(format!("No QSOs in {} yet.", onair_ham::contest::contest_id_of(def))).weak());
         }
-        egui::ScrollArea::both()
-            .id_salt("ham_dupes")
-            .max_height(180.0)
-            .show(ui, |ui| {
-                egui::Grid::new("ham_dupe_grid")
-                    .striped(true)
-                    .show(ui, |ui| {
-                        let rows = sheet.iter().map(|s| s.1.len()).max().unwrap_or(0);
-                        for (b, _) in sheet {
-                            ui.label(RichText::new(b).strong());
-                        }
-                        ui.end_row();
-                        for i in 0..rows {
-                            for (_, calls) in sheet {
-                                ui.label(calls.get(i).map_or("", String::as_str));
-                            }
-                            ui.end_row();
-                        }
-                    });
+        egui::ScrollArea::both().id_salt("ham_dupes").max_height(180.0).show(ui, |ui| {
+            egui::Grid::new("ham_dupe_grid").striped(true).show(ui, |ui| {
+                let rows = sheet.iter().map(|s| s.1.len()).max().unwrap_or(0);
+                for (b, _) in sheet {
+                    ui.label(RichText::new(b).strong());
+                }
+                ui.end_row();
+                for i in 0..rows {
+                    for (_, calls) in sheet {
+                        ui.label(calls.get(i).map_or("", String::as_str));
+                    }
+                    ui.end_row();
+                }
             });
+        });
         ui.separator();
         ui.label(RichText::new("Cabrillo export").strong());
         let mut h = self.hub.borrow_mut();
@@ -246,10 +211,7 @@ impl Panel for ContestPanel {
             }
         });
         if ui.button("Export Cabrillo...").clicked()
-            && let Some(p) = save_file(
-                "Export Cabrillo",
-                &format!("{}.log", h.contest.contest_id()),
-            )
+            && let Some(p) = save_file("Export Cabrillo", &format!("{}.log", h.contest.contest_id()))
         {
             let text = h.contest.cabrillo(&log);
             self.status = match write_atomic(p.clone(), text) {

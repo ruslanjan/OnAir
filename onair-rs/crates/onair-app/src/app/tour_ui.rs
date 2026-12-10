@@ -40,14 +40,7 @@ impl TourUi {
 
 impl Default for TourUi {
     fn default() -> Self {
-        TourUi {
-            open: false,
-            which: None,
-            step: None,
-            no_more: true,
-            waited: 0,
-            height: 150.0,
-        }
+        TourUi { open: false, which: None, step: None, no_more: true, waited: 0, height: 150.0 }
     }
 }
 
@@ -62,12 +55,7 @@ struct Act {
 impl OnAirApp {
     /// Open the first-run tour on the first start of a new install.
     pub(super) fn tour_auto_start(&mut self, opts: &Options, fresh: bool) {
-        let no_args = !opts.autostart
-            && !opts.no_engine
-            && opts.tab.is_none()
-            && opts.device.is_none()
-            && opts.sweep.is_none()
-            && opts.show.is_none();
+        let no_args = !opts.autostart && !opts.no_engine && opts.tab.is_none() && opts.device.is_none() && opts.sweep.is_none() && opts.show.is_none();
         if tour::auto_start(no_args, self.s.tour.done, fresh) {
             self.tour_start(None);
         }
@@ -77,15 +65,8 @@ impl OnAirApp {
     /// was left before its end goes on at its step.
     pub(super) fn tour_start(&mut self, which: Option<usize>) {
         let which = which.filter(|i| *i < TOURS.len());
-        let resume = which.is_some()
-            && self.s.tour.guided == which
-            && self.s.tour.guided_step < tour::steps_of(which).len();
-        self.tour = TourUi {
-            open: true,
-            which,
-            step: resume.then_some(self.s.tour.guided_step),
-            ..TourUi::default()
-        };
+        let resume = which.is_some() && self.s.tour.guided == which && self.s.tour.guided_step < tour::steps_of(which).len();
+        self.tour = TourUi { open: true, which, step: resume.then_some(self.s.tour.guided_step), ..TourUi::default() };
         // the parts that the steps point at are on the RX page
         self.s.workspace = Workspace::Rx;
         (self.s.show_left, self.s.show_decodes) = (true, true);
@@ -96,11 +77,7 @@ impl OnAirApp {
     pub(super) fn tour_items(&mut self, ui: &mut Ui) {
         ui.menu_button("Guided tours", |ui| {
             let mut pick = None;
-            if ui
-                .button("The whole window")
-                .on_hover_text("The tour of the first start")
-                .clicked()
-            {
+            if ui.button("The whole window").on_hover_text("The tour of the first start").clicked() {
                 pick = Some(None);
             }
             ui.separator();
@@ -153,9 +130,7 @@ impl OnAirApp {
         // the part of the step went away (a hidden panel): the next one, else the one before
         let cur = match self.tour.step {
             Some(c) if c < steps.len() && a.has(steps[c].anchor, frame) => Some(c),
-            Some(c) => a
-                .next(steps, Some(c), true, frame)
-                .or_else(|| a.next(steps, Some(c), false, frame)),
+            Some(c) => a.next(steps, Some(c), true, frame).or_else(|| a.next(steps, Some(c), false, frame)),
             None => a.next(steps, None, true, frame),
         };
         let Some(cur) = cur else {
@@ -168,47 +143,24 @@ impl OnAirApp {
         }
         tour::set_wanted(ctx, Some(steps[cur].anchor));
         let screen = ctx.content_rect();
-        let Some(part) = a
-            .get(steps[cur].anchor)
-            .map(|p| p.expand(3.0).intersect(screen))
-            .filter(Rect::is_positive)
-        else {
+        let Some(part) = a.get(steps[cur].anchor).map(|p| p.expand(3.0).intersect(screen)).filter(Rect::is_positive) else {
             // the part comes into view
             ctx.request_repaint();
             return;
         };
-        let (prev, next) = (
-            a.next(steps, Some(cur), false, frame),
-            a.next(steps, Some(cur), true, frame),
-        );
+        let (prev, next) = (a.next(steps, Some(cur), false, frame), a.next(steps, Some(cur), true, frame));
         let width = WIDTH.min(screen.width() - 24.0);
         let at = callout_pos(part, screen, vec2(width, self.tour.height));
         dim(ctx, screen, part);
 
         let mut act = Act::default();
-        let area = egui::Area::new(Id::unique("tour-callout"))
-            .order(Order::Tooltip)
-            .fixed_pos(at)
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style())
-                    .inner_margin(14.0)
-                    .show(ui, |ui| {
-                        ui.set_width(width - 28.0);
-                        let count = format!(
-                            "{} / {}",
-                            a.position(steps, cur, frame),
-                            a.visible_count(steps, frame)
-                        );
-                        self.callout(
-                            ui,
-                            &steps[cur],
-                            &count,
-                            prev.is_none(),
-                            next.is_none(),
-                            &mut act,
-                        );
-                    });
+        let area = egui::Area::new(Id::unique("tour-callout")).order(Order::Tooltip).fixed_pos(at).show(ctx, |ui| {
+            egui::Frame::popup(ui.style()).inner_margin(14.0).show(ui, |ui| {
+                ui.set_width(width - 28.0);
+                let count = format!("{} / {}", a.position(steps, cur, frame), a.visible_count(steps, frame));
+                self.callout(ui, &steps[cur], &count, prev.is_none(), next.is_none(), &mut act);
             });
+        });
         let h = area.response.rect.height();
         if (h - self.tour.height).abs() > 0.5 {
             self.tour.height = h;
@@ -237,29 +189,15 @@ impl OnAirApp {
         }
     }
 
-    fn callout(
-        &mut self,
-        ui: &mut Ui,
-        step: &tour::Step,
-        count: &str,
-        first: bool,
-        last: bool,
-        act: &mut Act,
-    ) {
+    fn callout(&mut self, ui: &mut Ui, step: &tour::Step, count: &str, first: bool, last: bool, act: &mut Act) {
         let accent = ui.visuals().selection.bg_fill;
         let strong = ui.visuals().strong_text_color();
         if let Some(t) = self.tour.which.and_then(|i| TOURS.get(i)) {
-            ui.label(
-                RichText::new(t.title)
-                    .small()
-                    .color(ui.visuals().hyperlink_color),
-            );
+            ui.label(RichText::new(t.title).small().color(ui.visuals().hyperlink_color));
         }
         ui.horizontal(|ui| {
             ui.label(RichText::new(step.title).strong());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak(count)
-            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.weak(count));
         });
         ui.add_space(2.0);
         ui.add(egui::Label::new(tour::body(step.text, onair_modes::registry::all().len())).wrap());
@@ -269,14 +207,8 @@ impl OnAirApp {
             ui.checkbox(&mut self.tour.no_more, "Don't show again");
         }
         ui.horizontal(|ui| {
-            act.back |= ui
-                .add_enabled(!first, egui::Button::new("Back").min_size(vec2(70.0, 0.0)))
-                .clicked();
-            let go = egui::Button::new(
-                RichText::new(if last { "Finish" } else { "Next" }).color(strong),
-            )
-            .fill(accent)
-            .min_size(vec2(80.0, 0.0));
+            act.back |= ui.add_enabled(!first, egui::Button::new("Back").min_size(vec2(70.0, 0.0))).clicked();
+            let go = egui::Button::new(RichText::new(if last { "Finish" } else { "Next" }).color(strong)).fill(accent).min_size(vec2(80.0, 0.0));
             act.next |= ui.add(go).clicked();
             if !last {
                 ui.add_space(8.0);
@@ -320,23 +252,13 @@ fn dim(ctx: &egui::Context, screen: Rect, part: Rect) {
             painter.rect_filled(r, 0.0, shade);
         }
     }
-    painter.rect_stroke(
-        part,
-        2.0,
-        Stroke::new(1.5, ctx.global_style().visuals.selection.bg_fill),
-        egui::StrokeKind::Outside,
-    );
+    painter.rect_stroke(part, 2.0, Stroke::new(1.5, ctx.global_style().visuals.selection.bg_fill), egui::StrokeKind::Outside);
 }
 
 /// Report a section of the left panel (its heading and its body) to the
 /// tours. The section that the step of the open tour points at comes into view.
 pub(super) fn mark_section<R>(ui: &Ui, a: tour::Anchor, r: &egui::CollapsingResponse<R>) {
-    let rect = r
-        .body_response
-        .as_ref()
-        .map_or(r.header_response.rect, |b| {
-            b.rect.union(r.header_response.rect)
-        });
+    let rect = r.body_response.as_ref().map_or(r.header_response.rect, |b| b.rect.union(r.header_response.rect));
     let clip = ui.clip_rect();
     let seen = rect.intersect(clip);
     // as much of it as the scroll area can show, less the margin that a scroll leaves

@@ -31,15 +31,8 @@ pub(super) struct RecRow {
 
 /// The mode id that an OnAir file name holds.
 pub(super) fn mode_of(name: &str) -> String {
-    let rest = name
-        .strip_prefix("onair_audio_")
-        .or_else(|| name.strip_prefix("onair_"))
-        .unwrap_or("");
-    rest.split('_')
-        .next()
-        .filter(|m| !m.is_empty() && !m.contains('.'))
-        .unwrap_or("")
-        .to_owned()
+    let rest = name.strip_prefix("onair_audio_").or_else(|| name.strip_prefix("onair_")).unwrap_or("");
+    rest.split('_').next().filter(|m| !m.is_empty() && !m.contains('.')).unwrap_or("").to_owned()
 }
 
 fn row_of(path: &Path) -> Option<RecRow> {
@@ -47,21 +40,8 @@ fn row_of(path: &Path) -> Option<RecRow> {
     let lower = name.to_ascii_lowercase();
     let ext = lower.rsplit('.').next().unwrap_or("");
     let md = std::fs::metadata(path).ok()?;
-    let modified = md
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs() as i64);
-    let mut r = RecRow {
-        mode: mode_of(&name),
-        name,
-        path: path.to_path_buf(),
-        modified,
-        iq: false,
-        seconds: 0.0,
-        rate: 0.0,
-        center: 0.0,
-    };
+    let modified = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64);
+    let mut r = RecRow { mode: mode_of(&name), name, path: path.to_path_buf(), modified, iq: false, seconds: 0.0, rate: 0.0, center: 0.0 };
     let audio = lower.starts_with("onair_audio_");
     match ext {
         "mp3" => {
@@ -92,15 +72,9 @@ fn row_of(path: &Path) -> Option<RecRow> {
 
 /// The recordings of `dir`, the newest first.
 pub(super) fn list_recordings(dir: &Path) -> Vec<RecRow> {
-    let Ok(rd) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut rows: Vec<RecRow> = rd.flatten().filter_map(|e| row_of(&e.path())).collect();
-    rows.sort_by(|a, b| {
-        b.modified
-            .cmp(&a.modified)
-            .then_with(|| a.name.cmp(&b.name))
-    });
+    rows.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
     rows.truncate(MAX_ROWS);
     rows
 }
@@ -110,11 +84,7 @@ pub(super) fn length_text(sec: f64) -> String {
         return String::new();
     }
     let s = sec.round() as u64;
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 pub(super) struct LibraryPanel {
@@ -129,15 +99,7 @@ pub(super) struct LibraryPanel {
 
 impl LibraryPanel {
     pub(super) fn new(dir: Arc<Mutex<String>>) -> LibraryPanel {
-        LibraryPanel {
-            dir,
-            shown_dir: String::new(),
-            rows: Vec::new(),
-            search: String::new(),
-            loaded: false,
-            notes: Default::default(),
-            error: String::new(),
-        }
+        LibraryPanel { dir, shown_dir: String::new(), rows: Vec::new(), search: String::new(), loaded: false, notes: Default::default(), error: String::new() }
     }
 
     fn reload(&mut self) {
@@ -170,36 +132,16 @@ impl Panel for LibraryPanel {
             }
             ui.weak(&self.shown_dir);
         });
-        let search = ui.add(
-            egui::TextEdit::singleline(&mut self.search)
-                .hint_text("Search the file names and the notes")
-                .desired_width(300.0),
-        );
-        search.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::TextInput,
-                true,
-                "Search the file names and the notes",
-            )
-        });
+        let search = ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search the file names and the notes").desired_width(300.0));
+        search.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search the file names and the notes"));
         if self.rows.is_empty() {
             ui.weak("No recordings in this folder yet. Use Record IQ or Record audio, or put a SigMF or WAV file here.");
             return;
         }
-        let words: Vec<String> = self
-            .search
-            .to_lowercase()
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
+        let words: Vec<String> = self.search.to_lowercase().split_whitespace().map(str::to_owned).collect();
         let mut open = None;
         let mut save = false;
-        let mut tags: Vec<String> = self
-            .notes
-            .values()
-            .flat_map(|n| rec_notes::tags(n))
-            .map(str::to_owned)
-            .collect();
+        let mut tags: Vec<String> = self.notes.values().flat_map(|n| rec_notes::tags(n)).map(str::to_owned).collect();
         tags.sort();
         tags.dedup();
         if !tags.is_empty() {
@@ -207,11 +149,7 @@ impl Panel for LibraryPanel {
                 ui.weak("Tags:");
                 for t in tags.iter().take(24) {
                     if ui.selectable_label(self.search == *t, t).clicked() {
-                        self.search = if self.search == *t {
-                            String::new()
-                        } else {
-                            t.clone()
-                        };
+                        self.search = if self.search == *t { String::new() } else { t.clone() };
                     }
                 }
             });
@@ -261,9 +199,7 @@ impl Panel for LibraryPanel {
             });
         });
         if save {
-            self.error = rec_notes::save(Path::new(&self.shown_dir), &mut self.notes)
-                .err()
-                .unwrap_or_default();
+            self.error = rec_notes::save(Path::new(&self.shown_dir), &mut self.notes).err().unwrap_or_default();
         }
         if let Some(p) = open {
             cx.requests.open_file = Some(p.to_string_lossy().into_owned());
@@ -280,17 +216,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("onair-lib-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         // 1 s of cu8 at 1 Msps; the rate and the centre come from the name
-        std::fs::write(
-            dir.join("onair_fm_98.000MHz_1Msps_20261017-101500.cu8"),
-            vec![127u8; 2_000_000],
-        )
-        .unwrap();
-        let mut w = onair_audio::WavWriter::create(
-            dir.join("onair_audio_am_7.100MHz_20261017-101500.wav"),
-            48_000,
-            1,
-        )
-        .unwrap();
+        std::fs::write(dir.join("onair_fm_98.000MHz_1Msps_20261017-101500.cu8"), vec![127u8; 2_000_000]).unwrap();
+        let mut w = onair_audio::WavWriter::create(dir.join("onair_audio_am_7.100MHz_20261017-101500.wav"), 48_000, 1).unwrap();
         w.write_f32(&vec![0.0; 96_000]).unwrap();
         w.finish().unwrap();
         std::fs::write(dir.join("notes.txt"), "x").unwrap();
@@ -307,10 +234,7 @@ mod tests {
 
     #[test]
     fn names_and_lengths() {
-        assert_eq!(
-            mode_of("onair_dvb_554.000MHz_10Msps_20261009-071530.cs8"),
-            "dvb"
-        );
+        assert_eq!(mode_of("onair_dvb_554.000MHz_10Msps_20261009-071530.cs8"), "dvb");
         assert_eq!(mode_of("capture.cu8"), "");
         assert_eq!(length_text(3725.0), "1:02:05");
         assert_eq!(length_text(0.0), "");

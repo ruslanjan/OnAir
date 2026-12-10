@@ -55,9 +55,7 @@ pub(super) enum Sink {
 impl Sink {
     pub fn create(path: &Path, rate: u32, channels: u16, format: AudioFormat) -> Result<Sink> {
         Ok(match format {
-            AudioFormat::Wav => {
-                Sink::Wav(WavWriter::create(path, rate, channels).map_err(|e| e.to_string())?)
-            }
+            AudioFormat::Wav => Sink::Wav(WavWriter::create(path, rate, channels).map_err(|e| e.to_string())?),
             AudioFormat::Mp3 => Sink::Mp3(Mp3Writer::create(path, rate, channels).map_err(text)?),
         })
     }

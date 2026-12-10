@@ -40,14 +40,8 @@ pub fn typed_digit(ui: &Ui) -> Option<String> {
 /// Draws the open entry in `rect`. Returns the frequency when the user
 /// pushed Enter on a valid number.
 pub fn show(ui: &mut Ui, id: Id, rect: Rect) -> Option<Hz> {
-    let mut text = ui
-        .data(|d| d.get_temp::<String>(key(id)))
-        .unwrap_or_default();
-    let edit = egui::TextEdit::singleline(&mut text)
-        .font(FontId::monospace(24.0))
-        .hint_text("MHz")
-        .desired_width(rect.width())
-        .margin(egui::Margin::symmetric(6, 4));
+    let mut text = ui.data(|d| d.get_temp::<String>(key(id))).unwrap_or_default();
+    let edit = egui::TextEdit::singleline(&mut text).font(FontId::monospace(24.0)).hint_text("MHz").desired_width(rect.width()).margin(egui::Margin::symmetric(6, 4));
     let resp = ui.put(rect, edit);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Frequency in MHz"));
     let first = ui.data(|d| d.get_temp::<bool>(key(id).with("focus")).unwrap_or(false));
@@ -56,23 +50,16 @@ pub fn show(ui: &mut Ui, id: Id, rect: Rect) -> Option<Hz> {
         resp.request_focus();
         if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), resp.id) {
             let end = egui::text::CCursor::new(text.chars().count());
-            st.cursor
-                .set_char_range(Some(egui::text::CCursorRange::one(end)));
+            st.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
             st.store(ui.ctx(), resp.id);
         }
         ui.data_mut(|d| d.insert_temp(key(id).with("focus"), true));
     }
     let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    let done =
-        enter || (first && resp.lost_focus()) || ui.input(|i| i.key_pressed(egui::Key::Escape));
+    let done = enter || (first && resp.lost_focus()) || ui.input(|i| i.key_pressed(egui::Key::Escape));
     let valid = parse_freq_mhz(&text).filter(|v| *v > 0.0);
     if !text.trim().is_empty() && valid.is_none() {
-        ui.painter().rect_stroke(
-            rect,
-            3.0,
-            egui::Stroke::new(1.5, egui::Color32::from_rgb(220, 90, 80)),
-            egui::StrokeKind::Inside,
-        );
+        ui.painter().rect_stroke(rect, 3.0, egui::Stroke::new(1.5, egui::Color32::from_rgb(220, 90, 80)), egui::StrokeKind::Inside);
     }
     if done {
         ui.data_mut(|d| {
@@ -93,18 +80,16 @@ mod tests {
 
     #[test]
     fn a_typed_frequency_tunes() {
-        let mut h = Harness::builder()
-            .with_size(egui::vec2(600.0, 120.0))
-            .build_ui_state(
-                |ui: &mut egui::Ui, hz: &mut f64| {
-                    let id = ui.make_persistent_id("digits");
-                    if ui.button("type").clicked() {
-                        super::open(ui, id, "");
-                    }
-                    freq_display(ui, hz, id);
-                },
-                98e6,
-            );
+        let mut h = Harness::builder().with_size(egui::vec2(600.0, 120.0)).build_ui_state(
+            |ui: &mut egui::Ui, hz: &mut f64| {
+                let id = ui.make_persistent_id("digits");
+                if ui.button("type").clicked() {
+                    super::open(ui, id, "");
+                }
+                freq_display(ui, hz, id);
+            },
+            98e6,
+        );
         h.run();
         h.get_by_label("type").click();
         h.run();

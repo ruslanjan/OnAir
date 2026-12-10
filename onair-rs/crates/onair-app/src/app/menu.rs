@@ -3,10 +3,10 @@
 
 //! The menu bar, the file dialog, the theme and the Station window.
 
+use crate::tour;
 use super::OnAirApp;
 use crate::panels::PanelGroup;
 use crate::settings::{SourceType, Theme};
-use crate::tour;
 use egui::{RichText, Ui, ViewportCommand};
 use onair_core::Station;
 
@@ -14,22 +14,7 @@ impl OnAirApp {
     pub(super) fn open_file(&mut self) {
         let picked = rfd::FileDialog::new()
             .set_title("Open IQ file")
-            .add_filter(
-                "IQ recordings",
-                &[
-                    "cu8",
-                    "cs8",
-                    "cs16",
-                    "ci16",
-                    "cf32",
-                    "iq",
-                    "raw",
-                    "bin",
-                    "wav",
-                    "sigmf-meta",
-                    "sigmf-data",
-                ],
-            )
+            .add_filter("IQ recordings", &["cu8", "cs8", "cs16", "ci16", "cf32", "iq", "raw", "bin", "wav", "sigmf-meta", "sigmf-data"])
             .add_filter("All files", &["*"])
             .pick_file();
         if let Some(p) = picked {
@@ -40,11 +25,7 @@ impl OnAirApp {
     }
 
     pub(super) fn apply_theme(&mut self, ctx: &egui::Context) {
-        let look = (
-            self.s.theme,
-            self.s.prefs.high_contrast,
-            self.s.prefs.accent,
-        );
+        let look = (self.s.theme, self.s.prefs.high_contrast, self.s.prefs.accent);
         if self.theme_applied != Some(look) {
             crate::prefs::apply_look(ctx, self.s.theme == Theme::Dark, &self.s.prefs);
             self.theme_applied = Some(look);
@@ -81,21 +62,14 @@ impl OnAirApp {
                         // a list longer than the menu: the scroll bar is always there, as the cue
                         ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
                         let bar = egui::scroll_area::ScrollBarVisibility::AlwaysVisible;
-                        egui::ScrollArea::vertical()
-                            .max_height(500.0)
-                            .scroll_bar_visibility(bar)
-                            .show(ui, |ui| {
-                                for d in defs {
-                                    if ui
-                                        .selectable_label(self.s.mode == d.info.id, d.info.name)
-                                        .on_hover_text(d.info.blurb)
-                                        .clicked()
-                                    {
-                                        picked = Some(d.info.id);
-                                        ui.close();
-                                    }
+                        egui::ScrollArea::vertical().max_height(500.0).scroll_bar_visibility(bar).show(ui, |ui| {
+                            for d in defs {
+                                if ui.selectable_label(self.s.mode == d.info.id, d.info.name).on_hover_text(d.info.blurb).clicked() {
+                                    picked = Some(d.info.id);
+                                    ui.close();
                                 }
-                            });
+                            }
+                        });
                     });
                 }
                 if let Some(m) = picked
@@ -174,12 +148,7 @@ impl OnAirApp {
 
 /// The user's station: call sign, position, height. The engine gives it to
 /// the receivers; the platform panels read it.
-pub(super) fn station_window(
-    ctx: &egui::Context,
-    open: &mut bool,
-    st: &mut Station,
-    streamer: bool,
-) {
+pub(super) fn station_window(ctx: &egui::Context, open: &mut bool, st: &mut Station, streamer: bool) {
     egui::Window::new("Station").id(egui::Id::unique("station-window")).open(open).resizable(false).show(ctx, |ui| {
         if streamer {
             ui.weak("Streamer mode hides the call sign and the position.\nTurn it off in File > Streamer mode to see and change them.");

@@ -33,13 +33,7 @@ impl log::Log for FileLog {
         if !self.enabled(r.metadata()) {
             return;
         }
-        let line = format!(
-            "{} {:<5} {}: {}\n",
-            utc_stamp(SystemTime::now()),
-            r.level(),
-            r.target(),
-            r.args()
-        );
+        let line = format!("{} {:<5} {}: {}\n", utc_stamp(SystemTime::now()), r.level(), r.target(), r.args());
         eprint!("{line}");
         if let Ok(mut g) = self.file.lock()
             && let Some((f, n)) = g.as_mut()
@@ -61,11 +55,7 @@ impl log::Log for FileLog {
 
 /// The logs folder of this machine.
 pub fn log_dir() -> Option<PathBuf> {
-    let env = |k: &str| {
-        std::env::var_os(k)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if cfg!(windows) {
         return env("LOCALAPPDATA").map(|d| d.join("RustyAirSDR").join("logs"));
     }
@@ -85,14 +75,8 @@ pub fn init() -> Option<PathBuf> {
         .and_then(|v| v.parse::<log::LevelFilter>().ok())
         .unwrap_or(log::LevelFilter::Info);
     let path = log_dir().and_then(|d| open_new(&d));
-    let file = path
-        .as_ref()
-        .and_then(|p| File::create(p).ok())
-        .map(|f| (f, 0));
-    let logger = Box::new(FileLog {
-        level,
-        file: Mutex::new(file),
-    });
+    let file = path.as_ref().and_then(|p| File::create(p).ok()).map(|f| (f, 0));
+    let logger = Box::new(FileLog { level, file: Mutex::new(file) });
     if log::set_boxed_logger(logger).is_ok() {
         log::set_max_level(level);
     }
@@ -102,11 +86,7 @@ pub fn init() -> Option<PathBuf> {
         log::logger().flush();
         prev(info);
     }));
-    log::info!(
-        "OnAir (Rust) {} started; log file {:?}",
-        env!("CARGO_PKG_VERSION"),
-        path
-    );
+    log::info!("OnAir (Rust) {} started; log file {:?}", env!("CARGO_PKG_VERSION"), path);
     path
 }
 
@@ -123,11 +103,7 @@ fn prune(dir: &Path, keep: usize) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     let mut v: Vec<PathBuf> = rd
         .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            p.file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with("onair-") && n.ends_with(".log"))
-        })
+        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("onair-") && n.ends_with(".log")))
         .collect();
     v.sort();
     let extra = v.len().saturating_sub(keep);
@@ -154,15 +130,7 @@ fn parts(t: SystemTime) -> (i64, u32, u32, u64, u64, u64, u32) {
     let s = d.as_secs();
     let (y, mo, da) = civil((s / 86_400) as i64);
     let sod = s % 86_400;
-    (
-        y,
-        mo,
-        da,
-        sod / 3600,
-        sod / 60 % 60,
-        sod % 60,
-        d.subsec_millis(),
-    )
+    (y, mo, da, sod / 3600, sod / 60 % 60, sod % 60, d.subsec_millis())
 }
 
 fn utc_stamp(t: SystemTime) -> String {
@@ -197,19 +165,9 @@ mod tests {
         }
         File::create(dir.join("other.txt")).unwrap();
         prune(&dir, 2);
-        let mut left: Vec<String> = fs::read_dir(&dir)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
+        let mut left: Vec<String> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();
-        assert_eq!(
-            left,
-            [
-                "onair-20261203-000000.log",
-                "onair-20261204-000000.log",
-                "other.txt"
-            ]
-        );
+        assert_eq!(left, ["onair-20261203-000000.log", "onair-20261204-000000.log", "other.txt"]);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -36,13 +36,7 @@ fn the_star_stores_and_removes_a_bookmark() {
     let sh: Sh = Rc::default();
     sh.borrow_mut().root = Some(dir.clone());
     let mut p = memories::MemoriesPanel::new(sh);
-    let star = NewMemory {
-        freq_hz: 446.00625e6,
-        mode: "nfm".into(),
-        name: "NFM 446.0063 MHz".into(),
-        toggle: true,
-        ..NewMemory::default()
-    };
+    let star = NewMemory { freq_hz: 446.00625e6, mode: "nfm".into(), name: "NFM 446.0063 MHz".into(), toggle: true, ..NewMemory::default() };
     assert!(!p.starred(446.00625e6, "nfm"));
     p.take_new(std::slice::from_ref(&star));
     assert_eq!(p.status, "Bookmark stored.");
@@ -50,10 +44,7 @@ fn the_star_stores_and_removes_a_bookmark() {
     // another mode on the same frequency is another bookmark
     assert!(!p.starred(446.00625e6, "dmr") && !p.starred(446.0e6, "nfm"));
     // a save from the Sweep does not remove it
-    p.take_new(&[NewMemory {
-        toggle: false,
-        ..star.clone()
-    }]);
+    p.take_new(&[NewMemory { toggle: false, ..star.clone() }]);
     assert!(p.starred(446.00625e6, "nfm"));
     p.take_new(&[star]);
     assert_eq!(p.status, "Bookmark removed.");

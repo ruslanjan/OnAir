@@ -5,6 +5,7 @@
 
 use super::*;
 
+
 #[derive(Default)]
 pub(super) struct SchedulerPanel {
     jobs: Vec<Job>,
@@ -81,18 +82,13 @@ impl Panel for SchedulerPanel {
                         cx.tune(Some(s.freq_hz), Some(0.0));
                     }
                 }
-                HostRequest::Warn(w) => {
-                    push_row(&mut self.messages, format!("{} {w}", clock(wall_now())))
-                }
+                HostRequest::Warn(w) => push_row(&mut self.messages, format!("{} {w}", clock(wall_now()))),
             }
         }
     }
     fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
         let view = self.runner.as_ref().map(|r| r.view()).unwrap_or_default();
-        ui.label(format!(
-            "Times are in the zone: {}",
-            self.settings.zone.describe()
-        ));
+        ui.label(format!("Times are in the zone: {}", self.settings.zone.describe()));
         if let Some((id, end)) = &view.active {
             ui.horizontal(|ui| {
                 ui.label(format!("Running: {id}, ends {}", clock(*end as f64)));
@@ -110,12 +106,7 @@ impl Panel for SchedulerPanel {
                 ui.text_edit_singleline(&mut self.name);
                 ui.end_row();
                 ui.label("Frequency (0: leave)");
-                ui.add(
-                    egui::DragValue::new(&mut self.freq_mhz)
-                        .range(0.0..=10_000.0)
-                        .speed(0.01)
-                        .suffix(" MHz"),
-                );
+                ui.add(egui::DragValue::new(&mut self.freq_mhz).range(0.0..=10_000.0).speed(0.01).suffix(" MHz"));
                 ui.end_row();
                 ui.label("Mode (empty: leave)");
                 ui.text_edit_singleline(&mut self.mode);
@@ -131,34 +122,21 @@ impl Panel for SchedulerPanel {
                 ui.text_edit_singleline(&mut self.cron);
                 ui.end_row();
                 ui.label("Duration");
-                ui.add(
-                    egui::DragValue::new(&mut self.duration_min)
-                        .range(1..=1440)
-                        .suffix(" min"),
-                );
+                ui.add(egui::DragValue::new(&mut self.duration_min).range(1..=1440).suffix(" min"));
                 ui.end_row();
             });
             if ui.button("Add").clicked() {
                 let when = if self.cron.trim().is_empty() {
-                    Schedule::Daily {
-                        hour: self.hour,
-                        minute: self.minute,
-                    }
+                    Schedule::Daily { hour: self.hour, minute: self.minute }
                 } else {
-                    Schedule::Cron {
-                        line: self.cron.trim().to_owned(),
-                    }
+                    Schedule::Cron { line: self.cron.trim().to_owned() }
                 };
                 if let Some(p) = when.problem() {
                     self.note = p;
                 } else {
                     let mut j = Job {
                         id: sched::new_job_id(&self.jobs),
-                        name: if self.name.trim().is_empty() {
-                            "Job".into()
-                        } else {
-                            self.name.trim().into()
-                        },
+                        name: if self.name.trim().is_empty() { "Job".into() } else { self.name.trim().into() },
                         when,
                         duration_s: self.duration_min.max(1) * 60,
                         ..Job::default()
@@ -174,74 +152,47 @@ impl Panel for SchedulerPanel {
                 ui.label(&self.note);
             }
         });
-        egui::CollapsingHeader::new(format!("Jobs ({})", self.jobs.len()))
-            .default_open(true)
-            .show(ui, |ui| {
-                let mut remove = None;
-                let mut toggled = false;
-                let mut run = None;
-                for (i, j) in self.jobs.iter_mut().enumerate() {
-                    ui.horizontal(|ui| {
-                        toggled |= ui.checkbox(&mut j.enabled, "").changed();
-                        ui.label(format!(
-                            "{}: {}, {} min, {}",
-                            j.name,
-                            j.when.describe(),
-                            j.duration_s / 60,
-                            if j.action.freq_hz > 0.0 {
-                                mhz(j.action.freq_hz)
-                            } else {
-                                "no retune".into()
-                            }
-                        ));
-                        if ui.small_button("Run now").clicked() {
-                            run = Some(j.id.clone());
-                        }
-                        if ui.small_button("Remove").clicked() {
-                            remove = Some(i);
-                        }
-                    });
-                }
-                if let Some(i) = remove {
-                    self.jobs.remove(i);
-                    toggled = true;
-                }
-                if toggled {
-                    self.push_jobs();
-                }
-                if let Some(id) = run {
-                    self.runner().send(SchedCmd::RunNow(id));
-                }
-            });
+        egui::CollapsingHeader::new(format!("Jobs ({})", self.jobs.len())).default_open(true).show(ui, |ui| {
+            let mut remove = None;
+            let mut toggled = false;
+            let mut run = None;
+            for (i, j) in self.jobs.iter_mut().enumerate() {
+                ui.horizontal(|ui| {
+                    toggled |= ui.checkbox(&mut j.enabled, "").changed();
+                    ui.label(format!("{}: {}, {} min, {}", j.name, j.when.describe(), j.duration_s / 60, if j.action.freq_hz > 0.0 { mhz(j.action.freq_hz) } else { "no retune".into() }));
+                    if ui.small_button("Run now").clicked() {
+                        run = Some(j.id.clone());
+                    }
+                    if ui.small_button("Remove").clicked() {
+                        remove = Some(i);
+                    }
+                });
+            }
+            if let Some(i) = remove {
+                self.jobs.remove(i);
+                toggled = true;
+            }
+            if toggled {
+                self.push_jobs();
+            }
+            if let Some(id) = run {
+                self.runner().send(SchedCmd::RunNow(id));
+            }
+        });
         egui::CollapsingHeader::new("Next runs").show(ui, |ui| {
             for p in view.upcoming.iter().take(30) {
-                ui.label(format!(
-                    "{} {} to {} {}",
-                    p.job_id,
-                    clock(p.start as f64),
-                    clock(p.end as f64),
-                    p.note
-                ));
+                ui.label(format!("{} {} to {} {}", p.job_id, clock(p.start as f64), clock(p.end as f64), p.note));
             }
         });
         egui::CollapsingHeader::new(format!("History ({})", view.history.len())).show(ui, |ui| {
             if ui.button("Clear").clicked() {
                 self.runner().send(SchedCmd::ClearHistory);
             }
-            egui::ScrollArea::vertical()
-                .id_salt("sched_hist")
-                .max_height(180.0)
-                .show(ui, |ui| {
-                    for r in view.history.iter().rev() {
-                        ui.label(format!(
-                            "{} {} {} {}",
-                            clock(r.planned as f64),
-                            r.job_name,
-                            r.result.name(),
-                            r.error
-                        ));
-                    }
-                });
+            egui::ScrollArea::vertical().id_salt("sched_hist").max_height(180.0).show(ui, |ui| {
+                for r in view.history.iter().rev() {
+                    ui.label(format!("{} {} {} {}", clock(r.planned as f64), r.job_name, r.result.name(), r.error));
+                }
+            });
         });
         egui::CollapsingHeader::new("Messages").show(ui, |ui| {
             for m in self.messages.iter().rev() {

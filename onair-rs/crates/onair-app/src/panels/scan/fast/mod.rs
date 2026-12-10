@@ -21,8 +21,7 @@ use super::shared::Sh;
 use egui::Ui;
 use onair_core::SourceKind;
 use onair_scan::fastscan::{
-    FastScanCmd, FastScanEvent, FastScanHandle, FastScanSnapshot, FastScanStart, Hit, ScanProfile,
-    ScanSpeed, guess_mode, radio_for_source,
+    FastScanCmd, FastScanEvent, FastScanHandle, FastScanSnapshot, FastScanStart, Hit, ScanProfile, ScanSpeed, guess_mode, radio_for_source,
 };
 use onair_scan::hitlog::HitRecord;
 use serde::{Deserialize, Serialize};
@@ -56,11 +55,7 @@ pub(super) struct Saved {
 impl Default for Saved {
     fn default() -> Self {
         Saved {
-            profile: ScanProfile {
-                name: "Custom".into(),
-                bands: "390-600".into(),
-                ..ScanProfile::default()
-            },
+            profile: ScanProfile { name: "Custom".into(), bands: "390-600".into(), ..ScanProfile::default() },
             presets: Vec::new(),
             auto_params: true,
             reliable_only: true,
@@ -136,17 +131,9 @@ impl FastPanel {
     pub(super) fn start_of(&self, cx: &PanelCtx<'_>, whole: bool) -> FastScanStart {
         let fallback = SourceKind::TestSignal(cx.mode);
         let radio = radio_for_source(cx.source.unwrap_or(&fallback));
-        let mut s = if whole {
-            FastScanStart::whole_span(radio)
-        } else {
-            FastScanStart::new(self.saved.profile.clone(), radio)
-        };
+        let mut s = if whole { FastScanStart::whole_span(radio) } else { FastScanStart::new(self.saved.profile.clone(), radio) };
         s.auto_params = self.saved.auto_params;
-        s.speed = if self.saved.normal_speed {
-            ScanSpeed::Normal
-        } else {
-            ScanSpeed::Fast
-        };
+        s.speed = if self.saved.normal_speed { ScanSpeed::Normal } else { ScanSpeed::Fast };
         s.settle_s = (self.saved.settle_ms > 0.0).then_some(self.saved.settle_ms / 1e3);
         s
     }
@@ -200,10 +187,7 @@ impl FastPanel {
             group: "Fast scan".into(),
             bandwidth_hz: h.bw_hz,
         });
-        self.msg = format!(
-            "{:.4} MHz goes to the memories (group Fast scan).",
-            h.freq_hz / 1e6
-        );
+        self.msg = format!("{:.4} MHz goes to the memories (group Fast scan).", h.freq_hz / 1e6);
     }
 
     pub(super) fn command(&mut self, c: FastScanCmd) {
@@ -214,19 +198,9 @@ impl FastPanel {
     pub(super) fn send_to_hunt(&mut self, start: bool) {
         let mut csv = String::from("freq_mhz,mode,name\n");
         let mut n = 0;
-        for c in self
-            .snap
-            .channels
-            .iter()
-            .filter(|c| !self.saved.reliable_only || c.reliable())
-        {
+        for c in self.snap.channels.iter().filter(|c| !self.saved.reliable_only || c.reliable()) {
             let f = c.hit.freq_hz;
-            csv.push_str(&format!(
-                "{:.5},{},{}\n",
-                f / 1e6,
-                guess_mode(f),
-                c.hint.replace(',', " ")
-            ));
+            csv.push_str(&format!("{:.5},{},{}\n", f / 1e6, guess_mode(f), c.hint.replace(',', " ")));
             n += 1;
         }
         if n == 0 {
@@ -256,21 +230,12 @@ impl FastPanel {
 
 /// A row of the Log tab for a hit of the sweep.
 fn log_row(h: &Hit, radio: &str) -> HitRecord {
-    let start = if h.started_at > 0.0 {
-        h.started_at
-    } else {
-        h.first_seen
-    };
+    let start = if h.started_at > 0.0 { h.started_at } else { h.first_seen };
     HitRecord {
         at_ms: (start * 1000.0) as i64,
         freq_hz: h.freq_hz,
         mode: guess_mode(h.freq_hz).into(),
-        proof: format!(
-            "sweep: peak {:.1} dBFS, SNR {:.1} dB, {:.1} kHz wide",
-            h.peak_db,
-            h.snr_db,
-            h.bw_hz / 1e3
-        ),
+        proof: format!("sweep: peak {:.1} dBFS, SNR {:.1} dB, {:.1} kHz wide", h.peak_db, h.snr_db, h.bw_hz / 1e3),
         duration_ms: ((h.last_seen - start).max(0.0) * 1000.0) as i64,
         radio: -1,
         level_db: f64::from(h.snr_db),
@@ -333,10 +298,7 @@ impl Panel for FastPanel {
         }
         // a tune waits until the scan has tuned back, so the tune is the last
         if let Some((hz, mode, since)) = &self.pending_tune {
-            let back = self
-                .snap
-                .restored_center
-                .is_none_or(|c| (cx.snapshot.center - c).abs() < 1.0);
+            let back = self.snap.restored_center.is_none_or(|c| (cx.snapshot.center - c).abs() < 1.0);
             if (!self.snap.running && back) || since.elapsed() > TUNE_WAIT {
                 let (hz, mode) = (*hz, mode.clone());
                 self.pending_tune = None;

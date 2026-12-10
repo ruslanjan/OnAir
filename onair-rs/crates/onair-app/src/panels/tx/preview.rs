@@ -91,9 +91,7 @@ impl TxPanel {
             return;
         }
         if let Some(sess) = self.session.as_ref().filter(|s| s.running()) {
-            if p.live_at
-                .is_none_or(|t| t.elapsed() > Duration::from_millis(500))
-            {
+            if p.live_at.is_none_or(|t| t.elapsed() > Duration::from_millis(500)) {
                 p.live_at = Some(Instant::now());
                 let (x, rate) = sess.tap();
                 p.run(move || Ok(pv::analyse(&x, rate)));
@@ -162,21 +160,14 @@ impl Plots {
             .show(ui, |pl| pl.line(Line::new("spectrum", pts)));
         if self.dirty || self.tex.is_none() {
             self.dirty = false;
-            self.tex = waterfall_image(p).map(|img| {
-                ui.ctx()
-                    .load_texture(format!("{salt}_wf"), img, egui::TextureOptions::LINEAR)
-            });
+            self.tex = waterfall_image(p).map(|img| ui.ctx().load_texture(format!("{salt}_wf"), img, egui::TextureOptions::LINEAR));
         }
         if let Some(t) = &self.tex {
             let w = ui.available_width();
             ui.add(egui::Image::new((t.id(), egui::vec2(w, 90.0))).maintain_aspect_ratio(false));
         }
         ui.horizontal(|ui| {
-            let c: PlotPoints = p
-                .constellation
-                .iter()
-                .map(|[i, q]| [f64::from(*i), f64::from(*q)])
-                .collect();
+            let c: PlotPoints = p.constellation.iter().map(|[i, q]| [f64::from(*i), f64::from(*q)]).collect();
             Plot::new((salt, "iq"))
                 .width(130.0)
                 .height(130.0)
@@ -188,39 +179,30 @@ impl Plots {
                 .show_axes(false)
                 .allow_scroll(false)
                 .show(ui, |pl| pl.points(Points::new("IQ", c).radius(1.0)));
-            egui::Grid::new((salt, "readouts"))
-                .num_columns(2)
-                .show(ui, |ui| {
-                    ui.label("Peak");
-                    ui.label(format!("{:.1} dBFS", p.peak_dbfs));
-                    ui.end_row();
-                    ui.label("RMS");
-                    ui.label(format!("{:.1} dBFS", p.rms_dbfs));
-                    ui.end_row();
-                    ui.label("Clipping");
-                    if p.clipping {
-                        ui.colored_label(
-                            Color32::YELLOW,
-                            "the peaks reach full scale: the limiter rounds them",
-                        );
-                    } else {
-                        ui.label("none: the signal fits");
-                    }
-                    ui.end_row();
-                    ui.label("Sample rate");
-                    ui.label(crate::format::format_rate(p.rate_hz));
-                    ui.end_row();
-                    ui.label("Occupied bandwidth");
-                    ui.label(format!(
-                        "{} (99 %), {} (-26 dB)",
-                        hz_text(p.obw_hz),
-                        hz_text(p.obw26_hz)
-                    ));
-                    ui.end_row();
-                    ui.label("PAPR");
-                    ui.label(format!("{:.1} dB", p.papr_db));
-                    ui.end_row();
-                });
+            egui::Grid::new((salt, "readouts")).num_columns(2).show(ui, |ui| {
+                ui.label("Peak");
+                ui.label(format!("{:.1} dBFS", p.peak_dbfs));
+                ui.end_row();
+                ui.label("RMS");
+                ui.label(format!("{:.1} dBFS", p.rms_dbfs));
+                ui.end_row();
+                ui.label("Clipping");
+                if p.clipping {
+                    ui.colored_label(Color32::YELLOW, "the peaks reach full scale: the limiter rounds them");
+                } else {
+                    ui.label("none: the signal fits");
+                }
+                ui.end_row();
+                ui.label("Sample rate");
+                ui.label(crate::format::format_rate(p.rate_hz));
+                ui.end_row();
+                ui.label("Occupied bandwidth");
+                ui.label(format!("{} (99 %), {} (-26 dB)", hz_text(p.obw_hz), hz_text(p.obw26_hz)));
+                ui.end_row();
+                ui.label("PAPR");
+                ui.label(format!("{:.1} dB", p.papr_db));
+                ui.end_row();
+            });
         });
     }
 }
@@ -242,10 +224,7 @@ fn waterfall_image(p: &Preview) -> Option<egui::ColorImage> {
     let top = p.waterfall.iter().flatten().fold(-200f32, |m, v| m.max(*v));
     let mut px = Vec::with_capacity(rows * cols);
     for r in p.waterfall.iter().rev() {
-        px.extend(
-            r.iter()
-                .map(|&d| ColorMap::Turbo.color(level(d, top - 70.0, top))),
-        );
+        px.extend(r.iter().map(|&d| ColorMap::Turbo.color(level(d, top - 70.0, top))));
     }
     Some(egui::ColorImage::new([cols, rows], px))
 }

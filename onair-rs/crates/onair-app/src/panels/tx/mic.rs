@@ -24,12 +24,7 @@ pub(super) struct MicState {
 
 impl Default for MicState {
     fn default() -> Self {
-        MicState {
-            drawn: false,
-            used: None,
-            devices: None,
-            list: onair_tx::mic::input_devices,
-        }
+        MicState { drawn: false, used: None, devices: None, list: onair_tx::mic::input_devices }
     }
 }
 
@@ -47,10 +42,7 @@ impl TxPanel {
         if in_use || self.mic_state.used.is_none() {
             self.mic_state.used = Some(now);
         }
-        let idle = self
-            .mic_state
-            .used
-            .map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
+        let idle = self.mic_state.used.map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
         if self.mic.is_some() && mic_should_close(drawn, in_use, idle) {
             self.mic = None;
         }
@@ -62,29 +54,20 @@ impl TxPanel {
     /// The device choice. The list is read once each time it opens.
     pub(super) fn mic_device_ui(&mut self, ui: &mut Ui) {
         self.mic_state.drawn = true;
-        let shown = if self.s.mic_device.is_empty() {
-            "the default".to_owned()
-        } else {
-            self.s.mic_device.clone()
-        };
-        let r = egui::ComboBox::from_id_salt("tx_mic")
-            .selected_text(shown)
-            .show_ui(ui, |ui| {
-                if ui
-                    .selectable_label(self.s.mic_device.is_empty(), "the default")
-                    .clicked()
-                {
-                    self.s.mic_device.clear();
+        let shown = if self.s.mic_device.is_empty() { "the default".to_owned() } else { self.s.mic_device.clone() };
+        let r = egui::ComboBox::from_id_salt("tx_mic").selected_text(shown).show_ui(ui, |ui| {
+            if ui.selectable_label(self.s.mic_device.is_empty(), "the default").clicked() {
+                self.s.mic_device.clear();
+                self.mic = None;
+            }
+            let list = self.mic_state.list;
+            for d in self.mic_state.devices.get_or_insert_with(list).iter() {
+                if ui.selectable_label(self.s.mic_device == *d, d).clicked() {
+                    self.s.mic_device = d.clone();
                     self.mic = None;
                 }
-                let list = self.mic_state.list;
-                for d in self.mic_state.devices.get_or_insert_with(list).iter() {
-                    if ui.selectable_label(self.s.mic_device == *d, d).clicked() {
-                        self.s.mic_device = d.clone();
-                        self.mic = None;
-                    }
-                }
-            });
+            }
+        });
         if r.inner.is_none() {
             self.mic_state.devices = None;
         }

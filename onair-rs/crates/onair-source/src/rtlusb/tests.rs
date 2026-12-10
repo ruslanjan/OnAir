@@ -226,11 +226,7 @@ fn radio_settings_direct_sampling_and_models() {
     assert!(s.controls().rtl);
     assert_eq!(s.sample_rates().len(), RTL_RATES.len());
     // generic dongle at 7.1 MHz: Auto samples the Q input, with a note
-    assert!(
-        s.notes().iter().any(|n| n.contains("Q input")),
-        "{:?}",
-        s.notes()
-    );
+    assert!(s.notes().iter().any(|n| n.contains("Q input")), "{:?}", s.notes());
     let mut r = onair_core::RadioSettings {
         rtl_agc: true,
         ..Default::default()

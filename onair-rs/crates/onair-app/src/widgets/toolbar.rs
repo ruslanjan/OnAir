@@ -7,9 +7,9 @@
 //! volume with mute and the Audio cleanup button. It edits the settings and reports what the app must act
 //! on; it never talks to the engine itself.
 
+use crate::tour::{self, Anchor};
 use crate::format::{FREQ_DIGITS, first_significant, format_offset, freq_digits, step_digit};
 use crate::settings::{Settings, TUNE_STEPS, Workspace};
-use crate::tour::{self, Anchor};
 use crate::widgets::cleanup_popup::cleanup_button;
 use crate::widgets::freq_entry;
 use crate::widgets::icons::{Icon, icon_button};
@@ -116,15 +116,9 @@ pub fn workspace_tabs(ui: &mut Ui, s: &mut Settings) -> bool {
                 Workspace::Rx => "Receive: the radio, the spectrum, the waterfall and the decodes",
                 Workspace::Tx => "Transmit",
                 Workspace::Ham => "Amateur radio: operate, logbook, awards, spots",
-                Workspace::Scan => {
-                    "Scan: sweep a frequency range, hunt a channel list, the hit log"
-                }
+                Workspace::Scan => "Scan: sweep a frequency range, hunt a channel list, the hit log",
             };
-            if icon_button(ui, icon, w.name(), true, sel, vec2(92.0, 34.0), None)
-                .on_hover_text(tip)
-                .clicked()
-                && !sel
-            {
+            if icon_button(ui, icon, w.name(), true, sel, vec2(92.0, 34.0), None).on_hover_text(tip).clicked() && !sel {
                 s.workspace = w;
                 changed = true;
             }
@@ -135,12 +129,7 @@ pub fn workspace_tabs(ui: &mut Ui, s: &mut Settings) -> bool {
     changed
 }
 
-pub fn toolbar(
-    ui: &mut Ui,
-    s: &mut Settings,
-    st: &ToolbarState<'_>,
-    text: &mut ToolbarText,
-) -> ToolbarOut {
+pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut ToolbarText) -> ToolbarOut {
     let mut out = ToolbarOut::default();
     ui.add_space(4.0);
     ui.horizontal(|ui| {
@@ -273,8 +262,7 @@ fn star_button(ui: &mut Ui, on: bool) -> egui::Response {
     if ui.is_rect_visible(rect) {
         let v = ui.style().interact_selectable(&resp, false);
         if resp.hovered() {
-            ui.painter()
-                .rect_filled(rect, v.corner_radius, v.weak_bg_fill);
+            ui.painter().rect_filled(rect, v.corner_radius, v.weak_bg_fill);
         }
         let c = rect.center() + vec2(0.0, 1.0);
         let pt = |i: usize| {
@@ -286,26 +274,17 @@ fn star_button(ui: &mut Ui, on: bool) -> egui::Response {
         if on {
             // a star is not convex: the inner pentagon and the five tips
             let inner: Vec<_> = (0..5).map(|k| pt(2 * k + 1)).collect();
-            ui.painter()
-                .add(egui::Shape::convex_polygon(inner, gold, egui::Stroke::NONE));
+            ui.painter().add(egui::Shape::convex_polygon(inner, gold, egui::Stroke::NONE));
             for k in 0..5 {
                 let tip = vec![pt(2 * k), pt(2 * k + 1), pt((2 * k + 9) % 10)];
-                ui.painter()
-                    .add(egui::Shape::convex_polygon(tip, gold, egui::Stroke::NONE));
+                ui.painter().add(egui::Shape::convex_polygon(tip, gold, egui::Stroke::NONE));
             }
         } else {
             let outline: Vec<_> = (0..10).map(pt).collect();
-            ui.painter().add(egui::Shape::closed_line(
-                outline,
-                egui::Stroke::new(1.5, v.fg_stroke.color),
-            ));
+            ui.painter().add(egui::Shape::closed_line(outline, egui::Stroke::new(1.5, v.fg_stroke.color)));
         }
     }
-    resp.on_hover_text(if on {
-        "Bookmarked. Click to remove"
-    } else {
-        "Click to bookmark this frequency and mode"
-    })
+    resp.on_hover_text(if on { "Bookmarked. Click to remove" } else { "Click to bookmark this frequency and mode" })
 }
 
 /// "ADC level" and a row of segments; the peak holds for 1.5 s.
@@ -331,10 +310,7 @@ fn adc_meter(ui: &mut Ui, db: Option<f32>, hold: &mut Option<(f32, f64)>) {
         let lit = adc_segments(shown);
         let w = rect.width() / ADC_SEGMENTS as f32;
         for i in 0..ADC_SEGMENTS {
-            let r = Rect::from_min_size(
-                pos2(rect.left() + i as f32 * w, rect.top()),
-                vec2(w - 2.0, rect.height()),
-            );
+            let r = Rect::from_min_size(pos2(rect.left() + i as f32 * w, rect.top()), vec2(w - 2.0, rect.height()));
             let c = if i >= lit {
                 ui.visuals().widgets.inactive.bg_fill
             } else if i + 2 >= ADC_SEGMENTS {
@@ -346,9 +322,7 @@ fn adc_meter(ui: &mut Ui, db: Option<f32>, hold: &mut Option<(f32, f64)>) {
             };
             p.rect_filled(r, CornerRadius::same(1), c);
         }
-        resp.on_hover_text(
-            "Peak level of the radio's samples. Red: the ADC clips; lower the gain.",
-        );
+        resp.on_hover_text("Peak level of the radio's samples. Red: the ADC clips; lower the gain.");
     });
 }
 
@@ -387,11 +361,7 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
         let r = Rect::from_min_size(pos2(x, rect.top()), vec2(dw, h));
         let resp = ui.interact(r, id.with(i), Sense::click());
         if resp.hovered() {
-            painter.rect_filled(
-                r,
-                CornerRadius::same(3),
-                ui.visuals().widgets.hovered.weak_bg_fill,
-            );
+            painter.rect_filled(r, CornerRadius::same(3), ui.visuals().widgets.hovered.weak_bg_fill);
             let steps: i32 = ui.input(|inp| {
                 inp.events
                     .iter()
@@ -413,11 +383,7 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
                 changed = true;
             }
             let up = resp.hover_pos().is_some_and(|p| p.y < r.center().y);
-            let tri = if up {
-                r.center_top() + vec2(0.0, 3.0)
-            } else {
-                r.center_bottom() - vec2(0.0, 3.0)
-            };
+            let tri = if up { r.center_top() + vec2(0.0, 3.0) } else { r.center_bottom() - vec2(0.0, 3.0) };
             painter.circle_filled(tri, 2.0, ui.visuals().selection.stroke.color);
         }
         if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) {
@@ -431,13 +397,7 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
             changed = true;
         }
         let color = if i < first { dim } else { strong };
-        painter.text(
-            r.center(),
-            Align2::CENTER_CENTER,
-            char::from(b'0' + d),
-            font.clone(),
-            color,
-        );
+        painter.text(r.center(), Align2::CENTER_CENTER, char::from(b'0' + d), font.clone(), color);
         x += dw;
         if i % 3 == 2 && i + 1 < FREQ_DIGITS {
             painter.text(

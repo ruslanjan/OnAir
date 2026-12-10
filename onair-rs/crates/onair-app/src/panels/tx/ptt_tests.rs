@@ -18,14 +18,7 @@ fn ctx_with(pos: egui::Pos2, pressed: bool, focused: bool) -> egui::Context {
             modifiers: egui::Modifiers::NONE,
         });
     }
-    let mut out = ctx.run_ui(
-        egui::RawInput {
-            events,
-            focused,
-            ..Default::default()
-        },
-        |_| {},
-    );
+    let mut out = ctx.run_ui(egui::RawInput { events, focused, ..Default::default() }, |_| {});
     // no renderer in a test: the font texture is not uploaded
     out.textures_delta.clear();
     ctx
@@ -38,10 +31,7 @@ fn held_panel(ctx: Option<egui::Context>) -> TxPanel {
     p.s.audio = AudioIn::Microphone;
     p.ptt_down = true;
     p.ptt.drawn = true;
-    p.ptt.rect = Some(egui::Rect::from_min_size(
-        egui::pos2(10.0, 10.0),
-        egui::vec2(220.0, 36.0),
-    ));
+    p.ptt.rect = Some(egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(220.0, 36.0)));
     p.ptt.ctx = ctx;
     p
 }
@@ -75,11 +65,9 @@ fn not_drawn_releases() {
 
 #[test]
 fn lost_focus_pointer_up_or_off_the_button_releases() {
-    for (pos, pressed, focused) in [
-        (egui::pos2(50.0, 20.0), true, false),
-        (egui::pos2(50.0, 20.0), false, true),
-        (egui::pos2(500.0, 500.0), true, true),
-    ] {
+    for (pos, pressed, focused) in
+        [(egui::pos2(50.0, 20.0), true, false), (egui::pos2(50.0, 20.0), false, true), (egui::pos2(500.0, 500.0), true, true)]
+    {
         let mut p = held_panel(Some(ctx_with(pos, pressed, focused)));
         p.ptt_tick();
         assert!(!p.ptt_down, "{pos:?} {pressed} {focused}");
@@ -91,10 +79,7 @@ fn lost_focus_pointer_up_or_off_the_button_releases() {
 
 #[test]
 fn push_to_talk_always_has_a_time_limit() {
-    let mut s = Saved {
-        endless: true,
-        ..Saved::default()
-    };
+    let mut s = Saved { endless: true, ..Saved::default() };
     assert_eq!(duration_s(&s, false), None);
     let limit = PTT_MAX_S.min(safety::effective_time_limit(&s.safety));
     assert_eq!(duration_s(&s, true), Some(limit));

@@ -172,9 +172,7 @@ fn main() -> ExitCode {
         None => None,
         Some(Some(s)) => Some(s),
         Some(None) => {
-            eprintln!(
-                "rustyairsdr-cli: --station must be LAT,LON in degrees, for example 54.69,25.28"
-            );
+            eprintln!("rustyairsdr-cli: --station must be LAT,LON in degrees, for example 54.69,25.28");
             return ExitCode::from(2);
         }
     };
@@ -195,9 +193,7 @@ fn main() -> ExitCode {
         },
         (None, Some(hp), _) => {
             let Some((host, port)) = parse_host_port(hp) else {
-                eprintln!(
-                    "rustyairsdr-cli: --rtl-tcp must be host:port, for example 127.0.0.1:1234"
-                );
+                eprintln!("rustyairsdr-cli: --rtl-tcp must be host:port, for example 127.0.0.1:1234");
                 return ExitCode::from(2);
             };
             SourceKind::RtlTcp { host, port }

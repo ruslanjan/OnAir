@@ -12,19 +12,12 @@ use onair_ham::log::{QslSource, merge_confirmations, qsl_summary};
 
 /// "Undo add K1ABC", or `plain` when there is nothing to undo.
 pub(super) fn label_or(label: String, plain: &str) -> String {
-    if label.is_empty() {
-        plain.to_owned()
-    } else {
-        label
-    }
+    if label.is_empty() { plain.to_owned() } else { label }
 }
 
 /// The whole log as a Cabrillo file (every QSO, with its exchange).
 pub(super) fn cabrillo_all(qsos: &[LogQso], my_call: &str, my_grid: &str) -> String {
-    let def = CONTESTS
-        .iter()
-        .find(|d| d.id == "serial")
-        .unwrap_or(&CONTESTS[0]);
+    let def = CONTESTS.iter().find(|d| d.id == "serial").unwrap_or(&CONTESTS[0]);
     let mut cl = ContestLog::new(def);
     for q in qsos {
         let join = |a: &str, b: &str| format!("{a} {b}").trim().to_owned();
@@ -38,11 +31,7 @@ pub(super) fn cabrillo_all(qsos: &[LogQso], my_call: &str, my_grid: &str) -> Str
             rcvd: join(&q.rst_rcvd, &q.srx),
         });
     }
-    let st = ContestStation {
-        my_call: my_call.into(),
-        my_grid: my_grid.into(),
-        ..Default::default()
-    };
+    let st = ContestStation { my_call: my_call.into(), my_grid: my_grid.into(), ..Default::default() };
     cl.cabrillo(&st).replace("CONTEST: \n", "")
 }
 
@@ -68,22 +57,12 @@ impl LogPanel {
         }
         let r = std::fs::metadata(&self.s.cty_path)
             .map_err(|e| e.to_string())
-            .and_then(|m| {
-                if m.len() > 16 << 20 {
-                    Err("the file is too large for a country file".into())
-                } else {
-                    Ok(())
-                }
-            })
+            .and_then(|m| if m.len() > 16 << 20 { Err("the file is too large for a country file".into()) } else { Ok(()) })
             .and_then(|_| std::fs::read(&self.s.cty_path).map_err(|e| e.to_string()))
             .and_then(|b| DxccDb::from_cty(&String::from_utf8_lossy(&b)));
         match r {
             Ok(db) => {
-                self.cty_info = format!(
-                    "{} entities, {} prefixes",
-                    db.entities().len(),
-                    db.prefix_count()
-                );
+                self.cty_info = format!("{} entities, {} prefixes", db.entities().len(), db.prefix_count());
                 self.cty = Some(Arc::new(db));
             }
             Err(e) => self.cty_info = format!("Cannot read {}: {e}", self.s.cty_path),
@@ -176,8 +155,6 @@ mod tests {
         };
         let c = cabrillo_all(&[q], "K1ABC", "FN42");
         assert!(c.contains("CALLSIGN: K1ABC\nGRID-LOCATOR: FN42\n"));
-        assert!(
-            c.contains("QSO: 14074 DG 2026-11-12 1205 K1ABC         -10        W9XYZ         -05")
-        );
+        assert!(c.contains("QSO: 14074 DG 2026-11-12 1205 K1ABC         -10        W9XYZ         -05"));
     }
 }

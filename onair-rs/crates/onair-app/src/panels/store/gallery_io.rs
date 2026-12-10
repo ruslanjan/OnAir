@@ -41,11 +41,7 @@ impl Pixels {
                 rgba.extend_from_slice(&self.rgba[i..i + 4]);
             }
         }
-        Pixels {
-            w: ow as u32,
-            h: oh as u32,
-            rgba,
-        }
+        Pixels { w: ow as u32, h: oh as u32, rgba }
     }
 }
 
@@ -74,71 +70,36 @@ pub(super) fn read_png(path: &Path) -> Result<Pixels, String> {
     let mut dec = png::Decoder::new(std::io::BufReader::new(f));
     dec.set_transformations(png::Transformations::normalize_to_color8());
     let mut r = dec.read_info().map_err(|e| err(&e))?;
-    let size = r
-        .output_buffer_size()
-        .ok_or_else(|| err(&"the picture is too large"))?;
+    let size = r.output_buffer_size().ok_or_else(|| err(&"the picture is too large"))?;
     let mut buf = vec![0; size];
     let info = r.next_frame(&mut buf).map_err(|e| err(&e))?;
     buf.truncate(info.buffer_size());
     let n = info.width as usize * info.height as usize;
     let rgba = match info.color_type {
         png::ColorType::Rgba => buf,
-        png::ColorType::Rgb => buf
-            .chunks_exact(3)
-            .flat_map(|p| [p[0], p[1], p[2], 255])
-            .collect(),
+        png::ColorType::Rgb => buf.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
         png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-        png::ColorType::GrayscaleAlpha => buf
-            .chunks_exact(2)
-            .flat_map(|p| [p[0], p[0], p[0], p[1]])
-            .collect(),
+        png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
         png::ColorType::Indexed => return Err(err(&"this colour type is not supported")),
     };
     if rgba.len() != n * 4 {
         return Err(err(&"the picture data is short"));
     }
-    Ok(Pixels {
-        w: info.width,
-        h: info.height,
-        rgba,
-    })
+    Ok(Pixels { w: info.width, h: info.height, rgba })
 }
 
 /// Work for the thread.
 pub(super) enum Job {
     /// Write the picture and its thumbnail; the answer has the file size.
-    Keep {
-        dir: PathBuf,
-        item: Item,
-        img: Arc<ImageOut>,
-    },
-    Thumb {
-        dir: PathBuf,
-        item: Item,
-    },
+    Keep { dir: PathBuf, item: Item, img: Arc<ImageOut> },
+    Thumb { dir: PathBuf, item: Item },
     /// Read the picture for the viewer, no side longer than `max_side`.
-    View {
-        dir: PathBuf,
-        item: Item,
-        max_side: usize,
-    },
-    Delete {
-        dir: PathBuf,
-        items: Vec<Item>,
-    },
-    Index {
-        dir: PathBuf,
-        index: Index,
-    },
+    View { dir: PathBuf, item: Item, max_side: usize },
+    Delete { dir: PathBuf, items: Vec<Item> },
+    Index { dir: PathBuf, index: Index },
     /// Write a picture of the viewer to a file that the user chose.
-    Export {
-        path: PathBuf,
-        px: Pixels,
-    },
-    Copy {
-        from: PathBuf,
-        to: PathBuf,
-    },
+    Export { path: PathBuf, px: Pixels },
+    Copy { from: PathBuf, to: PathBuf },
 }
 
 /// What the thread did.
@@ -156,14 +117,10 @@ fn run(job: Job) -> Option<Done> {
     Some(match job {
         Job::Keep { dir, mut item, img } => {
             if let Err(e) = std::fs::create_dir_all(&dir) {
-                return Some(Done::KeepFailed(
-                    item.id,
-                    format!("cannot make {}: {e}", dir.display()),
-                ));
+                return Some(Done::KeepFailed(item.id, format!("cannot make {}: {e}", dir.display())));
             }
             let (t, tw, th) = gallery::make_thumb(&img.rgba, img.width, img.height);
-            let wrote = write_png(&dir.join(item.file()), img.width, img.height, &img.rgba)
-                .and_then(|n| Ok(n + write_png(&dir.join(item.thumb_file()), tw, th, &t)?));
+            let wrote = write_png(&dir.join(item.file()), img.width, img.height, &img.rgba).and_then(|n| Ok(n + write_png(&dir.join(item.thumb_file()), tw, th, &t)?));
             match wrote {
                 Ok(n) => {
                     item.bytes = n;
@@ -184,11 +141,7 @@ fn run(job: Job) -> Option<Done> {
                 Err(e) => Done::Note(e),
             },
         },
-        Job::View {
-            dir,
-            item,
-            max_side,
-        } => match read_png(&dir.join(item.file())) {
+        Job::View { dir, item, max_side } => match read_png(&dir.join(item.file())) {
             Ok(px) => Done::View(item.id, px.shrunk(max_side)),
             Err(e) => Done::Note(e),
         },
@@ -225,17 +178,15 @@ impl Worker {
         let (tx, _) = self.link.get_or_insert_with(|| {
             let (jtx, jrx) = channel::<Job>();
             let (dtx, drx) = channel::<Done>();
-            let spawned = std::thread::Builder::new()
-                .name("gallery".into())
-                .spawn(move || {
-                    for job in jrx {
-                        if let Some(d) = run(job)
-                            && dtx.send(d).is_err()
-                        {
-                            break;
-                        }
+            let spawned = std::thread::Builder::new().name("gallery".into()).spawn(move || {
+                for job in jrx {
+                    if let Some(d) = run(job)
+                        && dtx.send(d).is_err()
+                    {
+                        break;
                     }
-                });
+                }
+            });
             if let Err(e) = spawned {
                 log::error!("gallery: cannot start the thread: {e}");
             }
@@ -252,11 +203,7 @@ impl Worker {
     /// Wait for the next finished job (tests).
     #[cfg(test)]
     pub fn wait(&mut self) -> Option<Done> {
-        self.link
-            .as_ref()?
-            .1
-            .recv_timeout(std::time::Duration::from_secs(20))
-            .ok()
+        self.link.as_ref()?.1.recv_timeout(std::time::Duration::from_secs(20)).ok()
     }
 }
 
@@ -266,25 +213,15 @@ mod tests {
 
     #[test]
     fn png_round_trip_and_shrink() {
-        let dir =
-            std::env::temp_dir().join(format!("rustyairsdr-gallery-io-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rustyairsdr-gallery-io-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let px = Pixels {
-            w: 3,
-            h: 2,
-            rgba: (0..24).collect(),
-        };
+        let px = Pixels { w: 3, h: 2, rgba: (0..24).collect() };
         let p = dir.join("a.png");
         assert!(write_png(&p, 3, 2, &px.rgba).unwrap() > 0);
         assert!(read_png(&p).unwrap() == px);
         assert!(write_png(&p, 3, 2, &[0; 5]).is_err());
         assert!(read_png(&dir.join("none.png")).is_err());
-        let big = Pixels {
-            w: 100,
-            h: 40,
-            rgba: vec![7; 100 * 40 * 4],
-        }
-        .shrunk(32);
+        let big = Pixels { w: 100, h: 40, rgba: vec![7; 100 * 40 * 4] }.shrunk(32);
         assert_eq!((big.w, big.h, big.rgba.len()), (25, 10, 25 * 10 * 4));
         let _ = std::fs::remove_dir_all(dir);
     }

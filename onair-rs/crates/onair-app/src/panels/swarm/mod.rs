@@ -20,9 +20,8 @@ use egui::Ui;
 use host::{AppHost, Ctl, unix_ms};
 use onair_engine::Command;
 use onair_remote::swarm::{
-    Announce, CTL_PORT, Cap, MergeResult, MessageMerger, Msg, ScanOutcome, SwarmClient,
-    SwarmCtlServer, SwarmHost, SwarmNet, TrackBoard, coordinate_scan, pull_results, pull_tracks,
-    swarm_pair, sync_memories,
+    Announce, CTL_PORT, Cap, MergeResult, MessageMerger, Msg, ScanOutcome, SwarmClient, SwarmCtlServer, SwarmHost, SwarmNet, TrackBoard, coordinate_scan, pull_results, pull_tracks, swarm_pair,
+    sync_memories,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -55,9 +54,7 @@ struct Book {
 }
 
 fn is_id(s: &str) -> bool {
-    s.len() == 16
-        && s.bytes()
-            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    s.len() == 16 && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
 impl Book {
@@ -69,11 +66,7 @@ impl Book {
             }
             match l.split('\t').collect::<Vec<_>>().as_slice() {
                 ["in", label, token] => b.ins.push((label.to_string(), token.to_string())),
-                ["out", id, name, token] => b.outs.push(Paired {
-                    node_id: id.to_string(),
-                    name: name.to_string(),
-                    token: token.to_string(),
-                }),
+                ["out", id, name, token] => b.outs.push(Paired { node_id: id.to_string(), name: name.to_string(), token: token.to_string() }),
                 _ => {}
             }
         }
@@ -86,12 +79,7 @@ impl Book {
             o.push_str(&format!("in\t{label}\t{token}\n"));
         }
         for p in &self.outs {
-            o.push_str(&format!(
-                "out\t{}\t{}\t{}\n",
-                p.node_id,
-                p.name.replace(['\t', '\n'], " "),
-                p.token
-            ));
+            o.push_str(&format!("out\t{}\t{}\t{}\n", p.node_id, p.name.replace(['\t', '\n'], " "), p.token));
         }
         o
     }
@@ -161,26 +149,15 @@ impl Link {
     /// The address and control port of a visible node.
     fn address(&self, id: &str) -> Option<(String, u16)> {
         let nodes = lock(&self.net).nodes();
-        let n = nodes
-            .iter()
-            .find(|n| n.info.id == id && n.info.ctl_port > 0)?;
+        let n = nodes.iter().find(|n| n.info.id == id && n.info.ctl_port > 0)?;
         Some((std::net::Ipv4Addr::from(n.ip).to_string(), n.info.ctl_port))
     }
 
     /// Send one request to a paired node (connects when needed).
     fn request(&self, id: &str, req: &str, timeout_ms: u64) -> Option<String> {
-        let token = self
-            .pool()
-            .book
-            .outs
-            .iter()
-            .find(|p| p.node_id == id)
-            .map(|p| p.token.clone())?;
+        let token = self.pool().book.outs.iter().find(|p| p.node_id == id).map(|p| p.token.clone())?;
         let (ip, port) = self.address(id)?;
-        let client = lock(&self.clients)
-            .entry(id.to_string())
-            .or_default()
-            .clone();
+        let client = lock(&self.clients).entry(id.to_string()).or_default().clone();
         let mut c = lock(&client);
         if !c.connected() {
             c.connect(&ip, port, &token).ok()?;
@@ -195,13 +172,11 @@ impl Link {
             return;
         }
         let me = self.clone();
-        let spawned = std::thread::Builder::new()
-            .name("swarm-job".into())
-            .spawn(move || {
-                let note = f(&me);
-                me.pool().note = note;
-                me.busy.store(false, Ordering::SeqCst);
-            });
+        let spawned = std::thread::Builder::new().name("swarm-job".into()).spawn(move || {
+            let note = f(&me);
+            me.pool().note = note;
+            me.busy.store(false, Ordering::SeqCst);
+        });
         if spawned.is_err() {
             self.busy.store(false, Ordering::SeqCst);
         }
@@ -217,17 +192,10 @@ impl Link {
             let me = g.book.own_id.clone();
             for m in own {
                 *own_since = (*own_since).max(m.seq);
-                g.merger.add(
-                    &Msg {
-                        node_id: me.clone(),
-                        ..m.m
-                    },
-                    now,
-                );
+                g.merger.add(&Msg { node_id: me.clone(), ..m.m }, now);
             }
             for t in own_tracks {
-                g.board
-                    .update(&t.kind, &t.id, t.lat, t.lon, &me, t.time_ms, now);
+                g.board.update(&t.kind, &t.id, t.lat, t.lon, &me, t.time_ms, now);
             }
             g.board.expire(now);
             g.book.outs.iter().map(|p| p.node_id.clone()).collect()
@@ -245,19 +213,10 @@ impl Link {
             let mut g = self.pool();
             g.since.insert(id.clone(), since);
             for r in local.rows() {
-                let _: MergeResult = g.merger.add(
-                    &Msg {
-                        kind: r.kind.clone(),
-                        text: r.text.clone(),
-                        node_id: id.clone(),
-                        time_ms: r.time_ms,
-                    },
-                    now,
-                );
+                let _: MergeResult = g.merger.add(&Msg { kind: r.kind.clone(), text: r.text.clone(), node_id: id.clone(), time_ms: r.time_ms }, now);
             }
             for t in tb.list() {
-                g.board
-                    .update(&t.kind, &t.id, t.lat, t.lon, &id, t.time_ms, now);
+                g.board.update(&t.kind, &t.id, t.lat, t.lon, &id, t.time_ms, now);
             }
         }
     }
@@ -280,15 +239,7 @@ struct Saved {
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved {
-            name: String::new(),
-            lo_mhz: 24.0,
-            hi_mhz: 1766.0,
-            tune_mhz: "100.0".into(),
-            scan_lo: "88".into(),
-            scan_hi: "108".into(),
-            scan_step: "100".into(),
-        }
+        Saved { name: String::new(), lo_mhz: 24.0, hi_mhz: 1766.0, tune_mhz: "100.0".into(), scan_lo: "88".into(), scan_hi: "108".into(), scan_step: "100".into() }
     }
 }
 
@@ -312,14 +263,7 @@ struct SwarmPanel {
 impl SwarmPanel {
     fn new(root: PathBuf) -> SwarmPanel {
         let path = root.join("swarm.txt");
-        let pool = Pool {
-            book: Book::default(),
-            merger: MessageMerger::new(5000, 5000),
-            board: TrackBoard::default(),
-            since: HashMap::new(),
-            note: String::new(),
-            scan: None,
-        };
+        let pool = Pool { book: Book::default(), merger: MessageMerger::new(5000, 5000), board: TrackBoard::default(), since: HashMap::new(), note: String::new(), scan: None };
         let link = Link {
             host: Arc::new(AppHost::new(root)),
             net: Mutex::new(SwarmNet::new()),
@@ -356,45 +300,15 @@ impl SwarmPanel {
     fn describe(&self, cx: &PanelCtx<'_>) -> Announce {
         let id = self.link.pool().book.own_id.clone();
         let snap = cx.snapshot;
-        let radio = matches!(
-            cx.source,
-            Some(
-                onair_core::SourceKind::RtlTcp { .. }
-                    | onair_core::SourceKind::RtlUsb { .. }
-                    | onair_core::SourceKind::Device { .. }
-            )
-        );
-        let name = if self.s.name.trim().is_empty() {
-            format!("RustyAir-{}", id.get(..4).unwrap_or(""))
-        } else {
-            self.s.name.trim().to_string()
-        };
-        let (lo, hi) = if radio {
-            (
-                self.s.lo_mhz.max(0.0) * 1e6,
-                self.s.hi_mhz.max(self.s.lo_mhz).max(0.0) * 1e6,
-            )
-        } else {
-            (0.0, 0.0)
-        };
+        let radio = matches!(cx.source, Some(onair_core::SourceKind::RtlTcp { .. } | onair_core::SourceKind::RtlUsb { .. } | onair_core::SourceKind::Device { .. }));
+        let name = if self.s.name.trim().is_empty() { format!("RustyAir-{}", id.get(..4).unwrap_or("")) } else { self.s.name.trim().to_string() };
+        let (lo, hi) = if radio { (self.s.lo_mhz.max(0.0) * 1e6, self.s.hi_mhz.max(self.s.lo_mhz).max(0.0) * 1e6) } else { (0.0, 0.0) };
         Announce {
             id,
             name,
-            radio: if snap.source.is_empty() {
-                "none".into()
-            } else {
-                snap.source.clone()
-            },
-            mode: if snap.running {
-                onair_modes::registry::name(cx.mode).to_string()
-            } else {
-                "idle".into()
-            },
-            summary: if snap.running {
-                format!("receiving {:.3} MHz", (cx.center + cx.offset) / 1e6)
-            } else {
-                "stopped".into()
-            },
+            radio: if snap.source.is_empty() { "none".into() } else { snap.source.clone() },
+            mode: if snap.running { onair_modes::registry::name(cx.mode).to_string() } else { "idle".into() },
+            summary: if snap.running { format!("receiving {:.3} MHz", (cx.center + cx.offset) / 1e6) } else { "stopped".into() },
             lo_hz: lo,
             hi_hz: hi,
             load: 0,
@@ -409,10 +323,7 @@ impl SwarmPanel {
         let link = self.link.clone();
         ctl.set_on_paired(move |token, peer| {
             let mut g = link.pool();
-            g.book.ins.push((
-                format!("paired {}", peer.split(':').next().unwrap_or(peer)),
-                token.to_string(),
-            ));
+            g.book.ins.push((format!("paired {}", peer.split(':').next().unwrap_or(peer)), token.to_string()));
             link.save(&g);
             g.note = "A node paired with this node.".into();
         });
@@ -428,9 +339,7 @@ impl SwarmPanel {
         let own_id = first.id.clone();
         self.link.host.state().announce = first;
         let host = self.link.host.clone();
-        if let Err(e) =
-            lock(&self.link.net).start(&own_id, Box::new(move || host.state().announce.clone()))
-        {
+        if let Err(e) = lock(&self.link.net).start(&own_id, Box::new(move || host.state().announce.clone())) {
             self.err = e;
             self.ctl = None;
             return;
@@ -439,20 +348,18 @@ impl SwarmPanel {
         let link = self.link.clone();
         // The thread is not joined: it ends by itself when the epoch changes,
         // so a node that does not answer never holds the window.
-        let _ = std::thread::Builder::new()
-            .name("swarm-poll".into())
-            .spawn(move || {
-                let mut own_since = 0;
-                loop {
-                    for _ in 0..50 {
-                        if link.epoch.load(Ordering::SeqCst) != epoch {
-                            return;
-                        }
-                        std::thread::sleep(Duration::from_millis(100));
+        let _ = std::thread::Builder::new().name("swarm-poll".into()).spawn(move || {
+            let mut own_since = 0;
+            loop {
+                for _ in 0..50 {
+                    if link.epoch.load(Ordering::SeqCst) != epoch {
+                        return;
                     }
-                    link.poll_once(&mut own_since, epoch);
+                    std::thread::sleep(Duration::from_millis(100));
                 }
-            });
+                link.poll_once(&mut own_since, epoch);
+            }
+        });
         self.on = true;
     }
 
@@ -470,10 +377,7 @@ impl SwarmPanel {
     fn run_controls(&mut self, cx: &mut PanelCtx<'_>) {
         let (controls, mems) = {
             let mut g = self.link.host.state();
-            (
-                std::mem::take(&mut g.controls),
-                std::mem::take(&mut g.new_mems),
-            )
+            (std::mem::take(&mut g.controls), std::mem::take(&mut g.new_mems))
         };
         for c in controls {
             match c {
@@ -492,12 +396,7 @@ impl SwarmPanel {
             }
         }
         for m in mems {
-            cx.add_memory(NewMemory {
-                freq_hz: m.freq_hz,
-                mode: m.mode,
-                name: m.name,
-                ..Default::default()
-            });
+            cx.add_memory(NewMemory { freq_hz: m.freq_hz, mode: m.mode, name: m.name, ..Default::default() });
         }
     }
 
@@ -509,13 +408,7 @@ impl SwarmPanel {
         nodes
             .iter()
             .filter(|n| outs.iter().any(|p| p.node_id == n.info.id) && n.info.hi_hz > n.info.lo_hz)
-            .map(|n| Cap {
-                id: n.info.id.clone(),
-                min_hz: n.info.lo_hz,
-                max_hz: n.info.hi_hz,
-                bw_hz: 2e6,
-                load: n.info.load,
-            })
+            .map(|n| Cap { id: n.info.id.clone(), min_hz: n.info.lo_hz, max_hz: n.info.hi_hz, bw_hz: 2e6, load: n.info.load })
             .collect()
     }
 }
@@ -539,10 +432,7 @@ impl Panel for SwarmPanel {
         {
             let mut g = self.link.host.state();
             g.running = cx.snapshot.running;
-            g.status = format!(
-                "running={} {} {}",
-                cx.snapshot.running as u8, a.mode, a.summary
-            );
+            g.status = format!("running={} {} {}", cx.snapshot.running as u8, a.mode, a.summary);
             g.announce = a;
         }
         self.run_controls(cx);

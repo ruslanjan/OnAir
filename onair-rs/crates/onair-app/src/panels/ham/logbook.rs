@@ -361,9 +361,7 @@ impl Panel for LogPanel {
         }
         if self.publish {
             self.publish = false;
-            self.hub
-                .borrow_mut()
-                .publish(self.book.qsos(), !self.s.path.is_empty());
+            self.hub.borrow_mut().publish(self.book.qsos(), !self.s.path.is_empty());
         }
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {

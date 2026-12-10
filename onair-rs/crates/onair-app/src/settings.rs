@@ -49,12 +49,7 @@ pub enum Workspace {
 }
 
 impl Workspace {
-    pub const ALL: [Workspace; 4] = [
-        Workspace::Rx,
-        Workspace::Tx,
-        Workspace::Ham,
-        Workspace::Scan,
-    ];
+    pub const ALL: [Workspace; 4] = [Workspace::Rx, Workspace::Tx, Workspace::Ham, Workspace::Scan];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -82,13 +77,7 @@ pub enum SourceType {
 }
 
 impl SourceType {
-    pub const ALL: [SourceType; 5] = [
-        SourceType::TestSignal,
-        SourceType::File,
-        SourceType::RtlUsb,
-        SourceType::RtlTcp,
-        SourceType::Device,
-    ];
+    pub const ALL: [SourceType; 5] = [SourceType::TestSignal, SourceType::File, SourceType::RtlUsb, SourceType::RtlTcp, SourceType::Device];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -160,16 +149,9 @@ impl SourceForm {
                 };
                 let center = match self.file_center.trim() {
                     "" => None,
-                    t => Some(
-                        parse_freq_mhz(t).ok_or_else(|| format!("bad centre frequency \"{t}\""))?,
-                    ),
+                    t => Some(parse_freq_mhz(t).ok_or_else(|| format!("bad centre frequency \"{t}\""))?),
                 };
-                Ok(SourceKind::File {
-                    path: path.to_owned(),
-                    rate,
-                    center,
-                    looped: self.file_loop,
-                })
+                Ok(SourceKind::File { path: path.to_owned(), rate, center, looped: self.file_loop })
             }
             SourceType::RtlTcp => {
                 let host = self.rtl_host.trim();
@@ -179,24 +161,16 @@ impl SourceForm {
                 if self.rtl_port == 0 {
                     return Err("enter the rtl_tcp port".to_owned());
                 }
-                Ok(SourceKind::RtlTcp {
-                    host: host.to_owned(),
-                    port: self.rtl_port,
-                })
+                Ok(SourceKind::RtlTcp { host: host.to_owned(), port: self.rtl_port })
             }
             SourceType::Device => {
                 let driver = self.device_driver.trim();
                 if driver.is_empty() {
                     return Err("choose a radio".to_owned());
                 }
-                Ok(SourceKind::Device {
-                    driver: driver.to_owned(),
-                    args: self.device_args.trim().to_owned(),
-                })
+                Ok(SourceKind::Device { driver: driver.to_owned(), args: self.device_args.trim().to_owned() })
             }
-            SourceType::RtlUsb => Ok(SourceKind::RtlUsb {
-                index: self.rtl_usb_index,
-            }),
+            SourceType::RtlUsb => Ok(SourceKind::RtlUsb { index: self.rtl_usb_index }),
         }
     }
 }
@@ -394,11 +368,7 @@ impl Settings {
             self.zoom = 1.0;
         }
         self.zoom = self.zoom.clamp(1.0, MAX_ZOOM);
-        self.spec_frac = if self.spec_frac.is_finite() {
-            self.spec_frac.clamp(0.15, 0.85)
-        } else {
-            0.42
-        };
+        self.spec_frac = if self.spec_frac.is_finite() { self.spec_frac.clamp(0.15, 0.85) } else { 0.42 };
         if !TUNE_STEPS.contains(&self.tune_step) {
             self.tune_step = 0.0;
         }
@@ -412,18 +382,8 @@ impl Settings {
         self.second = self.second.sanitized();
         self.dock = self.dock.sanitized();
         for (lo, hi, dlo, dhi) in [
-            (
-                &mut self.spec_min_db,
-                &mut self.spec_max_db,
-                d.spec_min_db,
-                d.spec_max_db,
-            ),
-            (
-                &mut self.wf_min_db,
-                &mut self.wf_max_db,
-                d.wf_min_db,
-                d.wf_max_db,
-            ),
+            (&mut self.spec_min_db, &mut self.spec_max_db, d.spec_min_db, d.spec_max_db),
+            (&mut self.wf_min_db, &mut self.wf_max_db, d.wf_min_db, d.wf_max_db),
         ] {
             if !lo.is_finite() || !hi.is_finite() || *hi - *lo < 1.0 {
                 *lo = dlo;
@@ -439,11 +399,7 @@ impl Settings {
 
     /// The tuning step in Hz: the user's step, or the step of the mode.
     pub fn step(&self) -> f64 {
-        if self.tune_step > 0.0 {
-            self.tune_step
-        } else {
-            crate::format::tuning_step(self.mode)
-        }
+        if self.tune_step > 0.0 { self.tune_step } else { crate::format::tuning_step(self.mode) }
     }
 }
 
@@ -458,37 +414,18 @@ mod tests {
         f.kind = SourceType::File;
         assert!(f.to_kind().is_err());
         f.file_path = "/tmp/a.cu8".into();
-        assert_eq!(
-            f.to_kind(),
-            Ok(SourceKind::File {
-                path: "/tmp/a.cu8".into(),
-                rate: None,
-                center: None,
-                looped: true
-            })
-        );
+        assert_eq!(f.to_kind(), Ok(SourceKind::File { path: "/tmp/a.cu8".into(), rate: None, center: None, looped: true }));
         f.file_rate = "2.4M".into();
         f.file_center = "100.1".into();
         f.file_loop = false;
         assert_eq!(
             f.to_kind(),
-            Ok(SourceKind::File {
-                path: "/tmp/a.cu8".into(),
-                rate: Some(2.4e6),
-                center: Some(100.1e6),
-                looped: false
-            })
+            Ok(SourceKind::File { path: "/tmp/a.cu8".into(), rate: Some(2.4e6), center: Some(100.1e6), looped: false })
         );
         f.file_rate = "fast".into();
         assert!(f.to_kind().unwrap_err().contains("sample rate"));
         f.kind = SourceType::RtlTcp;
-        assert_eq!(
-            f.to_kind(),
-            Ok(SourceKind::RtlTcp {
-                host: "127.0.0.1".into(),
-                port: 1234
-            })
-        );
+        assert_eq!(f.to_kind(), Ok(SourceKind::RtlTcp { host: "127.0.0.1".into(), port: 1234 }));
         f.rtl_host = " ".into();
         assert!(f.to_kind().is_err());
         f.kind = SourceType::RtlUsb;
@@ -498,13 +435,7 @@ mod tests {
         assert!(f.to_kind().is_err());
         f.device_driver = " hackrf ".into();
         f.device_args = "serial=925f".into();
-        assert_eq!(
-            f.to_kind(),
-            Ok(SourceKind::Device {
-                driver: "hackrf".into(),
-                args: "serial=925f".into()
-            })
-        );
+        assert_eq!(f.to_kind(), Ok(SourceKind::Device { driver: "hackrf".into(), args: "serial=925f".into() }));
     }
 
     #[test]
@@ -529,10 +460,7 @@ mod tests {
         let s = Settings {
             mode: ModeId("ais"),
             offset: 25_000.0,
-            params: BTreeMap::from([(
-                "ais".to_owned(),
-                BTreeMap::from([("k".to_owned(), "v".to_owned())]),
-            )]),
+            params: BTreeMap::from([("ais".to_owned(), BTreeMap::from([("k".to_owned(), "v".to_owned())]))]),
             ..Settings::default()
         };
         let json = serde_json::to_string(&s).unwrap();
@@ -553,39 +481,14 @@ mod tests {
 
     #[test]
     fn sanitize() {
-        let s = Settings {
-            fft_size: 3000,
-            volume: 7.0,
-            spec_min_db: 0.0,
-            spec_max_db: -10.0,
-            ..Settings::default()
-        }
-        .sanitized();
+        let s = Settings { fft_size: 3000, volume: 7.0, spec_min_db: 0.0, spec_max_db: -10.0, ..Settings::default() }.sanitized();
         assert_eq!(s.fft_size, 2048);
         assert_eq!(s.volume, 1.0);
-        let t = Settings {
-            ppm: f64::NAN,
-            zoom: 500.0,
-            tune_step: 7.0,
-            ui_scale: 0.0,
-            ..Settings::default()
-        }
-        .sanitized();
-        assert_eq!(
-            (t.ppm, t.zoom, t.tune_step, t.ui_scale),
-            (0.0, MAX_ZOOM, 0.0, 0.5)
-        );
+        let t = Settings { ppm: f64::NAN, zoom: 500.0, tune_step: 7.0, ui_scale: 0.0, ..Settings::default() }.sanitized();
+        assert_eq!((t.ppm, t.zoom, t.tune_step, t.ui_scale), (0.0, MAX_ZOOM, 0.0, 0.5));
         assert!(t.dc_removal && t.show_left);
         assert_eq!(s.spec_min_db, -110.0);
-        assert_eq!(
-            Settings {
-                gain_auto: false,
-                gain_db: 12.0,
-                ..Settings::default()
-            }
-            .gain(),
-            Some(12.0)
-        );
+        assert_eq!(Settings { gain_auto: false, gain_db: 12.0, ..Settings::default() }.gain(), Some(12.0));
         assert_eq!(Settings::default().gain(), None);
     }
 }

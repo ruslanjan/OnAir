@@ -37,59 +37,39 @@ impl TxPanel {
         let cur = self.mode_id(cx);
         ui.horizontal(|ui| {
             ui.label("Mode");
-            ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .hint_text("search")
-                    .desired_width(140.0),
-            );
-            if ui
-                .selectable_label(self.s.mode.is_none(), "Follow the receiver")
-                .on_hover_text("The mode selected for receiving")
-                .clicked()
+            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("search").desired_width(140.0));
+            if ui.selectable_label(self.s.mode.is_none(), "Follow the receiver").on_hover_text("The mode selected for receiving").clicked()
             {
                 self.s.mode = None;
             }
         });
         let q = self.search.to_lowercase();
-        egui::ScrollArea::vertical()
-            .id_salt("tx_mode_list")
-            .max_height(150.0)
-            .show(ui, |ui| {
-                for (id, name, form) in modes_with_generator() {
-                    if !q.is_empty() && !name.to_lowercase().contains(&q) && !id.contains(&q) {
-                        continue;
-                    }
-                    let text = if form {
-                        format!("{name}  (message)")
-                    } else {
-                        name.to_owned()
-                    };
-                    if ui.selectable_label(cur.0 == id, text).clicked() {
-                        self.s.mode = Some(id.to_owned());
-                    }
+        egui::ScrollArea::vertical().id_salt("tx_mode_list").max_height(150.0).show(ui, |ui| {
+            for (id, name, form) in modes_with_generator() {
+                if !q.is_empty() && !name.to_lowercase().contains(&q) && !id.contains(&q) {
+                    continue;
                 }
-            });
+                let text = if form { format!("{name}  (message)") } else { name.to_owned() };
+                if ui.selectable_label(cur.0 == id, text).clicked() {
+                    self.s.mode = Some(id.to_owned());
+                }
+            }
+        });
         let name = onair_modes::registry::name(cur);
         let def = onair_modes::registry::get(cur);
-        if def.is_some_and(|d| d.generator.is_none() && onair_tx::msg::form(d.info.id.0).is_none())
-        {
-            ui.colored_label(
-                Color32::YELLOW,
-                format!("{name} cannot send: it has no transmit generator"),
-            );
+        if def.is_some_and(|d| d.generator.is_none() && onair_tx::msg::form(d.info.id.0).is_none()) {
+            ui.colored_label(Color32::YELLOW, format!("{name} cannot send: it has no transmit generator"));
         }
     }
 
     fn modulation_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.label("Modulation");
-            egui::ComboBox::from_id_salt("tx_mod")
-                .selected_text(self.s.modulation.name())
-                .show_ui(ui, |ui| {
-                    for m in Modulation::ALL {
-                        ui.selectable_value(&mut self.s.modulation, m, m.name());
-                    }
-                });
+            egui::ComboBox::from_id_salt("tx_mod").selected_text(self.s.modulation.name()).show_ui(ui, |ui| {
+                for m in Modulation::ALL {
+                    ui.selectable_value(&mut self.s.modulation, m, m.name());
+                }
+            });
         });
     }
 
@@ -106,9 +86,7 @@ impl TxPanel {
             AudioIn::Wav => {
                 ui.horizontal(|ui| {
                     if ui.button("WAV file...").clicked()
-                        && let Some(p) = rfd::FileDialog::new()
-                            .add_filter("WAV", &["wav"])
-                            .pick_file()
+                        && let Some(p) = rfd::FileDialog::new().add_filter("WAV", &["wav"]).pick_file()
                     {
                         self.s.wav = Some(p);
                         self.wav_audio = None;
@@ -120,11 +98,7 @@ impl TxPanel {
             AudioIn::Tone => {
                 ui.horizontal(|ui| {
                     ui.label("Tone");
-                    ui.add(
-                        egui::DragValue::new(&mut self.s.tone_hz)
-                            .range(100.0..=3000.0)
-                            .suffix(" Hz"),
-                    );
+                    ui.add(egui::DragValue::new(&mut self.s.tone_hz).range(100.0..=3000.0).suffix(" Hz"));
                 });
             }
             AudioIn::Silence => {
@@ -138,9 +112,7 @@ impl TxPanel {
         ui.horizontal_wrapped(|ui| {
             ui.label("DTMF keys");
             ui.add(egui::TextEdit::singleline(&mut self.s.keys).desired_width(120.0));
-            for k in [
-                "1", "2", "3", "A", "4", "5", "6", "B", "7", "8", "9", "C", "*", "0", "#", "D",
-            ] {
+            for k in ["1", "2", "3", "A", "4", "5", "6", "B", "7", "8", "9", "C", "*", "0", "#", "D"] {
                 if ui.small_button(k).clicked() {
                     if self.sending() {
                         self.dtmf.push(k);
@@ -176,11 +148,7 @@ impl TxPanel {
         };
         match &self.wav_audio {
             Some((lp, a)) if *lp == p => {
-                ui.small(format!(
-                    "{}: {:.1} s",
-                    p.display(),
-                    a.len() as f64 / onair_tx::voice::VOICE_RATE
-                ));
+                ui.small(format!("{}: {:.1} s", p.display(), a.len() as f64 / onair_tx::voice::VOICE_RATE));
             }
             _ if self.wav_loading.is_some() => {
                 ui.small("Reading the WAV file...");
@@ -191,9 +159,7 @@ impl TxPanel {
                 let started = crate::panels::spawn_job(move || {
                     let r = std::fs::read(&p)
                         .map_err(|e| format!("{}: {e}", p.display()))
-                        .and_then(|b| {
-                            onair_tx::voice::wav_to_voice_rate(&b).map_err(|e| e.to_string())
-                        })
+                        .and_then(|b| onair_tx::voice::wav_to_voice_rate(&b).map_err(|e| e.to_string()))
                         .map(|a| (p, a));
                     let _ = tx.send(r);
                 });

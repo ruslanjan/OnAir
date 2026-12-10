@@ -31,12 +31,8 @@ impl OperatePanel {
         let dial = cx.center + cx.offset;
         let band = band_name_for(dial);
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!("{:.4}", dial / 1e6))
-                    .size(22.0)
-                    .strong(),
-            )
-            .on_hover_text("The dial frequency (MHz): the top bar's centre and offset.");
+            ui.label(RichText::new(format!("{:.4}", dial / 1e6)).size(22.0).strong())
+                .on_hover_text("The dial frequency (MHz): the top bar's centre and offset.");
             ui.label(RichText::new(format!("MHz {band}")).weak());
             if band.is_empty() {
                 ui.colored_label(Color32::from_rgb(255, 160, 60), "not an amateur band");
@@ -50,11 +46,7 @@ impl OperatePanel {
         // the mode radios
         ui.horizontal_wrapped(|ui| {
             for m in SlotMode::ALL {
-                let label = if m == SlotMode::Wspr {
-                    "WSPR beacon"
-                } else {
-                    m.name()
-                };
+                let label = if m == SlotMode::Wspr { "WSPR beacon" } else { m.name() };
                 if ui.radio(self.s.mode == m, label).clicked() && self.s.mode != m {
                     self.set_mode(m, cx);
                 }
@@ -67,11 +59,7 @@ impl OperatePanel {
                 if mhz <= 0.0 {
                     continue;
                 }
-                if ui
-                    .selectable_label(band == b.0, b.0)
-                    .on_hover_text(format!("{mhz:.4} MHz, the usual frequency"))
-                    .clicked()
-                {
+                if ui.selectable_label(band == b.0, b.0).on_hover_text(format!("{mhz:.4} MHz, the usual frequency")).clicked() {
                     self.tune(mhz * 1e6, cx);
                 }
             }
@@ -82,52 +70,29 @@ impl OperatePanel {
         }
         ui.horizontal_wrapped(|ui| {
             ui.label("Callsign");
-            if ui
-                .add(egui::TextEdit::singleline(&mut self.call_edit).desired_width(90.0))
-                .changed()
-            {
+            if ui.add(egui::TextEdit::singleline(&mut self.call_edit).desired_width(90.0)).changed() {
                 self.call_edit = self.call_edit.trim().to_ascii_uppercase();
-                cx.set_station(Station {
-                    callsign: self.call_edit.clone(),
-                    ..cx.station.clone()
-                });
+                cx.set_station(Station { callsign: self.call_edit.clone(), ..cx.station.clone() });
             }
             ui.label("Grid");
-            if ui
-                .add(egui::TextEdit::singleline(&mut self.s.grid).desired_width(60.0))
-                .changed()
-            {
+            if ui.add(egui::TextEdit::singleline(&mut self.s.grid).desired_width(60.0)).changed() {
                 self.s.grid = self.s.grid.trim().to_ascii_uppercase();
             }
-            if ui
-                .small_button("Setup")
-                .on_hover_text("Station setup: callsign, grid, licence, transmit output")
-                .clicked()
-            {
+            if ui.small_button("Setup").on_hover_text("Station setup: callsign, grid, licence, transmit output").clicked() {
                 self.wizard = Some(0);
             }
             ui.small_button("?").on_hover_ui(shortcuts_ui);
             let mut lic = self.s.out.safety.licence.clone();
-            egui::ComboBox::from_id_salt("ham_licence")
-                .selected_text(format!("Licence: {}", licence_name(&lic)))
-                .show_ui(ui, |ui| {
-                    for l in [
-                        LicenceClass::None,
-                        LicenceClass::Entry,
-                        LicenceClass::Intermediate,
-                        LicenceClass::Full,
-                    ] {
-                        let n = licence_name(&l);
-                        ui.selectable_value(&mut lic, l, n);
-                    }
-                });
+            egui::ComboBox::from_id_salt("ham_licence").selected_text(format!("Licence: {}", licence_name(&lic))).show_ui(ui, |ui| {
+                for l in [LicenceClass::None, LicenceClass::Entry, LicenceClass::Intermediate, LicenceClass::Full] {
+                    let n = licence_name(&l);
+                    ui.selectable_value(&mut lic, l, n);
+                }
+            });
             self.s.out.safety.licence = lic;
         });
         if !self.station_ok() {
-            ui.colored_label(
-                Color32::from_rgb(255, 180, 80),
-                "Enter your callsign and a 4 or 6 character grid locator.",
-            );
+            ui.colored_label(Color32::from_rgb(255, 180, 80), "Enter your callsign and a 4 or 6 character grid locator.");
         }
         if self.s.out.safety.licence == LicenceClass::None {
             ui.colored_label(
@@ -310,10 +275,7 @@ impl OperatePanel {
                 ui.horizontal(|ui| {
                     ui.label(format!(
                         "Folder: {}",
-                        o.folder.as_ref().map_or_else(
-                            || "(the working folder)".into(),
-                            |p| p.display().to_string()
-                        )
+                        o.folder.as_ref().map_or_else(|| "(the working folder)".into(), |p| p.display().to_string())
                     ));
                     if ui.button("Choose...").clicked()
                         && let Some(p) = rfd::FileDialog::new().pick_folder()
@@ -331,10 +293,7 @@ impl OperatePanel {
                     ui.label("Power W");
                     ui.add(egui::DragValue::new(&mut o.power_w).range(0.0..=1500.0));
                 });
-                ui.checkbox(
-                    &mut o.safety.radio_output,
-                    "Radio output on (until the app closes; never saved)",
-                );
+                ui.checkbox(&mut o.safety.radio_output, "Radio output on (until the app closes; never saved)");
             }
             _ => {}
         }
@@ -362,10 +321,7 @@ pub(crate) const SHORTCUTS: &[(&str, &str)] = &[
     ("F6", "call CQ"),
     ("F7", "answer the best CQ of the last slot (new DXCC first)"),
     ("Enter", "call the station picked in the decode list"),
-    (
-        "Ctrl+1 .. Ctrl+6",
-        "send message Tx1 .. Tx6 in the next slot",
-    ),
+    ("Ctrl+1 .. Ctrl+6", "send message Tx1 .. Tx6 in the next slot"),
 ];
 
 pub(crate) fn shortcuts_ui(ui: &mut Ui) {

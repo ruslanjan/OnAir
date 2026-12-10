@@ -11,20 +11,8 @@ use egui::{Color32, RichText, Ui};
 use onair_scan::fastscan::{ChannelInfo, FastScanCmd};
 
 /// The headers of the list.
-pub(in crate::panels::scan) const HEADERS: [&str; 12] = [
-    "MHz",
-    "Type",
-    "Seen",
-    "BW kHz",
-    "Peak dBFS",
-    "SNR dB",
-    "Best",
-    "First seen",
-    "Last seen",
-    "Hits",
-    "State",
-    "",
-];
+pub(in crate::panels::scan) const HEADERS: [&str; 12] =
+    ["MHz", "Type", "Seen", "BW kHz", "Peak dBFS", "SNR dB", "Best", "First seen", "Last seen", "Hits", "State", ""];
 
 /// Unix seconds as "HH:MM:SS" UTC.
 fn hms(t: f64) -> String {
@@ -34,20 +22,9 @@ fn hms(t: f64) -> String {
 /// The rows that the list shows, in the order of the frequency. The order
 /// does not depend on "active", so a row stays at its place when the sweep
 /// stops and a click goes to the row that the user sees.
-pub(in crate::panels::scan) fn rows(
-    channels: &[ChannelInfo],
-    reliable_only: bool,
-) -> Vec<&ChannelInfo> {
-    let mut v: Vec<&ChannelInfo> = channels
-        .iter()
-        .filter(|c| !reliable_only || c.reliable())
-        .collect();
-    v.sort_by(|a, b| {
-        a.hit
-            .freq_hz
-            .total_cmp(&b.hit.freq_hz)
-            .then(a.hit.id.cmp(&b.hit.id))
-    });
+pub(in crate::panels::scan) fn rows(channels: &[ChannelInfo], reliable_only: bool) -> Vec<&ChannelInfo> {
+    let mut v: Vec<&ChannelInfo> = channels.iter().filter(|c| !reliable_only || c.reliable()).collect();
+    v.sort_by(|a, b| a.hit.freq_hz.total_cmp(&b.hit.freq_hz).then(a.hit.id.cmp(&b.hit.id)));
     v
 }
 
@@ -58,8 +35,7 @@ pub(super) fn tune_mode(hz: f64, hint: &str) -> &'static str {
     let h = hint.to_ascii_lowercase();
     if (64e6..=108e6).contains(&hz) && !h.contains("nfm") {
         "fm"
-    } else if h.starts_with("am") || (h.is_empty() && onair_scan::fastscan::guess_mode(hz) == "am")
-    {
+    } else if h.starts_with("am") || (h.is_empty() && onair_scan::fastscan::guess_mode(hz) == "am") {
         "am"
     } else if h.contains("digital") && !h.contains("wide") {
         "Digital voice (auto)"
@@ -89,27 +65,12 @@ impl FastPanel {
                 ui.label(RichText::new("-").weak());
             }
             for f in &self.snap.locked {
-                if ui
-                    .small_button(format!("{:.4} x", f / 1e6))
-                    .on_hover_text("Unlock")
-                    .clicked()
-                {
+                if ui.small_button(format!("{:.4} x", f / 1e6)).on_hover_text("Unlock").clicked() {
                     unlock = Some(*f);
                 }
             }
             if !self.snap.priority.is_empty() {
-                ui.label(
-                    RichText::new(format!(
-                        "priority: {}",
-                        self.snap
-                            .priority
-                            .iter()
-                            .map(|f| format!("{:.4}", f / 1e6))
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ))
-                    .weak(),
-                );
+                ui.label(RichText::new(format!("priority: {}", self.snap.priority.iter().map(|f| format!("{:.4}", f / 1e6)).collect::<Vec<_>>().join(", "))).weak());
             }
         });
         if let Some(f) = unlock {
@@ -180,13 +141,7 @@ impl FastPanel {
             Act::Save => self.save_hit(cx, &h),
             Act::Lock => self.command(FastScanCmd::Lock(h.id)),
             Act::Prio if h.priority => {
-                let f = self
-                    .snap
-                    .priority
-                    .iter()
-                    .copied()
-                    .min_by(|a, b| (a - h.freq_hz).abs().total_cmp(&(b - h.freq_hz).abs()))
-                    .unwrap_or(h.freq_hz);
+                let f = self.snap.priority.iter().copied().min_by(|a, b| (a - h.freq_hz).abs().total_cmp(&(b - h.freq_hz).abs())).unwrap_or(h.freq_hz);
                 self.command(FastScanCmd::Unprio(f));
             }
             Act::Prio => self.command(FastScanCmd::Prio(h.id)),

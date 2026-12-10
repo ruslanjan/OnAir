@@ -72,22 +72,14 @@ fn equal_to_the_reference_for_random_models_and_data() {
         let c = Crc::msb(w, poly, init, xorout);
         let want = reference(w, poly, init, false, xorout, &data);
         assert_eq!(c.bytes(&data), want, "msb round {round}");
-        assert_eq!(
-            CrcTable::new(c).bytes(&data),
-            want,
-            "msb table round {round}"
-        );
+        assert_eq!(CrcTable::new(c).bytes(&data), want, "msb table round {round}");
         // right shift: the same polynomial and start value, bit reversed
         let rp = poly.reverse_bits() >> (32 - w);
         let ri = init.reverse_bits() >> (32 - w);
         let c = Crc::lsb(w, rp, ri, xorout);
         let want = reference(w, poly, init, true, xorout, &data);
         assert_eq!(c.bytes(&data), want, "lsb round {round}");
-        assert_eq!(
-            CrcTable::new(c).bytes(&data),
-            want,
-            "lsb table round {round}"
-        );
+        assert_eq!(CrcTable::new(c).bytes(&data), want, "lsb table round {round}");
     }
 }
 

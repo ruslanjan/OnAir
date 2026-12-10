@@ -34,14 +34,7 @@ pub struct RadioUi {
 
 impl Default for RadioUi {
     fn default() -> Self {
-        RadioUi {
-            cal_open: false,
-            cal_fm: true,
-            cal_ref_mhz: 0.0,
-            cal: None,
-            preset_name: String::new(),
-            preset_msg: String::new(),
-        }
+        RadioUi { cal_open: false, cal_fm: true, cal_ref_mhz: 0.0, cal: None, preset_name: String::new(), preset_msg: String::new() }
     }
 }
 
@@ -55,18 +48,11 @@ pub struct RadioReq {
     pub stop_cal: bool,
 }
 
-const AMBER_NOT_RTL: &str =
-    "Direct sampling, RTL AGC, offset tuning and the model settings are for an RTL-SDR.";
+const AMBER_NOT_RTL: &str = "Direct sampling, RTL AGC, offset tuning and the model settings are for an RTL-SDR.";
 
 /// The section. Changes of `s.radio` go out as `Command::SetRadioSettings`;
 /// the ppm and the tuner AGC are sent by the app's `sync`.
-pub fn radio_settings(
-    ui: &mut Ui,
-    s: &mut Settings,
-    snap: &Snapshot,
-    r: &mut RadioUi,
-    out: &mut Vec<Command>,
-) -> RadioReq {
+pub fn radio_settings(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, r: &mut RadioUi, out: &mut Vec<Command>) -> RadioReq {
     let mut req = RadioReq::default();
     let before = s.radio.clone();
     let controls = snap.controls;
@@ -84,8 +70,7 @@ pub fn radio_settings(
             }
         });
     });
-    let rtl = matches!(s.source.kind, SourceType::RtlUsb | SourceType::RtlTcp)
-        || controls.is_some_and(|c| c.rtl);
+    let rtl = matches!(s.source.kind, SourceType::RtlUsb | SourceType::RtlTcp) || controls.is_some_and(|c| c.rtl);
     if rtl {
         rtl_part(ui, &mut s.radio, controls.is_some_and(|c| c.offset_tuning));
     } else {
@@ -192,12 +177,7 @@ fn converter_part(ui: &mut Ui, c: &mut Converter, rf: f64) {
     if cur.custom {
         ui.horizontal(|ui| {
             let mut lo = c.lo_hz / 1e6;
-            let d = ui.add(
-                egui::DragValue::new(&mut lo)
-                    .range(0.0..=1e6)
-                    .speed(0.1)
-                    .max_decimals(6),
-            );
+            let d = ui.add(egui::DragValue::new(&mut lo).range(0.0..=1e6).speed(0.1).max_decimals(6));
             if d.changed() {
                 c.lo_hz = lo * 1e6;
             }
@@ -206,10 +186,7 @@ fn converter_part(ui: &mut Ui, c: &mut Converter, rf: f64) {
         let names = [
             (ConverterMode::Add, "Up: radio = RF + LO"),
             (ConverterMode::Sub, "Down, LO below: radio = RF - LO"),
-            (
-                ConverterMode::HighLo,
-                "Down, LO above: radio = LO - RF (mirrored)",
-            ),
+            (ConverterMode::HighLo, "Down, LO above: radio = LO - RF (mirrored)"),
         ];
         let shown = names.iter().find(|n| n.0 == c.mode).map_or("", |n| n.1);
         egui::ComboBox::from_id_salt("radio-conv-mode")
@@ -234,16 +211,8 @@ fn converter_part(ui: &mut Ui, c: &mut Converter, rf: f64) {
     if cur.id != "none" {
         ui.checkbox(&mut c.invert, "Mirror the spectrum (swap I and Q)");
         if c.active() {
-            let kind = if c.rf_to_if(rf) > rf {
-                "up-converter"
-            } else {
-                "LNB"
-            };
-            let mirror = if c.inverts() {
-                "  (mirrored: I/Q swapped)"
-            } else {
-                ""
-            };
+            let kind = if c.rf_to_if(rf) > rf { "up-converter" } else { "LNB" };
+            let mirror = if c.inverts() { "  (mirrored: I/Q swapped)" } else { "" };
             ui.label(
                 egui::RichText::new(format!(
                     "antenna {:.6} MHz -> {kind} LO {:.6} -> radio {:.6} MHz{mirror}",
@@ -254,10 +223,7 @@ fn converter_part(ui: &mut Ui, c: &mut Converter, rf: f64) {
                 .color(egui::Color32::from_rgb(140, 216, 255)),
             );
             if !c.reachable(rf) {
-                ui.colored_label(
-                    ui.visuals().warn_fg_color,
-                    "This frequency is not reachable through the converter.",
-                );
+                ui.colored_label(ui.visuals().warn_fg_color, "This frequency is not reachable through the converter.");
             }
         } else {
             ui.weak("Set the LO above 0 MHz.");
@@ -265,13 +231,7 @@ fn converter_part(ui: &mut Ui, c: &mut Converter, rf: f64) {
     }
 }
 
-fn calibrate_part(
-    ui: &mut Ui,
-    s: &mut Settings,
-    snap: &Snapshot,
-    r: &mut RadioUi,
-    req: &mut RadioReq,
-) {
+fn calibrate_part(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, r: &mut RadioUi, req: &mut RadioReq) {
     let warn = ui.visuals().warn_fg_color;
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.label("Measure this radio's clock error").on_hover_text(
@@ -353,25 +313,16 @@ fn preset_name(text: &str) -> Option<String> {
 fn presets_part(ui: &mut Ui, s: &mut Settings, r: &mut RadioUi) {
     let head = ui.weak("Radio presets");
     ui.horizontal(|ui| {
-        ui.add(
-            egui::TextEdit::singleline(&mut r.preset_name)
-                .hint_text("preset name")
-                .desired_width(110.0),
-        );
+        ui.add(egui::TextEdit::singleline(&mut r.preset_name).hint_text("preset name").desired_width(110.0));
         let name = r.preset_name.trim().to_owned();
         if ui
             .add_enabled(!name.is_empty(), egui::Button::new("Save"))
             .on_hover_text("Keep these radio settings and the frequency correction under this name")
             .clicked()
         {
-            let mut p = preset::Preset {
-                name: name.clone(),
-                mode: s.mode.0.to_owned(),
-                ..Default::default()
-            };
+            let mut p = preset::Preset { name: name.clone(), mode: s.mode.0.to_owned(), ..Default::default() };
             preset::put_radio(&mut p, &s.radio, s.ppm);
-            s.radio_presets
-                .retain(|t| preset_name(t).as_deref() != Some(name.as_str()));
+            s.radio_presets.retain(|t| preset_name(t).as_deref() != Some(name.as_str()));
             s.radio_presets.push(preset::export_text(&p, false));
             r.preset_msg = format!("saved \"{name}\"");
         }
@@ -390,11 +341,7 @@ fn presets_part(ui: &mut Ui, s: &mut Settings, r: &mut RadioUi) {
                         if ui.selectable_label(false, &n).clicked() {
                             load = Some(i);
                         }
-                        if ui
-                            .small_button("x")
-                            .on_hover_text("Delete this preset")
-                            .clicked()
-                        {
+                        if ui.small_button("x").on_hover_text("Delete this preset").clicked() {
                             remove = Some(i);
                         }
                     });

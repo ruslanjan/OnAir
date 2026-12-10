@@ -13,21 +13,12 @@ const PLOT: f32 = 210.0;
 
 fn min_sec(sec: f64) -> String {
     let s = sec.max(0.0) as u64;
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 impl PassesPanel {
     fn sat_name(&self, norad: u64) -> String {
-        self.sh
-            .borrow()
-            .sats
-            .iter()
-            .find(|s| s.norad == norad)
-            .map_or_else(|| format!("#{norad}"), |s| s.name.clone())
+        self.sh.borrow().sats.iter().find(|s| s.norad == norad).map_or_else(|| format!("#{norad}"), |s| s.name.clone())
     }
 
     /// Arm a pass of a satellite. False when the satellite has no downlink.
@@ -44,15 +35,9 @@ impl PassesPanel {
     /// The armed pass: start the receiver at the rise, follow the Doppler
     /// shift, stop following at the set.
     pub(super) fn armed_tick(&mut self, cx: &mut PanelCtx<'_>, now: f64) {
-        let (Some(t), Some(o)) = (self.armed.as_mut(), observer(cx)) else {
-            return;
-        };
+        let (Some(t), Some(o)) = (self.armed.as_mut(), observer(cx)) else { return };
         let sh = self.sh.borrow();
-        let step = sh
-            .sats
-            .iter()
-            .find(|s| s.norad == t.norad)
-            .map(|s| t.step(s, &o, now));
+        let step = sh.sats.iter().find(|s| s.norad == t.norad).map(|s| t.step(s, &o, now));
         drop(sh);
         match step {
             Some(TrackStep::Waiting(_) | TrackStep::Hold) => {}
@@ -64,15 +49,11 @@ impl PassesPanel {
             Some(TrackStep::Done) => {
                 let (norad, n) = (t.norad, t.retunes());
                 self.armed = None;
-                self.message = format!(
-                    "The pass of {} is over ({n} retunes).",
-                    self.sat_name(norad)
-                );
+                self.message = format!("The pass of {} is over ({n} retunes).", self.sat_name(norad));
             }
             None => {
                 self.armed = None;
-                self.message =
-                    "The armed pass was cancelled: the elements of the satellite are gone.".into();
+                self.message = "The armed pass was cancelled: the elements of the satellite are gone.".into();
             }
         }
     }
@@ -82,23 +63,12 @@ impl PassesPanel {
         let (p, name) = (t.pass, self.sat_name(t.norad));
         ui.horizontal(|ui| {
             let text = if now < p.aos {
-                format!(
-                    "Armed: {name} rises in {} (max {:.0}°). The receiver starts by itself.",
-                    min_sec(p.aos - now),
-                    p.max_el_deg
-                )
+                format!("Armed: {name} rises in {} (max {:.0}°). The receiver starts by itself.", min_sec(p.aos - now), p.max_el_deg)
             } else {
                 format!("Tracking {name}: {} left.", min_sec(p.los - now))
             };
             ui.colored_label(ui.visuals().warn_fg_color, text);
-            if ui
-                .small_button(if now < p.aos {
-                    "Cancel this pass"
-                } else {
-                    "Stop this pass"
-                })
-                .clicked()
-            {
+            if ui.small_button(if now < p.aos { "Cancel this pass" } else { "Stop this pass" }).clicked() {
                 self.armed = None;
             }
         });
@@ -116,9 +86,7 @@ impl PassesPanel {
         let (mut now_look, mut dop) = (None, None);
         {
             let sh = self.sh.borrow();
-            let Some(s) = sh.sats.iter().find(|s| s.norad == norad) else {
-                return;
-            };
+            let Some(s) = sh.sats.iter().find(|s| s.norad == norad) else { return };
             if self.sky_for != Some((norad, p.aos)) {
                 self.sky = passes::pass_track(s, o, &p, 90);
                 self.sky_for = Some((norad, p.aos));
@@ -127,15 +95,9 @@ impl PassesPanel {
                 now_look = passes::look_at(s, o, now);
             }
             if f > 0.0
-                && let (Some(a), Some(l)) = (
-                    passes::look_at(s, o, p.aos + 1.0),
-                    passes::look_at(s, o, p.los - 1.0),
-                )
+                && let (Some(a), Some(l)) = (passes::look_at(s, o, p.aos + 1.0), passes::look_at(s, o, p.los - 1.0))
             {
-                dop = Some((
-                    passes::doppler_hz(f, a.range_rate_kms),
-                    passes::doppler_hz(f, l.range_rate_kms),
-                ));
+                dop = Some((passes::doppler_hz(f, a.range_rate_kms), passes::doppler_hz(f, l.range_rate_kms)));
             }
         }
         ui.horizontal(|ui| {
@@ -184,12 +146,7 @@ impl PassesPanel {
         paint.line_segment([at(0.0, 0.0), at(180.0, 0.0)], grid);
         paint.line_segment([at(90.0, 0.0), at(270.0, 0.0)], grid);
         let font = FontId::proportional(11.0);
-        for (az, name, align) in [
-            (0.0, "N", Align2::CENTER_BOTTOM),
-            (90.0, "E", Align2::LEFT_CENTER),
-            (180.0, "S", Align2::CENTER_TOP),
-            (270.0, "W", Align2::RIGHT_CENTER),
-        ] {
+        for (az, name, align) in [(0.0, "N", Align2::CENTER_BOTTOM), (90.0, "E", Align2::LEFT_CENTER), (180.0, "S", Align2::CENTER_TOP), (270.0, "W", Align2::RIGHT_CENTER)] {
             paint.text(at(az, 0.0), align, name, font.clone(), weak);
         }
         let line = ui.visuals().hyperlink_color;

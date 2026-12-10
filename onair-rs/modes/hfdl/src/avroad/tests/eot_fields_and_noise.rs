@@ -105,7 +105,10 @@ fn eot_fields_and_noise() {
 
 #[test]
 fn eot_real_recording() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/demo3eot.wav");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/demo3eot.wav"
+    );
     let Ok(b) = std::fs::read(path) else {
         eprintln!("skipped: {path} not found");
         return;

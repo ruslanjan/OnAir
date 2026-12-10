@@ -33,11 +33,11 @@ mod signal_sweep;
 mod watch;
 
 use learn::{RulesPanel, TriggerPanel};
-use scanner::ScannerPanel;
+use watch::WatchPanel;
 use schedule::SchedulerPanel;
+use scanner::ScannerPanel;
 use shared::Sh;
 use signal_sweep::SweepPanel;
-use watch::WatchPanel;
 
 use super::{EngineHost, Panel, PanelCtx, PanelGroup};
 use egui::Ui;
@@ -50,9 +50,7 @@ use onair_scan::hitlog::{HitLogFile, HitRecord, HitWriter};
 use onair_scan::lists::ScanList;
 use onair_scan::lockout::{LockKind, LockoutBook};
 use onair_scan::scanner::{ScanCmd, ScanEvent, ScanHandle, ScanSettings, ScannerTap};
-use onair_scan::sched::{
-    self, HostRequest, Job, RadioState, SchedCmd, SchedRunner, Schedule, Scheduler,
-};
+use onair_scan::sched::{self, HostRequest, Job, RadioState, SchedCmd, SchedRunner, Schedule, Scheduler};
 use onair_scan::sweep::{self, SweepCmd, SweepConfig, SweepEvent, SweepHandle, SweepTap};
 use onair_scan::trigger::{self, Compiled, Planner};
 use onair_scan::util::wall_now;
@@ -100,9 +98,6 @@ fn clock(t: f64) -> String {
 /// The events of this frame's decodes, at the frequency the radio is on.
 fn decode_events(cx: &PanelCtx<'_>) -> Vec<Event> {
     let f = cx.center + cx.offset;
-    cx.new_decodes
-        .iter()
-        .take(256)
-        .map(|d: &Decode| Event::from_decode(d, f))
-        .collect()
+    cx.new_decodes.iter().take(256).map(|d: &Decode| Event::from_decode(d, f)).collect()
 }
+

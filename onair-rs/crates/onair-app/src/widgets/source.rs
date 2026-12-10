@@ -99,49 +99,28 @@ pub struct SourceUi {
 }
 
 /// The source picker and the fields of the chosen source.
-pub fn source_section(
-    ui: &mut Ui,
-    s: &mut Settings,
-    text: &mut SourceUi,
-    pending: bool,
-    error: Option<&str>,
-) -> SourceOut {
+pub fn source_section(ui: &mut Ui, s: &mut Settings, text: &mut SourceUi, pending: bool, error: Option<&str>) -> SourceOut {
     let mut out = SourceOut::default();
-    let before = (
-        s.source.kind,
-        s.source.test_mode,
-        s.source.test_follows_mode,
-    );
+    let before = (s.source.kind, s.source.test_mode, s.source.test_follows_mode);
     ui.horizontal(|ui| {
         ui.weak("Radio");
-        egui::ComboBox::from_id_salt("source-picker")
-            .selected_text(s.source.kind.name())
-            .width(ui.available_width() - 8.0)
-            .show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt("source-picker").selected_text(s.source.kind.name()).width(ui.available_width() - 8.0).show_ui(
+            ui,
+            |ui| {
                 for k in SourceType::ALL {
                     ui.selectable_value(&mut s.source.kind, k, k.name());
                 }
-            });
+            },
+        );
     });
     ui.horizontal_wrapped(|ui| source_fields(ui, s, &mut out, text));
-    if (
-        s.source.kind,
-        s.source.test_mode,
-        s.source.test_follows_mode,
-    ) != before
-    {
+    if (s.source.kind, s.source.test_mode, s.source.test_follows_mode) != before {
         out.apply_source = true;
     }
     if text.lists.busy() {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(200));
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
     }
-    if pending
-        && ui
-            .button("Apply")
-            .on_hover_text("Use this source now")
-            .clicked()
-    {
+    if pending && ui.button("Apply").on_hover_text("Use this source now").clicked() {
         out.apply_source = true;
     }
     if let Some(e) = error {
@@ -152,8 +131,7 @@ pub fn source_section(
 
 fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut SourceUi) {
     let f = &mut s.source;
-    let enter =
-        |r: &egui::Response| r.lost_focus() && r.ctx.input(|i| i.key_pressed(egui::Key::Enter));
+    let enter = |r: &egui::Response| r.lost_focus() && r.ctx.input(|i| i.key_pressed(egui::Key::Enter));
     match f.kind {
         SourceType::Device => {
             text.lists.poll();
@@ -166,58 +144,35 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
                 .iter()
                 .find(|d| d.driver == f.device_driver && d.args == f.device_args)
                 .map(|d| d.name.clone())
-                .unwrap_or_else(|| {
-                    if f.device_driver.is_empty() {
-                        "(choose)".to_owned()
-                    } else {
-                        f.device_driver.clone()
-                    }
-                });
+                .unwrap_or_else(|| if f.device_driver.is_empty() { "(choose)".to_owned() } else { f.device_driver.clone() });
             let before = (f.device_driver.clone(), f.device_args.clone());
-            egui::ComboBox::from_id_salt("sdr-device-picker")
-                .selected_text(current)
-                .width(ui.available_width() - 40.0)
-                .show_ui(ui, |ui| {
-                    for d in devices.iter() {
-                        if ui
-                            .selectable_label(
-                                d.driver == f.device_driver && d.args == f.device_args,
-                                &d.name,
-                            )
-                            .clicked()
-                        {
-                            f.device_driver = d.driver.clone();
-                            f.device_args = d.args.clone();
-                        }
+            egui::ComboBox::from_id_salt("sdr-device-picker").selected_text(current).width(ui.available_width() - 40.0).show_ui(ui, |ui| {
+                for d in devices.iter() {
+                    if ui.selectable_label(d.driver == f.device_driver && d.args == f.device_args, &d.name).clicked() {
+                        f.device_driver = d.driver.clone();
+                        f.device_args = d.args.clone();
                     }
-                    if !devices.is_empty() {
-                        ui.separator();
+                }
+                if !devices.is_empty() {
+                    ui.separator();
+                }
+                ui.weak("Drivers");
+                for drv in onair_sdr::drivers() {
+                    if ui.selectable_label(f.device_driver == *drv, *drv).clicked() {
+                        f.device_driver = (*drv).to_owned();
                     }
-                    ui.weak("Drivers");
-                    for drv in onair_sdr::drivers() {
-                        if ui.selectable_label(f.device_driver == *drv, *drv).clicked() {
-                            f.device_driver = (*drv).to_owned();
-                        }
-                    }
-                    if onair_sdr::drivers().is_empty() {
-                        ui.weak("No radio drivers yet");
-                    }
-                });
+                }
+                if onair_sdr::drivers().is_empty() {
+                    ui.weak("No radio drivers yet");
+                }
+            });
             if (f.device_driver.clone(), f.device_args.clone()) != before {
                 out.apply_source = true;
             }
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f.device_args)
-                    .id_salt("sdr-device-args")
-                    .hint_text("arguments")
-                    .desired_width(140.0),
-            );
+            let r = ui
+                .add(egui::TextEdit::singleline(&mut f.device_args).id_salt("sdr-device-args").hint_text("arguments").desired_width(140.0));
             out.apply_source |= enter(&r);
-            if ui
-                .add_enabled(!text.lists.busy(), egui::Button::new("Refresh"))
-                .on_hover_text("Look for radios again")
-                .clicked()
-            {
+            if ui.add_enabled(!text.lists.busy(), egui::Button::new("Refresh")).on_hover_text("Look for radios again").clicked() {
                 text.lists.refresh_asked();
             }
             if let Some(n) = text.lists.note() {
@@ -225,18 +180,11 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
             }
         }
         SourceType::TestSignal => {
-            ui.checkbox(&mut f.test_follows_mode, "of the mode")
-                .on_hover_text("The test signal follows the selected mode");
+            ui.checkbox(&mut f.test_follows_mode, "of the mode").on_hover_text("The test signal follows the selected mode");
             if f.test_follows_mode {
                 f.test_mode = s.mode;
             } else {
-                mode_picker(
-                    ui,
-                    "test-mode-picker",
-                    &mut f.test_mode,
-                    &mut text.test_search,
-                    true,
-                );
+                mode_picker(ui, "test-mode-picker", &mut f.test_mode, &mut text.test_search, true);
             }
         }
         SourceType::File => {
@@ -244,37 +192,22 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "(no file)".to_owned());
-            ui.label(RichText::new(name).monospace())
-                .on_hover_text(&f.file_path);
+            ui.label(RichText::new(name).monospace()).on_hover_text(&f.file_path);
             if ui.button("Open…").clicked() {
                 out.browse_file = true;
             }
             ui.label("rate");
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f.file_rate)
-                    .id_salt("file-rate")
-                    .hint_text("auto")
-                    .desired_width(70.0),
-            );
+            let r = ui.add(egui::TextEdit::singleline(&mut f.file_rate).id_salt("file-rate").hint_text("auto").desired_width(70.0));
             out.apply_source |= enter(&r);
             ui.label("centre MHz");
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f.file_center)
-                    .id_salt("file-center")
-                    .hint_text("auto")
-                    .desired_width(80.0),
-            );
+            let r = ui.add(egui::TextEdit::singleline(&mut f.file_center).id_salt("file-center").hint_text("auto").desired_width(80.0));
             out.apply_source |= enter(&r);
             if ui.checkbox(&mut f.file_loop, "loop").changed() {
                 out.apply_source = true;
             }
         }
         SourceType::RtlTcp => {
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut f.rtl_host)
-                    .id_salt("rtl-host")
-                    .desired_width(110.0),
-            );
+            let r = ui.add(egui::TextEdit::singleline(&mut f.rtl_host).id_salt("rtl-host").desired_width(110.0));
             out.apply_source |= enter(&r);
             ui.label(":");
             ui.add(egui::DragValue::new(&mut f.rtl_port).range(1..=65535));
@@ -292,17 +225,14 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
                 .map(|d| d.1.clone())
                 .unwrap_or_else(|| format!("#{} (not found)", f.rtl_usb_index));
             let before = f.rtl_usb_index;
-            egui::ComboBox::from_id_salt("rtl-usb-picker")
-                .selected_text(current)
-                .width(ui.available_width() - 40.0)
-                .show_ui(ui, |ui| {
-                    if devices.is_empty() {
-                        ui.weak("No RTL-SDR found");
-                    }
-                    for (i, name) in devices.iter() {
-                        ui.selectable_value(&mut f.rtl_usb_index, *i, name);
-                    }
-                });
+            egui::ComboBox::from_id_salt("rtl-usb-picker").selected_text(current).width(ui.available_width() - 40.0).show_ui(ui, |ui| {
+                if devices.is_empty() {
+                    ui.weak("No RTL-SDR found");
+                }
+                for (i, name) in devices.iter() {
+                    ui.selectable_value(&mut f.rtl_usb_index, *i, name);
+                }
+            });
             if f.rtl_usb_index != before {
                 out.apply_source = true;
             }

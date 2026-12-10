@@ -14,38 +14,32 @@ use std::time::{Duration, Instant};
 
 /// Draw a panel with a test context, `wide` px wide.
 fn harness<P: Panel + 'static>(p: P, wide: f32) -> Harness<'static, P> {
-    Harness::builder()
-        .with_size(egui::vec2(wide, 1400.0))
-        .with_accessibility_check(false)
-        .build_ui_state(
-            |ui, p: &mut P| {
-                let snap = Snapshot::default();
-                let st = Station {
-                    callsign: "N0CALL".into(),
-                    ..Station::default()
-                };
-                let mut r = Requests::default();
-                let mut cx = PanelCtx {
-                    snapshot: &snap,
-                    new_decodes: &[],
-                    new_text: &[],
-                    mode: ModeId("cw"),
-                    center: 145.5e6,
-                    offset: 0.0,
-                    station: &st,
-                    identify: None,
-                    identify_all: false,
-                    whole_span: false,
-                    follow_calls: false,
-                    source: None,
-                    new_memories: &[],
-                    requests: &mut r,
-                };
-                p.tick(&mut cx);
-                egui::ScrollArea::vertical().show(ui, |ui| p.ui(ui, &mut cx));
-            },
-            p,
-        )
+    Harness::builder().with_size(egui::vec2(wide, 1400.0)).with_accessibility_check(false).build_ui_state(
+        |ui, p: &mut P| {
+            let snap = Snapshot::default();
+            let st = Station { callsign: "N0CALL".into(), ..Station::default() };
+            let mut r = Requests::default();
+            let mut cx = PanelCtx {
+                snapshot: &snap,
+                new_decodes: &[],
+                new_text: &[],
+                mode: ModeId("cw"),
+                center: 145.5e6,
+                offset: 0.0,
+                station: &st,
+                identify: None,
+                identify_all: false,
+                whole_span: false,
+                follow_calls: false,
+                source: None,
+                new_memories: &[],
+                requests: &mut r,
+            };
+            p.tick(&mut cx);
+            egui::ScrollArea::vertical().show(ui, |ui| p.ui(ui, &mut cx));
+        },
+        p,
+    )
 }
 
 /// Run frames until `done` or 15 s.
@@ -64,10 +58,7 @@ fn the_page_shows_the_mode_form_targets_and_safety() {
         h.run_steps(3);
         h.get_by_label("STOP");
         h.get_by_label_contains("Follow the receiver");
-        assert!(
-            h.query_all_by_label("Message").count() >= 2,
-            "the Message choice and the CW message field"
-        );
+        assert!(h.query_all_by_label("Message").count() >= 2, "the Message choice and the CW message field");
         h.get_by_label_contains("Dummy load");
         h.get_by_label("IQ file");
         h.get_by_label_contains("Network");
@@ -90,11 +81,7 @@ fn a_carrier_goes_to_the_dummy_load_and_is_logged() {
     h.get_by_label("Start").click();
     h.run_steps(2);
     run_until(&mut h, |p| p.session.is_some());
-    assert!(
-        h.state().session.is_some(),
-        "not started: {}",
-        h.state().message
-    );
+    assert!(h.state().session.is_some(), "not started: {}", h.state().message);
     run_until(&mut h, |p| !p.sending() && !p.log.is_empty());
     let p = h.state();
     assert!(!p.sending());
@@ -119,11 +106,7 @@ fn radio_target_without_the_tick_is_refused() {
     h.step();
     let p = h.state();
     assert!(p.session.is_none());
-    assert!(
-        !p.message.is_empty() && p.message != "starting",
-        "{}",
-        p.message
-    );
+    assert!(!p.message.is_empty() && p.message != "starting", "{}", p.message);
 }
 
 #[test]

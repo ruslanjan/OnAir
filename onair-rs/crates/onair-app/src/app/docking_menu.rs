@@ -52,53 +52,27 @@ impl OnAirApp {
         ui.menu_button("Panels and windows", |ui| {
             // the built-in panels, then the open platform panels
             let mut keys: Vec<String> = dock::BUILTINS.iter().map(|b| b.0.to_owned()).collect();
-            keys.extend(
-                self.panels
-                    .iter()
-                    .map(|p| p.id())
-                    .filter(|id| self.s.open_panels.contains(*id))
-                    .map(str::to_owned),
-            );
+            keys.extend(self.panels.iter().map(|p| p.id()).filter(|id| self.s.open_panels.contains(*id)).map(str::to_owned));
             let mut act = None;
             for k in &keys {
                 let docked = self.dock.tree.contains(k);
                 let title = self.dock_title(k);
-                ui.menu_button(
-                    if docked {
-                        title
-                    } else {
-                        format!("{title} (floating)")
-                    },
-                    |ui| {
-                        if let Some(a) = tab_menu(ui, k, docked) {
-                            act = Some((k.clone(), a));
-                        }
-                    },
-                );
+                ui.menu_button(if docked { title } else { format!("{title} (floating)") }, |ui| {
+                    if let Some(a) = tab_menu(ui, k, docked) {
+                        act = Some((k.clone(), a));
+                    }
+                });
             }
             if let Some((k, a)) = act {
                 self.dock_act(&k, a);
             }
         });
         ui.menu_button("Save layout as", |ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.dock.save_name)
-                    .hint_text("Name")
-                    .desired_width(160.0),
-            );
+            ui.add(egui::TextEdit::singleline(&mut self.dock.save_name).hint_text("Name").desired_width(160.0));
             let name = self.dock.save_name.trim().to_owned();
-            let full = self.s.dock.layouts.len() >= dock::MAX_NAMED
-                && !self.s.dock.layouts.iter().any(|l| l.name == name);
-            let tip = if full {
-                "The list of layouts is full. Delete a layout first."
-            } else {
-                "Type a name first."
-            };
-            if ui
-                .add_enabled(!name.is_empty() && !full, egui::Button::new("Save"))
-                .on_disabled_hover_text(tip)
-                .clicked()
-            {
+            let full = self.s.dock.layouts.len() >= dock::MAX_NAMED && !self.s.dock.layouts.iter().any(|l| l.name == name);
+            let tip = if full { "The list of layouts is full. Delete a layout first." } else { "Type a name first." };
+            if ui.add_enabled(!name.is_empty() && !full, egui::Button::new("Save")).on_disabled_hover_text(tip).clicked() {
                 let tree = dock::serialise(&self.dock.tree);
                 if self.s.dock.put(&name, &tree) {
                     self.dock.save_name.clear();
@@ -142,13 +116,7 @@ impl OnAirApp {
             }
         });
         ui.separator();
-        if ui
-            .button("Undock all")
-            .on_hover_text(
-                "Every docked tool window floats again. The three panels of the page stay.",
-            )
-            .clicked()
-        {
+        if ui.button("Undock all").on_hover_text("Every docked tool window floats again. The three panels of the page stay.").clicked() {
             for k in self.dock.tree.panels() {
                 if !dock::is_builtin(&k) {
                     self.dock.tree.remove(&k);

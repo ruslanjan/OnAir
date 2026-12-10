@@ -11,11 +11,7 @@ pub const LICENCE: &str = "GPL-3.0-or-later";
 /// The lines of the About screen (also tested, so the attribution never goes missing).
 pub fn about_lines() -> Vec<String> {
     vec![
-        format!(
-            "{} {} (Rust port)",
-            onair_core::FORK_NAME,
-            env!("CARGO_PKG_VERSION")
-        ),
+        format!("{} {} (Rust port)", onair_core::FORK_NAME, env!("CARGO_PKG_VERSION")),
         format!("Licence: {LICENCE}, with an additional attribution term (GPL section 7(b))."),
         onair_core::ATTRIBUTION.to_owned(),
         onair_core::CONTRIBUTORS_CREDIT.to_owned(),
@@ -63,8 +59,7 @@ mod tests {
                 .any(|x| x == "Based on OnAir by Kristijonas Adomaitis - https://on-air.dev")
         );
         assert!(l.iter().any(|x| x.contains("GPL-3.0-or-later")));
-        assert!(l.iter().any(|x| x
-            == "OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md"));
+        assert!(l.iter().any(|x| x == "OnAir contributors: https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md"));
         assert!(l[0].contains("Rust port"));
         assert!(l[0].starts_with(onair_core::FORK_NAME));
     }

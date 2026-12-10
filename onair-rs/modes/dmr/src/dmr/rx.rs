@@ -204,8 +204,8 @@ mod data;
 
 mod msg;
 
-mod quality;
 pub(crate) mod telemetry;
+mod quality;
 
 impl DmrReceiver {
     pub fn new() -> DmrReceiver {

@@ -236,11 +236,7 @@ fn smartnet_control_channel_is_offered() {
     );
     assert!(r.f.valid, "{}", r.f.why);
     assert!((r.f.sym_rate - 3600.0).abs() < 40.0, "{}", to_text(&r));
-    let pos = |id: &str| {
-        r.cands
-            .iter()
-            .position(|c| c.mode.is_some_and(|m| m.0 == id))
-    };
+    let pos = |id: &str| r.cands.iter().position(|c| c.mode.is_some_and(|m| m.0 == id));
     let mt = pos("motorola_type_ii");
     assert!(mt.is_some_and(|i| i < 3), "{}", to_text(&r));
     if let Some(cs) = r.cands.iter().position(|c| c.name == "CubeSat telemetry") {

@@ -24,22 +24,13 @@ pub(super) struct Stats {
     pub offset_hz: f32,
 }
 
-const UNIT_NAMES: [(&str, i32); 6] = [
-    ("HDU", HDU),
-    ("LDU1", LDU1),
-    ("LDU2", LDU2),
-    ("TDU", TDU),
-    ("TDULC", TDULC),
-    ("PDU", PDU),
-];
+const UNIT_NAMES: [(&str, i32); 6] = [("HDU", HDU), ("LDU1", LDU1), ("LDU2", LDU2), ("TDU", TDU), ("TDULC", TDULC), ("PDU", PDU)];
 
 impl Stats {
     pub fn nid(&mut self, duid: i32, errs: i32) {
         self.nid_ok += 1;
         self.nid_errs += errs.max(0) as u64;
-        let i = [HDU, LDU1, LDU2, TDU, TDULC, PDU, TSBK]
-            .iter()
-            .position(|&d| d == duid);
+        let i = [HDU, LDU1, LDU2, TDU, TDULC, PDU, TSBK].iter().position(|&d| d == duid);
         if let Some(i) = i {
             self.units[i] += 1;
         }
@@ -67,17 +58,12 @@ impl P25Receiver {
         let s = &self.stats;
         let frames = s.nid_ok + s.nid_bad;
         // a damaged NID or a failed TSBK is a lost frame; the bit errors are those the code repaired
-        let lost =
-            (s.nid_bad + s.tsbk_bad) as f64 / (frames + s.tsbk_ok + s.tsbk_bad).max(1) as f64;
+        let lost = (s.nid_bad + s.tsbk_bad) as f64 / (frames + s.tsbk_ok + s.tsbk_bad).max(1) as f64;
         let ber = s.bit_error_rate();
         let mut rows = vec![(
             "state",
             if st.locked {
-                format!(
-                    "NAC {}, {} calls heard",
-                    self.nac.map_or("?".into(), |n| format!("{n:03X}")),
-                    s.calls
-                )
+                format!("NAC {}, {} calls heard", self.nac.map_or("?".into(), |n| format!("{n:03X}")), s.calls)
             } else if frames == 0 {
                 "searching: no P25 frame sync on this channel".into()
             } else {
@@ -95,54 +81,21 @@ impl P25Receiver {
                 ),
             ));
             rows.push(("NAC", self.nac.map_or("?".into(), |n| format!("{n:03X}"))));
-            rows.push((
-                "bit errors",
-                format!("{:.2} % (NID, before the BCH)", 100.0 * ber),
-            ));
-            rows.push((
-                "frames",
-                format!("{frames}, {} with a damaged NID", s.nid_bad),
-            ));
-            let units: Vec<String> = UNIT_NAMES
-                .iter()
-                .enumerate()
-                .map(|(i, u)| format!("{} {}", u.0, s.units[i]))
-                .collect();
+            rows.push(("bit errors", format!("{:.2} % (NID, before the BCH)", 100.0 * ber)));
+            rows.push(("frames", format!("{frames}, {} with a damaged NID", s.nid_bad)));
+            let units: Vec<String> = UNIT_NAMES.iter().enumerate().map(|(i, u)| format!("{} {}", u.0, s.units[i])).collect();
             rows.push(("data units", units.join(", ")));
-            rows.push((
-                "TSBK",
-                format!("{} good, {} failed CRC", s.tsbk_ok, s.tsbk_bad),
-            ));
+            rows.push(("TSBK", format!("{} good, {} failed CRC", s.tsbk_ok, s.tsbk_bad)));
         }
         rows.push(("level", format!("{:.1} dBFS", self.level_db)));
         rows.push((
             "voice codec",
-            if onair_core::codec::available(self.voice.id()) {
-                "IMBE plug-in ready".into()
-            } else {
-                "IMBE plug-in not installed: no sound".into()
-            },
+            if onair_core::codec::available(self.voice.id()) { "IMBE plug-in ready".into() } else { "IMBE plug-in not installed: no sound".into() },
         ));
         if let Some(c) = &self.call {
-            rows.push((
-                "call",
-                if c.announced {
-                    Self::call_text(c)
-                } else {
-                    "voice (link control not received yet)".into()
-                },
-            ));
+            rows.push(("call", if c.announced { Self::call_text(c) } else { "voice (link control not received yet)".into() }));
             if c.alg != 0x80 {
-                let alg = if c.alg >= 0 {
-                    format!(
-                        "{} (0x{:02X}), key 0x{:04X}",
-                        cstr(alg_name(c.alg)),
-                        c.alg,
-                        c.key
-                    )
-                } else {
-                    "algorithm not known yet".into()
-                };
+                let alg = if c.alg >= 0 { format!("{} (0x{:02X}), key 0x{:04X}", cstr(alg_name(c.alg)), c.alg, c.key) } else { "algorithm not known yet".into() };
                 rows.push(("encryption", format!("encrypted, {alg}: not decoded")));
             }
         }

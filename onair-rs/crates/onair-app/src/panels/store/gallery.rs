@@ -36,10 +36,7 @@ pub(super) struct Saved {
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved {
-            collect: true,
-            enhance: Enhance::default(),
-        }
+        Saved { collect: true, enhance: Enhance::default() }
     }
 }
 
@@ -117,22 +114,12 @@ impl GalleryPanel {
             Keep::Replace(id) => ix.find(id).cloned(),
             Keep::New => None,
         };
-        let mut item = old.unwrap_or_else(|| Item {
-            id: ix.new_id(now_ms, source),
-            key: img.key.clone(),
-            source: source.to_string(),
-            time_ms: now_ms,
-            ..Item::default()
-        });
+        let mut item = old.unwrap_or_else(|| Item { id: ix.new_id(now_ms, source), key: img.key.clone(), source: source.to_string(), time_ms: now_ms, ..Item::default() });
         (item.title, item.width, item.height) = (img.title.clone(), img.width, img.height);
         // the item is in the index at once, so the next picture gets another id
         ix.put(item.clone());
         self.tracker.set_id(&img.key, &item.id);
-        self.worker.send(Job::Keep {
-            dir,
-            item,
-            img: img.clone(),
-        });
+        self.worker.send(Job::Keep { dir, item, img: img.clone() });
     }
 
     /// Look at the pictures of the snapshot (see [`Tracker`]).
@@ -141,10 +128,7 @@ impl GalleryPanel {
             if !img.is_valid() || img.width < MIN_SIDE || img.height < MIN_SIDE {
                 continue;
             }
-            if let Some(how) =
-                self.tracker
-                    .note(&img.key, Arc::as_ptr(img) as usize, img.partial, now_ms)
-            {
+            if let Some(how) = self.tracker.note(&img.key, Arc::as_ptr(img) as usize, img.partial, now_ms) {
                 self.keep(img, how, source, now_ms);
             }
         }
@@ -178,12 +162,7 @@ impl GalleryPanel {
             Done::Thumb(id, px) => self.new_thumbs.push((id, px)),
             Done::View(id, px) => {
                 if self.selected.as_deref() == Some(id.as_str()) {
-                    self.view = Some(View {
-                        id,
-                        px,
-                        tex: None,
-                        dirty: true,
-                    });
+                    self.view = Some(View { id, px, tex: None, dirty: true });
                 }
             }
             Done::Note(s) => self.status = s,
@@ -193,14 +172,9 @@ impl GalleryPanel {
     pub(super) fn delete(&mut self, id: &str) {
         self.finish_undo();
         let ix = self.index();
-        let Some(pos) = ix.items.iter().position(|i| i.id == id) else {
-            return;
-        };
+        let Some(pos) = ix.items.iter().position(|i| i.id == id) else { return };
         let item = ix.items.remove(pos);
-        self.selected = ix
-            .items
-            .get(pos.min(ix.items.len().saturating_sub(1)))
-            .map(|i| i.id.clone());
+        self.selected = ix.items.get(pos.min(ix.items.len().saturating_sub(1))).map(|i| i.id.clone());
         self.undo = Some((item, pos, Instant::now()));
     }
 
@@ -218,10 +192,7 @@ impl GalleryPanel {
         if let Some((item, _, _)) = self.undo.take() {
             self.thumbs.remove(&item.id);
             let dir = self.dir();
-            self.worker.send(Job::Delete {
-                dir,
-                items: vec![item],
-            });
+            self.worker.send(Job::Delete { dir, items: vec![item] });
             self.save_index();
         }
     }
@@ -232,11 +203,7 @@ impl GalleryPanel {
             self.thumb_asked.clear();
         }
         for (id, px) in self.new_thumbs.drain(..) {
-            let tex = ctx.load_texture(
-                format!("gallery-thumb-{id}"),
-                px.color_image(),
-                TextureOptions::LINEAR,
-            );
+            let tex = ctx.load_texture(format!("gallery-thumb-{id}"), px.color_image(), TextureOptions::LINEAR);
             self.thumbs.insert(id, tex);
         }
         if let Some(v) = &mut self.view
@@ -247,13 +214,7 @@ impl GalleryPanel {
             self.saved.enhance.apply(&mut px.rgba);
             match &mut v.tex {
                 Some(t) => t.set(px.color_image(), TextureOptions::LINEAR),
-                None => {
-                    v.tex = Some(ctx.load_texture(
-                        "gallery-view",
-                        px.color_image(),
-                        TextureOptions::LINEAR,
-                    ))
-                }
+                None => v.tex = Some(ctx.load_texture("gallery-view", px.color_image(), TextureOptions::LINEAR)),
             }
         }
     }
@@ -302,72 +263,36 @@ impl GalleryPanel {
     fn list_ui(&mut self, ui: &mut Ui) {
         let items: Vec<Item> = self.index().items.clone();
         let dir = self.dir();
-        egui::ScrollArea::vertical()
-            .id_salt("gallery-list")
-            .max_height(440.0)
-            .auto_shrink([false, false])
-            .show_rows(ui, ROW_H, items.len(), |ui, range| {
-                for it in &items[range] {
-                    ui.allocate_ui_with_layout(
-                        vec2(ui.available_width(), ROW_H),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            let side = ROW_H - 4.0;
-                            match self.thumbs.get(&it.id) {
-                                Some(tex) => {
-                                    let s = tex.resolution_vec2();
-                                    let k = (side / s.x.max(s.y)).min(1.0);
-                                    let (rect, _) = ui.allocate_exact_size(
-                                        vec2(side, side),
-                                        egui::Sense::hover(),
-                                    );
-                                    let at = egui::Rect::from_center_size(rect.center(), s * k);
-                                    egui::Image::new(egui::load::SizedTexture::new(
-                                        tex.id(),
-                                        s * k,
-                                    ))
-                                    .paint_at(ui, at);
-                                }
-                                None => {
-                                    ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
-                                    if it.bytes > 0 && self.thumb_asked.insert(it.id.clone()) {
-                                        self.worker.send(Job::Thumb {
-                                            dir: dir.clone(),
-                                            item: it.clone(),
-                                        });
-                                    }
-                                }
+        egui::ScrollArea::vertical().id_salt("gallery-list").max_height(440.0).auto_shrink([false, false]).show_rows(ui, ROW_H, items.len(), |ui, range| {
+            for it in &items[range] {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let side = ROW_H - 4.0;
+                    match self.thumbs.get(&it.id) {
+                        Some(tex) => {
+                            let s = tex.resolution_vec2();
+                            let k = (side / s.x.max(s.y)).min(1.0);
+                            let (rect, _) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
+                            let at = egui::Rect::from_center_size(rect.center(), s * k);
+                            egui::Image::new(egui::load::SizedTexture::new(tex.id(), s * k)).paint_at(ui, at);
+                        }
+                        None => {
+                            ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
+                            if it.bytes > 0 && self.thumb_asked.insert(it.id.clone()) {
+                                self.worker.send(Job::Thumb { dir: dir.clone(), item: it.clone() });
                             }
-                            let title = if it.title.is_empty() {
-                                it.key.as_str()
-                            } else {
-                                it.title.as_str()
-                            };
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                            ui.vertical(|ui| {
-                                if ui
-                                    .selectable_label(
-                                        self.selected.as_deref() == Some(it.id.as_str()),
-                                        title,
-                                    )
-                                    .clicked()
-                                {
-                                    self.selected = Some(it.id.clone());
-                                }
-                                ui.label(
-                                    egui::RichText::new(format!(
-                                        "{}  {}",
-                                        time_text(it.time_ms),
-                                        it.source
-                                    ))
-                                    .small()
-                                    .weak(),
-                                );
-                            });
-                        },
-                    );
-                }
-            });
+                        }
+                    }
+                    let title = if it.title.is_empty() { it.key.as_str() } else { it.title.as_str() };
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                    ui.vertical(|ui| {
+                        if ui.selectable_label(self.selected.as_deref() == Some(it.id.as_str()), title).clicked() {
+                            self.selected = Some(it.id.clone());
+                        }
+                        ui.label(egui::RichText::new(format!("{}  {}", time_text(it.time_ms), it.source)).small().weak());
+                    });
+                });
+            }
+        });
     }
 
     fn tools_ui(&mut self, ui: &mut Ui, it: &Item) {
@@ -387,27 +312,12 @@ impl GalleryPanel {
             }
             ui.separator();
             let e = &mut self.saved.enhance;
-            ui.checkbox(&mut e.stretch, "Stretch")
-                .on_hover_text("Stretch the brightness between the low and the high level");
+            ui.checkbox(&mut e.stretch, "Stretch").on_hover_text("Stretch the brightness between the low and the high level");
             if e.stretch {
-                ui.add(
-                    egui::Slider::new(&mut e.lo_pct, 0.0..=20.0)
-                        .fixed_decimals(1)
-                        .prefix("low ")
-                        .suffix(" %"),
-                );
-                ui.add(
-                    egui::Slider::new(&mut e.hi_pct, 80.0..=100.0)
-                        .fixed_decimals(1)
-                        .prefix("high ")
-                        .suffix(" %"),
-                );
+                ui.add(egui::Slider::new(&mut e.lo_pct, 0.0..=20.0).fixed_decimals(1).prefix("low ").suffix(" %"));
+                ui.add(egui::Slider::new(&mut e.hi_pct, 80.0..=100.0).fixed_decimals(1).prefix("high ").suffix(" %"));
             }
-            ui.add(
-                egui::Slider::new(&mut e.gamma, 0.3..=3.0)
-                    .fixed_decimals(2)
-                    .prefix("gamma "),
-            );
+            ui.add(egui::Slider::new(&mut e.gamma, 0.3..=3.0).fixed_decimals(2).prefix("gamma "));
             ui.checkbox(&mut e.invert, "Invert");
             if ui.small_button("Reset").clicked() {
                 *e = Enhance::default();
@@ -420,87 +330,42 @@ impl GalleryPanel {
         }
         ui.horizontal_wrapped(|ui| {
             let name = format!("{}.png", it.id);
-            if ui
-                .small_button("Save PNG…")
-                .on_hover_text("The picture as shown, with the corrections")
-                .clicked()
+            if ui.small_button("Save PNG…").on_hover_text("The picture as shown, with the corrections").clicked()
                 && let Some(v) = &self.view
-                && let Some(path) = rfd::FileDialog::new()
-                    .set_title("Save the picture")
-                    .set_file_name(&name)
-                    .add_filter("PNG", &["png"])
-                    .save_file()
+                && let Some(path) = rfd::FileDialog::new().set_title("Save the picture").set_file_name(&name).add_filter("PNG", &["png"]).save_file()
             {
                 let mut px = v.px.clone();
                 self.saved.enhance.apply(&mut px.rgba);
                 self.worker.send(Job::Export { path, px });
             }
-            if ui
-                .small_button("Save original…")
-                .on_hover_text("The picture file as received, in full size")
-                .clicked()
-                && let Some(to) = rfd::FileDialog::new()
-                    .set_title("Save the picture")
-                    .set_file_name(&name)
-                    .add_filter("PNG", &["png"])
-                    .save_file()
+            if ui.small_button("Save original…").on_hover_text("The picture file as received, in full size").clicked()
+                && let Some(to) = rfd::FileDialog::new().set_title("Save the picture").set_file_name(&name).add_filter("PNG", &["png"]).save_file()
             {
                 let from = self.dir().join(it.file());
                 self.worker.send(Job::Copy { from, to });
             }
-            if ui
-                .small_button("Delete")
-                .on_hover_text("Delete this picture (Undo for a few seconds)")
-                .clicked()
-            {
+            if ui.small_button("Delete").on_hover_text("Delete this picture (Undo for a few seconds)").clicked() {
                 self.delete(&it.id);
             }
         });
     }
 
     fn viewer_ui(&mut self, ui: &mut Ui, max_side: usize) {
-        let Some(it) = self
-            .selected
-            .clone()
-            .and_then(|id| self.index().find(&id).cloned())
-        else {
+        let Some(it) = self.selected.clone().and_then(|id| self.index().find(&id).cloned()) else {
             ui.weak("Select a picture.");
             return;
         };
-        if self.view.as_ref().is_none_or(|v| v.id != it.id)
-            && self.view_asked.as_deref() != Some(it.id.as_str())
-            && it.bytes > 0
-        {
+        if self.view.as_ref().is_none_or(|v| v.id != it.id) && self.view_asked.as_deref() != Some(it.id.as_str()) && it.bytes > 0 {
             self.view_asked = Some(it.id.clone());
             let dir = self.dir();
-            self.worker.send(Job::View {
-                dir,
-                item: it.clone(),
-                max_side,
-            });
+            self.worker.send(Job::View { dir, item: it.clone(), max_side });
         }
         ui.horizontal_wrapped(|ui| {
-            ui.strong(if it.title.is_empty() {
-                &it.key
-            } else {
-                &it.title
-            });
-            ui.weak(format!(
-                "{} UTC   {} x {}   {}   {:.0} kB",
-                time_text(it.time_ms),
-                it.width,
-                it.height,
-                it.source,
-                it.bytes as f64 / 1024.0
-            ));
+            ui.strong(if it.title.is_empty() { &it.key } else { &it.title });
+            ui.weak(format!("{} UTC   {} x {}   {}   {:.0} kB", time_text(it.time_ms), it.width, it.height, it.source, it.bytes as f64 / 1024.0));
         });
         self.tools_ui(ui, &it);
-        let Some(tex) = self
-            .view
-            .as_ref()
-            .filter(|v| v.id == it.id)
-            .and_then(|v| v.tex.clone())
-        else {
+        let Some(tex) = self.view.as_ref().filter(|v| v.id == it.id).and_then(|v| v.tex.clone()) else {
             ui.weak("Reading the picture …");
             return;
         };
@@ -509,12 +374,9 @@ impl GalleryPanel {
         if self.fit {
             self.zoom = (room.x / size.x).min(room.y / size.y).clamp(0.02, 16.0);
         }
-        egui::ScrollArea::both()
-            .id_salt("gallery-view")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.image(egui::load::SizedTexture::new(tex.id(), size * self.zoom));
-            });
+        egui::ScrollArea::both().id_salt("gallery-view").auto_shrink([false, false]).show(ui, |ui| {
+            ui.image(egui::load::SizedTexture::new(tex.id(), size * self.zoom));
+        });
     }
 }
 
@@ -540,10 +402,7 @@ impl Panel for GalleryPanel {
             return;
         }
         let now = Instant::now();
-        if self
-            .last_check
-            .is_some_and(|t| now.duration_since(t) < CHECK)
-        {
+        if self.last_check.is_some_and(|t| now.duration_since(t) < CHECK) {
             return;
         }
         self.last_check = Some(now);
@@ -563,20 +422,12 @@ impl Panel for GalleryPanel {
             ui.weak("No pictures yet. The pictures that the receivers finish (weather satellites, fax, SSTV, HamDRM) come here.");
             return;
         }
-        if self
-            .selected
-            .clone()
-            .is_none_or(|id| self.index().find(&id).is_none())
-        {
+        if self.selected.clone().is_none_or(|id| self.index().find(&id).is_none()) {
             self.selected = self.index().items.first().map(|i| i.id.clone());
         }
         ui.separator();
         ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(
-                vec2(250.0, 440.0),
-                egui::Layout::top_down(egui::Align::Min),
-                |ui| self.list_ui(ui),
-            );
+            ui.allocate_ui_with_layout(vec2(250.0, 440.0), egui::Layout::top_down(egui::Align::Min), |ui| self.list_ui(ui));
             ui.separator();
             ui.vertical(|ui| self.viewer_ui(ui, max_side));
         });

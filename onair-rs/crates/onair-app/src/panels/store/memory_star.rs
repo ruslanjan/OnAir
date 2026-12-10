@@ -11,12 +11,7 @@ use super::*;
 impl MemoriesPanel {
     /// The tuned frequency and mode are in the memories (the star is lit).
     pub(super) fn starred(&mut self, freq: f64, mode: &str) -> bool {
-        freq.is_finite()
-            && freq > 0.0
-            && self
-                .bank()
-                .find_duplicate(freq.round() as u64, mode, 0)
-                .is_some()
+        freq.is_finite() && freq > 0.0 && self.bank().find_duplicate(freq.round() as u64, mode, 0).is_some()
     }
 
     /// Keep the frequencies that the app and other panels asked for.
@@ -25,10 +20,7 @@ impl MemoriesPanel {
         for n in list {
             let freq_hz = n.freq_hz.round().max(0.0) as u64;
             if n.toggle
-                && let Some(id) = self
-                    .bank()
-                    .find_duplicate(freq_hz, &n.mode, 0)
-                    .map(|m| m.id)
+                && let Some(id) = self.bank().find_duplicate(freq_hz, &n.mode, 0).map(|m| m.id)
             {
                 self.bank().remove(id);
                 removed += 1;

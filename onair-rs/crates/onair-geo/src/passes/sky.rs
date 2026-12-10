@@ -53,12 +53,7 @@ pub struct PassTracker {
 
 impl PassTracker {
     pub fn new(norad: u64, pass: Pass, downlink_hz: f64, tolerance_hz: f64) -> Self {
-        PassTracker {
-            norad,
-            pass,
-            follower: DopplerFollower::new(downlink_hz, tolerance_hz),
-            started: false,
-        }
+        PassTracker { norad, pass, follower: DopplerFollower::new(downlink_hz, tolerance_hz), started: false }
     }
 
     pub fn started(&self) -> bool {

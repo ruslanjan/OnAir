@@ -55,11 +55,7 @@ impl TxPanel {
         let rect = self.ptt.rect;
         let (focused, down, on) = self.ptt.ctx.as_ref().map_or((false, false, false), |c| {
             c.input(|i| {
-                let on = i
-                    .pointer
-                    .latest_pos()
-                    .zip(rect)
-                    .is_some_and(|(p, r)| r.contains(p));
+                let on = i.pointer.latest_pos().zip(rect).is_some_and(|(p, r)| r.contains(p));
                 (i.focused, i.pointer.primary_down(), on)
             })
         });
@@ -78,31 +74,16 @@ impl TxPanel {
     /// The hold button.
     pub(super) fn ptt_button_ui(&mut self, ui: &mut Ui) {
         let busy = self.starting.is_some();
-        let label = if self.ptt_down {
-            "ON AIR: release to stop"
-        } else {
-            "PUSH TO TALK (hold)"
-        };
-        let fill = if self.ptt_down {
-            Color32::DARK_RED
-        } else {
-            ui.visuals().widgets.inactive.bg_fill
-        };
-        let b = egui::Button::new(RichText::new(label).strong())
-            .fill(fill)
-            .min_size(egui::vec2(220.0, 36.0));
+        let label = if self.ptt_down { "ON AIR: release to stop" } else { "PUSH TO TALK (hold)" };
+        let fill = if self.ptt_down { Color32::DARK_RED } else { ui.visuals().widgets.inactive.bg_fill };
+        let b = egui::Button::new(RichText::new(label).strong()).fill(fill).min_size(egui::vec2(220.0, 36.0));
         let r = ui.add_enabled(!busy || self.ptt_down, b);
         let limit = duration_s(&self.s, true).unwrap_or(PTT_MAX_S);
         r.clone().on_hover_text(format!("Stops after {limit:.0} s"));
         self.ptt.drawn = true;
         self.ptt.rect = Some(r.rect);
         self.ptt.ctx = Some(ui.ctx().clone());
-        let down = ptt_held(
-            true,
-            ui.input(|i| i.focused),
-            r.is_pointer_button_down_on(),
-            r.contains_pointer(),
-        );
+        let down = ptt_held(true, ui.input(|i| i.focused), r.is_pointer_button_down_on(), r.contains_pointer());
         if down && !self.ptt_down {
             self.ptt_down = true;
             self.ptt_start = true;
@@ -110,8 +91,7 @@ impl TxPanel {
             self.ptt_release();
         }
         if self.ptt_down {
-            ui.ctx()
-                .request_repaint_after(std::time::Duration::from_millis(50));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         }
     }
 }

@@ -18,10 +18,7 @@ impl OnAirApp {
         let injector = self.engine.decode_injector();
         let engine = &mut self.engine;
         let mut add = |t| engine.add_tap(t);
-        let mut host = EngineHost {
-            add: &mut add,
-            injector,
-        };
+        let mut host = EngineHost { add: &mut add, injector };
         for p in &mut self.panels {
             p.attach(&mut host);
         }
@@ -59,11 +56,7 @@ impl OnAirApp {
             let id = p.id().to_owned();
             let mut open = self.s.open_panels.contains(&id);
             // a panel on the page of the workspace tab has no window too
-            if !open
-                || self.background
-                || self.page_panels.contains(&p.id())
-                || self.is_docked(p.id())
-            {
+            if !open || self.background || self.page_panels.contains(&p.id()) || self.is_docked(p.id()) {
                 continue;
             }
             // with docking on, the window has a handle that docks it
@@ -74,10 +67,7 @@ impl OnAirApp {
                 .default_size([420.0, 320.0])
                 // below the top bar, beside the left panel (not over the Start
                 // button); each window a step from the last, so none hides another
-                .default_pos([
-                    380.0 + 28.0 * (n % 10) as f32,
-                    150.0 + 28.0 * (n % 10) as f32,
-                ])
+                .default_pos([380.0 + 28.0 * (n % 10) as f32, 150.0 + 28.0 * (n % 10) as f32])
                 .resizable(true)
                 // a window cannot go over the menu bar and the tab row
                 .constrain_to(below(ctx.content_rect(), self.extras.panel_top))
@@ -134,12 +124,7 @@ impl OnAirApp {
     /// Draw a panel (by id) on the page of a workspace tab: its part
     /// `section` when it has one, else its whole window contents. False
     /// when there is no such panel.
-    pub(super) fn panel_page(
-        &mut self,
-        ui: &mut Ui,
-        id: &'static str,
-        section: Option<&str>,
-    ) -> bool {
+    pub(super) fn panel_page(&mut self, ui: &mut Ui, id: &'static str, section: Option<&str>) -> bool {
         let Some(i) = self.panels.iter().position(|p| p.id() == id) else {
             return false;
         };

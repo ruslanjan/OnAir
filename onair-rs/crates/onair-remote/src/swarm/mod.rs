@@ -36,28 +36,14 @@ mod tests;
 #[cfg(test)]
 mod tests_link;
 
-pub use announce::{
-    Announce, Node, NodeTable, TableResult, announce_preview, encode_announce, is_private_ipv4,
-    on_local_subnet, parse_announce,
-};
+pub use announce::{Announce, Node, NodeTable, TableResult, announce_preview, encode_announce, is_private_ipv4, on_local_subnet, parse_announce};
 pub use discovery::{GROUP, IfaceAddr, NetStats, PORT, SwarmNet, private_interfaces};
-pub use host::{
-    Requester, ScanOutcome, SwarmHost, coordinate_scan, pull_results, pull_tracks, run_command,
-    sync_memories,
-};
+pub use host::{Requester, ScanOutcome, SwarmHost, coordinate_scan, pull_results, pull_tracks, run_command, sync_memories};
 pub use link::{CTL_PORT, CtlServerStatus, SwarmClient, SwarmCtlServer, swarm_pair};
-pub use pair::{
-    PairInitiator, PairResponder, PairState, RandFn, RateLimiter, TokenBook, control_allowed,
-    key_id_of, new_pairing_code, normalise_pairing_code, system_random,
-};
-pub use pool::{
-    Mem, MemMergeStats, MergeResult, MergedRow, MessageMerger, Msg, Track, TrackBoard, mem_valid,
-    merge_memories,
-};
+pub use pair::{PairInitiator, PairResponder, PairState, RandFn, RateLimiter, TokenBook, control_allowed, key_id_of, new_pairing_code, normalise_pairing_code, system_random};
+pub use pool::{Mem, MemMergeStats, MergeResult, MergedRow, MessageMerger, Msg, Track, TrackBoard, mem_valid, merge_memories};
 pub use scan::{Cap, Hit, MergedHit, Slice, SplitResult, merge_hits, split_range};
-pub use session::{
-    Command, ControlSession, MAX_PLAIN, SeqMsg, TrackRow, command_allowed, parse_command,
-};
+pub use session::{Command, ControlSession, MAX_PLAIN, SeqMsg, TrackRow, command_allowed, parse_command};
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
@@ -89,16 +75,12 @@ pub(crate) fn from_hex(s: &str, want: usize) -> Option<Vec<u8>> {
         return None;
     }
     let v = |c: u8| (c as char).to_digit(16);
-    b.chunks(2)
-        .map(|p| Some((v(p[0])? * 16 + v(p[1])?) as u8))
-        .collect()
+    b.chunks(2).map(|p| Some((v(p[0])? * 16 + v(p[1])?) as u8)).collect()
 }
 
 /// `n` lowercase hexadecimal characters.
 pub(crate) fn is_hex_lower(s: &str, n: usize) -> bool {
-    s.len() == n
-        && s.bytes()
-            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    s.len() == n && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
 /// Constant-time compare of two byte strings (the length is not secret).
@@ -113,17 +95,12 @@ pub(crate) fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 
 /// No control characters, at most `max_len` bytes.
 pub(crate) fn printable(s: &str, max_len: usize, allow_empty: bool) -> bool {
-    s.len() <= max_len
-        && (allow_empty || !s.is_empty())
-        && s.bytes().all(|c| c >= 0x20 && c != 0x7f)
+    s.len() <= max_len && (allow_empty || !s.is_empty()) && s.bytes().all(|c| c >= 0x20 && c != 0x7f)
 }
 
 /// 1..16 of a-z 0-9 _ -.
 pub(crate) fn valid_kind(k: &str) -> bool {
-    !k.is_empty()
-        && k.len() <= 16
-        && k.bytes()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
+    !k.is_empty() && k.len() <= 16 && k.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-')
 }
 
 /// A time within one day of ours.
@@ -140,12 +117,7 @@ pub(crate) fn add_node(v: &mut Vec<String>, n: &str) {
 
 /// A plain decimal number, finite (the same letters as the C++ `strtod` guard).
 pub fn parse_double(s: &str) -> Option<f64> {
-    if s.is_empty()
-        || s.len() > 24
-        || !s
-            .bytes()
-            .all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'-' | b'e' | b'E' | b'+'))
-    {
+    if s.is_empty() || s.len() > 24 || !s.bytes().all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'-' | b'e' | b'E' | b'+')) {
         return None;
     }
     s.parse::<f64>().ok().filter(|v| v.is_finite())

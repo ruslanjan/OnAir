@@ -11,10 +11,7 @@ fn sentences() {
         ["Hello there.", "It is 3.5 degrees!", "Really?!", "Yes"]
     );
     assert_eq!(split_sentences("  ", 84), Vec::<String>::new());
-    assert_eq!(
-        split_sentences("今日は。元気ですか？", 84),
-        ["今日は。", "元気ですか？"]
-    );
+    assert_eq!(split_sentences("今日は。元気ですか？", 84), ["今日は。", "元気ですか？"]);
     let long = "one two three four five, six seven eight nine ten eleven twelve";
     let v = split_sentences(long, 30);
     assert_eq!(v[0], "one two three four five,");
@@ -33,19 +30,10 @@ fn source_style_and_standards() {
     assert!(!CaptionSource::Broadcast.show_generated(false));
     assert!(!CaptionSource::Generated.show_broadcast());
     assert!(CaptionSource::Auto.show_broadcast());
-    let s = CaptionStyle {
-        size_pct: 10,
-        bg_alpha: 300,
-        top: true,
-        lines: 9,
-    }
-    .clamped();
+    let s = CaptionStyle { size_pct: 10, bg_alpha: 300, top: true, lines: 9 }.clamped();
     assert_eq!((s.size_pct, s.bg_alpha, s.lines, s.top), (60, 100, 4, true));
     assert_eq!(CAPTION_STANDARDS.len(), 23);
-    assert_eq!(
-        caption_standard_of("lsb").unwrap().name,
-        "Amateur voice (SSB, FM)"
-    );
+    assert_eq!(caption_standard_of("lsb").unwrap().name, "Amateur voice (SSB, FM)");
     assert!(caption_standard_of("dvb").unwrap().tv);
     assert!(caption_standard_of("airband").is_none());
     assert!(caption_standard_of("marine_vhf").is_none());
@@ -77,15 +65,7 @@ fn track_cues_and_exports() {
     assert_eq!(t.clock(), 10.0);
     assert_eq!(t.clock_at(105_000), 5.0);
     // speech that started at the wall time 104 s is at the clock 4 s
-    assert_eq!(
-        t.add(&entry(
-            104_000,
-            4.0,
-            "Guten Tag. Wie geht es?",
-            "Good day. How are you?"
-        )),
-        2
-    );
+    assert_eq!(t.add(&entry(104_000, 4.0, "Guten Tag. Wie geht es?", "Good day. How are you?")), 2);
     assert_eq!(t.add(&entry(0, 1.0, "", "")), 0);
     let c = t.cues();
     assert_eq!(c.len(), 2);
@@ -101,10 +81,7 @@ fn track_cues_and_exports() {
     let vtt = t.vtt(4.0, 0.0, CaptionText::Both);
     assert!(vtt.starts_with("WEBVTT\n\n00:00:00.000 --> "));
     assert!(vtt.contains("Wie geht es?\nHow are you?\n"));
-    assert!(
-        t.srt(0.0, 0.0, CaptionText::Translation)
-            .contains("\nGood day.\n")
-    );
+    assert!(t.srt(0.0, 0.0, CaptionText::Translation).contains("\nGood day.\n"));
     // a recording that starts now does not have the earlier cues
     t.mark_origin();
     assert_eq!(t.srt(t.origin(), 0.0, CaptionText::AsSpoken), "");

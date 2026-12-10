@@ -48,22 +48,14 @@ fn csv_row(l: &str) -> Vec<String> {
 
 /// A column name without the `$` and `#` marks, in lower case.
 fn col_name(s: &str) -> String {
-    s.chars()
-        .filter(|c| !matches!(c, '$' | '#' | '\r' | '\u{feff}'))
-        .collect::<String>()
-        .trim()
-        .to_lowercase()
+    s.chars().filter(|c| !matches!(c, '$' | '#' | '\r' | '\u{feff}')).collect::<String>().trim().to_lowercase()
 }
 
 /// Read the file. An error when it has no ICAO column or no aircraft.
 pub fn parse_plane_alert(csv: &str) -> Result<Vec<PlaneAlertEntry>, String> {
     let mut lines = csv.lines();
     let header = lines.next().ok_or("the file is empty")?;
-    let col: BTreeMap<String, usize> = csv_row(header)
-        .iter()
-        .enumerate()
-        .map(|(i, h)| (col_name(h), i))
-        .collect();
+    let col: BTreeMap<String, usize> = csv_row(header).iter().enumerate().map(|(i, h)| (col_name(h), i)).collect();
     if !col.contains_key("icao") {
         return Err("no ICAO column: not a plane-alert-db file".into());
     }
@@ -73,17 +65,9 @@ pub fn parse_plane_alert(csv: &str) -> Result<Vec<PlaneAlertEntry>, String> {
             continue;
         }
         let r = csv_row(l);
-        let at = |name: &str| {
-            col.get(name)
-                .and_then(|&i| r.get(i))
-                .map(|s| s.trim().to_string())
-                .unwrap_or_default()
-        };
+        let at = |name: &str| col.get(name).and_then(|&i| r.get(i)).map(|s| s.trim().to_string()).unwrap_or_default();
         let hex = at("icao");
-        let Some(icao) = (hex.len() == 6)
-            .then(|| u32::from_str_radix(&hex, 16).ok())
-            .flatten()
-        else {
+        let Some(icao) = (hex.len() == 6).then(|| u32::from_str_radix(&hex, 16).ok()).flatten() else {
             continue;
         };
         out.push(PlaneAlertEntry {
@@ -94,11 +78,7 @@ pub fn parse_plane_alert(csv: &str) -> Result<Vec<PlaneAlertEntry>, String> {
             icao_type: at("icao type"),
             cmpg: at("cmpg"),
             category: at("category"),
-            tags: ["tag 1", "tag 2", "tag 3"]
-                .iter()
-                .map(|t| at(t))
-                .filter(|t| !t.is_empty())
-                .collect(),
+            tags: ["tag 1", "tag 2", "tag 3"].iter().map(|t| at(t)).filter(|t| !t.is_empty()).collect(),
         });
     }
     if out.is_empty() {
@@ -113,15 +93,8 @@ pub fn parse_plane_alert(csv: &str) -> Result<Vec<PlaneAlertEntry>, String> {
 pub fn plane_alert_lists(v: &[PlaneAlertEntry]) -> Vec<List> {
     let mut by_cat: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for p in v {
-        let cat = if p.category.is_empty() {
-            "Uncategorised"
-        } else {
-            p.category.as_str()
-        };
-        by_cat
-            .entry(cat)
-            .or_default()
-            .push(format!("{:06X}", p.icao));
+        let cat = if p.category.is_empty() { "Uncategorised" } else { p.category.as_str() };
+        by_cat.entry(cat).or_default().push(format!("{:06X}", p.icao));
     }
     by_cat
         .into_iter()
@@ -129,14 +102,7 @@ pub fn plane_alert_lists(v: &[PlaneAlertEntry]) -> Vec<List> {
         .map(|(n, (cat, mut values))| {
             values.sort();
             values.dedup();
-            List {
-                id: format!("pa-{}", n + 1),
-                name: format!("plane-alert: {cat}"),
-                kind: Kind::Aircraft,
-                enabled: false,
-                values,
-                tol_hz: 0.0,
-            }
+            List { id: format!("pa-{}", n + 1), name: format!("plane-alert: {cat}"), kind: Kind::Aircraft, enabled: false, values, tol_hz: 0.0 }
         })
         .collect()
 }
@@ -149,11 +115,7 @@ pub fn is_plane_alert_list(l: &List) -> bool {
 /// Put the lists of a new import in place of the old plane-alert lists.
 /// A category that was on stays on. Returns the number of aircraft.
 pub fn replace_plane_alert_lists(lists: &mut Vec<List>, new: Vec<List>) -> usize {
-    let on: Vec<String> = lists
-        .iter()
-        .filter(|l| is_plane_alert_list(l) && l.enabled)
-        .map(|l| l.name.clone())
-        .collect();
+    let on: Vec<String> = lists.iter().filter(|l| is_plane_alert_list(l) && l.enabled).map(|l| l.name.clone()).collect();
     lists.retain(|l| !is_plane_alert_list(l));
     let n = new.iter().map(|l| l.values.len()).sum();
     lists.extend(new.into_iter().map(|mut l| {

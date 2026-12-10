@@ -23,33 +23,14 @@ impl FileTime {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
-    fn GetProcessTimes(
-        process: *mut c_void,
-        creation: *mut FileTime,
-        exit: *mut FileTime,
-        kernel: *mut FileTime,
-        user: *mut FileTime,
-    ) -> i32;
+    fn GetProcessTimes(process: *mut c_void, creation: *mut FileTime, exit: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
 }
 
 /// Kernel + user CPU seconds of this process.
 pub fn process_cpu_seconds() -> Option<f64> {
-    let (mut creation, mut exit, mut kernel, mut user) = (
-        FileTime::default(),
-        FileTime::default(),
-        FileTime::default(),
-        FileTime::default(),
-    );
+    let (mut creation, mut exit, mut kernel, mut user) = (FileTime::default(), FileTime::default(), FileTime::default(), FileTime::default());
     // SAFETY: the pseudo handle of the current process is always valid, and
     // the four pointers are to FILETIME-shaped values that live for the call.
-    let ok = unsafe {
-        GetProcessTimes(
-            GetCurrentProcess(),
-            &mut creation,
-            &mut exit,
-            &mut kernel,
-            &mut user,
-        )
-    };
+    let ok = unsafe { GetProcessTimes(GetCurrentProcess(), &mut creation, &mut exit, &mut kernel, &mut user) };
     (ok != 0).then(|| kernel.seconds() + user.seconds())
 }

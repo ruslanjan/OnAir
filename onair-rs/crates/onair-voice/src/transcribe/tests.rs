@@ -18,13 +18,7 @@ struct Fake {
 }
 
 fn fake(text: &'static str) -> Arc<Fake> {
-    Arc::new(Fake {
-        text,
-        english: "",
-        lang: "",
-        english_only: true,
-        calls: Mutex::new(Vec::new()),
-    })
+    Arc::new(Fake { text, english: "", lang: "", english_only: true, calls: Mutex::new(Vec::new()) })
 }
 
 impl SpeechEngine for Fake {
@@ -68,27 +62,11 @@ fn filters() {
     let mut t = "a".repeat(100);
     assert_eq!(filter_hallucination(&mut t, &r, 1.0, &c), Some("too fast"));
     let mut t = "hello there".to_owned();
-    let bad = SpeechResult {
-        avg_logprob: -2.0,
-        ..Default::default()
-    };
-    assert_eq!(
-        filter_hallucination(&mut t, &bad, 1.0, &c),
-        Some("low confidence")
-    );
-    let ns = SpeechResult {
-        avg_logprob: -1.2,
-        no_speech_prob: 0.9,
-        ..Default::default()
-    };
-    assert_eq!(
-        filter_hallucination(&mut t, &ns, 1.0, &c),
-        Some("no speech")
-    );
-    assert_eq!(
-        strip_times("[00:00:00.000 --> 00:00:02.000]   Hello"),
-        "Hello"
-    );
+    let bad = SpeechResult { avg_logprob: -2.0, ..Default::default() };
+    assert_eq!(filter_hallucination(&mut t, &bad, 1.0, &c), Some("low confidence"));
+    let ns = SpeechResult { avg_logprob: -1.2, no_speech_prob: 0.9, ..Default::default() };
+    assert_eq!(filter_hallucination(&mut t, &ns, 1.0, &c), Some("no speech"));
+    assert_eq!(strip_times("[00:00:00.000 --> 00:00:02.000]   Hello"), "Hello");
 }
 
 fn src(mode: &str, domain: &str) -> SourceInfo {
@@ -113,13 +91,7 @@ fn say(t: &Transcriber, s: &SourceInfo, t0: i64) {
 #[test]
 fn end_to_end_with_a_fake_engine() {
     let store = Arc::new(TranscriptStore::new());
-    let t = Transcriber::new(
-        TranscribeConfig {
-            enabled: true,
-            ..Default::default()
-        },
-        store.clone(),
-    );
+    let t = Transcriber::new(TranscribeConfig { enabled: true, ..Default::default() }, store.clone());
     let s = src("airband", "aviation");
     say(&t, &s, 1000); // no engine yet: nothing is taken
     // the audio is cut on another thread: it must be cut before the engine
@@ -127,9 +99,7 @@ fn end_to_end_with_a_fake_engine() {
     assert!(t.wait_idle(Duration::from_secs(10)));
     let f = fake("Speedbird 4 7 2 contact London");
     t.set_engine(Some(f.clone()));
-    t.set_resolver(Some(Box::new(|h| {
-        (h.key == "BAW472").then(|| "400ABC".to_owned())
-    })));
+    t.set_resolver(Some(Box::new(|h| (h.key == "BAW472").then(|| "400ABC".to_owned()))));
     let seen = Arc::new(AtomicU64::new(0));
     let seen2 = seen.clone();
     t.set_on_entry(Some(Box::new(move |e| {
@@ -140,22 +110,8 @@ fn end_to_end_with_a_fake_engine() {
     assert!(t.wait_idle(Duration::from_secs(10)));
     let e = store.find(&TranscriptFilter::default(), 0);
     assert_eq!(e.len(), 2, "{:?}", t.stats());
-    assert_eq!(
-        (
-            e[0].callsign.as_str(),
-            e[0].speaker.as_str(),
-            e[0].aircraft.as_str()
-        ),
-        ("BAW472", "ATC", "400ABC")
-    );
-    assert_eq!(
-        (
-            e[0].mode.as_str(),
-            e[0].channel.as_str(),
-            e[0].lang.as_str()
-        ),
-        ("airband", "118.700 Tower", "en")
-    );
+    assert_eq!((e[0].callsign.as_str(), e[0].speaker.as_str(), e[0].aircraft.as_str()), ("BAW472", "ATC", "400ABC"));
+    assert_eq!((e[0].mode.as_str(), e[0].channel.as_str(), e[0].lang.as_str()), ("airband", "118.700 Tower", "en"));
     assert_eq!((e[1].turn, e[0].turn), (1, 2));
     assert!(e[0].confidence_available && e[0].confidence > 0.8);
     assert_eq!(seen.load(Ordering::Relaxed), e[0].id);
@@ -197,27 +153,15 @@ fn translation_pass_and_its_guard() {
     {
         let calls = f.calls.lock().unwrap();
         assert_eq!(calls.len(), 2);
-        assert_eq!(
-            (calls[0].language.as_str(), calls[0].translate),
-            ("auto", false)
-        );
-        assert_eq!(
-            (calls[1].language.as_str(), calls[1].translate),
-            ("de", true)
-        );
+        assert_eq!((calls[0].language.as_str(), calls[0].translate), ("auto", false));
+        assert_eq!((calls[1].language.as_str(), calls[1].translate), ("de", true));
         assert_eq!(calls[0].prompt, "");
     }
     // an engine that is slower than the guard allows: no second pass
-    t.configure(TranscribeConfig {
-        translate_max_rtf: 0.0,
-        ..cfg
-    });
+    t.configure(TranscribeConfig { translate_max_rtf: 0.0, ..cfg });
     say(&t, &s, 10_000);
     assert!(t.wait_idle(Duration::from_secs(10)));
-    assert_eq!(
-        store.find(&TranscriptFilter::default(), 1)[0].translation,
-        ""
-    );
+    assert_eq!(store.find(&TranscriptFilter::default(), 1)[0].translation, "");
     let st = t.stats();
     assert_eq!((st.translated, st.translate_skipped), (1, 1));
 }
@@ -239,20 +183,14 @@ fn routes_and_prompts() {
         route("*", true, "audio", "general", "Audio"),
     ];
     let a = resolve(&r, "airband", 118.7e6).unwrap();
-    assert_eq!(
-        (a.mode.as_str(), a.channel.as_str(), a.domain.as_str()),
-        ("airband", "118.700", "aviation")
-    );
+    assert_eq!((a.mode.as_str(), a.channel.as_str(), a.domain.as_str()), ("airband", "118.700", "aviation"));
     assert!(resolve(&r, "marine_vhf", 156.8e6).is_none());
     assert!(resolve(&r, "fm", 100e6).is_none());
     let o = resolve(&r, "nfm", 145.5e6).unwrap();
     assert_eq!((o.mode.as_str(), o.channel.as_str()), ("audio", "Audio"));
     assert_ne!(o.key, resolve(&r, "nfm", 145.6e6).unwrap().key);
     assert_ne!(a.key, resolve(&r, "nfm", 118.7e6).unwrap().key);
-    assert!(
-        resolve(&r[..3], "nfm", 145.5e6).is_none(),
-        "no rule: not fed"
-    );
+    assert!(resolve(&r[..3], "nfm", 145.5e6).is_none(), "no rule: not fed");
     assert!(resolve(&r, "", 1.0).is_none());
     assert!(prompt_for("marine", "").starts_with("Marine VHF radio."));
     assert_eq!(prompt_for("general", "Vilnius"), "Vilnius");
@@ -280,41 +218,23 @@ fn whisper_full_json() {
 fn programs() {
     let e = ExternalEngine::new(
         "/bin/sh",
-        &[
-            "-c",
-            "test -s \"$0\" && echo '[00:00:00.000 --> 00:00:01.000]  hello {lang} {task}'",
-            "{wav}",
-        ],
+        &["-c", "test -s \"$0\" && echo '[00:00:00.000 --> 00:00:01.000]  hello {lang} {task}'", "{wav}"],
     );
-    let r = e
-        .transcribe(&[0.1; 1600], &SpeechOptions::default())
-        .unwrap();
+    let r = e.transcribe(&[0.1; 1600], &SpeechOptions::default()).unwrap();
     assert_eq!(r.text, "hello en transcribe");
     assert!(!r.confidence_available);
     let bad = ExternalEngine::new("/nonexistent/whisper", &[]);
-    assert!(
-        bad.transcribe(&[0.0; 10], &SpeechOptions::default())
-            .is_err()
-    );
+    assert!(bad.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
     let fail = ExternalEngine::new("/bin/sh", &["-c", "exit 3"]);
-    assert!(
-        fail.transcribe(&[0.0; 10], &SpeechOptions::default())
-            .is_err()
-    );
+    assert!(fail.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
     // the shell can leave `sleep` behind with the output pipe open: the
     // engine must not wait for it (`sleep 30; :` makes the shell always
     // start `sleep` as a second process)
     let slow = ExternalEngine::new("/bin/sh", &["-c", "sleep 30; :"]);
     slow.abort();
     let t0 = Instant::now();
-    assert!(
-        slow.transcribe(&[0.0; 10], &SpeechOptions::default())
-            .is_err()
-    );
-    assert!(
-        t0.elapsed() < Duration::from_secs(5),
-        "an aborted engine returns at once"
-    );
+    assert!(slow.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
+    assert!(t0.elapsed() < Duration::from_secs(5), "an aborted engine returns at once");
     // a stop that comes when `sleep` runs already
     let late = ExternalEngine::new("/bin/sh", &["-c", "sleep 30; :"]);
     let t0 = Instant::now();
@@ -323,15 +243,9 @@ fn programs() {
             std::thread::sleep(Duration::from_millis(300));
             late.abort();
         });
-        assert!(
-            late.transcribe(&[0.0; 10], &SpeechOptions::default())
-                .is_err()
-        );
+        assert!(late.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
     });
-    assert!(
-        t0.elapsed() < Duration::from_secs(5),
-        "a left process does not hold the engine"
-    );
+    assert!(t0.elapsed() < Duration::from_secs(5), "a left process does not hold the engine");
 
     // a stand-in for whisper-cli: it writes the full JSON file and shows
     // the arguments it got
@@ -348,52 +262,24 @@ fn programs() {
     let model = dir.join("ggml-base.bin");
     let w = WhisperCli::new(&prog, &model);
     assert!(!w.english_only());
-    let o = SpeechOptions {
-        language: "auto".into(),
-        translate: true,
-        prompt: "Vilnius".into(),
-        threads: 3,
-    };
-    assert!(
-        w.transcribe(&[0.1; 1600], &o)
-            .unwrap_err()
-            .contains("not there")
-    );
+    let o = SpeechOptions { language: "auto".into(), translate: true, prompt: "Vilnius".into(), threads: 3 };
+    assert!(w.transcribe(&[0.1; 1600], &o).unwrap_err().contains("not there"));
     std::fs::write(&model, b"x").unwrap();
     let r = w.transcribe(&[0.1; 1600], &o).unwrap();
     assert_eq!(r.lang, "lt");
     assert!((r.confidence - 0.5).abs() < 1e-6);
-    for part in [
-        "-l auto",
-        "-t 3",
-        "-mc 0",
-        "-np",
-        "-nt",
-        "-sns",
-        "-ojf",
-        "-tr",
-        "--prompt Vilnius",
-        "ggml-base.bin",
-    ] {
+    for part in ["-l auto", "-t 3", "-mc 0", "-np", "-nt", "-sns", "-ojf", "-tr", "--prompt Vilnius", "ggml-base.bin"] {
         assert!(r.text.contains(part), "{part} is not in {}", r.text);
     }
     let en = WhisperCli::new(&prog, dir.join("ggml-base.en.bin"));
     std::fs::write(dir.join("ggml-base.en.bin"), b"x").unwrap();
     assert!(en.english_only());
     let r = en.transcribe(&[0.1; 1600], &o).unwrap();
-    assert!(
-        r.text.contains("-l en") && !r.text.contains("-tr"),
-        "{}",
-        r.text
-    );
+    assert!(r.text.contains("-l en") && !r.text.contains("-tr"), "{}", r.text);
     let left: Vec<_> = std::fs::read_dir(std::env::temp_dir())
         .unwrap()
         .flatten()
-        .filter(|e| {
-            e.file_name()
-                .to_string_lossy()
-                .starts_with(&format!("onair-stt-{}-", std::process::id()))
-        })
+        .filter(|e| e.file_name().to_string_lossy().starts_with(&format!("onair-stt-{}-", std::process::id())))
         .collect();
     assert!(left.is_empty(), "temporary files stay: {left:?}");
     let _ = std::fs::remove_dir_all(&dir);

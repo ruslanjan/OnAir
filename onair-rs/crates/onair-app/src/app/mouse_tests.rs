@@ -21,13 +21,7 @@ impl Rig {
     fn new() -> Rig {
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
-        let mut app = OnAirApp::new(
-            &cc,
-            Options {
-                no_engine: true,
-                ..Options::default()
-            },
-        );
+        let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
         app.s.center = 100e6;
         app.s.tune_step = 10_000.0;
         app.snap = Arc::new(Snapshot {
@@ -38,13 +32,7 @@ impl Rig {
             spectrum: vec![-95.0; 4096],
             ..Snapshot::default()
         });
-        let mut rig = Rig {
-            ctx,
-            app,
-            frame: eframe::Frame::_new_kittest(),
-            seq: 0,
-            mods: Modifiers::NONE,
-        };
+        let mut rig = Rig { ctx, app, frame: eframe::Frame::_new_kittest(), seq: 0, mods: Modifiers::NONE };
         rig.run(vec![]);
         rig.run(vec![]);
         rig
@@ -55,9 +43,7 @@ impl Rig {
         Arc::make_mut(&mut self.app.snap).spectrum_seq = self.seq;
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 840.0))),
-            events: std::iter::once(Event::ModifiersChanged(self.mods))
-                .chain(events)
-                .collect(),
+            events: std::iter::once(Event::ModifiersChanged(self.mods)).chain(events).collect(),
             ..Default::default()
         };
         let (app, frame) = (&mut self.app, &mut self.frame);
@@ -70,12 +56,7 @@ impl Rig {
     }
 
     fn button(&mut self, p: Pos2, button: PointerButton, pressed: bool) {
-        self.run(vec![Event::PointerButton {
-            pos: p,
-            button,
-            pressed,
-            modifiers: self.mods,
-        }]);
+        self.run(vec![Event::PointerButton { pos: p, button, pressed, modifiers: self.mods }]);
     }
 
     fn click(&mut self, p: Pos2) {
@@ -97,13 +78,7 @@ impl Rig {
 
     fn wheel(&mut self, p: Pos2, notches: f32) {
         self.move_to(p);
-        self.run(vec![Event::MouseWheel {
-            unit: MouseWheelUnit::Line,
-            delta: vec2(0.0, notches),
-            phase: TouchPhase::Move,
-            source: egui::MouseWheelSource::Wheel,
-            modifiers: self.mods,
-        }]);
+        self.run(vec![Event::MouseWheel { unit: MouseWheelUnit::Line, delta: vec2(0.0, notches), phase: TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: self.mods }]);
         // egui smooths the wheel over some frames
         for _ in 0..30 {
             self.run(vec![]);
@@ -240,17 +215,9 @@ fn divider_and_level_slider() {
     let s = r.app.geom.max_slider.unwrap();
     // the handle is at the value: find its y on the slider (-150 .. 20 dB, top = 20)
     let y = s.bottom() - (top + 150.0) / 170.0 * s.height();
-    r.drag(
-        pos2(s.center().x, y),
-        pos2(s.center().x, y + 30.0),
-        PointerButton::Primary,
-    );
+    r.drag(pos2(s.center().x, y), pos2(s.center().x, y + 30.0), PointerButton::Primary);
     assert!(!r.app.s.auto_range);
-    assert!(
-        r.app.s.spec_max_db < top - 5.0,
-        "{} {top}",
-        r.app.s.spec_max_db
-    );
+    assert!(r.app.s.spec_max_db < top - 5.0, "{} {top}", r.app.s.spec_max_db);
     assert!(r.app.s.spec_min_db < r.app.s.spec_max_db - 4.9);
 }
 
@@ -258,10 +225,7 @@ fn divider_and_level_slider() {
 fn scale_drag_moves_the_radio() {
     let mut r = Rig::new();
     let s = r.app.geom.scale.unwrap();
-    let (a, b) = (
-        pos2(r.x(100.4e6), s.center().y),
-        pos2(r.x(100.0e6), s.center().y),
-    );
+    let (a, b) = (pos2(r.x(100.4e6), s.center().y), pos2(r.x(100.0e6), s.center().y));
     // a file has no centre to move
     r.app.s.source.kind = SourceType::File;
     r.drag(a, b, PointerButton::Primary);
@@ -305,10 +269,7 @@ fn right_click_menu_identifies_the_signal() {
     let g = &r.app.geom;
     let axis = super::central::test_axis(g.view.unwrap(), g.x);
     let (lo, hi) = r.app.identify_region_for_test(axis, f);
-    assert!(
-        (430e3..=450e3).contains(&lo) && (550e3..=570e3).contains(&hi),
-        "{lo} {hi}"
-    );
+    assert!((430e3..=450e3).contains(&lo) && (550e3..=570e3).contains(&hi), "{lo} {hi}");
     // only noise: a small region around the pointer
     let (lo, hi) = r.app.identify_region_for_test(axis, 99.5e6);
     assert!(lo < -500e3 && hi > -500e3 && hi - lo < 120e3, "{lo} {hi}");

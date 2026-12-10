@@ -21,10 +21,7 @@ pub(super) struct ListsPanel {
 
 impl ListsPanel {
     pub(super) fn new(sh: Sh) -> Self {
-        ListsPanel {
-            sh,
-            group: String::new(),
-        }
+        ListsPanel { sh, group: String::new() }
     }
 }
 
@@ -57,109 +54,51 @@ impl Panel for ListsPanel {
             ui.group(|ui| {
                 ui.set_min_width(200.0);
                 ui.vertical(|ui| {
-                    if ui
-                        .selectable_label(
-                            self.group.is_empty(),
-                            format!("Hunt list  {}", list.items.len()),
-                        )
-                        .clicked()
-                    {
+                    if ui.selectable_label(self.group.is_empty(), format!("Hunt list  {}", list.items.len())).clicked() {
                         self.group.clear();
                     }
                     for (mode, n) in &groups {
-                        let name = if mode.is_empty() {
-                            "(no mode)"
-                        } else {
-                            mode.as_str()
-                        };
-                        if ui
-                            .selectable_label(
-                                self.group == *mode && !mode.is_empty(),
-                                format!("    {name}  {n}"),
-                            )
-                            .clicked()
-                        {
+                        let name = if mode.is_empty() { "(no mode)" } else { mode.as_str() };
+                        if ui.selectable_label(self.group == *mode && !mode.is_empty(), format!("    {name}  {n}")).clicked() {
                             self.group = mode.clone();
                         }
                     }
                 });
             });
             ui.vertical(|ui| {
-                let items: Vec<_> = list
-                    .items
-                    .iter()
-                    .filter(|i| self.group.is_empty() || i.mode == self.group)
-                    .collect();
+                let items: Vec<_> = list.items.iter().filter(|i| self.group.is_empty() || i.mode == self.group).collect();
                 ui.horizontal(|ui| {
                     ui.label(format!("Items {}", items.len()));
-                    if ui
-                        .add_enabled(!items.is_empty(), egui::Button::new("Hunt this list"))
-                        .on_hover_text("Start the hunt (Hunt tab) on these items")
-                        .clicked()
-                    {
+                    if ui.add_enabled(!items.is_empty(), egui::Button::new("Hunt this list")).on_hover_text("Start the hunt (Hunt tab) on these items").clicked() {
                         self.sh.get().hunt_request = Some(self.group.clone());
                     }
                     if bad > 0 {
                         ui.label(RichText::new(format!("{bad} bad lines skipped")).weak());
                     }
                 });
-                egui::Grid::new("scan-list-items")
-                    .striped(true)
-                    .num_columns(4)
-                    .spacing([18.0, 2.0])
-                    .show(ui, |ui| {
-                        for h in ["Frequency", "Mode", "Name", "Step"] {
-                            ui.label(RichText::new(h).strong());
+                egui::Grid::new("scan-list-items").striped(true).num_columns(4).spacing([18.0, 2.0]).show(ui, |ui| {
+                    for h in ["Frequency", "Mode", "Name", "Step"] {
+                        ui.label(RichText::new(h).strong());
+                    }
+                    ui.end_row();
+                    for it in &items {
+                        if it.is_range() {
+                            ui.label(format!("{:.4} - {:.4} MHz", it.lo_hz / 1e6, it.hi_hz / 1e6));
+                        } else {
+                            ui.label(format!("{:.4} MHz", it.freq_hz / 1e6));
                         }
+                        ui.label(&it.mode);
+                        ui.label(&it.name);
+                        ui.label(if it.is_range() { format!("{} kHz", (if it.step_hz > 0.0 { it.step_hz } else { list.step_hz }) / 1e3) } else { String::new() });
                         ui.end_row();
-                        for it in &items {
-                            if it.is_range() {
-                                ui.label(format!(
-                                    "{:.4} - {:.4} MHz",
-                                    it.lo_hz / 1e6,
-                                    it.hi_hz / 1e6
-                                ));
-                            } else {
-                                ui.label(format!("{:.4} MHz", it.freq_hz / 1e6));
-                            }
-                            ui.label(&it.mode);
-                            ui.label(&it.name);
-                            ui.label(if it.is_range() {
-                                format!(
-                                    "{} kHz",
-                                    (if it.step_hz > 0.0 {
-                                        it.step_hz
-                                    } else {
-                                        list.step_hz
-                                    }) / 1e3
-                                )
-                            } else {
-                                String::new()
-                            });
-                            ui.end_row();
-                        }
-                    });
+                    }
+                });
             });
         });
-        egui::CollapsingHeader::new("Edit the list (CSV)")
-            .id_salt("scan-lists-csv")
-            .show(ui, |ui| {
-                ui.label(
-                    RichText::new("freq_mhz,mode,name  or  lo_mhz-hi_mhz,mode,name,step_khz")
-                        .weak(),
-                );
-                ui.add(
-                    egui::TextEdit::multiline(&mut self.sh.get().list_csv)
-                        .code_editor()
-                        .desired_rows(8)
-                        .desired_width(f32::INFINITY),
-                );
-            });
-        ui.label(
-            RichText::new(
-                "Not ported yet: lists from the memory tags and the band plan ranges of a country.",
-            )
-            .weak(),
-        );
+        egui::CollapsingHeader::new("Edit the list (CSV)").id_salt("scan-lists-csv").show(ui, |ui| {
+            ui.label(RichText::new("freq_mhz,mode,name  or  lo_mhz-hi_mhz,mode,name,step_khz").weak());
+            ui.add(egui::TextEdit::multiline(&mut self.sh.get().list_csv).code_editor().desired_rows(8).desired_width(f32::INFINITY));
+        });
+        ui.label(RichText::new("Not ported yet: lists from the memory tags and the band plan ranges of a country.").weak());
     }
 }

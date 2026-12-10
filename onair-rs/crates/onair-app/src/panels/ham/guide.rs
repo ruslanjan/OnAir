@@ -95,16 +95,10 @@ impl Panel for GuidePanel {
     }
     fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
         for (i, (title, body)) in GUIDE.iter().enumerate() {
-            egui::CollapsingHeader::new(*title)
-                .id_salt(("ham_guide", i))
-                .default_open(i == 0)
-                .show(ui, |ui| {
-                    ui.label(*body);
-                });
+            egui::CollapsingHeader::new(*title).id_salt(("ham_guide", i)).default_open(i == 0).show(ui, |ui| {
+                ui.label(*body);
+            });
         }
-        egui::CollapsingHeader::new("Keyboard shortcuts")
-            .id_salt("ham_guide_keys")
-            .default_open(true)
-            .show(ui, shortcuts_ui);
+        egui::CollapsingHeader::new("Keyboard shortcuts").id_salt("ham_guide_keys").default_open(true).show(ui, shortcuts_ui);
     }
 }

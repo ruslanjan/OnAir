@@ -9,9 +9,9 @@
 //! between the station's subtitles and the generated ones, the caption look
 //! and the list of the modes that can have captions.
 
+mod track;
 #[cfg(test)]
 mod tests;
-mod track;
 
 pub use track::{CaptionCue, CaptionTrack};
 
@@ -176,12 +176,7 @@ pub const CAPTION_STANDARDS: [CaptionStandard; 23] = [
     std("dtmb", "DTMB TV", &["dtmb"], true),
     std("analog_tv", "Analog TV", &["analog_tv"], true),
     std("mac", "MAC TV", &["mac"], true),
-    std(
-        "amateur",
-        "Amateur voice (SSB, FM)",
-        &["usb", "lsb", "nfm", "simplex_fm"],
-        false,
-    ),
+    std("amateur", "Amateur voice (SSB, FM)", &["usb", "lsb", "nfm", "simplex_fm"], false),
     std("qo100", "QO-100", &["qo_100"], false),
     std("dmr", "DMR", &["dmr"], false),
     std("nxdn", "NXDN", &["nxdn"], false),
