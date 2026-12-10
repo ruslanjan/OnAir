@@ -73,7 +73,7 @@ impl TrunkingPanel {
     }
 
     fn import(&mut self, access: bool) {
-        let Some(p) = rfd::FileDialog::new().add_filter("CSV", &["csv", "txt"]).pick_file() else { return };
+        let Some(p) = crate::filedlg::FileDialog::new().add_filter("CSV", &["csv", "txt"]).pick_file() else { return };
         let text = match std::fs::read_to_string(&p) {
             Ok(t) => t,
             Err(e) => return self.msg = format!("Cannot read {}: {e}", p.display()),

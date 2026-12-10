@@ -3080,7 +3080,7 @@ dependencies = [
 
 [[package]]
 name = "onair-ais-phy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "onair-core",
  "onair-dsp",
@@ -3088,9 +3088,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "onair-app"
-version = "0.1.0"
+name = "onair-android"
+version = "0.2.0"
 dependencies = [
+ "onair-app",
+]
+
+[[package]]
+name = "onair-app"
+version = "0.2.0"
+dependencies = [
+ "android-activity",
  "chrono",
  "crossbeam-channel",
  "eframe",
@@ -3098,7 +3106,11 @@ dependencies = [
  "egui_kittest",
  "egui_plot",
  "env_logger",
+ "jni",
+ "libc",
  "log",
+ "miniz_oxide 0.8.9",
+ "ndk-context",
  "onair-audio",
  "onair-codecs",
  "onair-core",
@@ -3130,7 +3142,7 @@ dependencies = [
 
 [[package]]
 name = "onair-audio"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cpal",
  "crossbeam-channel",
@@ -3146,7 +3158,7 @@ dependencies = [
 
 [[package]]
 name = "onair-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -3164,11 +3176,11 @@ dependencies = [
 
 [[package]]
 name = "onair-codec-fake"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "onair-codecs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "libloading 0.9.1",
@@ -3181,7 +3193,7 @@ dependencies = [
 
 [[package]]
 name = "onair-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "num-complex",
  "serde",
@@ -3191,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "onair-dsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nnnoiseless",
  "num-complex",
@@ -3203,7 +3215,7 @@ dependencies = [
 
 [[package]]
 name = "onair-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cpal",
  "crossbeam-channel",
@@ -3218,14 +3230,14 @@ dependencies = [
 
 [[package]]
 name = "onair-fec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "onair_fec",
 ]
 
 [[package]]
 name = "onair-geo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossbeam-channel",
  "onair-core",
@@ -3238,7 +3250,7 @@ dependencies = [
 
 [[package]]
 name = "onair-ham"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "num-complex",
  "onair-core",
@@ -3249,7 +3261,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-airband"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3259,7 +3271,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-atsc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3271,7 +3283,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-atsc3"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "miniz_oxide 0.8.9",
@@ -3285,7 +3297,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-atv"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3298,7 +3310,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-bgan"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "miniz_oxide 0.8.9",
@@ -3311,7 +3323,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-cell"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "encoding_rs",
  "log",
@@ -3323,7 +3335,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-chanvoice"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3336,7 +3348,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-cishf"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3347,7 +3359,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-cmmb"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3360,7 +3372,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-cubesat"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3371,7 +3383,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-cw"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3381,7 +3393,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dab"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3398,7 +3410,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dect"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3407,7 +3419,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dgps"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3419,7 +3431,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dji"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3431,7 +3443,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dmr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3445,7 +3457,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-drm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jpeg-decoder",
  "log",
@@ -3460,7 +3472,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dtmb"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3473,7 +3485,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dvbc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3485,7 +3497,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dvbs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "miniz_oxide 0.8.9",
@@ -3500,7 +3512,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dvbsh"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3512,7 +3524,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-dvbt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3525,7 +3537,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-fldigi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "codec2",
  "jpeg-decoder",
@@ -3538,7 +3550,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-fy3"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3549,7 +3561,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-fygeo"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hayro-jpeg2000",
  "jpeg-decoder",
@@ -3565,7 +3577,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-general"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "codec2",
  "log",
@@ -3578,7 +3590,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-globalstar"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3588,7 +3600,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-gnss"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3598,7 +3610,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-halow"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3610,7 +3622,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-hamsci"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3621,7 +3633,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-hdr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jpeg-decoder",
  "log",
@@ -3635,7 +3647,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-hfbeacon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3650,7 +3662,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-hfdl"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3666,7 +3678,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-hfutil"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3679,7 +3691,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-ifkp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3690,7 +3702,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-iridium"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3702,7 +3714,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-isdbt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "encoding_rs",
  "log",
@@ -3716,7 +3728,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-ism"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3727,7 +3739,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-kaal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3739,7 +3751,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-kaws"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3751,7 +3763,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-marine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3765,7 +3777,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-mesh"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "ctr",
@@ -3782,7 +3794,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-modebuilder"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3793,7 +3805,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-mpt1327"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3804,7 +3816,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-nrf24"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3814,7 +3826,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-pactor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3828,7 +3840,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-pager"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3840,7 +3852,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-plugins"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3850,7 +3862,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-sarsat"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3864,7 +3876,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-satmisc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3876,7 +3888,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-sd3"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hayro-jpeg2000",
  "log",
@@ -3891,7 +3903,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-sferics"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hmac",
  "log",
@@ -3904,7 +3916,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-sonde"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3916,7 +3928,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-ssdv"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jpeg-decoder",
  "jpeg-encoder",
@@ -3929,7 +3941,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-tdscdma"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -3942,7 +3954,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-tvcore"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "cbc",
@@ -3959,7 +3971,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-uplink"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3971,7 +3983,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-vdl2"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3984,7 +3996,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-wb"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -3994,7 +4006,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-wifi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -4006,7 +4018,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-wsjt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -4017,7 +4029,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-wxsat"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jpeg-decoder",
  "log",
@@ -4030,7 +4042,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-x40a"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -4040,7 +4052,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-x40b"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -4051,7 +4063,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-x40c"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -4060,7 +4072,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-xband"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -4071,7 +4083,7 @@ dependencies = [
 
 [[package]]
 name = "onair-mode-zigbee"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "log",
@@ -4087,7 +4099,7 @@ dependencies = [
 
 [[package]]
 name = "onair-modes"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "num-complex",
@@ -4171,7 +4183,7 @@ dependencies = [
 
 [[package]]
 name = "onair-plugin"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -4185,14 +4197,14 @@ dependencies = [
 
 [[package]]
 name = "onair-prop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "onair-remote"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "clap",
@@ -4216,7 +4228,7 @@ dependencies = [
 
 [[package]]
 name = "onair-rig"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "onair-core",
@@ -4225,7 +4237,7 @@ dependencies = [
 
 [[package]]
 name = "onair-scan"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossbeam-channel",
  "onair-core",
@@ -4238,7 +4250,7 @@ dependencies = [
 
 [[package]]
 name = "onair-sdr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cpal",
  "log",
@@ -4250,7 +4262,7 @@ dependencies = [
 
 [[package]]
 name = "onair-source"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "nusb",
@@ -4261,7 +4273,7 @@ dependencies = [
 
 [[package]]
 name = "onair-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crc32fast",
  "crossbeam-channel",
@@ -4277,7 +4289,7 @@ dependencies = [
 
 [[package]]
 name = "onair-tools"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossbeam-channel",
  "log",
@@ -4292,7 +4304,7 @@ dependencies = [
 
 [[package]]
 name = "onair-tx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cpal",
  "log",
@@ -4313,7 +4325,7 @@ dependencies = [
 
 [[package]]
 name = "onair-videogen"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fontdue",
  "image",
@@ -4324,7 +4336,7 @@ dependencies = [
 
 [[package]]
 name = "onair-voice"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "crossbeam-channel",
@@ -4342,7 +4354,7 @@ dependencies = [
 
 [[package]]
 name = "onair-wide"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossbeam-channel",
  "log",

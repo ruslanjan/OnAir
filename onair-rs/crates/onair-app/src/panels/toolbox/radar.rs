@@ -309,7 +309,7 @@ impl RadarPanel {
             let pick = |path: &mut String, what: &str, ui: &mut Ui| {
                 ui.horizontal(|ui| {
                     if ui.button(what).clicked()
-                        && let Some(p) = rfd::FileDialog::new().add_filter("cf32", &["cf32", "raw", "bin", "iq"]).pick_file()
+                        && let Some(p) = crate::filedlg::FileDialog::new().add_filter("cf32", &["cf32", "raw", "bin", "iq"]).pick_file()
                     {
                         *path = p.display().to_string();
                     }

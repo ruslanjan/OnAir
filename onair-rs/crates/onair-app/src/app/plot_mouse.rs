@@ -93,6 +93,10 @@ impl OnAirApp {
         if k <= 0.0 {
             return;
         }
+        // fingers on a touch screen have their own rules (`plot_touch`)
+        if self.plot_touch(ui, resp, band, axis, max_zoom) {
+            return;
+        }
         if self.identify_tool {
             // the Identify tool takes the click: it does not tune
             if resp.clicked_by(PointerButton::Primary)

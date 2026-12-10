@@ -181,6 +181,13 @@ impl OnAirApp {
     /// The items of the View menu after the theme.
     pub(super) fn view_items(&mut self, ui: &mut Ui) {
         ui.checkbox(&mut self.s.prefs.touch, "Touch interface").on_hover_text("Larger buttons, sliders and scroll bars, for a touch screen or a small screen");
+        ui.menu_button("Phone layout", |ui| {
+            for p in crate::prefs::PhoneLayout::ALL {
+                ui.radio_value(&mut self.s.prefs.phone, p, p.name());
+            }
+        })
+        .response
+        .on_hover_text("One column with tabs at the bottom. Automatic: on a phone and in a narrow window.");
         ui.menu_button("Text", |ui| {
             for (name, scale) in TEXT_SIZES {
                 ui.radio_value(&mut self.s.ui_scale, *scale, *name);

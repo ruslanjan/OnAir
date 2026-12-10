@@ -177,7 +177,7 @@ impl FrequenciesPanel {
     }
 
     fn import_file(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::filedlg::FileDialog::new()
             .set_title("Import frequencies")
             .add_filter("Frequency lists", &["json", "csv", "txt"])
             .pick_file()
@@ -191,7 +191,7 @@ impl FrequenciesPanel {
     }
 
     fn export(&mut self, name: &str, text: String) {
-        if let Some(path) = rfd::FileDialog::new()
+        if let Some(path) = crate::filedlg::FileDialog::new()
             .set_title("Export frequencies")
             .set_file_name(name)
             .save_file()

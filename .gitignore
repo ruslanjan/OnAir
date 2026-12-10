@@ -54,3 +54,7 @@ legacy/sdk/rust/**/Cargo.lock
 .ci*.log
 legacy/ios/OnAir.xcodeproj/
 legacy/ios/build/
+# *.cu8
+# *.sigmf
+# iqrecordings/ 
+codecs/

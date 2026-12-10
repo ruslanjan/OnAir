@@ -37,6 +37,9 @@ plugin have the same id, the native file is used.
 
 The first folder that has the file is used:
 
+On Android the app has one codecs folder, in its internal storage. Import the files in the app ("Build the plug-ins for
+Android" below); [`ANDROID.md`](ANDROID.md) has the details.
+
 1. The user folder: `%LOCALAPPDATA%\RustyAirSDR\codecs` (Windows), `~/Library/Application Support/RustyAirSDR/codecs` (macOS),
    `~/.local/share/rustyairsdr/codecs` (Linux). `RUSTYAIRSDR_DATA_DIR` changes it.
 2. The extra folder of the settings (Help > Voice codecs), or `--codecs <dir>` of `rustyairsdr-cli`.
@@ -84,6 +87,57 @@ bash tools/codec-builder/build-codecs.sh --ids all [--yes] [--out <folder>] [--s
 ```
 
 After the build, press Rescan in Help > Voice codecs. A restart is not necessary.
+
+## Build the plug-ins for Android
+
+A phone cannot build the plug-ins. Build them on a computer (Linux or macOS) and import them in the app.
+
+You need: `git`, `cmake`, `zip` and the Android NDK, r27 or later (Android Studio > SDK Manager > SDK Tools > NDK, or
+the zip from <https://developer.android.com/ndk/downloads>). The helper finds the newest NDK in the usual SDK folders
+(`~/Android/Sdk/ndk` on Linux, `~/Library/Android/sdk/ndk` on macOS). For an NDK in another folder, set
+`ANDROID_NDK_HOME` to that folder (the one that contains `build` and `toolchains`). On Windows, run the helper in WSL
+with the Linux NDK. Run the same helper with `--android` in the OnAir source folder:
+
+```
+export ANDROID_NDK_HOME=~/Android/Sdk/ndk/27.2.12479018      # your NDK folder
+bash tools/codec-builder/build-codecs.sh --android --ids all
+```
+
+The helper shows the notice, asks before it downloads the source, and builds the five plug-ins for 64-bit ARM
+(`arm64-v8a`, Android 8.0 and later, aligned for 16 kB pages). The result is the folder `onair-codecs-android` and the
+file `onair-codecs-android.zip` in the current folder.
+
+Install on the phone:
+
+1. Copy `onair-codecs-android.zip` to the phone (USB cable, or a cloud folder).
+2. In RustyAirSDR: **More > Help > Voice codecs > Import .so or .zip…**, and pick the zip.
+3. A line at the bottom of the screen tells which files were installed and which were refused, with the reason.
+   The table of the window then shows "working" for each codec.
+
+The app checks each file before it copies it: the name, that it is a 64-bit ARM library, and that it was built for
+Android. A library from a desktop Linux (also Linux on ARM) is refused, because Android cannot load it.
+
+### One library in place of the plug-ins (as OnAir SDR for Android)
+
+RustyAirSDR also uses `libmbe-neo.so` (mbelib-neo) or `libmbe.so` (mbelib) directly, on each system: a file with this
+name in a codecs folder gives the ids `ambe2`, `ambe`, `imbe` and `ysf`. A zip that you made for OnAir SDR on Android
+thus works without change. TETRA voice needs the plug-in `onair-codec-tetra`. A plug-in file of an id is used before
+the library. To build only the library for Android:
+
+```
+git clone https://github.com/arancormonk/mbelib-neo && cd mbelib-neo
+cmake -S . -B build-android -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+      -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 \
+      -DBUILD_SHARED_LIBS=ON -DMBELIB_BUILD_TESTS=OFF -DMBELIB_BUILD_EXAMPLES=OFF -DMBELIB_WARNINGS_AS_ERRORS=OFF \
+      -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+cmake --build build-android
+```
+
+Take `build-android/libmbe-neo.so` (keep the name), put it in a zip or copy it as it is, and import it as above.
+
+The `--android` build of the helper and the import on a phone were not tested when this was written (no NDK and no
+phone were available).
 
 ## TETRA voice
 

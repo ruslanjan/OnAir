@@ -332,14 +332,14 @@ impl GalleryPanel {
             let name = format!("{}.png", it.id);
             if ui.small_button("Save PNG…").on_hover_text("The picture as shown, with the corrections").clicked()
                 && let Some(v) = &self.view
-                && let Some(path) = rfd::FileDialog::new().set_title("Save the picture").set_file_name(&name).add_filter("PNG", &["png"]).save_file()
+                && let Some(path) = crate::filedlg::FileDialog::new().set_title("Save the picture").set_file_name(&name).add_filter("PNG", &["png"]).save_file()
             {
                 let mut px = v.px.clone();
                 self.saved.enhance.apply(&mut px.rgba);
                 self.worker.send(Job::Export { path, px });
             }
             if ui.small_button("Save original…").on_hover_text("The picture file as received, in full size").clicked()
-                && let Some(to) = rfd::FileDialog::new().set_title("Save the picture").set_file_name(&name).add_filter("PNG", &["png"]).save_file()
+                && let Some(to) = crate::filedlg::FileDialog::new().set_title("Save the picture").set_file_name(&name).add_filter("PNG", &["png"]).save_file()
             {
                 let from = self.dir().join(it.file());
                 self.worker.send(Job::Copy { from, to });

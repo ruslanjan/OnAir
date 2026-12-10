@@ -158,7 +158,7 @@ impl Panel for BandPlansPanel {
         }
         ui.horizontal(|ui| {
             if ui.button("Import a plan (CSV / JSON)...").clicked()
-                && let Some(path) = rfd::FileDialog::new()
+                && let Some(path) = crate::filedlg::FileDialog::new()
                     .add_filter("Band plan", &["csv", "json"])
                     .pick_file()
             {
@@ -183,7 +183,7 @@ impl Panel for BandPlansPanel {
                     .unwrap_or_else(|e| e);
             }
             if ui.button("Export...").clicked()
-                && let Some(path) = rfd::FileDialog::new()
+                && let Some(path) = crate::filedlg::FileDialog::new()
                     .set_file_name(format!("{}.csv", bandplan::slug(&plan.name)))
                     .add_filter("CSV", &["csv"])
                     .add_filter("JSON", &["json"])

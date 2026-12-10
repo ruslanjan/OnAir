@@ -86,7 +86,7 @@ impl TxPanel {
             AudioIn::Wav => {
                 ui.horizontal(|ui| {
                     if ui.button("WAV file...").clicked()
-                        && let Some(p) = rfd::FileDialog::new().add_filter("WAV", &["wav"]).pick_file()
+                        && let Some(p) = crate::filedlg::FileDialog::new().add_filter("WAV", &["wav"]).pick_file()
                     {
                         self.s.wav = Some(p);
                         self.wav_audio = None;

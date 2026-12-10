@@ -108,7 +108,7 @@ impl Panel for CapturePanel {
         }
         ui.horizontal(|ui| {
             if ui.button("Load IQ file...").clicked()
-                && let Some(p) = rfd::FileDialog::new().pick_file()
+                && let Some(p) = crate::filedlg::FileDialog::new().pick_file()
             {
                 match capture::load_file(&p, MAX_CLIP, 0) {
                     Ok(c) => {
@@ -123,7 +123,7 @@ impl Panel for CapturePanel {
                 .add_enabled(clip.is_some(), egui::Button::new("Save as SigMF..."))
                 .clicked()
                 && let Some(c) = clip
-                && let Some(p) = rfd::FileDialog::new()
+                && let Some(p) = crate::filedlg::FileDialog::new()
                     .set_file_name("capture.sigmf-data")
                     .save_file()
             {

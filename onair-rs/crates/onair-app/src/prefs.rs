@@ -52,12 +52,51 @@ pub struct Prefs {
     pub accent: Accent,
     /// Touch interface: larger controls.
     pub touch: bool,
+    /// The phone layout (`app::mobile`).
+    pub phone: PhoneLayout,
     /// The lesson and the step that the Lessons window shows.
     pub lesson: usize,
     pub lesson_step: usize,
     /// The Lessons window opened once (it opens by itself at the first start).
     pub first_run_done: bool,
 }
+
+/// When the window uses the phone layout: one column, tabs at the bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum PhoneLayout {
+    /// On a phone (Android) and in a narrow window.
+    #[default]
+    Auto,
+    On,
+    Off,
+}
+
+impl PhoneLayout {
+    pub const ALL: [PhoneLayout; 3] = [PhoneLayout::Auto, PhoneLayout::On, PhoneLayout::Off];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            PhoneLayout::Auto => "Automatic",
+            PhoneLayout::On => "On",
+            PhoneLayout::Off => "Off",
+        }
+    }
+
+    /// True when a window of `size` (points) uses the phone layout.
+    /// `phone`: the program runs on a phone.
+    pub fn active(self, size: egui::Vec2, phone: bool) -> bool {
+        match self {
+            PhoneLayout::On => true,
+            PhoneLayout::Off => false,
+            PhoneLayout::Auto => phone || size.x < PHONE_WIDTH || size.y < PHONE_HEIGHT,
+        }
+    }
+}
+
+/// A window narrower than this (points) uses the phone layout by itself.
+pub const PHONE_WIDTH: f32 = 600.0;
+/// A window lower than this (points) also does: a phone on its side.
+pub const PHONE_HEIGHT: f32 = 480.0;
 
 impl Prefs {
     pub fn sanitized(mut self) -> Prefs {
@@ -100,6 +139,17 @@ impl Prefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_layout_follows_the_width() {
+        let (phone, side, desk) = (egui::vec2(360.0, 760.0), egui::vec2(800.0, 390.0), egui::vec2(1400.0, 840.0));
+        assert!(PhoneLayout::Auto.active(phone, false));
+        assert!(PhoneLayout::Auto.active(side, false));
+        assert!(!PhoneLayout::Auto.active(desk, false));
+        assert!(PhoneLayout::Auto.active(desk, true));
+        assert!(PhoneLayout::On.active(desk, false));
+        assert!(!PhoneLayout::Off.active(phone, true));
+    }
 
     #[test]
     fn clock_and_power() {

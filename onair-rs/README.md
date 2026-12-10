@@ -40,6 +40,12 @@ cargo build --profile small --no-default-features --features lite -p onair-cli  
 
 Sources: built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16/.ci16 .cu16 .cf32/.fc32`, two-channel WAV, SigMF), rtl_tcp and an RTL-SDR on USB (own driver, no librtlsdr; Windows: install WinUSB with Zadig).
 
+## Android and small screens
+
+The same program runs on Android, with a phone layout (tabs at the bottom, touch gestures on the spectrum) and USB radios
+through the USB service of Android. A narrow window on the desktop gets the same layout. Build:
+`onair-rs/android/build-apk.sh`. See [docs/ANDROID.md](docs/ANDROID.md).
+
 ## Modes
 
 The first modes of the port, as an example of the layers (all modes: [PORT_STATUS.md](PORT_STATUS.md)):

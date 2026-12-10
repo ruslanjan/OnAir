@@ -12,16 +12,26 @@ use onair_core::Station;
 
 impl OnAirApp {
     pub(super) fn open_file(&mut self) {
-        let picked = rfd::FileDialog::new()
+        // Android has no file dialog for a native app: the app lists the files folder
+        if let Some(dir) = crate::filedlg::files_dir() {
+            self.open_file_list(dir);
+            return;
+        }
+        let picked = crate::filedlg::FileDialog::new()
             .set_title("Open IQ file")
             .add_filter("IQ recordings", &["cu8", "cs8", "cs16", "ci16", "cf32", "iq", "raw", "bin", "wav", "sigmf-meta", "sigmf-data"])
             .add_filter("All files", &["*"])
             .pick_file();
         if let Some(p) = picked {
-            self.s.source.kind = SourceType::File;
-            self.s.source.file_path = p.display().to_string();
-            self.apply_source();
+            self.use_file(&p);
         }
+    }
+
+    /// Makes the recording `p` the source.
+    pub(super) fn use_file(&mut self, p: &std::path::Path) {
+        self.s.source.kind = SourceType::File;
+        self.s.source.file_path = p.display().to_string();
+        self.apply_source();
     }
 
     pub(super) fn apply_theme(&mut self, ctx: &egui::Context) {
@@ -139,9 +149,12 @@ impl OnAirApp {
                 }
             });
             tour::mark(ui.ctx(), tour::Anchor::Help, help.response.rect);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.weak(onair_core::ATTRIBUTION);
-            });
+            // the phone layout shows the credit line on its More page
+            if !self.mobile.on {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.weak(onair_core::ATTRIBUTION);
+                });
+            }
         });
     }
 }
@@ -149,7 +162,8 @@ impl OnAirApp {
 /// The user's station: call sign, position, height. The engine gives it to
 /// the receivers; the platform panels read it.
 pub(super) fn station_window(ctx: &egui::Context, open: &mut bool, st: &mut Station, streamer: bool) {
-    egui::Window::new("Station").id(egui::Id::unique("station-window")).open(open).resizable(false).show(ctx, |ui| {
+    let window = egui::Window::new("Station").id(egui::Id::unique("station-window")).open(open).resizable(false);
+    crate::widgets::sheet::sheet(ctx, window).show(ctx, |ui| {
         if streamer {
             ui.weak("Streamer mode hides the call sign and the position.\nTurn it off in File > Streamer mode to see and change them.");
             return;

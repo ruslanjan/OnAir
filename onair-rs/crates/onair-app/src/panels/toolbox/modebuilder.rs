@@ -249,7 +249,7 @@ impl ModeBuilderPanel {
         }) else {
             return;
         };
-        if let Some(p) = rfd::FileDialog::new().set_file_name(name).save_file() {
+        if let Some(p) = crate::filedlg::FileDialog::new().set_file_name(name).save_file() {
             self.note = match std::fs::write(&p, text) {
                 Ok(()) => format!("Wrote {}", p.display()),
                 Err(e) => format!("Cannot write {}: {e}", p.display()),
@@ -273,7 +273,7 @@ impl ModeBuilderPanel {
                 }
                 if ui.button("Save the test signal...").clicked()
                     && let Some(d) = self.check()
-                    && let Some(p) = rfd::FileDialog::new().set_file_name(format!("{}_{:.0}sps.cf32", d.id, d.sample_rate)).save_file()
+                    && let Some(p) = crate::filedlg::FileDialog::new().set_file_name(format!("{}_{:.0}sps.cf32", d.id, d.sample_rate)).save_file()
                 {
                     self.start_save_signal(p);
                 }
@@ -283,7 +283,7 @@ impl ModeBuilderPanel {
             ui.label("Recording");
             ui.add(egui::TextEdit::singleline(&mut self.s.rec_path).desired_width(260.0).hint_text("IQ file: raw, WAV or SigMF"));
             if ui.button("Browse...").clicked()
-                && let Some(p) = rfd::FileDialog::new().pick_file()
+                && let Some(p) = crate::filedlg::FileDialog::new().pick_file()
             {
                 self.s.rec_path = p.display().to_string();
             }

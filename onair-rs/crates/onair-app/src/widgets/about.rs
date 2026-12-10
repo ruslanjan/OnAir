@@ -19,12 +19,13 @@ pub fn about_lines() -> Vec<String> {
 }
 
 pub fn about_window(ctx: &Context, open: &mut bool) {
-    egui::Window::new("About")
+    let window = egui::Window::new("About")
         .id(Id::unique("about-window"))
         .open(open)
         .default_pos([440.0, 170.0])
         .collapsible(false)
-        .resizable(false)
+        .resizable(false);
+    super::sheet::sheet(ctx, window)
         .show(ctx, |ui| {
             let lines = about_lines();
             ui.heading(RichText::new(&lines[0]).strong());

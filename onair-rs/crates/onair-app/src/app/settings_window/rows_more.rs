@@ -173,6 +173,17 @@ pub fn rows() -> Vec<Row> {
             },
         },
         Row {
+            cat: Category::Appearance,
+            label: "Phone layout",
+            keys: "phone mobile android portrait narrow small screen tabs bottom layout",
+            differs: |s, d| s.prefs.phone != d.prefs.phone,
+            ui: |ui, s| {
+                for p in crate::prefs::PhoneLayout::ALL {
+                    ui.radio_value(&mut s.prefs.phone, p, p.name());
+                }
+            },
+        },
+        Row {
             cat: Category::Performance,
             label: "Low power",
             keys: "cpu battery frames single board computer raspberry",

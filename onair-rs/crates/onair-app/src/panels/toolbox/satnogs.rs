@@ -176,7 +176,7 @@ impl SatnogsPanel {
     }
 
     fn pick(&mut self, name: &str, ext: &[&str]) {
-        if let Some(p) = rfd::FileDialog::new().add_filter("List", ext).pick_file() {
+        if let Some(p) = crate::filedlg::FileDialog::new().add_filter("List", ext).pick_file() {
             self.import(&p, name);
         }
     }

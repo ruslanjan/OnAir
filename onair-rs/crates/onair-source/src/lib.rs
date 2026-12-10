@@ -17,6 +17,7 @@ pub mod rtltcp;
 pub mod rtlusb;
 pub mod sigmf;
 pub mod test_signal;
+pub mod usbhost;
 pub mod wav;
 pub mod writer;
 

@@ -205,7 +205,7 @@ impl Panel for PassesPanel {
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         ui.horizontal(|ui| {
             if ui.button("Open TLE file…").clicked()
-                && let Some(p) = rfd::FileDialog::new()
+                && let Some(p) = crate::filedlg::FileDialog::new()
                     .add_filter("Elements", &["txt", "tle", "3le"])
                     .pick_file()
             {

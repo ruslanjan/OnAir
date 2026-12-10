@@ -26,7 +26,8 @@ The receiver is written again in Rust. The code is in [`onair-rs/`](onair-rs/).
 
 - **Stability.** OnAir SDR has crashes and bugs. This fork fixes them. A receiver must not stop the program when it gets bad input.
 - **Speed.** The program must run easily on simple single-board computers (for example a Raspberry Pi). The CPU load must stay low.
-- **Mobile support.** The user interface must work well on small screens and touch screens.
+- **Mobile support.** The user interface must work well on small screens and touch screens. There is a phone layout and an Android app
+  ([onair-rs/docs/ANDROID.md](onair-rs/docs/ANDROID.md)).
 
 Stability and speed have priority over new features.
 

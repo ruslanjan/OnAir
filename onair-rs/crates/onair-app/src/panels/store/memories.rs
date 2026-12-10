@@ -80,7 +80,7 @@ impl MemoriesPanel {
     }
 
     pub(super) fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::filedlg::FileDialog::new()
             .set_title("Import memories")
             .add_filter("Frequency lists", &["json", "csv", "xml", "txt"])
             .pick_file()
@@ -112,7 +112,7 @@ impl MemoriesPanel {
 
     pub(super) fn export(&mut self) {
         let f = self.export_fmt;
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::filedlg::FileDialog::new()
             .set_title("Export memories")
             .set_file_name(format!("memories.{}", f.ext()))
             .add_filter(f.name(), &[f.ext()])

@@ -17,6 +17,7 @@ mod docking_menu;
 mod lessons;
 mod link;
 mod menu;
+mod mobile;
 mod more;
 mod options;
 mod palette;
@@ -24,6 +25,7 @@ mod pages;
 mod platform;
 mod plot_mouse;
 mod plot_tools;
+mod plot_touch;
 mod right;
 mod rx_page;
 mod settings_window;
@@ -69,6 +71,8 @@ pub struct Options {
     /// Open a part for a screenshot: "radio" (Radio settings of the left
     /// panel) or "tuner" (the Tuner section).
     pub show: Option<String>,
+    /// The size of the window in points (a screenshot of the phone layout).
+    pub size: Option<(f32, f32)>,
 }
 
 /// What the engine was last told, so a setting is sent once per change.
@@ -226,6 +230,8 @@ pub struct OnAirApp {
     dock: docking::DockUi,
     /// The tour on the screen.
     tour: tour_ui::TourUi,
+    /// The phone layout.
+    mobile: mobile::MobileUi,
 }
 
 impl OnAirApp {
@@ -307,6 +313,7 @@ impl OnAirApp {
             more: more::MoreUi::default(),
             dock: docking::DockUi::default(),
             tour: tour_ui::TourUi::default(),
+            mobile: mobile::MobileUi::default(),
         };
         app.dock.load(&app.s.dock.tree);
         app.tour_auto_start(&opts, fresh);
@@ -383,21 +390,27 @@ impl eframe::App for OnAirApp {
         self.poll();
         self.cpu.sample();
         self.shortcuts(&ctx);
+
+        self.mobile.on = self.phone(&ctx);
         self.apply_touch(&ctx);
-
-        Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
-
-        Panel::top("workspace-tabs").show(ui, |ui| workspace_tabs(ui, &mut self.s));
-        self.extras.panel_top = ui.available_rect_before_wrap().top();
-        if self.s.workspace == Workspace::Rx {
-            self.rx_page(ui);
+        if self.mobile.on {
+            self.phone_ui(ui);
         } else {
-            Panel::bottom("status-bar").show(ui, |ui| self.status_bar(ui));
-            egui::CentralPanel::default().show(ui, |ui| self.workspace_page(ui));
+            crate::widgets::sheet::set_area(&ctx, None);
+            Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
+            Panel::top("workspace-tabs").show(ui, |ui| workspace_tabs(ui, &mut self.s));
+            self.extras.panel_top = ui.available_rect_before_wrap().top();
+            if self.s.workspace == Workspace::Rx {
+                self.rx_page(ui);
+            } else {
+                Panel::bottom("status-bar").show(ui, |ui| self.status_bar(ui));
+                egui::CentralPanel::default().show(ui, |ui| self.workspace_page(ui));
+            }
         }
         about_window(&ctx, &mut self.about_open);
         menu::station_window(&ctx, &mut self.station_open, &mut self.s.station, self.s.prefs.streamer);
         self.settings_ui(&ctx);
+        self.picker_poll(&ctx);
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
         self.palette_ui(&ctx);
@@ -439,6 +452,8 @@ impl eframe::App for OnAirApp {
 
 #[cfg(test)]
 mod dock_tests;
+#[cfg(test)]
+mod mobile_tests;
 #[cfg(test)]
 mod mouse_tests;
 #[cfg(test)]

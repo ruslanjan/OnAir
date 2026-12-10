@@ -217,7 +217,7 @@ impl Panel for WinlinkPanel {
                 ui.horizontal(|ui| {
                     ui.label(&self.s.mailbox);
                     if ui.button("Choose...").clicked()
-                        && let Some(d) = rfd::FileDialog::new().pick_folder()
+                        && let Some(d) = crate::filedlg::FileDialog::new().pick_folder()
                     {
                         self.s.mailbox = d.to_string_lossy().into_owned();
                     }

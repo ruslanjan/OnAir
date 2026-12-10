@@ -14,6 +14,12 @@ impl OnAirApp {
             if let Some(w) = Workspace::ALL.into_iter().find(|x| x.name().eq_ignore_ascii_case(w)) {
                 self.s.workspace = w;
             }
+            // a tab of the phone layout: --tab phone/radio
+            if w.eq_ignore_ascii_case("phone")
+                && let Some(t) = crate::widgets::phone_bar::PhoneTab::ALL.into_iter().find(|x| x.name().eq_ignore_ascii_case(sub))
+            {
+                self.mobile.tab = t;
+            }
             let pick = |tabs: &[pages::SubTab]| tabs.iter().find(|x| x.0.eq_ignore_ascii_case(sub)).map(|x| x.0.to_owned());
             if let Some(n) = pick(pages::SCAN_TABS) {
                 self.s.scan_tab = n;

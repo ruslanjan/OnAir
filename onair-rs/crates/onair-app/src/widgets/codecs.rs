@@ -48,10 +48,8 @@ impl CodecsWindow {
     /// changes when the user sets another one (the codecs are searched again).
     pub fn show(&mut self, ctx: &Context, codecs: &Codecs, extra: &mut String) {
         let mut open = self.open;
-        egui::Window::new("Voice codecs")
-            .id(Id::unique("voice-codecs-window"))
-            .open(&mut open)
-            .default_width(720.0)
+        let window = egui::Window::new("Voice codecs").id(Id::unique("voice-codecs-window")).open(&mut open).default_width(720.0);
+        super::sheet::sheet(ctx, window)
             .show(ctx, |ui| self.body(ui, codecs, extra));
         self.open = open;
     }
@@ -61,6 +59,13 @@ impl CodecsWindow {
             "The digital voice modes play sound through speech codec plug-ins that you build yourself \
              (onair-codec-<id>, the same files as the C++ OnAir). OnAir does not include, download or ship them.",
         );
+        if cfg!(target_os = "android") {
+            ui.label("On this phone: import libmbe-neo.so, libmbe.so or onair-codec-<id>.so files that were built for Android (arm64-v8a), or a .zip of them. The app checks each file before it installs it.");
+            if ui.button("Import .so or .zip…").clicked() {
+                // an error is shown as a notice (`picker::start`)
+                let _ = crate::picker::start(crate::picker::PickFor::Codecs);
+            }
+        }
         ui.add_space(4.0);
         let states = codecs.states();
         ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
@@ -115,7 +120,7 @@ impl CodecsWindow {
             let t = self.dir_text.get_or_insert_with(|| extra.clone());
             let r = ui.add(egui::TextEdit::singleline(t).desired_width(360.0));
             if ui.button("Browse…").clicked()
-                && let Some(p) = rfd::FileDialog::new().pick_folder()
+                && let Some(p) = crate::filedlg::FileDialog::new().pick_folder()
             {
                 *t = p.display().to_string();
             }

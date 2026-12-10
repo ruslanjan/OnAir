@@ -35,6 +35,8 @@ impl log::Log for FileLog {
         }
         let line = format!("{} {:<5} {}: {}\n", utc_stamp(SystemTime::now()), r.level(), r.target(), r.args());
         eprint!("{line}");
+        #[cfg(target_os = "android")]
+        crate::android::logcat(r.level(), &format!("{}: {}", r.target(), r.args()));
         if let Ok(mut g) = self.file.lock()
             && let Some((f, n)) = g.as_mut()
             && *n < MAX_BYTES

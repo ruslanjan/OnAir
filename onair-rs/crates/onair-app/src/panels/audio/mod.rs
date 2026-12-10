@@ -84,7 +84,7 @@ fn folder_row(ui: &mut Ui, label: &str, dir: &mut String) {
         ui.label(label);
         ui.text_edit_singleline(dir);
         if ui.button("Select...").clicked()
-            && let Some(p) = rfd::FileDialog::new().set_directory(&*dir).pick_folder()
+            && let Some(p) = crate::filedlg::FileDialog::new().set_directory(&*dir).pick_folder()
         {
             *dir = p.to_string_lossy().into_owned();
         }

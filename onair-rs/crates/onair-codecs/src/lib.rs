@@ -17,9 +17,11 @@
 //! a plug-in that crashes, aborts or hangs stops only that codec. A program
 //! that uses this crate calls [`host::serve_if_requested`] first in `main`.
 
+mod direct;
 pub mod guard;
 pub mod host;
 pub mod limits;
+pub mod mbelib;
 pub mod paths;
 pub mod plugin;
 mod wire;
@@ -27,7 +29,7 @@ mod wire;
 use guard::Guard;
 use onair_core::codec::{SpeechCodecs, SpeechDecoder};
 pub use paths::{CodecDir, file_name, system_dirs, user_codec_dir};
-use plugin::OpenError;
+use plugin::{OpenError, Plugin};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
@@ -213,6 +215,8 @@ impl CodecState {
 struct Entry {
     state: CodecState,
     plugin: Option<Arc<Guard>>,
+    /// The codec in the process of the program (Android, see `direct`).
+    direct: Option<direct::Direct>,
 }
 
 impl Entry {
@@ -304,7 +308,8 @@ impl Codecs {
             (g.extra.clone(), g.fixed.clone())
         };
         let dirs = fixed.unwrap_or_else(|| system_dirs(extra.as_deref()));
-        let entries = IDS.iter().map(|c| scan_one(c.id, &dirs)).collect();
+        let mbe = direct::find_mbelib(&dirs);
+        let entries = IDS.iter().map(|c| scan_one(c.id, &dirs, mbe.as_ref())).collect();
         let mut g = self.write();
         g.dirs = dirs;
         g.entries = entries;
@@ -340,7 +345,7 @@ impl Codecs {
     }
 }
 
-fn scan_one(id: &'static str, dirs: &[CodecDir]) -> Entry {
+fn scan_one(id: &'static str, dirs: &[CodecDir], mbelib: Option<&direct::FoundMbelib>) -> Entry {
     let mut st = CodecState {
         id,
         status: Status::Missing,
@@ -351,6 +356,7 @@ fn scan_one(id: &'static str, dirs: &[CodecDir]) -> Entry {
         near_misses: Vec::new(),
     };
     let mut plugin = None;
+    let mut in_app = None;
     for d in dirs {
         for p in paths::candidates(&d.path, id) {
             st.searched.push(p.clone());
@@ -362,12 +368,18 @@ fn scan_one(id: &'static str, dirs: &[CodecDir]) -> Entry {
                 continue;
             }
             // the first file that loads wins; one that fails is reported unless a later one works
-            match Guard::start(id, &p) {
-                Ok(pl) => {
+            // a helper process for the plug-in; on Android the plug-in is loaded into the app (`direct`)
+            let loaded = if direct::in_process() {
+                Plugin::load(&p).map(|pl| (pl.sample_rate(), None, Some(direct::Direct::Plugin(pl))))
+            } else {
+                Guard::start(id, &p).map(|g| (g.sample_rate(), Some(g), None))
+            };
+            match loaded {
+                Ok((rate, guard, direct)) => {
                     st.status = Status::Working;
-                    st.sample_rate = Some(pl.sample_rate());
+                    st.sample_rate = Some(rate);
                     st.path = Some(p);
-                    plugin = Some(pl);
+                    (plugin, in_app) = (guard, direct);
                 }
                 Err(e) if st.path.is_none() => {
                     st.status = match e {
@@ -383,25 +395,38 @@ fn scan_one(id: &'static str, dirs: &[CodecDir]) -> Entry {
             st.near_misses.extend(paths::near_misses(&d.path, id));
         }
     }
-    Entry { state: st, plugin }
+    // no plug-in file of this id: the mbelib of the user, when it has the codec (`direct`)
+    if let (Status::Missing, Some(found)) = (&st.status, mbelib) {
+        match direct::mbelib_for(id, found) {
+            Some(Ok(d)) => {
+                (st.status, st.sample_rate, st.path) = (Status::Working, Some(8000), Some(found.0.clone()));
+                in_app = Some(d);
+            }
+            Some(Err(e)) => (st.status, st.path) = (Status::LoadError(e), Some(found.0.clone())),
+            None => {}
+        }
+    }
+    Entry { state: st, plugin, direct: in_app }
 }
 
 impl SpeechCodecs for Codecs {
     fn decoder(&self, id: &str) -> Option<Box<dyn SpeechDecoder>> {
-        let p = self
-            .read()
-            .entries
-            .iter()
-            .find(|e| e.state.id == id)
-            .and_then(|e| e.plugin.clone())?;
-        Guard::open(&p).map(|d| Box::new(d) as Box<dyn SpeechDecoder>)
+        let (plugin, direct) = {
+            let g = self.read();
+            let e = g.entries.iter().find(|e| e.state.id == id)?;
+            (e.plugin.clone(), e.direct.clone())
+        };
+        if let Some(d) = direct {
+            return d.open();
+        }
+        Guard::open(&plugin?).map(|d| Box::new(d) as Box<dyn SpeechDecoder>)
     }
 
     fn available(&self, id: &str) -> bool {
         self.read()
             .entries
             .iter()
-            .any(|e| e.state.id == id && e.plugin.as_ref().is_some_and(|g| g.stopped().is_none()))
+            .any(|e| e.state.id == id && (e.direct.is_some() || e.plugin.as_ref().is_some_and(|g| g.stopped().is_none())))
     }
 }
 

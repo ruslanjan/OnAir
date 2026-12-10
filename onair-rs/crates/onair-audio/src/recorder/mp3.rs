@@ -50,7 +50,14 @@ const NAMES: &[&str] = &[
 fn load() -> Option<Api> {
     // SAFETY: LAME is a plain C library without load-time side effects; the
     // function types below are those of its public header (lame.h).
-    let lib = NAMES.iter().find_map(|n| unsafe { Library::new(*n) }.ok())?;
+    let lib = NAMES.iter().find_map(|n| unsafe { Library::new(*n) }.ok());
+    // The codecs folder of the app data folder, when that folder is set (Android: the app imports the library
+    // there, and the system has no LAME of its own).
+    let lib = lib.or_else(|| {
+        let dir = std::path::PathBuf::from(std::env::var_os("RUSTYAIRSDR_DATA_DIR").filter(|d| !d.is_empty())?).join("codecs");
+        // SAFETY: as above.
+        ["libmp3lame.so", "libmp3lame.dll", "libmp3lame.dylib"].iter().find_map(|n| unsafe { Library::new(dir.join(n)) }.ok())
+    })?;
     macro_rules! sym {
         ($name:literal) => {
             // SAFETY: the type of each field is the C prototype of the name.

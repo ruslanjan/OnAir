@@ -61,7 +61,7 @@ impl OnAirApp {
             }
             // with docking on, the window has a handle that docks it
             let handle = self.s.dock.on && self.s.workspace == crate::settings::Workspace::Rx;
-            egui::Window::new(p.title().to_owned())
+            let window = egui::Window::new(p.title().to_owned())
                 .id(egui::Id::unique(("platform-panel", p.id())))
                 .open(&mut open)
                 .default_size([420.0, 320.0])
@@ -70,7 +70,8 @@ impl OnAirApp {
                 .default_pos([380.0 + 28.0 * (n % 10) as f32, 150.0 + 28.0 * (n % 10) as f32])
                 .resizable(true)
                 // a window cannot go over the menu bar and the tab row
-                .constrain_to(below(ctx.content_rect(), self.extras.panel_top))
+                .constrain_to(below(ctx.content_rect(), self.extras.panel_top));
+            crate::widgets::sheet::sheet(ctx, window)
                 .show(ctx, |ui| {
                     if handle {
                         super::docking::float_handle(ui, p.id());

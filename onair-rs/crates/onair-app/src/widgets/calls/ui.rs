@@ -35,7 +35,7 @@ fn state_color(ui: &Ui, c: &Call) -> Color32 {
 impl CallsPanel {
     fn export(&mut self) {
         let Some(path) =
-            rfd::FileDialog::new().set_title("Export the calls").set_file_name("onair-calls.csv").add_filter("CSV", &["csv"]).save_file()
+            crate::filedlg::FileDialog::new().set_title("Export the calls").set_file_name("onair-calls.csv").add_filter("CSV", &["csv"]).save_file()
         else {
             return;
         };

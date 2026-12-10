@@ -59,7 +59,7 @@ impl Panel for BackupPanel {
         ui.horizontal(|ui| {
             if ui.button("Make a backup...").clicked()
                 && self.job.is_none()
-                && let Some(path) = rfd::FileDialog::new()
+                && let Some(path) = crate::filedlg::FileDialog::new()
                     .set_file_name(format!(
                         "onair-{}{}",
                         util::stamp(util::now_ms()),
@@ -86,7 +86,7 @@ impl Panel for BackupPanel {
                 self.status = "making the backup...".into();
             }
             if ui.button("Open a backup...").clicked()
-                && let Some(path) = rfd::FileDialog::new()
+                && let Some(path) = crate::filedlg::FileDialog::new()
                     .add_filter("OnAir backup", &["onairbackup", "zip"])
                     .pick_file()
             {
@@ -257,7 +257,7 @@ impl Panel for PacksPanel {
         if ui
             .button("Add packs from a catalog file (TSV)...")
             .clicked()
-            && let Some(path) = rfd::FileDialog::new()
+            && let Some(path) = crate::filedlg::FileDialog::new()
                 .add_filter("Pack catalog", &["tsv", "txt"])
                 .pick_file()
         {

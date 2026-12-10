@@ -201,7 +201,7 @@ impl DecodePanel {
     }
 
     pub fn export(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::filedlg::FileDialog::new()
             .set_title("Export decodes")
             .set_file_name("onair-decodes.jsonl")
             .add_filter("JSON lines", &["jsonl", "json"])

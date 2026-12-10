@@ -15,6 +15,7 @@ onair-source.workspace = true
 # The crates of the platform packages (docs/PLATFORM_PLAN.md). Each package
 # shows its features through its own file in src/panels/.
 onair-store = { workspace = true, features = ["https"] }
+miniz_oxide.workspace = true
 onair-scan.workspace = true
 onair-remote.workspace = true
 onair-geo.workspace = true
@@ -36,7 +37,6 @@ onair-videogen.workspace = true
 eframe.workspace = true
 egui.workspace = true
 egui_plot.workspace = true
-rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 crossbeam-channel.workspace = true
@@ -68,9 +68,27 @@ hf = ["onair-modes/hf"]
 tools = ["onair-modes/tools"]
 custom = ["onair-modes/custom"]
 
+# The file dialogs of the system. Android has none for a native app (src/filedlg.rs).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd.workspace = true
+
+[lib]
+name = "onair_app"
+path = "src/lib.rs"
+
 [[bin]]
 name = "rustyairsdr"
 path = "src/main.rs"
 
 [dev-dependencies]
 egui_kittest = "0.38.0"
+
+# Android (crates/onair-android makes the library of the APK; tools/android/build-apk.sh).
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { workspace = true, features = ["android-native-activity"] }
+# The Java calls of the USB service (the same versions as cpal uses on Android).
+jni = "0.22"
+ndk-context = "0.1"
+# The same crate that winit uses: it gives the type of the Android app.
+android-activity = { version = "0.6", features = ["native-activity"] }
+libc = "0.2"

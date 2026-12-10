@@ -135,7 +135,7 @@ fn load_json<T: for<'de> Deserialize<'de> + Default>(s: &str) -> T {
 }
 
 fn pick_file(title: &str, ext: &[&str]) -> Option<PathBuf> {
-    rfd::FileDialog::new()
+    crate::filedlg::FileDialog::new()
         .set_title(title)
         .add_filter("Files", ext)
         .add_filter("All files", &["*"])
@@ -143,7 +143,7 @@ fn pick_file(title: &str, ext: &[&str]) -> Option<PathBuf> {
 }
 
 fn save_file(title: &str, name: &str) -> Option<PathBuf> {
-    rfd::FileDialog::new()
+    crate::filedlg::FileDialog::new()
         .set_title(title)
         .set_file_name(name)
         .save_file()

@@ -244,3 +244,14 @@ fn radio_settings_direct_sampling_and_models() {
     let (v4, _tx) = fake_source(FakeChip::R828D, &RtlUsbConfig::default());
     assert!(v4.describe().contains("Blog V4"));
 }
+
+/// The Android app starts when a dongle of `KNOWN_DEVICES` is connected:
+/// each one must be in the USB filter of the APK (decimal numbers).
+#[test]
+fn android_filter_has_every_dongle() {
+    let xml = include_str!("../../../../android/res/xml/usb_device_filter.xml");
+    for (vid, pid, name) in KNOWN_DEVICES {
+        let entry = format!("<usb-device vendor-id=\"{vid}\" product-id=\"{pid}\" />");
+        assert!(xml.contains(&entry), "{name} ({vid:04x}:{pid:04x}) is not in android/res/xml/usb_device_filter.xml");
+    }
+}

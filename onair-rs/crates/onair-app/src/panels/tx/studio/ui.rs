@@ -125,7 +125,7 @@ impl StudioPanel {
             let f = self.s.folder.as_ref().map_or("(the current folder)".into(), |p| p.display().to_string());
             ui.label(f);
             if ui.button("Folder...").clicked()
-                && let Some(p) = rfd::FileDialog::new().pick_folder()
+                && let Some(p) = crate::filedlg::FileDialog::new().pick_folder()
             {
                 self.s.folder = Some(p);
             }

@@ -165,12 +165,13 @@ impl OperatePanel {
         let mut open = true;
         // in the middle of the screen: not over the menu bar and the tab row
         let mid = ui.ctx().content_rect().center();
-        egui::Window::new("Station setup")
+        let window = egui::Window::new("Station setup")
             .id(egui::Id::unique("ham_setup"))
             .open(&mut open)
             .collapsible(false)
             .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(mid)
+            .default_pos(mid);
+        crate::widgets::sheet::sheet(ui.ctx(), window)
             .show(ui.ctx(), |ui| {
                 ui.horizontal(|ui| {
                     for (i, s) in STEPS.iter().enumerate() {
@@ -278,7 +279,7 @@ impl OperatePanel {
                         o.folder.as_ref().map_or_else(|| "(the working folder)".into(), |p| p.display().to_string())
                     ));
                     if ui.button("Choose...").clicked()
-                        && let Some(p) = rfd::FileDialog::new().pick_folder()
+                        && let Some(p) = crate::filedlg::FileDialog::new().pick_folder()
                     {
                         o.folder = Some(p);
                     }
