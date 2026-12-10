@@ -8,52 +8,15 @@
 //! The decoder is `onair_mode_modebuilder`.
 
 use crate::panels::{Panel, PanelCtx, PanelGroup};
+use super::modebuilder_form::form;
+use super::modebuilder_run::{GenSet, TestResult, frames_csv, frames_json, run_generated, run_recording, save_signal, table};
 use egui::{Color32, RichText, Ui};
 use onair_engine::Command;
-use onair_mode_modebuilder::signal::{GenOptions, Rng, generate, random_frame};
-use onair_mode_modebuilder::{DEFAULT_EXAMPLE, Definition, EXAMPLES, ID, parse_definition, rx};
+use onair_mode_modebuilder::def::{Mod, to_json};
+use onair_mode_modebuilder::{DEFAULT_EXAMPLE, Definition, EXAMPLES, ID, parse_definition};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-
-/// Frames sent in one test.
-const TEST_FRAMES: usize = 8;
-
-/// The result of one test on generated signals.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(super) struct TestResult {
-    pub(super) sent: usize,
-    /// Good frames that were sent.
-    pub(super) matched: usize,
-    /// Good frames that were not sent (must be 0).
-    pub(super) false_frames: usize,
-    /// The display lines of the good frames.
-    pub(super) lines: Vec<String>,
-}
-
-/// Send random frames through the generator (with noise) and the receiver.
-pub(super) fn run_test(d: &Definition, snr_db: f64, seed: u32) -> TestResult {
-    let mut rng = Rng::new(seed.wrapping_mul(7919) | 1);
-    let sent: Vec<Vec<u8>> = (0..TEST_FRAMES).map(|_| random_frame(d, &mut rng)).collect();
-    let o = GenOptions { snr_db, seed, ..GenOptions::default() };
-    let iq = generate(d, &sent, &o);
-    let mut core = rx::Core::new(d.clone(), d.sample_rate, 0.0);
-    let mut got = Vec::new();
-    for c in iq.chunks(4096) {
-        core.feed(c);
-        got.extend(core.take());
-    }
-    core.flush();
-    got.extend(core.take());
-    got.retain(|f| f.good());
-    let matched = got.iter().filter(|f| sent.contains(&f.bytes)).count();
-    TestResult {
-        sent: sent.len(),
-        matched,
-        false_frames: got.len() - matched,
-        lines: got.iter().map(|f| if f.display.is_empty() { f.payload.clone() } else { f.display.clone() }).collect(),
-    }
-}
 
 /// A file name for a definition id: `[a-z0-9_-]`, at most 64 characters.
 pub(super) fn file_name(id: &str) -> String {
@@ -79,25 +42,61 @@ pub(super) fn saved_list(dir: &Path) -> Vec<String> {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-struct Saved {
-    text: String,
-    snr_db: f64,
+pub(super) struct Saved {
+    pub(super) text: String,
+    /// Show the form (not the JSON text).
+    pub(super) form: bool,
+    /// The form keeps "cycle symbols" at the smallest correct value.
+    pub(super) keep_cycle_min: bool,
+    pub(super) generated: GenSet,
+    /// The recording for the test.
+    pub(super) rec_path: String,
+    /// Samples per second; 0: from the file, or the rate of the definition.
+    pub(super) rec_rate: f64,
+    /// The signal frequency minus the centre of the recording, Hz.
+    pub(super) rec_offset: f64,
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved { text: EXAMPLES.iter().find(|e| e.0 == DEFAULT_EXAMPLE).map_or(String::new(), |e| e.1.to_string()), snr_db: 20.0 }
+        Saved {
+            text: EXAMPLES.iter().find(|e| e.0 == DEFAULT_EXAMPLE).map_or(String::new(), |e| e.1.to_string()),
+            form: true,
+            keep_cycle_min: true,
+            generated: GenSet::default(),
+            rec_path: String::new(),
+            rec_rate: 0.0,
+            rec_offset: 0.0,
+        }
     }
 }
 
+/// The state that the worker thread and the window share.
+#[derive(Default)]
+pub(super) struct Job {
+    pub(super) busy: bool,
+    pub(super) result: Option<TestResult>,
+    /// The message of the last job that gave no frames (a written file, an error).
+    pub(super) msg: String,
+}
+
 pub(crate) struct ModeBuilderPanel {
-    s: Saved,
+    pub(super) s: Saved,
     dir: PathBuf,
     /// The problems of the last check (error, text).
     pub(super) issues: Vec<(bool, String)>,
     pub(super) note: String,
-    pub(super) test: Arc<Mutex<Option<TestResult>>>,
-    pub(super) testing: Arc<Mutex<bool>>,
+    pub(super) job: Arc<Mutex<Job>>,
+    /// The text that `def` came from, and the definition in the form.
+    cache: Option<(String, Definition)>,
+}
+
+fn lock(j: &Mutex<Job>) -> std::sync::MutexGuard<'_, Job> {
+    j.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn seed_now() -> u32 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs() as u32)
 }
 
 impl ModeBuilderPanel {
@@ -107,8 +106,37 @@ impl ModeBuilderPanel {
             dir: data_dir.join("modebuilder"),
             issues: Vec::new(),
             note: String::new(),
-            test: Arc::default(),
-            testing: Arc::default(),
+            job: Arc::default(),
+            cache: None,
+        }
+    }
+
+    /// The definition for the form: `None` when the text is not a JSON
+    /// object or is an OFDM definition (the form has no OFDM values).
+    pub(super) fn form_def(&mut self) -> Option<&mut Definition> {
+        if self.cache.as_ref().is_none_or(|c| c.0 != self.s.text) {
+            let object = serde_json::from_str::<serde_json::Value>(&self.s.text).is_ok_and(|v| v.is_object());
+            let d = parse_definition(&self.s.text).def;
+            self.cache = (object && d.modulation != Mod::Ofdm).then(|| (self.s.text.clone(), d));
+        }
+        self.cache.as_mut().map(|c| &mut c.1)
+    }
+
+    /// Write the definition of the form into the text and check it.
+    pub(super) fn form_changed(&mut self) {
+        if let Some(c) = self.cache.as_mut() {
+            self.s.text = to_json(&c.1);
+            c.0 = self.s.text.clone();
+        }
+        self.note.clear();
+        self.check();
+    }
+
+    /// Write the text again in the standard layout.
+    pub(super) fn tidy(&mut self) {
+        match self.check() {
+            Some(d) => self.s.text = to_json(&d),
+            None => self.note = "Fix the errors first.".into(),
         }
     }
 
@@ -156,17 +184,131 @@ impl ModeBuilderPanel {
         self.note = "The receiver now uses this definition (mode Mode Builder).".into();
     }
 
-    pub(super) fn start_test(&mut self) {
-        let Some(d) = self.check() else { return };
-        let (out, busy, snr) = (self.test.clone(), self.testing.clone(), self.s.snr_db);
-        *busy.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    /// Do `f` on a worker thread; one job at a time.
+    fn start_work(&mut self, f: impl FnOnce() -> Result<TestResult, String> + Send + 'static) {
+        let job = self.job.clone();
+        {
+            let mut j = lock(&job);
+            if j.busy {
+                return;
+            }
+            j.busy = true;
+            j.msg.clear();
+        }
         let r = std::thread::Builder::new().name("modebuilder-test".into()).spawn(move || {
-            let res = run_test(&d, snr, 1);
-            *out.lock().unwrap_or_else(|e| e.into_inner()) = Some(res);
-            *busy.lock().unwrap_or_else(|e| e.into_inner()) = false;
+            let res = f();
+            let mut j = lock(&job);
+            j.busy = false;
+            match res {
+                Ok(r) => j.result = Some(r),
+                Err(m) => j.msg = m,
+            }
         });
         if r.is_err() {
-            *self.testing.lock().unwrap_or_else(|e| e.into_inner()) = false;
+            lock(&self.job).busy = false;
+        }
+    }
+
+    pub(super) fn start_test(&mut self) {
+        let Some(d) = self.check() else { return };
+        let g = self.s.generated.clone();
+        self.start_work(move || Ok(run_generated(&d, &g, seed_now())));
+    }
+
+    pub(super) fn start_save_signal(&mut self, path: PathBuf) {
+        let Some(d) = self.check() else { return };
+        let g = self.s.generated.clone();
+        // The message of a written file goes the same way as an error.
+        self.start_work(move || Err(save_signal(&d, &g, seed_now(), &path).unwrap_or_else(|e| e)));
+    }
+
+    pub(super) fn start_recording_test(&mut self) {
+        let Some(d) = self.check() else { return };
+        let (path, rate, off) = (PathBuf::from(self.s.rec_path.trim()), self.s.rec_rate, self.s.rec_offset);
+        self.start_work(move || run_recording(&d, &path, rate, off));
+    }
+
+    fn export(&mut self, json: bool) {
+        let Some((name, text)) = lock(&self.job).result.as_ref().map(|r| {
+            if json {
+                (format!("{}-frames.json", r.def.id), frames_json(&r.def, &r.frames))
+            } else {
+                (format!("{}-frames.csv", r.def.id), frames_csv(&r.def, &r.frames))
+            }
+        }) else {
+            return;
+        };
+        if let Some(p) = rfd::FileDialog::new().set_file_name(name).save_file() {
+            self.note = match std::fs::write(&p, text) {
+                Ok(()) => format!("Wrote {}", p.display()),
+                Err(e) => format!("Cannot write {}: {e}", p.display()),
+            };
+        }
+    }
+
+    fn test_ui(&mut self, ui: &mut Ui) {
+        let busy = lock(&self.job).busy;
+        ui.horizontal_wrapped(|ui| {
+            let g = &mut self.s.generated;
+            ui.add(egui::DragValue::new(&mut g.frames).range(1..=500).prefix("Frames "));
+            ui.add(egui::DragValue::new(&mut g.snr_db).range(0.0..=60.0).speed(0.5).prefix("SNR ").suffix(" dB"));
+            ui.add(egui::DragValue::new(&mut g.cfo_hz).speed(10.0).prefix("Frequency error ").suffix(" Hz"));
+            ui.add(egui::DragValue::new(&mut g.clock_ppm).range(-500.0..=500.0).prefix("Clock error ").suffix(" ppm"));
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.add_enabled_ui(!busy, |ui| {
+                if ui.button("Test on a generated signal").clicked() {
+                    self.start_test();
+                }
+                if ui.button("Save the test signal...").clicked()
+                    && let Some(d) = self.check()
+                    && let Some(p) = rfd::FileDialog::new().set_file_name(format!("{}_{:.0}sps.cf32", d.id, d.sample_rate)).save_file()
+                {
+                    self.start_save_signal(p);
+                }
+            });
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Recording");
+            ui.add(egui::TextEdit::singleline(&mut self.s.rec_path).desired_width(260.0).hint_text("IQ file: raw, WAV or SigMF"));
+            if ui.button("Browse...").clicked()
+                && let Some(p) = rfd::FileDialog::new().pick_file()
+            {
+                self.s.rec_path = p.display().to_string();
+            }
+            ui.add(egui::DragValue::new(&mut self.s.rec_rate).range(0.0..=100e6).speed(1000.0).prefix("Rate ").suffix(" Hz"))
+                .on_hover_text("Samples per second. 0: the rate of the file, or the rate of the definition.");
+            ui.add(egui::DragValue::new(&mut self.s.rec_offset).speed(100.0).prefix("Offset ").suffix(" Hz"))
+                .on_hover_text("The signal frequency minus the centre frequency of the recording.");
+            if ui.add_enabled(!busy && !self.s.rec_path.trim().is_empty(), egui::Button::new("Test on the recording")).clicked() {
+                self.start_recording_test();
+            }
+        });
+        if busy {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Working...");
+            });
+        }
+        let (mut csv, mut json) = (false, false);
+        {
+            let j = lock(&self.job);
+            if !j.msg.is_empty() {
+                ui.label(&j.msg);
+            }
+            if let Some(r) = j.result.as_ref() {
+                ui.label(&r.text);
+                table(ui, r);
+                ui.add_enabled_ui(!r.frames.is_empty(), |ui| {
+                    ui.horizontal(|ui| {
+                        csv = ui.button("Export CSV...").clicked();
+                        json = ui.button("Export JSON...").clicked();
+                    });
+                });
+            }
+        }
+        if csv || json {
+            self.export(json);
         }
     }
 }
@@ -211,10 +353,10 @@ impl Panel for ModeBuilderPanel {
             }
         });
         ui.horizontal(|ui| {
-            ui.add(egui::Slider::new(&mut self.s.snr_db, 5.0..=40.0).text("SNR (dB)"));
-            let busy = *self.testing.lock().unwrap_or_else(|e| e.into_inner());
-            if ui.add_enabled(!busy, egui::Button::new(if busy { "Testing..." } else { "Test on generated signals" })).clicked() {
-                self.start_test();
+            ui.selectable_value(&mut self.s.form, true, "Form");
+            ui.selectable_value(&mut self.s.form, false, "JSON");
+            if ui.button("Tidy").on_hover_text("Write the JSON text again in the standard layout.").clicked() {
+                self.tidy();
             }
         });
         if !self.note.is_empty() {
@@ -224,15 +366,23 @@ impl Panel for ModeBuilderPanel {
             let c = if *err { Color32::from_rgb(230, 80, 70) } else { Color32::from_rgb(230, 170, 40) };
             ui.label(RichText::new(format!("{} {t}", if *err { "Error:" } else { "Warning:" })).color(c));
         }
-        if let Some(r) = self.test.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            ui.label(format!("Test: {} of {} frames decoded, {} false frames.", r.matched, r.sent, r.false_frames));
-            for l in r.lines.iter().take(TEST_FRAMES) {
-                ui.monospace(l);
-            }
-        }
+        egui::CollapsingHeader::new("Test").id_salt("mb_test").show(ui, |ui| self.test_ui(ui));
         ui.separator();
         egui::ScrollArea::vertical().id_salt("mb_text").show(ui, |ui| {
-            if ui.add(egui::TextEdit::multiline(&mut self.s.text).code_editor().desired_width(f32::INFINITY).desired_rows(24)).changed() {
+            if self.s.form {
+                let mut keep = self.s.keep_cycle_min;
+                match self.form_def() {
+                    Some(d) => {
+                        if form(ui, d, &mut keep) {
+                            self.form_changed();
+                        }
+                    }
+                    None => {
+                        ui.label("The form cannot show this text (JSON with syntax errors, or an OFDM definition). Use the JSON view.");
+                    }
+                }
+                self.s.keep_cycle_min = keep;
+            } else if ui.add(egui::TextEdit::multiline(&mut self.s.text).code_editor().desired_width(f32::INFINITY).desired_rows(24)).changed() {
                 self.issues.clear();
             }
         });

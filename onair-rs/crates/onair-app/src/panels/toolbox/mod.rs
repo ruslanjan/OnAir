@@ -16,6 +16,9 @@ mod esp32_ui;
 mod insights;
 mod insights_field;
 mod modebuilder;
+mod modebuilder_form;
+mod modebuilder_form_frame;
+mod modebuilder_run;
 #[cfg(test)]
 mod modebuilder_tests;
 mod radar;
