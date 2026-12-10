@@ -7,7 +7,7 @@
 //! its detector, the closing weave, the LDPC codes, the bit interleaver, CRC-16/24, the Watterson HF channel simulator and the 12 kHz audio conversion.
 //! Framing, the UTC slot scheduler and the ARQ state machine live in C++ (`core/src/kaws/`). All signals are complex baseband at 2400 samples/s
 //! (one sample per chip); audio frequency = 1500 Hz + baseband frequency.
-//! `no_std` with `alloc`; the C library math functions are declared in `mathf`. Only `ffi` and `mathf` use `unsafe`.
+//! `no_std` with `alloc`; the C library math functions are declared in `mathf`. Only `mathf` uses `unsafe`.
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 #![allow(clippy::needless_range_loop)]
@@ -28,5 +28,3 @@ pub mod profile;
 pub mod rng;
 pub mod watterson;
 
-#[allow(unsafe_code)]
-pub mod ffi;

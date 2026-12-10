@@ -10,7 +10,7 @@
 //! the first (most significant) bit of the message, the ME field is bits 33-88.
 //!
 //! All code is safe, allocation-free and panic-free. The few C library math functions that `no_std` Rust does not have (the C++ implementation
-//! uses the same ones, which keeps the results the same) are imported inside `ffi`, the only module with `unsafe`.
+//! uses the same ones, which keeps the results the same) are declared in `math`, the only module with `unsafe`.
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 
@@ -20,7 +20,7 @@ pub mod commb;
 pub mod cpr;
 pub mod crc;
 #[allow(unsafe_code)]
-pub mod ffi;
+pub(crate) mod math;
 pub mod geo;
 pub mod msg;
 pub mod text;
