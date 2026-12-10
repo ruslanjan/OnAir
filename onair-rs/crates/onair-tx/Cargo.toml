@@ -30,3 +30,6 @@ mic = ["dep:cpal"]
 
 [dev-dependencies]
 onair-modes.workspace = true
+
+[lints]
+workspace = true

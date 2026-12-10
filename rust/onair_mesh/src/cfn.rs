@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! C library `snprintf("%.Nf")` for the digits of numbers in text.
+use core::ffi::{c_char, c_int};
+mod c {
+    use core::ffi::{c_char, c_int};
+    extern "C" {
+        pub fn snprintf(s: *mut c_char, n: usize, fmt: *const c_char, ...) -> c_int;
+    }
+}
+/// Writes `v` as C `%.{prec}f` (prec 0 to 5) into `out` (64 bytes); returns the length (at most 63).
+pub fn format_f(prec: u8, v: f64, out: &mut [u8; 64]) -> usize {
+    const FMT: [&[u8]; 6] = [b"%.0f\0", b"%.1f\0", b"%.2f\0", b"%.3f\0", b"%.4f\0", b"%.5f\0"];
+    let f = FMT[usize::from(prec.min(5))];
+    // SAFETY: `out` is 64 writable bytes, `f` is NUL terminated with one double conversion, one double is passed.
+    let n: c_int = unsafe { c::snprintf(out.as_mut_ptr() as *mut c_char, out.len(), f.as_ptr() as *const c_char, v) };
+    if n < 0 {
+        0
+    } else {
+        (n as usize).min(out.len() - 1)
+    }
+}

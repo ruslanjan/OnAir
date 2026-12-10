@@ -31,7 +31,7 @@ pub(super) fn save(dir: &Path, notes: &mut BTreeMap<String, String>) -> Result<(
         return Ok(());
     }
     let text = serde_json::to_string_pretty(notes).map_err(|e| e.to_string())?;
-    std::fs::write(file(dir), text).map_err(|e| format!("notes: {e}"))
+    onair_store::util::write_atomic(&file(dir), text.as_bytes()).map_err(|e| format!("notes: {e}"))
 }
 
 /// The tags of a note: its words that start with "#".

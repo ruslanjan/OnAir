@@ -75,7 +75,7 @@ impl Mailbox {
         fs::create_dir_all(self.dir.join(f.name())).map_err(|e| e.to_string())?;
         let p = self.path(f, m.mid());
         let tmp = p.with_extension("b2f.tmp");
-        fs::write(&tmp, encode_message(m))
+        crate::write_synced(&tmp, &encode_message(m))
             .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
         fs::rename(&tmp, &p).map_err(|e| e.to_string())
     }

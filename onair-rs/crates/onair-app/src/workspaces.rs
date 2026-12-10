@@ -46,7 +46,7 @@ pub fn save(dir: &Path, name: &str, s: &Settings) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
     let text = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
     let p = path(dir, name);
-    std::fs::write(&p, text).map_err(|e| format!("cannot write {}: {e}", p.display()))
+    onair_store::util::write_atomic(&p, text.as_bytes()).map_err(|e| format!("cannot write {}: {e}", p.display()))
 }
 
 pub fn load(dir: &Path, name: &str) -> Result<Settings, String> {
@@ -110,7 +110,7 @@ pub fn ui(ui: &mut egui::Ui, s: &mut Settings) {
             if ui.small_button("Export file…").clicked()
                 && let Some(p) = rfd::FileDialog::new().add_filter("Workspace", &["json"]).set_file_name("onair-workspace.json").save_file()
             {
-                msg = Some(serde_json::to_string_pretty(s).map_err(|e| e.to_string()).and_then(|t| std::fs::write(&p, t).map_err(|e| e.to_string())).map(|()| "Saved the file.".to_owned()));
+                msg = Some(serde_json::to_string_pretty(s).map_err(|e| e.to_string()).and_then(|t| onair_store::util::write_atomic(&p, t.as_bytes()).map_err(|e| e.to_string())).map(|()| "Saved the file.".to_owned()));
             }
         });
         if let Some(m) = msg {

@@ -39,8 +39,10 @@ mod scanner;
 mod schedule;
 mod shared;
 mod signal_sweep;
+mod watch;
 
-use learn::{RulesPanel, TriggerPanel, WatchPanel};
+use learn::{RulesPanel, TriggerPanel};
+use watch::WatchPanel;
 use schedule::SchedulerPanel;
 use scanner::ScannerPanel;
 use shared::Sh;

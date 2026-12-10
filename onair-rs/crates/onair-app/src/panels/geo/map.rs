@@ -22,6 +22,15 @@ pub(super) struct MapSettings {
     /// Tracks not heard for this long are removed, minutes.
     max_age_min: f64,
     pub(super) follow_station: bool,
+    /// The layers of sources that the map does not draw (`Layer::key`).
+    pub(super) hidden_layers: Vec<String>,
+}
+
+impl MapSettings {
+    /// True when the map draws the positions of this mode.
+    pub(super) fn shows(&self, mode: &str) -> bool {
+        self.hidden_layers.is_empty() || !self.hidden_layers.iter().any(|k| k == layer_of(mode).key())
+    }
 }
 
 impl Default for MapSettings {
@@ -40,6 +49,7 @@ impl Default for MapSettings {
             show_labels: true,
             max_age_min: 60.0,
             follow_station: false,
+            hidden_layers: Vec::new(),
         }
     }
 }
@@ -310,6 +320,7 @@ impl Panel for MapPanel {
             ui.checkbox(&mut self.s.show_sats, "Satellites");
             ui.checkbox(&mut self.s.show_airports, "Airports");
             ui.checkbox(&mut self.s.show_labels, "Labels");
+            self.sources_menu(ui);
             ui.add_enabled(cx.station.position.is_some(), egui::Checkbox::new(&mut self.s.follow_station, "Follow station"))
                 .on_disabled_hover_text("Set your position first (Settings > Station)");
             if ui.button("Clear tracks").clicked() {

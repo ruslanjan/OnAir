@@ -17,6 +17,8 @@
 // The API is for the packages; parts are unused while their files are empty.
 #![allow(dead_code)]
 
+mod job;
+pub(crate) use job::spawn_job;
 pub mod audio;
 pub mod geo;
 pub mod ham;
