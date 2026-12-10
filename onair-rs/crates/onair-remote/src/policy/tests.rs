@@ -15,8 +15,26 @@ fn token() {
     assert!(!token_equal(&"a".repeat(400), &"a".repeat(400)));
     assert_eq!(extract_token("Bearer abc", ""), "abc");
     assert_eq!(extract_token("bearer   abc  ", ""), "abc");
-    assert_eq!(extract_token("Basic abc", "x=1&token=zz&y=2"), "zz");
-    assert_eq!(extract_token("", "mytoken=1"), "");
+    // never from the address; for a WebSocket of a browser, from the subprotocol list (hexadecimal)
+    assert_eq!(extract_token("Basic abc", ""), "");
+    assert_eq!(extract_token("", "onair.v1, onair.bearer.7a7A21"), "zz!");
+    assert_eq!(extract_token("Bearer abc", "onair.bearer.7a7a"), "abc");
+    for bad in [
+        "onair.bearer.",
+        "onair.bearer.7",
+        "onair.bearer.zz",
+        "onair.bearer.ff",
+        "bearer.7a7a",
+        "token=zz",
+    ] {
+        assert_eq!(extract_token("", bad), "", "{bad}");
+    }
+    assert!(
+        query_has_token("x=1&token=zz&y=2")
+            && query_has_token("Token")
+            && query_has_token("access_token=1")
+    );
+    assert!(!query_has_token("mytoken=1") && !query_has_token("x=token") && !query_has_token(""));
     assert_eq!(extract_token("Bearer ", ""), "");
     let t = "0123456789abcdef";
     assert_eq!(authorise(true, false, "", ""), Auth::Allow);

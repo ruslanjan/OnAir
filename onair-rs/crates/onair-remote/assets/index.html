@@ -43,7 +43,11 @@ table{border-collapse:collapse;width:100%;font-size:13px}td{padding:3px 6px;bord
 </main>
 <script>
 "use strict";
-var tok=null;try{var q=new URLSearchParams(location.search);tok=q.get("token")||sessionStorage.getItem("tok");if(q.get("token")){sessionStorage.setItem("tok",tok);history.replaceState(null,"",location.pathname)}}catch(e){}
+// The token comes after "#" (that part of an address is never sent to a server or a proxy) or from the question below, and is kept
+// for this tab only. It goes to the server in the Authorization header; for the WebSocket, in the subprotocol list. Never after "?".
+var tok=null;try{var q=new URLSearchParams(location.hash.slice(1));tok=q.get("token")||sessionStorage.getItem("tok");if(q.get("token"))sessionStorage.setItem("tok",tok);
+ if(q.get("token")||/[?&]token=/.test(location.search))history.replaceState(null,"",location.pathname)}catch(e){}
+function hex(s){return Array.prototype.map.call(new TextEncoder().encode(s),function(b){return("0"+b.toString(16)).slice(-2)}).join("")}
 var $=function(i){return document.getElementById(i)};
 function api(p,b){var o={headers:{}};if(tok)o.headers.Authorization="Bearer "+tok;if(b!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(b)}
  return fetch("/api/v1"+p,o).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||r.status);return j})})}
@@ -76,7 +80,7 @@ function drawSpec(db,c,r){spec={c:c,r:r};var w=sp.width,h=sp.height,n=db.length;
 function clickTune(e){if(!spec)return;var b=e.target.getBoundingClientRect(),f=spec.c+((e.clientX-b.left)/b.width-.5)*spec.r;api("/frequency",{hz:Math.round(f)}).then(poll).catch(err)}
 sp.onclick=wf.onclick=clickTune;
 function sub(){if(ws&&ws.readyState===1){var p=prof[$("bw").value];ws.send(JSON.stringify({telemetry:true,spectrum:true,bins:p.bins,fps:p.fps,fmt:"u8"}));if(listening)ws.send(JSON.stringify({audio:true,arate:p.rate}))}}
-function connect(){ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/v1/ws"+(tok?"?token="+encodeURIComponent(tok):""));ws.binaryType="arraybuffer";
+function connect(){ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/v1/ws",tok?["onair.v1","onair.bearer."+hex(tok)]:["onair.v1"]);ws.binaryType="arraybuffer";
  ws.onopen=function(){sub();poll()};ws.onclose=function(){$("stt").textContent="disconnected - retrying";$("dot").className="dot";setTimeout(connect,2000)};
  ws.onmessage=function(m){if(typeof m.data==="string"){var j=JSON.parse(m.data);if(j.type==="telemetry")showTel(j.data);else if(j.type==="spectrum"&&j.data.dbfs&&j.data.dbfs.length)drawSpec(j.data.dbfs,j.data.centerHz,j.data.sampleRateHz);else if(j.type==="error")err(j.error);return}
   var d=new DataView(m.data);if(d.getUint8(0)===1){var c=d.getFloat32(5,true),r=d.getFloat32(9,true),lo=d.getFloat32(13,true),hi=d.getFloat32(17,true),a=[];for(var i=21;i<m.data.byteLength;i++)a.push(lo+d.getUint8(i)/255*(hi-lo));drawSpec(a,c,r)}
@@ -93,5 +97,6 @@ $("mode").onchange=function(){var m=modes[+$("mode").value];err();api("/mode",m.
 $("freq").onchange=function(){api("/frequency",{mhz:+$("freq").value}).then(poll).catch(err)};
 $("gain").onchange=function(){api("/gain",{db:+$("gain").value}).then(poll).catch(err)};
 $("rate").onchange=function(){api("/samplerate",{msps:+$("rate").value}).then(poll).catch(err)};
-Promise.all([api("/modes"),api("/devices")]).then(function(r){modes=r[0];fillModes();fillDevs(r[1]);poll();connect();setInterval(poll,3000)}).catch(function(e){err(e);$("stt").textContent="cannot reach the server (is the token in the address?)"});
+Promise.all([api("/modes"),api("/devices")]).then(function(r){modes=r[0];fillModes();fillDevs(r[1]);poll();connect();setInterval(poll,3000)}).catch(function(e){err(e);$("stt").textContent="cannot reach the server";
+ if(/token/.test(String(e&&e.message))){var t=window.prompt("This server needs its access token:");if(t&&t.trim()){try{sessionStorage.setItem("tok",t.trim())}catch(x){}location.reload()}}});
 </script></body></html>

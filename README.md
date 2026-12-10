@@ -59,8 +59,9 @@ Preset and backup files (`.onairpreset`, `.onairbackup`) keep their format and n
 
 ## Status
 
-The Rust port has most of the modes of the C++ app. All modes, by group, are in [MODES.md](MODES.md). The status of each mode in the Rust port is in [onair-rs/PORT_STATUS.md](onair-rs/PORT_STATUS.md).
-The plan is in [onair-rs/PLAN.md](onair-rs/PLAN.md).
+The Rust port is experimental. It has most of the modes of the C++ app, but most of them are proven only with the test signals of the program itself: a mode in the list is not a claim that it is equal to the C++ mode.
+All modes, by group, are in [MODES.md](MODES.md). How far each mode is proven in the Rust port (synthetic test, test vectors, real signal) and what is known to be missing is in [onair-rs/PORT_STATUS.md](onair-rs/PORT_STATUS.md); what is not checked on real signals yet is in [REAL_WORLD_CHECKLIST.md](REAL_WORLD_CHECKLIST.md).
+The design decisions of the first slice are in [onair-rs/PLAN.md](onair-rs/PLAN.md).
 
 Sources: the built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16 .cu16 .cf32`, two-channel WAV, SigMF), rtl_tcp, and an RTL-SDR on USB (own driver, no librtlsdr).
 

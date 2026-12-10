@@ -1,6 +1,18 @@
-# OnAir Rust port: plan
+# OnAir Rust port: the plan of the first slice (history)
 
-Status: the first slice is done (174 tests pass, clippy clean). See README.md. This folder is self-contained. It does not change the C++ app or the `rust/` FFI workspace.
+> **This is the plan of December 2026 for the first ten modes, kept as the record of the design decisions.** It is not
+> the state of the port. Sections 1, 3, 5 and 7 describe that first slice: since then the other modes, TV, the USB radio
+> drivers, transmit, the scanner and the tools were added, and the workspace grew from 7 crates to the crates in
+> `crates/` and `modes/`.
+>
+> * The state of every mode, and how far each is proven: [PORT_STATUS.md](PORT_STATUS.md). The port is experimental.
+> * What is not yet checked on real signals and hardware: [../REAL_WORLD_CHECKLIST.md](../REAL_WORLD_CHECKLIST.md).
+> * The plan of the parts that are not modes: [docs/PLATFORM_PLAN.md](docs/PLATFORM_PLAN.md).
+> * This folder is not self-contained: the modes use the protocol crates of [`../rust/`](../rust/) (`rust/onair_*`) as
+>   path dependencies. That folder is a Cargo workspace of its own with its own tests (`cd rust && cargo test --workspace`).
+>   A build of `onair-rs/` does not change the C++ app under `legacy/`.
+
+Status of the first slice (2026-12-07): done, 174 tests passed at that time, clippy clean.
 
 ## 1. Scope
 
@@ -18,7 +30,7 @@ In the slice:
 | UI | egui app: source and mode controls, spectrum, waterfall (click to tune), decode table, status bar, About screen |
 | CLI | `rustyairsdr-cli`: decode an IQ file or a test signal, print JSON lines |
 
-Not in the slice (later work): TV (DVB-T/T2, ATSC, ISDB-T, DAB), the other ~395 modes, USB radio drivers (HackRF, Airspy, SDRplay, ...),
+Not in the slice (later work at that time; see the note at the top): TV (DVB-T/T2, ATSC, ISDB-T, DAB), the other ~395 modes, USB radio drivers (HackRF, Airspy, SDRplay, ...),
 transmit, map tiles, scanner, transcripts, Android and iOS.
 
 ## 2. Port as-is or replace

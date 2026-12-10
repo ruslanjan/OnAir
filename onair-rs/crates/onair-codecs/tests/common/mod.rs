@@ -63,6 +63,9 @@ pub fn fake_wrong_abi() -> &'static Path {
 
 /// A new empty folder for one test.
 pub fn temp_dir(tag: &str) -> PathBuf {
+    // The plug-ins run in the helper program of this crate. Cargo builds it for these tests and gives its
+    // path; where it puts a copy (beside the test program or not) differs between the ways to run the tests.
+    onair_codecs::guard::set_host_program(Some(env!("CARGO_BIN_EXE_onair-codec-host").into()));
     let d = std::env::temp_dir().join(format!("onair-codecs-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();

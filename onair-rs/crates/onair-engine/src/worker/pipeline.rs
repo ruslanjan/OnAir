@@ -171,6 +171,8 @@ impl Worker {
             cleanup_bank: CleanupBank::default(),
             second: None,
             second_state: Default::default(),
+            faults: Default::default(),
+            second_faults: Default::default(),
             listen: Vec::new(),
             decodes: 0,
             injected: 0,

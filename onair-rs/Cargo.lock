@@ -3170,6 +3170,7 @@ version = "0.1.0"
 name = "onair-codecs"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "libloading 0.9.1",
  "log",
  "onair-core",

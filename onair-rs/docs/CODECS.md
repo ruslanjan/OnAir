@@ -29,9 +29,9 @@ The interface is the C ABI of `core/include/dect2/codec/speech_codec.h` (`onair_
 
 A speech codec can also be a plugin: a WebAssembly module with a manifest ([`PLUGINS.md`](PLUGINS.md), "Write a speech
 codec"). One plugin file runs on each system. A plugin codec runs in a sandbox: a fault in it gives silence and cannot
-stop the program. A native plug-in file of this document runs in the process of the program at full speed, and a fault
-in it stops the program; this risk is accepted for files that you built. When a native file and a plugin have the same
-id, the native file is used.
+stop the program. A native plug-in file of this document runs in a helper process of its own: a fault in it stops only
+that codec until the next search, not the program (see "A plug-in that crashes or hangs"). When a native file and a
+plugin have the same id, the native file is used.
 
 ## Folders that are searched
 
@@ -111,4 +111,27 @@ rustyairsdr-cli --mode dmr --file dmr.cs8 --rate 2400000 --offset 31400 --save-a
 The decodes list shows "TETRA clear voice on timeslot N" and "end of voice ... speech frames" (DMR: "end of voice call").
 When the codec is missing, the status line says "voice codec <id> missing".
 
-A plug-in that crashes stops the program. The C++ app calls a plug-in on a guard thread; this port does not yet.
+## A plug-in that crashes or hangs
+
+A plug-in is native code that OnAir did not build. OnAir never loads it into its own process. Each plug-in file runs in a
+small helper process of its own: the program starts itself again with `--onair-codec-host <file>` (`onair_codecs::host`),
+and sends each frame to the helper over a pipe.
+
+- A plug-in that crashes or aborts ends only its helper. A plug-in that does not answer within 1.5 s has its helper killed.
+  The same happens when a plug-in writes on the standard output, which the helper uses for its answers.
+- That codec is then stopped for the rest of the run: its calls give no sound, the codec table shows "stopped" and why,
+  and the log has one line. The receiver, the other codecs and the program go on. "Look again" in the codec help
+  (`Codecs::rescan`) starts a new helper.
+- The messages have size limits: a frame of more than 16 KB is not sent, and at most 16000 samples of one frame are believed.
+- Threading: all calls into one plug-in file are made on the one thread of its helper, one after the other. A plug-in
+  never sees two calls at the same time, also when two receivers use the same codec.
+
+- Memory (`onair_codecs::limits`): on Linux and Android the data memory of a helper is at most 256 MB (`RLIMIT_DATA`).
+  A plug-in that asks for more gets no memory, its helper ends and only that codec stops, before the computer must swap
+  or its out-of-memory killer stops OnAir. On all Unix systems a crash writes no core file.
+
+What the helper does not do: it sets no processor limit (the 1.5 s time limit of each call stays), and on Windows and
+macOS no memory limit yet. The C++ app guards a plug-in with a thread in the same process
+(`core/include/dect2/codec/codec_guard.h`); a separate process also survives a fault that a thread cannot catch.
+A program that uses the `onair-codecs` crate calls `onair_codecs::host::serve_if_requested()` first in `main`, or ships
+the `onair-codec-host` program beside it (or names it in `ONAIR_CODEC_HOST`).

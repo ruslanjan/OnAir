@@ -210,6 +210,56 @@ fn receiver_panic_is_an_error_not_a_crash() {
 }
 
 #[test]
+fn a_receiver_that_always_panics_is_stopped_not_restarted_for_ever() {
+    let made = Arc::new(AtomicUsize::new(0));
+    let (mut f, _) = factories(tone_src(1000.0), 1, None);
+    let m2 = made.clone();
+    f.make_receiver = Box::new(move |mode| {
+        if mode == ModeId("ais") {
+            m2.fetch_add(1, Ordering::SeqCst);
+        }
+        Some(Box::new(FakeRx {
+            mode,
+            per_block: 1,
+            freq: 0.0,
+            count: 0,
+            panic_now: mode == ModeId("ais"),
+        }) as Box<dyn Receiver>)
+    });
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, true), true, f);
+    // the first failure: a new receiver that waits
+    let s = wait_for(&e, 5.0, |s| s.error.is_some());
+    let text = s.error.clone().unwrap_or_default();
+    assert!(
+        text.contains("fake receiver bug") && text.contains("restarted it"),
+        "{text}"
+    );
+    // five failures (0.5 + 1 + 2 + 4 s of signal between them), then it is stopped
+    let s = wait_for(&e, 20.0, |s| {
+        s.error.as_deref().is_some_and(|t| t.contains("stopped it"))
+    });
+    let text = s.error.clone().unwrap_or_default();
+    assert!(
+        text.contains("failed 5 times (fake receiver bug)"),
+        "{text}"
+    );
+    // the first receiver and one after each failure; then no more, however long the signal goes on
+    assert_eq!(made.load(Ordering::SeqCst), 6);
+    let t = e.stream_seconds();
+    wait_for(&e, 10.0, |_| e.stream_seconds() > t + 20.0);
+    assert_eq!(made.load(Ordering::SeqCst), 6);
+    assert!(e.snapshot().running, "the engine goes on (spectrum, taps)");
+    // a new frequency is a new input: it may try again (and fails again, once)
+    assert!(e.send(Command::SetOffset(1000.0)));
+    wait_for(&e, 5.0, |_| made.load(Ordering::SeqCst) >= 7);
+    // another mode works at once
+    assert!(e.send(Command::SetMode(ModeId("pocsag"))));
+    wait_for(&e, 5.0, |s| {
+        s.mode == Some(ModeId("pocsag")) && s.error.is_none() && s.status.decodes > 0
+    });
+}
+
+#[test]
 fn audio_failure_is_soft() {
     // With a sound device this plays silence; without one (CI), the error goes
     // into the snapshot and the engine keeps decoding.

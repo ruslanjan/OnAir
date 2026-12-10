@@ -20,20 +20,20 @@
 //! * the function types are exactly those of the header;
 //! * the library stays loaded while a decoder of it exists (an `Arc`);
 //! * a state pointer is used only by its own decoder, closed once, and
-//!   never shared between threads at the same time (`&mut self`);
+//!   never leaves the thread that opened it (a decoder is not `Send`; the
+//!   helper calls the plug-in from one thread only);
 //! * the PCM buffer is larger than the size that the plug-in is told, and a
 //!   sample count larger than the buffer is not believed.
 //!
-//! What it cannot do: a plug-in that crashes stops the program
-//! (`catch_unwind` does not catch a crash in C code). This risk is accepted
-//! for the files that the user built with the build helper. A codec that
-//! must not have this risk is written as a plugin (`docs/PLUGINS.md`): it
-//! runs in the WebAssembly sandbox of `onair-plugin`, where a fault gives
-//! silence. `onair_core::codec` asks the plugin codecs when no file of
-//! this crate has the id.
+//! What it cannot do: stop a plug-in that crashes, aborts or never
+//! returns. So this module is used only in the codec helper process
+//! (`host`): a fault there ends the helper, not OnAir (`guard`).
+//! A codec can also be written as a plugin (`docs/PLUGINS.md`): it runs in
+//! the WebAssembly sandbox of `onair-plugin`. `onair_core::codec` asks the
+//! plugin codecs when no file of this crate has the id.
 
 use libloading::Library;
-use onair_core::codec::{SPEECH_ABI, SpeechDecoder};
+use onair_core::codec::SPEECH_ABI;
 use std::ffi::c_void;
 use std::path::Path;
 use std::sync::Arc;
@@ -45,7 +45,7 @@ type DecodeFn = unsafe extern "C" fn(*mut c_void, *const u8, usize, *mut i16, us
 type AbiFn = unsafe extern "C" fn() -> i32;
 
 /// The most samples one frame may give (a bit over one second at 16 kHz).
-const MAX_SAMPLES: usize = 16_000;
+pub(crate) const MAX_SAMPLES: usize = 16_000;
 
 /// Why a plug-in file was not used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,16 +206,10 @@ pub struct PluginDecoder {
     pcm: Vec<i16>,
 }
 
-// SAFETY: the state belongs to this decoder only. It is used through &mut self (one thread at a time) and the plug-in
-// interface does not tie a state to the thread that opened it (the C++ app also moves decoders between threads).
-unsafe impl Send for PluginDecoder {}
-
-impl SpeechDecoder for PluginDecoder {
-    fn sample_rate(&self) -> u32 {
-        self.plugin.rate
-    }
-
-    fn decode(&mut self, coded: &[u8]) -> Vec<i16> {
+impl PluginDecoder {
+    /// One coded frame in, its PCM samples out (none when the plug-in
+    /// refuses the frame).
+    pub fn decode(&mut self, coded: &[u8]) -> Vec<i16> {
         if coded.is_empty() {
             return Vec::new();
         }

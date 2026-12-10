@@ -1,5 +1,8 @@
-# The Rust program (onair-rs/): build and tests on Linux, the small (lite) build and an armv7 check on Linux,
-# clippy (a fixed Rust version) on Linux, and a build check on Windows.
+# The Rust program (onair-rs/): build and tests on Linux, Windows and macOS, the small (lite) build and an armv7
+# check on Linux, clippy (a fixed Rust version) on Linux, and the release build (with LTO) on Windows.
+# The protocol crates (rust/) are a workspace of their own: "cargo test --workspace" in onair-rs/ builds them as
+# dependencies but does not run their tests, so the "protocol" job runs them.
+# Each test job writes its count of tests to the summary of the run (tools/test_summary.sh).
 # The quick gate (lint, licences, credits, the 512-line rule) is gate.yml.
 name: Rust
 
@@ -62,7 +65,28 @@ jobs:
       - name: Build the tests
         run: cargo test --profile ci --workspace --locked --no-run
       - name: Test
-        run: cargo test --profile ci --workspace --locked
+        shell: bash
+        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (onair-rs), Linux"
+
+  # The protocol layers (AIS, ADS-B, ACARS, pager, AX.25 ...) that the modes use as path dependencies.
+  protocol:
+    name: Linux (protocol crates, rust/)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: protocol
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Test
+        shell: bash
+        run: cargo test --workspace --locked 2>&1 | ../tools/test_summary.sh "Protocol crates (rust/), Linux"
 
   # The small build (onair-rs/docs/BUILD_FEATURES.md): the "lite" modes build and work, and the code compiles
   # for 32-bit ARM. All modes are checked for armv7 too ("cargo check" makes no code, so it is quick).
@@ -147,3 +171,34 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build (release)
         run: cargo build --release --workspace --locked
+
+  # The same tests as the Linux job on the other desktop systems of the releases: the codec helper process,
+  # the files, the threads and the sound device differ between systems. A job of its own (the "ci" profile),
+  # beside the release build above.
+  desktop-tests:
+    name: ${{ matrix.name }} (test)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-2025 }
+          - { name: macOS, os: macos-15 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          key: test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the tests
+        run: cargo test --profile ci --workspace --locked --no-run
+      - name: Test
+        shell: bash
+        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (onair-rs), ${{ matrix.name }}"
+      - name: Test the protocol crates
+        shell: bash
+        working-directory: rust
+        run: cargo test --workspace --locked 2>&1 | ../tools/test_summary.sh "Protocol crates (rust/), ${{ matrix.name }}"

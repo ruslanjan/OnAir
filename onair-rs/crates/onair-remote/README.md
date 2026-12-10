@@ -55,6 +55,49 @@ default: start it with `--port 47390` to read from RustyAirSDR.
 or an IQ file. The settings file holds `net` (all `NetSettings`: api, mcp, share, feeds, mqtt, wire, psk), `device`, `mode`,
 `freq_mhz`, `autostart` and `app_root`. The file holds tokens and passwords as plain text: keep it private.
 
+### The token and the network
+
+The token goes in the header `Authorization: Bearer <token>` and nowhere else. A request with `?token=` in its address is
+refused (400): an address is kept in the browser history, in copied links and in the logs of proxies. If you used such an
+address before, make a new token (`--new-token`).
+
+- A program: `curl -H "Authorization: Bearer <token>" http://host:8785/api/v1/status`.
+- The web page: open `http://host:8785/#token=<token>` (the part after `#` is never sent over the network; the page takes
+  it and removes it from the address bar), or open `http://host:8785/` and type the token when the page asks. The page keeps
+  the token for that browser tab only. The page itself is a static file and needs no token.
+- A WebSocket from a browser cannot set a header: the page offers the subprotocols `onair.v1` and
+  `onair.bearer.<the bytes of the token in hexadecimal>`. Other clients send the header.
+
+The server speaks plain HTTP: it has no TLS. On 127.0.0.1 that is safe. With `--lan`, everyone on that network segment who
+can see the traffic can read the token and the data. Use `--lan` as it is only on a network that you trust (a home LAN, a
+VPN such as WireGuard or Tailscale, an SSH tunnel: `ssh -L 8785:127.0.0.1:8785 host`). For any other network, do not use
+`--lan`: keep the server on 127.0.0.1 and put a TLS reverse proxy on the same computer in front of it. The profile:
+
+- start the server with `--token <token> --token-local` (the proxy connects from 127.0.0.1, so without `--token-local` its
+  requests would need no token);
+- the proxy ends TLS with a real certificate and sends to `127.0.0.1:8785`;
+- the proxy sets `Host` to `127.0.0.1:8785`, and `Origin` (when the request has one) to `http://127.0.0.1:8785`: the server
+  refuses a loopback connection with another Host name and a request whose Origin is not its Host. Because the proxy then
+  hides the real Origin from the server, the proxy itself must refuse a request whose Origin is not its own public address;
+- the proxy passes `Authorization`, `Upgrade`, `Connection` and `Sec-WebSocket-*` unchanged, and does not log
+  `Authorization` or `Sec-WebSocket-Protocol`.
+
+For example with Caddy (a sketch: check it against your version of Caddy, it is not run by the tests of this repository):
+
+```
+radio.example.org {
+    @foreign {
+        header Origin *
+        not header Origin https://radio.example.org
+    }
+    respond @foreign 403
+    reverse_proxy 127.0.0.1:8785 {
+        header_up Host 127.0.0.1:8785
+        header_up Origin http://127.0.0.1:8785
+    }
+}
+```
+
 Extra endpoints: `GET /api/v1/x/server`, `POST /api/v1/x/demod` (only `auto`), `POST /api/v1/x/autostart`,
 `POST /api/v1/x/param` (`{"key":..., "value":...}`: a receiver setting).
 

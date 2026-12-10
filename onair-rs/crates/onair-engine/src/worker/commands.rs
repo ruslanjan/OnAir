@@ -62,7 +62,7 @@ impl Worker {
                             if let Some(p) = self.pipeline.as_mut() {
                                 p.rx.reset();
                             }
-                            self.tune_receiver();
+                            self.retuned_by_hand();
                         }
                         Err(e) => self.error = Some(format!("tune: {e}")),
                     }
@@ -78,7 +78,7 @@ impl Worker {
                     p.channel.set_shift(-o);
                     p.rx.reset();
                 }
-                self.tune_receiver();
+                self.retuned_by_hand();
             }
             Command::SetParam { key, value } => self.set_param(key, value),
             Command::SetGain(g) => {
@@ -242,6 +242,9 @@ impl Worker {
                 self.retry_at = None;
                 self.pace = None;
                 self.finished = false;
+                // a new input: a receiver that was stopped after failures may run again
+                self.faults.reset();
+                self.second_faults.reset();
                 if rate.is_finite() && rate > 0.0 {
                     if rate != self.rate || self.pipeline.is_none() {
                         self.rate = rate;
@@ -343,6 +346,7 @@ impl Worker {
         Some(rx)
     }
     fn build_pipeline(&mut self) {
+        self.faults.reset();
         let Some(info) = self.mode_info() else {
             self.pipeline = None;
             self.params.clear();
@@ -375,6 +379,13 @@ impl Worker {
             (None, Some(c)) => c,
             (None, None) => 0.0,
         }
+    }
+    /// The user moved the frequency: another input for the receivers, so
+    /// one that was stopped after failures may run again.
+    fn retuned_by_hand(&mut self) {
+        self.faults.reset();
+        self.second_faults.reset();
+        self.tune_receiver();
     }
     /// Tell the receiver the centre and the offset (after a retune).
     pub(super) fn tune_receiver(&mut self) {
