@@ -15,10 +15,32 @@ onair-modes.workspace = true
 onair-codecs.workspace = true
 onair-plugin.workspace = true
 clap.workspace = true
-png = "0.18.1"
+png.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 env_logger.workspace = true
+
+# The mode groups of `onair-modes` (onair-rs/docs/BUILD_FEATURES.md).
+# `--no-default-features --features lite` makes the small build.
+[features]
+default = ["all"]
+all = ["onair-modes/all"]
+lite = ["onair-modes/lite"]
+tv = ["onair-modes/tv"]
+broadcast = ["onair-modes/broadcast"]
+aircraft = ["onair-modes/aircraft"]
+marine = ["onair-modes/marine"]
+satellite = ["onair-modes/satellite"]
+weather = ["onair-modes/weather"]
+digital-voice = ["onair-modes/digital-voice"]
+two-way = ["onair-modes/two-way"]
+cellular = ["onair-modes/cellular"]
+pagers = ["onair-modes/pagers"]
+iot = ["onair-modes/iot"]
+ham = ["onair-modes/ham"]
+hf = ["onair-modes/hf"]
+tools = ["onair-modes/tools"]
+custom = ["onair-modes/custom"]
 
 [dev-dependencies]
 onair-dsp.workspace = true
@@ -27,3 +49,6 @@ serde_json.workspace = true
 [[bin]]
 name = "rustyairsdr-cli"
 path = "src/main.rs"
+
+[lints]
+workspace = true

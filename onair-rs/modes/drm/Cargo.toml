@@ -15,5 +15,8 @@ num-complex.workspace = true
 rustfft.workspace = true
 onair_drm = { path = "../../../rust/onair_drm" }
 onair_dab = { path = "../../../rust/onair_dab" }
-png = "0.18.1"
-jpeg-decoder = { version = "0.3.2", default-features = false }
+png.workspace = true
+jpeg-decoder.workspace = true
+
+[lints]
+workspace = true

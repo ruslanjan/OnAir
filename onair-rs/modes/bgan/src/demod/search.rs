@@ -5,17 +5,7 @@ use super::*;
 
 /// Standard root raised cosine (t in symbols).
 pub fn rrc(t: f64, alpha: f64) -> f64 {
-    let eps = 1e-6;
-    if t.abs() < eps {
-        return 1.0 - alpha + 4.0 * alpha / PI;
-    }
-    if alpha > 0.0 && (t.abs() - 1.0 / (4.0 * alpha)).abs() < eps {
-        let a = PI / (4.0 * alpha);
-        return alpha / 2f64.sqrt() * ((1.0 + 2.0 / PI) * a.sin() + (1.0 - 2.0 / PI) * a.cos());
-    }
-    let n = (PI * t * (1.0 - alpha)).sin() + 4.0 * alpha * t * (PI * t * (1.0 + alpha)).cos();
-    let d = PI * t * (1.0 - 16.0 * alpha * alpha * t * t);
-    n / d
+    onair_dsp::fir::rrc_pulse(t, alpha)
 }
 
 /// Catmull-Rom on p[0..4] (the point is between p[1] and p[2]), f in [0, 1).

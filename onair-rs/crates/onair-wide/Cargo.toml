@@ -17,3 +17,10 @@ rustfft.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
+
+[dev-dependencies]
+# The tests use modes of all groups.
+onair-modes = { workspace = true, features = ["all"] }
+
+[lints]
+workspace = true

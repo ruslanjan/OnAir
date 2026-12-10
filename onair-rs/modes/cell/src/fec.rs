@@ -27,21 +27,7 @@ pub const SUBBLOCK_PERM_CONV: [usize; 32] = [
 
 /// CRC (36.212 5.1.1), MSB first: the parity of `a`.
 pub fn crc(a: &[u8], poly: u32, len: u32) -> u32 {
-    let top = 1u32 << (len - 1);
-    let mask = if len == 32 {
-        u32::MAX
-    } else {
-        (1u32 << len) - 1
-    };
-    let mut r = 0u32;
-    for &b in a {
-        let fb = ((r & top) != 0) ^ (b & 1 != 0);
-        r = (r << 1) & mask;
-        if fb {
-            r ^= poly;
-        }
-    }
-    r & mask
+    onair_fec::crc::Crc::msb(len, poly, 0, 0).bits(a)
 }
 
 pub fn append_crc(b: &mut Bits, poly: u32, len: u32, xor_mask: u32) {

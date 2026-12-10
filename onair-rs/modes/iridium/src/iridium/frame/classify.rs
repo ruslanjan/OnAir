@@ -301,40 +301,13 @@ pub fn lbfc_from_time(t: f64) -> u32 {
 
 // ---- checksums ----
 pub(super) fn crc16_ccitt_false(v: &[u8]) -> u16 {
-    let mut c: u16 = 0xffff;
-    for &x in v {
-        c ^= (x as u16) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(v) as u16
 }
 
 /// iip_crc24 of bitsparser.py: poly 0x1BBA1B5 reflected, start 0xffffff, final xor 0x0c91b6 (zero when the frame is good).
 pub(super) fn crc24ip(v: &[u8]) -> u32 {
-    let mut rp = 0u32;
-    for i in 0..24 {
-        if (0xBBA1B5u32 >> i) & 1 != 0 {
-            rp |= 1 << (23 - i);
-        }
-    }
-    let mut reg = 0xffffffu32;
-    for &x in v {
-        reg ^= x as u32;
-        for _ in 0..8 {
-            reg = if reg & 1 != 0 {
-                (reg >> 1) ^ rp
-            } else {
-                reg >> 1
-            };
-        }
-    }
-    reg ^ 0x0c91b6
+    // the polynomial 0xBBA1B5 in the reflected form
+    onair_fec::crc::Crc::lsb(24, 0xBB_A1B5u32.reverse_bits() >> 8, 0xFF_FFFF, 0x0C_91B6).bytes(v)
 }
 
 /// Inverted 7-bit sum (messagechecksum).

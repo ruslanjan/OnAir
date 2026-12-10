@@ -34,7 +34,7 @@ transmit, map tiles, scanner, transcripts, Android and iOS.
 | Receivers (`core/src/<mode>/*_rx.cpp`) | **Port** the algorithms, rewrite the code | The C++ mixes state, locks and UI hooks. |
 | Generators (`*_gen.cpp`) | **Port** | The tests need them. |
 | miniaudio | **Replace** with `cpal` 0.18 | Rust-native audio output. |
-| Engine threads, ring buffer, locks | **Replace** with `crossbeam-channel` 0.5 and an `Arc<Snapshot>` | No shared locks between UI and engine. |
+| Engine threads, ring buffer, locks | **Replace** with `crossbeam-channel` 0.5, `rtrb` 0.4 (the audio ring) and an `Arc<Snapshot>` | No shared locks between UI and engine. |
 | Settings storage (`platform.h`) | **Replace** with eframe persistence (`serde`) | |
 | File dialogs | **Replace** with `rfd` 0.18 | |
 | CLI argument parsing | **Replace** with `clap` 4.6 | |
@@ -104,8 +104,8 @@ GPL-3.0-or-later with the attribution term of `ADDITIONAL-TERMS.md`. The About s
 * Sensitivity (from the mode tests): AIS 100 % at Eb/N0 12 dB; APRS 100 % at 10 dB CNR; ADS-B 90 % at 20 dB; POCSAG all pages at 0 dB;
   ACARS all blocks at 4 dB; RDS PS from 11 dB.
 * Engine load (release, 2.4 MS/s, idle receiver): 6 to 12 % of one core.
-* Not ported in these modes: RDS error correction and EBU character sets, AIS collision cancelling and satellite mode, APRS 9600 Bd,
-  ADS-B coherent slicer, FLEX, ACARS multi-block reassembly. See each module's header comment.
+* Not ported in these modes: RDS error correction and EBU character sets. FLEX is its own mode (`flex`); the C++ APRS row has
+  no 9600 Bd. See each module's header comment.
 * Modes are registered (`onair_modes::registry`), so all 409 C++ modes can be ported in parallel, one module each; see README.md
   "Adding a mode" and PORT_STATUS.md.
 * Next steps: a real-hardware test of the RTL-SDR USB source, other USB radios, audio-device selection, a map panel, then more modes

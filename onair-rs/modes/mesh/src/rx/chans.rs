@@ -148,6 +148,7 @@ impl MeshReceiver {
                 more_sync: Vec::new(),
                 ldro: s.ldro,
                 crc: true,
+                implicit_len: None,
             };
             let ci = match self.chans.iter().position(|c| {
                 (c.freq_hz - (self.tuned_hz + off)).abs() < 1.0 && c.decs[0].set.bw_hz == s.bw_hz
@@ -277,6 +278,10 @@ impl MeshReceiver {
             d = d.field("CRC", "none");
         }
         d = d.field("decrypted", p.decrypted);
+        // the role that the sender gives in its node information (the mesh census of the Insights uses it)
+        if let Some(n) = p.nodes.iter().find(|n| n.id == p.from && !n.role.is_empty()) {
+            d = d.field("role", &n.role);
+        }
         for (k, v) in &p.fields {
             d = d.field(k.as_str(), v);
         }

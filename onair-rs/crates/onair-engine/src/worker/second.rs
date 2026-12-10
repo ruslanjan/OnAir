@@ -7,7 +7,6 @@
 //! for; then it plays in place of the sound of the first mode.
 
 use super::*;
-use onair_core::AudioBlock;
 
 /// What the user asked for (`Command::SetSecondMode`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -90,7 +89,7 @@ impl Worker {
         {
             if s.center != center {
                 s.center = center;
-                s.p.mixer.set_shift(-shift);
+                s.p.channel.set_shift(-shift);
                 let rx = &mut s.p.rx;
                 let _ = catch_unwind(AssertUnwindSafe(|| rx.set_tuning(center, shift)));
             }
@@ -141,8 +140,7 @@ impl Worker {
             return;
         };
         let p = &mut s.p;
-        p.mixer.process(block, &mut p.mixed);
-        p.resampler.process(&p.mixed, &mut p.resampled);
+        p.channel.process(block, &mut p.resampled);
         p.out.clear();
         let (rx, iq, out) = (&mut p.rx, &p.resampled, &mut p.out);
         let ok = catch_unwind(AssertUnwindSafe(|| {
@@ -176,34 +174,6 @@ impl Worker {
         if let Some(s) = self.second.as_mut() {
             out.clear();
             s.p.out = out;
-        }
-    }
-
-    /// Send a block of sound to the taps and the speakers.
-    pub(super) fn play_audio(&mut self, a: &AudioBlock) {
-        if self.tap_mask.contains(TapMask::AUDIO) {
-            let mut taps = std::mem::take(&mut self.taps);
-            let err = dispatch(&mut taps, &TapEvent::Audio(a), &mut self.tap_commands);
-            self.taps = taps;
-            self.after_dispatch(err);
-        }
-        // a file waits for the sound card (no sound is lost); a radio never waits
-        let paced_file =
-            !self.cfg.unpaced && self.source.as_ref().is_some_and(|s| !s.is_realtime());
-        if let Some((dev, rs)) = self.audio.as_mut() {
-            self.audio_frames.clear();
-            rs.process(a, &mut self.audio_frames);
-            if let Some(c) = self.cleanup.as_mut() {
-                c.process(self.audio_frames.as_flattened_mut());
-            }
-            if paced_file {
-                let need = self.audio_frames.len();
-                self.audio_pacer
-                    .wait(|| dev.free(), dev.capacity(), need, AUDIO_WAIT_MAX);
-            }
-            if !dev.push(&self.audio_frames) {
-                self.shared.dropped.fetch_add(1, Ordering::Relaxed);
-            }
         }
     }
 }

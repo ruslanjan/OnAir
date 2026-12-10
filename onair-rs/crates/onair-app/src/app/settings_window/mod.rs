@@ -11,12 +11,14 @@ use crate::settings::Settings;
 use egui::{RichText, Ui};
 
 mod rows;
+mod rows_decoding;
 mod rows_more;
 
 /// Every row of the window.
 pub fn rows() -> Vec<Row> {
     let mut v = rows::rows();
     v.extend(rows_more::rows());
+    v.extend(rows_decoding::rows());
     v
 }
 
@@ -32,6 +34,7 @@ pub enum Category {
     Radio,
     Audio,
     Recording,
+    Decoding,
     Location,
     Units,
     Keyboard,
@@ -42,13 +45,14 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 13] = [
+    pub const ALL: [Category; 14] = [
         Category::General,
         Category::Appearance,
         Category::Spectrum,
         Category::Radio,
         Category::Audio,
         Category::Recording,
+        Category::Decoding,
         Category::Location,
         Category::Units,
         Category::Keyboard,
@@ -66,6 +70,7 @@ impl Category {
             Category::Radio => "Radio",
             Category::Audio => "Audio",
             Category::Recording => "Recording and files",
+            Category::Decoding => "Decoding",
             Category::Location => "Location",
             Category::Units => "Units",
             Category::Keyboard => "Keyboard and mouse",
@@ -204,7 +209,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.prefs.reduce_motion = false;
         }
         Category::Spectrum => {
-            s.fft_size = d.fft_size;
+            (s.fft_size, s.prefs.fft_auto) = (d.fft_size, false);
             s.colormap = d.colormap;
             s.auto_range = d.auto_range;
             s.spec_min_db = d.spec_min_db;
@@ -219,17 +224,18 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
         Category::Radio => {
             s.gain_auto = d.gain_auto;
             s.gain_db = d.gain_db;
-            s.dc_removal = d.dc_removal;
+            (s.dc_removal, s.prefs.dc_remove_only) = (d.dc_removal, false);
             s.iq_correction = d.iq_correction;
             s.ppm = d.ppm;
             s.bias_tee = d.bias_tee;
-            s.prefs.double_click_tunes = false;
+            (s.prefs.double_click_tunes, s.prefs.no_station_search) = (false, false);
         }
         Category::Audio => {
             s.volume = d.volume;
             s.muted = d.muted;
         }
         Category::Recording => {}
+        Category::Decoding => rows_decoding::reset(s),
         Category::Location => s.station = d.station,
         Category::Units => (s.prefs.local_time, s.prefs.utc_offset_min) = (false, 0),
         Category::Privacy => s.prefs.streamer = false,

@@ -9,74 +9,142 @@ use onair_core::{GROUPS, Generator, ModeId, ModeInfo, Receiver};
 use std::sync::LazyLock;
 
 /// Every mode module's `MODES`, one line each (any order: [`all`] sorts by
-/// group). The integrator adds a line here for each new module.
+/// group). The integrator adds a line here for each new module. A mode crate
+/// is behind the Cargo feature of its group (see [`BUILD_GROUPS`]).
 const MODULES: &[&[ModeDef]] = &[
+    #[cfg(feature = "tv")]
     onair_mode_cmmb::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_atv::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_dvbc::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_dvbsh::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_dtmb::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_dvbs::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_isdbt::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_atsc3::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_atsc::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_dvbt::MODES,
+    #[cfg(feature = "tv")]
     onair_mode_tvcore::MODES,
+    #[cfg(feature = "custom")]
     onair_mode_modebuilder::MODES,
+    #[cfg(feature = "custom")]
     onair_mode_kaws::MODES,
+    #[cfg(feature = "custom")]
     onair_mode_kaal::MODES,
+    #[cfg(feature = "custom")]
     onair_mode_plugins::MODES,
+    #[cfg(feature = "tools")]
     onair_mode_wb::MODES,
+    #[cfg(feature = "hf")]
     onair_mode_hfbeacon::MODES,
+    #[cfg(feature = "hf")]
     onair_mode_cishf::MODES,
+    #[cfg(feature = "hf")]
     onair_mode_pactor::MODES,
+    #[cfg(feature = "hf")]
     onair_mode_hfutil::MODES,
+    #[cfg(feature = "ham")]
     onair_mode_general::MODES,
+    #[cfg(feature = "ham")]
     onair_mode_ifkp::MODES,
+    #[cfg(feature = "ham")]
     onair_mode_cw::MODES,
+    #[cfg(feature = "ham")]
     onair_mode_fldigi::MODES,
+    #[cfg(feature = "ham")]
     onair_mode_wsjt::MODES,
+    #[cfg(feature = "iot")]
     onair_mode_wifi::MODES,
+    #[cfg(feature = "iot")]
     onair_mode_nrf24::MODES,
+    #[cfg(feature = "iot")]
     onair_mode_zigbee::MODES,
+    #[cfg(feature = "iot")]
     onair_mode_halow::MODES,
+    #[cfg(feature = "iot")]
     onair_mode_mesh::MODES,
+    #[cfg(feature = "iot")]
     onair_mode_dect::MODES,
+    #[cfg(feature = "iot")]
     onair_mode_ism::MODES,
+    #[cfg(feature = "pagers")]
     onair_mode_pager::MODES,
+    #[cfg(feature = "cellular")]
     onair_mode_tdscdma::MODES,
+    #[cfg(feature = "cellular")]
     onair_mode_cell::MODES,
+    #[cfg(feature = "two-way")]
     onair_mode_mpt1327::MODES,
+    #[cfg(feature = "two-way")]
     onair_mode_chanvoice::MODES,
+    #[cfg(feature = "digital-voice")]
     onair_mode_dmr::MODES,
+    #[cfg(feature = "weather")]
     onair_mode_sferics::MODES,
+    #[cfg(feature = "weather")]
     onair_mode_hamsci::MODES,
+    #[cfg(feature = "weather")]
     onair_mode_ssdv::MODES,
+    #[cfg(feature = "weather")]
     onair_mode_sonde::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_fy3::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_xband::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_fygeo::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_wxsat::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_sarsat::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_sd3::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_cubesat::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_globalstar::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_satmisc::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_iridium::MODES,
+    #[cfg(feature = "satellite")]
     onair_mode_bgan::MODES,
+    #[cfg(feature = "marine")]
     onair_mode_dgps::MODES,
+    #[cfg(feature = "marine")]
     onair_mode_gnss::MODES,
+    #[cfg(feature = "marine")]
     onair_mode_marine::MODES,
+    #[cfg(feature = "aircraft")]
     onair_mode_dji::MODES,
+    #[cfg(feature = "aircraft")]
     onair_mode_uplink::MODES,
+    #[cfg(feature = "aircraft")]
     onair_mode_airband::MODES,
+    #[cfg(feature = "aircraft")]
     onair_mode_vdl2::MODES,
+    #[cfg(feature = "aircraft")]
     onair_mode_hfdl::MODES,
+    #[cfg(feature = "broadcast")]
     onair_mode_hdr::MODES,
+    #[cfg(feature = "broadcast")]
     onair_mode_drm::MODES,
+    #[cfg(feature = "broadcast")]
     onair_mode_dab::MODES,
+    #[cfg(feature = "tools")]
     onair_mode_x40c::MODES,
+    #[cfg(feature = "tools")]
     onair_mode_x40b::MODES,
+    #[cfg(feature = "tools")]
     onair_mode_x40a::MODES,
     crate::analog::MODES,
     crate::ais::MODES,
@@ -85,6 +153,37 @@ const MODULES: &[&[ModeDef]] = &[
     crate::pocsag::MODES,
     crate::acars::MODES,
 ];
+
+/// The Cargo feature of each group of mode crates, and whether this build
+/// has it (`Cargo.toml` of this crate, `docs/BUILD_FEATURES.md`). The modes of
+/// this crate itself (FM, NFM, AM, USB, LSB, ADS-B, AIS, APRS, POCSAG, ACARS)
+/// are in every build.
+pub const BUILD_GROUPS: &[(&str, bool)] = &[
+    ("tv", cfg!(feature = "tv")),
+    ("broadcast", cfg!(feature = "broadcast")),
+    ("aircraft", cfg!(feature = "aircraft")),
+    ("marine", cfg!(feature = "marine")),
+    ("satellite", cfg!(feature = "satellite")),
+    ("weather", cfg!(feature = "weather")),
+    ("digital-voice", cfg!(feature = "digital-voice")),
+    ("two-way", cfg!(feature = "two-way")),
+    ("cellular", cfg!(feature = "cellular")),
+    ("pagers", cfg!(feature = "pagers")),
+    ("iot", cfg!(feature = "iot")),
+    ("ham", cfg!(feature = "ham")),
+    ("hf", cfg!(feature = "hf")),
+    ("tools", cfg!(feature = "tools")),
+    ("custom", cfg!(feature = "custom")),
+];
+
+/// The feature groups that this build does not have (empty in a full build).
+pub fn missing_groups() -> Vec<&'static str> {
+    BUILD_GROUPS
+        .iter()
+        .filter(|g| !g.1)
+        .map(|g| g.0)
+        .collect()
+}
 
 /// Ids that older settings files hold (the names of the old `ModeId` enum).
 const LEGACY_IDS: &[(&str, &str)] = &[
@@ -230,6 +329,24 @@ mod tests {
         assert!(idx.windows(2).all(|w| w[0] <= w[1]));
         let n: usize = by_group().iter().map(|g| g.1.len()).sum();
         assert_eq!(n, all().len());
+    }
+
+    /// The modes of this crate are in every build; a group that is off adds
+    /// no mode, and `all` gives every group.
+    #[test]
+    fn build_groups_match_the_features() {
+        for id in ["fm", "nfm", "am", "usb", "lsb", "adsb", "ais", "aprs", "pocsag", "acars"] {
+            assert!(get(ModeId(id)).is_some(), "{id}");
+        }
+        let on = |name: &str| BUILD_GROUPS.iter().any(|g| g.0 == name && g.1);
+        assert_eq!(get(ModeId("dmr")).is_some(), on("digital-voice"));
+        assert_eq!(get(ModeId("tetra")).is_some(), on("digital-voice"));
+        assert_eq!(get(ModeId("ft8")).is_some(), on("ham"));
+        assert_eq!(missing_groups().len(), BUILD_GROUPS.iter().filter(|g| !g.1).count());
+        if cfg!(feature = "all") {
+            assert!(missing_groups().is_empty());
+            assert!(all().len() > 400, "{} modes", all().len());
+        }
     }
 
     #[test]

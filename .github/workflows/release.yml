@@ -1,6 +1,8 @@
 # Release: a tag "v*" (or a manual run with a tag) builds the Rust program (onair-rs/) for
-# Windows, Linux (x86_64 and aarch64, e.g. a Raspberry Pi 4/5) and macOS (Apple silicon),
-# and uploads the archives to the GitHub release of that tag. The release is made if it is not there.
+# Windows, Linux (x86_64, aarch64 e.g. a Raspberry Pi 4/5, and 32-bit armv7 e.g. a Raspberry Pi 2/3) and
+# macOS (Apple silicon), and uploads the archives to the GitHub release of that tag. The release is made if
+# it is not there. Each Linux target also gets a "-lite" archive: the small build for single-board
+# computers (onair-rs/docs/BUILD_FEATURES.md).
 name: Release
 
 on:
@@ -29,15 +31,17 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2025,     target: x86_64-pc-windows-msvc,    archive: zip }
-          - { os: ubuntu-24.04,     target: x86_64-unknown-linux-gnu,  archive: tar.gz }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, archive: tar.gz }
-          - { os: macos-15,         target: aarch64-apple-darwin,      archive: tar.gz }
+          - { os: windows-2025,     target: x86_64-pc-windows-msvc,        archive: zip }
+          - { os: ubuntu-24.04,     target: x86_64-unknown-linux-gnu,      archive: tar.gz, lite: true }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu,     archive: tar.gz, lite: true }
+          # 32-bit ARM (old boards, a 32-bit Raspberry Pi OS): a cross build, the same as in rust.yml
+          - { os: ubuntu-24.04,     target: armv7-unknown-linux-gnueabihf, archive: tar.gz, lite: true, cross: true }
+          - { os: macos-15,         target: aarch64-apple-darwin,          archive: tar.gz }
     defaults:
       run:
         shell: bash
@@ -46,6 +50,8 @@ jobs:
         with:
           ref: ${{ env.TAG }}
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - name: Install the system packages (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -55,36 +61,43 @@ jobs:
         with:
           workspaces: onair-rs
           save-if: false
-      - name: Build (release)
-        working-directory: onair-rs
-        run: cargo build --release --locked -p onair-app -p onair-cli -p onair-remote
-      - name: Package
+      - name: Install the cross compiler and the armhf libraries (armv7)
+        if: matrix.cross
         run: |
-          set -euo pipefail
-          # the program names come from Cargo, so a rename of a [[bin]] needs no change here
-          bins=$(cd onair-rs && cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name=="onair-app" or .name=="onair-cli" or .name=="onair-remote")
-                     | .targets[] | select(.kind[]=="bin") | .name')
-          app=$(cd onair-rs && cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name=="onair-app") | .targets[] | select(.kind[]=="bin") | .name' | head -1)
-          exe=""; [ "$RUNNER_OS" = "Windows" ] && exe=".exe"
-          name="${app}-${TAG}-${{ matrix.target }}"
-          mkdir -p "dist/$name"
-          for b in $bins; do cp "onair-rs/target/release/$b$exe" "dist/$name/"; done
-          for f in README.md LICENSE ADDITIONAL-TERMS.md NOTICE.md THIRD_PARTY.md TRADEMARKS.md CONTRIBUTORS.md; do
-            [ -f "$f" ] && cp "$f" "dist/$name/"
-          done
-          [ -f onair-rs/THIRD_PARTY.md ] && cp onair-rs/THIRD_PARTY.md "dist/$name/THIRD_PARTY-rust.md"
-          [ -d LICENSES ] && cp -r LICENSES "dist/$name/"
-          cd dist
-          if [ "${{ matrix.archive }}" = zip ]; then
-            7z a -tzip "$name.zip" "$name" >/dev/null; out="$name.zip"
+          onair-rs/tools/armhf_apt.sh
+          {
+            echo "CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc"
+            echo "CC_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-gcc"
+            echo "PKG_CONFIG_ALLOW_CROSS=1"
+            echo "PKG_CONFIG_LIBDIR_armv7_unknown_linux_gnueabihf=/usr/lib/arm-linux-gnueabihf/pkgconfig"
+          } >> "$GITHUB_ENV"
+      # A cross build gets "--target" and its programs are in target/<target>/; a build for the runner's own
+      # computer is as before.
+      - name: Set the build folder
+        run: |
+          if [ "${{ matrix.cross }}" = true ]; then
+            echo "TARGET_FLAG=--target ${{ matrix.target }}" >> "$GITHUB_ENV"
+            echo "OUT=onair-rs/target/${{ matrix.target }}" >> "$GITHUB_ENV"
           else
-            tar czf "$name.tar.gz" "$name"; out="$name.tar.gz"
+            echo "TARGET_FLAG=" >> "$GITHUB_ENV"
+            echo "OUT=onair-rs/target" >> "$GITHUB_ENV"
           fi
-          rm -rf "$name"
-          if command -v sha256sum >/dev/null; then sha256sum "$out" > "$out.sha256"; else shasum -a 256 "$out" > "$out.sha256"; fi
-          ls -l
+      - name: Build (release, all modes)
+        working-directory: onair-rs
+        run: cargo build --release --locked $TARGET_FLAG -p onair-app -p onair-cli -p onair-remote
+      - name: Package
+        run: onair-rs/tools/package_release.sh "$TAG" "${{ matrix.target }}" "$OUT/release" "${{ matrix.archive }}"
+      # The small build for single-board computers (onair-rs/docs/BUILD_FEATURES.md): the "lite" modes and
+      # the "small" profile.
+      - name: Build (small, lite modes)
+        if: matrix.lite
+        working-directory: onair-rs
+        run: >-
+          cargo build --profile small --locked $TARGET_FLAG --no-default-features --features lite
+          -p onair-app -p onair-cli -p onair-remote
+      - name: Package (lite)
+        if: matrix.lite
+        run: onair-rs/tools/package_release.sh "$TAG" "${{ matrix.target }}" "$OUT/small" "${{ matrix.archive }}" -lite
       - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.target }}

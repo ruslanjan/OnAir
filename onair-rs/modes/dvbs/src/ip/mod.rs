@@ -206,30 +206,9 @@ pub fn fragment_ipv4(d: &[u8], mtu: usize) -> Vec<Vec<u8>> {
     out
 }
 
-static CRC32_TABLE: std::sync::LazyLock<[u32; 256]> = std::sync::LazyLock::new(|| {
-    let mut a = [0u32; 256];
-    for (v, e) in a.iter_mut().enumerate() {
-        let mut c = (v as u32) << 24;
-        for _ in 0..8 {
-            c = if c & 0x8000_0000 != 0 {
-                (c << 1) ^ 0x04C1_1DB7
-            } else {
-                c << 1
-            };
-        }
-        *e = c;
-    }
-    a
-});
-
 /// CRC-32, polynomial 04C11DB7, MSB first, no final XOR.
 pub fn crc32_msb(p: &[u8], init: u32) -> u32 {
-    let t = &*CRC32_TABLE;
-    let mut c = init;
-    for &b in p {
-        c = (c << 8) ^ t[((c >> 24) as u8 ^ b) as usize];
-    }
-    c
+    onair_fec::crc::CRC32_MPEG2.update(init, p)
 }
 
 /// The CRC-32 of MPEG-2 sections, GSE and ULE.

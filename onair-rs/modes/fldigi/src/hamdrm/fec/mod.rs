@@ -10,21 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// CRC over bits (one per byte, most significant first), register `init`, result xor `xorout` (Annex D).
 fn crc_bits(b: &[u8], width: u32, poly: u32, init: u32, xorout: u32) -> u32 {
-    let top = 1u32 << (width - 1);
-    let mask = if width == 32 {
-        u32::MAX
-    } else {
-        (1u32 << width) - 1
-    };
-    let mut r = init;
-    for &v in b {
-        let fb = ((r & top) != 0) as u32 ^ (v as u32 & 1);
-        r = (r << 1) & mask;
-        if fb != 0 {
-            r ^= poly;
-        }
-    }
-    (r ^ xorout) & mask
+    onair_fec::crc::Crc::msb(width, poly, init, xorout).bits(b)
 }
 
 /// G8 = x^8 + x^4 + x^3 + x^2 + 1 over bits.
@@ -34,18 +20,7 @@ pub fn crc8(bits: &[u8]) -> u32 {
 
 /// CRC-16 (x^16 + x^12 + x^5 + 1, all ones at the start, inverted) over bytes.
 pub fn crc16_bytes(bytes: &[u8]) -> u32 {
-    let mut r: u32 = 0xFFFF;
-    for &b in bytes {
-        r ^= (b as u32) << 8;
-        for _ in 0..8 {
-            r = if r & 0x8000 != 0 {
-                (r << 1) ^ 0x1021
-            } else {
-                r << 1
-            } & 0xFFFF;
-        }
-    }
-    r ^ 0xFFFF
+    onair_fec::crc::CRC16_GENIBUS.bytes(bytes)
 }
 
 /// Energy dispersal (clause 7.2.2): P(X) = X^9 + X^5 + 1, all ones at the start.

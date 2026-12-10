@@ -10,7 +10,11 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-fec.workspace = true
 log.workspace = true
 rustfft.workspace = true
 num-complex.workspace = true
-miniz_oxide = "0.8.9"
+miniz_oxide.workspace = true
+
+[lints]
+workspace = true

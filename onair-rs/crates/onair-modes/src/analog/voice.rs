@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Voice receivers at 48 kHz: NFM, AM, USB and LSB.
+//! Voice receivers at 48 kHz: the shared parts and AM (SSB and CW are in `ssb.rs`).
 //!
 //! Port of the VFO channel of `core/src/engine/vfo.cpp` (channel filter, then
 //! per-mode demodulator, AGC and squelch). Changes from the C++: the NFM
@@ -8,10 +8,14 @@
 //! a 300 Hz high-pass (CTCSS) and a 3 kHz low-pass, AM carrier presence comes
 //! from a carrier PLL, and SSB uses the Weaver demodulator of `onair-dsp`.
 
-use onair_core::{AudioBlock, Complex32, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus};
+use super::amss::AmssDecoder;
+use onair_core::{
+    AudioBlock, Complex32, Decode, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput,
+    RxStatus,
+};
 use onair_dsp::fir::lowpass_taps;
 use onair_dsp::util::{mean_power, power_to_db};
-use onair_dsp::{Agc, AmDemod, ComplexFir, DcBlocker, Pll, Sideband, SsbDemod};
+use onair_dsp::{Agc, AmDemod, ComplexFir, DcBlocker, Pll};
 
 pub(super) const FS: f32 = 48_000.0;
 pub(super) const RATE: u32 = 48_000;
@@ -100,7 +104,9 @@ const AM_BW: (f32, f32) = (2_000.0, 20_000.0);
 pub(super) fn number(key: &str, value: &str, min: f32, max: f32) -> Result<f32> {
     match value.trim().parse::<f32>() {
         Ok(v) if v.is_finite() && v >= min && v <= max => Ok(v),
-        _ => Err(Error::Format(format!("{key}: \"{value}\" is not a number from {min} to {max}"))),
+        _ => Err(Error::Format(format!(
+            "{key}: \"{value}\" is not a number from {min} to {max}"
+        ))),
     }
 }
 
@@ -109,13 +115,17 @@ pub(super) fn float_param(key: &str, label: &str, value: f32, min: f32, max: f32
         key: key.into(),
         label: label.into(),
         value: format!("{value}"),
-        kind: ParamKind::Float { min: f64::from(min), max: f64::from(max) },
+        kind: ParamKind::Float {
+            min: f64::from(min),
+            max: f64::from(max),
+        },
     }
 }
 
 // ---------------------------------------------------------------- AM
 
 /// AM: 10 kHz channel, envelope, DC block, AGC; carrier lock from a PLL.
+/// AMSS (the station name in the phase of the carrier) is decoded when present.
 pub struct AmReceiver {
     bandwidth_hz: f32,
     chan: ComplexFir,
@@ -123,6 +133,10 @@ pub struct AmReceiver {
     dc: DcBlocker<f32>,
     agc: Agc,
     pll: Pll,
+    amss: AmssDecoder,
+    /// The AMSS service and label that were reported last.
+    amss_seen: (u32, String),
+    decodes: u64,
     meter: Meter,
     buf: Vec<Complex32>,
     audio: Vec<f32>,
@@ -149,6 +163,9 @@ impl AmReceiver {
             dc: DcBlocker::new(FS, 30.0),
             agc: Agc::new(FS, 0.5, 0.005, 0.5, 100.0),
             pll: Pll::new(FS, 0.0, 30.0, 3_000.0),
+            amss: AmssDecoder::new(f64::from(FS)),
+            amss_seen: (0, String::new()),
+            decodes: 0,
             meter: Meter::new(bw),
             buf: Vec::new(),
             audio: Vec::new(),
@@ -175,20 +192,45 @@ impl Receiver for AmReceiver {
             self.audio.push(clean(self.agc.process_sample(a)));
         }
         push_audio(out, &self.audio);
+        self.amss.feed(&self.buf);
+        let a = self.amss.status();
+        if a.locked && (a.service_id, &a.label) != (self.amss_seen.0, &self.amss_seen.1) {
+            self.amss_seen = (a.service_id, a.label.clone());
+            self.decodes += 1;
+            let id = format!("{:06X}", a.service_id);
+            let summary = if a.label.is_empty() {
+                format!("AMSS service {id}")
+            } else {
+                format!("AMSS \"{}\" service {id}", a.label)
+            };
+            out.decodes.push(
+                Decode::new(crate::analog::AM, summary)
+                    .field("service_id", id)
+                    .field("label", a.label.clone()),
+            );
+        }
     }
 
     fn status(&self) -> RxStatus {
         let locked = self.pll.is_locked();
+        let mut text = if locked {
+            format!("carrier {:+.0} Hz", self.pll.frequency_hz())
+        } else {
+            "no carrier".into()
+        };
+        let a = self.amss.status();
+        if a.locked {
+            text.push_str(&format!(", AMSS {:06X}", a.service_id));
+            if !a.label.is_empty() {
+                text.push_str(&format!(" \"{}\"", a.label));
+            }
+        }
         RxStatus {
             locked,
             level_db: self.meter.level_db,
             snr_db: self.meter.snr_db(),
-            text: if locked {
-                format!("carrier {:+.0} Hz", self.pll.frequency_hz())
-            } else {
-                "no carrier".into()
-            },
-            decodes: 0,
+            text,
+            decodes: self.decodes,
         }
     }
 
@@ -197,7 +239,13 @@ impl Receiver for AmReceiver {
     }
 
     fn params(&self) -> Vec<Param> {
-        vec![float_param("bandwidth_khz", "Bandwidth (kHz)", self.bandwidth_hz / 1e3, AM_BW.0 / 1e3, AM_BW.1 / 1e3)]
+        vec![float_param(
+            "bandwidth_khz",
+            "Bandwidth (kHz)",
+            self.bandwidth_hz / 1e3,
+            AM_BW.0 / 1e3,
+            AM_BW.1 / 1e3,
+        )]
     }
 
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
@@ -211,110 +259,5 @@ impl Receiver for AmReceiver {
             }
             _ => Err(Error::Unsupported(format!("no setting \"{key}\""))),
         }
-    }
-}
-
-// ---------------------------------------------------------------- SSB
-
-/// USB / LSB: 2.8 kHz (200 .. 3000 Hz) Weaver demodulator, AGC.
-pub struct SsbReceiver {
-    mode: ModeId,
-    low_hz: f32,
-    high_hz: f32,
-    ssb: SsbDemod,
-    agc: Agc,
-    meter: Meter,
-    audio: Vec<f32>,
-}
-
-const SSB_LOW: f32 = 200.0;
-const SSB_HIGH: f32 = 3_000.0;
-/// Limits of the two cuts, Hz.
-const SSB_LOW_RANGE: (f32, f32) = (0.0, 1_000.0);
-const SSB_HIGH_RANGE: (f32, f32) = (1_500.0, 6_000.0);
-
-impl SsbReceiver {
-    /// `mode` is `crate::analog::USB` or `crate::analog::LSB` (anything else gives USB).
-    pub fn new(mode: ModeId) -> Self {
-        Self::with_band(mode, SSB_LOW, SSB_HIGH)
-    }
-
-    /// SSB with the audio band `low_hz` .. `high_hz`.
-    pub fn with_band(mode: ModeId, low_hz: f32, high_hz: f32) -> Self {
-        let low_hz = low_hz.clamp(SSB_LOW_RANGE.0, SSB_LOW_RANGE.1);
-        let high_hz = high_hz.clamp(SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1);
-        let (mode, sb) = if mode == crate::analog::LSB {
-            (crate::analog::LSB, Sideband::Lower)
-        } else {
-            (crate::analog::USB, Sideband::Upper)
-        };
-        SsbReceiver {
-            mode,
-            low_hz,
-            high_hz,
-            ssb: SsbDemod::new(FS, sb, low_hz, high_hz),
-            agc: Agc::new(FS, 0.5, 0.01, 1.0, 1000.0),
-            meter: Meter::new(high_hz - low_hz),
-            audio: Vec::new(),
-        }
-    }
-}
-
-impl Receiver for SsbReceiver {
-    fn mode(&self) -> ModeId {
-        self.mode
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        if iq.is_empty() {
-            return;
-        }
-        self.ssb.process(iq, &mut self.audio);
-        // The real output holds half the power of the complex pass band.
-        self.meter.update(iq, 2.0 * mean_power(&self.audio));
-        for v in self.audio.iter_mut() {
-            *v = clean(self.agc.process_sample(*v));
-        }
-        push_audio(out, &self.audio);
-    }
-
-    fn status(&self) -> RxStatus {
-        let snr = self.meter.snr_db();
-        let locked = snr.is_some_and(|s| s > 6.0);
-        RxStatus {
-            locked,
-            level_db: self.meter.level_db,
-            snr_db: snr,
-            text: if locked {
-                "signal".into()
-            } else {
-                "noise".into()
-            },
-            decodes: 0,
-        }
-    }
-
-    fn reset(&mut self) {
-        *self = SsbReceiver::with_band(self.mode, self.low_hz, self.high_hz);
-    }
-
-    fn params(&self) -> Vec<Param> {
-        vec![
-            float_param("low_cut_hz", "Low cut (Hz)", self.low_hz, SSB_LOW_RANGE.0, SSB_LOW_RANGE.1),
-            float_param("high_cut_hz", "High cut (Hz)", self.high_hz, SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1),
-        ]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        let (mut low, mut high) = (self.low_hz, self.high_hz);
-        match key {
-            "low_cut_hz" => low = number(key, value, SSB_LOW_RANGE.0, SSB_LOW_RANGE.1)?,
-            "high_cut_hz" => high = number(key, value, SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1)?,
-            _ => return Err(Error::Unsupported(format!("no setting \"{key}\""))),
-        }
-        if (low, high) != (self.low_hz, self.high_hz) {
-            *self = SsbReceiver::with_band(self.mode, low, high);
-        }
-        Ok(())
     }
 }

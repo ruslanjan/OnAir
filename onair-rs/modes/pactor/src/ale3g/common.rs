@@ -217,17 +217,7 @@ pub fn viterbi(c: &Code, soft: &[f32], tail_biting: bool) -> Vec<u8> {
 
 /// C.4.12 CRC over bits (first bit first), K = 4 .. 32 with the polynomial's terms below x^K as a mask.
 pub fn crc_bits(bits: &[u8], poly: u32, k: u32) -> u32 {
-    let top = 1u32 << (k - 1);
-    let mask = if k >= 32 { u32::MAX } else { (1u32 << k) - 1 };
-    let mut r = 0u32;
-    for &b in bits {
-        let fb = (b as u32 & 1) ^ u32::from(r & top != 0);
-        r = (r << 1) & mask;
-        if fb != 0 {
-            r ^= poly;
-        }
-    }
-    r & mask
+    onair_fec::crc::Crc::msb(k, poly, 0, 0).bits(bits)
 }
 pub const CRC12: u32 = 0xBCF;
 pub const CRC16: u32 = 0x897B;
@@ -255,16 +245,7 @@ pub fn rrc() -> Vec<f32> {
     let mut e = 0.0;
     for i in -half..=half {
         let t = i as f64 / SPS as f64;
-        let v = if i == 0 {
-            1.0 - b + 4.0 * b / PI
-        } else if ((4.0 * b * t).abs() - 1.0).abs() < 1e-9 {
-            b / 2f64.sqrt()
-                * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin()
-                    + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos())
-        } else {
-            ((PI * t * (1.0 - b)).sin() + 4.0 * b * t * (PI * t * (1.0 + b)).cos())
-                / (PI * t * (1.0 - 16.0 * b * b * t * t))
-        };
+        let v = onair_dsp::fir::rrc_pulse(t, b);
         h.push(v);
         e += v * v;
     }

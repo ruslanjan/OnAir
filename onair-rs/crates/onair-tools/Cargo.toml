@@ -23,3 +23,6 @@ default = ["engine"]
 # The engine tap (CaptureTap as an onair_engine::Tap). Without it the crate is
 # the analysis library alone, with far fewer dependencies.
 engine = ["dep:onair-engine"]
+
+[lints]
+workspace = true

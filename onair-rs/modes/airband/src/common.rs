@@ -124,28 +124,7 @@ impl Bq {
 
 /// Windowed-sinc (Blackman) low-pass, cutoff in cycles per sample, odd length, unity DC gain.
 pub fn lowpass(fc: f64, n: usize) -> Vec<f64> {
-    let n = n.clamp(3, 8191) | 1;
-    let m = (n / 2) as i64;
-    let mut h = vec![0f64; n];
-    let mut s = 0.0;
-    for (i, hv) in h.iter_mut().enumerate() {
-        let k = i as i64 - m;
-        let sinc = if k == 0 {
-            2.0 * fc
-        } else {
-            (TWO_PI * fc * k as f64).sin() / (PI * k as f64)
-        };
-        let w = 0.42 - 0.5 * (TWO_PI * i as f64 / (n - 1) as f64).cos()
-            + 0.08 * (2.0 * TWO_PI * i as f64 / (n - 1) as f64).cos();
-        *hv = sinc * w;
-        s += *hv;
-    }
-    if s.abs() > 1e-30 {
-        for v in h.iter_mut() {
-            *v /= s;
-        }
-    }
-    h
+    onair_dsp::fir::sinc_lowpass(n.clamp(3, 8191) | 1, fc, onair_dsp::fir::SincWindow::Blackman)
 }
 
 /// Complex FIR decimator in f64: push every input, the filter runs only for the outputs.

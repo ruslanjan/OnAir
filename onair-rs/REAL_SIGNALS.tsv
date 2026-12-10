@@ -1,0 +1,14 @@
+# Modes that were checked with a real signal (not with the test signal of the program).
+# tools/port_status.py reads this file and fills the "Real signal" column of PORT_STATUS.md.
+# Format: <rust id><TAB><kind><TAB><evidence>. Lines that start with # are comments.
+#   kind "test":   a recording in the repository and an automated test that decodes it. Give the path of the file.
+#   kind "manual": a person decoded a signal off the air or from an IQ recording. Give the date, the signal and the
+#                  data that proves the decode (a checksum, a known network code). The recording is not in the repository.
+# Add a line only when the decode is proven. A lock or a sound that "seems correct" is not sufficient.
+eot	test	modes/hfdl/tests/data/demo3eot.wav (PyEOT recording)
+beesat_mobitex	test	modes/cubesat/tests/data/mobitex/ (soft symbols of a BEESAT-9 packet, gr-satellites)
+fm	manual	2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune
+dmr	manual	2026-12-10: IQ recording at 403.794 MHz and live at 403.826 MHz, Capacity Plus CSBK decoded
+tetra	manual	2026-12-10: IQ recording and live at 392.775 MHz, SYSINFO decoded (MCC 401, MNC 11)
+digital_voice_auto	manual	2026-12-10: live at 446.336 MHz, P25 Phase 1 TSBK decoded
+motorola_type_ii	manual	2026-12-10: live at 428.850 MHz, OSW with correct CRC decoded

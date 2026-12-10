@@ -182,18 +182,7 @@ pub fn frame_bits_after_preamble(container: usize) -> usize {
 }
 
 pub fn crc16(bytes: &[u8]) -> u16 {
-    let mut r: u16 = 0;
-    for &v in bytes {
-        r ^= (v as u16) << 8;
-        for _ in 0..8 {
-            r = if r & 0x8000 != 0 {
-                (r << 1) ^ 0x1021
-            } else {
-                r << 1
-            };
-        }
-    }
-    r ^ 0xFFFF
+    onair_fec::crc::CRC16_GSM.bytes(bytes) as u16
 }
 
 /// The convolution code of a rank (1: identity, 2: 1 + X + X^2, 3: 1 + X^2), start state 0.

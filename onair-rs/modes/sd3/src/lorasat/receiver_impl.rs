@@ -332,6 +332,7 @@ impl LoraSatGen {
                 more_sync: Vec::new(),
                 ldro: auto_ldro(self.c.sf, self.c.bw_hz),
                 crc: true,
+                implicit_len: None,
             };
             let msg = format!("SAT-BCN #{:04} bat=3.{:02}V", self.n, 60 + self.n % 20);
             self.n += 1;

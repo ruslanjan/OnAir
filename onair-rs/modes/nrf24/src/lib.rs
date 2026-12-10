@@ -10,6 +10,7 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod crossfire;
+pub mod esp32;
 pub mod proto;
 pub mod rx;
 #[cfg(test)]

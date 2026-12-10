@@ -159,16 +159,7 @@ fn solve_de(g: &[f32], u: &mut [f32], rd: impl Fn(&[f32], isize) -> f32) {
 
 /// Root-raised-cosine impulse response, t in symbols (unit DC gain).
 pub fn rrc(x: f64, b: f64) -> f64 {
-    if x.abs() < 1e-9 {
-        return 1.0 + b * (4.0 / PI - 1.0);
-    }
-    if (x.abs() - 1.0 / (4.0 * b)).abs() < 1e-9 {
-        return b / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos());
-    }
-    let d = 4.0 * b * x;
-    ((PI * x * (1.0 - b)).sin() + d * (PI * x * (1.0 + b)).cos()) / (PI * x * (1.0 - d * d))
+    onair_dsp::fir::rrc_pulse(x, b)
 }
 
 /// An RGBA picture (gamma-coded R'G'B').

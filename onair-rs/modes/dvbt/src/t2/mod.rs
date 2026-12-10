@@ -3,7 +3,7 @@
 
 //! DVB-T2 (ETSI EN 302 755).
 
-pub mod bch;
+pub use onair_fec::bch;
 pub mod fec;
 pub mod l1;
 pub mod ldpc;

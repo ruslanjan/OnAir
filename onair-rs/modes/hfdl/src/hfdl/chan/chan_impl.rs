@@ -12,16 +12,7 @@ use super::*;
 
 /// Root raised cosine at t symbols.
 pub fn rrc(t: f64, a: f64) -> f64 {
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    if (t.abs() - 1.0 / (4.0 * a)).abs() < 1e-9 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
-    }
-    let num = (PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos();
-    num / (PI * t * (1.0 - (4.0 * a * t).powi(2)))
+    onair_dsp::fir::rrc_pulse(t, a)
 }
 
 /// Catmull-Rom cubic through x at a fractional index (0 outside).

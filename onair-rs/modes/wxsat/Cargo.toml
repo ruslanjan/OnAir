@@ -10,7 +10,11 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-fec.workspace = true
 log.workspace = true
 rustfft.workspace = true
-miniz_oxide = "0.8.9"
-jpeg-decoder = { version = "0.3.2", default-features = false }
+miniz_oxide.workspace = true
+jpeg-decoder.workspace = true
+
+[lints]
+workspace = true

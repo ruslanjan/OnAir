@@ -53,26 +53,11 @@ impl Default for BeaconFields {
 }
 
 fn crc16_bits(bits: &[u8]) -> u16 {
-    let mut crc: u32 = 0xFFFF;
-    for &b in bits {
-        let top = (crc >> 15) & 1;
-        crc = (crc << 1) & 0xFFFF;
-        if top ^ u32::from(b & 1) != 0 {
-            crc ^= 0x1021;
-        }
-    }
-    crc as u16
+    onair_fec::crc::CRC16_CCITT_FALSE.bits(bits) as u16
 }
 
 fn crc32(d: &[u8]) -> u32 {
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in d {
-        c ^= u32::from(b);
-        for _ in 0..8 {
-            c = (c >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(c & 1));
-        }
-    }
-    !c
+    onair_fec::crc::CRC32_IEEE.bytes(d)
 }
 
 fn put(out: &mut Vec<u8>, v: u64, n: usize) {
@@ -278,16 +263,7 @@ fn slice_rrc(sps: usize) -> Vec<f64> {
     let mut t: Vec<f64> = (0..l)
         .map(|i| {
             let x = (i as f64 - (SLICE_SPAN * sps / 2) as f64) / sps as f64;
-            if x.abs() < 1e-9 {
-                1.0 - b + 4.0 * b / PI
-            } else if (x.abs() - 1.0 / (4.0 * b)).abs() < 1e-9 {
-                b / 2f64.sqrt()
-                    * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin()
-                        + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos())
-            } else {
-                ((PI * x * (1.0 - b)).sin() + 4.0 * b * x * (PI * x * (1.0 + b)).cos())
-                    / (PI * x * (1.0 - (4.0 * b * x).powi(2)))
-            }
+            onair_dsp::fir::rrc_pulse(x, b)
         })
         .collect();
     let e = t.iter().map(|v| v * v).sum::<f64>().sqrt();

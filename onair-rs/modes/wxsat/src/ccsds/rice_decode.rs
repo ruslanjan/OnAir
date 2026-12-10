@@ -371,7 +371,9 @@ pub fn rice_decode(input: &[u8], p: &RiceParams, samples: usize) -> Vec<u16> {
         if br.bad || got < want {
             break;
         }
-        br.align();
+        if p.byte_align_rsi {
+            br.align();
+        }
     }
     out
 }

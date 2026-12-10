@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! Geometry and the small physical models around the messages: great circle, magnetic declination, wind triangle, static air temperature.
-use crate::ffi::math::{atan2, cos, hypot, sin, sqrt};
+use crate::math::{atan2, cos, hypot, sin, sqrt};
 
 const DEG: f64 = core::f64::consts::PI / 180.0;
 
@@ -12,7 +12,7 @@ pub fn distance_nm(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let dn = (lon2 - lon1) * DEG;
     let a = sin(dl / 2.0) * sin(dl / 2.0) + cos(lat1 * DEG) * cos(lat2 * DEG) * sin(dn / 2.0) * sin(dn / 2.0);
     let s = sqrt(a);
-    2.0 * 3440.065 * crate::ffi::math::asin(if s < 1.0 { s } else { 1.0 })
+    2.0 * 3440.065 * crate::math::asin(if s < 1.0 { s } else { 1.0 })
 }
 
 /// Initial bearing in degrees from north (0 - 360).
@@ -21,7 +21,7 @@ pub fn bearing_deg(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let y = sin(dn) * cos(lat2 * DEG);
     let x = cos(lat1 * DEG) * sin(lat2 * DEG) - sin(lat1 * DEG) * cos(lat2 * DEG) * cos(dn);
     let d = atan2(y, x) * 180.0 / core::f64::consts::PI;
-    let r = crate::ffi::math::fmod(d, 360.0);
+    let r = crate::math::fmod(d, 360.0);
     if r < 0.0 {
         r + 360.0
     } else {
@@ -77,7 +77,7 @@ pub fn wind_triangle(trk: f64, gs: f64, hdg: f64, tas: f64) -> (f64, f64) {
     let wn = gs * cos(trk * DEG) - tas * cos(hdg * DEG);
     let kt = hypot(we, wn);
     let d = atan2(-we, -wn) / DEG;
-    let r = crate::ffi::math::fmod(d, 360.0);
+    let r = crate::math::fmod(d, 360.0);
     (if r < 0.0 { r + 360.0 } else { r }, kt)
 }
 
@@ -103,8 +103,8 @@ pub fn isa_temp_c(alt_ft: f64) -> f64 {
 pub fn isa_pressure_hpa(alt_ft: f64) -> f64 {
     let h = alt_ft * 0.3048;
     if h < 11000.0 {
-        1013.25 * crate::ffi::math::pow(1.0 - 2.25577e-5 * h, 5.25588)
+        1013.25 * crate::math::pow(1.0 - 2.25577e-5 * h, 5.25588)
     } else {
-        226.32 * crate::ffi::math::exp(-(h - 11000.0) / 6341.62)
+        226.32 * crate::math::exp(-(h - 11000.0) / 6341.62)
     }
 }

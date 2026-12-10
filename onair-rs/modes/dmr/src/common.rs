@@ -72,16 +72,7 @@ pub fn rrc_taps(sps: usize, span: usize, alpha: f64) -> Vec<f32> {
     let mut h = vec![0f64; n];
     for (i, v) in h.iter_mut().enumerate() {
         let t = (i as f64 - (span * sps) as f64) / sps as f64;
-        *v = if t.abs() < 1e-9 {
-            1.0 - alpha + 4.0 * alpha / PI
-        } else if (t.abs() - 1.0 / (4.0 * alpha)).abs() < 1e-9 {
-            alpha / 2f64.sqrt()
-                * ((1.0 + 2.0 / PI) * (PI / (4.0 * alpha)).sin()
-                    + (1.0 - 2.0 / PI) * (PI / (4.0 * alpha)).cos())
-        } else {
-            ((PI * t * (1.0 - alpha)).sin() + 4.0 * alpha * t * (PI * t * (1.0 + alpha)).cos())
-                / (PI * t * (1.0 - (4.0 * alpha * t).powi(2)))
-        };
+        *v = onair_dsp::fir::rrc_pulse(t, alpha);
     }
     let e: f64 = h.iter().map(|v| v * v).sum();
     let g = 1.0 / e.sqrt();

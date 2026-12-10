@@ -3,7 +3,7 @@
 //! ACARS receiver and generator (VHF, AM with 2400 bit/s MSK, input 48 kHz complex, one channel).
 //!
 //! Port of core/src/acars/acars_chan.cpp (demodulator and framer), acars_rx.cpp (block handling) and
-//! acars_gen.cpp / acars_proto.cpp (test signal). The block layer (check sequence, repair, fields, labels)
+//! acars_gen.cpp / acars_proto.cpp (test signal), acars_reasm.h (multi-block messages, `rx/reasm.rs`). The block layer (check sequence, repair, fields, labels)
 //! is `onair_acars`.
 
 mod rx;
@@ -11,6 +11,8 @@ mod signal;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_reasm;
 
 use crate::ModeDef;
 use onair_core::{Complex32, Generator, ModeId, ModeInfo, Receiver, RxOutput, RxStatus};

@@ -3,8 +3,8 @@
 
 //! NEON kernel of the K = 7 Viterbi decoder (aarch64 only). The same butterflies as `viterbi::range_scalar`, eight states per register: the 64 path
 //! metrics stay in eight registers for the whole run (a store and reload per step would make the chain of steps latency bound), the 64 decisions of a step are
-//! packed to one `u64` by narrowing the comparison masks to bytes, weighting by 1, 2, 4 ... 128 and adding neighbours. This file is the only place outside
-//! `ffi.rs` with `unsafe`: the `core::arch` intrinsics are `unsafe fn`s (NEON is part of the aarch64 baseline, so they are always available).
+//! packed to one `u64` by narrowing the comparison masks to bytes, weighting by 1, 2, 4 ... 128 and adding neighbours. This file is the only place
+//! with `unsafe`: the `core::arch` intrinsics are `unsafe fn`s (NEON is part of the aarch64 baseline, so they are always available).
 #![allow(unsafe_code)]
 
 use crate::viterbi::{traceback, SIG_X, SIG_Y};

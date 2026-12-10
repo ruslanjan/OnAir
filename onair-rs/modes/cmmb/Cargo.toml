@@ -10,7 +10,11 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-fec.workspace = true
 log.workspace = true
 onair-mode-tvcore.workspace = true
 rustfft.workspace = true
-rayon = "1.12.0"
+rayon.workspace = true
+
+[lints]
+workspace = true

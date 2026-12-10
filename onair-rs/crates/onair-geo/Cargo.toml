@@ -9,10 +9,14 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
+serde_json.workspace = true
 crossbeam-channel.workspace = true
-png = "0.18.1"
+png.workspace = true
 # HTTP(S) for map tiles (only when the user allows downloads): rustls with the
 # ring crypto provider, as in modes/tvcore (no system TLS library).
-ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
-rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+ureq.workspace = true
+rustls.workspace = true
 sgp4 = { version = "2.4.0", default-features = false, features = ["alloc", "libm"] }
+
+[lints]
+workspace = true

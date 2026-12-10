@@ -98,16 +98,7 @@ pub(super) fn sub_of_bin(k: usize) -> Option<usize> {
 }
 
 pub(super) fn rrc(t: f64, b: f64) -> f64 {
-    if t.abs() < 1e-9 {
-        return 1.0 - b + 4.0 * b / PI;
-    }
-    if (t.abs() - 1.0 / (4.0 * b)).abs() < 1e-6 {
-        return b / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos());
-    }
-    ((PI * t * (1.0 - b)).sin() + 4.0 * b * t * (PI * t * (1.0 + b)).cos())
-        / (PI * t * (1.0 - 16.0 * b * b * t * t))
+    onair_dsp::fir::rrc_pulse(t, b)
 }
 
 pub(super) fn rrc_taps(sps: f64, beta: f64) -> Vec<f32> {

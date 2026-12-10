@@ -105,7 +105,13 @@ impl RcReceiver {
         let mut frames = std::mem::take(&mut self.frames);
         for ci in 0..self.chains.len() {
             let c = &mut self.chains[ci];
+            let from = c.buf.end();
             c.ch.process(x, &mut c.buf);
+            if let Some(inv) = &mut c.inv {
+                inv.scratch.clear();
+                inv.scratch.extend(c.buf.at(from).iter().map(|v| v.conj()));
+                inv.buf.append(&inv.scratch);
+            }
             let mut keep = c.buf.end();
             for j in 0..c.decs.len() {
                 let c = &mut self.chains[ci];
@@ -113,17 +119,43 @@ impl RcReceiver {
                 c.decs[j].process(&c.buf, &mut frames);
                 keep = keep.min(c.decs[j].oldest_needed());
                 for f in frames.drain(..) {
-                    self.on_lora(ci * 16 + j, f, out);
+                    self.on_lora(ci, ci * 16 + j, f, false, out);
                 }
             }
             let c = &mut self.chains[ci];
             c.buf.trim(keep);
+            let Some(inv) = &mut c.inv else { continue };
+            let mut keep = inv.buf.end();
+            for j in 0..inv.decs.len() {
+                frames.clear();
+                let inv = self.chains[ci].inv.as_mut().expect("inverted chain");
+                inv.decs[j].process(&inv.buf, &mut frames);
+                keep = keep.min(inv.decs[j].oldest_needed());
+                for f in frames.drain(..) {
+                    self.on_lora(ci, ci * 16 + 8 + j, f, true, out);
+                }
+            }
+            if let Some(inv) = &mut self.chains[ci].inv {
+                inv.buf.trim(keep);
+            }
         }
         self.frames = frames;
         self.n_in += x.len() as i64;
     }
 
-    pub(super) fn on_lora(&mut self, key: usize, f: RxFrame, out: &mut RxOutput) {
+    pub(super) fn on_lora(
+        &mut self,
+        ci: usize,
+        key: usize,
+        f: RxFrame,
+        inverted: bool,
+        out: &mut RxOutput,
+    ) {
+        if self.proto == ELRS {
+            let off = self.chains[ci].off_hz;
+            self.on_elrs(f, off, inverted, out);
+            return;
+        }
         if !f.crc_ok {
             return;
         }

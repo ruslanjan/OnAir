@@ -40,6 +40,9 @@ pub struct FrameDecoder {
     pub(super) bins: Vec<u16>,
     pub(super) soft: Vec<SoftSym>,
     pub(super) nib: Vec<u8>,
+    /// Header nibbles in front of the payload: 5, or 0 with an implicit header.
+    pub(super) hn: usize,
+    pub(super) implicit: bool,
 }
 
 /// What `finish` returns.
@@ -76,6 +79,24 @@ impl FrameDecoder {
         self.bins.clear();
         self.soft.clear();
         self.nib.clear();
+        self.hn = 5;
+        self.implicit = false;
+    }
+
+    /// Implicit header: no header nibbles; the length, coding rate and CRC flag are known beforehand.
+    pub fn start_implicit(&mut self, sf: u32, ldro: bool, len: usize, cr: u32, crc: bool) {
+        self.start(sf, ldro);
+        self.implicit = true;
+        self.hn = 0;
+        self.hdr = Header {
+            len,
+            cr,
+            crc,
+            ok: len > 0 && (5..=8).contains(&cr),
+        };
+        if self.hdr.ok {
+            self.need = data_symbols_with(self.sf, cr, self.ldro, crc, len, true);
+        }
     }
 
     pub fn pushed(&self) -> usize {
@@ -190,7 +211,28 @@ impl FrameDecoder {
     pub fn push(&mut self, bin: u16) {
         self.bins.push(bin);
         self.n += 1;
-        if self.n == 8 {
+        if self.n == 8 && self.implicit {
+            let soft = std::mem::take(&mut self.soft);
+            let mut nib = Vec::new();
+            let mut corr = 0;
+            let sfr = if soft.is_empty() {
+                None
+            } else {
+                Some(&soft[..])
+            };
+            self.block_into(
+                sfr,
+                0,
+                8,
+                header_sf_app(self.sf),
+                self.sf >= 7,
+                &mut nib,
+                &mut corr,
+            );
+            self.soft = soft;
+            self.nib = nib;
+            self.corrected = corr;
+        } else if self.n == 8 {
             let soft = std::mem::take(&mut self.soft);
             let mut nib = Vec::new();
             let mut corr = 0;
@@ -239,7 +281,7 @@ impl FrameDecoder {
 
     pub(super) fn assemble(&self, nib: &[u8]) -> Option<(Vec<u8>, bool)> {
         let len = self.hdr.len;
-        let hn = 5;
+        let hn = self.hn;
         if nib.len() < hn + 2 * len + if self.hdr.crc { 4 } else { 0 } {
             return None;
         }

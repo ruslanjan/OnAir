@@ -29,6 +29,8 @@ onair-tools.workspace = true
 onair-ham.workspace = true
 onair-tx.workspace = true
 onair-mode-wsjt.workspace = true
+onair-mode-modebuilder.workspace = true
+onair-mode-nrf24.workspace = true
 onair-wide.workspace = true
 onair-videogen.workspace = true
 eframe.workspace = true
@@ -39,9 +41,31 @@ serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
 env_logger.workspace = true
-png = "0.18.1"
+png.workspace = true
 # The local time column of the Transcripts table (already in the tree through sgp4).
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+
+# The mode groups of `onair-modes` (onair-rs/docs/BUILD_FEATURES.md).
+# `--no-default-features --features lite` makes the small build.
+[features]
+default = ["all"]
+all = ["onair-modes/all"]
+lite = ["onair-modes/lite"]
+tv = ["onair-modes/tv"]
+broadcast = ["onair-modes/broadcast"]
+aircraft = ["onair-modes/aircraft"]
+marine = ["onair-modes/marine"]
+satellite = ["onair-modes/satellite"]
+weather = ["onair-modes/weather"]
+digital-voice = ["onair-modes/digital-voice"]
+two-way = ["onair-modes/two-way"]
+cellular = ["onair-modes/cellular"]
+pagers = ["onair-modes/pagers"]
+iot = ["onair-modes/iot"]
+ham = ["onair-modes/ham"]
+hf = ["onair-modes/hf"]
+tools = ["onair-modes/tools"]
+custom = ["onair-modes/custom"]
 
 [[bin]]
 name = "rustyairsdr"

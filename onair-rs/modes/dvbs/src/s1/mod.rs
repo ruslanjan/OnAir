@@ -5,7 +5,7 @@
 //! K = 7 convolutional code and QPSK. Port of `TxS1` (`core/src/dvbs/dvbs_tx.cpp`) and `dvbs_s1.cpp`.
 
 pub mod rx;
-pub mod viterbi;
+pub use onair_fec::viterbi_k7 as viterbi;
 
 use onair_core::Complex32;
 use onair_fec::rs::RsCode;

@@ -12,3 +12,6 @@ onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
 num-complex.workspace = true
+
+[lints]
+workspace = true

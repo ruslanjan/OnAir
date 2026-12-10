@@ -51,6 +51,9 @@ impl AcarsReceiver {
             count: 0,
             inst: (0..INSTANCES).map(Inst::new).collect(),
             pending: Vec::new(),
+            reasm: reasm::Reassembler::default(),
+            join_blocks: true,
+            messages: 0,
             power: 0.0,
             floor: 0.0,
             blk_sum: 0.0,
@@ -98,6 +101,7 @@ impl AcarsReceiver {
                 self.audio(s, out);
             }
         }
+        self.flush_messages(out);
         if np > 0 {
             let m = p / np as f64;
             self.power = if self.power > 0.0 {
@@ -335,60 +339,65 @@ impl AcarsReceiver {
             }
         }
         let s = |v: &[u8]| String::from_utf8_lossy(v).into_owned();
-        let reg_raw = s(&plain[1..8]).replace(|c: char| c.is_control(), ".");
-        let reg = s(&f.reg[..f.reg_len]);
-        let lab = s(&f.label);
-        let text = s(&f.text[..f.text_len]);
-        let one_line: String = text
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
-        let one_line = one_line.split_whitespace().collect::<Vec<_>>().join(" ");
-        let short: String = if one_line.chars().count() > 80 {
-            one_line.chars().take(77).collect::<String>() + "..."
-        } else {
-            one_line
+        let msg = reasm::Msg {
+            mode: f.mode as char,
+            reg_raw: s(&plain[1..8]).replace(|c: char| c.is_control(), "."),
+            reg: s(&f.reg[..f.reg_len]),
+            label: s(&f.label),
+            label_name: label::label_text(f.label[0], f.label[1])
+                .trim_end_matches('\0')
+                .to_string(),
+            block_id: f.block_id,
+            downlink: f.downlink,
+            ack: f.ack as char,
+            final_block: f.final_block,
+            msg_num: f.has_msg_num.then(|| (s(&f.msg_num), f.msg_seq)),
+            flight: if f.has_msg_num {
+                s(&f.flight_id)
+            } else {
+                String::new()
+            },
+            no_text: f.stage == block::Stage::NoText,
+            text: s(&f.text[..f.text_len]),
+            decoded: if dl > 0 {
+                s(&decoded[..dl.min(decoded.len())])
+            } else {
+                String::new()
+            },
+            fixed_bits: b.fixed_bits,
+            level_db: b.level_db,
         };
-        let flight = if f.has_msg_num {
-            s(&f.flight_id)
-        } else {
-            String::new()
-        };
-        let mut summary = format!("MODE {} {} label {}", f.mode as char, reg_raw, lab);
-        if !flight.is_empty() {
-            summary.push_str(&format!(" flight {flight}"));
+        if !self.join_blocks {
+            self.messages += 1;
+            out.decodes.push(msg.decode(1, false));
+            return;
         }
-        if f.stage == block::Stage::NoText {
-            summary.push_str(" (no text)");
-        } else if !short.is_empty() {
-            summary.push_str(&format!(": {short}"));
+        let now = self.count as f64 / AUDIO_RATE;
+        let mut cut = Vec::new();
+        let fed = self.reasm.feed(msg, now, &mut cut);
+        self.messages += cut.len() as u64
+            + matches!(fed, reasm::Fed::Single(_) | reasm::Fed::Complete(_)) as u64;
+        for d in cut {
+            out.decodes.push(d.msg.decode(d.blocks, d.incomplete));
         }
-        let label_name = label::label_text(f.label[0], f.label[1])
-            .trim_end_matches('\0')
-            .to_string();
-        let mut d = Decode::new(crate::acars::ID, summary)
-            .field("mode", f.mode as char)
-            .field("reg", reg)
-            .field("label", &lab)
-            .field("label_name", label_name)
-            .field("block_id", f.block_id as char)
-            .field("direction", if f.downlink { "downlink" } else { "uplink" })
-            .field("ack", f.ack as char)
-            .field("final", f.final_block);
-        if f.has_msg_num {
-            d = d
-                .field("msg_num", format!("{}{}", s(&f.msg_num), f.msg_seq as char))
-                .field("flight", flight);
+        match fed {
+            reasm::Fed::Single(m) => out.decodes.push(m.decode(1, false)),
+            reasm::Fed::Complete(d) => out.decodes.push(d.msg.decode(d.blocks, d.incomplete)),
+            reasm::Fed::Held => {}
         }
-        d = d.field("text", text);
-        if dl > 0 {
-            d = d.field("decoded", s(&decoded[..dl.min(decoded.len())]));
+    }
+
+    /// Gives out the multi-block messages whose next block is overdue.
+    fn flush_messages(&mut self, out: &mut RxOutput) {
+        if self.reasm.pending() == 0 {
+            return;
         }
-        if b.fixed_bits > 0 {
-            d = d.field("repaired_bits", b.fixed_bits);
+        let mut cut = Vec::new();
+        self.reasm.flush(self.count as f64 / AUDIO_RATE, &mut cut);
+        self.messages += cut.len() as u64;
+        for d in cut {
+            out.decodes.push(d.msg.decode(d.blocks, d.incomplete));
         }
-        d = d.field("level_db", format!("{:.1}", b.level_db));
-        out.decodes.push(d);
     }
 
     pub fn status(&self) -> RxStatus {
@@ -410,7 +419,7 @@ impl AcarsReceiver {
                 "{} blocks, {} failed the check, {} frames started",
                 self.good, self.bad, self.frames
             ),
-            decodes: self.good,
+            decodes: self.messages,
         }
     }
 }

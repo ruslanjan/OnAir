@@ -3,7 +3,7 @@
 
 //! DVB-S2 (EN 302 307-1): physical layer, FEC, transmitter and receiver.
 
-pub mod bch;
+pub use onair_fec::bch;
 pub mod fec;
 pub mod hunt;
 pub mod ldpc;

@@ -57,9 +57,12 @@ impl PreviewState {
     fn run(&mut self, f: impl FnOnce() -> Result<Preview, String> + Send + 'static) {
         let (tx, rx) = channel();
         self.job = Some(rx);
-        std::thread::spawn(move || {
+        let started = crate::panels::spawn_job(move || {
             let _ = tx.send(f());
         });
+        if !started {
+            self.job = None;
+        }
     }
 }
 

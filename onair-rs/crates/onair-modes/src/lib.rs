@@ -15,6 +15,11 @@
 //!    of `onair_core::GROUPS`.
 //! 2. The integrator adds `pub mod <module>;` below and `<module>::MODES,` to
 //!    `MODULES` in `registry.rs`.
+//!
+//! The mode crates (`onair-rs/modes/*`) are optional: each one is behind the
+//! Cargo feature of its group (`tv`, `ham`, `satellite` ...). The default is
+//! `all`; `lite` is the small build for single-board computers. See
+//! `docs/BUILD_FEATURES.md`.
 
 mod extra;
 pub mod registry;

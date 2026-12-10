@@ -115,7 +115,7 @@ impl Worker {
         if self.beside.mode != DcMode::TuneBeside || !radio || self.rate <= 0.0 {
             return 0.0;
         }
-        let bw = registry::info(self.mode).map_or(0.0, |i| i.bandwidth);
+        let bw = self.mode_info().map_or(0.0, |i| i.bandwidth);
         if bw.is_nan() || bw <= 0.0 || bw > self.rate / 8.0 {
             return 0.0;
         }

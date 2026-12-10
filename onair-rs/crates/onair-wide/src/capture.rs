@@ -74,8 +74,8 @@ impl Capture {
     }
 
     /// A tap for an engine that feeds this capture.
-    pub fn tap(&self) -> CaptureTap {
-        CaptureTap {
+    pub fn tap(&self) -> IdentifierTap {
+        IdentifierTap {
             inner: self.inner.clone(),
         }
     }
@@ -243,12 +243,13 @@ fn run(
     }
 }
 
-/// The engine tap of a [`Capture`].
-pub struct CaptureTap {
+/// The engine tap of a [`Capture`]. (Not `onair_tools::CaptureTap`: that tap sends blocks to a buffer; this one
+/// collects a fixed length for the identifier and copies nothing while it is not armed.)
+pub struct IdentifierTap {
     inner: Arc<Mutex<Inner>>,
 }
 
-impl Tap for CaptureTap {
+impl Tap for IdentifierTap {
     fn name(&self) -> &str {
         "wide identifier"
     }

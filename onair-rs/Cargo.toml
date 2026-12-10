@@ -13,12 +13,16 @@ authors = ["OnAir contributors"]
 [workspace.dependencies]
 onair-core = { path = "crates/onair-core" }
 onair-dsp = { path = "crates/onair-dsp" }
+onair-fec = { path = "crates/onair-fec" }
+onair-ais-phy = { path = "crates/onair-ais-phy" }
 onair-source = { path = "crates/onair-source" }
-onair-modes = { path = "crates/onair-modes" }
+# No default features here: the programs (onair-app, onair-cli, onair-remote)
+# choose the mode groups (docs/BUILD_FEATURES.md).
+onair-modes = { path = "crates/onair-modes", default-features = false }
 onair-engine = { path = "crates/onair-engine" }
 onair-store = { path = "crates/onair-store" }
 onair-scan = { path = "crates/onair-scan" }
-onair-remote = { path = "crates/onair-remote" }
+onair-remote = { path = "crates/onair-remote", default-features = false }
 onair-geo = { path = "crates/onair-geo" }
 onair-prop = { path = "crates/onair-prop" }
 onair-audio = { path = "crates/onair-audio" }
@@ -111,6 +115,8 @@ onair_usb = { path = "../rust/onair_usb" }
 num-complex = "0.4.6"
 rustfft = "6.4.1"
 crossbeam-channel = "0.5.17"
+# Single-producer single-consumer ring of the audio output (MIT OR Apache-2.0).
+rtrb = "0.4.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 anyhow = "1.0.105"
@@ -138,10 +144,39 @@ wasmtime = { version = "51.0.1", default-features = false, features = ["cranelif
 toml = "1.2.3"
 wat = "1.264.0"
 env_logger = "0.11"
+# Crates that more than one member uses: one version for all.
+sha2 = "0.11.3"
+png = "0.18.1"
+jpeg-decoder = { version = "0.3.2", default-features = false }
+rayon = "1.12.0"
+miniz_oxide = "0.8.9"
+aes = "0.9.4"
+hmac = "0.13.0"
+ctr = "0.10.1"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+
+# No crate has `unsafe` code, except the four that call C libraries (onair-codecs, onair-audio, onair-app,
+# onair-codec-fake): those do not take the workspace lints. New unsafe code thus needs a decision.
+[workspace.lints.rust]
+unsafe_code = "forbid"
 
 [profile.release]
 opt-level = 3
 lto = "thin"
+# No symbol table in the release program: a smaller file for small computers.
+strip = "symbols"
+
+# The small build for single-board computers (docs/BUILD_FEATURES.md):
+#   cargo build --profile small --no-default-features --features lite -p onair-cli
+# It keeps opt-level 3, because speed has priority on a small computer. It
+# removes the symbols and uses one codegen unit, which makes the program
+# smaller and a little faster. Unwinding stays on: the engine restarts a
+# receiver that panics.
+[profile.small]
+inherits = "release"
+codegen-units = 1
+strip = "symbols"
 
 # The profile of the CI tests (.github/workflows/rust.yml). The tests need
 # the optimiser (the DSP tests are slow without it), but not LTO: with LTO

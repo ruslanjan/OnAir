@@ -17,3 +17,6 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 
 [dev-dependencies]
 onair-dsp.workspace = true
+
+[lints]
+workspace = true
