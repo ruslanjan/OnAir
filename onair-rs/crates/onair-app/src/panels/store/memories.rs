@@ -22,6 +22,7 @@ pub(super) struct MemoriesPanel {
     pub(super) status: String,
     job: Option<Receiver<Result<String, String>>>,
     dirty: bool,
+    recent: recent::Recent,
 }
 
 impl MemoriesPanel {
@@ -43,6 +44,7 @@ impl MemoriesPanel {
             status: String::new(),
             job: None,
             dirty: false,
+            recent: Default::default(),
         }
     }
 
@@ -138,6 +140,7 @@ impl Panel for MemoriesPanel {
         if !cx.new_memories.is_empty() {
             self.take_new(cx.new_memories);
         }
+        self.recent.note(cx.center + cx.offset, cx.mode.as_str(), cx.snapshot.running, Instant::now());
         cx.requests.starred = Some(self.starred(cx.center + cx.offset, cx.mode.as_str()));
         if let Some(r) = poll(&mut self.job) {
             match r {
@@ -207,6 +210,11 @@ impl Panel for MemoriesPanel {
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         self.bank();
         ui.set_min_width(520.0);
+        if let Some((hz, mode)) = self.recent.ui(ui, cx) {
+            let name = format!("{mode} {}", memory::freq_mhz_text(hz));
+            self.bank().add(Memory::new(&name, hz, &mode), DupPolicy::Update, 0);
+            (self.status, self.dirty) = (format!("stored {name}"), true);
+        }
         let here = cx.center + cx.offset;
         ui.horizontal(|ui| {
             ui.add(
