@@ -157,7 +157,7 @@ pub fn to_kml(points: &[GeoPoint], tracks: &[GeoTrack], doc_name: &str) -> Strin
 /// GPX 1.1: a waypoint per point, a track per track.
 pub fn to_gpx(points: &[GeoPoint], tracks: &[GeoTrack], doc_name: &str) -> String {
     let mut o = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"OnAir\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n<metadata><name>{}</name></metadata>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"RustyAirSDR\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n<metadata><name>{}</name></metadata>\n",
         xml_escape(doc_name)
     );
     let pt = |tag: &str, p: &GeoPoint, named: bool| {

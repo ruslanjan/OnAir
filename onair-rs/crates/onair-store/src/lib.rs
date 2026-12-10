@@ -30,24 +30,31 @@ pub use store::{HistoryStore, StoreConfig, StoreFeed, StoreStats};
 
 use std::path::PathBuf;
 
-/// The data folder: `ONAIR_DATA_DIR` when set, else the system's data folder
-/// for OnAir (`~/.local/share/onair` on Linux), else `./onair-data`.
+/// The folder name of RustyAirSDR in the system folders. Not "OnAir": the
+/// C++ OnAir SDR uses that one, and both programs must run side by side.
+pub const APP_DIR: &str = "RustyAirSDR";
+/// The environment variable that sets the data folder.
+pub const DATA_DIR_ENV: &str = "RUSTYAIRSDR_DATA_DIR";
+
+/// The data folder: `RUSTYAIRSDR_DATA_DIR` when set, else the system's data folder
+/// for RustyAirSDR (`~/.local/share/rustyairsdr` on Linux), else `./rustyairsdr-data`.
+/// It is never the folder of OnAir SDR, so both programs can run side by side.
 pub fn default_root() -> PathBuf {
-    if let Some(d) = std::env::var_os("ONAIR_DATA_DIR").filter(|d| !d.is_empty()) {
+    if let Some(d) = std::env::var_os(DATA_DIR_ENV).filter(|d| !d.is_empty()) {
         return PathBuf::from(d);
     }
-    directories::ProjectDirs::from("dev", "on-air", "OnAir")
+    directories::ProjectDirs::from("", "", APP_DIR)
         .map(|p| p.data_dir().to_owned())
-        .unwrap_or_else(|| PathBuf::from("onair-data"))
+        .unwrap_or_else(|| PathBuf::from("rustyairsdr-data"))
 }
 
 /// The cache folder (the system may clean it): the system's cache folder for
-/// OnAir, else `<root>/cache`.
+/// RustyAirSDR, else `<root>/cache`.
 pub fn default_cache(root: &std::path::Path) -> PathBuf {
-    if std::env::var_os("ONAIR_DATA_DIR").is_some_and(|d| !d.is_empty()) {
+    if std::env::var_os(DATA_DIR_ENV).is_some_and(|d| !d.is_empty()) {
         return root.join("cache");
     }
-    directories::ProjectDirs::from("dev", "on-air", "OnAir")
+    directories::ProjectDirs::from("", "", APP_DIR)
         .map(|p| p.cache_dir().to_owned())
         .unwrap_or_else(|| root.join("cache"))
 }

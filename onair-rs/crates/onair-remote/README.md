@@ -1,7 +1,7 @@
 # onair-remote
 
 Network services of OnAir: the remote-control API and its web page, the WebSocket stream, the MCP server, the rtl_tcp share
-server, the data feeds, MQTT, PSK Reporter and the Wireshark output. The `onair-server` binary is a headless engine with these
+server, the data feeds, MQTT, PSK Reporter and the Wireshark output. The `rustyairsdr-server` binary is a headless engine with these
 services. Platform package `net` (see [docs/PLATFORM_PLAN.md](../../docs/PLATFORM_PLAN.md)).
 
 ## Safety rules
@@ -30,22 +30,26 @@ services. Platform package `net` (see [docs/PLATFORM_PLAN.md](../../docs/PLATFOR
 | `pskreporter` | PSK Reporter IPFIX encoder, batcher and UDP sender; spots from decodes with a `call` field | `core/src/net/pskreporter.cpp` |
 | `wirecap` | pcap / pcapng files and a live capture port (127.0.0.1) with GSMTAP, radiotap, LoRaTap and user link types | `core/src/wirecap/` |
 | `services` | `NetSettings` (serde JSON) and `NetServices`: all services in one object; applies only the changed parts | `server/server_config.cpp` |
-| `bin/onair-server` | The headless server | `server/main.cpp` |
+| `bin/onair-server.rs` (binary `rustyairsdr-server`) | The headless server | `server/main.cpp` |
 
 `assets/index.html` is the page of C++ `server/web_ui.h` (served at `/`). The browser app in `web/onair-app` is static: run
-`onair-server --api --app-root ../web/onair-app` to serve it under `/app/`. This crate does not change `web/`.
+`rustyairsdr-server --api --app-root ../web/onair-app` to serve it under `/app/`. This crate does not change `web/`.
 
-## onair-server
+## rustyairsdr-server
 
 ```
-onair-server --api                                  # API and web page on http://127.0.0.1:8765/
-onair-server --api --lan --new-token                # on the LAN with a new token (printed)
-onair-server --api --device 1 --mode ais --freq 162 --autostart
-onair-server --mcp-stdio                            # MCP for an AI assistant (stdin / stdout)
-onair-server --mcp-http --mcp-token <16+ chars>     # MCP on http://127.0.0.1:8766/mcp
-onair-server --share-rtltcp 1234                    # rtl_tcp share server on 127.0.0.1:1234
-onair-server --config server.json                   # settings file; --write-config writes one
+rustyairsdr-server --api                                  # API and web page on http://127.0.0.1:8785/
+rustyairsdr-server --api --lan --new-token                # on the LAN with a new token (printed)
+rustyairsdr-server --api --device 1 --mode ais --freq 162 --autostart
+rustyairsdr-server --mcp-stdio                            # MCP for an AI assistant (stdin / stdout)
+rustyairsdr-server --mcp-http --mcp-token <16+ chars>     # MCP on http://127.0.0.1:8786/mcp
+rustyairsdr-server --share-rtltcp 1234                    # rtl_tcp share server on 127.0.0.1:1234
+rustyairsdr-server --config server.json                   # settings file; --write-config writes one
 ```
+
+The default ports are not the ports of OnAir SDR, so both programs can run at the same time: API and web page 8785
+(OnAir SDR: 8765), MCP 8786 (8766), Wireshark live capture 47390 (47290). The OnAir extcap program connects to 47290 by
+default: start it with `--port 47390` to read from RustyAirSDR.
 
 `--device` takes a number from `--list-devices`, `test`, `rtl_tcp:HOST:PORT`, a driver key with arguments (`hackrf:serial=...`)
 or an IQ file. The settings file holds `net` (all `NetSettings`: api, mcp, share, feeds, mqtt, wire, psk), `device`, `mode`,
@@ -77,7 +81,7 @@ the app keeps its own source. The settings are saved with the panel (JSON).
 * rtl_tcp share: 8-bit conversion, the header, data to a client, commands refused unless allowed.
 * Wireshark: pcap and pcapng headers and records read back, GSMTAP, radiotap, LoRaTap, files per mode, live port.
 * Services: all off by default and on loopback, JSON round trip, start and stop of listeners, `/mcp` gate, LAN error.
-* onair-server: `--device` texts, extra endpoints.
+* rustyairsdr-server: `--device` texts, extra endpoints.
 
 ## Not ported
 

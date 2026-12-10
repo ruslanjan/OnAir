@@ -304,7 +304,7 @@ pub fn snippet_claude_desktop(exe: &str, url: &str, token: &str) -> String {
     let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
     if !exe.is_empty() {
         return format!(
-            "{{\n  \"mcpServers\": {{\n    \"onair\": {{\n      \"command\": \"{}\",\n      \"args\": [\"--mcp-stdio\"]\n    }}\n  }}\n}}\n",
+            "{{\n  \"mcpServers\": {{\n    \"rustyairsdr\": {{\n      \"command\": \"{}\",\n      \"args\": [\"--mcp-stdio\"]\n    }}\n  }}\n}}\n",
             esc(exe)
         );
     }
@@ -313,7 +313,7 @@ pub fn snippet_claude_desktop(exe: &str, url: &str, token: &str) -> String {
         a += &format!(", \"--header\", \"Authorization:Bearer {}\"", esc(token));
     }
     format!(
-        "{{\n  \"mcpServers\": {{\n    \"onair\": {{\n      \"command\": \"npx\",\n      \"args\": [{a}]\n    }}\n  }}\n}}\n"
+        "{{\n  \"mcpServers\": {{\n    \"rustyairsdr\": {{\n      \"command\": \"npx\",\n      \"args\": [{a}]\n    }}\n  }}\n}}\n"
     )
 }
 

@@ -59,7 +59,7 @@ fn topics() {
     let j: serde_json::Value = serde_json::from_str(&event_json(&e)).unwrap();
     assert_eq!(
         (j["source"].as_str(), j["fields"]["mmsi"].as_str()),
-        (Some("OnAir"), Some("23/4 5#"))
+        (Some("RustyAirSDR"), Some("23/4 5#"))
     );
 }
 
@@ -96,8 +96,8 @@ fn publishes_to_a_fake_broker() {
     m.event(&Arc::new(Event::from_decode(&d, 153.35e6)), &d);
     let (opts, (topic, _, payload)) = broker.join().unwrap();
     assert_eq!((opts.user.as_str(), opts.password.as_str()), ("me", "pw"));
-    assert!(opts.client_id.starts_with("onair-"));
-    assert_eq!(topic, "onair/pocsag/decode/1234");
+    assert!(opts.client_id.starts_with("rustyairsdr-"));
+    assert_eq!(topic, "rustyairsdr/pocsag/decode/1234");
     let j: serde_json::Value = serde_json::from_slice(&payload).unwrap();
     assert_eq!(j["fields"]["summary"], "hello");
     assert!(

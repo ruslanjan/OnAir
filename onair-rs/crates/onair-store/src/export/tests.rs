@@ -41,7 +41,7 @@ fn gpx_known_answer() {
     let g = to_gpx(&[pt("W<1>", -33.5, 151.25)], &[], "D");
     assert_eq!(
         g,
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"OnAir\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n<metadata><name>D</name></metadata>\n\
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"RustyAirSDR\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n<metadata><name>D</name></metadata>\n\
 <wpt lat=\"-33.5\" lon=\"151.25\"><time>2026-10-22T08:40:00Z</time><name>W&lt;1&gt;</name></wpt>\n</gpx>\n"
     );
     let tr = GeoTrack {

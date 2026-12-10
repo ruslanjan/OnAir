@@ -39,7 +39,7 @@ fn decode(mode: ModeId, name: &str, seconds: f64, offset: f64) -> usize {
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("rec.cu8");
     record(mode, seconds, offset, &p);
-    let o = Command::new(env!("CARGO_BIN_EXE_onair-cli"))
+    let o = Command::new(env!("CARGO_BIN_EXE_rustyairsdr-cli"))
         .args([
             "--mode",
             name,
