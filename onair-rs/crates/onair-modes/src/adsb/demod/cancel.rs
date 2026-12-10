@@ -12,7 +12,7 @@
 //! again. The subtraction is undone when it removes less than half of the energy: the frame was not where it was
 //! thought to be.
 //!
-//! The separation slicer of the C++ (`sep` in `sliceCoherent`) is not ported.
+//! The separation slicer (`sep` in `sliceCoherent`) is in `coherent_isi.rs`.
 
 use super::coherent::C64;
 use super::{Demod, FRAME};
@@ -43,6 +43,12 @@ impl Demod {
             .any(|&(cq, head)| q.abs_diff(cq) <= 12 && head == bytes[..4])
     }
 
+    /// True when another reply is likely on the air during the candidate at `p`: it lies inside a subtracted frame, it is
+    /// tried again after a subtraction, or it is strong (10 dB over the noise) and fails the other slicers.
+    pub(super) fn suspect(&self, p: u64, pulse: f32) -> bool {
+        self.overlap && (p < self.cut_end || self.retrying || pulse >= 3.2 * self.noise)
+    }
+
     /// A candidate failed: remember it for a retry after a later frame is subtracted.
     pub(super) fn note_failed(&mut self, p: u64, pulse: f32) {
         if !self.overlap {
@@ -67,6 +73,7 @@ impl Demod {
         }
         // candidates that started before this frame and failed while it was on the air: again, on what is left
         let list = std::mem::take(&mut self.failed);
+        self.retrying = true;
         for (fb, pulse) in list {
             if fb < hit.q && fb + FRAME as u64 > hit.q && fb >= self.base {
                 if let Some(h) = self.try_frame(fb, pulse, sink) {
@@ -78,6 +85,7 @@ impl Demod {
                 self.failed.push((fb, pulse));
             }
         }
+        self.retrying = false;
         // look on inside the frame: a second reply in its data is found on what is left
         (hit.q + 8, true)
     }
