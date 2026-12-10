@@ -36,6 +36,8 @@ pub(crate) mod second;
 mod step;
 
 use pipeline::dispatch;
+#[cfg(test)]
+pub(crate) use step::auto_fft_size as step_auto_fft_size;
 use step::{coalesce, describe_kind, fft_size, guarded, panic_text, push_drop_oldest};
 #[cfg(test)]
 use step::{peak_magnitude, remove_dc};
@@ -205,6 +207,10 @@ pub(crate) struct Worker {
     tune_seq: u64,
     last_tuning: Option<Tuning>,
     was_reading: bool,
+    /// The FFT size is automatic (`Command::SetFftSize(0)`), else the size
+    /// asked for.
+    fft_auto: bool,
+    fft_asked: usize,
     /// The station search (`Command::SetStationSearch`).
     search: finder::Search,
     /// Tune beside the DC spike (`Command::SetDcMode`).

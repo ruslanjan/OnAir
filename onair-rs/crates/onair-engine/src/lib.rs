@@ -85,7 +85,9 @@ pub enum Command {
     /// Audio volume 0..=1.
     SetVolume(f32),
     SetMute(bool),
-    /// FFT size of the spectrum (power of two, 256..=16384).
+    /// FFT size of the spectrum (power of two, 256..=65536), or 0 for Auto
+    /// (the C++ default: bins of about 125 Hz or finer, 32768 bins at
+    /// 2.4 Msps; it follows the rate).
     SetFftSize(usize),
     /// The user's station; each receiver gets it (`Receiver::set_station`).
     SetStation(Station),
@@ -151,6 +153,7 @@ pub struct EngineConfig {
     pub source: SourceKind,
     pub mode: ModeId,
     pub offset: Hz,
+    /// FFT size (as `Command::SetFftSize`; 0 = Auto).
     pub fft_size: usize,
     /// Spectrum frames per second sent to the UI.
     pub spectrum_fps: f32,
@@ -185,6 +188,12 @@ pub struct Snapshot {
     pub offset: Hz,
     /// Power spectrum in dBFS, DC in the middle (bin 0 = centre - rate/2).
     pub spectrum: Vec<f32>,
+    /// Resolution bandwidth of one spectrum bin, Hz (bin width times the
+    /// window's noise bandwidth). `spectrum[i] - 10 log10(rbw)` is dBFS/Hz,
+    /// the unit of the C++ app's plot.
+    pub spectrum_rbw_hz: f64,
+    /// The FFT size is automatic (`Command::SetFftSize(0)`).
+    pub fft_auto: bool,
     /// Increments each time `spectrum` is new (the waterfall adds a row then).
     pub spectrum_seq: u64,
     pub status: RxStatus,

@@ -319,6 +319,8 @@ impl Worker {
                 .map(|p| (20.0 * p.max(1e-6).log10()).clamp(-120.0, 20.0)),
             dc_removal: self.dc_remove,
             station_search: self.search.on,
+            spectrum_rbw_hz: self.spectrum.rbw_hz(),
+            fft_auto: self.fft_auto,
             dc_mode: self.beside.mode,
             dc_shift: self.beside.shift,
             iq_correction: self.iq_correct,
@@ -381,9 +383,19 @@ pub(super) fn push_drop_oldest<T>(tx: &ChanTx<T>, rx: &ChanRx<T>, dropped: &Atom
     }
 }
 
-/// A power of two in 256..=16384.
+/// A power of two in 256..=65536.
 pub(super) fn fft_size(n: usize) -> usize {
-    n.clamp(256, 16384).next_power_of_two().min(16384)
+    n.clamp(256, 65536).next_power_of_two().min(65536)
+}
+
+/// The automatic FFT size (C++ `SpectrumAnalyzer::autoSize`): bins of
+/// about 125 Hz or finer, 8192 ..= 65536, at most 32768 from 10 Msps.
+pub(crate) fn auto_fft_size(rate: f64) -> usize {
+    let mut n = 8192usize;
+    while n < 65536 && rate / n as f64 > 125.0 {
+        n *= 2;
+    }
+    if rate >= 10e6 { n.min(32768) } else { n }
 }
 
 pub(super) fn describe_kind(k: &SourceKind) -> String {

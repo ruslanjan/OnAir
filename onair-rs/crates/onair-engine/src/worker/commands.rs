@@ -170,12 +170,11 @@ impl Worker {
                 }
             }
             Command::SetFftSize(n) => {
-                let n = fft_size(n);
-                if n != self.spectrum.size() {
-                    self.spectrum = Spectrum::new(n, self.rate.max(1.0), self.cfg.spectrum_fps);
-                    self.spectrum.set_averaging(SPECTRUM_AVERAGING);
-                    self.spec_out.clear();
+                self.fft_auto = n == 0;
+                if n != 0 {
+                    self.fft_asked = n;
                 }
+                self.size_spectrum();
             }
         }
         Flow::Go
@@ -242,6 +241,7 @@ impl Worker {
                     if rate != self.rate || self.pipeline.is_none() {
                         self.rate = rate;
                         self.spectrum.set_rate(rate, self.cfg.spectrum_fps);
+                        self.size_spectrum();
                         self.build_pipeline();
                     }
                     let block = (rate * 0.01).clamp(256.0, 131_072.0) as usize;
@@ -348,6 +348,20 @@ impl Worker {
         self.pipeline = self
             .new_receiver()
             .map(|rx| Pipeline::new(rx, info, self.rate, self.offset));
+    }
+    /// Make the spectrum again when its size must change (a size asked
+    /// for, or Auto at a new rate).
+    fn size_spectrum(&mut self) {
+        let n = if self.fft_auto {
+            step::auto_fft_size(self.rate)
+        } else {
+            fft_size(self.fft_asked)
+        };
+        if n != self.spectrum.size() {
+            self.spectrum = Spectrum::new(n, self.rate.max(1.0), self.cfg.spectrum_fps);
+            self.spectrum.set_averaging(SPECTRUM_AVERAGING);
+            self.spec_out.clear();
+        }
     }
     /// The centre frequency in use: the source's, or the one asked for.
     pub(super) fn tuned_center(&self) -> Hz {

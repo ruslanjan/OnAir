@@ -111,7 +111,11 @@ impl Worker {
         q: Queues,
         shared: Arc<Shared>,
     ) -> Worker {
-        let fft = fft_size(cfg.fft_size);
+        let fft = fft_size(if cfg.fft_size == 0 {
+            2048
+        } else {
+            cfg.fft_size
+        });
         let error = registry::info(cfg.mode)
             .is_none()
             .then(|| format!("unknown mode \"{}\"", cfg.mode));
@@ -178,6 +182,12 @@ impl Worker {
             last_tuning: None,
             was_reading: false,
             search: finder::Search::new(),
+            fft_auto: cfg.fft_size == 0,
+            fft_asked: if cfg.fft_size == 0 {
+                2048
+            } else {
+                cfg.fft_size
+            },
             beside: dc::Beside::default(),
             cfg,
             f,
