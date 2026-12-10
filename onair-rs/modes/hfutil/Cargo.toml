@@ -14,3 +14,6 @@ onair-mode-fldigi.workspace = true
 log.workspace = true
 num-complex.workspace = true
 rustfft.workspace = true
+
+[lints]
+workspace = true
