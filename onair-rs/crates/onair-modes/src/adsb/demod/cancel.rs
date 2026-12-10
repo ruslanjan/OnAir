@@ -233,7 +233,8 @@ impl Demod {
             }
             after += v.norm_sqr();
         }
-        if !(after < 0.5 * before) {
+        // (a NaN is not a success)
+        if after.is_nan() || after >= 0.5 * before {
             return false;
         }
         for (n, v) in left.iter().enumerate() {
