@@ -212,11 +212,102 @@ fn calibrate_tap_measures_a_carrier_from_the_engine_blocks() {
     };
     let mut ctx = TapCtx::default();
     for c in x.chunks(4800) {
-        tap.event(&TapEvent::Iq { samples: c, tuning: &t }, &mut ctx);
+        tap.event(
+            &TapEvent::Iq {
+                samples: c,
+                tuning: &t,
+            },
+            &mut ctx,
+        );
     }
     let s = h.status();
     assert_eq!(s.stage, Stage::Done, "{s:?}");
     assert!((s.estimate.ppm - 7.5).abs() < 0.3, "{s:?}");
-    let p = s.new_ppm().unwrap();
+    // a quick check gives a verdict and no new setting
+    assert_eq!(
+        s.quick.as_ref().map(|q| q.verdict),
+        Some(QuickVerdict::Off),
+        "{s:?}"
+    );
+    assert_eq!(s.text, s.quick.as_ref().unwrap().text);
+    assert!(s.new_ppm().is_none());
+    // a full measurement gives the new setting
+    let (mut tap, h) = CalibrateTap::with_wizard(
+        LiveKind::Carrier,
+        10e6,
+        false,
+        2.0,
+        Wizard::new(0.3, 60.0),
+        60.0,
+    );
+    for c in x.chunks(4800) {
+        tap.event(
+            &TapEvent::Iq {
+                samples: c,
+                tuning: &t,
+            },
+            &mut ctx,
+        );
+    }
+    let p = h.status().new_ppm().unwrap();
     assert!((p - 9.5).abs() < 0.3);
+}
+
+/// B6: a measurement that gets no blocks fails after its time limit.
+#[cfg(feature = "engine")]
+#[test]
+fn calibrate_without_blocks_fails() {
+    let (_tap, h) = CalibrateTap::with_wizard(
+        LiveKind::FmStation,
+        100e6,
+        true,
+        0.0,
+        Wizard::new(0.3, 0.0),
+        0.0,
+    );
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let s = h.status();
+    assert_eq!(s.stage, Stage::Failed, "{s:?}");
+    assert!(s.new_ppm().is_none());
+    let (_tap, h) = CalibrateTap::new(LiveKind::FmStation, 100e6, true, 0.0);
+    assert_eq!(h.status().stage, Stage::Searching);
+}
+
+/// B6: a retune sets the signal seconds back to 0, but the time limit counts
+/// from the start, so the search still ends.
+#[cfg(feature = "engine")]
+#[test]
+fn calibrate_time_limit_counts_from_the_start() {
+    use onair_engine::{Tap, TapCtx, TapEvent, Tuning};
+    let (mut tap, h) = CalibrateTap::with_wizard(
+        LiveKind::FmStation,
+        100e6,
+        true,
+        0.0,
+        Wizard::new(0.3, 0.05),
+        60.0,
+    );
+    std::thread::sleep(std::time::Duration::from_millis(80));
+    let noise = vec![Cf::new(0.0, 0.0); 4800];
+    let mut ctx = TapCtx::default();
+    for i in 0..20 {
+        // the centre moves with every block: the signal seconds stay near 0
+        let t = Tuning {
+            mode: onair_core::ModeId("wfm"),
+            center: 100e6 + i as f64,
+            offset: 0.0,
+            source_rate: 2.4e6,
+            channel_rate: 240e3,
+        };
+        tap.event(
+            &TapEvent::Iq {
+                samples: &noise,
+                tuning: &t,
+            },
+            &mut ctx,
+        );
+    }
+    let s = h.status();
+    assert_eq!(s.stage, Stage::Failed, "{s:?}");
+    assert!(s.seconds < 0.05, "{s:?}");
 }
