@@ -43,6 +43,17 @@ impl<S: Sample> Resampler<S> {
     /// Like [`Resampler::new`] with a pass band fraction (0.1 ..= 0.95) of
     /// `min(in, out) / 2`.
     pub fn with_passband(in_rate: f64, out_rate: f64, passband: f32) -> Self {
+        Self::build(in_rate, out_rate, passband, false)
+    }
+
+    /// Like [`Resampler::new`], but always with the fractional stage, so
+    /// that [`Resampler::set_trim`] can change the ratio by a small quantity
+    /// while it runs (clock correction of a sound card).
+    pub fn adjustable(in_rate: f64, out_rate: f64) -> Self {
+        Self::build(in_rate, out_rate, DEFAULT_PASSBAND, true)
+    }
+
+    fn build(in_rate: f64, out_rate: f64, passband: f32, adjustable: bool) -> Self {
         let ok = |r: f64| r.is_finite() && r > 0.0;
         let (in_rate, out_rate) = if ok(in_rate) && ok(out_rate) {
             (in_rate, out_rate)
@@ -74,7 +85,7 @@ impl<S: Sample> Resampler<S> {
             }
         }
         let rest = if stages.is_empty() { ratio } else { rest };
-        let frac = if (rest - 1.0).abs() > 1e-12 {
+        let frac = if adjustable || (rest - 1.0).abs() > 1e-12 {
             Some(Polyphase::new(rate, out_rate, p))
         } else {
             None
@@ -151,6 +162,25 @@ impl<S: Sample> Resampler<S> {
         self.scratch_b = b;
     }
 
+    /// Multiply the ratio `in / out` by `trim` (limits 0.9 and 1.1) from the
+    /// next output sample. A `trim` above 1 gives fewer output samples. The
+    /// filters and the phase stay, so the change makes no click. True when
+    /// the resampler has a fractional stage (see [`Resampler::adjustable`]).
+    pub fn set_trim(&mut self, trim: f64) -> bool {
+        match &mut self.frac {
+            Some(f) => {
+                let t = if trim.is_finite() {
+                    trim.clamp(0.9, 1.1)
+                } else {
+                    1.0
+                };
+                f.step = f.nominal * t;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Clear all state.
     pub fn reset(&mut self) {
         self.stages.iter_mut().for_each(|s| s.reset());
@@ -197,7 +227,9 @@ struct Polyphase<S> {
     hist: Vec<S>,
     pos: usize,
     mu: f64,
+    /// Input samples for each output sample now (`nominal` times the trim).
     step: f64,
+    nominal: f64,
 }
 
 impl<S: Sample> Polyphase<S> {
@@ -224,6 +256,7 @@ impl<S: Sample> Polyphase<S> {
             pos: 0,
             mu: 0.0,
             step: in_rate / out_rate,
+            nominal: in_rate / out_rate,
         }
     }
 
@@ -388,6 +421,28 @@ mod tests {
         }
         let a = 2.0 * acc.norm() / tail.len() as f64;
         assert!((a - 1.0).abs() < 0.02, "{a}");
+    }
+
+    #[test]
+    fn trim_changes_the_ratio() {
+        // 48 kHz to 48 kHz has no fractional stage unless it is asked for
+        assert!(!AudioResampler::new(48e3, 48e3).set_trim(1.001));
+        let x: Vec<f32> = (0..480_000)
+            .map(|i| (TAU * 1000.0 * i as f64 / 48e3).sin() as f32)
+            .collect();
+        let mut y = Vec::new();
+        for (trim, want) in [(1.0, 480_000i64), (1.001, 479_520), (0.999, 480_480)] {
+            let mut r = AudioResampler::adjustable(48e3, 48e3);
+            assert!(r.set_trim(trim));
+            r.process(&x, &mut y);
+            assert!((y.len() as i64 - want).abs() <= 2, "{trim}: {}", y.len());
+            let peak = y[1000..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!((peak - 1.0).abs() < 0.02, "{trim}: level {peak}");
+        }
+        let mut r = AudioResampler::adjustable(8e3, 48e3);
+        r.set_trim(f64::NAN);
+        r.process(&x[..8000], &mut y);
+        assert!((y.len() as i64 - 48_000).abs() <= 2);
     }
 
     #[test]

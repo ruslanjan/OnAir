@@ -25,18 +25,7 @@ const SYNC: u32 = 0x7D12_B0E6;
 
 /// CRC-16 as Rivet's CRC(16, 0x1021, 0xffff, 0xffff, true, true).
 pub fn crc16x25(d: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &v in d {
-        c ^= v as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c ^ 0xFFFF
+    onair_fec::crc::CRC16_X25.bytes(d) as u16
 }
 
 #[derive(Clone, Copy, Default)]

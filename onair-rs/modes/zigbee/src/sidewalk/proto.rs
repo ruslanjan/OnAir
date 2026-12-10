@@ -33,33 +33,14 @@ pub fn channel_hz(ch: i32) -> f64 {
 }
 
 pub fn crc16(d: &[u8], v: u8) -> u16 {
-    let mut c: u16 = match v {
-        1 => 0xFFFF,
-        3 => 0x1D0F,
-        _ => 0,
+    use onair_fec::crc::{CRC16_AUG_CCITT, CRC16_CCITT_FALSE, CRC16_KERMIT, CRC16_XMODEM};
+    let t = match v {
+        0 => &CRC16_KERMIT,
+        1 => &CRC16_CCITT_FALSE,
+        3 => &CRC16_AUG_CCITT,
+        _ => &CRC16_XMODEM,
     };
-    for &b in d {
-        if v == 0 {
-            c ^= b as u16;
-            for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    (c >> 1) ^ 0x8408
-                } else {
-                    c >> 1
-                };
-            }
-        } else {
-            c ^= (b as u16) << 8;
-            for _ in 0..8 {
-                c = if c & 0x8000 != 0 {
-                    (c << 1) ^ 0x1021
-                } else {
-                    c << 1
-                };
-            }
-        }
-    }
-    c
+    t.bytes(d) as u16
 }
 
 /// PN9 x^9 + x^5 + 1 whitening (its own inverse).

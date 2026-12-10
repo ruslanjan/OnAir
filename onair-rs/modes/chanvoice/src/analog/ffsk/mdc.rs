@@ -41,18 +41,7 @@ impl MdcPacket {
 
 /// CRC-16 of MDC-1200: polynomial 0x1021 reflected, start 0, final xor 0xFFFF.
 pub fn mdc_crc(d: &[u8]) -> u16 {
-    let mut crc = 0u16;
-    for &b in d {
-        crc ^= b as u16;
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                (crc >> 1) ^ 0x8408
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    crc ^ 0xFFFF
+    onair_fec::crc::Crc::lsb(16, 0x8408, 0, 0xFFFF).bytes(d) as u16
 }
 
 pub(super) fn mdc_sync_pattern() -> u64 {

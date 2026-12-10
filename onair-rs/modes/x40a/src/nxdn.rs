@@ -32,16 +32,7 @@ pub fn pn9(out: &mut [u8]) {
 }
 
 fn crc_gen(bits: &[u8], w: u32, poly: u32, init: u32) -> u32 {
-    let mask = (1u32 << w) - 1;
-    let mut c = init & mask;
-    for &b in bits {
-        let a = (b as u32 & 1) ^ (c >> (w - 1));
-        c = (c << 1) & mask;
-        if a != 0 {
-            c ^= poly;
-        }
-    }
-    c
+    onair_fec::crc::Crc::msb(w, poly, init, 0).bits(bits)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

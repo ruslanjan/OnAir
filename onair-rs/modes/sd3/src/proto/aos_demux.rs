@@ -122,34 +122,12 @@ pub fn frame_ids(f: &[u8]) -> Option<(u32, u32)> {
 
 /// CRC-32 (HDLC / Ethernet, reflected 0xEDB88320, start and final XOR 0xFFFFFFFF).
 pub fn crc32_hdlc(p: &[u8]) -> u32 {
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in p {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0xEDB8_8320
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c ^ 0xFFFF_FFFF
+    onair_fec::crc::CRC32_IEEE.bytes(p)
 }
 
 /// CRC-16, MSB first, no final XOR, of polynomial `poly` from `init`.
 pub fn crc16_msb(p: &[u8], poly: u16, init: u16) -> u16 {
-    let mut c = init;
-    for &b in p {
-        c ^= (b as u16) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ poly
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::Crc::msb(16, u32::from(poly), u32::from(init), 0).bytes(p) as u16
 }
 
 /// CRC-16 CCITT (0x1021, MSB first, no final XOR).

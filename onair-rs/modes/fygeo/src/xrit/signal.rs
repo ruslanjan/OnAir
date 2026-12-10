@@ -71,18 +71,7 @@ pub fn test_meso() -> Vec<u8> {
 }
 
 fn crc32(d: &[u8]) -> u32 {
-    let mut c = !0u32;
-    for &b in d {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0xEDB8_8320
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC32_IEEE.bytes(d)
 }
 
 /// A ZIP archive with one stored file.

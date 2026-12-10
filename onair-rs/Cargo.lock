@@ -2840,6 +2840,7 @@ dependencies = [
  "onair-modes",
  "onair-sdr",
  "onair-source",
+ "rtrb",
 ]
 
 [[package]]
@@ -2930,6 +2931,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "rustfft",
 ]
 
@@ -2941,6 +2943,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "rustfft",
 ]
 
@@ -2951,6 +2954,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_nxdn",
  "onair_p25",
  "rustfft",
@@ -2974,6 +2978,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-tvcore",
  "rayon",
  "rustfft",
@@ -3033,6 +3038,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-gnss",
  "rustfft",
 ]
@@ -3045,6 +3051,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "rustfft",
 ]
 
@@ -3055,6 +3062,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_dmr",
  "onair_nxdn",
  "onair_p25",
@@ -3123,6 +3131,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-tvcore",
  "rustfft",
 ]
@@ -3149,6 +3158,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "rustfft",
 ]
 
@@ -3173,6 +3183,7 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-dvbs",
  "onair-mode-wxsat",
  "rustfft",
@@ -3186,6 +3197,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_dstar",
  "onair_nxdn",
 ]
@@ -3217,6 +3229,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-mesh",
  "rustfft",
 ]
@@ -3241,6 +3254,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "png",
  "rustfft",
 ]
@@ -3268,6 +3282,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-mesh",
  "onair_acars",
  "onair_hfdl",
@@ -3283,6 +3298,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-fldigi",
  "rustfft",
 ]
@@ -3305,6 +3321,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_acars",
  "rustfft",
 ]
@@ -3330,6 +3347,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "rustfft",
 ]
 
@@ -3341,6 +3359,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "rustfft",
 ]
 
@@ -3426,6 +3445,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-fldigi",
  "onair-mode-hfutil",
  "rustfft",
@@ -3438,6 +3458,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_pager",
  "rustfft",
 ]
@@ -3460,6 +3481,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_ax25",
  "rustfft",
 ]
@@ -3484,6 +3506,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-dvbs",
  "onair-mode-mesh",
  "onair-mode-wxsat",
@@ -3511,6 +3534,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "rustfft",
 ]
 
@@ -3523,6 +3547,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_same",
 ]
 
@@ -3534,6 +3559,7 @@ dependencies = [
  "num-complex",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-cell",
  "rustfft",
 ]
@@ -3574,6 +3600,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_acars",
  "onair_adsb",
  "onair_vdl2",
@@ -3596,6 +3623,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-halow",
  "rustfft",
 ]
@@ -3620,6 +3648,7 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "rustfft",
 ]
 
@@ -3630,6 +3659,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
 ]
 
 [[package]]
@@ -3639,6 +3669,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-x40a",
 ]
 
@@ -3670,6 +3701,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-mesh",
  "onair_common",
  "onair_wisun",
@@ -4578,6 +4610,12 @@ checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
 dependencies = [
  "memchr",
 ]
+
+[[package]]
+name = "rtrb"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5974e397833d890f2f74963408e0d4a6cd8eda2f6a445ae06750291b5d7a997e"
 
 [[package]]
 name = "rustc-hash"

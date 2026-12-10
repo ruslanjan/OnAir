@@ -304,18 +304,7 @@ impl SdtNames {
 }
 
 fn crc32(d: &[u8]) -> u32 {
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in d {
-        c ^= (b as u32) << 24;
-        for _ in 0..8 {
-            c = if c & 0x8000_0000 != 0 {
-                (c << 1) ^ 0x04C1_1DB7
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC32_MPEG2.bytes(d)
 }
 
 /// Builds an SDT section (tests and the generator): (service id, provider bytes, name bytes).

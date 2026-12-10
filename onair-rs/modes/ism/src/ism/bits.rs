@@ -279,18 +279,7 @@ pub fn crc4(m: &[u8], poly: u8, init: u8) -> u8 {
 }
 
 pub fn crc16(m: &[u8], poly: u16, init: u16) -> u16 {
-    let mut r = init;
-    for &b in m {
-        r ^= (b as u16) << 8;
-        for _ in 0..8 {
-            r = if r & 0x8000 != 0 {
-                (r << 1) ^ poly
-            } else {
-                r << 1
-            };
-        }
-    }
-    r
+    onair_fec::crc::Crc::msb(16, u32::from(poly), u32::from(init), 0).bytes(m) as u16
 }
 
 pub fn lfsr_digest8(m: &[u8], poly: u8, mut key: u8) -> u8 {
