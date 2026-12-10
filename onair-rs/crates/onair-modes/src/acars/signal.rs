@@ -155,19 +155,35 @@ fn message_blocks(a: &mut Aircraft, n: u64, minutes: u32) -> Vec<BlockSpec> {
     while payload.len() < 300 {
         payload.push_str("METAR TAF SIGMET AIRMET NOTAM ");
     }
-    let head = one.text.as_deref().unwrap_or("").get(..4).unwrap_or("M00A").to_string();
+    let head = one
+        .text
+        .as_deref()
+        .unwrap_or("")
+        .get(..4)
+        .unwrap_or("M00A")
+        .to_string();
     let parts = [&payload[..200], &payload[200..260]];
     parts
         .iter()
         .enumerate()
         .map(|(p, part)| {
-            let block_id = if p == 0 { one.block_id } else { b'0' + (a.blk % 10) as u8 };
+            let block_id = if p == 0 {
+                one.block_id
+            } else {
+                b'0' + (a.blk % 10) as u8
+            };
             if p > 0 {
                 a.blk += 1;
             }
             BlockSpec {
                 block_id,
-                text: Some(format!("{}{}{}{}", &head[..3], (b'A' + p as u8) as char, a.flight, part)),
+                text: Some(format!(
+                    "{}{}{}{}",
+                    &head[..3],
+                    (b'A' + p as u8) as char,
+                    a.flight,
+                    part
+                )),
                 last: p + 1 == parts.len(),
                 ..one.clone()
             }
@@ -262,7 +278,8 @@ impl AcarsGen {
                 let minutes = 7 * 60 + 14 + (self.next_start / 60.0) as u32;
                 let n = self.count;
                 self.count += 1;
-                self.queued.extend(message_blocks(&mut self.fleet[i], n, minutes));
+                self.queued
+                    .extend(message_blocks(&mut self.fleet[i], n, minutes));
                 self.queued.pop_front().expect("one block at least")
             }
         };

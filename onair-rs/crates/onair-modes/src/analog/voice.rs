@@ -8,7 +8,9 @@
 //! a 300 Hz high-pass (CTCSS) and a 3 kHz low-pass, AM carrier presence comes
 //! from a carrier PLL, and SSB uses the Weaver demodulator of `onair-dsp`.
 
-use onair_core::{AudioBlock, Complex32, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus};
+use onair_core::{
+    AudioBlock, Complex32, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus,
+};
 use onair_dsp::fir::lowpass_taps;
 use onair_dsp::util::{mean_power, power_to_db};
 use onair_dsp::{Agc, AmDemod, ComplexFir, DcBlocker, Pll, Sideband, SsbDemod};
@@ -100,7 +102,9 @@ const AM_BW: (f32, f32) = (2_000.0, 20_000.0);
 pub(super) fn number(key: &str, value: &str, min: f32, max: f32) -> Result<f32> {
     match value.trim().parse::<f32>() {
         Ok(v) if v.is_finite() && v >= min && v <= max => Ok(v),
-        _ => Err(Error::Format(format!("{key}: \"{value}\" is not a number from {min} to {max}"))),
+        _ => Err(Error::Format(format!(
+            "{key}: \"{value}\" is not a number from {min} to {max}"
+        ))),
     }
 }
 
@@ -109,7 +113,10 @@ pub(super) fn float_param(key: &str, label: &str, value: f32, min: f32, max: f32
         key: key.into(),
         label: label.into(),
         value: format!("{value}"),
-        kind: ParamKind::Float { min: f64::from(min), max: f64::from(max) },
+        kind: ParamKind::Float {
+            min: f64::from(min),
+            max: f64::from(max),
+        },
     }
 }
 
@@ -197,7 +204,13 @@ impl Receiver for AmReceiver {
     }
 
     fn params(&self) -> Vec<Param> {
-        vec![float_param("bandwidth_khz", "Bandwidth (kHz)", self.bandwidth_hz / 1e3, AM_BW.0 / 1e3, AM_BW.1 / 1e3)]
+        vec![float_param(
+            "bandwidth_khz",
+            "Bandwidth (kHz)",
+            self.bandwidth_hz / 1e3,
+            AM_BW.0 / 1e3,
+            AM_BW.1 / 1e3,
+        )]
     }
 
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
@@ -300,8 +313,20 @@ impl Receiver for SsbReceiver {
 
     fn params(&self) -> Vec<Param> {
         vec![
-            float_param("low_cut_hz", "Low cut (Hz)", self.low_hz, SSB_LOW_RANGE.0, SSB_LOW_RANGE.1),
-            float_param("high_cut_hz", "High cut (Hz)", self.high_hz, SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1),
+            float_param(
+                "low_cut_hz",
+                "Low cut (Hz)",
+                self.low_hz,
+                SSB_LOW_RANGE.0,
+                SSB_LOW_RANGE.1,
+            ),
+            float_param(
+                "high_cut_hz",
+                "High cut (Hz)",
+                self.high_hz,
+                SSB_HIGH_RANGE.0,
+                SSB_HIGH_RANGE.1,
+            ),
         ]
     }
 

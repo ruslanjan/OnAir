@@ -45,7 +45,11 @@ enum Try {
 impl Demod {
     #[inline]
     fn zc(&self, i: u64) -> C64 {
-        let v = self.z.get((i - self.base) as usize).copied().unwrap_or_default();
+        let v = self
+            .z
+            .get((i - self.base) as usize)
+            .copied()
+            .unwrap_or_default();
         C64::new(v.re as f64, v.im as f64)
     }
 
@@ -92,7 +96,11 @@ impl Demod {
         for k in 0..nb {
             lag(p + 32 + 4 * k as u64 + if bit_of(guide, k) { 0 } else { 2 });
         }
-        let om = if r.norm_sqr() > 0.0 { r.arg() * 4.0 } else { 0.0 }; // rad/us
+        let om = if r.norm_sqr() > 0.0 {
+            r.arg() * 4.0
+        } else {
+            0.0
+        }; // rad/us
         let turn = |v: &mut C64, t: f64, w: f64| *v *= C64::from_polar(1.0, -w * t);
         for i in 0..4 {
             turn(&mut pre[i], pre_t[i], om);
@@ -115,7 +123,10 @@ impl Demod {
             .iter()
             .map(|&(x, t)| x * C64::from_polar(1.0, FINE_STEPS as f64 * FINE_STEP * t))
             .collect();
-        let w: Vec<C64> = q.iter().map(|&(_, t)| C64::from_polar(1.0, -FINE_STEP * t)).collect();
+        let w: Vec<C64> = q
+            .iter()
+            .map(|&(_, t)| C64::from_polar(1.0, -FINE_STEP * t))
+            .collect();
         let mut pw = [0.0f64; 2 * FINE_STEPS as usize + 1];
         for p in pw.iter_mut() {
             *p = v.iter().sum::<C64>().norm_sqr();
@@ -166,9 +177,17 @@ impl Demod {
                     lo += 1;
                 }
                 // the bit itself is not part of its own reference
-                let rf = if c < hi && c >= lo { win - pulses[c] } else { win };
+                let rf = if c < hi && c >= lo {
+                    win - pulses[c]
+                } else {
+                    win
+                };
                 let m = rf.norm();
-                refs[k] = if m > 0.0 { rf.conj() / m } else { C64::default() };
+                refs[k] = if m > 0.0 {
+                    rf.conj() / m
+                } else {
+                    C64::default()
+                };
                 bits[k] = ((a1[k] - a0[k]) * refs[k]).re > 0.0;
             }
         }
@@ -183,7 +202,12 @@ impl Demod {
     }
 
     /// Slices at the best phase and its two neighbours; returns the length of the frame that was taken.
-    pub(super) fn try_frame(&self, p: u64, pulse: f32, sink: &mut dyn FnMut(&RawFrame) -> bool) -> Option<i32> {
+    pub(super) fn try_frame(
+        &self,
+        p: u64,
+        pulse: f32,
+        sink: &mut dyn FnMut(&RawFrame) -> bool,
+    ) -> Option<i32> {
         let pm = p.saturating_sub(1).max(self.base);
         // the best phase, the coherent slicer guided by it, the two neighbouring quarter-microsecond phases, then the tie
         // rule (2 x pulse: a and b are sums of two samples), last the sequence slicer

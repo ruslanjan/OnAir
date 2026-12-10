@@ -24,7 +24,7 @@ REAL = os.path.join(RS, "REAL_SIGNALS.tsv")
 
 # C++ row name -> (Rust ids, note) for the rows the port covers. Keep in step with the MODES of onair-modes.
 PORTED = {
-    "FM": ("fm", "stereo, RDS PS / RT / PI; no RDS error correction"),
+    "FM": ("fm", "stereo, RDS PS / RT / PI; RDS burst error correction (1 and 2 bits); no soft or voted correction"),
     "AM broadcast": ("am", "AM in the general receiver; no MW / SW presets, no AMSS"),
     "FM (two-way radio)": ("nfm", "noise squelch; no channel presets"),
     "General receiver": ("usb, lsb", "NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); WFM mono and CW not yet"),

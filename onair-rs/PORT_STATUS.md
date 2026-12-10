@@ -42,7 +42,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | TV | MUSE | 908 | `muse` | done |  | core/src/muse | modes/atv |
 | TV | CMMB | 901 | `cmmb` | done |  | core/src/cmmb | modes/cmmb |
 | Broadcast Radio | DAB / DAB+ | 2 | `dab` | done |  | core/src/dab | modes/dab |
-| Broadcast Radio | FM | 5 | `fm` | done | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; no RDS error correction |
+| Broadcast Radio | FM | 5 | `fm` | done | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; RDS burst error correction (1 and 2 bits); no soft or voted correction |
 | Broadcast Radio | DRM | 10 | `drm` | done |  | core/src/drm | modes/drm |
 | Broadcast Radio | HD Radio | 21 | `hd_radio` | done |  | core/src/hdr | modes/hdr |
 | Broadcast Radio | AM broadcast | 55 | `am` | done |  | core/src/general | AM in the general receiver; no MW / SW presets, no AMSS |

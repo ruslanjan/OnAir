@@ -344,16 +344,26 @@ impl AcarsReceiver {
             reg_raw: s(&plain[1..8]).replace(|c: char| c.is_control(), "."),
             reg: s(&f.reg[..f.reg_len]),
             label: s(&f.label),
-            label_name: label::label_text(f.label[0], f.label[1]).trim_end_matches('\0').to_string(),
+            label_name: label::label_text(f.label[0], f.label[1])
+                .trim_end_matches('\0')
+                .to_string(),
             block_id: f.block_id,
             downlink: f.downlink,
             ack: f.ack as char,
             final_block: f.final_block,
             msg_num: f.has_msg_num.then(|| (s(&f.msg_num), f.msg_seq)),
-            flight: if f.has_msg_num { s(&f.flight_id) } else { String::new() },
+            flight: if f.has_msg_num {
+                s(&f.flight_id)
+            } else {
+                String::new()
+            },
             no_text: f.stage == block::Stage::NoText,
             text: s(&f.text[..f.text_len]),
-            decoded: if dl > 0 { s(&decoded[..dl.min(decoded.len())]) } else { String::new() },
+            decoded: if dl > 0 {
+                s(&decoded[..dl.min(decoded.len())])
+            } else {
+                String::new()
+            },
             fixed_bits: b.fixed_bits,
             level_db: b.level_db,
         };
@@ -365,7 +375,8 @@ impl AcarsReceiver {
         let now = self.count as f64 / AUDIO_RATE;
         let mut cut = Vec::new();
         let fed = self.reasm.feed(msg, now, &mut cut);
-        self.messages += cut.len() as u64 + matches!(fed, reasm::Fed::Single(_) | reasm::Fed::Complete(_)) as u64;
+        self.messages += cut.len() as u64
+            + matches!(fed, reasm::Fed::Single(_) | reasm::Fed::Complete(_)) as u64;
         for d in cut {
             out.decodes.push(d.msg.decode(d.blocks, d.incomplete));
         }

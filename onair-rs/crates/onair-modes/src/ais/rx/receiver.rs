@@ -450,7 +450,11 @@ impl Receiver for AisReceiver {
                 self.ch[1].good,
                 nf(&self.ch[1]),
                 self.recovered,
-                if self.satellite { "; satellite mode" } else { "" }
+                if self.satellite {
+                    "; satellite mode"
+                } else {
+                    ""
+                }
             ),
             decodes: self.decodes,
         }

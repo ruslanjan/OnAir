@@ -15,12 +15,20 @@ use super::coherent::C64;
 const REF_HALF: usize = 16;
 
 fn det3(m: &[[f64; 3]; 3]) -> f64 {
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+        - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
 }
 
 /// The unit phase references (conjugated) of the first `nb` bits, from the pulses of the preamble and of `bits`.
-fn references(a1: &[C64; 112], a0: &[C64; 112], pre: &[C64; 4], bits: &[bool; 112], refs: &mut [C64; 112], nb: usize) {
+fn references(
+    a1: &[C64; 112],
+    a0: &[C64; 112],
+    pre: &[C64; 4],
+    bits: &[bool; 112],
+    refs: &mut [C64; 112],
+    nb: usize,
+) {
     let mut pulses = [C64::default(); 4 + 112];
     pulses[..4].copy_from_slice(pre);
     for k in 0..112 {
@@ -41,7 +49,11 @@ fn references(a1: &[C64; 112], a0: &[C64; 112], pre: &[C64; 4], bits: &[bool; 11
         }
         let rf = win - pulses[c];
         let m = rf.norm();
-        *r = if m > 0.0 { rf.conj() / m } else { C64::default() };
+        *r = if m > 0.0 {
+            rf.conj() / m
+        } else {
+            C64::default()
+        };
     }
 }
 

@@ -34,18 +34,39 @@ fn rules() {
     let mut r = Reassembler::default();
     let mut cut = Vec::new();
     // a single block passes as it is
-    assert!(matches!(r.feed(blk("M01", b'A', b'1', true, "x"), 0.0, &mut cut), Fed::Single(_)));
+    assert!(matches!(
+        r.feed(blk("M01", b'A', b'1', true, "x"), 0.0, &mut cut),
+        Fed::Single(_)
+    ));
     // three blocks, the second one twice
-    assert!(matches!(r.feed(blk("M02", b'A', b'2', false, "ab"), 1.0, &mut cut), Fed::Held));
-    assert!(matches!(r.feed(blk("M02", b'B', b'3', false, "cd"), 2.0, &mut cut), Fed::Held));
-    assert!(matches!(r.feed(blk("M02", b'B', b'3', false, "cd"), 2.5, &mut cut), Fed::Held));
-    assert_eq!(whole(r.feed(blk("M02", b'C', b'4', true, "ef"), 3.0, &mut cut)), (3, false, "abcdef".into()));
+    assert!(matches!(
+        r.feed(blk("M02", b'A', b'2', false, "ab"), 1.0, &mut cut),
+        Fed::Held
+    ));
+    assert!(matches!(
+        r.feed(blk("M02", b'B', b'3', false, "cd"), 2.0, &mut cut),
+        Fed::Held
+    ));
+    assert!(matches!(
+        r.feed(blk("M02", b'B', b'3', false, "cd"), 2.5, &mut cut),
+        Fed::Held
+    ));
+    assert_eq!(
+        whole(r.feed(blk("M02", b'C', b'4', true, "ef"), 3.0, &mut cut)),
+        (3, false, "abcdef".into())
+    );
     // a missed block: the message is flagged incomplete
     r.feed(blk("M03", b'A', b'5', false, "ab"), 4.0, &mut cut);
-    assert_eq!(whole(r.feed(blk("M03", b'C', b'7', true, "ef"), 5.0, &mut cut)), (2, true, "abef".into()));
+    assert_eq!(
+        whole(r.feed(blk("M03", b'C', b'7', true, "ef"), 5.0, &mut cut)),
+        (2, true, "abef".into())
+    );
     // a new message number of the same aircraft and label cuts the old one
     r.feed(blk("M04", b'A', b'8', false, "old"), 6.0, &mut cut);
-    assert!(matches!(r.feed(blk("M05", b'A', b'9', false, "new"), 7.0, &mut cut), Fed::Held));
+    assert!(matches!(
+        r.feed(blk("M05", b'A', b'9', false, "new"), 7.0, &mut cut),
+        Fed::Held
+    ));
     assert_eq!(cut.len(), 1);
     assert!(cut[0].incomplete && cut[0].msg.text == "old");
     cut.clear();
@@ -65,15 +86,31 @@ fn rules() {
 
 #[test]
 fn receiver_joins_the_two_block_messages() {
-    let (d, g, _) = run_rx(GenOptions::default(), 10.0, 20.0, 4096, AcarsReceiver::new());
-    let long: Vec<_> = messages(&g).into_iter().filter(|m| m.2.len() == 2).collect();
+    let (d, g, _) = run_rx(
+        GenOptions::default(),
+        10.0,
+        20.0,
+        4096,
+        AcarsReceiver::new(),
+    );
+    let long: Vec<_> = messages(&g)
+        .into_iter()
+        .filter(|m| m.2.len() == 2)
+        .collect();
     assert!(!long.is_empty(), "the generator sent no two-block message");
-    let joined: Vec<_> = d.iter().filter(|x| field(x, "blocks") == Some("2")).collect();
+    let joined: Vec<_> = d
+        .iter()
+        .filter(|x| field(x, "blocks") == Some("2"))
+        .collect();
     assert_eq!(joined.len(), long.len());
     for (x, m) in joined.iter().zip(&long) {
         assert_eq!(field(x, "text"), Some(m.1.2.as_str()));
         assert_eq!(field(x, "incomplete"), Some("false"));
-        assert!(x.summary.contains("(2 blocks)") && x.summary.contains("WX REQUEST"), "{}", x.summary);
+        assert!(
+            x.summary.contains("(2 blocks)") && x.summary.contains("WX REQUEST"),
+            "{}",
+            x.summary
+        );
     }
     // without joining, every block is its own decode
     let mut rx = AcarsReceiver::new();

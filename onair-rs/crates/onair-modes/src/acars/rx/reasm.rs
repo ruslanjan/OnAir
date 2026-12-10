@@ -39,16 +39,26 @@ pub struct Msg {
 impl Msg {
     /// The decode of a message of `blocks` blocks.
     pub fn decode(self, blocks: usize, incomplete: bool) -> Decode {
-        let one_line: String = self.text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+        let one_line: String = self
+            .text
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect();
         let one_line = one_line.split_whitespace().collect::<Vec<_>>().join(" ");
-        let short: String =
-            if one_line.chars().count() > 80 { one_line.chars().take(77).collect::<String>() + "..." } else { one_line };
+        let short: String = if one_line.chars().count() > 80 {
+            one_line.chars().take(77).collect::<String>() + "..."
+        } else {
+            one_line
+        };
         let mut summary = format!("MODE {} {} label {}", self.mode, self.reg_raw, self.label);
         if !self.flight.is_empty() {
             summary.push_str(&format!(" flight {}", self.flight));
         }
         if blocks > 1 || incomplete {
-            summary.push_str(&format!(" ({blocks} blocks{})", if incomplete { ", incomplete" } else { "" }));
+            summary.push_str(&format!(
+                " ({blocks} blocks{})",
+                if incomplete { ", incomplete" } else { "" }
+            ));
         }
         if self.no_text && blocks == 1 {
             summary.push_str(" (no text)");
@@ -61,11 +71,16 @@ impl Msg {
             .field("label", &self.label)
             .field("label_name", self.label_name)
             .field("block_id", self.block_id as char)
-            .field("direction", if self.downlink { "downlink" } else { "uplink" })
+            .field(
+                "direction",
+                if self.downlink { "downlink" } else { "uplink" },
+            )
             .field("ack", self.ack)
             .field("final", self.final_block || blocks > 1);
         if let Some((num, seq)) = &self.msg_num {
-            d = d.field("msg_num", format!("{num}{}", *seq as char)).field("flight", self.flight);
+            d = d
+                .field("msg_num", format!("{num}{}", *seq as char))
+                .field("flight", self.flight);
         }
         if blocks > 1 || incomplete {
             d = d.field("blocks", blocks).field("incomplete", incomplete);
@@ -104,7 +119,11 @@ impl Entry {
     fn finish(self, incomplete: bool) -> Done {
         let mut msg = self.first;
         msg.text.push_str(&self.text);
-        Done { msg, blocks: self.blocks, incomplete }
+        Done {
+            msg,
+            blocks: self.blocks,
+            incomplete,
+        }
     }
 }
 
@@ -162,7 +181,9 @@ impl Reassembler {
             return Fed::Held;
         };
         let e = &mut self.pending[i];
-        if (seq != 0 && e.last_seq != 0 && seq == e.last_seq) || (seq == 0 && msg.block_id != 0 && msg.block_id == e.last_id) {
+        if (seq != 0 && e.last_seq != 0 && seq == e.last_seq)
+            || (seq == 0 && msg.block_id != 0 && msg.block_id == e.last_id)
+        {
             // a repeat of the last block
             e.last_seen = now;
             return Fed::Held;

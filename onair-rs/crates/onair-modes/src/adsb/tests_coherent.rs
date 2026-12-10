@@ -9,7 +9,12 @@ use onair_core::{Complex32, Generator, Receiver, RxOutput};
 
 /// Frames that passed the CRC, and the decodes, at `snr_db` (pulse power over noise power per sample).
 fn good_frames(coherent: bool, snr_db: f32, freq_hz: f64) -> (u64, usize, usize) {
-    let opt = GenOptions { seed: 7, freq_hz, sro_ppm: 15.0, ..GenOptions::default() };
+    let opt = GenOptions {
+        seed: 7,
+        freq_hz,
+        sro_ppm: 15.0,
+        ..GenOptions::default()
+    };
     let amp = opt.amp;
     let mut g = AdsbGen::new(opt);
     g.keep_sent = true;
@@ -48,7 +53,10 @@ fn coherent_slicer_gains_near_the_threshold() {
             assert!(decodes <= s, "{decodes} decodes of {s} frames");
             (power, coh, sent) = (power + p, coh + c, sent + s);
         }
-        assert!(coh as f64 >= power as f64 * 1.05 + 2.0, "{freq} Hz: power {power}, coherent {coh} of {sent}");
+        assert!(
+            coh as f64 >= power as f64 * 1.05 + 2.0,
+            "{freq} Hz: power {power}, coherent {coh} of {sent}"
+        );
     }
 }
 
@@ -56,6 +64,8 @@ fn coherent_slicer_gains_near_the_threshold() {
 fn coherent_slicer_alone_keeps_strong_frames() {
     let (power, _, _) = good_frames(false, 20.0, 50e3);
     let (coh, _, sent) = good_frames(true, 20.0, 50e3);
-    assert!(coh >= power && coh as usize <= sent, "power {power}, coherent {coh} of {sent}");
+    assert!(
+        coh >= power && coh as usize <= sent,
+        "power {power}, coherent {coh} of {sent}"
+    );
 }
-
