@@ -75,6 +75,62 @@ pub fn rows() -> Vec<Row> {
             },
         },
         Row {
+            cat: Category::General,
+            label: "Frequency at the start",
+            keys: "start startup frequency last fixed launch",
+            differs: |s, d| s.prefs.startup_fixed != d.prefs.startup_fixed,
+            ui: |ui, s| {
+                ui.radio_value(&mut s.prefs.startup_fixed, false, "the last frequency");
+                ui.radio_value(&mut s.prefs.startup_fixed, true, "this frequency:");
+                let mut mhz = s.prefs.startup_hz / 1e6;
+                if ui.add_enabled(s.prefs.startup_fixed, egui::DragValue::new(&mut mhz).range(0.0..=6000.0).speed(0.01).fixed_decimals(4).suffix(" MHz")).changed() {
+                    s.prefs.startup_hz = mhz * 1e6;
+                }
+                if ui.button("Use the current").clicked() {
+                    (s.prefs.startup_fixed, s.prefs.startup_hz) = (true, s.center + s.offset);
+                }
+            },
+        },
+        Row {
+            cat: Category::Spectrum,
+            label: "Grid",
+            keys: "grid lines spectrum",
+            differs: |s, d| s.prefs.hide_grid != d.prefs.hide_grid,
+            ui: |ui, s| {
+                let mut on = !s.prefs.hide_grid;
+                ui.checkbox(&mut on, "show the grid lines");
+                s.prefs.hide_grid = !on;
+            },
+        },
+        Row {
+            cat: Category::Spectrum,
+            label: "Noise floor line",
+            keys: "noise floor line level spectrum",
+            differs: |s, d| s.prefs.floor_line != d.prefs.floor_line,
+            ui: |ui, s| {
+                ui.checkbox(&mut s.prefs.floor_line, "show a line at the noise floor");
+            },
+        },
+        Row {
+            cat: Category::Radio,
+            label: "Click on the spectrum",
+            keys: "click double tune mouse action drag",
+            differs: |s, d| s.prefs.double_click_tunes != d.prefs.double_click_tunes,
+            ui: |ui, s| {
+                ui.radio_value(&mut s.prefs.double_click_tunes, false, "a click tunes");
+                ui.radio_value(&mut s.prefs.double_click_tunes, true, "a double click tunes").on_hover_text("A drag tunes in the two cases");
+            },
+        },
+        Row {
+            cat: Category::Appearance,
+            label: "Reduce motion",
+            keys: "motion animation reduce still accessibility",
+            differs: |s, d| s.prefs.reduce_motion != d.prefs.reduce_motion,
+            ui: |ui, s| {
+                ui.checkbox(&mut s.prefs.reduce_motion, "no animations");
+            },
+        },
+        Row {
             cat: Category::Appearance,
             label: "High contrast",
             keys: "contrast black white text visible accessibility",

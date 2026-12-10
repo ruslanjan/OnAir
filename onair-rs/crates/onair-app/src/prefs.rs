@@ -28,6 +28,17 @@ pub struct Prefs {
     /// Streamer mode: the call sign, the position and file paths are not
     /// shown on the screen.
     pub streamer: bool,
+    /// No grid lines on the spectrum.
+    pub hide_grid: bool,
+    /// A line at the noise floor of the spectrum.
+    pub floor_line: bool,
+    /// Only a double click tunes (a single click on the spectrum does nothing).
+    pub double_click_tunes: bool,
+    /// No animations.
+    pub reduce_motion: bool,
+    /// Start on `startup_hz` and not on the last frequency.
+    pub startup_fixed: bool,
+    pub startup_hz: f64,
     /// More contrast between the text and the background.
     pub high_contrast: bool,
     /// The colour of selected controls.

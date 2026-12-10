@@ -28,7 +28,7 @@ pub(super) struct Extras {
     pub ask_quit: bool,
     pub quit_ok: bool,
     pub lessons: super::lessons::LessonsUi,
-    pub touch_applied: Option<bool>,
+    pub touch_applied: Option<(bool, bool)>,
 }
 
 /// A command that a menu, a key or the command palette can run.

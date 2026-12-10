@@ -193,6 +193,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.start_on_launch = d.start_on_launch;
             s.tune_step = d.tune_step;
             s.prefs.confirm_quit = d.prefs.confirm_quit;
+            s.prefs.startup_fixed = false;
         }
         Category::Appearance => {
             s.theme = d.theme;
@@ -200,6 +201,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.show_left = d.show_left;
             s.show_decodes = d.show_decodes;
             (s.prefs.touch, s.prefs.high_contrast, s.prefs.accent) = (d.prefs.touch, d.prefs.high_contrast, d.prefs.accent);
+            s.prefs.reduce_motion = false;
         }
         Category::Spectrum => {
             s.fft_size = d.fft_size;
@@ -212,6 +214,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.peak_hold = d.peak_hold;
             s.show_labels = d.show_labels;
             s.prefs.wheel_zooms = d.prefs.wheel_zooms;
+            (s.prefs.hide_grid, s.prefs.floor_line) = (false, false);
         }
         Category::Radio => {
             s.gain_auto = d.gain_auto;
@@ -220,6 +223,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.iq_correction = d.iq_correction;
             s.ppm = d.ppm;
             s.bias_tee = d.bias_tee;
+            s.prefs.double_click_tunes = false;
         }
         Category::Audio => {
             s.volume = d.volume;

@@ -103,7 +103,8 @@ impl OnAirApp {
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Help);
             }
-        } else if (resp.clicked_by(PointerButton::Primary) || resp.dragged_by(PointerButton::Primary))
+        } else if (if self.s.prefs.double_click_tunes { resp.double_clicked_by(PointerButton::Primary) } else { resp.clicked_by(PointerButton::Primary) }
+            || resp.dragged_by(PointerButton::Primary))
             && let Some(p) = resp.interact_pointer_pos()
         {
             self.set_offset(axis.freq(p.x) - band.center);

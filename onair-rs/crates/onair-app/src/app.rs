@@ -296,6 +296,9 @@ impl OnAirApp {
                 }
             }
         }
+        if app.s.prefs.startup_fixed && app.s.prefs.startup_hz > 0.0 && storage.is_some() {
+            (app.s.center, app.s.offset) = (app.s.prefs.startup_hz, 0.0);
+        }
         // the first start with saved settings: the lessons open by themselves
         app.extras.lessons.open = storage.is_some() && app.shot.is_none() && !app.s.prefs.first_run_done;
         app.apply_options(&opts);

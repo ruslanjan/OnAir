@@ -184,12 +184,14 @@ impl OnAirApp {
     /// View > Touch interface: larger controls. Applied when it changes.
     pub(super) fn apply_touch(&mut self, ctx: &egui::Context) {
         let touch = self.s.prefs.touch;
-        if self.extras.touch_applied == Some(touch) {
+        let still = self.s.prefs.reduce_motion;
+        if self.extras.touch_applied == Some((touch, still)) {
             return;
         }
-        self.extras.touch_applied = Some(touch);
+        self.extras.touch_applied = Some((touch, still));
         let d = egui::style::Spacing::default();
         ctx.all_styles_mut(|st| {
+            st.animation_time = if still { 0.0 } else { egui::Style::default().animation_time };
             let sp = &mut st.spacing;
             if touch {
                 sp.interact_size = egui::vec2(48.0, 32.0);
