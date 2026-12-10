@@ -201,6 +201,7 @@ impl OnAirApp {
                 self.frame_decodes.extend_from_slice(&d);
                 self.frame_text.extend_from_slice(&t);
             }
+            self.calls.push(&d);
             self.decode_count += d.len() as u64;
             self.decodes.log.extend(d);
             self.text.push(t);

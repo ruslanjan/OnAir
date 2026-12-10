@@ -8,14 +8,17 @@
 //! Slow work runs on own threads; engine taps only copy into bounded queues.
 
 pub mod callsign;
+pub mod captions;
 pub mod clips;
 pub mod codec;
 pub mod conversation;
 pub mod keys;
+pub mod models;
 pub mod monitor;
 pub mod segmenter;
 pub mod tap;
 pub mod transcribe;
+pub mod transcript;
 
 pub use clips::{ClipHistory, ClipPolicy, ClipRing};
 pub use codec::{CodecRegistry, SpeechCodec};
@@ -24,5 +27,6 @@ pub use monitor::{CallInfo, Monitor, MonitorSettings, Verdict};
 pub use segmenter::{SegmenterOptions, VoiceSegment, VoiceSegmenter};
 pub use tap::{MonitorLink, VOICE_MODES, call_from_decode};
 pub use transcribe::{
-    ExternalEngine, SpeechEngine, TranscribeConfig, Transcriber, TranscriptEntry,
+    ExternalEngine, Route, SpeechEngine, TranscribeConfig, Transcriber, WhisperCli,
 };
+pub use transcript::{TranscriptEntry, TranscriptFilter, TranscriptStore};

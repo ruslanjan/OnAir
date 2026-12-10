@@ -19,7 +19,9 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 | Signal sample library | upstream README | `files.on-air.dev` | Not ported. No link. |
 | Donations (Ko-fi) | `.github/FUNDING.yml` | `ko-fi.com/adswill` | Removed (`FUNDING.yml` deleted). |
 | Map tile User-Agent | `onair-geo` | `+https://on-air.dev` in the User-Agent | Replaced. The User-Agent is `RustyAirSDR/<version> (+https://github.com/ruslanjan/RustyAirSDR)`. |
+| "Server and support" step of the first-run tour | `app/ui/tour_logic.h` | public map server, donations | Not ported. The tours of the Rust app (`onair-app`, `src/tour/mod.rs`) have no such step, because the app has no server share and no donation link. |
 | Download mirror | `app/app.h` | `mirror.on-air.dev` | Not ported. Data packs (`onair-store`) use the original sources (CelesTrak, OurAirports), only when the user turns downloads on. |
+| Transcripts shared to the map | `app/transcribe/transcribe_app.cpp` (`voiceForTrack`), `app/map/map_send.cpp` | Airband transcripts of an aircraft go to the OnAir map server as "VOICE" messages | Not ported. Transcripts and captions stay on the computer (`~/RustyAirSDR/transcripts`). |
 
 ## Kept on purpose
 
@@ -29,6 +31,9 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 - The DAB transmitter lists (TII) of the data packs (`onair-store`, `packs/catalog.rs`) download from `raw.githubusercontent.com/adswill/OnAir-channels`.
   This is a CC0 data repository on GitHub, not an OnAir server, and the download starts only when the user pushes the button.
   To stop it, fork `OnAir-channels` and change the URL, or remove the `dab-tii-*` entries.
+- The speech models of the Transcripts window download from `huggingface.co/ggerganov/whisper.cpp` (as in the C++ app).
+  This is the model repository of whisper.cpp, not an OnAir server. The download starts only when the user pushes Download
+  and accepts the question; it asks for that one file, and the file is checked against a fixed SHA-256.
 
 ## Upstream server code in this repository
 

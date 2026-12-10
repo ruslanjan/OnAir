@@ -45,6 +45,9 @@ struct Call {
     last: u64,
     frames: u64,
     announced: bool,
+    /// NID bits and bit errors of the call's data units.
+    bits: u64,
+    errs: u64,
 }
 
 #[derive(Clone, Default)]
@@ -81,6 +84,8 @@ pub struct P25Receiver {
     next_table: u64,
     last_unit: &'static str,
     out: Vec<Decode>,
+    stats: quality::Stats,
+    next_quality: u64,
     /// The call's voice decoder (codec plug-in `imbe`).
     voice: CallVoice,
 }
@@ -118,6 +123,8 @@ mod unit;
 
 mod calls;
 
+mod quality;
+
 impl P25Receiver {
     pub fn new() -> P25Receiver {
         P25Receiver {
@@ -145,6 +152,8 @@ impl P25Receiver {
             next_table: 0,
             last_unit: "",
             out: Vec::new(),
+            stats: quality::Stats::default(),
+            next_quality: 0,
             voice: CallVoice::new("imbe", AUDIO_RATE),
         }
     }
@@ -217,6 +226,10 @@ impl P25Receiver {
                 out.tables.push(self.table());
             }
         }
+        if self.ring.n >= self.next_quality {
+            self.next_quality = self.ring.n + 24_000;
+            out.tables.push(self.quality_table());
+        }
         out.decodes.append(&mut self.out);
         if let Some(a) = self.voice.take_audio() {
             append_audio(&mut out.audio, a);
@@ -246,6 +259,7 @@ impl P25Receiver {
         }
         let snr = 10.0 * (9.0 / (e2 / 24.0).max(1e-4)).log10();
         self.snr_db = Some(self.snr_db.map_or(snr, |s| s + 0.1 * (snr - s)));
+        self.stats.signal(&cal, self.front.offset());
         let ready = start + (raw_of(56) * SPS) as f64 + 4.0;
         self.pend.push(Pend {
             ready: ready.max(0.0) as u64,

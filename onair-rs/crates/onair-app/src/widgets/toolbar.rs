@@ -7,6 +7,7 @@
 //! volume with mute and the Audio cleanup button. It edits the settings and reports what the app must act
 //! on; it never talks to the engine itself.
 
+use crate::tour::{self, Anchor};
 use crate::format::{FREQ_DIGITS, first_significant, format_offset, freq_digits, step_digit};
 use crate::settings::{Settings, TUNE_STEPS, Workspace};
 use crate::widgets::cleanup_popup::cleanup_button;
@@ -102,7 +103,7 @@ pub fn adc_segments(db: Option<f32>) -> usize {
 pub fn workspace_tabs(ui: &mut Ui, s: &mut Settings) -> bool {
     let mut changed = false;
     ui.add_space(4.0);
-    ui.horizontal(|ui| {
+    let row = ui.horizontal(|ui| {
         for w in Workspace::ALL {
             let sel = s.workspace == w;
             let icon = match w {
@@ -123,6 +124,7 @@ pub fn workspace_tabs(ui: &mut Ui, s: &mut Settings) -> bool {
             }
         }
     });
+    tour::mark(ui.ctx(), Anchor::Workspace, row.response.rect);
     ui.add_space(4.0);
     changed
 }
@@ -208,7 +210,9 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
         } else {
             ui.weak("rec").on_hover_text("No recording");
         }
-        if ui.button("Memory").on_hover_text("The memories (stored frequencies)").clicked() {
+        let memory = ui.button("Memory").on_hover_text("The memories (stored frequencies)");
+        tour::mark(ui.ctx(), Anchor::Memory, memory.rect);
+        if memory.clicked() {
             out.open_memories = true;
         }
         ui.separator();
@@ -225,15 +229,16 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
         ui.separator();
 
         let icon = if s.muted { Icon::SpeakerOff } else { Icon::Speaker };
-        if icon_button(ui, icon, "Mute", false, s.muted, vec2(30.0, 24.0), None)
-            .on_hover_text(if s.muted { "Sound is off. Click to hear it." } else { "Mute" })
-            .clicked()
-        {
+        let mute = icon_button(ui, icon, "Mute", false, s.muted, vec2(30.0, 24.0), None)
+            .on_hover_text(if s.muted { "Sound is off. Click to hear it." } else { "Mute" });
+        if mute.clicked() {
             s.muted = !s.muted;
         }
         let has_audio = registry::info(s.mode).is_some_and(|i| i.audio);
-        ui.add_enabled(!s.muted, egui::Slider::new(&mut s.volume, 0.0..=1.0).show_value(false))
+        let volume = ui
+            .add_enabled(!s.muted, egui::Slider::new(&mut s.volume, 0.0..=1.0).show_value(false))
             .on_hover_text(format!("Volume {:.0} %", s.volume * 100.0));
+        tour::mark(ui.ctx(), Anchor::Audio, mute.rect.union(volume.rect));
         ui.label(format!("{:>3.0} %", s.volume * 100.0));
         cleanup_button(ui, &mut s.cleanup, &mut s.cleanup_advanced, s.mode, st.cleanup);
         if !has_audio {

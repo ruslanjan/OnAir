@@ -12,6 +12,8 @@
 //! spectrum and waterfall in the middle, and the status bar (`status`).
 
 mod central;
+mod docking;
+mod docking_menu;
 mod lessons;
 mod link;
 mod menu;
@@ -23,9 +25,11 @@ mod platform;
 mod plot_mouse;
 mod plot_tools;
 mod right;
+mod rx_page;
 mod settings_window;
 mod side;
 mod status;
+mod tour_ui;
 mod view_menu;
 mod whole_span;
 
@@ -40,7 +44,7 @@ use crate::widgets::decodes::DecodePanel;
 use crate::widgets::outputs::{ImagesPanel, ParamsPanel, TablesPanel, TextPanel};
 use crate::widgets::source::SourceUi;
 use crate::widgets::spectrum::{Band, SpectrumView};
-use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar, workspace_tabs};
+use crate::widgets::toolbar::{ToolbarText, workspace_tabs};
 use crate::widgets::waterfall::Waterfall;
 use egui::{Panel, Ui};
 use onair_core::{Decode, Hz, ModeId, SourceKind, Station, TextOut};
@@ -104,6 +108,8 @@ const TEXT_PER_FRAME: usize = 2000;
 enum Tab {
     #[default]
     Params,
+    Calls,
+    Receiver,
     Decodes,
     Text,
     Images,
@@ -135,6 +141,8 @@ pub struct OnAirApp {
     decodes: DecodePanel,
     tab: Tab,
     params: ParamsPanel,
+    calls: crate::widgets::calls::CallsPanel,
+    receiver: crate::widgets::receiver::ReceiverPanel,
     text: TextPanel,
     images: ImagesPanel,
     tables: TablesPanel,
@@ -211,6 +219,10 @@ pub struct OnAirApp {
     background: bool,
     /// Radio settings and the Tuner section.
     more: more::MoreUi,
+    /// The dock space of View > Docking.
+    dock: docking::DockUi,
+    /// The tour on the screen.
+    tour: tour_ui::TourUi,
 }
 
 impl OnAirApp {
@@ -223,11 +235,13 @@ impl OnAirApp {
     pub fn with_id(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>, opts: Options, rx_id: u8) -> Self {
         let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
-        let s = match (&shot, storage) {
-            (None, Some(st)) => eframe::get_value::<Settings>(st, &rx_key(STORAGE_KEY, rx_id)).unwrap_or_default(),
-            _ => Settings::default(),
-        }
-        .sanitized();
+        let saved = match (&shot, storage) {
+            (None, Some(st)) => eframe::get_value::<Settings>(st, &rx_key(STORAGE_KEY, rx_id)),
+            _ => None,
+        };
+        // the first start of a new install: the tour opens by itself
+        let fresh = saved.is_none() && storage.is_some() && shot.is_none() && rx_id == 1;
+        let s = saved.unwrap_or_default().sanitized();
         let extra = (!s.codec_dir.trim().is_empty()).then(|| std::path::PathBuf::from(s.codec_dir.trim()));
         let codecs = onair_codecs::install_system(extra);
         let mut app = OnAirApp {
@@ -242,6 +256,8 @@ impl OnAirApp {
             decodes: DecodePanel::default(),
             tab: Tab::default(),
             params: ParamsPanel::default(),
+            calls: Default::default(),
+            receiver: Default::default(),
             text: TextPanel::default(),
             images: ImagesPanel::default(),
             tables: TablesPanel::default(),
@@ -286,7 +302,11 @@ impl OnAirApp {
             silenced: false,
             background: false,
             more: more::MoreUi::default(),
+            dock: docking::DockUi::default(),
+            tour: tour_ui::TourUi::default(),
         };
+        app.dock.load(&app.s.dock.tree);
+        app.tour_auto_start(&opts, fresh);
         if let Some(st) = storage
             && app.shot.is_none()
         {
@@ -320,63 +340,16 @@ impl OnAirApp {
         Band { center, rate }
     }
 
+    /// The channel marker: the mode's band, or the receiver's own width.
+    fn channel_band(&self) -> (Hz, Hz) {
+        let own = self.snap.mode == Some(self.s.mode);
+        crate::format::channel_band(self.s.mode, if own { &self.snap.params } else { &[] })
+    }
+
     fn set_offset(&mut self, offset: Hz) {
         let band = self.band();
         let half = band.rate / 2.0;
         self.s.offset = snap_offset(offset, self.s.step()).clamp(-half, half);
-    }
-
-    /// The RX tab: the top bar, the left panel, the mode's right panel, the
-    /// spectrum and the waterfall.
-    fn rx_page(&mut self, ui: &mut Ui) {
-        let st = ToolbarState {
-            running: self.snap.running,
-            engine_ok: self.engine.is_ok(),
-            status: &self.snap.status,
-            recording: self.recording(),
-            adc_peak_db: self.snap.adc_peak_db,
-            listen: self.band().center + self.s.offset,
-            cleanup: &self.snap.cleanup.stats,
-            starred: self.starred,
-        };
-        let s = &mut self.s;
-        let text = &mut self.toolbar_text;
-        let tb = Panel::top("toolbar").show(ui, |ui| toolbar(ui, s, &st, text)).inner;
-        if tb.mode_changed {
-            self.mode_changed();
-        }
-        if tb.star {
-            self.toggle_star();
-        }
-        if tb.open_memories {
-            self.open_panel("store_memories");
-        }
-        if tb.open_settings {
-            self.settings_window.open = true;
-        }
-        if let Some(f) = tb.tune {
-            self.tune_to(f, false);
-        }
-        if tb.start {
-            self.start();
-        }
-        if tb.stop {
-            self.stop();
-        }
-
-        Panel::bottom("status-bar").show(ui, |ui| self.status_bar(ui));
-        if self.s.show_left {
-            Panel::left("left-panel").resizable(true).default_size(330.0).min_size(240.0).show(ui, |ui| self.left_panel(ui));
-        }
-        if self.s.show_decodes {
-            Panel::right("decode-panel").resizable(true).default_size(400.0).min_size(260.0).show(ui, |ui| self.right_panel(ui));
-        }
-        egui::CentralPanel::default().show(ui, |ui| {
-            if !self.s.show_left && ui.small_button(">>").on_hover_text("Show the left panel").clicked() {
-                self.s.show_left = true;
-            }
-            self.central(ui)
-        });
     }
 
     /// The mode changed (picker or panel): reset what belongs to the old
@@ -425,7 +398,11 @@ impl eframe::App for OnAirApp {
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
         self.palette_ui(&ctx);
-        self.lessons_ui(&ctx);
+        // one guide at a time: the lessons wait while a tour is open
+        if !self.tour.is_open() {
+            self.lessons_ui(&ctx);
+        }
+        self.tour_ui(&ctx);
 
         self.sync();
 
@@ -457,6 +434,8 @@ impl eframe::App for OnAirApp {
 }
 
 
+#[cfg(test)]
+mod dock_tests;
 #[cfg(test)]
 mod mouse_tests;
 #[cfg(test)]

@@ -37,6 +37,8 @@ impl OnAirApp {
         {
             self.s.open_panels.insert(id.to_owned());
         }
+        self.apply_show(opts.show.as_deref().unwrap_or(""));
+        self.show_tab(opts.show.as_deref());
         if let Some(bands) = &opts.sweep
             && let Some(p) = self.panels.iter_mut().find(|p| p.id() == "scan_fastscan")
         {

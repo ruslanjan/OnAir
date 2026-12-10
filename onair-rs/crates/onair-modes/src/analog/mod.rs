@@ -3,6 +3,7 @@
 //! USB and LSB, with their test transmitters.
 
 mod generator;
+mod nfm;
 pub mod rds;
 mod voice;
 mod wfm;
@@ -13,7 +14,8 @@ mod tests;
 pub use generator::{
     AM_TONE_HZ, AmGenerator, FmGenConfig, FmGenerator, NfmGenerator, SSB_TONES_HZ, SsbGenerator,
 };
-pub use voice::{AmReceiver, NfmReceiver, SsbReceiver};
+pub use nfm::{NfmConfig, NfmReceiver, Squelch};
+pub use voice::{AmReceiver, SsbReceiver};
 pub use wfm::WfmReceiver;
 
 use crate::ModeDef;

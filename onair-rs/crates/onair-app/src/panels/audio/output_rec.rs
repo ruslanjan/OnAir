@@ -204,6 +204,8 @@ pub(super) struct RecorderPanel {
     pub(super) started: (String, f64),
     /// The recordings folder, for the Recording library panel.
     pub(super) dir_out: Arc<std::sync::Mutex<String>>,
+    /// Saves the captions beside an audio recording (None in tests).
+    pub(super) captions: Option<Arc<super::stt_hub::SttHub>>,
 }
 
 impl RecorderPanel {
@@ -225,6 +227,22 @@ impl RecorderPanel {
         }
         self.error = self.audio.start(&p, o).err().unwrap_or_default();
         self.started = (mode.to_owned(), freq);
+        if let Some(c) = &self.captions {
+            c.record_start();
+        }
+    }
+
+    /// Ends the audio recording; the captions that ran go beside its file
+    /// as .srt and .vtt (when that setting is on).
+    pub(super) fn stop_audio(&mut self) {
+        if !self.audio.active() {
+            return;
+        }
+        let path = self.audio.stats().path;
+        self.audio.stop();
+        if let Some(c) = &self.captions {
+            c.record_stop(&path);
+        }
     }
 
     pub(super) fn start_iq(&mut self, cx: &PanelCtx<'_>) {
@@ -267,7 +285,7 @@ impl Panel for RecorderPanel {
     }
     fn attach(&mut self, engine: &mut EngineHost<'_>) {
         // a new engine: the old taps are gone, so the recordings end
-        self.audio.stop();
+        self.stop_audio();
         self.iq.stop();
         engine.add_tap(self.audio.tap());
         engine.add_tap(self.iq.tap());
@@ -319,7 +337,7 @@ impl Panel for RecorderPanel {
         ui.horizontal(|ui| {
             if self.audio.active() {
                 if ui.button("Stop audio").clicked() {
-                    self.audio.stop();
+                    self.stop_audio();
                 }
             } else if ui.button("Record audio").clicked() {
                 self.start_audio(mode, freq, &cx.snapshot.cleanup.settings);
