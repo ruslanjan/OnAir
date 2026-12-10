@@ -45,11 +45,12 @@ pub struct PluginProcess {
 }
 
 impl PluginProcess {
-    /// Start `command` (program, then arguments, split on white space; no shell). The plugin's
-    /// environment holds only PATH, HOME and LANG.
+    /// Start `command` (program, then arguments; no shell). White space separates the parts;
+    /// put a part that has a space between quotes: `"C:\Program Files\x\plugin.exe" --fast`
+    /// (see [`crate::wire::split_command`]). The plugin's environment holds only PATH, HOME and LANG.
     pub fn start(command: &str) -> Result<PluginProcess, String> {
-        let mut parts = command.split_whitespace();
-        let prog = parts.next().ok_or("no plugin command")?;
+        let mut parts = crate::wire::split_command(command)?.into_iter();
+        let prog = &parts.next().ok_or("no plugin command")?;
         let mut cmd = Command::new(prog);
         cmd.args(parts)
             .env_clear()

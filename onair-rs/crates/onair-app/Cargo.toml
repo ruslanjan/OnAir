@@ -22,6 +22,7 @@ onair-prop.workspace = true
 onair-audio.workspace = true
 onair-voice.workspace = true
 onair-codecs.workspace = true
+onair-plugin.workspace = true
 onair-sdr.workspace = true
 onair-rig.workspace = true
 onair-tools.workspace = true

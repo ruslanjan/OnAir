@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 
 mod extra;
 mod measured;
+mod plugin;
 
 pub use extra::EXTRA;
 pub use measured::MEASURED;
@@ -125,6 +126,15 @@ pub fn signatures() -> &'static [Signature] {
                     def_mhz: 0.0,
                 });
             }
+        }
+        // the rows of the plugins (docs/PLUGINS.md); they are scored as the hand-written rows
+        for d in onair_core::extend::take_signatures() {
+            let k = plugin::known(&d);
+            v.push(Signature {
+                k,
+                mode: k.mode(),
+                def_mhz: 0.0,
+            });
         }
         for d in onair_modes::registry::all() {
             let i = &d.info;

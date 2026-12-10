@@ -25,6 +25,14 @@ The interface is the C ABI of `core/include/dect2/codec/speech_codec.h` (`onair_
 `onair_speech_sample_rate`, `onair_speech_decode`, and `onair_speech_abi`, which must return 1).
 `crates/onair-codecs` loads the files. A mode crate uses only `onair_core::codec`.
 
+## Codecs as plugins
+
+A speech codec can also be a plugin: a WebAssembly module with a manifest ([`PLUGINS.md`](PLUGINS.md), "Write a speech
+codec"). One plugin file runs on each system. A plugin codec runs in a sandbox: a fault in it gives silence and cannot
+stop the program. A native plug-in file of this document runs in the process of the program at full speed, and a fault
+in it stops the program; this risk is accepted for files that you built. When a native file and a plugin have the same
+id, the native file is used.
+
 ## Folders that are searched
 
 The first folder that has the file is used:

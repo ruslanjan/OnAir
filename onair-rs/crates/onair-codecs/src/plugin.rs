@@ -24,8 +24,13 @@
 //! * the PCM buffer is larger than the size that the plug-in is told, and a
 //!   sample count larger than the buffer is not believed.
 //!
-//! What it cannot do: a plug-in that crashes stops the program. The C++
-//! app runs each call on a guard thread; this port does not yet.
+//! What it cannot do: a plug-in that crashes stops the program
+//! (`catch_unwind` does not catch a crash in C code). This risk is accepted
+//! for the files that the user built with the build helper. A codec that
+//! must not have this risk is written as a plugin (`docs/PLUGINS.md`): it
+//! runs in the WebAssembly sandbox of `onair-plugin`, where a fault gives
+//! silence. `onair_core::codec` asks the plugin codecs when no file of
+//! this crate has the id.
 
 use libloading::Library;
 use onair_core::codec::{SPEECH_ABI, SpeechDecoder};
