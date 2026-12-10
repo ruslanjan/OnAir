@@ -192,6 +192,19 @@ fn cfg(mode: ModeId, offset: Hz, unpaced: bool) -> EngineConfig {
     }
 }
 
+/// Waits until the engine says that it is idle. The snapshot can show "not running" a moment
+/// before the idle flag is set, so a test must not read the flag immediately.
+fn wait_idle(e: &Engine) {
+    let t0 = Instant::now();
+    while !e.is_idle() {
+        assert!(
+            t0.elapsed().as_secs_f64() < 5.0,
+            "the engine did not become idle"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn wait_for(
     e: &Engine,
     secs: f64,

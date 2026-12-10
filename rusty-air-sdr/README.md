@@ -3,6 +3,7 @@
 <img src="assets/logo-256.png" width="96" alt="The logo of RustyAirSDR">
 
 The code of RustyAirSDR, a separate Rust fork of OnAir SDR. Bug reports: https://github.com/ruslanjan/RustyAirSDR/issues.
+Discord: https://discord.gg/9QaRUskYV.
 
 A Rust port of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.
 **The port is experimental.** Most modes are proven only with the test signals of the program itself, not with real
@@ -16,7 +17,7 @@ dependencies. Each has its own tests (see "Check"). The design decisions of the 
 The C++ app is in [`../legacy/`](../legacy/README.md) and is not built: a path such as `core/src/x.cpp` in the docs and comments
 of this folder means `legacy/core/src/x.cpp`.
 
-![FM broadcast test signal with RDS](docs/screenshot-fm.png)
+![The DMR test signal: spectrum, waterfall and the call list](docs/screenshot-dmr.png)
 
 ## Build and run
 

@@ -202,8 +202,12 @@ pub fn bursts(seconds: f64, hz: f64, noise: f32) -> Vec<Complex32> {
 /// WebAssembly on this machine (it needs the linker `wasm-ld`).
 pub fn c_example_plugin() -> Option<PathBuf> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/example-c");
+    // one folder for each call: the tests of the two runtimes run at the same time, and one
+    // must not read the file while the other writes it
+    static N: AtomicU32 = AtomicU32::new(0);
+    let n = N.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir()
-        .join(format!("rusty-air-sdr-plugin-example-c-{}", std::process::id()))
+        .join(format!("rusty-air-sdr-plugin-example-c-{}-{n}", std::process::id()))
         .join("example_c");
     std::fs::create_dir_all(&dir).unwrap();
     let built = Command::new("clang")
