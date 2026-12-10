@@ -17,7 +17,7 @@ dependencies. Each has its own tests (see "Check"). The design decisions of the 
 The C++ app is in [`../legacy/`](../legacy/README.md) and is not built: a path such as `core/src/x.cpp` in the docs and comments
 of this folder means `legacy/core/src/x.cpp`.
 
-![FM broadcast test signal with RDS](docs/screenshot-fm.png)
+![The DMR test signal: spectrum, waterfall and the call list](docs/screenshot-dmr.png)
 
 ## Build and run
 

@@ -14,7 +14,7 @@ Stable and fast. It runs on desktop computers and on simple single-board compute
   <a href="LICENSE"><b>Licence (GPL-3.0-or-later)</b></a>
 </p>
 
-<p align="center"><img src="onair-rs/docs/screenshot-fm.png" width="640" alt="FM broadcast test signal with RDS"></p>
+<p align="center"><img src="onair-rs/docs/screenshot-dmr.png" width="860" alt="RustyAirSDR on Windows: the DMR test signal with the spectrum, the waterfall and the call list"></p>
 
 ## What it is
 
