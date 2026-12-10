@@ -92,10 +92,24 @@ the app keeps its own source. The settings are saved with the panel (JSON).
 * IQ recording through the API (`/recording/start`): `Ep::RecordStart` answers "not available"; the `audio` package owns recording.
 * Rotator, memories, sessions, scheduler and TX endpoints answer "not available" (other packages own them).
 * Uploads and clients: WSPRnet, SondeHub and sonde upload, SatNOGS, APRS gate rules (`aprs_gate.cpp`, the APRS-IS feed exists),
-  Chromecast / cast, swarm (`swarm*.cpp`), FeliNet, KiwiSDR list, HTTP/2 client, TS-2000 CAT server (`cat_ts2000.cpp`),
+  Chromecast / cast, FeliNet, KiwiSDR list, HTTP/2 client, TS-2000 CAT server (`cat_ts2000.cpp`),
   network radios (`netradio.cpp`, `nettuner.cpp`: package `sdr`).
 * Integrations: chat bots and commands (`integrations.cpp`, `commands.cpp`), message archive (`msg_archive.cpp`).
 * `--accept-codec-notice`, `--list-audio`, `--audio-iq` of the C++ server.
+
+## LAN swarm
+
+`src/swarm/` is the port of `core/src/net/swarm*.cpp` (the window is `crates/onair-app/src/panels/swarm/`, menu
+Network > LAN swarm). The wire formats are the same as in the C++ program, so both programs see each other. The
+swarm is off at each start, uses the local subnet only (multicast TTL 1, private addresses), and carries no IQ and
+no audio. Control needs a one-time pairing; the command whitelist has no transmit, key, settings or token command.
+See `docs/LAN-SWARM.md` of the repository for the protocol and the threat model.
+
+Differences from C++: discovery also works on Windows (the `if-addrs` and `socket2` crates); the random numbers come
+from the operating system (`getrandom`); `set_gain` and `set_rate` work in the app; all network work of the window
+runs on worker threads. Not done (as in C++): the node's own scan (`scan_slice` answers "this node cannot scan
+yet"), pooled tracks on the map, a QR code of the pairing code. Memory sync adds the memories that a node lacks; it
+does not change the name or notes of a memory that is on both nodes.
 
 ## Dependencies
 

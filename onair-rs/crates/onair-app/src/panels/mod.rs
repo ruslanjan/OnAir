@@ -24,6 +24,7 @@ pub mod net;
 pub mod scan;
 pub mod sdr;
 pub mod store;
+pub mod swarm;
 pub mod tools;
 pub mod tx;
 pub mod wide;
@@ -45,6 +46,7 @@ pub fn all() -> Vec<Box<dyn Panel>> {
     v.extend(tools::panels());
     v.extend(ham::panels());
     v.extend(net::panels());
+    v.extend(swarm::panels());
     v
 }
 
