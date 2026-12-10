@@ -89,9 +89,20 @@ pub enum Command {
     SetFftSize(usize),
     /// The user's station; each receiver gets it (`Receiver::set_station`).
     SetStation(Station),
-    /// Remove the DC spike of the radio (on by default). Off keeps the
-    /// samples as the source gives them.
+    /// The DC spike on (`DcMode::TuneBeside` or the way chosen before) or
+    /// off (`DcMode::Off`). Kept for old callers: use `SetDcMode`.
     SetDcRemoval(bool),
+    /// What the engine does about the DC spike of the radio (default
+    /// `DcMode::TuneBeside`). `Snapshot::center` stays where the user
+    /// listens; `Snapshot::dc_shift` says how far the radio is tuned from it.
+    SetDcMode(DcMode),
+    /// Station search (on by default): with a receiver that can find its
+    /// stations (`Receiver::station_width`, FM broadcast), a recording
+    /// whose channel holds no station is searched and the channel moves to
+    /// the strongest one (`Snapshot::tune_seq` counts the move). Not done
+    /// for a live radio, nor after the user tuned by hand
+    /// (`SetOffset`/`SetCenter`) until the source or the mode changes.
+    SetStationSearch(bool),
     /// Remove the mirror image that the IQ imbalance of the radio makes
     /// (off by default). Not applied to the modes whose signal is not
     /// circular around the centre, see [`iq_not_circular`].
@@ -202,8 +213,15 @@ pub struct Snapshot {
     /// Highest sample magnitude of the radio since the last snapshot, in
     /// dBFS (the ADC level; None when no samples came).
     pub adc_peak_db: Option<f32>,
-    /// The engine removes the DC spike (`Command::SetDcRemoval`).
+    /// The engine removes or avoids the DC spike (`dc_mode` is not `Off`).
     pub dc_removal: bool,
+    /// What the engine does about the DC spike (`Command::SetDcMode`).
+    pub dc_mode: DcMode,
+    /// Tune beside: the radio is tuned this far below `center` (Hz; 0 when
+    /// not in use). `radio_center` is the radio's own frequency.
+    pub dc_shift: Hz,
+    /// The station search is on (`Command::SetStationSearch`).
+    pub station_search: bool,
     /// The IQ correction is on (`Command::SetIqCorrection`).
     pub iq_correction: bool,
     /// The audio clean-up of the sound played now.
@@ -227,6 +245,22 @@ pub struct Snapshot {
     pub source_notes: Vec<String>,
     /// The second mode (`Command::SetSecondMode`).
     pub second: SecondState,
+}
+
+/// What the engine does about the DC spike that most radios have at the
+/// centre of the capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DcMode {
+    /// Remove it (a slow mean of the samples; a signal exactly on the
+    /// centre loses its carrier).
+    Remove,
+    /// The C++ default: for a narrow mode whose channel is near the
+    /// centre, tune the radio beside the channel and mix the samples back,
+    /// so the spike falls outside the channel. Else as `Remove`.
+    #[default]
+    TuneBeside,
+    /// Keep the samples as the radio gives them.
+    Off,
 }
 
 /// The audio clean-up that applies now (`Snapshot::cleanup`).
@@ -395,6 +429,9 @@ impl Drop for Engine {
 /// the IQ correction would take such a signal for an imbalance, so the
 /// engine does not correct these modes (`notCircular` in the C++ app).
 pub fn iq_not_circular(mode: ModeId) -> bool {
-    const IDS: &[&str] = &["atv", "dtmb", "uat", "nfc", "sferics", "ltpos", "uplink", "riometer", "schumann", "whistler"];
+    const IDS: &[&str] = &[
+        "atv", "dtmb", "uat", "nfc", "sferics", "ltpos", "uplink", "riometer", "schumann",
+        "whistler",
+    ];
     IDS.contains(&mode.0)
 }

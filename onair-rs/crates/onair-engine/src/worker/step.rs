@@ -63,6 +63,10 @@ impl Worker {
             return Flow::Go;
         };
         let realtime = src.is_realtime();
+        self.plan_dc();
+        let Some(src) = self.source.as_mut() else {
+            return Flow::Go;
+        };
         let n = match src.read(&mut self.buf) {
             Ok(n) => n.min(self.buf.len()),
             Err(Error::EndOfStream) => {
@@ -104,6 +108,8 @@ impl Worker {
         if self.iq_correct && !crate::iq_not_circular(self.mode) {
             self.iq.process(&mut self.buf[..n]);
         }
+        self.beside.mix_back(&mut self.buf[..n]);
+        self.find_station(n, realtime);
         let block = &self.buf[..n];
         self.seconds += n as f64 / self.rate;
         self.shared
@@ -275,7 +281,7 @@ impl Worker {
     }
     pub(super) fn publish(&mut self) {
         let center = match (self.source.as_ref(), self.center) {
-            (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()),
+            (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()) + self.beside.shift,
             (None, Some(c)) => c,
             (None, None) => match &self.kind {
                 SourceKind::File {
@@ -312,6 +318,9 @@ impl Worker {
                 .take()
                 .map(|p| (20.0 * p.max(1e-6).log10()).clamp(-120.0, 20.0)),
             dc_removal: self.dc_remove,
+            station_search: self.search.on,
+            dc_mode: self.beside.mode,
+            dc_shift: self.beside.shift,
             iq_correction: self.iq_correct,
             cleanup: self.cleanup_state(),
             second: self.second_state.clone(),

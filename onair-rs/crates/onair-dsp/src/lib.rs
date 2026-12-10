@@ -38,6 +38,7 @@ pub mod nco;
 pub mod pll;
 pub mod resample;
 pub mod spectrum;
+pub mod station;
 pub mod util;
 
 pub use onair_core::Complex32;
@@ -55,4 +56,5 @@ pub use nco::{Mixer, Nco};
 pub use pll::Pll;
 pub use resample::{AudioResampler, Resampler};
 pub use spectrum::Spectrum;
+pub use station::StationFinder;
 pub use util::Sample;

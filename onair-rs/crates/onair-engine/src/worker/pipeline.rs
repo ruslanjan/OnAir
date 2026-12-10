@@ -19,6 +19,7 @@ impl Shared {
             mode: Some(cfg.mode),
             offset: cfg.offset,
             dc_removal: true,
+            station_search: true,
             iq_correction: false,
             ..Snapshot::default()
         };
@@ -176,6 +177,8 @@ impl Worker {
             tune_seq: 0,
             last_tuning: None,
             was_reading: false,
+            search: finder::Search::new(),
+            beside: dc::Beside::default(),
             cfg,
             f,
             cmd_rx,
@@ -394,7 +397,7 @@ impl Worker {
             }
         }
     }
-    fn move_offset(&mut self, o: Hz) {
+    pub(super) fn move_offset(&mut self, o: Hz) {
         if !o.is_finite() {
             return;
         }
@@ -411,8 +414,8 @@ impl Worker {
         self.center = Some(c);
         let conv = &self.radio.converter;
         if let Some(s) = self.source.as_mut() {
-            match s.set_center_frequency(conv.rf_to_if(c)) {
-                Ok(used) => self.center = Some(conv.if_to_rf(used)),
+            match dc::tune(s.as_mut(), conv, self.beside.shift, c) {
+                Ok(used) => self.center = Some(used),
                 Err(e) => self.error = Some(format!("retune: {e}")),
             }
         }
