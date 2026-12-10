@@ -4,8 +4,9 @@
 //! The panels of the platform package `ham` (onair-ham); see
 //! `docs/PLATFORM_PLAN.md`. Only that package edits this file.
 //!
-//! Logbook, spots, APRS board, antenna designer, repeaters, Winlink and
-//! EchoLink. File and network work runs on worker threads; the panels only
+//! Operate (the weak-signal sequencer and the ham header), logbook,
+//! contest, activations, guide, the stations heard, the DX cluster, APRS
+//! board, antenna designer, repeaters, Winlink and EchoLink. File and network work runs on worker threads; the panels only
 //! poll for results. Network use is off until the user turns it on.
 
 use super::{Panel, PanelCtx, PanelGroup};
@@ -35,15 +36,26 @@ use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod activate;
+mod contest;
 mod echolink_panel;
+mod guide;
+mod heard_panel;
+mod hub;
 mod keyer_antenna;
 mod logbook;
+mod operate;
 mod repeaters_winlink;
 mod spots_aprs;
 #[cfg(test)]
 mod tests;
 
+use activate::ActivatePanel;
+use contest::ContestPanel;
 use echolink_panel::*;
+use guide::GuidePanel;
+use heard_panel::HeardPanel;
+use operate::OperatePanel;
 use keyer_antenna::*;
 use logbook::*;
 use repeaters_winlink::*;
@@ -51,8 +63,14 @@ use spots_aprs::*;
 
 /// The panels of this package, in menu order.
 pub fn panels() -> Vec<Box<dyn Panel>> {
+    let hub = hub::new_hub();
     vec![
-        Box::new(LogPanel::default()),
+        Box::new(OperatePanel::new(hub.clone())),
+        Box::new(LogPanel::new(hub.clone())),
+        Box::new(ContestPanel::new(hub.clone())),
+        Box::new(ActivatePanel::new(hub.clone())),
+        Box::new(GuidePanel),
+        Box::new(HeardPanel::new(hub)),
         Box::new(SpotsPanel::default()),
         Box::new(AprsPanel::default()),
         Box::new(KeyerPanel::default()),
