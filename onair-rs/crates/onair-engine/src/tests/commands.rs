@@ -91,7 +91,10 @@ fn commands_work() {
     wait_for(&e, 5.0, |s| s.gain.is_none() && s.running);
     assert!(e.send(Command::Stop));
     wait_for(&e, 5.0, |s| !s.running);
-    assert!(e.is_idle());
+    // The engine publishes the last snapshot and then says that it is idle (so that an idle engine always has
+    // its final snapshot): between the two, the snapshot is "not running" and the engine is not idle yet.
+    // A slow runner (Windows CI) stopped here in that moment.
+    wait_for(&e, 5.0, |_| e.is_idle());
     assert!(e.send(Command::Start));
     wait_for(&e, 5.0, |s| s.running);
 }
@@ -115,7 +118,7 @@ fn file_end_sets_finished_and_join_returns() {
     assert!(!s.running);
     assert!(s.error.is_none(), "{:?}", s.error);
     assert!((e.stream_seconds() - 1.0).abs() < 1e-6);
-    assert!(e.is_idle());
+    wait_for(&e, 5.0, |_| e.is_idle()); // idle comes just after the last snapshot
     let t0 = Instant::now();
     e.join();
     assert!(t0.elapsed() < Duration::from_secs(2));
@@ -163,7 +166,7 @@ fn source_error_triggers_retry_with_backoff() {
     // Stop ends the retries
     assert!(e.send(Command::Stop));
     wait_for(&e, 2.0, |s| !s.running);
-    assert!(e.is_idle());
+    wait_for(&e, 5.0, |_| e.is_idle()); // idle comes just after the last snapshot
 }
 
 #[test]
