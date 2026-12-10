@@ -255,8 +255,7 @@ impl OperatePanel {
     fn decode_list(&mut self, ui: &mut Ui, cx: &PanelCtx<'_>, now: f64) {
         let band = band_name_for(cx.center + cx.offset).to_owned();
         let me = self.eng.cfg.my_call.clone();
-        let log = self.hub.borrow().log.clone();
-        let contest = self.hub.borrow().contest.clone();
+        let hub = self.hub.clone();
         let mut call = None;
         egui::ScrollArea::vertical().id_salt("ham_decodes").auto_shrink([false, false]).max_height(ui.available_height().max(200.0)).show(
             ui,
@@ -292,7 +291,10 @@ impl OperatePanel {
                         });
                         let country = if r.call.is_empty() { String::new() } else { DxccDb::builtin().lookup(&r.call).name().to_owned() };
                         ui.label(RichText::new(country).weak());
-                        let dupe = contest.on && !r.call.is_empty() && contest.dupe(&log, &r.call, &band, self.s.mode.name());
+                        let dupe = {
+                            let h = hub.borrow();
+                            h.contest.on && self.dupes.borrow_mut().dupe(&h, &r.call, &band, self.s.mode.name())
+                        };
                         let info = if dupe {
                             RichText::new("DUPE").color(Color32::from_rgb(255, 100, 80))
                         } else if m.new_dxcc {

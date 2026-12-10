@@ -43,6 +43,9 @@ mod guide;
 mod heard_panel;
 mod hub;
 mod keyer_antenna;
+mod log_cache;
+#[cfg(test)]
+mod log_cache_tests;
 mod logbook;
 mod operate;
 mod repeaters_winlink;

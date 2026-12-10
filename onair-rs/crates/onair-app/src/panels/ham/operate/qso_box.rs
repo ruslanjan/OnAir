@@ -51,13 +51,9 @@ impl OperatePanel {
                 ui.label(RichText::new(format!("{km:.0} km, {deg:.0}°")).weak());
             }
             let band = band_name_for(self.eng.cfg.dial_hz);
-            let log = self.hub.borrow().log.clone();
-            if let Some(q) = log.iter().rev().find(|q| onair_ham::band::base_call(&q.call) == onair_ham::band::base_call(&dx)) {
-                let same = q.band == band;
-                ui.colored_label(
-                    Color32::from_rgb(255, 190, 80),
-                    format!("Worked before: {}{}", q.band, if same { " (this band)" } else { "" }),
-                );
+            if let Some(b) = self.worked_before.band(&self.hub.borrow(), &dx) {
+                let same = b == band;
+                ui.colored_label(Color32::from_rgb(255, 190, 80), format!("Worked before: {b}{}", if same { " (this band)" } else { "" }));
             }
             if !running && ui.add_enabled(can && !sel.call.is_empty(), egui::Button::new("Call")).clicked() {
                 self.call_it(now, &sel);
@@ -148,14 +144,30 @@ impl OperatePanel {
         if !self.free_text.trim().is_empty() && !self.s.macros.contains(&self.free_text) && ui.small_button("Keep as a macro").clicked() {
             self.s.macros.push(self.free_text.clone());
         }
-        let contest = self.hub.borrow().contest.clone();
-        if contest.on {
+        let contest = {
+            let h = self.hub.borrow();
+            h.contest.on.then(|| format!("Contest {}  sent: {}", h.contest.def().name, h.contest.sent("")))
+        };
+        if let Some(t) = contest {
             ui.separator();
-            ui.label(format!("Contest {}  sent: {}", contest.def().name, contest.sent("")));
+            ui.label(t);
         }
         if !self.last_logged.is_empty() {
             ui.separator();
             ui.label(RichText::new(format!("Last logged: {}", self.last_logged)).weak());
         }
+    }
+}
+
+#[cfg(test)]
+impl OperatePanel {
+    /// Pick the station `call` as in the decode list.
+    pub(in crate::panels::ham) fn select_for_test(&mut self, call: &str) {
+        self.sel = Some(Row { call: call.into(), ..Row::default() });
+    }
+
+    /// The times "Worked before" read the log.
+    pub(in crate::panels::ham) fn worked_before_reads(&self) -> u64 {
+        self.worked_before.reads
     }
 }

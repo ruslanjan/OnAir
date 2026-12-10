@@ -9,18 +9,29 @@
 use super::hub::Hub;
 use super::*;
 use onair_ham::band::band_name_for;
-use onair_ham::contest::{CONTESTS, ContestField, ContestSession, parse_exchange, score};
+use onair_ham::contest::{CONTESTS, ContestField, ContestSession, parse_exchange};
 
 pub(super) struct ContestPanel {
     hub: Hub,
     call: String,
     rcvd: String,
     status: String,
+    /// The score and the dupe sheet, made again only when the log or the contest changes.
+    cache: super::log_cache::ContestCache,
+    /// The dupe mark of the quick entry.
+    dupes: super::log_cache::DupeCache,
 }
 
 impl ContestPanel {
     pub(super) fn new(hub: Hub) -> Self {
-        ContestPanel { hub, call: String::new(), rcvd: String::new(), status: String::new() }
+        ContestPanel {
+            hub,
+            call: String::new(),
+            rcvd: String::new(),
+            status: String::new(),
+            cache: Default::default(),
+            dupes: Default::default(),
+        }
     }
 
     fn station_ui(ui: &mut Ui, c: &mut ContestSession, my_call: &str) {
@@ -131,19 +142,20 @@ impl Panel for ContestPanel {
         }
         ui.separator();
         // quick entry
-        let contest = self.hub.borrow().contest.clone();
+        let def = self.hub.borrow().contest.def();
         let band = band_name_for(cx.center + cx.offset);
         ui.horizontal_wrapped(|ui| {
             ui.label("Call");
             ui.add(egui::TextEdit::singleline(&mut self.call).desired_width(90.0));
             ui.label("Rcvd");
-            let names: Vec<&str> = contest.def().fields.iter().map(|f| f.name()).collect();
+            let names: Vec<&str> = def.fields.iter().map(|f| f.name()).collect();
             let r = ui.add(egui::TextEdit::singleline(&mut self.rcvd).hint_text(names.join(" ")).desired_width(120.0));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if ui.button("Log").clicked() || enter {
                 self.log_entry(cx);
             }
-            if !self.call.trim().is_empty() && contest.dupe(&log, self.call.trim(), band, cx.mode.as_str()) {
+            let dupe = self.dupes.dupe(&self.hub.borrow(), self.call.trim(), band, cx.mode.as_str());
+            if dupe {
                 ui.colored_label(Color32::LIGHT_RED, "DUPE");
             }
         });
@@ -151,26 +163,29 @@ impl Panel for ContestPanel {
             ui.label(&self.status);
         }
         // score and dupe sheet
-        let cl = contest.contest_log(&log);
-        let sc = score(&cl);
+        {
+            let h = self.hub.borrow();
+            self.cache.update(h.log_version, &h.contest, &log);
+        }
+        let sc = self.cache.score;
         ui.label(format!(
             "{} QSOs, {} dupes, {} points x {} multipliers = {} (claimed; the contest robot computes the real score)",
             sc.qsos, sc.dupes, sc.points, sc.mults, sc.total
         ));
         ui.label(RichText::new("Dupe sheet").strong());
-        let sheet = contest.sheet(&log);
+        let sheet = &self.cache.sheet;
         if sheet.is_empty() {
-            ui.label(RichText::new(format!("No QSOs in {} yet.", contest.contest_id())).weak());
+            ui.label(RichText::new(format!("No QSOs in {} yet.", onair_ham::contest::contest_id_of(def))).weak());
         }
         egui::ScrollArea::both().id_salt("ham_dupes").max_height(180.0).show(ui, |ui| {
             egui::Grid::new("ham_dupe_grid").striped(true).show(ui, |ui| {
                 let rows = sheet.iter().map(|s| s.1.len()).max().unwrap_or(0);
-                for (b, _) in &sheet {
+                for (b, _) in sheet {
                     ui.label(RichText::new(b).strong());
                 }
                 ui.end_row();
                 for i in 0..rows {
-                    for (_, calls) in &sheet {
+                    for (_, calls) in sheet {
                         ui.label(calls.get(i).map_or("", String::as_str));
                     }
                     ui.end_row();
@@ -210,5 +225,13 @@ impl Panel for ContestPanel {
     }
     fn load(&mut self, saved: &str) {
         self.hub.borrow_mut().contest = load_json::<ContestSession>(saved);
+    }
+}
+
+#[cfg(test)]
+impl ContestPanel {
+    /// The times the score and the dupe sheet were made.
+    pub(in crate::panels::ham) fn cache_reads(&self) -> u64 {
+        self.cache.reads
     }
 }

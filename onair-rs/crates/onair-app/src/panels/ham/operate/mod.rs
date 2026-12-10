@@ -153,6 +153,10 @@ pub(super) struct OperatePanel {
     worked_version: u64,
     audit: Arc<AuditLog>,
     call_edit: String,
+    /// Contest dupes of the decoded calls (the log is not read each frame).
+    dupes: std::cell::RefCell<super::log_cache::DupeCache>,
+    /// "Worked before" of the station of the QSO box.
+    worked_before: super::log_cache::WorkedBefore,
 }
 
 impl OperatePanel {
@@ -179,6 +183,8 @@ impl OperatePanel {
             worked_version: u64::MAX,
             audit: Arc::new(AuditLog::new()),
             call_edit: String::new(),
+            dupes: Default::default(),
+            worked_before: Default::default(),
         }
     }
 
@@ -221,12 +227,12 @@ impl OperatePanel {
         let newest = self.rows.iter().map(|r| r.slot).fold(f64::MIN, f64::max);
         let band = onair_ham::band::band_name_for(self.eng.cfg.dial_hz);
         let mode = self.s.mode.name();
-        let log = self.hub.borrow().log.clone();
-        let contest = self.hub.borrow().contest.clone();
+        let hub = self.hub.borrow();
+        let mut dupes = self.dupes.borrow_mut();
         self.rows
             .iter()
             .filter(|r| r.slot >= newest && r.cq && !r.call.is_empty() && r.call != self.eng.cfg.my_call)
-            .filter(|r| !contest.on || !contest.dupe(&log, &r.call, band, mode))
+            .filter(|r| !hub.contest.on || !dupes.dupe(&hub, &r.call, band, mode))
             .map(|r| {
                 let m = self.marks(r, band);
                 let s = if m.new_dxcc { 1000 } else { 0 }
