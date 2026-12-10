@@ -30,6 +30,7 @@ mod cleanup;
 mod commands;
 mod counts;
 mod dc;
+mod faults;
 mod finder;
 mod pipeline;
 mod playback;
@@ -197,6 +198,9 @@ pub(crate) struct Worker {
     /// Second mode (`Command::SetSecondMode`).
     second: Option<second::Second>,
     second_state: second::SecondState,
+    /// The failures of the first and of the second receiver (`faults`).
+    faults: faults::Faults,
+    second_faults: faults::Faults,
     /// Decodes delivered since the start (all paths) and of them the injected ones.
     decodes: u64,
     injected: u64,
