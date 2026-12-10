@@ -294,6 +294,9 @@ impl Bank {
             self.plan();
         }
         if self.chans.is_empty() || samples.is_empty() {
+            if let Some(out) = self.out.as_deref() {
+                out.report(None);
+            }
             return;
         }
         let t0 = Instant::now();
@@ -362,6 +365,9 @@ impl Bank {
             self.apply_retune(i, r);
         }
         self.drop_failed(failed);
+        if let Some(out) = self.out.as_deref() {
+            out.report(self.best_locked());
+        }
         let spent = t0.elapsed().as_secs_f64();
         let covers = samples.len() as f64 / rate;
         if covers > 0.0 {
@@ -415,6 +421,27 @@ impl Bank {
             }
         }
         self.drop_failed(failed);
+    }
+
+    /// The locked channel with the best SNR (the strongest when none has
+    /// one) and the count of locked channels.
+    pub fn best_locked(&self) -> Option<onair_engine::SpanStatus> {
+        let locked = || {
+            self.chans
+                .iter()
+                .filter(|c| c.state == ChannelState::Running && c.status.locked)
+        };
+        let key = |c: &Chan| (c.status.snr_db.unwrap_or(-1000.0), c.level);
+        let best = locked().max_by(|a, b| {
+            key(a)
+                .partial_cmp(&key(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })?;
+        Some(onair_engine::SpanStatus {
+            freq_hz: best.spec.freq_hz,
+            status: best.status.clone(),
+            locked: locked().count(),
+        })
     }
 
     /// The state for the panel.

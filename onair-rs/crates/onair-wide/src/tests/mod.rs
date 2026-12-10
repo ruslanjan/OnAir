@@ -144,3 +144,67 @@ fn auto_run(auto: &mut crate::auto::Auto, b: &mut Bank, x: &[Complex32], rate: f
         b.process(blk, CENTER, rate);
     }
 }
+
+/// Locked with a fixed SNR.
+struct Steady(f32);
+
+impl Receiver for Steady {
+    fn mode(&self) -> ModeId {
+        ModeId("bomb")
+    }
+    fn process(&mut self, _iq: &[Complex32], _out: &mut RxOutput) {}
+    fn status(&self) -> RxStatus {
+        RxStatus {
+            locked: self.0 > 0.0,
+            snr_db: Some(self.0),
+            text: format!("snr {}", self.0),
+            ..RxStatus::default()
+        }
+    }
+    fn reset(&mut self) {}
+}
+
+/// Keeps the reports of the bank.
+struct Reports(std::sync::Arc<std::sync::Mutex<Vec<Option<onair_engine::SpanStatus>>>>);
+
+impl DecodeOut for Reports {
+    fn send(&self, _d: Decode) -> bool {
+        true
+    }
+    fn report(&self, s: Option<onair_engine::SpanStatus>) {
+        self.0.lock().unwrap().push(s);
+    }
+}
+
+/// The bank reports its best locked channel after each block (the main
+/// window shows it while the tuned receiver finds nothing: F8, F15, F22).
+#[test]
+fn bank_reports_its_best_locked_channel() {
+    let mut b = Bank::new();
+    let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    b.set_output(Some(Box::new(Reports(got.clone()))));
+    for (i, (snr, off)) in [(12.0, -200e3), (25.0, 100e3), (-1.0, 300e3)]
+        .iter()
+        .enumerate()
+    {
+        b.add_receiver(
+            ChannelId(i as u32 + 1),
+            ChannelSpec::new(ModeId("bomb"), CENTER + off),
+            &BOMB_INFO,
+            Box::new(Steady(*snr)),
+        )
+        .unwrap();
+    }
+    let x = vec![Complex32::new(0.01, 0.0); 48_000];
+    for blk in x.chunks(8192) {
+        b.process(blk, CENTER, 1.0e6);
+    }
+    let last = got.lock().unwrap().last().cloned().flatten();
+    let s = last.expect("a report");
+    assert_eq!(s.freq_hz, CENTER + 100e3);
+    assert_eq!(s.status.snr_db, Some(25.0));
+    assert_eq!(s.locked, 2);
+    b.clear();
+    b.process(&x[..8192], CENTER, 1.0e6);
+    assert!(got.lock().unwrap().last().is_some_and(Option::is_none));
+}

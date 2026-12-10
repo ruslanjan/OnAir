@@ -315,3 +315,24 @@ fn repeated_four_level_frames_are_not_dstar() {
     let det = detected(&d);
     assert!(!det.iter().any(|s| s.starts_with("D-STAR")), "{det:#?}");
 }
+
+/// F22: the decoders' frames lock the status before the first finding (and when the finding is unsure): locked, the
+/// decoder's SNR and state.
+#[test]
+fn status_follows_the_decoder() {
+    let mut x = p25_control(1.75, 0.0);
+    let mut rng = Rng::new(2);
+    add_noise(&mut rng, &mut x, var(0.5, 20.0));
+    let mut rx = AutoReceiver::new();
+    let d = feed(&mut rx, &x, 4096);
+    assert!(rx.finding().is_none());
+    assert!(
+        d.iter().any(|x| x.summary.starts_with("P25: ")),
+        "no P25 decodes"
+    );
+    let s = rx.status();
+    assert!(s.locked, "{s:?}");
+    assert!(s.snr_db.is_some_and(|v| v > 10.0), "{s:?}");
+    assert!(s.text.contains("P25 phase 1"), "{s:?}");
+    assert_eq!(s.decodes, d.len() as u64);
+}

@@ -27,6 +27,7 @@ impl Shared {
             dropped: AtomicU64::new(0),
             idle: AtomicBool::new(!start_now),
             seconds: AtomicU64::new(0f64.to_bits()),
+            span: Default::default(),
         }
     }
 
@@ -158,6 +159,8 @@ impl Worker {
             cleanup_bank: CleanupBank::default(),
             second: None,
             second_state: Default::default(),
+            decodes: 0,
+            injected: 0,
             cleanup: None,
             params: Vec::new(),
             param_values: Vec::new(),
@@ -306,6 +309,7 @@ impl Worker {
             .take(INJECT_PER_LOOP)
             .collect::<Vec<_>>()
         {
+            self.injected += 1;
             self.deliver_decode(d);
         }
         if self.taps.is_empty() {
@@ -357,6 +361,7 @@ impl Worker {
     }
     /// A decode: to the taps, then to the queue of the handle.
     pub(super) fn deliver_decode(&mut self, d: Decode) {
+        self.decodes += 1;
         if self.tap_mask.contains(TapMask::DECODES) {
             let mut taps = std::mem::take(&mut self.taps);
             let err = dispatch(&mut taps, &TapEvent::Decode(&d), &mut self.tap_commands);

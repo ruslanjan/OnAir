@@ -297,6 +297,7 @@ impl Worker {
             spectrum: self.spec_out.clone(),
             spectrum_seq: self.spec_seq,
             status: self.status.clone(),
+            receiver_status: self.status.clone(),
             error: self.error.clone().or_else(|| self.audio_error.clone()),
             dropped: self.shared.dropped.load(Ordering::Relaxed),
             finished: self.finished,
@@ -318,6 +319,7 @@ impl Worker {
             ..Snapshot::default()
         };
         self.radio_snapshot(&mut snap);
+        self.decode_snapshot(&mut snap);
         self.shared.publish(snap);
         self.dirty = false;
         self.last_publish = Instant::now();

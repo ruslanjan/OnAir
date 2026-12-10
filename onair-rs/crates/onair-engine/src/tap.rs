@@ -205,17 +205,44 @@ impl Tap for DecodeTap {
     }
 }
 
+/// What a wideband receiver (the whole-span bank) decodes now: its best
+/// locked channel. Given with [`DecodeInjector::report`]; the engine shows it
+/// in [`crate::Snapshot::span`] and in the status while the tuned receiver
+/// is not locked.
+#[derive(Debug, Clone, Default)]
+pub struct SpanStatus {
+    /// Absolute frequency of the best locked channel, Hz.
+    pub freq_hz: Hz,
+    /// The status of the receiver of that channel.
+    pub status: RxStatus,
+    /// Channels whose receiver is locked now.
+    pub locked: usize,
+}
+
+/// The last span report and when it came.
+pub(crate) type SpanSlot =
+    std::sync::Arc<std::sync::Mutex<Option<(std::time::Instant, SpanStatus)>>>;
+
 /// Puts decodes from another thread (a wideband receiver, a network feed)
 /// into the engine's decode stream: the UI, the CLI and the taps see them as
 /// if the receiver made them. Cheap to clone. Never blocks.
 #[derive(Clone)]
 pub struct DecodeInjector {
     pub(crate) tx: crossbeam_channel::Sender<Decode>,
+    pub(crate) span: SpanSlot,
 }
 
 impl DecodeInjector {
     /// False when the queue is full or the engine has ended (the decode is lost).
     pub fn send(&self, d: Decode) -> bool {
         self.tx.try_send(d).is_ok()
+    }
+
+    /// The status of the sender's best locked channel (None: no channel is
+    /// locked). Send it after each block; a report older than
+    /// [`crate::SPAN_STATUS_AGE`] is not shown.
+    pub fn report(&self, s: Option<SpanStatus>) {
+        let mut slot = self.span.lock().unwrap_or_else(|e| e.into_inner());
+        *slot = s.map(|s| (std::time::Instant::now(), s));
     }
 }

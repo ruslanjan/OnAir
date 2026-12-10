@@ -9,6 +9,7 @@ impl Worker {
         match c {
             Command::Shutdown => return Flow::Quit,
             Command::SetSource(k) => {
+                self.reset_counts();
                 self.source_name = describe_kind(&k);
                 self.kind = k;
                 self.close_source();
@@ -18,6 +19,7 @@ impl Worker {
             }
             Command::SetMode(m) => {
                 self.mode = m;
+                self.reset_counts();
                 self.sync_cleanup();
                 self.error = None;
                 self.pipeline = None;
@@ -84,6 +86,7 @@ impl Worker {
             }
             Command::Start => {
                 if !self.running {
+                    self.reset_counts();
                     self.running = true;
                     self.finished = false;
                     self.retry_at = None;

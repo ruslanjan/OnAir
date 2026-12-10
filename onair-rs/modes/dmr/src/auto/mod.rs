@@ -260,19 +260,30 @@ impl AutoReceiver {
         }
     }
 
+    /// Locked when the finding is sure or likely, or when a decoder here decodes frames (as the C++ receiver: the
+    /// frames lock the status, the classifier only names the system). The SNR and the state are the decoder's.
     pub fn status(&self) -> RxStatus {
-        let (locked, mut text) = match &self.last {
-            Some(f) if f.sys.is_some() && f.verdict != Verdict::Unsure => (
+        let found = self
+            .last
+            .as_ref()
+            .filter(|f| f.sys.is_some() && f.verdict != Verdict::Unsure);
+        let decoding = self.decoding();
+        let (locked, mut text) = match (found, &decoding) {
+            (Some(f), _) => (
                 true,
                 format!("{}: {}", f.sys.map_or("", |s| s.name()), f.why),
             ),
-            Some(f) => (false, format!("searching: {}", f.why)),
-            None => (false, "searching".into()),
+            (None, Some((s, _))) => (true, format!("{}: frames decode", s.name())),
+            (None, None) => match &self.last {
+                Some(f) => (false, format!("searching: {}", f.why)),
+                None => (false, "searching".into()),
+            },
         };
-        let sub = match self.reported {
-            Some(Sys::Dmr) => Some(self.dmr.status()),
-            Some(Sys::P25) => Some(self.p25.status()),
-            Some(Sys::Tetra) => Some(self.tetra.status()),
+        let sub = match (&decoding, self.reported) {
+            (Some((_, st)), _) => Some(st.clone()),
+            (None, Some(Sys::Dmr)) => Some(self.dmr.status()),
+            (None, Some(Sys::P25)) => Some(self.p25.status()),
+            (None, Some(Sys::Tetra)) => Some(self.tetra.status()),
             _ => None,
         };
         if let Some(s) = &sub {

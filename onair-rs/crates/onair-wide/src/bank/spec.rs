@@ -41,6 +41,9 @@ impl DecodeOut for onair_engine::DecodeInjector {
     fn send(&self, d: Decode) -> bool {
         onair_engine::DecodeInjector::send(self, d)
     }
+    fn report(&self, s: Option<onair_engine::SpanStatus>) {
+        onair_engine::DecodeInjector::report(self, s);
+    }
 }
 
 impl DecodeOut for crossbeam_channel::Sender<Decode> {
