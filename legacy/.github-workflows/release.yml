@@ -1,0 +1,554 @@
+name: Release
+run-name: Release ${{ inputs.platform || 'all' }}
+
+# A version tag (git tag v0.2.6 && git push --tags) builds the installers and attaches them to that release.
+# A push to a release branch (release-0.2.6) builds the same installers, deletes the previous beta of that
+# version and publishes one replacement, tagged v0.2.6-beta.<commit count>. The beta tag does not start
+# this workflow again.
+on:
+  push:
+    tags:
+      - 'v*'
+      - '!v*-beta*'
+    branches:
+      - 'release-*'
+      - '!release-*-pipeline-*'   # work branches on the release tooling must not publish a beta
+  # A nightly build of the newest integration branch that publishes nothing: a packaging error (a missing DLL, a broken bundle) shows the
+  # morning after it was merged, not on release day.
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Test builds only (a run started by hand never publishes): the version to build as, empty = the one of CMakeLists.txt"
+        required: false
+      platform:
+        description: "Build one platform only (tools/release/release.sh starts each on its own, so a failed one can be run again at once)"
+        type: choice
+        options: [all, windows, macos, linux]
+        default: all
+
+# A newer push on the same branch cancels the beta build still running, so an older beta is not published after it.
+concurrency:
+  group: release-${{ github.event_name == 'schedule' && 'warm-' || '' }}${{ github.ref }}-${{ inputs.platform || 'all' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  actions: write   # only to delete the older ccache entries of the same key (the repository's 10 GB of caches were full)
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    outputs:
+      beta: ${{ steps.v.outputs.beta }}
+      ver: ${{ steps.v.outputs.ver }}
+      tag: ${{ steps.v.outputs.tag }}
+      base: ${{ steps.v.outputs.base }}
+      skip: ${{ steps.skip.outputs.skip }}
+      src: ${{ steps.src.outputs.src }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - id: v
+        env:
+          VER_IN: ${{ inputs.version }}
+        run: |
+          set -eu
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            base="${GITHUB_REF_NAME#v}"
+            echo "beta=false" >> "$GITHUB_OUTPUT"
+            echo "ver=${base}" >> "$GITHUB_OUTPUT"
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "base=${base}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_NAME" == release-* && "$GITHUB_EVENT_NAME" == push ]]; then   # a run started by hand on a release-* branch builds only, it publishes nothing
+            base="${GITHUB_REF_NAME#release-}"
+            n=$(git rev-list --count HEAD)
+            echo "beta=true" >> "$GITHUB_OUTPUT"
+            echo "ver=${base}-beta.${n}" >> "$GITHUB_OUTPUT"
+            echo "tag=v${base}-beta.${n}" >> "$GITHUB_OUTPUT"
+            echo "base=${base}" >> "$GITHUB_OUTPUT"
+          else
+            base=$(grep -m1 'project(' CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
+            echo "beta=false" >> "$GITHUB_OUTPUT"
+            echo "ver=${VER_IN:-$base}" >> "$GITHUB_OUTPUT"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "base=${base}" >> "$GITHUB_OUTPUT"
+          fi
+      # The nightly run builds the newest integration branch (integ-<number>), the code the next release comes from; every other run builds its own ref.
+      - id: src
+        run: |
+          B=""
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then B=$(git ls-remote --heads origin 'integ-*' | sed 's#.*refs/heads/##' | grep -E '^integ-[0-9]+$' | sort -V | tail -1 || true); fi
+          echo "src=${B}" >> "$GITHUB_OUTPUT"; echo "building ${B:-the ref of the run}"
+      # tools/release/release.sh builds from the branch (this workflow started by hand), attaches everything to a DRAFT release and publishes it
+      # on request. GitHub then creates the tag, which starts this workflow again: when the release is already public with its files there
+      # is nothing to rebuild (a rebuild would replace the published files and drop the Windows and Android lines of SHA256SUMS).
+      - id: skip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          skip=false
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            skip=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft,assets --jq 'if (.isDraft | not) and (.assets | length) >= 10 then "true" else "false" end' 2>/dev/null || echo false)
+          fi
+          echo "skip=${skip}" >> "$GITHUB_OUTPUT"
+
+  # ccache and the version: dect2core passes -DONAIR_VERSION="<version>" to every file. In direct mode that command line misses, and ccache
+  # then looks the file up in preprocessor mode, whose hash leaves -D options out: only files that use ONAIR_VERSION miss. (4.5's 0.07 % hits
+  # came from a cache that had been evicted, not from the version.) No CCACHE_NODIRECT: the package job's lookups stay direct and fast.
+  # Windows: cross-built on Linux (5.0; before on macOS) with Homebrew's mingw-w64, the same formula the dependency prefix was built with (the
+  # prefix's DLLs need that libstdc++; Ubuntu's own mingw-w64 fails tools/package/check_win_dlls.sh). The prefix is a file of the draft
+  # release "ci-windows-prefix" of this repository (tools/release/upload_win_prefix.sh, win-prefix.yml). Without it: an error annotation; on a
+  # v* tag the Windows job fails, on a beta or manual run there are no Windows files and the rest of the release goes on.
+  # 5.0: every package's compile is split into parts that run at once (tools/package/prebuild_part.sh: each compiles every N-th object
+  # into a ccache store of its own, uploaded as an artifact of the run); the package job reads all the parts, so its build is hits and links.
+  # The 4.9 packages compiled 3106 files each on one runner: Windows 106 min, macOS 64-90, Linux 55. The nightly run (schedule, main's
+  # ref) saves each package's cache; parts and package restore it. ccache's direct mode looks a version change up again in preprocessor mode,
+  # where -DONAIR_VERSION does not count, so a new version hits it too; the parts then only compile what changed since the night.
+  windows-parts:
+    name: Windows compile ${{ matrix.part }}/6
+    needs: version
+    if: needs.version.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5, 6] } }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ONAIR_DEBUG_SYMBOLS: "ON"
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.src }}" }
+      - uses: ./.github/actions/release-setup
+        id: setup
+        with: { plat: windows }
+      - name: Restore the release warm cache (the nightly run's, from main)
+        uses: actions/cache/restore@v6
+        with: { path: .ccache, key: "ccache-release-windows-${{ github.run_id }}", restore-keys: "ccache-release-windows-" }
+      - name: Compile part ${{ matrix.part }}/6
+        if: steps.setup.outputs.have == 'true'
+        env: { ONAIR_WIN_BUILD: build-windows, ONAIR_PREBUILD_PART: "${{ matrix.part }}/6", ONAIR_PART_CACHE: "${{ github.workspace }}/.ccache-part" }
+        run: tools/package/make_windows_cross.sh "${{ needs.version.outputs.ver }}"
+      - uses: actions/upload-artifact@v7
+        with: { name: "relpart-windows-${{ matrix.part }}", path: .ccache-part, retention-days: 1, compression-level: 0, if-no-files-found: warn, include-hidden-files: true }
+
+  windows:
+    name: Windows x64 package
+    needs: [version, windows-parts]
+    if: ${{ !cancelled() && needs.version.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'windows') }}
+    runs-on: ubuntu-24.04   # cross-built on Linux with Homebrew's mingw-w64 (.github/actions/release-setup)
+    timeout-minutes: 150   # a cache miss on the compile parts means a full build (about 110 min)
+    outputs:
+      built: ${{ steps.setup.outputs.have }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ONAIR_DEBUG_SYMBOLS: "ON"   # -g1 and the target debug_symbols_zip (CMakeLists.txt): the symbols for the debug dumps
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.src }}" }   # empty = the ref of the run; the nightly warm-up builds the newest integ-<number>
+      - uses: ./.github/actions/release-setup
+        id: setup
+        with: { plat: windows }
+      - name: Restore the release warm cache (the nightly run's, from main)
+        uses: actions/cache/restore@v6
+        with: { path: .ccache, key: "ccache-release-windows-${{ github.run_id }}", restore-keys: "ccache-release-windows-" }
+      - name: Download the compile parts
+        uses: actions/download-artifact@v8
+        with: { pattern: "relpart-windows-*", path: relparts }
+      - name: Read the compile parts (read-only ccache stores; the build below is then hits and links)
+        run: |
+          R=""; for d in relparts/*/; do [ -d "$d" ] && R="$R file://$PWD/${d%/}|read-only=true"; done
+          { echo "CCACHE_REMOTE_STORAGE=${R# }"; echo "CCACHE_SECONDARY_STORAGE=${R# }"; } >> "$GITHUB_ENV"; echo "parts:${R:- none}"
+      - name: Build the Windows zip
+        if: steps.setup.outputs.have == 'true'
+        env:
+          ONAIR_WIN_BUILD: build-windows
+          ONAIR_WIN_NO_INSTALLER: "1"   # the installer is made in windows-installer below
+        run: tools/package/make_windows_cross.sh "${{ needs.version.outputs.ver }}"
+      - name: Debug symbols
+        if: steps.setup.outputs.have == 'true'
+        run: |
+          cmake --build build-windows --target debug_symbols_zip
+          mv "build-windows/symbols_v${{ needs.version.outputs.ver }}.zip" "build-windows/symbols_v${{ needs.version.outputs.ver }}_windows-x64.zip"
+      - uses: actions/upload-artifact@v7
+        if: steps.setup.outputs.have == 'true'
+        with:
+          name: symbols_v${{ needs.version.outputs.ver }}_windows-x64
+          path: build-windows/symbols_v*_windows-x64.zip
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 90 }}
+          if-no-files-found: error
+      - name: ccache statistics
+        if: always() && steps.setup.outputs.have == 'true'
+        run: ccache -s
+      - name: Save the release warm cache (nightly only, saved under main so every branch and tag can restore it)
+        if: success() && github.event_name == 'schedule'
+        uses: actions/cache/save@v6
+        with: { path: .ccache, key: "ccache-release-windows-${{ github.run_id }}" }
+      - uses: actions/upload-artifact@v7
+        if: steps.setup.outputs.have == 'true'
+        with:
+          name: windows-x64-zip
+          path: build-windows/OnAir-*-windows-x64.zip
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 0 }}
+          if-no-files-found: error
+
+  windows-installer:
+    name: Windows installer
+    needs: [version, windows]
+    if: needs.windows.result == 'success' && needs.windows.outputs.built == 'true' && github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: windows-x64-zip, path: dist }
+      - name: Install NSIS
+        run: |
+          tools/release/retry.sh sudo apt-get update
+          tools/release/retry.sh sudo apt-get install -y -o Acquire::Retries=5 --no-install-recommends nsis
+      - name: Build the installer from the zip
+        env:
+          VER: ${{ needs.version.outputs.ver }}
+          WIN_SIGN_PFX_BASE64: ${{ secrets.WIN_SIGN_PFX_BASE64 }}
+          WIN_SIGN_PFX_PASSWORD: ${{ secrets.WIN_SIGN_PFX_PASSWORD }}
+        run: |
+          set -eu
+          mkdir unz && unzip -q "dist/OnAir-$VER-windows-x64.zip" -d unz
+          SRC=$(cd "unz/OnAir-$VER-windows-x64" && pwd)
+          # signing (a no-op without the repository secrets, docs/SIGNING.md): the programs, then the zip is made again, then the installer
+          if [ -n "${WIN_SIGN_PFX_BASE64:-}" ]; then
+            find "$SRC" -maxdepth 2 \( -name '*.exe' -o -name '*.dll' \) -print0 | xargs -0 -n1 tools/release/sign_windows.sh
+            (cd unz && rm -f "../dist/OnAir-$VER-windows-x64.zip" && zip -qr "../dist/OnAir-$VER-windows-x64.zip" "OnAir-$VER-windows-x64")
+          fi
+          makensis -V2 -DVERSION="$VER" -DSRC="$SRC" -DICON="$PWD/packaging/windows/OnAir.ico" -DOUTFILE="$PWD/dist/OnAir-$VER-windows-x64-setup.exe" packaging/windows/onair.nsi
+          tools/release/sign_windows.sh "dist/OnAir-$VER-windows-x64-setup.exe"
+          ls -la dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: |
+            dist/OnAir-*-windows-x64.zip
+            dist/OnAir-*-windows-x64-setup.exe
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 0 }}
+          if-no-files-found: error
+
+  macos-parts:
+    name: macOS ${{ matrix.arch }} compile ${{ matrix.part }}/3
+    needs: version
+    if: needs.version.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos')
+    runs-on: ${{ matrix.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { arch: [arm64, x86_64], part: [1, 2, 3] } }
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
+      ONAIR_DEBUG_SYMBOLS: "ON"   # -g1 and the target debug_symbols_zip (CMakeLists.txt): the symbols for the debug dumps
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: "true"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.src }}" }
+      - uses: ./.github/actions/release-setup
+        with: { plat: macos, arch: "${{ matrix.arch }}" }
+      - name: Restore the release warm cache (the nightly run's, from main)
+        uses: actions/cache/restore@v6
+        with: { path: .ccache, key: "ccache-release-macos-${{ matrix.arch }}-${{ github.run_id }}", restore-keys: "ccache-release-macos-${{ matrix.arch }}-" }
+      - name: Compile part ${{ matrix.part }}/3
+        env: { ONAIR_PREBUILD_PART: "${{ matrix.part }}/3", ONAIR_PART_CACHE: "${{ github.workspace }}/.ccache-part" }
+        run: FFMPEG_PREFIX="$HOME/ffmpeg" tools/package/make_dmg.sh "${{ needs.version.outputs.ver }}"
+      - uses: actions/upload-artifact@v7
+        with: { name: "relpart-macos-${{ matrix.arch }}-${{ matrix.part }}", path: .ccache-part, retention-days: 1, compression-level: 0, if-no-files-found: warn, include-hidden-files: true }
+
+  macos:
+    name: macOS disk image (${{ matrix.arch }})
+    needs: [version, macos-parts]
+    if: ${{ !cancelled() && needs.version.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'macos') }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "15.0"
+      ONAIR_DEBUG_SYMBOLS: "ON"   # -g1 and the target debug_symbols_zip (CMakeLists.txt): the symbols for the debug dumps
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: "true"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false   # the other architecture keeps building: its artifact stays usable when the failed one is run again
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15 }
+          - { arch: x86_64, os: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.src }}" }   # empty = the ref of the run; the nightly warm-up builds the newest integ-<number>
+      - uses: ./.github/actions/release-setup
+        with: { plat: macos, arch: "${{ matrix.arch }}" }
+      - name: Restore the release warm cache (the nightly run's, from main)
+        uses: actions/cache/restore@v6
+        with: { path: .ccache, key: "ccache-release-macos-${{ matrix.arch }}-${{ github.run_id }}", restore-keys: "ccache-release-macos-${{ matrix.arch }}-" }
+      - name: Download the compile parts
+        uses: actions/download-artifact@v8
+        with: { pattern: "relpart-macos-${{ matrix.arch }}-*", path: relparts }
+      - name: Read the compile parts (read-only ccache stores; the build below is then hits and links)
+        run: |
+          R=""; for d in relparts/*/; do [ -d "$d" ] && R="$R file://$PWD/${d%/}|read-only=true"; done
+          { echo "CCACHE_REMOTE_STORAGE=${R# }"; echo "CCACHE_SECONDARY_STORAGE=${R# }"; } >> "$GITHUB_ENV"; echo "parts:${R:- none}"
+      - name: Import the Developer ID certificate (only when the secrets exist, docs/SIGNING.md)
+        if: github.event_name != 'schedule'   # the nightly warm-up neither signs nor notarizes
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          NOTARY_API_KEY_P8_BASE64: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$MACOS_SIGN_IDENTITY" ]; then echo "no signing secrets: the app stays ad hoc signed"; exit 0; fi
+          KC="$RUNNER_TEMP/sign.keychain-db"; KP=$(uuidgen)
+          security create-keychain -p "$KP" "$KC"; security set-keychain-settings -lut 21600 "$KC"; security unlock-keychain -p "$KP" "$KC"
+          printf '%s' "$MACOS_CERT_P12_BASE64" | base64 -d > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          echo "ONAIR_MACOS_SIGN_IDENTITY=$MACOS_SIGN_IDENTITY" >> "$GITHUB_ENV"
+          if [ -n "$NOTARY_API_KEY_P8_BASE64" ] && [ -n "$NOTARY_KEY_ID" ] && [ -n "$NOTARY_ISSUER_ID" ]; then
+            printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 -d > "$RUNNER_TEMP/notary.p8"
+            { echo "ONAIR_NOTARY_KEY_FILE=$RUNNER_TEMP/notary.p8"; echo "ONAIR_NOTARY_KEY_ID=$NOTARY_KEY_ID"; echo "ONAIR_NOTARY_ISSUER=$NOTARY_ISSUER_ID"; } >> "$GITHUB_ENV"
+          fi
+      - name: Build the app and the .dmg
+        run: FFMPEG_PREFIX="$HOME/ffmpeg" tools/package/make_dmg.sh "${{ needs.version.outputs.ver }}"
+      - name: Debug symbols
+        run: |
+          cmake --build build-release --target debug_symbols_zip
+          mv "build-release/symbols_v${{ needs.version.outputs.ver }}.zip" "build-release/symbols_v${{ needs.version.outputs.ver }}_macos-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symbols_v${{ needs.version.outputs.ver }}_macos-${{ matrix.arch }}
+          path: build-release/symbols_v*_macos-*.zip
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 90 }}
+          if-no-files-found: error
+      - name: ccache statistics
+        if: always()
+        run: ccache -s
+      - name: Save the release warm cache (nightly only, saved under main so every branch and tag can restore it)
+        if: success() && github.event_name == 'schedule'
+        uses: actions/cache/save@v6
+        with: { path: .ccache, key: "ccache-release-macos-${{ matrix.arch }}-${{ github.run_id }}" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: "macos-dmg-${{ matrix.arch }}"
+          path: build-release/*.dmg
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 0 }}
+
+  linux-parts:
+    name: Linux ${{ matrix.arch }} compile ${{ matrix.part }}/5
+    needs: version
+    if: needs.version.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'linux')
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}   # the package's runner (the oldest supported Ubuntu)
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { arch: [x86_64, arm64], part: [1, 2, 3, 4, 5] } }
+    env:
+      ONAIR_DEBUG_SYMBOLS: "ON"   # -g1 and the target debug_symbols_zip (CMakeLists.txt): the symbols for the debug dumps
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.src }}" }
+      - uses: ./.github/actions/release-setup
+        with: { plat: linux, arch: "${{ matrix.arch }}" }
+      - name: Restore the release warm cache (the nightly run's, from main)
+        uses: actions/cache/restore@v6
+        with: { path: .ccache, key: "ccache-release-linux-${{ matrix.arch }}-${{ github.run_id }}", restore-keys: "ccache-release-linux-${{ matrix.arch }}-" }
+      - name: Compile part ${{ matrix.part }}/5
+        env: { ONAIR_PREBUILD_PART: "${{ matrix.part }}/5", ONAIR_PART_CACHE: "${{ github.workspace }}/.ccache-part" }
+        run: tools/package/build_linux_release.sh "${{ needs.version.outputs.ver }}"
+      - uses: actions/upload-artifact@v7
+        with: { name: "relpart-linux-${{ matrix.arch }}-${{ matrix.part }}", path: .ccache-part, retention-days: 1, compression-level: 0, if-no-files-found: warn, include-hidden-files: true }
+
+  linux:
+    name: Linux ${{ matrix.arch }} packages
+    needs: [version, linux-parts]
+    if: ${{ !cancelled() && needs.version.outputs.skip != 'true' && (github.event_name != 'workflow_dispatch' || inputs.platform == 'all' || inputs.platform == 'linux') }}
+    runs-on: ${{ matrix.os }}
+    env:
+      ONAIR_DEBUG_SYMBOLS: "ON"   # -g1 and the target debug_symbols_zip (CMakeLists.txt): the symbols for the debug dumps
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPRESS: "true"
+    strategy:
+      fail-fast: false   # the other architecture keeps building
+      matrix:
+        include:
+          # built on the oldest Ubuntu that is still supported: a program built on an old system runs on newer ones
+          - { arch: x86_64, os: ubuntu-22.04 }
+          - { arch: arm64, os: ubuntu-22.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ needs.version.outputs.src }}" }   # empty = the ref of the run; the nightly warm-up builds the newest integ-<number>
+      - uses: ./.github/actions/release-setup
+        with: { plat: linux, arch: "${{ matrix.arch }}" }
+      - name: Restore the release warm cache (the nightly run's, from main)
+        uses: actions/cache/restore@v6
+        with: { path: .ccache, key: "ccache-release-linux-${{ matrix.arch }}-${{ github.run_id }}", restore-keys: "ccache-release-linux-${{ matrix.arch }}-" }
+      - name: Download the compile parts
+        uses: actions/download-artifact@v8
+        with: { pattern: "relpart-linux-${{ matrix.arch }}-*", path: relparts }
+      - name: Read the compile parts (read-only ccache stores; the build below is then hits and links)
+        run: |
+          R=""; for d in relparts/*/; do [ -d "$d" ] && R="$R file://$PWD/${d%/}|read-only=true"; done
+          { echo "CCACHE_REMOTE_STORAGE=${R# }"; echo "CCACHE_SECONDARY_STORAGE=${R# }"; } >> "$GITHUB_ENV"; echo "parts:${R:- none}"
+      - name: Build
+        run: tools/package/build_linux_release.sh "${{ needs.version.outputs.ver }}"
+      - name: Save the release warm cache (nightly only, saved under main so every branch and tag can restore it)
+        if: success() && github.event_name == 'schedule'
+        uses: actions/cache/save@v6
+        with: { path: .ccache, key: "ccache-release-linux-${{ matrix.arch }}-${{ github.run_id }}" }
+      - name: "Debug symbols (before Package: the target strips the debug sections from the programs in build/)"
+        run: |
+          cmake --build build --target debug_symbols_zip
+          mv "build/symbols_v${{ needs.version.outputs.ver }}.zip" "build/symbols_v${{ needs.version.outputs.ver }}_linux-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: symbols_v${{ needs.version.outputs.ver }}_linux-${{ matrix.arch }}
+          path: build/symbols_v*_linux-*.zip
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 90 }}
+          if-no-files-found: error
+      - name: Package
+        run: |
+          cd build && cpack -G DEB
+          SRC="$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/tools/package/make_portable_linux.sh" "$PWD" "$PWD"
+      - name: "AppImage (one file; OnAir updates it in place without root)"
+        run: |
+          set -eu
+          case "$(uname -m)" in x86_64) AT=x86_64 ;; aarch64) AT=aarch64 ;; *) echo "no appimagetool for $(uname -m)"; exit 1 ;; esac
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-$AT.AppImage"
+          chmod +x /tmp/appimagetool
+          printf '#!/bin/sh\nexec /tmp/appimagetool --appimage-extract-and-run "$@"\n' > /tmp/appimagetool-run; chmod +x /tmp/appimagetool-run
+          cd build && APPIMAGETOOL=/tmp/appimagetool-run "$GITHUB_WORKSPACE/tools/package/make_appimage.sh" "$PWD"/onair-*-portable.tar.gz "$PWD"
+      - name: Smoke test (the portable package starts, draws one frame and exits) and size report
+        run: |
+          set -eu
+          tools/release/retry.sh sudo apt-get install -y -o Acquire::Retries=5 xvfb libgl1-mesa-dri
+          T=$(ls build/onair-*-portable.tar.gz); mkdir -p smoke && tar xzf "$T" -C smoke
+          D=$(ls -d smoke/onair-*-portable)
+          export HOME="$PWD/smoke/home"; mkdir -p "$HOME"
+          timeout 180 xvfb-run -a -s "-screen 0 1280x800x24" "$D/bin/onair" --hidden --mute --no-first-run --shot "$PWD/smoke/shot.png"
+          test "$(stat -c %s smoke/shot.png)" -gt 10000
+          dpkg-deb -I build/onair_*.deb | head -12
+          { echo "### Linux ${{ matrix.arch }} sizes"; echo '```'; ls -l build/onair_*.deb build/onair-*-portable.tar.gz build/OnAir-*.AppImage; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: "linux-${{ matrix.arch }}"
+          path: "build/onair_*.deb\nbuild/onair-*-portable.tar.gz\nbuild/OnAir-*.AppImage"
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 0 }}
+
+  publish:
+    name: Attach to the release
+    # macOS/Linux first; Windows attaches in attach-windows (long cross build, must not block the beta).
+    needs: [version, macos, linux]
+    if: (startsWith(github.ref, 'refs/tags/v') || (startsWith(github.ref, 'refs/heads/release-') && github.event_name == 'push')) && needs.version.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { pattern: "macos-dmg-*", path: dist, merge-multiple: true }
+      - uses: actions/download-artifact@v8
+        with: { pattern: "linux-*", path: dist, merge-multiple: true }
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BETA: ${{ needs.version.outputs.beta }}
+          TAG: ${{ needs.version.outputs.tag }}
+          BASE: ${{ needs.version.outputs.base }}
+        run: |
+          set -euo pipefail
+          # SHA256SUMS: the checksums of every package, for the update check's fallback when api.github.com is blocked but github.com works
+          # (users behind a mirror). The Windows files are added by the attach-windows job.
+          (cd dist && sha256sum * | grep -v ' SHA256SUMS$' > SHA256SUMS)
+          # One beta per version. A new push deletes the previous beta, including its tag, before publishing the replacement.
+          # An official tag deletes that beta too, so the finished release is the one people are offered.
+          prefix="v${BASE}-beta"
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName -q '.[].tagName' | while read -r t; do
+            [ -n "$t" ] || continue
+            [ "$t" = "$TAG" ] && continue
+            case "$t" in
+              "$prefix"|"$prefix."*) gh release delete "$t" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" ;;
+            esac
+          done
+          if [ "$BETA" = "true" ]; then
+            notes="Test build of ${BASE} (${GITHUB_SHA}). This replaces the previous beta. The finished release is still to come."
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            else
+              gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+                --title "OnAir ${BASE} beta" --notes "$notes" --prerelease --draft   # a draft until Windows and the APK are attached
+            fi
+          else
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber \
+              || gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "OnAir ${TAG}" --generate-notes --draft   # a draft: it goes public only once every asset is attached
+          fi
+
+  attach-windows:
+    name: Attach Windows to the release
+    needs: [version, publish, windows, windows-installer]
+    if: |
+      (startsWith(github.ref, 'refs/tags/v') || (startsWith(github.ref, 'refs/heads/release-') && github.event_name == 'push')) &&
+      needs.windows-installer.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: windows-x64, path: dist }
+      - name: Upload Windows zip and installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # add the Windows checksums to the SHA256SUMS the publish job attached
+          mkdir -p sums
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p SHA256SUMS -D sums || : > sums/SHA256SUMS
+          (cd dist && sha256sum *) >> sums/SHA256SUMS
+          gh release upload "$TAG" dist/* sums/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+  # The Docker image (packaging/docker) of a finished release, for amd64 and arm64: ghcr.io/<owner>/onair:<version> and :latest.
+  # Not for betas: they would rebuild it at every push to a release branch. It installs this run's own .deb (packaging/docker/debs).
+  docker:
+    name: Docker image
+    needs: [version, publish]
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-beta') && (needs.publish.result == 'success' || needs.version.outputs.skip == 'true') }}   # a run started by hand on a beta tag must not become :latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8   # this run's own .debs: the release is still a draft here, so its assets cannot be downloaded anonymously
+        with: { pattern: "linux-*", path: packaging/docker/debs, merge-multiple: true }
+      - id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/onair" >> "$GITHUB_OUTPUT"   # registry names are lower case
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1   # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069   # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6   # v4.7.0
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ github.token }}" }
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc   # v7.4.0
+        with:
+          context: packaging/docker
+          platforms: linux/amd64,linux/arm64
+          build-args: ONAIR_VERSION=${{ needs.version.outputs.ver }}
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ needs.version.outputs.ver }}
+            ${{ steps.img.outputs.name }}:latest

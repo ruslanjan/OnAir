@@ -11,7 +11,7 @@ fn never(_: &Settings, _: &Settings) -> bool {
     false
 }
 
-/// Every row of the window.
+/// The rows of the first sections (`rows_more` has the others).
 pub fn rows() -> Vec<Row> {
     vec![
         Row {
@@ -285,6 +285,10 @@ pub fn rows() -> Vec<Row> {
             keys: "callsign station",
             differs: |s, d| s.station.callsign != d.station.callsign,
             ui: |ui, s| {
+                if s.prefs.streamer {
+                    ui.weak("hidden (streamer mode)");
+                    return;
+                }
                 let mut call = s.station.callsign.clone();
                 if ui
                     .add(egui::TextEdit::singleline(&mut call).desired_width(120.0))
@@ -300,6 +304,10 @@ pub fn rows() -> Vec<Row> {
             keys: "latitude longitude locator station",
             differs: |s, d| s.station.position != d.station.position,
             ui: |ui, s| {
+                if s.prefs.streamer {
+                    ui.weak("hidden (streamer mode)");
+                    return;
+                }
                 let (mut lat, mut lon) = s.station.position.unwrap_or((0.0, 0.0));
                 let mut known = s.station.position.is_some();
                 ui.horizontal(|ui| {

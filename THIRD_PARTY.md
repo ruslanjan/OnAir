@@ -4,6 +4,8 @@ OnAir is released under the **GNU General Public License v3.0 or later** (see [L
 
 OnAir name and logo © 2026 Kristijonas Adomaitis. All rights reserved; the logo is not covered by the GPL licence of the source code.
 
+In RustyAirSDR the upstream C++ program is in `legacy/` and is not built. The paths in the "Where used" column (`core/`, `app/`, `third_party/`, `tests/` and others) are under `legacy/`; `rust/` stays at the root. The crates.io crates of the Rust program (`onair-rs/`) and their licences are in [onair-rs/THIRD_PARTY.md](onair-rs/THIRD_PARTY.md).
+
 How to read the "How" column: **vendored** means the source is in this repository and compiled into OnAir; **ported / re-implemented / read** means OnAir's own code was written from that project's source or documentation (file headers name the project); **linked** means a library OnAir is built against; **loaded at run time** means the user installs it and OnAir finds it, it is not shipped.
 
 ## The list
@@ -262,18 +264,18 @@ Links: [Unicode ISO 8859-10 and ISO 8859-14 mappings](https://www.unicode.org/Pu
 
 Nothing found is GPL-2.0-only code or a non-commercial licence inside the OnAir binary. What was decided for each point of the audit:
 
-1. **DRA decoder (CDR sound). Not shipped, no source here.** The decoder of maliwen2015 (https://github.com/maliwen2015/ffmpeg_cavs_dra, MIT as published; it sits inside ffmpeg-7.1.2_cavs_dra.patch, state of 2026-08-14, head eb94ceb) was vendored before; where it first came from is not stated there and the patent status of DRA / DRA+ is not verified. So it is now an add-on the user installs (loaded at run time like mbelib and the HDC library): this repository holds only the loader and tools/addons/dra (a script that fetches the source and a CMake file that builds libonair_dra). docs/CODECS.md has the steps.
-2. **third_party/sddc_fx3/SDDC_FX3.img (RX888 firmware). Kept.** The SDDC project itself distributes this exact image (145868 bytes) as the release asset of https://github.com/renardspark/SDDC_Driver/releases/tag/v2.0.0 under MIT (firmware source: https://github.com/ik1xpv/ExtIO_sddc, SDDC_FX3). The Cypress/Infineon FX3 SDK object code inside is redistributable on FX3 devices under that SDK's licence, which we could not read in full. It is loaded into the radio's RAM and never linked. The note shipped beside it says how to download the image yourself instead.
-3. **acarsdec (core/src/acars). Closed.** acarsdec's `msk.c` is under the GNU Library GPL version 2 only, which cannot be combined into a GPL-3 work. The OnAir MSK demodulator was a close translation of it (same loop constants and structure), so it was re-written from the ARINC 618 description: a half-sine matched filter at the bit boundaries, a decision-directed carrier reference and an early-late bit clock. The parity repair was restructured and gives identical results on 20000 random corruptions. CRC-16/KERMIT, the odd-parity rule, the syndrome table and the frame layout are facts of ARINC 618 / standard algorithms. acarsdec stays in the credits for the documented formats.
-4. **iridium-toolkit (core/src/iridium). Kept, licence unknown.** The repository has no licence file. OnAir's C++ was written from the facts of the air interface (bit layouts, BCH polynomials, field meanings), which are not copyrightable, not from copied code. The owner may ask muccc to add a licence.
-5. **SDRplay API (core/src/source/sdrplay_api_min.h). Closed.** The file contains only the binary interface the library needs (struct layouts, constants, signatures: interoperability facts) in OnAir's own names and wording; a header note says so. No SDRplay header, comment text or library is shipped.
-6. **tests/data/drm. Kept as test inputs.** Cells recorded from the Dream project's sample recordings, terms not stated. They are used only by the test suite and are in no release package.
-7. **Packaging notices. Done.** Every release package carries THIRD_PARTY.md, LICENSE, the LICENSES folder and docs/LICENSE-NOTICES-BINARIES.md (licence of each bundled library and the source offer for the LGPL ones).
+1. **DRA decoder (CDR sound). Not shipped, no source here.** The decoder of maliwen2015 (https://github.com/maliwen2015/ffmpeg_cavs_dra, MIT as published; it sits inside ffmpeg-7.1.2_cavs_dra.patch, state of 2026-08-14, head eb94ceb) was vendored before; where it first came from is not stated there and the patent status of DRA / DRA+ is not verified. So it is now an add-on the user installs (loaded at run time like mbelib and the HDC library): this repository holds only the loader and legacy/tools/addons/dra (a script that fetches the source and a CMake file that builds libonair_dra). legacy/docs/CODECS.md has the steps.
+2. **legacy/third_party/sddc_fx3/SDDC_FX3.img (RX888 firmware). Kept.** The SDDC project itself distributes this exact image (145868 bytes) as the release asset of https://github.com/renardspark/SDDC_Driver/releases/tag/v2.0.0 under MIT (firmware source: https://github.com/ik1xpv/ExtIO_sddc, SDDC_FX3). The Cypress/Infineon FX3 SDK object code inside is redistributable on FX3 devices under that SDK's licence, which we could not read in full. It is loaded into the radio's RAM and never linked. The note shipped beside it says how to download the image yourself instead.
+3. **acarsdec (legacy/core/src/acars). Closed.** acarsdec's `msk.c` is under the GNU Library GPL version 2 only, which cannot be combined into a GPL-3 work. The OnAir MSK demodulator was a close translation of it (same loop constants and structure), so it was re-written from the ARINC 618 description: a half-sine matched filter at the bit boundaries, a decision-directed carrier reference and an early-late bit clock. The parity repair was restructured and gives identical results on 20000 random corruptions. CRC-16/KERMIT, the odd-parity rule, the syndrome table and the frame layout are facts of ARINC 618 / standard algorithms. acarsdec stays in the credits for the documented formats.
+4. **iridium-toolkit (legacy/core/src/iridium). Kept, licence unknown.** The repository has no licence file. OnAir's C++ was written from the facts of the air interface (bit layouts, BCH polynomials, field meanings), which are not copyrightable, not from copied code. The owner may ask muccc to add a licence.
+5. **SDRplay API (legacy/core/src/source/sdrplay_api_min.h). Closed.** The file contains only the binary interface the library needs (struct layouts, constants, signatures: interoperability facts) in OnAir's own names and wording; a header note says so. No SDRplay header, comment text or library is shipped.
+6. **legacy/tests/data/drm. Kept as test inputs.** Cells recorded from the Dream project's sample recordings, terms not stated. They are used only by the test suite and are in no release package.
+7. **Packaging notices. Done.** Every release package carries THIRD_PARTY.md, LICENSE, the LICENSES folder and legacy/docs/LICENSE-NOTICES-BINARIES.md (licence of each bundled library and the source offer for the LGPL ones).
 8. **rtl_433 and multimon-ng** are GPL-2.0 projects; the files read carry "version 2 or any later version", so they are compatible. If a future port reads a file without "or later", stop and check it first.
 9. **Rust workspace.** The crates under rust/ use no outside crates (only each other), so there is no crate licence to list. Each crate now states `license = "GPL-3.0-or-later"` in its Cargo.toml (the example plug-in and the SDK crate say CC0-1.0).
-10. **Still open, with what was tried: [docs/LICENCE-OPEN-ITEMS.md](docs/LICENCE-OPEN-ITEMS.md).** codec2 varicode.c (header names a non-existent GPL 2.1, identical upstream), the Cypress FX3 SDK terms behind SDDC_FX3.img, who recorded the voice_listen sample phrase, and the files that really derive from the third-party set listed in docs/PROVENANCE.md section 4. Phil Karn's Reed-Solomon files are resolved: LGPL, upstream ships the 2.1 text.
+10. **Still open, with what was tried: [legacy/docs/LICENCE-OPEN-ITEMS.md](legacy/docs/LICENCE-OPEN-ITEMS.md).** codec2 varicode.c (header names a non-existent GPL 2.1, identical upstream), the Cypress FX3 SDK terms behind SDDC_FX3.img, who recorded the voice_listen sample phrase, and the files that really derive from the third-party set listed in legacy/docs/PROVENANCE.md section 4. Phil Karn's Reed-Solomon files are resolved: LGPL, upstream ships the 2.1 text.
 10. **OpenAIP data (CC BY-NC)** and **OpenCelliD (CC BY-SA)** are named in the app but never bundled; the user downloads them under their own terms.
-11. **Still open for the owner.** The macOS app bundles Homebrew's FFmpeg, which is configured with --enable-gpl and links GPL libraries such as x264 and x265 (GPL-2.0, some "or later", some not); the dylibs should be replaced by the LGPL build of tools/package/build_ffmpeg.sh (as on Linux) once it also has the decoders macOS needs. The FFmpeg decoders for H.264, H.265, AAC and AC-3 are patent-licensed codecs; they are free software for copyright but patent licences are the user's matter, as with FFmpeg everywhere.
+11. **Still open for the owner.** The macOS app bundles Homebrew's FFmpeg, which is configured with --enable-gpl and links GPL libraries such as x264 and x265 (GPL-2.0, some "or later", some not); the dylibs should be replaced by the LGPL build of legacy/tools/package/build_ffmpeg.sh (as on Linux) once it also has the decoders macOS needs. The FFmpeg decoders for H.264, H.265, AAC and AC-3 are patent-licensed codecs; they are free software for copyright but patent licences are the user's matter, as with FFmpeg everywhere.
 
 ## Notices that must be kept
 
@@ -293,7 +295,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ### SDDC firmware and driver (MIT)
 
-Copyright (c) 2017-2020 Oscar Steila ik1xpv (ExtIO_sddc); SDDC_Driver by renardspark. The full MIT text is in `third_party/sddc_fx3/LICENSE-SDDC_Driver.txt`.
+Copyright (c) 2017-2020 Oscar Steila ik1xpv (ExtIO_sddc); SDDC_Driver by renardspark. The full MIT text is in `legacy/third_party/sddc_fx3/LICENSE-SDDC_Driver.txt`.
 
 ### Icom IC-R8600 I/Q driver (MIT)
 
@@ -333,19 +335,19 @@ Copyright 2026 David Reid. No attribution is required; it is given here anyway.
 
 ### stb libraries (MIT or public domain)
 
-Sean Barrett and contributors; the notices are in the headers `third_party/imgui/imstb_*.h`.
+Sean Barrett and contributors; the notices are in the headers `legacy/third_party/imgui/imstb_*.h`.
 
 ### codec2 (LGPL-2.1)
 
-Copyright David Rowe and the codec2 contributors. The licence text is `third_party/codec2/COPYING` (also `LICENSES/LGPL-2.1.txt`). The sources of the release OnAir ships are in `third_party/codec2/src`; replace the shared library with your own build as described in [docs/CODECS.md](docs/CODECS.md).
+Copyright David Rowe and the codec2 contributors. The licence text is `legacy/third_party/codec2/COPYING` (also `LICENSES/LGPL-2.1.txt`). The sources of the release OnAir ships are in `legacy/third_party/codec2/src`; replace the shared library with your own build as described in [legacy/docs/CODECS.md](legacy/docs/CODECS.md).
 
 ### dump978 / uat_fec (GPL-2.0-or-later, LGPL)
 
-Copyright 2015 Oliver Jowett; the Reed-Solomon routines are Copyright 2003 Phil Karn, KA9Q (LGPL). The headers stay in `third_party/uat_fec/*` and `core/src/uat/uat_decode.c`; the GPL-2.0 text is `LICENSES/GPL-2.0.txt`. As "version 2 or (at your option) any later version", it is combined here under GPL-3.0-or-later.
+Copyright 2015 Oliver Jowett; the Reed-Solomon routines are Copyright 2003 Phil Karn, KA9Q (LGPL). The headers stay in `legacy/third_party/uat_fec/*` and `legacy/core/src/uat/uat_decode.c`; the GPL-2.0 text is `LICENSES/GPL-2.0.txt`. As "version 2 or (at your option) any later version", it is combined here under GPL-3.0-or-later.
 
 ### etisnoop (GPL-3.0-or-later)
 
-Copyright (C) 2014 CSP Innovazione nelle ICT s.c.a r.l., (C) 2015 Data Path, (C) 2018 Matthias P. Braendli. Kept in `core/src/dab/dab_fig.cpp`.
+Copyright (C) 2014 CSP Innovazione nelle ICT s.c.a r.l., (C) 2015 Data Path, (C) 2018 Matthias P. Braendli. Kept in `legacy/core/src/dab/dab_fig.cpp`.
 
 ### libhackrf (BSD-3-Clause)
 
@@ -365,4 +367,4 @@ Map data (c) OpenStreetMap contributors, available under the Open Database Licen
 
 ## Changing this list
 
-Edit `tools/credits_data.tsv`, then run `python3 tools/gen_credits.py`. It rewrites this file, `docs/credits-for-website.md` and the table shown in the program (`app/panels/credits_data.h`); people are in `tools/contributors.tsv`. `tests/app/test_credits.cpp` fails when a field is empty.
+Edit `tools/credits_data.tsv`, then run `python3 tools/gen_credits.py`. It rewrites this file, `legacy/docs/credits-for-website.md` and the table shown in the program (`legacy/app/panels/credits_data.h`); people are in `tools/contributors.tsv`. `legacy/tests/app/test_credits.cpp` fails when a field is empty.

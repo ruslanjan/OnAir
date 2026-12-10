@@ -123,3 +123,61 @@ fn offset_is_snapped_and_clamped() {
     app.set_offset(5e6);
     assert_eq!(app.s.offset, 1.2e6);
 }
+
+#[test]
+fn a_mode_change_keeps_the_frequency() {
+    use crate::settings::{SourceType, default_frequency};
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx);
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+    let adsb = onair_core::ModeId("adsb");
+    assert!(onair_modes::registry::info(adsb).is_some());
+    // a radio: the centre and the offset stay
+    app.s.source.kind = SourceType::RtlTcp;
+    (app.s.center, app.s.offset) = (433.5e6, 20e3);
+    app.s.mode = adsb;
+    app.mode_changed();
+    assert_eq!((app.s.center, app.s.offset), (433.5e6, 20e3));
+    // the test signal that follows the mode is made at the frequency of its mode
+    app.s.source.kind = SourceType::TestSignal;
+    app.s.source.test_follows_mode = true;
+    app.mode_changed();
+    assert_eq!((app.s.center, app.s.offset), (default_frequency(adsb), 0.0));
+}
+
+#[test]
+fn commands_palette_and_panel_windows() {
+    use super::palette::Action;
+    use super::view_menu::Cmd;
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut run = |app: &mut OnAirApp| {
+        let mut out = ctx.run_ui(input(), |ui| app.ui(ui, &mut frame));
+        out.textures_delta.clear();
+    };
+    // the view goes back to its defaults; the frequency stays
+    (app.s.zoom, app.s.show_left, app.s.auto_range, app.s.center) = (8.0, false, false, 433e6);
+    app.run_cmd(&ctx, Cmd::ResetView);
+    assert_eq!((app.s.zoom, app.s.show_left, app.s.auto_range, app.s.center), (1.0, true, true, 433e6));
+    // the palette lists commands, windows and modes, and runs them
+    let items = app.palette_items();
+    for kind in ["Command", "Tab", "Window", "Mode"] {
+        assert!(items.iter().any(|i| i.kind == kind), "{kind}");
+    }
+    app.extras.palette.toggle();
+    run(&mut app);
+    assert!(app.extras.palette.open);
+    app.run_action(&ctx, Action::Panel("audio_recorder".into()));
+    app.run_action(&ctx, Action::Mode(onair_core::ModeId("adsb")));
+    assert_eq!(app.s.mode.0, "adsb");
+    assert!(app.s.open_panels.contains("audio_recorder"));
+    // the window of the panel is below the menu bar and the tab row
+    run(&mut app);
+    run(&mut app);
+    let top = app.extras.panel_top;
+    assert!(top > 40.0, "{top}");
+    let r = ctx.memory(|m| m.area_rect(egui::Id::unique(("platform-panel", "audio_recorder")))).expect("the window");
+    assert!(r.top() >= top - 0.5, "window {r:?}, top {top}");
+}

@@ -7,6 +7,7 @@ pub mod about;
 pub mod cleanup_popup;
 pub mod codecs;
 pub mod decodes;
+pub mod freq_entry;
 pub mod icons;
 pub mod mode_picker;
 pub mod outputs;

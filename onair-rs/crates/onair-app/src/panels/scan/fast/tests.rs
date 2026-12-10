@@ -24,3 +24,19 @@ fn columns_take_the_highest_bin() {
     let c = columns(&t, &t.max, 101.0, 101.5, 4);
     assert!(c.iter().all(|v| *v == -20.0));
 }
+
+#[test]
+fn tune_selects_a_mode_that_fits_the_channel() {
+    use super::table::tune_mode;
+    let id = |hz, hint| onair_modes::registry::lookup(tune_mode(hz, hint)).map(|d| d.info.name);
+    assert_eq!(id(98.0e6, "WFM broadcast"), Some("FM broadcast"));
+    // a digital channel outside the broadcast band is not FM broadcast
+    assert_eq!(id(428.85e6, "digital"), Some("Digital voice (auto)"));
+    assert_eq!(tune_mode(446.0e6, "NFM voice (keyed)"), "nfm");
+    assert_eq!(tune_mode(121.5e6, "AM"), "am");
+    assert_eq!(tune_mode(121.5e6, ""), "am");
+    assert_eq!(tune_mode(600e6, "wide digital (DAB/TV/LTE)"), "nfm");
+    for m in ["fm", "am", "nfm"] {
+        assert!(onair_modes::registry::lookup(m).is_some(), "{m}");
+    }
+}

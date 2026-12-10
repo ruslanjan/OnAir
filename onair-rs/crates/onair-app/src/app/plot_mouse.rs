@@ -103,7 +103,8 @@ impl OnAirApp {
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Help);
             }
-        } else if (resp.clicked_by(PointerButton::Primary) || resp.dragged_by(PointerButton::Primary))
+        } else if (if self.s.prefs.double_click_tunes { resp.double_clicked_by(PointerButton::Primary) } else { resp.clicked_by(PointerButton::Primary) }
+            || resp.dragged_by(PointerButton::Primary))
             && let Some(p) = resp.interact_pointer_pos()
         {
             self.set_offset(axis.freq(p.x) - band.center);
@@ -131,7 +132,12 @@ impl OnAirApp {
                 view = view.panned(band, -f64::from(steps) * PAN_PER_NOTCH * axis.view.rate, max_zoom);
             } else {
                 let steps = wheel_steps(&mut self.wheel_acc, w.lines, w.points, POINTS_PER_STEP);
-                self.tune_steps(steps);
+                if self.s.prefs.wheel_zooms {
+                    // Settings > Spectrum and waterfall: the wheel zooms
+                    view = view.zoom_at(band, 1.25f32.powi(steps), at, max_zoom);
+                } else {
+                    self.tune_steps(steps);
+                }
             }
         }
         self.set_view(view);

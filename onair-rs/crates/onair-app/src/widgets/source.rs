@@ -27,6 +27,8 @@ pub struct DeviceLists {
     pub rtl: Option<Vec<(u32, String)>>,
     pub sdr: Option<Vec<onair_sdr::DeviceInfo>>,
     pending: Option<Receiver<Lists>>,
+    /// The user pushed Refresh: show how many radios the search found.
+    asked: bool,
 }
 
 impl DeviceLists {
@@ -67,6 +69,21 @@ impl DeviceLists {
                 Err(TryRecvError::Empty) => {}
             }
         }
+    }
+
+    /// Refresh from the button: the result shows beside the button.
+    pub fn refresh_asked(&mut self) {
+        self.asked = true;
+        self.refresh();
+    }
+
+    /// The text beside the Refresh button.
+    pub fn note(&self) -> Option<String> {
+        if self.busy() {
+            return Some("looking…".to_owned());
+        }
+        let n = self.rtl.as_ref().map_or(0, Vec::len) + self.sdr.as_ref().map_or(0, Vec::len);
+        (self.asked && n > 0).then(|| format!("{n} found"))
     }
 
     pub fn busy(&self) -> bool {
@@ -156,7 +173,10 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
                 .add(egui::TextEdit::singleline(&mut f.device_args).id_salt("sdr-device-args").hint_text("arguments").desired_width(140.0));
             out.apply_source |= enter(&r);
             if ui.add_enabled(!text.lists.busy(), egui::Button::new("Refresh")).on_hover_text("Look for radios again").clicked() {
-                text.lists.refresh();
+                text.lists.refresh_asked();
+            }
+            if let Some(n) = text.lists.note() {
+                ui.weak(n);
             }
         }
         SourceType::TestSignal => {
@@ -221,9 +241,12 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
                 .on_hover_text("Look for RTL-SDR dongles on USB again")
                 .clicked()
             {
-                text.lists.refresh();
+                text.lists.refresh_asked();
             }
-            if text.lists.rtl.as_ref().is_some_and(Vec::is_empty) {
+            if let Some(n) = text.lists.note() {
+                ui.weak(n);
+            }
+            if !text.lists.busy() && text.lists.rtl.as_ref().is_some_and(Vec::is_empty) {
                 ui.weak("none found").on_hover_text(if cfg!(windows) {
                     "Plug the dongle in. On Windows, install the WinUSB driver for it with Zadig."
                 } else {
