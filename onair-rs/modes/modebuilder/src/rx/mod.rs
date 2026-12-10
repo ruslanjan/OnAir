@@ -4,8 +4,8 @@
 //! (envelope, frequency discriminator or carrier loop), matched filter, Gardner symbol clock with
 //! cubic interpolation, adaptive level slicer (FSK / ASK) or decision-directed PSK carrier loop,
 //! then the frame engine: every polarity / PSK rotation and line-code phase is searched for the
-//! sync word, and the frame after it is decoded. Port of core/src/modebuilder/rx.cpp (without the
-//! Signal view).
+//! sync word, and the frame after it is decoded. Port of core/src/modebuilder/rx.cpp. The
+//! Signal view is in `sigview.rs`.
 
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -107,6 +107,8 @@ pub struct Core {
     loop_int: f64,
     y_prev: Cf,
     since_open: u32,
+    /// The last symbols, for the Signal view.
+    sig: sigview::SigBuf,
     // slicer
     lo: f64,
     hi: f64,
@@ -189,6 +191,7 @@ impl Core {
             loop_int: 0.0,
             y_prev: Cf::default(),
             since_open: 0,
+            sig: sigview::SigBuf::default(),
             lo: -1.0,
             hi: 1.0,
             cph: 0.0,
@@ -321,6 +324,7 @@ impl Core {
         self.loop_int = 0.0;
         self.y_prev = Cf::default();
         self.since_open = 0;
+        self.sig.clear();
         self.lo = -1.0;
         self.hi = 1.0;
         self.cph = 0.0;
@@ -435,4 +439,6 @@ impl Core {
 }
 
 mod demod;
+mod sigview;
+pub use sigview::{BINS, SignalView};
 mod engine;

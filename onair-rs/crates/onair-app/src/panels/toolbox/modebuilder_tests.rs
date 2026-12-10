@@ -117,3 +117,35 @@ fn a_saved_test_signal_decodes_as_a_recording_and_exports() {
     draw(&mut p, &Station::default());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_signal_view_of_a_test_goes_into_the_definition() {
+    use super::modebuilder_signal::{can_apply, lines};
+    let dir = temp_dir("mb-sig");
+    let mut p = ModeBuilderPanel::new(dir.clone());
+    let st = Station::default();
+    for (name, text) in EXAMPLES {
+        let d = parse_definition(text).def;
+        let g = GenSet { frames: 12, snr_db: 30.0, cfo_hz: if name.contains("fsk4") { 300.0 } else { 0.0 }, ..GenSet::default() };
+        let r = run_generated(&d, &g, 4);
+        assert!(r.signal.have && r.signal.resolved, "{name}: {:?}", r.signal);
+        assert!(lines(&r.signal)[0].contains("level clusters found"), "{name}");
+        p.set_text(text);
+        if can_apply(&r.signal) {
+            p.use_measured(&r.signal);
+            let after = parse_definition(&p.s.text);
+            assert!(after.ok, "{name}: {:?}", p.issues);
+            assert!((after.def.offset_hz - d.offset_hz - r.signal.offset_hz).abs() <= 0.5, "{name}");
+            if name.contains("fsk4") {
+                assert!((after.def.offset_hz - d.offset_hz - 300.0).abs() < 60.0, "{}", after.def.offset_hz);
+                assert!((after.def.deviation_hz - r.signal.deviation_hz).abs() <= 0.5);
+            }
+        } else {
+            assert!(name.contains("ook"), "{name}");
+        }
+        // The window draws the histogram or the constellation.
+        p.job.lock().unwrap().result = Some(r);
+        draw(&mut p, &st);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

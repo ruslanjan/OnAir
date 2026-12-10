@@ -11,6 +11,7 @@ use egui::{Color32, RichText, Ui};
 use onair_mode_modebuilder::def::FieldType;
 use onair_mode_modebuilder::frames::{Frame, hex_bytes};
 use onair_mode_modebuilder::signal::{GenOptions, Rng, generate, random_frame};
+use onair_mode_modebuilder::rx::SignalView;
 use onair_mode_modebuilder::{Definition, rx};
 use onair_core::{Complex32, Source};
 use onair_source::{FileOptions, IqFileSource, IqWriter};
@@ -64,6 +65,8 @@ pub(super) struct TestResult {
     pub(super) frames: Vec<Frame>,
     /// The definition that decoded them (for the table and the exports).
     pub(super) def: Definition,
+    /// The Signal view of the receiver at the end of the test.
+    pub(super) signal: SignalView,
 }
 
 fn random_frames(d: &Definition, n: usize, seed: u32) -> Vec<Vec<u8>> {
@@ -81,6 +84,7 @@ pub(super) fn run_generated(d: &Definition, g: &GenSet, seed: u32) -> TestResult
         core.feed(c);
         frames.extend(core.take());
     }
+    let signal = core.signal_view();
     core.flush();
     frames.extend(core.take());
     let good = frames.iter().filter(|f| f.good()).count();
@@ -99,6 +103,7 @@ pub(super) fn run_generated(d: &Definition, g: &GenSet, seed: u32) -> TestResult
         false_frames: good - matched,
         frames,
         def: d.clone(),
+        signal,
     }
 }
 
@@ -132,6 +137,7 @@ pub(super) fn run_recording(d: &Definition, path: &Path, rate: f64, offset: f64)
             }
         }
     }
+    let signal = core.signal_view();
     core.flush();
     frames.extend(core.take());
     let st = core.stats();
@@ -145,6 +151,7 @@ pub(super) fn run_recording(d: &Definition, path: &Path, rate: f64, offset: f64)
         ),
         frames,
         def: d.clone(),
+        signal,
         ..TestResult::default()
     })
 }
