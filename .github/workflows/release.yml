@@ -1,0 +1,116 @@
+# Release: a tag "v*" (or a manual run with a tag) builds the Rust program (onair-rs/) for
+# Windows, Linux (x86_64 and aarch64, e.g. a Raspberry Pi 4/5) and macOS (Apple silicon),
+# and uploads the archives to the GitHub release of that tag. The release is made if it is not there.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build and publish (for example v0.1.0); the tag must exist'
+        required: true
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_NET_RETRY: "10"
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025,     target: x86_64-pc-windows-msvc,    archive: zip }
+          - { os: ubuntu-24.04,     target: x86_64-unknown-linux-gnu,  archive: tar.gz }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, archive: tar.gz }
+          - { os: macos-15,         target: aarch64-apple-darwin,      archive: tar.gz }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the system packages (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -o Acquire::Retries=5
+          sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          save-if: false
+      - name: Build (release)
+        working-directory: onair-rs
+        run: cargo build --release --locked -p onair-app -p onair-cli -p onair-remote
+      - name: Package
+        run: |
+          set -euo pipefail
+          # the program names come from Cargo, so a rename of a [[bin]] needs no change here
+          bins=$(cd onair-rs && cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name=="onair-app" or .name=="onair-cli" or .name=="onair-remote")
+                     | .targets[] | select(.kind[]=="bin") | .name')
+          app=$(cd onair-rs && cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name=="onair-app") | .targets[] | select(.kind[]=="bin") | .name' | head -1)
+          exe=""; [ "$RUNNER_OS" = "Windows" ] && exe=".exe"
+          name="${app}-${TAG}-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          for b in $bins; do cp "onair-rs/target/release/$b$exe" "dist/$name/"; done
+          for f in README.md LICENSE ADDITIONAL-TERMS.md NOTICE.md THIRD_PARTY.md TRADEMARKS.md CONTRIBUTORS.md; do
+            [ -f "$f" ] && cp "$f" "dist/$name/"
+          done
+          [ -f onair-rs/THIRD_PARTY.md ] && cp onair-rs/THIRD_PARTY.md "dist/$name/THIRD_PARTY-rust.md"
+          [ -d LICENSES ] && cp -r LICENSES "dist/$name/"
+          cd dist
+          if [ "${{ matrix.archive }}" = zip ]; then
+            7z a -tzip "$name.zip" "$name" >/dev/null; out="$name.zip"
+          else
+            tar czf "$name.tar.gz" "$name"; out="$name.tar.gz"
+          fi
+          rm -rf "$name"
+          if command -v sha256sum >/dev/null; then sha256sum "$out" > "$out.sha256"; else shasum -a 256 "$out" > "$out.sha256"; fi
+          ls -l
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: dist-*
+          merge-multiple: true
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ls -l dist
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes --verify-tag
+          fi
+          gh release upload "$TAG" dist/* --clobber
