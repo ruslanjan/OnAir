@@ -1,4 +1,4 @@
-# The Rust program (onair-rs/): build, tests and clippy on Linux, and a build check on Windows.
+# The Rust program (onair-rs/): build and tests on Linux, clippy (a fixed Rust version) on Linux, and a build check on Windows.
 # The quick gate (lint, licences, credits, the 512-line rule) is gate.yml.
 name: Rust
 
@@ -30,14 +30,12 @@ defaults:
 
 jobs:
   linux:
-    name: Linux (build, test, clippy)
+    name: Linux (build, test)
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 150   # build about 15 min, tests about 60 min (cold cache)
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
       - name: Install the system packages (ALSA, xkbcommon, GL)
         run: |
           sudo apt-get update -o Acquire::Retries=5
@@ -51,8 +49,29 @@ jobs:
         run: cargo build --release --workspace --locked
       - name: Test (release)
         run: cargo test --release --workspace --locked
+
+  clippy:
+    name: Linux (clippy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # A fixed version: a new stable Rust adds new lints, and the gate must not fail on a day with no change.
+      # Move it forward on purpose, in its own commit, with the fixes for the new lints.
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - name: Install the system packages (ALSA, xkbcommon, GL)
+        run: |
+          sudo apt-get update -o Acquire::Retries=5
+          sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          key: clippy
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy
-        run: cargo clippy --release --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   windows:
     name: Windows (build)
