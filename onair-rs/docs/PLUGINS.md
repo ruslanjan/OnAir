@@ -116,6 +116,27 @@ Each plugin is a folder that contains `plugin.toml`. The program looks in these 
 When two folders contain the same plugin id, the first one is used and the other is reported as "not used".
 Plugins are loaded one time, when the program starts. After you add or change a plugin, start the program again.
 
+### The Plugins window, safe mode and disabled plugins
+
+Tools > Plugins shows the plugins of this run and their state. In this window you can:
+
+* install a plugin from a folder ("Install from a folder..."): the program checks the folder and copies it into the user
+  folder, with the plugin id as the folder name. A copy has limits (500 files, 64 MB, 4 folder levels) and does not
+  follow links;
+* remove a plugin of the user folder;
+* disable or enable a plugin;
+* set safe mode: no plugin is loaded.
+
+Each change has an effect at the next start of the program. The window writes the file `state.toml` in the user folder:
+
+```toml
+safe_mode = false
+disabled = ["example_tone"]
+```
+
+You can also change this file in a text editor. If the program cannot read the file, it loads no plugin.
+`rustyairsdr-cli --list-plugins` shows the plugins that were not loaded.
+
 ## 4. The manifest
 
 `plugin.toml` is a [TOML](https://toml.io) file. A field that the program does not know is ignored.

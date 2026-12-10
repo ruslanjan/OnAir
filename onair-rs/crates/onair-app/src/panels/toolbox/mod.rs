@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! More tool windows of the C++ program: Insights, SSB conversations, the
-//! Mode Builder, passive radar, SatNOGS transmitters, the nRF24 /
+//! Mode Builder, Plugins, passive radar, SatNOGS transmitters, the nRF24 /
 //! ESP32 radio tool and the trunking follower. Each tool has its own file
 //! (or folder) here; the back ends are in the crates.
 
@@ -22,6 +22,9 @@ mod modebuilder_run;
 mod modebuilder_signal;
 #[cfg(test)]
 mod modebuilder_tests;
+mod plugins;
+#[cfg(test)]
+mod plugins_tests;
 mod radar;
 #[cfg(test)]
 mod radar_tests;
@@ -42,6 +45,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
         Box::new(insights::InsightsPanel::new(dir.clone())),
         Box::new(ssb::SsbPanel::new(dir.clone())),
         Box::new(modebuilder::ModeBuilderPanel::new(dir.clone())),
+        Box::new(plugins::PluginsPanel::new()),
         Box::new(radar::RadarPanel::new(dir.clone())),
         Box::new(satnogs::SatnogsPanel::new(dir.clone())),
         Box::new(esp32::Esp32Panel::new()),

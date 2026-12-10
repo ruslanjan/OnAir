@@ -24,6 +24,7 @@
 #![forbid(unsafe_code)]
 
 pub mod codec;
+pub mod manage;
 pub mod manifest;
 pub mod mode;
 mod output;
@@ -31,10 +32,12 @@ pub mod paths;
 mod runtime;
 mod set;
 mod slots;
+pub mod state;
 
 pub use codec::WasmDecoder;
 pub use manifest::{ABI, Manifest};
 pub use mode::WasmReceiver;
 pub use paths::{PluginDir, system_dirs, user_plugin_dir};
 pub use runtime::{Code, RUNTIME_ENV, Runtime};
-pub use set::{Plugin, PluginSet, Rejected, install_system, installed, report};
+pub use set::{Plugin, PluginSet, Rejected, Skipped, install_system, installed, report};
+pub use state::State;
