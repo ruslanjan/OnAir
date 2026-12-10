@@ -14,6 +14,8 @@ pub mod backup;
 pub mod bandplan;
 pub mod export;
 pub mod freqdb;
+pub mod freqdb_user;
+pub mod gallery;
 pub mod history;
 pub mod known;
 pub mod listfmt;

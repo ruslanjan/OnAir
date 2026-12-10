@@ -31,6 +31,12 @@ impl OnAirApp {
             self.s.source.device_args = args.to_owned();
         }
         self.more.show = opts.show.clone();
+        // a panel window for a screenshot: --show panel:store_frequencies
+        if let Some(id) = opts.show.as_deref().and_then(|s| s.strip_prefix("panel:"))
+            && self.panels.iter().any(|p| p.id() == id)
+        {
+            self.s.open_panels.insert(id.to_owned());
+        }
         self.apply_show(opts.show.as_deref().unwrap_or(""));
         self.show_tab(opts.show.as_deref());
         if let Some(bands) = &opts.sweep

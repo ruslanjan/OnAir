@@ -27,6 +27,7 @@ use std::sync::Arc;
 mod capture_panel;
 mod doctor_panel;
 mod labs;
+mod labs_bits;
 mod rfi_panel;
 
 use capture_panel::*;
@@ -78,6 +79,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
             job: None,
             res: None,
             msg: String::new(),
+            bits: Default::default(),
         }),
         Box::new(ProtoLabPanel {
             sh: sh.clone(),
