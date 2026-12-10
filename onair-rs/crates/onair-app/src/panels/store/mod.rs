@@ -4,7 +4,7 @@
 //! The panels of the platform package `store` (onair-store); see
 //! `docs/PLATFORM_PLAN.md`. Only that package edits this file.
 //!
-//! History, Sessions, Memories, Frequencies, Band plans, Presets, Backup and Data packs.
+//! History, Sessions, Memories, Frequencies, Images, Band plans, Presets, Backup and Data packs.
 //! The data folder is `onair_store::default_root()`. Nothing touches the
 //! disk before a panel is used or the engine starts (the store opens then).
 //! Long work (queries, exports, backups, file saves) runs on threads; the
@@ -35,6 +35,10 @@ mod freq_form;
 #[cfg(test)]
 mod freq_tests;
 mod frequencies;
+mod gallery;
+mod gallery_io;
+#[cfg(test)]
+mod gallery_tests;
 mod history;
 mod memories;
 mod memory_star;
@@ -58,6 +62,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
         Box::new(SessionsPanel::new(sh.clone())),
         Box::new(MemoriesPanel::new(sh.clone())),
         Box::new(FrequenciesPanel::new(sh.clone())),
+        Box::new(gallery::GalleryPanel::new(sh.clone())),
         Box::new(BandPlansPanel::new(sh.clone())),
         Box::new(PresetsPanel::new(sh.clone())),
         Box::new(BackupPanel::new(sh.clone())),
