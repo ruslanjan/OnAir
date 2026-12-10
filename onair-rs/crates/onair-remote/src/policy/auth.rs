@@ -55,7 +55,7 @@ pub fn extract_token(auth: &str, ws_protocols: &str) -> String {
 /// The text of an even number of hexadecimal digits (at most 256 bytes).
 fn hex_text(hex: &str) -> Option<String> {
     let h = hex.as_bytes();
-    if h.is_empty() || h.len() % 2 != 0 || h.len() > 512 {
+    if h.is_empty() || !h.len().is_multiple_of(2) || h.len() > 512 {
         return None;
     }
     let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
