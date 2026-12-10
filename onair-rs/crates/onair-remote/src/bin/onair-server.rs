@@ -271,7 +271,9 @@ fn main() -> ExitCode {
         eprintln!("rustyairsdr-server: token {}", n.api.token);
     }
     if n.api.on && n.api.lan && !policy::token_usable(&n.api.token) {
-        eprintln!("rustyairsdr-server: --lan needs --token of 16 characters or more (or --new-token)");
+        eprintln!(
+            "rustyairsdr-server: --lan needs --token of 16 characters or more (or --new-token)"
+        );
         return ExitCode::from(2);
     }
     n.mcp_on_api |= a.mcp_on_api;

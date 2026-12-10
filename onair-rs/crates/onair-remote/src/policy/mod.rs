@@ -11,8 +11,8 @@ mod auth;
 mod events;
 
 pub use auth::{
-    authorise, endpoint_list, extract_token, json_num, json_string, new_token, parse_route,
-    path_refused, token_equal, token_usable,
+    WS_BEARER, WS_PROTOCOL, authorise, endpoint_list, extract_token, json_num, json_string,
+    new_token, parse_route, path_refused, query_has_token, token_equal, token_usable,
 };
 pub use events::{event_line, json_time, metrics_text, rigctl_handle};
 
