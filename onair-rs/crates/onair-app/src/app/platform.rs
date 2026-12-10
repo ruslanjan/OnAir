@@ -199,6 +199,7 @@ impl OnAirApp {
 
     /// Do what the panels asked for.
     pub(super) fn apply_requests(&mut self, req: Requests) {
+        crate::panels::iq_request::post(req.record_iq);
         for id in req.open {
             self.open_panel(id);
         }

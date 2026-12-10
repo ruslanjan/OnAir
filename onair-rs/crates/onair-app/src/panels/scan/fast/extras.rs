@@ -41,7 +41,6 @@ pub(in crate::panels::scan) struct Extras {
     pub dropped: u64,
 }
 
-
 /// Name the signal at `freq_hz` in `x` (centre `centre_hz`, rate `rate_hz`).
 pub(in crate::panels::scan) fn name_signal(freq_hz: f64, bw_hz: f64, centre_hz: f64, rate_hz: f64, x: &[Complex32]) -> Label {
     let off = freq_hz - centre_hz;

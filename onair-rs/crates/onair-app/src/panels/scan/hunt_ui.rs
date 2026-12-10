@@ -57,6 +57,8 @@ pub(super) struct HuntRun {
     /// When the signal went (the hang runs from then).
     pub quiet_since: Option<f64>,
     pub t0: Option<Instant>,
+    /// The hunt asked the recorder for an IQ recording ("Rec IQ").
+    pub rec_iq: bool,
 }
 
 impl HuntRun {
@@ -221,6 +223,7 @@ impl ScannerPanel {
                     {
                         self.open_in_rx(cx, c.freq_hz, &c.mode);
                     }
+                    self.rec_button(ui, cx);
                 });
             });
         });

@@ -9,6 +9,8 @@
 use super::*;
 use egui::{Color32, RichText};
 
+#[path = "hunt_rec.rs"]
+mod hunt_rec;
 #[path = "hunt_ui.rs"]
 mod hunt_ui;
 use hunt_ui::{HuntRun, HuntSaved};
@@ -187,6 +189,7 @@ impl Panel for ScannerPanel {
                 }
                 ScanEvent::Hit(r) => {
                     hunt_pool::on_close(cx.source);
+                    self.rec_hit_closed(cx);
                     if let Some(w) = self.writer() {
                         w.write(r.clone());
                     }

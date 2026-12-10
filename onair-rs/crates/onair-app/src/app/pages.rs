@@ -27,7 +27,11 @@ pub(super) type SubTab = (&'static str, &'static str, Show);
 pub(super) const SCAN_TABS: &[SubTab] = &[
     ("Sweep", "Sweep a frequency range: traces of the whole range and a list of the channels found", Show::Panel("scan_fastscan", None)),
     ("Hunt", "Scan a channel list: stop on a signal, lockouts, hit log", Show::Panel("scan_scanner", None)),
-    ("Channels", "The listening set: several channels of the captured band at the same time, with mute, solo and record", Show::Panel("scan_channels", None)),
+    (
+        "Channels",
+        "The listening set: several channels of the captured band at the same time, with mute, solo and record",
+        Show::Panel("scan_channels", None),
+    ),
     ("Radios", "The radio that scans, and what each radio family can do", Show::Panel("scan_radios", None)),
     ("Lists", "The channel lists of the hunt", Show::Panel("scan_lists", None)),
     ("Log", "Every hit of the sweep and the hunt", Show::Panel("scan_log", None)),
