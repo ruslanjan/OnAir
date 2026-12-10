@@ -45,22 +45,37 @@ impl ParamsPanel {
             return changed;
         }
         egui::ScrollArea::vertical().id_salt("params-scroll").auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new(("params", mode.0)).num_columns(2).striped(true).show(ui, |ui| {
-                let shown = limit.unwrap_or(params.len()).min(params.len());
+            // a phone screen is too narrow for two columns: the name, then the control below it
+            let narrow = super::sheet::area(ui.ctx()).is_some();
+            let shown = limit.unwrap_or(params.len()).min(params.len());
+            let mut rows = |ui: &mut Ui| {
                 for p in &params[..shown] {
                     if self.seen.get(&p.key) != Some(&p.value) {
                         self.seen.insert(p.key.clone(), p.value.clone());
                         self.local.insert(p.key.clone(), p.value.clone());
                     }
                     let value = self.local.entry(p.key.clone()).or_insert_with(|| p.value.clone());
-                    ui.label(&p.label).on_hover_text(&p.key);
                     let salt = ("param", mode.0, p.key.as_str());
-                    if param_widget(ui, salt, &p.kind, value) {
-                        changed.push((p.key.clone(), value.clone()));
+                    if narrow {
+                        ui.add(egui::Label::new(&p.label).wrap()).on_hover_text(&p.key);
+                        if ui.horizontal_wrapped(|ui| param_widget(ui, salt, &p.kind, value)).inner {
+                            changed.push((p.key.clone(), value.clone()));
+                        }
+                        ui.add_space(4.0);
+                    } else {
+                        ui.label(&p.label).on_hover_text(&p.key);
+                        if param_widget(ui, salt, &p.kind, value) {
+                            changed.push((p.key.clone(), value.clone()));
+                        }
+                        ui.end_row();
                     }
-                    ui.end_row();
                 }
-            });
+            };
+            if narrow {
+                rows(ui);
+            } else {
+                egui::Grid::new(("params", mode.0)).num_columns(2).striped(true).show(ui, rows);
+            }
             if let Some(l) = limit
                 && params.len() > l
             {
