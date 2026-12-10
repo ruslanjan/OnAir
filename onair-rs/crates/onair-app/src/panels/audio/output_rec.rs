@@ -5,13 +5,20 @@
 
 use super::*;
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct OutputSaved {
     device: String,
     on: bool,
     volume: f32,
     cleanup: CleanupSettings,
+}
+
+impl Default for OutputSaved {
+    fn default() -> Self {
+        // full volume: 0 was "not set", and the window changed it when it opened
+        OutputSaved { device: String::new(), on: false, volume: 1.0, cleanup: CleanupSettings::default() }
+    }
 }
 
 #[derive(Default)]
@@ -78,14 +85,14 @@ impl Panel for OutputPanel {
                     Err(e) => self.error = e,
                 }
             }
-            if self.saved.volume <= 0.0 {
-                self.saved.volume = 1.0;
-            }
             if ui
                 .add(egui::Slider::new(&mut self.saved.volume, 0.0..=2.0).text("volume"))
                 .changed()
             {
-                self.listen.ctl().set_volume(self.saved.volume);
+                if self.saved.volume <= 0.0 {
+                self.saved.volume = 1.0; // an old file: 0 was "not set"
+            }
+            self.listen.ctl().set_volume(self.saved.volume);
             }
             if ui.button("Mute the main audio").clicked() {
                 cx.send(Command::SetMute(true));
@@ -122,9 +129,7 @@ impl Panel for OutputPanel {
             self.saved = s;
             self.saved.cleanup = self.saved.cleanup.clone().clamped();
             self.listen.set_cleanup(self.saved.cleanup.clone());
-            if self.saved.volume > 0.0 {
-                self.listen.ctl().set_volume(self.saved.volume);
-            }
+            self.listen.ctl().set_volume(self.saved.volume);
             self.want_on = self.saved.on;
         }
     }

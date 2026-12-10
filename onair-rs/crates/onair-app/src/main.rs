@@ -13,6 +13,7 @@ mod cpu_windows;
 mod engine_slot;
 mod format;
 mod panels;
+mod prefs;
 mod receivers;
 mod settings;
 mod shot;

@@ -67,6 +67,8 @@ impl OnAirApp {
                 // button); each window a step from the last, so none hides another
                 .default_pos([380.0 + 28.0 * (n % 10) as f32, 150.0 + 28.0 * (n % 10) as f32])
                 .resizable(true)
+                // a window cannot go over the menu bar and the tab row
+                .constrain_to(below(ctx.content_rect(), self.extras.panel_top))
                 .show(ctx, |ui| p.ui(ui, &mut cx));
             if !open {
                 self.s.open_panels.remove(&id);
@@ -227,4 +229,13 @@ impl OnAirApp {
             self.send(c);
         }
     }
+}
+
+/// `rect` without the part above `top` (when that leaves a usable area).
+fn below(rect: egui::Rect, top: f32) -> egui::Rect {
+    let mut r = rect;
+    if top > r.top() && top < r.bottom() - 200.0 {
+        r.min.y = top;
+    }
+    r
 }

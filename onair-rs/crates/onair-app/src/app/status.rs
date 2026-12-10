@@ -154,7 +154,9 @@ impl OnAirApp {
                 ui.colored_label(ui.visuals().error_fg_color, e);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.monospace(format!("{} UTC", time_of_day_utc(std::time::SystemTime::now())));
+                let p = &self.s.prefs;
+                ui.monospace(format!("{} {}", time_of_day_utc(p.clock_time(std::time::SystemTime::now())), p.zone_text()))
+                    .on_hover_text("The clock. View > Time selects UTC or local time.");
                 // the clock moves once per second even when the receiver stops
                 ui.ctx().request_repaint_after(Duration::from_secs(1));
             });

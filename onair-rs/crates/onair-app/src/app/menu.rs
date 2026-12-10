@@ -37,6 +37,7 @@ impl OnAirApp {
     pub(super) fn menu(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
+                self.file_start_item(ui);
                 if ui.button("Open IQ file…").clicked() {
                     ui.close();
                     self.open_file();
@@ -88,6 +89,7 @@ impl OnAirApp {
                 ui.radio_value(&mut self.s.theme, Theme::Dark, "Dark");
                 ui.radio_value(&mut self.s.theme, Theme::Light, "Light");
                 ui.separator();
+                self.view_items(ui);
                 ui.checkbox(&mut self.s.peak_hold, "Peak hold");
                 if ui.button("Reset peak hold").clicked() {
                     self.spectrum.reset_peak();
@@ -146,6 +148,7 @@ impl OnAirApp {
                 }
             });
             ui.menu_button("Help", |ui| {
+                self.help_items(ui);
                 if ui.button("Voice codecs…").clicked() {
                     ui.close();
                     self.codecs_window.open = true;

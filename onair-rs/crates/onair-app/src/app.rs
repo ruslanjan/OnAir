@@ -15,6 +15,8 @@ mod central;
 mod link;
 mod menu;
 mod more;
+mod options;
+mod palette;
 mod pages;
 mod platform;
 mod plot_mouse;
@@ -23,6 +25,7 @@ mod right;
 mod settings_window;
 mod side;
 mod status;
+mod view_menu;
 mod whole_span;
 
 use crate::engine_slot::EngineSlot;
@@ -195,6 +198,8 @@ pub struct OnAirApp {
     starred: bool,
     /// The Identify tool of the plot is on: a click identifies a signal.
     identify_tool: bool,
+    /// The command palette and the other commands of the menus.
+    extras: view_menu::Extras,
     /// Decodes that came since the mode was chosen (the status bar).
     decode_count: u64,
     /// The number of this receiver (1..=4), see `crate::receivers`.
@@ -274,6 +279,7 @@ impl OnAirApp {
             memories_in: Vec::new(),
             starred: false,
             identify_tool: false,
+            extras: view_menu::Extras::default(),
             decode_count: 0,
             rx_id,
             silenced: false,
@@ -295,38 +301,6 @@ impl OnAirApp {
             app.spawn_engine(start);
         }
         app
-    }
-
-    /// The options for screenshots: the tab, the radio and a sweep.
-    fn apply_options(&mut self, opts: &Options) {
-        if let Some(t) = &opts.tab {
-            let (w, sub) = t.split_once('/').unwrap_or((t.as_str(), ""));
-            if let Some(w) = Workspace::ALL.into_iter().find(|x| x.name().eq_ignore_ascii_case(w)) {
-                self.s.workspace = w;
-            }
-            let pick = |tabs: &[pages::SubTab]| tabs.iter().find(|x| x.0.eq_ignore_ascii_case(sub)).map(|x| x.0.to_owned());
-            if let Some(n) = pick(pages::SCAN_TABS) {
-                self.s.scan_tab = n;
-            } else if let Some(n) = pick(pages::HAM_TABS) {
-                self.s.ham_tab = n;
-            }
-        }
-        if opts.device.as_deref() == Some("rtlusb") {
-            // the RTL-SDR on USB (screenshots of its Radio settings)
-            self.s.source.kind = SourceType::RtlUsb;
-        } else if let Some(d) = &opts.device {
-            let (driver, args) = d.split_once(':').unwrap_or((d.as_str(), ""));
-            self.s.source.kind = SourceType::Device;
-            self.s.source.device_driver = driver.to_owned();
-            self.s.source.device_args = args.to_owned();
-        }
-        self.more.show = opts.show.clone();
-        if let Some(bands) = &opts.sweep
-            && let Some(p) = self.panels.iter_mut().find(|p| p.id() == "scan_fastscan")
-        {
-            let text = serde_json::json!({ "profile": { "name": "Custom", "bands": bands, "min_dur_s": 0.0 }, "start_on_load": true });
-            p.load(&text.to_string());
-        }
     }
 
     fn band(&self) -> Band {
@@ -426,10 +400,12 @@ impl eframe::App for OnAirApp {
         }
         self.poll();
         self.cpu.sample();
+        self.shortcuts(&ctx);
 
         Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
 
         Panel::top("workspace-tabs").show(ui, |ui| workspace_tabs(ui, &mut self.s));
+        self.extras.panel_top = ui.available_rect_before_wrap().top();
         if self.s.workspace == Workspace::Rx {
             self.rx_page(ui);
         } else {
@@ -441,13 +417,15 @@ impl eframe::App for OnAirApp {
         self.settings_ui(&ctx);
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
+        self.palette_ui(&ctx);
 
         self.sync();
 
         let polling = self.poll_until.is_some_and(|t| Instant::now() < t);
         if self.snap.running || polling {
             let tap = self.repaint_tap && self.snap.running && !polling;
-            ctx.request_repaint_after(if tap { FRAME_WITH_TAP } else { FRAME });
+            let hidden = ctx.input(|i| i.viewport().minimized == Some(true) || i.viewport().focused == Some(false));
+            ctx.request_repaint_after(self.s.prefs.frame_period(if tap { FRAME_WITH_TAP } else { FRAME }, hidden));
         }
         if let Some(shot) = &mut self.shot {
             shot.tick(&ctx);
@@ -470,29 +448,6 @@ impl eframe::App for OnAirApp {
     }
 }
 
-
-#[cfg(test)]
-impl OnAirApp {
-    fn waterfall_width(&self) -> usize {
-        self.waterfall.width()
-    }
-
-    pub(crate) fn test_add_panel(&mut self, p: Box<dyn PlatformPanel>, open: bool) {
-        if open {
-            self.s.open_panels.insert(p.id().to_owned());
-        }
-        self.panels.push(p);
-    }
-
-    /// Decodes as if the engine gave them this frame (no engine in tests).
-    pub(crate) fn test_push_decodes(&mut self, d: Vec<Decode>) {
-        self.frame_decodes = d;
-    }
-
-    pub(crate) fn test_panel_state(&self) -> (Hz, Option<String>) {
-        (self.s.offset, self.panels.last().and_then(|p| p.save()))
-    }
-}
 
 #[cfg(test)]
 mod mouse_tests;
