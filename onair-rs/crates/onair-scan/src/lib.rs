@@ -26,6 +26,7 @@ pub mod scanner;
 pub mod sched;
 pub mod sweep;
 pub mod trigger;
+pub mod trunkfollow;
 pub mod trunkpool;
 pub mod util;
 pub mod watchlist;

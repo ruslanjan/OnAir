@@ -11,6 +11,8 @@ pub mod kin;
 pub mod layers;
 pub mod locator;
 pub mod passes;
+pub mod satnogs;
+pub mod satnogs_fetch;
 pub mod sched;
 pub mod tiles;
 pub mod track;

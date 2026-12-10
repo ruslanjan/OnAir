@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 mod grant;
 mod plan;
 mod pool;
+mod pool_end;
 mod pool_grant;
 mod pool_tick;
 

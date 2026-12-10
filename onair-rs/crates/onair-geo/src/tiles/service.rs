@@ -352,6 +352,12 @@ impl Drop for TileService {
 // exchange; it is the provider without C build tools (as in modes/tvcore).
 #[allow(deprecated)]
 pub fn http_get(url: &str, user_agent: &str, timeout: Duration) -> Result<Vec<u8>, String> {
+    http_get_limited(url, user_agent, timeout, MAX_TILE_BYTES)
+}
+
+/// HTTP(S) GET with rustls (ring) of a body of at most `max_bytes`, bounded in time.
+#[allow(deprecated)]
+pub fn http_get_limited(url: &str, user_agent: &str, timeout: Duration, max_bytes: u64) -> Result<Vec<u8>, String> {
     use ureq::tls::{TlsConfig, TlsProvider};
     let tls = TlsConfig::builder()
         .provider(TlsProvider::Rustls)
@@ -373,11 +379,11 @@ pub fn http_get(url: &str, user_agent: &str, timeout: Duration) -> Result<Vec<u8
     let mut body = Vec::new();
     resp.into_body()
         .into_reader()
-        .take(MAX_TILE_BYTES + 1)
+        .take(max_bytes.saturating_add(1))
         .read_to_end(&mut body)
         .map_err(|e| e.to_string())?;
-    if body.len() as u64 > MAX_TILE_BYTES {
-        return Err("tile too large".into());
+    if body.len() as u64 > max_bytes {
+        return Err("the answer is too large".into());
     }
     Ok(body)
 }

@@ -20,11 +20,14 @@ pub mod capture;
 pub mod df;
 pub mod doctor;
 pub mod fingerprint;
+pub mod insight;
 pub mod job;
 pub mod protolab;
+pub mod radar;
 pub mod rfi;
 pub mod selfcal;
 pub mod signallab;
+pub mod ssbconv;
 pub mod util;
 
 pub use capture::{CaptureBuffer, CaptureKind, CaptureTap, IqClip};
