@@ -7,17 +7,7 @@ use super::*;
 
 /// CRC-24Q (polynomial 0x1864CFB, init 0).
 pub fn crc24q(p: &[u8]) -> u32 {
-    let mut c = 0u32;
-    for &b in p {
-        c ^= (b as u32) << 16;
-        for _ in 0..8 {
-            c <<= 1;
-            if c & 0x100_0000 != 0 {
-                c ^= 0x186_4CFB;
-            }
-        }
-    }
-    c & 0xFF_FFFF
+    onair_fec::crc::CRC24_Q.bytes(p)
 }
 
 /// What an RTCM 3 message type carries.

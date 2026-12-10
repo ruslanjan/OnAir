@@ -218,18 +218,8 @@ pub fn sik_crc16(p: &[u8]) -> u16 {
     c
 }
 
-pub(super) fn crc16_ibm_msb(p: &[u8], mut c: u16) -> u16 {
-    for &b in p {
-        c ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x8005
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+pub(super) fn crc16_ibm_msb(p: &[u8], c: u16) -> u16 {
+    onair_fec::crc::CRC16_CMS.update(u32::from(c), p) as u16
 }
 
 pub(super) fn golay_check(v: u32) -> u32 {

@@ -38,18 +38,7 @@ pub fn uart(s: &mut Vec<u8>, b: u8) {
 // ---------------------------------------------------------------- iMet-1 / iMet-4
 
 pub(super) fn imet_crc(d: &[u8]) -> u16 {
-    let mut c: u16 = 0x1D0F;
-    for &b in d {
-        c ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_AUG_CCITT.bytes(d) as u16
 }
 
 impl Default for Imet {
@@ -279,18 +268,7 @@ pub fn imet_bits(t: &Truth) -> Vec<u8> {
 // ---------------------------------------------------------------- MRZ (MP3-H1)
 
 pub fn mrz_crc(d: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in d {
-        c ^= u16::from(b);
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0xA001
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_MODBUS.bytes(d) as u16
 }
 
 /// A 51 byte MRZ frame (f[0..3] = AA BF 35). None when the CRC is wrong.

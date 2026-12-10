@@ -146,16 +146,7 @@ pub fn viterbi_k9(llr: &[f32]) -> Bits {
 
 /// CRC-30 of the first `n` bits (C.S0004 2.1.1.5.1.2: registers start at all ones, the output is inverted).
 pub fn crc30(b: &[u8], n: usize) -> u32 {
-    const POLY: u32 = 0x2030_B9C7;
-    let mut r: u32 = 0x3FFF_FFFF;
-    for &bit in b.iter().take(n) {
-        let fb = ((r >> 29) & 1) ^ u32::from(bit & 1);
-        r = (r << 1) & 0x3FFF_FFFF;
-        if fb != 0 {
-            r ^= POLY;
-        }
-    }
-    !r & 0x3FFF_FFFF
+    onair_fec::crc::Crc::msb(30, 0x2030_B9C7, 0x3FFF_FFFF, 0x3FFF_FFFF).bits(&b[..n.min(b.len())])
 }
 
 /// Bit reversal of an `m` bit value.

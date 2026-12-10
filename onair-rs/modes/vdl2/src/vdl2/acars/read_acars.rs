@@ -436,18 +436,7 @@ pub fn text_position(label: &str, text: &str) -> Option<TextPos> {
 
 /// CRC-16/CCITT-FALSE register (no inversion) of ARINC 622; an intact block leaves 0x1D0F.
 pub fn arinc_crc(p: &[u8], init: u16) -> u16 {
-    let mut crc = init;
-    for &b in p {
-        crc ^= (b as u16) << 8;
-        for _ in 0..8 {
-            crc = if crc & 0x8000 != 0 {
-                (crc << 1) ^ 0x1021
-            } else {
-                crc << 1
-            };
-        }
-    }
-    crc
+    onair_fec::crc::CRC16_XMODEM.update(u32::from(init), p) as u16
 }
 
 pub(super) fn upper_or_digit(s: &[u8]) -> bool {
