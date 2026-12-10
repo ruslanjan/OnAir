@@ -23,6 +23,7 @@ pub mod fingerprint;
 pub mod insight;
 pub mod job;
 pub mod protolab;
+pub mod radar;
 pub mod rfi;
 pub mod selfcal;
 pub mod signallab;
