@@ -8,6 +8,7 @@ Stable and fast. It runs on desktop computers and on simple single-board compute
 <p align="center">
   <a href="https://github.com/ruslanjan/RustyAirSDR/releases"><b>Releases</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/ruslanjan/RustyAirSDR/issues"><b>Report a bug</b></a> &nbsp;·&nbsp;
+  <a href="https://discord.gg/9QaRUskYV"><b>Discord</b></a> &nbsp;·&nbsp;
   <a href="onair-rs/README.md"><b>Build</b></a> &nbsp;·&nbsp;
   <a href="onair-rs/PORT_STATUS.md"><b>Port status</b></a> &nbsp;·&nbsp;
   <a href="LICENSE"><b>Licence (GPL-3.0-or-later)</b></a>

@@ -54,7 +54,8 @@ jobs:
       - name: Install the system packages (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -o Acquire::Retries=5
+          # a list of another supplier (for example packages.microsoft.com) can fail: the Ubuntu lists are sufficient
+          sudo apt-get update -o Acquire::Retries=5 || echo "::warning::apt-get update reported an error"
           sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
@@ -97,7 +98,8 @@ jobs:
       - name: Install the system packages (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -o Acquire::Retries=5
+          # a list of another supplier (for example packages.microsoft.com) can fail: the Ubuntu lists are sufficient
+          sudo apt-get update -o Acquire::Retries=5 || echo "::warning::apt-get update reported an error"
           sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
