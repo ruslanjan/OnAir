@@ -29,8 +29,8 @@ PORTED = {
     "ADS-B": ("adsb", "no coherent slicer"),
     "ACARS": ("acars", "no multi-block reassembly"),
     "AIS": ("ais", "no collision cancelling or satellite mode"),
-    "POCSAG": ("pocsag", "FLEX not yet"),
-    "APRS (AFSK)": ("aprs", "1200 Bd only, no 9600 Bd"),
+    "POCSAG": ("pocsag", "FLEX is the mode flex (modes/pager)"),
+    "APRS (AFSK)": ("aprs", "1200 Bd AFSK, as the C++ row"),
 }
 
 # Each mode crate lists its ported C++ rows in modes/<crate>/PORTED.tsv ("<C++ row name>\t<rust id>").
@@ -273,7 +273,8 @@ def rust_ids():
     # ids built by macros are not visible to the regex: ask the CLI when it is built
     import subprocess
     tdir = os.environ.get("CARGO_TARGET_DIR", os.path.join(RS, "target"))
-    for exe in (os.path.join(tdir, "release", "onair-cli"), os.path.join(tdir, "debug", "onair-cli")):
+    exes = [os.path.join(tdir, prof, name) for name in ("rustyairsdr-cli", "onair-cli") for prof in ("release", "debug")]
+    for exe in exes:
         if os.path.exists(exe):
             try:
                 out = subprocess.run([exe, "--list-modes"], capture_output=True, text=True, timeout=60).stdout

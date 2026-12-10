@@ -5,7 +5,7 @@ and `core/src/engine/modes.cpp` / `app/panels/modeui.cpp` (to guess each family'
 run `python3 onair-rs/tools/port_status.py` after a mode is registered.
 The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C++ program, kept as the porting reference.
 
-**407 of 409 C++ modes done.**
+**409 of 409 C++ modes done.**
 
 * **Rust id**: the id of a ported mode (`ModeId` in `crates/onair-modes`). For a todo row it is a suggestion (the
   name made into a key); a mode agent may pick a better short key, but it must be unique, lower case, `[a-z0-9_]`.
@@ -229,7 +229,7 @@ The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C
 | Two-way Radio | Voice inversion scrambler | 801 | `voice_inversion_scrambler` | done | core/src/w1a | modes/sarsat |
 | Two-way Radio | DCR (Japan digital convenience radio) | 782 | `dcr` | done | core/src/x40 | modes/x40a |
 | Cellular & Rail | End of train (AAR EOT/HOT) | 405 | `eot` | done | core/src/avroad | modes/hfdl |
-| Cellular & Rail | Cell towers | 32 | `cell_towers` | todo | core/src/cell |  |
+| Cellular & Rail | Cell towers | 32 | `lte` | done | core/src/cell | modes/cell |
 | Cellular & Rail | 5G NR cells | 57 | `nr` | done | core/src/nr | modes/cell |
 | Cellular & Rail | NB-IoT cells | 69 | `nbiot` | done | core/src/nbiot | modes/cell |
 | Cellular & Rail | GSM-R | 39 | `gsmr` | done | core/src/gsmr | modes/cell |
@@ -242,7 +242,7 @@ The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C
 | Cellular & Rail | EBICab / Eurobalise (needs a user test) | 207 | `ebicab` | done | core/src/ebicab | modes/cell |
 | Pagers | ERMES paging | 409 | `ermes` | done | core/src/avroad | modes/hfdl |
 | Pagers | MOBITEX | 910 | `mobitex` | done | core/src/mobitex | modes/pager |
-| Pagers | POCSAG | 23 | `pocsag` | done | core/src/pager | FLEX not yet |
+| Pagers | POCSAG | 23 | `pocsag` | done | core/src/pager | FLEX is the mode flex (modes/pager) |
 | Pagers | FLEX | 23 | `flex` | done | core/src/pager | modes/pager |
 | Pagers | Golay paging (GSC) | 330 | `gsc` | done | core/src/x40 | modes/x40a |
 | Pagers | Multitone Paging | 75 | `multitone_paging` | done | core/src/multitone | modes/pager |
@@ -276,7 +276,7 @@ The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C
 | Mesh & LoRa | DECT NR+ | 600 | `dect_nr` | done | core/src/xlink | modes/halow |
 | Mesh & LoRa | Flipper Zero Sub-GHz chat | 204 | `flipper_chat` | done | core/src/esubghz | modes/zigbee |
 | Radio Control & Drones | RC model PPM (72 MHz) | 881 | `rc_ppm` | done | core/src/x40 | modes/x40b |
-| Radio Control & Drones | ExpressLRS | 360 | `expresslrs` | todo | core/src/rclink |  |
+| Radio Control & Drones | ExpressLRS | 360 | `expresslrs` | done | core/src/rclink | modes/halow |
 | Radio Control & Drones | MAVLink (SiK radio) | 360 | `mavlink_sik_radio` | done | core/src/rclink | modes/halow |
 | Radio Control & Drones | FrSky RC (D8 / D16) | 360 | `frsky_rc_d8_d16` | done | core/src/rclink | modes/halow |
 | Radio Control & Drones | FlySky RC (AFHDS / 2A) | 360 | `flysky_rc_afhds_2a` | done | core/src/rclink | modes/halow |
@@ -341,7 +341,7 @@ The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C
 | Amateur - Voice & Packet | M17 | 31 | `m17` | done | core/src/m17 | modes/general |
 | Amateur - Voice & Packet | D-STAR | 33 | `d_star` | done | core/src/dstar | modes/general |
 | Amateur - Voice & Packet | Yaesu Fusion | 128 | `yaesu_fusion` | done | core/src/fusion | modes/general |
-| Amateur - Voice & Packet | APRS (AFSK) | 24 | `aprs` | done | core/src/packet | 1200 Bd only, no 9600 Bd |
+| Amateur - Voice & Packet | APRS (AFSK) | 24 | `aprs` | done | core/src/packet | 1200 Bd AFSK, as the C++ row |
 | Amateur - Voice & Packet | LoRa APRS | 20 | `lora_aprs` | done | core/src/mesh | modes/mesh |
 | Amateur - Voice & Packet | MeshCom | 20 | `meshcom` | done | core/src/mesh | modes/mesh |
 | Amateur - Voice & Packet | Ham FM repeaters | 343 | `ham_fm_repeaters` | done | core/src/chanvoice | modes/chanvoice |
