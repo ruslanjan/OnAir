@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! Radio-control and mesh link monitor, one protocol per mode: Reticulum / RNode (LoRa, the mesh crate's demodulator: one channel
-//! filter per bandwidth, one demodulator per spreading factor), and the FSK / DSSS links sharing one burst finder over the whole
+//! filter per bandwidth, one demodulator per spreading factor), ExpressLRS (LoRa, implicit header, every hop channel inside the
+//! capture in both IQ polarities: `elrs`), and the FSK / DSSS links sharing one burst finder over the whole
 //! capture (MAVLink on SiK radios, FrSky D8 / D16, FlySky AFHDS / 2A, Futaba S-FHSS, Spektrum DSM2 / DSMX: every hop channel inside
 //! the band is heard). Receive only. Port of core/src/rclink/rc_rx.cpp.
 
@@ -16,6 +17,9 @@ use onair_core::{
 use onair_mode_mesh::phy::{ChanBuf, Channelizer, Demod, Params, RxFrame, auto_ldro};
 
 mod decode;
+mod elrs;
+
+pub use elrs::*;
 
 const BLOCK: usize = 4096;
 const DEV_MAX: usize = 100;
@@ -34,6 +38,17 @@ struct LoraChain {
     ch: Channelizer,
     buf: ChanBuf,
     decs: Vec<Demod>,
+    /// The channel centre, Hz from the reference (the tuned frequency).
+    off_hz: f64,
+    /// The inverted IQ polarity of the same channel (ExpressLRS).
+    inv: Option<InvChain>,
+}
+
+/// The conjugate of a channel's samples, with its own demodulators.
+struct InvChain {
+    buf: ChanBuf,
+    decs: Vec<Demod>,
+    scratch: Vec<Complex32>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -56,6 +71,9 @@ pub struct RcReceiver {
     lora_bw: f64,
     lora_sf: u32,
     sik_kbps: u32,
+    elrs_domain: usize,
+    elrs_phrase: String,
+    elrs: ElrsLink,
     dirty: bool,
     finder: BurstFinder,
     defs: Vec<FskDef>,
@@ -89,6 +107,9 @@ impl RcReceiver {
             lora_bw: 0.0,
             lora_sf: 0,
             sik_kbps: 0,
+            elrs_domain: ELRS_DEFAULT_DOMAIN,
+            elrs_phrase: String::new(),
+            elrs: ElrsLink::default(),
             dirty: true,
             finder: BurstFinder::new(rate, 9.0, 0.08),
             defs: Vec::new(),
@@ -207,9 +228,12 @@ impl RcReceiver {
                         ch,
                         buf: ChanBuf::default(),
                         decs,
+                        off_hz: 0.0,
+                        inv: None,
                     });
                 }
             }
+            ELRS => self.rebuild_elrs(),
             _ => {}
         }
     }
@@ -295,6 +319,7 @@ impl Receiver for RcReceiver {
         self.dirty = true;
         self.sik_tail.clear();
         self.reas.clear();
+        self.elrs = ElrsLink::default();
     }
     fn params(&self) -> Vec<Param> {
         match self.proto {
@@ -317,6 +342,7 @@ impl Receiver for RcReceiver {
                     ),
                 ]
             }
+            ELRS => self.elrs_param_list(),
             SIK => vec![Param::int(
                 "air_kbps",
                 "SiK air speed, kbit/s (0 = all)",
@@ -336,6 +362,7 @@ impl Receiver for RcReceiver {
         p.kind.check(value)?;
         let i = value.trim().parse::<i64>().unwrap_or(0);
         match key {
+            "domain" | "binding_phrase" => self.set_elrs_param(key, value),
             "bandwidth" => {
                 self.lora_bw = match value {
                     "62.5 kHz" => 62_500.0,
@@ -366,6 +393,8 @@ impl Receiver for RcReceiver {
         let t = (center > 0.0 && f.is_finite()).then_some(f);
         if t != self.tuned_hz {
             self.tuned_hz = t;
+            // the ExpressLRS hop channels are placed from the tuned frequency
+            self.dirty |= self.proto == ELRS;
         }
     }
 }
