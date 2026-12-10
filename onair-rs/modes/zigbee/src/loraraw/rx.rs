@@ -182,6 +182,7 @@ impl LoraRawReceiver {
                         more_sync: syncs[1..].to_vec(),
                         ldro: self.cfg.ldro.unwrap_or_else(|| auto_ldro(sf, bw)),
                         crc: true,
+                        implicit_len: None,
                     };
                     Dec {
                         dm: Demod::new(p, fs),

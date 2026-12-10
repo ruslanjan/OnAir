@@ -101,6 +101,35 @@ mod tests {
         );
         assert!(nfm.windows(2).all(|w| w[0].hz <= w[1].hz));
         assert!(known_for_mode("am").iter().any(|e| e.name.contains("CB")));
+        // the channel presets of the C++ two-way radio and AM broadcast screens
+        for hz in [
+            446_006_250,
+            446_093_750,
+            446_193_750,
+            462_562_500,
+            467_562_500,
+        ] {
+            assert!(nfm.iter().any(|e| e.hz == hz), "nfm {hz}");
+        }
+        for hz in [
+            462_550_000,
+            462_675_000,
+            151_820_000,
+            154_570_000,
+            52_525_000,
+        ] {
+            assert!(nfm.iter().any(|e| e.hz == hz), "nfm {hz}");
+        }
+        let am = known_for_mode("am");
+        for hz in [531_000, 999_000, 1_368_000, 1_566_000, 6_050_000, 9_650_000] {
+            assert!(am.iter().any(|e| e.hz == hz), "am {hz}");
+        }
+        assert_eq!(
+            am.iter()
+                .filter(|e| e.name.starts_with("Shortwave"))
+                .count(),
+            14
+        );
         assert!(!known_for_mode("d_star").is_empty());
         assert!(!known_for_mode("time_signals").is_empty());
         assert!(known_for_mode("no-such-mode").is_empty());

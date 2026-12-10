@@ -228,3 +228,28 @@
 98.5|HD Radio (app default)|400|In-band on-channel digital sideband with an FM station|hdr|US|
 @mode drm
 9.5|DRM30 shortwave (app default)|10||drm|GLOBAL|
+
+# The presets of the C++ AM broadcast screen: four medium wave frequencies and the centres of the shortwave broadcast bands
+@mode general
+@category broadcast
+@source ITU Radio Regulations Article 5 (HF broadcasting bands); GE75 medium wave plan (9 kHz raster in Regions 1 and 3)
+@region EU
+0.531|Medium wave 531 kHz|9|AM; medium wave 531-1602 kHz, 9 kHz raster (530-1700 kHz, 10 kHz raster in the Americas)
+0.999|Medium wave 999 kHz|9|AM; medium wave 531-1602 kHz, 9 kHz raster (530-1700 kHz, 10 kHz raster in the Americas)
+1.368|Medium wave 1368 kHz|9|AM; medium wave 531-1602 kHz, 9 kHz raster (530-1700 kHz, 10 kHz raster in the Americas)
+1.566|Medium wave 1566 kHz|9|AM; medium wave 531-1602 kHz, 9 kHz raster (530-1700 kHz, 10 kHz raster in the Americas)
+@region GLOBAL
+2.399|Shortwave broadcast 120 m band|9|AM; band centre, 2300-2498 kHz, 5 kHz raster; tropical zone only; R1 extends to 2498 kHz (2495-2498 R1 only)
+3.3|Shortwave broadcast 90 m band|9|AM; band centre, 3200-3400 kHz, 5 kHz raster; tropical zone only
+3.95|Shortwave broadcast 75 m band|9|AM; band centre, 3900-4000 kHz, 5 kHz raster; Region 1 3950-4000 only; Region 2 none; Region 3 3900-4000
+4.905|Shortwave broadcast 60 m band|9|AM; band centre, 4750-5060 kHz, 5 kHz raster; tropical zone only; 4750-4995 and 5005-5060 kHz (5000-5005 is the standard-frequency service)
+6.05|Shortwave broadcast 49 m band|9|AM; band centre, 5900-6200 kHz, 5 kHz raster
+7.325|Shortwave broadcast 41 m band|9|AM; band centre, 7200-7450 kHz, 5 kHz raster; Regions 1 and 3 7200-7450; Region 2 7300-7400 (7200-7300 is amateur)
+9.65|Shortwave broadcast 31 m band|9|AM; band centre, 9400-9900 kHz, 5 kHz raster; the busiest band
+11.85|Shortwave broadcast 25 m band|9|AM; band centre, 11600-12100 kHz, 5 kHz raster
+13.72|Shortwave broadcast 22 m band|9|AM; band centre, 13570-13870 kHz, 5 kHz raster
+15.45|Shortwave broadcast 19 m band|9|AM; band centre, 15100-15800 kHz, 5 kHz raster
+17.69|Shortwave broadcast 16 m band|9|AM; band centre, 17480-17900 kHz, 5 kHz raster
+18.96|Shortwave broadcast 15 m band|9|AM; band centre, 18900-19020 kHz, 5 kHz raster; narrow band, digital (DRM) trials
+21.65|Shortwave broadcast 13 m band|9|AM; band centre, 21450-21850 kHz, 5 kHz raster
+25.885|Shortwave broadcast 11 m band|9|AM; band centre, 25670-26100 kHz, 5 kHz raster; little used; best around the sunspot maximum

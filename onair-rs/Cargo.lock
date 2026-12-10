@@ -3728,6 +3728,7 @@ name = "onair-modes"
 version = "0.1.0"
 dependencies = [
  "log",
+ "num-complex",
  "onair-ais-phy",
  "onair-core",
  "onair-dsp",

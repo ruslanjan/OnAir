@@ -4,7 +4,11 @@
 use super::*;
 
 fn value(rx: &dyn Receiver, key: &str) -> String {
-    rx.params().into_iter().find(|p| p.key == key).map(|p| p.value).unwrap_or_else(|| panic!("no setting {key}"))
+    rx.params()
+        .into_iter()
+        .find(|p| p.key == key)
+        .map(|p| p.value)
+        .unwrap_or_else(|| panic!("no setting {key}"))
 }
 
 #[test]
@@ -20,7 +24,13 @@ fn nfm_width_presets_and_typed_bandwidth() {
     rx.set_param("width", "6.25 kHz").unwrap();
     assert_eq!(value(&rx, "bandwidth_khz"), "6.25");
     // bad values are refused and change nothing
-    for (k, v) in [("width", "9 kHz"), ("bandwidth_khz", "0"), ("bandwidth_khz", "NaN"), ("squelch", "x"), ("nothing", "1")] {
+    for (k, v) in [
+        ("width", "9 kHz"),
+        ("bandwidth_khz", "0"),
+        ("bandwidth_khz", "NaN"),
+        ("squelch", "x"),
+        ("nothing", "1"),
+    ] {
         assert!(rx.set_param(k, v).is_err(), "{k}={v}");
     }
     assert_eq!(value(&rx, "bandwidth_khz"), "6.25");
@@ -33,10 +43,12 @@ fn nfm_width_presets_and_typed_bandwidth() {
 fn nfm_every_setting_round_trips() {
     let mut rx = NfmReceiver::new();
     for p in rx.params() {
-        rx.set_param(&p.key, &p.value).unwrap_or_else(|e| panic!("{}: {e}", p.key));
+        rx.set_param(&p.key, &p.value)
+            .unwrap_or_else(|e| panic!("{}: {e}", p.key));
         if let onair_core::ParamKind::Choice(options) = &p.kind {
             for o in options {
-                rx.set_param(&p.key, o).unwrap_or_else(|e| panic!("{}={o}: {e}", p.key));
+                rx.set_param(&p.key, o)
+                    .unwrap_or_else(|e| panic!("{}={o}: {e}", p.key));
             }
         }
     }
@@ -45,7 +57,9 @@ fn nfm_every_setting_round_trips() {
 #[test]
 fn nfm_squelch_modes() {
     let mut r = Rng(9);
-    let noise: Vec<Complex32> = (0..48_000).map(|_| Complex32::new(0.05 * r.gauss() as f32, 0.05 * r.gauss() as f32)).collect();
+    let noise: Vec<Complex32> = (0..48_000)
+        .map(|_| Complex32::new(0.05 * r.gauss() as f32, 0.05 * r.gauss() as f32))
+        .collect();
     // off: noise is heard
     let mut rx = NfmReceiver::new();
     rx.set_param("squelch", "Off").unwrap();
@@ -62,7 +76,11 @@ fn nfm_squelch_modes() {
     for w in ["6.25 kHz", "12.5 kHz", "25 kHz"] {
         let mut rx = NfmReceiver::new();
         rx.set_param("width", w).unwrap();
-        assert!(!run(&mut rx, &noise, 4096).status.locked, "{w}: noise {}", rx.noise());
+        assert!(
+            !run(&mut rx, &noise, 4096).status.locked,
+            "{w}: noise {}",
+            rx.noise()
+        );
     }
 }
 
@@ -96,7 +114,10 @@ fn am_ssb_and_fm_settings() {
     ssb.set_param("high_cut_hz", "2400").unwrap();
     ssb.set_param("low_cut_hz", "100").unwrap();
     ssb.reset();
-    assert_eq!((value(&ssb, "low_cut_hz"), value(&ssb, "high_cut_hz")), ("100".into(), "2400".into()));
+    assert_eq!(
+        (value(&ssb, "low_cut_hz"), value(&ssb, "high_cut_hz")),
+        ("100".into(), "2400".into())
+    );
     assert_eq!(ssb.mode(), LSB);
     assert!(ssb.set_param("high_cut_hz", "10").is_err());
 

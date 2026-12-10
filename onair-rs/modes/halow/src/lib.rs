@@ -86,6 +86,23 @@ pub const MODES: &[ModeDef] = &[
     },
     ModeDef {
         info: ModeInfo {
+            id: rclink::ELRS_ID,
+            name: "ExpressLRS",
+            group: RC,
+            blurb: "ExpressLRS RC links on the 900 MHz LoRa rates: link id, rate and hop index from SYNC frames; RC channels only with your own binding phrase (settings). 2.4 GHz FLRC and long-interleaver LoRa are not decodable. Tune the middle of the hop plan (EU868 866.4 MHz)",
+            default_frequency: 866.425e6,
+            sample_rate: rclink::WIDE_RATE,
+            source_rate: rclink::WIDE_RATE,
+            bandwidth: 6.8e6,
+            band_center: 0.0,
+            audio: false,
+            keys: "elrs expresslrs rc drone fpv lora 868 915 433 sync binding phrase hop fhss",
+        },
+        receiver: || Box::new(rclink::receiver(rclink::ELRS_ID)),
+        generator: Some(|| Box::new(rclink::generator(rclink::ELRS_ID))),
+    },
+    ModeDef {
+        info: ModeInfo {
             id: rclink::SIK_ID,
             name: "MAVLink (SiK radio)",
             group: RC,

@@ -24,15 +24,15 @@ REAL = os.path.join(RS, "REAL_SIGNALS.tsv")
 
 # C++ row name -> (Rust ids, note) for the rows the port covers. Keep in step with the MODES of onair-modes.
 PORTED = {
-    "FM": ("fm", "stereo, RDS PS / RT / PI; no RDS error correction"),
-    "AM broadcast": ("am", "AM in the general receiver; no MW / SW presets, no AMSS"),
-    "FM (two-way radio)": ("nfm", "noise squelch; no channel presets"),
-    "General receiver": ("usb, lsb", "NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); WFM mono and CW not yet"),
-    "ADS-B": ("adsb", "no coherent slicer"),
-    "ACARS": ("acars", "no multi-block reassembly"),
-    "AIS": ("ais", "no collision cancelling or satellite mode"),
-    "POCSAG": ("pocsag", "FLEX not yet"),
-    "APRS (AFSK)": ("aprs", "1200 Bd only, no 9600 Bd"),
+    "FM": ("fm", "stereo, RDS PS / RT / PI; RDS burst error correction (1 and 2 bits); no soft or voted correction"),
+    "AM broadcast": ("am", "AM in the general receiver; MW and SW presets are in Known frequencies; AMSS station name and service identifier"),
+    "FM (two-way radio)": ("nfm", "noise squelch; channel presets are in Known frequencies"),
+    "General receiver": ("usb, lsb", "NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); CW and CW-L are the CW detector of usb and lsb, WFM mono is the Mono setting of fm; no DSB and RAW"),
+    "ADS-B": ("adsb", "coherent slicer with sequence estimation, subtraction of a decoded reply (two replies at the same time); no separation slicer"),
+    "ACARS": ("acars", "multi-block reassembly"),
+    "AIS": ("ais", "collision cancelling, satellite mode without the TLE Doppler hints"),
+    "POCSAG": ("pocsag", "FLEX is the mode flex (modes/pager)"),
+    "APRS (AFSK)": ("aprs", "1200 Bd AFSK, as the C++ row"),
 }
 
 # Each mode crate lists its ported C++ rows in modes/<crate>/PORTED.tsv ("<C++ row name>\t<rust id>").
@@ -277,7 +277,7 @@ def rust_ids():
     tdir = os.environ.get("CARGO_TARGET_DIR", os.path.join(RS, "target"))
     ext = ".exe" if os.name == "nt" else ""
     names = ("rustyairsdr-cli", "onair-cli")  # the name of the fork, then the name before the rename
-    for exe in (os.path.join(tdir, prof, n + ext) for prof in ("release", "debug") for n in names):
+    for exe in (os.path.join(tdir, prof, n + ext) for prof in ("release", "ci", "debug") for n in names):
         if os.path.exists(exe):
             try:
                 out = subprocess.run([exe, "--list-modes"], capture_output=True, text=True, timeout=60).stdout

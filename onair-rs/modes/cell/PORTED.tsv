@@ -3,5 +3,5 @@ EBICab / Eurobalise (needs a user test)	ebicab
 UMTS cells	umts
 GSM-R	gsmr
 5G NR cells	nr
-Cell towers (LTE/GSM cell search)	lte
+Cell towers	lte
 NB-IoT cells	nbiot
