@@ -11,7 +11,7 @@ pub fn sigmf_meta(i: &SigmfInfo) -> String {
     g.insert("core:datatype".into(), fmt.sigmf_datatype().into());
     g.insert("core:sample_rate".into(), i.rate.into());
     g.insert("core:version".into(), "1.0.0".into());
-    g.insert("core:recorder".into(), "OnAir".into());
+    g.insert("core:recorder".into(), "RustyAirSDR".into());
     if !i.description.is_empty() {
         g.insert("core:description".into(), i.description.clone().into());
     }
@@ -46,18 +46,13 @@ pub fn sigmf_meta(i: &SigmfInfo) -> String {
     serde_json::to_string_pretty(&Value::Object(root)).unwrap_or_default()
 }
 
-/// Writes `<stem>.sigmf-meta` beside `data` and, when `data` is not itself a
-/// `.sigmf-data` file, a `<stem>.sigmf-data` hard link to it (where the file
-/// system allows). Returns the meta path.
+/// Writes `<stem>.sigmf-meta` beside `data`. When `data` is not itself a
+/// `.sigmf-data` file, the meta names it in `core:dataset`. No second data
+/// file is made (B7: a `.sigmf-data` link beside a `.cs8` file showed as
+/// two files of the same size).
 pub fn write_sigmf_beside(data: &Path, mut info: SigmfInfo) -> std::io::Result<PathBuf> {
     let meta = data.with_extension("sigmf-meta");
-    let is_pair = data
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("sigmf-data"));
-    if !is_pair {
-        let link = data.with_extension("sigmf-data");
-        let _ = std::fs::remove_file(&link);
-        let _ = std::fs::hard_link(data, &link);
+    if !is_sigmf_data(data) {
         info.data_file = data
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -65,6 +60,22 @@ pub fn write_sigmf_beside(data: &Path, mut info: SigmfInfo) -> std::io::Result<P
     }
     std::fs::write(&meta, sigmf_meta(&info))?;
     Ok(meta)
+}
+
+fn is_sigmf_data(p: &Path) -> bool {
+    p.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("sigmf-data"))
+}
+
+/// The data file of a recording to `path`: with SigMF on, the samples go
+/// into `<stem>.sigmf-data` (the format is in the meta file), so the
+/// recording is one SigMF pair; else `path`.
+pub fn data_path(path: &Path, sigmf: bool) -> PathBuf {
+    if sigmf && !is_sigmf_data(path) {
+        path.with_extension("sigmf-data")
+    } else {
+        path.to_path_buf()
+    }
 }
 
 /// The file extension of a recording format.
@@ -256,7 +267,8 @@ impl IqRecorder {
         })
     }
 
-    /// Starts a recording to `path`; the file opens with the first block
+    /// Starts a recording to `path` (to [`data_path`] with SigMF on: see
+    /// [`IqRecStats::path`] for the file); the file opens with the first block
     /// (its rate and centre go into the SigMF file). A change of the sample
     /// rate ends the recording.
     pub fn start(&mut self, path: &Path, o: IqRecOptions) -> Result<(), String> {
@@ -268,6 +280,8 @@ impl IqRecorder {
             | IqFormat::Cf32 { big_endian: false } => o.format,
             other => return Err(format!("{other} cannot be recorded")),
         };
+        // with SigMF on, only the SigMF pair is written (B7)
+        let path = &data_path(path, o.sigmf);
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir).map_err(|e| format!("cannot create the folder: {e}"))?;
         }

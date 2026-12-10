@@ -8,7 +8,7 @@ impl Default for McpOptions {
         McpOptions {
             max_calls_per_minute: 120,
             max_result_bytes: 48 * 1024,
-            server_name: "onair".into(),
+            server_name: "rustyairsdr".into(),
             server_version: env!("CARGO_PKG_VERSION").into(),
         }
     }

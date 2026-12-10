@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! `onair-cli`: decode an IQ recording or a built-in test signal without a UI.
+//! `rustyairsdr-cli`: decode an IQ recording or a built-in test signal without a UI.
 //! Decodes go to stdout (JSON lines with `--json`, text otherwise); a status
 //! line goes to stderr at the end.
 
@@ -20,7 +20,7 @@ mod wav;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "onair-cli",
+    name = "rustyairsdr-cli",
     version,
     about = "Decode an IQ recording or a test signal without a window",
     after_help = onair_core::ATTRIBUTION
@@ -131,7 +131,7 @@ fn main() -> ExitCode {
     if args.list_rtl {
         let v = onair_source::list_rtl_devices();
         if v.is_empty() {
-            eprintln!("onair-cli: no RTL-SDR found on USB");
+            eprintln!("rustyairsdr-cli: no RTL-SDR found on USB");
         }
         for (i, name) in v {
             println!("{i}  {name}");
@@ -139,11 +139,11 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let Some(key) = args.mode.as_deref() else {
-        eprintln!("onair-cli: --mode is required");
+        eprintln!("rustyairsdr-cli: --mode is required");
         return ExitCode::from(2);
     };
     let Some(def) = registry::lookup(key) else {
-        eprintln!("onair-cli: unknown mode \"{key}\" (see --list-modes)");
+        eprintln!("rustyairsdr-cli: unknown mode \"{key}\" (see --list-modes)");
         return ExitCode::from(2);
     };
     let info: &ModeInfo = &def.info;
@@ -151,7 +151,7 @@ fn main() -> ExitCode {
     let mut params = Vec::new();
     for p in &args.params {
         let Some((k, v)) = p.split_once('=') else {
-            eprintln!("onair-cli: --param must be key=value, not \"{p}\"");
+            eprintln!("rustyairsdr-cli: --param must be key=value, not \"{p}\"");
             return ExitCode::from(2);
         };
         params.push((k.trim().to_owned(), v.trim().to_owned()));
@@ -159,20 +159,20 @@ fn main() -> ExitCode {
     if let Some(dir) = &args.save_images
         && let Err(e) = std::fs::create_dir_all(dir)
     {
-        eprintln!("onair-cli: cannot make {}: {e}", dir.display());
+        eprintln!("rustyairsdr-cli: cannot make {}: {e}", dir.display());
         return ExitCode::from(2);
     }
     if let Some(d) = args.duration
         && !(d.is_finite() && d > 0.0)
     {
-        eprintln!("onair-cli: --duration must be a positive number of seconds");
+        eprintln!("rustyairsdr-cli: --duration must be a positive number of seconds");
         return ExitCode::from(2);
     }
     let station = match args.station.as_deref().map(parse_station) {
         None => None,
         Some(Some(s)) => Some(s),
         Some(None) => {
-            eprintln!("onair-cli: --station must be LAT,LON in degrees, for example 54.69,25.28");
+            eprintln!("rustyairsdr-cli: --station must be LAT,LON in degrees, for example 54.69,25.28");
             return ExitCode::from(2);
         }
     };
@@ -193,7 +193,7 @@ fn main() -> ExitCode {
         },
         (None, Some(hp), _) => {
             let Some((host, port)) = parse_host_port(hp) else {
-                eprintln!("onair-cli: --rtl-tcp must be host:port, for example 127.0.0.1:1234");
+                eprintln!("rustyairsdr-cli: --rtl-tcp must be host:port, for example 127.0.0.1:1234");
                 return ExitCode::from(2);
             };
             SourceKind::RtlTcp { host, port }
@@ -203,7 +203,7 @@ fn main() -> ExitCode {
     };
     let radio = args.rtl_tcp.is_some() || args.rtl_usb.is_some() || args.device.is_some();
     if args.duration.is_none() && (args.test_signal || args.looped || radio) {
-        eprintln!("onair-cli: a test signal, a looped file or a radio needs --duration");
+        eprintln!("rustyairsdr-cli: a test signal, a looped file or a radio needs --duration");
         return ExitCode::from(2);
     }
 
@@ -222,7 +222,7 @@ fn main() -> ExitCode {
                 engine.add_tap(Box::new(t));
             }
             Err(e) => {
-                eprintln!("onair-cli: cannot write {}: {e}", p.display());
+                eprintln!("rustyairsdr-cli: cannot write {}: {e}", p.display());
                 return ExitCode::from(2);
             }
         }
@@ -280,7 +280,7 @@ fn main() -> ExitCode {
     let seconds = engine.stream_seconds();
     drop(engine);
     let mut status = format!(
-        "onair-cli: {} | {} | {:.0} S/s | offset {:.0} Hz | {:.2} s of signal | {} decodes | {} dropped",
+        "rustyairsdr-cli: {} | {} | {:.0} S/s | offset {:.0} Hz | {:.2} s of signal | {} decodes | {} dropped",
         s.source, info.name, s.sample_rate, s.offset, seconds, count, s.dropped
     );
     if !s.status.text.is_empty() {

@@ -280,7 +280,7 @@ impl WsClient {
         }
         let key = b64(&key);
         let req = format!(
-            "GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: OnAir\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {host}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: RustyAirSDR\r\n\r\n"
         );
         s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
         // the answer head, byte by byte up to the empty line

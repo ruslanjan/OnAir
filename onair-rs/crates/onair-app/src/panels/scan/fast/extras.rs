@@ -30,6 +30,7 @@ pub(in crate::panels::scan) struct Label {
 
 type Job = (f64, f64, f64, f64, Vec<Complex32>);
 
+#[derive(Default)]
 pub(in crate::panels::scan) struct Extras {
     id_tx: Option<Sender<Job>>,
     id_rx: Option<Receiver<Label>>,
@@ -40,11 +41,6 @@ pub(in crate::panels::scan) struct Extras {
     pub dropped: u64,
 }
 
-impl Default for Extras {
-    fn default() -> Self {
-        Extras { id_tx: None, id_rx: None, labels: Vec::new(), recs: HashMap::new(), saved: Vec::new(), note: String::new(), dropped: 0 }
-    }
-}
 
 /// Name the signal at `freq_hz` in `x` (centre `centre_hz`, rate `rate_hz`).
 pub(in crate::panels::scan) fn name_signal(freq_hz: f64, bw_hz: f64, centre_hz: f64, rate_hz: f64, x: &[Complex32]) -> Label {

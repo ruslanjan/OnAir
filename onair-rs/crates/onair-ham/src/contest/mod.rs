@@ -485,7 +485,7 @@ impl ContestLog {
     /// The whole Cabrillo file.
     pub fn cabrillo(&self, s: &ContestStation) -> String {
         let mut o = format!(
-            "START-OF-LOG: 3.0\nCREATED-BY: OnAir\nCONTEST: {}\nCALLSIGN: {}\n",
+            "START-OF-LOG: 3.0\nCREATED-BY: RustyAirSDR\nCONTEST: {}\nCALLSIGN: {}\n",
             self.def.cabrillo,
             s.my_call.to_ascii_uppercase()
         );
@@ -504,5 +504,7 @@ impl ContestLog {
     }
 }
 
+mod session;
+pub use session::*;
 #[cfg(test)]
 mod tests;

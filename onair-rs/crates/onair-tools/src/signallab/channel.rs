@@ -206,36 +206,13 @@ pub fn measure_channel(x: &[Cf], fs: f64, o: &ChannelOptions) -> ChannelInfo {
         })
         .collect();
     let floor2 = pct(&s2, 0.15).max(1e-30);
-    let mut pk = argmax(&s2);
-    // around the peak while above 1.6x the floor, crossing dips (between FSK tones)
-    let thr = floor2 * 1.6;
-    let dip = (n / 32).max(2);
-    let (mut lo, mut hi) = (pk, pk);
-    let mut miss = 0;
-    while lo > 0 && miss <= dip {
-        lo -= 1;
-        if s2[lo] > thr {
-            miss = 0;
-        } else {
-            miss += 1;
-        }
-    }
-    while lo < pk && s2[lo] <= thr {
-        lo += 1;
-    }
-    miss = 0;
-    while hi + 1 < n && miss <= dip {
-        hi += 1;
-        if s2[hi] > thr {
-            miss = 0;
-        } else {
-            miss += 1;
-        }
-    }
-    while hi > pk && s2[hi] <= thr {
-        hi -= 1;
-    }
-    pk = lo + argmax(&s[lo..=hi]);
+    let (lo, hi) = pick_region(&pw, &s2, floor, floor2);
+    // the floor beside the signal: a radio's floor is not flat (a full-band
+    // capture of an RTL-SDR is 1 to 2 dB higher near the centre), and the
+    // 99 % width of the power over a floor that is too low takes the
+    // neighbouring noise in (a 10 kHz DMR carrier read 73 kHz)
+    let floor = local_floor(&pw, lo, hi).max(floor);
+    let pk = lo + argmax(&s[lo..=hi]);
     let tot: f64 = (lo..=hi).map(|i| (pw[i] - floor).max(0.0)).sum();
     let bin_hz = fs / n as f64;
     if tot <= 0.0 {
@@ -273,6 +250,68 @@ pub fn measure_channel(x: &[Cf], fs: f64, o: &ChannelOptions) -> ChannelInfo {
     ci.bw3db_hz = (b3 - a3 + 1) as f64 * bin_hz;
     ci.snr_db = 10.0 * (tot / (floor * (b - a + 1) as f64)).max(1e-12).log10();
     ci
+}
+
+/// The occupied region `[lo, hi]` of the spectrum `pw` (smoothed: `s2`):
+/// each run above 1.6 x the floor, joined across dips (between FSK tones),
+/// and of those the one with the most power over the floor. A line (a spur,
+/// the DC spike of the radio, a carrier beside the signal) counts a tenth:
+/// the C++ took the highest smoothed peak, and a strong line beside a 3600 Bd
+/// control channel became "the signal", 3 Hz wide (finding F32).
+fn pick_region(pw: &[f64], s2: &[f64], floor: f64, floor2: f64) -> (usize, usize) {
+    let n = s2.len();
+    let thr = floor2 * 1.6;
+    let dip = (n / 32).max(2);
+    let mut best = (argmax(s2), argmax(s2));
+    let mut best_p = -1.0;
+    let mut i = 0;
+    while i < n {
+        if s2[i] <= thr {
+            i += 1;
+            continue;
+        }
+        let lo = i;
+        let mut hi = i;
+        let mut miss = 0;
+        while i + 1 < n && miss <= dip {
+            i += 1;
+            if s2[i] > thr {
+                hi = i;
+                miss = 0;
+            } else {
+                miss += 1;
+            }
+        }
+        i = hi + 1;
+        let ex = |k: usize| (pw[k] - floor).max(0.0);
+        let mut p: f64 = (lo..=hi).map(ex).sum();
+        // a line: at most two bins at half its height (the window's main
+        // lobe) that hold most of the power of the run (its leakage, or the
+        // noise around a DC spike, can make the run wide)
+        let k = lo + argmax(&pw[lo..=hi]);
+        let w3 = (lo..=hi).filter(|&j| pw[j] >= 0.5 * pw[k]).count();
+        let core: f64 = (k.saturating_sub(2)..=(k + 2).min(n - 1)).map(ex).sum();
+        if w3 <= 2 && core >= 0.7 * p {
+            p *= 0.1;
+        }
+        if p > best_p {
+            best_p = p;
+            best = (lo, hi);
+        }
+    }
+    best
+}
+
+/// The median of the bins on both sides of `[lo, hi]` (as many as it is
+/// wide on each side); 0 when there are too few.
+fn local_floor(pw: &[f64], lo: usize, hi: usize) -> f64 {
+    let w = hi - lo + 1;
+    let side: Vec<f64> = pw[lo.saturating_sub(w)..lo]
+        .iter()
+        .chain(&pw[(hi + 1).min(pw.len())..(hi + 1 + w).min(pw.len())])
+        .copied()
+        .collect();
+    if side.len() < 8 { 0.0 } else { pct(&side, 0.5) }
 }
 
 /// Index of the largest value (the first one); 0 when empty.

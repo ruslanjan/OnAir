@@ -14,7 +14,7 @@
 
 use super::OnAirApp;
 use super::plot_mouse::read_wheel;
-use crate::format::{format_rate, mode_band, snap_offset};
+use crate::format::{format_rate, snap_offset};
 use crate::settings::{MAX_ZOOM, SourceType};
 use crate::widgets::spectrum::{Band, CENTER_COLOR, SpectrumOut, SpectrumParams, TunePlan, paint_center_arrow, tune_plan};
 use crate::widgets::waterfall_scale::paint_scales;
@@ -350,6 +350,7 @@ impl OnAirApp {
                         tuned: band.center,
                         view: vis,
                         mode: self.s.mode,
+                        channel_band: self.channel_band(),
                         offset: self.s.offset,
                         peak_hold: self.s.peak_hold,
                         auto_range: self.s.auto_range,
@@ -357,6 +358,8 @@ impl OnAirApp {
                         wf_range: (self.s.wf_min_db, self.s.wf_max_db),
                         height: spec_h,
                         labels: self.s.show_labels,
+                        grid: !self.s.prefs.hide_grid,
+                        floor_line: self.s.prefs.floor_line,
                     },
                 );
                 let axis = Axis { view: vis, x0: out.x_range.0, x1: out.x_range.1 };
@@ -422,7 +425,7 @@ impl OnAirApp {
 
         // the channel and the radio's centre on the waterfall
         let painter = ui.painter_at(rect);
-        let (lo, hi) = mode_band(self.s.mode);
+        let (lo, hi) = self.channel_band();
         let channel = band.center + self.s.offset;
         let marker = Color32::from_rgba_unmultiplied(255, 255, 255, 90);
         for f in [channel + lo, channel + hi] {

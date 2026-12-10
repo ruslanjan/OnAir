@@ -35,7 +35,7 @@ impl OnAirApp {
         let mut panels = std::mem::take(&mut self.panels);
         let identify = self.identify.take();
         let identify_all = std::mem::take(&mut self.identify_all);
-        for p in &mut panels {
+        for (n, p) in panels.iter_mut().enumerate() {
             let mut cx = PanelCtx {
                 snapshot: &snap,
                 new_decodes: &self.frame_decodes,
@@ -56,17 +56,27 @@ impl OnAirApp {
             let id = p.id().to_owned();
             let mut open = self.s.open_panels.contains(&id);
             // a panel on the page of the workspace tab has no window too
-            if !open || self.background || self.page_panels.contains(&p.id()) {
+            if !open || self.background || self.page_panels.contains(&p.id()) || self.is_docked(p.id()) {
                 continue;
             }
+            // with docking on, the window has a handle that docks it
+            let handle = self.s.dock.on && self.s.workspace == crate::settings::Workspace::Rx;
             egui::Window::new(p.title().to_owned())
                 .id(egui::Id::unique(("platform-panel", p.id())))
                 .open(&mut open)
                 .default_size([420.0, 320.0])
-                // below the top bar, beside the left panel (not over the Start button)
-                .default_pos([380.0, 150.0])
+                // below the top bar, beside the left panel (not over the Start
+                // button); each window a step from the last, so none hides another
+                .default_pos([380.0 + 28.0 * (n % 10) as f32, 150.0 + 28.0 * (n % 10) as f32])
                 .resizable(true)
-                .show(ctx, |ui| p.ui(ui, &mut cx));
+                // a window cannot go over the menu bar and the tab row
+                .constrain_to(below(ctx.content_rect(), self.extras.panel_top))
+                .show(ctx, |ui| {
+                    if handle {
+                        super::docking::float_handle(ui, p.id());
+                    }
+                    p.ui(ui, &mut cx)
+                });
             if !open {
                 self.s.open_panels.remove(&id);
             }
@@ -223,7 +233,21 @@ impl OnAirApp {
             self.s.station = st;
         }
         for c in req.commands {
+            if let onair_engine::Command::SetMute(m) = c {
+                // the top bar and the settings follow (sync sends the command)
+                self.s.muted = m;
+                continue;
+            }
             self.send(c);
         }
     }
+}
+
+/// `rect` without the part above `top` (when that leaves a usable area).
+fn below(rect: egui::Rect, top: f32) -> egui::Rect {
+    let mut r = rect;
+    if top > r.top() && top < r.bottom() - 200.0 {
+        r.min.y = top;
+    }
+    r
 }

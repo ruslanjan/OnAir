@@ -10,6 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use super::ranges::{FreqRange, in_ranges};
 
+/// The second moment of the power kernel of a Hann window, in bins²
+/// (its DFT bins are 1/16, 1/4, 1/16 of the peak). It does not depend on
+/// where the signal falls between two bins.
+const HANN_VAR_BINS: f64 = 1.0 / 3.0;
+
 /// A run of bins over the floor.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Candidate {
@@ -68,19 +73,38 @@ pub fn find_candidates(
         if best < on_db {
             continue;
         }
-        let (mut sw, mut sf) = (0.0, 0.0);
+        let (mut sw, mut sf, mut ss) = (0.0, 0.0, 0.0);
         for j in a..=b {
             if masked(j) {
                 continue;
             }
             let w = (10f64.powf(f64::from(db[j]) / 10.0) - 10f64.powf(f64::from(floor[j]) / 10.0))
                 .max(0.0);
+            let d = (j - a) as f64;
             sw += w;
-            sf += w * j as f64;
+            sf += w * d;
+            ss += w * d * d;
         }
+        // The width: the run of bins over the floor (the C++ measure) is
+        // 3-7 times too wide for a channel narrower than a few bins (window
+        // leakage, the bridged gaps, the strong signal's skirts). The second
+        // moment of the power over the floor, less the window's own, is the
+        // signal's; a flat band W wide has W^2 / 12.
+        let bw_hz = if sw > 0.0 {
+            let mean = sf / sw;
+            let var = (ss / sw - mean * mean - HANN_VAR_BINS).max(0.0);
+            ((12.0 * var).sqrt() * bin_hz).min((b - a + 1) as f64 * bin_hz)
+        } else {
+            bin_hz
+        };
         out.push(Candidate {
-            freq_hz: first_hz + if sw > 0.0 { sf / sw } else { pk as f64 } * bin_hz,
-            bw_hz: (b - a + 1) as f64 * bin_hz,
+            freq_hz: first_hz
+                + if sw > 0.0 {
+                    a as f64 + sf / sw
+                } else {
+                    pk as f64
+                } * bin_hz,
+            bw_hz,
             peak_db: db[pk],
             snr_db: best,
         });
@@ -320,7 +344,9 @@ impl HitTracker {
             } else if c.snr_db >= p.off_db {
                 h.last_seen = t;
                 s.last_above = t;
-                h.bw_hz = (h.bw_hz * 0.9).max(c.bw_hz);
+                // the width is smoothed (the C++ keeps the widest look with
+                // a slow fall, so one bad look stays for many passes)
+                h.bw_hz += 0.3 * (c.bw_hz - h.bw_hz);
             }
         }
         for (k, (h, s)) in self.hits.iter_mut().zip(self.st.iter_mut()).enumerate() {

@@ -4,9 +4,12 @@
 //! The parts of the window.
 
 pub mod about;
+pub mod calls;
+pub mod receiver;
 pub mod cleanup_popup;
 pub mod codecs;
 pub mod decodes;
+pub mod freq_entry;
 pub mod icons;
 pub mod mode_picker;
 pub mod outputs;

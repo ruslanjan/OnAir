@@ -360,6 +360,7 @@ mod tests {
             offset: 0.0,
             source_rate: 2.4e6,
             channel_rate: 48e3,
+            dc_shift: 0.0,
         };
         let x = vec![Complex32::new(0.5, -0.5); 100];
         tap.event(

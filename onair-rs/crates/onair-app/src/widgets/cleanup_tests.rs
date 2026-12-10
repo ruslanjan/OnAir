@@ -117,16 +117,24 @@ fn the_button_next_to_the_volume_opens_the_pop_up() {
         },
         (Settings::default(), ToolbarText::default()),
     );
-    assert!(h.query_by_label("Settings for").is_none());
+    assert!(h.query_by_role(Role::ComboBox).is_none());
     h.get_by_label("Audio cleanup").click();
     h.run();
-    h.get_by_label("Settings for");
+    h.get_by_role(Role::ComboBox);
     h.get_by_label("On").click();
     h.run();
     let s = &h.state().0;
     assert!(s.cleanup.settings_for(s.mode.0).master);
     // the pop-up stays open after a click inside it
-    h.get_by_label("Settings for");
+    h.get_by_role(Role::ComboBox);
+    // the "Settings for" list opens in the pop-up and does not close it
+    h.get_by_role(Role::ComboBox).click();
+    h.run();
+    h.get_by_label("SSB / HF").click();
+    h.run();
+    assert_eq!(h.get_by_role(Role::ComboBox).value().as_deref(), Some("SSB / HF"));
+    let s = &h.state().0;
+    assert_eq!(s.cleanup.profile_for(s.mode.0), (AudioProfile::Ssb, false));
 }
 
 #[test]

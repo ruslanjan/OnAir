@@ -9,15 +9,19 @@ impl Worker {
         match c {
             Command::Shutdown => return Flow::Quit,
             Command::SetSource(k) => {
+                self.reset_counts();
                 self.source_name = describe_kind(&k);
                 self.kind = k;
                 self.close_source();
                 self.finished = false;
                 self.error = None;
                 self.backoff = BACKOFF_FIRST;
+                self.search.arm();
             }
             Command::SetMode(m) => {
                 self.mode = m;
+                self.reset_counts();
+                self.search.arm();
                 self.sync_cleanup();
                 self.error = None;
                 self.pipeline = None;
@@ -46,11 +50,12 @@ impl Worker {
                     return Flow::Go;
                 }
                 self.center = Some(f);
+                self.search.hand_tune();
                 let conv = &self.radio.converter;
                 if let Some(s) = self.source.as_mut() {
-                    match s.set_center_frequency(conv.rf_to_if(f)) {
+                    match dc::tune(s.as_mut(), conv, self.beside.shift, f) {
                         Ok(used) => {
-                            self.center = Some(conv.if_to_rf(used));
+                            self.center = Some(used);
                             // the average holds the old frequency: start again
                             self.spectrum.reset();
                             if let Some(p) = self.pipeline.as_mut() {
@@ -67,6 +72,7 @@ impl Worker {
                     return Flow::Go;
                 }
                 self.offset = o;
+                self.search.hand_tune();
                 if let Some(p) = self.pipeline.as_mut() {
                     p.mixer.set_shift(-o);
                     p.rx.reset();
@@ -84,6 +90,7 @@ impl Worker {
             }
             Command::Start => {
                 if !self.running {
+                    self.reset_counts();
                     self.running = true;
                     self.finished = false;
                     self.retry_at = None;
@@ -97,8 +104,20 @@ impl Worker {
                 self.close_source();
             }
             Command::SetDcRemoval(on) => {
-                self.dc_remove = on;
-                self.dc = Complex32::default();
+                // on keeps the way chosen (tune beside or remove)
+                let m = match (on, self.beside.mode) {
+                    (false, _) => DcMode::Off,
+                    (true, DcMode::Off) => DcMode::TuneBeside,
+                    (true, m) => m,
+                };
+                self.set_dc_mode(m);
+            }
+            Command::SetDcMode(m) => self.set_dc_mode(m),
+            Command::SetStationSearch(on) => {
+                self.search.on = on;
+                if on {
+                    self.search.arm();
+                }
             }
             Command::SetIqCorrection(on) => {
                 self.iq_correct = on;
@@ -155,12 +174,11 @@ impl Worker {
                 }
             }
             Command::SetFftSize(n) => {
-                let n = fft_size(n);
-                if n != self.spectrum.size() {
-                    self.spectrum = Spectrum::new(n, self.rate.max(1.0), self.cfg.spectrum_fps);
-                    self.spectrum.set_averaging(SPECTRUM_AVERAGING);
-                    self.spec_out.clear();
+                self.fft_auto = n == 0;
+                if n != 0 {
+                    self.fft_asked = n;
                 }
+                self.size_spectrum();
             }
         }
         Flow::Go
@@ -194,8 +212,9 @@ impl Worker {
                 }
                 let conv = &self.radio.converter;
                 if let Some(c) = self.center {
-                    match s.set_center_frequency(conv.rf_to_if(c)) {
-                        Ok(used) => self.center = Some(conv.if_to_rf(used)),
+                    // a new radio starts on the centre (plan_dc moves it)
+                    match dc::tune(s.as_mut(), conv, 0.0, c) {
+                        Ok(used) => self.center = Some(used),
                         Err(e) => self.error = Some(format!("tune: {e}")),
                     }
                 }
@@ -226,11 +245,13 @@ impl Worker {
                     if rate != self.rate || self.pipeline.is_none() {
                         self.rate = rate;
                         self.spectrum.set_rate(rate, self.cfg.spectrum_fps);
+                        self.size_spectrum();
                         self.build_pipeline();
                     }
                     let block = (rate * 0.01).clamp(256.0, 131_072.0) as usize;
                     self.buf.resize(block, Complex32::default());
                     let center = self.radio.converter.if_to_rf(s.center_frequency());
+                    self.beside.shift = 0.0;
                     if let Some(p) = self.pipeline.as_mut() {
                         let o = self.offset;
                         let _ = catch_unwind(AssertUnwindSafe(|| p.rx.set_tuning(center, o)));
@@ -332,10 +353,24 @@ impl Worker {
             .new_receiver()
             .map(|rx| Pipeline::new(rx, info, self.rate, self.offset));
     }
+    /// Make the spectrum again when its size must change (a size asked
+    /// for, or Auto at a new rate).
+    fn size_spectrum(&mut self) {
+        let n = if self.fft_auto {
+            step::auto_fft_size(self.rate)
+        } else {
+            fft_size(self.fft_asked)
+        };
+        if n != self.spectrum.size() {
+            self.spectrum = Spectrum::new(n, self.rate.max(1.0), self.cfg.spectrum_fps);
+            self.spectrum.set_averaging(SPECTRUM_AVERAGING);
+            self.spec_out.clear();
+        }
+    }
     /// The centre frequency in use: the source's, or the one asked for.
     pub(super) fn tuned_center(&self) -> Hz {
         match (self.source.as_ref(), self.center) {
-            (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()),
+            (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()) + self.beside.shift,
             (None, Some(c)) => c,
             (None, None) => 0.0,
         }

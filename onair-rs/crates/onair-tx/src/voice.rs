@@ -202,6 +202,8 @@ pub enum AudioSource {
     Tone { hz: f64, level: f32 },
     /// Nothing (only the DTMF keys sound).
     Silence,
+    /// The microphone (push to talk); endless.
+    Live(Arc<crate::mic::LiveAudio>),
 }
 
 const HIL_N: usize = 63; // half length of the Hilbert filter
@@ -222,6 +224,9 @@ pub struct VoicePayload {
     hist: Vec<f32>,
     hpos: usize,
     level: f32,
+    /// Microphone audio taken from the queue and not used yet.
+    live: Vec<f32>,
+    live_pos: usize,
 }
 
 impl VoicePayload {
@@ -254,6 +259,8 @@ impl VoicePayload {
             hil,
             hist: vec![0.0; 2 * HIL_N + 1],
             hpos: 0,
+            live: vec![0.0; 240],
+            live_pos: 240,
             level: match modulation {
                 Modulation::Usb | Modulation::Lsb => 0.8,
                 _ => 0.9,
@@ -297,7 +304,17 @@ impl VoicePayload {
                 v
             }
             AudioSource::Silence => 0.0,
+            AudioSource::Live(q) => {
+                if self.live_pos >= self.live.len() {
+                    q.pop(&mut self.live);
+                    self.live_pos = 0;
+                }
+                self.live[self.live_pos]
+            }
         };
+        if let AudioSource::Live(_) = self.source {
+            self.live_pos += 1;
+        }
         if self.seq.active() || keys_wait {
             x = self.seq.next(self.dtmf.as_deref());
         } else {
@@ -365,6 +382,7 @@ impl Payload for VoicePayload {
             }
             AudioSource::Tone { hz, .. } => format!("a {hz:.0} Hz tone"),
             AudioSource::Silence => "keys".into(),
+            AudioSource::Live(_) => "the microphone".into(),
         };
         format!("{} voice, {src}", self.modulation.name())
     }

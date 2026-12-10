@@ -7,6 +7,9 @@
 
 use super::{OnAirApp, Tab};
 use crate::widgets::outputs::tables_csv;
+use crate::widgets::receiver::{self, ReceiverCtx};
+use onair_core::TableOut;
+use onair_core::quality::QUALITY_KEY;
 use egui::{Color32, RichText, Ui};
 use onair_modes::registry;
 use std::sync::Arc;
@@ -24,9 +27,28 @@ impl OnAirApp {
         self.text.clear();
     }
 
+    /// `--show settings:<mode>`, `calls:<mode>` or `receiver:<mode>` (for
+    /// screenshots): open that tab of the right panel in that mode.
+    pub(super) fn show_tab(&mut self, show: Option<&str>) {
+        let Some((tab, mode)) = show.and_then(|s| s.split_once(':')) else {
+            return;
+        };
+        self.tab = match tab {
+            "settings" => Tab::Params,
+            "calls" => Tab::Calls,
+            "receiver" => Tab::Receiver,
+            _ => return,
+        };
+        if let Some(def) = registry::lookup(mode) {
+            self.s.mode = def.info.id;
+            self.s.center = def.info.default_frequency;
+            self.s.simple = false;
+        }
+    }
+
     /// Save the decodes (JSON lines) or the tables (CSV) to a file.
     fn save_tables(&mut self) {
-        let tables = Arc::clone(&self.snap.tables);
+        let tables: Vec<Arc<TableOut>> = self.snap.tables.iter().filter(|t| t.key != QUALITY_KEY).cloned().collect();
         if tables.is_empty() {
             self.save_message = Some(("No tables to save".to_owned(), true));
             return;
@@ -87,16 +109,27 @@ impl OnAirApp {
             ui.label(RichText::new(info.name).strong()).on_hover_text(format!("id: {}", info.id));
             ui.add(egui::Label::new(RichText::new(info.blurb).weak().small()).wrap());
         }
+        // the quality table belongs to the Receiver tab, not to the tables
+        let quality = if snap.mode == Some(mode) { receiver::quality_of(&snap.tables) } else { None };
+        let tables: Vec<Arc<TableOut>> = snap.tables.iter().filter(|t| t.key != QUALITY_KEY).cloned().collect();
+        let voice = receiver::voice_codec(mode).is_some() || quality.is_some();
+        if voice {
+            self.calls.tick(std::time::SystemTime::now());
+            let enc = self.calls.active_encrypted().map(|c| c.name());
+            receiver::badges(ui, mode, snap.running, &snap.status, enc.as_deref());
+        }
         ui.separator();
 
         let count = |n: usize| if n > 0 { format!(" ({n})") } else { String::new() };
         ui.horizontal_wrapped(|ui| {
             let tabs = [
                 (Tab::Params, format!("Settings{}", count(snap.params.len()))),
+                (Tab::Calls, format!("Calls{}", count(self.calls.len()))),
+                (Tab::Receiver, "Receiver".to_owned()),
                 (Tab::Decodes, format!("Decodes{}", count(self.decodes.log.len()))),
                 (Tab::Text, format!("Text{}", if self.text.is_empty() { "" } else { " *" })),
                 (Tab::Images, format!("Images{}", count(snap.images.len()))),
-                (Tab::Tables, format!("Tables{}", count(snap.tables.len()))),
+                (Tab::Tables, format!("Tables{}", count(tables.len()))),
             ];
             for (t, label) in tabs {
                 ui.selectable_value(&mut self.tab, t, label);
@@ -133,7 +166,26 @@ impl OnAirApp {
             }
             Tab::Text => self.text.ui(ui),
             Tab::Images => self.images.ui(ui, &snap.images),
-            Tab::Tables => self.tables.ui(ui, &snap.tables),
+            Tab::Tables => self.tables.ui(ui, &tables),
+            Tab::Calls => self.calls.ui(ui),
+            Tab::Receiver => {
+                let band = self.band();
+                let (lo, hi) = self.channel_band();
+                let cx = ReceiverCtx {
+                    spectrum: &snap.spectrum,
+                    seq: snap.spectrum_seq,
+                    center: band.center,
+                    rate: band.rate,
+                    channel: band.center + self.s.offset + 0.5 * (lo + hi),
+                    channel_width: hi - lo,
+                    running: snap.running,
+                    status: &snap.status,
+                    quality,
+                };
+                if let Some(f) = self.receiver.ui(ui, &cx) {
+                    self.set_offset(f - band.center);
+                }
+            }
         }
     }
 }

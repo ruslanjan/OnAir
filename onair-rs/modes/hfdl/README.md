@@ -38,7 +38,7 @@ Deterministic xorshift Gaussian noise (`util::Noise`). SNR = signal power over n
   and +-50 ppm; input at 1e-3 of full scale at 20 dB; threshold in 1.3 MHz: 12 dB >= 57 of 60, 8 dB >= 30 of 60 with erasures at least
   as many as without (scan: 6 dB 8/60, 8 dB 50/60, 10 dB 60/60), uplink at 14 dB; noise alone (hard and soft) nothing; block sizes 1 / 37 / 4096 equal.
 * **EOT**: BCH 2-bit repair; fields for several pressures / types; +-4 kHz carrier with +-200 ppm; 12 dB in 12.5 kHz (5 seeds);
-  4 frames back to back; noise nothing; the PyEOT recording `tests/avroad/data/demo3eot.wav` (FM-modulated) >= 3 frames (skipped if absent).
+  4 frames back to back; noise nothing; the PyEOT recording `tests/data/demo3eot.wav` (FM-modulated) >= 3 frames (skipped if absent).
 * **ERMES**: code vectors, 2-bit correction; batch with 3 messages and the network facts at 0 / -1500 Hz +50 ppm / +1200 Hz -50 ppm;
   20 dB in 25 kHz; noise nothing.
 * **OGN**: packet format, LDPC repair of 1-4 bits; channels +-100 kHz, offsets -20 / +15 kHz, +-40 ppm; another centre; inverted spectrum;
@@ -80,7 +80,7 @@ Also passes `cargo test --release -p onair-modes registry` and `cargo clippy -p 
 * `src/uat/display.rs`: port of dump978 `uat_decode.c` display functions, Copyright 2015 Oliver Jowett, GPL-2.0-or-later (notice kept in the file).
 * UAT Reed-Solomon parameters as dump978 passes them to Phil Karn's libfec (the decoder here is new code).
 * `src/avroad/ogn_ldpc.rs`: LDPC tables of OGN-Tracker / SoftRF (GPL-3.0).
-* EOT: protocol facts from PyEOT; the test recording `tests/avroad/data/demo3eot.wav` is PyEOT's.
+* EOT: protocol facts from PyEOT; the test recording `tests/data/demo3eot.wav` is PyEOT's.
 * HFDL: facts from ARINC 635 / ICAO Doc 9741 as dumphfdl (szpajder, GPL) implements them, read for reference, not copied.
 
 Based on OnAir by Kristijonas Adomaitis - https://on-air.dev

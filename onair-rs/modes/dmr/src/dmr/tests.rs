@@ -268,3 +268,61 @@ fn voice_to_codec_clear_calls_only() {
     );
     assert_eq!(rx.voice_frames_decoded(), got);
 }
+
+/// F9: the live status tables (sync, colour code, carrier offset, SNR, BER, time slots, talkgroups, voice codec).
+#[test]
+fn live_status_tables() {
+    let opt = GenOptions {
+        offset_hz: 600.0,
+        ..GenOptions::default()
+    };
+    let mut g = DmrGen::new(opt);
+    let mut rx = DmrReceiver::new();
+    let mut rng = Rng::new(4);
+    let mut buf = vec![Complex32::default(); 4800];
+    let mut out = RxOutput::default();
+    let mut tables = Vec::new();
+    for _ in 0..200 {
+        g.generate(&mut buf);
+        add_noise(&mut rng, &mut buf, 0.25 * 0.25 / 100.0 * 3.84);
+        out.clear();
+        Receiver::process(&mut rx, &buf, &mut out);
+        tables.append(&mut out.tables);
+    }
+    let last = |k: &str| tables.iter().rev().find(|t| t.key == k).cloned();
+    let st = last("dmr_status").expect("status table");
+    let item = |k: &str| {
+        st.rows
+            .iter()
+            .find(|r| r[0] == k)
+            .map(|r| r[1].clone())
+            .unwrap_or_default()
+    };
+    assert_eq!(item("Sync"), "locked and decoding", "{:?}", st.rows);
+    assert_eq!(item("Link"), "base station");
+    assert_eq!(item("Colour code"), "1");
+    let cfo: f32 = item("Carrier offset")
+        .trim_end_matches(" Hz")
+        .parse()
+        .unwrap();
+    assert!((cfo - 600.0).abs() < 100.0, "{cfo}");
+    let dev: f32 = item("Deviation (outer)")
+        .split(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((dev - 1944.0).abs() < 300.0, "{dev}");
+    assert!(item("SNR").ends_with(" dB"));
+    assert!(item("BER (repaired bits)").ends_with(" %"));
+    assert!(item("Voice codec").starts_with("AMBE+2"));
+    let sl = last("dmr_slots").expect("slot table");
+    assert_eq!(sl.rows.len(), 2);
+    assert!(sl.rows.iter().any(|r| r[8] != "0"), "{:?}", sl.rows);
+    let gr = last("dmr_groups").expect("talkgroup table");
+    assert!(
+        gr.rows.iter().any(|r| r[0] == format!("TG {}", CALL1.1)),
+        "{:?}",
+        gr.rows
+    );
+}

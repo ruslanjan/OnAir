@@ -159,3 +159,56 @@ fn sweep_from_iq_and_bad_input() {
     assert!(m.add(&bad).is_empty());
     assert!(find_comb(&[], 1.0) == Comb::default());
 }
+
+#[test]
+fn fm_stations_are_broadcast_not_interference() {
+    // finding B15: FM stations on a regular raster were named "switching
+    // power supply" and "LED lamp". 88-108 MHz, 2 kHz bins, a station every
+    // 400 kHz, 25 dB over the floor in the middle and 100 kHz wide.
+    let mut rng = Rng::new(9);
+    let (start, bin) = (87.5e6, 2e3);
+    let n = ((108.5e6 - start) / bin) as usize;
+    let mut db: Vec<f32> = (0..n).map(|_| -100.0 + rng.gauss() as f32 * 0.7).collect();
+    let mut st = 88.1e6;
+    while st < 108e6 {
+        for (i, v) in db.iter_mut().enumerate() {
+            let d = (start + i as f64 * bin - st).abs();
+            if d < 50e3 {
+                *v = v.max(-100.0 + 25.0 * (1.0 - (d / 50e3) as f32));
+            }
+        }
+        st += 400e3;
+    }
+    let s = Sweep {
+        start_hz: start,
+        bin_hz: bin,
+        time_sec: 0.0,
+        floor_db: vec![-100.0; n],
+        floor_overall_db: -100.0,
+        db,
+    };
+    let sp = find_spurs(&s, &SpurConfig::default());
+    assert!(sp.len() >= 40, "{} {sp:?}", sp.len());
+    let f = classify(&sp, &[], s.bin_hz);
+    assert!(!f.is_empty());
+    assert!(f.iter().all(|f| f.kind == Kind::Broadcast), "{f:?}");
+    // a hump of the band with a station in it is the station
+    let h = [Hump {
+        start_hz: 88.0e6,
+        stop_hz: 88.5e6,
+        rise_db: 6.0,
+        ..Default::default()
+    }];
+    let f = classify(&sp, &h, s.bin_hz);
+    assert!(f.iter().all(|f| f.kind == Kind::Broadcast), "{f:?}");
+    // the same comb outside the band is still a switching supply
+    let moved: Vec<Spur> = sp
+        .iter()
+        .map(|x| Spur {
+            freq_hz: x.freq_hz - 60e6,
+            ..*x
+        })
+        .collect();
+    let f = classify(&moved, &[], s.bin_hz);
+    assert!(f.iter().any(|f| f.kind == Kind::SwitchingSupply), "{f:?}");
+}

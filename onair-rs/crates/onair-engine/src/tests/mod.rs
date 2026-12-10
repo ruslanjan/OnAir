@@ -14,8 +14,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod commands;
+mod counts;
+mod dc;
 mod failures;
 mod radio;
+mod search;
 
 fn info(id: ModeId) -> &'static onair_core::ModeInfo {
     registry::info(id).expect("registered mode")

@@ -137,7 +137,8 @@ fn sweep_on_the_simulated_radio_fills_the_channel_list() {
         assert!(mhz.iter().any(|x| (x - f).abs() < 0.01), "no row near {f} MHz: {mhz:?}");
     }
     // Tune stops the sweep and tunes the receiver to the channel
-    h.get_all_by_label("Tune").next().unwrap().click();
+    // the accessibility click works for a row that is not on the screen too
+    h.get_all_by_label("Tune").next().unwrap().click_accesskit();
     let t0 = Instant::now();
     while t0.elapsed() < Duration::from_secs(10) {
         std::thread::sleep(Duration::from_millis(30));
@@ -149,6 +150,9 @@ fn sweep_on_the_simulated_radio_fills_the_channel_list() {
     }
     let c = h.state().0.s.center;
     assert!((400e6..=410e6).contains(&c), "centre {c}");
-    assert!(h.query_by_label("Start fast scan").is_some(), "the sweep did not stop");
+    if h.query_by_label("Start fast scan").is_none() {
+        let labels: Vec<String> = h.query_all_by(|_| true).filter_map(|n| n.accesskit_node().label()).filter(|l| l.len() > 3).take(60).collect();
+        panic!("the sweep did not stop: {labels:?} snap center {} err {:?} running {}", h.state().0.snap.center, h.state().0.snap.error, h.state().0.snap.running);
+    }
     h.state_mut().0.engine.shutdown();
 }

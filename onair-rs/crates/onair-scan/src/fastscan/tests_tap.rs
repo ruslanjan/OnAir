@@ -52,6 +52,7 @@ impl World {
             offset: self.offset,
             source_rate: RATE,
             channel_rate: 48e3,
+            dc_shift: 0.0,
         }
     }
     fn noise(&mut self) -> f32 {

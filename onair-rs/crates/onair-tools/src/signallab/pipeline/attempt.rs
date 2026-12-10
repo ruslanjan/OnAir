@@ -107,10 +107,13 @@ pub(super) fn attempt(
             ss.push(qq);
         }
     }
+    // the symbol rate is not far under the bandwidth (FSK with a high
+    // index, OOK with sharp edges: about bw / 20)
+    let min_baud = ch.bw99_hz / 40.0;
     let mut est: Vec<RateEstimate> = vec![
-        rate_spectral_line(&ss, fs),
+        rate_spectral_line(&ss, fs, min_baud),
         rate_zero_crossing(&ss, fs),
-        rate_autocorr(&ss, fs),
+        rate_autocorr(&ss, fs, min_baud),
     ];
     if linear || matches!(modulation, Mod::Ook | Mod::Ask) {
         if !linear {
@@ -118,7 +121,7 @@ pub(super) fn attempt(
                 cs.push(xc[b.start..b.end].to_vec());
             }
         }
-        est.push(rate_cyclo(&cs, fs));
+        est.push(rate_cyclo(&cs, fs, min_baud));
     }
     at.rate = combine_rates(&est);
     if o.force_baud > 0.0 {

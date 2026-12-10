@@ -243,13 +243,22 @@ impl CodecRegistry {
         f()
     }
 
-    /// The status line of the install helper.
-    pub fn status_line(&self, id: &str, folder: &Path) -> String {
-        match self.loaded(id) {
+    /// The status line of the install helper. A codec without a plug-in id
+    /// (Codec 2, KA, DECT) shows its note. A plug-in that the voice modes
+    /// loaded (onair_core::codec, Help > Voice codecs) counts as loaded.
+    pub fn status_line(&self, c: &CodecInfo, folder: &Path) -> String {
+        if c.id.is_empty() {
+            return c.note.to_owned();
+        }
+        match self.loaded(c.id) {
             Some(p) => format!("Codec decoder loaded: {p}"),
+            None if onair_core::codec::available(c.id) => {
+                "Codec plug-in loaded (Help > Voice codecs shows the file)".into()
+            }
             None => format!(
-                "Codec decoder not found. OnAir looks for {} in {}.",
-                codec_program_name(id),
+                "Codec decoder not found. Help > Voice codecs shows the plug-in folders; \
+                 a codec program {} in {} also works.",
+                codec_program_name(c.id),
                 folder.display()
             ),
         }
@@ -288,6 +297,25 @@ impl CodecRegistry {
         }
         out
     }
+}
+
+/// The result line of [`CodecRegistry::register_programs`]: the decoders
+/// that are ready (a program or a plug-in the voice modes loaded) of the
+/// codecs that need one, and what waits for the notice.
+pub fn scan_summary(st: &[(String, CodecStatus)]) -> String {
+    let ready = st
+        .iter()
+        .filter(|(id, s)| *s == CodecStatus::Ready || onair_core::codec::available(id))
+        .count();
+    let notice = st
+        .iter()
+        .filter(|(_, s)| *s == CodecStatus::NoticeRequired)
+        .count();
+    let mut out = format!("{ready} of {} codec decoders found", st.len());
+    if notice > 0 {
+        out.push_str(&format!("; {notice} wait for the notice to be accepted"));
+    }
+    out
 }
 
 /// A codec in another program. The protocol on its pipes:
@@ -389,77 +417,4 @@ impl Drop for ProcessCodec {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct Fake;
-    impl SpeechCodec for Fake {
-        fn sample_rate(&self) -> u32 {
-            8000
-        }
-        fn decode(&mut self, coded: &[u8]) -> Vec<i16> {
-            vec![i16::from(coded.first().copied().unwrap_or(0)); 160]
-        }
-    }
-
-    #[test]
-    fn table() {
-        assert_eq!(find_codec("ambe2").unwrap().kind, CodecKind::Patented);
-        assert!(find_codec("").is_none() && find_codec("x").is_none());
-        assert_eq!(frame_bytes("imbe"), 23);
-        assert_eq!(frame_bytes("x"), 0);
-        // 72 bits of AMBE code words give 9 bytes, MSB first
-        let mut bits = vec![0u8; 72];
-        bits[0] = 1;
-        bits[71] = 1;
-        let p = pack_code_words(&bits);
-        assert_eq!((p.len(), p[0], p[8]), (9, 0x80, 0x01));
-    }
-
-    #[test]
-    fn registry() {
-        let r = CodecRegistry::new();
-        assert!(r.decoder("ambe2").is_none());
-        r.set(
-            "ambe2",
-            Some(Arc::new(|| Some(Box::new(Fake) as Box<dyn SpeechCodec>))),
-            "test",
-        );
-        let mut d = r.decoder("ambe2").unwrap();
-        assert_eq!(d.decode(&[7]).len(), 160);
-        assert!(r.status_line("ambe2", Path::new("/x")).contains("test"));
-        r.set("ambe2", None, "");
-        assert!(
-            r.status_line("ambe2", Path::new("/x"))
-                .contains("onair-codec-ambe2")
-        );
-        let st = r.register_programs(&[PathBuf::from("/nonexistent")], &|_| true);
-        assert!(st.iter().all(|(_, s)| *s == CodecStatus::NotInstalled));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_codec_program() {
-        // A shell codec: says 8000 Hz, then answers every frame with 2 samples of 0x0101.
-        let dir = std::env::temp_dir().join(format!("onair-codec-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join(codec_program_name("ambe2"));
-        std::fs::write(
-            &p,
-            "#!/bin/sh\nprintf '\\100\\037\\000\\000'\nwhile dd bs=1 count=14 status=none of=/dev/null; do printf '\\002\\000\\001\\001\\001\\001'; done\n",
-        )
-        .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let r = CodecRegistry::new();
-        let st = r.register_programs(std::slice::from_ref(&dir), &|id| id == "ambe2");
-        assert!(st.contains(&("ambe2".into(), CodecStatus::Ready)), "{st:?}");
-        assert!(st.contains(&("imbe".into(), CodecStatus::NotInstalled)));
-        let mut d = r.decoder("ambe2").unwrap();
-        assert_eq!(d.sample_rate(), 8000);
-        assert_eq!(d.decode(&[0; 12]), vec![0x0101, 0x0101]);
-        let st = r.register_programs(std::slice::from_ref(&dir), &|_| false);
-        assert!(st.contains(&("ambe2".into(), CodecStatus::NoticeRequired)));
-        std::fs::remove_dir_all(dir).ok();
-    }
-}
+mod tests;

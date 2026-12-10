@@ -17,7 +17,7 @@ pub fn event_json(e: &Event) -> String {
         ));
     }
     format!(
-        "{{\"source\":\"OnAir\",\"type\":{},\"mode\":{},\"freq_hz\":{},\"time\":{},\"ident\":{},\"fields\":{{{}}}}}",
+        "{{\"source\":\"RustyAirSDR\",\"type\":{},\"mode\":{},\"freq_hz\":{},\"time\":{},\"ident\":{},\"fields\":{{{}}}}}",
         json_string(&e.kind),
         json_string(&e.mode),
         json_num(e.freq_hz),
@@ -35,7 +35,7 @@ impl Default for MqttConfig {
             user: String::new(),
             password: String::new(),
             client_id: String::new(),
-            topic: "onair/{family}/{sub}/{ident}".into(),
+            topic: "rustyairsdr/{family}/{sub}/{ident}".into(),
             retain: false,
             qos: 0,
             max_per_second: 100,
@@ -160,7 +160,7 @@ fn client_loop(
         format!("{}:1883", c.broker.trim())
     };
     let client_id = if c.client_id.is_empty() {
-        format!("onair-{}", &crate::policy::new_token()[..8])
+        format!("rustyairsdr-{}", &crate::policy::new_token()[..8])
     } else {
         c.client_id.clone()
     };

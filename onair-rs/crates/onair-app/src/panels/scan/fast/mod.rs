@@ -177,8 +177,10 @@ impl FastPanel {
 
     /// Stop the scan, then tune to `hz` in the mode that the frequency
     /// suggests.
-    pub(super) fn tune(&mut self, cx: &mut PanelCtx<'_>, hz: f64) {
-        let mode = guess_mode(hz).to_owned();
+    /// `hint`: the Type column of the channel ("digital", "NFM"...), or
+    /// empty when there is none.
+    pub(super) fn tune(&mut self, cx: &mut PanelCtx<'_>, hz: f64, hint: &str) {
+        let mode = table::tune_mode(hz, hint).to_owned();
         if self.snap.running {
             self.stop();
             self.pending_tune = Some((hz, mode, Instant::now()));

@@ -264,16 +264,16 @@ pub fn extract_to(root: &Path, entries: &[Entry], plan: &[PlanOp], dry_run: bool
     rep
 }
 
-/// onair-auto-YYYYMMDD-HHMMSS.onairbackup (UTC).
+/// rustyairsdr-auto-YYYYMMDD-HHMMSS.onairbackup (UTC).
 pub fn auto_backup_name(epoch_s: i64) -> String {
     format!(
-        "onair-auto-{}{EXT}",
+        "rustyairsdr-auto-{}{EXT}",
         util::stamp(epoch_s.saturating_mul(1000))
     )
 }
 
 pub fn is_auto_backup_name(n: &str) -> bool {
-    n.strip_prefix("onair-auto-")
+    n.strip_prefix("rustyairsdr-auto-")
         .and_then(|r| r.strip_suffix(EXT))
         .is_some_and(|s| {
             s.len() == 15

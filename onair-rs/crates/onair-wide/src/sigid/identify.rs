@@ -3,6 +3,10 @@
 
 use super::*;
 
+/// A picked channel whose peak is less than this over the bins beside it
+/// is noise.
+const NOISE_CONTRAST_DB: f64 = 3.0;
+
 pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     let sigs = signatures();
     let mut res = IdResult::default();
@@ -34,7 +38,14 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
             None => (0.0, 0.0),
         }
     };
-    let ms = if hi > lo { sp.measure(lo, hi) } else { None };
+    let mut ms = if hi > lo { sp.measure(lo, hi) } else { None };
+    // a channel the user picked: flat noise with a raised floor there (the
+    // radio's filter shape, the skirts of a strong neighbour) is over the
+    // floor of the span but not over the bins beside it (finding N4: flat
+    // noise read "QAM, 199 kHz wide, DVB-C")
+    if region && sp.contrast(lo, hi).is_some_and(|c| c < NOISE_CONTRAST_DB) {
+        ms = None;
+    }
     let Some((centre, bw3, bw20, obw, snr, power)) = ms.filter(|m| m.4 >= 3.0) else {
         f.why = "no signal above the noise floor here".into();
         f.module = Mod::Noise;

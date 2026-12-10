@@ -47,6 +47,8 @@ pub enum Kind {
     LedLamp,
     Powerline,
     LoLeak,
+    /// A broadcast transmitter (an FM station): not interference.
+    Broadcast,
 }
 
 /// A narrow signal and its level above its surroundings.

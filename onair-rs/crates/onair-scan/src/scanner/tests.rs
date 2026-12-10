@@ -31,6 +31,7 @@ impl Fake {
             offset: 0.0,
             source_rate: RATE,
             channel_rate: 48e3,
+            dc_shift: 0.0,
         };
         let mut f = Fake {
             tap,
@@ -314,6 +315,7 @@ fn levels() {
         offset: 0.0,
         source_rate: 1.024e6,
         channel_rate: 0.0,
+        dc_shift: 0.0,
     };
     let mut db = vec![-80.0f32; 1024];
     db[612] = -50.0; // 100.1 MHz

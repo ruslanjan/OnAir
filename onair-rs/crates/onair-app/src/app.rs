@@ -12,17 +12,25 @@
 //! spectrum and waterfall in the middle, and the status bar (`status`).
 
 mod central;
+mod docking;
+mod docking_menu;
+mod lessons;
 mod link;
 mod menu;
 mod more;
+mod options;
+mod palette;
 mod pages;
 mod platform;
 mod plot_mouse;
 mod plot_tools;
 mod right;
+mod rx_page;
 mod settings_window;
 mod side;
 mod status;
+mod tour_ui;
+mod view_menu;
 mod whole_span;
 
 use crate::engine_slot::EngineSlot;
@@ -36,7 +44,7 @@ use crate::widgets::decodes::DecodePanel;
 use crate::widgets::outputs::{ImagesPanel, ParamsPanel, TablesPanel, TextPanel};
 use crate::widgets::source::SourceUi;
 use crate::widgets::spectrum::{Band, SpectrumView};
-use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar, workspace_tabs};
+use crate::widgets::toolbar::{ToolbarText, workspace_tabs};
 use crate::widgets::waterfall::Waterfall;
 use egui::{Panel, Ui};
 use onair_core::{Decode, Hz, ModeId, SourceKind, Station, TextOut};
@@ -100,6 +108,8 @@ const TEXT_PER_FRAME: usize = 2000;
 enum Tab {
     #[default]
     Params,
+    Calls,
+    Receiver,
     Decodes,
     Text,
     Images,
@@ -131,12 +141,14 @@ pub struct OnAirApp {
     decodes: DecodePanel,
     tab: Tab,
     params: ParamsPanel,
+    calls: crate::widgets::calls::CallsPanel,
+    receiver: crate::widgets::receiver::ReceiverPanel,
     text: TextPanel,
     images: ImagesPanel,
     tables: TablesPanel,
     toolbar_text: ToolbarText,
     about_open: bool,
-    theme_applied: Option<Theme>,
+    theme_applied: Option<(Theme, bool, crate::prefs::Accent)>,
     shot: Option<Shot>,
     /// The platform panels (`panels::all`).
     panels: Vec<Box<dyn PlatformPanel>>,
@@ -195,6 +207,10 @@ pub struct OnAirApp {
     starred: bool,
     /// The Identify tool of the plot is on: a click identifies a signal.
     identify_tool: bool,
+    /// The command palette and the other commands of the menus.
+    extras: view_menu::Extras,
+    /// Decodes that came since the mode was chosen (the status bar).
+    decode_count: u64,
     /// The number of this receiver (1..=4), see `crate::receivers`.
     pub(crate) rx_id: u8,
     /// Another receiver plays its sound: this one is silent.
@@ -203,6 +219,10 @@ pub struct OnAirApp {
     background: bool,
     /// Radio settings and the Tuner section.
     more: more::MoreUi,
+    /// The dock space of View > Docking.
+    dock: docking::DockUi,
+    /// The tour on the screen.
+    tour: tour_ui::TourUi,
 }
 
 impl OnAirApp {
@@ -215,11 +235,13 @@ impl OnAirApp {
     pub fn with_id(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>, opts: Options, rx_id: u8) -> Self {
         let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
-        let s = match (&shot, storage) {
-            (None, Some(st)) => eframe::get_value::<Settings>(st, &rx_key(STORAGE_KEY, rx_id)).unwrap_or_default(),
-            _ => Settings::default(),
-        }
-        .sanitized();
+        let saved = match (&shot, storage) {
+            (None, Some(st)) => eframe::get_value::<Settings>(st, &rx_key(STORAGE_KEY, rx_id)),
+            _ => None,
+        };
+        // the first start of a new install: the tour opens by itself
+        let fresh = saved.is_none() && storage.is_some() && shot.is_none() && rx_id == 1;
+        let s = saved.unwrap_or_default().sanitized();
         let extra = (!s.codec_dir.trim().is_empty()).then(|| std::path::PathBuf::from(s.codec_dir.trim()));
         let codecs = onair_codecs::install_system(extra);
         let mut app = OnAirApp {
@@ -234,6 +256,8 @@ impl OnAirApp {
             decodes: DecodePanel::default(),
             tab: Tab::default(),
             params: ParamsPanel::default(),
+            calls: Default::default(),
+            receiver: Default::default(),
             text: TextPanel::default(),
             images: ImagesPanel::default(),
             tables: TablesPanel::default(),
@@ -272,11 +296,17 @@ impl OnAirApp {
             memories_in: Vec::new(),
             starred: false,
             identify_tool: false,
+            extras: view_menu::Extras::default(),
+            decode_count: 0,
             rx_id,
             silenced: false,
             background: false,
             more: more::MoreUi::default(),
+            dock: docking::DockUi::default(),
+            tour: tour_ui::TourUi::default(),
         };
+        app.dock.load(&app.s.dock.tree);
+        app.tour_auto_start(&opts, fresh);
         if let Some(st) = storage
             && app.shot.is_none()
         {
@@ -286,44 +316,17 @@ impl OnAirApp {
                 }
             }
         }
+        if app.s.prefs.startup_fixed && app.s.prefs.startup_hz > 0.0 && storage.is_some() {
+            (app.s.center, app.s.offset) = (app.s.prefs.startup_hz, 0.0);
+        }
+        // the first start with saved settings: the lessons open by themselves
+        app.extras.lessons.open = storage.is_some() && app.shot.is_none() && !app.s.prefs.first_run_done;
         app.apply_options(&opts);
         if !opts.no_engine {
             let start = opts.autostart || (app.shot.is_none() && app.s.start_on_launch);
             app.spawn_engine(start);
         }
         app
-    }
-
-    /// The options for screenshots: the tab, the radio and a sweep.
-    fn apply_options(&mut self, opts: &Options) {
-        if let Some(t) = &opts.tab {
-            let (w, sub) = t.split_once('/').unwrap_or((t.as_str(), ""));
-            if let Some(w) = Workspace::ALL.into_iter().find(|x| x.name().eq_ignore_ascii_case(w)) {
-                self.s.workspace = w;
-            }
-            let pick = |tabs: &[pages::SubTab]| tabs.iter().find(|x| x.0.eq_ignore_ascii_case(sub)).map(|x| x.0.to_owned());
-            if let Some(n) = pick(pages::SCAN_TABS) {
-                self.s.scan_tab = n;
-            } else if let Some(n) = pick(pages::HAM_TABS) {
-                self.s.ham_tab = n;
-            }
-        }
-        if opts.device.as_deref() == Some("rtlusb") {
-            // the RTL-SDR on USB (screenshots of its Radio settings)
-            self.s.source.kind = SourceType::RtlUsb;
-        } else if let Some(d) = &opts.device {
-            let (driver, args) = d.split_once(':').unwrap_or((d.as_str(), ""));
-            self.s.source.kind = SourceType::Device;
-            self.s.source.device_driver = driver.to_owned();
-            self.s.source.device_args = args.to_owned();
-        }
-        self.more.show = opts.show.clone();
-        if let Some(bands) = &opts.sweep
-            && let Some(p) = self.panels.iter_mut().find(|p| p.id() == "scan_fastscan")
-        {
-            let text = serde_json::json!({ "profile": { "name": "Custom", "bands": bands, "min_dur_s": 0.0 }, "start_on_load": true });
-            p.load(&text.to_string());
-        }
     }
 
     fn band(&self) -> Band {
@@ -337,73 +340,30 @@ impl OnAirApp {
         Band { center, rate }
     }
 
+    /// The channel marker: the mode's band, or the receiver's own width.
+    fn channel_band(&self) -> (Hz, Hz) {
+        let own = self.snap.mode == Some(self.s.mode);
+        crate::format::channel_band(self.s.mode, if own { &self.snap.params } else { &[] })
+    }
+
     fn set_offset(&mut self, offset: Hz) {
         let band = self.band();
         let half = band.rate / 2.0;
         self.s.offset = snap_offset(offset, self.s.step()).clamp(-half, half);
     }
 
-    /// The RX tab: the top bar, the left panel, the mode's right panel, the
-    /// spectrum and the waterfall.
-    fn rx_page(&mut self, ui: &mut Ui) {
-        let st = ToolbarState {
-            running: self.snap.running,
-            engine_ok: self.engine.is_ok(),
-            status: &self.snap.status,
-            recording: self.recording(),
-            adc_peak_db: self.snap.adc_peak_db,
-            listen: self.band().center + self.s.offset,
-            cleanup: &self.snap.cleanup.stats,
-            starred: self.starred,
-        };
-        let s = &mut self.s;
-        let text = &mut self.toolbar_text;
-        let tb = Panel::top("toolbar").show(ui, |ui| toolbar(ui, s, &st, text)).inner;
-        if tb.mode_changed {
-            self.mode_changed();
-        }
-        if tb.star {
-            self.toggle_star();
-        }
-        if tb.open_memories {
-            self.open_panel("store_memories");
-        }
-        if tb.open_settings {
-            self.settings_window.open = true;
-        }
-        if let Some(f) = tb.tune {
-            self.tune_to(f, false);
-        }
-        if tb.start {
-            self.start();
-        }
-        if tb.stop {
-            self.stop();
-        }
-
-        Panel::bottom("status-bar").show(ui, |ui| self.status_bar(ui));
-        if self.s.show_left {
-            Panel::left("left-panel").resizable(true).default_size(330.0).min_size(240.0).show(ui, |ui| self.left_panel(ui));
-        }
-        if self.s.show_decodes {
-            Panel::right("decode-panel").resizable(true).default_size(400.0).min_size(260.0).show(ui, |ui| self.right_panel(ui));
-        }
-        egui::CentralPanel::default().show(ui, |ui| {
-            if !self.s.show_left && ui.small_button(">>").on_hover_text("Show the left panel").clicked() {
-                self.s.show_left = true;
-            }
-            self.central(ui)
-        });
-    }
-
-    /// The mode changed (picker or panel): reset what belongs to the old mode.
+    /// The mode changed (picker or panel): reset what belongs to the old
+    /// mode. The tuned frequency stays. The only exception is the test
+    /// signal that follows the mode: that source is made at the frequency
+    /// of its mode.
     fn mode_changed(&mut self) {
-        self.s.center = default_frequency(self.s.mode);
-        self.s.offset = 0.0;
         self.followed_offset = None;
+        self.decode_count = 0;
         self.spectrum.reset_peak();
         self.text.clear();
         if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
+            self.s.center = default_frequency(self.s.mode);
+            self.s.offset = 0.0;
             self.s.source.test_mode = self.s.mode;
             self.apply_source();
         }
@@ -419,10 +379,13 @@ impl eframe::App for OnAirApp {
         }
         self.poll();
         self.cpu.sample();
+        self.shortcuts(&ctx);
+        self.apply_touch(&ctx);
 
         Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
 
         Panel::top("workspace-tabs").show(ui, |ui| workspace_tabs(ui, &mut self.s));
+        self.extras.panel_top = ui.available_rect_before_wrap().top();
         if self.s.workspace == Workspace::Rx {
             self.rx_page(ui);
         } else {
@@ -430,17 +393,24 @@ impl eframe::App for OnAirApp {
             egui::CentralPanel::default().show(ui, |ui| self.workspace_page(ui));
         }
         about_window(&ctx, &mut self.about_open);
-        menu::station_window(&ctx, &mut self.station_open, &mut self.s.station);
+        menu::station_window(&ctx, &mut self.station_open, &mut self.s.station, self.s.prefs.streamer);
         self.settings_ui(&ctx);
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
+        self.palette_ui(&ctx);
+        // one guide at a time: the lessons wait while a tour is open
+        if !self.tour.is_open() {
+            self.lessons_ui(&ctx);
+        }
+        self.tour_ui(&ctx);
 
         self.sync();
 
         let polling = self.poll_until.is_some_and(|t| Instant::now() < t);
         if self.snap.running || polling {
             let tap = self.repaint_tap && self.snap.running && !polling;
-            ctx.request_repaint_after(if tap { FRAME_WITH_TAP } else { FRAME });
+            let hidden = ctx.input(|i| i.viewport().minimized == Some(true) || i.viewport().focused == Some(false));
+            ctx.request_repaint_after(self.s.prefs.frame_period(if tap { FRAME_WITH_TAP } else { FRAME }, hidden));
         }
         if let Some(shot) = &mut self.shot {
             shot.tick(&ctx);
@@ -465,28 +435,7 @@ impl eframe::App for OnAirApp {
 
 
 #[cfg(test)]
-impl OnAirApp {
-    fn waterfall_width(&self) -> usize {
-        self.waterfall.width()
-    }
-
-    pub(crate) fn test_add_panel(&mut self, p: Box<dyn PlatformPanel>, open: bool) {
-        if open {
-            self.s.open_panels.insert(p.id().to_owned());
-        }
-        self.panels.push(p);
-    }
-
-    /// Decodes as if the engine gave them this frame (no engine in tests).
-    pub(crate) fn test_push_decodes(&mut self, d: Vec<Decode>) {
-        self.frame_decodes = d;
-    }
-
-    pub(crate) fn test_panel_state(&self) -> (Hz, Option<String>) {
-        (self.s.offset, self.panels.last().and_then(|p| p.save()))
-    }
-}
-
+mod dock_tests;
 #[cfg(test)]
 mod mouse_tests;
 #[cfg(test)]

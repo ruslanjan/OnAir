@@ -73,9 +73,11 @@ impl P25Receiver {
                 ),
             )
             .field("voice_frames", c.frames)
+            .field("errors_pct", format!("{:.1}", 100.0 * c.errs as f64 / c.bits.max(1) as f64))
             .field("duration_s", format!("{dur:.2}"))
             .field("terminated", terminated);
         self.emit(d);
+        self.stats.calls += 1;
         self.dirty = true;
     }
 

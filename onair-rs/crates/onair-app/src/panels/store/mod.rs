@@ -35,6 +35,7 @@ mod history;
 mod memories;
 mod memory_star;
 mod presets;
+mod recent;
 #[cfg(test)]
 mod tests;
 

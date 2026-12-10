@@ -8,9 +8,9 @@
 
 use super::view::{bin_range, bins_band};
 use super::waterfall::reduce_max;
-use crate::format::{format_freq, mode_band};
+use crate::format::format_freq;
 use egui::{Color32, Rect, Stroke, Ui, pos2};
-use egui_plot::{HoverPosition, Line, Plot, PlotPoint, PlotPoints, Span, Text, VLine};
+use egui_plot::{HLine, HoverPosition, Line, Plot, PlotPoint, PlotPoints, Span, Text, VLine};
 use onair_core::{Hz, ModeId};
 
 /// Frequency span of the plot: the source's band.
@@ -131,6 +131,8 @@ pub struct SpectrumParams<'a> {
     /// The part of the frequency axis on the screen.
     pub view: Band,
     pub mode: ModeId,
+    /// The edges of the channel marker relative to the channel, Hz.
+    pub channel_band: (Hz, Hz),
     /// The channel, from `tuned`.
     pub offset: Hz,
     pub peak_hold: bool,
@@ -140,6 +142,10 @@ pub struct SpectrumParams<'a> {
     pub height: f32,
     /// Draw the channel label (mode and frequency).
     pub labels: bool,
+    /// Grid lines.
+    pub grid: bool,
+    /// A line at the noise floor.
+    pub floor_line: bool,
 }
 
 /// Colour of the arrow at the radio's centre frequency.
@@ -224,7 +230,7 @@ impl SpectrumView {
         let line_color = if dark { Color32::from_rgb(235, 235, 225) } else { Color32::from_rgb(30, 60, 120) };
         let peak_color = Color32::from_rgb(230, 150, 60);
         let marker = Color32::from_rgba_unmultiplied(120, 170, 255, 50);
-        let (b_lo, b_hi) = mode_band(p.mode);
+        let (b_lo, b_hi) = p.channel_band;
         let ch = (p.tuned + p.offset) / 1e6;
         let ch_lo = ch + b_lo / 1e6;
         let ch_hi = ch + b_hi / 1e6;
@@ -240,6 +246,7 @@ impl SpectrumView {
             .allow_axis_zoom_drag(false)
             .show_x(false)
             .show_y(false)
+            .show_grid(p.grid)
             .y_axis_min_width(34.0)
             .x_axis_formatter(|m, _| format!("{:.3}", m.value))
             .y_axis_formatter(|m, _| format!("{:.0}", m.value))
@@ -252,6 +259,11 @@ impl SpectrumView {
                 pu.set_plot_bounds_y(f64::from(spec_range.0)..=f64::from(spec_range.1));
                 pu.span(Span::new("", ch_lo..=ch_hi).fill(marker).border(Stroke::new(1.0, marker.gamma_multiply(2.0))));
                 pu.vline(VLine::new("", ch).color(CHANNEL_COLOR).width(1.0));
+                if p.floor_line
+                    && let Some((f, _)) = floor_and_peak(p.spectrum)
+                {
+                    pu.hline(HLine::new("noise floor", f64::from(f)).color(Color32::from_rgb(90, 170, 110)).width(1.0));
+                }
                 if p.labels {
                     let top = f64::from(spec_range.1) - f64::from(spec_range.1 - spec_range.0) * 0.06;
                     let text = format!("{}  {}", onair_modes::registry::name(p.mode), format_freq(ch * 1e6));
