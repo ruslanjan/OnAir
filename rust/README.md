@@ -1,5 +1,9 @@
 # OnAir Rust workspace
 
+RustyAirSDR: these crates stay here because `onair-rs/` uses them as path dependencies. The C++ paths in this folder's
+READMEs (`core/`, `app/`, `tests/`, CMake options) are the upstream C++ program, which is now in `legacy/` (`legacy/core/`, ...).
+It is not built. See `legacy/README.md`.
+
 Everything here builds with `cargo build --offline`: **zero external crates**, no rustup targets, no network. Homebrew cargo 1.98 is the
 reference; `rust-version` is 1.70. Parsers of untrusted over-the-air bytes are the first candidates, then servers/clients, the engine
 threading core, forward error correction and the Android USB drivers.

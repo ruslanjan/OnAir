@@ -40,7 +40,7 @@ Stability and speed have priority over new features.
 - Bug reports and releases of this fork are on this repository, not on the upstream project.
   Do not send bug reports for RustyAirSDR to the upstream project.
 
-The C++ source of upstream stays in this repository (`app/`, `core/`, `server/` and others). It is the reference for the Rust port. It is not the product of this fork.
+The C++ source of upstream stays in this repository, in [`legacy/`](legacy/README.md) (`legacy/core/`, `legacy/app/`, `legacy/server/` and others). It is the reference for the Rust port. It is not built and it is not the product of this fork.
 
 ## Side by side with OnAir SDR
 
@@ -112,6 +112,7 @@ Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md). For this for
 
 - A code file has a maximum of 512 lines. Split a larger file into modules (`python3 onair-rs/tools/check_line_limit.py` checks this).
 - Run `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --release` in `onair-rs/`.
+- Run `tools/gate/run.sh` from the repository root (quick checks, no build).
 - Sign your commits (`git commit -s`, Developer Certificate of Origin).
 - When you port an upstream change, give the upstream commit in the commit message.
 

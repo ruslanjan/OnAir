@@ -1,8 +1,10 @@
 # Brief for a mode-porting agent
 
-You port a group of OnAir modes from the C++ app to Rust. The C++ app is in the same repository: `core/src/<folder>/` (receivers,
-generators, protocol code), `app/<folder>/` and `app/panels/` (the mode's screens), `app/ui/mode_table.cpp` (the mode table: name,
-group, blurb), `core/src/engine/modes.cpp` (tuning, sample rates, test signals), `MODES.md`, `docs/`.
+You port a group of OnAir modes from the C++ app to Rust. The C++ app is in the same repository, in `legacy/` (not built): `legacy/core/src/<folder>/`
+(receivers, generators, protocol code), `legacy/app/<folder>/` and `legacy/app/panels/` (the mode's screens),
+`legacy/app/ui/mode_table.cpp` (the mode table: name, group, blurb), `legacy/core/src/engine/modes.cpp` (tuning, sample rates,
+test signals), `MODES.md`, `legacy/docs/`. In this brief and in the Rust comments, `core/...` and `app/...` mean `legacy/core/...`
+and `legacy/app/...`. A data file that a crate reads goes into that crate, never under `legacy/`.
 The Rust port is `onair-rs/` (read `onair-rs/README.md`, `PLAN.md`, `crates/onair-core/src/lib.rs` and `crates/onair-dsp/README.md` first;
 look at one finished mode, for example `crates/onair-modes/src/pocsag/` or `src/ais/`, for the style and the tests).
 
@@ -26,7 +28,7 @@ pub const MODES: &[ModeDef] = &[ModeDef {
 ```
 
 * `id`: unique, `[a-z0-9_]`, short; use the suggestion in `onair-rs/PORT_STATUS.md` unless it is bad.
-* `name`, `blurb`, `group`: from the C++ row in `app/ui/mode_table.cpp` (group = its heading in `MODES.md`, one of `onair_core::GROUPS`).
+* `name`, `blurb`, `group`: from the C++ row in `legacy/app/ui/mode_table.cpp` (group = its heading in `MODES.md`, one of `onair_core::GROUPS`).
 * `sample_rate`: the receiver's input rate (the engine resamples the source to it). `source_rate` (>= sample_rate): the radio rate to ask for.
 * One C++ row = one `ModeDef`. Rows that share a C++ receiver family may share a Rust receiver with a different parameter.
 

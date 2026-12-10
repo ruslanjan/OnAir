@@ -482,3 +482,4 @@ fn generators_are_block_size_independent() {
         assert!(peak > 0.3 && peak < 0.6, "{mode:?} {peak}");
     }
 }
+mod settings;

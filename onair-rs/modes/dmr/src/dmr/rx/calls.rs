@@ -143,6 +143,7 @@ impl DmrReceiver {
         };
         self.rows.push_front(row);
         self.rows.truncate(50);
+        self.calls_ended += 1;
         self.dirty = true;
         let what = if c.ids {
             Self::call_text(&c)

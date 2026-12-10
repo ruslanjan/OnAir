@@ -128,6 +128,23 @@ pub fn mode_band(mode: ModeId) -> (Hz, Hz) {
     onair_modes::registry::info(mode).map_or((-5_000.0, 5_000.0), |i| i.band())
 }
 
+/// The channel marker with the receiver's own settings: a `bandwidth_khz`
+/// setting gives the width, `low_cut_hz` / `high_cut_hz` give a sideband.
+/// Without them it is [`mode_band`].
+pub fn channel_band(mode: ModeId, params: &[onair_core::Param]) -> (Hz, Hz) {
+    let (lo, hi) = mode_band(mode);
+    let num = |key: &str| params.iter().find(|p| p.key == key).and_then(|p| p.value.trim().parse::<f64>().ok()).filter(|v| v.is_finite());
+    if let Some(khz) = num("bandwidth_khz").filter(|v| *v > 0.0) {
+        let c = (lo + hi) / 2.0;
+        return (c - khz * 500.0, c + khz * 500.0);
+    }
+    if let Some(high) = num("high_cut_hz").filter(|v| *v > 0.0) {
+        let low = num("low_cut_hz").unwrap_or(0.0).clamp(0.0, high - 1.0);
+        return if hi <= 0.0 { (-high, -low) } else { (low, high) };
+    }
+    (lo, hi)
+}
+
 /// Days since 1970-01-01 to (year, month, day), proleptic Gregorian
 /// (H. Hinnant's civil_from_days).
 pub fn civil_from_days(z: i64) -> (i64, u32, u32) {
@@ -244,6 +261,17 @@ mod tests {
         assert_eq!(tuning_step(ModeId("adsb")), 100_000.0);
         assert_eq!(mode_band(ModeId("lsb")), (-2_800.0, 0.0));
         assert_eq!(mode_band(ModeId("no-such-mode")), (-5_000.0, 5_000.0));
+    }
+
+    #[test]
+    fn the_marker_follows_the_settings() {
+        let p = |k: &str, v: &str| onair_core::Param { key: k.into(), label: k.into(), value: v.into(), kind: onair_core::ParamKind::Text };
+        assert_eq!(channel_band(ModeId("nfm"), &[]), (-6_250.0, 6_250.0));
+        assert_eq!(channel_band(ModeId("nfm"), &[p("bandwidth_khz", "25")]), (-12_500.0, 12_500.0));
+        assert_eq!(channel_band(ModeId("nfm"), &[p("bandwidth_khz", "x")]), (-6_250.0, 6_250.0));
+        let cuts = [p("low_cut_hz", "100"), p("high_cut_hz", "2400")];
+        assert_eq!(channel_band(ModeId("usb"), &cuts), (100.0, 2_400.0));
+        assert_eq!(channel_band(ModeId("lsb"), &cuts), (-2_400.0, -100.0));
     }
 
     #[test]

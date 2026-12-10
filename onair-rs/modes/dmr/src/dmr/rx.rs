@@ -140,6 +140,8 @@ pub struct DmrReceiver {
     rows: VecDeque<CallRow>,
     dirty: bool,
     next_table: u64,
+    next_quality: u64,
+    calls_ended: u64,
     out: Vec<Decode>,
     /// The voice decoder of each slot (codec plug-in `ambe2`).
     voice: [CallVoice; 2],
@@ -187,6 +189,8 @@ mod data;
 
 mod msg;
 
+mod quality;
+
 impl DmrReceiver {
     pub fn new() -> DmrReceiver {
         let mut pats = [[0i8; 24]; 5];
@@ -220,6 +224,8 @@ impl DmrReceiver {
             rows: VecDeque::new(),
             dirty: false,
             next_table: 0,
+            next_quality: 0,
+            calls_ended: 0,
             out: Vec::new(),
             voice: [
                 CallVoice::new("ambe2", AUDIO_RATE),
@@ -298,6 +304,10 @@ impl DmrReceiver {
                 self.dirty = false;
                 out.tables.push(self.table());
             }
+        }
+        if self.ring.n >= self.next_quality {
+            self.next_quality = self.ring.n + 24_000;
+            out.tables.push(self.quality_table());
         }
         out.decodes.append(&mut self.out);
         for v in &mut self.voice {
