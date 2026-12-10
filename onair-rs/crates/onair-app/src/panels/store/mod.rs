@@ -140,7 +140,7 @@ type Sh = Rc<RefCell<Shared>>;
 /// Write a file on a thread; the result comes back on the receiver.
 fn write_later(path: PathBuf, data: Vec<u8>) -> Receiver<Result<String, String>> {
     let (tx, rx) = channel();
-    std::thread::spawn(move || {
+    crate::panels::spawn_job(move || {
         let r = util::write_atomic(&path, &data)
             .map(|_| format!("saved {}", path.display()))
             .map_err(|e| format!("cannot write {}: {e}", path.display()));

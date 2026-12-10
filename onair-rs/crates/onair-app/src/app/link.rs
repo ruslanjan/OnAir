@@ -167,7 +167,9 @@ impl OnAirApp {
         } else if device_pending {
             self.poke();
         }
-        push!(dc_removal, s.dc_removal, Command::SetDcRemoval(s.dc_removal));
+        let dc = s.prefs.dc_mode(s.dc_removal);
+        push!(dc_mode, dc, Command::SetDcMode(dc));
+        push!(station_search, !s.prefs.no_station_search, Command::SetStationSearch(!s.prefs.no_station_search));
         push!(iq_correction, s.iq_correction, Command::SetIqCorrection(s.iq_correction));
         if self.sent.bias_tee != Some(s.bias_tee) && (s.bias_tee || self.sent.bias_tee.is_some()) {
             // the bias-tee is sent once the user turned it on (off is the radio's own default)
@@ -191,8 +193,9 @@ impl OnAirApp {
             self.sent.cleanup = Some(s.cleanup.clone());
         }
         push!(station, s.station.clone(), Command::SetStation(s.station.clone()));
-        if self.sent.fft != Some(s.fft_size) && self.send(Command::SetFftSize(s.fft_size)) {
-            self.sent.fft = Some(s.fft_size);
+        let fft = s.prefs.fft_for_engine(s.fft_size);
+        if self.sent.fft != Some(fft) && self.send(Command::SetFftSize(fft)) {
+            self.sent.fft = Some(fft);
             self.waterfall.clear();
             self.spectrum.reset_peak();
         }

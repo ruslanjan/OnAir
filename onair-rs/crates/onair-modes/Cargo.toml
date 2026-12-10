@@ -85,3 +85,6 @@ onair_acars.workspace = true
 onair_ax25.workspace = true
 onair_common.workspace = true
 log.workspace = true
+
+[lints]
+workspace = true

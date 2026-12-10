@@ -5,422 +5,428 @@ and `core/src/engine/modes.cpp` / `app/panels/modeui.cpp` (to guess each family'
 run `python3 onair-rs/tools/port_status.py` after a mode is registered.
 The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C++ program, kept as the porting reference.
 
-**409 of 409 C++ modes done.**
+**409 of 409 C++ modes done. 7 of them are verified with a real signal.**
+
+"Done" means that the receiver agrees with the test signal of the program. The receiver and its test signal can
+agree on a wrong reading of a standard, so only the **Real signal** column shows that a mode works on the air.
 
 * **Rust id**: the id of a ported mode (`ModeId` in `crates/onair-modes`). For a todo row it is a suggestion (the
   name made into a key); a mode agent may pick a better short key, but it must be unique, lower case, `[a-z0-9_]`.
 * **C++ family**: the receiver family number (`setMode()`, `app/app.h`); rows with the same family share a receiver.
+* **Real signal**: the proof that the mode decoded a real signal, from `REAL_SIGNALS.tsv`. `test`: a recording in
+  the repository with an automated test. `manual`: a person decoded the signal; the recording is not in the
+  repository. Blank: not verified. To add a mode, add a line to `REAL_SIGNALS.tsv` and run this script.
 * **C++ source**: the folder that makes the family's test signal or its screen, a guess; blank when the script
   could not tell.
 
-| Group | Mode | C++ family | Rust id | Status | C++ source | Notes |
-|---|---|---|---|---|---|---|
-| TV | DVB | 0 | `dvb` | done | core/src/dvbt | modes/dvbt |
-| TV | TV (auto) | 0 | `tv_auto` | done | core/src/dvbt | modes/dvbt |
-| TV | ATSC | 1 | `atsc` | done | core/src/atsc | modes/atsc |
-| TV | ATSC 3.0 | 3 | `atsc_3_0` | done | core/src/atsc3 | modes/atsc3 |
-| TV | ISDB-T | 4 | `isdb_t` | done | core/src/isdbt | modes/isdbt |
-| TV | ISDB-TSB | 730 | `isdb_tsb` | done |  | modes/isdbt |
-| TV | DVB-S/S2 | 6 | `dvbs` | done | core/src/dvbs | modes/dvbs |
-| TV | DVB-NIP | 904 | `dvbnip` | done | core/src/dvbnip | modes/dvbs |
-| TV | Internet TV (IPTV) | 209 | `iptv` | done | core/src/tv | modes/tvcore |
-| TV | TV sat beacon decoder | 144 | `satbeacon` | done | core/src/satbeacon | modes/dvbs |
-| TV | DTMB | 7 | `dtmb` | done | core/src/dtmb | modes/dtmb |
-| TV | ISDB-S (BS) | 154 | `isdb_s_bs` | done | core/src/isdbs | modes/isdbt |
-| TV | DVB-SH | 746 | `dvb_sh` | done | core/src/dvbsh | modes/dvbsh |
-| TV | DVB-C2 | 741 | `dvb_c2` | done | core/src/dvbc2 | modes/dvbc |
-| TV | DVB-C | 40 | `dvb_c` | done | core/src/dvbc | modes/dvbc |
-| TV | Analog TV | 8 | `analog_tv` | done | core/src/atv | modes/atv |
-| TV | FPV video (analog) | 101 | `fpv_video_analog` | done | core/src/fpv | modes/atv |
-| TV | MAC | 47 | `mac` | done | core/src/mac | modes/atv |
-| TV | MUSE | 908 | `muse` | done | core/src/muse | modes/atv |
-| TV | CMMB | 901 | `cmmb` | done | core/src/cmmb | modes/cmmb |
-| Broadcast Radio | DAB / DAB+ | 2 | `dab` | done | core/src/dab | modes/dab |
-| Broadcast Radio | FM | 5 | `fm` | done | core/src/fm | stereo, RDS PS / RT / PI; no RDS error correction |
-| Broadcast Radio | DRM | 10 | `drm` | done | core/src/drm | modes/drm |
-| Broadcast Radio | HD Radio | 21 | `hd_radio` | done | core/src/hdr | modes/hdr |
-| Broadcast Radio | AM broadcast | 55 | `am` | done | core/src/general | AM in the general receiver; no MW / SW presets, no AMSS |
-| Broadcast Radio | AM stereo (C-QUAM) | 107 | `cquam` | done | core/src/cquam | modes/hdr |
-| Broadcast Radio | CDR | 22 | `cdr` | done | core/src/cdr | modes/hdr |
-| Broadcast Radio | FM modulation monitor | 889 | `fmmon` | done | core/src/x40 | modes/x40a |
-| Broadcast Radio | STL link (studio-to-transmitter) | 785 | `stl` | done | core/src/x40 | modes/x40a |
-| Broadcast Radio | DARC | 865 | `darc` | done | core/src/x40 | modes/x40a |
-| Broadcast Radio | AM modulation monitor | 890 | `ammon` | done | core/src/x40 | modes/x40a |
-| Aircraft Datalinks | ADS-B | 11 | `adsb` | done | core/src/adsb | coherent slicer with sequence estimation; no separation of two replies |
-| Aircraft Datalinks | Mode A/C | 142 | `mode_a_c` | done | core/src/modeac | modes/vdl2 |
-| Aircraft Datalinks | ACARS | 16 | `acars` | done | core/src/acars | multi-block reassembly |
-| Aircraft Datalinks | VDL2 | 27 | `vdl2` | done | core/src/vdl2 | modes/vdl2 |
-| Aircraft Datalinks | VDL4 | 82 | `vdl4` | done | core/src/vdl4 | modes/vdl2 |
-| Aircraft Datalinks | VDL3 | 640 | `vdl3` | done | core/src/vdl3 | modes/vdl2 |
-| Aircraft Datalinks | HFDL | 35 | `hfdl` | done | core/src/hfdl | modes/hfdl |
-| Aircraft Datalinks | UAT | 83 | `uat` | done | core/src/uat | modes/hfdl |
-| Aircraft Datalinks | LDACS (structure) | 403 | `ldacs` | done | core/src/avroad | modes/hfdl |
-| Aircraft Datalinks | AeroMACS (structure) | 404 | `aeromacs` | done | core/src/avroad | modes/hfdl |
-| Aircraft Datalinks | ADS-L | 300 | `ads_l` | done | core/src/adsl | modes/vdl2 |
-| Aircraft Datalinks | ASTERIX | 151 | `asterix` | done | core/src/asterix | modes/vdl2 |
-| Navaids & Radar | Airband | 26 | `airband` | done | core/src/airband | modes/airband |
-| Navaids & Radar | VOR | 30 | `vor` | done | core/src/vor | modes/airband |
-| Navaids & Radar | ILS | 30 | `ils` | done | core/src/vor | modes/airband |
-| Navaids & Radar | NDB | 29 | `ndb` | done | core/src/ndb | modes/airband |
-| Navaids & Radar | SELCAL (aircraft tone call) | 240 | `selcal` | done | core/src/tones | modes/airband |
-| Navaids & Radar | GBAS VDB | 402 | `gbas_vdb` | done | core/src/avroad | modes/hfdl |
-| Navaids & Radar | DME | 121 | `dme` | done | core/src/dme | modes/airband |
-| Navaids & Radar | eLoran / Loran-C | 126 | `eloran` | done | core/src/eloran | modes/airband |
-| Navaids & Radar | ILS marker beacons (75 MHz) | 779 | `ils_marker` | done | core/src/x40 | modes/x40a |
-| Radar | Mode S uplink | 43 | `mode_s_uplink` | done | core/src/uplink | modes/uplink |
-| Radar | Marine radar (detect) | 410 | `marine_radar` | done | core/src/avroad | modes/hfdl |
-| Radar | Weather radar (detect) | 411 | `weather_radar` | done | core/src/avroad | modes/hfdl |
-| Radar | GRAVES meteor echoes | 883 | `graves` | done | core/src/x40 | modes/x40a |
-| Radar | Radar pulse analyser | 892 | `radar_pulse` | done | core/src/x40 | modes/x40a |
-| Radar | CODAR / HF ocean radar | 72 | `codar_hf_ocean_radar` | done | core/src/codar | modes/uplink |
-| Radar | SSR interrogations (1030 MHz) | 781 | `ssr_int` | done | core/src/x40 | modes/x40a |
-| Drones & Light Aviation | Drone Remote ID | 56 | `drone_remote_id` | done | core/src/rid | modes/dji |
-| Drones & Light Aviation | FANET | 400 | `fanet` | done | core/src/avroad | modes/hfdl |
-| Drones & Light Aviation | OGN tracker | 401 | `ogn_tracker` | done | core/src/avroad | modes/hfdl |
-| Drones & Light Aviation | FLARM | 66 | `flarm` | done | core/src/flarm | modes/dji |
-| Drones & Light Aviation | PilotAware P3i | 909 | `pilotaware_p3i` | done | core/src/p3i | modes/dji |
-| Drones & Light Aviation | DJI drones | 68 | `dji_drones` | done | core/src/dji | modes/dji |
-| Maritime | AIS | 14 | `ais` | done | core/src/ais | collision cancelling, satellite mode without the TLE Doppler hints |
-| Maritime | VDES | 63 | `vdes` | done | core/src/vdes | modes/marine |
-| Maritime | NAVTEX | 15 | `navtex` | done | core/src/marine | modes/marine |
-| Maritime | DSC | 15 | `dsc` | done | core/src/marine | modes/marine |
-| Maritime | Weather fax | 15 | `weather_fax` | done | core/src/marine | modes/marine |
-| Maritime | Marine VHF | 155 | `marine_vhf` | done | core/src/marinevhf | modes/marine |
-| Maritime | ATIS (inland waterways) | 211 | `atis_inland_waterways` | done | core/src/atis | modes/marine |
-| Navigation | GNSS | 12 | `gnss` | done | core/src/gnss | modes/gnss |
-| Navigation | DGPS beacon | 120 | `dgps_beacon` | done | core/src/dgps | modes/dgps |
-| Navigation | GNSS interference detector | 893 | `gnss_jam` | done | core/src/x40 | modes/x40a |
-| Navigation | NavIC | 561 | `navic` | done | core/src/navic | modes/dgps |
-| Navigation | SBAS | 150 | `sbas` | done | core/src/sbas | modes/dgps |
-| Navigation | RTK radio (RTCM3) | 868 | `rtk` | done | core/src/x40 | modes/x40a |
-| Mobile & Data Satellites | Inmarsat-C | 17 | `inmarsat_c` | done | core/src/inmc | modes/iridium |
-| Mobile & Data Satellites | Inmarsat Aero | 18 | `inmarsat_aero` | done | core/src/aero | modes/iridium |
-| Mobile & Data Satellites | Iridium | 19 | `iridium` | done | core/src/iridium | modes/iridium |
-| Mobile & Data Satellites | Orbcomm | 44 | `orbcomm` | done | core/src/orbcomm | modes/satmisc |
-| Mobile & Data Satellites | Globalstar | 62 | `globalstar` | done | core/src/globalstar | modes/globalstar |
-| Mobile & Data Satellites | UHF SATCOM skimmer | 552 | `uhf_satcom_skimmer` | done | core/src/satmisc | modes/satmisc |
-| Mobile & Data Satellites | Fleet Broadcast (UHF SATCOM) | 870 | `fleet_broadcast_uhf_satcom` | done | core/src/fbr | modes/satmisc |
-| Mobile & Data Satellites | Thuraya GMR-1 channels | 553 | `thuraya_gmr_1_channels` | done | core/src/satmisc | modes/satmisc |
-| Mobile & Data Satellites | Starlink detector | 554 | `starlink_detector` | done | core/src/satmisc | modes/satmisc |
-| Mobile & Data Satellites | OneWeb detector | 555 | `oneweb_detector` | done | core/src/satmisc | modes/satmisc |
-| Mobile & Data Satellites | Tsikada / Parus | 558 | `tsikada_parus` | done | core/src/satmisc | modes/satmisc |
-| Mobile & Data Satellites | Gonets | 559 | `gonets` | done | core/src/satmisc | modes/satmisc |
-| Mobile & Data Satellites | Tiantong signalling | 560 | `tiantong_signalling` | done | core/src/satmisc | modes/satmisc |
-| Mobile & Data Satellites | Inmarsat (all carriers) | 208 | `inmarsat_all_carriers` | done | core/src/inmsat | modes/iridium |
-| Mobile & Data Satellites | Inmarsat BGAN | 245 | `inmarsat_bgan` | done | core/src/bgan | modes/bgan |
-| CubeSats & Small Sats | Geoscan | 297 | `geoscan` | done | core/src/sd3 | modes/sd3 |
-| CubeSats & Small Sats | Lucky-7 | 298 | `lucky_7` | done | core/src/sd3 | modes/sd3 |
-| CubeSats & Small Sats | Spino | 299 | `spino` | done | core/src/sd3 | modes/sd3 |
-| CubeSats & Small Sats | Erminaz | 510 | `erminaz` | done | core/src/sd3 | modes/sd3 |
-| CubeSats & Small Sats | QO-100 | 53 | `qo_100` | done | core/src/qo100 | modes/sd3 |
-| CubeSats & Small Sats | Satellite Doppler curve logger | 758 | `doppler_log` | done | core/src/x40 | modes/x40a |
-| CubeSats & Small Sats | CubeSat telemetry | 61 | `cubesat_telemetry` | done | core/src/cubesat | modes/cubesat |
-| CubeSats & Small Sats | AX100 Mode 5 | 840 | `ax100_mode_5` | done | core/src/cubesat | modes/cubesat |
-| CubeSats & Small Sats | AX100 Mode 6 | 843 | `ax100_mode_6` | done | core/src/cubesat | modes/cubesat |
-| CubeSats & Small Sats | USP | 846 | `usp` | done | core/src/cubesat | modes/cubesat |
-| CubeSats & Small Sats | NGHam | 849 | `ngham` | done | core/src/cubesat | modes/cubesat |
-| CubeSats & Small Sats | U482C | 852 | `u482c` | done | core/src/cubesat | modes/cubesat |
-| CubeSats & Small Sats | BEESAT / Mobitex | 855 | `beesat_mobitex` | done | core/src/cubesat | modes/cubesat |
-| CubeSats & Small Sats | Zombie satellites | 550 | `zombie_satellites` | done | core/src/satmisc | modes/satmisc |
-| CubeSats & Small Sats | What satellite is this? | 551 | `what_satellite_is_this` | done | core/src/satmisc | modes/satmisc |
-| CubeSats & Small Sats | TDRS carriers | 556 | `tdrs_carriers` | done | core/src/satmisc | modes/satmisc |
-| CubeSats & Small Sats | Tiangong / Shenzhou carriers | 557 | `tiangong_shenzhou_carriers` | done | core/src/satmisc | modes/satmisc |
-| CubeSats & Small Sats | Space station | 562 | `space_station` | done | core/src/satmisc | modes/satmisc |
-| CubeSats & Small Sats | LoRa satellites | 201 | `lora_satellites` | done | core/src/lorasat | modes/sd3 |
-| CubeSats & Small Sats | PSK demodulator (experimental) | 202 | `psk_demodulator_experimental` | done | core/src/pskdsp | modes/sd3 |
-| Rescue & Tracking | COSPAS-SARSAT 406 MHz | 92 | `cospas_sarsat_406_mhz` | done | core/src/sarsat | modes/sarsat |
-| Rescue & Tracking | Argos | 152 | `argos` | done | core/src/argos | modes/sarsat |
-| Rescue & Tracking | GOES DCS | 141 | `goes_dcs` | done | core/src/goesdcs | modes/sarsat |
-| Rescue & Tracking | Meteosat HRDCP | 700 | `meteosat_hrdcp` | done | core/src/goesdcs | modes/sarsat |
-| Rescue & Tracking | ELT 121.5 MHz | 802 | `elt_121_5_mhz` | done | core/src/w1a | modes/sarsat |
-| Weather Sats - Low Rate | Meteor-M LRPT | 59 | `meteor_m_lrpt` | done | core/src/meteor | modes/wxsat |
-| Weather Sats - Low Rate | GOES HRIT | 60 | `goes_hrit` | done | core/src/goes | modes/wxsat |
-| Weather Sats - Low Rate | Elektro-L | 80 | `elektro_l` | done | core/src/elektro | modes/fygeo |
-| Weather Sats - Low Rate | GK-2A LRIT | 230 | `gk_2a_lrit` | done | core/src/gk2a | modes/fygeo |
-| Weather Sats - Low Rate | GK-2A HRIT | 231 | `gk_2a_hrit` | done | core/src/gk2a | modes/fygeo |
-| Weather Sats - Low Rate | FY-4 LRIT | 232 | `fy_4_lrit` | done | core/src/fygeo | modes/fygeo |
-| Weather Sats - Low Rate | FY-4A HRIT-II/III | 233 | `fy_4a_hrit_ii_iii` | done | core/src/fygeo | modes/fygeo |
-| Weather Sats - Low Rate | FY-2 S-VISSR | 234 | `fy_2_s_vissr` | done | core/src/fygeo | modes/fygeo |
-| Weather Sats - Low Rate | NOAA APT | 260 | `noaa_apt` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - Low Rate | NOAA DSB | 263 | `noaa_dsb` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - Low Rate | Elektro-L RDAS | 265 | `elektro_l_rdas` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - Low Rate | Arktika-M RDAS | 266 | `arktika_m_rdas` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - Low Rate | Arktika-M GGAK | 267 | `arktika_m_ggak` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - High Rate | HRPT / AHRPT | 64 | `hrpt_ahrpt` | done | core/src/hrpt | modes/fy3 |
-| Weather Sats - High Rate | NOAA HRPT | 261 | `noaa_hrpt` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - High Rate | NOAA GAC | 262 | `noaa_gac` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - High Rate | Meteor HRPT | 264 | `meteor_hrpt` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - High Rate | AWS L-band | 268 | `aws_l_band` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - High Rate | MSG Raw Data | 269 | `msg_raw_data` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - High Rate | HimawariCast | 270 | `himawaricast` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - High Rate | GeoNetCast | 271 | `geonetcast` | done | core/src/wxsat | modes/wxsat |
-| Weather Sats - High Rate | GOES GRB | 290 | `goes_grb` | done | core/src/sd3 | modes/sd3 |
-| Weather Sats - High Rate | GOES GVAR | 291 | `goes_gvar` | done | core/src/sd3 | modes/sd3 |
-| Weather Sats - High Rate | GOES CDA | 292 | `goes_cda` | done | core/src/sd3 | modes/sd3 |
-| Weather Sats - High Rate | GOES MDL | 293 | `goes_mdl` | done | core/src/sd3 | modes/sd3 |
-| Weather Sats - High Rate | GK-2A UHRIT | 294 | `gk_2a_uhrit` | done | core/src/sd3 | modes/sd3 |
-| Weather Sats - High Rate | GK-2A CDAS | 295 | `gk_2a_cdas` | done | core/src/sd3 | modes/sd3 |
-| Weather Sats - High Rate | S-band CCSDS | 296 | `s_band_ccsds` | done | core/src/sd3 | modes/sd3 |
-| Weather Sats - High Rate | JPSS HRD (NPP, NOAA-20) | 530 | `jpss_hrd_npp_noaa_20` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | JPSS HRD (NOAA-21) | 531 | `jpss_hrd_noaa_21` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | EOS DB (Aqua, Aura) | 532 | `eos_db_aqua_aura` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | EOS DB (Terra) | 533 | `eos_db_terra` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | MetOp X-band dump | 534 | `metop_x_band_dump` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | MetOp-SG DDB | 535 | `metop_sg_ddb` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Landsat 8/9 X-band | 536 | `landsat_8_9_x_band` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Landsat 8/9 S-band | 537 | `landsat_8_9_s_band` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Proba S-band dump | 538 | `proba_s_band_dump` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Proba-V X-band dump | 539 | `proba_v_x_band_dump` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | GCOM-W1 | 540 | `gcom_w1` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | GCOM-C1 | 541 | `gcom_c1` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | STEREO high rate | 542 | `stereo_high_rate` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Oceansat-2 DB | 543 | `oceansat_2_db` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Oceansat-3 L-band | 544 | `oceansat_3_l_band` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Saral L-band | 545 | `saral_l_band` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Oceansat-3 X-band dump | 546 | `oceansat_3_x_band_dump` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Saral X-band dump | 547 | `saral_x_band_dump` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | Kanopus-V | 548 | `kanopus_v` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | DMSP RTD | 549 | `dmsp_rtd` | done | core/src/xband | modes/xband |
-| Weather Sats - High Rate | FY-3 AHRPT | 235 | `fy_3_ahrpt` | done | core/src/fy3 | modes/fy3 |
-| Weather Sats - High Rate | FY-3 MPT | 236 | `fy_3_mpt` | done | core/src/fy3 | modes/fy3 |
-| Weather & Sondes | NOAA Weather Radio SAME | 76 | `noaa_weather_radio_same` | done | core/src/same | modes/ssdv |
-| Weather & Sondes | Radiosonde | 13 | `radiosonde` | done | core/src/sonde | modes/sonde |
-| Weather & Sondes | Horus balloons | 156 | `horus_balloons` | done | core/src/horus | modes/sonde |
-| Weather & Sondes | Time signals | 58 | `time_signals` | done | core/src/time | modes/sonde |
-| Weather & Sondes | e-Czas (225 kHz, Poland) | 85 | `e_czas_225_khz_poland` | done | core/src/eczas | modes/ssdv |
-| Weather & Sondes | SSDV pictures | 206 | `ssdv_pictures` | done | core/src/ssdv | modes/ssdv |
-| Science & Sensing | Radio Jove bursts | 884 | `jove_bursts` | done | core/src/x40 | modes/x40a |
-| Science & Sensing | Beacon propagation monitor | 885 | `beacon_prop` | done | core/src/x40 | modes/x40a |
-| Science & Sensing | Fading analyser | 762 | `fading` | done | core/src/x40 | modes/x40a |
-| Science & Sensing | Sferics (lightning) | 243 | `sferics_lightning` | done | core/src/sferics | modes/sferics |
-| Science & Sensing | Lightning position (network) | 790 | `lightning_position_network` | done | core/src/sferics | modes/sferics |
-| Science & Sensing | Schumann resonance monitor | 820 | `schumann_resonance_monitor` | done | core/src/hamsci | modes/hamsci |
-| Science & Sensing | Whistler and tweek detector | 823 | `whistler_and_tweek_detector` | done | core/src/hamsci | modes/hamsci |
-| Science & Sensing | Radio Jove | 829 | `radio_jove` | done | core/src/hamsci | modes/hamsci |
-| Science & Sensing | e-CALLISTO solar bursts | 832 | `e_callisto_solar_bursts` | done | core/src/hamsci | modes/hamsci |
-| Science & Sensing | SuperSID (VLF) | 500 | `supersid_vlf` | done | core/src/hamsci | modes/hamsci |
-| Science & Sensing | Riometer | 501 | `riometer` | done | core/src/hamsci | modes/hamsci |
-| Science & Sensing | Pulsar folding | 502 | `pulsar_folding` | done | core/src/hamsci | modes/hamsci |
-| Science & Sensing | Meteor scatter | 104 | `meteor_scatter` | done | core/src/mscatter | modes/sferics |
-| Science & Sensing | Ionospheric sounders | 52 | `ionospheric_sounders` | done | core/src/iono | modes/sferics |
-| Science & Sensing | Radio astronomy | 48 | `radio_astronomy` | done | core/src/astro | modes/sferics |
-| Two-way Radio | DMR | 9 | `dmr` | done | core/src/dmr | modes/dmr |
-| Two-way Radio | Digital voice (auto) | 9 | `digital_voice_auto` | done | core/src/dmr | modes/dmr |
-| Two-way Radio | NXDN | 38 | `nxdn` | done | core/src/nxdn | modes/chanvoice |
-| Two-way Radio | P25 | 50 | `p25` | done | core/src/p25 | modes/dmr |
-| Two-way Radio | P25 Phase 2 | 180 | `p25_phase_2` | done | core/src/p25p2 | modes/chanvoice |
-| Two-way Radio | dPMR / PMR446 | 45 | `dpmr_pmr446` | done | core/src/dpmr | modes/chanvoice |
-| Two-way Radio | CB radio | 340 | `cb_radio` | done | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | FRS / GMRS | 341 | `frs_gmrs` | done | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | PMR446 analog | 342 | `pmr446_analog` | done | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | FM (two-way radio) | 55 | `nfm` | done | core/src/general | noise squelch; no channel presets |
-| Two-way Radio | MDC-1200 | 345 | `mdc_1200` | done | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | Wireless mic finder | 346 | `wireless_mic_finder` | done | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | Kenwood FleetSync | 347 | `kenwood_fleetsync` | done | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | Tone decoders (CTCSS, DCS, DTMF, selcall) | 89 | `tones` | done | core/src/tones | modes/airband |
-| Two-way Radio | TETRA | 46 | `tetra` | done | core/src/tetra | modes/dmr |
-| Two-way Radio | TETRAPOL | 79 | `tetrapol` | done | core/src/tetrapol | modes/chanvoice |
-| Two-way Radio | MPT1327 trunking | 127 | `mpt1327_trunking` | done | core/src/mpt1327 | modes/mpt1327 |
-| Two-way Radio | LTR trunking | 129 | `ltr_trunking` | done | core/src/ltr | modes/mpt1327 |
-| Two-way Radio | Motorola Type II | 320 | `motorola_type_ii` | done | core/src/smartnet | modes/chanvoice |
-| Two-way Radio | TETRA DMO | 321 | `tetra_dmo` | done | core/src/tetradmo | modes/mpt1327 |
-| Two-way Radio | OpenSky identifier | 322 | `opensky_identifier` | done | core/src/opensky | modes/mpt1327 |
-| Two-way Radio | EDACS trunking | 130 | `edacs_trunking` | done | core/src/edacs | modes/chanvoice |
-| Two-way Radio | Voice inversion scrambler | 801 | `voice_inversion_scrambler` | done | core/src/w1a | modes/sarsat |
-| Two-way Radio | DCR (Japan digital convenience radio) | 782 | `dcr` | done | core/src/x40 | modes/x40a |
-| Cellular & Rail | End of train (AAR EOT/HOT) | 405 | `eot` | done | core/src/avroad | modes/hfdl |
-| Cellular & Rail | Cell towers | 32 | `lte` | done | core/src/cell | modes/cell |
-| Cellular & Rail | 5G NR cells | 57 | `nr` | done | core/src/nr | modes/cell |
-| Cellular & Rail | NB-IoT cells | 69 | `nbiot` | done | core/src/nbiot | modes/cell |
-| Cellular & Rail | GSM-R | 39 | `gsmr` | done | core/src/gsmr | modes/cell |
-| Cellular & Rail | KLW | 146 | `klw` | done |  | modes/tdscdma |
-| Cellular & Rail | TDCS | 147 | `tdcs` | done |  | modes/tdscdma |
-| Cellular & Rail | LBJ | 81 | `lbj` | done | core/src/lbj | modes/cell |
-| Cellular & Rail | UMTS cells | 480 | `umts` | done | core/src/umts | modes/cell |
-| Cellular & Rail | CDMA2000 cells | 660 | `cdma2000_cells` | done | core/src/cdma | modes/tdscdma |
-| Cellular & Rail | TD-SCDMA cells | 661 | `td_scdma_cells` | done | core/src/tdscdma | modes/tdscdma |
-| Cellular & Rail | EBICab / Eurobalise (needs a user test) | 207 | `ebicab` | done | core/src/ebicab | modes/cell |
-| Pagers | ERMES paging | 409 | `ermes` | done | core/src/avroad | modes/hfdl |
-| Pagers | MOBITEX | 910 | `mobitex` | done | core/src/mobitex | modes/pager |
-| Pagers | POCSAG | 23 | `pocsag` | done | core/src/pager | FLEX is the mode flex (modes/pager) |
-| Pagers | FLEX | 23 | `flex` | done | core/src/pager | modes/pager |
-| Pagers | Golay paging (GSC) | 330 | `gsc` | done | core/src/x40 | modes/x40a |
-| Pagers | Multitone Paging | 75 | `multitone_paging` | done | core/src/multitone | modes/pager |
-| Smart Devices & RFID | EM4100 LF RFID (125 kHz) | 886 | `em4100` | done | core/src/x40 | modes/x40a |
-| Smart Devices & RFID | UHF RFID reader (EPC Gen2) | 887 | `uhf_rfid` | done | core/src/x40 | modes/x40a |
-| Smart Devices & RFID | Qi wireless charging | 888 | `qi` | done | core/src/x40 | modes/x40a |
-| Smart Devices & RFID | OOK / ASK pulse analyser | 773 | `ook_pulse` | done | core/src/x40 | modes/x40b |
-| Smart Devices & RFID | ISM sensors | 28 | `ism_sensors` | done | core/src/ism | modes/ism |
-| Smart Devices & RFID | Sub-GHz sensors | 241 | `sub_ghz_sensors` | done | core/src/sensors | modes/ism |
-| Smart Devices & RFID | ANT+ sensors | 77 | `ant_sensors` | done | core/src/ant | modes/ism |
-| Smart Devices & RFID | DECT cordless phones | 78 | `dect_cordless_phones` | done | core/src/dect | modes/dect |
-| Smart Devices & RFID | Wireless M-Bus (meters) | 86 | `wireless_m_bus_meters` | done | core/src/wmbus | modes/ism |
-| Smart Devices & RFID | NFC / RFID 13.56 MHz | 148 | `nfc_rfid_13_56_mhz` | done | core/src/nfc | modes/ism |
-| Smart Devices & RFID | Z-Wave | 98 | `z_wave` | done | core/src/zwave | modes/ism |
-| Smart Devices & RFID | SCADA radio telemetry (Modbus, DNP3) | 862 | `scada` | done | core/src/x40 | modes/x40b |
-| Mesh & LoRa | LoRaWAN | 20 | `lorawan` | done | core/src/mesh | modes/mesh |
-| Mesh & LoRa | LR-FHSS | 903 | `lr_fhss` | done | core/src/lrfhss | modes/zigbee |
-| Mesh & LoRa | Meshtastic | 20 | `meshtastic` | done | core/src/mesh | modes/mesh |
-| Mesh & LoRa | MeshCore | 20 | `meshcore` | done | core/src/mesh | modes/mesh |
-| Mesh & LoRa | Zigbee / 802.15.4 | 65 | `zigbee` | done | core/src/zigbee | modes/zigbee |
-| Mesh & LoRa | WirelessHART | 907 | `whart` | done | core/src/whart | modes/zigbee |
-| Mesh & LoRa | Thread | 244 | `thread` | done | core/src/zigbee | modes/zigbee |
-| Mesh & LoRa | Wi-Fi HaLow (802.11ah) | 70 | `wi_fi_halow_802_11ah` | done | core/src/halow | modes/halow |
-| Mesh & LoRa | Amazon Sidewalk | 905 | `sidewalk` | done | core/src/sidewalk | modes/zigbee |
-| Mesh & LoRa | Wi-SUN FAN | 84 | `wisun` | done | core/src/wisun | modes/zigbee |
-| Mesh & LoRa | LoRa (raw) | 71 | `lora_raw` | done | core/src/loraraw | modes/zigbee |
-| Mesh & LoRa | Sigfox | 153 | `sigfox` | done | core/src/sigfox | modes/zigbee |
-| Mesh & LoRa | LoRaWAN (all channels) | 200 | `lorawan_all_channels` | done | core/src/lorawan | modes/halow |
-| Mesh & LoRa | Reticulum (RNode) | 360 | `reticulum_rnode` | done | core/src/rclink | modes/halow |
-| Mesh & LoRa | mioty | 600 | `mioty` | done | core/src/xlink | modes/halow |
-| Mesh & LoRa | DECT NR+ | 600 | `dect_nr` | done | core/src/xlink | modes/halow |
-| Mesh & LoRa | Flipper Zero Sub-GHz chat | 204 | `flipper_chat` | done | core/src/esubghz | modes/zigbee |
-| Radio Control & Drones | RC model PPM (72 MHz) | 881 | `rc_ppm` | done | core/src/x40 | modes/x40b |
-| Radio Control & Drones | ExpressLRS | 360 | `expresslrs` | done | core/src/rclink | modes/halow |
-| Radio Control & Drones | MAVLink (SiK radio) | 360 | `mavlink_sik_radio` | done | core/src/rclink | modes/halow |
-| Radio Control & Drones | FrSky RC (D8 / D16) | 360 | `frsky_rc_d8_d16` | done | core/src/rclink | modes/halow |
-| Radio Control & Drones | FlySky RC (AFHDS / 2A) | 360 | `flysky_rc_afhds_2a` | done | core/src/rclink | modes/halow |
-| Radio Control & Drones | Futaba RC (S-FHSS) | 360 | `futaba_rc_s_fhss` | done | core/src/rclink | modes/halow |
-| Radio Control & Drones | Spektrum RC (DSM2 / DSMX) | 360 | `spektrum_rc_dsm2_dsmx` | done | core/src/rclink | modes/halow |
-| Radio Control & Drones | TBS Crossfire | 906 | `tbs_crossfire` | done |  | modes/nrf24 |
-| Radio Control & Drones | wfb-ng / OpenHD | 600 | `wfb_ng_openhd` | done | core/src/xlink | modes/halow |
-| Radio Control & Drones | nRF24L01 (needs a user test) | 210 | `nrf24` | done | core/src/nrf24 | modes/nrf24 |
-| Wireless Networks | Auracast | 902 | `auracast` | done | core/src/auracast | modes/wifi |
-| Wireless Networks | Bluetooth LE | 51 | `bluetooth_le` | done | core/src/ble | modes/wifi |
-| Wireless Networks | BLE tracker detector | 143 | `ble_tracker_detector` | done | core/src/bletrk | modes/wifi |
-| Wireless Networks | ESP-NOW | 898 | `esp_now` | done | core/src/espnow | modes/wifi |
-| Wireless Networks | Bluetooth Classic | 380 | `bluetooth_classic` | done | core/src/btc | modes/wifi |
-| Wireless Networks | Wi-Fi networks | 54 | `wi_fi_networks` | done | core/src/wifi | modes/wifi |
-| Wireless Networks | New Packet Radio (NPR-70) | 600 | `new_packet_radio_npr_70` | done | core/src/xlink | modes/halow |
-| Wireless Networks | WINMOR | 600 | `winmor` | done | core/src/xlink | modes/halow |
-| Vehicles & Roads | DSRC road toll (EN 12253) | 406 | `dsrc_toll` | done | core/src/avroad | modes/hfdl |
-| Vehicles & Roads | 802.11p V2X (ITS-G5, DSRC) | 407 | `its_g5` | done | core/src/avroad | modes/hfdl |
-| Vehicles & Roads | C-V2X (structure) | 408 | `cv2x` | done | core/src/avroad | modes/hfdl |
-| Amateur - Weak Signal | QRSS grabber | 460 | `qrss_grabber` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Weak Signal | DFCW grabber | 461 | `dfcw_grabber` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Weak Signal | FSK441 | 462 | `fsk441` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Weak Signal | JT6M | 750 | `jt6m` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Weak Signal | Moon echo (EME) test | 826 | `moon_echo_eme_test` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Weak Signal | Aurora / Es / TEP beacons | 835 | `aurora_es_tep_beacons` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Weak Signal | ISCAT | 463 | `iscat` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Weak Signal | PI4 | 464 | `pi4` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Weak Signal | FT8 | 25 | `ft8` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | FT4 | 25 | `ft4` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | FT2 | 25 | `ft2` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | WSPR | 25 | `wspr` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | JT65 | 25 | `jt65` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | JT9 | 25 | `jt9` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | Q65 | 25 | `q65` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | FST4 | 25 | `fst4` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | MSK144 | 25 | `msk144` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Weak Signal | JT4 | 25 | `jt4` | done | core/src/hfdig | modes/wsjt |
-| Amateur - Text Modes | Passband signal classifier | 894 | `passband` | done | core/src/x40 | modes/x40b |
-| Amateur - Text Modes | Throb | 465 | `throb` | done | core/src/hamsci | modes/hamsci |
-| Amateur - Text Modes | PSK31 | 36 | `psk31` | done | core/src/psk | modes/cw |
-| Amateur - Text Modes | MT63 | 95 | `mt63` | done | core/src/mt63 | modes/cw |
-| Amateur - Text Modes | FSQ | 113 | `fsq` | done | core/src/fsq | modes/cw |
-| Amateur - Text Modes | IFKP | 116 | `ifkp` | done | core/src/ifkp | modes/ifkp |
-| Amateur - Text Modes | SITOR | 119 | `sitor` | done | core/src/sitor | modes/cw |
-| Amateur - Text Modes | ARDOP | 140 | `ardop` | done | core/src/ardop | modes/cw |
-| Amateur - Text Modes | JS8Call | 37 | `js8call` | done | core/src/js8 | modes/cw |
-| Amateur - Text Modes | RTTY | 25 | `rtty` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Text Modes | CW | 34 | `cw` | done | core/src/cw | modes/cw |
-| Amateur - Text Modes | Olivia | 25 | `olivia` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Text Modes | Contestia | 25 | `contestia` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Text Modes | MFSK | 25 | `mfsk` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Text Modes | THOR | 25 | `thor` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Text Modes | DominoEX | 25 | `dominoex` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Text Modes | CP16 | 880 | `cp16` | done | core/src/cp16 | modes/cw |
-| Amateur - Text Modes | Hellschreiber | 25 | `hellschreiber` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Text Modes | ROS (HF) | 205 | `ros_hf` | done | core/src/roshf | modes/cw |
-| Amateur - Images & Data | SSTV | 25 | `sstv` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Images & Data | HamDRM | 25 | `hamdrm` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Voice & Packet | Simplex FM | 55 | `simplex_fm` | done | core/src/general | modes/general |
-| Amateur - Voice & Packet | CATS | 900 | `cats` | done | core/src/cats | modes/general |
-| Amateur - Voice & Packet | FreeDV | 25 | `freedv` | done | core/src/hfdig | modes/fldigi |
-| Amateur - Voice & Packet | M17 | 31 | `m17` | done | core/src/m17 | modes/general |
-| Amateur - Voice & Packet | D-STAR | 33 | `d_star` | done | core/src/dstar | modes/general |
-| Amateur - Voice & Packet | Yaesu Fusion | 128 | `yaesu_fusion` | done | core/src/fusion | modes/general |
-| Amateur - Voice & Packet | APRS (AFSK) | 24 | `aprs` | done | core/src/packet | 1200 Bd AFSK, as the C++ row |
-| Amateur - Voice & Packet | LoRa APRS | 20 | `lora_aprs` | done | core/src/mesh | modes/mesh |
-| Amateur - Voice & Packet | MeshCom | 20 | `meshcom` | done | core/src/mesh | modes/mesh |
-| Amateur - Voice & Packet | Ham FM repeaters | 343 | `ham_fm_repeaters` | done | core/src/chanvoice | modes/chanvoice |
-| Amateur - Voice & Packet | HF packet 300 Bd | 800 | `hf_packet_300_bd` | done | core/src/w1a | modes/sarsat |
-| HF Data | PACTOR-II | 237 | `pactor_ii` | done | core/src/pactorhf | modes/hfutil |
-| HF Data | PACTOR-III | 238 | `pactor_iii` | done | core/src/pactorhf | modes/hfutil |
-| HF Data | PACTOR-IV | 239 | `pactor_iv` | done | core/src/pactorhf | modes/hfutil |
-| HF Data | MIL-STD-188-110 serial | 430 | `mil_std_188_110_serial` | done | core/src/hfutil | modes/hfutil |
-| HF Data | STANAG 4285 | 431 | `stanag_4285` | done | core/src/hfutil | modes/hfutil |
-| HF Data | STANAG 4539 | 603 | `stanag_4539` | done |  | modes/pactor |
-| HF Data | 3G-ALE | 604 | `3g_ale` | done |  | modes/pactor |
-| HF Data | Link 11 CLEW | 605 | `link_11_clew` | done |  | modes/pactor |
-| HF Data | ARQ-E | 432 | `arq_e` | done | core/src/hfutil | modes/hfutil |
-| HF Data | ARQ-N | 433 | `arq_n` | done | core/src/hfutil | modes/hfutil |
-| HF Data | AUTOSPEC | 434 | `autospec` | done | core/src/hfutil | modes/hfutil |
-| HF Data | SPREAD | 435 | `spread` | done | core/src/hfutil | modes/hfutil |
-| HF Data | G-TOR | 436 | `g_tor` | done | core/src/hfutil | modes/hfutil |
-| HF Data | Robust Packet (RPR, needs a user test) | 899 | `rpr` | done | core/src/rpr | modes/pactor |
-| HF Data | HF ALE | 49 | `hf_ale` | done | core/src/ale | modes/hfutil |
-| HF Data | PACTOR-I (experimental) | 203 | `pactor_i` | done | core/src/pactor | modes/pactor |
-| HF Telegraph & FSK | STANAG 4481 FSK | 606 | `stanag_4481_fsk` | done |  | modes/cishf |
-| HF Telegraph & FSK | Piccolo Mk VI | 438 | `piccolo_mk_vi` | done | core/src/hfutil | modes/hfutil |
-| HF Telegraph & FSK | Coquelet-8 | 439 | `coquelet_8` | done | core/src/hfutil | modes/hfutil |
-| HF Telegraph & FSK | CIS-36-50 / 50-50 (BEE) | 620 | `cis_bee` | done | core/src/cishf | modes/cishf |
-| HF Telegraph & FSK | CIS-14 | 621 | `cis_14` | done | core/src/cishf | modes/cishf |
-| HF Telegraph & FSK | CIS-12 (MS5) | 622 | `cis_12_ms5` | done | core/src/cishf | modes/cishf |
-| HF Telegraph & FSK | CIS-36 (MFSK) | 623 | `cis_36_mfsk` | done | core/src/cishf | modes/cishf |
-| HF Telegraph & FSK | CIS OFDM HDR | 624 | `cis_ofdm_hdr` | done | core/src/cishf | modes/cishf |
-| HF Telegraph & FSK | CIS-128 | 625 | `cis_128` | done | core/src/cishf | modes/cishf |
-| HF Telegraph & FSK | CIS-3000 | 626 | `cis_3000` | done | core/src/cishf | modes/cishf |
-| HF Telegraph & FSK | FSK modems (Bell 103, V.21, V.23, Bell 202) | 780 | `fsk_modem` | done | core/src/x40 | modes/x40b |
-| HF Telegraph & FSK | XPA (10 / 20 Bd) | 370 | `xpa` | done | core/src/x40 | modes/x40b |
-| HF Telegraph & FSK | XPA2 | 371 | `xpa2` | done | core/src/x40 | modes/x40b |
-| HF Telegraph & FSK | CROWD36 | 372 | `crowd36` | done | core/src/x40 | modes/x40b |
-| HF Telegraph & FSK | FSK200/500 (F01) | 373 | `fsk200_500` | done | core/src/x40 | modes/x40b |
-| HF Telegraph & FSK | FSK200/1000 (F06, F06a) | 374 | `fsk200_1000` | done | core/src/x40 | modes/x40b |
-| HF Telegraph & FSK | GW FSK (100 Bd) | 375 | `gw_fsk` | done | core/src/x40 | modes/x40b |
-| HF Monitoring | EFR teleswitch | 437 | `efr_teleswitch` | done | core/src/hfutil | modes/hfutil |
-| HF Monitoring | UVB-76 buzzer monitor | 882 | `uvb76` | done | core/src/x40 | modes/x40b |
-| HF Monitoring | VLF MSK transmitter monitor | 895 | `vlf_msk` | done | core/src/x40 | modes/x40b |
-| HF Monitoring | Datawell Buoy HF Link | 74 | `datawell_buoy_hf_link` | done | core/src/datawell | modes/hfbeacon |
-| HF Monitoring | Shortwave | 212 | `shortwave` | done | core/src/shortwave | modes/hfbeacon |
-| HF Monitoring | HF waveform ID | 145 | `hf_waveform_id` | done | core/src/milhf | modes/hfbeacon |
-| HF Monitoring | HF beacons | 67 | `hf_beacons` | done | core/src/hfbeacon | modes/hfbeacon |
-| HF Monitoring | HFGCS / HF voice | 344 | `hfgcs_hf_voice` | done | core/src/chanvoice | modes/chanvoice |
-| Receivers & Analysers | Signal workbench | 73 | `signal_workbench` | done | core/src/wb | modes/wb |
-| Receivers & Analysers | General receiver | 55 | `usb, lsb` | done | core/src/general | NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); WFM mono and CW not yet |
-| Receivers & Analysers | Spectrum explorer | 41 | `spectrum_explorer` | done | core/src/specx | modes/wb |
-| Receivers & Analysers | Spectrum analyser | 42 | `spectrum_analyser` | done | core/src/specan | modes/wb |
-| Meters | Modulation quality (MER) meter | 753 | `mer` | done | core/src/x40 | modes/x40b |
-| Meters | Carrier frequency accuracy meter | 754 | `freq_acc` | done | core/src/x40 | modes/x40b |
-| Meters | PTT and duty-cycle logger | 755 | `ptt_log` | done | core/src/x40 | modes/x40b |
-| Meters | SDR input health meter | 763 | `input_health` | done | core/src/x40 | modes/x40b |
-| Meters | Phase noise meter | 764 | `phase_noise` | done | core/src/x40 | modes/x40b |
-| Meters | SSB transmitter test meter | 765 | `ssb_test` | done | core/src/x40 | modes/x40b |
-| Meters | FM SINAD meter | 766 | `sinad` | done | core/src/x40 | modes/x40c |
-| Meters | FSK parameter analyser | 767 | `fsk_analyser` | done | core/src/x40 | modes/x40c |
-| Meters | Noise figure (Y-factor) meter | 768 | `yfactor` | done | core/src/x40 | modes/x40c |
-| Meters | CW keying quality meter | 769 | `cw_keying` | done | core/src/x40 | modes/x40c |
-| Meters | Noise floor logger | 770 | `noise_floor` | done | core/src/x40 | modes/x40c |
-| Meters | Narrowband FM deviation and CTCSS meter | 771 | `nfm_dev` | done | core/src/x40 | modes/x40c |
-| Meters | AFSK (TNC) tone tuner | 772 | `afsk_tuner` | done | core/src/x40 | modes/x40c |
-| Meters | Transmitter frequency stability meter | 774 | `tx_stability` | done | core/src/x40 | modes/x40c |
-| Meters | Crest factor (PAPR / CCDF) meter | 775 | `papr` | done | core/src/x40 | modes/x40c |
-| Meters | Occupied bandwidth meter | 776 | `occ_bw` | done | core/src/x40 | modes/x40c |
-| Meters | SDR stream glitch detector | 778 | `glitch` | done | core/src/x40 | modes/x40c |
-| Interference Hunting | Power-line noise locator | 891 | `plnoise` | done | core/src/x40 | modes/x40c |
-| Interference Hunting | Spectrum occupancy monitor | 752 | `occupancy` | done | core/src/x40 | modes/x40c |
-| Interference Hunting | Intermodulation finder | 756 | `intermod` | done | core/src/x40 | modes/x40c |
-| Interference Hunting | Spur and image finder | 757 | `spur_finder` | done | core/src/x40 | modes/x40c |
-| Interference Hunting | Frequency-hopper analyser | 759 | `hop_analyser` | done | core/src/x40 | modes/x40c |
-| Interference Hunting | Persistent carrier (birdie) finder | 760 | `birdie` | done | core/src/x40 | modes/x40c |
-| Interference Hunting | Burst finder | 761 | `burst_finder` | done | core/src/x40 | modes/x40c |
-| Interference Hunting | Spectral kurtosis RFI finder | 777 | `spec_kurt` | done | core/src/x40 | modes/x40c |
-| Plugins | Plugins | 999 | `plugins` | done |  | modes/plugins |
-| Kris custom modes | KAAL | 122 | `kaal` | done | core/src/kaal | modes/kaal |
-| Kris custom modes | KAVB | 123 | `kavb` | done | core/src/kavb | modes/kaal |
-| Kris custom modes | KAIT | 131 | `kait` | done | core/src/kait | modes/kaal |
-| Kris custom modes | KAPP | 124 | `kapp` | done | core/src/kapp | modes/kaws |
-| Kris custom modes | KAFT | 125 | `kaft` | done | core/src/kaft | modes/kaal |
-| Kris custom modes | KAWS | 133 | `kaws` | done | core/src/kaws | modes/kaws |
-| Custom Modes | Mode Builder | 19999 | `mode_builder` | done | core/src/modebuilder | modes/modebuilder |
+| Group | Mode | C++ family | Rust id | Status | Real signal | C++ source | Notes |
+|---|---|---|---|---|---|---|---|
+| TV | DVB | 0 | `dvb` | done |  | core/src/dvbt | modes/dvbt |
+| TV | TV (auto) | 0 | `tv_auto` | done |  | core/src/dvbt | modes/dvbt |
+| TV | ATSC | 1 | `atsc` | done |  | core/src/atsc | modes/atsc |
+| TV | ATSC 3.0 | 3 | `atsc_3_0` | done |  | core/src/atsc3 | modes/atsc3 |
+| TV | ISDB-T | 4 | `isdb_t` | done |  | core/src/isdbt | modes/isdbt |
+| TV | ISDB-TSB | 730 | `isdb_tsb` | done |  |  | modes/isdbt |
+| TV | DVB-S/S2 | 6 | `dvbs` | done |  | core/src/dvbs | modes/dvbs |
+| TV | DVB-NIP | 904 | `dvbnip` | done |  | core/src/dvbnip | modes/dvbs |
+| TV | Internet TV (IPTV) | 209 | `iptv` | done |  | core/src/tv | modes/tvcore |
+| TV | TV sat beacon decoder | 144 | `satbeacon` | done |  | core/src/satbeacon | modes/dvbs |
+| TV | DTMB | 7 | `dtmb` | done |  | core/src/dtmb | modes/dtmb |
+| TV | ISDB-S (BS) | 154 | `isdb_s_bs` | done |  | core/src/isdbs | modes/isdbt |
+| TV | DVB-SH | 746 | `dvb_sh` | done |  | core/src/dvbsh | modes/dvbsh |
+| TV | DVB-C2 | 741 | `dvb_c2` | done |  | core/src/dvbc2 | modes/dvbc |
+| TV | DVB-C | 40 | `dvb_c` | done |  | core/src/dvbc | modes/dvbc |
+| TV | Analog TV | 8 | `analog_tv` | done |  | core/src/atv | modes/atv |
+| TV | FPV video (analog) | 101 | `fpv_video_analog` | done |  | core/src/fpv | modes/atv |
+| TV | MAC | 47 | `mac` | done |  | core/src/mac | modes/atv |
+| TV | MUSE | 908 | `muse` | done |  | core/src/muse | modes/atv |
+| TV | CMMB | 901 | `cmmb` | done |  | core/src/cmmb | modes/cmmb |
+| Broadcast Radio | DAB / DAB+ | 2 | `dab` | done |  | core/src/dab | modes/dab |
+| Broadcast Radio | FM | 5 | `fm` | done | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; no RDS error correction |
+| Broadcast Radio | DRM | 10 | `drm` | done |  | core/src/drm | modes/drm |
+| Broadcast Radio | HD Radio | 21 | `hd_radio` | done |  | core/src/hdr | modes/hdr |
+| Broadcast Radio | AM broadcast | 55 | `am` | done |  | core/src/general | AM in the general receiver; no MW / SW presets, no AMSS |
+| Broadcast Radio | AM stereo (C-QUAM) | 107 | `cquam` | done |  | core/src/cquam | modes/hdr |
+| Broadcast Radio | CDR | 22 | `cdr` | done |  | core/src/cdr | modes/hdr |
+| Broadcast Radio | FM modulation monitor | 889 | `fmmon` | done |  | core/src/x40 | modes/x40a |
+| Broadcast Radio | STL link (studio-to-transmitter) | 785 | `stl` | done |  | core/src/x40 | modes/x40a |
+| Broadcast Radio | DARC | 865 | `darc` | done |  | core/src/x40 | modes/x40a |
+| Broadcast Radio | AM modulation monitor | 890 | `ammon` | done |  | core/src/x40 | modes/x40a |
+| Aircraft Datalinks | ADS-B | 11 | `adsb` | done |  | core/src/adsb | coherent slicer with sequence estimation; no separation of two replies |
+| Aircraft Datalinks | Mode A/C | 142 | `mode_a_c` | done |  | core/src/modeac | modes/vdl2 |
+| Aircraft Datalinks | ACARS | 16 | `acars` | done |  | core/src/acars | multi-block reassembly |
+| Aircraft Datalinks | VDL2 | 27 | `vdl2` | done |  | core/src/vdl2 | modes/vdl2 |
+| Aircraft Datalinks | VDL4 | 82 | `vdl4` | done |  | core/src/vdl4 | modes/vdl2 |
+| Aircraft Datalinks | VDL3 | 640 | `vdl3` | done |  | core/src/vdl3 | modes/vdl2 |
+| Aircraft Datalinks | HFDL | 35 | `hfdl` | done |  | core/src/hfdl | modes/hfdl |
+| Aircraft Datalinks | UAT | 83 | `uat` | done |  | core/src/uat | modes/hfdl |
+| Aircraft Datalinks | LDACS (structure) | 403 | `ldacs` | done |  | core/src/avroad | modes/hfdl |
+| Aircraft Datalinks | AeroMACS (structure) | 404 | `aeromacs` | done |  | core/src/avroad | modes/hfdl |
+| Aircraft Datalinks | ADS-L | 300 | `ads_l` | done |  | core/src/adsl | modes/vdl2 |
+| Aircraft Datalinks | ASTERIX | 151 | `asterix` | done |  | core/src/asterix | modes/vdl2 |
+| Navaids & Radar | Airband | 26 | `airband` | done |  | core/src/airband | modes/airband |
+| Navaids & Radar | VOR | 30 | `vor` | done |  | core/src/vor | modes/airband |
+| Navaids & Radar | ILS | 30 | `ils` | done |  | core/src/vor | modes/airband |
+| Navaids & Radar | NDB | 29 | `ndb` | done |  | core/src/ndb | modes/airband |
+| Navaids & Radar | SELCAL (aircraft tone call) | 240 | `selcal` | done |  | core/src/tones | modes/airband |
+| Navaids & Radar | GBAS VDB | 402 | `gbas_vdb` | done |  | core/src/avroad | modes/hfdl |
+| Navaids & Radar | DME | 121 | `dme` | done |  | core/src/dme | modes/airband |
+| Navaids & Radar | eLoran / Loran-C | 126 | `eloran` | done |  | core/src/eloran | modes/airband |
+| Navaids & Radar | ILS marker beacons (75 MHz) | 779 | `ils_marker` | done |  | core/src/x40 | modes/x40a |
+| Radar | Mode S uplink | 43 | `mode_s_uplink` | done |  | core/src/uplink | modes/uplink |
+| Radar | Marine radar (detect) | 410 | `marine_radar` | done |  | core/src/avroad | modes/hfdl |
+| Radar | Weather radar (detect) | 411 | `weather_radar` | done |  | core/src/avroad | modes/hfdl |
+| Radar | GRAVES meteor echoes | 883 | `graves` | done |  | core/src/x40 | modes/x40a |
+| Radar | Radar pulse analyser | 892 | `radar_pulse` | done |  | core/src/x40 | modes/x40a |
+| Radar | CODAR / HF ocean radar | 72 | `codar_hf_ocean_radar` | done |  | core/src/codar | modes/uplink |
+| Radar | SSR interrogations (1030 MHz) | 781 | `ssr_int` | done |  | core/src/x40 | modes/x40a |
+| Drones & Light Aviation | Drone Remote ID | 56 | `drone_remote_id` | done |  | core/src/rid | modes/dji |
+| Drones & Light Aviation | FANET | 400 | `fanet` | done |  | core/src/avroad | modes/hfdl |
+| Drones & Light Aviation | OGN tracker | 401 | `ogn_tracker` | done |  | core/src/avroad | modes/hfdl |
+| Drones & Light Aviation | FLARM | 66 | `flarm` | done |  | core/src/flarm | modes/dji |
+| Drones & Light Aviation | PilotAware P3i | 909 | `pilotaware_p3i` | done |  | core/src/p3i | modes/dji |
+| Drones & Light Aviation | DJI drones | 68 | `dji_drones` | done |  | core/src/dji | modes/dji |
+| Maritime | AIS | 14 | `ais` | done |  | core/src/ais | collision cancelling, satellite mode without the TLE Doppler hints |
+| Maritime | VDES | 63 | `vdes` | done |  | core/src/vdes | modes/marine |
+| Maritime | NAVTEX | 15 | `navtex` | done |  | core/src/marine | modes/marine |
+| Maritime | DSC | 15 | `dsc` | done |  | core/src/marine | modes/marine |
+| Maritime | Weather fax | 15 | `weather_fax` | done |  | core/src/marine | modes/marine |
+| Maritime | Marine VHF | 155 | `marine_vhf` | done |  | core/src/marinevhf | modes/marine |
+| Maritime | ATIS (inland waterways) | 211 | `atis_inland_waterways` | done |  | core/src/atis | modes/marine |
+| Navigation | GNSS | 12 | `gnss` | done |  | core/src/gnss | modes/gnss |
+| Navigation | DGPS beacon | 120 | `dgps_beacon` | done |  | core/src/dgps | modes/dgps |
+| Navigation | GNSS interference detector | 893 | `gnss_jam` | done |  | core/src/x40 | modes/x40a |
+| Navigation | NavIC | 561 | `navic` | done |  | core/src/navic | modes/dgps |
+| Navigation | SBAS | 150 | `sbas` | done |  | core/src/sbas | modes/dgps |
+| Navigation | RTK radio (RTCM3) | 868 | `rtk` | done |  | core/src/x40 | modes/x40a |
+| Mobile & Data Satellites | Inmarsat-C | 17 | `inmarsat_c` | done |  | core/src/inmc | modes/iridium |
+| Mobile & Data Satellites | Inmarsat Aero | 18 | `inmarsat_aero` | done |  | core/src/aero | modes/iridium |
+| Mobile & Data Satellites | Iridium | 19 | `iridium` | done |  | core/src/iridium | modes/iridium |
+| Mobile & Data Satellites | Orbcomm | 44 | `orbcomm` | done |  | core/src/orbcomm | modes/satmisc |
+| Mobile & Data Satellites | Globalstar | 62 | `globalstar` | done |  | core/src/globalstar | modes/globalstar |
+| Mobile & Data Satellites | UHF SATCOM skimmer | 552 | `uhf_satcom_skimmer` | done |  | core/src/satmisc | modes/satmisc |
+| Mobile & Data Satellites | Fleet Broadcast (UHF SATCOM) | 870 | `fleet_broadcast_uhf_satcom` | done |  | core/src/fbr | modes/satmisc |
+| Mobile & Data Satellites | Thuraya GMR-1 channels | 553 | `thuraya_gmr_1_channels` | done |  | core/src/satmisc | modes/satmisc |
+| Mobile & Data Satellites | Starlink detector | 554 | `starlink_detector` | done |  | core/src/satmisc | modes/satmisc |
+| Mobile & Data Satellites | OneWeb detector | 555 | `oneweb_detector` | done |  | core/src/satmisc | modes/satmisc |
+| Mobile & Data Satellites | Tsikada / Parus | 558 | `tsikada_parus` | done |  | core/src/satmisc | modes/satmisc |
+| Mobile & Data Satellites | Gonets | 559 | `gonets` | done |  | core/src/satmisc | modes/satmisc |
+| Mobile & Data Satellites | Tiantong signalling | 560 | `tiantong_signalling` | done |  | core/src/satmisc | modes/satmisc |
+| Mobile & Data Satellites | Inmarsat (all carriers) | 208 | `inmarsat_all_carriers` | done |  | core/src/inmsat | modes/iridium |
+| Mobile & Data Satellites | Inmarsat BGAN | 245 | `inmarsat_bgan` | done |  | core/src/bgan | modes/bgan |
+| CubeSats & Small Sats | Geoscan | 297 | `geoscan` | done |  | core/src/sd3 | modes/sd3 |
+| CubeSats & Small Sats | Lucky-7 | 298 | `lucky_7` | done |  | core/src/sd3 | modes/sd3 |
+| CubeSats & Small Sats | Spino | 299 | `spino` | done |  | core/src/sd3 | modes/sd3 |
+| CubeSats & Small Sats | Erminaz | 510 | `erminaz` | done |  | core/src/sd3 | modes/sd3 |
+| CubeSats & Small Sats | QO-100 | 53 | `qo_100` | done |  | core/src/qo100 | modes/sd3 |
+| CubeSats & Small Sats | Satellite Doppler curve logger | 758 | `doppler_log` | done |  | core/src/x40 | modes/x40a |
+| CubeSats & Small Sats | CubeSat telemetry | 61 | `cubesat_telemetry` | done |  | core/src/cubesat | modes/cubesat |
+| CubeSats & Small Sats | AX100 Mode 5 | 840 | `ax100_mode_5` | done |  | core/src/cubesat | modes/cubesat |
+| CubeSats & Small Sats | AX100 Mode 6 | 843 | `ax100_mode_6` | done |  | core/src/cubesat | modes/cubesat |
+| CubeSats & Small Sats | USP | 846 | `usp` | done |  | core/src/cubesat | modes/cubesat |
+| CubeSats & Small Sats | NGHam | 849 | `ngham` | done |  | core/src/cubesat | modes/cubesat |
+| CubeSats & Small Sats | U482C | 852 | `u482c` | done |  | core/src/cubesat | modes/cubesat |
+| CubeSats & Small Sats | BEESAT / Mobitex | 855 | `beesat_mobitex` | done | test: modes/cubesat/tests/data/mobitex/ (soft symbols of a BEESAT-9 packet, gr-satellites) | core/src/cubesat | modes/cubesat |
+| CubeSats & Small Sats | Zombie satellites | 550 | `zombie_satellites` | done |  | core/src/satmisc | modes/satmisc |
+| CubeSats & Small Sats | What satellite is this? | 551 | `what_satellite_is_this` | done |  | core/src/satmisc | modes/satmisc |
+| CubeSats & Small Sats | TDRS carriers | 556 | `tdrs_carriers` | done |  | core/src/satmisc | modes/satmisc |
+| CubeSats & Small Sats | Tiangong / Shenzhou carriers | 557 | `tiangong_shenzhou_carriers` | done |  | core/src/satmisc | modes/satmisc |
+| CubeSats & Small Sats | Space station | 562 | `space_station` | done |  | core/src/satmisc | modes/satmisc |
+| CubeSats & Small Sats | LoRa satellites | 201 | `lora_satellites` | done |  | core/src/lorasat | modes/sd3 |
+| CubeSats & Small Sats | PSK demodulator (experimental) | 202 | `psk_demodulator_experimental` | done |  | core/src/pskdsp | modes/sd3 |
+| Rescue & Tracking | COSPAS-SARSAT 406 MHz | 92 | `cospas_sarsat_406_mhz` | done |  | core/src/sarsat | modes/sarsat |
+| Rescue & Tracking | Argos | 152 | `argos` | done |  | core/src/argos | modes/sarsat |
+| Rescue & Tracking | GOES DCS | 141 | `goes_dcs` | done |  | core/src/goesdcs | modes/sarsat |
+| Rescue & Tracking | Meteosat HRDCP | 700 | `meteosat_hrdcp` | done |  | core/src/goesdcs | modes/sarsat |
+| Rescue & Tracking | ELT 121.5 MHz | 802 | `elt_121_5_mhz` | done |  | core/src/w1a | modes/sarsat |
+| Weather Sats - Low Rate | Meteor-M LRPT | 59 | `meteor_m_lrpt` | done |  | core/src/meteor | modes/wxsat |
+| Weather Sats - Low Rate | GOES HRIT | 60 | `goes_hrit` | done |  | core/src/goes | modes/wxsat |
+| Weather Sats - Low Rate | Elektro-L | 80 | `elektro_l` | done |  | core/src/elektro | modes/fygeo |
+| Weather Sats - Low Rate | GK-2A LRIT | 230 | `gk_2a_lrit` | done |  | core/src/gk2a | modes/fygeo |
+| Weather Sats - Low Rate | GK-2A HRIT | 231 | `gk_2a_hrit` | done |  | core/src/gk2a | modes/fygeo |
+| Weather Sats - Low Rate | FY-4 LRIT | 232 | `fy_4_lrit` | done |  | core/src/fygeo | modes/fygeo |
+| Weather Sats - Low Rate | FY-4A HRIT-II/III | 233 | `fy_4a_hrit_ii_iii` | done |  | core/src/fygeo | modes/fygeo |
+| Weather Sats - Low Rate | FY-2 S-VISSR | 234 | `fy_2_s_vissr` | done |  | core/src/fygeo | modes/fygeo |
+| Weather Sats - Low Rate | NOAA APT | 260 | `noaa_apt` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - Low Rate | NOAA DSB | 263 | `noaa_dsb` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - Low Rate | Elektro-L RDAS | 265 | `elektro_l_rdas` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - Low Rate | Arktika-M RDAS | 266 | `arktika_m_rdas` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - Low Rate | Arktika-M GGAK | 267 | `arktika_m_ggak` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - High Rate | HRPT / AHRPT | 64 | `hrpt_ahrpt` | done |  | core/src/hrpt | modes/fy3 |
+| Weather Sats - High Rate | NOAA HRPT | 261 | `noaa_hrpt` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - High Rate | NOAA GAC | 262 | `noaa_gac` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - High Rate | Meteor HRPT | 264 | `meteor_hrpt` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - High Rate | AWS L-band | 268 | `aws_l_band` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - High Rate | MSG Raw Data | 269 | `msg_raw_data` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - High Rate | HimawariCast | 270 | `himawaricast` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - High Rate | GeoNetCast | 271 | `geonetcast` | done |  | core/src/wxsat | modes/wxsat |
+| Weather Sats - High Rate | GOES GRB | 290 | `goes_grb` | done |  | core/src/sd3 | modes/sd3 |
+| Weather Sats - High Rate | GOES GVAR | 291 | `goes_gvar` | done |  | core/src/sd3 | modes/sd3 |
+| Weather Sats - High Rate | GOES CDA | 292 | `goes_cda` | done |  | core/src/sd3 | modes/sd3 |
+| Weather Sats - High Rate | GOES MDL | 293 | `goes_mdl` | done |  | core/src/sd3 | modes/sd3 |
+| Weather Sats - High Rate | GK-2A UHRIT | 294 | `gk_2a_uhrit` | done |  | core/src/sd3 | modes/sd3 |
+| Weather Sats - High Rate | GK-2A CDAS | 295 | `gk_2a_cdas` | done |  | core/src/sd3 | modes/sd3 |
+| Weather Sats - High Rate | S-band CCSDS | 296 | `s_band_ccsds` | done |  | core/src/sd3 | modes/sd3 |
+| Weather Sats - High Rate | JPSS HRD (NPP, NOAA-20) | 530 | `jpss_hrd_npp_noaa_20` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | JPSS HRD (NOAA-21) | 531 | `jpss_hrd_noaa_21` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | EOS DB (Aqua, Aura) | 532 | `eos_db_aqua_aura` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | EOS DB (Terra) | 533 | `eos_db_terra` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | MetOp X-band dump | 534 | `metop_x_band_dump` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | MetOp-SG DDB | 535 | `metop_sg_ddb` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Landsat 8/9 X-band | 536 | `landsat_8_9_x_band` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Landsat 8/9 S-band | 537 | `landsat_8_9_s_band` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Proba S-band dump | 538 | `proba_s_band_dump` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Proba-V X-band dump | 539 | `proba_v_x_band_dump` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | GCOM-W1 | 540 | `gcom_w1` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | GCOM-C1 | 541 | `gcom_c1` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | STEREO high rate | 542 | `stereo_high_rate` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Oceansat-2 DB | 543 | `oceansat_2_db` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Oceansat-3 L-band | 544 | `oceansat_3_l_band` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Saral L-band | 545 | `saral_l_band` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Oceansat-3 X-band dump | 546 | `oceansat_3_x_band_dump` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Saral X-band dump | 547 | `saral_x_band_dump` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | Kanopus-V | 548 | `kanopus_v` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | DMSP RTD | 549 | `dmsp_rtd` | done |  | core/src/xband | modes/xband |
+| Weather Sats - High Rate | FY-3 AHRPT | 235 | `fy_3_ahrpt` | done |  | core/src/fy3 | modes/fy3 |
+| Weather Sats - High Rate | FY-3 MPT | 236 | `fy_3_mpt` | done |  | core/src/fy3 | modes/fy3 |
+| Weather & Sondes | NOAA Weather Radio SAME | 76 | `noaa_weather_radio_same` | done |  | core/src/same | modes/ssdv |
+| Weather & Sondes | Radiosonde | 13 | `radiosonde` | done |  | core/src/sonde | modes/sonde |
+| Weather & Sondes | Horus balloons | 156 | `horus_balloons` | done |  | core/src/horus | modes/sonde |
+| Weather & Sondes | Time signals | 58 | `time_signals` | done |  | core/src/time | modes/sonde |
+| Weather & Sondes | e-Czas (225 kHz, Poland) | 85 | `e_czas_225_khz_poland` | done |  | core/src/eczas | modes/ssdv |
+| Weather & Sondes | SSDV pictures | 206 | `ssdv_pictures` | done |  | core/src/ssdv | modes/ssdv |
+| Science & Sensing | Radio Jove bursts | 884 | `jove_bursts` | done |  | core/src/x40 | modes/x40a |
+| Science & Sensing | Beacon propagation monitor | 885 | `beacon_prop` | done |  | core/src/x40 | modes/x40a |
+| Science & Sensing | Fading analyser | 762 | `fading` | done |  | core/src/x40 | modes/x40a |
+| Science & Sensing | Sferics (lightning) | 243 | `sferics_lightning` | done |  | core/src/sferics | modes/sferics |
+| Science & Sensing | Lightning position (network) | 790 | `lightning_position_network` | done |  | core/src/sferics | modes/sferics |
+| Science & Sensing | Schumann resonance monitor | 820 | `schumann_resonance_monitor` | done |  | core/src/hamsci | modes/hamsci |
+| Science & Sensing | Whistler and tweek detector | 823 | `whistler_and_tweek_detector` | done |  | core/src/hamsci | modes/hamsci |
+| Science & Sensing | Radio Jove | 829 | `radio_jove` | done |  | core/src/hamsci | modes/hamsci |
+| Science & Sensing | e-CALLISTO solar bursts | 832 | `e_callisto_solar_bursts` | done |  | core/src/hamsci | modes/hamsci |
+| Science & Sensing | SuperSID (VLF) | 500 | `supersid_vlf` | done |  | core/src/hamsci | modes/hamsci |
+| Science & Sensing | Riometer | 501 | `riometer` | done |  | core/src/hamsci | modes/hamsci |
+| Science & Sensing | Pulsar folding | 502 | `pulsar_folding` | done |  | core/src/hamsci | modes/hamsci |
+| Science & Sensing | Meteor scatter | 104 | `meteor_scatter` | done |  | core/src/mscatter | modes/sferics |
+| Science & Sensing | Ionospheric sounders | 52 | `ionospheric_sounders` | done |  | core/src/iono | modes/sferics |
+| Science & Sensing | Radio astronomy | 48 | `radio_astronomy` | done |  | core/src/astro | modes/sferics |
+| Two-way Radio | DMR | 9 | `dmr` | done | manual: 2026-12-10: IQ recording at 403.794 MHz and live at 403.826 MHz, Capacity Plus CSBK decoded | core/src/dmr | modes/dmr |
+| Two-way Radio | Digital voice (auto) | 9 | `digital_voice_auto` | done | manual: 2026-12-10: live at 446.336 MHz, P25 Phase 1 TSBK decoded | core/src/dmr | modes/dmr |
+| Two-way Radio | NXDN | 38 | `nxdn` | done |  | core/src/nxdn | modes/chanvoice |
+| Two-way Radio | P25 | 50 | `p25` | done |  | core/src/p25 | modes/dmr |
+| Two-way Radio | P25 Phase 2 | 180 | `p25_phase_2` | done |  | core/src/p25p2 | modes/chanvoice |
+| Two-way Radio | dPMR / PMR446 | 45 | `dpmr_pmr446` | done |  | core/src/dpmr | modes/chanvoice |
+| Two-way Radio | CB radio | 340 | `cb_radio` | done |  | core/src/chanvoice | modes/chanvoice |
+| Two-way Radio | FRS / GMRS | 341 | `frs_gmrs` | done |  | core/src/chanvoice | modes/chanvoice |
+| Two-way Radio | PMR446 analog | 342 | `pmr446_analog` | done |  | core/src/chanvoice | modes/chanvoice |
+| Two-way Radio | FM (two-way radio) | 55 | `nfm` | done |  | core/src/general | noise squelch; no channel presets |
+| Two-way Radio | MDC-1200 | 345 | `mdc_1200` | done |  | core/src/chanvoice | modes/chanvoice |
+| Two-way Radio | Wireless mic finder | 346 | `wireless_mic_finder` | done |  | core/src/chanvoice | modes/chanvoice |
+| Two-way Radio | Kenwood FleetSync | 347 | `kenwood_fleetsync` | done |  | core/src/chanvoice | modes/chanvoice |
+| Two-way Radio | Tone decoders (CTCSS, DCS, DTMF, selcall) | 89 | `tones` | done |  | core/src/tones | modes/airband |
+| Two-way Radio | TETRA | 46 | `tetra` | done | manual: 2026-12-10: IQ recording and live at 392.775 MHz, SYSINFO decoded (MCC 401, MNC 11) | core/src/tetra | modes/dmr |
+| Two-way Radio | TETRAPOL | 79 | `tetrapol` | done |  | core/src/tetrapol | modes/chanvoice |
+| Two-way Radio | MPT1327 trunking | 127 | `mpt1327_trunking` | done |  | core/src/mpt1327 | modes/mpt1327 |
+| Two-way Radio | LTR trunking | 129 | `ltr_trunking` | done |  | core/src/ltr | modes/mpt1327 |
+| Two-way Radio | Motorola Type II | 320 | `motorola_type_ii` | done | manual: 2026-12-10: live at 428.850 MHz, OSW with correct CRC decoded | core/src/smartnet | modes/chanvoice |
+| Two-way Radio | TETRA DMO | 321 | `tetra_dmo` | done |  | core/src/tetradmo | modes/mpt1327 |
+| Two-way Radio | OpenSky identifier | 322 | `opensky_identifier` | done |  | core/src/opensky | modes/mpt1327 |
+| Two-way Radio | EDACS trunking | 130 | `edacs_trunking` | done |  | core/src/edacs | modes/chanvoice |
+| Two-way Radio | Voice inversion scrambler | 801 | `voice_inversion_scrambler` | done |  | core/src/w1a | modes/sarsat |
+| Two-way Radio | DCR (Japan digital convenience radio) | 782 | `dcr` | done |  | core/src/x40 | modes/x40a |
+| Cellular & Rail | End of train (AAR EOT/HOT) | 405 | `eot` | done | test: modes/hfdl/tests/data/demo3eot.wav (PyEOT recording) | core/src/avroad | modes/hfdl |
+| Cellular & Rail | Cell towers | 32 | `lte` | done |  | core/src/cell | modes/cell |
+| Cellular & Rail | 5G NR cells | 57 | `nr` | done |  | core/src/nr | modes/cell |
+| Cellular & Rail | NB-IoT cells | 69 | `nbiot` | done |  | core/src/nbiot | modes/cell |
+| Cellular & Rail | GSM-R | 39 | `gsmr` | done |  | core/src/gsmr | modes/cell |
+| Cellular & Rail | KLW | 146 | `klw` | done |  |  | modes/tdscdma |
+| Cellular & Rail | TDCS | 147 | `tdcs` | done |  |  | modes/tdscdma |
+| Cellular & Rail | LBJ | 81 | `lbj` | done |  | core/src/lbj | modes/cell |
+| Cellular & Rail | UMTS cells | 480 | `umts` | done |  | core/src/umts | modes/cell |
+| Cellular & Rail | CDMA2000 cells | 660 | `cdma2000_cells` | done |  | core/src/cdma | modes/tdscdma |
+| Cellular & Rail | TD-SCDMA cells | 661 | `td_scdma_cells` | done |  | core/src/tdscdma | modes/tdscdma |
+| Cellular & Rail | EBICab / Eurobalise (needs a user test) | 207 | `ebicab` | done |  | core/src/ebicab | modes/cell |
+| Pagers | ERMES paging | 409 | `ermes` | done |  | core/src/avroad | modes/hfdl |
+| Pagers | MOBITEX | 910 | `mobitex` | done |  | core/src/mobitex | modes/pager |
+| Pagers | POCSAG | 23 | `pocsag` | done |  | core/src/pager | FLEX is the mode flex (modes/pager) |
+| Pagers | FLEX | 23 | `flex` | done |  | core/src/pager | modes/pager |
+| Pagers | Golay paging (GSC) | 330 | `gsc` | done |  | core/src/x40 | modes/x40a |
+| Pagers | Multitone Paging | 75 | `multitone_paging` | done |  | core/src/multitone | modes/pager |
+| Smart Devices & RFID | EM4100 LF RFID (125 kHz) | 886 | `em4100` | done |  | core/src/x40 | modes/x40a |
+| Smart Devices & RFID | UHF RFID reader (EPC Gen2) | 887 | `uhf_rfid` | done |  | core/src/x40 | modes/x40a |
+| Smart Devices & RFID | Qi wireless charging | 888 | `qi` | done |  | core/src/x40 | modes/x40a |
+| Smart Devices & RFID | OOK / ASK pulse analyser | 773 | `ook_pulse` | done |  | core/src/x40 | modes/x40b |
+| Smart Devices & RFID | ISM sensors | 28 | `ism_sensors` | done |  | core/src/ism | modes/ism |
+| Smart Devices & RFID | Sub-GHz sensors | 241 | `sub_ghz_sensors` | done |  | core/src/sensors | modes/ism |
+| Smart Devices & RFID | ANT+ sensors | 77 | `ant_sensors` | done |  | core/src/ant | modes/ism |
+| Smart Devices & RFID | DECT cordless phones | 78 | `dect_cordless_phones` | done |  | core/src/dect | modes/dect |
+| Smart Devices & RFID | Wireless M-Bus (meters) | 86 | `wireless_m_bus_meters` | done |  | core/src/wmbus | modes/ism |
+| Smart Devices & RFID | NFC / RFID 13.56 MHz | 148 | `nfc_rfid_13_56_mhz` | done |  | core/src/nfc | modes/ism |
+| Smart Devices & RFID | Z-Wave | 98 | `z_wave` | done |  | core/src/zwave | modes/ism |
+| Smart Devices & RFID | SCADA radio telemetry (Modbus, DNP3) | 862 | `scada` | done |  | core/src/x40 | modes/x40b |
+| Mesh & LoRa | LoRaWAN | 20 | `lorawan` | done |  | core/src/mesh | modes/mesh |
+| Mesh & LoRa | LR-FHSS | 903 | `lr_fhss` | done |  | core/src/lrfhss | modes/zigbee |
+| Mesh & LoRa | Meshtastic | 20 | `meshtastic` | done |  | core/src/mesh | modes/mesh |
+| Mesh & LoRa | MeshCore | 20 | `meshcore` | done |  | core/src/mesh | modes/mesh |
+| Mesh & LoRa | Zigbee / 802.15.4 | 65 | `zigbee` | done |  | core/src/zigbee | modes/zigbee |
+| Mesh & LoRa | WirelessHART | 907 | `whart` | done |  | core/src/whart | modes/zigbee |
+| Mesh & LoRa | Thread | 244 | `thread` | done |  | core/src/zigbee | modes/zigbee |
+| Mesh & LoRa | Wi-Fi HaLow (802.11ah) | 70 | `wi_fi_halow_802_11ah` | done |  | core/src/halow | modes/halow |
+| Mesh & LoRa | Amazon Sidewalk | 905 | `sidewalk` | done |  | core/src/sidewalk | modes/zigbee |
+| Mesh & LoRa | Wi-SUN FAN | 84 | `wisun` | done |  | core/src/wisun | modes/zigbee |
+| Mesh & LoRa | LoRa (raw) | 71 | `lora_raw` | done |  | core/src/loraraw | modes/zigbee |
+| Mesh & LoRa | Sigfox | 153 | `sigfox` | done |  | core/src/sigfox | modes/zigbee |
+| Mesh & LoRa | LoRaWAN (all channels) | 200 | `lorawan_all_channels` | done |  | core/src/lorawan | modes/halow |
+| Mesh & LoRa | Reticulum (RNode) | 360 | `reticulum_rnode` | done |  | core/src/rclink | modes/halow |
+| Mesh & LoRa | mioty | 600 | `mioty` | done |  | core/src/xlink | modes/halow |
+| Mesh & LoRa | DECT NR+ | 600 | `dect_nr` | done |  | core/src/xlink | modes/halow |
+| Mesh & LoRa | Flipper Zero Sub-GHz chat | 204 | `flipper_chat` | done |  | core/src/esubghz | modes/zigbee |
+| Radio Control & Drones | RC model PPM (72 MHz) | 881 | `rc_ppm` | done |  | core/src/x40 | modes/x40b |
+| Radio Control & Drones | ExpressLRS | 360 | `expresslrs` | done |  | core/src/rclink | modes/halow |
+| Radio Control & Drones | MAVLink (SiK radio) | 360 | `mavlink_sik_radio` | done |  | core/src/rclink | modes/halow |
+| Radio Control & Drones | FrSky RC (D8 / D16) | 360 | `frsky_rc_d8_d16` | done |  | core/src/rclink | modes/halow |
+| Radio Control & Drones | FlySky RC (AFHDS / 2A) | 360 | `flysky_rc_afhds_2a` | done |  | core/src/rclink | modes/halow |
+| Radio Control & Drones | Futaba RC (S-FHSS) | 360 | `futaba_rc_s_fhss` | done |  | core/src/rclink | modes/halow |
+| Radio Control & Drones | Spektrum RC (DSM2 / DSMX) | 360 | `spektrum_rc_dsm2_dsmx` | done |  | core/src/rclink | modes/halow |
+| Radio Control & Drones | TBS Crossfire | 906 | `tbs_crossfire` | done |  |  | modes/nrf24 |
+| Radio Control & Drones | wfb-ng / OpenHD | 600 | `wfb_ng_openhd` | done |  | core/src/xlink | modes/halow |
+| Radio Control & Drones | nRF24L01 (needs a user test) | 210 | `nrf24` | done |  | core/src/nrf24 | modes/nrf24 |
+| Wireless Networks | Auracast | 902 | `auracast` | done |  | core/src/auracast | modes/wifi |
+| Wireless Networks | Bluetooth LE | 51 | `bluetooth_le` | done |  | core/src/ble | modes/wifi |
+| Wireless Networks | BLE tracker detector | 143 | `ble_tracker_detector` | done |  | core/src/bletrk | modes/wifi |
+| Wireless Networks | ESP-NOW | 898 | `esp_now` | done |  | core/src/espnow | modes/wifi |
+| Wireless Networks | Bluetooth Classic | 380 | `bluetooth_classic` | done |  | core/src/btc | modes/wifi |
+| Wireless Networks | Wi-Fi networks | 54 | `wi_fi_networks` | done |  | core/src/wifi | modes/wifi |
+| Wireless Networks | New Packet Radio (NPR-70) | 600 | `new_packet_radio_npr_70` | done |  | core/src/xlink | modes/halow |
+| Wireless Networks | WINMOR | 600 | `winmor` | done |  | core/src/xlink | modes/halow |
+| Vehicles & Roads | DSRC road toll (EN 12253) | 406 | `dsrc_toll` | done |  | core/src/avroad | modes/hfdl |
+| Vehicles & Roads | 802.11p V2X (ITS-G5, DSRC) | 407 | `its_g5` | done |  | core/src/avroad | modes/hfdl |
+| Vehicles & Roads | C-V2X (structure) | 408 | `cv2x` | done |  | core/src/avroad | modes/hfdl |
+| Amateur - Weak Signal | QRSS grabber | 460 | `qrss_grabber` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Weak Signal | DFCW grabber | 461 | `dfcw_grabber` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Weak Signal | FSK441 | 462 | `fsk441` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Weak Signal | JT6M | 750 | `jt6m` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Weak Signal | Moon echo (EME) test | 826 | `moon_echo_eme_test` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Weak Signal | Aurora / Es / TEP beacons | 835 | `aurora_es_tep_beacons` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Weak Signal | ISCAT | 463 | `iscat` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Weak Signal | PI4 | 464 | `pi4` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Weak Signal | FT8 | 25 | `ft8` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | FT4 | 25 | `ft4` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | FT2 | 25 | `ft2` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | WSPR | 25 | `wspr` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | JT65 | 25 | `jt65` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | JT9 | 25 | `jt9` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | Q65 | 25 | `q65` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | FST4 | 25 | `fst4` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | MSK144 | 25 | `msk144` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Weak Signal | JT4 | 25 | `jt4` | done |  | core/src/hfdig | modes/wsjt |
+| Amateur - Text Modes | Passband signal classifier | 894 | `passband` | done |  | core/src/x40 | modes/x40b |
+| Amateur - Text Modes | Throb | 465 | `throb` | done |  | core/src/hamsci | modes/hamsci |
+| Amateur - Text Modes | PSK31 | 36 | `psk31` | done |  | core/src/psk | modes/cw |
+| Amateur - Text Modes | MT63 | 95 | `mt63` | done |  | core/src/mt63 | modes/cw |
+| Amateur - Text Modes | FSQ | 113 | `fsq` | done |  | core/src/fsq | modes/cw |
+| Amateur - Text Modes | IFKP | 116 | `ifkp` | done |  | core/src/ifkp | modes/ifkp |
+| Amateur - Text Modes | SITOR | 119 | `sitor` | done |  | core/src/sitor | modes/cw |
+| Amateur - Text Modes | ARDOP | 140 | `ardop` | done |  | core/src/ardop | modes/cw |
+| Amateur - Text Modes | JS8Call | 37 | `js8call` | done |  | core/src/js8 | modes/cw |
+| Amateur - Text Modes | RTTY | 25 | `rtty` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Text Modes | CW | 34 | `cw` | done |  | core/src/cw | modes/cw |
+| Amateur - Text Modes | Olivia | 25 | `olivia` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Text Modes | Contestia | 25 | `contestia` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Text Modes | MFSK | 25 | `mfsk` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Text Modes | THOR | 25 | `thor` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Text Modes | DominoEX | 25 | `dominoex` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Text Modes | CP16 | 880 | `cp16` | done |  | core/src/cp16 | modes/cw |
+| Amateur - Text Modes | Hellschreiber | 25 | `hellschreiber` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Text Modes | ROS (HF) | 205 | `ros_hf` | done |  | core/src/roshf | modes/cw |
+| Amateur - Images & Data | SSTV | 25 | `sstv` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Images & Data | HamDRM | 25 | `hamdrm` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Voice & Packet | Simplex FM | 55 | `simplex_fm` | done |  | core/src/general | modes/general |
+| Amateur - Voice & Packet | CATS | 900 | `cats` | done |  | core/src/cats | modes/general |
+| Amateur - Voice & Packet | FreeDV | 25 | `freedv` | done |  | core/src/hfdig | modes/fldigi |
+| Amateur - Voice & Packet | M17 | 31 | `m17` | done |  | core/src/m17 | modes/general |
+| Amateur - Voice & Packet | D-STAR | 33 | `d_star` | done |  | core/src/dstar | modes/general |
+| Amateur - Voice & Packet | Yaesu Fusion | 128 | `yaesu_fusion` | done |  | core/src/fusion | modes/general |
+| Amateur - Voice & Packet | APRS (AFSK) | 24 | `aprs` | done |  | core/src/packet | 1200 Bd AFSK, as the C++ row |
+| Amateur - Voice & Packet | LoRa APRS | 20 | `lora_aprs` | done |  | core/src/mesh | modes/mesh |
+| Amateur - Voice & Packet | MeshCom | 20 | `meshcom` | done |  | core/src/mesh | modes/mesh |
+| Amateur - Voice & Packet | Ham FM repeaters | 343 | `ham_fm_repeaters` | done |  | core/src/chanvoice | modes/chanvoice |
+| Amateur - Voice & Packet | HF packet 300 Bd | 800 | `hf_packet_300_bd` | done |  | core/src/w1a | modes/sarsat |
+| HF Data | PACTOR-II | 237 | `pactor_ii` | done |  | core/src/pactorhf | modes/hfutil |
+| HF Data | PACTOR-III | 238 | `pactor_iii` | done |  | core/src/pactorhf | modes/hfutil |
+| HF Data | PACTOR-IV | 239 | `pactor_iv` | done |  | core/src/pactorhf | modes/hfutil |
+| HF Data | MIL-STD-188-110 serial | 430 | `mil_std_188_110_serial` | done |  | core/src/hfutil | modes/hfutil |
+| HF Data | STANAG 4285 | 431 | `stanag_4285` | done |  | core/src/hfutil | modes/hfutil |
+| HF Data | STANAG 4539 | 603 | `stanag_4539` | done |  |  | modes/pactor |
+| HF Data | 3G-ALE | 604 | `3g_ale` | done |  |  | modes/pactor |
+| HF Data | Link 11 CLEW | 605 | `link_11_clew` | done |  |  | modes/pactor |
+| HF Data | ARQ-E | 432 | `arq_e` | done |  | core/src/hfutil | modes/hfutil |
+| HF Data | ARQ-N | 433 | `arq_n` | done |  | core/src/hfutil | modes/hfutil |
+| HF Data | AUTOSPEC | 434 | `autospec` | done |  | core/src/hfutil | modes/hfutil |
+| HF Data | SPREAD | 435 | `spread` | done |  | core/src/hfutil | modes/hfutil |
+| HF Data | G-TOR | 436 | `g_tor` | done |  | core/src/hfutil | modes/hfutil |
+| HF Data | Robust Packet (RPR, needs a user test) | 899 | `rpr` | done |  | core/src/rpr | modes/pactor |
+| HF Data | HF ALE | 49 | `hf_ale` | done |  | core/src/ale | modes/hfutil |
+| HF Data | PACTOR-I (experimental) | 203 | `pactor_i` | done |  | core/src/pactor | modes/pactor |
+| HF Telegraph & FSK | STANAG 4481 FSK | 606 | `stanag_4481_fsk` | done |  |  | modes/cishf |
+| HF Telegraph & FSK | Piccolo Mk VI | 438 | `piccolo_mk_vi` | done |  | core/src/hfutil | modes/hfutil |
+| HF Telegraph & FSK | Coquelet-8 | 439 | `coquelet_8` | done |  | core/src/hfutil | modes/hfutil |
+| HF Telegraph & FSK | CIS-36-50 / 50-50 (BEE) | 620 | `cis_bee` | done |  | core/src/cishf | modes/cishf |
+| HF Telegraph & FSK | CIS-14 | 621 | `cis_14` | done |  | core/src/cishf | modes/cishf |
+| HF Telegraph & FSK | CIS-12 (MS5) | 622 | `cis_12_ms5` | done |  | core/src/cishf | modes/cishf |
+| HF Telegraph & FSK | CIS-36 (MFSK) | 623 | `cis_36_mfsk` | done |  | core/src/cishf | modes/cishf |
+| HF Telegraph & FSK | CIS OFDM HDR | 624 | `cis_ofdm_hdr` | done |  | core/src/cishf | modes/cishf |
+| HF Telegraph & FSK | CIS-128 | 625 | `cis_128` | done |  | core/src/cishf | modes/cishf |
+| HF Telegraph & FSK | CIS-3000 | 626 | `cis_3000` | done |  | core/src/cishf | modes/cishf |
+| HF Telegraph & FSK | FSK modems (Bell 103, V.21, V.23, Bell 202) | 780 | `fsk_modem` | done |  | core/src/x40 | modes/x40b |
+| HF Telegraph & FSK | XPA (10 / 20 Bd) | 370 | `xpa` | done |  | core/src/x40 | modes/x40b |
+| HF Telegraph & FSK | XPA2 | 371 | `xpa2` | done |  | core/src/x40 | modes/x40b |
+| HF Telegraph & FSK | CROWD36 | 372 | `crowd36` | done |  | core/src/x40 | modes/x40b |
+| HF Telegraph & FSK | FSK200/500 (F01) | 373 | `fsk200_500` | done |  | core/src/x40 | modes/x40b |
+| HF Telegraph & FSK | FSK200/1000 (F06, F06a) | 374 | `fsk200_1000` | done |  | core/src/x40 | modes/x40b |
+| HF Telegraph & FSK | GW FSK (100 Bd) | 375 | `gw_fsk` | done |  | core/src/x40 | modes/x40b |
+| HF Monitoring | EFR teleswitch | 437 | `efr_teleswitch` | done |  | core/src/hfutil | modes/hfutil |
+| HF Monitoring | UVB-76 buzzer monitor | 882 | `uvb76` | done |  | core/src/x40 | modes/x40b |
+| HF Monitoring | VLF MSK transmitter monitor | 895 | `vlf_msk` | done |  | core/src/x40 | modes/x40b |
+| HF Monitoring | Datawell Buoy HF Link | 74 | `datawell_buoy_hf_link` | done |  | core/src/datawell | modes/hfbeacon |
+| HF Monitoring | Shortwave | 212 | `shortwave` | done |  | core/src/shortwave | modes/hfbeacon |
+| HF Monitoring | HF waveform ID | 145 | `hf_waveform_id` | done |  | core/src/milhf | modes/hfbeacon |
+| HF Monitoring | HF beacons | 67 | `hf_beacons` | done |  | core/src/hfbeacon | modes/hfbeacon |
+| HF Monitoring | HFGCS / HF voice | 344 | `hfgcs_hf_voice` | done |  | core/src/chanvoice | modes/chanvoice |
+| Receivers & Analysers | Signal workbench | 73 | `signal_workbench` | done |  | core/src/wb | modes/wb |
+| Receivers & Analysers | General receiver | 55 | `usb, lsb` | done |  | core/src/general | NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); WFM mono and CW not yet |
+| Receivers & Analysers | Spectrum explorer | 41 | `spectrum_explorer` | done |  | core/src/specx | modes/wb |
+| Receivers & Analysers | Spectrum analyser | 42 | `spectrum_analyser` | done |  | core/src/specan | modes/wb |
+| Meters | Modulation quality (MER) meter | 753 | `mer` | done |  | core/src/x40 | modes/x40b |
+| Meters | Carrier frequency accuracy meter | 754 | `freq_acc` | done |  | core/src/x40 | modes/x40b |
+| Meters | PTT and duty-cycle logger | 755 | `ptt_log` | done |  | core/src/x40 | modes/x40b |
+| Meters | SDR input health meter | 763 | `input_health` | done |  | core/src/x40 | modes/x40b |
+| Meters | Phase noise meter | 764 | `phase_noise` | done |  | core/src/x40 | modes/x40b |
+| Meters | SSB transmitter test meter | 765 | `ssb_test` | done |  | core/src/x40 | modes/x40b |
+| Meters | FM SINAD meter | 766 | `sinad` | done |  | core/src/x40 | modes/x40c |
+| Meters | FSK parameter analyser | 767 | `fsk_analyser` | done |  | core/src/x40 | modes/x40c |
+| Meters | Noise figure (Y-factor) meter | 768 | `yfactor` | done |  | core/src/x40 | modes/x40c |
+| Meters | CW keying quality meter | 769 | `cw_keying` | done |  | core/src/x40 | modes/x40c |
+| Meters | Noise floor logger | 770 | `noise_floor` | done |  | core/src/x40 | modes/x40c |
+| Meters | Narrowband FM deviation and CTCSS meter | 771 | `nfm_dev` | done |  | core/src/x40 | modes/x40c |
+| Meters | AFSK (TNC) tone tuner | 772 | `afsk_tuner` | done |  | core/src/x40 | modes/x40c |
+| Meters | Transmitter frequency stability meter | 774 | `tx_stability` | done |  | core/src/x40 | modes/x40c |
+| Meters | Crest factor (PAPR / CCDF) meter | 775 | `papr` | done |  | core/src/x40 | modes/x40c |
+| Meters | Occupied bandwidth meter | 776 | `occ_bw` | done |  | core/src/x40 | modes/x40c |
+| Meters | SDR stream glitch detector | 778 | `glitch` | done |  | core/src/x40 | modes/x40c |
+| Interference Hunting | Power-line noise locator | 891 | `plnoise` | done |  | core/src/x40 | modes/x40c |
+| Interference Hunting | Spectrum occupancy monitor | 752 | `occupancy` | done |  | core/src/x40 | modes/x40c |
+| Interference Hunting | Intermodulation finder | 756 | `intermod` | done |  | core/src/x40 | modes/x40c |
+| Interference Hunting | Spur and image finder | 757 | `spur_finder` | done |  | core/src/x40 | modes/x40c |
+| Interference Hunting | Frequency-hopper analyser | 759 | `hop_analyser` | done |  | core/src/x40 | modes/x40c |
+| Interference Hunting | Persistent carrier (birdie) finder | 760 | `birdie` | done |  | core/src/x40 | modes/x40c |
+| Interference Hunting | Burst finder | 761 | `burst_finder` | done |  | core/src/x40 | modes/x40c |
+| Interference Hunting | Spectral kurtosis RFI finder | 777 | `spec_kurt` | done |  | core/src/x40 | modes/x40c |
+| Plugins | Plugins | 999 | `plugins` | done |  |  | modes/plugins |
+| Kris custom modes | KAAL | 122 | `kaal` | done |  | core/src/kaal | modes/kaal |
+| Kris custom modes | KAVB | 123 | `kavb` | done |  | core/src/kavb | modes/kaal |
+| Kris custom modes | KAIT | 131 | `kait` | done |  | core/src/kait | modes/kaal |
+| Kris custom modes | KAPP | 124 | `kapp` | done |  | core/src/kapp | modes/kaws |
+| Kris custom modes | KAFT | 125 | `kaft` | done |  | core/src/kaft | modes/kaal |
+| Kris custom modes | KAWS | 133 | `kaws` | done |  | core/src/kaws | modes/kaws |
+| Custom Modes | Mode Builder | 19999 | `mode_builder` | done |  | core/src/modebuilder | modes/modebuilder |

@@ -90,7 +90,7 @@ impl Worker {
         {
             if s.center != center {
                 s.center = center;
-                s.p.mixer.set_shift(-shift);
+                s.p.channel.set_shift(-shift);
                 let rx = &mut s.p.rx;
                 let _ = catch_unwind(AssertUnwindSafe(|| rx.set_tuning(center, shift)));
             }
@@ -141,8 +141,7 @@ impl Worker {
             return;
         };
         let p = &mut s.p;
-        p.mixer.process(block, &mut p.mixed);
-        p.resampler.process(&p.mixed, &mut p.resampled);
+        p.channel.process(block, &mut p.resampled);
         p.out.clear();
         let (rx, iq, out) = (&mut p.rx, &p.resampled, &mut p.out);
         let ok = catch_unwind(AssertUnwindSafe(|| {

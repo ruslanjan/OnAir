@@ -1,4 +1,4 @@
-# The quick gate: shell, Python and YAML syntax, the 512-line rule of the Rust files, no Rust input under legacy/, credits and
+# The quick gate: shell, Python and YAML syntax, the 512-line rule of the code files in all folders, no Rust input under legacy/, credits and
 # licence coverage. No build, a few seconds (tools/gate/run.sh). The Rust build and tests are rust.yml.
 name: Gate
 
