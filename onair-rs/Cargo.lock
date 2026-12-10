@@ -2721,6 +2721,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "onair-ais-phy"
+version = "0.1.0"
+dependencies = [
+ "onair-core",
+ "onair-dsp",
+ "onair_proto",
+]
+
+[[package]]
 name = "onair-app"
 version = "0.1.0"
 dependencies = [
@@ -3361,6 +3370,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "num-complex",
+ "onair-ais-phy",
  "onair-core",
  "onair-dsp",
  "onair-mode-cw",
@@ -3680,6 +3690,7 @@ name = "onair-modes"
 version = "0.1.0"
 dependencies = [
  "log",
+ "onair-ais-phy",
  "onair-core",
  "onair-dsp",
  "onair-mode-airband",
