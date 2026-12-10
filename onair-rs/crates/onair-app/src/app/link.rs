@@ -196,6 +196,7 @@ impl OnAirApp {
                 self.frame_decodes.extend_from_slice(&d);
                 self.frame_text.extend_from_slice(&t);
             }
+            self.calls.push(&d);
             self.decodes.log.extend(d);
             self.text.push(t);
         } else if had_engine {

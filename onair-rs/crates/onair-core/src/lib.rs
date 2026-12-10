@@ -4,6 +4,7 @@
 //! receivers, the sources, the engine and the UI talk only through these types.
 
 pub mod codec;
+pub mod quality;
 pub mod radio;
 pub use radio::{
     CONVERTER_PRESETS, Converter, ConverterMode, ConverterPreset, DirectSampling, RadioSettings,

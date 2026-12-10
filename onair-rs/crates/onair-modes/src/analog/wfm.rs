@@ -17,7 +17,7 @@
 //! TMC, RT+, the MPX spectrum and BS.412 meters.
 
 use super::rds::{RdsDecoder, RdsEvent};
-use onair_core::{AudioBlock, Complex32, Decode, ModeId, Receiver, RxOutput, RxStatus};
+use onair_core::{AudioBlock, Complex32, Decode, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus};
 use onair_dsp::demod::TAU_50US;
 use onair_dsp::fir::lowpass_taps;
 use onair_dsp::util::{mean_power, power_to_db};
@@ -458,6 +458,30 @@ impl Receiver for WfmReceiver {
         let us = self.deemphasis_us();
         *self = WfmReceiver::new();
         self.set_deemphasis_us(us);
+    }
+
+    fn params(&self) -> Vec<Param> {
+        let us = self.deemphasis_us().round() as i32;
+        vec![Param {
+            key: "deemphasis".into(),
+            label: "De-emphasis".into(),
+            value: if us == 0 { "off".into() } else { format!("{us} us") },
+            kind: ParamKind::Choice(vec!["50 us".into(), "75 us".into(), "off".into()]),
+        }]
+    }
+
+    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
+        if key != "deemphasis" {
+            return Err(Error::Unsupported(format!("no setting \"{key}\"")));
+        }
+        let us = match value.trim() {
+            "50 us" => 50.0,
+            "75 us" => 75.0,
+            "off" => 0.0,
+            _ => return Err(Error::Format(format!("deemphasis: \"{value}\" is not one of the choices"))),
+        };
+        self.set_deemphasis_us(us);
+        Ok(())
     }
 }
 

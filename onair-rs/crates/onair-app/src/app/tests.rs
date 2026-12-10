@@ -123,3 +123,51 @@ fn offset_is_snapped_and_clamped() {
     app.set_offset(5e6);
     assert_eq!(app.s.offset, 1.2e6);
 }
+
+/// The Calls and Receiver tabs of a voice mode: the quality table goes to the
+/// Receiver tab (not to Tables), the calls come from the decodes, and Tune
+/// in the carrier list moves the channel.
+#[test]
+fn voice_tabs_draw_and_the_marker_follows_the_bandwidth() {
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+    let mut frame = eframe::Frame::_new_kittest();
+    app.s.mode = ModeId("p25");
+    let mut spectrum = vec![-95.0f32; 4096];
+    spectrum[1000..1012].fill(-40.0);
+    app.snap = Arc::new(Snapshot {
+        running: true,
+        center: 446.5e6,
+        sample_rate: 2.4e6,
+        mode: Some(ModeId("p25")),
+        spectrum,
+        spectrum_seq: 1,
+        status: RxStatus { locked: true, level_db: -35.0, snr_db: Some(17.8), text: "NAC 3D0".into(), decodes: 3 },
+        tables: Arc::new(vec![
+            Arc::new(onair_core::quality::quality_table("decoding well", vec![("TSBK", "306 good, 1 failed CRC".into())])),
+            Arc::new(TableOut { key: "p25_sites".into(), title: "P25 sites".into(), columns: vec!["Site".into()], rows: vec![] }),
+        ]),
+        ..Snapshot::default()
+    });
+    let call = Decode::new(ModeId("p25"), "group call 2145 -> TG 141, encrypted")
+        .field("kind", "group")
+        .field("source", 2145)
+        .field("destination", 141)
+        .field("encrypted", "yes");
+    app.calls.push(&[call]);
+    for tab in [Tab::Calls, Tab::Receiver, Tab::Tables, Tab::Params] {
+        app.tab = tab;
+        for _ in 0..12 {
+            Arc::make_mut(&mut app.snap).spectrum_seq += 1;
+            ctx.run_ui(input(), |ui| app.ui(ui, &mut frame)).textures_delta.clear();
+        }
+    }
+    assert_eq!(app.calls.len(), 1);
+    assert!(app.calls.active_encrypted().is_some());
+    assert_eq!(app.receiver.carriers.list().len(), 1);
+    // the marker: the mode's own width, then the receiver's setting
+    assert_eq!(app.channel_band(), (-6_250.0, 6_250.0));
+    Arc::make_mut(&mut app.snap).params = vec![Param::float("bandwidth_khz", "Bandwidth (kHz)", 25.0, 1.0, 40.0)];
+    assert_eq!(app.channel_band(), (-12_500.0, 12_500.0));
+}

@@ -144,6 +144,18 @@ fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &Para
             }
             (r.changed() && !r.dragged()) || r.drag_stopped()
         }
+        // a few short choices are buttons (as the C++ "6.25 k / 12.5 k / 25 k")
+        ParamKind::Choice(options) if options.len() <= 4 && options.iter().map(String::len).sum::<usize>() <= 36 => {
+            let before = value.clone();
+            ui.push_id(id, |ui| {
+                ui.horizontal(|ui| {
+                    for o in options {
+                        ui.selectable_value(value, o.clone(), o);
+                    }
+                })
+            });
+            *value != before
+        }
         ParamKind::Choice(options) => {
             let before = value.clone();
             egui::ComboBox::from_id_salt(id).selected_text(value.as_str()).show_ui(ui, |ui| {

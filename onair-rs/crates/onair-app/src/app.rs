@@ -100,6 +100,8 @@ const TEXT_PER_FRAME: usize = 2000;
 enum Tab {
     #[default]
     Params,
+    Calls,
+    Receiver,
     Decodes,
     Text,
     Images,
@@ -131,6 +133,8 @@ pub struct OnAirApp {
     decodes: DecodePanel,
     tab: Tab,
     params: ParamsPanel,
+    calls: crate::widgets::calls::CallsPanel,
+    receiver: crate::widgets::receiver::ReceiverPanel,
     text: TextPanel,
     images: ImagesPanel,
     tables: TablesPanel,
@@ -234,6 +238,8 @@ impl OnAirApp {
             decodes: DecodePanel::default(),
             tab: Tab::default(),
             params: ParamsPanel::default(),
+            calls: Default::default(),
+            receiver: Default::default(),
             text: TextPanel::default(),
             images: ImagesPanel::default(),
             tables: TablesPanel::default(),
@@ -318,6 +324,7 @@ impl OnAirApp {
             self.s.source.device_args = args.to_owned();
         }
         self.more.show = opts.show.clone();
+        self.show_tab(opts.show.as_deref());
         if let Some(bands) = &opts.sweep
             && let Some(p) = self.panels.iter_mut().find(|p| p.id() == "scan_fastscan")
         {
@@ -335,6 +342,12 @@ impl OnAirApp {
             onair_modes::registry::info(self.s.mode).map_or(2.4e6, |i| i.source_rate)
         };
         Band { center, rate }
+    }
+
+    /// The channel marker: the mode's band, or the receiver's own width.
+    fn channel_band(&self) -> (Hz, Hz) {
+        let own = self.snap.mode == Some(self.s.mode);
+        crate::format::channel_band(self.s.mode, if own { &self.snap.params } else { &[] })
     }
 
     fn set_offset(&mut self, offset: Hz) {
