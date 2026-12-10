@@ -1,3 +1,5 @@
+<p align="center"><img src="onair-rs/assets/logo-256.png" width="112" alt="The logo of RustyAirSDR"></p>
+
 <h1 align="center">RustyAirSDR</h1>
 
 <p align="center"><b>A software-defined radio receiver in Rust. A separate fork of OnAir SDR.</b><br>
