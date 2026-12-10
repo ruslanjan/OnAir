@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors -->
+<!--
+  The icon of RustyAirSDR (this fork's own drawing, not the OnAir logo): a spectrum
+  with one signal, in the colours of the app. The picture is inside the middle 66 of
+  the 108 units, as an adaptive icon needs.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- the frequency axis -->
+    <path
+        android:pathData="M26,76 L82,76"
+        android:strokeColor="#5A6B7D"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round" />
+    <!-- the noise floor with one signal -->
+    <path
+        android:pathData="M26,68 L33,66 L38,69 L43,64 L47,58 L50,44 L54,30 L58,44 L61,58 L65,64 L70,68 L76,65 L82,68"
+        android:strokeColor="#4FC3F7"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- the tuned frequency -->
+    <path
+        android:pathData="M54,24 L54,76"
+        android:strokeColor="#FF7043"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round" />
+</vector>

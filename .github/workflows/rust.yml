@@ -1,4 +1,5 @@
-# The Rust program (onair-rs/): build and tests on Linux, clippy (a fixed Rust version) on Linux, and a build check on Windows.
+# The Rust program (onair-rs/): build and tests on Linux, clippy (a fixed Rust version) on Linux, a build check on Windows,
+# and the Android app (an APK for arm64, kept as an artifact of the run).
 # The quick gate (lint, licences, credits, the 512-line rule) is gate.yml.
 name: Rust
 
@@ -93,3 +94,32 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build (release)
         run: cargo build --release --workspace --locked
+
+  android:
+    name: Android (APK, arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          key: android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The runner has the Android SDK (ANDROID_HOME) and the NDK (ANDROID_NDK_LATEST_HOME).
+      # The "ci" profile has no LTO: the check is that the app compiles, links and packs for Android.
+      # The APK is signed with a debug key that is made for this run; release.yml makes the release APK.
+      - name: Build the APK (ci profile)
+        working-directory: .
+        env:
+          PROFILE: ci
+        run: onair-rs/android/build-apk.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rustyairsdr-android-arm64
+          path: onair-rs/android/build/*.apk
+          if-no-files-found: error
+          retention-days: 14

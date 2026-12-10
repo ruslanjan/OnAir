@@ -22,6 +22,7 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 | "Server and support" step of the first-run tour | `app/ui/tour_logic.h` | public map server, donations | Not ported. The tours of the Rust app (`onair-app`, `src/tour/mod.rs`) have no such step, because the app has no server share and no donation link. |
 | Download mirror | `app/app.h` | `mirror.on-air.dev` | Not ported. Data packs (`onair-store`) use the original sources (CelesTrak, OurAirports), only when the user turns downloads on. |
 | Transcripts shared to the map | `app/transcribe/transcribe_app.cpp` (`voiceForTrack`), `app/map/map_send.cpp` | Airband transcripts of an aircraft go to the OnAir map server as "VOICE" messages | Not ported. Transcripts and captions stay on the computer (`~/RustyAirSDR/transcripts`). |
+| Android app: update check and "share the crash log" | `android/app/src/main/java/io/github/adswill/onair/` (update logic, `diag/CrashLog`) | `github.com/adswill/OnAir/releases`, the share sheet | Not ported. The Android app of the fork (`docs/ANDROID.md`) has no update check and sends nothing. New versions are on https://github.com/ruslanjan/RustyAirSDR/releases. The log is in the app's storage and in `logcat`. |
 
 ## Kept on purpose
 

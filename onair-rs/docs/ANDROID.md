@@ -1,0 +1,125 @@
+# RustyAirSDR on Android
+
+RustyAirSDR for Android is the same Rust program as on the desktop: the same engine, the same modes and the same egui
+user interface, in a phone layout. It is not a port of the upstream Android app (Kotlin and Jetpack Compose on the C++
+core, `legacy/android/`); that app is the reference for the features only.
+
+State: the app compiles for Android, and CI makes an APK for each pull request. **No person has run the APK on a phone
+yet.** The parts that need a phone for a test are in "Not tested yet" below.
+
+![The phone layout: the Spectrum, Radio and More tabs](screenshot-phone.png)
+
+## Install
+
+1. Download `rustyairsdr-<version>-android-arm64.apk` from the [releases](https://github.com/ruslanjan/RustyAirSDR/releases),
+   or the `rustyairsdr-android-arm64` artifact of a CI run of the "Rust" workflow.
+2. Open the file on the phone and allow the installation.
+
+The APK needs Android 8.0 or later and a 64-bit ARM phone.
+
+## Radios
+
+| Radio | How |
+|---|---|
+| RTL-SDR on USB | Connect the dongle with a USB OTG adapter. Android asks if RustyAirSDR may open it. On the **Radio** tab, set the source to the RTL-SDR and press Start. If Android shows its dialog at this time, allow access and press Start again. |
+| HackRF, Airspy, Airspy HF+, RX888 on USB | The same steps; the source is the radio's driver. |
+| `rtl_tcp` | On the **Radio** tab, set the source to rtl_tcp and type the host and the port. The server can be a computer on the network (`rtl_tcp -a 0.0.0.0`) or a driver app on the phone. |
+| SpyServer, KiwiSDR, OpenWebRX, HPSDR, TCI | The source is the network radio's driver. |
+| IQ recordings | Copy the files to `Android/data/io.github.ruslanjan.rustyairsdr/files` on the phone. **More > Open IQ file** lists them. |
+
+A dongle takes its power from the phone. If the phone does not find it, use a USB hub with its own power supply.
+
+## The phone layout
+
+The phone layout is on when the app runs on Android, and on the desktop when the window is narrower than 600 points or
+lower than 480 points. **View > Phone layout** (Automatic, On, Off) changes this; on the phone, the View menu is on the
+**More** tab.
+
+- **Top bar:** Start/Stop, the frequency (tap the upper or the lower half of a digit to step it), the star, the mode, the
+  mute button, the volume and the audio clean-up.
+- **Tabs at the bottom:** Spectrum, Radio (source, gain, tuner, display), Modes, Decodes, and More (Transmit, Ham, Scan,
+  Memory, Settings, the menus).
+- **Fingers on the spectrum and the waterfall:**
+  - a tap tunes;
+  - a drag with one finger moves the view, and at the edge of the band it moves the radio's centre frequency;
+  - a pinch zooms, and two fingers move the view;
+  - a double tap shows the whole band;
+  - a long press opens the menu.
+- The `<` and `>` buttons tune one step. `−`, `+` and `All` zoom.
+
+Only the page of the selected tab is drawn, so a phone has less work than a desktop window. **View > Power and system >
+Low power** draws the screen 10 times per second.
+
+## Files
+
+Android has no file dialog for an app without Java code. The app uses one folder that needs no permission:
+`Android/data/io.github.ruslanjan.rustyairsdr/files`. "Save" writes there and shows the path; "choose a folder" gives
+that folder; "open" works for IQ recordings (the list of **Open IQ file**). Settings, data and logs are in the internal
+storage of the app. The log also goes to `logcat` with the tag `RustyAirSDR`.
+
+## Build
+
+Needs: the Android SDK (one platform and one build-tools version), the NDK, a JDK, `zip`, and Rust with the Android target.
+
+```sh
+rustup target add aarch64-linux-android
+export ANDROID_HOME=~/Android/Sdk            # the NDK is found in $ANDROID_HOME/ndk, or set ANDROID_NDK_HOME
+onair-rs/android/build-apk.sh                # -> onair-rs/android/build/rustyairsdr-<version>.apk
+adb install -r onair-rs/android/build/rustyairsdr-*.apk
+```
+
+The script has no Gradle step, because the APK has no Java code: `cargo` builds `librustyairsdr_android.so`
+(`crates/onair-android`), `aapt2` links the manifest and the resources (`android/`), and `zipalign` and `apksigner`
+finish the file. `ABIS="arm64-v8a x86_64"` adds the library for an emulator. `PROFILE=ci` builds faster (no LTO).
+
+### Signing
+
+Without a key, the script signs with a debug key that it makes in `android/build/`. Such an APK installs, but an APK
+with another key cannot update it: remove the app first.
+
+For releases, make one key and keep it (a lost key means that no update is possible):
+
+```sh
+keytool -genkeypair -keystore rustyairsdr-release.jks -alias rustyairsdr -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Then add these repository secrets (Settings > Secrets and variables > Actions). The release workflow uses them:
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | `base64 -w0 rustyairsdr-release.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | the store password |
+| `ANDROID_KEY_ALIAS` | `rustyairsdr` |
+| `ANDROID_KEY_PASSWORD` | the key password (the store password is used if this is empty) |
+
+For a local build, set `ANDROID_KEYSTORE` (the path of the file) and the same three other variables.
+
+## How it works
+
+- `crates/onair-android` is the library of the APK. Android's `NativeActivity` loads it, and `onair_app::android_main`
+  runs the same window as the desktop program (`eframe` with the `android-native-activity` feature).
+- **USB.** An Android app cannot read the USB bus. `onair_source::usbhost` is the one place that lists and opens USB
+  devices. On Android, `onair-app/src/android/usb.rs` asks `UsbManager` through JNI: the device list, the permission
+  dialog, and `openDevice`. The pure-Rust drivers (`nusb`) then run on the file descriptor of the connection. The
+  drivers themselves did not change.
+- **Folders.** `android_main` points the data, state and temporary folders into the app's internal storage.
+- **System bars.** The app leaves the status bar and the navigation bar free (`android::inset_panels`).
+
+## Not tested yet (needs a phone)
+
+- The start of the app on a real phone and the OpenGL ES surface.
+- The USB permission dialog and the sample stream of an RTL-SDR through the file descriptor.
+- Sound output (cpal uses AAudio).
+- The screen keyboard in text fields.
+- The size of the system bar insets.
+
+## Limits
+
+- The app stops receiving when Android stops the activity in the background. A foreground service needs Java code; the
+  APK has none.
+- "Open" dialogs other than **Open IQ file** give no file on Android.
+- One APK for 64-bit ARM. 32-bit ARM is not built.
+- All modes are in the library, so the APK is large. Cargo features for groups of modes can make it smaller (see the
+  codebase audit).
+- The update check and the crash report upload of the upstream Android app are not ported
+  (`NOT_PORTED_SERVER_FEATURES.md`).

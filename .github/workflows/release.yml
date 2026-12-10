@@ -1,6 +1,11 @@
 # Release: a tag "v*" (or a manual run with a tag) builds the Rust program (onair-rs/) for
 # Windows, Linux (x86_64 and aarch64, e.g. a Raspberry Pi 4/5) and macOS (Apple silicon),
-# and uploads the archives to the GitHub release of that tag. The release is made if it is not there.
+# and the Android app (an APK for arm64), and uploads the files to the GitHub release of that tag.
+# The release is made if it is not there.
+#
+# The APK is signed with the key of the repository secrets ANDROID_KEYSTORE_BASE64 (base64 of the .jks file),
+# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (onair-rs/docs/ANDROID.md). Without the
+# secrets it is signed with a debug key of the run: it installs, but the next release cannot update it.
 name: Release
 
 on:
@@ -91,9 +96,56 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  android:
+    name: Build the Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          key: android
+          save-if: false
+      - name: Build the APK (release)
+        env:
+          VERSION_NAME: ${{ env.TAG }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export ANDROID_KEYSTORE="$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK is signed with a debug key of this run"
+          fi
+          onair-rs/android/build-apk.sh
+          rm -f "$RUNNER_TEMP/release.jks"
+          mkdir -p dist
+          app=$(cd onair-rs && cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name=="onair-app") | .targets[] | select(.kind[]=="bin") | .name' | head -1)
+          out="${app}-${TAG}-android-arm64.apk"
+          cp onair-rs/android/build/*.apk "dist/$out"
+          (cd dist && sha256sum "$out" > "$out.sha256" && ls -l)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-android-arm64
+          path: dist/*
+          if-no-files-found: error
+
   publish:
     name: Publish the release
-    needs: build
+    needs: [build, android]
+    # a failed Android build does not stop the release of the desktop programs
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

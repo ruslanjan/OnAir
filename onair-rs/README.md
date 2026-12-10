@@ -26,6 +26,12 @@ cargo run --release -p onair-cli -- --mode fm --rtl-usb 0 --center 100e6 --durat
 
 Sources: built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16/.ci16 .cu16 .cf32/.fc32`, two-channel WAV, SigMF), rtl_tcp and an RTL-SDR on USB (own driver, no librtlsdr; Windows: install WinUSB with Zadig).
 
+## Android and small screens
+
+The same program runs on Android, with a phone layout (tabs at the bottom, touch gestures on the spectrum) and USB radios
+through the USB service of Android. A narrow window on the desktop gets the same layout. Build:
+`onair-rs/android/build-apk.sh`. See [docs/ANDROID.md](docs/ANDROID.md).
+
 ## Modes
 
 | Mode | Receiver | Protocol layer |

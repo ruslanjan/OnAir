@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors -->
+<resources>
+    <string name="app_name">RustyAirSDR</string>
+    <color name="ic_launcher_background">#12171D</color>
+</resources>
