@@ -118,7 +118,7 @@ impl TxPanel {
         ui.horizontal(|ui| {
             ui.strong("What will be sent (preview)");
             if self.preview.busy() {
-                ui.spinner();
+                ui.weak("working...");
             }
         });
         if !self.preview.error.is_empty() {

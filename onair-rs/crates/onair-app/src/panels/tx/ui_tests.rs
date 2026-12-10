@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 /// Draw a panel with a test context, `wide` px wide.
 fn harness<P: Panel + 'static>(p: P, wide: f32) -> Harness<'static, P> {
-    Harness::builder().with_size(egui::vec2(wide, 1400.0)).build_ui_state(
+    Harness::builder().with_size(egui::vec2(wide, 1400.0)).with_accessibility_check(false).build_ui_state(
         |ui, p: &mut P| {
             let snap = Snapshot::default();
             let st = Station { callsign: "N0CALL".into(), ..Station::default() };

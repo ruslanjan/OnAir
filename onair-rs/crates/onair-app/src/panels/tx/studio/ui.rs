@@ -104,7 +104,7 @@ impl StudioPanel {
                 self.run_check();
             }
             if busy {
-                ui.spinner();
+                ui.weak("working...");
             }
             ui.small("The mode's own receiver on the signal above. Slotted modes (FT8, WSPR, ...) follow the UTC clock: check those in the receiver.");
         });
@@ -179,7 +179,7 @@ impl StudioPanel {
                 self.generate();
             }
             if self.busy() {
-                ui.spinner();
+                ui.weak("working...");
             }
         });
         match self.s.source {
