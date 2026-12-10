@@ -21,6 +21,13 @@ pub struct Prefs {
     /// Draw the screen 2 times per second while the window is minimized or
     /// not in front.
     pub save_power_hidden: bool,
+    /// The mouse wheel on the spectrum zooms (false: it tunes).
+    pub wheel_zooms: bool,
+    /// Ask before the app closes.
+    pub confirm_quit: bool,
+    /// Streamer mode: the call sign, the position and file paths are not
+    /// shown on the screen.
+    pub streamer: bool,
 }
 
 impl Prefs {

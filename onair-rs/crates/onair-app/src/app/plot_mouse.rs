@@ -131,7 +131,12 @@ impl OnAirApp {
                 view = view.panned(band, -f64::from(steps) * PAN_PER_NOTCH * axis.view.rate, max_zoom);
             } else {
                 let steps = wheel_steps(&mut self.wheel_acc, w.lines, w.points, POINTS_PER_STEP);
-                self.tune_steps(steps);
+                if self.s.prefs.wheel_zooms {
+                    // Settings > Spectrum and waterfall: the wheel zooms
+                    view = view.zoom_at(band, 1.25f32.powi(steps), at, max_zoom);
+                } else {
+                    self.tune_steps(steps);
+                }
             }
         }
         self.set_view(view);

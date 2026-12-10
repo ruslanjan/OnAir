@@ -11,7 +11,14 @@ use crate::settings::Settings;
 use egui::{RichText, Ui};
 
 mod rows;
-pub use rows::rows;
+mod rows_more;
+
+/// Every row of the window.
+pub fn rows() -> Vec<Row> {
+    let mut v = rows::rows();
+    v.extend(rows_more::rows());
+    v
+}
 
 #[cfg(test)]
 mod tests;
@@ -26,11 +33,16 @@ pub enum Category {
     Audio,
     Recording,
     Location,
+    Units,
+    Keyboard,
+    Privacy,
+    Performance,
+    Profiles,
     Advanced,
 }
 
 impl Category {
-    pub const ALL: [Category; 8] = [
+    pub const ALL: [Category; 13] = [
         Category::General,
         Category::Appearance,
         Category::Spectrum,
@@ -38,6 +50,11 @@ impl Category {
         Category::Audio,
         Category::Recording,
         Category::Location,
+        Category::Units,
+        Category::Keyboard,
+        Category::Privacy,
+        Category::Performance,
+        Category::Profiles,
         Category::Advanced,
     ];
 
@@ -50,6 +67,11 @@ impl Category {
             Category::Audio => "Audio",
             Category::Recording => "Recording and files",
             Category::Location => "Location",
+            Category::Units => "Units",
+            Category::Keyboard => "Keyboard and mouse",
+            Category::Privacy => "Privacy and streamer",
+            Category::Performance => "Performance",
+            Category::Profiles => "Profiles",
             Category::Advanced => "Advanced",
         }
     }
@@ -170,6 +192,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
         Category::General => {
             s.start_on_launch = d.start_on_launch;
             s.tune_step = d.tune_step;
+            s.prefs.confirm_quit = d.prefs.confirm_quit;
         }
         Category::Appearance => {
             s.theme = d.theme;
@@ -187,6 +210,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.wf_max_db = d.wf_max_db;
             s.peak_hold = d.peak_hold;
             s.show_labels = d.show_labels;
+            s.prefs.wheel_zooms = d.prefs.wheel_zooms;
         }
         Category::Radio => {
             s.gain_auto = d.gain_auto;
@@ -202,6 +226,10 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
         }
         Category::Recording => {}
         Category::Location => s.station = d.station,
+        Category::Units => (s.prefs.local_time, s.prefs.utc_offset_min) = (false, 0),
+        Category::Privacy => s.prefs.streamer = false,
+        Category::Performance => (s.prefs.low_power, s.prefs.save_power_hidden, s.fft_size) = (false, false, d.fft_size),
+        Category::Keyboard | Category::Profiles => {}
         Category::Advanced => s.params.clear(),
     }
 }

@@ -108,7 +108,11 @@ impl OnAirApp {
             ui.weak("mode");
             ui.label(RichText::new(registry::name(self.s.mode)).monospace());
             ui.separator();
-            ui.label(format!("RX {}", self.rx_id)).on_hover_text(if snap.source.is_empty() { "no source".to_owned() } else { snap.source.clone() });
+            ui.label(format!("RX {}", self.rx_id)).on_hover_text(match snap.source.as_str() {
+                "" => "no source".to_owned(),
+                _ if self.s.prefs.streamer => "hidden (streamer mode)".to_owned(),
+                t => t.to_owned(),
+            });
             ui.weak(format_rate(snap.sample_rate));
             ui.separator();
             ui.weak("cpu");

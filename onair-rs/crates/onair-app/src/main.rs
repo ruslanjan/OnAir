@@ -18,6 +18,7 @@ mod receivers;
 mod settings;
 mod shot;
 mod widgets;
+mod workspaces;
 
 use app::Options;
 use receivers::Receivers;

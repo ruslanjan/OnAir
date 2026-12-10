@@ -413,7 +413,7 @@ impl eframe::App for OnAirApp {
             egui::CentralPanel::default().show(ui, |ui| self.workspace_page(ui));
         }
         about_window(&ctx, &mut self.about_open);
-        menu::station_window(&ctx, &mut self.station_open, &mut self.s.station);
+        menu::station_window(&ctx, &mut self.station_open, &mut self.s.station, self.s.prefs.streamer);
         self.settings_ui(&ctx);
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);

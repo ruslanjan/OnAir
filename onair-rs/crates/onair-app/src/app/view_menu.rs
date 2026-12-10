@@ -22,6 +22,9 @@ pub(super) struct Extras {
     pub full_screen: bool,
     /// The top of the area where the panel windows can be (below the tabs).
     pub panel_top: f32,
+    /// "Ask before OnAir closes": the question is open / the answer was yes.
+    pub ask_quit: bool,
+    pub quit_ok: bool,
 }
 
 /// A command that a menu, a key or the command palette can run.
@@ -128,6 +131,31 @@ impl OnAirApp {
         if ctx.input_mut(|i| i.consume_shortcut(&KEY_FULL_SCREEN)) {
             self.run_cmd(ctx, Cmd::FullScreen);
         }
+        self.confirm_quit(ctx);
+    }
+
+    /// Settings > General > "Ask before OnAir closes".
+    fn confirm_quit(&mut self, ctx: &egui::Context) {
+        let e = &mut self.extras;
+        if self.s.prefs.confirm_quit && !e.quit_ok && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            e.ask_quit = true;
+        }
+        if !e.ask_quit {
+            return;
+        }
+        egui::Window::new("Close OnAir?").id(egui::Id::unique("confirm-quit")).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            ui.label(if self.snap.running { "The receiver is running. Recordings stop when OnAir closes." } else { "Close the program?" });
+            ui.horizontal(|ui| {
+                if ui.button("Close OnAir").clicked() {
+                    (e.quit_ok, e.ask_quit) = (true, false);
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+                if ui.button("Cancel").clicked() {
+                    e.ask_quit = false;
+                }
+            });
+        });
     }
 
     /// File > Start receiver / Stop receiver.
@@ -137,6 +165,12 @@ impl OnAirApp {
             ui.close();
             self.run_cmd(ui.ctx(), Cmd::StartStop);
         }
+        ui.separator();
+        ui.menu_button("Workspaces", |ui| {
+            ui.label(RichText::new("All the settings under a name: save, load, delete").weak().small());
+            crate::workspaces::ui(ui, &mut self.s);
+        });
+        ui.checkbox(&mut self.s.prefs.streamer, "Streamer mode").on_hover_text("Hide the call sign, the position and file paths on the screen");
         ui.separator();
     }
 
@@ -173,6 +207,12 @@ impl OnAirApp {
         if ui.button("Clear all").on_hover_text("Clear the decodes, the text, the peak hold and the waterfall").clicked() {
             ui.close();
             self.clear_all();
+        }
+        if ui.button("Controls (keys and mouse)…").clicked() {
+            ui.close();
+            self.settings_window.open = true;
+            self.settings_window.search.clear();
+            self.settings_window.cat = super::settings_window::Category::Keyboard;
         }
         let mut full = self.extras.full_screen;
         if ui.add(egui::Button::selectable(full, "Full screen").shortcut_text(ui.ctx().format_shortcut(&KEY_FULL_SCREEN))).clicked() {
