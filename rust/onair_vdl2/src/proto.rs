@@ -149,7 +149,7 @@ pub fn read_clnp(p: &[u8], m: &mut Parsed) {
         w.str(", version ");
         w.idec(ver as i64);
         w.str(", lifetime ");
-        w.fixed(crate::ffi::cfn::format_f, 1, life as f64 * 0.5);
+        w.fixed(crate::cfn::format_f, 1, life as f64 * 0.5);
         w.str(" s, segment ");
         w.udec(seg_len as u64);
         w.str(" octets, header ");

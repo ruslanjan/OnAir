@@ -15,3 +15,6 @@ rustfft.workspace = true
 
 [dev-dependencies]
 onair-mode-gnss.workspace = true
+
+[lints]
+workspace = true

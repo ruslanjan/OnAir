@@ -13,7 +13,10 @@
 //!   network, heavy DSP) on your own thread. Never block, never sleep.
 //! * A tap that panics is removed, and the snapshot shows an error.
 //! * The engine gives only the events in [`Tap::wants`] (IQ events are
-//!   large: ask for them only when you use them).
+//!   large: ask for them only when you use them, and give a smaller mask
+//!   while the tap is off).
+//! * To keep the samples of an IQ event, use [`TapCtx::share`]: all taps
+//!   then share one copy of the block.
 
 use crate::Command;
 use onair_core::{
@@ -163,6 +166,9 @@ pub const MAX_TAP_COMMANDS: usize = 16;
 #[derive(Debug, Default)]
 pub struct TapCtx {
     pub(crate) commands: Vec<Command>,
+    /// The shared copy of the samples of this event and the address of the
+    /// samples it was made from (see [`TapCtx::share`]).
+    pub(crate) shared: Option<(usize, std::sync::Arc<[Complex32]>)>,
 }
 
 impl TapCtx {
@@ -174,13 +180,32 @@ impl TapCtx {
         self.commands.push(c);
         true
     }
+
+    /// A copy of the `samples` of this event ([`TapEvent::Iq`] or
+    /// [`TapEvent::ChannelIq`]) that the tap can keep or send to its
+    /// thread. The engine makes one copy for each event: all taps that ask
+    /// get the same block, so use this and not `samples.to_vec()`.
+    pub fn share(&mut self, samples: &[Complex32]) -> std::sync::Arc<[Complex32]> {
+        let at = samples.as_ptr() as usize;
+        match &self.shared {
+            Some((from, block)) if *from == at && block.len() == samples.len() => block.clone(),
+            _ => {
+                let block: std::sync::Arc<[Complex32]> = samples.into();
+                self.shared = Some((at, block.clone()));
+                block
+            }
+        }
+    }
 }
 
 /// An extension of the engine (see the module text for the rules).
 pub trait Tap: Send {
     /// Short name for error messages ("store", "recorder").
     fn name(&self) -> &str;
-    /// The events this tap wants. Read once, when the tap is added.
+    /// The events this tap wants. The engine reads it when the tap is added
+    /// and again before each block: a tap that is off can give a smaller
+    /// mask (or [`TapMask::NONE`]) and is then not called. Must be quick
+    /// (read an atomic flag; do not lock for long).
     fn wants(&self) -> TapMask;
     fn event(&mut self, ev: &TapEvent<'_>, ctx: &mut TapCtx);
 }

@@ -3,7 +3,7 @@
 
 //! The only place where the engine reaches the other crates: `onair-source`
 //! for sources, `onair-modes` for receivers and generators, `onair-dsp` for
-//! the spectrum, mixer and resamplers.
+//! the spectrum, the channelizer and the resamplers.
 
 use onair_core::{
     AudioBlock, Error, Generator, ModeId, ModeInfo, RadioSettings, Receiver, Result, Source,
@@ -12,7 +12,7 @@ use onair_core::{
 use onair_modes::registry;
 use onair_source::{RtlTcpSource, RtlUsbConfig, RtlUsbSource};
 
-pub use onair_dsp::{Mixer, Resampler, Spectrum};
+pub use onair_dsp::{Channelizer, Spectrum, condition};
 
 /// The rate a radio is set to for `mode` (2.4 MS/s for an unknown mode).
 pub fn source_rate(mode: ModeId) -> f64 {

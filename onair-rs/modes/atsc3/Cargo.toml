@@ -14,5 +14,8 @@ onair-mode-tvcore.workspace = true
 log.workspace = true
 rustfft.workspace = true
 onair_fec = { path = "../../../rust/onair_fec" }
-miniz_oxide = "0.8.9"
+miniz_oxide.workspace = true
 roxmltree = "0.21.2"
+
+[lints]
+workspace = true
