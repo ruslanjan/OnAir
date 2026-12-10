@@ -133,7 +133,9 @@ impl Worker {
         }
         let center = self.tuned_center();
         let (rate, station) = (self.rate, self.station.clone());
-        let dev_rate = self.audio.as_ref().map(|(d, _)| d.rate());
+        // the rate of the sound card and its clock correction (as `play_audio`)
+        let dev_rate = self.audio.as_ref().map(|(d, _)| (d.rate(), d.feed.trim()));
+        let live = self.source.as_ref().is_none_or(|s| s.is_realtime());
         let mut chans = std::mem::take(&mut self.listen);
         let mut mix: Vec<[f32; 2]> = Vec::new();
         let mut played = false;
@@ -176,9 +178,10 @@ impl Worker {
                     let _ = tx.try_send(a.clone());
                 }
                 if c.spec.play
-                    && let Some(r) = dev_rate
+                    && let Some((r, trim)) = dev_rate
                 {
                     let rs = c.rs.get_or_insert_with(|| AudioResampler::new(r));
+                    rs.set_trim(trim);
                     let mut frames = Vec::new();
                     rs.process(&a, &mut frames);
                     mix_into(&mut mix, &frames);
@@ -196,7 +199,14 @@ impl Worker {
             if let Some(cl) = self.cleanup.as_mut() {
                 cl.process(mix.as_flattened_mut());
             }
-            if !dev.push(&mix) {
+            let ok = if live {
+                dev.feed.push_live(&mix)
+            } else if self.cfg.unpaced {
+                dev.feed.push_plain(&mix)
+            } else {
+                dev.feed.push_file(&mix)
+            };
+            if !ok {
                 self.shared.dropped.fetch_add(1, Ordering::Relaxed);
             }
         }
