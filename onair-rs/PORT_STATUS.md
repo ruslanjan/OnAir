@@ -45,7 +45,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Broadcast Radio | FM | 5 | `fm` | done | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; RDS burst error correction (1 and 2 bits); no soft or voted correction |
 | Broadcast Radio | DRM | 10 | `drm` | done |  | core/src/drm | modes/drm |
 | Broadcast Radio | HD Radio | 21 | `hd_radio` | done |  | core/src/hdr | modes/hdr |
-| Broadcast Radio | AM broadcast | 55 | `am` | done |  | core/src/general | AM in the general receiver; no MW / SW presets, no AMSS |
+| Broadcast Radio | AM broadcast | 55 | `am` | done |  | core/src/general | AM in the general receiver; MW and SW presets are in Known frequencies; no AMSS |
 | Broadcast Radio | AM stereo (C-QUAM) | 107 | `cquam` | done |  | core/src/cquam | modes/hdr |
 | Broadcast Radio | CDR | 22 | `cdr` | done |  | core/src/cdr | modes/hdr |
 | Broadcast Radio | FM modulation monitor | 889 | `fmmon` | done |  | core/src/x40 | modes/x40a |
@@ -219,7 +219,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Two-way Radio | CB radio | 340 | `cb_radio` | done |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | FRS / GMRS | 341 | `frs_gmrs` | done |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | PMR446 analog | 342 | `pmr446_analog` | done |  | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | FM (two-way radio) | 55 | `nfm` | done |  | core/src/general | noise squelch; no channel presets |
+| Two-way Radio | FM (two-way radio) | 55 | `nfm` | done |  | core/src/general | noise squelch; channel presets are in Known frequencies |
 | Two-way Radio | MDC-1200 | 345 | `mdc_1200` | done |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | Wireless mic finder | 346 | `wireless_mic_finder` | done |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | Kenwood FleetSync | 347 | `kenwood_fleetsync` | done |  | core/src/chanvoice | modes/chanvoice |
