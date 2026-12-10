@@ -14,6 +14,8 @@ mod track;
 mod tests;
 #[cfg(test)]
 mod tests_coherent;
+#[cfg(test)]
+mod tests_overlap;
 
 use crate::ModeDef;
 use onair_core::{Complex32, Generator, ModeId, ModeInfo, Receiver, RxOutput, RxStatus};
@@ -103,12 +105,20 @@ impl Receiver for AdsbReceiver {
             locked,
             level_db: if locked { self.level_db } else { noise_db },
             snr_db: if locked { self.snr_db } else { None },
-            text: format!(
-                "{} aircraft, {} preambles, {} frames",
-                self.tracker.count_alive(self.now),
-                self.demod.preambles,
-                self.demod.good
-            ),
+            text: {
+                let mut t = format!(
+                    "{} aircraft, {} preambles, {} frames",
+                    self.tracker.count_alive(self.now),
+                    self.demod.preambles,
+                    self.demod.good
+                );
+                // frames that decoded only after the subtraction of an overlapping frame
+                let (_, under) = self.demod.overlap_counts();
+                if under > 0 {
+                    t += &format!(", {under} under others");
+                }
+                t
+            },
             decodes: self.decodes,
         }
     }

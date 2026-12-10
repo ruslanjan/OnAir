@@ -26,7 +26,7 @@ PORTED = {
     "AM broadcast": ("am", "AM in the general receiver; no MW / SW presets, no AMSS"),
     "FM (two-way radio)": ("nfm", "noise squelch; no channel presets"),
     "General receiver": ("usb, lsb", "NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); WFM mono and CW not yet"),
-    "ADS-B": ("adsb", "coherent slicer with sequence estimation; no separation of two replies"),
+    "ADS-B": ("adsb", "coherent slicer with sequence estimation; subtraction of overlapping replies; no separation slicer"),
     "ACARS": ("acars", "multi-block reassembly"),
     "AIS": ("ais", "collision cancelling, satellite mode without the TLE Doppler hints"),
     "POCSAG": ("pocsag", "FLEX is the mode flex (modes/pager)"),

@@ -9,9 +9,11 @@
 //! candidate is sliced at its best quarter-microsecond phase and the two neighbouring phases (the "other
 //! sample phase" of a 2 Msps signal); the first slicing whose CRC is right wins, a single-bit repair is only
 //! tried when no phase gives a clean CRC. A coherent slicer (`coherent.rs`) is tried after the first power slicing fails.
+//! A frame that decodes is subtracted, and a second reply inside it is searched on what is left (`cancel.rs`).
 
 use onair_core::Complex32;
 
+mod cancel;
 mod coherent;
 mod coherent_isi;
 
@@ -87,6 +89,9 @@ pub struct Demod {
     pub good: u64,
     /// Use the coherent slicer (the C++ `coherent` setting, on by default).
     pub coherent: bool,
+    /// Subtract every frame that decodes and look for a second reply inside it (the C++ `overlap` setting, on by default).
+    pub overlap: bool,
+    ov: cancel::Overlap,
 }
 
 impl Default for Demod {
@@ -114,6 +119,8 @@ impl Demod {
             preambles: 0,
             good: 0,
             coherent: true,
+            overlap: true,
+            ov: cancel::Overlap::default(),
         }
     }
 
@@ -186,7 +193,8 @@ impl Demod {
 
     fn compact(&mut self) {
         // keep what the scanner may still need
-        let keep_from = self.scan.saturating_sub(4);
+        // (a frame's length back with the overlap search: failed candidates may be tried again)
+        let keep_from = self.scan.saturating_sub(if self.overlap { FRAME as u64 + 16 } else { 4 });
         if keep_from > self.base + 32768 {
             let drop = (keep_from - self.base) as usize;
             let drop = drop.min(self.mag.len());
@@ -415,11 +423,16 @@ impl Demod {
             }
             self.preambles += 1;
             match self.try_frame(best, pulse, sink) {
-                Some(bits) => {
+                Some((q, f)) => {
                     self.good += 1;
-                    self.scan = best + 32 + 4 * bits as u64 - 8;
+                    self.scan = self.after_good(q, &f, sink);
                 }
-                None => self.scan = p + 1,
+                None => {
+                    if self.overlap {
+                        self.note_failed(best, pulse);
+                    }
+                    self.scan = p + 1;
+                }
             }
         }
     }

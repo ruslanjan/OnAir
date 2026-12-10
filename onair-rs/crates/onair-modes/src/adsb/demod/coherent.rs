@@ -8,8 +8,8 @@
 //! (the guide), then a fine search turns all pulses into line. Each half bit is then the complex sum of its samples, and
 //! a phase reference from the pulses around each bit (16 on each side) gives one real number per bit: the difference of
 //! the two halves along the reference. Noise out of phase with the signal no longer counts (about 1.5 dB near the
-//! threshold). The sequence estimation on the coherent halves is `coherent_isi.rs`; the C++ separation from a second reply
-//! on the air is not ported.
+//! threshold). The sequence estimation on the coherent halves is `coherent_isi.rs`; a second reply on the air is found
+//! after the subtraction of the first (`cancel.rs`).
 
 use super::coherent_isi as isi;
 use super::{Demod, RawFrame};
@@ -33,6 +33,34 @@ const REF_HALF: usize = 16;
 /// The fine search of the carrier offset: +-1.2 rad/us in steps of 8 pi / 2048 rad/us (the C++ FFT bins).
 const FINE_STEPS: i32 = 98;
 const FINE_STEP: f64 = 8.0 * std::f64::consts::PI / 2048.0;
+
+/// The fine carrier offset (rad/us): the turn per microsecond that lines up the pulses `q` (phasor, centre time in us),
+/// searched over +-1.2 rad/us and refined on a parabola.
+pub(super) fn fine_turn(q: &[(C64, f64)]) -> f64 {
+    // every step turns each pulse by the same phasor: one complex product per pulse and step
+    let mut v: Vec<C64> = q
+        .iter()
+        .map(|&(x, t)| x * C64::from_polar(1.0, FINE_STEPS as f64 * FINE_STEP * t))
+        .collect();
+    let w: Vec<C64> = q.iter().map(|&(_, t)| C64::from_polar(1.0, -FINE_STEP * t)).collect();
+    let mut pw = [0.0f64; 2 * FINE_STEPS as usize + 1];
+    for p in pw.iter_mut() {
+        *p = v.iter().sum::<C64>().norm_sqr();
+        for (a, b) in v.iter_mut().zip(&w) {
+            *a *= b;
+        }
+    }
+    let bi = (0..pw.len()).fold(0, |b, i| if pw[i] > pw[b] { i } else { b });
+    let mut kf = bi as f64 - FINE_STEPS as f64;
+    if bi > 0 && bi + 1 < pw.len() {
+        let (y0, y1, y2) = (pw[bi - 1], pw[bi], pw[bi + 1]);
+        let den = y0 - 2.0 * y1 + y2;
+        if den < 0.0 {
+            kf += 0.5 * (y0 - y2) / den;
+        }
+    }
+    kf * FINE_STEP
+}
 
 #[derive(Clone, Copy)]
 enum Try {
@@ -110,29 +138,7 @@ impl Demod {
                 (a0[k], t0(k))
             });
         }
-        // every step turns each pulse by the same phasor: one complex product per pulse and step
-        let mut v: Vec<C64> = q
-            .iter()
-            .map(|&(x, t)| x * C64::from_polar(1.0, FINE_STEPS as f64 * FINE_STEP * t))
-            .collect();
-        let w: Vec<C64> = q.iter().map(|&(_, t)| C64::from_polar(1.0, -FINE_STEP * t)).collect();
-        let mut pw = [0.0f64; 2 * FINE_STEPS as usize + 1];
-        for p in pw.iter_mut() {
-            *p = v.iter().sum::<C64>().norm_sqr();
-            for (a, b) in v.iter_mut().zip(&w) {
-                *a *= b;
-            }
-        }
-        let bi = (0..pw.len()).fold(0, |b, i| if pw[i] > pw[b] { i } else { b });
-        let mut kf = bi as f64 - FINE_STEPS as f64;
-        if bi > 0 && bi + 1 < pw.len() {
-            let (y0, y1, y2) = (pw[bi - 1], pw[bi], pw[bi + 1]);
-            let den = y0 - 2.0 * y1 + y2;
-            if den < 0.0 {
-                kf += 0.5 * (y0 - y2) / den;
-            }
-        }
-        let d = kf * FINE_STEP;
+        let d = fine_turn(&q);
         for i in 0..4 {
             turn(&mut pre[i], pre_t[i], d);
         }
@@ -182,8 +188,15 @@ impl Demod {
         true
     }
 
-    /// Slices at the best phase and its two neighbours; returns the length of the frame that was taken.
-    pub(super) fn try_frame(&self, p: u64, pulse: f32, sink: &mut dyn FnMut(&RawFrame) -> bool) -> Option<i32> {
+    /// Slices at the best phase and its two neighbours; returns the frame that was taken and the 4 Msps index of its
+    /// preamble. What is left of a subtracted frame (`cancel.rs`) is not given to `sink` again.
+    pub(super) fn try_frame(
+        &self,
+        p: u64,
+        pulse: f32,
+        sink: &mut dyn FnMut(&RawFrame) -> bool,
+    ) -> Option<(u64, RawFrame)> {
+        let mut sink = |f: &RawFrame| !self.is_cut(f) && sink(f);
         let pm = p.saturating_sub(1).max(self.base);
         // the best phase, the coherent slicer guided by it, the two neighbouring quarter-microsecond phases, then the tie
         // rule (2 x pulse: a and b are sums of two samples), last the sequence slicer
@@ -200,7 +213,7 @@ impl Demod {
             Try::Power(p + 1, 0.6 * pulse),
             Try::Sequence(p),
         ]);
-        let mut repaired: Vec<RawFrame> = Vec::new();
+        let mut repaired: Vec<(u64, RawFrame)> = Vec::new();
         let mut guide = [0u8; 14];
         // the coherent bits and the bits of its sequence estimation
         let (mut coh_bits, mut isi) = ([0u8; 14], [0u8; 14]);
@@ -257,8 +270,9 @@ impl Demod {
             match df {
                 17 | 18 => {
                     if rem == 0 {
-                        if sink(&frame(b, 0)) {
-                            return Some(bits);
+                        let f = frame(b, 0);
+                        if sink(&f) {
+                            return Some((q, f));
                         }
                     } else {
                         let pos = crc::single_bit_position(bits, rem);
@@ -267,23 +281,29 @@ impl Demod {
                             let mut fixed = b;
                             fixed[(pos >> 3) as usize] ^= 0x80 >> (pos & 7);
                             if crc::crc24(&fixed, bits) == 0 {
-                                repaired.push(frame(fixed, 1));
+                                repaired.push((q, frame(fixed, 1)));
                             }
                         }
                     }
                 }
                 // DF11: only the acquisition squitter / replies with interrogator code 0 can be checked
                 11 => {
-                    if rem == 0 && sink(&frame(b, 0)) {
-                        return Some(bits);
+                    let f = frame(b, 0);
+                    if rem == 0 && sink(&f) {
+                        return Some((q, f));
                     }
                 }
                 // address / parity formats: the remainder is the address; the sink knows whether it is an aircraft heard
-                0 | 4 | 5 | 16 | 20 | 21 if sink(&frame(b, 0)) => return Some(bits),
+                0 | 4 | 5 | 16 | 20 | 21 => {
+                    let f = frame(b, 0);
+                    if sink(&f) {
+                        return Some((q, f));
+                    }
+                }
                 _ => {}
             }
         }
         // a single-bit repair only when no phase gave a clean frame
-        repaired.into_iter().find(|f| sink(f)).map(|f| f.bits)
+        repaired.into_iter().find(|(_, f)| sink(f))
     }
 }
