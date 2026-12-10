@@ -18,6 +18,7 @@ impl DmrReceiver {
         pay[..98].copy_from_slice(&bits[..98]);
         pay[98..].copy_from_slice(&bits[166..]);
         self.slots[slot].last_burst = data_short(dt).to_string();
+        self.note_data_burst(slot, dt);
         let bptc = |pay: &[u8; 196]| -> Option<([u8; 96], i32)> {
             let mut info = [0u8; 96];
             let r = bptc196_decode(pay, &mut info);
@@ -268,6 +269,8 @@ impl DmrReceiver {
 
     pub(super) fn good(&mut self, fixed: i32) {
         self.bursts_ok += 1;
+        self.bits_checked += 196;
+        self.bits_fixed += fixed.max(0) as u64;
         if fixed > 0 {
             self.fec_fixed += 1;
         }
