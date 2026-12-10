@@ -348,8 +348,13 @@ fn the_proof_filter_leaves_a_hit_with_no_proof() {
     start(&mut f, chans(&[100.1e6, 100.2e6]), s.clone());
     f.run(0.6);
     assert_eq!(f.freq(), 100.2e6);
-    f.run(1.2);
-    assert_ne!(f.freq(), 100.2e6, "no proof: the hunt goes on");
+    // the signal stays, so the hunt comes back to it after the next channel
+    let mut left = false;
+    for _ in 0..24 {
+        f.run(0.05);
+        left |= f.freq() != 100.2e6;
+    }
+    assert!(left, "no proof: the hunt goes on");
     // a decode proves it: held while the signal stays
     let mut f = Fake::new();
     f.signals = vec![100.2e6];

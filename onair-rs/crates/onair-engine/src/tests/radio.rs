@@ -152,7 +152,8 @@ fn second_mode_decodes_its_own_channel() {
 #[test]
 fn listening_channels_run_together() {
     // the tone is 10 kHz above the centre (100 MHz): channel 1 sits on it,
-    // channel 2 is 30 kHz away (noise only), channel 3 is out of the band
+    // channel 2 is 70 kHz away (out of its 96 kHz channel: filtered), channel
+    // 3 is out of the band
     let (f, _) = factories(tone_src(10_000.0), 1, None);
     let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
     wait_for(&e, 5.0, |s| s.status.text == "10000");
@@ -160,7 +161,7 @@ fn listening_channels_run_together() {
     let (tx, rx) = crossbeam_channel::bounded(4);
     let mut one = spec(1, 100.01e6);
     one.audio_out = Some(tx);
-    assert!(e.send(Command::SetListen(vec![one, spec(2, 100.04e6), spec(3, 300e6)])));
+    assert!(e.send(Command::SetListen(vec![one, spec(2, 100.08e6), spec(3, 300e6)])));
     let s = wait_for(&e, 5.0, |s| s.listen.len() == 3 && s.listen[0].active && s.listen[1].active && s.listen[0].decodes > 0);
     assert_eq!(s.listen[0].status.text, "0");
     assert!(s.listen[0].level_db > s.listen[1].level_db + 10.0, "{} {}", s.listen[0].level_db, s.listen[1].level_db);

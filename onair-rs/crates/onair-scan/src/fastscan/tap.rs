@@ -235,6 +235,9 @@ impl FastScanTap {
         if let Some(st) = s.settle_s {
             cfg.settle_s = st.max(0.0);
         }
+        if let Some(tt) = s.tune_timeout_s {
+            cfg.tune_timeout_s = tt.max(0.0);
+        }
         match FastScanner::new(&cfg, &radio) {
             Ok(mut sc) => {
                 sc.begin_pass();

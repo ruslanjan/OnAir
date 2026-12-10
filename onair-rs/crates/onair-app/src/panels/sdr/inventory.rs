@@ -90,7 +90,46 @@ pub fn report_use(me: u64, source: Option<&SourceKind>, name: &str, running: boo
 pub fn in_use() -> Vec<(u64, SourceKind, String, bool)> {
     let Ok(v) = uses().lock() else { return Vec::new() };
     let now = Instant::now();
-    v.iter().filter(|(_, u)| now.duration_since(u.at) < STALE).map(|(id, u)| (*id, u.source.clone(), u.name.clone(), u.running)).collect()
+    #[cfg(test)]
+    let only = test_only::get();
+    #[cfg(not(test))]
+    let only: Option<Vec<u64>> = None;
+    v.iter()
+        .filter(|(id, u)| now.duration_since(u.at) < STALE && only.as_ref().is_none_or(|o| o.contains(id)))
+        .map(|(id, u)| (*id, u.source.clone(), u.name.clone(), u.running))
+        .collect()
+}
+
+/// Tests: the list of radios in use is global, and the panels of other
+/// tests report radios too. A test that needs a known list takes
+/// [`test_only::only`]: while the guard lives, [`in_use`] shows only the
+/// receivers given (and other such tests wait).
+#[cfg(test)]
+pub mod test_only {
+    use std::sync::{Mutex, MutexGuard};
+
+    static ONLY: Mutex<Option<Vec<u64>>> = Mutex::new(None);
+    static LOCK: Mutex<()> = Mutex::new(());
+
+    pub struct Only {
+        _lock: MutexGuard<'static, ()>,
+    }
+
+    impl Drop for Only {
+        fn drop(&mut self) {
+            *ONLY.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+    }
+
+    pub fn only(ids: &[u64]) -> Only {
+        let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        *ONLY.lock().unwrap_or_else(|e| e.into_inner()) = Some(ids.to_vec());
+        Only { _lock: g }
+    }
+
+    pub(super) fn get() -> Option<Vec<u64>> {
+        ONLY.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
 }
 
 /// The list: the radios found on USB, then the radios in use that the
@@ -168,6 +207,7 @@ mod tests {
     #[test]
     fn reports_go_stale_and_are_replaced() {
         let me = new_reporter();
+        let _only = test_only::only(&[me]);
         report_use(me, Some(&SourceKind::RtlUsb { index: 3 }), "dongle", true);
         assert!(in_use().iter().any(|u| u.0 == me && u.3));
         report_use(me, Some(&SourceKind::RtlUsb { index: 3 }), "dongle", false);

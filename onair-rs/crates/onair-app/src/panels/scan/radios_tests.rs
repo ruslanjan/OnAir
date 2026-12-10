@@ -15,6 +15,8 @@ fn two_receivers_get_roles_and_a_catch_moves_to_the_listener() {
     let hack = SourceKind::Device { driver: "hackrf".into(), args: "serial=radios-test".into() };
     let rtl = SourceKind::RtlUsb { index: 77 };
     let (a, b) = (inventory::new_reporter(), inventory::new_reporter());
+    // the panels of other tests report radios too: only A and B count here
+    let _only = inventory::test_only::only(&[a, b]);
     inventory::report_use(a, Some(&hack), "HackRF One", true);
     inventory::report_use(b, Some(&rtl), "RTL-SDR Blog V4", true);
 

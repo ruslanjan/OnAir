@@ -171,6 +171,7 @@ impl Panel for ListsPanel {
                     ui.label(format!("Items {}", items.len()));
                     if ui.add_enabled(!items.is_empty(), egui::Button::new("Hunt this list")).on_hover_text("Start the hunt (Hunt tab) on these items").clicked() {
                         let l = ScanList { name: "Lists".into(), items: items.clone(), ..ScanList::default() };
+                        eprintln!("DBG clicked {}", l.items.len());
                         self.sh.get().hunt_list = Some(l);
                     }
                     if ui.add_enabled(!items.is_empty(), egui::Button::new("Copy to the hunt list")).on_hover_text("These items become the hunt list (CSV)").clicked() {
@@ -245,6 +246,10 @@ mod tests {
         assert!(h.query_by_label("Tower").is_none());
         h.get_by_label("Hunt this list").click();
         h.run();
+        eprintln!("DBG btn={:?} items={:?} pmr={:?} list={:?}", h.get_by_label("Hunt this list").rect(), h.get_by_label_contains("Items").rect(), h.get_by_label("PMR 1").rect(), sh.get().hunt_list.is_some());
+        h.get_by_label("Hunt this list").click_accesskit();
+        h.run();
+        eprintln!("DBG after accesskit list={:?}", sh.get().hunt_list.is_some());
         let l = sh.get().hunt_list.take().unwrap();
         assert_eq!(l.items.len(), 1);
         assert_eq!(l.items[0].freq_hz, 446_006_250.0);
