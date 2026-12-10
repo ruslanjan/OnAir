@@ -10,6 +10,7 @@
 //! the plugin reports: decodes, tables, text, images and status.
 
 pub mod host;
+pub mod manager;
 pub mod wire;
 
 use std::collections::BTreeMap;
