@@ -14,8 +14,7 @@
 
 use onair_core::{Error, ModeDef, ModeId, ModeInfo, Result};
 
-pub mod ccsds;
-pub mod demod;
+pub use onair_mode_wxsat::{ccsds, demod, util};
 pub mod des;
 pub mod elektro;
 pub mod fy4;
@@ -23,7 +22,6 @@ pub mod ggak;
 pub mod gk2a;
 pub mod j2k;
 pub mod svissr;
-pub mod util;
 pub mod xrit;
 
 const GROUP: &str = "Weather Sats - Low Rate";

@@ -14,7 +14,7 @@
 
 pub mod alp;
 pub mod bb;
-pub mod bch;
+pub use onair_fec::bch;
 pub mod bicm;
 pub mod bootstrap;
 pub mod fft;
