@@ -72,6 +72,7 @@ fn fm_engine(realtime: bool, offset: Hz, search: bool) -> Engine {
         }),
         make_receiver: Box::new(crate::deps::make_receiver),
         rate_follows_mode: |_| false,
+        open_audio: Box::new(crate::audio::AudioOut::open),
     };
     let e = Engine::spawn_with(cfg(ModeId("fm"), offset, false), false, f);
     assert!(e.send(Command::SetStationSearch(search)));

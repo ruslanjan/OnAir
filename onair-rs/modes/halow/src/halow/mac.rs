@@ -37,18 +37,7 @@ pub fn security_name(s: u8) -> &'static str {
 
 /// IEEE 802.3 / 802.11 CRC-32.
 pub fn crc32(p: &[u8]) -> u32 {
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in p {
-        c ^= u32::from(b);
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                c >> 1 ^ 0xEDB8_8320
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC32_IEEE.bytes(p)
 }
 
 pub fn append_fcs(f: &mut Vec<u8>) {

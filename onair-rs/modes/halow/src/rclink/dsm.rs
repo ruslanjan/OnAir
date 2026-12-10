@@ -112,18 +112,7 @@ pub fn dsm_despread(k: &DsmCodes, chips: u64) -> (u8, u32) {
 
 /// CRC-16 0x8005 with a seed (the generator's choice; never checked).
 pub fn dsm_crc(p: &[u8], seed: u16) -> u16 {
-    let mut c = seed;
-    for &b in p {
-        c ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x8005
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CMS.update(u32::from(seed), p) as u16
 }
 
 pub fn dsm_sop_column(id: &[u8; 4]) -> usize {

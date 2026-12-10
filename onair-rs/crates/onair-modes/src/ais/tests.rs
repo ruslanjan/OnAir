@@ -214,9 +214,9 @@ fn crc_failure_is_not_output() {
     // flip a line bit in the middle of the frame (two decoded bits change)
     let mut bad = line.clone();
     bad[100] ^= 1;
-    let good_frames = super::phy::tests_frames(&line);
+    let good_frames = super::phy::frames_of(&line).0;
     assert_eq!(good_frames.len(), 1);
-    assert!(super::phy::tests_frames(&bad).is_empty());
+    assert!(super::phy::frames_of(&bad).0.is_empty());
     // and through the radio: the generator's signal with a burst corrupted
     let mut g = AisGenerator::new();
     let mut x = signal(&mut g, 1);

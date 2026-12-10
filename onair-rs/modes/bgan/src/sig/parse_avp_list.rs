@@ -5,18 +5,7 @@ use super::*;
 
 /// CRC-16 of the Bearer Control PDU (X.25), ones' complement, low octet first when appended.
 pub fn crc_x25(d: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in d {
-        c ^= u16::from(b);
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC16_X25.bytes(d) as u16
 }
 
 /// `d` includes the two CRC octets.

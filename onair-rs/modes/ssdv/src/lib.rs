@@ -11,7 +11,7 @@ pub mod fm;
 pub mod same;
 pub mod same_gen;
 pub mod ssdv;
-pub mod util;
+pub use onair_dsp::noise as util;
 
 #[cfg(test)]
 mod eczas_tests;

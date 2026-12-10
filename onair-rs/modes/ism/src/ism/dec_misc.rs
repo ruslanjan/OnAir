@@ -104,18 +104,7 @@ pub fn keeloq(b: &mut Bits, _: &mut Ctx, out: &mut Out) {
 
 /// CRC-16/KERMIT: reflected 0x8408, init 0, no final XOR.
 pub fn crc_kermit(m: &[u8]) -> u16 {
-    let mut c = 0u16;
-    for &x in m {
-        c ^= x as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_KERMIT.bytes(m) as u16
 }
 
 fn uart_byte(b: &Bits, row: usize, pos: usize, n: usize) -> Option<u8> {

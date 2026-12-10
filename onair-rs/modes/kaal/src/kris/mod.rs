@@ -149,46 +149,13 @@ impl Demapper {
 
 /// CRC-16-CCITT, poly 0x1021, init 0xFFFF ("123456789" -> 0x29B1).
 pub fn crc16(d: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in d {
-        c ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(d) as u16
 }
 
 /// zlib CRC-32 ("123456789" -> 0xCBF43926).
 pub fn crc32(d: &[u8]) -> u32 {
-    static TAB: OnceLock<[u32; 256]> = OnceLock::new();
-    let t = TAB.get_or_init(|| {
-        let mut t = [0u32; 256];
-        for (i, v) in t.iter_mut().enumerate() {
-            let mut c = i as u32;
-            for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    (c >> 1) ^ 0xEDB8_8320
-                } else {
-                    c >> 1
-                };
-            }
-            *v = c;
-        }
-        t
-    });
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in d {
-        c = t[((c ^ u32::from(b)) & 0xFF) as usize] ^ (c >> 8);
-    }
-    c ^ 0xFFFF_FFFF
+    onair_fec::crc::CRC32_IEEE.bytes(d)
 }
-
-use std::sync::OnceLock;
 
 /// Zadoff-Chu: exp(-j pi u n (n + 1) / N) (odd N), exp(-j pi u n^2 / N) (even N).
 pub fn zadoff_chu(root: i64, length: usize) -> Vec<Complex32> {
@@ -214,21 +181,11 @@ pub fn rrc_taps(beta: f32, sps: usize, span: usize) -> Vec<f32> {
         return Vec::new();
     }
     let len = span * sps + 1;
-    let pi = std::f64::consts::PI;
     let b = f64::from(beta);
     let mut h: Vec<f64> = (0..len)
         .map(|i| {
             let t = (i as f64 - 0.5 * (len - 1) as f64) / sps as f64;
-            if t.abs() < 1e-9 {
-                1.0 - b + 4.0 * b / pi
-            } else if b > 0.0 && ((4.0 * b * t).abs() - 1.0).abs() < 1e-9 {
-                (b / 2f64.sqrt())
-                    * ((1.0 + 2.0 / pi) * (pi / (4.0 * b)).sin()
-                        + (1.0 - 2.0 / pi) * (pi / (4.0 * b)).cos())
-            } else {
-                ((pi * t * (1.0 - b)).sin() + 4.0 * b * t * (pi * t * (1.0 + b)).cos())
-                    / (pi * t * (1.0 - (4.0 * b * t) * (4.0 * b * t)))
-            }
+            onair_dsp::fir::rrc_pulse(t, b)
         })
         .collect();
     let e: f64 = h.iter().map(|v| v * v).sum();

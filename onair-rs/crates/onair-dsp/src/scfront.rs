@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Single-carrier receiver front end for SH-B (TDM): input samples -> symbols. Mixer with DC removal, half-band
-//! decimators, polyphase resampler to two samples per symbol, and a polyphase root raised cosine matched filter driven
-//! by a Gardner timing loop. Copied from `modes/dvbs/src/dsp.rs` (port of `core/src/dvbs/dvbs_dsp.cpp` and
-//! `dvbs_front.cpp`, which the C++ SH-B receiver uses as `dvbs::DvbsFront`).
+//! Single-carrier receiver front end: input samples -> symbols. Mixer with DC removal, half-band decimators,
+//! polyphase resampler to two samples per symbol, and a polyphase root raised cosine matched filter driven by a
+//! Gardner timing loop. Port of `core/src/dvbs/dvbs_dsp.cpp` and `dvbs_front.cpp`. DVB-S/S2 (`modes/dvbs`) and the
+//! TDM part of DVB-SH (`modes/dvbsh`) use it.
+
+// Kept as in the mode crates this file comes from: one counter for several arrays, and `!(a < b)` that also
+// takes NaN.
+#![allow(clippy::needless_range_loop, clippy::neg_cmp_op_on_partial_ord)]
+
 use onair_core::Complex32;
 use std::f64::consts::PI;
 
@@ -38,17 +43,7 @@ fn sinc(x: f64) -> f64 {
 
 /// Root raised cosine impulse response at `t` symbol periods, unit energy per symbol period.
 pub fn rrc_at(t: f64, a: f64) -> f64 {
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    if a > 0.0 && ((4.0 * a * t).abs() - 1.0).abs() < 1e-7 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
-    }
-    let num = (PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos();
-    let den = PI * t * (1.0 - (4.0 * a * t).powi(2));
-    num / den
+    crate::fir::rrc_pulse(t, a)
 }
 
 /// Multiplies by exp(-j 2 pi f n / fs) and removes the mean.
@@ -106,7 +101,7 @@ impl MixDc {
 /// Complex dot product of interleaved data `a` (re, im, re, im, ...) with coefficients `h` stored twice each (h0, h0,
 /// h1, h1, ...): the lanes vectorise.
 #[inline]
-pub(crate) fn cdot(h: &[f32], a: &[f32]) -> (f32, f32) {
+pub fn cdot(h: &[f32], a: &[f32]) -> (f32, f32) {
     let n = h.len().min(a.len());
     let (h, a) = (&h[..n], &a[..n]);
     let mut acc = [0f32; 16];

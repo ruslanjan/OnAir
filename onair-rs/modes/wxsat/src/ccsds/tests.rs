@@ -103,6 +103,7 @@ fn rice_round_trip() {
         block_size: 16,
         rsi_blocks: 7,
         preprocess: true,
+        byte_align_rsi: true,
     };
     let mut rng = Rng::new(1);
     let line: Vec<u16> = (0..100)

@@ -11,7 +11,6 @@
 
 use super::ccsds::{ConvEncoder, decode_frame, pn_xor, rs_encode};
 use super::proto;
-use std::f64::consts::PI;
 
 pub const SYMBOL_RATE: f64 = 1200.0;
 pub const CARRIER_SEC: f64 = 2.0;
@@ -25,18 +24,7 @@ pub const TAIL: u8 = 0x80;
 pub const MAX_DATA: usize = 65535;
 
 pub fn crc32(p: &[u8]) -> u32 {
-    let mut c = 0u32;
-    for &v in p {
-        c ^= (v as u32) << 24;
-        for _ in 0..8 {
-            c = if c & 0x8000_0000 != 0 {
-                (c << 1) ^ 0x741B_8CD7
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::Crc::msb(32, 0x741B_8CD7, 0, 0).bytes(p)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -246,16 +234,7 @@ pub fn ref_symbols() -> Vec<i8> {
 
 /// Root raised cosine, t in symbols.
 pub fn rrc(t: f64, a: f64) -> f64 {
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    if a > 0.0 && (t.abs() - 1.0 / (4.0 * a)).abs() < 1e-9 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
-    }
-    ((PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos())
-        / (PI * t * (1.0 - 16.0 * a * a * t * t))
+    onair_dsp::fir::rrc_pulse(t, a)
 }
 
 #[cfg(test)]

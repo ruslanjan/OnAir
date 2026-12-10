@@ -4,7 +4,7 @@
 use super::*;
 
 #[inline]
-pub(super) fn parity(x: u32) -> u8 {
+pub fn parity(x: u32) -> u8 {
     (x.count_ones() & 1) as u8
 }
 
@@ -288,12 +288,19 @@ impl Viterbi {
             m: [0; 64],
             dec: Vec::with_capacity(TB + EMIT + 1),
             out: Vec::new(),
+            acc: 0,
         }
     }
     pub fn reset(&mut self) {
         self.m = [0; 64];
         self.dec.clear();
         self.out.clear();
+        self.acc = 0;
+    }
+    /// The metric of the best path over everything pushed since the reset: the correlation of the
+    /// received soft values with the code. A wrong pairing or polarity decodes noise and scores far lower.
+    pub fn score(&self) -> f64 {
+        self.acc as f64 + self.m.iter().copied().max().unwrap_or(0) as f64
     }
     pub fn push(&mut self, a: i32, b: i32) {
         let br = &*BRANCH;
@@ -318,6 +325,7 @@ impl Viterbi {
         }
         let mx = nm.iter().copied().max().unwrap_or(0);
         if !(-(1 << 28)..=(1 << 28)).contains(&mx) {
+            self.acc += mx as i64;
             for v in nm.iter_mut() {
                 *v -= mx;
             }
@@ -398,6 +406,10 @@ impl Deframer {
     pub fn locked(&self) -> bool {
         self.lock
     }
+    /// Frames only after a second sync word one frame after the first (long sync-free frames on noise).
+    pub fn set_confirm(&mut self, on: bool) {
+        self.confirm = on;
+    }
     pub(super) fn start(&mut self) {
         self.frame.fill(0);
         for b in 0..self.sync_bits {
@@ -419,6 +431,9 @@ impl Deframer {
             self.pos += 1;
             if self.pos == self.frame_bits {
                 self.pos = 0;
+                if !self.confirmed {
+                    return None;
+                }
                 return Some(&self.frame);
             }
             return None;
@@ -435,6 +450,7 @@ impl Deframer {
                 return None;
             }
             if e.min(ei) <= self.tol_track {
+                self.confirmed = true;
                 self.misses = 0;
                 self.inv = ei < e;
                 self.hits += 1;
@@ -452,6 +468,7 @@ impl Deframer {
         }
         if e <= self.tol_acq || ei <= self.tol_acq {
             self.lock = true;
+            self.confirmed = !self.confirm;
             self.inv = ei < e;
             self.hits += 1;
             self.misses = 0;
@@ -464,18 +481,7 @@ impl Deframer {
 // ------------------------------------------------------------------ CRC
 /// CRC-16 CCITT (0x1021, start 0xFFFF, no final XOR).
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in p {
-        c ^= (b as u16) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(p) as u16
 }
 
 impl Default for PacketDemux {

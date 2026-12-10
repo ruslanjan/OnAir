@@ -147,18 +147,7 @@ fn prog_info(n: usize) -> &'static TestProg {
 // ---------------------------------------------------------------- the logo: a 64 x 64 PNG with a 4-colour palette, stored
 
 fn crc32(p: &[u8]) -> u32 {
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in p {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0xEDB8_8320
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC32_IEEE.bytes(p)
 }
 
 fn chunk(out: &mut Vec<u8>, ty: &[u8; 4], data: &[u8]) {

@@ -80,21 +80,10 @@ impl SincOrOne for f64 {
 }
 
 fn lowpass(n: usize, fc: f64) -> Vec<f32> {
-    let m = (n - 1) as f64 / 2.0;
-    let mut h: Vec<f64> = (0..n)
-        .map(|i| {
-            let t = i as f64 - m;
-            let s = if t == 0.0 {
-                2.0 * fc
-            } else {
-                (TAU * fc * t).sin() / (PI * t)
-            };
-            s * (0.54 - 0.46 * (TAU * i as f64 / (n - 1) as f64).cos())
-        })
-        .collect();
-    let sum: f64 = h.iter().sum();
-    h.iter_mut().for_each(|v| *v /= sum);
-    h.into_iter().map(|v| v as f32).collect()
+    onair_dsp::fir::sinc_lowpass(n, fc, onair_dsp::fir::SincWindow::Hamming)
+        .into_iter()
+        .map(|v| v as f32)
+        .collect()
 }
 
 /// The strongest bin of a power spectrum between two frequencies (Hz), with its power over the median.

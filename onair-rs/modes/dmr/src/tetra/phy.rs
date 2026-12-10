@@ -88,15 +88,7 @@ pub fn dibit_phase(b1: u8, b2: u8) -> i32 {
 
 /// CRC-16 (CCITT polynomial, init and output complemented, MSB first) over bits.
 pub fn crc16(b: &[u8]) -> u16 {
-    let mut r: u16 = 0xFFFF;
-    for &x in b {
-        let fb = ((r >> 15) & 1) ^ u16::from(x & 1);
-        r <<= 1;
-        if fb != 0 {
-            r ^= 0x1021;
-        }
-    }
-    r ^ 0xFFFF
+    onair_fec::crc::CRC16_GENIBUS.bits(b) as u16
 }
 
 fn mother(u: u8, s: usize) -> [u8; 4] {

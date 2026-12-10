@@ -26,18 +26,7 @@ pub const CALL_PAD: u8 = 0x0F;
 
 /// CRC-16 CCITT (x^16 + x^12 + x^5 + 1), start FFFF, most significant bit first.
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in p {
-        c ^= (b as u16) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(p) as u16
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

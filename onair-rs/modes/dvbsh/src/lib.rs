@@ -8,8 +8,8 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod fec;
-pub mod fft;
-pub mod front;
+pub use onair_dsp::fixed_fft as fft;
+pub use onair_dsp::scfront as front;
 pub mod ofdm;
 pub mod ofdm_gen;
 pub mod receiver;

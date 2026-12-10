@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
-//! A copy of the AIS physical layer of crates/onair-modes/src/ais/phy.rs and the GMSK modulator of ais/tx.rs: the
-//! ASM channels of VDES use the AIS physical layer (GMSK 9.6 kbit/s, NRZI, HDLC, CRC-16). This crate cannot depend on
-//! onair-modes (that crate lists this one), so the code is copied until it moves into a shared crate.
+//! The AIS physical layer, one copy for the AIS receiver (`onair-modes`) and for the ASM channels of VDES
+//! (`modes/marine`), which use the same GMSK 9.6 kbit/s, NRZI, HDLC and CRC-16. The modulator of one burst is at the
+//! end of the file.
 //!
 //! AIS physical layer for one burst: complex samples at 48 kHz (5 per bit) of
 //! one channel in, HDLC payloads with a good FCS out.
@@ -44,7 +44,7 @@ pub struct BurstResult {
 }
 
 /// NRZI decode and HDLC frame search over a sequence of line levels.
-fn frames_of(line: &[u8]) -> (Vec<Vec<u8>>, i32) {
+pub fn frames_of(line: &[u8]) -> (Vec<Vec<u8>>, i32) {
     if line.is_empty() {
         return (Vec::new(), 0);
     }

@@ -5,7 +5,9 @@
 
 pub mod kapp;
 pub mod kaws;
+// The test helpers are the ones of the kaal crate (one source file).
 #[cfg(test)]
+#[path = "../../kaal/src/testutil.rs"]
 mod testutil;
 
 use onair_core::ModeDef;

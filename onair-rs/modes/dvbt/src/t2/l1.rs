@@ -253,15 +253,7 @@ pub fn pack_post(pre: &L1Pre, p: &L1Post, fef: bool) -> Vec<u8> {
 
 /// CRC-32 (0x04C11DB7, initial all ones, MSB first) of bits.
 pub fn crc32_bits(bits: &[u8]) -> u32 {
-    let mut r = 0xFFFF_FFFFu32;
-    for &b in bits {
-        let fb = (r >> 31) ^ (b & 1) as u32;
-        r <<= 1;
-        if fb != 0 {
-            r ^= 0x04C1_1DB7;
-        }
-    }
-    r
+    onair_fec::crc::CRC32_MPEG2.bits(bits)
 }
 
 pub fn mod_bits(m: u32) -> usize {

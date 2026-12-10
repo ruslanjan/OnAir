@@ -358,9 +358,9 @@ mod std_check {
             let mut g = vec![1u8];
             for t in 1..=12usize {
                 let row: &[u8] = if short {
-                    &onair_fec::bch_tables::SHORT[t - 1]
+                    &crate::bch_tables::SHORT[t - 1]
                 } else {
-                    &onair_fec::bch_tables::NORMAL[t - 1]
+                    &crate::bch_tables::NORMAL[t - 1]
                 };
                 g = mul(&g, row);
                 let b = Bch::new(short, t).unwrap();

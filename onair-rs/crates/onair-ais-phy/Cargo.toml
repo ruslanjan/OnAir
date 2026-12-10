@@ -1,0 +1,16 @@
+[package]
+name = "onair-ais-phy"
+description = "The AIS physical layer (GMSK burst receiver and modulator), shared by AIS and the ASM channels of VDES"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+onair-core.workspace = true
+onair-dsp.workspace = true
+onair_proto.workspace = true
+
+[lints]
+workspace = true
