@@ -83,12 +83,17 @@ fn os_subfolder_shadow_and_rescan() {
 /// says why, the other codecs work, and a new search starts it again.
 #[test]
 fn a_crash_abort_hang_or_rubbish_stops_only_that_codec() {
-    for (fault, why) in [
+    let mut faults = vec![
         ("segv", "crashed"),
         ("abort", "crashed"),
         ("hang", "did not answer"),
         ("print", "standard output"),
-    ] {
+    ];
+    // the memory limit of the helper (limits.rs) is set on Linux only
+    if cfg!(target_os = "linux") {
+        faults.push(("eat", "crashed"));
+    }
+    for (fault, why) in faults {
         let dir = common::temp_dir(fault);
         common::put(common::fake(), &dir, "ambe2");
         common::put(common::fake(), &dir, "imbe");

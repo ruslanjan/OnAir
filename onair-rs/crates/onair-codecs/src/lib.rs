@@ -19,6 +19,7 @@
 
 pub mod guard;
 pub mod host;
+pub mod limits;
 pub mod paths;
 pub mod plugin;
 mod wire;

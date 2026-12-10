@@ -13,7 +13,8 @@
 //! A frame that starts with `ONAIR-FAKE:` makes the plug-in misbehave, for
 //! the tests of the codec helper process: `segv` (a write to address 0),
 //! `abort`, `hang` (never returns), `huge` (says it wrote 2^31 - 1 samples)
-//! and `print` (writes text on the standard output).
+//! `print` (writes text on the standard output) and `eat` (fills 2 GiB of
+//! memory, more than the memory limit of the helper on Linux).
 //!
 //! `unsafe` is necessary here only because a C function gets raw pointers.
 
@@ -87,6 +88,13 @@ pub unsafe extern "C" fn onair_speech_decode(
             std::thread::sleep(std::time::Duration::from_secs(1));
         },
         Some(b"huge") => return i32::MAX,
+        Some(b"eat") => {
+            let mut all: Vec<Vec<u8>> = Vec::new();
+            for _ in 0..64 {
+                all.push(vec![1u8; 32 << 20]); // vec! writes each byte: the pages are really used
+            }
+            std::hint::black_box(&all);
+        }
         Some(b"print") => println!("fake codec: a line on the standard output"),
         _ => {}
     }

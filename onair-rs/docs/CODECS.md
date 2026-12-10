@@ -118,8 +118,12 @@ and sends each frame to the helper over a pipe.
 - Threading: all calls into one plug-in file are made on the one thread of its helper, one after the other. A plug-in
   never sees two calls at the same time, also when two receivers use the same codec.
 
-What the helper does not do: it sets no memory or processor limit of its own. A plug-in that uses much memory is stopped
-by the operating system, which ends only the helper. The C++ app guards a plug-in with a thread in the same process
+- Memory (`onair_codecs::limits`): on Linux and Android the data memory of a helper is at most 256 MB (`RLIMIT_DATA`).
+  A plug-in that asks for more gets no memory, its helper ends and only that codec stops, before the computer must swap
+  or its out-of-memory killer stops OnAir. On all Unix systems a crash writes no core file.
+
+What the helper does not do: it sets no processor limit (the 1.5 s time limit of each call stays), and on Windows and
+macOS no memory limit yet. The C++ app guards a plug-in with a thread in the same process
 (`core/include/dect2/codec/codec_guard.h`); a separate process also survives a fault that a thread cannot catch.
 A program that uses the `onair-codecs` crate calls `onair_codecs::host::serve_if_requested()` first in `main`, or ships
 the `onair-codec-host` program beside it (or names it in `ONAIR_CODEC_HOST`).

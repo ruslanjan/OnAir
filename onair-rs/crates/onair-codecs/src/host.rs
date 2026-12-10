@@ -61,6 +61,7 @@ pub fn serve(path: &Path) -> i32 {
     let stdin = std::io::stdin();
     let mut input = BufReader::new(stdin.lock());
     let mut out = std::io::stdout().lock();
+    crate::limits::apply();
     let plugin = match Plugin::load(path) {
         Ok(p) => p,
         Err(e) => {
