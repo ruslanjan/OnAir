@@ -19,7 +19,9 @@ your responsibility. Obey the law of your country on listening to radio traffic.
 | `ambe` | AMBE (3600x2400) | D-STAR | 12 bytes, the same layout |
 | `imbe` | IMBE (7200x4400) | P25 phase 1 | 23 bytes: code words c0..c7 (8 x 23 bits), MSB first |
 | `ysf` | AMBE+2 (Yaesu) | Yaesu System Fusion | 7 bytes: the 49 voice bits of V/D mode 2 |
-| `aeroambe`, `iridium`, `tetrapol` | | Inmarsat Aero, Iridium, TETRAPOL | The build helper does not make them |
+| `aeroambe` | AMBE (4800x3600) | Inmarsat Aero | 12 bytes: the 96 coded bits as received |
+| `iridium` | Iridium AMBE | Iridium | 39 bytes: one voice field (two voice frames), 720 samples out |
+| `tetrapol` | RP-CELP | TETRAPOL | 16 bytes. The helper builds it only from a source file that you give (see below) |
 
 The interface is the C ABI of `core/include/dect2/codec/speech_codec.h` (`onair_speech_open`, `onair_speech_close`,
 `onair_speech_sample_rate`, `onair_speech_decode`, and `onair_speech_abi`, which must return 1).
@@ -103,9 +105,25 @@ export ANDROID_NDK_HOME=~/Android/Sdk/ndk/27.2.12479018      # your NDK folder
 bash tools/codec-builder/build-codecs.sh --android --ids all
 ```
 
-The helper shows the notice, asks before it downloads the source, and builds the five plug-ins for 64-bit ARM
+The helper shows the notice, asks before it downloads the source, and builds the plug-ins for 64-bit ARM
 (`arm64-v8a`, Android 8.0 and later, aligned for 16 kB pages). The result is the folder `onair-codecs-android` and the
 file `onair-codecs-android.zip` in the current folder.
+
+`--ids all` gives seven plug-ins: `tetra`, `ambe2`, `ambe`, `imbe`, `ysf` (from mbelib-neo), `aeroambe` (from the
+mbelib of libaeroambe and `legacy/tools/addons/aeroambe`) and `iridium` (from the codec folder of osmo-ir77, AGPL, and
+`tools/codec-builder/onair_codec_iridium.c`). The helper downloads each source at one fixed commit.
+
+`tetrapol` is different. Its decoder is one file, `onair_codec_tetrapol.c`, in the `source` folder of the codec set of
+OnAir SDR. This repository does not contain codec source, and the helper does not download that file. Give it to the
+helper, and `all` then also builds `tetrapol`:
+
+```
+bash tools/codec-builder/build-codecs.sh --android --ids all --tetrapol-src ~/OnAir-codecs-android-arm64.zip
+```
+
+`--tetrapol-src` accepts the file, a folder that contains it (or contains `source/` with it), or the zip of the codec
+set. The same ids and the same option work without `--android`, for Linux and macOS. They do not work with `--web`,
+and the Windows helper (`build-codecs.ps1`) builds only the five mbelib-neo plug-ins.
 
 Install on the phone:
 
