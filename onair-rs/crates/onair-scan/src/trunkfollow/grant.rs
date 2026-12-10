@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! Voice grants from the decodes of the control channel modes.
+
+use crate::trunkpool::{ChannelPlan, GrantEvent, Proto};
+use onair_core::Decode;
+
+/// The trunking protocol of a mode id; `None` for a mode that has no
+/// control channel.
+pub fn proto_of_mode(mode: &str) -> Option<Proto> {
+    Some(match mode {
+        "p25" => Proto::P25p1,
+        "p25_phase_2" => Proto::P25p2,
+        "dmr" => Proto::DmrTier3,
+        "nxdn" => Proto::Nxdn,
+        "tetra" => Proto::Tetra,
+        "mpt1327_trunking" => Proto::Mpt1327,
+        "edacs_trunking" => Proto::Edacs,
+        "ltr_trunking" => Proto::Ltr,
+        "smartnet" | "motorola_type_ii" => Proto::MotorolaTypeII,
+        _ => return None,
+    })
+}
+
+/// True for a mode whose decodes come from a control channel.
+pub fn is_trunk_mode(mode: &str) -> bool {
+    proto_of_mode(mode).is_some()
+}
+
+/// The mode that decodes the voice of a call of this protocol.
+pub fn voice_mode(p: Proto) -> &'static str {
+    match p {
+        Proto::P25p1 => "p25",
+        Proto::P25p2 => "p25_phase_2",
+        Proto::DmrTier3 | Proto::DmrCapPlus | Proto::DmrConnectPlus => "dmr",
+        Proto::Nxdn => "nxdn",
+        Proto::Tetra => "tetra",
+        _ => "nfm",
+    }
+}
+
+fn field<'a>(d: &'a Decode, keys: &[&str]) -> Option<&'a str> {
+    keys.iter().find_map(|k| {
+        d.fields
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(k))
+            .map(|(_, v)| v.trim())
+    })
+}
+
+fn flag(d: &Decode, key: &str, word: &str) -> bool {
+    match field(d, &[key]).map(str::to_ascii_lowercase).as_deref() {
+        Some("1" | "true" | "yes" | "on") => true,
+        Some(_) => false,
+        None => d.summary.to_ascii_lowercase().contains(word),
+    }
+}
+
+fn int(d: &Decode, keys: &[&str]) -> Option<i64> {
+    field(d, keys).and_then(|v| v.trim_start_matches("TG ").trim().parse().ok())
+}
+
+/// A voice grant from a decode of a control channel mode. The decode must
+/// say `type` (or `kind`) "grant" and give a talkgroup. The frequency is the
+/// `freq_hz` (or `freq_mhz`) field, or comes from the channel plan: a P25
+/// channel "iden-number", or a logical channel number.
+pub fn grant_from_decode(d: &Decode, plan: &ChannelPlan) -> Option<GrantEvent> {
+    let proto = proto_of_mode(d.mode.0)?;
+    if !field(d, &["type", "kind"]).is_some_and(|t| t.to_ascii_lowercase().contains("grant")) {
+        return None;
+    }
+    let tg = int(d, &["tg", "talkgroup", "destination", "gssi"])?;
+    let mut g = GrantEvent {
+        proto,
+        tg,
+        src: int(d, &["src", "source", "ssi"]).unwrap_or(-1),
+        slot: int(d, &["slot"]).map_or(-1, |s| s as i32),
+        group: field(d, &["group"])
+            .is_none_or(|v| !matches!(v.to_ascii_lowercase().as_str(), "false" | "0" | "no")),
+        emergency: flag(d, "emergency", "emergency"),
+        encrypted: flag(d, "encrypted", "encrypted"),
+        ..GrantEvent::default()
+    };
+    let hz = field(d, &["freq_hz", "frequency_hz"])
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|f| f.is_finite() && *f > 0.0);
+    let mhz = field(d, &["freq_mhz", "frequency_mhz"])
+        .and_then(|v| v.parse::<f64>().ok())
+        .filter(|f| f.is_finite() && *f > 0.0);
+    g.freq_hz = hz.or(mhz.map(|m| m * 1e6)).unwrap_or(0.0);
+    if let Some(ch) = field(d, &["channel", "lcn"]) {
+        if let Some((iden, num)) = ch.split_once('-')
+            && let (Ok(i), Ok(n)) = (iden.trim().parse::<i64>(), num.trim().parse::<i64>())
+        {
+            g.channel = (i << 12) | n;
+            if g.freq_hz <= 0.0
+                && let Some((f, slot)) = plan.p25_freq(g.channel)
+            {
+                g.freq_hz = f;
+                if g.slot < 0 {
+                    g.slot = slot;
+                }
+            }
+        } else if let Ok(n) = ch.parse::<i64>() {
+            g.channel = n;
+            if g.freq_hz <= 0.0 {
+                g.freq_hz = plan.channel_hz(n);
+            }
+        }
+    }
+    Some(g)
+}

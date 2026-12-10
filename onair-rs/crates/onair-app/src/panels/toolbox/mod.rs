@@ -29,6 +29,9 @@ mod satnogs_tests;
 mod ssb;
 #[cfg(test)]
 mod tests;
+mod trunking;
+#[cfg(test)]
+mod trunking_tests;
 
 /// The panels of the tool windows, in menu order.
 pub fn panels() -> Vec<Box<dyn Panel>> {
@@ -41,6 +44,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
         Box::new(radar::RadarPanel::new(dir.clone())),
         Box::new(satnogs::SatnogsPanel::new(dir.clone())),
         Box::new(esp32::Esp32Panel::new()),
+        Box::new(trunking::TrunkingPanel::new(dir)),
     ]
 }
 
