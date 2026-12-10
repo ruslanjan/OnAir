@@ -201,6 +201,13 @@ pub fn bursts(seconds: f64, hz: f64, noise: f32) -> Vec<Complex32> {
 /// The folder of the C example plugin, built with clang, or None when clang cannot build
 /// WebAssembly on this machine (it needs the linker `wasm-ld`).
 pub fn c_example_plugin() -> Option<PathBuf> {
+    // Built once for the test program. The tests run at the same time (one for each runtime): two builds
+    // into the same folder failed on Windows, where a file that one writes cannot be opened by the other.
+    static BUILT: OnceLock<Option<PathBuf>> = OnceLock::new();
+    BUILT.get_or_init(build_c_example_plugin).clone()
+}
+
+fn build_c_example_plugin() -> Option<PathBuf> {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/example-c");
     let dir = std::env::temp_dir()
         .join(format!("onair-plugin-example-c-{}", std::process::id()))
