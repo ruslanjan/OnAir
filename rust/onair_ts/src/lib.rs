@@ -4,7 +4,7 @@
 //! OnAir MPEG-TS: the pure parsing layer of the MPEG-2 transport stream analyser (ISO/IEC 13818-1, ETSI EN 300 468, ATSC A/65): packet header,
 //! section CRC-32, PAT / PMT / SDT / NIT / EIT / TDT / TVCT section parsers and descriptor loops, PAT packet builder. Text fields are returned as byte
 //! ranges of the section: the character set conversion (iconv) and all state (section reassembly, service tables, EPG) stay in C++ (`core/src/tv/ts.cpp`).
-//! Safe protocol code goes in modules next to `ffi`; only `ffi` may use `unsafe` (see rust/README.md).
+//! All code is safe (see rust/README.md).
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 
@@ -13,8 +13,6 @@ pub mod eit;
 pub mod packet;
 pub mod si;
 
-#[allow(unsafe_code)]
-pub mod ffi;
 
 #[cfg(test)]
 mod tests;

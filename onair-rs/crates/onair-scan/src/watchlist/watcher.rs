@@ -212,6 +212,10 @@ impl Watcher {
     pub fn history(&self) -> Vec<Hit> {
         self.history.iter().cloned().collect()
     }
+    /// The number of alerts in the history.
+    pub fn history_len(&self) -> usize {
+        self.history.len()
+    }
     pub fn clear_history(&mut self) {
         self.history.clear();
     }

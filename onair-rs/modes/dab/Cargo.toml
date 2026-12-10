@@ -20,5 +20,8 @@ symphonia = { version = "0.6.1", default-features = false, features = ["mp2"] }
 # AAC-LC with the 960 sample transform, SBR and PS (DAB+ HE-AAC v1 / v2), pure Rust, Apache-2.0.
 rusty_aac = { version = "2.3.0", default-features = false }
 # Slide show pictures (MOT subtypes PNG and JPEG); png also writes the test slide.
-png = "0.18.1"
+png.workspace = true
 zune-jpeg = "0.5.15"
+
+[lints]
+workspace = true

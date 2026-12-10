@@ -3,41 +3,6 @@
 version = 3
 
 [[package]]
-name = "onair"
-version = "0.1.0"
-dependencies = [
- "onair_acars",
- "onair_adsb",
- "onair_ax25",
- "onair_common",
- "onair_dab",
- "onair_dmr",
- "onair_drm",
- "onair_dstar",
- "onair_dvbsi",
- "onair_engine",
- "onair_fec",
- "onair_files",
- "onair_hfdl",
- "onair_kaws",
- "onair_kris",
- "onair_mesh",
- "onair_net",
- "onair_nxdn",
- "onair_p25",
- "onair_pager",
- "onair_proto",
- "onair_ring",
- "onair_same",
- "onair_tetra",
- "onair_ts",
- "onair_uat",
- "onair_usb",
- "onair_vdl2",
- "onair_wisun",
-]
-
-[[package]]
 name = "onair_acars"
 version = "0.1.0"
 dependencies = [

@@ -3,8 +3,7 @@
 
 //! OnAir file formats: the pure parsing and writing layers of the files the program reads and writes. CSV (channel lists), SigMF meta files (with the small JSON reader
 //! they need), WAV headers of IQ recordings, NORAD two-line elements, the SQLite page / record / cell decoding behind the MBTiles map reader, and the header of the saved
-//! results container. File access, directory searches, the b-tree walks and every piece of state stay in C++. Safe code goes in the modules next to `ffi`; only `ffi`
-//! may use `unsafe` (see rust/README.md).
+//! results container. File access, directory searches, the b-tree walks and every piece of state stay in C++. All code is safe except `cfn`, which declares the C library functions it calls (see rust/README.md).
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 
@@ -18,7 +17,7 @@ pub mod tle;
 pub mod wav;
 
 #[allow(unsafe_code)]
-pub mod ffi;
+pub(crate) mod cfn;
 
 #[cfg(test)]
 mod tests;

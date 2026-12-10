@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Satellite passes with Doppler, and the locator.
+//! Satellite passes with Doppler. The sky plot and the armed pass are in
+//! `pass_sky.rs`.
 
 use super::*;
+
+/// Most satellites in the table (each row needs the position of now).
+const MAX_ROWS: usize = 200;
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -15,7 +19,7 @@ pub(super) struct PassSettings {
     /// Downlink frequency per NORAD number, Hz.
     downlinks: Vec<(u64, f64)>,
     on_map: Vec<u64>,
-    selected: Option<u64>,
+    pub(super) selected: Option<u64>,
 }
 
 impl Default for PassSettings {
@@ -33,14 +37,23 @@ impl Default for PassSettings {
 
 pub(super) struct PassesPanel {
     pub(super) sh: SharedRc,
-    s: PassSettings,
+    pub(super) s: PassSettings,
     paste: String,
-    list: Vec<passes::Pass>,
+    pub(super) list: Vec<passes::Pass>,
     list_for: Option<(u64, f64, f64, f64)>,
-    follower: Option<DopplerFollower>,
-    message: String,
+    pub(super) follower: Option<DopplerFollower>,
+    pub(super) message: String,
     /// The one-radio plan of the satellites on the map (made on request).
     plan: Option<onair_geo::sched::SchedPlan>,
+    /// The pass that the receiver tracks by itself.
+    pub(super) armed: Option<passes::PassTracker>,
+    /// The pass of the list that the sky plot shows.
+    pub(super) pick: usize,
+    /// The sky track of that pass, and the pass it is for.
+    pub(super) sky: Vec<(f64, f64)>,
+    pub(super) sky_for: Option<(u64, f64)>,
+    /// Only the satellites whose name has this text are listed.
+    pub(super) find: String,
 }
 
 impl PassesPanel {
@@ -54,6 +67,11 @@ impl PassesPanel {
             follower: None,
             message: String::new(),
             plan: None,
+            armed: None,
+            pick: 0,
+            sky: Vec::new(),
+            sky_for: None,
+            find: String::new(),
         }
     }
 
@@ -126,6 +144,20 @@ impl PassesPanel {
         });
     }
 
+    /// The satellites that the table lists: the name has the text of the
+    /// search box. At most [`MAX_ROWS`], and the selected one always.
+    pub(super) fn listed(&self, sats: Vec<(u64, String, f64, f64)>) -> Vec<(u64, String, f64, f64)> {
+        let find = self.find.trim().to_lowercase();
+        let mut n = 0;
+        sats.into_iter()
+            .filter(|s| {
+                let hit = find.is_empty() || s.1.to_lowercase().contains(&find);
+                n += usize::from(hit);
+                (hit && n <= MAX_ROWS) || self.s.selected == Some(s.0)
+            })
+            .collect()
+    }
+
     pub(super) fn downlink(&self, norad: u64) -> Option<f64> {
         self.s.downlinks.iter().find(|d| d.0 == norad).map(|d| d.1)
     }
@@ -150,7 +182,11 @@ impl Panel for PassesPanel {
         PanelGroup::Map
     }
     fn tick(&mut self, cx: &mut PanelCtx<'_>) {
-        // Doppler following runs also while the window is closed
+        // the armed pass and Doppler following run also while the window is closed
+        self.armed_tick(cx, now_unix());
+        if self.armed.as_ref().is_some_and(|a| a.started()) {
+            return;
+        }
         let (Some(f), Some(o), Some(sel)) = (self.follower.as_mut(), observer(cx), self.s.selected)
         else {
             return;
@@ -215,6 +251,14 @@ impl Panel for PassesPanel {
             ui.label("No elements loaded. Open a TLE file (for example from celestrak.org) or paste the lines.");
             return;
         }
+        let total = sats.len();
+        let sats = self.listed(sats);
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.find).hint_text("find a satellite (name)").desired_width(200.0));
+            if sats.len() < total {
+                ui.weak(format!("{} of {total} satellites shown", sats.len()));
+            }
+        });
         ui.horizontal(|ui| {
             ui.label("Peak at least");
             ui.add(
@@ -253,6 +297,7 @@ impl Panel for PassesPanel {
                                 self.s.selected = Some(*norad);
                                 self.follower = None;
                                 self.list_for = None;
+                                self.pick = 0;
                             }
                             match look {
                                 Some(l) => {
@@ -350,9 +395,12 @@ impl Panel for PassesPanel {
                 cx.tune(Some(f * 1e6), Some(0.0));
             }
         }
+        self.armed_ui(ui, now);
+        self.sky_ui(ui, &o, now);
         ui.label("Passes (UTC):");
         egui::ScrollArea::vertical()
             .id_salt("geo-passes")
+            .max_height(170.0)
             .show(ui, |ui| {
                 egui::Grid::new("geo-pass-grid")
                     .striped(true)
@@ -363,14 +411,16 @@ impl Panel for PassesPanel {
                             ui.strong(h);
                         }
                         ui.end_row();
-                        for p in &self.list {
+                        for (i, p) in self.list.iter().enumerate() {
                             let day = ((p.aos - now) / 86400.0).floor();
                             let tag = if day >= 1.0 {
                                 format!(" +{day:.0}d")
                             } else {
                                 String::new()
                             };
-                            ui.label(format!("{}{tag}", utc_hms(p.aos)));
+                            if ui.selectable_label(i == self.pick, format!("{}{tag}", utc_hms(p.aos))).on_hover_text("Show this pass on the sky plot").clicked() {
+                                self.pick = i;
+                            }
                             ui.label(utc_hms(p.tca));
                             ui.label(utc_hms(p.los));
                             ui.label(format!("{:.0}°", p.max_el_deg));
@@ -394,76 +444,6 @@ impl Panel for PassesPanel {
             if !t.is_empty() {
                 self.load_text(&t);
             }
-        }
-    }
-}
-
-// ------------------------------------------------------------------ locator
-
-#[derive(Default)]
-pub(super) struct LocatorPanel {
-    text: String,
-}
-
-impl Panel for LocatorPanel {
-    fn id(&self) -> &'static str {
-        "geo_locator"
-    }
-    fn title(&self) -> &str {
-        "Locator and distance"
-    }
-    fn group(&self) -> PanelGroup {
-        PanelGroup::Map
-    }
-    fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
-        ui.label("A locator (KO24pq) or a position (54.687 25.280, 54°41'13\"N 25°16'48\"E):");
-        ui.text_edit_singleline(&mut self.text);
-        match onair_geo::parse_position(&self.text) {
-            Some((la, lo)) => {
-                egui::Grid::new("geo-loc").num_columns(2).show(ui, |ui| {
-                    ui.label("Position");
-                    ui.monospace(format!("{la:.5}, {lo:.5}"));
-                    ui.end_row();
-                    ui.label("");
-                    ui.monospace(format!("{}  {}", to_dms(la, true), to_dms(lo, false)));
-                    ui.end_row();
-                    ui.label("Locator");
-                    ui.monospace(to_locator(la, lo, 8));
-                    ui.end_row();
-                    if let Some((sla, slo)) = cx.station.position {
-                        let (km, brg) = great_circle(sla, slo, la, lo);
-                        let (_, back) = great_circle(la, lo, sla, slo);
-                        let g = onair_geo::kin::geodesic_inverse(sla, slo, la, lo);
-                        ui.label("From the station");
-                        ui.monospace(format!(
-                            "{km:.1} km ({:.1} km on WGS-84), bearing {brg:.1}°, back {back:.1}°",
-                            g.dist_m / 1000.0
-                        ));
-                        ui.end_row();
-                        ui.label("Long path");
-                        ui.monospace(format!(
-                            "{:.1} km, bearing {:.1}°",
-                            40_030.2 - km,
-                            (brg + 180.0) % 360.0
-                        ));
-                        ui.end_row();
-                    }
-                });
-                if ui.button("Set as the station position").clicked() {
-                    cx.set_station(cx.station.clone().at(la, lo));
-                }
-            }
-            None if self.text.trim().is_empty() => {}
-            None => {
-                ui.colored_label(
-                    Color32::from_rgb(180, 60, 0),
-                    "Not a locator or a position.",
-                );
-            }
-        }
-        if let Some(l) = cx.station.locator() {
-            ui.separator();
-            ui.label(format!("Station locator: {l}"));
         }
     }
 }

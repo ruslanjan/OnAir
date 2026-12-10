@@ -71,7 +71,7 @@ impl Panel for BackupPanel {
                 let (tx, rx) = channel();
                 let root = root.clone();
                 let ids = ids.clone();
-                std::thread::spawn(move || {
+                crate::panels::spawn_job(move || {
                     let r = backup::create(&root, &ids, env!("CARGO_PKG_VERSION"), util::now_ms())
                         .and_then(|(bytes, m)| {
                             util::write_atomic(&path, &bytes)

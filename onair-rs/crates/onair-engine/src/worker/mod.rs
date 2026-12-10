@@ -6,7 +6,7 @@
 //! one thread, no locks shared with the UI).
 
 use crate::audio::{AudioCtl, AudioOut};
-use crate::deps::{self, AudioResampler, Mixer, Resampler, Spectrum};
+use crate::deps::{self, AudioResampler, Channelizer, Spectrum, condition};
 use crate::tap::{Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
 use crate::{
     CleanupState, Command, DcMode, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TAPS,
@@ -41,8 +41,6 @@ use pipeline::dispatch;
 #[cfg(test)]
 pub(crate) use step::auto_fft_size as step_auto_fft_size;
 use step::{coalesce, describe_kind, fft_size, guarded, panic_text, push_drop_oldest};
-#[cfg(test)]
-use step::{peak_magnitude, remove_dc};
 
 const BACKOFF_FIRST: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(10);
@@ -83,12 +81,11 @@ pub(crate) struct Shared {
     pub span: crate::tap::SpanSlot,
 }
 
-/// Mixer + resampler + receiver for one mode at one input rate.
+/// Channelizer (frequency shift and rate change) + receiver for one mode
+/// at one input rate.
 struct Pipeline {
-    mixer: Mixer,
-    resampler: Resampler,
+    channel: Channelizer,
     rx: Box<dyn Receiver>,
-    mixed: Vec<Complex32>,
     resampled: Vec<Complex32>,
     out: RxOutput,
 }
@@ -154,6 +151,11 @@ pub(crate) struct Worker {
     spec_out: Vec<f32>,
     spec_seq: u64,
     status: RxStatus,
+    /// The receiver ran after `status` was read. The status is read again
+    /// only before a use (a publish, a status tap, the station search).
+    status_stale: bool,
+    /// The description of `mode`, so that no block searches the registry.
+    info_cache: std::cell::Cell<(ModeId, Option<&'static ModeInfo>)>,
     buf: Vec<Complex32>,
     /// Running mean of the input, removed from every sample (the DC spike of
     /// most radios). The C++ engine does the same in `IqCorrector`.
@@ -249,37 +251,5 @@ mod dc_tests {
         assert!(matches!(out[0], Command::Start));
         assert!(matches!(out[1], Command::SetOffset(_)));
         assert!(matches!(out[2], Command::SetGain(None)));
-    }
-
-    #[test]
-    fn peak_of_a_block() {
-        let v = [
-            Complex32::new(0.1, -0.5),
-            Complex32::new(f32::NAN, 0.2),
-            Complex32::new(0.3, 0.0),
-        ];
-        assert_eq!(peak_magnitude(&v), 0.5);
-        assert_eq!(peak_magnitude(&[]), 0.0);
-    }
-
-    #[test]
-    fn dc_spike_is_removed_and_tone_kept() {
-        let mut dc = Complex32::default();
-        let n = 400_000;
-        let mut v: Vec<Complex32> = (0..n)
-            .map(|i| {
-                let ph = 2.0 * std::f32::consts::PI * 0.01 * i as f32;
-                Complex32::new(0.4 + ph.cos(), 0.4 + ph.sin())
-            })
-            .collect();
-        remove_dc(&mut v, &mut dc);
-        let tail = &v[n - 100_000..];
-        let mean = tail.iter().sum::<Complex32>() / tail.len() as f32;
-        assert!(mean.norm() < 0.01, "mean {mean}");
-        let p = tail.iter().map(|s| s.norm_sqr()).sum::<f32>() / tail.len() as f32;
-        assert!((p - 1.0).abs() < 0.05, "power {p}");
-        let mut nan = [Complex32::new(f32::NAN, 0.0)];
-        remove_dc(&mut nan, &mut dc);
-        assert!(dc.re.is_finite());
     }
 }

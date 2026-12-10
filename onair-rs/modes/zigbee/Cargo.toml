@@ -13,7 +13,10 @@ onair-dsp.workspace = true
 onair-mode-mesh.workspace = true
 log.workspace = true
 rustfft.workspace = true
-aes = "0.9.4"
-sha2 = "0.11.3"
+aes.workspace = true
+sha2.workspace = true
 onair_wisun = { path = "../../../rust/onair_wisun" }
 onair_common.workspace = true
+
+[lints]
+workspace = true

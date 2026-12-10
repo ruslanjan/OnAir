@@ -3,7 +3,7 @@
 
 //! Two-line element sets (NORAD TLE, as Celestrak publishes them): column layout, line checksum, the implied-decimal exponent fields, the epoch as a Julian date,
 //! and the scan of a whole text (a file, or what a user pasted) for name / line 1 / line 2 groups. The propagator (SGP4) stays in C++.
-use crate::ffi::cfn;
+use crate::cfn;
 use crate::json::parse_f64;
 use crate::Span;
 

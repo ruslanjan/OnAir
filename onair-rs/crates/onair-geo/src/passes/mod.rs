@@ -15,6 +15,9 @@ use sgp4::{Constants, Elements, MinutesSinceEpoch};
 use std::f64::consts::PI;
 
 mod orbit;
+mod sky;
+
+pub use sky::{PassTracker, TrackStep, pass_track, sky_xy};
 
 pub use orbit::{
     doppler_hz, find_passes, find_passes_peak, footprint_radius_km, geo_look, gmst, ground_track,
@@ -106,5 +109,7 @@ pub const DOWNLINKS: &[(&str, u64, f64)] = &[
     ("METEOR-M2 4", 59051, 137.900e6),
 ];
 
+#[cfg(test)]
+mod sky_tests;
 #[cfg(test)]
 mod tests;

@@ -60,10 +60,8 @@ impl Pipeline {
         offset: Hz,
     ) -> Pipeline {
         Pipeline {
-            mixer: Mixer::new(in_rate, -offset),
-            resampler: Resampler::new(in_rate, info.sample_rate),
+            channel: Channelizer::new(in_rate, info.sample_rate, -offset),
             rx,
-            mixed: Vec::new(),
             resampled: Vec::new(),
             out: RxOutput::default(),
         }
@@ -79,14 +77,20 @@ pub(super) fn dispatch(
 ) -> Option<String> {
     let bit = ev.mask();
     let mut err = None;
+    // the shared copy of the samples, made by the first tap that keeps them
+    let mut shared = None;
     taps.retain_mut(|t| {
         if !t.mask.contains(bit) {
             return true;
         }
-        let mut ctx = TapCtx::default();
+        let mut ctx = TapCtx {
+            shared: shared.take(),
+            ..TapCtx::default()
+        };
         let tap = &mut t.tap;
         match catch_unwind(AssertUnwindSafe(|| tap.event(ev, &mut ctx))) {
             Ok(()) => {
+                shared = ctx.shared.take();
                 commands.append(&mut ctx.commands);
                 true
             }
@@ -143,6 +147,8 @@ impl Worker {
             spec_out: Vec::new(),
             spec_seq: 0,
             status: RxStatus::default(),
+            status_stale: false,
+            info_cache: std::cell::Cell::new((cfg.mode, registry::info(cfg.mode))),
             buf: Vec::new(),
             dc: Complex32::default(),
             dc_remove: true,
@@ -306,7 +312,10 @@ impl Worker {
             }
             self.taps_changed();
         }
-        for c in std::mem::take(&mut self.tap_commands) {
+        self.refresh_tap_masks();
+        // a tap can ask for the same slider command in each block: only the
+        // last gain, centre, offset and volume are applied
+        for c in coalesce(std::mem::take(&mut self.tap_commands)) {
             if matches!(c, Command::SetCenter(_) | Command::SetOffset(_)) {
                 self.tune_seq += 1;
             }
@@ -346,6 +355,24 @@ impl Worker {
         }
         Flow::Go
     }
+    /// Ask each tap which events it wants now. A tap that is off gives a
+    /// smaller mask, and the engine then does not call it (and does not
+    /// make an event that no tap wants).
+    fn refresh_tap_masks(&mut self) {
+        let mut changed = false;
+        for t in &mut self.taps {
+            let tap = &t.tap;
+            if let Ok(m) = catch_unwind(AssertUnwindSafe(|| tap.wants()))
+                && m != t.mask
+            {
+                t.mask = m;
+                changed = true;
+            }
+        }
+        if changed {
+            self.tap_mask = TapMask(self.taps.iter().fold(0, |m, t| m | t.mask.0));
+        }
+    }
     fn taps_changed(&mut self) {
         self.tap_mask = TapMask(self.taps.iter().fold(0, |m, t| m | t.mask.0));
         self.tap_names = Arc::new(self.taps.iter().map(|t| t.name.clone()).collect());
@@ -364,6 +391,17 @@ impl Worker {
             self.taps_changed();
         }
     }
+    /// The description of the mode in use. The registry is searched only
+    /// after a mode change (it is a linear search through all modes).
+    pub(super) fn mode_info(&self) -> Option<&'static ModeInfo> {
+        let (id, info) = self.info_cache.get();
+        if id == self.mode {
+            return info;
+        }
+        let info = registry::info(self.mode);
+        self.info_cache.set((self.mode, info));
+        info
+    }
     /// Where the engine is tuned now.
     pub(super) fn tuning(&self) -> Tuning {
         Tuning {
@@ -371,7 +409,7 @@ impl Worker {
             center: self.tuned_center(),
             offset: self.offset,
             source_rate: self.rate,
-            channel_rate: registry::info(self.mode).map_or(0.0, |i| i.sample_rate),
+            channel_rate: self.mode_info().map_or(0.0, |i| i.sample_rate),
             dc_shift: self.beside.shift,
         }
     }
@@ -421,7 +459,7 @@ impl Worker {
         }
         self.offset = o;
         if let Some(p) = self.pipeline.as_mut() {
-            p.mixer.set_shift(-o);
+            p.channel.set_shift(-o);
         }
         self.tune_receiver();
     }

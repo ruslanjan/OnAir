@@ -13,3 +13,6 @@ onair-dsp.workspace = true
 log.workspace = true
 rustfft.workspace = true
 onair-mode-dmr.workspace = true
+
+[lints]
+workspace = true

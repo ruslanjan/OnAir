@@ -73,7 +73,7 @@ impl<'a> Arena<'a> {
     /// Appends a decimal with `prec` digits after the point (C `%.{prec}f`, prec 0 to 4), as C's snprintf with a 64 byte buffer would write it.
     pub fn fixed(&mut self, prec: u8, v: f64) {
         let mut tmp = [0u8; 64];
-        let n = crate::ffi::cfn::format_f(prec, v, &mut tmp);
+        let n = crate::cfn::format_f(prec, v, &mut tmp);
         self.put(&tmp[..n]);
     }
 }

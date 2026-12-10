@@ -72,7 +72,7 @@ no_legacy_inputs() {   # the Rust build must not read the upstream C++ program
 step "shell syntax" shell_syntax
 step "workflow YAML" workflow_yaml
 step "python syntax" python_syntax
-step "Rust files have at most 512 lines (onair-rs/tools/check_line_limit.py)" python3 -B onair-rs/tools/check_line_limit.py
+step "code files in all folders have at most 512 lines (onair-rs/tools/check_line_limit.py)" python3 -B onair-rs/tools/check_line_limit.py
 step "the Rust build reads nothing under legacy/" no_legacy_inputs
 step "credits generator" credits
 step "licences: every tracked file covered (tools/release/check_spdx.py)" python3 -B tools/release/check_spdx.py

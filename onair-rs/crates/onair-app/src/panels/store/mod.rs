@@ -4,7 +4,7 @@
 //! The panels of the platform package `store` (onair-store); see
 //! `docs/PLATFORM_PLAN.md`. Only that package edits this file.
 //!
-//! History, Sessions, Memories, Band plans, Presets, Backup and Data packs.
+//! History, Sessions, Memories, Frequencies, Images, Band plans, Presets, Backup and Data packs.
 //! The data folder is `onair_store::default_root()`. Nothing touches the
 //! disk before a panel is used or the engine starts (the store opens then).
 //! Long work (queries, exports, backups, file saves) runs on threads; the
@@ -31,6 +31,14 @@ use std::time::{Duration, Instant};
 
 mod backups;
 mod bandplans;
+mod freq_form;
+#[cfg(test)]
+mod freq_tests;
+mod frequencies;
+mod gallery;
+mod gallery_io;
+#[cfg(test)]
+mod gallery_tests;
 mod history;
 mod memories;
 mod memory_star;
@@ -41,6 +49,7 @@ mod tests;
 
 use backups::*;
 use bandplans::*;
+use frequencies::FrequenciesPanel;
 use history::*;
 use memories::*;
 use presets::*;
@@ -52,6 +61,8 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
         Box::new(HistoryPanel::new(sh.clone())),
         Box::new(SessionsPanel::new(sh.clone())),
         Box::new(MemoriesPanel::new(sh.clone())),
+        Box::new(FrequenciesPanel::new(sh.clone())),
+        Box::new(gallery::GalleryPanel::new(sh.clone())),
         Box::new(BandPlansPanel::new(sh.clone())),
         Box::new(PresetsPanel::new(sh.clone())),
         Box::new(BackupPanel::new(sh.clone())),
@@ -129,7 +140,7 @@ type Sh = Rc<RefCell<Shared>>;
 /// Write a file on a thread; the result comes back on the receiver.
 fn write_later(path: PathBuf, data: Vec<u8>) -> Receiver<Result<String, String>> {
     let (tx, rx) = channel();
-    std::thread::spawn(move || {
+    crate::panels::spawn_job(move || {
         let r = util::write_atomic(&path, &data)
             .map(|_| format!("saved {}", path.display()))
             .map_err(|e| format!("cannot write {}: {e}", path.display()));

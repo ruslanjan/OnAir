@@ -54,6 +54,21 @@ pub fn string_to_bits(s: &str) -> Bits {
         .collect()
 }
 
+/// Bits that the user pasted: one frame or stream for each line, as 0 and
+/// 1 characters or as hex digits. Lines with less than 16 bits are ignored.
+pub fn parse_pasted(text: &str) -> Vec<Bits> {
+    text.lines()
+        .map(|line| {
+            if line.chars().all(|c| matches!(c, '0' | '1' | ' ' | '\t' | '\r')) {
+                string_to_bits(line)
+            } else {
+                line.chars().filter_map(|c| c.to_digit(16)).flat_map(|v| (0..4).rev().map(move |k| ((v >> k) & 1) as u8)).collect()
+            }
+        })
+        .filter(|b| b.len() >= 16)
+        .collect()
+}
+
 /// Hex digits, 4 bits each, the last one padded with zeros.
 pub fn bits_to_hex(b: &[u8]) -> String {
     b.chunks(4)
@@ -67,6 +82,8 @@ pub fn bits_to_hex(b: &[u8]) -> String {
         .collect()
 }
 
+#[cfg(test)]
+mod tests_paste;
 #[cfg(test)]
 mod tests_rates;
 #[cfg(test)]

@@ -16,3 +16,6 @@ serialport = { version = "4.10", default-features = false, optional = true }
 [features]
 default = ["serial"]
 serial = ["dep:serialport"]
+
+[lints]
+workspace = true
