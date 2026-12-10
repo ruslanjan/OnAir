@@ -52,15 +52,7 @@ pub fn security_name(s: i32, ent: bool) -> &'static str {
 
 /// PLCP header CRC-16 (x^16 + x^12 + x^5 + 1) over bits in transmit order, preset ones, inverted.
 pub fn crc16_bits(bits: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in bits {
-        let fb = (c >> 15) as u8 ^ (b & 1);
-        c <<= 1;
-        if fb != 0 {
-            c ^= 0x1021;
-        }
-    }
-    !c
+    onair_fec::crc::CRC16_GENIBUS.bits(bits) as u16
 }
 
 pub fn append_fcs(f: &mut Vec<u8>) {

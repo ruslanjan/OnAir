@@ -111,18 +111,7 @@ pub fn checksum8(d: &[u8]) -> u8 {
 }
 
 pub fn crc16(d: &[u8]) -> u16 {
-    let mut c: u16 = 0x1D0F;
-    for &x in d {
-        c ^= (x as u16) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_AUG_CCITT.bytes(d) as u16
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -16,14 +16,7 @@ pub fn crc_hdlc(p: &[u8]) -> u16 {
     !crc_ref(p, 0xFFFF, 0x8408)
 }
 pub(super) fn crc_ref(p: &[u8], init: u16, poly: u16) -> u16 {
-    let mut c = init;
-    for &v in p {
-        c ^= v as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 { (c >> 1) ^ poly } else { c >> 1 };
-        }
-    }
-    c
+    onair_fec::crc::Crc::lsb(16, u32::from(poly), u32::from(init), 0).bytes(p) as u16
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, PartialOrd, Ord)]

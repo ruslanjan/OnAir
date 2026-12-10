@@ -11,6 +11,7 @@ license.workspace = true
 onair-core.workspace = true
 onair-dsp.workspace = true
 onair-mode-wxsat.workspace = true
+onair-fec.workspace = true
 log.workspace = true
 rustfft.workspace = true
 num-complex.workspace = true
