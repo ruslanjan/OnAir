@@ -86,6 +86,8 @@ struct Sent {
     station: Option<Station>,
     dc_mode: Option<onair_engine::DcMode>,
     station_search: Option<bool>,
+    /// The saved settings of the mode, as the engine has them.
+    params: Option<std::collections::BTreeMap<String, String>>,
     iq_correction: Option<bool>,
     bias_tee: Option<bool>,
     ppm: Option<f64>,

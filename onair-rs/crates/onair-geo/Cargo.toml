@@ -9,6 +9,7 @@ license.workspace = true
 
 [dependencies]
 onair-core.workspace = true
+serde_json.workspace = true
 crossbeam-channel.workspace = true
 png.workspace = true
 # HTTP(S) for map tiles (only when the user allows downloads): rustls with the

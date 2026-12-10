@@ -264,6 +264,10 @@ impl HfdlRx {
             .field("cfo_hz", format!("{:.1}", m.cfo_hz));
         if let Some(s) = self.stations.get(&m.gs_id) {
             d = d.field("ground_station", &s.name);
+            // the position of the ground station (the HFDL map of the Insights shows its distance)
+            if let Some((la, lo)) = s.pos {
+                d = d.field("gs_lat", format!("{la:.3}")).field("gs_lon", format!("{lo:.3}"));
+            }
         }
         if !m.hfnpdu.is_empty() {
             d = d.field("hfnpdu", &m.hfnpdu);
