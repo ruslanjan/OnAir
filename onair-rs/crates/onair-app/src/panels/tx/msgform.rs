@@ -119,20 +119,7 @@ impl TxPanel {
         });
         ui.checkbox(&mut self.s.ptt_hold, "Push to talk (transmit only while the button is held)");
         if self.s.ptt_hold {
-            let busy = self.starting.is_some();
-            let label = if self.ptt_down { "ON AIR: release to stop" } else { "PUSH TO TALK (hold)" };
-            let fill = if self.ptt_down { Color32::DARK_RED } else { ui.visuals().widgets.inactive.bg_fill };
-            let b = egui::Button::new(RichText::new(label).strong()).fill(fill).min_size(egui::vec2(220.0, 36.0));
-            let r = ui.add_enabled(!busy || self.ptt_down, b);
-            let down = r.is_pointer_button_down_on();
-            if down && !self.ptt_down {
-                self.ptt_down = true;
-                self.ptt_start = true;
-            } else if !down && self.ptt_down {
-                self.ptt_down = false;
-                self.stop();
-                self.message = "push to talk released".into();
-            }
+            self.ptt_button_ui(ui);
         }
     }
 }

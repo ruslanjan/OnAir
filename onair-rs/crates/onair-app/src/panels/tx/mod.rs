@@ -34,6 +34,9 @@ mod build;
 mod msgform;
 mod presets;
 mod preview;
+mod ptt;
+#[cfg(test)]
+mod ptt_tests;
 mod safety_ui;
 mod state;
 mod status;
@@ -81,6 +84,8 @@ struct TxPanel {
     ptt_down: bool,
     /// The push-to-talk button went down this frame: start.
     ptt_start: bool,
+    /// What the release check of push to talk knows of the last frame.
+    ptt: ptt::PttState,
 }
 
 impl Default for TxPanel {
@@ -107,6 +112,7 @@ impl Default for TxPanel {
             preset_name: String::new(),
             ptt_down: false,
             ptt_start: false,
+            ptt: ptt::PttState::default(),
         }
     }
 }
@@ -159,7 +165,7 @@ impl TxPanel {
             }
             self.live.set_ptt(true);
         }
-        let duration = (!self.s.endless).then_some(self.s.seconds.max(0.1));
+        let duration = ptt::duration_s(&self.s, self.ptt_mode());
         let safety_cfg = self.s.safety.clone();
         self.audit.set_file(self.s.audit_file.clone());
         let audit = self.audit.clone();
@@ -243,7 +249,7 @@ impl TxPanel {
                 self.stop();
             }
             let busy = self.sending();
-            let ptt = self.s.what == What::Voice && self.s.audio == AudioIn::Microphone && self.s.ptt_hold;
+            let ptt = self.ptt_mode();
             if !ptt && ui.add_enabled(!busy, egui::Button::new("Start")).clicked() {
                 self.start(cx);
             }
@@ -277,6 +283,7 @@ impl Panel for TxPanel {
             self.s.safety.callsign = cx.station.callsign.clone();
         }
         self.poll_session();
+        self.ptt_tick();
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         self.top_ui(ui, cx);
