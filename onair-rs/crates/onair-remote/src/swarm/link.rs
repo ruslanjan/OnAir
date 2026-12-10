@@ -7,10 +7,7 @@
 
 use super::discovery::private_interfaces;
 use super::host::{SwarmHost, run_command};
-use super::pair::{
-    PairInitiator, PairResponder, RateLimiter, TokenBook, key_id_of, new_pairing_code,
-    normalise_pairing_code, system_random,
-};
+use super::pair::{PairInitiator, PairResponder, RateLimiter, TokenBook, key_id_of, new_pairing_code, normalise_pairing_code, system_random};
 use super::session::{ControlSession, MAX_PLAIN, frame_length_ok, frame_with_length};
 use super::{is_hex_lower, is_private_ipv4, on_local_subnet, to_hex};
 use std::io::{Read, Write};
@@ -106,10 +103,7 @@ impl Inner {
         if (ip >> 24) == 127 {
             return self.allow_loop.load(Ordering::SeqCst);
         }
-        is_private_ipv4(ip)
-            && private_interfaces()
-                .iter()
-                .any(|f| on_local_subnet(ip, f.ip, f.mask))
+        is_private_ipv4(ip) && private_interfaces().iter().any(|f| on_local_subnet(ip, f.ip, f.mask))
     }
 
     fn reject(&self) {
@@ -165,19 +159,11 @@ impl Inner {
         }
         // OACTL1 HELLO <keyId> <nonceC>
         let w: Vec<&str> = line.split(' ').collect();
-        if w.len() != 4
-            || w[0] != "OACTL1"
-            || w[1] != "HELLO"
-            || !is_hex_lower(w[2], 16)
-            || !is_hex_lower(w[3], 32)
-        {
+        if w.len() != 4 || w[0] != "OACTL1" || w[1] != "HELLO" || !is_hex_lower(w[2], 16) || !is_hex_lower(w[3], 32) {
             return self.reject();
         }
         let key_id = w[2];
-        let token = lock(&self.mu)
-            .book
-            .find_by_key_id(key_id)
-            .map(|(t, _)| t.to_string());
+        let token = lock(&self.mu).book.find_by_key_id(key_id).map(|(t, _)| t.to_string());
         let Some(token) = token else {
             self.reject();
             let _ = s.write_all(b"OACTL1 ERR unknown\n");
@@ -186,9 +172,7 @@ impl Inner {
         let mut nsb = [0u8; 16];
         system_random()(&mut nsb);
         let ns = to_hex(&nsb);
-        if s.write_all(format!("OACTL1 CHAL {ns}\n").as_bytes())
-            .is_err()
-        {
+        if s.write_all(format!("OACTL1 CHAL {ns}\n").as_bytes()).is_err() {
             return;
         }
         let mut sess = ControlSession::new(&token, w[3], &ns, false);
@@ -255,13 +239,11 @@ impl Inner {
             };
             self.active.fetch_add(1, Ordering::SeqCst);
             let me = self.clone();
-            let spawned = std::thread::Builder::new()
-                .name("swarm-session".into())
-                .spawn(move || {
-                    me.handle(c, sa.to_string());
-                    lock(&me.mu).conns.retain(|(i, _)| *i != id);
-                    me.active.fetch_sub(1, Ordering::SeqCst);
-                });
+            let spawned = std::thread::Builder::new().name("swarm-session".into()).spawn(move || {
+                me.handle(c, sa.to_string());
+                lock(&me.mu).conns.retain(|(i, _)| *i != id);
+                me.active.fetch_sub(1, Ordering::SeqCst);
+            });
             if spawned.is_err() {
                 lock(&self.mu).conns.retain(|(i, _)| *i != id);
                 self.active.fetch_sub(1, Ordering::SeqCst);
@@ -278,13 +260,7 @@ pub struct SwarmCtlServer {
 
 impl SwarmCtlServer {
     pub fn new(host: Arc<dyn SwarmHost>) -> SwarmCtlServer {
-        let state = State {
-            book: TokenBook::default(),
-            pair: PairResponder::default(),
-            st: CtlServerStatus::default(),
-            conns: Vec::new(),
-            next_conn: 0,
-        };
+        let state = State { book: TokenBook::default(), pair: PairResponder::default(), st: CtlServerStatus::default(), conns: Vec::new(), next_conn: 0 };
         let p = Inner {
             host,
             mu: Mutex::new(state),
@@ -295,10 +271,7 @@ impl SwarmCtlServer {
             allow_loop: AtomicBool::new(false),
             t0: Instant::now(),
         };
-        SwarmCtlServer {
-            p: Arc::new(p),
-            acceptor: None,
-        }
+        SwarmCtlServer { p: Arc::new(p), acceptor: None }
     }
 
     /// Listen on all interfaces (port 0: any free port). A peer must have a
@@ -306,22 +279,14 @@ impl SwarmCtlServer {
     /// (loopback too when `allow_loopback`, for tests).
     pub fn start(&mut self, port: u16, allow_loopback: bool) -> Result<(), String> {
         self.stop();
-        let ls = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
-            .map_err(|_| format!("cannot listen on port {port}"))?;
-        ls.set_nonblocking(true)
-            .map_err(|e| format!("cannot listen on port {port}: {e}"))?;
+        let ls = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).map_err(|_| format!("cannot listen on port {port}"))?;
+        ls.set_nonblocking(true).map_err(|e| format!("cannot listen on port {port}: {e}"))?;
         let bound = ls.local_addr().map(|a| a.port()).unwrap_or(port);
         self.p.allow_loop.store(allow_loopback, Ordering::SeqCst);
         self.p.stop.store(false, Ordering::SeqCst);
-        lock(&self.p.mu).st = CtlServerStatus {
-            listening: true,
-            port: bound,
-            ..Default::default()
-        };
+        lock(&self.p.mu).st = CtlServerStatus { listening: true, port: bound, ..Default::default() };
         let p = self.p.clone();
-        let th = std::thread::Builder::new()
-            .name("swarm-control".into())
-            .spawn(move || p.accept_loop(ls));
+        let th = std::thread::Builder::new().name("swarm-control".into()).spawn(move || p.accept_loop(ls));
         self.acceptor = Some(th.map_err(|e| format!("cannot start the control thread: {e}"))?);
         Ok(())
     }
@@ -390,13 +355,8 @@ impl Drop for SwarmCtlServer {
 }
 
 fn connect(host: &str, port: u16) -> Result<TcpStream, String> {
-    let addr: SocketAddr = (host, port)
-        .to_socket_addrs()
-        .ok()
-        .and_then(|mut a| a.next())
-        .ok_or("bad address")?;
-    let s = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
-        .map_err(|e| format!("cannot connect: {e}"))?;
+    let addr: SocketAddr = (host, port).to_socket_addrs().ok().and_then(|mut a| a.next()).ok_or("bad address")?;
+    let s = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(|e| format!("cannot connect: {e}"))?;
     let _ = s.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = s.set_write_timeout(Some(Duration::from_secs(10)));
     let _ = s.set_nodelay(true);
@@ -424,10 +384,7 @@ pub fn swarm_pair(host: &str, port: u16, typed_code: &str) -> Result<String, Str
     };
     let _ = step();
     if !init.paired() {
-        return Err(
-            "pairing failed (wrong code, the code expired, or that node is not offering pairing)"
-                .into(),
-        );
+        return Err("pairing failed (wrong code, the code expired, or that node is not offering pairing)".into());
     }
     Ok(init.token().to_string())
 }
@@ -441,11 +398,7 @@ pub struct SwarmClient {
 
 impl Default for SwarmClient {
     fn default() -> Self {
-        SwarmClient {
-            s: None,
-            sess: None,
-            timeout: Duration::from_secs(20),
-        }
+        SwarmClient { s: None, sess: None, timeout: Duration::from_secs(20) }
     }
 }
 
@@ -478,14 +431,8 @@ impl SwarmClient {
         system_random()(&mut ncb);
         let nc = to_hex(&ncb);
         let hello = format!("OACTL1 HELLO {} {nc}\n", key_id_of(token));
-        let chal = s
-            .write_all(hello.as_bytes())
-            .ok()
-            .and_then(|_| read_line(&mut s, 100))
-            .ok_or("no answer from the node")?;
-        let ns = chal
-            .strip_prefix("OACTL1 CHAL ")
-            .ok_or("the node does not know this pairing (pair again)")?;
+        let chal = s.write_all(hello.as_bytes()).ok().and_then(|_| read_line(&mut s, 100)).ok_or("no answer from the node")?;
+        let ns = chal.strip_prefix("OACTL1 CHAL ").ok_or("the node does not know this pairing (pair again)")?;
         if !is_hex_lower(ns, 32) {
             return Err("bad answer from the node".into());
         }
@@ -501,10 +448,7 @@ impl SwarmClient {
             return Err("not connected".into());
         };
         let f = sess.seal(plain.as_bytes()).ok_or("request too large")?;
-        let frame = s
-            .write_all(&frame_with_length(&f))
-            .ok()
-            .and_then(|_| read_frame(s));
+        let frame = s.write_all(&frame_with_length(&f)).ok().and_then(|_| read_frame(s));
         let Some(frame) = frame else {
             self.close();
             return Err("the node did not answer".into());

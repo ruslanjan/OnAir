@@ -38,14 +38,7 @@ pub struct SplitResult {
 /// the node with the least work for its capacity (bandwidth scaled by the free
 /// load), and only to a node that can tune there.
 pub fn split_range(lo: f64, hi: f64, caps: &[Cap], step: f64) -> Result<SplitResult, &'static str> {
-    if !lo.is_finite()
-        || !hi.is_finite()
-        || !step.is_finite()
-        || lo < 0.0
-        || hi <= lo
-        || hi > 1e12
-        || step <= 0.0
-    {
+    if !lo.is_finite() || !hi.is_finite() || !step.is_finite() || lo < 0.0 || hi <= lo || hi > 1e12 || step <= 0.0 {
         return Err("bad range or step");
     }
     if caps.is_empty() || caps.len() > 64 {
@@ -86,11 +79,7 @@ pub fn split_range(lo: f64, hi: f64, caps: &[Cap], step: f64) -> Result<SplitRes
             }
         }
         let Some((b, _)) = best else {
-            let next = cs
-                .iter()
-                .map(|c| c.min_hz)
-                .filter(|m| *m > cursor && *m < hi)
-                .fold(hi, f64::min);
+            let next = cs.iter().map(|c| c.min_hz).filter(|m| *m > cursor && *m < hi).fold(hi, f64::min);
             out.uncovered.push((cursor, next));
             cursor = next;
             continue;
@@ -102,11 +91,7 @@ pub fn split_range(lo: f64, hi: f64, caps: &[Cap], step: f64) -> Result<SplitRes
         }
         match out.slices.last_mut() {
             Some(last) if last.id == cs[b].id && last.hi_hz == cursor => last.hi_hz = end,
-            _ => out.slices.push(Slice {
-                id: cs[b].id.clone(),
-                lo_hz: cursor,
-                hi_hz: end,
-            }),
+            _ => out.slices.push(Slice { id: cs[b].id.clone(), lo_hz: cursor, hi_hz: end }),
         }
         assigned[b] += end - cursor;
         cursor = end;
@@ -135,21 +120,9 @@ pub struct MergedHit {
 /// Hits within `tol` Hz of the hit before are one; the strongest gives the
 /// frequency and the level.
 pub fn merge_hits(hits: &[Hit], tol: f64) -> Vec<MergedHit> {
-    let mut v: Vec<&Hit> = hits
-        .iter()
-        .filter(|h| {
-            h.freq_hz.is_finite()
-                && h.level.is_finite()
-                && h.freq_hz > 0.0
-                && printable(&h.node_id, 32, false)
-        })
-        .collect();
+    let mut v: Vec<&Hit> = hits.iter().filter(|h| h.freq_hz.is_finite() && h.level.is_finite() && h.freq_hz > 0.0 && printable(&h.node_id, 32, false)).collect();
     v.sort_by(|a, b| a.freq_hz.total_cmp(&b.freq_hz));
-    let tol = if tol.is_finite() && tol >= 0.0 {
-        tol
-    } else {
-        0.0
-    };
+    let tol = if tol.is_finite() && tol >= 0.0 { tol } else { 0.0 };
     let mut out: Vec<MergedHit> = Vec::new();
     let mut last_f = 0.0;
     for h in v {
@@ -161,11 +134,7 @@ pub fn merge_hits(hits: &[Hit], tol: f64) -> Vec<MergedHit> {
                 }
                 add_node(&mut m.nodes, &h.node_id);
             }
-            _ => out.push(MergedHit {
-                freq_hz: h.freq_hz,
-                level: h.level,
-                nodes: vec![h.node_id.clone()],
-            }),
+            _ => out.push(MergedHit { freq_hz: h.freq_hz, level: h.level, nodes: vec![h.node_id.clone()] }),
         }
         last_f = h.freq_hz;
     }
