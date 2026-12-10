@@ -52,7 +52,24 @@ CCBIN="cc"; CMAKE_ANDROID=""; ANDROID_API=26   # Android 8.0, the oldest system 
 if [ -n "$ARG_ANDROID" ]; then   # the phone: 64-bit ARM libraries, built with the NDK and imported in the app
   [ -z "$ARG_WEB" ] || die "use --android or --web, not the two"
   NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK:-}}}"
-  [ -n "$NDK" ] && [ -f "$NDK/build/cmake/android.toolchain.cmake" ] || die "set ANDROID_NDK_HOME to the folder of the Android NDK (r27 or later)"
+  if [ -z "$NDK" ]; then   # not set: the newest NDK in the usual folders of the Android SDK
+    for SDKDIR in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Android/Sdk" "$HOME/Library/Android/sdk"; do
+      [ -n "$SDKDIR" ] && [ -d "$SDKDIR/ndk" ] || continue
+      NDK="$(ls -d "$SDKDIR"/ndk/*/ 2>/dev/null | sort -V | tail -n 1)"; NDK="${NDK%/}"
+      [ -n "$NDK" ] && break
+    done
+  fi
+  if [ -z "$NDK" ] || [ ! -f "$NDK/build/cmake/android.toolchain.cmake" ]; then
+    echo "The Android NDK was not found. Install it (r27 or later) in one of these ways:"
+    echo "  - Android Studio: Settings > Languages & Frameworks > Android SDK > SDK Tools > NDK (Side by side)"
+    echo "  - the command line tools of the SDK: sdkmanager --install \"ndk;27.2.12479018\""
+    echo "  - the NDK zip from https://developer.android.com/ndk/downloads (unpack it in a folder of your choice)"
+    echo "Then tell the script where it is, for example:"
+    echo "  export ANDROID_NDK_HOME=\"\$HOME/Android/Sdk/ndk/27.2.12479018\"      (Linux)"
+    echo "  export ANDROID_NDK_HOME=\"\$HOME/Library/Android/sdk/ndk/27.2.12479018\"   (macOS)"
+    die "set ANDROID_NDK_HOME to the folder of the Android NDK (the folder that contains build/ and toolchains/)"
+  fi
+  echo "Android NDK: $NDK"
   case "$OS" in Darwin) NDKHOST="darwin-x86_64" ;; *) NDKHOST="linux-x86_64" ;; esac
   CCBIN="$NDK/toolchains/llvm/prebuilt/$NDKHOST/bin/aarch64-linux-android$ANDROID_API-clang"
   [ -x "$CCBIN" ] || die "the NDK compiler was not found: $CCBIN"

@@ -93,8 +93,10 @@ After the build, press Rescan in Help > Voice codecs. A restart is not necessary
 A phone cannot build the plug-ins. Build them on a computer (Linux or macOS) and import them in the app.
 
 You need: `git`, `cmake`, `zip` and the Android NDK, r27 or later (Android Studio > SDK Manager > SDK Tools > NDK, or
-the NDK download page of Android). Set `ANDROID_NDK_HOME` to the folder of the NDK, then run the same helper with
-`--android` in the OnAir source folder:
+the zip from <https://developer.android.com/ndk/downloads>). The helper finds the newest NDK in the usual SDK folders
+(`~/Android/Sdk/ndk` on Linux, `~/Library/Android/sdk/ndk` on macOS). For an NDK in another folder, set
+`ANDROID_NDK_HOME` to that folder (the one that contains `build` and `toolchains`). On Windows, run the helper in WSL
+with the Linux NDK. Run the same helper with `--android` in the OnAir source folder:
 
 ```
 export ANDROID_NDK_HOME=~/Android/Sdk/ndk/27.2.12479018      # your NDK folder
