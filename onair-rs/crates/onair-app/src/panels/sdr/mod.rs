@@ -4,8 +4,9 @@
 //! The panels of the platform package `sdr` (onair-sdr, onair-rig); see
 //! `docs/PLATFORM_PLAN.md`. Only that package edits this file.
 //!
-//! - Radios: the radio drivers, the radios found now and the serial ports
-//!   (read on a background thread: USB can be slow).
+//! - Radios: the radio drivers, the radios found now (with the radios
+//!   that the receivers use, see `inventory`) and the serial ports (read
+//!   on a background thread: USB can be slow).
 //! - Rig control: a CAT rig through `onair_rig::worker::RigWorker`.
 //! - Rotator: an antenna rotator through `onair_rig::worker::RotatorWorker`.
 //!
@@ -19,6 +20,7 @@ use onair_rig::worker::{RigCmd, RigWorker, RotCmd, RotatorWorker};
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+pub(crate) mod inventory;
 mod rig;
 mod rotator;
 #[cfg(test)]
@@ -38,12 +40,19 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
 
 // ---------------------------------------------------------------- radios
 
-type Found = (Vec<onair_sdr::DeviceInfo>, Vec<String>, Vec<String>);
+type Found = (Vec<onair_sdr::DeviceInfo>, Vec<String>, Vec<String>, Vec<(u32, String)>);
 
-#[derive(Default)]
 struct Radios {
     found: Option<Found>,
     pending: Option<Receiver<Found>>,
+    /// This receiver's id in the list of radios in use.
+    me: u64,
+}
+
+impl Default for Radios {
+    fn default() -> Self {
+        Radios { found: None, pending: None, me: inventory::new_reporter() }
+    }
 }
 
 impl Radios {
@@ -59,6 +68,7 @@ impl Radios {
                     onair_sdr::list_devices(),
                     onair_rig::link::serial_ports(),
                     onair_sdr::soundcard::input_devices(),
+                    onair_source::list_rtl_devices(),
                 ));
             })
             .is_ok();
@@ -78,7 +88,8 @@ impl Panel for Radios {
     fn group(&self) -> PanelGroup {
         PanelGroup::Radio
     }
-    fn tick(&mut self, _cx: &mut PanelCtx<'_>) {
+    fn tick(&mut self, cx: &mut PanelCtx<'_>) {
+        inventory::report_use(self.me, cx.source, &cx.snapshot.source, cx.snapshot.running);
         if let Some(rx) = &self.pending {
             match rx.try_recv() {
                 Ok(f) => {
@@ -105,22 +116,29 @@ impl Panel for Radios {
         ui.label(RichText::new("Radio drivers").strong());
         ui.label(onair_sdr::drivers().join(", "));
         ui.weak("Choose a radio in the source picker of the top bar (type \"Device\").");
-        let Some((devs, ports, cards)) = &self.found else {
+        let Some((devs, ports, cards, rtl)) = &self.found else {
             return;
         };
         ui.separator();
-        ui.label(RichText::new("Radios on USB").strong());
-        if devs.is_empty() {
+        ui.label(RichText::new("Radios on USB and in use").strong());
+        let rows = inventory::rows(rtl, devs, &inventory::in_use());
+        if rows.is_empty() {
             ui.weak("None found.");
         }
         egui::Grid::new("sdr-radios")
-            .num_columns(3)
+            .num_columns(4)
             .striped(true)
             .show(ui, |ui| {
-                for d in devs {
-                    ui.label(&d.name);
-                    ui.monospace(&d.driver);
-                    ui.monospace(&d.args);
+                for r in &rows {
+                    ui.label(&r.name);
+                    ui.monospace(&r.driver);
+                    ui.monospace(&r.args);
+                    let t = r.use_text(Some(self.me));
+                    if r.on_usb {
+                        ui.label(t);
+                    } else {
+                        ui.label(t).on_hover_text("The USB scan does not show a radio that is open: it is listed because a receiver uses it.");
+                    }
                     ui.end_row();
                 }
             });

@@ -4,13 +4,14 @@
 use super::*;
 
 impl PackManager {
-    /// The built-in catalog, the [`FileFetcher`], network off.
+    /// The built-in catalog, network off. The fetcher is the
+    /// [`HttpsFetcher`] with the feature `https`, else the [`FileFetcher`].
     pub fn new(data: &Path, cache: &Path) -> PackManager {
         PackManager {
             data: data.to_owned(),
             cache: cache.to_owned(),
             catalog: builtin_catalog(),
-            fetcher: Arc::new(FileFetcher),
+            fetcher: default_fetcher(),
             allow_network: false,
             prog: Arc::default(),
             thread: None,
@@ -329,4 +330,14 @@ fn run(
     }
     crate::util::write_atomic(rec, text.as_bytes())
         .map_err(|e| Some(format!("cannot write the record of the pack: {e}")))
+}
+
+#[cfg(feature = "https")]
+fn default_fetcher() -> Arc<dyn Fetcher> {
+    super::https::default_fetcher()
+}
+
+#[cfg(not(feature = "https"))]
+fn default_fetcher() -> Arc<dyn Fetcher> {
+    Arc::new(FileFetcher)
 }

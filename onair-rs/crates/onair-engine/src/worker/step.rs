@@ -194,7 +194,7 @@ impl Worker {
                 self.taps = taps;
                 self.after_dispatch(err);
             }
-            if self.second_plays() {
+            if self.second_plays() || self.listen_plays() {
                 out.audio = None;
             }
             self.deliver(&mut out);
@@ -205,6 +205,11 @@ impl Worker {
         if self.second_state.spec.is_some() {
             let buf = std::mem::take(&mut self.buf);
             self.second_step(&buf[..n]);
+            self.buf = buf;
+        }
+        if !self.listen.is_empty() {
+            let buf = std::mem::take(&mut self.buf);
+            self.listen_step(&buf[..n]);
             self.buf = buf;
         }
 
@@ -339,6 +344,7 @@ impl Worker {
             iq_correction: self.iq_correct,
             cleanup: self.cleanup_state(),
             second: self.second_state.clone(),
+            listen: self.listen_states(),
             ..Snapshot::default()
         };
         self.radio_snapshot(&mut snap);

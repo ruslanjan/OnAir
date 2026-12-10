@@ -141,10 +141,21 @@ impl FastPanel {
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.saved.reliable_only, "confirmed channels only")
                 .on_hover_text("Hides signals seen in one sweep only, steady spurs and images of strong signals. Untick to see every raw hit, flagged.");
-            ui.add_enabled(false, egui::Checkbox::new(&mut false, "name new signals")).on_disabled_hover_text("Not ported yet.");
-            ui.add_enabled(false, egui::Checkbox::new(&mut false, "record hits")).on_disabled_hover_text("Not ported yet.");
-            ui.add_enabled(false, egui::Checkbox::new(&mut false, "HackRF firmware sweep")).on_disabled_hover_text("Not ported yet.");
+            ui.add_enabled(!run, egui::Checkbox::new(&mut self.saved.identify, "name new signals"))
+                .on_hover_text("Stay on a new signal for about half a second and say what it probably is. The scan is slower while it does.");
+            ui.add_enabled(!run, egui::Checkbox::new(&mut self.saved.record_hits, "record hits")).on_hover_text(
+                "Stay on the step of a new hit while it lasts (30 s at most) and save its channel as IQ (WAV, I left, Q right) in the scan recordings folder.",
+            );
+            if self.saved.record_hits {
+                ui.add_enabled(!run, egui::DragValue::new(&mut self.saved.record_khz).range(2.0..=500.0).speed(0.5).suffix(" kHz"));
+            }
+            self.fw_sweep_ui(ui, run);
         });
+        if self.extras.recording() > 0 || !self.extras.saved.is_empty() || !self.extras.note.is_empty() {
+            let last = self.extras.saved.last().map(|p| format!(", last: {}", p.display())).unwrap_or_default();
+            let note = if self.extras.note.is_empty() { String::new() } else { format!("; {}", self.extras.note) };
+            ui.label(RichText::new(format!("recording {} hits, {} saved{last}{note}", self.extras.recording(), self.extras.saved.len())).weak());
+        }
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.preset_name).desired_width(160.0).hint_text("preset name"));
             if ui.add_enabled(!self.preset_name.trim().is_empty(), egui::Button::new("Save preset")).clicked() {

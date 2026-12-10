@@ -344,6 +344,9 @@ impl Core {
                 e = 0.0;
             }
             self.y_prev = y;
+            if self.present() && (!fsk || r.abs() < 1.4) {
+                self.sig.push_level(r, level, self.lo, self.hi);
+            }
         } else {
             let a = f64::from(y.norm());
             if self.open {
@@ -370,6 +373,9 @@ impl Core {
             let dz = z - zp;
             e = f64::from(dz.re * zm.re + dz.im * zm.im) * 0.5;
             self.y_prev = y;
+            if self.present() {
+                self.sig.push_point(z, idx, self.cfreq);
+            }
             level = if self.d.differential {
                 let dv = (idx + m - self.prev_idx) % m;
                 self.prev_idx = idx;

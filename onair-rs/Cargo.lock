@@ -3092,6 +3092,7 @@ name = "onair-app"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "crossbeam-channel",
  "eframe",
  "egui",
  "egui_kittest",
@@ -4267,9 +4268,11 @@ dependencies = [
  "directories",
  "log",
  "onair-core",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "ureq",
 ]
 
 [[package]]

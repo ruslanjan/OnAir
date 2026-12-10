@@ -14,7 +14,7 @@ onair-modes.workspace = true
 onair-source.workspace = true
 # The crates of the platform packages (docs/PLATFORM_PLAN.md). Each package
 # shows its features through its own file in src/panels/.
-onair-store.workspace = true
+onair-store = { workspace = true, features = ["https"] }
 onair-scan.workspace = true
 onair-remote.workspace = true
 onair-geo.workspace = true
@@ -39,6 +39,7 @@ egui_plot.workspace = true
 rfd.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+crossbeam-channel.workspace = true
 log.workspace = true
 env_logger.workspace = true
 png.workspace = true

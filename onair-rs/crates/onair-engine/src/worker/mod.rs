@@ -35,6 +35,7 @@ mod finder;
 mod pipeline;
 mod playback;
 mod radio;
+pub(crate) mod listen;
 pub(crate) mod second;
 mod step;
 
@@ -201,6 +202,8 @@ pub(crate) struct Worker {
     /// The failures of the first and of the second receiver (`faults`).
     faults: faults::Faults,
     second_faults: faults::Faults,
+    /// Listening channels (`Command::SetListen`).
+    listen: Vec<listen::ListenChan>,
     /// Decodes delivered since the start (all paths) and of them the injected ones.
     decodes: u64,
     injected: u64,

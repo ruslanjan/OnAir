@@ -173,6 +173,7 @@ impl Worker {
             second_state: Default::default(),
             faults: Default::default(),
             second_faults: Default::default(),
+            listen: Vec::new(),
             decodes: 0,
             injected: 0,
             cleanup: None,

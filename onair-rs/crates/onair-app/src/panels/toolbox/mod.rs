@@ -19,6 +19,7 @@ mod modebuilder;
 mod modebuilder_form;
 mod modebuilder_form_frame;
 mod modebuilder_run;
+mod modebuilder_signal;
 #[cfg(test)]
 mod modebuilder_tests;
 mod radar;

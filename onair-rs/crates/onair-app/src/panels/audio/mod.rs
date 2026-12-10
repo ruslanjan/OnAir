@@ -27,6 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod codec_keys;
+mod iq_request;
 mod output_rec;
 mod rec_library;
 mod rec_notes;
