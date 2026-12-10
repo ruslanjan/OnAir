@@ -40,7 +40,22 @@ Stability and speed have priority over new features.
 - Bug reports and releases of this fork are on this repository, not on the upstream project.
   Do not send bug reports for RustyAirSDR to the upstream project.
 
-The C++ source of upstream stays in this repository (`app/`, `core/`, `server/` and others). It is the reference for the Rust port. It is not the product of this fork.
+The C++ source of upstream stays in this repository, in [`legacy/`](legacy/README.md) (`legacy/core/`, `legacy/app/`, `legacy/server/` and others). It is the reference for the Rust port. It is not built and it is not the product of this fork.
+
+## Side by side with OnAir SDR
+
+RustyAirSDR and OnAir SDR can be installed and run on the same computer. RustyAirSDR uses its own names and folders:
+
+| | RustyAirSDR | OnAir SDR |
+|---|---|---|
+| Programs | `rustyairsdr`, `rustyairsdr-cli`, `rustyairsdr-server` | `onair`, `onair-cli`, `onair-server` |
+| Data and settings | Windows `%APPDATA%\RustyAirSDR`, Linux `~/.local/share/rustyairsdr`, macOS `~/Library/Application Support/RustyAirSDR` | folders named `OnAir` / `onair` |
+| Logs | Windows `%LOCALAPPDATA%\RustyAirSDR\logs`, Linux `~/.local/state/rustyairsdr/logs`, macOS `~/Library/Logs/RustyAirSDR` | folders named `OnAir` |
+| Environment variables | `RUSTYAIRSDR_DATA_DIR`, `RUSTYAIRSDR_CODEC_DIR` | `DECT2_DATA_DIR`, `ONAIR_CODEC_DIR` |
+| Remote API, MCP, Wireshark ports | 8785, 8786, 47390 | 8765, 8766, 47290 |
+
+RustyAirSDR never writes to the folders of OnAir SDR. It only reads the codecs folder of OnAir SDR, so voice codecs that are already installed work.
+Preset and backup files (`.onairpreset`, `.onairbackup`) keep their format and names, so you can move them between the two programs.
 
 ## Status
 
@@ -66,7 +81,7 @@ Then:
 
 ```sh
 cd onair-rs
-cargo run --release -p onair-app                              # the window (binary `onair`)
+cargo run --release -p onair-app                              # the window (binary `rustyairsdr`)
 cargo run --release -p onair-cli -- --list-modes              # the command line
 cargo run --release -p onair-cli -- --mode fm --rtl-usb 0 --center 100e6 --duration 30
 ```
@@ -77,7 +92,7 @@ More commands and the rules for a new mode are in [onair-rs/README.md](onair-rs/
 ### Single-board computers
 
 - Always build with `--release`. A debug build is too slow for real-time signals.
-- Use `onair-cli` or `onair-server` when you do not need a window. `onair-server` is controlled from a web browser on the same network (`--lan` with a token).
+- Use `rustyairsdr-cli` or `rustyairsdr-server` when you do not need a window. `rustyairsdr-server` is controlled from a web browser on the same network (`--lan` with a token).
 - Use a low sample rate when the mode permits it (for example 1.024 MS/s or 2.048 MS/s on an RTL-SDR).
 
 ## Report a bug
@@ -89,7 +104,7 @@ In the program, push **Copy diagnostics** and paste the text into the issue. Als
 - your operating system and your computer (for example "Raspberry Pi 4, 4 GB"),
 - your radio, the frequency and the mode.
 
-The program does not send crash reports. Logs are on your computer only (on Windows: `%LOCALAPPDATA%\OnAir\logs`).
+The program does not send crash reports. Logs are on your computer only (on Windows: `%LOCALAPPDATA%\RustyAirSDR\logs`).
 
 ## Contribute
 
@@ -97,6 +112,7 @@ Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md). For this for
 
 - A code file has a maximum of 512 lines. Split a larger file into modules (`python3 onair-rs/tools/check_line_limit.py` checks this).
 - Run `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --release` in `onair-rs/`.
+- Run `tools/gate/run.sh` from the repository root (quick checks, no build).
 - Sign your commits (`git commit -s`, Developer Certificate of Origin).
 - When you port an upstream change, give the upstream commit in the commit message.
 

@@ -42,7 +42,7 @@ pub fn acars_json(m: &Acars, station: &str) -> String {
     if m.final_block {
         o += ",\"end\":true";
     }
-    o += &format!(",\"app\":{{\"name\":\"OnAir\",\"ver\":\"{VERSION}\"}}}}");
+    o += &format!(",\"app\":{{\"name\":\"RustyAirSDR\",\"ver\":\"{VERSION}\"}}}}");
     o
 }
 

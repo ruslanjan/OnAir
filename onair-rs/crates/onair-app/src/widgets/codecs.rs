@@ -106,7 +106,7 @@ impl CodecsWindow {
             });
         }
         ui.weak(format!(
-            "In each folder OnAir also looks in the subfolder \"{}\"; the environment variable ONAIR_CODEC_DIR adds a folder.",
+            "In each folder RustyAirSDR also looks in the subfolder \"{}\"; the environment variable RUSTYAIRSDR_CODEC_DIR adds a folder. The codecs folder of OnAir SDR is only read.",
             onair_codecs::paths::os_subfolder()
         ));
         ui.horizontal(|ui| {

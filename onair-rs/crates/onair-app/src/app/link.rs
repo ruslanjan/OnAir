@@ -77,6 +77,11 @@ impl OnAirApp {
         match self.s.source.to_kind() {
             Ok(k) => {
                 self.source_error = None;
+                if matches!(k, SourceKind::File { .. }) && self.sent.source.as_ref().is_some_and(|old| *old != k) {
+                    // another IQ file: the channel offset of the old one has no meaning in it
+                    self.s.offset = 0.0;
+                    self.followed_offset = None;
+                }
                 if self.engine.is_ok() && self.send(Command::SetSource(k.clone())) {
                     self.sent.source = Some(k);
                     self.waterfall.clear();
@@ -197,6 +202,7 @@ impl OnAirApp {
                 self.frame_text.extend_from_slice(&t);
             }
             self.calls.push(&d);
+            self.decode_count += d.len() as u64;
             self.decodes.log.extend(d);
             self.text.push(t);
         } else if had_engine {

@@ -3,7 +3,7 @@
 
 //! Network services: the remote-control API and its web page, the WebSocket
 //! stream, the rtl_tcp share server, the data feeds, MQTT, the MCP server and
-//! the Wireshark output. The `onair-server` binary is a headless engine with
+//! the Wireshark output. The `rustyairsdr-server` binary is a headless engine with
 //! these services.
 //!
 //! Owned by the platform package `net` (see `docs/PLATFORM_PLAN.md`). Every

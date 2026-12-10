@@ -6,11 +6,11 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 
 | C++ feature | C++ source | Server | Status in the Rust port |
 |---|---|---|---|
-| Crash reports (send a report after a crash) | `core/src/engine/crash_report.cpp` | OnAir crash endpoint | Not ported. The Rust app writes local log files instead (`%LOCALAPPDATA%\OnAir\logs` on Windows), and a panic goes into the log. |
+| Crash reports (send a report after a crash) | `core/src/engine/crash_report.cpp` | OnAir crash endpoint | Not ported. The Rust app writes local log files instead (`%LOCALAPPDATA%\RustyAirSDR\logs` on Windows), and a panic goes into the log. |
 | Update check and the "update" notice | `app/` update notice, `core/src/engine/engine_loops.cpp` | `on-air.dev` | Not ported. |
 | Live map share, map account and sign-in, reports, leaderboard | `app/badges/`, `app/ui/settings_table.h` (map settings) | `map.on-air.dev` (`/ingest`, `/api/...`, `/auth/callback`) | Not ported. The local map panel (`onair-geo`) shows decodes on this computer only. |
 | Map badges | `core/src/badges/badges_client.cpp`, `app/badges/` | `map.on-air.dev` | Not ported (the first Rust port of the badge logic was removed). |
-| OnAir Web: web share, web directory, heartbeat | `app/webshare/`, `server/web/web_directory*.cpp` | `web.on-air.dev` | Not ported. The local remote API and web page of `onair-server` (`onair-remote`) stay; they listen on this computer or the LAN only. |
+| OnAir Web: web share, web directory, heartbeat | `app/webshare/`, `server/web/web_directory*.cpp` | `web.on-air.dev` | Not ported. The local remote API and web page of `rustyairsdr-server` (`onair-remote`) stay; they listen on this computer or the LAN only. |
 | Relay for remote access | `app/webshare/webshare.cpp`, `server/web/web_relay.h` | `relay.on-air.dev` | Not ported. |
 | Rooms (shared listening rooms) | `app/rooms/` | `rooms.on-air.dev` | Not ported. |
 | Plug-in marketplace and store | `core/src/pstore/`, `app/pstore/` | `plugins.on-air.dev` | Not ported. Local plug-ins (`modes/plugins`) and codec plug-ins work from local files. |
@@ -32,9 +32,10 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 
 ## Upstream server code in this repository
 
-The C++ code of upstream stays in this repository as the reference for the port, with its links and server URLs unchanged
-(`app/`, `core/`, `server/`, `android/`, `relay/`, `web/`). The code that runs the upstream servers is also there
-(`tools/marketplace/server`, `tools/web/site`, the map and relay workers). The Rust port does not use any of it.
+The C++ code of upstream stays in this repository in `legacy/` as the reference for the port, with its links and server URLs
+unchanged (`legacy/app/`, `legacy/core/`, `legacy/server/`, `legacy/android/`, `legacy/relay/`, `legacy/web/`). The code that
+runs the upstream servers is also there (`legacy/tools/marketplace/server`, `legacy/tools/web/site`, the map and relay workers).
+The C++ paths in the table above are also under `legacy/`. The Rust port does not use any of it.
 Do not deploy it under the upstream domains.
 
 If one of these features is wanted later, add it as a separate crate that is off by default, and update this table.

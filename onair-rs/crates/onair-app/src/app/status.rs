@@ -11,7 +11,8 @@ use onair_modes::registry;
 use std::time::{Duration, Instant};
 
 /// The CPU use of this process, read about once per second (Linux:
-/// `/proc/self/stat`). None on other systems or before the second reading.
+/// `/proc/self/stat`; Windows: `GetProcessTimes`). None on other systems or
+/// before the second reading.
 #[derive(Default)]
 pub struct CpuMeter {
     last: Option<(Instant, f64)>,
@@ -47,11 +48,16 @@ impl CpuMeter {
 
 /// User + system CPU seconds of this process.
 fn process_cpu_seconds() -> Option<f64> {
-    if !cfg!(target_os = "linux") {
-        return None;
+    #[cfg(windows)]
+    return crate::cpu_windows::process_cpu_seconds();
+    #[cfg(not(windows))]
+    {
+        if !cfg!(target_os = "linux") {
+            return None;
+        }
+        let text = std::fs::read_to_string("/proc/self/stat").ok()?;
+        parse_stat_cpu(&text)
     }
-    let text = std::fs::read_to_string("/proc/self/stat").ok()?;
-    parse_stat_cpu(&text)
 }
 
 /// utime + stime (fields 14 and 15) of a `/proc/<pid>/stat` line, in seconds.
@@ -102,7 +108,11 @@ impl OnAirApp {
             ui.weak("mode");
             ui.label(RichText::new(registry::name(self.s.mode)).monospace());
             ui.separator();
-            ui.label(format!("RX {}", self.rx_id)).on_hover_text(if snap.source.is_empty() { "no source".to_owned() } else { snap.source.clone() });
+            ui.label(format!("RX {}", self.rx_id)).on_hover_text(match snap.source.as_str() {
+                "" => "no source".to_owned(),
+                _ if self.s.prefs.streamer => "hidden (streamer mode)".to_owned(),
+                t => t.to_owned(),
+            });
             ui.weak(format_rate(snap.sample_rate));
             ui.separator();
             ui.weak("cpu");
@@ -127,7 +137,8 @@ impl OnAirApp {
                 });
                 ui.separator();
             }
-            ui.label(format!("decodes {}", st.decodes));
+            // a receiver that does not count its frames: the decodes it gave since the mode was chosen
+            ui.label(format!("decodes {}", st.decodes.max(self.decode_count)));
             if snap.dropped > 0 || self.decodes.log.dropped > 0 {
                 ui.separator();
                 ui.colored_label(ui.visuals().warn_fg_color, format!("dropped {}", snap.dropped + self.decodes.log.dropped))
@@ -147,7 +158,9 @@ impl OnAirApp {
                 ui.colored_label(ui.visuals().error_fg_color, e);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.monospace(format!("{} UTC", time_of_day_utc(std::time::SystemTime::now())));
+                let p = &self.s.prefs;
+                ui.monospace(format!("{} {}", time_of_day_utc(p.clock_time(std::time::SystemTime::now())), p.zone_text()))
+                    .on_hover_text("The clock. View > Time selects UTC or local time.");
                 // the clock moves once per second even when the receiver stops
                 ui.ctx().request_repaint_after(Duration::from_secs(1));
             });

@@ -8,13 +8,17 @@
 mod app;
 mod applog;
 mod colormap;
+#[cfg(windows)]
+mod cpu_windows;
 mod engine_slot;
 mod format;
 mod panels;
+mod prefs;
 mod receivers;
 mod settings;
 mod shot;
 mod widgets;
+mod workspaces;
 
 use app::Options;
 use receivers::Receivers;
@@ -70,19 +74,19 @@ fn main() -> ExitCode {
     let shot = opts.screenshot.is_some();
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("OnAir (Rust)")
+            .with_title("RustyAirSDR")
             .with_inner_size([1400.0, 840.0])
             .with_min_inner_size([800.0, 500.0]),
         persist_window: !shot,
         ..Default::default()
     };
     let result = eframe::run_native(
-        "onair",
+        "rustyairsdr",
         native,
         Box::new(move |cc| Ok(Box::new(Receivers::new(cc, opts)))),
     );
     if let Err(e) = result {
-        eprintln!("onair: {e}");
+        eprintln!("rustyairsdr: {e}");
         return ExitCode::FAILURE;
     }
     if shot::FAILED.load(std::sync::atomic::Ordering::Relaxed) {

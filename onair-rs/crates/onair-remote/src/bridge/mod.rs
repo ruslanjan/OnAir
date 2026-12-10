@@ -4,7 +4,7 @@
 //! The bridge between the engine and the network services.
 //!
 //! The servers never touch the engine. The owner of the engine (the
-//! `onair-server` main loop, or the app's network panel) calls
+//! `rustyairsdr-server` main loop, or the app's network panel) calls
 //! [`Bridge::publish`] with each new snapshot and the new decodes, and runs
 //! the [`Control`]s that [`Bridge::take_controls`] gives. So the engine
 //! thread and the UI thread never wait for the network, and the network

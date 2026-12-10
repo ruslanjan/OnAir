@@ -265,8 +265,8 @@ impl TileConfig {
 }
 
 /// The usual cache folder of the platform for map tiles:
-/// `$XDG_CACHE_HOME/onair/tiles` or `~/.cache/onair/tiles` (Linux),
-/// `~/Library/Caches/onair/tiles` (macOS), `%LOCALAPPDATA%\onair\tiles`
+/// `$XDG_CACHE_HOME/rustyairsdr/tiles` or `~/.cache/rustyairsdr/tiles` (Linux),
+/// `~/Library/Caches/rustyairsdr/tiles` (macOS), `%LOCALAPPDATA%\rustyairsdr\tiles`
 /// (Windows); the temporary folder when none is known.
 pub fn default_cache_root() -> PathBuf {
     let env = |k: &str| {
@@ -282,7 +282,7 @@ pub fn default_cache_root() -> PathBuf {
         env("XDG_CACHE_HOME").or_else(|| env("HOME").map(|h| h.join(".cache")))
     };
     base.unwrap_or_else(std::env::temp_dir)
-        .join("onair")
+        .join("rustyairsdr")
         .join("tiles")
 }
 

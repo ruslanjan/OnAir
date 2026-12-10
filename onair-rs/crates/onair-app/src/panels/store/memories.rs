@@ -22,6 +22,7 @@ pub(super) struct MemoriesPanel {
     pub(super) status: String,
     job: Option<Receiver<Result<String, String>>>,
     dirty: bool,
+    recent: recent::Recent,
 }
 
 impl MemoriesPanel {
@@ -43,6 +44,7 @@ impl MemoriesPanel {
             status: String::new(),
             job: None,
             dirty: false,
+            recent: Default::default(),
         }
     }
 
@@ -138,6 +140,7 @@ impl Panel for MemoriesPanel {
         if !cx.new_memories.is_empty() {
             self.take_new(cx.new_memories);
         }
+        self.recent.note(cx.center + cx.offset, cx.mode.as_str(), cx.snapshot.running, Instant::now());
         cx.requests.starred = Some(self.starred(cx.center + cx.offset, cx.mode.as_str()));
         if let Some(r) = poll(&mut self.job) {
             match r {
@@ -161,20 +164,18 @@ impl Panel for MemoriesPanel {
         }
         // the built-in table and the user's memories of this mode
         let mode = cx.mode.as_str();
+        let starred: Vec<u64> = self.bank().all().iter().filter(|m| m.mode == mode).map(|m| m.freq_hz).collect();
+        // a built-in frequency that is also a memory shows once, with the star
         let mut known: Vec<(u64, String)> = onair_store::known::known_for_mode(mode)
             .into_iter()
-            .map(|e| {
-                (
-                    e.hz,
-                    format!("{} MHz  {}", memory::freq_mhz_text(e.hz), e.name),
-                )
-            })
+            .map(|e| (e.hz, format!("{} MHz  {}{}", memory::freq_mhz_text(e.hz), e.name, if starred.contains(&e.hz) { " *" } else { "" })))
             .collect();
+        let built_in: Vec<u64> = known.iter().map(|k| k.0).collect();
         known.extend(
             self.bank()
                 .all()
                 .iter()
-                .filter(|m| m.mode == mode)
+                .filter(|m| m.mode == mode && !built_in.contains(&m.freq_hz))
                 .map(|m| {
                     (
                         m.freq_hz,
@@ -207,6 +208,11 @@ impl Panel for MemoriesPanel {
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         self.bank();
         ui.set_min_width(520.0);
+        if let Some((hz, mode)) = self.recent.ui(ui, cx) {
+            let name = format!("{mode} {}", memory::freq_mhz_text(hz));
+            self.bank().add(Memory::new(&name, hz, &mode), DupPolicy::Update, 0);
+            (self.status, self.dirty) = (format!("stored {name}"), true);
+        }
         let here = cx.center + cx.offset;
         ui.horizontal(|ui| {
             ui.add(
@@ -277,10 +283,12 @@ impl Panel for MemoriesPanel {
                 "No memory matches the search."
             });
         }
-        egui::ScrollArea::vertical()
+        egui::ScrollArea::both()
             .id_salt("store-mem-rows")
             .max_height(280.0)
             .show(ui, |ui| {
+                // one line for each memory: a long name does not wrap into the next row
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 for m in &rows {
                     let text = format!(
                         "{} {:>13}  {:<8} {}{}",
