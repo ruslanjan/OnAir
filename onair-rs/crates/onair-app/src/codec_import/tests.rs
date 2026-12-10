@@ -62,7 +62,7 @@ fn only_android_arm64_plugins_pass() {
     assert_eq!(stored_name("libmbe-neo.so.2").as_deref(), Some("libmbe-neo.so"));
     assert_eq!(stored_name("libmbe.so").as_deref(), Some("libmbe.so"));
     assert_eq!(stored_name("libmbe.so.bak"), None);
-    assert!(check("libfaad.so", &good).unwrap_err().contains("onair-codec-<id>.so"));
+    assert!(check("libfoo.so", &good).unwrap_err().contains("onair-codec-<id>.so"));
     assert!(check("onair-codec-.so", &good).is_err());
     assert!(check("onair-codec-ambe2.so", &elf(62, b"")).unwrap_err().contains("arm64-v8a"));
     assert!(check("onair-codec-ambe2.so", &elf(EM_AARCH64, b"\0libc.so.6\0")).unwrap_err().contains("desktop Linux"));
@@ -77,6 +77,11 @@ fn a_zip_gives_its_libraries_without_folders() {
     assert_eq!(libs.iter().map(|l| l.0.as_str()).collect::<Vec<_>>(), ["onair-codec-imbe.so", "onair-codec-ysf.so"]);
     assert!(libs.iter().all(|l| l.1 == lib));
     assert!(zip_libraries(b"not a zip, not a zip, not a zip").is_err());
+    // a codec set has many files that are not libraries (licences, source)
+    let many: Vec<(String, &[u8], bool)> = (0..200).map(|i| (format!("source/file{i}.c"), &b"int x;"[..], false)).collect();
+    let mut files: Vec<(&str, &[u8], bool)> = many.iter().map(|f| (f.0.as_str(), f.1, f.2)).collect();
+    files.push(("libmp3lame.so", &lib, true));
+    assert_eq!(zip_libraries(&zip(&files)).unwrap().len(), 1);
     assert!(zip_libraries(&z[..z.len() - 30]).is_err());
 }
 
@@ -87,18 +92,19 @@ fn import_copies_good_files_once() {
     let (from, to) = (dir.join("in"), dir.join("codecs"));
     std::fs::create_dir_all(&from).unwrap();
     let lib = elf(EM_AARCH64, b"android");
-    std::fs::write(from.join("codecs.zip"), zip(&[("onair-codec-ambe2.so", &lib, true), ("libfaad.so", &lib, true), ("lib/arm64-v8a/libmbe-neo.so.2", &lib, true)])).unwrap();
+    std::fs::write(from.join("codecs.zip"), zip(&[("onair-codec-ambe2.so", &lib, true), ("libfoo.so", &lib, true), ("libfaad.so", &lib, true), ("lib/arm64-v8a/libmbe-neo.so.2", &lib, true)])).unwrap();
     std::fs::write(from.join("onair-codec-tetra.so"), elf(3, b"")).unwrap();
     std::fs::write(from.join("empty.zip"), zip(&[("a.txt", b"a", false)])).unwrap();
     let r = import_dir(&from, &to);
     assert_eq!(r.installed, ["onair-codec-ambe2.so", "libmbe-neo.so.2"]);
-    assert_eq!(r.refused.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["libfaad.so", "empty.zip", "onair-codec-tetra.so"]);
+    assert_eq!(r.refused.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["libfoo.so", "empty.zip", "onair-codec-tetra.so"]);
+    assert_eq!(r.not_used, ["libfaad.so"]);
     assert_eq!(std::fs::read(to.join("libmbe-neo.so")).unwrap(), lib);
     assert_eq!(std::fs::read(to.join("onair-codec-ambe2.so")).unwrap(), lib);
     assert!(std::fs::metadata(to.join("onair-codec-ambe2.so")).unwrap().permissions().readonly());
     assert!(!to.join("libfaad.so").exists() && !to.join("onair-codec-tetra.so").exists());
     let text = r.text().unwrap();
-    assert!(text.starts_with("Codecs installed: onair-codec-ambe2.so, libmbe-neo.so.2.") && text.contains("Refused libfaad.so"));
+    assert!(text.starts_with("Codecs installed: onair-codec-ambe2.so, libmbe-neo.so.2.") && text.contains("Refused libfoo.so") && text.ends_with("Not used by RustyAirSDR: libfaad.so."));
     // the second start does not copy the same file again, and a new build replaces the old one
     assert!(import_dir(&from, &to).installed.is_empty());
     std::fs::write(from.join("onair-codec-ambe2.so"), elf(EM_AARCH64, b"newer")).unwrap();
@@ -110,4 +116,16 @@ fn import_copies_good_files_once() {
     import_file(&from.join("notes.txt"), &to, &mut one);
     assert_eq!(one.refused.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The import of a real codec set: `CODEC_ZIP=<file> cargo test -p onair-app --lib real_zip -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs a codec zip of the user"]
+fn real_zip() {
+    let path = std::env::var_os("CODEC_ZIP").expect("set CODEC_ZIP");
+    let to = std::env::temp_dir().join(format!("rustyairsdr-real-zip-{}", std::process::id()));
+    let mut r = Report::default();
+    import_file(std::path::Path::new(&path), &to, &mut r);
+    println!("{}", r.text().unwrap_or_default());
+    let _ = std::fs::remove_dir_all(&to);
 }

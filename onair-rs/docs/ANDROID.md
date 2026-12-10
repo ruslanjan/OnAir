@@ -82,6 +82,10 @@ computer to build the file.
   read-only into its internal storage, because Android does not load program code from the shared storage. A line at
   the bottom of the screen tells which files were installed and which were refused, with the reason. Other files in a
   zip are ignored.
+- The codec set of OnAir SDR for Android (`OnAir-codecs-android-arm64.zip`) imports without change. RustyAirSDR
+  installs the eight `onair-codec-<id>.so` plug-ins, `libmbe-neo.so` and `libmp3lame.so` (MP3 recording) from it. It
+  does not load `libfaad.so`, `libfaad_hdc.so`, `libonair_dra.so`, `libfdk-aac.so` and `libcodec2.so`; the import
+  names them as "not used".
 
 [`CODECS.md`](CODECS.md), "Build the plug-ins for Android", tells how to build the files on a computer.
 

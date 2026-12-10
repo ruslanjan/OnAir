@@ -17,8 +17,13 @@ use std::path::Path;
 
 /// Most bytes of one library.
 const MAX_FILE: usize = 128 * 1024 * 1024;
-/// Most entries of a zip.
-const MAX_ENTRIES: usize = 64;
+/// Most entries of a zip (a codec set also has licence and source files).
+const MAX_ENTRIES: usize = 4096;
+/// Most libraries of a zip.
+const MAX_LIBRARIES: usize = 64;
+/// Libraries of the OnAir SDR codec set that RustyAirSDR does not use (it
+/// has its own decoder for these formats, or does not have the mode).
+const NOT_USED: &[&str] = &["libfaad", "libfaad_hdc", "libonair_dra", "libfdk-aac", "libcodec2"];
 /// `e_machine` of 64-bit ARM.
 const EM_AARCH64: u16 = 183;
 
@@ -29,12 +34,14 @@ pub struct Report {
     pub installed: Vec<String>,
     /// The files that were refused: (name, reason).
     pub refused: Vec<(String, String)>,
+    /// Libraries that RustyAirSDR does not use; they were not copied.
+    pub not_used: Vec<String>,
 }
 
 impl Report {
     /// One line for the user (`None` when nothing happened).
     pub fn text(&self) -> Option<String> {
-        if self.installed.is_empty() && self.refused.is_empty() {
+        if self.installed.is_empty() && self.refused.is_empty() && self.not_used.is_empty() {
             return None;
         }
         let mut t = String::new();
@@ -43,6 +50,9 @@ impl Report {
         }
         for (name, why) in &self.refused {
             t.push_str(&format!(" Refused {name}: {why}."));
+        }
+        if !self.not_used.is_empty() {
+            t.push_str(&format!(" Not used by RustyAirSDR: {}.", self.not_used.join(", ")));
         }
         Some(t.trim().to_owned())
     }
@@ -59,12 +69,12 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 }
 
 /// The name under which a library is stored: `onair-codec-<id>.so`, or
-/// `libmbe.so` / `libmbe-neo.so` (a version number after `.so` is removed,
+/// `libmbe.so` / `libmbe-neo.so` / `libmp3lame.so` (a version number after `.so` is removed,
 /// as in `libmbe-neo.so.2`). `None`: the app does not use a file of this name.
 pub fn stored_name(name: &str) -> Option<String> {
     let (stem, rest) = name.split_once(".so")?;
     let version_only = rest.split('.').all(|p| p.chars().all(|c| c.is_ascii_digit()));
-    if stem == "libmbe" || stem == "libmbe-neo" {
+    if stem == "libmbe" || stem == "libmbe-neo" || stem == "libmp3lame" {
         return version_only.then(|| format!("{stem}.so"));
     }
     let id = stem.strip_prefix("onair-codec-")?;
@@ -75,7 +85,7 @@ pub fn stored_name(name: &str) -> Option<String> {
 /// Checks one library: `Ok` when the app can use it on a 64-bit ARM phone.
 pub fn check(name: &str, bytes: &[u8]) -> Result<(), String> {
     if stored_name(name).is_none() {
-        return Err("the name must be libmbe.so, libmbe-neo.so or onair-codec-<id>.so".into());
+        return Err("the name must be onair-codec-<id>.so, libmbe.so, libmbe-neo.so or libmp3lame.so".into());
     }
     if bytes.len() > MAX_FILE {
         return Err("the file is too large".into());
@@ -138,6 +148,9 @@ pub fn zip_libraries(z: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
         if size > MAX_FILE {
             return Err(format!("{base} is too large"));
         }
+        if out.len() >= MAX_LIBRARIES {
+            return Err("the zip has too many libraries".into());
+        }
         // the data is after the local header, whose name and extra field have their own lengths
         let start = local + 30 + u16_le(z, local + 26).ok_or_else(damaged)? + u16_le(z, local + 28).ok_or_else(damaged)?;
         let data = z.get(start..start + packed).ok_or_else(damaged)?;
@@ -169,6 +182,10 @@ fn store(to: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Imports one library when it is good and not in `to` already.
 fn consider(to: &Path, name: &str, bytes: &[u8], report: &mut Report) {
+    if NOT_USED.iter().any(|n| name.split_once(".so").is_some_and(|(stem, _)| stem == *n)) {
+        report.not_used.push(name.to_owned());
+        return;
+    }
     let stored = stored_name(name).unwrap_or_else(|| name.to_owned());
     if std::fs::read(to.join(&stored)).is_ok_and(|old| old == bytes) {
         return;
