@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! More tool windows of the C++ program: Insights, SSB conversations, the
+//! Mode Builder, Plugins, passive radar, SatNOGS transmitters, the nRF24 /
+//! ESP32 radio tool and the trunking follower. Each tool has its own file
+//! (or folder) here; the back ends are in the crates.
+
+use super::Panel;
+use chrono::{DateTime, Utc};
+
+mod insights;
+mod ssb;
+#[cfg(test)]
+mod tests;
+
+/// The panels of the tool windows, in menu order.
+pub fn panels() -> Vec<Box<dyn Panel>> {
+    let dir = onair_store::default_root();
+    vec![
+        Box::new(insights::InsightsPanel::new(dir.clone())),
+        Box::new(ssb::SsbPanel::new(dir.clone())),
+    ]
+}
+
+/// The wall clock, Unix seconds.
+pub(crate) fn now_unix() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())
+}
+
+/// Unix seconds as "HH:MM" (or "YYYY-MM-DD HH:MM" with the date), UTC.
+pub(crate) fn utc_text(t: f64, date: bool) -> String {
+    let Some(d) = DateTime::<Utc>::from_timestamp(t as i64, 0) else {
+        return "-".into();
+    };
+    d.format(if date { "%Y-%m-%d %H:%M" } else { "%H:%M" }).to_string()
+}
