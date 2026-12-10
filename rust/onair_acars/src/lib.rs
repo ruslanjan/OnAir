@@ -6,14 +6,12 @@
 //! short reading of fixed-format text (OOOI times, airports, media advisory). The block builder for the test signal stays in C++.
 //!
 //! Facts from acarsdec (acars.c, syndrom.h), libacars (acars.c, media-adv.c) and ARINC 618 as the decoders implement it. All code is safe,
-//! allocation-free and panic-free; only `ffi` uses `unsafe`.
+//! allocation-free and panic-free, with no `unsafe`.
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 
 pub mod block;
 pub mod crc;
-#[allow(unsafe_code)]
-pub mod ffi;
 pub mod label;
 pub mod repair;
 pub mod text;

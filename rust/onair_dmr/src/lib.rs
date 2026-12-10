@@ -5,7 +5,7 @@
 //! CRCs, BPTC (196,96), embedded LC, short LC, CACH, rate 3/4 trellis, rate 1), the nine sync patterns and burst layout, slot type and EMB, full link
 //! control, CSBK, data headers and data blocks, message text conversion and the talker alias. The demodulator, sync search, slot tracking, call logic
 //! (`core/src/dmr/dmr_link.cpp`, `dmr_rx.cpp`), the generator, the AMBE vocoder glue and the talker alias PDU builder stay in C++.
-//! Safe protocol code goes in modules next to `ffi`; only `ffi` may use `unsafe` (see rust/README.md).
+//! All code is safe (see rust/README.md).
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 #![allow(clippy::needless_range_loop)] // matrix / table code is clearer with explicit indices, as in the specification
@@ -19,8 +19,6 @@ pub mod lc;
 pub mod product;
 pub mod text;
 
-#[allow(unsafe_code)]
-pub mod ffi;
 
 #[cfg(test)]
 mod tests;
