@@ -74,3 +74,21 @@ fn yagi_points_forward_and_dipole_trims() {
     let l = param_value(&tp, "len", 0.0) / lam(f);
     assert!(l > 0.46 && l < 0.5, "{l}");
 }
+
+#[test]
+fn dipole_in_free_space_has_no_ground_lobe() {
+    // finding B18: a half-wave dipole in free space has about 2.15 dBi and
+    // no take-off angle (the HF template's usual ground is real ground)
+    let f = 14.2e6;
+    let prm = template_params("dipole", f);
+    let (m, _) = build_template("dipole", f, &prm, Some(Ground::default()));
+    assert_eq!(m.ground.kind, GroundType::Free);
+    let s = solve(&m, f);
+    assert!(s.ok, "{}", s.error);
+    let fg = figures(&m, &s, &pattern(&m, &s, 5.0, 5.0));
+    assert!(fg.max_dbi > 1.9 && fg.max_dbi < 2.4, "{}", fg.max_dbi);
+    assert_eq!(fg.takeoff_deg, 0.0);
+    // over real ground the same dipole has the ground lobe
+    let (g, _) = build_template("dipole", f, &prm, None);
+    assert_eq!(g.ground.kind, GroundType::Real);
+}

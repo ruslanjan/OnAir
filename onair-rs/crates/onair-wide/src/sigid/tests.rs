@@ -219,3 +219,108 @@ fn bad_input() {
     assert_eq!(capture_seconds(48e3), 2.0);
     assert_eq!(capture_seconds(10e6), 0.6);
 }
+
+#[test]
+fn smartnet_control_channel_is_offered() {
+    // findings N5 and F25: a continuous 3600 Bd FSK carrier on 428.85 MHz
+    // (outside the 435-438 MHz satellite band) is a Motorola Type II
+    // control channel, not CubeSat telemetry
+    let (x, fs, _) = of_mode("motorola_type_ii", 2.0, 0.01);
+    let r = identify(
+        &x,
+        fs,
+        &Options {
+            rf_hz: 428.85e6,
+            ..Options::default()
+        },
+    );
+    assert!(r.f.valid, "{}", r.f.why);
+    assert!((r.f.sym_rate - 3600.0).abs() < 40.0, "{}", to_text(&r));
+    let pos = |id: &str| r.cands.iter().position(|c| c.mode.is_some_and(|m| m.0 == id));
+    let mt = pos("motorola_type_ii");
+    assert!(mt.is_some_and(|i| i < 3), "{}", to_text(&r));
+    if let Some(cs) = r.cands.iter().position(|c| c.name == "CubeSat telemetry") {
+        assert!(cs > mt.unwrap(), "{}", to_text(&r));
+    }
+}
+
+/// Noise with a raised, flat band of `w` Hz in the middle (`rise` dB):
+/// built in the frequency domain.
+fn shaped_noise(n: usize, fs: f64, w: f64, rise: f64) -> Vec<Complex32> {
+    let mut s = 12345u64;
+    let mut r = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        (s >> 11) as f64 / (1u64 << 53) as f64
+    };
+    let mut out = Vec::with_capacity(n);
+    let m = 8192;
+    let fft = rustfft::FftPlanner::<f32>::new().plan_fft_inverse(m);
+    while out.len() < n {
+        let mut b: Vec<Complex32> = (0..m)
+            .map(|k| {
+                let f = if k < m / 2 {
+                    k as f64
+                } else {
+                    k as f64 - m as f64
+                } * fs
+                    / m as f64;
+                let a = if f.abs() < w / 2.0 {
+                    10f64.powf(rise / 20.0)
+                } else {
+                    1.0
+                };
+                let ph = 2.0 * PI * r();
+                let g = (-2.0 * (r().max(1e-12)).ln()).sqrt();
+                Complex32::from_polar((a * g * 1e-3) as f32, ph as f32)
+            })
+            .collect();
+        fft.process(&mut b);
+        out.extend_from_slice(&b);
+    }
+    out.truncate(n);
+    out
+}
+
+#[test]
+fn flat_noise_in_the_tuned_channel_is_noise() {
+    // finding N4: a tuned channel of flat noise (on a raised part of the
+    // span) read "QAM, 199 kHz wide, DVB-C"
+    let fs = 2.4e6;
+    let x = shaped_noise(1 << 21, fs, 1.0e6, 9.0);
+    let r = identify(
+        &x,
+        fs,
+        &Options {
+            rf_hz: 429.525e6,
+            lo_hz: 100e3,
+            hi_hz: 300e3,
+        },
+    );
+    assert!(!r.f.valid, "{}", to_text(&r));
+    assert_eq!(r.f.module, Mod::Noise);
+    assert_eq!(r.headline, "Nothing but noise here.");
+    // a real 25 kHz signal in the same place is still found
+    let mut y = x.clone();
+    let mut ph = 0.0f64;
+    let mut seed = 77u32;
+    for (i, v) in y.iter_mut().enumerate() {
+        if i % 10 == 0 {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        }
+        let dev = if seed >> 31 == 1 { 6e3 } else { -6e3 };
+        ph += 2.0 * PI * (200e3 + dev) / fs;
+        *v += Complex32::from_polar(0.05, ph as f32);
+    }
+    let r = identify(
+        &y,
+        fs,
+        &Options {
+            rf_hz: 429.525e6,
+            lo_hz: 100e3,
+            hi_hz: 300e3,
+        },
+    );
+    assert!(r.f.valid, "{}", to_text(&r));
+}

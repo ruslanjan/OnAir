@@ -11,8 +11,10 @@ use super::Mod;
 use onair_core::ModeId;
 use std::sync::LazyLock;
 
+mod extra;
 mod measured;
 
+pub use extra::EXTRA;
 pub use measured::MEASURED;
 
 /// A frame sync that the identifier can look for.
@@ -108,7 +110,7 @@ pub fn signatures() -> &'static [Signature] {
                 s.k.mode_id == k.mode_id && (k.sub_id.is_empty() || s.k.sub_id == k.sub_id)
             })
         };
-        for k in HAND {
+        for k in HAND.iter().chain(EXTRA) {
             v.push(Signature {
                 k: *k,
                 mode: k.mode(),

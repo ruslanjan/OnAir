@@ -89,13 +89,26 @@ pub enum Command {
     /// Audio volume 0..=1.
     SetVolume(f32),
     SetMute(bool),
-    /// FFT size of the spectrum (power of two, 256..=16384).
+    /// FFT size of the spectrum (power of two, 256..=65536), or 0 for Auto
+    /// (the C++ default: bins of about 125 Hz or finer, 32768 bins at
+    /// 2.4 Msps; it follows the rate).
     SetFftSize(usize),
     /// The user's station; each receiver gets it (`Receiver::set_station`).
     SetStation(Station),
-    /// Remove the DC spike of the radio (on by default). Off keeps the
-    /// samples as the source gives them.
+    /// The DC spike on (`DcMode::TuneBeside` or the way chosen before) or
+    /// off (`DcMode::Off`). Kept for old callers: use `SetDcMode`.
     SetDcRemoval(bool),
+    /// What the engine does about the DC spike of the radio (default
+    /// `DcMode::TuneBeside`). `Snapshot::center` stays where the user
+    /// listens; `Snapshot::dc_shift` says how far the radio is tuned from it.
+    SetDcMode(DcMode),
+    /// Station search (on by default): with a receiver that can find its
+    /// stations (`Receiver::station_width`, FM broadcast), a recording
+    /// whose channel holds no station is searched and the channel moves to
+    /// the strongest one (`Snapshot::tune_seq` counts the move). Not done
+    /// for a live radio, nor after the user tuned by hand
+    /// (`SetOffset`/`SetCenter`) until the source or the mode changes.
+    SetStationSearch(bool),
     /// Remove the mirror image that the IQ imbalance of the radio makes
     /// (off by default). Not applied to the modes whose signal is not
     /// circular around the centre, see [`iq_not_circular`].
@@ -144,6 +157,7 @@ pub struct EngineConfig {
     pub source: SourceKind,
     pub mode: ModeId,
     pub offset: Hz,
+    /// FFT size (as `Command::SetFftSize`; 0 = Auto).
     pub fft_size: usize,
     /// Spectrum frames per second sent to the UI.
     pub spectrum_fps: f32,
@@ -178,6 +192,12 @@ pub struct Snapshot {
     pub offset: Hz,
     /// Power spectrum in dBFS, DC in the middle (bin 0 = centre - rate/2).
     pub spectrum: Vec<f32>,
+    /// Resolution bandwidth of one spectrum bin, Hz (bin width times the
+    /// window's noise bandwidth). `spectrum[i] - 10 log10(rbw)` is dBFS/Hz,
+    /// the unit of the C++ app's plot.
+    pub spectrum_rbw_hz: f64,
+    /// The FFT size is automatic (`Command::SetFftSize(0)`).
+    pub fft_auto: bool,
     /// Increments each time `spectrum` is new (the waterfall adds a row then).
     pub spectrum_seq: u64,
     /// The status of the tuned receiver. Two changes by the engine:
@@ -226,8 +246,15 @@ pub struct Snapshot {
     /// The gain the engine gives the radio (`Command::SetGain`): dB, or
     /// None for automatic gain. The app shows this one (B5).
     pub gain: Option<f32>,
-    /// The engine removes the DC spike (`Command::SetDcRemoval`).
+    /// The engine removes or avoids the DC spike (`dc_mode` is not `Off`).
     pub dc_removal: bool,
+    /// What the engine does about the DC spike (`Command::SetDcMode`).
+    pub dc_mode: DcMode,
+    /// Tune beside: the radio is tuned this far below `center` (Hz; 0 when
+    /// not in use). `radio_center` is the radio's own frequency.
+    pub dc_shift: Hz,
+    /// The station search is on (`Command::SetStationSearch`).
+    pub station_search: bool,
     /// The IQ correction is on (`Command::SetIqCorrection`).
     pub iq_correction: bool,
     /// The audio clean-up of the sound played now.
@@ -251,6 +278,22 @@ pub struct Snapshot {
     pub source_notes: Vec<String>,
     /// The second mode (`Command::SetSecondMode`).
     pub second: SecondState,
+}
+
+/// What the engine does about the DC spike that most radios have at the
+/// centre of the capture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DcMode {
+    /// Remove it (a slow mean of the samples; a signal exactly on the
+    /// centre loses its carrier).
+    Remove,
+    /// The C++ default: for a narrow mode whose channel is near the
+    /// centre, tune the radio beside the channel and mix the samples back,
+    /// so the spike falls outside the channel. Else as `Remove`.
+    #[default]
+    TuneBeside,
+    /// Keep the samples as the radio gives them.
+    Off,
 }
 
 /// The audio clean-up that applies now (`Snapshot::cleanup`).

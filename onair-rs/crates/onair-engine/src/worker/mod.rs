@@ -9,7 +9,7 @@ use crate::audio::{AudioCtl, AudioOut};
 use crate::deps::{self, AudioResampler, Mixer, Resampler, Spectrum};
 use crate::tap::{Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
 use crate::{
-    CleanupState, Command, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TAPS,
+    CleanupState, Command, DcMode, EngineConfig, MAX_IMAGES, MAX_TABLE_ROWS, MAX_TABLES, MAX_TAPS,
     MAX_TEXT_PIECE, Snapshot,
 };
 use crossbeam_channel::{
@@ -29,12 +29,16 @@ use std::time::{Duration, Instant};
 mod cleanup;
 mod commands;
 mod counts;
+mod dc;
+mod finder;
 mod pipeline;
 mod radio;
 pub(crate) mod second;
 mod step;
 
 use pipeline::dispatch;
+#[cfg(test)]
+pub(crate) use step::auto_fft_size as step_auto_fft_size;
 use step::{coalesce, describe_kind, fft_size, guarded, panic_text, push_drop_oldest};
 #[cfg(test)]
 use step::{peak_magnitude, remove_dc};
@@ -212,6 +216,14 @@ pub(crate) struct Worker {
     tune_seq: u64,
     last_tuning: Option<Tuning>,
     was_reading: bool,
+    /// The FFT size is automatic (`Command::SetFftSize(0)`), else the size
+    /// asked for.
+    fft_auto: bool,
+    fft_asked: usize,
+    /// The station search (`Command::SetStationSearch`).
+    search: finder::Search,
+    /// Tune beside the DC spike (`Command::SetDcMode`).
+    beside: dc::Beside,
 }
 
 #[cfg(test)]

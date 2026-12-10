@@ -302,3 +302,25 @@ fn receiver_constructor_panic_is_reported() {
     assert!(e.send(Command::SetMode(ModeId("nfm"))));
     wait_for(&e, 5.0, |s| s.error.is_none() && s.status.decodes > 0);
 }
+
+#[test]
+fn auto_fft_size_follows_the_rate_and_gives_the_rbw() {
+    // finding F7: 2048 bins at 2.4 Msps put the floor about 12 dB above the
+    // C++ app's (32768 bins); Auto takes the C++ size
+    assert_eq!(crate::worker::step_auto_fft_size(2.4e6), 32768);
+    assert_eq!(crate::worker::step_auto_fft_size(2.56e6), 32768);
+    assert_eq!(crate::worker::step_auto_fft_size(250e3), 2048 * 4);
+    assert_eq!(crate::worker::step_auto_fft_size(20e6), 32768);
+    let (f, _) = factories(tone_src(10_000.0), 0, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
+    assert!(e.send(Command::SetFftSize(0)));
+    let s = wait_for(&e, 5.0, |s| s.fft_auto && s.spectrum.len() == 8192);
+    let bin = RATE / 8192.0;
+    assert!(
+        (s.spectrum_rbw_hz / bin - 2.0).abs() < 0.01,
+        "{}",
+        s.spectrum_rbw_hz
+    );
+    assert!(e.send(Command::SetFftSize(1024)));
+    wait_for(&e, 5.0, |s| !s.fft_auto && s.spectrum.len() == 1024);
+}

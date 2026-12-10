@@ -13,7 +13,10 @@ use std::sync::Arc;
 /// Smallest FFT size.
 pub const MIN_SIZE: usize = 256;
 /// Largest FFT size.
-pub const MAX_SIZE: usize = 16384;
+pub const MAX_SIZE: usize = 65536;
+/// Equivalent noise bandwidth of the window, in bins (4-term
+/// Blackman-Harris).
+pub const WINDOW_ENBW_BINS: f64 = 2.0044;
 
 /// Streaming averaged power spectrum.
 pub struct Spectrum {
@@ -55,7 +58,7 @@ pub fn sane_size(size: usize) -> usize {
 }
 
 impl Spectrum {
-    /// Spectrum of `size` bins (rounded up to a power of two, 256 ..= 16384)
+    /// Spectrum of `size` bins (rounded up to a power of two, 256 ..= 65536)
     /// for input at `sample_rate`, producing about `fps` frames per second.
     /// Averaging starts at 0.3 (see [`Spectrum::set_averaging`]).
     pub fn new(size: usize, sample_rate: f64, fps: f32) -> Self {
@@ -127,6 +130,11 @@ impl Spectrum {
     /// Input sample rate.
     pub fn sample_rate(&self) -> f64 {
         self.sample_rate
+    }
+    /// Resolution bandwidth of one bin in Hz (the bin width times the
+    /// window's noise bandwidth): `db - 10 log10(rbw)` is dBFS/Hz.
+    pub fn rbw_hz(&self) -> f64 {
+        self.bin_hz() * WINDOW_ENBW_BINS
     }
     /// Width of one bin in Hz.
     pub fn bin_hz(&self) -> f64 {
@@ -228,7 +236,7 @@ mod tests {
         assert_eq!(sane_size(0), 256);
         assert_eq!(sane_size(1000), 1024);
         assert_eq!(sane_size(4096), 4096);
-        assert_eq!(sane_size(usize::MAX), 16384);
+        assert_eq!(sane_size(usize::MAX), 65536);
     }
 
     #[test]
@@ -288,5 +296,43 @@ mod tests {
         assert!(f.iter().all(|v| v.is_finite()));
         let mut s = Spectrum::new(300, f64::NAN, f32::NAN);
         s.push(&[Complex32::new(1.0, 0.0); 1000]);
+    }
+
+    /// The noise floor per bin is the noise power times ENBW / N: a larger
+    /// FFT shows weak stations further above it (finding F7).
+    #[test]
+    fn noise_floor_follows_the_size_and_the_rbw() {
+        let mut seed = 99u64;
+        let noise: Vec<Complex32> = (0..400_000)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                let u = ((seed & 0xffff_ffff) as f64 + 0.5) / 4_294_967_296.0;
+                let v = (seed >> 32) as f64 / 4_294_967_296.0;
+                let r = (-u.ln()).sqrt(); // power 1
+                Complex32::new((r * (TAU * v).cos()) as f32, (r * (TAU * v).sin()) as f32)
+            })
+            .collect();
+        for n in [2048usize, 32768] {
+            let mut s = Spectrum::new(n, 2.4e6, 10.0);
+            s.set_averaging(0.05);
+            let mut last = None;
+            for c in noise.chunks(24_000) {
+                s.push(c);
+                if let Some(f) = s.take() {
+                    last = Some(f);
+                }
+            }
+            let mut f = last.expect("frames");
+            f.sort_by(f32::total_cmp);
+            let mean_db = f[f.len() / 2] + 1.6; // the median of an exponential is 1.6 dB low
+            let want = 10.0 * (WINDOW_ENBW_BINS / n as f64).log10();
+            assert!(
+                (f64::from(mean_db) - want).abs() < 1.0,
+                "{n}: {mean_db} dB, want {want}"
+            );
+            assert!((s.rbw_hz() - 2.4e6 / n as f64 * 2.0044).abs() < 1e-6);
+        }
     }
 }
