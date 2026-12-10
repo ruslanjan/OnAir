@@ -46,9 +46,9 @@ The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C
 | Broadcast Radio | STL link (studio-to-transmitter) | 785 | `stl` | done | core/src/x40 | modes/x40a |
 | Broadcast Radio | DARC | 865 | `darc` | done | core/src/x40 | modes/x40a |
 | Broadcast Radio | AM modulation monitor | 890 | `ammon` | done | core/src/x40 | modes/x40a |
-| Aircraft Datalinks | ADS-B | 11 | `adsb` | done | core/src/adsb | no coherent slicer |
+| Aircraft Datalinks | ADS-B | 11 | `adsb` | done | core/src/adsb | coherent slicer with sequence estimation; no separation of two replies |
 | Aircraft Datalinks | Mode A/C | 142 | `mode_a_c` | done | core/src/modeac | modes/vdl2 |
-| Aircraft Datalinks | ACARS | 16 | `acars` | done | core/src/acars | no multi-block reassembly |
+| Aircraft Datalinks | ACARS | 16 | `acars` | done | core/src/acars | multi-block reassembly |
 | Aircraft Datalinks | VDL2 | 27 | `vdl2` | done | core/src/vdl2 | modes/vdl2 |
 | Aircraft Datalinks | VDL4 | 82 | `vdl4` | done | core/src/vdl4 | modes/vdl2 |
 | Aircraft Datalinks | VDL3 | 640 | `vdl3` | done | core/src/vdl3 | modes/vdl2 |
@@ -80,7 +80,7 @@ The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C
 | Drones & Light Aviation | FLARM | 66 | `flarm` | done | core/src/flarm | modes/dji |
 | Drones & Light Aviation | PilotAware P3i | 909 | `pilotaware_p3i` | done | core/src/p3i | modes/dji |
 | Drones & Light Aviation | DJI drones | 68 | `dji_drones` | done | core/src/dji | modes/dji |
-| Maritime | AIS | 14 | `ais` | done | core/src/ais | no collision cancelling or satellite mode |
+| Maritime | AIS | 14 | `ais` | done | core/src/ais | collision cancelling, satellite mode without the TLE Doppler hints |
 | Maritime | VDES | 63 | `vdes` | done | core/src/vdes | modes/marine |
 | Maritime | NAVTEX | 15 | `navtex` | done | core/src/marine | modes/marine |
 | Maritime | DSC | 15 | `dsc` | done | core/src/marine | modes/marine |
