@@ -9,9 +9,8 @@
 //! instance.
 
 use crate::manifest::{ModeEntry, check_value};
-use crate::runtime::{Code, FUEL_CALL, FUEL_OPEN, Guest};
+use crate::runtime::{Arg, Code, FUEL_CALL, FUEL_OPEN, Guest};
 use onair_core::{Complex32, Error, ModeId, Param, Receiver, Result, RxOutput, RxStatus};
-use wasmi::TypedFunc;
 
 /// Complex samples per call of the plugin.
 const CHUNK: usize = 4096;
@@ -29,7 +28,8 @@ pub struct WasmReceiver {
     index: usize,
     id: ModeId,
     guest: Option<Guest>,
-    process: Option<TypedFunc<(i32, i32), ()>>,
+    /// True when the plugin runs and has `onair_mode_process`.
+    process: bool,
     /// Why the plugin does not run; empty when it runs.
     error: String,
     params: Vec<Param>,
@@ -59,7 +59,7 @@ impl WasmReceiver {
             entry,
             index,
             guest: None,
-            process: None,
+            process: false,
             error: String::new(),
             params,
             tuning: (0.0, 0.0),
@@ -78,12 +78,12 @@ impl WasmReceiver {
 
     fn start(&mut self) {
         self.guest = None;
-        self.process = None;
+        self.process = false;
         self.error.clear();
         match self.open() {
-            Ok(g) => {
-                self.process = g.func("onair_mode_process");
-                if self.process.is_none() {
+            Ok(mut g) => {
+                self.process = g.has("onair_mode_process");
+                if !self.process {
                     self.error = "the plugin does not export onair_mode_process".into();
                 }
                 self.guest = Some(g);
@@ -94,12 +94,12 @@ impl WasmReceiver {
 
     fn open(&self) -> std::result::Result<Guest, String> {
         let mut g = self.code.instance(self.id)?;
+        let args = [
+            Arg::I32(self.index as i32),
+            Arg::F64(self.entry.sample_rate),
+        ];
         let rc = g
-            .call::<(i32, f64), i32>(
-                "onair_mode_open",
-                (self.index as i32, self.entry.sample_rate),
-                FUEL_OPEN,
-            )?
+            .call("onair_mode_open", &args, FUEL_OPEN)?
             .ok_or("the plugin does not export onair_mode_open")?;
         if rc != 0 {
             return Err(format!("onair_mode_open gave the error {rc}"));
@@ -107,14 +107,15 @@ impl WasmReceiver {
         for p in &self.params {
             send_param(&mut g, &p.key, &p.value)?;
         }
-        g.call::<(f64, f64), ()>("onair_mode_tuning", self.tuning, FUEL_CALL)?;
+        let tuning = [Arg::F64(self.tuning.0), Arg::F64(self.tuning.1)];
+        g.call("onair_mode_tuning", &tuning, FUEL_CALL)?;
         Ok(g)
     }
 
     fn fail(&mut self, why: String) {
         log::warn!("plugin mode {}: {why}", self.id);
         self.error = why;
-        self.process = None;
+        self.process = false;
     }
 
     /// Runs `f` on the instance when the plugin runs; an error stops the plugin.
@@ -143,11 +144,8 @@ fn send_param(g: &mut Guest, key: &str, value: &str) -> std::result::Result<i32,
     let vp = g.buffer(BUF_VALUE, value.len())?;
     g.write(kp, key.as_bytes())?;
     g.write(vp, value.as_bytes())?;
-    let args = (kp as i32, key.len() as i32, vp as i32, value.len() as i32);
-    Ok(
-        g.call::<(i32, i32, i32, i32), i32>("onair_mode_param", args, FUEL_CALL)?
-            .unwrap_or(0),
-    )
+    let args = [kp as i32, key.len() as i32, vp as i32, value.len() as i32].map(Arg::I32);
+    Ok(g.call("onair_mode_param", &args, FUEL_CALL)?.unwrap_or(0))
 }
 
 impl Receiver for WasmReceiver {
@@ -165,7 +163,9 @@ impl Receiver for WasmReceiver {
             .filter(|p| p.is_finite())
             .sum::<f64>();
         self.level_db = (10.0 * (power / iq.len() as f64).max(1e-12).log10()) as f32;
-        let Some(process) = self.process else { return };
+        if !self.process {
+            return;
+        }
         for chunk in iq.chunks(CHUNK) {
             self.scratch.clear();
             for c in chunk {
@@ -183,7 +183,8 @@ impl Receiver for WasmReceiver {
             self.with_guest(|g| {
                 let p = g.buffer(BUF_IQ, scratch.len())?;
                 g.write(p, &scratch)?;
-                g.run(&process, (p as i32, chunk.len() as i32), fuel)
+                let args = [Arg::I32(p as i32), Arg::I32(chunk.len() as i32)];
+                g.call("onair_mode_process", &args, fuel).map(|_| ())
             });
             self.scratch = scratch;
             if !self.error.is_empty() {
@@ -215,8 +216,7 @@ impl Receiver for WasmReceiver {
         }
         self.with_guest(|g| {
             g.host().out.forget();
-            g.call::<(), ()>("onair_mode_reset", (), FUEL_CALL)
-                .map(|_| ())
+            g.call("onair_mode_reset", &[], FUEL_CALL).map(|_| ())
         });
     }
 
@@ -249,17 +249,18 @@ impl Receiver for WasmReceiver {
         }
         self.tuning = (center, offset);
         self.with_guest(|g| {
-            g.call::<(f64, f64), ()>("onair_mode_tuning", (center, offset), FUEL_CALL)
-                .map(|_| ())
+            g.call(
+                "onair_mode_tuning",
+                &[Arg::F64(center), Arg::F64(offset)],
+                FUEL_CALL,
+            )
+            .map(|_| ())
         });
     }
 
     fn flush(&mut self) -> RxOutput {
         let mut out = RxOutput::default();
-        self.with_guest(|g| {
-            g.call::<(), ()>("onair_mode_flush", (), FUEL_OPEN)
-                .map(|_| ())
-        });
+        self.with_guest(|g| g.call("onair_mode_flush", &[], FUEL_OPEN).map(|_| ()));
         self.take_output(&mut out);
         out
     }

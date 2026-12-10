@@ -17,9 +17,9 @@ another plugin). The plugin itself contains no speech codec.
 
 - On the DMR test signal and on a DMR recording (2.4 Msps, two channels), the plugin gives the same decodes, tables,
   status and voice samples as the built-in mode (`crates/onair-plugin/tests/dmr.rs`).
-- Speed, release build, x86-64: 12 s of signal in 4.9 s. The built-in mode needs 0.14 s. The plugin is 36 times
-  slower, because its code runs in an interpreter. On a small board this plugin is too slow for real time: use the
-  built-in mode there.
+- Speed, release build, x86-64, 12 s of signal: the built-in mode needs 0.14 s, the plugin 0.36 s with the JIT
+  compiler (x86-64 and ARM64) and 5.0 s with the interpreter (the other targets). With the interpreter this plugin
+  is too slow for real time on a small board: use the built-in mode there.
 
 ## Build and install
 

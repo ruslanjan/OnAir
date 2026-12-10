@@ -261,8 +261,9 @@ pub fn report(set: &PluginSet) -> String {
     });
     for p in &set.plugins {
         let m = &p.manifest;
+        let runtime = p.code.as_ref().map_or("no code", |c| c.runtime().name());
         s.push_str(&format!(
-            "  {} {} - {} ({})\n",
+            "  {} {} - {} ({}; {runtime})\n",
             m.id,
             m.version,
             m.name,

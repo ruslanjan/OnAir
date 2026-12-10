@@ -28,7 +28,6 @@ fn feed(rx: &mut WasmReceiver, samples: usize) -> RxOutput {
     out
 }
 
-#[test]
 fn a_loop_without_an_end_is_stopped() {
     let (_t, mut rx) =
         receiver(r#"(func (export "onair_mode_process") (param i32 i32) (loop $l (br $l)))"#);
@@ -53,7 +52,6 @@ fn a_loop_without_an_end_is_stopped() {
     assert!(!rx.error().is_empty());
 }
 
-#[test]
 fn a_trap_stops_only_the_plugin() {
     let (_t, mut rx) =
         receiver(r#"(func (export "onair_mode_process") (param i32 i32) (unreachable))"#);
@@ -73,7 +71,6 @@ fn a_trap_stops_only_the_plugin() {
     assert!(!rx.error().is_empty());
 }
 
-#[test]
 fn a_bad_pointer_to_the_host_stops_the_plugin() {
     let (_t, mut rx) = receiver(
         r#"(func (export "onair_mode_process") (param i32 i32)
@@ -90,7 +87,6 @@ fn a_bad_pointer_to_the_host_stops_the_plugin() {
     assert!(rx.error().contains("outside its memory"), "{}", rx.error());
 }
 
-#[test]
 fn memory_and_output_have_limits() {
     // each call asks for 16 MiB more; the manifest permits 32 MiB. The plugin sees -1 and reports it.
     let (_t, mut rx) = receiver(
@@ -123,7 +119,6 @@ fn memory_and_output_have_limits() {
     assert_eq!(rx.status().decodes, 256);
 }
 
-#[test]
 fn files_that_are_not_plugins_are_refused() {
     let t = TempDir::new("refuse");
     let ok = wat_plugin(r#"(func (export "onair_mode_process") (param i32 i32))"#);
@@ -160,7 +155,6 @@ fn files_that_are_not_plugins_are_refused() {
     assert_eq!(load("m", sig, None), "");
 }
 
-#[test]
 fn a_codec_that_fails_gives_silence() {
     let t = TempDir::new("codec");
     let body = r#"(func (export "onair_codec_open") (param i32) (result i32) (i32.const 0))
@@ -199,7 +193,6 @@ impl SpeechCodecs for Fake {
     }
 }
 
-#[test]
 fn a_mode_can_use_a_codec_of_the_program() {
     let _codecs = onair_core::codec::install_local(Arc::new(Fake));
     // The plugin opens the codec "fake", decodes the two bytes "BC" to address 64 and
@@ -220,7 +213,6 @@ fn a_mode_can_use_a_codec_of_the_program() {
     assert_eq!(out.text[0].channel, "plugin");
 }
 
-#[test]
 fn the_first_folder_wins_and_the_rest_is_reported() {
     let (a, b) = (TempDir::new("first"), TempDir::new("second"));
     let ok = wat_plugin(r#"(func (export "onair_mode_process") (param i32 i32))"#);
@@ -259,3 +251,14 @@ fn the_first_folder_wins_and_the_rest_is_reported() {
         "{text}"
     );
 }
+
+on_each_runtime!(
+    a_loop_without_an_end_is_stopped
+    a_trap_stops_only_the_plugin
+    a_bad_pointer_to_the_host_stops_the_plugin
+    memory_and_output_have_limits
+    files_that_are_not_plugins_are_refused
+    a_codec_that_fails_gives_silence
+    a_mode_can_use_a_codec_of_the_program
+    the_first_folder_wins_and_the_rest_is_reported
+);

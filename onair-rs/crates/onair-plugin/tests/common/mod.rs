@@ -231,3 +231,30 @@ pub fn c_example_plugin() -> Option<PathBuf> {
     std::fs::copy(src.join("plugin.toml"), dir.join("plugin.toml")).unwrap();
     Some(dir)
 }
+
+/// Makes two tests from each named function: one on the JIT runtime (when this build has
+/// it) and one on the interpreter.
+#[macro_export]
+macro_rules! on_each_runtime {
+    ($($name:ident)*) => {
+        $(
+            mod $name {
+                use onair_plugin::Runtime;
+
+                #[test]
+                fn jit() {
+                    if Runtime::available().contains(&Runtime::Jit) {
+                        Runtime::set_for_thread(Some(Runtime::Jit));
+                        super::$name();
+                    }
+                }
+
+                #[test]
+                fn interpreter() {
+                    Runtime::set_for_thread(Some(Runtime::Interpreter));
+                    super::$name();
+                }
+            }
+        )*
+    };
+}

@@ -36,8 +36,19 @@ Contents of this document:
 
 ## 1. Why WebAssembly
 
-The code of a plugin is a WebAssembly module. The program runs it in an interpreter (the `wasmi` crate, Rust only).
-Three methods were compared:
+The code of a plugin is a WebAssembly module. The program runs it in a sandbox, with one of two runtimes:
+
+| Runtime | Targets | Speed |
+|---|---|---|
+| JIT compiler (`wasmtime`): the plugin code becomes machine code when the plugin is loaded | x86-64 and ARM64 (Windows, Linux, macOS, 64-bit ARM boards and phones) | About 2 times slower than built-in code |
+| Interpreter (`wasmi`, Rust only) | All targets. It is the only runtime on 32-bit ARM. | 25 to 40 times slower than built-in code |
+
+The plugin file is the same for the two runtimes. The program uses the JIT compiler where the build has it. If the
+JIT compiler cannot take a plugin, the program tries the interpreter. The environment variable
+`RUSTYAIRSDR_PLUGIN_RUNTIME=interpreter` (or `jit`) selects the runtime; `rustyairsdr-cli --list-plugins` shows the
+runtime of each plugin.
+
+Three methods were compared before WebAssembly was selected:
 
 | | Native library with a C ABI (`.dll`, `.so`) | Separate program (pipes) | WebAssembly module |
 |---|---|---|---|
@@ -47,28 +58,26 @@ Three methods were compared:
 | Access to files, network, memory of the program | Full | Full (as a program of the user) | **None** |
 | Android | The system limits native code from data folders | The system does not let an app start downloaded programs | **Works: the file is data** |
 | `unsafe` code in the host | Necessary | Not necessary | **Not necessary** |
-| Speed | Full | Full, but each sample block is copied through a pipe | Slower than native code (see below) |
+| Speed | Full | Full, but each sample block is copied through a pipe | About half of full speed with the JIT compiler; much slower with the interpreter (see below) |
 | Languages | C, C++, Rust | All | Rust, C, C++, Zig and others that compile to WebAssembly |
 
 Stability has priority in this project, and the program must run on small single-board computers and on phones.
-Thus WebAssembly is the plugin format. The cost is speed: an interpreter is slower than native code.
-These values were measured with the release build on an x86-64 server (not on an ARM board):
+Thus WebAssembly is the plugin format. These values were measured with the release build on an x86-64 server (not
+on an ARM board):
 
-| Plugin | Signal | Built-in code | Plugin | Result |
+| Plugin | Signal | Built-in code | JIT compiler | Interpreter |
 |---|---|---|---|---|
-| Example tone burst finder | 10 s at 48 kHz | - | 0.04 s | 250 times faster than real time |
-| DMR receiver (`plugins/example-dmr`, the same code as the built-in mode) | 12 s at 48 kHz | 0.14 s | 4.9 s | 36 times slower than built-in; 2.4 times faster than real time |
+| Example tone burst finder | 10 s at 48 kHz | - | 0.004 s | 0.04 s |
+| DMR receiver (`plugins/example-dmr`, the same code as the built-in mode) | 12 s at 48 kHz | 0.14 s | 0.36 s | 5.0 s |
 
-Thus a light mode, a speech codec or a slow data mode is good as a plugin. A heavy mode such as DMR runs in real
-time on a desktop computer, but it is too slow as a plugin on a small board. Such a mode is better as a built-in
-mode crate (`modes/`). The interface does not depend on the interpreter: a faster runtime (a JIT compiler) can
-replace it later and the same plugin files continue to work. In a test, the JIT runtime `wasmtime` ran the DMR
-plugin in 0.27 s (2 times slower than built-in).
+With the JIT compiler, a heavy mode such as DMR is a good plugin on a 64-bit computer or board. With the
+interpreter (32-bit ARM), a light mode, a speech codec or a slow data mode is good as a plugin, but a heavy mode is
+too slow for real time on a small board: such a mode is better as a built-in mode crate (`modes/`).
 
-The interpreter was preferred to a compiler (JIT) runtime: it is small, it has no `unsafe` code in the host, and it
-runs on each target of the program, 32-bit ARM included.
-The interpreter is built with its portable (loop) dispatch. Its faster dispatch needs a compiler optimisation that
-is not guaranteed; without it, a long loop in a plugin overflowed the stack of the program in a test build.
+The JIT compiler has a cost: about 55 more crates in the build, and a compile step when a plugin is loaded (0.4 s
+for the DMR plugin). The interpreter is built with its portable (loop) dispatch. Its faster dispatch needs a
+compiler optimisation that is not guaranteed; without it, a long loop in a plugin overflowed the stack of the
+program in a test build.
 
 ## 2. Quick start
 

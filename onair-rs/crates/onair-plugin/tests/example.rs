@@ -38,7 +38,6 @@ fn offset_hz(d: &onair_core::Decode) -> f64 {
         .unwrap()
 }
 
-#[test]
 fn manifest_of_the_example() {
     let Some(p) = load() else { return };
     let m = &p.manifest;
@@ -56,7 +55,6 @@ fn manifest_of_the_example() {
     assert_eq!(m.signatures[0].bands, [(433.05, 434.79)]);
 }
 
-#[test]
 fn mode_finds_the_bursts_and_their_frequency() {
     let Some(p) = load() else { return };
     // 2 s: 10 bursts at +3000 Hz, 20 dB above the noise in 48 kHz
@@ -96,7 +94,6 @@ fn mode_finds_the_bursts_and_their_frequency() {
     );
 }
 
-#[test]
 fn settings_are_checked_and_reach_the_plugin() {
     let Some(p) = load() else { return };
     let mut rx = p.receiver(0).unwrap();
@@ -124,7 +121,6 @@ fn settings_are_checked_and_reach_the_plugin() {
     );
 }
 
-#[test]
 fn bad_samples_do_no_harm() {
     let Some(p) = load() else { return };
     let mut rx = p.receiver(0).unwrap();
@@ -138,7 +134,6 @@ fn bad_samples_do_no_harm() {
     assert!(rx.status().level_db.is_finite());
 }
 
-#[test]
 fn codec_decodes_mu_law() {
     let Some(p) = load() else { return };
     let mut d = p.decoder(0).unwrap();
@@ -157,7 +152,6 @@ fn codec_decodes_mu_law() {
     assert!(p.decoder(1).is_err());
 }
 
-#[test]
 fn set_gives_modes_codecs_and_signatures() {
     let Some(dir) = example_plugin() else { return };
     let dirs = vec![PluginDir {
@@ -197,7 +191,6 @@ fn set_gives_modes_codecs_and_signatures() {
     );
 }
 
-#[test]
 fn c_example_reports_a_carrier() {
     let Some(dir) = common::c_example_plugin() else {
         return;
@@ -220,8 +213,7 @@ fn c_example_reports_a_carrier() {
     assert!(rx.status().locked && rx.status().snr_db.is_none());
 }
 
-/// Not a pass / fail test of speed: it prints how fast the interpreter runs the example mode.
-#[test]
+/// Not a pass / fail test of speed: it prints how fast each runtime runs the example mode.
 fn speed_of_the_example_mode() {
     let Some(p) = load() else { return };
     let iq = bursts(10.0, 3000.0, 0.1);
@@ -231,7 +223,19 @@ fn speed_of_the_example_mode() {
     let secs = t.elapsed().as_secs_f64();
     assert_eq!(out.decodes.len(), 50);
     println!(
-        "example mode: 10 s of 48 kHz IQ in {secs:.3} s ({:.1} x real time)",
+        "example mode ({}): 10 s of 48 kHz IQ in {secs:.3} s ({:.1} x real time)",
+        onair_plugin::Runtime::selected().name(),
         10.0 / secs
     );
 }
+
+on_each_runtime!(
+    manifest_of_the_example
+    mode_finds_the_bursts_and_their_frequency
+    settings_are_checked_and_reach_the_plugin
+    bad_samples_do_no_harm
+    codec_decodes_mu_law
+    set_gives_modes_codecs_and_signatures
+    c_example_reports_a_carrier
+    speed_of_the_example_mode
+);

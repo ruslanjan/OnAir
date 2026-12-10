@@ -10,11 +10,13 @@
 //! * speech codecs: decoders for coded voice frames ([`WasmDecoder`]);
 //! * signatures: rows of the signal identifier (data only, no code).
 //!
-//! The code of a plugin runs in an interpreter (`wasmi`), not as native
-//! code. The same file runs on Windows, Linux, macOS, ARM boards and
-//! Android. A plugin cannot read files, use the network or touch the memory
-//! of the program, and a plugin that fails or hangs is stopped without harm
-//! to the program. This crate has no `unsafe` code.
+//! The code of a plugin is not native code: it is a WebAssembly module in
+//! a sandbox. On x86-64 and ARM64 a JIT compiler runs it (`wasmtime`), on
+//! the other targets an interpreter (`wasmi`); see [`Runtime`]. The same
+//! file runs on Windows, Linux, macOS, ARM boards and Android. A plugin
+//! cannot read files, use the network or touch the memory of the program,
+//! and a plugin that fails or hangs is stopped without harm to the
+//! program. This crate has no `unsafe` code.
 //!
 //! The app and the CLI call [`install_system`] one time at the start,
 //! before they use the mode list.
@@ -22,7 +24,6 @@
 #![forbid(unsafe_code)]
 
 pub mod codec;
-mod host_api;
 pub mod manifest;
 pub mod mode;
 mod output;
@@ -35,5 +36,5 @@ pub use codec::WasmDecoder;
 pub use manifest::{ABI, Manifest};
 pub use mode::WasmReceiver;
 pub use paths::{PluginDir, system_dirs, user_plugin_dir};
-pub use runtime::Code;
+pub use runtime::{Code, RUNTIME_ENV, Runtime};
 pub use set::{Plugin, PluginSet, Rejected, install_system, installed, report};

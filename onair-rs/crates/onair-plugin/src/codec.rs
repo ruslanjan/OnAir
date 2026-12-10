@@ -6,11 +6,9 @@
 //! (an empty frame); it cannot stop the program, which a codec in a native
 //! library can.
 
-use crate::host_api::MAX_PCM;
-use crate::runtime::{Code, FUEL_OPEN, Guest};
+use crate::runtime::{Arg, Code, FUEL_OPEN, Guest, MAX_PCM};
 use onair_core::ModeId;
 use onair_core::codec::SpeechDecoder;
-use wasmi::TypedFunc;
 
 /// Fuel for one frame.
 const FUEL_FRAME: u64 = 100_000_000;
@@ -22,7 +20,6 @@ const BUF_OUT: usize = 1;
 /// One decoder of a plugin codec.
 pub struct WasmDecoder {
     guest: Guest,
-    decode: TypedFunc<(i32, i32, i32, i32), i32>,
     rate: u32,
     raw: Vec<u8>,
     name: String,
@@ -33,17 +30,16 @@ impl WasmDecoder {
     pub fn open(code: &Code, index: usize, id: &str, rate: u32) -> Result<WasmDecoder, String> {
         let mut guest = code.instance(ModeId("codec"))?;
         let rc = guest
-            .call::<i32, i32>("onair_codec_open", index as i32, FUEL_OPEN)?
+            .call("onair_codec_open", &[Arg::I32(index as i32)], FUEL_OPEN)?
             .ok_or("the plugin does not export onair_codec_open")?;
         if rc != 0 {
             return Err(format!("onair_codec_open gave the error {rc}"));
         }
-        let decode = guest
-            .func("onair_codec_decode")
-            .ok_or("the plugin does not export onair_codec_decode")?;
+        if !guest.has("onair_codec_decode") {
+            return Err("the plugin does not export onair_codec_decode".into());
+        }
         Ok(WasmDecoder {
             guest,
-            decode,
             rate,
             raw: Vec::new(),
             name: id.to_owned(),
@@ -55,9 +51,11 @@ impl WasmDecoder {
         let inp = self.guest.buffer(BUF_IN, coded.len())?;
         let out = self.guest.buffer(BUF_OUT, MAX_PCM * 2)?;
         self.guest.write(inp, coded)?;
-        let args = (inp as i32, coded.len() as i32, out as i32, MAX_PCM as i32);
-        let decode = self.decode;
-        let n = self.guest.run(&decode, args, FUEL_FRAME)?;
+        let args = [inp as i32, coded.len() as i32, out as i32, MAX_PCM as i32].map(Arg::I32);
+        let n = self
+            .guest
+            .call("onair_codec_decode", &args, FUEL_FRAME)?
+            .unwrap_or(0);
         let n = (n.max(0) as usize).min(MAX_PCM);
         self.raw.resize(n * 2, 0);
         self.guest.read(out, &mut self.raw)?;

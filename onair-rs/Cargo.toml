@@ -132,6 +132,9 @@ log = "0.4"
 # needs an optimisation of the compiler that is not guaranteed. With the "ci" profile it was not done, and a long
 # loop in a plugin overflowed the stack of the program. The portable dispatch is a loop: slower, always safe.
 wasmi = { version = "2.0.5", default-features = false, features = ["std", "validate", "portable-dispatch"] }
+# wasmtime: the WebAssembly JIT compiler of the Bytecode Alliance (Apache-2.0 WITH LLVM-exception). Only the
+# compiler (Cranelift) and the runtime: no WASI, no async, no cache, no component model, no threads.
+wasmtime = { version = "51.0.1", default-features = false, features = ["cranelift", "runtime", "std"] }
 toml = "1.2.3"
 wat = "1.264.0"
 env_logger = "0.11"

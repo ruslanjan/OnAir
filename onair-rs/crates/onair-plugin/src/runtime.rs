@@ -6,6 +6,14 @@
 //! speech decoder gets its own instance (its own memory), so the plugin can
 //! keep its state in global variables and two channels never share state.
 //!
+//! There are two runtimes ([`Runtime`]):
+//! * the JIT compiler (`wasmtime`), on x86-64 and ARM64: the code of the
+//!   plugin becomes machine code, about 2 times slower than built-in code;
+//! * the interpreter (`wasmi`), on each target: small, much slower.
+//!
+//! The same text (`vm_guest.rs`, `vm_host.rs`) is compiled for each of
+//! them, so the two have the same limits and the same host functions.
+//!
 //! The limits that keep the program safe from a bad plugin:
 //! * memory: an instance cannot grow above `memory_mb` of the manifest;
 //! * time: each call gets a quantity of "fuel" (one unit is about one
@@ -14,14 +22,10 @@
 //! * a trap (a bad memory access, a division by zero, `unreachable`) stops
 //!   only the instance. The program continues.
 
-use crate::host_api;
 use crate::output::Pending;
 use onair_core::ModeId;
 use onair_core::codec::SpeechDecoder;
-use wasmi::{
-    Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder,
-    TrapCode, TypedFunc, WasmParams, WasmResults,
-};
+use std::sync::Arc;
 
 /// The largest WebAssembly file, bytes.
 pub const MAX_WASM: u64 = 16 << 20;
@@ -29,10 +33,64 @@ pub const MAX_WASM: u64 = 16 << 20;
 pub const FUEL_OPEN: u64 = 400_000_000;
 /// Fuel for a short call (a setting, a reset, the tuning).
 pub const FUEL_CALL: u64 = 50_000_000;
+/// The most PCM samples that one coded frame gives.
+pub const MAX_PCM: usize = 16_000;
+/// The environment variable that selects the runtime: `jit` or `interpreter`.
+pub const RUNTIME_ENV: &str = "RUSTYAIRSDR_PLUGIN_RUNTIME";
+
+/// How the code of a plugin runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runtime {
+    /// Compiled to machine code (x86-64 and ARM64 only).
+    Jit,
+    /// Interpreted (each target).
+    Interpreter,
+}
+
+impl Runtime {
+    /// The runtimes of this build, the default first.
+    pub fn available() -> &'static [Runtime] {
+        if cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
+            &[Runtime::Jit, Runtime::Interpreter]
+        } else {
+            &[Runtime::Interpreter]
+        }
+    }
+
+    /// The runtime for this run: the value of `RUSTYAIRSDR_PLUGIN_RUNTIME` when this
+    /// build has that runtime, else the default of the build.
+    pub fn selected() -> Runtime {
+        if let Some(r) = FOR_THREAD.with(std::cell::Cell::get) {
+            return r;
+        }
+        let want = std::env::var(RUNTIME_ENV).unwrap_or_default();
+        *Runtime::available()
+            .iter()
+            .find(|r| r.name() == want.trim())
+            .unwrap_or(&Runtime::available()[0])
+    }
+
+    /// Sets the runtime for the plugins that this thread loads from now on (None: the usual
+    /// selection). For tests, which run the same plugin on each runtime.
+    pub fn set_for_thread(runtime: Option<Runtime>) {
+        FOR_THREAD.with(|c| c.set(runtime.filter(|r| Runtime::available().contains(r))));
+    }
+
+    /// `jit` or `interpreter`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Runtime::Jit => "jit",
+            Runtime::Interpreter => "interpreter",
+        }
+    }
+}
+
+thread_local! {
+    static FOR_THREAD: std::cell::Cell<Option<Runtime>> = const { std::cell::Cell::new(None) };
+}
 
 /// The data of the host that belongs to one instance.
 pub struct Host {
-    limits: StoreLimits,
     pub out: Pending,
     /// The name of the plugin, for the log.
     pub name: String,
@@ -42,38 +100,91 @@ pub struct Host {
     pub decoders: Vec<Option<Box<dyn SpeechDecoder>>>,
 }
 
+/// An argument of a function of the plugin.
+#[derive(Debug, Clone, Copy)]
+pub enum Arg {
+    I32(i32),
+    F64(f64),
+}
+
+/// One instance of a plugin module, in the one or the other runtime.
+pub trait GuestApi: Send {
+    fn host(&mut self) -> &mut Host;
+    /// What the plugin reported and the receiver has not taken yet.
+    fn out(&self) -> &Pending;
+    /// Why the instance stopped, if it did.
+    fn dead(&self) -> Option<&str>;
+    /// True when the plugin exports a function with this name.
+    fn has(&mut self, name: &str) -> bool;
+    /// Calls an exported function with a fuel limit. `Ok(None)`: the plugin does not
+    /// export it. `Ok(Some(x))`: its `i32` result, or 0 when it has no result. After an
+    /// error the instance is dead.
+    fn call(&mut self, name: &str, args: &[Arg], fuel: u64) -> Result<Option<i32>, String>;
+    /// The pointer of buffer number `slot` in the memory of the plugin, with room for
+    /// `bytes`. The plugin gives the memory (`onair_alloc`); a buffer that is too small
+    /// is replaced.
+    fn buffer(&mut self, slot: usize, bytes: usize) -> Result<u32, String>;
+    /// Copies bytes into the memory of the plugin.
+    fn write(&mut self, ptr: u32, data: &[u8]) -> Result<(), String>;
+    /// Copies bytes from the memory of the plugin.
+    fn read(&self, ptr: u32, out: &mut [u8]) -> Result<(), String>;
+}
+
+/// One instance of a plugin module.
+pub type Guest = Box<dyn GuestApi>;
+
+/// The checked module of a plugin, in the one or the other runtime.
+pub trait CodeApi: Send + Sync {
+    /// True when the module exports a function with this name.
+    fn exports(&self, name: &str) -> bool;
+    /// A new instance with its own memory.
+    fn instance(&self, mode: ModeId) -> Result<Guest, String>;
+}
+
 /// The checked module of a plugin; cheap to copy.
 #[derive(Clone)]
 pub struct Code {
-    engine: Engine,
-    module: Module,
-    linker: std::sync::Arc<Linker<Host>>,
-    memory_bytes: usize,
-    name: String,
+    inner: Arc<dyn CodeApi>,
+    runtime: Runtime,
 }
 
 impl Code {
-    /// Checks the bytes of a WebAssembly file. `name` is the plugin id.
+    /// Checks the bytes of a WebAssembly file for the runtime of this run
+    /// ([`Runtime::selected`]). `name` is the plugin id. When the JIT runtime cannot
+    /// take the file, the interpreter is tried.
     pub fn new(name: &str, wasm: &[u8], memory_mb: u32) -> Result<Code, String> {
-        let mut config = Config::default();
-        config.consume_fuel(true);
-        let engine = Engine::new(&config);
-        let module = Module::new(&engine, wasm)
-            .map_err(|e| format!("the WebAssembly file is not valid: {e}"))?;
-        let mut linker = <Linker<Host>>::new(&engine);
-        host_api::define(&mut linker).map_err(|e| format!("host functions: {e}"))?;
-        let linker = std::sync::Arc::new(linker);
-        let code = Code {
-            engine,
-            module,
-            linker,
-            memory_bytes: (memory_mb as usize) << 20,
-            name: name.to_owned(),
+        let first = Runtime::selected();
+        match Code::with_runtime(name, wasm, memory_mb, first) {
+            Err(e) if first == Runtime::Jit => {
+                log::warn!(
+                    "plugin {name}: the JIT runtime did not take it ({e}); the interpreter is tried"
+                );
+                Code::with_runtime(name, wasm, memory_mb, Runtime::Interpreter)
+            }
+            r => r,
+        }
+    }
+
+    /// As [`Code::new`], for one runtime.
+    pub fn with_runtime(
+        name: &str,
+        wasm: &[u8],
+        memory_mb: u32,
+        runtime: Runtime,
+    ) -> Result<Code, String> {
+        let bytes = (memory_mb as usize) << 20;
+        let inner: Arc<dyn CodeApi> = match runtime {
+            #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+            Runtime::Jit => Arc::new(jit::VmCode::new(name, wasm, bytes)?),
+            #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+            Runtime::Jit => return Err("this build has no JIT runtime".into()),
+            Runtime::Interpreter => Arc::new(interp::VmCode::new(name, wasm, bytes)?),
         };
+        let code = Code { inner, runtime };
         // An instance must start one time, else the file is of no use.
         let mut g = code.instance(ModeId("plugin"))?;
         let abi = g
-            .call::<(), i32>("onair_abi", (), FUEL_CALL)?
+            .call("onair_abi", &[], FUEL_CALL)?
             .ok_or("it does not export the function onair_abi")?;
         if abi != crate::manifest::ABI as i32 {
             return Err(format!(
@@ -84,165 +195,117 @@ impl Code {
         Ok(code)
     }
 
+    /// The runtime that runs this module.
+    pub fn runtime(&self) -> Runtime {
+        self.runtime
+    }
+
     /// True when the module exports a function with this name.
     pub fn exports(&self, name: &str) -> bool {
-        self.module
-            .get_export(name)
-            .is_some_and(|e| e.func().is_some())
+        self.inner.exports(name)
     }
 
     /// A new instance with its own memory.
     pub fn instance(&self, mode: ModeId) -> Result<Guest, String> {
-        let limits = StoreLimitsBuilder::new()
-            .memory_size(self.memory_bytes)
-            .memories(1)
-            .tables(4)
-            .table_elements(1 << 20)
-            .instances(1)
-            .build();
-        let host = Host {
-            limits,
-            out: Pending::default(),
-            name: self.name.clone(),
-            mode,
-            decoders: Vec::new(),
-        };
-        let mut store = Store::new(&self.engine, host);
-        store.limiter(|h| &mut h.limits);
-        store.set_fuel(FUEL_OPEN).map_err(|e| e.to_string())?;
-        let instance = self
-            .linker
-            .instantiate_and_start(&mut store, &self.module)
-            .map_err(|e| format!("it did not start: {}", explain(&e)))?;
-        let memory = instance
-            .get_export(&store, "memory")
-            .and_then(|e| e.into_memory())
-            .ok_or("it does not export its memory (\"memory\")")?;
-        let alloc = instance
-            .get_typed_func::<i32, i32>(&store, "onair_alloc")
-            .map_err(|_| "it does not export the function onair_alloc")?;
-        let mut g = Guest {
-            store,
-            instance,
-            memory,
-            alloc,
-            buffers: Vec::new(),
-            dead: None,
-        };
-        // the start function of a C library, when there is one
-        g.call::<(), ()>("_initialize", (), FUEL_OPEN)?;
-        Ok(g)
+        self.inner.instance(mode)
     }
 }
 
-/// A short text for an error of the interpreter.
-pub fn explain(e: &wasmi::Error) -> String {
-    match e.as_trap_code() {
-        Some(TrapCode::OutOfFuel) => {
-            "it used too much processor time in one call (a loop without an end?)".into()
-        }
-        Some(TrapCode::StackOverflow) => "its call stack became too deep".into(),
-        Some(t) => format!("it stopped with a trap: {t}"),
-        None => e.to_string(),
+/// The interpreter (`wasmi`).
+mod interp {
+    use wasmi as vm;
+
+    fn engine() -> Result<vm::Engine, String> {
+        let mut config = vm::Config::default();
+        config.consume_fuel(true);
+        Ok(vm::Engine::new(&config))
     }
+
+    fn instantiate(
+        linker: &vm::Linker<State>,
+        store: &mut vm::Store<State>,
+        module: &vm::Module,
+    ) -> Result<vm::Instance, vm::Error> {
+        linker.instantiate_and_start(store, module)
+    }
+
+    fn host_err(message: &'static str) -> vm::Error {
+        vm::Error::new(message)
+    }
+
+    /// A short text for an error of the runtime.
+    fn explain(e: &vm::Error) -> String {
+        match e.as_trap_code() {
+            Some(vm::TrapCode::OutOfFuel) => super::TOO_LONG.into(),
+            Some(vm::TrapCode::StackOverflow) => super::TOO_DEEP.into(),
+            Some(t) => format!("it stopped with a trap: {t}"),
+            None => e.to_string(),
+        }
+    }
+
+    fn val(a: &super::Arg) -> vm::Val {
+        match *a {
+            super::Arg::I32(x) => vm::Val::I32(x),
+            super::Arg::F64(x) => vm::Val::F64(x.into()),
+        }
+    }
+
+    fn as_i32(v: &vm::Val) -> Option<i32> {
+        v.i32()
+    }
+
+    include!("vm_guest.rs");
+    include!("vm_host.rs");
 }
 
-/// One instance of a plugin module.
-pub struct Guest {
-    store: Store<Host>,
-    instance: Instance,
-    memory: Memory,
-    alloc: TypedFunc<i32, i32>,
-    /// The buffers in the memory of the plugin that the host writes to: (pointer, size).
-    buffers: Vec<(u32, usize)>,
-    /// Why the instance cannot be used again.
-    dead: Option<String>,
+/// The JIT compiler (`wasmtime` with Cranelift).
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+mod jit {
+    use wasmtime as vm;
+
+    fn engine() -> Result<vm::Engine, String> {
+        let mut config = vm::Config::new();
+        config.consume_fuel(true);
+        vm::Engine::new(&config).map_err(|e| format!("the JIT runtime did not start: {e}"))
+    }
+
+    fn instantiate(
+        linker: &vm::Linker<State>,
+        store: &mut vm::Store<State>,
+        module: &vm::Module,
+    ) -> Result<vm::Instance, vm::Error> {
+        linker.instantiate(store, module)
+    }
+
+    fn host_err(message: &'static str) -> vm::Error {
+        vm::Error::msg(message)
+    }
+
+    /// A short text for an error of the runtime.
+    fn explain(e: &vm::Error) -> String {
+        match e.downcast_ref::<vm::Trap>() {
+            Some(vm::Trap::OutOfFuel) => super::TOO_LONG.into(),
+            Some(vm::Trap::StackOverflow) => super::TOO_DEEP.into(),
+            Some(t) => format!("it stopped with a trap: {t}"),
+            // the first cause is the message; the rest is the call stack of the plugin
+            None => e.root_cause().to_string(),
+        }
+    }
+
+    fn val(a: &super::Arg) -> vm::Val {
+        match *a {
+            super::Arg::I32(x) => vm::Val::I32(x),
+            super::Arg::F64(x) => vm::Val::F64(x.to_bits()),
+        }
+    }
+
+    fn as_i32(v: &vm::Val) -> Option<i32> {
+        v.i32()
+    }
+
+    include!("vm_guest.rs");
+    include!("vm_host.rs");
 }
 
-impl Guest {
-    pub fn host(&mut self) -> &mut Host {
-        self.store.data_mut()
-    }
-
-    /// What the plugin reported and the receiver has not taken yet.
-    pub fn out(&self) -> &Pending {
-        &self.store.data().out
-    }
-
-    /// Why the instance stopped, if it did.
-    pub fn dead(&self) -> Option<&str> {
-        self.dead.as_deref()
-    }
-
-    /// An exported function with these types, or None when the plugin does not have it.
-    pub fn func<P: WasmParams, R: WasmResults>(&self, name: &str) -> Option<TypedFunc<P, R>> {
-        self.instance.get_typed_func::<P, R>(&self.store, name).ok()
-    }
-
-    /// Calls a function with a fuel limit. After an error the instance is dead.
-    pub fn run<P: WasmParams, R: WasmResults>(
-        &mut self,
-        f: &TypedFunc<P, R>,
-        params: P,
-        fuel: u64,
-    ) -> Result<R, String> {
-        if let Some(why) = &self.dead {
-            return Err(why.clone());
-        }
-        self.store.set_fuel(fuel).map_err(|e| e.to_string())?;
-        f.call(&mut self.store, params).map_err(|e| {
-            let why = explain(&e);
-            self.dead = Some(why.clone());
-            why
-        })
-    }
-
-    /// Calls an exported function by name. `Ok(None)`: the plugin does not export it.
-    pub fn call<P: WasmParams, R: WasmResults>(
-        &mut self,
-        name: &str,
-        params: P,
-        fuel: u64,
-    ) -> Result<Option<R>, String> {
-        match self.func::<P, R>(name) {
-            Some(f) => self.run(&f, params, fuel).map(Some),
-            None => Ok(None),
-        }
-    }
-
-    /// The pointer of buffer number `slot` in the memory of the plugin, with room for `bytes`.
-    /// The plugin gives the memory (`onair_alloc`); a buffer that is too small is replaced.
-    pub fn buffer(&mut self, slot: usize, bytes: usize) -> Result<u32, String> {
-        if self.buffers.len() <= slot {
-            self.buffers.resize(slot + 1, (0, 0));
-        }
-        if self.buffers[slot].1 >= bytes && self.buffers[slot].0 != 0 {
-            return Ok(self.buffers[slot].0);
-        }
-        let size = bytes.max(64).next_power_of_two();
-        let alloc = self.alloc;
-        let ptr = self.run(&alloc, size as i32, FUEL_CALL)? as u32;
-        let end = ptr as usize + size;
-        if ptr == 0 || end > self.memory.data_size(&self.store) {
-            let why = format!("onair_alloc({size}) gave no memory");
-            self.dead = Some(why.clone());
-            return Err(why);
-        }
-        self.buffers[slot] = (ptr, size);
-        Ok(ptr)
-    }
-
-    /// Copies bytes into the memory of the plugin.
-    pub fn write(&mut self, ptr: u32, data: &[u8]) -> Result<(), String> {
-        self.memory
-            .write(&mut self.store, ptr as usize, data)
-            .map_err(|_| "a host buffer is outside the memory of the plugin".to_owned())
-    }
-
-    /// Copies bytes from the memory of the plugin.
-    pub fn read(&self, ptr: u32, out: &mut [u8]) -> Result<(), String> {
-        self.memory
-            .read(&self.store, ptr as usize, out)
-            .map_err(|_| "a host buffer is outside the memory of the plugin".to_owned())
-    }
-}
+const TOO_LONG: &str = "it used too much processor time in one call (a loop without an end?)";
+const TOO_DEEP: &str = "its call stack became too deep";

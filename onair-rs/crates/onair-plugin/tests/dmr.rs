@@ -74,7 +74,6 @@ fn signal(seconds: f64) -> Vec<Complex32> {
     iq
 }
 
-#[test]
 fn dmr_plugin_gives_the_same_result_as_the_built_in_receiver() {
     let Some(dir) = common::dmr_plugin() else {
         return;
@@ -115,7 +114,8 @@ fn dmr_plugin_gives_the_same_result_as_the_built_in_receiver() {
     assert_eq!((a.text, a.locked, a.decodes), (b.text, b.locked, b.decodes));
 
     println!(
-        "DMR, 12 s of 48 kHz IQ: built-in {:.3} s, plugin {:.3} s ({:.1} times slower, {:.1} x real time)",
+        "DMR ({}), 12 s of 48 kHz IQ: built-in {:.3} s, plugin {:.3} s ({:.1} times slower, {:.1} x real time)",
+        onair_plugin::Runtime::selected().name(),
         want.seconds,
         got.seconds,
         got.seconds / want.seconds,
@@ -123,7 +123,6 @@ fn dmr_plugin_gives_the_same_result_as_the_built_in_receiver() {
     );
 }
 
-#[test]
 fn dmr_plugin_without_a_codec_decodes_the_data() {
     let Some(dir) = common::dmr_plugin() else {
         return;
@@ -141,3 +140,8 @@ fn dmr_plugin_without_a_codec_decodes_the_data() {
     rx.reset();
     assert!(run(&mut rx, &signal(6.0)).decodes.len() >= 5);
 }
+
+on_each_runtime!(
+    dmr_plugin_gives_the_same_result_as_the_built_in_receiver
+    dmr_plugin_without_a_codec_decodes_the_data
+);
