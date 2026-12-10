@@ -204,7 +204,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.prefs.reduce_motion = false;
         }
         Category::Spectrum => {
-            s.fft_size = d.fft_size;
+            (s.fft_size, s.prefs.fft_auto) = (d.fft_size, false);
             s.colormap = d.colormap;
             s.auto_range = d.auto_range;
             s.spec_min_db = d.spec_min_db;
@@ -219,11 +219,11 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
         Category::Radio => {
             s.gain_auto = d.gain_auto;
             s.gain_db = d.gain_db;
-            s.dc_removal = d.dc_removal;
+            (s.dc_removal, s.prefs.dc_remove_only) = (d.dc_removal, false);
             s.iq_correction = d.iq_correction;
             s.ppm = d.ppm;
             s.bias_tee = d.bias_tee;
-            s.prefs.double_click_tunes = false;
+            (s.prefs.double_click_tunes, s.prefs.no_station_search) = (false, false);
         }
         Category::Audio => {
             s.volume = d.volume;

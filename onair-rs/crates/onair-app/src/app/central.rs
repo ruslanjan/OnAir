@@ -241,7 +241,7 @@ impl OnAirApp {
                 self.s.zoom = 1.0;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (rbw, per_px) = resolution(band.rate, self.s.fft_size, vis.rate, plot_px);
+                let (rbw, per_px) = resolution(band.rate, if self.s.prefs.fft_auto { self.snap.spectrum.len() } else { self.s.fft_size }, vis.rate, plot_px);
                 // a narrow window has room for the bandwidth only
                 let text = if ui.available_width() > 300.0 {
                     format!("RBW {}  {}/px  BW {}", hz_text(rbw), hz_text(per_px), hz_text(vis.rate))
