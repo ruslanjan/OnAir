@@ -16,9 +16,12 @@ impl TxPanel {
         }
         let (tx, rx) = channel();
         self.radios_loading = Some(rx);
-        std::thread::spawn(move || {
+        let started = crate::panels::spawn_job(move || {
             let _ = tx.send(onair_tx::radio::find_radios());
         });
+        if !started {
+            self.radios_loading = None;
+        }
     }
 
     fn radio_ui(&mut self, ui: &mut Ui) {

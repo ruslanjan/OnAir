@@ -13,3 +13,6 @@ onair-dsp.workspace = true
 log.workspace = true
 rustfft.workspace = true
 onair_acars = { path = "../../../rust/onair_acars" }
+
+[lints]
+workspace = true

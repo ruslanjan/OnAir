@@ -296,7 +296,7 @@ impl Logbook {
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let mut tmp = path.as_os_str().to_owned();
         tmp.push(".tmp");
-        std::fs::write(&tmp, self.export_adif())?;
+        crate::write_synced(std::path::Path::new(&tmp), self.export_adif().as_bytes())?;
         std::fs::rename(&tmp, path)
     }
 }
