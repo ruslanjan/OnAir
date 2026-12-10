@@ -38,7 +38,7 @@ fn protocol() {
         json!({"protocolVersion": "2025-03-26", "clientInfo": {"name": "test"}}),
     );
     assert_eq!(r["result"]["protocolVersion"], "2025-03-26");
-    assert_eq!(r["result"]["serverInfo"]["name"], "onair");
+    assert_eq!(r["result"]["serverInfo"]["name"], "rustyairsdr");
     assert_eq!(m.client_name(), "test");
     let r = call(
         &m,
@@ -229,11 +229,11 @@ fn limits() {
     assert!(e && v.as_str().unwrap().starts_with("Rate limit"));
     assert_eq!(m.call_tool("get_status", &json!([1]))["isError"], true);
     assert!(
-        snippet_claude_desktop("C:\\x\\onair-server.exe", "", "")
-            .contains("C:\\\\x\\\\onair-server.exe")
+        snippet_claude_desktop("C:\\x\\rustyairsdr-server.exe", "", "")
+            .contains("C:\\\\x\\\\rustyairsdr-server.exe")
     );
     assert!(
-        snippet_claude_desktop("", "http://127.0.0.1:8766/mcp", "t")
+        snippet_claude_desktop("", "http://127.0.0.1:8786/mcp", "t")
             .contains("Authorization:Bearer t")
     );
     assert_eq!(

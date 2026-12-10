@@ -129,7 +129,7 @@ const RAW_KEYS: &[&str] = &[
 // ---------------------------------------------------------------- the writer
 
 /// The default port of the live capture socket.
-pub const DEFAULT_LIVE_PORT: u16 = 47290;
+pub const DEFAULT_LIVE_PORT: u16 = 47390;
 
 /// The settings.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

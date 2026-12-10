@@ -63,7 +63,7 @@ fn home() -> PathBuf {
 
 fn default_dir(sub: &str) -> String {
     home()
-        .join("OnAir")
+        .join("RustyAirSDR")
         .join(sub)
         .to_string_lossy()
         .into_owned()

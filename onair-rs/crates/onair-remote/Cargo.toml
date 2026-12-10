@@ -23,5 +23,5 @@ clap.workspace = true
 env_logger.workspace = true
 
 [[bin]]
-name = "onair-server"
+name = "rustyairsdr-server"
 path = "src/bin/onair-server.rs"

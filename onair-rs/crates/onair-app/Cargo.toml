@@ -39,7 +39,7 @@ env_logger.workspace = true
 png = "0.18.1"
 
 [[bin]]
-name = "onair"
+name = "rustyairsdr"
 path = "src/main.rs"
 
 [dev-dependencies]

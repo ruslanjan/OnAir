@@ -27,7 +27,7 @@ Each package owns its new crates and one panel file. Package names are also the 
 |---|---|---|---|---|---|
 | 1 | `store` | results, session, msgdb, presets, backup, channels, bandplan, export, sessionmodes, packs, pstore | `onair-store` | `panels/store.rs` | Decode history and sessions on disk, memories and channel DB, band plans, presets, exports, backup, data packs. |
 | 2 | `scan` | scan, fastscan, sweep, sched, trigger, watchlist, automation, autoparam, trunkpool, engine/scanner | `onair-scan` | `panels/scan.rs` | Scanner and sweeps as taps that retune, scheduler, triggers, watchlists and alerts, automation rules. |
-| 3 | `net` | net, mcp, integrations, wirecap, server/, engine/http_web, results/web_* | `onair-remote` | `panels/net.rs` | Remote API and web server (`onair-server` binary), rtl_tcp share server, feeds and uploads, MCP, MQTT, Wireshark. |
+| 3 | `net` | net, mcp, integrations, wirecap, server/, engine/http_web, results/web_* | `onair-remote` | `panels/net.rs` | Remote API and web server (`rustyairsdr-server` binary), rtl_tcp share server, feeds and uploads, MCP, MQTT, Wireshark. |
 | 4 | `geo` | geo, prop, map, airports, track, station | `onair-geo`, `onair-prop` | `panels/geo.rs` | Map panel with decode positions and tracks, tiles, passes and Doppler, propagation, airports. |
 | 5 | `audio` | audio, voice, ssbconv, transcribe, codec, voicekeys, kaalvoice, source/iq_record, source/time_machine | `onair-audio`, `onair-voice` | `panels/audio.rs` | Audio devices, audio and IQ recorder (taps), time machine, clean-up, voice monitor, clips, transcripts frame, codec registry, voice keys. |
 | 6 | `sdr` | source (drivers, rig, rotator, mount, gain), esp32, engine/device_claims | `onair-sdr`, `onair-rig` | `panels/sdr.rs` | USB and network radio drivers behind `onair_sdr::open`, gain helpers, rig / rotator / mount control. |
@@ -52,7 +52,7 @@ damaged file, import of the C++ memory JSON and CSV formats, band plan validatio
 Watchlists: a decode tap, alerts in the panel. Tests: a fake engine loop (call `Tap::event` with made-up events, check the commands), cron
 parsing, rule expressions, lockout, dwell and hang times.
 
-**3. net.** One crate, `onair-remote`, with a library and the `onair-server` binary (a headless engine). Prefer blocking threads and small
+**3. net.** One crate, `onair-remote`, with a library and the `rustyairsdr-server` binary (a headless engine). Prefer blocking threads and small
 pure-Rust crates (`tiny_http` or `axum`; `tungstenite` for WebSocket; `rumqttc` for MQTT; `rustls` for TLS; check versions). Taps: decodes
 for feeds and MQTT, IQ for the rtl_tcp share server. Tests: the API on a loopback port, feed formats against the C++ test vectors in
 `tests/`, MCP JSON-RPC requests, pcapng output read back.

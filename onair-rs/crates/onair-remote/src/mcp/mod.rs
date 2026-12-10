@@ -3,7 +3,7 @@
 
 //! The MCP server (Model Context Protocol, JSON-RPC 2.0; C++
 //! `core/src/mcp/`, `docs/MCP.md`): an AI assistant drives the receiver
-//! through tools. Transports: stdio (`onair-server --mcp-stdio`) and the
+//! through tools. Transports: stdio (`rustyairsdr-server --mcp-stdio`) and the
 //! streamable HTTP endpoint `/mcp` of an [`crate::api::ApiServer`].
 //!
 //! The tools are a thin layer over the [`Bridge`]: they read the published

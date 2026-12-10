@@ -16,7 +16,7 @@ In the slice:
 | Engine | one analysis thread, channel mixer, resampler, spectrum, receiver, audio output |
 | Modes | FM broadcast (mono, stereo, RDS name), NFM, AM, USB, LSB, AIS, ADS-B, POCSAG, ACARS, APRS |
 | UI | egui app: source and mode controls, spectrum, waterfall (click to tune), decode table, status bar, About screen |
-| CLI | `onair-cli`: decode an IQ file or a test signal, print JSON lines |
+| CLI | `rustyairsdr-cli`: decode an IQ file or a test signal, print JSON lines |
 
 Not in the slice (later work): TV (DVB-T/T2, ATSC, ISDB-T, DAB), the other ~395 modes, USB radio drivers (HackRF, Airspy, SDRplay, ...),
 transmit, map tiles, scanner, transcripts, Android and iOS.
@@ -53,8 +53,8 @@ onair-rs/
   crates/onair-modes   one module per mode: receiver + generator + tests, each with `pub const MODES: &[ModeDef]`;
                        `registry.rs` lists the modules (the only list of modes)
   crates/onair-engine  engine thread, audio output
-  crates/onair-app     egui app (binary `onair`)
-  crates/onair-cli     headless receiver (binary `onair-cli`)
+  crates/onair-app     egui app (binary `rustyairsdr`)
+  crates/onair-cli     headless receiver (binary `rustyairsdr-cli`)
 ```
 
 Mapping of the C++ files:

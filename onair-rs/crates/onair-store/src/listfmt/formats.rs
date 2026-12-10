@@ -139,7 +139,7 @@ pub(super) fn write_sdrpp(v: &[Memory]) -> String {
     let mut by: BTreeMap<String, Vec<&Memory>> = BTreeMap::new();
     for m in v {
         let g = if m.group.is_empty() {
-            "OnAir".to_string()
+            "RustyAirSDR".to_string()
         } else {
             m.group.clone()
         };

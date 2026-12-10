@@ -4,15 +4,19 @@
 //! Where the codec plug-ins are searched: the same folders, in the same
 //! order, as the C++ app (`core/src/codec/codec_paths.cpp`), first wins:
 //!
-//! 1. the user folder: `DECT2_DATA_DIR/codecs`, else Windows
-//!    `%LOCALAPPDATA%\OnAir\codecs`, macOS
-//!    `~/Library/Application Support/OnAir/codecs`, Linux
-//!    `$XDG_DATA_HOME/onair/codecs` or `~/.local/share/onair/codecs`;
+//! 1. the user folder of RustyAirSDR: `RUSTYAIRSDR_DATA_DIR/codecs`, else Windows
+//!    `%LOCALAPPDATA%\RustyAirSDR\codecs`, macOS
+//!    `~/Library/Application Support/RustyAirSDR/codecs`, Linux
+//!    `$XDG_DATA_HOME/rustyairsdr/codecs` or `~/.local/share/rustyairsdr/codecs`;
 //! 2. the extra folder of the settings (or `--codecs` of the CLI);
-//! 3. the folder in `ONAIR_CODEC_DIR`;
-//! 4. `codecs` next to the program (macOS: also next to `OnAir.app` and in
+//! 3. the folder in `RUSTYAIRSDR_CODEC_DIR`, else in `ONAIR_CODEC_DIR`;
+//! 4. the user folder of the C++ OnAir SDR (`%LOCALAPPDATA%\OnAir\codecs` and
+//!    the same places as in 1 with `OnAir`/`onair`), so codecs that are
+//!    already installed for OnAir SDR work. RustyAirSDR only reads this
+//!    folder; it never writes to it;
+//! 5. `codecs` next to the program (macOS: also next to `OnAir.app` and in
 //!    `OnAir.app/Contents/Resources/codecs`);
-//! 5. a `codecs` folder that exists beside a folder above the program, at
+//! 6. a `codecs` folder that exists beside a folder above the program, at
 //!    most 6 levels up. A program run from a source tree
 //!    (`<work>/OnAir/onair-rs/target/release`) thus finds `<work>/codecs`,
 //!    which is outside the repository. The C++ app does not do this.
@@ -27,7 +31,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodecDir {
     pub path: PathBuf,
-    /// "user", "extra", "ONAIR_CODEC_DIR", "program" or "above the program".
+    /// "user", "extra", "env", "OnAir SDR (read only)", "program" or "above the program".
     pub source: &'static str,
 }
 
@@ -37,6 +41,8 @@ pub struct SearchInput {
     pub user_dir: Option<PathBuf>,
     pub extra_dir: Option<PathBuf>,
     pub env_dir: Option<PathBuf>,
+    /// The codecs folder of the C++ OnAir SDR (read only).
+    pub onair_dir: Option<PathBuf>,
     /// The folder the program is in.
     pub exe_dir: Option<PathBuf>,
 }
@@ -90,7 +96,10 @@ pub fn search_dirs(input: &SearchInput) -> Vec<CodecDir> {
         add(p, "extra");
     }
     if let Some(p) = &input.env_dir {
-        add(p, "ONAIR_CODEC_DIR");
+        add(p, "env");
+    }
+    if let Some(p) = &input.onair_dir {
+        add(p, "OnAir SDR (read only)");
     }
     if let Some(exe) = &input.exe_dir {
         add(&exe.join("codecs"), "program");
@@ -116,23 +125,34 @@ pub fn search_dirs(input: &SearchInput) -> Vec<CodecDir> {
 /// How many folders above the program are looked at for a `codecs` folder.
 pub const ABOVE_LEVELS: usize = 6;
 
-/// The per-user codecs folder of this machine (see the module text).
+/// The per-user codecs folder of RustyAirSDR on this machine (see the module text).
 pub fn user_codec_dir() -> Option<PathBuf> {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
-    if let Some(d) = env("DECT2_DATA_DIR") {
+    if let Some(d) = env("RUSTYAIRSDR_DATA_DIR") {
         return Some(PathBuf::from(d).join("codecs"));
     }
+    app_codec_dir("RustyAirSDR", "rustyairsdr")
+}
+
+/// The per-user codecs folder of the C++ OnAir SDR. Read only: RustyAirSDR
+/// never writes there.
+pub fn onair_codec_dir() -> Option<PathBuf> {
+    app_codec_dir("OnAir", "onair")
+}
+
+fn app_codec_dir(name: &str, lower: &str) -> Option<PathBuf> {
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
     if cfg!(windows) {
-        return env("LOCALAPPDATA").map(|d| PathBuf::from(d).join("OnAir").join("codecs"));
+        return env("LOCALAPPDATA").map(|d| PathBuf::from(d).join(name).join("codecs"));
     }
     let home = env("HOME").map(PathBuf::from);
     if cfg!(target_os = "macos") {
-        return home.map(|h| h.join("Library/Application Support/OnAir/codecs"));
+        return home.map(|h| h.join("Library/Application Support").join(name).join("codecs"));
     }
     if let Some(x) = env("XDG_DATA_HOME") {
-        return Some(PathBuf::from(x).join("onair/codecs"));
+        return Some(PathBuf::from(x).join(lower).join("codecs"));
     }
-    home.map(|h| h.join(".local/share/onair/codecs"))
+    home.map(|h| h.join(".local/share").join(lower).join("codecs"))
 }
 
 /// The folders of this machine and run, with the extra folder of the
@@ -144,9 +164,11 @@ pub fn system_dirs(extra: Option<&Path>) -> Vec<CodecDir> {
     search_dirs(&SearchInput {
         user_dir: user_codec_dir(),
         extra_dir: extra.map(Path::to_path_buf),
-        env_dir: std::env::var_os("ONAIR_CODEC_DIR")
-            .filter(|v| !v.is_empty())
+        env_dir: ["RUSTYAIRSDR_CODEC_DIR", "ONAIR_CODEC_DIR"]
+            .iter()
+            .find_map(|k| std::env::var_os(k).filter(|v| !v.is_empty()))
             .map(PathBuf::from),
+        onair_dir: onair_codec_dir(),
         exe_dir,
     })
 }
@@ -197,6 +219,7 @@ mod tests {
             user_dir: Some("/u/codecs".into()),
             extra_dir: Some("/x".into()),
             env_dir: Some("/u/codecs".into()),
+            onair_dir: Some("/o/OnAir/codecs".into()),
             exe_dir: Some("/opt/onair".into()),
         });
         let p: Vec<_> = d.iter().map(|d| (d.path.clone(), d.source)).collect();
@@ -205,10 +228,19 @@ mod tests {
             vec![
                 (PathBuf::from("/u/codecs"), "user"),
                 (PathBuf::from("/x"), "extra"),
+                (PathBuf::from("/o/OnAir/codecs"), "OnAir SDR (read only)"),
                 (PathBuf::from("/opt/onair/codecs"), "program"),
             ]
         );
         assert!(search_dirs(&SearchInput::default()).is_empty());
+    }
+
+    #[test]
+    fn own_folder_is_not_the_onair_folder() {
+        if let (Some(own), Some(onair)) = (app_codec_dir("RustyAirSDR", "rustyairsdr"), onair_codec_dir()) {
+            assert_ne!(own, onair);
+            assert!(own.to_string_lossy().to_lowercase().contains("rustyairsdr"));
+        }
     }
 
     #[test]

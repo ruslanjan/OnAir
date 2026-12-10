@@ -25,7 +25,7 @@ pub(super) struct CodecKeyPanel {
 impl CodecKeyPanel {
     pub(super) fn folder(&self) -> PathBuf {
         if self.s.codec_dir.is_empty() {
-            home().join("OnAir").join("codecs")
+            home().join("RustyAirSDR").join("codecs")
         } else {
             PathBuf::from(&self.s.codec_dir)
         }
