@@ -29,6 +29,7 @@ use std::sync::Arc;
 mod codec_keys;
 mod output_rec;
 mod rec_library;
+mod rec_notes;
 mod record_slot;
 mod time_machine;
 mod voice_panel;

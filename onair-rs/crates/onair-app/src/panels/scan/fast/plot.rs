@@ -247,6 +247,7 @@ impl FastPanel {
                 .map(|c| (c.hit.id, c.hit.freq_hz, (c.hit.freq_hz - f).abs()))
                 .filter(|c| c.2 <= near.max(t.bin_hz * 10.0))
                 .min_by(|a, b| a.2.total_cmp(&b.2));
+            let hint = best.and_then(|b| self.snap.channels.iter().find(|c| c.hit.id == b.0)).map(|c| c.hint.clone()).unwrap_or_default();
             let hz = match best {
                 Some((id, hz, _)) => {
                     self.selected = Some(id);
@@ -254,7 +255,7 @@ impl FastPanel {
                 }
                 None => f,
             };
-            self.tune(cx, hz);
+            self.tune(cx, hz, &hint);
         }
     }
 }

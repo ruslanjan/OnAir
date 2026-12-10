@@ -8,13 +8,17 @@
 mod app;
 mod applog;
 mod colormap;
+#[cfg(windows)]
+mod cpu_windows;
 mod engine_slot;
 mod format;
 mod panels;
+mod prefs;
 mod receivers;
 mod settings;
 mod shot;
 mod widgets;
+mod workspaces;
 
 use app::Options;
 use receivers::Receivers;
