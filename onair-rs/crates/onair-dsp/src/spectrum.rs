@@ -154,17 +154,12 @@ impl Spectrum {
             rest = tail;
             // Only the newest `size` samples can matter.
             let keep = &chunk[chunk.len().saturating_sub(self.size)..];
-            for &x in keep {
-                self.ring[self.wpos] = if x.re.is_finite() && x.im.is_finite() {
-                    x
-                } else {
-                    Complex32::default()
-                };
-                self.wpos += 1;
-                if self.wpos == self.size {
-                    self.wpos = 0;
-                }
-            }
+            // two block copies (the ring wraps one time at most); a bad
+            // sample is made zero in `frame`, only for the frames in use
+            let first = keep.len().min(self.size - self.wpos);
+            self.ring[self.wpos..self.wpos + first].copy_from_slice(&keep[..first]);
+            self.ring[..keep.len() - first].copy_from_slice(&keep[first..]);
+            self.wpos = (self.wpos + keep.len()) % self.size;
             self.filled = (self.filled + keep.len()).min(self.size);
             self.since += n;
             if self.since >= self.hop {
@@ -186,7 +181,11 @@ impl Spectrum {
             .zip(old.iter().chain(new))
             .zip(&self.window)
         {
-            *b = x * w;
+            *b = if x.re.is_finite() && x.im.is_finite() {
+                x * w
+            } else {
+                Complex32::default()
+            };
         }
         self.fft
             .process_with_scratch(&mut self.buf, &mut self.scratch);
