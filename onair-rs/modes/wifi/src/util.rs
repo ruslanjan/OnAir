@@ -40,26 +40,10 @@ pub fn gfsk_pulse(tau: f64, bt: f64) -> f64 {
 
 /// Hamming-windowed sinc low-pass of `n` taps, cut-off `fc` (cycles per sample), unit gain at DC.
 pub fn lowpass(n: usize, fc: f64) -> Vec<f32> {
-    let n = n.max(1);
-    let mut h = vec![0f64; n];
-    let mut sum = 0.0;
-    for (i, v) in h.iter_mut().enumerate() {
-        let m = i as f64 - (n as f64 - 1.0) / 2.0;
-        let s = if m == 0.0 {
-            2.0 * fc
-        } else {
-            (2.0 * PI * fc * m).sin() / (PI * m)
-        };
-        let w = if n > 1 {
-            0.54 - 0.46 * (2.0 * PI * i as f64 / (n as f64 - 1.0)).cos()
-        } else {
-            1.0
-        };
-        *v = s * w;
-        sum += *v;
-    }
-    let sum = if sum.abs() < 1e-12 { 1.0 } else { sum };
-    h.iter().map(|v| (v / sum) as f32).collect()
+    onair_dsp::fir::sinc_lowpass(n, fc, onair_dsp::fir::SincWindow::Hamming)
+        .into_iter()
+        .map(|v| v as f32)
+        .collect()
 }
 
 /// Fast complex white noise for the test signals: runs of a fixed table of Gaussian values (unit power per complex sample), started

@@ -73,16 +73,7 @@ pub(super) fn interp(y: &[C32], pos: f64) -> C32 {
 
 /// Root-raised-cosine pulse at t symbols.
 pub fn rrc(t: f64, alpha: f64) -> f64 {
-    if t.abs() < 1e-9 {
-        return 1.0 - alpha + 4.0 * alpha / PI;
-    }
-    if ((4.0 * alpha * t).abs() - 1.0).abs() < 1e-7 {
-        return alpha / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * alpha)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * alpha)).cos());
-    }
-    ((PI * t * (1.0 - alpha)).sin() + 4.0 * alpha * t * (PI * t * (1.0 + alpha)).cos())
-        / (PI * t * (1.0 - (4.0 * alpha * t).powi(2)))
+    onair_dsp::fir::rrc_pulse(t, alpha)
 }
 
 pub(super) fn measure(r: &[C32], sps: f64, alpha: f64, m: i32) -> Meas {

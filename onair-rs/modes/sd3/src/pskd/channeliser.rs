@@ -89,24 +89,10 @@ pub fn psd(x: &[Cf], nfft: usize) -> Vec<f64> {
 }
 
 pub(super) fn blackman_lowpass(fc: f64, taps: usize) -> Vec<f32> {
-    let taps = taps | 1;
-    let c = taps / 2;
-    let mut h: Vec<f64> = (0..taps)
-        .map(|i| {
-            let t = i as f64 - c as f64;
-            let v = if t == 0.0 {
-                2.0 * fc
-            } else {
-                (2.0 * PI * fc * t).sin() / (PI * t)
-            };
-            let w = 0.42 - 0.5 * (2.0 * PI * i as f64 / (taps - 1) as f64).cos()
-                + 0.08 * (4.0 * PI * i as f64 / (taps - 1) as f64).cos();
-            v * w
-        })
-        .collect();
-    let s: f64 = h.iter().sum();
-    h.iter_mut().for_each(|v| *v /= s);
-    h.into_iter().map(|v| v as f32).collect()
+    onair_dsp::fir::sinc_lowpass(taps | 1, fc, onair_dsp::fir::SincWindow::Blackman)
+        .into_iter()
+        .map(|v| v as f32)
+        .collect()
 }
 
 /// Windowed-sinc low-pass, `fc` in cycles per sample, unit DC gain.
@@ -162,23 +148,7 @@ pub fn channelise(x: &[Cf], fs: f64, off_hz: f64, bw_hz: f64) -> (Vec<Cf>, f64) 
 }
 
 pub(super) fn rrc(t: f64, a: f64) -> f64 {
-    if a <= 0.0 {
-        return if t.abs() < 1e-9 {
-            1.0
-        } else {
-            (PI * t).sin() / (PI * t)
-        };
-    }
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    if ((4.0 * a * t).abs() - 1.0).abs() < 1e-6 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
-    }
-    ((PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos())
-        / (PI * t * (1.0 - 16.0 * a * a * t * t))
+    onair_dsp::fir::rrc_pulse(t, a)
 }
 
 /// Root-raised-cosine taps, unit energy.

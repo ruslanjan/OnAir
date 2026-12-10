@@ -56,6 +56,18 @@ impl OnAirApp {
         }
     }
 
+    /// The Settings window changed a saved setting of the mode: send it.
+    /// A setting that went back to the default applies at the next mode start.
+    fn sync_params(&mut self) {
+        let now = self.s.params.get(self.s.mode.0).cloned().unwrap_or_default();
+        let Some(old) = self.sent.params.replace(now.clone()) else { return };
+        for (key, value) in now {
+            if old.get(&key) != Some(&value) {
+                self.send(Command::SetParam { key, value });
+            }
+        }
+    }
+
     /// A setting changed in the Settings tab: remember it and send it.
     pub(super) fn set_param(&mut self, key: String, value: String) {
         self.s.params.entry(self.s.mode.0.to_owned()).or_default().insert(key.clone(), value.clone());
@@ -199,6 +211,7 @@ impl OnAirApp {
             self.waterfall.clear();
             self.spectrum.reset_peak();
         }
+        self.sync_params();
     }
 
     /// Read the latest state of the engine.

@@ -11,6 +11,10 @@
 //! sync word, the K = 7 code with G2 inverted and BPSK (or QPSK, G1 on I and G2 on Q) at the link's
 //! symbol rate (root raised cosine 0.5).
 
+// The test pictures and the stored zip are the ones of the GOES generator of the wxsat crate (one copy).
+pub use onair_mode_wxsat::goes::signal::{
+    ADMIN_TEXT, EMWIN_TEXT, FD_H, FD_W, MESO_H, MESO_W, stored_zip, test_full_disk, test_meso,
+};
 use super::proto::*;
 use super::test_picture::TEST_JPEG;
 use crate::ccsds::{self, ConvEncoder, RiceParams};
@@ -20,91 +24,6 @@ use onair_core::{Complex32, Generator, ModeId};
 const DEFAULT_SYM: f64 = 927_000.0;
 use std::collections::VecDeque;
 use std::f64::consts::PI;
-
-pub const FD_W: usize = 100;
-pub const FD_H: usize = 64;
-pub const MESO_W: usize = 60;
-pub const MESO_H: usize = 40;
-pub const ADMIN_TEXT: &str = "OnAir HRIT test signal\r\nADMINISTRATIVE MESSAGE\r\nThis is a synthetic GOES-R HRIT admin message made by OnAir; nothing is transmitted.\r\n";
-pub const EMWIN_TEXT: &str = "ZFPOUNOK\r\nZONE FORECAST PRODUCT\r\nSYNTHETIC TEST PRODUCT MADE BY ONAIR\r\nTODAY...SUNNY. HIGHS IN THE MID 70S.\r\n";
-
-pub fn test_full_disk() -> Vec<u8> {
-    let (w, h) = (FD_W as f64, FD_H as f64);
-    let mut rng = Rng::new(7);
-    let mut p = vec![0u8; FD_W * FD_H];
-    for y in 0..FD_H {
-        for x in 0..FD_W {
-            let dx = (x as f64 - w / 2.0) / (h / 2.0 - 1.0);
-            let dy = (y as f64 - h / 2.0) / (h / 2.0 - 1.0);
-            let r = (dx * dx + dy * dy).sqrt();
-            let mut v = if r > 1.0 {
-                0
-            } else {
-                (60.0
-                    + 140.0 * (1.0 - r * r).sqrt()
-                    + 30.0 * (x as f64 * 0.3).sin() * (y as f64 * 0.2).cos()) as i32
-            };
-            if r <= 1.0 {
-                v += (rng.next_u64() % 9) as i32 - 4;
-            }
-            if y > 40 && y < 46 && x > 30 && x < 70 {
-                v = 255;
-            }
-            p[y * FD_W + x] = v.clamp(0, 255) as u8;
-        }
-    }
-    p
-}
-
-pub fn test_meso() -> Vec<u8> {
-    let mut p = vec![0u8; MESO_W * MESO_H];
-    for y in 0..MESO_H {
-        for x in 0..MESO_W {
-            p[y * MESO_W + x] = if (x / 6 + y / 5) & 1 != 0 {
-                (200 - 2 * y) as u8
-            } else {
-                (40 + 3 * x) as u8
-            };
-        }
-    }
-    p
-}
-
-fn crc32(d: &[u8]) -> u32 {
-    onair_fec::crc::CRC32_IEEE.bytes(d)
-}
-
-/// A ZIP archive with one stored file.
-pub fn stored_zip(name: &str, body: &[u8]) -> Vec<u8> {
-    let crc = crc32(body);
-    let common = |v: &mut Vec<u8>| {
-        for x in [20u16, 0, 0, 0x6000, 0x5B4C] {
-            v.extend_from_slice(&x.to_le_bytes());
-        }
-        v.extend_from_slice(&crc.to_le_bytes());
-        v.extend_from_slice(&(body.len() as u32).to_le_bytes());
-        v.extend_from_slice(&(body.len() as u32).to_le_bytes());
-        v.extend_from_slice(&(name.len() as u16).to_le_bytes());
-        v.extend_from_slice(&0u16.to_le_bytes());
-    };
-    let mut z = 0x0403_4b50u32.to_le_bytes().to_vec();
-    common(&mut z);
-    z.extend_from_slice(name.as_bytes());
-    z.extend_from_slice(body);
-    let cd = z.len() as u32;
-    z.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
-    z.extend_from_slice(&20u16.to_le_bytes());
-    common(&mut z);
-    z.extend_from_slice(&[0; 14]);
-    z.extend_from_slice(name.as_bytes());
-    let cdl = z.len() as u32 - cd;
-    z.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
-    z.extend_from_slice(&[0, 0, 0, 0, 1, 0, 1, 0]);
-    z.extend_from_slice(&cdl.to_le_bytes());
-    z.extend_from_slice(&cd.to_le_bytes());
-    z.extend_from_slice(&[0, 0]);
-    z
-}
 
 pub struct TestFile {
     pub vcid: usize,

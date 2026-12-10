@@ -181,21 +181,11 @@ pub fn rrc_taps(beta: f32, sps: usize, span: usize) -> Vec<f32> {
         return Vec::new();
     }
     let len = span * sps + 1;
-    let pi = std::f64::consts::PI;
     let b = f64::from(beta);
     let mut h: Vec<f64> = (0..len)
         .map(|i| {
             let t = (i as f64 - 0.5 * (len - 1) as f64) / sps as f64;
-            if t.abs() < 1e-9 {
-                1.0 - b + 4.0 * b / pi
-            } else if b > 0.0 && ((4.0 * b * t).abs() - 1.0).abs() < 1e-9 {
-                (b / 2f64.sqrt())
-                    * ((1.0 + 2.0 / pi) * (pi / (4.0 * b)).sin()
-                        + (1.0 - 2.0 / pi) * (pi / (4.0 * b)).cos())
-            } else {
-                ((pi * t * (1.0 - b)).sin() + 4.0 * b * t * (pi * t * (1.0 + b)).cos())
-                    / (pi * t * (1.0 - (4.0 * b * t) * (4.0 * b * t)))
-            }
+            onair_dsp::fir::rrc_pulse(t, b)
         })
         .collect();
     let e: f64 = h.iter().map(|v| v * v).sum();

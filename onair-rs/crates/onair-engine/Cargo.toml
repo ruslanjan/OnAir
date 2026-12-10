@@ -22,5 +22,9 @@ log.workspace = true
 default = ["audio"]
 audio = ["dep:cpal"]
 
+[dev-dependencies]
+# The tests use modes of all groups.
+onair-modes = { workspace = true, features = ["all"] }
+
 [lints]
 workspace = true

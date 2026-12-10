@@ -3492,6 +3492,7 @@ dependencies = [
  "onair-core",
  "onair-dsp",
  "onair-fec",
+ "onair-mode-wxsat",
  "onair_ax25",
  "rustfft",
 ]

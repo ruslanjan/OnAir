@@ -30,19 +30,7 @@ const EIT0_PID: u16 = 0x1D00;
 
 /// Root-raised-cosine impulse response for the baud rate Rs / 2 (Nyquist frequency Rs / 4 = 2.69 MHz), H(0) = 1.
 pub fn rrc_value(t: f64) -> f64 {
-    let x = t * SYMBOL_RATE / 2.0;
-    if x.abs() < 1e-9 {
-        return 1.0 - BETA + 4.0 * BETA / PI;
-    }
-    let den4 = 4.0 * BETA * x;
-    if (den4.abs() - 1.0).abs() < 1e-9 {
-        let s = BETA / 2f64.sqrt();
-        return ((1.0 + 2.0 / PI) * (PI / (4.0 * BETA)).sin()
-            + (1.0 - 2.0 / PI) * (PI / (4.0 * BETA)).cos())
-            * s;
-    }
-    let num = (PI * x * (1.0 - BETA)).sin() + 4.0 * BETA * x * (PI * x * (1.0 + BETA)).cos();
-    num / (PI * x * (1.0 - den4 * den4))
+    onair_dsp::fir::rrc_pulse(t * SYMBOL_RATE / 2.0, BETA)
 }
 
 // ---------------------------------------------------------------- transport stream with PSIP
