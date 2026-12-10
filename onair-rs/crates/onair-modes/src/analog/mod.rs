@@ -2,6 +2,7 @@
 //! Analog voice / broadcast receivers: FM broadcast (stereo, RDS), NFM, AM,
 //! USB and LSB (voice or CW), with their test transmitters.
 
+pub mod amss;
 mod generator;
 mod nfm;
 pub mod rds;

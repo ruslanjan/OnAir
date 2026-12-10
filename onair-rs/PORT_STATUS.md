@@ -45,7 +45,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Broadcast Radio | FM | 5 | `fm` | done | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; RDS burst error correction (1 and 2 bits); no soft or voted correction |
 | Broadcast Radio | DRM | 10 | `drm` | done |  | core/src/drm | modes/drm |
 | Broadcast Radio | HD Radio | 21 | `hd_radio` | done |  | core/src/hdr | modes/hdr |
-| Broadcast Radio | AM broadcast | 55 | `am` | done |  | core/src/general | AM in the general receiver; MW and SW presets are in Known frequencies; no AMSS |
+| Broadcast Radio | AM broadcast | 55 | `am` | done |  | core/src/general | AM in the general receiver; MW and SW presets are in Known frequencies; AMSS station name and service identifier |
 | Broadcast Radio | AM stereo (C-QUAM) | 107 | `cquam` | done |  | core/src/cquam | modes/hdr |
 | Broadcast Radio | CDR | 22 | `cdr` | done |  | core/src/cdr | modes/hdr |
 | Broadcast Radio | FM modulation monitor | 889 | `fmmon` | done |  | core/src/x40 | modes/x40a |

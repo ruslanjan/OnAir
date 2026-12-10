@@ -8,8 +8,10 @@
 //! a 300 Hz high-pass (CTCSS) and a 3 kHz low-pass, AM carrier presence comes
 //! from a carrier PLL, and SSB uses the Weaver demodulator of `onair-dsp`.
 
+use super::amss::AmssDecoder;
 use onair_core::{
-    AudioBlock, Complex32, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus,
+    AudioBlock, Complex32, Decode, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput,
+    RxStatus,
 };
 use onair_dsp::fir::lowpass_taps;
 use onair_dsp::util::{mean_power, power_to_db};
@@ -123,6 +125,7 @@ pub(super) fn float_param(key: &str, label: &str, value: f32, min: f32, max: f32
 // ---------------------------------------------------------------- AM
 
 /// AM: 10 kHz channel, envelope, DC block, AGC; carrier lock from a PLL.
+/// AMSS (the station name in the phase of the carrier) is decoded when present.
 pub struct AmReceiver {
     bandwidth_hz: f32,
     chan: ComplexFir,
@@ -130,6 +133,10 @@ pub struct AmReceiver {
     dc: DcBlocker<f32>,
     agc: Agc,
     pll: Pll,
+    amss: AmssDecoder,
+    /// The AMSS service and label that were reported last.
+    amss_seen: (u32, String),
+    decodes: u64,
     meter: Meter,
     buf: Vec<Complex32>,
     audio: Vec<f32>,
@@ -156,6 +163,9 @@ impl AmReceiver {
             dc: DcBlocker::new(FS, 30.0),
             agc: Agc::new(FS, 0.5, 0.005, 0.5, 100.0),
             pll: Pll::new(FS, 0.0, 30.0, 3_000.0),
+            amss: AmssDecoder::new(f64::from(FS)),
+            amss_seen: (0, String::new()),
+            decodes: 0,
             meter: Meter::new(bw),
             buf: Vec::new(),
             audio: Vec::new(),
@@ -182,20 +192,45 @@ impl Receiver for AmReceiver {
             self.audio.push(clean(self.agc.process_sample(a)));
         }
         push_audio(out, &self.audio);
+        self.amss.feed(&self.buf);
+        let a = self.amss.status();
+        if a.locked && (a.service_id, &a.label) != (self.amss_seen.0, &self.amss_seen.1) {
+            self.amss_seen = (a.service_id, a.label.clone());
+            self.decodes += 1;
+            let id = format!("{:06X}", a.service_id);
+            let summary = if a.label.is_empty() {
+                format!("AMSS service {id}")
+            } else {
+                format!("AMSS \"{}\" service {id}", a.label)
+            };
+            out.decodes.push(
+                Decode::new(crate::analog::AM, summary)
+                    .field("service_id", id)
+                    .field("label", a.label.clone()),
+            );
+        }
     }
 
     fn status(&self) -> RxStatus {
         let locked = self.pll.is_locked();
+        let mut text = if locked {
+            format!("carrier {:+.0} Hz", self.pll.frequency_hz())
+        } else {
+            "no carrier".into()
+        };
+        let a = self.amss.status();
+        if a.locked {
+            text.push_str(&format!(", AMSS {:06X}", a.service_id));
+            if !a.label.is_empty() {
+                text.push_str(&format!(" \"{}\"", a.label));
+            }
+        }
         RxStatus {
             locked,
             level_db: self.meter.level_db,
             snr_db: self.meter.snr_db(),
-            text: if locked {
-                format!("carrier {:+.0} Hz", self.pll.frequency_hz())
-            } else {
-                "no carrier".into()
-            },
-            decodes: 0,
+            text,
+            decodes: self.decodes,
         }
     }
 
