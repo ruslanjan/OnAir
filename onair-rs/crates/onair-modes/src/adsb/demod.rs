@@ -91,6 +91,8 @@ pub struct Demod {
     pub coherent: bool,
     /// Subtract every frame that decodes and look for a second reply inside it (the C++ `overlap` setting, on by default).
     pub overlap: bool,
+    /// Try the separation slicer on candidates where another reply is likely (with `overlap`; on by default).
+    pub separate: bool,
     ov: cancel::Overlap,
 }
 
@@ -120,6 +122,7 @@ impl Demod {
             good: 0,
             coherent: true,
             overlap: true,
+            separate: true,
             ov: cancel::Overlap::default(),
         }
     }

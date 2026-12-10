@@ -34,6 +34,10 @@ pub(super) struct Overlap {
     cut_pos: usize,
     /// Candidates (4 Msps index, pulse level) that failed, newest last.
     failed: Vec<(u64, f32)>,
+    /// The end (4 Msps index) of the last subtracted frame.
+    cancel_end: u64,
+    /// Failed candidates are being tried again.
+    retrying: bool,
     /// Frames that were subtracted, and frames that decoded only after a subtraction.
     pub cancelled: u64,
     pub recovered: u64,
@@ -53,6 +57,12 @@ impl Demod {
             .any(|c| (f.time_s - c.t).abs() < CUT_SEC && f.bytes[..4] == c.head)
     }
 
+    /// True when another reply is likely on the air during the candidate at `p`: it lies inside a subtracted frame, it is
+    /// tried again after a subtraction, or it is strong (10 dB over the noise) and fails the other slicers.
+    pub(super) fn suspect(&self, p: u64, pulse: f32) -> bool {
+        self.overlap && (p < self.ov.cancel_end || self.ov.retrying || pulse >= 3.2 * self.noise)
+    }
+
     /// Keeps a candidate that failed, for a retry after a subtraction.
     pub(super) fn note_failed(&mut self, p: u64, pulse: f32) {
         let f = &mut self.ov.failed;
@@ -70,6 +80,7 @@ impl Demod {
             return skip;
         }
         let failed = std::mem::take(&mut self.ov.failed);
+        self.ov.retrying = true;
         for (fb, pulse) in failed {
             if fb < q && fb + FRAME as u64 > q {
                 if let Some((q2, f2)) = self.try_frame(fb, pulse, sink) {
@@ -82,6 +93,7 @@ impl Demod {
                 self.ov.failed.push((fb, pulse));
             }
         }
+        self.ov.retrying = false;
         q + 8
     }
 
@@ -91,6 +103,7 @@ impl Demod {
             return false;
         }
         self.ov.cancelled += 1;
+        self.ov.cancel_end = self.ov.cancel_end.max(q + 32 + 4 * f.bits as u64);
         let c = &mut self.ov.cuts[self.ov.cut_pos & 3];
         c.t = f.time_s;
         c.head.copy_from_slice(&f.bytes[..4]);
