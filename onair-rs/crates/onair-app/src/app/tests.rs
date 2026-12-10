@@ -123,3 +123,24 @@ fn offset_is_snapped_and_clamped() {
     app.set_offset(5e6);
     assert_eq!(app.s.offset, 1.2e6);
 }
+
+#[test]
+fn a_mode_change_keeps_the_frequency() {
+    use crate::settings::{SourceType, default_frequency};
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx);
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+    let adsb = onair_core::ModeId("adsb");
+    assert!(onair_modes::registry::info(adsb).is_some());
+    // a radio: the centre and the offset stay
+    app.s.source.kind = SourceType::RtlTcp;
+    (app.s.center, app.s.offset) = (433.5e6, 20e3);
+    app.s.mode = adsb;
+    app.mode_changed();
+    assert_eq!((app.s.center, app.s.offset), (433.5e6, 20e3));
+    // the test signal that follows the mode is made at the frequency of its mode
+    app.s.source.kind = SourceType::TestSignal;
+    app.s.source.test_follows_mode = true;
+    app.mode_changed();
+    assert_eq!((app.s.center, app.s.offset), (default_frequency(adsb), 0.0));
+}

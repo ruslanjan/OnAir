@@ -396,14 +396,17 @@ impl OnAirApp {
         });
     }
 
-    /// The mode changed (picker or panel): reset what belongs to the old mode.
+    /// The mode changed (picker or panel): reset what belongs to the old
+    /// mode. The tuned frequency stays. The only exception is the test
+    /// signal that follows the mode: that source is made at the frequency
+    /// of its mode.
     fn mode_changed(&mut self) {
-        self.s.center = default_frequency(self.s.mode);
-        self.s.offset = 0.0;
         self.followed_offset = None;
         self.spectrum.reset_peak();
         self.text.clear();
         if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {
+            self.s.center = default_frequency(self.s.mode);
+            self.s.offset = 0.0;
             self.s.source.test_mode = self.s.mode;
             self.apply_source();
         }
