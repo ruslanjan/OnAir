@@ -10,6 +10,7 @@ pub mod airports;
 pub mod kin;
 pub mod locator;
 pub mod passes;
+pub mod satnogs;
 pub mod sched;
 pub mod tiles;
 pub mod track;

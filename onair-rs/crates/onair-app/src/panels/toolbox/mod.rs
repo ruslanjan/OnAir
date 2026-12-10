@@ -19,6 +19,9 @@ mod plugins_tests;
 mod radar;
 #[cfg(test)]
 mod radar_tests;
+mod satnogs;
+#[cfg(test)]
+mod satnogs_tests;
 mod ssb;
 #[cfg(test)]
 mod tests;
@@ -32,6 +35,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
         Box::new(modebuilder::ModeBuilderPanel::new(dir.clone())),
         Box::new(plugins::PluginsPanel::new(dir.clone())),
         Box::new(radar::RadarPanel::new(dir.clone())),
+        Box::new(satnogs::SatnogsPanel::new(dir.clone())),
     ]
 }
 
