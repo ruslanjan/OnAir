@@ -20,6 +20,7 @@ pub mod capture;
 pub mod df;
 pub mod doctor;
 pub mod fingerprint;
+pub mod insight;
 pub mod job;
 pub mod protolab;
 pub mod rfi;
