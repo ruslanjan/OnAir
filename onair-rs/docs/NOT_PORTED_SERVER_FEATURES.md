@@ -19,6 +19,7 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 | Signal sample library | upstream README | `files.on-air.dev` | Not ported. No link. |
 | Donations (Ko-fi) | `.github/FUNDING.yml` | `ko-fi.com/adswill` | Removed (`FUNDING.yml` deleted). |
 | Map tile User-Agent | `onair-geo` | `+https://on-air.dev` in the User-Agent | Replaced. The User-Agent is `RustyAirSDR/<version> (+https://github.com/ruslanjan/RustyAirSDR)`. |
+| "Server and support" step of the first-run tour | `app/ui/tour_logic.h` | public map server, donations | Not ported. The tours of the Rust app (`onair-app`, `src/tour/mod.rs`) have no such step, because the app has no server share and no donation link. |
 | Download mirror | `app/app.h` | `mirror.on-air.dev` | Not ported. Data packs (`onair-store`) use the original sources (CelesTrak, OurAirports), only when the user turns downloads on. |
 
 ## Kept on purpose

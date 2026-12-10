@@ -8,6 +8,8 @@
 //! radio.
 
 use super::OnAirApp;
+use super::tour_ui::mark_section;
+use crate::tour::Anchor;
 use crate::format::{format_rate, parse_freq_mhz};
 use crate::panels::Slot;
 use crate::widgets::mode_picker::mode_tree;
@@ -65,7 +67,7 @@ impl OnAirApp {
         egui::ScrollArea::vertical().id_salt("left-panel-scroll").auto_shrink([false, false]).show(ui, |ui| {
             // the sections of the C++ app: Source (Radio, Record, Listen),
             // Gain (Level, Corrections, Antenna power, Radio settings, Presets)
-            CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| {
+            let r = CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| {
                 self.source_part(ui);
                 sub_heading(ui, "Record");
                 if !self.panel_slot(ui, Slot::Record) {
@@ -74,6 +76,7 @@ impl OnAirApp {
                 sub_heading(ui, "Listen");
                 self.listen_part(ui);
             });
+            mark_section(ui, Anchor::Source, &r);
             CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| {
                 sub_heading(ui, "Level");
                 self.gain_part(ui);
@@ -87,11 +90,13 @@ impl OnAirApp {
             });
             let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
             self.more.scroll_once("tuner", &r.header_response);
-            CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
+            mark_section(ui, Anchor::Tuning, &r);
+            let r = CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
                 if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
                     self.mode_changed();
                 }
             });
+            mark_section(ui, Anchor::Modes, &r);
         });
     }
 

@@ -8,12 +8,14 @@
 mod app;
 mod applog;
 mod colormap;
+mod dock;
 mod engine_slot;
 mod format;
 mod panels;
 mod receivers;
 mod settings;
 mod shot;
+mod tour;
 mod widgets;
 
 use app::Options;
