@@ -164,6 +164,8 @@ impl CodecsWindow {
         );
         ui.add_space(4.0);
         ui.label(RichText::new(onair_codecs::NOTICE).italics());
+        ui.separator();
+        super::plugins::section(ui, &mut self.message);
     }
 }
 

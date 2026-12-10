@@ -27,7 +27,7 @@ mod wav;
 )]
 struct Args {
     /// Receive mode: a mode id (see --list-modes), for example fm, ais, adsb.
-    #[arg(long, required_unless_present_any = ["list_modes", "list_rtl", "list_codecs"])]
+    #[arg(long, required_unless_present_any = ["list_modes", "list_rtl", "list_codecs", "list_plugins"])]
     mode: Option<String>,
     /// A setting of the mode's receiver, as key=value (may be repeated).
     #[arg(long = "param", value_name = "KEY=VALUE")]
@@ -37,7 +37,7 @@ struct Args {
     #[arg(long, value_name = "DIR")]
     save_images: Option<PathBuf>,
     /// IQ recording (.cu8, .cs8, .ci16, .cf32).
-    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb", "device"], required_unless_present_any = ["test_signal", "list_modes", "list_rtl", "list_codecs", "rtl_tcp", "rtl_usb", "device"])]
+    #[arg(long, conflicts_with_all = ["test_signal", "rtl_tcp", "rtl_usb", "device"], required_unless_present_any = ["test_signal", "list_modes", "list_rtl", "list_codecs", "list_plugins", "rtl_tcp", "rtl_usb", "device"])]
     file: Option<String>,
     /// rtl_tcp server, as host:port (for example 127.0.0.1:1234). Needs --duration.
     #[arg(long, conflicts_with_all = ["test_signal", "rtl_usb"])]
@@ -91,6 +91,9 @@ struct Args {
     /// List the voice codec plug-ins (status and folders) and exit.
     #[arg(long)]
     list_codecs: bool,
+    /// List the plugins (folders, modes, codecs, signatures) and exit (docs/PLUGINS.md).
+    #[arg(long)]
+    list_plugins: bool,
     /// Write the receiver's sound to this WAV file (16-bit mono).
     #[arg(long, value_name = "FILE")]
     save_audio: Option<PathBuf>,
@@ -104,6 +107,12 @@ fn main() -> ExitCode {
     let args = Args::parse();
     // the user's speech codec plug-ins, for the digital voice modes (none ship with OnAir)
     let codecs = onair_codecs::install_system(args.codecs.clone());
+    // the plugins (docs/PLUGINS.md): before the first use of the mode list, so that it has their modes
+    let plugins = onair_plugin::install_system();
+    if args.list_plugins {
+        print!("{}", onair_plugin::report(&plugins));
+        return ExitCode::SUCCESS;
+    }
     if args.list_codecs {
         print!("{}", onair_codecs::report(&codecs));
         return ExitCode::SUCCESS;

@@ -21,6 +21,7 @@
 //! `all`; `lite` is the small build for single-board computers. See
 //! `docs/BUILD_FEATURES.md`.
 
+mod extra;
 pub mod registry;
 
 pub mod acars;

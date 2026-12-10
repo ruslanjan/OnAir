@@ -77,3 +77,51 @@ fn sync_symbols() {
     assert_eq!(sync_symbol(0x12, 0, 8), 8);
     assert_eq!(sync_symbol(0x12, 1, 8), 16);
 }
+
+#[test]
+fn implicit_header_round_trip() {
+    // the ExpressLRS settings: SF6 - SF9, 4/7 or 4/8, no CRC, 8 or 13 bytes; and one with a CRC
+    for (sf, cr, len, crc) in [
+        (6, 7, 8, false),
+        (7, 7, 8, false),
+        (9, 7, 8, false),
+        (6, 8, 13, false),
+        (8, 5, 20, true),
+    ] {
+        let p = Params {
+            sf,
+            cr,
+            crc,
+            implicit_len: Some(len),
+            ..Params::default()
+        };
+        let payload: Vec<u8> = (0..len as u8).map(|i| i.wrapping_mul(37) ^ 0xA5).collect();
+        let sy = encode(&p, &payload);
+        assert_eq!(
+            sy.len(),
+            data_symbols_with(sf, cr, false, crc, len, true),
+            "sf {sf}"
+        );
+        assert!(
+            sy.len()
+                < encode(
+                    &Params {
+                        implicit_len: None,
+                        ..p.clone()
+                    },
+                    &payload
+                )
+                .len()
+                    + 1
+        );
+        let mut fd = FrameDecoder::default();
+        fd.start_implicit(sf, false, len, cr, crc);
+        for &s in &sy {
+            fd.push(s);
+        }
+        assert!(fd.done(), "sf {sf}");
+        let f = fd.finish().unwrap();
+        assert_eq!(f.payload, payload, "sf {sf} cr {cr}");
+        assert_eq!(f.crc_ok, crc);
+    }
+}

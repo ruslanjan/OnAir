@@ -61,7 +61,10 @@ pub struct Index {
 
 impl Default for Index {
     fn default() -> Self {
-        Index { cap_mb: 500, items: Vec::new() }
+        Index {
+            cap_mb: 500,
+            items: Vec::new(),
+        }
     }
 }
 
@@ -69,11 +72,15 @@ impl Index {
     /// Read the index of a folder. A missing or damaged file gives an
     /// empty index.
     pub fn load(dir: &Path) -> Index {
-        let mut ix: Index = std::fs::read_to_string(dir.join(INDEX)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let mut ix: Index = std::fs::read_to_string(dir.join(INDEX))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default();
         if !CAPS_MB.contains(&ix.cap_mb) {
             ix.cap_mb = 500;
         }
-        ix.items.retain(|i| !i.id.is_empty() && util::safe_name(&i.id) == i.id);
+        ix.items
+            .retain(|i| !i.id.is_empty() && util::safe_name(&i.id) == i.id);
         ix
     }
 
@@ -93,7 +100,11 @@ impl Index {
 
     /// An id that no picture has: "20261210-083000-sstv", then "-2", "-3".
     pub fn new_id(&self, time_ms: i64, source: &str) -> String {
-        let base = format!("{}-{}", util::stamp(time_ms), util::safe_name(source).replace('.', "_"));
+        let base = format!(
+            "{}-{}",
+            util::stamp(time_ms),
+            util::safe_name(source).replace('.', "_")
+        );
         let mut id = base.clone();
         let mut n = 1;
         while self.find(&id).is_some() {
@@ -136,7 +147,20 @@ impl Index {
 /// frame, a sky plot) and not a received picture: the gallery ignores it.
 pub fn is_live_key(key: &str) -> bool {
     let k = key.to_lowercase();
-    ["constellation", "video", "sky", "subtitle", "scope", "spectrum", "eye", "evm", "waterfall", "meter"].iter().any(|w| k.contains(w))
+    [
+        "constellation",
+        "video",
+        "sky",
+        "subtitle",
+        "scope",
+        "spectrum",
+        "eye",
+        "evm",
+        "waterfall",
+        "meter",
+    ]
+    .iter()
+    .any(|w| k.contains(w))
 }
 
 /// What to do with a picture of a receiver.
@@ -174,7 +198,10 @@ impl Tracker {
         if is_live_key(key) {
             return None;
         }
-        let t = self.tracks.entry(key.to_string()).or_insert_with(|| Track { fresh: true, ..Track::default() });
+        let t = self.tracks.entry(key.to_string()).or_insert_with(|| Track {
+            fresh: true,
+            ..Track::default()
+        });
         if t.version != version {
             (t.version, t.since_ms) = (version, now_ms);
         }
@@ -256,7 +283,13 @@ pub struct Enhance {
 
 impl Default for Enhance {
     fn default() -> Self {
-        Enhance { stretch: false, lo_pct: 1.0, hi_pct: 99.0, gamma: 1.0, invert: false }
+        Enhance {
+            stretch: false,
+            lo_pct: 1.0,
+            hi_pct: 99.0,
+            gamma: 1.0,
+            invert: false,
+        }
     }
 }
 
@@ -271,12 +304,14 @@ impl Enhance {
         if self.stretch {
             let mut hist = [0u64; 256];
             for p in rgba.chunks_exact(4) {
-                let luma = (u32::from(p[0]) * 77 + u32::from(p[1]) * 150 + u32::from(p[2]) * 29) >> 8;
+                let luma =
+                    (u32::from(p[0]) * 77 + u32::from(p[1]) * 150 + u32::from(p[2]) * 29) >> 8;
                 hist[luma as usize] += 1;
             }
             let total: u64 = hist.iter().sum();
             let level = |pct: f32| {
-                let want = ((total as f64 * f64::from(pct.clamp(0.0, 100.0)) / 100.0) as u64).max(1);
+                let want =
+                    ((total as f64 * f64::from(pct.clamp(0.0, 100.0)) / 100.0) as u64).max(1);
                 let mut acc = 0;
                 hist.iter().position(|&n| {
                     acc += n;
@@ -292,7 +327,9 @@ impl Enhance {
         let gamma = self.gamma.clamp(0.1, 10.0);
         let mut t = [0u8; 256];
         for (v, o) in t.iter_mut().enumerate() {
-            let x = ((v as f32 - lo) / (hi - lo)).clamp(0.0, 1.0).powf(1.0 / gamma);
+            let x = ((v as f32 - lo) / (hi - lo))
+                .clamp(0.0, 1.0)
+                .powf(1.0 / gamma);
             let x = if self.invert { 1.0 - x } else { x };
             *o = (x * 255.0).round() as u8;
         }
@@ -318,7 +355,12 @@ mod tests {
     use super::*;
 
     fn item(id: &str, mb: u64) -> Item {
-        Item { id: id.into(), key: "k".into(), bytes: mb * 1024 * 1024, ..Item::default() }
+        Item {
+            id: id.into(),
+            key: "k".into(),
+            bytes: mb * 1024 * 1024,
+            ..Item::default()
+        }
     }
 
     #[test]
@@ -334,11 +376,17 @@ mod tests {
         ix.put(item("p2", 50)); // a picture that grew keeps its place
         assert_eq!((ix.items[1].id.as_str(), ix.items.len()), ("p2", 3));
         let gone = ix.enforce_cap();
-        assert_eq!(gone.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["p1"]);
+        assert_eq!(
+            gone.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+            ["p1"]
+        );
         ix.save(dir.path()).unwrap();
         assert_eq!(Index::load(dir.path()), ix);
         // one picture larger than the limit stays
-        let mut big = Index { cap_mb: 100, items: vec![item("x", 900)] };
+        let mut big = Index {
+            cap_mb: 100,
+            items: vec![item("x", 900)],
+        };
         assert!(big.enforce_cap().is_empty());
         assert!(ix.remove("p3").is_some() && ix.remove("p3").is_none());
         std::fs::write(dir.path().join(INDEX), "not json").unwrap();
@@ -349,9 +397,18 @@ mod tests {
     fn ids_are_unique_and_safe() {
         let mut ix = Index::default();
         let a = ix.new_id(1_796_860_800_000, "sstv robot/36");
-        assert!(a.ends_with("-sstv_robot_36") && util::safe_name(&a) == a, "{a}");
-        ix.put(Item { id: a.clone(), ..Item::default() });
-        assert_eq!(ix.new_id(1_796_860_800_000, "sstv robot/36"), format!("{a}-2"));
+        assert!(
+            a.ends_with("-sstv_robot_36") && util::safe_name(&a) == a,
+            "{a}"
+        );
+        ix.put(Item {
+            id: a.clone(),
+            ..Item::default()
+        });
+        assert_eq!(
+            ix.new_id(1_796_860_800_000, "sstv robot/36"),
+            format!("{a}-2")
+        );
     }
 
     #[test]
@@ -363,16 +420,25 @@ mod tests {
         // a picture in progress, then complete and stable
         assert_eq!(t.note("sstv-1", 10, true, 0), None);
         assert_eq!(t.note("sstv-1", 11, false, 1000), None, "not stable yet");
-        assert_eq!(t.note("sstv-1", 11, false, 1000 + SETTLE_MS), Some(Keep::New));
+        assert_eq!(
+            t.note("sstv-1", 11, false, 1000 + SETTLE_MS),
+            Some(Keep::New)
+        );
         t.set_id("sstv-1", "a");
         assert_eq!(t.note("sstv-1", 11, false, 99_000), None, "kept once");
         // the same picture changes without a new start: written again
         assert_eq!(t.note("sstv-1", 12, false, 100_000), None);
-        assert_eq!(t.note("sstv-1", 12, false, 100_000 + SETTLE_MS), Some(Keep::Replace("a".into())));
+        assert_eq!(
+            t.note("sstv-1", 12, false, 100_000 + SETTLE_MS),
+            Some(Keep::Replace("a".into()))
+        );
         // the receiver starts another picture with the same key
         assert_eq!(t.note("sstv-1", 13, true, 200_000), None);
         assert_eq!(t.note("sstv-1", 14, false, 201_000), None);
-        assert_eq!(t.note("sstv-1", 14, false, 201_000 + SETTLE_MS), Some(Keep::New));
+        assert_eq!(
+            t.note("sstv-1", 14, false, 201_000 + SETTLE_MS),
+            Some(Keep::New)
+        );
     }
 
     #[test]
@@ -399,7 +465,12 @@ mod tests {
         e.invert = true;
         e.apply(&mut px);
         assert_eq!((px[0], px[3], px[4]), (155, 255, 55));
-        let e = Enhance { stretch: true, lo_pct: 0.0, hi_pct: 100.0, ..Enhance::default() };
+        let e = Enhance {
+            stretch: true,
+            lo_pct: 0.0,
+            hi_pct: 100.0,
+            ..Enhance::default()
+        };
         let mut px = vec![100, 100, 100, 255, 200, 200, 200, 255];
         e.apply(&mut px);
         assert_eq!((px[0], px[4]), (0, 255));

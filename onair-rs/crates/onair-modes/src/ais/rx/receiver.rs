@@ -3,7 +3,7 @@
 use super::*;
 
 impl Chan {
-    fn new(letter: char, shift: f64, dec_taps: &[f32], chan_taps: &[f32]) -> Self {
+    pub(super) fn new(letter: char, shift: f64, dec_taps: &[f32], chan_taps: &[f32]) -> Self {
         Chan {
             letter,
             mixer: Mixer::new(IN_RATE, shift),
@@ -155,10 +155,8 @@ impl Chan {
 
 impl AisReceiver {
     pub fn new() -> Self {
-        // 96 -> 48 kHz: pass the 9.6 kHz wide channel, reject the other one (50 kHz away)
-        let dec_taps = lowpass_taps((20_000.0 / IN_RATE) as f32, (20_000.0 / IN_RATE) as f32);
-        // channel filter at 48 kHz: pass 7.5 kHz, stop 15 kHz
-        let chan_taps = lowpass_taps((11_250.0 / WORK_RATE) as f32, (7_500.0 / WORK_RATE) as f32);
+        let dec_taps = collide_rx::dec_taps(false);
+        let chan_taps = collide_rx::chan_taps(false);
         AisReceiver {
             ch: [
                 Chan::new('A', CHAN_HZ, &dec_taps, &chan_taps),
@@ -173,6 +171,11 @@ impl AisReceiver {
             decodes: 0,
             last_good: None,
             nmea_seq: 0,
+            collision_cancel: true,
+            satellite: false,
+            chan_taps,
+            dop: Default::default(),
+            recovered: 0,
         }
     }
 
@@ -180,7 +183,7 @@ impl AisReceiver {
         self.ch[0].total
     }
 
-    fn on_frame(
+    pub(super) fn on_frame(
         &mut self,
         letter: char,
         bits: &[u8],
@@ -414,16 +417,7 @@ impl Receiver for AisReceiver {
             for &x in &dec {
                 if let Some(p) = self.ch[c].sample(x) {
                     self.ch[c].bursts += 1;
-                    if let Some((seg, c0, c1, snr)) = self.ch[c].cut(p) {
-                        let r = phy::decode_burst(&seg, c0, c1, &self.narrow);
-                        let letter = self.ch[c].letter;
-                        for f in &r.frames {
-                            if self.on_frame(letter, f, snr, r.cfo_hz, out) {
-                                self.ch[c].good += 1;
-                                self.last_good = Some(self.ch[c].total);
-                            }
-                        }
-                    }
+                    self.handle_burst(c, p, out);
                 }
             }
             self.mixed = mixed;
@@ -448,13 +442,19 @@ impl Receiver for AisReceiver {
             level_db: self.level_db,
             snr_db: self.snr_ema,
             text: format!(
-                "A: {} bursts, {} good, noise {}; B: {} bursts, {} good, noise {}",
+                "A: {} bursts, {} good, noise {}; B: {} bursts, {} good, noise {}; {} by collision search{}",
                 self.ch[0].bursts,
                 self.ch[0].good,
                 nf(&self.ch[0]),
                 self.ch[1].bursts,
                 self.ch[1].good,
-                nf(&self.ch[1])
+                nf(&self.ch[1]),
+                self.recovered,
+                if self.satellite {
+                    "; satellite mode"
+                } else {
+                    ""
+                }
             ),
             decodes: self.decodes,
         }
@@ -469,5 +469,17 @@ impl Receiver for AisReceiver {
         self.decodes = 0;
         self.last_good = None;
         self.nmea_seq = 0;
+        self.recovered = 0;
+        for t in &mut self.dop {
+            t.clear();
+        }
+    }
+
+    fn params(&self) -> Vec<onair_core::Param> {
+        self.param_list()
+    }
+
+    fn set_param(&mut self, key: &str, value: &str) -> onair_core::Result<()> {
+        self.set_param_impl(key, value)
     }
 }

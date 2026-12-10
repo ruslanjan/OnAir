@@ -8,10 +8,15 @@
 //! floor (lower quartile of 256-sample block means) and against the quiet parts of the preamble. Each
 //! candidate is sliced at its best quarter-microsecond phase and the two neighbouring phases (the "other
 //! sample phase" of a 2 Msps signal); the first slicing whose CRC is right wins, a single-bit repair is only
-//! tried when no phase gives a clean CRC.
+//! tried when no phase gives a clean CRC. A coherent slicer (`coherent.rs`) is tried after the first power slicing fails.
+//! A frame that decoded is subtracted from the samples, and the search goes on under it (`cancel.rs`): two replies
+//! at the same time.
 
-use onair_adsb::crc;
 use onair_core::Complex32;
+
+mod cancel;
+mod coherent;
+mod coherent_isi;
 
 /// Samples of the 4 Msps magnitude stream per microsecond.
 const SPUS: usize = 4;
@@ -67,6 +72,8 @@ pub struct Demod {
     n_in: u64,
     /// 4 Msps magnitude, absolute index of mag[0] is `base`.
     mag: Vec<f32>,
+    /// The complex samples of `mag` (same index): the coherent slicer needs the phase.
+    z: Vec<Complex32>,
     base: u64,
     /// Next absolute 4 Msps index to examine for a preamble.
     scan: u64,
@@ -81,6 +88,24 @@ pub struct Demod {
     pub preambles: u64,
     /// Frames that passed the CRC.
     pub good: u64,
+    /// Use the coherent slicer (the C++ `coherent` setting, on by default).
+    pub coherent: bool,
+    /// Recover overlapping replies (the C++ `overlap` setting, on by default).
+    pub overlap: bool,
+    /// Try the separation slicer on candidates where another reply is likely (with `overlap`; on by default).
+    pub separate: bool,
+    /// Candidates that failed are being tried again after a subtraction.
+    retrying: bool,
+    /// Frames that were subtracted, and frames found only after a subtraction.
+    pub cancelled: u64,
+    pub recovered: u64,
+    /// The last frames that were subtracted: (index of the preamble, the first four bytes).
+    cuts: [(u64, [u8; 4]); 4],
+    cut_pos: usize,
+    /// The end of the last frame that was subtracted.
+    cut_end: u64,
+    /// Candidates that failed: (index of the preamble, pulse level).
+    failed: Vec<(u64, f32)>,
 }
 
 impl Default for Demod {
@@ -96,6 +121,7 @@ impl Demod {
             hist: [Complex32::default(); 12],
             n_in: 0,
             mag: Vec::with_capacity(16384 + FRAME),
+            z: Vec::with_capacity(16384 + FRAME),
             base: 0,
             scan: 0,
             block_sum: 0.0,
@@ -106,6 +132,16 @@ impl Demod {
             noise: 0.0,
             preambles: 0,
             good: 0,
+            coherent: true,
+            overlap: true,
+            separate: true,
+            retrying: false,
+            cancelled: 0,
+            recovered: 0,
+            cuts: [(u64::MAX, [0; 4]); 4],
+            cut_pos: 0,
+            cut_end: 0,
+            failed: Vec::new(),
         }
     }
 
@@ -114,7 +150,9 @@ impl Demod {
         self.noise
     }
 
-    fn push_mag(&mut self, m: f32) {
+    fn push_mag(&mut self, v: Complex32) {
+        let m = v.norm();
+        self.z.push(v);
         self.mag.push(m);
         self.block_sum += m as f64;
         self.block_n += 1;
@@ -160,9 +198,8 @@ impl Demod {
                 for (h, t) in self.hist.iter().zip(self.taps.iter()) {
                     mid += h * *t;
                 }
-                let on = self.hist[5].norm();
-                self.push_mag(on);
-                self.push_mag(mid.norm());
+                self.push_mag(self.hist[5]);
+                self.push_mag(mid);
                 // examined as soon as the data is there: the outcome does not depend on how the input is split
                 self.scan_frames(sink);
             }
@@ -177,11 +214,13 @@ impl Demod {
 
     fn compact(&mut self) {
         // keep what the scanner may still need
-        let keep_from = self.scan.saturating_sub(4);
+        // (a frame's length back: a candidate that failed can be tried again after a subtraction)
+        let keep_from = self.scan.saturating_sub(FRAME as u64 + 8);
         if keep_from > self.base + 32768 {
             let drop = (keep_from - self.base) as usize;
             let drop = drop.min(self.mag.len());
             self.mag.drain(..drop);
+            self.z.drain(..drop);
             self.base += drop as u64;
         }
     }
@@ -405,91 +444,22 @@ impl Demod {
             }
             self.preambles += 1;
             match self.try_frame(best, pulse, sink) {
-                Some(bits) => {
+                Some(hit) => {
                     self.good += 1;
-                    self.scan = best + 32 + 4 * bits as u64 - 8;
-                }
-                None => self.scan = p + 1,
-            }
-        }
-    }
-
-    /// Slices at the best phase and its two neighbours; returns the length of the frame that was taken.
-    fn try_frame(
-        &self,
-        p: u64,
-        pulse: f32,
-        sink: &mut dyn FnMut(&RawFrame) -> bool,
-    ) -> Option<i32> {
-        let pm = p.saturating_sub(1).max(self.base);
-        // the best phase, the two neighbouring quarter-microsecond phases, then the tie rule (2 x pulse: a and b are sums of two samples)
-        let tries = [
-            (p, 0.0),
-            (pm, 0.0),
-            (p + 1, 0.0),
-            (p, 0.5 * pulse),
-            (p, 0.8 * pulse),
-            (pm, 0.6 * pulse),
-            (p + 1, 0.6 * pulse),
-        ];
-        let mut repaired: Vec<RawFrame> = Vec::new();
-        // (tie < 0: the sequence slicer)
-        for &(q, tie) in tries.iter().chain(std::iter::once(&(p, -1.0))) {
-            let mut b = [0u8; 14];
-            if tie >= 0.0 {
-                self.slice(q, tie, &mut b);
-            } else if !self.viterbi(q, &mut b) {
-                continue;
-            }
-            let df = (b[0] >> 3) as i32;
-            let bits = crc::df_length(df);
-            if bits == 0 {
-                continue;
-            }
-            let rem = crc::crc24(&b, bits);
-            let frame = |bytes: [u8; 14], fixed: u32| RawFrame {
-                bytes,
-                bits,
-                time_s: self.time_of(q),
-                fixed,
-                level: pulse,
-                noise: self.noise,
-            };
-            match df {
-                17 | 18 => {
-                    if rem == 0 {
-                        if sink(&frame(b, 0)) {
-                            return Some(bits);
-                        }
-                    } else {
-                        let pos = crc::single_bit_position(bits, rem);
-                        // never repair the format field itself
-                        if pos >= 5 {
-                            let mut fixed = b;
-                            fixed[(pos >> 3) as usize] ^= 0x80 >> (pos & 7);
-                            if crc::crc24(&fixed, bits) == 0 {
-                                repaired.push(frame(fixed, 1));
-                            }
-                        }
+                    if hit.q < self.cut_end {
+                        self.recovered += 1;
                     }
-                }
-                // DF11: only the acquisition squitter / replies with interrogator code 0 can be checked
-                11 => {
-                    if rem == 0 && sink(&frame(b, 0)) {
-                        return Some(bits);
+                    let (next, cut) = self.after_good(&hit, sink);
+                    if cut {
+                        self.cut_end = self.cut_end.max(hit.q + 32 + 4 * hit.bits as u64);
                     }
+                    self.scan = next.max(p + 1);
                 }
-                // address / parity formats: the remainder is the address; the sink knows whether it is an aircraft heard
-                0 | 4 | 5 | 16 | 20 | 21 if sink(&frame(b, 0)) => return Some(bits),
-                _ => {}
+                None => {
+                    self.note_failed(best, pulse);
+                    self.scan = p + 1;
+                }
             }
         }
-        // a single-bit repair only when no phase gave a clean frame
-        for f in &repaired {
-            if sink(f) {
-                return Some(f.bits);
-            }
-        }
-        None
     }
 }

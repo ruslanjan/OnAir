@@ -8,7 +8,9 @@
 //! 12.5 kHz, noise squelch, 300 Hz high-pass (CTCSS), 3 kHz low-pass.
 
 use super::voice::{FS, Meter, clean, number, push_audio};
-use onair_core::{Complex32, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus};
+use onair_core::{
+    Complex32, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus,
+};
 use onair_dsp::fir::lowpass_taps;
 use onair_dsp::util::{db_to_power, mean_power, power_to_db};
 use onair_dsp::{Biquad, ComplexFir, Deemphasis, FmDemod};
@@ -23,14 +25,23 @@ const NOISE_OPEN: f32 = 0.02;
 const NOISE_CLOSE: f32 = 0.05;
 
 /// The channel width presets, as the C++ buttons "6.25 k", "12.5 k", "25 k".
-pub const WIDTHS: [(&str, f32); 3] = [("6.25 kHz", 6_250.0), ("12.5 kHz", 12_500.0), ("25 kHz", 25_000.0)];
+pub const WIDTHS: [(&str, f32); 3] = [
+    ("6.25 kHz", 6_250.0),
+    ("12.5 kHz", 12_500.0),
+    ("25 kHz", 25_000.0),
+];
 const WIDTH_CUSTOM: &str = "custom";
 /// Limits of the typed bandwidth, Hz (the input is 48 kHz wide).
 pub const BW_MIN: f32 = 1_000.0;
 pub const BW_MAX: f32 = 40_000.0;
 
 const SQUELCH: [&str; 3] = ["Auto", "Off", "Level"];
-const DEEMPH: [(&str, f32); 4] = [("off", 0.0), ("750 us", 750e-6), ("75 us", 75e-6), ("50 us", 50e-6)];
+const DEEMPH: [(&str, f32); 4] = [
+    ("off", 0.0),
+    ("750 us", 750e-6),
+    ("75 us", 75e-6),
+    ("50 us", 50e-6),
+];
 
 /// How the squelch decides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +92,10 @@ impl NfmConfig {
         (0.56 * self.bandwidth_hz).clamp(2_000.0, 7_000.0)
     }
     fn width_name(&self) -> &'static str {
-        WIDTHS.iter().find(|w| (w.1 - self.bandwidth_hz).abs() < 0.5).map_or(WIDTH_CUSTOM, |w| w.0)
+        WIDTHS
+            .iter()
+            .find(|w| (w.1 - self.bandwidth_hz).abs() < 0.5)
+            .map_or(WIDTH_CUSTOM, |w| w.0)
     }
 }
 
@@ -213,7 +227,10 @@ impl Receiver for NfmReceiver {
             }
             let pass = match self.cfg.squelch {
                 // Noise squelch: a carrier quiets the discriminator; nothing at all keeps it closed.
-                Squelch::Auto => self.noise < if self.open { NOISE_CLOSE } else { NOISE_OPEN } && self.power > floor,
+                Squelch::Auto => {
+                    self.noise < if self.open { NOISE_CLOSE } else { NOISE_OPEN }
+                        && self.power > floor
+                }
                 Squelch::Off => true,
                 // 3 dB of hysteresis below the level
                 Squelch::Level => self.power > if self.open { 0.5 * level } else { level },
@@ -227,7 +244,11 @@ impl Receiver for NfmReceiver {
                 self.open = false;
             }
             let want = if self.open { 1.0 } else { 0.0 };
-            self.gain = if want > self.gain { (self.gain + ramp).min(want) } else { (self.gain - ramp).max(want) };
+            self.gain = if want > self.gain {
+                (self.gain + ramp).min(want)
+            } else {
+                (self.gain - ramp).max(want)
+            };
             let mut v = a;
             if let Some((d, makeup)) = &mut self.deemph {
                 v = d.process_sample(v) * *makeup;
@@ -257,7 +278,10 @@ impl Receiver for NfmReceiver {
             locked: self.open,
             level_db: self.meter.level_db,
             snr_db: self.meter.snr_db(),
-            text: format!("{state}, {width} kHz, {:.1} dBFS", power_to_db(self.power.max(1e-20))),
+            text: format!(
+                "{state}, {width} kHz, {:.1} dBFS",
+                power_to_db(self.power.max(1e-20))
+            ),
             decodes: 0,
         }
     }
@@ -268,8 +292,16 @@ impl Receiver for NfmReceiver {
 
     fn params(&self) -> Vec<Param> {
         let c = &self.cfg;
-        let p = |key: &str, label: &str, value: String, kind: ParamKind| Param { key: key.into(), label: label.into(), value, kind };
-        let hz = |max: f32| ParamKind::Float { min: 0.0, max: f64::from(max) };
+        let p = |key: &str, label: &str, value: String, kind: ParamKind| Param {
+            key: key.into(),
+            label: label.into(),
+            value,
+            kind,
+        };
+        let hz = |max: f32| ParamKind::Float {
+            min: 0.0,
+            max: f64::from(max),
+        };
         let mut widths: Vec<String> = WIDTHS.iter().map(|w| w.0.to_owned()).collect();
         widths.push(WIDTH_CUSTOM.to_owned());
         let sq = match c.squelch {
@@ -277,21 +309,60 @@ impl Receiver for NfmReceiver {
             Squelch::Off => SQUELCH[1],
             Squelch::Level => SQUELCH[2],
         };
-        let de = DEEMPH.iter().find(|d| (d.1 - c.deemphasis_s).abs() < 1e-9).map_or("off", |d| d.0);
+        let de = DEEMPH
+            .iter()
+            .find(|d| (d.1 - c.deemphasis_s).abs() < 1e-9)
+            .map_or("off", |d| d.0);
         vec![
-            p("width", "Channel width", c.width_name().into(), ParamKind::Choice(widths)),
+            p(
+                "width",
+                "Channel width",
+                c.width_name().into(),
+                ParamKind::Choice(widths),
+            ),
             p(
                 "bandwidth_khz",
                 "Bandwidth (kHz)",
                 format!("{}", c.bandwidth_hz / 1e3),
-                ParamKind::Float { min: f64::from(BW_MIN) / 1e3, max: f64::from(BW_MAX) / 1e3 },
+                ParamKind::Float {
+                    min: f64::from(BW_MIN) / 1e3,
+                    max: f64::from(BW_MAX) / 1e3,
+                },
             ),
-            p("squelch", "Squelch", sq.into(), ParamKind::Choice(SQUELCH.iter().map(|s| (*s).to_owned()).collect())),
-            p("squelch_db", "Squelch level (dBFS)", format!("{}", c.squelch_db), ParamKind::Float { min: -120.0, max: 0.0 }),
+            p(
+                "squelch",
+                "Squelch",
+                sq.into(),
+                ParamKind::Choice(SQUELCH.iter().map(|s| (*s).to_owned()).collect()),
+            ),
+            p(
+                "squelch_db",
+                "Squelch level (dBFS)",
+                format!("{}", c.squelch_db),
+                ParamKind::Float {
+                    min: -120.0,
+                    max: 0.0,
+                },
+            ),
             p("deemphasis", "De-emphasis", de.into(), names(&DEEMPH)),
-            p("highpass_hz", "Audio high-pass (Hz, 0 = off)", format!("{}", c.highpass_hz), hz(1_000.0)),
-            p("lowpass_hz", "Audio low-pass (Hz, 0 = off)", format!("{}", c.lowpass_hz), hz(8_000.0)),
-            p("notch_hz", "Audio notch (Hz, 0 = off)", format!("{}", c.notch_hz), hz(8_000.0)),
+            p(
+                "highpass_hz",
+                "Audio high-pass (Hz, 0 = off)",
+                format!("{}", c.highpass_hz),
+                hz(1_000.0),
+            ),
+            p(
+                "lowpass_hz",
+                "Audio low-pass (Hz, 0 = off)",
+                format!("{}", c.lowpass_hz),
+                hz(8_000.0),
+            ),
+            p(
+                "notch_hz",
+                "Audio notch (Hz, 0 = off)",
+                format!("{}", c.notch_hz),
+                hz(8_000.0),
+            ),
         ]
     }
 
@@ -303,9 +374,19 @@ impl Receiver for NfmReceiver {
                     c.bandwidth_hz = choice(key, value, &WIDTHS)?;
                 }
             }
-            "bandwidth_khz" => c.bandwidth_hz = 1e3 * number(key, value, BW_MIN / 1e3, BW_MAX / 1e3)?,
+            "bandwidth_khz" => {
+                c.bandwidth_hz = 1e3 * number(key, value, BW_MIN / 1e3, BW_MAX / 1e3)?
+            }
             "squelch" => {
-                c.squelch = choice(key, value, &[(SQUELCH[0], Squelch::Auto), (SQUELCH[1], Squelch::Off), (SQUELCH[2], Squelch::Level)])?
+                c.squelch = choice(
+                    key,
+                    value,
+                    &[
+                        (SQUELCH[0], Squelch::Auto),
+                        (SQUELCH[1], Squelch::Off),
+                        (SQUELCH[2], Squelch::Level),
+                    ],
+                )?
             }
             "squelch_db" => c.squelch_db = number(key, value, -120.0, 0.0)?,
             "deemphasis" => c.deemphasis_s = choice(key, value, &DEEMPH)?,
