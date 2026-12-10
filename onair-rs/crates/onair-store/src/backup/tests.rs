@@ -180,10 +180,10 @@ fn manifest_checks_and_versions() {
 fn auto_backups() {
     assert_eq!(
         auto_backup_name(1_792_658_400),
-        "onair-auto-20261022-084000.onairbackup"
+        "rustyairsdr-auto-20261022-084000.onairbackup"
     );
     assert!(is_auto_backup_name(
-        "onair-auto-20261022-084000.onairbackup"
+        "rustyairsdr-auto-20261022-084000.onairbackup"
     ));
     assert!(!is_auto_backup_name("mine.onairbackup"));
     assert!(auto_backup_due(0, 5, 7));

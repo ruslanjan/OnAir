@@ -11,7 +11,7 @@ pub fn sigmf_meta(i: &SigmfInfo) -> String {
     g.insert("core:datatype".into(), fmt.sigmf_datatype().into());
     g.insert("core:sample_rate".into(), i.rate.into());
     g.insert("core:version".into(), "1.0.0".into());
-    g.insert("core:recorder".into(), "OnAir".into());
+    g.insert("core:recorder".into(), "RustyAirSDR".into());
     if !i.description.is_empty() {
         g.insert("core:description".into(), i.description.clone().into());
     }

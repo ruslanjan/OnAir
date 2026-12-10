@@ -12,7 +12,7 @@ It does not change the C++ app or the `rust/` FFI workspace. The plan and the de
 Rust 1.95 or later. On Linux you also need the ALSA, xkbcommon and GL development packages (`libasound2-dev libxkbcommon-dev libgl-dev` on Debian / Ubuntu).
 
 ```
-cargo run --release -p onair-app                      # the window (binary `onair`)
+cargo run --release -p onair-app                      # the window (binary `rustyairsdr`)
 cargo run --release -p onair-cli -- --list-modes
 cargo run --release -p onair-cli -- --mode ais --test-signal --duration 10 --json
 cargo run --release -p onair-cli -- --mode <id> --file rec.cu8 --rate 2.4e6 --param key=value --save-images out/

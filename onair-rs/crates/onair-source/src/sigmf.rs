@@ -94,7 +94,7 @@ pub fn meta_text(
     global.insert("core:datatype".into(), format.sigmf_datatype().into());
     global.insert("core:sample_rate".into(), rate.into());
     global.insert("core:version".into(), "1.0.0".into());
-    global.insert("core:recorder".into(), "OnAir".into());
+    global.insert("core:recorder".into(), "RustyAirSDR".into());
     if let Some(d) = description {
         global.insert("core:description".into(), d.into());
     }

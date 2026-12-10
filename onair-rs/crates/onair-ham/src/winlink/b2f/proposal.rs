@@ -106,7 +106,7 @@ impl Default for B2fConfig {
             target_call: String::new(),
             locator: String::new(),
             password: String::new(),
-            app_name: "OnAir".into(),
+            app_name: "RustyAirSDR".into(),
             app_version: env!("CARGO_PKG_VERSION").into(),
             challenge: String::new(),
             expect_password: String::new(),

@@ -6,7 +6,7 @@ Thank you for helping! Bug reports, test results from your radio and pull reques
 
 ## Reporting a problem
 
-Open an issue at https://github.com/ruslanjan/RustyAirSDR/issues (not on the upstream project). Push **Copy diagnostics** in the program and paste the text. Also say: what you did, what you expected, what happened, your operating system, your radio and the channel's standard (DVB-T2, DVB-T, ATSC, DAB). For the Rust app, the logs are in `%LOCALAPPDATA%\OnAir\logs` on Windows. A screenshot of the status bar and the constellations helps a lot. If a radio other than the HackRF behaves oddly, say so: those drivers are experimental.
+Open an issue at https://github.com/ruslanjan/RustyAirSDR/issues (not on the upstream project). Push **Copy diagnostics** in the program and paste the text. Also say: what you did, what you expected, what happened, your operating system, your radio and the channel's standard (DVB-T2, DVB-T, ATSC, DAB). For the Rust app, the logs are in `%LOCALAPPDATA%\RustyAirSDR\logs` on Windows. A screenshot of the status bar and the constellations helps a lot. If a radio other than the HackRF behaves oddly, say so: those drivers are experimental.
 
 ## Building and testing
 

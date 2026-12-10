@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! All network services in one object, for the two owners: the
-//! `onair-server` binary and the app's network panel.
+//! `rustyairsdr-server` binary and the app's network panel.
 //!
 //! [`NetSettings`] holds the settings of each service (JSON text through
 //! serde). All services are off in the default settings, and each listener

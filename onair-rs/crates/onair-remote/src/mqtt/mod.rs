@@ -3,7 +3,7 @@
 
 //! MQTT 3.1.1 output (C++ `core/src/integrations/mqtt.cpp` and
 //! `integrations.cpp`): each decoded message is published as a JSON object
-//! to a topic made from a template (`onair/{family}/{sub}/{ident}`).
+//! to a topic made from a template (`rustyairsdr/{family}/{sub}/{ident}`).
 //!
 //! The packet codec is here (no MQTT crate: the async ones need a runtime);
 //! the client runs on its own thread with a bounded queue. Off by default;
@@ -72,7 +72,7 @@ pub struct MqttConfig {
     pub broker: String,
     pub user: String,
     pub password: String,
-    /// Empty: "onair-<random>".
+    /// Empty: "rustyairsdr-<random>".
     pub client_id: String,
     pub topic: String,
     pub retain: bool,

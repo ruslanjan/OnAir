@@ -346,7 +346,11 @@ fn upload(f: &Found, args: &Args) -> Result<Found> {
     let path = args
         .get("firmware")
         .map(str::to_owned)
-        .or_else(|| std::env::var("ONAIR_RX888_FIRMWARE").ok().filter(|p| !p.is_empty()))
+        .or_else(|| {
+            ["RUSTYAIRSDR_RX888_FIRMWARE", "ONAIR_RX888_FIRMWARE"]
+                .iter()
+                .find_map(|k| std::env::var(k).ok().filter(|p| !p.is_empty()))
+        })
         .ok_or_else(|| {
             Error::Device(
                 "RX888 MkII: the radio needs its FX3 firmware (SDDC_FX3.img) each time it is plugged in; give its path with firmware=".into(),
