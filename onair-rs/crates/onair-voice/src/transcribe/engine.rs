@@ -112,8 +112,11 @@ pub(super) fn run_program(
             Err(e) => break Err(e.to_string()),
         }
     };
-    let text = out.and_then(|t| t.join().ok()).unwrap_or_default();
+    // A stopped program gives no text. Do not wait for the reader then: a
+    // child of the program (`sh -c "sleep 30"` with dash) can keep the pipe
+    // open after the kill, and the join would wait for that child.
     let status = status?;
+    let text = out.and_then(|t| t.join().ok()).unwrap_or_default();
     if !status.success() {
         return Err(format!("the speech program failed ({status})"));
     }
