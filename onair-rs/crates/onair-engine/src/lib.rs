@@ -223,6 +223,9 @@ pub struct Snapshot {
     /// Highest sample magnitude of the radio since the last snapshot, in
     /// dBFS (the ADC level; None when no samples came).
     pub adc_peak_db: Option<f32>,
+    /// The gain the engine gives the radio (`Command::SetGain`): dB, or
+    /// None for automatic gain. The app shows this one (B5).
+    pub gain: Option<f32>,
     /// The engine removes the DC spike (`Command::SetDcRemoval`).
     pub dc_removal: bool,
     /// The IQ correction is on (`Command::SetIqCorrection`).

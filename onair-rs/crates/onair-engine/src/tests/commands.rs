@@ -85,6 +85,10 @@ fn commands_work() {
     );
     assert!(e.send(Command::SetSource(SourceKind::TestSignal(ModeId("nfm")))));
     wait_for(&e, 5.0, |s| s.running && s.source == "fake");
+    // B5: the snapshot says the gain in use, also automatic gain
+    wait_for(&e, 5.0, |s| s.gain == Some(20.0));
+    assert!(e.send(Command::SetGain(None)));
+    wait_for(&e, 5.0, |s| s.gain.is_none() && s.running);
     assert!(e.send(Command::Stop));
     wait_for(&e, 5.0, |s| !s.running);
     assert!(e.is_idle());

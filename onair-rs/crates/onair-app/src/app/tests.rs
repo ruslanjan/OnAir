@@ -123,3 +123,22 @@ fn offset_is_snapped_and_clamped() {
     app.set_offset(5e6);
     assert_eq!(app.s.offset, 1.2e6);
 }
+
+/// B5: a gain that a panel sends (Presets > Apply) is the gain that the
+/// Gain controls show.
+#[test]
+fn panel_gain_follows_into_settings() {
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+    app.s.gain_auto = false;
+    app.s.gain_db = 0.0;
+    let req = crate::panels::Requests { commands: vec![onair_engine::Command::SetGain(None)], ..Default::default() };
+    app.apply_requests(req);
+    assert!(app.s.gain_auto);
+    assert_eq!(app.s.gain(), None);
+    let req = crate::panels::Requests { commands: vec![onair_engine::Command::SetGain(Some(35.0))], ..Default::default() };
+    app.apply_requests(req);
+    assert!(!app.s.gain_auto);
+    assert_eq!(app.s.gain(), Some(35.0));
+}
