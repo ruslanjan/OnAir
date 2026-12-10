@@ -167,7 +167,10 @@ impl OnAirApp {
             ui.end_row();
             ui.weak("Gain");
             ui.add_enabled(!self.s.gain_auto, egui::Slider::new(&mut self.s.gain_db, 0.0..=50.0).suffix(" dB").step_by(0.5))
-                .on_hover_text("Gain of the radio (sent at most 5 times per second while you drag)")
+                .on_hover_text(match self.snap.gain {
+                    Some(g) if !self.s.gain_auto && (g - self.s.gain_db).abs() > 0.25 => format!("Gain of the radio. The radio has {g:.1} dB now."),
+                    _ => "Gain of the radio (sent at most 5 times per second while you drag)".to_owned(),
+                })
                 .on_disabled_hover_text("Set Auto gain to Off to set the gain");
             ui.end_row();
         });
@@ -176,15 +179,12 @@ impl OnAirApp {
     fn corrections_part(&mut self, ui: &mut Ui) {
         egui::Grid::new("side-corrections").num_columns(2).show(ui, |ui| {
             ui.weak("DC spike");
-            egui::ComboBox::from_id_salt("side-dc")
-                .selected_text(if self.s.dc_removal { "Remove" } else { "Keep" })
-                .width(140.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.s.dc_removal, true, "Remove");
-                    ui.selectable_value(&mut self.s.dc_removal, false, "Keep");
-                })
-                .response
-                .on_hover_text("Remove the spike at the centre of the band that most radios make");
+            ui.horizontal(|ui| {
+                crate::prefs::dc_choice(ui, "side-dc", &mut self.s.dc_removal, &mut self.s.prefs);
+                if self.snap.dc_shift != 0.0 {
+                    ui.weak(format!("radio {:+.0} kHz", -self.snap.dc_shift / 1e3)).on_hover_text("The radio is tuned beside the channel, so the DC spike is outside the channel");
+                }
+            });
             ui.end_row();
             ui.weak("IQ");
             let skipped = self.s.iq_correction && onair_engine::iq_not_circular(self.s.mode);

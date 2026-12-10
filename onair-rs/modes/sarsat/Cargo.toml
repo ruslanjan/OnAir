@@ -10,7 +10,12 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-mode-wxsat.workspace = true
+onair-fec.workspace = true
 log.workspace = true
 rustfft.workspace = true
 num-complex.workspace = true
 onair_ax25 = { path = "../../../rust/onair_ax25" }
+
+[lints]
+workspace = true

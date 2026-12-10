@@ -13,11 +13,11 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod dvbt;
-pub mod fft;
+pub use onair_dsp::fixed_fft as fft;
 pub mod ofdm;
 pub mod receiver;
 pub mod t2;
-pub mod viterbi;
+pub use onair_fec::viterbi_k7 as viterbi;
 
 use onair_core::{Generator, ModeDef, ModeInfo, Receiver};
 

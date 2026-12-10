@@ -38,12 +38,12 @@ impl Worker {
         }
     }
     pub(super) fn ensure_audio(&mut self) {
-        let audio = registry::info(self.mode).is_some_and(|i| i.audio);
+        let audio = self.mode_info().is_some_and(|i| i.audio);
         if !self.cfg.audio || self.audio_tried || !audio {
             return;
         }
         self.audio_tried = true;
-        match AudioOut::open(self.audio_ctl.clone()) {
+        match (self.f.open_audio)(self.audio_ctl.clone()) {
             Ok(a) => {
                 let rs = AudioResampler::new(a.rate());
                 self.make_cleanup(a.rate());
@@ -95,15 +95,15 @@ impl Worker {
             return self.wait_until(Instant::now() + Duration::from_millis(2));
         }
         self.backoff = BACKOFF_FIRST;
-        let peak = peak_magnitude(&self.buf[..n]);
+        // One pass: finite samples, the peak and the DC removal. The
+        // blocks after it (spectrum, channelizer, taps) get finite samples.
+        let dc = self.dc_remove.then_some(&mut self.dc);
+        let peak = condition(&mut self.buf[..n], dc);
         self.adc_peak = Some(self.adc_peak.map_or(peak, |p| p.max(peak)));
         if self.radio.converter.inverts() {
             let mut b = std::mem::take(&mut self.buf);
             self.unmirror(&mut b[..n]);
             self.buf = b;
-        }
-        if self.dc_remove {
-            remove_dc(&mut self.buf[..n], &mut self.dc);
         }
         if self.iq_correct && !crate::iq_not_circular(self.mode) {
             self.iq.process(&mut self.buf[..n]);
@@ -152,16 +152,13 @@ impl Worker {
 
         let mut restart = false;
         if let Some(p) = self.pipeline.as_mut() {
-            p.mixer.process(block, &mut p.mixed);
-            p.resampler.process(&p.mixed, &mut p.resampled);
+            p.channel.process(block, &mut p.resampled);
             p.out.clear();
             let (rx, iq, out) = (&mut p.rx, &p.resampled, &mut p.out);
             let ok = catch_unwind(AssertUnwindSafe(|| rx.process(iq, out)));
             match ok {
-                Ok(()) => {
-                    self.status =
-                        catch_unwind(AssertUnwindSafe(|| p.rx.status())).unwrap_or_default();
-                }
+                // the status makes a text: it is read only before a use
+                Ok(()) => self.status_stale = true,
                 Err(e) => {
                     self.error = Some(format!(
                         "receiver {} failed ({}); restarted it",
@@ -191,6 +188,7 @@ impl Worker {
                     err = dispatch(&mut taps, &ev, &mut self.tap_commands).or(err);
                 }
                 if self.tap_mask.contains(TapMask::STATUS) {
+                    self.refresh_status();
                     let ev = TapEvent::Status(&self.status);
                     err = dispatch(&mut taps, &ev, &mut self.tap_commands).or(err);
                 }
@@ -224,6 +222,15 @@ impl Worker {
             }
         }
 
+        if self.audio_waits() {
+            // sound of a file waits for the sound card
+            if let Flow::Quit = self.drain_audio() {
+                return Flow::Quit;
+            }
+            if !self.running || self.source.is_none() {
+                return Flow::Go;
+            }
+        }
         if !realtime && !self.cfg.unpaced {
             let now = Instant::now();
             let (t0, s0) = *self
@@ -248,6 +255,7 @@ impl Worker {
             Ok((mut out, status)) => {
                 out.audio = None; // nothing plays after the end
                 self.status = status;
+                self.status_stale = false;
                 self.deliver(&mut out);
             }
             Err(e) => {
@@ -268,8 +276,14 @@ impl Worker {
             }
             match self.cmd_rx.recv_timeout(left) {
                 Ok(c) => {
-                    if let Flow::Quit = self.handle(c) {
-                        return Flow::Quit;
+                    // all commands that wait, with only the last of each
+                    // slider command (as between blocks)
+                    let mut batch = vec![c];
+                    batch.extend(self.cmd_rx.try_iter());
+                    for c in coalesce(batch) {
+                        if let Flow::Quit = self.handle(c) {
+                            return Flow::Quit;
+                        }
                     }
                     if !self.running || self.source.is_none() {
                         return Flow::Go;
@@ -280,7 +294,18 @@ impl Worker {
             }
         }
     }
+    /// Read the status of the receiver if it ran after the last read.
+    pub(super) fn refresh_status(&mut self) {
+        if !std::mem::take(&mut self.status_stale) {
+            return;
+        }
+        if let Some(p) = self.pipeline.as_ref() {
+            let rx = &p.rx;
+            self.status = catch_unwind(AssertUnwindSafe(|| rx.status())).unwrap_or_default();
+        }
+    }
     pub(super) fn publish(&mut self) {
+        self.refresh_status();
         let center = match (self.source.as_ref(), self.center) {
             (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()) + self.beside.shift,
             (None, Some(c)) => c,
@@ -442,26 +467,4 @@ pub(super) fn coalesce(batch: Vec<Command>) -> Vec<Command> {
         .filter(|(i, c)| kind(c).is_none_or(|k| last[k as usize] == Some(*i)))
         .map(|(_, c)| c)
         .collect()
-}
-
-/// The highest |I| or |Q| of a block (finite samples only).
-pub(super) fn peak_magnitude(block: &[Complex32]) -> f32 {
-    block
-        .iter()
-        .flat_map(|s| [s.re.abs(), s.im.abs()])
-        .filter(|v| v.is_finite())
-        .fold(0.0, f32::max)
-}
-
-/// One-pole DC remover: the time constant is 2^15 samples (about 14 ms at
-/// 2.4 Msps), so only a few hertz around 0 Hz are removed. A sample that is
-/// not finite is not added to the mean.
-pub(super) fn remove_dc(block: &mut [Complex32], dc: &mut Complex32) {
-    const K: f32 = 1.0 / 32768.0;
-    for s in block {
-        if s.re.is_finite() && s.im.is_finite() {
-            *dc += (*s - *dc) * K;
-        }
-        *s -= *dc;
-    }
 }

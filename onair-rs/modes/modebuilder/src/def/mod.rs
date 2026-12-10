@@ -90,6 +90,7 @@ mod parse_fields;
 mod read;
 mod types;
 mod validate;
+mod write;
 
 pub use crc::*;
 pub use definition::*;
@@ -99,3 +100,4 @@ pub use parse_fields::*;
 pub use read::*;
 pub use types::*;
 pub use validate::*;
+pub use write::*;

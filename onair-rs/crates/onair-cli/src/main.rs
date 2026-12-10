@@ -126,6 +126,14 @@ fn main() -> ExitCode {
                 }
             );
         }
+        let missing = registry::missing_groups();
+        if !missing.is_empty() {
+            eprintln!(
+                "rustyairsdr-cli: a small build, {} modes. Mode groups not in this build: {}",
+                registry::all().len(),
+                missing.join(", ")
+            );
+        }
         return ExitCode::SUCCESS;
     }
     if args.list_rtl {
@@ -144,6 +152,9 @@ fn main() -> ExitCode {
     };
     let Some(def) = registry::lookup(key) else {
         eprintln!("rustyairsdr-cli: unknown mode \"{key}\" (see --list-modes)");
+        if !registry::missing_groups().is_empty() {
+            eprintln!("rustyairsdr-cli: this is a small build; the full build has more modes");
+        }
         return ExitCode::from(2);
     };
     let info: &ModeInfo = &def.info;

@@ -9,7 +9,6 @@ use onair_core::{
     Complex32, Decode, ModeId, Param, Receiver, Result, RxOutput, RxStatus, TableOut, TextOut,
 };
 use std::collections::VecDeque;
-use std::f64::consts::PI;
 
 pub type C32 = Complex32;
 
@@ -247,9 +246,9 @@ pub mod testutil {
     }
 }
 
-mod dsp;
-mod generator;
 mod rx;
-pub use dsp::*;
-pub use generator::*;
+// The DSP blocks and the test-signal generators are the ones of the x40a crate (one copy).
+pub use onair_mode_x40a::common::{
+    AskSlicer, CarrierGate, Decimator, FmMod, FnGen, LoopGen, RealWelch, Rng, fftx, to_db,
+};
 pub use rx::*;

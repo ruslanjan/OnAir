@@ -266,8 +266,14 @@ impl OnAirApp {
         }
         ui.separator();
         ui.menu_button("FFT size", |ui| {
+            let p = &mut self.s.prefs;
+            if ui.radio(p.fft_auto, "Automatic").clicked() {
+                p.fft_auto = true;
+            }
             for n in FFT_SIZES {
-                ui.radio_value(&mut self.s.fft_size, n, n.to_string());
+                if ui.radio(!p.fft_auto && self.s.fft_size == n, n.to_string()).clicked() {
+                    (self.s.fft_size, p.fft_auto) = (n, false);
+                }
             }
         });
         ui.menu_button("Waterfall colours", |ui| {

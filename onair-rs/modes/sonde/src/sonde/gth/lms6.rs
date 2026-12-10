@@ -10,34 +10,12 @@
 use super::*;
 
 pub(super) fn gth_crc(d: &[u8]) -> u16 {
-    let mut r: u32 = 0;
-    for &b in d {
-        r ^= u32::from(b);
-        for _ in 0..8 {
-            r = if r & 1 != 0 {
-                (r >> 1) ^ 0x8408
-            } else {
-                r >> 1
-            };
-        }
-    }
-    r as u16
+    onair_fec::crc::CRC16_KERMIT.bytes(d) as u16
 }
 
 /// CRC-16 0x1021, start 0, MSB first (CF-06 and LMS6).
 pub fn crc_xmodem(d: &[u8]) -> u16 {
-    let mut r: u32 = 0;
-    for &b in d {
-        r ^= u32::from(b) << 8;
-        for _ in 0..8 {
-            r = if r & 0x8000 != 0 {
-                ((r << 1) ^ 0x1021) & 0xFFFF
-            } else {
-                (r << 1) & 0xFFFF
-            };
-        }
-    }
-    r as u16
+    onair_fec::crc::CRC16_XMODEM.bytes(d) as u16
 }
 
 pub(super) fn header_word() -> u64 {

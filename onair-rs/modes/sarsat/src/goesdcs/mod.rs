@@ -3,7 +3,8 @@
 
 //! GOES / Meteosat DCS data collection platform reports, and Meteosat HRDCP (port of `core/src/goesdcs/`).
 
-pub mod ccsds;
+// The CCSDS pieces (randomiser, Reed-Solomon, convolutional code, Viterbi) are the ones of the wxsat crate.
+pub use onair_mode_wxsat::ccsds;
 pub mod hrdcp_proto;
 pub mod hrdcp_rx;
 pub mod hrdcp_tx;

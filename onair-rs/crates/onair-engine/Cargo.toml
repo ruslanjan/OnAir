@@ -14,9 +14,17 @@ onair-source.workspace = true
 onair-modes.workspace = true
 onair-sdr.workspace = true
 crossbeam-channel.workspace = true
+rtrb.workspace = true
 cpal = { workspace = true, optional = true }
 log.workspace = true
 
 [features]
 default = ["audio"]
 audio = ["dep:cpal"]
+
+[dev-dependencies]
+# The tests use modes of all groups.
+onair-modes = { workspace = true, features = ["all"] }
+
+[lints]
+workspace = true

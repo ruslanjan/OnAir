@@ -95,7 +95,7 @@ impl HistoryPanel {
         q.offset = 0;
         let dir = store.history_dir();
         let (tx, rx) = channel();
-        std::thread::spawn(move || {
+        crate::panels::spawn_job(move || {
             let page = onair_store::history::query(&dir, &q);
             let r = export::export_records(&page.records, f, Some(&station), "OnAir history")
                 .and_then(|text| {

@@ -48,19 +48,7 @@ pub fn step_dibit(s: i32) -> u8 {
 }
 
 pub fn rrc_impulse(t: f64, a: f64) -> f64 {
-    use std::f64::consts::PI;
-    let at = a * t;
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    let q = 1.0 / (4.0 * a);
-    if (t - q).abs() < 1e-9 || (t + q).abs() < 1e-9 {
-        let r = PI / (4.0 * a);
-        return (a / std::f64::consts::SQRT_2)
-            * ((1.0 + 2.0 / PI) * r.sin() + (1.0 - 2.0 / PI) * r.cos());
-    }
-    ((PI * t * (1.0 - a)).sin() + 4.0 * at * (PI * t * (1.0 + a)).cos())
-        / (PI * t * (1.0 - 16.0 * at * at))
+    onair_dsp::fir::rrc_pulse(t, a)
 }
 
 mod isch;

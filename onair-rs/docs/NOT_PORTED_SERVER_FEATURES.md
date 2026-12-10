@@ -23,15 +23,13 @@ credit for the OnAir contributors in the About screen stay, because the licence 
 | Download mirror | `app/app.h` | `mirror.on-air.dev` | Not ported. Data packs (`onair-store`) use the original sources (CelesTrak, OurAirports), only when the user turns downloads on. |
 | Transcripts shared to the map | `app/transcribe/transcribe_app.cpp` (`voiceForTrack`), `app/map/map_send.cpp` | Airband transcripts of an aircraft go to the OnAir map server as "VOICE" messages | Not ported. Transcripts and captions stay on the computer (`~/RustyAirSDR/transcripts`). |
 | Android app: update check and "share the crash log" | `android/app/src/main/java/io/github/adswill/onair/` (update logic, `diag/CrashLog`) | `github.com/adswill/OnAir/releases`, the share sheet | Not ported. The Android app of the fork (`docs/ANDROID.md`) has no update check and sends nothing. New versions are on https://github.com/ruslanjan/RustyAirSDR/releases. The log is in the app's storage and in `logcat`. |
+| DAB transmitter lists (TII) of the data packs | `onair-store`, `packs/catalog.rs` (C++: `app/scan/scan_db_ui.cpp`) | `raw.githubusercontent.com/adswill/OnAir-channels/main/dab-tii/<CC>.csv` | Replaced. The lists download from this fork's copy, `raw.githubusercontent.com/ruslanjan/OnAir-channels/main/dab-tii/<CC>.csv` (a fork of `adswill/OnAir-channels`, CC0; `cities/` and `countries.csv` are GeoNames data, CC BY 4.0). The download starts only when the user pushes the button. The credits still name the original repository. |
 
 ## Kept on purpose
 
 - `https://on-air.dev` in the attribution line and in the `// Based on OnAir ...` notices of the source files: the licence requires it.
 - `https://github.com/adswill/OnAir/blob/main/CONTRIBUTORS.md` in the contributors credit: the licence requires it.
 - Links to upstream issues in `CONTRIBUTORS.md` and `tools/gen_credits.py`: they credit the work of the original contributors.
-- The DAB transmitter lists (TII) of the data packs (`onair-store`, `packs/catalog.rs`) download from `raw.githubusercontent.com/adswill/OnAir-channels`.
-  This is a CC0 data repository on GitHub, not an OnAir server, and the download starts only when the user pushes the button.
-  To stop it, fork `OnAir-channels` and change the URL, or remove the `dab-tii-*` entries.
 - The speech models of the Transcripts window download from `huggingface.co/ggerganov/whisper.cpp` (as in the C++ app).
   This is the model repository of whisper.cpp, not an OnAir server. The download starts only when the user pushes Download
   and accepts the question; it asks for that one file, and the file is checked against a fixed SHA-256.

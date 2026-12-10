@@ -44,22 +44,28 @@ exactly every 2^20 samples (the C++ let them drift); a frame seen by a main chai
 test schedule's 8 MHz beacon really uses the S1G_LONG preamble as its comment said (the C++ sent S1G_SHORT). The OUI vendor table
 is the C++ one (`wifi_oui.cpp`).
 
-## Radio-control and mesh links — `reticulum_rnode`, `mavlink_sik_radio`, `frsky_rc_d8_d16`, `flysky_rc_afhds_2a`, `futaba_rc_s_fhss`, `spektrum_rc_dsm2_dsmx`
+## Radio-control and mesh links — `reticulum_rnode`, `expresslrs`, `mavlink_sik_radio`, `frsky_rc_d8_d16`, `flysky_rc_afhds_2a`, `futaba_rc_s_fhss`, `spektrum_rc_dsm2_dsmx`
 
 Port of `core/src/rclink` (`rc_rx.cpp`, `rc_proto.cpp`, `rc_fsk.cpp`, `rc_dsm.cpp`, `rc_mav_table.inc`) and the generators of
 `tests/rclink`. One receiver, one protocol per mode (the C++ protocol mask). Reticulum: one channel filter per bandwidth (62.5 /
 125 / 250 kHz, or the one set) and a LoRa demodulator per SF 7 - 11 (mesh crate), RNode split-packet reassembly, packet header,
-announces with the Ed25519 signature checked (public key in the packet). FSK links: an FFT burst finder over the whole capture, a
+announces with the Ed25519 signature checked (public key in the packet). ExpressLRS: one channel filter per hop channel of the
+regulatory domain (AU915, FCC915, EU868, IN866, AU433, EU433, US433, US433W, TH920) inside the capture (at most 16), each channel
+heard in both IQ polarities (the conjugate of the filter output), one implicit-header LoRa demodulator per rate (SF6 - SF9 at
+500 kHz, 4/7 or 4/8, 8 or 13 bytes); OTA frames checked with the CRC-14 / CRC-16 and the 256 nonces; SYNC frames give the link id,
+hop, nonce and rate index; with the user's own binding phrase the RC channels 1 - 4 and the arm bit are unpacked. FSK links: an FFT burst finder over the whole capture, a
 discriminator, sync search and slicer per air rate: SiK (every air speed, plain and Golay, net id, MAVLink v1 / v2 frames with
 CRC_EXTRA, message names, GPS position, battery, altitude), FrSky D8 / D16, FlySky AFHDS / 2A, Futaba S-FHSS (hop channel, hop
 code). Spektrum: DSSS 1 Mchip/s, all 40 code sets searched, 8DR symbols despread, DSM2 / DSMX from the hop channel when the
 frequency is known. Output: one decode per frame (position on the map), a links table. Settings: Reticulum bandwidth and SF, SiK
-air speed.
+air speed, ExpressLRS domain and binding phrase.
 
 Tests (SNR per sample over the capture: 2.4 Msps for SiK, 1 Msps for Reticulum, 8 Msps for the rest): SiK 3 packets on 3 hop
 channels at 10 dB, -30 kHz, 20 ppm; FrSky D8 + D16 at 7 dB, +25 kHz, -30 ppm; FlySky AFHDS + 2A at 4 dB, -40 kHz, 30 ppm; S-FHSS at
 1 dB, +-300 kHz, 50 ppm; DSMX x 2 + DSM2 at 7 dB, at -2 MHz and +1.5 MHz with 100 ppm; Reticulum SF8 / 125 kHz announce at -4 dB
-(+9 dB in 125 kHz), 900 Hz, all SF / bandwidths searched; each exact count, no false frames; noise alone gives nothing; blocks 1 /
+(+9 dB in 125 kHz), 900 Hz, all SF / bandwidths searched; ExpressLRS (EU868, SYNC + RC + data frames at SF6 / SF7 / SF9, one
+with inverted IQ, one 13 byte frame) at +4.6 dB in 500 kHz, 3 kHz, 10 ppm without the phrase (structure only) and at -5 kHz,
+-15 ppm with it (RC channels); each exact count, no false frames; noise alone gives nothing; blocks 1 /
 37 / 4096 agree; NaN / huge / empty input.
 
 Changes against the C++: `sliceBytes` turns the bits of an inverted sync hit back (the C++ left them inverted); the input is
@@ -93,8 +99,6 @@ frame is reported by the periodic search once all its bursts are in.
 
 ## Not ported
 
-* ExpressLRS (`expresslrs`): needs implicit-header LoRa (SF6 - SF9 at 500 kHz, CR 4/7 - 4/8, no CRC, fixed 8 / 13 byte
-  payloads, inverted IQ on alternate packets), which the mesh crate's LoRa demodulator does not offer. The packet layer is
-  ported (`rclink::proto::elrs_parse`, `elrs_uid_from_phrase`, CRC-14) and tested; the mode waits for implicit-header support
-  in `onair-mode-mesh` (`Params { implicit_len: Option<usize> }` and SF6).
+* ExpressLRS: the valid-packets-per-second chart of the C++ screen (the status line counts frames and bad frames). The
+  binding phrase is a mode setting, so the app saves it with the other settings (the C++ kept it in memory only).
 * TBS Crossfire (in `core/src/rclink`, not a row of this crate).

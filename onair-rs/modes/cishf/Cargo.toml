@@ -13,3 +13,6 @@ onair-dsp.workspace = true
 log.workspace = true
 onair-mode-hfutil.workspace = true
 num-complex.workspace = true
+
+[lints]
+workspace = true

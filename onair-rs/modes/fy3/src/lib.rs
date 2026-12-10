@@ -12,7 +12,8 @@
     clippy::should_implement_trait
 )]
 
-pub mod ccsds;
+// The CCSDS layer is the one of the wxsat crate (one copy).
+pub use onair_mode_wxsat::ccsds;
 pub mod demod;
 pub mod fy3;
 pub mod hrpt;

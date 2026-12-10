@@ -16,7 +16,7 @@ Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
 
 | Id | C++ row | What it does |
 |----|---------|--------------|
-| `lte` | Cell towers (LTE/GSM cell search) | LTE cells on the dial: PSS / SSS (PCI, carrier and clock offset); PBCH MIB (bandwidth, ports, PHICH, SFN); PCFICH; PDCCH common search space on SI-RNTI (DCI 1A); PDSCH (turbo, CRC24A); SIB1 (PLMN, operator, TAC, eNB / cell id, band, barring). Also RSRP / RSRQ / SINR. GSM cells are in `gsmr`. |
+| `lte` | Cell towers | LTE cells on the dial: PSS / SSS (PCI, carrier and clock offset); PBCH MIB (bandwidth, ports, PHICH, SFN); PCFICH; PDCCH common search space on SI-RNTI (DCI 1A); PDSCH (turbo, CRC24A); SIB1 (PLMN, operator, TAC, eNB / cell id, band, barring). Also RSRP / RSRQ / SINR. GSM cells are in `gsmr`. |
 | `nr` | 5G NR cells | SS/PBCH block at the sync raster points inside the channel (30 and 15 kHz SSBs). Reads PSS / SSS (PCI), the PBCH DMRS (SSB index, half frame) and the polar-coded PBCH (CRC24C, list decoder) into the MIB: SFN, k_SSB, CORESET#0, SS#0, barred, SIB1 scheduled. Also beams, band / GSCN and SS-RSRP / RSRQ / SINR. |
 | `gsmr` | GSM-R | GSM-R and public GSM base stations. Reads FCCH, then SCH (BSIC, frame number). An MLSE equaliser then recovers the BCCH System Information 1 - 4: cell id, LAC, PLMN, channel lists. Also reads the SI2ter / SI13 headers and counts the CCCH load by message kind. |
 | `umts` | UMTS cells | 3G cells in a 5 MHz channel. Reads P-SCH, S-SCH and CPICH: scrambling code, group, Ec/Io, RSCP, offset. Then the BCH (conv K=9, CRC16) for MIB / SIB1 / SIB3: PLMN, cell identity, CN domains. |

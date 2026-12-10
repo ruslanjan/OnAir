@@ -169,9 +169,12 @@ impl StudioPanel {
         let s = self.s.clone();
         let (tx, rx) = channel();
         self.job = Some(rx);
-        std::thread::spawn(move || {
+        let started = crate::panels::spawn_job(move || {
             let _ = tx.send(make(&s));
         });
+        if !started {
+            self.job = None;
+        }
     }
 
     fn poll(&mut self) {
@@ -213,9 +216,12 @@ impl StudioPanel {
         let id = def.info.id;
         let (tx, rx) = channel();
         self.check = Some(rx);
-        std::thread::spawn(move || {
+        let started = crate::panels::spawn_job(move || {
             let _ = tx.send(decoder_check(id, &x));
         });
+        if !started {
+            self.check = None;
+        }
     }
 
     /// Write the signal into an IQ file.

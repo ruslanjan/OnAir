@@ -55,16 +55,7 @@ fn rrc(sps: f64, beta: f64, span: usize) -> Vec<f64> {
     (0..l)
         .map(|i| {
             let t = (i as f64 - (l / 2) as f64) / sps;
-            if t.abs() < 1e-9 {
-                1.0 - beta + 4.0 * beta / PI
-            } else if ((4.0 * beta * t).abs() - 1.0).abs() < 1e-6 {
-                beta / 2f64.sqrt()
-                    * ((1.0 + 2.0 / PI) * (PI / (4.0 * beta)).sin()
-                        + (1.0 - 2.0 / PI) * (PI / (4.0 * beta)).cos())
-            } else {
-                ((PI * t * (1.0 - beta)).sin() + 4.0 * beta * t * (PI * t * (1.0 + beta)).cos())
-                    / (PI * t * (1.0 - (4.0 * beta * t).powi(2)))
-            }
+            onair_dsp::fir::rrc_pulse(t, beta)
         })
         .collect()
 }

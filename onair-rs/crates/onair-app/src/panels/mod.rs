@@ -17,6 +17,8 @@
 // The API is for the packages; parts are unused while their files are empty.
 #![allow(dead_code)]
 
+mod job;
+pub(crate) use job::spawn_job;
 pub mod audio;
 pub mod geo;
 pub mod ham;
@@ -25,6 +27,7 @@ pub mod scan;
 pub mod sdr;
 pub mod store;
 pub mod swarm;
+pub mod toolbox;
 pub mod tools;
 pub mod tx;
 pub mod videogen;
@@ -45,6 +48,7 @@ pub fn all() -> Vec<Box<dyn Panel>> {
     v.extend(store::panels());
     v.extend(geo::panels());
     v.extend(tools::panels());
+    v.extend(toolbox::panels());
     v.extend(videogen::panels());
     v.extend(ham::panels());
     v.extend(net::panels());

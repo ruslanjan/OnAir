@@ -26,6 +26,7 @@ impl Worker {
                 self.error = None;
                 self.pipeline = None;
                 self.status = RxStatus::default();
+                self.status_stale = false;
                 self.params.clear();
                 self.param_values.clear();
                 self.images.clear();
@@ -74,7 +75,7 @@ impl Worker {
                 self.offset = o;
                 self.search.hand_tune();
                 if let Some(p) = self.pipeline.as_mut() {
-                    p.mixer.set_shift(-o);
+                    p.channel.set_shift(-o);
                     p.rx.reset();
                 }
                 self.tune_receiver();
@@ -341,7 +342,7 @@ impl Worker {
         Some(rx)
     }
     fn build_pipeline(&mut self) {
-        let Some(info) = registry::info(self.mode) else {
+        let Some(info) = self.mode_info() else {
             self.pipeline = None;
             self.params.clear();
             self.error = Some(format!("unknown mode \"{}\"", self.mode));

@@ -17,6 +17,7 @@
 # Environment:
 #   ABIS            the ABIs, separated by spaces (default "arm64-v8a"; also armeabi-v7a, x86_64)
 #   PROFILE         the Cargo profile (default "release"; CI uses "ci", which has no LTO)
+#   LITE=1          the small build: only the "lite" mode groups (docs/BUILD_FEATURES.md)
 #   VERSION_NAME    the version (default: the version of the workspace); a leading "v" is removed
 #   VERSION_CODE    the version number of Android (default: made from VERSION_NAME)
 #   ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
@@ -32,6 +33,7 @@ MIN_SDK=26        # Android 8.0: adaptive icons, AAudio
 TARGET_SDK=34     # Android 14; 35 draws under the system bars, which the app does not do yet
 ABIS="${ABIS:-arm64-v8a}"
 PROFILE="${PROFILE:-release}"
+FEATURES=(); [ "${LITE:-0}" = 1 ] && FEATURES=(--no-default-features --features lite)
 
 die() { echo "build-apk: $*" >&2; exit 1; }
 
@@ -86,7 +88,7 @@ for ABI in $ABIS; do
     export "CARGO_TARGET_${UP}_LINKER=$CC"
     # 16 KB pages: Android 15 phones need libraries that are aligned for them
     export "CARGO_TARGET_${UP}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
-    (cd "$RS" && cargo build --locked --profile "$PROFILE" -p onair-android --target "$TRIPLE")
+    (cd "$RS" && cargo build --locked --profile "$PROFILE" -p onair-android --target "$TRIPLE" "${FEATURES[@]}")
     DIR="$PROFILE"; [ "$PROFILE" = dev ] && DIR=debug
     SO="$RS/target/$TRIPLE/$DIR/librustyairsdr_android.so"
     [ -f "$SO" ] || die "the build made no $SO"

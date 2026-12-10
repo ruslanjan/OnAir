@@ -39,6 +39,13 @@ pub struct Prefs {
     /// Start on `startup_hz` and not on the last frequency.
     pub startup_fixed: bool,
     pub startup_hz: f64,
+    /// The engine selects the FFT size (from the sample rate).
+    pub fft_auto: bool,
+    /// DC spike: only remove it (false: tune the radio beside the channel
+    /// where that helps, the default of the engine).
+    pub dc_remove_only: bool,
+    /// No search for a station in a recording of the FM broadcast band.
+    pub no_station_search: bool,
     /// More contrast between the text and the background.
     pub high_contrast: bool,
     /// The colour of selected controls.
@@ -226,4 +233,76 @@ pub fn apply_look(ctx: &egui::Context, dark: bool, p: &Prefs) {
         }
     }
     ctx.set_visuals_of(if dark { egui::Theme::Dark } else { egui::Theme::Light }, v);
+}
+
+impl Prefs {
+    /// What the engine does about the DC spike (`on`: the "DC spike" setting).
+    pub fn dc_mode(&self, on: bool) -> onair_engine::DcMode {
+        match (on, self.dc_remove_only) {
+            (false, _) => onair_engine::DcMode::Off,
+            (true, true) => onair_engine::DcMode::Remove,
+            (true, false) => onair_engine::DcMode::TuneBeside,
+        }
+    }
+
+    /// The FFT size for the engine: 0 is automatic.
+    pub fn fft_for_engine(&self, size: usize) -> usize {
+        if self.fft_auto { 0 } else { size }
+    }
+}
+
+/// The names of the DC spike choices, in the order of the list.
+pub const DC_CHOICES: [(bool, bool, &str, &str); 3] = [
+    (true, false, "Tune beside", "Tunes the radio beside a narrow channel, so the spike is outside the channel. Wide modes: as Remove."),
+    (true, true, "Remove", "Removes the spike from the samples. A signal exactly on the centre loses its carrier."),
+    (false, false, "Keep", "The samples stay as the radio gives them."),
+];
+
+/// The list of the DC spike choices. `on` is the "DC spike" setting.
+pub fn dc_choice(ui: &mut egui::Ui, salt: &str, on: &mut bool, p: &mut Prefs) {
+    let now = DC_CHOICES.iter().find(|c| c.0 == *on && (!*on || c.1 == p.dc_remove_only)).map_or("Keep", |c| c.2);
+    egui::ComboBox::from_id_salt(salt).selected_text(now).width(140.0).show_ui(ui, |ui| {
+        for (o, only, name, help) in DC_CHOICES {
+            if ui.selectable_label(now == name, name).on_hover_text(help).clicked() {
+                *on = o;
+                if o {
+                    p.dc_remove_only = only;
+                }
+            }
+        }
+    });
+}
+
+/// The list of the FFT sizes, with "Automatic".
+pub fn fft_choice(ui: &mut egui::Ui, salt: &str, size: &mut usize, p: &mut Prefs) {
+    let now = if p.fft_auto { "Automatic".to_owned() } else { size.to_string() };
+    egui::ComboBox::from_id_salt(salt).selected_text(now).show_ui(ui, |ui| {
+        if ui.selectable_label(p.fft_auto, "Automatic").on_hover_text("The engine selects the size from the sample rate").clicked() {
+            p.fft_auto = true;
+        }
+        for n in crate::settings::FFT_SIZES {
+            if ui.selectable_label(!p.fft_auto && *size == n, n.to_string()).clicked() {
+                (*size, p.fft_auto) = (n, false);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod engine_tests {
+    use super::*;
+    use onair_engine::DcMode;
+
+    #[test]
+    fn dc_mode_and_fft_size_for_the_engine() {
+        let mut p = Prefs::default();
+        assert_eq!(p.dc_mode(true), DcMode::TuneBeside);
+        assert_eq!(p.dc_mode(false), DcMode::Off);
+        p.dc_remove_only = true;
+        assert_eq!(p.dc_mode(true), DcMode::Remove);
+        assert_eq!(p.dc_mode(false), DcMode::Off);
+        assert_eq!(p.fft_for_engine(4096), 4096);
+        p.fft_auto = true;
+        assert_eq!(p.fft_for_engine(4096), 0);
+    }
 }

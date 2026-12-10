@@ -3,7 +3,7 @@
 
 //! The only place where the engine reaches the other crates: `onair-source`
 //! for sources, `onair-modes` for receivers and generators, `onair-dsp` for
-//! the spectrum, mixer and resamplers.
+//! the spectrum, the channelizer and the resamplers.
 
 use onair_core::{
     AudioBlock, Error, Generator, ModeId, ModeInfo, RadioSettings, Receiver, Result, Source,
@@ -12,7 +12,7 @@ use onair_core::{
 use onair_modes::registry;
 use onair_source::{RtlTcpSource, RtlUsbConfig, RtlUsbSource};
 
-pub use onair_dsp::{Mixer, Resampler, Spectrum};
+pub use onair_dsp::{Channelizer, Spectrum, condition};
 
 /// The rate a radio is set to for `mode` (2.4 MS/s for an unknown mode).
 pub fn source_rate(mode: ModeId) -> f64 {
@@ -105,10 +105,13 @@ pub fn make_generator(mode: ModeId) -> Result<(Box<dyn Generator>, ModeInfo)> {
 }
 
 /// Audio blocks (any rate, mono or stereo) to stereo frames at the device
-/// rate, with one `onair_dsp::AudioResampler` per channel.
+/// rate, with one `onair_dsp::AudioResampler` per channel. The ratio can
+/// change by a small quantity while it runs (`set_trim`): the clock
+/// correction of the sound card.
 pub struct AudioResampler {
     out_rate: u32,
     in_rate: u32,
+    trim: f64,
     channels: [onair_dsp::AudioResampler; 2],
     input: [Vec<f32>; 2],
     output: [Vec<f32>; 2],
@@ -117,14 +120,21 @@ pub struct AudioResampler {
 impl AudioResampler {
     pub fn new(out_rate: u32) -> AudioResampler {
         let out_rate = out_rate.max(1);
-        let r = || onair_dsp::AudioResampler::new(f64::from(out_rate), f64::from(out_rate));
+        let r = || onair_dsp::AudioResampler::adjustable(f64::from(out_rate), f64::from(out_rate));
         AudioResampler {
             out_rate,
             in_rate: 0,
+            trim: 1.0,
             channels: [r(), r()],
             input: [Vec::new(), Vec::new()],
             output: [Vec::new(), Vec::new()],
         }
+    }
+
+    /// Multiply the ratio `in / out` by `trim` from the next block: above 1
+    /// gives fewer frames (the sound card is slower than the radio).
+    pub fn set_trim(&mut self, trim: f64) {
+        self.trim = trim;
     }
 
     /// Append the frames of `block` to `out`.
@@ -135,9 +145,12 @@ impl AudioResampler {
         }
         if block.rate != self.in_rate {
             self.in_rate = block.rate;
-            let r =
-                || onair_dsp::AudioResampler::new(f64::from(block.rate), f64::from(self.out_rate));
+            let (i, o) = (f64::from(block.rate), f64::from(self.out_rate));
+            let r = || onair_dsp::AudioResampler::adjustable(i, o);
             self.channels = [r(), r()];
+        }
+        for c in &mut self.channels {
+            c.set_trim(self.trim);
         }
         let clean = |v: f32| {
             if v.is_finite() {
@@ -184,6 +197,29 @@ mod tests {
                 .iter()
                 .all(|f| (f[0] - 0.5).abs() < 1e-2 && (f[1] - 0.5).abs() < 1e-2)
         );
+    }
+
+    #[test]
+    fn audio_resampler_trim_changes_the_frame_count() {
+        let b = AudioBlock {
+            rate: 48_000,
+            channels: 1,
+            samples: vec![0.5; 4800],
+        };
+        for (trim, want) in [(1.0, 480_000i64), (1.0005, 479_760), (0.9995, 480_240)] {
+            let mut a = AudioResampler::new(48_000);
+            a.set_trim(trim);
+            let mut out = Vec::new();
+            for _ in 0..100 {
+                a.process(&b, &mut out);
+            }
+            assert!(
+                (out.len() as i64 - want).abs() <= 2,
+                "{trim}: {}",
+                out.len()
+            );
+            assert!(out[4000..].iter().all(|f| (f[0] - 0.5).abs() < 1e-2));
+        }
     }
 
     #[test]

@@ -8,75 +8,77 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-onair-mode-cmmb.workspace = true
-onair-mode-atv.workspace = true
-onair-mode-dvbc.workspace = true
-onair-mode-dvbsh.workspace = true
-onair-mode-dtmb.workspace = true
-onair-mode-dvbs.workspace = true
-onair-mode-isdbt.workspace = true
-onair-mode-atsc3.workspace = true
-onair-mode-atsc.workspace = true
-onair-mode-dvbt.workspace = true
-onair-mode-tvcore.workspace = true
-onair-mode-modebuilder.workspace = true
-onair-mode-kaws.workspace = true
-onair-mode-kaal.workspace = true
-onair-mode-plugins.workspace = true
-onair-mode-wb.workspace = true
-onair-mode-hfbeacon.workspace = true
-onair-mode-cishf.workspace = true
-onair-mode-pactor.workspace = true
-onair-mode-hfutil.workspace = true
-onair-mode-general.workspace = true
-onair-mode-ifkp.workspace = true
-onair-mode-cw.workspace = true
-onair-mode-fldigi.workspace = true
-onair-mode-wsjt.workspace = true
-onair-mode-wifi.workspace = true
-onair-mode-nrf24.workspace = true
-onair-mode-zigbee.workspace = true
-onair-mode-halow.workspace = true
-onair-mode-mesh.workspace = true
-onair-mode-dect.workspace = true
-onair-mode-ism.workspace = true
-onair-mode-pager.workspace = true
-onair-mode-tdscdma.workspace = true
-onair-mode-cell.workspace = true
-onair-mode-mpt1327.workspace = true
-onair-mode-chanvoice.workspace = true
-onair-mode-dmr.workspace = true
-onair-mode-sferics.workspace = true
-onair-mode-hamsci.workspace = true
-onair-mode-ssdv.workspace = true
-onair-mode-sonde.workspace = true
-onair-mode-fy3.workspace = true
-onair-mode-xband.workspace = true
-onair-mode-fygeo.workspace = true
-onair-mode-wxsat.workspace = true
-onair-mode-sarsat.workspace = true
-onair-mode-sd3.workspace = true
-onair-mode-cubesat.workspace = true
-onair-mode-globalstar.workspace = true
-onair-mode-satmisc.workspace = true
-onair-mode-iridium.workspace = true
-onair-mode-bgan.workspace = true
-onair-mode-dgps.workspace = true
-onair-mode-gnss.workspace = true
-onair-mode-marine.workspace = true
-onair-mode-dji.workspace = true
-onair-mode-uplink.workspace = true
-onair-mode-airband.workspace = true
-onair-mode-vdl2.workspace = true
-onair-mode-hfdl.workspace = true
-onair-mode-hdr.workspace = true
-onair-mode-drm.workspace = true
-onair-mode-dab.workspace = true
-onair-mode-x40c.workspace = true
-onair-mode-x40b.workspace = true
-onair-mode-x40a.workspace = true
+onair-mode-cmmb = { workspace = true, optional = true }
+onair-mode-atv = { workspace = true, optional = true }
+onair-mode-dvbc = { workspace = true, optional = true }
+onair-mode-dvbsh = { workspace = true, optional = true }
+onair-mode-dtmb = { workspace = true, optional = true }
+onair-mode-dvbs = { workspace = true, optional = true }
+onair-mode-isdbt = { workspace = true, optional = true }
+onair-mode-atsc3 = { workspace = true, optional = true }
+onair-mode-atsc = { workspace = true, optional = true }
+onair-mode-dvbt = { workspace = true, optional = true }
+onair-mode-tvcore = { workspace = true, optional = true }
+onair-mode-modebuilder = { workspace = true, optional = true }
+onair-mode-kaws = { workspace = true, optional = true }
+onair-mode-kaal = { workspace = true, optional = true }
+onair-mode-plugins = { workspace = true, optional = true }
+onair-mode-wb = { workspace = true, optional = true }
+onair-mode-hfbeacon = { workspace = true, optional = true }
+onair-mode-cishf = { workspace = true, optional = true }
+onair-mode-pactor = { workspace = true, optional = true }
+onair-mode-hfutil = { workspace = true, optional = true }
+onair-mode-general = { workspace = true, optional = true }
+onair-mode-ifkp = { workspace = true, optional = true }
+onair-mode-cw = { workspace = true, optional = true }
+onair-mode-fldigi = { workspace = true, optional = true }
+onair-mode-wsjt = { workspace = true, optional = true }
+onair-mode-wifi = { workspace = true, optional = true }
+onair-mode-nrf24 = { workspace = true, optional = true }
+onair-mode-zigbee = { workspace = true, optional = true }
+onair-mode-halow = { workspace = true, optional = true }
+onair-mode-mesh = { workspace = true, optional = true }
+onair-mode-dect = { workspace = true, optional = true }
+onair-mode-ism = { workspace = true, optional = true }
+onair-mode-pager = { workspace = true, optional = true }
+onair-mode-tdscdma = { workspace = true, optional = true }
+onair-mode-cell = { workspace = true, optional = true }
+onair-mode-mpt1327 = { workspace = true, optional = true }
+onair-mode-chanvoice = { workspace = true, optional = true }
+onair-mode-dmr = { workspace = true, optional = true }
+onair-mode-sferics = { workspace = true, optional = true }
+onair-mode-hamsci = { workspace = true, optional = true }
+onair-mode-ssdv = { workspace = true, optional = true }
+onair-mode-sonde = { workspace = true, optional = true }
+onair-mode-fy3 = { workspace = true, optional = true }
+onair-mode-xband = { workspace = true, optional = true }
+onair-mode-fygeo = { workspace = true, optional = true }
+onair-mode-wxsat = { workspace = true, optional = true }
+onair-mode-sarsat = { workspace = true, optional = true }
+onair-mode-sd3 = { workspace = true, optional = true }
+onair-mode-cubesat = { workspace = true, optional = true }
+onair-mode-globalstar = { workspace = true, optional = true }
+onair-mode-satmisc = { workspace = true, optional = true }
+onair-mode-iridium = { workspace = true, optional = true }
+onair-mode-bgan = { workspace = true, optional = true }
+onair-mode-dgps = { workspace = true, optional = true }
+onair-mode-gnss = { workspace = true, optional = true }
+onair-mode-marine = { workspace = true, optional = true }
+onair-mode-dji = { workspace = true, optional = true }
+onair-mode-uplink = { workspace = true, optional = true }
+onair-mode-airband = { workspace = true, optional = true }
+onair-mode-vdl2 = { workspace = true, optional = true }
+onair-mode-hfdl = { workspace = true, optional = true }
+onair-mode-hdr = { workspace = true, optional = true }
+onair-mode-drm = { workspace = true, optional = true }
+onair-mode-dab = { workspace = true, optional = true }
+onair-mode-x40c = { workspace = true, optional = true }
+onair-mode-x40b = { workspace = true, optional = true }
+onair-mode-x40a = { workspace = true, optional = true }
 onair-core.workspace = true
 onair-dsp.workspace = true
+num-complex.workspace = true
+onair-ais-phy.workspace = true
 onair_proto.workspace = true
 onair_adsb.workspace = true
 onair_pager.workspace = true
@@ -84,3 +86,45 @@ onair_acars.workspace = true
 onair_ax25.workspace = true
 onair_common.workspace = true
 log.workspace = true
+
+# One feature for each group of mode crates. `default` builds all modes.
+# `lite` is the small build for single-board computers: the modes of this
+# crate (FM, NFM, AM, USB, LSB, ADS-B, AIS, APRS, POCSAG, ACARS) and DMR, P25
+# and TETRA. See onair-rs/docs/BUILD_FEATURES.md.
+[features]
+default = ["all"]
+all = ["tv", "broadcast", "aircraft", "marine", "satellite", "weather", "digital-voice", "two-way", "cellular", "pagers", "iot", "ham", "hf", "tools", "custom"]
+lite = ["digital-voice"]
+# TV: DVB-T/T2/C/C2/S/S2/SH, ATSC 1.0/3.0, ISDB-T, DTMB, CMMB, analogue TV
+tv = ["dep:onair-mode-cmmb", "dep:onair-mode-atv", "dep:onair-mode-dvbc", "dep:onair-mode-dvbsh", "dep:onair-mode-dtmb", "dep:onair-mode-dvbs", "dep:onair-mode-isdbt", "dep:onair-mode-atsc3", "dep:onair-mode-atsc", "dep:onair-mode-dvbt", "dep:onair-mode-tvcore"]
+# Digital broadcast radio: DAB/DAB+, DRM, HD Radio
+broadcast = ["dep:onair-mode-hdr", "dep:onair-mode-drm", "dep:onair-mode-dab"]
+# Aircraft, navaids, radar and drones: VDL2, HFDL, airband, uplinks, DJI
+aircraft = ["dep:onair-mode-airband", "dep:onair-mode-vdl2", "dep:onair-mode-hfdl", "dep:onair-mode-uplink", "dep:onair-mode-dji"]
+# Maritime and navigation: DSC, NAVTEX, GNSS, DGPS
+marine = ["dep:onair-mode-marine", "dep:onair-mode-dgps", "dep:onair-mode-gnss"]
+# Satellites: weather pictures, cubesats, Iridium, BGAN, Globalstar, SARSAT
+satellite = ["dep:onair-mode-fy3", "dep:onair-mode-xband", "dep:onair-mode-fygeo", "dep:onair-mode-wxsat", "dep:onair-mode-sarsat", "dep:onair-mode-sd3", "dep:onair-mode-cubesat", "dep:onair-mode-globalstar", "dep:onair-mode-satmisc", "dep:onair-mode-iridium", "dep:onair-mode-bgan"]
+# Weather, sondes and science: radiosondes, SSDV, sferics, HamSCI
+weather = ["dep:onair-mode-sonde", "dep:onair-mode-ssdv", "dep:onair-mode-sferics", "dep:onair-mode-hamsci"]
+# DMR, P25 and TETRA
+digital-voice = ["dep:onair-mode-dmr"]
+# Other two-way radio: NXDN, dPMR, P25 phase 2, MPT 1327
+two-way = ["dep:onair-mode-chanvoice", "dep:onair-mode-mpt1327"]
+# Cellular and rail: GSM, LTE, TD-SCDMA, GSM-R
+cellular = ["dep:onair-mode-cell", "dep:onair-mode-tdscdma"]
+# FLEX and the other pagers (POCSAG is always built)
+pagers = ["dep:onair-mode-pager"]
+# Smart devices, mesh and wireless networks: ISM sensors, DECT, Zigbee, LoRa, nRF24, Wi-Fi, HaLow
+iot = ["dep:onair-mode-ism", "dep:onair-mode-dect", "dep:onair-mode-zigbee", "dep:onair-mode-nrf24", "dep:onair-mode-mesh", "dep:onair-mode-halow", "dep:onair-mode-wifi"]
+# Amateur radio: FT8 and the WSJT modes, CW, PSK, RTTY, fldigi modes, D-STAR, Fusion
+ham = ["dep:onair-mode-wsjt", "dep:onair-mode-fldigi", "dep:onair-mode-cw", "dep:onair-mode-ifkp", "dep:onair-mode-general"]
+# HF utility, data and monitoring: PACTOR, ALE, CIS modes, beacons
+hf = ["dep:onair-mode-hfutil", "dep:onair-mode-pactor", "dep:onair-mode-cishf", "dep:onair-mode-hfbeacon"]
+# Analysers, meters and interference hunting
+tools = ["dep:onair-mode-wb", "dep:onair-mode-x40a", "dep:onair-mode-x40b", "dep:onair-mode-x40c"]
+# The mode builder, the plugin host and the Kris custom modes
+custom = ["dep:onair-mode-modebuilder", "dep:onair-mode-kaws", "dep:onair-mode-kaal", "dep:onair-mode-plugins"]
+
+[lints]
+workspace = true

@@ -50,18 +50,7 @@ pub fn interleave_index(i: usize) -> usize {
 
 /// CRC-16 X.25 (reflected 0x1021, start 0xFFFF, final XOR 0xFFFF).
 pub fn crc16_x25(d: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in d {
-        c ^= u16::from(b);
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c ^ 0xFFFF
+    onair_fec::crc::CRC16_X25.bytes(d) as u16
 }
 
 #[cfg(test)]

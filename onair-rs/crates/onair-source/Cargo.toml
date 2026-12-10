@@ -13,3 +13,6 @@ log.workspace = true
 serde_json.workspace = true
 onair_usb.workspace = true
 nusb.workspace = true
+
+[lints]
+workspace = true

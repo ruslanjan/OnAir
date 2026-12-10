@@ -17,16 +17,7 @@ pub type Cd = num_complex::Complex<f64>;
 /// The impulse response at time `t` (in symbols) of the root raised cosine filter with roll-off `a`, unit energy per
 /// symbol, including the two removable singularities (t = 0 and |t| = 1 / (4 a)).
 pub fn rrc(t: f64, a: f64) -> f64 {
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    if a > 0.0 && (t.abs() - 1.0 / (4.0 * a)).abs() < 1e-9 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
-    }
-    ((PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos())
-        / (PI * t * (1.0 - 16.0 * a * a * t * t))
+    onair_dsp::fir::rrc_pulse(t, a)
 }
 
 /// Root raised cosine taps at two samples per chip, `2 h + 1` long, scaled so that the energy is `energy`.

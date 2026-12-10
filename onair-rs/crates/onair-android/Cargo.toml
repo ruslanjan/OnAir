@@ -17,5 +17,11 @@ path = "src/lib.rs"
 test = false
 doctest = false
 
+# The mode groups (docs/BUILD_FEATURES.md): `--no-default-features --features lite` makes a small APK.
+[features]
+default = ["all"]
+all = ["onair-app/all"]
+lite = ["onair-app/lite"]
+
 [target.'cfg(target_os = "android")'.dependencies]
-onair-app = { path = "../onair-app" }
+onair-app = { path = "../onair-app", default-features = false }

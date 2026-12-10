@@ -13,12 +13,15 @@ onair-dsp.workspace = true
 log.workspace = true
 rustfft.workspace = true
 onair_dab = { path = "../../../rust/onair_dab" }
-onair_fec = { path = "../../../rust/onair_fec" }
+onair-fec.workspace = true
 onair_dvbsi = { path = "../../../rust/onair_dvbsi" }
 # MPEG-1/2 layer II (DAB) audio.
 symphonia = { version = "0.6.1", default-features = false, features = ["mp2"] }
 # AAC-LC with the 960 sample transform, SBR and PS (DAB+ HE-AAC v1 / v2), pure Rust, Apache-2.0.
 rusty_aac = { version = "2.3.0", default-features = false }
 # Slide show pictures (MOT subtypes PNG and JPEG); png also writes the test slide.
-png = "0.18.1"
+png.workspace = true
 zune-jpeg = "0.5.15"
+
+[lints]
+workspace = true

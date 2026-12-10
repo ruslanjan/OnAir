@@ -4,6 +4,22 @@ RustyAirSDR: these crates stay here because `onair-rs/` uses them as path depend
 READMEs (`core/`, `app/`, `tests/`, CMake options) are the upstream C++ program, which is now in `legacy/` (`legacy/core/`, ...).
 It is not built. See `legacy/README.md`.
 
+## State in this fork
+
+RustyAirSDR does not build the upstream C++ program, so the C interface of these crates is removed:
+
+- `src/ffi.rs` of each crate (the `extern "C"` functions) and the hand-written C headers are gone.
+- `rust/onair/` (the one static library `libonair_rs.a` for the C++ link) is gone.
+- The C library functions that the safe code calls for bit-identical numbers (`snprintf("%.Nf")`, `pow`, `floor` ...) are now in a small
+  `cfn` module of the crate that needs them (`math` in `onair_adsb`). These modules hold the only `unsafe` of those crates.
+- The `repr(C)` records (`abi`, `ffi_types`) stay: the Rust program uses them as plain records.
+
+The sections below ("CMake", "How to add a module", "Where the converted code lives now", "Golden-vector tests") and the "C ABI" lines in the
+crate READMEs describe the upstream C++ integration. They stay as the porting reference and do not apply to this fork. The crates are plain
+Rust libraries now: `cargo test --workspace --offline` in this folder runs their tests.
+
+A code file has at most 512 lines here too; `tools/gate/run.sh` checks this folder.
+
 Everything here builds with `cargo build --offline`: **zero external crates**, no rustup targets, no network. Homebrew cargo 1.98 is the
 reference; `rust-version` is 1.70. Parsers of untrusted over-the-air bytes are the first candidates, then servers/clients, the engine
 threading core, forward error correction and the Android USB drivers.
@@ -13,8 +29,7 @@ threading core, forward error correction and the Android USB drivers.
 ```
 rust/Cargo.toml        workspace (profiles live here: release = lto + panic=abort, dev = panic=abort)
 rust/onair_common/     shared building blocks (CRC, bits, ...), no C ABI
-rust/onair_<module>/   one crate per protocol/area: src/lib.rs (safe code), src/ffi.rs (the only place with unsafe), README.md
-rust/onair/            the ONE static library libonair_rs.a: depends on every crate, owns the panic handler
+rust/onair_<module>/   one crate per protocol/area: src/lib.rs (safe code), README.md
 core/include/dect2/rs/<module>.h   hand-written C header of a crate's ffi.rs
 cmake/OnairRust.cmake  builds the workspace once (target onair_rs) and sets the per-module switches
 tools/rust_check.sh    fmt + clippy -D warnings + tests (+ --sanitize)

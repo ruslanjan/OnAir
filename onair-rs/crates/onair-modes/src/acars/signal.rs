@@ -144,6 +144,53 @@ fn message(a: &mut Aircraft, n: u64, minutes: u32) -> BlockSpec {
     }
 }
 
+/// Message `n` of aircraft `a` as it goes on the air: one block, or now and then (a weather request, label 5Z, one in three)
+/// two blocks of one message (the first ends in ETB), as the C++ generator sends them.
+fn message_blocks(a: &mut Aircraft, n: u64, minutes: u32) -> Vec<BlockSpec> {
+    let one = message(a, n, minutes);
+    if &one.label != b"5Z" || !(n / 7).is_multiple_of(3) {
+        return vec![one];
+    }
+    let mut payload = format!("WX REQUEST {} {} ", a.dest, a.origin);
+    while payload.len() < 300 {
+        payload.push_str("METAR TAF SIGMET AIRMET NOTAM ");
+    }
+    let head = one
+        .text
+        .as_deref()
+        .unwrap_or("")
+        .get(..4)
+        .unwrap_or("M00A")
+        .to_string();
+    let parts = [&payload[..200], &payload[200..260]];
+    parts
+        .iter()
+        .enumerate()
+        .map(|(p, part)| {
+            let block_id = if p == 0 {
+                one.block_id
+            } else {
+                b'0' + (a.blk % 10) as u8
+            };
+            if p > 0 {
+                a.blk += 1;
+            }
+            BlockSpec {
+                block_id,
+                text: Some(format!(
+                    "{}{}{}{}",
+                    &head[..3],
+                    (b'A' + p as u8) as char,
+                    a.flight,
+                    part
+                )),
+                last: p + 1 == parts.len(),
+                ..one.clone()
+            }
+        })
+        .collect()
+}
+
 /// Options of the generator (the tests use them).
 #[derive(Debug, Clone)]
 pub struct GenOptions {
@@ -186,6 +233,8 @@ pub struct AcarsGen {
     burst: Option<Burst>,
     next_start: f64,
     n: u64,
+    /// The next blocks of a multi-block message.
+    queued: std::collections::VecDeque<BlockSpec>,
     /// Every block sent (tests).
     pub sent: Vec<(f64, BlockSpec)>,
 }
@@ -216,16 +265,24 @@ impl AcarsGen {
             burst: None,
             next_start,
             n: 0,
+            queued: Default::default(),
             sent: Vec::new(),
         }
     }
 
     fn start_next(&mut self) {
-        let i = self.rng.below(self.fleet.len() as u64) as usize;
-        let minutes = 7 * 60 + 14 + (self.next_start / 60.0) as u32;
-        let n = self.count;
-        self.count += 1;
-        let spec = message(&mut self.fleet[i], n, minutes);
+        let spec = match self.queued.pop_front() {
+            Some(s) => s,
+            None => {
+                let i = self.rng.below(self.fleet.len() as u64) as usize;
+                let minutes = 7 * 60 + 14 + (self.next_start / 60.0) as u32;
+                let n = self.count;
+                self.count += 1;
+                self.queued
+                    .extend(message_blocks(&mut self.fleet[i], n, minutes));
+                self.queued.pop_front().expect("one block at least")
+            }
+        };
         let bits = frame_bits(&build_frame(&spec));
         self.sent.push((self.next_start, spec));
         let lead = 0.006;

@@ -407,9 +407,9 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 # librtlsdr (RTL-SDR Blog fork 1.4.0, osmocom rtl-sdr), translated to Rust
 [[annotations]]
 path = [
-  "rust/onair_usb/src/rtl.rs",
-  "rust/onair_usb/src/r82xx.rs",
-  "rust/onair_usb/src/e4k.rs",
+  "rust/onair_usb/src/rtl/**",
+  "rust/onair_usb/src/r82xx/**",
+  "rust/onair_usb/src/e4k/**",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [

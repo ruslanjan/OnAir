@@ -217,6 +217,7 @@ impl LorawanReceiver {
                         },
                         ldro: auto_ldro(sf, bw),
                         crc: true,
+                        implicit_len: None,
                     };
                     decs.push(Dec {
                         dm: Demod::new(p, fs),

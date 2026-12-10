@@ -74,18 +74,7 @@ pub fn phy_spec(p: Phy) -> PhySpec {
 
 /// CRC-16/EN-13757: polynomial 0x3D65, initial 0, inverted.
 pub fn crc16(d: &[u8]) -> u16 {
-    let mut c: u16 = 0;
-    for &b in d {
-        c ^= (b as u16) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x3D65
-            } else {
-                c << 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC16_EN13757.bytes(d) as u16
 }
 
 /// The EN 13757-4 3-out-of-6 table.

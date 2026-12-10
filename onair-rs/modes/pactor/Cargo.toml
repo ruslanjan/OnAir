@@ -10,8 +10,12 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-fec.workspace = true
 onair-mode-fldigi.workspace = true
 onair-mode-hfutil.workspace = true
 log.workspace = true
 num-complex.workspace = true
 rustfft.workspace = true
+
+[lints]
+workspace = true

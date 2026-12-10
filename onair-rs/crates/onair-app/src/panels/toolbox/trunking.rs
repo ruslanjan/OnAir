@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! Scan > Trunking follower (port of the follow part of
+//! `app/trunkpool/trunkpool_ui.cpp`): the voice grants of a control channel
+//! mode (P25, DMR, NXDN, TETRA, MPT 1327, EDACS, LTR...) go to the trunk
+//! pool of `onair_scan::trunkfollow`, which follows one call at a time as
+//! the second mode inside the capture. Encrypted calls are logged and never
+//! followed. Receive only.
+
+use super::{now_unix, utc_text};
+use crate::panels::{Panel, PanelCtx, PanelGroup};
+use egui::{DragValue, Grid, RichText, Ui};
+use onair_scan::trunkfollow::{Follower, is_trunk_mode};
+use onair_scan::trunkpool::{CallRecord, PoolConfig};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::time::Instant;
+
+/// The most call log rows drawn.
+const SHOWN_CALLS: usize = 200;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(super) struct Saved {
+    /// "Follow calls" is on.
+    pub on: bool,
+    pub cfg: PoolConfig,
+    /// The channel plan and the access list, as CSV (their export).
+    pub plan_csv: String,
+    pub access_csv: String,
+}
+
+pub(crate) struct TrunkingPanel {
+    pub(super) s: Saved,
+    pub(super) f: Follower,
+    dir: PathBuf,
+    t0: Instant,
+    /// The follower runs (it has sent commands that must be undone at Off).
+    pub(super) active: bool,
+    pub(super) msg: String,
+}
+
+impl TrunkingPanel {
+    pub(crate) fn new(dir: PathBuf) -> Self {
+        let s = Saved::default();
+        let mut f = Follower::new(s.cfg.clone());
+        f.pool.wall_base = now_unix() as i64;
+        TrunkingPanel { s, f, dir, t0: Instant::now(), active: false, msg: String::new() }
+    }
+
+    fn now(&self) -> f64 {
+        self.t0.elapsed().as_secs_f64()
+    }
+
+    /// One frame with this time (tests give their own clock).
+    pub(super) fn step(&mut self, cx: &mut PanelCtx<'_>, now: f64) {
+        if !self.s.on {
+            if self.active {
+                self.active = false;
+                for c in self.f.stop(now) {
+                    cx.send(c);
+                }
+            }
+            return;
+        }
+        self.active = true;
+        self.f.pool.set_control_channel(cx.center + cx.offset);
+        for c in self.f.step(cx.snapshot, cx.new_decodes, now) {
+            cx.send(c);
+        }
+        let _ = self.f.pool.take_events();
+    }
+
+    fn import(&mut self, access: bool) {
+        let Some(p) = crate::filedlg::FileDialog::new().add_filter("CSV", &["csv", "txt"]).pick_file() else { return };
+        let text = match std::fs::read_to_string(&p) {
+            Ok(t) => t,
+            Err(e) => return self.msg = format!("Cannot read {}: {e}", p.display()),
+        };
+        self.msg = self.take_csv(&text, access);
+    }
+
+    /// Read a channel plan (or an access list) and keep its export.
+    pub(super) fn take_csv(&mut self, text: &str, access: bool) -> String {
+        let r = if access {
+            let r = self.f.pool.access.import_csv(text);
+            self.s.access_csv = self.f.pool.access.export_csv();
+            r
+        } else {
+            let r = self.f.pool.plan.import_csv(text);
+            self.s.plan_csv = self.f.pool.plan.export_csv();
+            r
+        };
+        let mut m = format!("{} rows read, {} skipped", r.taken, r.skipped);
+        if let Some(e) = r.errors.first() {
+            m += &format!(" ({e})");
+        }
+        m
+    }
+
+    pub(super) fn export_log(&mut self) -> Option<PathBuf> {
+        let p = self.dir.join("trunk_calls.csv");
+        let _ = std::fs::create_dir_all(&self.dir);
+        match std::fs::write(&p, self.f.pool.call_log_csv()) {
+            Ok(()) => {
+                self.msg = format!("Saved {}", p.display());
+                Some(p)
+            }
+            Err(e) => {
+                self.msg = format!("Cannot save: {e}");
+                None
+            }
+        }
+    }
+}
+
+fn call_row(ui: &mut Ui, r: &CallRecord) {
+    ui.label(utc_text(r.wall_start as f64, false));
+    ui.label(r.proto.name());
+    let tg = format!("{}{}", r.tg, if r.group { "" } else { " (unit)" });
+    ui.label(if r.emergency { RichText::new(tg).color(egui::Color32::LIGHT_RED) } else { RichText::new(tg) });
+    ui.label(if r.src >= 0 { r.src.to_string() } else { "-".into() });
+    ui.label(format!("{:.5}", r.freq_hz / 1e6));
+    ui.label(format!("{:.1}", r.duration_s()));
+    ui.label(r.state.name());
+    ui.label(if r.encrypted {
+        "encrypted"
+    } else if r.followed {
+        "followed"
+    } else {
+        "not followed"
+    });
+    ui.label(if r.note.is_empty() { &r.end_reason } else { &r.note });
+}
+
+impl Panel for TrunkingPanel {
+    fn id(&self) -> &'static str {
+        "toolbox_trunking"
+    }
+    fn title(&self) -> &str {
+        "Trunking follower"
+    }
+    fn group(&self) -> PanelGroup {
+        PanelGroup::Scan
+    }
+    fn tick(&mut self, cx: &mut PanelCtx<'_>) {
+        let now = self.now();
+        self.step(cx, now);
+    }
+    fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
+        let now = self.now();
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut self.s.on, "Follow calls");
+            if !is_trunk_mode(cx.mode.0) {
+                ui.weak("Select a control channel mode (P25, DMR, NXDN, TETRA, MPT 1327, EDACS, LTR) and tune to the control channel.");
+            }
+        });
+        ui.label(RichText::new(self.f.pool.status_line(now)).strong());
+        let st = self.f.pool.stats();
+        ui.label(format!(
+            "Grants {} ({} read here), calls {}, followed {}, busy {}, outside the capture {}, no signal {}, denied {}, encrypted {}",
+            st.grants,
+            self.f.grants_seen,
+            st.calls,
+            st.followed,
+            st.missed_busy,
+            st.missed_outside,
+            st.missed_no_signal,
+            st.missed_denied,
+            st.encrypted
+        ));
+        ui.weak("This radio follows one call at a time, inside its capture. Encrypted calls are logged only.");
+        if !self.msg.is_empty() {
+            ui.label(&self.msg);
+        }
+        egui::CollapsingHeader::new("Radios").id_salt("trunk-radios").default_open(true).show(ui, |ui| {
+            Grid::new("trunk-devs").striped(true).show(ui, |ui| {
+                for h in ["Radio", "Role", "State", "TG", "MHz", "Calls"] {
+                    ui.strong(h);
+                }
+                ui.end_row();
+                for d in self.f.pool.devices() {
+                    ui.label(&d.name);
+                    ui.label(d.role.name());
+                    ui.label(format!("{:?}", d.rx));
+                    ui.label(if d.tg >= 0 { d.tg.to_string() } else { "-".into() });
+                    ui.label(if d.freq_hz > 0.0 { format!("{:.5}", d.freq_hz / 1e6) } else { "-".into() });
+                    ui.label(d.calls.to_string());
+                    ui.end_row();
+                }
+            });
+        });
+        let head = ["Start", "Protocol", "TG", "Source", "MHz", "s", "State", "Follow", "Note"];
+        ui.label(RichText::new("Now talking").strong());
+        Grid::new("trunk-now").striped(true).show(ui, |ui| {
+            for h in head {
+                ui.strong(h);
+            }
+            ui.end_row();
+            for r in self.f.pool.now_talking() {
+                call_row(ui, r);
+                ui.end_row();
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Call log").strong());
+            if ui.button("Save CSV").clicked() {
+                self.export_log();
+            }
+            if ui.button("Clear").clicked() {
+                self.f.pool.clear();
+            }
+        });
+        egui::ScrollArea::vertical().id_salt("trunk-log").max_height(220.0).show(ui, |ui| {
+            Grid::new("trunk-log-grid").striped(true).show(ui, |ui| {
+                for h in head {
+                    ui.strong(h);
+                }
+                ui.end_row();
+                for r in self.f.pool.calls().iter().rev().take(SHOWN_CALLS) {
+                    call_row(ui, r);
+                    ui.end_row();
+                }
+            });
+        });
+        egui::CollapsingHeader::new("Channel plan and access list").id_salt("trunk-plan").show(ui, |ui| {
+            ui.label(format!(
+                "{} identifier rows, {} channels, {} access rules",
+                self.f.pool.plan.iden_count(),
+                self.f.pool.plan.channel_count(),
+                self.f.pool.access.rules.len()
+            ));
+            ui.horizontal(|ui| {
+                if ui.button("Import channel plan (CSV)").clicked() {
+                    self.import(false);
+                }
+                if ui.button("Import access list (CSV)").clicked() {
+                    self.import(true);
+                }
+            });
+        });
+        egui::CollapsingHeader::new("Settings").id_salt("trunk-cfg").show(ui, |ui| {
+            let mut c = self.s.cfg.clone();
+            Grid::new("trunk-cfg-grid").num_columns(2).show(ui, |ui| {
+                let num = |ui: &mut Ui, name: &str, v: &mut f64, max: f64| {
+                    ui.label(name);
+                    ui.add(DragValue::new(v).range(0.1..=max).speed(0.1));
+                    ui.end_row();
+                };
+                num(ui, "Hang time (s)", &mut c.hang_s, 30.0);
+                num(ui, "Longest setup (s)", &mut c.max_setup_s, 30.0);
+                num(ui, "Control channel lost after (s)", &mut c.cc_loss_s, 120.0);
+                num(ui, "Longest call (s)", &mut c.max_call_s, 7200.0);
+                ui.label("Priority calls take the radio");
+                ui.checkbox(&mut c.preempt, "");
+                ui.end_row();
+            });
+            if c != self.s.cfg {
+                self.f.pool.set_config(c.clone());
+                self.s.cfg = c;
+            }
+        });
+    }
+    fn save(&self) -> Option<String> {
+        serde_json::to_string(&self.s).ok()
+    }
+    fn load(&mut self, saved: &str) {
+        let Ok(s) = serde_json::from_str::<Saved>(saved) else { return };
+        self.f.pool.set_config(s.cfg.clone());
+        self.f.pool.plan.import_csv(&s.plan_csv);
+        self.f.pool.access.import_csv(&s.access_csv);
+        self.s = s;
+    }
+}

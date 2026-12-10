@@ -9,7 +9,7 @@
 //! Input: 480 kHz complex centred on the tuned frequency (161.9 MHz by default: the ASM channels at +50 and +100
 //! kHz, the 161.8 MHz VDE-TER channel at -100 kHz). Channels outside the span are skipped.
 
-pub mod gmsk;
+pub use onair_ais_phy as gmsk;
 
 #[cfg(test)]
 mod tests;

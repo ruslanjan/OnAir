@@ -24,6 +24,13 @@ cargo run --release -p onair-cli -- --list-rtl
 cargo run --release -p onair-cli -- --mode fm --rtl-usb 0 --center 100e6 --duration 30
 ```
 
+The default build has all modes. For a single-board computer there is a small build with 14 modes (FM, NFM, AM, SSB, ADS-B, AIS, APRS, POCSAG, ACARS, DMR, P25, TETRA),
+and you can select the mode groups that you want. The releases have `-lite` archives for Linux, also for 32-bit ARM (armv7). See [docs/BUILD_FEATURES.md](docs/BUILD_FEATURES.md).
+
+```
+cargo build --profile small --no-default-features --features lite -p onair-cli   # the programs are in target/small/
+```
+
 Sources: built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16/.ci16 .cu16 .cf32/.fc32`, two-channel WAV, SigMF), rtl_tcp and an RTL-SDR on USB (own driver, no librtlsdr; Windows: install WinUSB with Zadig).
 
 ## Android and small screens
@@ -83,7 +90,7 @@ Do not run `cargo fmt --all` here: it also formats the path dependencies in `../
 
 A code file has at most 512 lines (count with `wc -l`). When a file gets longer, move code into submodules (`foo.rs` becomes
 `foo/mod.rs` and parts such as `foo/parser.rs`, `foo/tests.rs`) and keep the public paths with `pub use`.
-`python3 tools/check_line_limit.py` lists the `.rs` files in `crates` and `modes` that are too long and exits 1 if it finds one.
+`python3 tools/check_line_limit.py` lists the code files in all folders of the repository (`onair-rs/`, `rust/`, `tools/` ...; not `legacy/`) that are too long and exits 1 if it finds one.
 
 ## Licence
 

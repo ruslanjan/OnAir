@@ -113,12 +113,12 @@ pub fn builtin_catalog() -> Vec<Pack> {
             &format!("dab-tii-{}", cc.to_lowercase()),
             &format!("DAB transmitter list (TII): {cc}"),
             "Transmitters",
-            "OnAir-channels (github.com/adswill/OnAir-channels)",
+            "OnAir-channels (github.com/ruslanjan/OnAir-channels, a fork of adswill/OnAir-channels)",
             "CC0 (public domain)",
             "OnAir-channels contributors",
             40 << 10,
             &format!(
-                "https://raw.githubusercontent.com/adswill/OnAir-channels/main/dab-tii/{cc}.csv"
+                "https://raw.githubusercontent.com/ruslanjan/OnAir-channels/main/dab-tii/{cc}.csv"
             ),
             &format!("dab-tii-{cc}.csv"),
             Root::Cache,

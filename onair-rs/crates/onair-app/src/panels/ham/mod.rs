@@ -100,7 +100,7 @@ impl<T: Send + 'static> Job<T> {
     }
     fn start(f: impl FnOnce() -> T + Send + 'static) -> Self {
         let (tx, rx) = channel();
-        std::thread::spawn(move || {
+        crate::panels::spawn_job(move || {
             let _ = tx.send(f());
         });
         Job(Some(rx))
@@ -150,10 +150,7 @@ fn save_file(title: &str, name: &str) -> Option<PathBuf> {
 }
 
 fn write_atomic(path: PathBuf, text: String) -> Result<(), String> {
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    onair_store::util::write_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn new_logbook() -> Logbook {
