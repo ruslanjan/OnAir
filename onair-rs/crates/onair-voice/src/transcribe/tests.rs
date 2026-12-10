@@ -31,6 +31,9 @@ impl SpeechEngine for Fake {
     fn transcribe(&self, pcm: &[f32], o: &SpeechOptions) -> Result<SpeechResult, String> {
         assert!(!pcm.is_empty());
         self.calls.lock().unwrap().push(o.clone());
+        // a real engine takes time: the speed figure must not be zero on a
+        // coarse clock
+        std::thread::sleep(Duration::from_millis(2));
         Ok(SpeechResult {
             text: if o.translate { self.english } else { self.text }.into(),
             lang: self.lang.into(),
@@ -91,6 +94,9 @@ fn end_to_end_with_a_fake_engine() {
     let t = Transcriber::new(TranscribeConfig { enabled: true, ..Default::default() }, store.clone());
     let s = src("airband", "aviation");
     say(&t, &s, 1000); // no engine yet: nothing is taken
+    // the audio is cut on another thread: it must be cut before the engine
+    // is there, or this transmission is transcribed too
+    assert!(t.wait_idle(Duration::from_secs(10)));
     let f = fake("Speedbird 4 7 2 contact London");
     t.set_engine(Some(f.clone()));
     t.set_resolver(Some(Box::new(|h| (h.key == "BAW472").then(|| "400ABC".to_owned()))));
@@ -221,11 +227,25 @@ fn programs() {
     assert!(bad.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
     let fail = ExternalEngine::new("/bin/sh", &["-c", "exit 3"]);
     assert!(fail.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
-    let slow = ExternalEngine::new("/bin/sh", &["-c", "sleep 30"]);
+    // the shell can leave `sleep` behind with the output pipe open: the
+    // engine must not wait for it (`sleep 30; :` makes the shell always
+    // start `sleep` as a second process)
+    let slow = ExternalEngine::new("/bin/sh", &["-c", "sleep 30; :"]);
     slow.abort();
     let t0 = Instant::now();
     assert!(slow.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
     assert!(t0.elapsed() < Duration::from_secs(5), "an aborted engine returns at once");
+    // a stop that comes when `sleep` runs already
+    let late = ExternalEngine::new("/bin/sh", &["-c", "sleep 30; :"]);
+    let t0 = Instant::now();
+    std::thread::scope(|sc| {
+        sc.spawn(|| {
+            std::thread::sleep(Duration::from_millis(300));
+            late.abort();
+        });
+        assert!(late.transcribe(&[0.0; 10], &SpeechOptions::default()).is_err());
+    });
+    assert!(t0.elapsed() < Duration::from_secs(5), "a left process does not hold the engine");
 
     // a stand-in for whisper-cli: it writes the full JSON file and shows
     // the arguments it got
