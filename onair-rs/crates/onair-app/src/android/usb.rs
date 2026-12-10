@@ -37,17 +37,27 @@ pub(super) fn with_env<R>(f: impl for<'j> FnOnce(&mut Env<'j>, &JObject<'j>) -> 
     // and both live as long as the process.
     let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
     let activity_raw = ctx.context() as jni::sys::jobject;
+    // the text of a Java exception (`toString`), for the message of the error
+    let mut thrown = None;
     vm.attach_current_thread(|env: &mut Env<'_>| {
         // SAFETY: see above. A `JObject` does not delete its reference when
         // it is dropped, so the global reference of the activity stays.
         let activity = unsafe { JObject::from_raw(env, activity_raw) };
         let r = f(env, &activity);
         if r.is_err() && env.exception_check() {
+            let exception = env.exception_occurred();
             env.exception_clear();
+            if let Some(e) = exception {
+                let e: &JObject<'_> = &e;
+                thrown = string_of(env, e, jni_str!("toString"));
+            }
         }
         r
     })
-    .map_err(|e: jni::errors::Error| format!("Android service: {e}"))
+    .map_err(|e: jni::errors::Error| match thrown {
+        Some(t) => format!("Android service: {e} ({t})"),
+        None => format!("Android service: {e}"),
+    })
 }
 
 /// A Java `String` result as text (`None` for null or an error).

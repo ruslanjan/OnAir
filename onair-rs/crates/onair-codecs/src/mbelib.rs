@@ -3,9 +3,11 @@
 
 //! Direct use of a user-installed mbelib (`libmbe`) or mbelib-neo
 //! (`libmbe-neo`), as the C++ OnAir does it (its `core/src/source/mbe_dyn.h`).
-//! With one of these libraries in a codecs folder, the ids `ambe2`, `ambe`,
-//! `imbe` and `ysf` work without the `onair-codec-<id>` plug-in files. A
-//! plug-in file of an id is used before the library.
+//! It is used only where the codecs run in the process of the program
+//! (Android, see `direct`). There, with one of these libraries in the codecs
+//! folder, the ids `ambe2`, `ambe`, `imbe` and `ysf` work without the
+//! `onair-codec-<id>` plug-in files. A plug-in file of an id is used before
+//! the library.
 //!
 //! This module has `unsafe` code for the same reason as `plugin`: the
 //! library is C code. What it does to keep the calls sound:
@@ -302,10 +304,6 @@ mod tests {
         let p = dir.join(lib_names()[0]);
         std::fs::write(&p, b"not a library").unwrap();
         assert!(Mbelib::load(&p).is_err());
-        // the registry reports the file with the reason, for the ids of mbelib only
-        let c = crate::Codecs::with_dirs(vec![dir.clone()]);
-        assert!(matches!(c.state("ambe2").unwrap().status, crate::Status::LoadError(_)));
-        assert_eq!(c.state("tetra").unwrap().status, crate::Status::Missing);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

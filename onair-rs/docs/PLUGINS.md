@@ -484,7 +484,7 @@ The program has two older methods. They stay, and they are not the plugin system
 
 | Method | What it is | When to use it |
 |---|---|---|
-| Native codec files (`onair-codec-<id>.dll`, `.so`, `.dylib`), [`CODECS.md`](CODECS.md) | The same files as the C++ OnAir SDR uses. They run in the process of the program at full speed. | For the codecs that the build helper makes. A fault in such a file stops the program (`catch_unwind` cannot help with a crash in C code). This risk is accepted for files that the user built. A codec as a plugin does not have this risk. |
+| Native codec files (`onair-codec-<id>.dll`, `.so`, `.dylib`), [`CODECS.md`](CODECS.md) | The same files as the C++ OnAir SDR uses. Each file runs as native code in a helper process of its own. | For the codecs that the build helper makes. A crash or a hang in such a file ends its helper and stops only that codec until the next search; the program goes on. The file is still native code with the rights of the user: it is not in a sandbox, as a plugin is. |
 | The mode "Plugins" with an external program ([`modes/plugins`](../modes/plugins/README.md)) | A program in a language of your choice gets the samples as JSON lines on a pipe. | On a desktop computer, for a fast experiment in Python or with an existing native decoder. Not available where the system does not let an app start programs. |
 
 ## 13. What plugins cannot do in this version

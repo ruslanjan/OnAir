@@ -6,5 +6,7 @@
 //! `rustyairsdr`: the desktop program of the graphical app (see `lib.rs`).
 
 fn main() -> std::process::ExitCode {
+    // started again as the helper of a speech codec plug-in: serve it and exit (onair_codecs::host)
+    onair_codecs::host::serve_if_requested();
     onair_app::run()
 }

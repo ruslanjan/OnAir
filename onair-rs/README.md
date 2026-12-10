@@ -2,8 +2,15 @@
 
 The code of RustyAirSDR, a separate Rust fork of OnAir SDR. Bug reports: https://github.com/ruslanjan/RustyAirSDR/issues.
 
-A self-contained Rust port of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.
-It does not change the C++ app or the `rust/` FFI workspace. The plan and the decisions are in [PLAN.md](PLAN.md).
+A Rust port of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.
+**The port is experimental.** Most modes are proven only with the test signals of the program itself, not with real
+signals or independent test vectors, and no mode is assessed as equal to its C++ mode:
+[PORT_STATUS.md](PORT_STATUS.md) gives the evidence level of every mode and [../REAL_WORLD_CHECKLIST.md](../REAL_WORLD_CHECKLIST.md)
+what is not checked yet.
+
+The code is in two Cargo workspaces: the program in this folder (`crates/`, `modes/`), and the protocol crates in
+[`../rust/`](../rust/) (`rust/onair_*`: AIS, ADS-B, ACARS, pager, AX.25, DMR, P25, TETRA ...), which the modes use as path
+dependencies. Each has its own tests (see "Check"). The design decisions of the first slice are in [PLAN.md](PLAN.md).
 The C++ app is in [`../legacy/`](../legacy/README.md) and is not built: a path such as `core/src/x.cpp` in the docs and comments
 of this folder means `legacy/core/src/x.cpp`.
 
@@ -41,6 +48,8 @@ through the USB service of Android. A narrow window on the desktop gets the same
 
 ## Modes
 
+The first modes of the port, as an example of the layers (all modes: [PORT_STATUS.md](PORT_STATUS.md)):
+
 | Mode | Receiver | Protocol layer |
 |---|---|---|
 | FM broadcast | stereo, pilot PLL, de-emphasis, RDS PI / PS / RT | own |
@@ -52,7 +61,8 @@ through the USB service of Android. A narrow window on the desktop gets the same
 | ACARS | AM-MSK 2400 Bd, strict CRC repair | `rust/onair_acars` |
 
 Each mode has a test-signal generator and tests that send it through the receiver with noise, frequency and clock offsets.
-[PORT_STATUS.md](PORT_STATUS.md) lists all 409 modes of the C++ app and which are ported (`python3 tools/port_status.py` writes it).
+That test shows that a mode runs; it does not show that the mode reads its standard correctly (the receiver and the generator can share a mistake).
+[PORT_STATUS.md](PORT_STATUS.md) lists all modes of the C++ app, which are ported and how far each is proven (`python3 tools/port_status.py` writes it).
 
 Digital voice (TETRA, DMR, P25, NXDN, dPMR, D-STAR, Yaesu Fusion) plays through the speech codec plug-ins that you build yourself,
 the same files as the C++ app uses. OnAir ships no patented codec: see [docs/CODECS.md](docs/CODECS.md).
@@ -84,8 +94,14 @@ engine taps (`onair_engine::tap`) and the decode injector, and the platform pane
 
 ```
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace --release        # 202 tests
+cargo test --workspace --profile ci           # the program: crates/ and modes/ (the profile that CI uses)
+(cd ../rust && cargo test --workspace)        # the protocol crates: a workspace of their own
 ```
+
+`cargo test --workspace` in this folder builds the protocol crates of `../rust/` but does not run their tests: run both
+commands. CI runs both on Linux, Windows and macOS and writes the count of tests of each to the summary of the run
+(`../tools/test_summary.sh`), so no count is written here to go out of date. On 2026-12-10 the sources had about 3,400
+test functions in this folder and about 240 in `../rust/`.
 
 Do not run `cargo fmt --all` here: it also formats the path dependencies in `../rust`. Run `cargo fmt` in each crate folder.
 

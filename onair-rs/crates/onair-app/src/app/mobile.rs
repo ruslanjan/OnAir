@@ -46,7 +46,7 @@ pub(super) struct MobileUi {
 }
 
 /// Time that a notice stays on the screen, seconds.
-const NOTICE_TIME: f64 = 8.0;
+const NOTICE_TIME: f64 = 20.0;
 
 impl OnAirApp {
     /// True when this frame uses the phone layout.
@@ -270,8 +270,9 @@ impl OnAirApp {
             ui.label(format!("Recordings in {}", dir.display()));
             ui.weak("Copy recordings to this folder with a file manager or from a computer.");
             again = ui.button("Read the folder again").clicked();
-            if cfg!(target_os = "android") && ui.button("Pick a file on the phone…").on_hover_text("Opens the file picker of Android. The file is copied into the folder of the app.").clicked() && !crate::picker::start(crate::picker::PickFor::IqFile) {
-                crate::filedlg::set_notice("The file picker did not open.".to_owned());
+            if cfg!(target_os = "android") && ui.button("Pick a file on the phone…").on_hover_text("Opens the file picker of Android. The file is copied into the folder of the app.").clicked() {
+                // an error is shown as a notice (`picker::start`)
+                let _ = crate::picker::start(crate::picker::PickFor::IqFile);
             }
             ui.separator();
             if files.is_empty() {

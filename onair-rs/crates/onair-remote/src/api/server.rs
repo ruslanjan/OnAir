@@ -197,7 +197,30 @@ fn authorise(c: &mut Conn<'_>, rq: &Request, cfg: &ApiConfig) -> bool {
         c.err(403, "Host must be a loopback name", "");
         return false;
     }
-    let tok = policy::extract_token(rq.hdr("authorization"), &rq.query);
+    if policy::query_has_token(&rq.query) {
+        c.err(
+            400,
+            "a token in the address is refused (addresses are kept in histories and logs): \
+             send the header Authorization: Bearer <token>",
+            "",
+        );
+        return false;
+    }
+    // The pages are static files with no data of the receiver, and a browser cannot send a header when it
+    // opens a page: they need no token. The page then sends the token with every request of the API.
+    let p = rq.path.as_str();
+    let page = rq.method == "GET"
+        && (p == "/" || p == "/app" || (p.starts_with("/app/") && !p.starts_with("/app/v1/")));
+    if page && !cfg.mcp_only {
+        return true;
+    }
+    // only the WebSocket may give the token in its subprotocol list
+    let ws = if p == "/api/v1/ws" {
+        rq.hdr("sec-websocket-protocol")
+    } else {
+        ""
+    };
+    let tok = policy::extract_token(rq.hdr("authorization"), ws);
     if policy::authorise(rq.loopback, cfg.require_token_local, &cfg.token, &tok) == Auth::Allow {
         return true;
     }

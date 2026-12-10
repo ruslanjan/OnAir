@@ -12,6 +12,10 @@ onair-core.workspace = true
 libloading = "0.9.1"
 log.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+# setrlimit: the memory limit of the codec helper process (limits.rs)
+libc = "0.2.191"
+
 [dev-dependencies]
 onair-mode-dmr.workspace = true
 onair-mode-chanvoice.workspace = true

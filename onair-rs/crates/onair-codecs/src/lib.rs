@@ -11,14 +11,24 @@
 //! [`onair_core::codec::install`]; the voice modes then find it without a
 //! dependency on this crate. [`Codecs::rescan`] looks again without a
 //! restart.
+//!
+//! A plug-in is never loaded into OnAir itself. Each plug-in file runs in a
+//! helper process of its own ([`host`]) and OnAir watches it ([`guard`]):
+//! a plug-in that crashes, aborts or hangs stops only that codec. A program
+//! that uses this crate calls [`host::serve_if_requested`] first in `main`.
 
+mod direct;
+pub mod guard;
+pub mod host;
+pub mod limits;
 pub mod mbelib;
 pub mod paths;
 pub mod plugin;
+mod wire;
 
+use guard::Guard;
 use onair_core::codec::{SpeechCodecs, SpeechDecoder};
 pub use paths::{CodecDir, file_name, system_dirs, user_codec_dir};
-use mbelib::{Kind, Mbelib};
 use plugin::{OpenError, Plugin};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
@@ -129,6 +139,9 @@ pub enum Status {
     WrongAbi(i32),
     /// The file is there but did not load.
     LoadError(String),
+    /// It loaded and then crashed, hung or misbehaved in a call: stopped
+    /// until the next search (the text says why).
+    Stopped(String),
 }
 
 impl Status {
@@ -139,6 +152,7 @@ impl Status {
             Status::Missing => "missing",
             Status::WrongAbi(_) => "wrong ABI",
             Status::LoadError(_) => "load error",
+            Status::Stopped(_) => "stopped",
         }
     }
 }
@@ -185,6 +199,7 @@ impl CodecState {
                 }
                 s
             }
+            Status::Stopped(why) => format!("{}: stopped, {p}: {why}", self.id),
             Status::WrongAbi(_) | Status::LoadError(_) => {
                 let why = match &self.status {
                     Status::WrongAbi(v) => OpenError::WrongAbi(*v).to_string(),
@@ -199,30 +214,20 @@ impl CodecState {
 
 struct Entry {
     state: CodecState,
-    plugin: Option<Arc<Plugin>>,
-    /// No plug-in file of the id: the mbelib of the user decodes it.
-    mbe: Option<(Arc<Mbelib>, Kind)>,
+    plugin: Option<Arc<Guard>>,
+    /// The codec in the process of the program (Android, see `direct`).
+    direct: Option<direct::Direct>,
 }
 
-/// The first mbelib file of the folders (`mbelib::lib_names`), loaded: the
-/// path and the library or the reason why it did not load.
-fn find_mbelib(dirs: &[CodecDir]) -> Option<(PathBuf, Result<Arc<Mbelib>, String>)> {
-    let mut failed = None;
-    for d in dirs {
-        for sub in [d.path.clone(), d.path.join(paths::os_subfolder())] {
-            for name in mbelib::lib_names() {
-                let p = sub.join(name);
-                if !p.is_file() {
-                    continue;
-                }
-                match Mbelib::load(&p) {
-                    Ok(lib) => return Some((p, Ok(lib))),
-                    Err(e) => failed = failed.or(Some((p, Err(e)))),
-                }
-            }
+impl Entry {
+    /// The state now: a plug-in that was stopped after it loaded says so.
+    fn state(&self) -> CodecState {
+        let mut st = self.state.clone();
+        if let Some(why) = self.plugin.as_ref().and_then(|g| g.stopped()) {
+            st.status = Status::Stopped(why);
         }
+        st
     }
-    failed
 }
 
 struct Inner {
@@ -303,10 +308,7 @@ impl Codecs {
             (g.extra.clone(), g.fixed.clone())
         };
         let dirs = fixed.unwrap_or_else(|| system_dirs(extra.as_deref()));
-        let mbe = find_mbelib(&dirs);
-        if let Some((p, Ok(lib))) = &mbe {
-            log::info!("voice codec library: {} ({})", p.display(), lib.name());
-        }
+        let mbe = direct::find_mbelib(&dirs);
         let entries = IDS.iter().map(|c| scan_one(c.id, &dirs, mbe.as_ref())).collect();
         let mut g = self.write();
         g.dirs = dirs;
@@ -323,11 +325,7 @@ impl Codecs {
 
     /// The state of every id, in the order of [`IDS`].
     pub fn states(&self) -> Vec<CodecState> {
-        self.read()
-            .entries
-            .iter()
-            .map(|e| e.state.clone())
-            .collect()
+        self.read().entries.iter().map(Entry::state).collect()
     }
 
     /// The state of one id.
@@ -336,7 +334,7 @@ impl Codecs {
             .entries
             .iter()
             .find(|e| e.state.id == id)
-            .map(|e| e.state.clone())
+            .map(Entry::state)
     }
 
     /// The folder that "Open codecs folder" opens: the user folder (or the
@@ -347,7 +345,7 @@ impl Codecs {
     }
 }
 
-fn scan_one(id: &'static str, dirs: &[CodecDir], mbelib: Option<&(PathBuf, Result<Arc<Mbelib>, String>)>) -> Entry {
+fn scan_one(id: &'static str, dirs: &[CodecDir], mbelib: Option<&direct::FoundMbelib>) -> Entry {
     let mut st = CodecState {
         id,
         status: Status::Missing,
@@ -358,6 +356,7 @@ fn scan_one(id: &'static str, dirs: &[CodecDir], mbelib: Option<&(PathBuf, Resul
         near_misses: Vec::new(),
     };
     let mut plugin = None;
+    let mut in_app = None;
     for d in dirs {
         for p in paths::candidates(&d.path, id) {
             st.searched.push(p.clone());
@@ -369,12 +368,18 @@ fn scan_one(id: &'static str, dirs: &[CodecDir], mbelib: Option<&(PathBuf, Resul
                 continue;
             }
             // the first file that loads wins; one that fails is reported unless a later one works
-            match Plugin::load(&p) {
-                Ok(pl) => {
+            // a helper process for the plug-in; on Android the plug-in is loaded into the app (`direct`)
+            let loaded = if direct::in_process() {
+                Plugin::load(&p).map(|pl| (pl.sample_rate(), None, Some(direct::Direct::Plugin(pl))))
+            } else {
+                Guard::start(id, &p).map(|g| (g.sample_rate(), Some(g), None))
+            };
+            match loaded {
+                Ok((rate, guard, direct)) => {
                     st.status = Status::Working;
-                    st.sample_rate = Some(pl.sample_rate());
+                    st.sample_rate = Some(rate);
                     st.path = Some(p);
-                    plugin = Some(pl);
+                    (plugin, in_app) = (guard, direct);
                 }
                 Err(e) if st.path.is_none() => {
                     st.status = match e {
@@ -390,45 +395,38 @@ fn scan_one(id: &'static str, dirs: &[CodecDir], mbelib: Option<&(PathBuf, Resul
             st.near_misses.extend(paths::near_misses(&d.path, id));
         }
     }
-    // no plug-in file of this id: the mbelib of the user, when it has the codec
-    let mut mbe = None;
-    if let (Status::Missing, Some(kind), Some((path, lib))) = (&st.status, Kind::of(id), mbelib) {
-        match lib {
-            Ok(lib) if lib.has(kind) && Mbelib::open(lib, kind).is_some() => {
-                st.status = Status::Working;
-                st.sample_rate = Some(8000);
-                st.path = Some(path.clone());
-                mbe = Some((Arc::clone(lib), kind));
+    // no plug-in file of this id: the mbelib of the user, when it has the codec (`direct`)
+    if let (Status::Missing, Some(found)) = (&st.status, mbelib) {
+        match direct::mbelib_for(id, found) {
+            Some(Ok(d)) => {
+                (st.status, st.sample_rate, st.path) = (Status::Working, Some(8000), Some(found.0.clone()));
+                in_app = Some(d);
             }
-            Ok(_) => {}
-            Err(e) => {
-                st.status = Status::LoadError(e.clone());
-                st.path = Some(path.clone());
-            }
+            Some(Err(e)) => (st.status, st.path) = (Status::LoadError(e), Some(found.0.clone())),
+            None => {}
         }
     }
-    Entry { state: st, plugin, mbe }
+    Entry { state: st, plugin, direct: in_app }
 }
 
 impl SpeechCodecs for Codecs {
     fn decoder(&self, id: &str) -> Option<Box<dyn SpeechDecoder>> {
-        let (plugin, mbe) = {
+        let (plugin, direct) = {
             let g = self.read();
             let e = g.entries.iter().find(|e| e.state.id == id)?;
-            (e.plugin.clone(), e.mbe.clone())
+            (e.plugin.clone(), e.direct.clone())
         };
-        if let Some(p) = plugin {
-            return Plugin::open(&p).map(|d| Box::new(d) as Box<dyn SpeechDecoder>);
+        if let Some(d) = direct {
+            return d.open();
         }
-        let (lib, kind) = mbe?;
-        Mbelib::open(&lib, kind).map(|d| Box::new(d) as Box<dyn SpeechDecoder>)
+        Guard::open(&plugin?).map(|d| Box::new(d) as Box<dyn SpeechDecoder>)
     }
 
     fn available(&self, id: &str) -> bool {
         self.read()
             .entries
             .iter()
-            .any(|e| e.state.id == id && (e.plugin.is_some() || e.mbe.is_some()))
+            .any(|e| e.state.id == id && (e.direct.is_some() || e.plugin.as_ref().is_some_and(|g| g.stopped().is_none())))
     }
 }
 

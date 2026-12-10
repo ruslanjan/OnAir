@@ -8,9 +8,16 @@ use super::usb::with_env;
 use jni::objects::JString;
 use jni::{jni_sig, jni_str};
 
-/// `activity.pickFile()`: opens the picker. False when it did not open.
-pub(crate) fn pick_file() -> bool {
-    with_env(|env, activity| env.call_method(activity, jni_str!("pickFile"), jni_sig!("()Z"), &[])?.z()).unwrap_or(false)
+/// `activity.pickFile()`: opens the picker. An error says why it did not open.
+pub(crate) fn pick_file() -> Result<(), String> {
+    match with_env(|env, activity| env.call_method(activity, jni_str!("pickFile"), jni_sig!("()Z"), &[])?.z()) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err("a file picker is open already".to_owned()),
+        Err(e) => {
+            log::warn!("file picker: {e}");
+            Err(e)
+        }
+    }
 }
 
 /// `activity.takePicked()`: the answer text, `None` while there is none.

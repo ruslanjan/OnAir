@@ -39,6 +39,7 @@ pub fn status_text(s: &Status) -> String {
         Status::Missing => "missing".into(),
         Status::WrongAbi(v) => format!("wrong ABI (version {v})"),
         Status::LoadError(_) => "load error".into(),
+        Status::Stopped(_) => "stopped (crashed or hung)".into(),
     }
 }
 
@@ -60,8 +61,9 @@ impl CodecsWindow {
         );
         if cfg!(target_os = "android") {
             ui.label("On this phone: import libmbe-neo.so, libmbe.so or onair-codec-<id>.so files that were built for Android (arm64-v8a), or a .zip of them. The app checks each file before it installs it.");
-            if ui.button("Import .so or .zip…").clicked() && !crate::picker::start(crate::picker::PickFor::Codecs) {
-                crate::filedlg::set_notice("The file picker did not open.".to_owned());
+            if ui.button("Import .so or .zip…").clicked() {
+                // an error is shown as a notice (`picker::start`)
+                let _ = crate::picker::start(crate::picker::PickFor::Codecs);
             }
         }
         ui.add_space(4.0);

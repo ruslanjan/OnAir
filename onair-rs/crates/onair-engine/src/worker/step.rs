@@ -150,26 +150,25 @@ impl Worker {
         }
         let block = &self.buf[..n];
 
-        let mut restart = false;
+        let mut failed = None;
         if let Some(p) = self.pipeline.as_mut() {
             p.channel.process(block, &mut p.resampled);
             p.out.clear();
-            let (rx, iq, out) = (&mut p.rx, &p.resampled, &mut p.out);
-            let ok = catch_unwind(AssertUnwindSafe(|| rx.process(iq, out)));
-            match ok {
-                // the status makes a text: it is read only before a use
-                Ok(()) => self.status_stale = true,
-                Err(e) => {
-                    self.error = Some(format!(
-                        "receiver {} failed ({}); restarted it",
-                        registry::name(self.mode),
-                        panic_text(e.as_ref())
-                    ));
-                    p.out.clear();
-                    restart = true;
-                    self.dirty = true;
+            // after a failure the receiver gets no signal for a while (faults.rs)
+            if !self.faults.held(self.seconds) {
+                let (rx, iq, out) = (&mut p.rx, &p.resampled, &mut p.out);
+                match catch_unwind(AssertUnwindSafe(|| rx.process(iq, out))) {
+                    // the status makes a text: it is read only before a use
+                    Ok(()) => self.status_stale = true,
+                    Err(e) => {
+                        p.out.clear();
+                        failed = Some(panic_text(e.as_ref()));
+                    }
                 }
             }
+        }
+        if let Some(why) = failed {
+            self.receiver_failed(&why);
         }
 
         if let Some(p) = self.pipeline.as_mut() {
@@ -212,19 +211,6 @@ impl Worker {
             let buf = std::mem::take(&mut self.buf);
             self.listen_step(&buf[..n]);
             self.buf = buf;
-        }
-
-        if restart {
-            let err = self.error.take();
-            match self.new_receiver() {
-                Some(rx) => {
-                    if let Some(p) = self.pipeline.as_mut() {
-                        p.rx = rx;
-                    }
-                    self.error = err;
-                }
-                None => self.pipeline = None,
-            }
         }
 
         if self.audio_waits() {

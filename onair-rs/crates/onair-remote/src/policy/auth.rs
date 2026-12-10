@@ -25,20 +25,55 @@ pub fn token_equal(a: &str, b: &str) -> bool {
     diff == 0
 }
 
-/// The token of a request: `Authorization: Bearer <t>`, else `?token=<t>`.
-pub fn extract_token(auth: &str, query: &str) -> String {
+/// The WebSocket subprotocol of the API, and the start of the entry that
+/// carries the token (see [`extract_token`]).
+pub const WS_PROTOCOL: &str = "onair.v1";
+pub const WS_BEARER: &str = "onair.bearer.";
+
+/// The token of a request: `Authorization: Bearer <t>`. A page in a browser
+/// cannot set that header on a WebSocket, so there the token may come in
+/// `Sec-WebSocket-Protocol` (`ws_protocols`) as the entry
+/// `onair.bearer.<the bytes of the token in hexadecimal>`.
+///
+/// The token is never read from the address (`?token=`): an address stays
+/// in the browser history, in copied links and in the logs of proxies.
+pub fn extract_token(auth: &str, ws_protocols: &str) -> String {
     if auth.len() > 7 && auth.is_char_boundary(7) && auth[..7].eq_ignore_ascii_case("bearer ") {
         return auth[7..]
             .trim_start_matches(' ')
             .trim_end_matches([' ', '\r', '\t'])
             .to_owned();
     }
-    for kv in query.split('&') {
-        if let Some(v) = kv.strip_prefix("token=") {
-            return v.to_owned();
+    for p in ws_protocols.split(',') {
+        if let Some(hex) = p.trim().strip_prefix(WS_BEARER) {
+            return hex_text(hex).unwrap_or_default();
         }
     }
     String::new()
+}
+
+/// The text of an even number of hexadecimal digits (at most 256 bytes).
+fn hex_text(hex: &str) -> Option<String> {
+    let h = hex.as_bytes();
+    if h.is_empty() || !h.len().is_multiple_of(2) || h.len() > 512 {
+        return None;
+    }
+    let digit = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+    let bytes: Option<Vec<u8>> = h
+        .chunks_exact(2)
+        .map(|c| Some(digit(c[0])? << 4 | digit(c[1])?))
+        .collect();
+    String::from_utf8(bytes?).ok()
+}
+
+/// True when the query of an address has a `token` (or `access_token`)
+/// parameter: such a request is refused, so that nobody goes on sending the
+/// token where it is kept and logged.
+pub fn query_has_token(query: &str) -> bool {
+    query.split('&').any(|kv| {
+        let k = kv.split('=').next().unwrap_or("");
+        k.eq_ignore_ascii_case("token") || k.eq_ignore_ascii_case("access_token")
+    })
 }
 
 /// May this request go on? A loopback peer needs the token only when

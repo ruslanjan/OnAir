@@ -42,14 +42,19 @@ public class MainActivity extends NativeActivity {
         }
         runOnUiThread(new Runnable() {
             @Override public void run() {
-                try {
-                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                    i.addCategory(Intent.CATEGORY_OPENABLE);
-                    i.setType("*/*");
-                    startActivityForResult(i, REQUEST_PICK);
-                } catch (Exception e) {
-                    answer("!this phone has no file picker");
+                // the document picker of the system; some phones have only the older "get content" picker
+                for (String action : new String[] { Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT }) {
+                    try {
+                        Intent i = new Intent(action);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("*/*");
+                        startActivityForResult(i, REQUEST_PICK);
+                        return;
+                    } catch (Exception e) {
+                        // try the next one
+                    }
                 }
+                answer("!this phone has no file picker");
             }
         });
         return true;

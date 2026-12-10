@@ -46,6 +46,7 @@ impl Worker {
     /// `Command::SetSecondMode`.
     pub(super) fn set_second(&mut self, spec: Option<SecondSpec>) {
         self.second = None;
+        self.second_faults.reset();
         self.second_state = SecondState {
             spec,
             ..SecondState::default()
@@ -135,6 +136,9 @@ impl Worker {
 
     /// Give a block of the capture to the second receiver.
     pub(super) fn second_step(&mut self, block: &[Complex32]) {
+        if self.second_faults.held(self.seconds) {
+            return;
+        }
         self.second_sync();
         let Some(s) = self.second.as_mut() else {
             return;
@@ -152,11 +156,12 @@ impl Worker {
             Ok(status) => self.second_state.status = status,
             Err(e) => {
                 let mode = self.second_state.spec.map_or(ModeId(""), |s| s.mode);
-                self.second_state.note = Some(format!(
-                    "receiver {} failed ({}); restarted it",
-                    registry::name(mode),
-                    panic_text(e.as_ref())
-                ));
+                let v = self.second_faults.failed(self.seconds);
+                let why = panic_text(e.as_ref());
+                let text = faults::failure_text(registry::name(mode), &why, v);
+                log::error!("second mode: {text}");
+                self.second_state.note = Some(text);
+                self.second_state.active = false;
                 self.second = None; // built again at the next block
                 self.dirty = true;
                 return;

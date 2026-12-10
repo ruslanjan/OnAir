@@ -37,8 +37,8 @@ fn pending_slot() -> std::sync::MutexGuard<'static, Option<PickFor>> {
 use crate::android::{pick_file as backend_start, take_picked as backend_take};
 
 #[cfg(not(target_os = "android"))]
-fn backend_start() -> bool {
-    false
+fn backend_start() -> Result<(), String> {
+    Err("this system has no file picker of this kind".to_owned())
 }
 
 #[cfg(not(target_os = "android"))]
@@ -46,14 +46,16 @@ fn backend_take() -> Option<String> {
     None
 }
 
-/// Opens the picker. False when there is none, or when one is open already.
-pub fn start(what: PickFor) -> bool {
+/// Opens the picker. An error says why it did not open; the text is also
+/// left as a notice for the user (`filedlg::take_notice`).
+pub fn start(what: PickFor) -> Result<(), String> {
     let mut slot = pending_slot();
-    if slot.is_some() || !backend_start() {
-        return false;
+    let r = if slot.is_some() { Err("a file picker is open already".to_owned()) } else { backend_start() };
+    match &r {
+        Ok(()) => *slot = Some(what),
+        Err(why) => crate::filedlg::set_notice(format!("The file picker did not open: {why}.")),
     }
-    *slot = Some(what);
-    true
+    r
 }
 
 /// True while a picker is open or its file is being copied.
@@ -90,6 +92,7 @@ mod tests {
         assert_eq!(parse("! the file is too large"), Err("the file is too large".to_owned()));
         assert_eq!(parse("/data/picked/a.zip"), Ok(Some(PathBuf::from("/data/picked/a.zip"))));
         // a desktop computer has no picker
-        assert!(!start(PickFor::Codecs) && !pending() && poll().is_none());
+        assert!(start(PickFor::Codecs).is_err() && !pending() && poll().is_none());
+        assert!(crate::filedlg::take_notice().unwrap().contains("did not open"));
     }
 }

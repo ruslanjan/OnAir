@@ -226,8 +226,18 @@ pub(super) fn serve_ws(c: &mut Conn<'_>, rq: &Request, quit: &AtomicBool) {
     let _g = WsGuard(&sh.ws);
     let mut acc = [0u8; 28];
     onair_net::hash::ws_accept_key(key.as_bytes(), &mut acc);
+    // a client that offers the subprotocol of the API (the web page does, beside its token) gets it back
+    let offered = rq
+        .hdr("sec-websocket-protocol")
+        .split(',')
+        .any(|p| p.trim() == policy::WS_PROTOCOL);
+    let proto = if offered {
+        format!("Sec-WebSocket-Protocol: {}\r\n", policy::WS_PROTOCOL)
+    } else {
+        String::new()
+    };
     let hs = format!(
-        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n{proto}\r\n",
         String::from_utf8_lossy(&acc)
     );
     if !c.send(hs.as_bytes()) {

@@ -9,7 +9,7 @@ use crate::net::http_roundtrip;
 use onair_core::{Decode, ModeId};
 use onair_engine::Snapshot;
 
-fn start(cfg: ApiConfig, opt: ApiOptions) -> (ApiServer, Arc<Bridge>, u16) {
+pub(super) fn start(cfg: ApiConfig, opt: ApiOptions) -> (ApiServer, Arc<Bridge>, u16) {
     let b = Arc::new(Bridge::new(default_devices(ModeId("fm"))));
     let mut s = ApiServer::new(b.clone(), opt);
     s.configure(ApiConfig {
@@ -22,7 +22,7 @@ fn start(cfg: ApiConfig, opt: ApiOptions) -> (ApiServer, Arc<Bridge>, u16) {
     (s, b, p)
 }
 
-fn get(port: u16, path: &str, extra: &str) -> (u16, String, String) {
+pub(super) fn get(port: u16, path: &str, extra: &str) -> (u16, String, String) {
     let r = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{extra}\r\n");
     let (c, h, b) = http_roundtrip(port, r.as_bytes()).unwrap();
     (c, h, String::from_utf8_lossy(&b).into_owned())
@@ -220,7 +220,6 @@ fn guards_and_tokens() {
     assert_eq!(get(port, "/api/v1/status", "").0, 401);
     let auth = format!("Authorization: Bearer {tok}\r\n");
     assert_eq!(get(port, "/api/v1/status", &auth).0, 200);
-    assert_eq!(get(port, &format!("/api/v1/status?token={tok}"), "").0, 200);
     // DNS rebinding and other sites' pages
     let r = format!("GET /api/v1/status HTTP/1.1\r\nHost: evil.example\r\n{auth}\r\n");
     assert_eq!(http_roundtrip(port, r.as_bytes()).unwrap().0, 403);

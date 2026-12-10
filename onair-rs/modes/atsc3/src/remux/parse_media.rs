@@ -94,7 +94,32 @@ pub fn parse_init(d: &[u8]) -> Option<TrackInfo> {
     Some(t)
 }
 
+/// The most samples one `trun` may list (a resource limit: a real segment has far fewer).
+const MAX_RUN_SAMPLES: usize = 100_000;
+
+/// The bytes `start .. start + size` of the file when they are inside the payload of one of the `mdat` boxes.
+/// The sums are checked: an offset from the stream can be any 64-bit number, and one that wraps or does not fit
+/// the address size of this computer is refused, as is a range that starts before or ends after the payload.
+fn sample_bytes<'a>(
+    d: &'a [u8],
+    mdats: &[(usize, usize)],
+    start: u64,
+    size: u64,
+) -> Option<&'a [u8]> {
+    let end = start.checked_add(size)?;
+    let (start, end) = (usize::try_from(start).ok()?, usize::try_from(end).ok()?);
+    mdats
+        .iter()
+        .any(|&(lo, hi)| start >= lo && end <= hi)
+        .then(|| d.get(start..end))?
+}
+
 /// The samples of a media segment (moof + mdat) of `t`.
+///
+/// The properties of a sample (duration, size, flags) come from the `trun` row when the row has the field, else from
+/// `tfhd`, else from the `trex` of the init segment (ISO/IEC 14496-12, 8.8.8). A `trun` with no field for each
+/// sample is valid: all its samples take the defaults. A run that is damaged is left out; a sample that is not
+/// inside an `mdat` of the segment ends the segment (the samples before it are kept).
 pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
     let mut out = Vec::new();
     let top = boxes(d);
@@ -102,13 +127,21 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
         if &b.0 != b"moof" {
             continue;
         }
-        let moof_start = b.1 - 8;
+        // the header of the moof is 8 bytes, or 16 with a 64-bit size
+        let hdr = if b.1 >= 16 && be32(d, b.1 - 16) == 1 && &d[b.1 - 12..b.1 - 8] == b"moof" {
+            16
+        } else {
+            8
+        };
+        let moof_start = b.1 - hdr;
         let moof = &d[b.1..b.2];
-        let mdat_end = top[i + 1..]
+        // the media of this fragment: the mdat boxes up to the next moof
+        let mdats: Vec<(usize, usize)> = top[i + 1..]
             .iter()
-            .find(|x| &x.0 == b"mdat")
-            .map(|x| x.2)
-            .unwrap_or(d.len());
+            .take_while(|x| &x.0 != b"moof")
+            .filter(|x| &x.0 == b"mdat")
+            .map(|x| (x.1, x.2))
+            .collect();
         for tb in boxes(moof) {
             if &tb.0 != b"traf" {
                 continue;
@@ -124,11 +157,11 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
             if be32(tfhd, 4) != t.track_id {
                 continue;
             }
-            let mut pos = 8;
+            let mut pos = 8usize;
             let mut base = moof_start as u64;
             let mut rd = |n: usize| -> Option<u64> {
                 let v = tfhd
-                    .get(pos..pos + n)?
+                    .get(pos..pos.checked_add(n)?)?
                     .iter()
                     .fold(0u64, |a, &x| (a << 8) | x as u64);
                 pos += n;
@@ -141,20 +174,20 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
             if fl & 2 != 0 {
                 rd(4);
             }
-            let dd = if fl & 8 != 0 {
-                rd(4).unwrap_or(0) as u32
-            } else {
-                t.default_duration
+            // a default that tfhd says it has but that is cut off: the track fragment is damaged
+            let mut default = |bit: u32, of_trex: u32| -> Option<u32> {
+                if fl & bit != 0 {
+                    rd(4).map(|v| v as u32)
+                } else {
+                    Some(of_trex)
+                }
             };
-            let ds = if fl & 0x10 != 0 {
-                rd(4).unwrap_or(0) as u32
-            } else {
-                t.default_size
-            };
-            let df = if fl & 0x20 != 0 {
-                rd(4).unwrap_or(0) as u32
-            } else {
-                t.default_flags
+            let (Some(dd), Some(ds), Some(df)) = (
+                default(8, t.default_duration),
+                default(0x10, t.default_size),
+                default(0x20, t.default_flags),
+            ) else {
+                continue;
             };
             let mut dts = match find_box(traf, b"tfdt") {
                 Some(f) if f.len() >= 12 && f[0] == 1 => {
@@ -179,7 +212,11 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
                 let mut off = next_off.unwrap_or(base);
                 if tf & 1 != 0 {
                     let Some(v) = tr.get(p..p + 4) else { break };
-                    off = (base as i64 + be32(v, 0) as i32 as i64).max(0) as u64;
+                    // signed, from the base; a place before the start of the file or past 2^64 is not a place
+                    let Some(o) = base.checked_add_signed(be32(v, 0) as i32 as i64) else {
+                        break;
+                    };
+                    off = o;
                     p += 4;
                 }
                 let mut first_flags = None;
@@ -193,7 +230,9 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
                     .filter(|&&f| tf & f != 0)
                     .count()
                     * 4;
-                if count > (tr.len().saturating_sub(p)) / per.max(1) || count > 100_000 {
+                // The rows must be in the box. With no field for each sample (per == 0) there are no rows to
+                // check: every sample takes the defaults, and only the limit on the count applies.
+                if count > MAX_RUN_SAMPLES || (per > 0 && count > (tr.len() - p) / per) {
                     break;
                 }
                 for k in 0..count {
@@ -222,17 +261,20 @@ pub fn parse_media(d: &[u8], t: &TrackInfo) -> Vec<Sample> {
                     } else {
                         cto as i32 as i64
                     };
-                    if off + size > mdat_end as u64 {
+                    let Some(data) = sample_bytes(d, &mdats, off, size) else {
                         return out;
+                    };
+                    // a sample of no bytes has nothing to play: only its time counts
+                    if !data.is_empty() {
+                        out.push(Sample {
+                            dts,
+                            cto,
+                            sync: flags & 0x10000 == 0,
+                            data: data.to_vec(),
+                        });
                     }
-                    out.push(Sample {
-                        dts,
-                        cto,
-                        sync: flags & 0x10000 == 0,
-                        data: d[off as usize..(off + size) as usize].to_vec(),
-                    });
-                    off += size;
-                    dts += dur as u64;
+                    off += size; // no overflow: off + size is at most the length of the file
+                    dts = dts.wrapping_add(dur as u64);
                 }
                 next_off = Some(off);
             }
