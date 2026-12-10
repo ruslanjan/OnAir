@@ -3,8 +3,8 @@
 
 //! Import of voice codec plug-ins on Android, as the upstream Android app
 //! does it (its `CodecImport.kt`): the user gives `.so` files or a `.zip` of
-//! them, each library is checked (its name, and that it is a 64-bit ARM
-//! library for Android), and the good ones are copied read-only into the
+//! them, each library is checked (its name: `libmbe.so`, `libmbe-neo.so` or
+//! `onair-codec-<id>.so`, and that it is a 64-bit ARM library for Android), and the good ones are copied read-only into the
 //! codecs folder in the internal storage of the app. Android does not load
 //! program code from the shared storage.
 //!
@@ -58,12 +58,24 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
+/// The name under which a library is stored: `onair-codec-<id>.so`, or
+/// `libmbe.so` / `libmbe-neo.so` (a version number after `.so` is removed,
+/// as in `libmbe-neo.so.2`). `None`: the app does not use a file of this name.
+pub fn stored_name(name: &str) -> Option<String> {
+    let (stem, rest) = name.split_once(".so")?;
+    let version_only = rest.split('.').all(|p| p.chars().all(|c| c.is_ascii_digit()));
+    if stem == "libmbe" || stem == "libmbe-neo" {
+        return version_only.then(|| format!("{stem}.so"));
+    }
+    let id = stem.strip_prefix("onair-codec-")?;
+    let good = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    (good && rest.is_empty()).then(|| name.to_owned())
+}
+
 /// Checks one library: `Ok` when the app can use it on a 64-bit ARM phone.
 pub fn check(name: &str, bytes: &[u8]) -> Result<(), String> {
-    let id = name.strip_prefix("onair-codec-").and_then(|n| n.strip_suffix(".so"));
-    let good_id = id.is_some_and(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-    if !good_id {
-        return Err("the name must be onair-codec-<id>.so (RustyAirSDR does not load libmbe or other libraries directly)".into());
+    if stored_name(name).is_none() {
+        return Err("the name must be libmbe.so, libmbe-neo.so or onair-codec-<id>.so".into());
     }
     if bytes.len() > MAX_FILE {
         return Err("the file is too large".into());
@@ -157,10 +169,11 @@ fn store(to: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Imports one library when it is good and not in `to` already.
 fn consider(to: &Path, name: &str, bytes: &[u8], report: &mut Report) {
-    if std::fs::read(to.join(name)).is_ok_and(|old| old == bytes) {
+    let stored = stored_name(name).unwrap_or_else(|| name.to_owned());
+    if std::fs::read(to.join(&stored)).is_ok_and(|old| old == bytes) {
         return;
     }
-    match check(name, bytes).and_then(|()| store(to, name, bytes).map_err(|e| format!("the file could not be stored ({e})"))) {
+    match check(name, bytes).and_then(|()| store(to, &stored, bytes).map_err(|e| format!("the file could not be stored ({e})"))) {
         Ok(()) => report.installed.push(name.to_owned()),
         Err(why) => report.refused.push((name.to_owned(), why)),
     }

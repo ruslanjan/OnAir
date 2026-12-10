@@ -79,7 +79,7 @@ pub struct Plugin {
     _lib: Library,
 }
 
-fn load_library(path: &Path) -> Result<Library, String> {
+pub(crate) fn load_library(path: &Path) -> Result<Library, String> {
     #[cfg(windows)]
     let r = {
         use libloading::os::windows::{LOAD_WITH_ALTERED_SEARCH_PATH, Library as WinLib};

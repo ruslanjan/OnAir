@@ -16,7 +16,10 @@ PIN_COMMIT="a3c7bbdae9eb21cbfab57006c1a5daca7bdcba7f"
 #   bash build-codecs.sh --ids all --yes [--src <mbelib-neo source dir you already downloaded>] [--out <codecs folder>]
 # For OnAir in the browser (test.on-air.dev):  --web  builds WebAssembly plug-ins (onair-codec-<id>.wasm) with Emscripten (emcc,
 # https://emscripten.org) into ./onair-codecs-web/; import them in OnAir > Settings > Codecs > Import codec files.
-ARG_IDS=""; ARG_YES=""; ARG_SRC=""; ARG_OUT=""; ARG_WEB=""
+# For RustyAirSDR on an Android phone:  --android  builds the plug-ins for 64-bit ARM Android with the Android NDK
+# (set ANDROID_NDK_HOME to its folder) into ./onair-codecs-android/ and makes onair-codecs-android.zip; import the zip in the
+# app: More > Help > Voice codecs > Import .so or .zip (onair-rs/docs/CODECS.md, "Build the plug-ins for Android").
+ARG_IDS=""; ARG_YES=""; ARG_SRC=""; ARG_OUT=""; ARG_WEB=""; ARG_ANDROID=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --ids) ARG_IDS="$2"; shift 2 ;;
@@ -24,7 +27,8 @@ while [ $# -gt 0 ]; do
     --src) ARG_SRC="$2"; shift 2 ;;
     --out) ARG_OUT="$2"; shift 2 ;;
     --web) ARG_WEB="yes"; shift ;;
-    -h|--help) sed -n 2,5p "$0"; echo "Options: --ids all|\"tetra ambe2 ...\"  --yes  --src DIR  --out DIR  --web"; exit 0 ;;
+    --android) ARG_ANDROID="yes"; shift ;;
+    -h|--help) sed -n 2,5p "$0"; echo "Options: --ids all|\"tetra ambe2 ...\"  --yes  --src DIR  --out DIR  --web  --android"; exit 0 ;;
     *) echo "unknown option: $1"; exit 1 ;;
   esac
 done
@@ -43,6 +47,19 @@ if [ -n "$ARG_WEB" ]; then   # the browser: WebAssembly modules, imported in the
 fi
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+
+CCBIN="cc"; CMAKE_ANDROID=""; ANDROID_API=26   # Android 8.0, the oldest system of the RustyAirSDR app
+if [ -n "$ARG_ANDROID" ]; then   # the phone: 64-bit ARM libraries, built with the NDK and imported in the app
+  [ -z "$ARG_WEB" ] || die "use --android or --web, not the two"
+  NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK:-}}}"
+  [ -n "$NDK" ] && [ -f "$NDK/build/cmake/android.toolchain.cmake" ] || die "set ANDROID_NDK_HOME to the folder of the Android NDK (r27 or later)"
+  case "$OS" in Darwin) NDKHOST="darwin-x86_64" ;; *) NDKHOST="linux-x86_64" ;; esac
+  CCBIN="$NDK/toolchains/llvm/prebuilt/$NDKHOST/bin/aarch64-linux-android$ANDROID_API-clang"
+  [ -x "$CCBIN" ] || die "the NDK compiler was not found: $CCBIN"
+  CMAKE_ANDROID="-DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$ANDROID_API -DBUILD_SHARED_LIBS=OFF"
+  # 16 kB pages: Android 15 phones need libraries that are aligned for them
+  EXT="so"; SHARED="-shared -Wl,-z,max-page-size=16384"; OUTDIR="$PWD/onair-codecs-android"
+fi
 need() { command -v "$1" >/dev/null 2>&1 || MISSING="$MISSING $1"; }
 
 [ -n "$ARG_OUT" ] && OUTDIR="$ARG_OUT"
@@ -93,7 +110,7 @@ fi
 [ "$ANSWER" = "yes" ] || { echo "Stopped. Nothing was downloaded."; exit 0; }
 
 MISSING=""
-if [ -n "$ARG_WEB" ]; then need cmake; need emcc; need emcmake; else need cmake; need cc; fi
+if [ -n "$ARG_WEB" ]; then need cmake; need emcc; need emcmake; elif [ -n "$ARG_ANDROID" ]; then need cmake; else need cmake; need cc; fi
 [ -n "$ARG_SRC" ] || need git
 if [ -n "$MISSING" ]; then
   echo "Missing tools:$MISSING"
@@ -121,7 +138,8 @@ fi
 
 echo "Building mbelib-neo ..."
 CMK="cmake"; [ -n "$ARG_WEB" ] && CMK="emcmake cmake -DBUILD_SHARED_LIBS=OFF"   # the browser: static only
-$CMK -S "$WORK/src" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+# shellcheck disable=SC2086
+$CMK $CMAKE_ANDROID -S "$WORK/src" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
   -DMBELIB_BUILD_TESTS=OFF -DMBELIB_BUILD_EXAMPLES=OFF -DMBELIB_WARNINGS_AS_ERRORS=OFF >"$WORK/cmake.log" 2>&1 \
   || { tail -n 30 "$WORK/cmake.log"; die "cmake configure failed (log: $WORK/cmake.log)"; }
 cmake --build "$WORK/build" >"$WORK/build.log" 2>&1 || { tail -n 30 "$WORK/build.log"; die "build failed (log: $WORK/build.log)"; }
@@ -149,7 +167,7 @@ for id in $LIST; do
       && cp "$OUT" "$OUTDIR/" && DONE="$DONE $id" || { tail -n 20 "$WORK/cc-$id.log"; echo "  plug-in $id failed (see above)"; }
     continue
   fi
-  if cc $SHARED -fPIC -O2 -DMBE_STATIC=1 -DCODEC_"$UPPER" -I"$WORK/src/include" -I"$GENINC" "$WRAPPER" "$LIB" -lm -o "$OUT" 2>"$WORK/cc-$id.log"; then
+  if "$CCBIN" $SHARED -fPIC -O2 -DMBE_STATIC=1 -DCODEC_"$UPPER" -I"$WORK/src/include" -I"$GENINC" "$WRAPPER" "$LIB" -lm -o "$OUT" 2>"$WORK/cc-$id.log"; then
     cp "$OUT" "$OUTDIR/" && DONE="$DONE $id"
   else
     tail -n 20 "$WORK/cc-$id.log"; echo "  plug-in $id failed (see above)"
@@ -159,7 +177,11 @@ done
 echo
 if [ -n "$DONE" ]; then
   echo "Installed into $OUTDIR:$DONE"
-  if [ -n "$ARG_WEB" ]; then echo "Next: open OnAir in the browser, Settings > Codecs > Import codec files, and pick these .wasm files (or a .zip of them)."
+  if [ -n "$ARG_ANDROID" ]; then
+    ZIP="$PWD/onair-codecs-android.zip"
+    if command -v zip >/dev/null 2>&1 && (cd "$OUTDIR" && rm -f "$ZIP" && zip -q "$ZIP" onair-codec-*.so); then echo "Zip: $ZIP"; fi
+    echo "Next: copy the zip (or the .so files) to the phone, open RustyAirSDR, More > Help > Voice codecs > Import .so or .zip."
+  elif [ -n "$ARG_WEB" ]; then echo "Next: open OnAir in the browser, Settings > Codecs > Import codec files, and pick these .wasm files (or a .zip of them)."
   else echo "Next: open OnAir, Help > Voice codecs, press Rescan, and accept the notice for each codec."; fi
 else
   echo "No plug-in was built."

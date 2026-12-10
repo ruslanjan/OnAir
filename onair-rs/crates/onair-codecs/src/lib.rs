@@ -12,11 +12,13 @@
 //! dependency on this crate. [`Codecs::rescan`] looks again without a
 //! restart.
 
+pub mod mbelib;
 pub mod paths;
 pub mod plugin;
 
 use onair_core::codec::{SpeechCodecs, SpeechDecoder};
 pub use paths::{CodecDir, file_name, system_dirs, user_codec_dir};
+use mbelib::{Kind, Mbelib};
 use plugin::{OpenError, Plugin};
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
@@ -198,6 +200,29 @@ impl CodecState {
 struct Entry {
     state: CodecState,
     plugin: Option<Arc<Plugin>>,
+    /// No plug-in file of the id: the mbelib of the user decodes it.
+    mbe: Option<(Arc<Mbelib>, Kind)>,
+}
+
+/// The first mbelib file of the folders (`mbelib::lib_names`), loaded: the
+/// path and the library or the reason why it did not load.
+fn find_mbelib(dirs: &[CodecDir]) -> Option<(PathBuf, Result<Arc<Mbelib>, String>)> {
+    let mut failed = None;
+    for d in dirs {
+        for sub in [d.path.clone(), d.path.join(paths::os_subfolder())] {
+            for name in mbelib::lib_names() {
+                let p = sub.join(name);
+                if !p.is_file() {
+                    continue;
+                }
+                match Mbelib::load(&p) {
+                    Ok(lib) => return Some((p, Ok(lib))),
+                    Err(e) => failed = failed.or(Some((p, Err(e)))),
+                }
+            }
+        }
+    }
+    failed
 }
 
 struct Inner {
@@ -278,7 +303,11 @@ impl Codecs {
             (g.extra.clone(), g.fixed.clone())
         };
         let dirs = fixed.unwrap_or_else(|| system_dirs(extra.as_deref()));
-        let entries = IDS.iter().map(|c| scan_one(c.id, &dirs)).collect();
+        let mbe = find_mbelib(&dirs);
+        if let Some((p, Ok(lib))) = &mbe {
+            log::info!("voice codec library: {} ({})", p.display(), lib.name());
+        }
+        let entries = IDS.iter().map(|c| scan_one(c.id, &dirs, mbe.as_ref())).collect();
         let mut g = self.write();
         g.dirs = dirs;
         g.entries = entries;
@@ -318,7 +347,7 @@ impl Codecs {
     }
 }
 
-fn scan_one(id: &'static str, dirs: &[CodecDir]) -> Entry {
+fn scan_one(id: &'static str, dirs: &[CodecDir], mbelib: Option<&(PathBuf, Result<Arc<Mbelib>, String>)>) -> Entry {
     let mut st = CodecState {
         id,
         status: Status::Missing,
@@ -361,25 +390,45 @@ fn scan_one(id: &'static str, dirs: &[CodecDir]) -> Entry {
             st.near_misses.extend(paths::near_misses(&d.path, id));
         }
     }
-    Entry { state: st, plugin }
+    // no plug-in file of this id: the mbelib of the user, when it has the codec
+    let mut mbe = None;
+    if let (Status::Missing, Some(kind), Some((path, lib))) = (&st.status, Kind::of(id), mbelib) {
+        match lib {
+            Ok(lib) if lib.has(kind) && Mbelib::open(lib, kind).is_some() => {
+                st.status = Status::Working;
+                st.sample_rate = Some(8000);
+                st.path = Some(path.clone());
+                mbe = Some((Arc::clone(lib), kind));
+            }
+            Ok(_) => {}
+            Err(e) => {
+                st.status = Status::LoadError(e.clone());
+                st.path = Some(path.clone());
+            }
+        }
+    }
+    Entry { state: st, plugin, mbe }
 }
 
 impl SpeechCodecs for Codecs {
     fn decoder(&self, id: &str) -> Option<Box<dyn SpeechDecoder>> {
-        let p = self
-            .read()
-            .entries
-            .iter()
-            .find(|e| e.state.id == id)
-            .and_then(|e| e.plugin.clone())?;
-        Plugin::open(&p).map(|d| Box::new(d) as Box<dyn SpeechDecoder>)
+        let (plugin, mbe) = {
+            let g = self.read();
+            let e = g.entries.iter().find(|e| e.state.id == id)?;
+            (e.plugin.clone(), e.mbe.clone())
+        };
+        if let Some(p) = plugin {
+            return Plugin::open(&p).map(|d| Box::new(d) as Box<dyn SpeechDecoder>);
+        }
+        let (lib, kind) = mbe?;
+        Mbelib::open(&lib, kind).map(|d| Box::new(d) as Box<dyn SpeechDecoder>)
     }
 
     fn available(&self, id: &str) -> bool {
         self.read()
             .entries
             .iter()
-            .any(|e| e.state.id == id && e.plugin.is_some())
+            .any(|e| e.state.id == id && (e.plugin.is_some() || e.mbe.is_some()))
     }
 }
 

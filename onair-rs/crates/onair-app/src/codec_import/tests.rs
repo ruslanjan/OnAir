@@ -58,7 +58,11 @@ fn zip(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
 fn only_android_arm64_plugins_pass() {
     let good = elf(EM_AARCH64, b"libc.so\0libm.so\0");
     assert_eq!(check("onair-codec-ambe2.so", &good), Ok(()));
-    assert!(check("libmbe-neo.so", &good).unwrap_err().contains("onair-codec-<id>.so"));
+    assert_eq!(check("libmbe-neo.so.2", &good), Ok(()));
+    assert_eq!(stored_name("libmbe-neo.so.2").as_deref(), Some("libmbe-neo.so"));
+    assert_eq!(stored_name("libmbe.so").as_deref(), Some("libmbe.so"));
+    assert_eq!(stored_name("libmbe.so.bak"), None);
+    assert!(check("libfaad.so", &good).unwrap_err().contains("onair-codec-<id>.so"));
     assert!(check("onair-codec-.so", &good).is_err());
     assert!(check("onair-codec-ambe2.so", &elf(62, b"")).unwrap_err().contains("arm64-v8a"));
     assert!(check("onair-codec-ambe2.so", &elf(EM_AARCH64, b"\0libc.so.6\0")).unwrap_err().contains("desktop Linux"));
@@ -83,17 +87,18 @@ fn import_copies_good_files_once() {
     let (from, to) = (dir.join("in"), dir.join("codecs"));
     std::fs::create_dir_all(&from).unwrap();
     let lib = elf(EM_AARCH64, b"android");
-    std::fs::write(from.join("codecs.zip"), zip(&[("onair-codec-ambe2.so", &lib, true), ("libmbe.so", &lib, true)])).unwrap();
+    std::fs::write(from.join("codecs.zip"), zip(&[("onair-codec-ambe2.so", &lib, true), ("libfaad.so", &lib, true), ("lib/arm64-v8a/libmbe-neo.so.2", &lib, true)])).unwrap();
     std::fs::write(from.join("onair-codec-tetra.so"), elf(3, b"")).unwrap();
     std::fs::write(from.join("empty.zip"), zip(&[("a.txt", b"a", false)])).unwrap();
     let r = import_dir(&from, &to);
-    assert_eq!(r.installed, ["onair-codec-ambe2.so"]);
-    assert_eq!(r.refused.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["libmbe.so", "empty.zip", "onair-codec-tetra.so"]);
+    assert_eq!(r.installed, ["onair-codec-ambe2.so", "libmbe-neo.so.2"]);
+    assert_eq!(r.refused.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["libfaad.so", "empty.zip", "onair-codec-tetra.so"]);
+    assert_eq!(std::fs::read(to.join("libmbe-neo.so")).unwrap(), lib);
     assert_eq!(std::fs::read(to.join("onair-codec-ambe2.so")).unwrap(), lib);
     assert!(std::fs::metadata(to.join("onair-codec-ambe2.so")).unwrap().permissions().readonly());
-    assert!(!to.join("libmbe.so").exists() && !to.join("onair-codec-tetra.so").exists());
+    assert!(!to.join("libfaad.so").exists() && !to.join("onair-codec-tetra.so").exists());
     let text = r.text().unwrap();
-    assert!(text.starts_with("Codecs installed: onair-codec-ambe2.so.") && text.contains("Refused libmbe.so"));
+    assert!(text.starts_with("Codecs installed: onair-codec-ambe2.so, libmbe-neo.so.2.") && text.contains("Refused libfaad.so"));
     // the second start does not copy the same file again, and a new build replaces the old one
     assert!(import_dir(&from, &to).installed.is_empty());
     std::fs::write(from.join("onair-codec-ambe2.so"), elf(EM_AARCH64, b"newer")).unwrap();

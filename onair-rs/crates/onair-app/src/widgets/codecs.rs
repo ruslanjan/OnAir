@@ -59,7 +59,7 @@ impl CodecsWindow {
              (onair-codec-<id>, the same files as the C++ OnAir). OnAir does not include, download or ship them.",
         );
         if cfg!(target_os = "android") {
-            ui.label("On this phone the plug-ins must be built for Android (arm64-v8a). The app checks each file before it installs it.");
+            ui.label("On this phone: import libmbe-neo.so, libmbe.so or onair-codec-<id>.so files that were built for Android (arm64-v8a), or a .zip of them. The app checks each file before it installs it.");
             if ui.button("Import .so or .zip…").clicked() && !crate::picker::start(crate::picker::PickFor::Codecs) {
                 crate::filedlg::set_notice("The file picker did not open.".to_owned());
             }

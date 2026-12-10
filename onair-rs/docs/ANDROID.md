@@ -69,21 +69,21 @@ Settings sheet has one column and a **Close settings** button.
 ## Voice codecs and plugins
 
 The app ships no speech codec ([`CODECS.md`](CODECS.md)). On Android there are two ways to add one. The two need a
-computer to build the file; the build helper of `CODECS.md` does not make Android files.
+computer to build the file.
 
 - A plugin (a WebAssembly module, [`PLUGINS.md`](PLUGINS.md)): copy the plugin folder into
   `Android/data/io.github.ruslanjan.rustyairsdr/files/plugins` and start the app again. This is the recommended way:
   one plugin file runs on each system.
-- Native files, as the upstream Android app accepts them: `onair-codec-<id>.so` files that were built for 64-bit ARM
-  Android with the NDK, or a `.zip` of them. Push **More > Help > Voice codecs > Import .so or .zip…** and pick the
-  file. A second way: copy the files or the zip into `Android/data/io.github.ruslanjan.rustyairsdr/files/codecs` and
-  start the app again. The app checks each
-  library (the name, 64-bit ARM, built for Android and not for desktop Linux) and copies the good ones read-only into
-  its internal storage, because Android does not load program code from the shared storage. A line at the bottom of
-  the screen tells which files were installed and which were refused, with the reason. Other files in a zip are
-  ignored.
+- Native files, as the upstream Android app accepts them: `libmbe-neo.so` or `libmbe.so` (they give DMR, NXDN, dPMR,
+  P25, D-STAR and Yaesu voice), and the plug-ins `onair-codec-<id>.so`, built for 64-bit ARM Android with the NDK, or
+  a `.zip` of them. Push **More > Help > Voice codecs > Import .so or .zip…** and pick the file. A second way: copy
+  the files or the zip into `Android/data/io.github.ruslanjan.rustyairsdr/files/codecs` and start the app again. The
+  app checks each library (the name, 64-bit ARM, built for Android and not for desktop Linux) and copies the good ones
+  read-only into its internal storage, because Android does not load program code from the shared storage. A line at
+  the bottom of the screen tells which files were installed and which were refused, with the reason. Other files in a
+  zip are ignored.
 
-Difference from the upstream app: RustyAirSDR loads only the `onair-codec-<id>.so` plug-ins: it does not load `libmbe.so` or `libmbe-neo.so` directly.
+[`CODECS.md`](CODECS.md), "Build the plug-ins for Android", tells how to build the files on a computer.
 
 **More > Help > Voice codecs** shows the status of each codec.
 
