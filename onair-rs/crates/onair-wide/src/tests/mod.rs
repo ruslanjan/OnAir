@@ -10,6 +10,7 @@ use onair_engine::{Tap, TapCtx, TapEvent, Tuning};
 use std::time::Duration;
 
 mod auto_wide;
+mod beside;
 mod worker;
 
 const CENTER: f64 = 100.0e6;
@@ -135,6 +136,7 @@ fn tuning(rate: f64) -> Tuning {
         offset: 0.0,
         source_rate: rate,
         channel_rate: 48e3,
+        dc_shift: 0.0,
     }
 }
 

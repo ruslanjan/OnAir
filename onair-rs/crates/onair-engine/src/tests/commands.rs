@@ -305,12 +305,11 @@ fn receiver_constructor_panic_is_reported() {
 
 #[test]
 fn auto_fft_size_follows_the_rate_and_gives_the_rbw() {
-    // finding F7: 2048 bins at 2.4 Msps put the floor about 12 dB above the
-    // C++ app's (32768 bins); Auto takes the C++ size
-    assert_eq!(crate::worker::step_auto_fft_size(2.4e6), 32768);
-    assert_eq!(crate::worker::step_auto_fft_size(2.56e6), 32768);
-    assert_eq!(crate::worker::step_auto_fft_size(250e3), 2048 * 4);
-    assert_eq!(crate::worker::step_auto_fft_size(20e6), 32768);
+    // finding F7: Auto takes the C++ size (8192 or more), but at most 8192
+    // bins (larger sizes cost too much on small computers)
+    for rate in [48e3, 250e3, 2.4e6, 2.56e6, 20e6] {
+        assert_eq!(crate::worker::step_auto_fft_size(rate), 8192, "{rate}");
+    }
     let (f, _) = factories(tone_src(10_000.0), 0, None);
     let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
     assert!(e.send(Command::SetFftSize(0)));

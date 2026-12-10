@@ -11,6 +11,7 @@ fn tuning(rate: f64) -> Tuning {
         offset: 25e3,
         source_rate: rate,
         channel_rate: 48e3,
+        dc_shift: 0.0,
     }
 }
 

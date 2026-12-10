@@ -15,6 +15,7 @@ fn tuning(rate: f64) -> Tuning {
         offset: 25e3,
         source_rate: rate,
         channel_rate: rate / 10.0,
+        dc_shift: 0.0,
     }
 }
 
@@ -141,6 +142,7 @@ fn file_round_trip() {
 fn seconds_follow_the_rate_of_the_tap() {
     let t = Tuning {
         channel_rate: 36_000.0,
+        dc_shift: 0.0,
         ..tuning(2e6)
     };
     for (kind, want) in [

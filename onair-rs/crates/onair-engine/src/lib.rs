@@ -40,6 +40,7 @@ mod worker;
 
 pub use tap::{
     DecodeInjector, DecodeTap, SpanStatus, Tap, TapCtx, TapEvent, TapId, TapMask, Tuning,
+    valid_span,
 };
 pub use worker::second::{SecondSpec, SecondState};
 use worker::{Factories, Shared, TapMsg};

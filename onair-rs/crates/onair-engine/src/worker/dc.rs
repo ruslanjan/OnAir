@@ -57,6 +57,33 @@ impl Beside {
     }
 }
 
+/// Make the wrapped edge of the spectrum (`db`, DC in the middle) flat at
+/// the lowest level of the valid bins, so that no signal shows there. The
+/// edge is `shift` Hz wide (see [`crate::valid_span`]).
+pub(super) fn blank_wrapped(db: &mut [f32], rate: f64, shift: Hz) {
+    let n = db.len();
+    if shift == 0.0 || n == 0 || rate <= 0.0 {
+        return;
+    }
+    let (lo, hi) = crate::valid_span(rate, shift);
+    let bin = rate / n as f64;
+    let valid = |i: usize| {
+        let f = (i as f64 - (n / 2) as f64) * bin;
+        f >= lo && f <= hi
+    };
+    let floor = (0..n)
+        .filter(|&i| valid(i))
+        .map(|i| db[i])
+        .filter(|v| v.is_finite())
+        .fold(f32::INFINITY, f32::min);
+    let floor = if floor.is_finite() { floor } else { -200.0 };
+    for (i, v) in db.iter_mut().enumerate() {
+        if !valid(i) {
+            *v = floor;
+        }
+    }
+}
+
 /// Tune the source so that `rf` (antenna Hz) is `shift` Hz above its
 /// centre; returns the antenna frequency of the centre the user has then.
 pub(super) fn tune(
@@ -127,8 +154,18 @@ impl Worker {
                     self.spectrum.reset();
                 }
                 Err(e) => {
-                    self.error = Some(format!("tune beside the DC spike: {e}"));
+                    // back to the centre the user chose, without a shift
+                    let back = tune(s.as_mut(), conv, 0.0, center);
+                    self.error = Some(match back {
+                        Ok(_) => format!("tune beside the DC spike: {e}"),
+                        Err(b) => format!("tune beside the DC spike: {e}; tune back: {b}"),
+                    });
                     self.beside.mode = DcMode::Remove;
+                    self.dc_remove = true;
+                    let rate = self.rate;
+                    self.beside.set(0.0, rate);
+                    self.dc = Complex32::default();
+                    self.spectrum.reset();
                 }
             }
         } else {

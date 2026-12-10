@@ -71,6 +71,34 @@ pub struct Tuning {
     pub source_rate: f64,
     /// Sample rate of the receiver's channel, samples per second.
     pub channel_rate: f64,
+    /// Tune beside the DC spike: the radio is tuned this far below `center`
+    /// (Hz; 0: not in use). The edge of the span on that side holds no real
+    /// signal (see [`Tuning::valid_span`]).
+    pub dc_shift: Hz,
+}
+
+impl Tuning {
+    /// The part of the span that holds real signal (Hz from `center`, low
+    /// and high). See [`valid_span`].
+    pub fn valid_span(&self) -> (Hz, Hz) {
+        valid_span(self.source_rate, self.dc_shift)
+    }
+}
+
+/// The part of a span of `rate` that holds real signal when the radio is
+/// tuned `dc_shift` Hz below the centre (tune beside the DC spike): Hz from
+/// the centre, low and high. The samples are mixed back by the shift, thus
+/// a band `|dc_shift|` wide at one edge holds the other edge of the radio's
+/// capture (wrapped): a shift above 0 makes the top edge not valid, a
+/// shift below 0 the bottom edge.
+pub fn valid_span(rate: f64, dc_shift: Hz) -> (Hz, Hz) {
+    let half = rate.max(0.0) / 2.0;
+    let s = if dc_shift.is_finite() {
+        dc_shift.clamp(-half, half)
+    } else {
+        0.0
+    };
+    (-half + (-s).max(0.0), half - s.max(0.0))
 }
 
 /// One thing the engine saw. The data is borrowed: copy it to keep it.
@@ -244,5 +272,19 @@ impl DecodeInjector {
     pub fn report(&self, s: Option<SpanStatus>) {
         let mut slot = self.span.lock().unwrap_or_else(|e| e.into_inner());
         *slot = s.map(|s| (std::time::Instant::now(), s));
+    }
+}
+
+#[cfg(test)]
+mod span_tests {
+    use super::valid_span;
+
+    #[test]
+    fn the_wrapped_edge_is_not_valid() {
+        assert_eq!(valid_span(1e6, 0.0), (-5e5, 5e5));
+        assert_eq!(valid_span(1e6, 4e4), (-5e5, 4.6e5));
+        assert_eq!(valid_span(1e6, -4e4), (-4.6e5, 5e5));
+        assert_eq!(valid_span(1e6, f64::NAN), (-5e5, 5e5));
+        assert_eq!(valid_span(0.0, 4e4), (0.0, 0.0));
     }
 }

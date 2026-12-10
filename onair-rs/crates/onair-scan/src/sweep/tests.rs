@@ -140,6 +140,7 @@ fn tap_sweeps_a_fake_engine() {
         offset: 1000.0,
         source_rate: rate,
         channel_rate: 48e3,
+        dc_shift: 0.0,
     };
     let run = |tap: &mut SweepTap, tuning: &mut Tuning, ev: Option<&[f32]>| {
         let mut out = Vec::new();

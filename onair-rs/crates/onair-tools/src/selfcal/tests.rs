@@ -209,6 +209,7 @@ fn calibrate_tap_measures_a_carrier_from_the_engine_blocks() {
         offset: 0.0,
         source_rate: fs,
         channel_rate: fs,
+        dc_shift: 0.0,
     };
     let mut ctx = TapCtx::default();
     for c in x.chunks(4800) {
@@ -298,6 +299,7 @@ fn calibrate_time_limit_counts_from_the_start() {
             offset: 0.0,
             source_rate: 2.4e6,
             channel_rate: 240e3,
+            dc_shift: 0.0,
         };
         tap.event(
             &TapEvent::Iq {

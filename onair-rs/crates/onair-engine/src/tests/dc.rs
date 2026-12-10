@@ -14,6 +14,8 @@ const ON_AIR: Hz = 145.5e6;
 struct Radio {
     center: Hz,
     n: u64,
+    /// Refuse each frequency near `ON_AIR` but `ON_AIR` itself.
+    refuse_beside: bool,
 }
 
 impl Source for Radio {
@@ -24,6 +26,9 @@ impl Source for Radio {
         self.center
     }
     fn set_center_frequency(&mut self, f: Hz) -> Result<Hz> {
+        if self.refuse_beside && f != ON_AIR && (f - ON_AIR).abs() < 1e6 {
+            return Err(onair_core::Error::Device("refused".into()));
+        }
         self.center = f;
         Ok(f)
     }
@@ -48,9 +53,17 @@ impl Source for Radio {
 }
 
 fn radio_engine() -> Engine {
+    radio_engine_with(false)
+}
+
+fn radio_engine_with(refuse_beside: bool) -> Engine {
     let (mut f, _) = factories(tone_src(0.0), 0, None);
-    f.open_source = Box::new(|_k: &SourceKind, _r: &crate::deps::OpenRequest| {
-        Ok(Box::new(Radio { center: 0.0, n: 0 }) as Box<dyn Source>)
+    f.open_source = Box::new(move |_k: &SourceKind, _r: &crate::deps::OpenRequest| {
+        Ok(Box::new(Radio {
+            center: 0.0,
+            n: 0,
+            refuse_beside,
+        }) as Box<dyn Source>)
     });
     let mut c = cfg(ModeId("nfm"), 0.0, false);
     c.source = SourceKind::Device {
@@ -109,4 +122,47 @@ fn no_shift_when_the_channel_is_clear_of_the_centre() {
     assert!(e.send(Command::SetOffset(50_000.0)));
     let s = wait_for(&e, 10.0, |s| s.offset == 50_000.0 && s.spectrum_seq > 10);
     assert_eq!(s.dc_shift, 0.0);
+}
+
+#[test]
+fn the_wrapped_edge_of_tune_beside_is_blank() {
+    let e = radio_engine();
+    let s = wait_for(&e, 10.0, |s| s.dc_shift != 0.0 && s.spectrum_seq > 30);
+    let n = s.spectrum.len();
+    let bin = RATE / n as f64;
+    let (lo, hi) = crate::valid_span(RATE, s.dc_shift);
+    assert!(hi < RATE / 2.0 - 30_000.0 || lo > -RATE / 2.0 + 30_000.0);
+    let freq = |i: usize| (i as f64 - (n / 2) as f64) * bin;
+    let wrapped: Vec<f32> = (0..n)
+        .filter(|&i| freq(i) < lo || freq(i) > hi)
+        .map(|i| s.spectrum[i])
+        .collect();
+    assert!(wrapped.len() as f64 >= 0.9 * s.dc_shift.abs() / bin);
+    let floor = (0..n)
+        .filter(|&i| freq(i) >= lo && freq(i) <= hi)
+        .map(|i| s.spectrum[i])
+        .fold(f32::INFINITY, f32::min);
+    assert!(
+        wrapped.iter().all(|&v| v == floor),
+        "the wrapped edge is flat at the floor"
+    );
+}
+
+#[test]
+fn a_tune_error_goes_back_to_the_centre_without_a_shift() {
+    let e = radio_engine_with(true);
+    let s = wait_for(&e, 10.0, |s| {
+        s.dc_mode == DcMode::Remove && s.spectrum_seq > 10
+    });
+    assert_eq!(s.dc_shift, 0.0);
+    assert_eq!(s.radio_center, ON_AIR);
+    assert_eq!(s.center, ON_AIR);
+    assert!(s.dc_removal);
+    assert!(
+        s.error
+            .as_deref()
+            .is_some_and(|e| e.contains("tune beside")),
+        "{:?}",
+        s.error
+    );
 }

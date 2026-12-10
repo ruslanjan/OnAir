@@ -371,6 +371,7 @@ impl Worker {
             offset: self.offset,
             source_rate: self.rate,
             channel_rate: registry::info(self.mode).map_or(0.0, |i| i.sample_rate),
+            dc_shift: self.beside.shift,
         }
     }
     /// A decode: to the taps, then to the queue of the handle.

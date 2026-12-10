@@ -323,6 +323,8 @@ impl Auto {
             self.finder.set_priors(self.priors(), false);
         }
         self.finder.feed(x);
+        // not the wrapped edge of tune beside (no real signal there)
+        let span = crate::bank::usable_span(rate, bank.dc_shift());
         for id in self.finder.take_removed() {
             if let Some(i) = self.entries.iter().position(|e| e.id == id) {
                 if let AutoState::Running(c) = self.entries[i].state {
@@ -337,6 +339,7 @@ impl Auto {
             .carriers()
             .iter()
             .map(|c| (c.id, c.hz, c.width_hz))
+            .filter(|&(_, hz, w)| in_span(span, hz, w))
             .collect();
         for &(id, _, _) in &cars {
             if !self.entries.iter().any(|e| e.id == id) {
@@ -479,4 +482,9 @@ impl Auto {
             }
         }
     }
+}
+
+/// True when a carrier at `hz` (from the centre), `w` wide, is inside `span`.
+fn in_span(span: (Hz, Hz), hz: Hz, w: Hz) -> bool {
+    hz - w / 2.0 >= span.0 && hz + w / 2.0 <= span.1
 }

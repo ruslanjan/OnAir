@@ -21,6 +21,7 @@ impl Bank {
             load: 0.0,
             replan: true,
             last_report: None,
+            dc_shift: 0.0,
         }
     }
 
@@ -225,6 +226,7 @@ impl Bank {
         }
         self.wanted.clear();
         let center = self.center;
+        let (lo, hi) = self.usable_span();
         for c in &mut self.chans {
             let offset = c.spec.freq_hz - center;
             let half = c.info.bandwidth.abs() * 0.5;
@@ -232,7 +234,7 @@ impl Bank {
                 ChannelState::Disabled
             } else if rate <= 0.0 {
                 ChannelState::Waiting
-            } else if offset.abs() + half > USABLE_FRAC * rate {
+            } else if offset - half < lo || offset + half > hi {
                 ChannelState::OutOfSpan
             } else {
                 ChannelState::Running

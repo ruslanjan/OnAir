@@ -33,8 +33,8 @@ mod output;
 mod process;
 mod spec;
 
-pub use output::need_bw;
 use output::take_output;
+pub use output::{need_bw, usable_span};
 use spec::yes;
 
 /// Most channels in one bank.
@@ -181,4 +181,6 @@ pub struct Bank {
     replan: bool,
     /// The last report to the output: when, and if a channel was locked.
     last_report: Option<(Instant, bool)>,
+    /// Tune beside the DC spike: the radio's shift (`Tuning::dc_shift`).
+    dc_shift: Hz,
 }

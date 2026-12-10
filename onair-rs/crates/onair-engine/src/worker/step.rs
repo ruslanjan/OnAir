@@ -120,6 +120,7 @@ impl Worker {
         let mut new_frame = false;
         if let Some(frame) = self.spectrum.take() {
             self.spec_out = frame;
+            dc::blank_wrapped(&mut self.spec_out, self.rate, self.beside.shift);
             self.spec_seq += 1;
             self.dirty = true;
             new_frame = true;
@@ -390,14 +391,19 @@ pub(super) fn fft_size(n: usize) -> usize {
     n.clamp(256, 65536).next_power_of_two().min(65536)
 }
 
-/// The automatic FFT size (C++ `SpectrumAnalyzer::autoSize`): bins of
-/// about 125 Hz or finer, 8192 ..= 65536, at most 32768 from 10 Msps.
+/// The largest automatic FFT size. Larger sizes cost too much on small
+/// one-board computers; a size asked for can be up to 65536.
+pub(crate) const AUTO_FFT_MAX: usize = 8192;
+
+/// The automatic FFT size (C++ `SpectrumAnalyzer::autoSize`: bins of
+/// about 125 Hz or finer, at least 8192), at most [`AUTO_FFT_MAX`]. Thus
+/// 8192 at all rates now.
 pub(crate) fn auto_fft_size(rate: f64) -> usize {
-    let mut n = 8192usize;
-    while n < 65536 && rate / n as f64 > 125.0 {
+    let mut n = 8192usize.min(AUTO_FFT_MAX);
+    while n < AUTO_FFT_MAX && rate / n as f64 > 125.0 {
         n *= 2;
     }
-    if rate >= 10e6 { n.min(32768) } else { n }
+    n
 }
 
 pub(super) fn describe_kind(k: &SourceKind) -> String {

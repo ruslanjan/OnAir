@@ -76,3 +76,36 @@ impl Bank {
         }
     }
 }
+
+impl Bank {
+    /// Tune beside the DC spike: the radio is tuned `shift` Hz below the
+    /// centre, and an edge of the span holds no real signal. Channels there
+    /// are out of span.
+    pub fn set_dc_shift(&mut self, shift: Hz) {
+        let shift = if shift.is_finite() { shift } else { 0.0 };
+        if shift != self.dc_shift {
+            self.dc_shift = shift;
+            self.replan = true;
+        }
+    }
+
+    /// The part of the span where channels can run (Hz from the centre, low
+    /// and high): the valid span (`onair_engine::valid_span`) less the
+    /// edges outside [`USABLE_FRAC`].
+    pub fn usable_span(&self) -> (Hz, Hz) {
+        usable_span(self.rate, self.dc_shift)
+    }
+
+    /// The shift of [`Bank::set_dc_shift`].
+    pub fn dc_shift(&self) -> Hz {
+        self.dc_shift
+    }
+}
+
+/// The usable part of a span of `rate` with the tune-beside `shift` (see
+/// [`Bank::usable_span`]).
+pub fn usable_span(rate: f64, shift: Hz) -> (Hz, Hz) {
+    let (lo, hi) = onair_engine::valid_span(rate, shift);
+    let edge = (0.5 - USABLE_FRAC) * rate.max(0.0);
+    (lo + edge, hi - edge)
+}

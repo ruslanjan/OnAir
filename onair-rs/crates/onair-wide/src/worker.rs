@@ -44,6 +44,8 @@ pub struct IqBlock {
     pub samples: Vec<Complex32>,
     pub center: Hz,
     pub rate: f64,
+    /// `Tuning::dc_shift` of the block.
+    pub dc_shift: Hz,
 }
 
 /// What the tap sends to the worker.
@@ -135,6 +137,7 @@ impl Tap for WideTap {
                     samples: buf,
                     center: tuning.center,
                     rate: tuning.source_rate,
+                    dc_shift: tuning.dc_shift,
                 };
                 if !self.push(Msg::Block(b)) {
                     c.queued_samples.fetch_sub(n, Ordering::Relaxed);
@@ -446,6 +449,7 @@ impl Worker {
                 self.counters
                     .queued_samples
                     .fetch_sub(b.samples.len(), Ordering::AcqRel);
+                self.bank.set_dc_shift(b.dc_shift);
                 if let Some(a) = self.auto.as_mut() {
                     a.process(&b.samples, b.center, b.rate, &mut self.bank);
                 }
