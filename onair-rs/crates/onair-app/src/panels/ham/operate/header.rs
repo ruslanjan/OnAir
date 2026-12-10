@@ -163,88 +163,101 @@ impl OperatePanel {
     fn wizard_ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let Some(mut step) = self.wizard else { return };
         let mut open = true;
-        egui::Window::new("Station setup").id(egui::Id::unique("ham_setup")).open(&mut open).collapsible(false).show(ui.ctx(), |ui| {
-            ui.horizontal(|ui| {
-                for (i, s) in STEPS.iter().enumerate() {
-                    let t = RichText::new(format!("{} {s}", i + 1));
-                    ui.label(if i == step { t.color(Color32::LIGHT_BLUE) } else { t.weak() });
-                }
-            });
-            ui.separator();
-            let mut can_next = true;
-            match step {
-                0 => {
-                    ui.label("Your callsign and your grid locator go into every message and every log entry.");
-                    ui.horizontal(|ui| {
-                        ui.label("Callsign");
-                        if ui.text_edit_singleline(&mut self.call_edit).changed() {
-                            self.call_edit = self.call_edit.trim().to_ascii_uppercase();
-                            cx.set_station(Station { callsign: self.call_edit.clone(), ..cx.station.clone() });
+        // in the middle of the screen: not over the menu bar and the tab row
+        let mid = ui.ctx().content_rect().center();
+        egui::Window::new("Station setup")
+            .id(egui::Id::unique("ham_setup"))
+            .open(&mut open)
+            .collapsible(false)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(mid)
+            .show(ui.ctx(), |ui| {
+                ui.horizontal(|ui| {
+                    for (i, s) in STEPS.iter().enumerate() {
+                        let t = RichText::new(format!("{} {s}", i + 1));
+                        ui.label(if i == step { t.color(Color32::LIGHT_BLUE) } else { t.weak() });
+                    }
+                });
+                ui.separator();
+                let mut can_next = true;
+                match step {
+                    0 => {
+                        ui.label("Your callsign and your grid locator go into every message and every log entry.");
+                        ui.horizontal(|ui| {
+                            ui.label("Callsign");
+                            if ui.text_edit_singleline(&mut self.call_edit).changed() {
+                                self.call_edit = self.call_edit.trim().to_ascii_uppercase();
+                                cx.set_station(Station { callsign: self.call_edit.clone(), ..cx.station.clone() });
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Grid");
+                            ui.text_edit_singleline(&mut self.s.grid);
+                            if let Some(g) = cx.station.locator().filter(|g| !g.eq_ignore_ascii_case(&self.s.grid))
+                                && ui.small_button(format!("From my position: {g}")).clicked()
+                            {
+                                self.s.grid = g.to_ascii_uppercase();
+                            }
+                        });
+                        let (c, g) = (call_valid(&self.call_edit), grid_valid(&self.s.grid));
+                        if !self.call_edit.is_empty() && !c {
+                            ui.colored_label(Color32::from_rgb(255, 160, 80), "That does not look like a callsign.");
                         }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Grid");
-                        ui.text_edit_singleline(&mut self.s.grid);
-                        if let Some(g) = cx.station.locator().filter(|g| !g.eq_ignore_ascii_case(&self.s.grid))
-                            && ui.small_button(format!("From my position: {g}")).clicked()
-                        {
-                            self.s.grid = g.to_ascii_uppercase();
+                        if !self.s.grid.is_empty() && !g {
+                            ui.colored_label(
+                                Color32::from_rgb(255, 160, 80),
+                                "A grid is 2 letters, 2 digits and optionally 2 letters (KO24 / KO24pq).",
+                            );
                         }
-                    });
-                    let (c, g) = (call_valid(&self.call_edit), grid_valid(&self.s.grid));
-                    if !self.call_edit.is_empty() && !c {
-                        ui.colored_label(Color32::from_rgb(255, 160, 80), "That does not look like a callsign.");
+                        if c {
+                            let h = DxccDb::builtin().lookup(&self.call_edit);
+                            ui.label(RichText::new(format!("Callsign of {}, CQ {}, ITU {}", h.name(), h.cqz, h.ituz)).weak());
+                        }
+                        can_next = c && g;
                     }
-                    if !self.s.grid.is_empty() && !g {
-                        ui.colored_label(
-                            Color32::from_rgb(255, 160, 80),
-                            "A grid is 2 letters, 2 digits and optionally 2 letters (KO24 / KO24pq).",
-                        );
-                    }
-                    if c {
-                        let h = DxccDb::builtin().lookup(&self.call_edit);
-                        ui.label(RichText::new(format!("Callsign of {}, CQ {}, ITU {}", h.name(), h.cqz, h.ituz)).weak());
-                    }
-                    can_next = c && g;
-                }
-                1 => {
-                    ui.label(
-                        "A radio transmits only after Arm TX, with a licence class, a valid callsign and a signal inside a band of \
+                    1 => {
+                        ui.label(
+                            "A radio transmits only after Arm TX, with a licence class, a valid callsign and a signal inside a band of \
                          that class. The bands of the classes are examples: national rules differ, and you are responsible for \
                          your transmissions and your hardware.",
-                    );
-                    let mut lic = self.s.out.safety.licence.clone();
-                    for l in [LicenceClass::None, LicenceClass::Entry, LicenceClass::Intermediate, LicenceClass::Full] {
-                        let n = licence_name(&l);
-                        ui.radio_value(&mut lic, l, n);
+                        );
+                        let mut lic = self.s.out.safety.licence.clone();
+                        for l in [LicenceClass::None, LicenceClass::Entry, LicenceClass::Intermediate, LicenceClass::Full] {
+                            let n = licence_name(&l);
+                            ui.radio_value(&mut lic, l, n);
+                        }
+                        self.s.out.safety.licence = lic;
                     }
-                    self.s.out.safety.licence = lic;
-                }
-                2 => self.out_ui(ui),
-                _ => {
-                    ui.label(format!("{}  {}   licence: {}", cx.station.callsign, self.s.grid, licence_name(&self.s.out.safety.licence)));
-                    ui.label(format!("Transmit to: {}", target_name(self.s.out.target)));
-                    ui.label(
-                        "Next: pick a band, wait for the decodes, then double click a CQ (or press Answer best CQ). \
+                    2 => self.out_ui(ui),
+                    _ => {
+                        ui.label(format!(
+                            "{}  {}   licence: {}",
+                            cx.station.callsign,
+                            self.s.grid,
+                            licence_name(&self.s.out.safety.licence)
+                        ));
+                        ui.label(format!("Transmit to: {}", target_name(self.s.out.target)));
+                        ui.label(
+                            "Next: pick a band, wait for the decodes, then double click a CQ (or press Answer best CQ). \
                          Arm TX before the first transmission. The Guide tab tells more.",
-                    );
-                }
-            }
-            ui.separator();
-            ui.horizontal(|ui| {
-                if step > 0 && ui.button("Back").clicked() {
-                    step -= 1;
-                }
-                if ui.add_enabled(can_next, egui::Button::new(if step + 1 < STEPS.len() { "Next" } else { "Finish" })).clicked() {
-                    if step + 1 < STEPS.len() {
-                        step += 1;
-                    } else {
-                        self.s.setup_done = true;
-                        step = usize::MAX;
+                        );
                     }
                 }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if step > 0 && ui.button("Back").clicked() {
+                        step -= 1;
+                    }
+                    if ui.add_enabled(can_next, egui::Button::new(if step + 1 < STEPS.len() { "Next" } else { "Finish" })).clicked() {
+                        if step + 1 < STEPS.len() {
+                            step += 1;
+                        } else {
+                            self.s.setup_done = true;
+                            step = usize::MAX;
+                        }
+                    }
+                });
             });
-        });
         self.wizard = (open && step != usize::MAX).then_some(step);
     }
 
