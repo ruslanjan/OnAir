@@ -56,7 +56,13 @@ impl Default for MessageMerger {
 
 impl MessageMerger {
     pub fn new(window_ms: i64, max_rows: usize) -> MessageMerger {
-        MessageMerger { window: window_ms, max: max_rows.max(1), rows: VecDeque::new(), base: 0, latest: HashMap::new() }
+        MessageMerger {
+            window: window_ms,
+            max: max_rows.max(1),
+            rows: VecDeque::new(),
+            base: 0,
+            latest: HashMap::new(),
+        }
     }
 
     /// Lower case, runs of white space become one space, none at the ends.
@@ -78,7 +84,13 @@ impl MessageMerger {
     }
 
     pub fn add(&mut self, m: &Msg, now: i64) -> MergeResult {
-        if !valid_kind(&m.kind) || m.text.is_empty() || m.text.len() > 512 || !printable(&m.node_id, 32, false) || !sane_time(m.time_ms, now) || m.text.contains('\0') {
+        if !valid_kind(&m.kind)
+            || m.text.is_empty()
+            || m.text.len() > 512
+            || !printable(&m.node_id, 32, false)
+            || !sane_time(m.time_ms, now)
+            || m.text.contains('\0')
+        {
             return MergeResult::Rejected;
         }
         let norm = Self::normalise(&m.text);
@@ -94,8 +106,14 @@ impl MessageMerger {
             add_node(&mut r.nodes, &m.node_id);
             return MergeResult::Duplicate;
         }
-        self.rows.push_back(MergedRow { kind: m.kind.clone(), text: m.text.clone(), time_ms: m.time_ms, nodes: vec![m.node_id.clone()] });
-        self.latest.insert(key, self.base + self.rows.len() as u64 - 1);
+        self.rows.push_back(MergedRow {
+            kind: m.kind.clone(),
+            text: m.text.clone(),
+            time_ms: m.time_ms,
+            nodes: vec![m.node_id.clone()],
+        });
+        self.latest
+            .insert(key, self.base + self.rows.len() as u64 - 1);
         while self.rows.len() > self.max {
             self.rows.pop_front();
             self.base += 1;
@@ -143,18 +161,41 @@ impl Default for TrackBoard {
 
 impl TrackBoard {
     pub fn new(max_tracks: usize, keep_ms: i64) -> TrackBoard {
-        TrackBoard { max: max_tracks, keep: keep_ms, t: BTreeMap::new() }
+        TrackBoard {
+            max: max_tracks,
+            keep: keep_ms,
+            t: BTreeMap::new(),
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn update(&mut self, kind: &str, id: &str, lat: f64, lon: f64, node_id: &str, t: i64, now: i64) -> bool {
-        if !valid_kind(kind) || id.is_empty() || id.len() > 16 || !printable(node_id, 32, false) || !sane_time(t, now) {
+    pub fn update(
+        &mut self,
+        kind: &str,
+        id: &str,
+        lat: f64,
+        lon: f64,
+        node_id: &str,
+        t: i64,
+        now: i64,
+    ) -> bool {
+        if !valid_kind(kind)
+            || id.is_empty()
+            || id.len() > 16
+            || !printable(node_id, 32, false)
+            || !sane_time(t, now)
+        {
             return false;
         }
         if !id.bytes().all(|c| c.is_ascii_alphanumeric()) {
             return false;
         }
-        if !lat.is_finite() || !lon.is_finite() || !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) || (lat == 0.0 && lon == 0.0) {
+        if !lat.is_finite()
+            || !lon.is_finite()
+            || !(-90.0..=90.0).contains(&lat)
+            || !(-180.0..=180.0).contains(&lon)
+            || (lat == 0.0 && lon == 0.0)
+        {
             return false;
         }
         let key = format!("{kind}:{id}");
@@ -163,7 +204,15 @@ impl TrackBoard {
                 if self.t.len() >= self.max {
                     return false;
                 }
-                let tr = Track { kind: kind.into(), id: id.into(), node_id: node_id.into(), lat, lon, time_ms: t, nodes: vec![node_id.into()] };
+                let tr = Track {
+                    kind: kind.into(),
+                    id: id.into(),
+                    node_id: node_id.into(),
+                    lat,
+                    lon,
+                    time_ms: t,
+                    nodes: vec![node_id.into()],
+                };
                 self.t.insert(key, tr);
             }
             Some(tr) => {
@@ -226,7 +275,9 @@ pub struct MemMergeStats {
 pub fn mem_valid(m: &Mem) -> bool {
     !m.key.is_empty()
         && m.key.len() <= 48
-        && m.key.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
+        && m.key
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.'))
         && printable(&m.name, 64, true)
         && printable(&m.mode, 32, true)
         && printable(&m.note, 200, true)
@@ -239,7 +290,11 @@ pub fn mem_valid(m: &Mem) -> bool {
 /// counted. `local` is changed in place and holds at most 10000 entries.
 pub fn merge_memories(local: &mut Vec<Mem>, remote: &[Mem]) -> MemMergeStats {
     let mut st = MemMergeStats::default();
-    let mut idx: HashMap<String, usize> = local.iter().enumerate().map(|(i, m)| (m.key.clone(), i)).collect();
+    let mut idx: HashMap<String, usize> = local
+        .iter()
+        .enumerate()
+        .map(|(i, m)| (m.key.clone(), i))
+        .collect();
     for r in remote {
         if !mem_valid(r) {
             st.rejected += 1;

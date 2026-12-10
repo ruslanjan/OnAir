@@ -83,8 +83,16 @@ fn port_edit(ui: &mut Ui, label: &str, port: &mut u16) {
 
 fn token_edit(ui: &mut Ui, token: &mut String) {
     ui.label("Token");
-    ui.add(egui::TextEdit::singleline(token).password(true).desired_width(180.0));
-    if ui.button("New").on_hover_text("Make a new random token").clicked() {
+    ui.add(
+        egui::TextEdit::singleline(token)
+            .password(true)
+            .desired_width(180.0),
+    );
+    if ui
+        .button("New")
+        .on_hover_text("Make a new random token")
+        .clicked()
+    {
         *token = policy::new_token();
     }
     if ui.button("Copy").clicked() {

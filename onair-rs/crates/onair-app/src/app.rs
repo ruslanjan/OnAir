@@ -19,8 +19,8 @@ mod link;
 mod menu;
 mod more;
 mod options;
-mod palette;
 mod pages;
+mod palette;
 mod platform;
 mod plot_mouse;
 mod plot_tools;
@@ -233,8 +233,16 @@ impl OnAirApp {
 
     /// Receiver `rx_id`; the receivers after the first keep their settings
     /// under their own keys (`rx_key`).
-    pub fn with_id(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>, opts: Options, rx_id: u8) -> Self {
-        let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
+    pub fn with_id(
+        ctx: &egui::Context,
+        storage: Option<&dyn eframe::Storage>,
+        opts: Options,
+        rx_id: u8,
+    ) -> Self {
+        let shot = opts
+            .screenshot
+            .clone()
+            .map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
         let saved = match (&shot, storage) {
             (None, Some(st)) => eframe::get_value::<Settings>(st, &rx_key(STORAGE_KEY, rx_id)),
@@ -243,7 +251,8 @@ impl OnAirApp {
         // the first start of a new install: the tour opens by itself
         let fresh = saved.is_none() && storage.is_some() && shot.is_none() && rx_id == 1;
         let s = saved.unwrap_or_default().sanitized();
-        let extra = (!s.codec_dir.trim().is_empty()).then(|| std::path::PathBuf::from(s.codec_dir.trim()));
+        let extra =
+            (!s.codec_dir.trim().is_empty()).then(|| std::path::PathBuf::from(s.codec_dir.trim()));
         let codecs = onair_codecs::install_system(extra);
         let mut app = OnAirApp {
             s,
@@ -321,7 +330,8 @@ impl OnAirApp {
             (app.s.center, app.s.offset) = (app.s.prefs.startup_hz, 0.0);
         }
         // the first start with saved settings: the lessons open by themselves
-        app.extras.lessons.open = storage.is_some() && app.shot.is_none() && !app.s.prefs.first_run_done;
+        app.extras.lessons.open =
+            storage.is_some() && app.shot.is_none() && !app.s.prefs.first_run_done;
         app.apply_options(&opts);
         if !opts.no_engine {
             let start = opts.autostart || (app.shot.is_none() && app.s.start_on_launch);
@@ -332,7 +342,11 @@ impl OnAirApp {
 
     fn band(&self) -> Band {
         let snap = &self.snap;
-        let center = if snap.center > 0.0 && snap.center.is_finite() { snap.center } else { self.s.center };
+        let center = if snap.center > 0.0 && snap.center.is_finite() {
+            snap.center
+        } else {
+            self.s.center
+        };
         let rate = if snap.sample_rate > 0.0 && snap.sample_rate.is_finite() {
             snap.sample_rate
         } else {
@@ -394,9 +408,15 @@ impl eframe::App for OnAirApp {
             egui::CentralPanel::default().show(ui, |ui| self.workspace_page(ui));
         }
         about_window(&ctx, &mut self.about_open);
-        menu::station_window(&ctx, &mut self.station_open, &mut self.s.station, self.s.prefs.streamer);
+        menu::station_window(
+            &ctx,
+            &mut self.station_open,
+            &mut self.s.station,
+            self.s.prefs.streamer,
+        );
         self.settings_ui(&ctx);
-        self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
+        self.codecs_window
+            .show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
         self.palette_ui(&ctx);
         // one guide at a time: the lessons wait while a tour is open
@@ -410,8 +430,14 @@ impl eframe::App for OnAirApp {
         let polling = self.poll_until.is_some_and(|t| Instant::now() < t);
         if self.snap.running || polling {
             let tap = self.repaint_tap && self.snap.running && !polling;
-            let hidden = ctx.input(|i| i.viewport().minimized == Some(true) || i.viewport().focused == Some(false));
-            ctx.request_repaint_after(self.s.prefs.frame_period(if tap { FRAME_WITH_TAP } else { FRAME }, hidden));
+            let hidden = ctx.input(|i| {
+                i.viewport().minimized == Some(true) || i.viewport().focused == Some(false)
+            });
+            ctx.request_repaint_after(
+                self.s
+                    .prefs
+                    .frame_period(if tap { FRAME_WITH_TAP } else { FRAME }, hidden),
+            );
         }
         if let Some(shot) = &mut self.shot {
             shot.tick(&ctx);
@@ -433,7 +459,6 @@ impl eframe::App for OnAirApp {
         self.engine.shutdown();
     }
 }
-
 
 #[cfg(test)]
 mod dock_tests;

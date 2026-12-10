@@ -40,11 +40,18 @@ fn tick_at(p: &mut PassesPanel, now: f64) -> Requests {
 fn an_armed_pass_starts_the_receiver_and_follows_the_doppler_shift() {
     let mut p = PassesPanel::new(Rc::default());
     p.load_text(ISS);
-    let o = Observer { lat_deg: 54.69, lon_deg: 25.28, alt_km: 0.0 };
+    let o = Observer {
+        lat_deg: 54.69,
+        lon_deg: 25.28,
+        alt_km: 0.0,
+    };
     let (norad, pass) = {
         let sh = p.sh.borrow();
         let s = &sh.sats[0];
-        (s.norad, passes::find_passes_peak(s, &o, s.epoch_unix, s.epoch_unix + 86400.0, 0.0, 20.0)[0])
+        (
+            s.norad,
+            passes::find_passes_peak(s, &o, s.epoch_unix, s.epoch_unix + 86400.0, 0.0, 20.0)[0],
+        )
     };
     assert_eq!(norad, 25544);
     assert!(p.arm(norad, pass), "the ISS has a built-in downlink");
@@ -68,11 +75,16 @@ fn an_armed_pass_starts_the_receiver_and_follows_the_doppler_shift() {
 #[test]
 fn the_table_lists_the_names_that_match() {
     let mut p = PassesPanel::new(Rc::default());
-    let rows: Vec<(u64, String, f64, f64)> = (0..500).map(|n| (n, format!("SAT {n}"), 0.0, 90.0)).collect();
+    let rows: Vec<(u64, String, f64, f64)> = (0..500)
+        .map(|n| (n, format!("SAT {n}"), 0.0, 90.0))
+        .collect();
     assert_eq!(p.listed(rows.clone()).len(), 200, "a long table is cut");
     p.s.selected = Some(450);
     let v = p.listed(rows.clone());
-    assert!(v.len() == 201 && v.iter().any(|s| s.0 == 450), "the selected satellite stays");
+    assert!(
+        v.len() == 201 && v.iter().any(|s| s.0 == 450),
+        "the selected satellite stays"
+    );
     p.find = "sat 49".into();
     let v = p.listed(rows);
     assert_eq!(v.iter().filter(|s| s.1.starts_with("SAT 49")).count(), 11);
@@ -84,8 +96,15 @@ fn the_map_hides_the_layers_that_are_off() {
     use onair_geo::layers::Layer;
     let sh: SharedRc = Rc::default();
     let mut m = MapPanel::new(sh.clone());
-    for (mode, id) in [("adsb", "3C6444"), ("adsb", "4B1234"), ("ais", "211000000"), ("aprs", "LY2ABC")] {
-        let d = Decode::new(ModeId(mode), format!("{id} here")).at(54.0, 25.0).field("mmsi", id);
+    for (mode, id) in [
+        ("adsb", "3C6444"),
+        ("adsb", "4B1234"),
+        ("ais", "211000000"),
+        ("aprs", "LY2ABC"),
+    ] {
+        let d = Decode::new(ModeId(mode), format!("{id} here"))
+            .at(54.0, 25.0)
+            .field("mmsi", id);
         sh.borrow_mut().tracks.feed(&d);
     }
     let n = m.layer_counts();

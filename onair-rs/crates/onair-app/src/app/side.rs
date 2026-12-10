@@ -9,9 +9,9 @@
 
 use super::OnAirApp;
 use super::tour_ui::mark_section;
-use crate::tour::Anchor;
 use crate::format::{format_rate, parse_freq_mhz};
 use crate::panels::Slot;
+use crate::tour::Anchor;
 use crate::widgets::mode_picker::mode_tree;
 use crate::widgets::source::source_section;
 use egui::{CollapsingHeader, RichText, Ui};
@@ -35,17 +35,43 @@ impl OnAirApp {
     pub(super) fn diagnostics(&self) -> String {
         let snap = &self.snap;
         let mut t = String::new();
-        t.push_str(&format!("{} {}\n", onair_core::FORK_NAME, env!("CARGO_PKG_VERSION")));
+        t.push_str(&format!(
+            "{} {}\n",
+            onair_core::FORK_NAME,
+            env!("CARGO_PKG_VERSION")
+        ));
         t.push_str(&format!("{}\n", onair_core::ATTRIBUTION));
-        t.push_str(&format!("os: {} {}\n", std::env::consts::OS, std::env::consts::ARCH));
-        t.push_str(&format!("source: {}\n", if snap.source.is_empty() { "(none)" } else { &snap.source }));
+        t.push_str(&format!(
+            "os: {} {}\n",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ));
+        t.push_str(&format!(
+            "source: {}\n",
+            if snap.source.is_empty() {
+                "(none)"
+            } else {
+                &snap.source
+            }
+        ));
         t.push_str(&format!("source form: {:?}\n", self.s.source.kind));
         t.push_str(&format!("rate: {}\n", format_rate(snap.sample_rate)));
-        t.push_str(&format!("centre: {} Hz, offset: {} Hz\n", snap.center, snap.offset));
+        t.push_str(&format!(
+            "centre: {} Hz, offset: {} Hz\n",
+            snap.center, snap.offset
+        ));
         t.push_str(&format!("mode: {}\n", self.s.mode));
-        t.push_str(&format!("running: {}, finished: {}, dropped: {}\n", snap.running, snap.finished, snap.dropped));
+        t.push_str(&format!(
+            "running: {}, finished: {}, dropped: {}\n",
+            snap.running, snap.finished, snap.dropped
+        ));
         t.push_str(&format!("controls: {:?}\n", snap.controls));
-        t.push_str(&format!("gain: {:?}, ppm: {}, dc removal: {}\n", self.s.gain(), self.s.ppm, self.s.dc_removal));
+        t.push_str(&format!(
+            "gain: {:?}, ppm: {}, dc removal: {}\n",
+            self.s.gain(),
+            self.s.ppm,
+            self.s.dc_removal
+        ));
         t.push_str(&format!("taps: {}\n", snap.taps.join(", ")));
         if let Some(e) = self.engine.error() {
             t.push_str(&format!("engine error: {e}\n"));
@@ -59,52 +85,77 @@ impl OnAirApp {
     pub(super) fn left_panel(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("<<").on_hover_text("Hide the left panel (View menu shows it again)").clicked() {
+                if ui
+                    .small_button("<<")
+                    .on_hover_text("Hide the left panel (View menu shows it again)")
+                    .clicked()
+                {
                     self.s.show_left = false;
                 }
             });
         });
-        egui::ScrollArea::vertical().id_salt("left-panel-scroll").auto_shrink([false, false]).show(ui, |ui| {
-            // the sections of the C++ app: Source (Radio, Record, Listen),
-            // Gain (Level, Corrections, Antenna power, Radio settings, Presets)
-            let r = CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| {
-                self.source_part(ui);
-                sub_heading(ui, "Record");
-                if !self.panel_slot(ui, Slot::Record) {
-                    ui.weak("No recorder in this build");
-                }
-                sub_heading(ui, "Listen");
-                self.listen_part(ui);
+        egui::ScrollArea::vertical()
+            .id_salt("left-panel-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                // the sections of the C++ app: Source (Radio, Record, Listen),
+                // Gain (Level, Corrections, Antenna power, Radio settings, Presets)
+                let r = CollapsingHeader::new(RichText::new("Source").strong())
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        self.source_part(ui);
+                        sub_heading(ui, "Record");
+                        if !self.panel_slot(ui, Slot::Record) {
+                            ui.weak("No recorder in this build");
+                        }
+                        sub_heading(ui, "Listen");
+                        self.listen_part(ui);
+                    });
+                mark_section(ui, Anchor::Source, &r);
+                CollapsingHeader::new(RichText::new("Gain").strong())
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        sub_heading(ui, "Level");
+                        self.gain_part(ui);
+                        sub_heading(ui, "Corrections");
+                        self.corrections_part(ui);
+                        sub_heading(ui, "Antenna power");
+                        self.antenna_part(ui);
+                        let r = CollapsingHeader::new("Radio settings")
+                            .open(self.more.show_once("radio"))
+                            .show(ui, |ui| self.radio_part(ui));
+                        self.more.scroll_once("radio", &r.header_response);
+                        self.panel_slot(ui, Slot::Presets);
+                    });
+                let r = CollapsingHeader::new(RichText::new("Tuner").strong())
+                    .default_open(true)
+                    .show(ui, |ui| self.tuner_part(ui));
+                self.more.scroll_once("tuner", &r.header_response);
+                mark_section(ui, Anchor::Tuning, &r);
+                CollapsingHeader::new(RichText::new("Display").strong())
+                    .default_open(false)
+                    .show(ui, |ui| self.display_items(ui));
+                let r = CollapsingHeader::new(RichText::new("Mode").strong())
+                    .default_open(true)
+                    .show(ui, |ui| {
+                        if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
+                            self.mode_changed();
+                        }
+                    });
+                mark_section(ui, Anchor::Modes, &r);
             });
-            mark_section(ui, Anchor::Source, &r);
-            CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| {
-                sub_heading(ui, "Level");
-                self.gain_part(ui);
-                sub_heading(ui, "Corrections");
-                self.corrections_part(ui);
-                sub_heading(ui, "Antenna power");
-                self.antenna_part(ui);
-                let r = CollapsingHeader::new("Radio settings").open(self.more.show_once("radio")).show(ui, |ui| self.radio_part(ui));
-                self.more.scroll_once("radio", &r.header_response);
-                self.panel_slot(ui, Slot::Presets);
-            });
-            let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
-            self.more.scroll_once("tuner", &r.header_response);
-            mark_section(ui, Anchor::Tuning, &r);
-            CollapsingHeader::new(RichText::new("Display").strong()).default_open(false).show(ui, |ui| self.display_items(ui));
-            let r = CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
-                if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
-                    self.mode_changed();
-                }
-            });
-            mark_section(ui, Anchor::Modes, &r);
-        });
     }
 
     fn source_part(&mut self, ui: &mut Ui) {
         let pending = self.engine.is_ok() && self.s.source.to_kind().ok() != self.sent.source;
         let err = self.source_error.clone();
-        let out = source_section(ui, &mut self.s, &mut self.source_ui, pending, err.as_deref());
+        let out = source_section(
+            ui,
+            &mut self.s,
+            &mut self.source_ui,
+            pending,
+            err.as_deref(),
+        );
         if out.browse_file {
             self.open_file();
         }
@@ -118,12 +169,22 @@ impl OnAirApp {
             ui.colored_label(ui.visuals().warn_fg_color, n);
         }
         ui.horizontal(|ui| {
-            if ui.button("Copy diagnostics").on_hover_text("Copy the state of the radio and the engine, for a bug report").clicked() {
+            if ui
+                .button("Copy diagnostics")
+                .on_hover_text("Copy the state of the radio and the engine, for a bug report")
+                .clicked()
+            {
                 ui.ctx().copy_text(self.diagnostics());
             }
             ui.hyperlink_to("Report a bug", onair_core::ISSUES_URL)
-                .on_hover_text("Open the issue page of this fork. Paste the diagnostics into the report.");
-            if ui.button("Radios…").on_hover_text("The radio drivers and the radios found").clicked() {
+                .on_hover_text(
+                    "Open the issue page of this fork. Paste the diagnostics into the report.",
+                );
+            if ui
+                .button("Radios…")
+                .on_hover_text("The radio drivers and the radios found")
+                .clicked()
+            {
                 self.open_panel("sdr_radios");
             }
         });
@@ -134,16 +195,27 @@ impl OnAirApp {
         ui.horizontal(|ui| {
             let mut hear = !self.s.muted;
             if ui
-                .add_enabled(has_audio, egui::Checkbox::new(&mut hear, "Hear this channel"))
+                .add_enabled(
+                    has_audio,
+                    egui::Checkbox::new(&mut hear, "Hear this channel"),
+                )
                 .on_disabled_hover_text("This mode makes no sound")
                 .changed()
             {
                 self.s.muted = !hear;
             }
-            if ui.button("Outputs…").on_hover_text("Audio output device and clean-up").clicked() {
+            if ui
+                .button("Outputs…")
+                .on_hover_text("Audio output device and clean-up")
+                .clicked()
+            {
                 self.open_panel("audio_output");
             }
-            if ui.button("Voice…").on_hover_text("Voice monitor, clips and transcripts").clicked() {
+            if ui
+                .button("Voice…")
+                .on_hover_text("Voice monitor, clips and transcripts")
+                .clicked()
+            {
                 self.open_panel("audio_voice");
             }
         });
@@ -163,12 +235,21 @@ impl OnAirApp {
                 .on_hover_text("Off: the gain below. Radio AGC: the radio sets its own gain.");
             ui.end_row();
             ui.weak("Gain");
-            ui.add_enabled(!self.s.gain_auto, egui::Slider::new(&mut self.s.gain_db, 0.0..=50.0).suffix(" dB").step_by(0.5))
-                .on_hover_text(match self.snap.gain {
-                    Some(g) if !self.s.gain_auto && (g - self.s.gain_db).abs() > 0.25 => format!("Gain of the radio. The radio has {g:.1} dB now."),
-                    _ => "Gain of the radio (sent at most 5 times per second while you drag)".to_owned(),
-                })
-                .on_disabled_hover_text("Set Auto gain to Off to set the gain");
+            ui.add_enabled(
+                !self.s.gain_auto,
+                egui::Slider::new(&mut self.s.gain_db, 0.0..=50.0)
+                    .suffix(" dB")
+                    .step_by(0.5),
+            )
+            .on_hover_text(match self.snap.gain {
+                Some(g) if !self.s.gain_auto && (g - self.s.gain_db).abs() > 0.25 => {
+                    format!("Gain of the radio. The radio has {g:.1} dB now.")
+                }
+                _ => {
+                    "Gain of the radio (sent at most 5 times per second while you drag)".to_owned()
+                }
+            })
+            .on_disabled_hover_text("Set Auto gain to Off to set the gain");
             ui.end_row();
         });
     }
@@ -208,13 +289,19 @@ impl OnAirApp {
         ui.separator();
         ui.horizontal(|ui| {
             ui.weak("FFT size");
-            egui::ComboBox::from_id_salt("side-fft").selected_text(self.s.fft_size.to_string()).show_ui(ui, |ui| {
-                for n in crate::settings::FFT_SIZES {
-                    ui.selectable_value(&mut self.s.fft_size, n, n.to_string());
-                }
-            });
+            egui::ComboBox::from_id_salt("side-fft")
+                .selected_text(self.s.fft_size.to_string())
+                .show_ui(ui, |ui| {
+                    for n in crate::settings::FFT_SIZES {
+                        ui.selectable_value(&mut self.s.fft_size, n, n.to_string());
+                    }
+                });
         });
-        if ui.button("Rig control…").on_hover_text("A CAT radio next to the receiver").clicked() {
+        if ui
+            .button("Rig control…")
+            .on_hover_text("A CAT radio next to the receiver")
+            .clicked()
+        {
             self.open_panel("sdr_rig");
         }
     }

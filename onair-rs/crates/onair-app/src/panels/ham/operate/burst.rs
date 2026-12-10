@@ -40,7 +40,18 @@ pub(crate) fn render_slot(m: SlotMode, msg: &str, hz: f64, level: f32) -> Option
     let secs = (sp.t0 + sp.nn as f64 * sp.sym_sec + 0.25).min(m.period());
     let mut out = vec![Complex32::default(); (secs * AUDIO_RATE) as usize];
     let amp = f64::from(level.clamp(0.0, 1.0));
-    add_transmission(wsjt_mode(m), msg, hz, amp, AUDIO_RATE, sp.t0, 0, sp.period, &mut out).then_some(out)
+    add_transmission(
+        wsjt_mode(m),
+        msg,
+        hz,
+        amp,
+        AUDIO_RATE,
+        sp.t0,
+        0,
+        sp.period,
+        &mut out,
+    )
+    .then_some(out)
 }
 
 /// A transmission ready in memory.
@@ -161,14 +172,30 @@ fn open_sink(out: &TxOut, b: &Burst) -> Result<Box<dyn Sink>, String> {
 }
 
 /// Check, open the sink and start. A refusal opens no sink.
-pub(crate) fn start(out: &TxOut, b: &Burst, audit: Option<Arc<onair_tx::safety::AuditLog>>) -> Result<TxSession, String> {
+pub(crate) fn start(
+    out: &TxOut,
+    b: &Burst,
+    audit: Option<Arc<onair_tx::safety::AuditLog>>,
+) -> Result<TxSession, String> {
     let buf = b.samples(out.level)?;
     let secs = buf.len() as f64 / AUDIO_RATE;
     let plan = b.plan(out, secs);
     onair_tx::safety::check(&out.safety, &plan, &[], 0.0).map_err(|e| e.to_string())?;
     let sink = open_sink(out, b)?;
     let what = format!("{} \"{}\" at {:.0} Hz", b.mode.name(), b.msg, b.audio_hz);
-    let cfg =
-        SessionConfig { target: out.target, label: plan.label.clone(), time_limit_s: Some(secs + 1.0), audit, ..SessionConfig::default() };
-    onair_tx::start_checked(&out.safety, &plan, sink, Box::new(BurstPayload { buf, pos: 0, what }), cfg).map_err(|e| e.to_string())
+    let cfg = SessionConfig {
+        target: out.target,
+        label: plan.label.clone(),
+        time_limit_s: Some(secs + 1.0),
+        audit,
+        ..SessionConfig::default()
+    };
+    onair_tx::start_checked(
+        &out.safety,
+        &plan,
+        sink,
+        Box::new(BurstPayload { buf, pos: 0, what }),
+        cfg,
+    )
+    .map_err(|e| e.to_string())
 }

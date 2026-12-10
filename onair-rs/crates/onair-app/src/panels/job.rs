@@ -8,7 +8,10 @@
 /// function writes a warning and gives `false`. `f` is then dropped, so a
 /// channel sender that it holds closes.
 pub(crate) fn spawn_job(f: impl FnOnce() + Send + 'static) -> bool {
-    match std::thread::Builder::new().name("onair-job".into()).spawn(f) {
+    match std::thread::Builder::new()
+        .name("onair-job".into())
+        .spawn(f)
+    {
         Ok(_) => true,
         Err(e) => {
             log::warn!("cannot start a background job: {e}");

@@ -103,17 +103,25 @@ pub(crate) struct StudioPanel {
 /// The payload of the studio's settings (at its own rate) and its label.
 pub(crate) fn payload_of(s: &StudioSaved) -> Result<(Box<dyn Payload>, String), String> {
     match s.source {
-        Source::Test => Ok((Box::new(TestPayload::new(s.test.clone(), s.rate.clamp(1000.0, 20e6))), s.test.kind.name().to_lowercase())),
+        Source::Test => Ok((
+            Box::new(TestPayload::new(s.test.clone(), s.rate.clamp(1000.0, 20e6))),
+            s.test.kind.name().to_lowercase(),
+        )),
         Source::Mode => {
-            let def = onair_modes::registry::lookup(&s.mode).ok_or_else(|| format!("the mode \"{}\" is not known", s.mode))?;
+            let def = onair_modes::registry::lookup(&s.mode)
+                .ok_or_else(|| format!("the mode \"{}\" is not known", s.mode))?;
             let id = def.info.id.0;
             if s.message
                 && let Some(f) = msg::form(id)
             {
                 let v = s.msg.get(id).cloned().unwrap_or_else(|| f.defaults());
-                return Ok((msg::build(f, &v, def.info.sample_rate, false)?, format!("{id} {}", msg::summary(f, &v))));
+                return Ok((
+                    msg::build(f, &v, def.info.sample_rate, false)?,
+                    format!("{id} {}", msg::summary(f, &v)),
+                ));
             }
-            let p = ModePayload::new(def).ok_or_else(|| format!("{} has no transmit generator", def.info.name))?;
+            let p = ModePayload::new(def)
+                .ok_or_else(|| format!("{} has no transmit generator", def.info.name))?;
             Ok((Box::new(p), format!("{id} test signal")))
         }
     }
@@ -131,12 +139,21 @@ pub(crate) fn make(s: &StudioSaved) -> Made {
     let cfo = if s.cfo_on { s.cfo_hz } else { 0.0 };
     onair_tx::measure::impair(&mut x, rate, snr, cfo, 1);
     let prev = pv::analyse(&x, rate);
-    Ok((Signal { iq: Arc::new(x), rate, label }, prev))
+    Ok((
+        Signal {
+            iq: Arc::new(x),
+            rate,
+            label,
+        },
+        prev,
+    ))
 }
 
 /// The mode's own receiver on the signal: its decodes and text (at most 50 lines).
 pub(crate) fn decoder_check(mode: ModeId, x: &[Complex32]) -> Vec<String> {
-    let Some(def) = onair_modes::registry::get(mode) else { return vec!["the mode is not known".into()] };
+    let Some(def) = onair_modes::registry::get(mode) else {
+        return vec!["the mode is not known".into()];
+    };
     let mut rx = (def.receiver)();
     rx.set_tuning(145e6, 0.0);
     let mut out = RxOutput::default();
@@ -153,7 +170,11 @@ pub(crate) fn decoder_check(mode: ModeId, x: &[Complex32]) -> Vec<String> {
     }
     let mut f = rx.flush();
     take(&mut f, &mut lines);
-    lines.extend(text.lines().map(str::to_owned).filter(|l| !l.trim().is_empty()));
+    lines.extend(
+        text.lines()
+            .map(str::to_owned)
+            .filter(|l| !l.trim().is_empty()),
+    );
     lines.truncate(50);
     lines
 }
@@ -204,14 +225,21 @@ impl StudioPanel {
             self.key = key;
             self.changed = Some(Instant::now());
         }
-        if self.job.is_none() && self.changed.is_some_and(|t| t.elapsed() > Duration::from_millis(400)) {
+        if self.job.is_none()
+            && self
+                .changed
+                .is_some_and(|t| t.elapsed() > Duration::from_millis(400))
+        {
             self.generate();
         }
     }
 
     /// Run the mode's receiver on the signal.
     pub(crate) fn run_check(&mut self) {
-        let (Some(sig), Some(def)) = (&self.signal, onair_modes::registry::lookup(&self.s.mode)) else { return };
+        let (Some(sig), Some(def)) = (&self.signal, onair_modes::registry::lookup(&self.s.mode))
+        else {
+            return;
+        };
         let x = sig.iq.clone();
         let id = def.info.id;
         let (tx, rx) = channel();
@@ -229,7 +257,14 @@ impl StudioPanel {
         let Some(sig) = &self.signal else { return };
         let folder = self.s.folder.clone().unwrap_or_default();
         let path = onair_tx::sink::file_path(&folder, &self.s.base, self.s.format);
-        self.file_msg = match onair_tx::studio::write_iq(&path, self.s.format, sig.rate, self.s.center_mhz * 1e6, &sig.label, &sig.iq) {
+        self.file_msg = match onair_tx::studio::write_iq(
+            &path,
+            self.s.format,
+            sig.rate,
+            self.s.center_mhz * 1e6,
+            &sig.label,
+            &sig.iq,
+        ) {
             Ok(n) => format!("Saved: {} ({n} bytes)", path.display()),
             Err(e) => format!("not saved: {e}"),
         };
@@ -242,8 +277,16 @@ impl StudioPanel {
             return;
         }
         let p = BufPayload::new(sig.iq.clone(), sig.rate, false, &sig.label);
-        let cfg = SessionConfig { target: Target::DummyLoad, label: format!("TX studio: {}", sig.label), ..SessionConfig::default() };
-        self.play = Some(TxSession::start(Box::new(DummyLoad::new(sig.rate, true)), Box::new(p), cfg));
+        let cfg = SessionConfig {
+            target: Target::DummyLoad,
+            label: format!("TX studio: {}", sig.label),
+            ..SessionConfig::default()
+        };
+        self.play = Some(TxSession::start(
+            Box::new(DummyLoad::new(sig.rate, true)),
+            Box::new(p),
+            cfg,
+        ));
     }
 }
 

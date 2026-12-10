@@ -37,13 +37,27 @@ pub fn quality_of(tables: &[Arc<TableOut>]) -> Option<&TableOut> {
 }
 
 fn badge(ui: &mut Ui, text: &str, fill: Color32, hover: &str) {
-    let label = RichText::new(text).small().color(Color32::from_rgb(16, 18, 20));
-    egui::Frame::NONE.fill(fill).corner_radius(3).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| ui.label(label)).response.on_hover_text(hover);
+    let label = RichText::new(text)
+        .small()
+        .color(Color32::from_rgb(16, 18, 20));
+    egui::Frame::NONE
+        .fill(fill)
+        .corner_radius(3)
+        .inner_margin(egui::Margin::symmetric(5, 1))
+        .show(ui, |ui| ui.label(label))
+        .response
+        .on_hover_text(hover);
 }
 
 /// The badge row of a voice mode. `encrypted`: the name of an encrypted call
 /// that is on the air now.
-pub fn badges(ui: &mut Ui, mode: ModeId, running: bool, status: &RxStatus, encrypted: Option<&str>) {
+pub fn badges(
+    ui: &mut Ui,
+    mode: ModeId,
+    running: bool,
+    status: &RxStatus,
+    encrypted: Option<&str>,
+) {
     ui.horizontal_wrapped(|ui| {
         if running && status.locked {
             badge(ui, "locked", GOOD, "The receiver has the frame sync of this mode");
@@ -80,10 +94,22 @@ pub fn quality_ui(ui: &mut Ui, table: Option<&TableOut>, running: bool, status: 
     let (verdict, rows): (&str, &[Vec<String>]) = match table {
         Some(t) if running => (t.title.as_str(), &t.rows),
         _ => {
-            let mut rows = vec![vec!["state".to_owned(), if status.text.is_empty() { "-".to_owned() } else { status.text.clone() }]];
+            let mut rows = vec![vec![
+                "state".to_owned(),
+                if status.text.is_empty() {
+                    "-".to_owned()
+                } else {
+                    status.text.clone()
+                },
+            ]];
             if running {
                 rows.push(vec!["level".into(), format!("{:.1} dBFS", status.level_db)]);
-                rows.push(vec!["SNR".into(), status.snr_db.map_or("not measured".into(), |s| format!("{s:.1} dB"))]);
+                rows.push(vec![
+                    "SNR".into(),
+                    status
+                        .snr_db
+                        .map_or("not measured".into(), |s| format!("{s:.1} dB")),
+                ]);
                 rows.push(vec!["decodes".into(), status.decodes.to_string()]);
             }
             fallback = rows;
@@ -99,13 +125,21 @@ pub fn quality_ui(ui: &mut Ui, table: Option<&TableOut>, running: bool, status: 
         ui.label("Why:");
         ui.colored_label(verdict_color(ui, verdict), verdict);
     });
-    egui::Grid::new("quality-rows").num_columns(2).spacing([24.0, 2.0]).show(ui, |ui| {
-        for r in rows {
-            ui.weak(r.first().map_or("", String::as_str));
-            ui.add(egui::Label::new(RichText::new(r.get(1).map_or("", String::as_str)).monospace()).wrap());
-            ui.end_row();
-        }
-    });
+    egui::Grid::new("quality-rows")
+        .num_columns(2)
+        .spacing([24.0, 2.0])
+        .show(ui, |ui| {
+            for r in rows {
+                ui.weak(r.first().map_or("", String::as_str));
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(r.get(1).map_or("", String::as_str)).monospace(),
+                    )
+                    .wrap(),
+                );
+                ui.end_row();
+            }
+        });
 }
 
 /// What the tab needs from the app this frame.
@@ -143,7 +177,8 @@ impl ReceiverPanel {
     pub fn ui(&mut self, ui: &mut Ui, cx: &ReceiverCtx<'_>) -> Option<Hz> {
         let now = Instant::now();
         if cx.running {
-            self.carriers.update(cx.spectrum, cx.seq, cx.center, cx.rate, now);
+            self.carriers
+                .update(cx.spectrum, cx.seq, cx.center, cx.rate, now);
         }
         let mut tune = None;
         let list = self.carriers.list();
@@ -152,41 +187,67 @@ impl ReceiverPanel {
             ui.checkbox(&mut self.on_air_only, "on air only");
         });
         if cx.running {
-            ui.weak(format!("noise {:.1} dB, {} carriers, at most {}", self.carriers.noise_db(), list.len(), carriers::MAX_CARRIERS));
+            ui.weak(format!(
+                "noise {:.1} dB, {} carriers, at most {}",
+                self.carriers.noise_db(),
+                list.len(),
+                carriers::MAX_CARRIERS
+            ));
         } else {
             ui.weak("Stopped. Press Start to see the carriers.");
         }
         let half = 0.5 * cx.channel_width.abs().max(1.0);
-        egui::ScrollArea::horizontal().id_salt("carriers-scroll").show(ui, |ui| {
-            egui::Grid::new("carriers-grid").num_columns(8).striped(true).show(ui, |ui| {
-                for h in ["", "Carrier MHz", "Level dB", "SNR dB", "Width kHz", "State", "Seen", "Age"] {
-                    ui.label(RichText::new(h).strong());
-                }
-                ui.end_row();
-                for c in list.iter().filter(|c| c.on_air || !self.on_air_only) {
-                    let mine = (c.freq - cx.channel).abs() <= half.max(0.5 * c.width_hz);
-                    if ui.add_enabled(!mine, egui::Button::new("Tune").small()).on_hover_text(format!("Put the channel on {}", format_freq(c.freq))).clicked() {
-                        tune = Some(c.freq);
-                    }
-                    ui.monospace(format!("{:.4}", c.freq / 1e6));
-                    ui.monospace(format!("{:.1}", c.level_db));
-                    ui.monospace(format!("{:.1}", c.snr_db));
-                    ui.monospace(format!("{:.1}", c.width_hz / 1e3));
-                    match (mine, cx.status.locked) {
-                        (true, true) => ui.colored_label(GOOD, "decoding"),
-                        (true, false) => ui.label("searching"),
-                        _ => ui.weak("not tuned"),
-                    };
-                    if c.on_air {
-                        ui.label("on air");
-                    } else {
-                        ui.weak(format!("held {} s", now.duration_since(c.last).as_secs()));
-                    }
-                    ui.label(age_text(now.duration_since(c.first).as_secs()));
-                    ui.end_row();
-                }
+        egui::ScrollArea::horizontal()
+            .id_salt("carriers-scroll")
+            .show(ui, |ui| {
+                egui::Grid::new("carriers-grid")
+                    .num_columns(8)
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for h in [
+                            "",
+                            "Carrier MHz",
+                            "Level dB",
+                            "SNR dB",
+                            "Width kHz",
+                            "State",
+                            "Seen",
+                            "Age",
+                        ] {
+                            ui.label(RichText::new(h).strong());
+                        }
+                        ui.end_row();
+                        for c in list.iter().filter(|c| c.on_air || !self.on_air_only) {
+                            let mine = (c.freq - cx.channel).abs() <= half.max(0.5 * c.width_hz);
+                            if ui
+                                .add_enabled(!mine, egui::Button::new("Tune").small())
+                                .on_hover_text(format!(
+                                    "Put the channel on {}",
+                                    format_freq(c.freq)
+                                ))
+                                .clicked()
+                            {
+                                tune = Some(c.freq);
+                            }
+                            ui.monospace(format!("{:.4}", c.freq / 1e6));
+                            ui.monospace(format!("{:.1}", c.level_db));
+                            ui.monospace(format!("{:.1}", c.snr_db));
+                            ui.monospace(format!("{:.1}", c.width_hz / 1e3));
+                            match (mine, cx.status.locked) {
+                                (true, true) => ui.colored_label(GOOD, "decoding"),
+                                (true, false) => ui.label("searching"),
+                                _ => ui.weak("not tuned"),
+                            };
+                            if c.on_air {
+                                ui.label("on air");
+                            } else {
+                                ui.weak(format!("held {} s", now.duration_since(c.last).as_secs()));
+                            }
+                            ui.label(age_text(now.duration_since(c.first).as_secs()));
+                            ui.end_row();
+                        }
+                    });
             });
-        });
         ui.add_space(6.0);
         ui.separator();
         quality_ui(ui, cx.quality, cx.running, cx.status);

@@ -193,6 +193,7 @@ pub fn test_files() -> Vec<TestFile> {
             block_size: 16,
             rsi_blocks: FD_W.div_ceil(16),
             preprocess: true,
+            byte_align_rsi: true,
         };
         let chunks = (0..seg_lines)
             .map(|y| {

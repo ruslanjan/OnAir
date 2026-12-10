@@ -146,7 +146,10 @@ impl PassesPanel {
 
     /// The satellites that the table lists: the name has the text of the
     /// search box. At most [`MAX_ROWS`], and the selected one always.
-    pub(super) fn listed(&self, sats: Vec<(u64, String, f64, f64)>) -> Vec<(u64, String, f64, f64)> {
+    pub(super) fn listed(
+        &self,
+        sats: Vec<(u64, String, f64, f64)>,
+    ) -> Vec<(u64, String, f64, f64)> {
         let find = self.find.trim().to_lowercase();
         let mut n = 0;
         sats.into_iter()
@@ -254,7 +257,11 @@ impl Panel for PassesPanel {
         let total = sats.len();
         let sats = self.listed(sats);
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.find).hint_text("find a satellite (name)").desired_width(200.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.find)
+                    .hint_text("find a satellite (name)")
+                    .desired_width(200.0),
+            );
             if sats.len() < total {
                 ui.weak(format!("{} of {total} satellites shown", sats.len()));
             }
@@ -418,7 +425,14 @@ impl Panel for PassesPanel {
                             } else {
                                 String::new()
                             };
-                            if ui.selectable_label(i == self.pick, format!("{}{tag}", utc_hms(p.aos))).on_hover_text("Show this pass on the sky plot").clicked() {
+                            if ui
+                                .selectable_label(
+                                    i == self.pick,
+                                    format!("{}{tag}", utc_hms(p.aos)),
+                                )
+                                .on_hover_text("Show this pass on the sky plot")
+                                .clicked()
+                            {
                                 self.pick = i;
                             }
                             ui.label(utc_hms(p.tca));

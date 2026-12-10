@@ -8,9 +8,9 @@
 mod app;
 mod applog;
 mod colormap;
-mod dock;
 #[cfg(windows)]
 mod cpu_windows;
+mod dock;
 mod engine_slot;
 mod format;
 mod panels;

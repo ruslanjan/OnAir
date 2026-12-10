@@ -97,7 +97,11 @@ fn runs(avg: &[f32], noise: f32, center: Hz, rate: f64) -> Vec<(Hz, f32, f64)> {
             continue;
         }
         let k = moment / sum;
-        out.push((center - rate / 2.0 + (k + 0.5) * bin, peak, bins as f64 * bin));
+        out.push((
+            center - rate / 2.0 + (k + 0.5) * bin,
+            peak,
+            bins as f64 * bin,
+        ));
     }
     out
 }
@@ -114,7 +118,12 @@ impl Carriers {
     /// Take a new spectrum (`seq` says when it is new). `spectrum` is dBFS
     /// per bin, the centre in the middle.
     pub fn update(&mut self, spectrum: &[f32], seq: u64, center: Hz, rate: f64, now: Instant) {
-        if self.seq == Some(seq) || spectrum.len() < 64 || rate.is_nan() || rate <= 0.0 || !center.is_finite() {
+        if self.seq == Some(seq)
+            || spectrum.len() < 64
+            || rate.is_nan()
+            || rate <= 0.0
+            || !center.is_finite()
+        {
             return;
         }
         self.seq = Some(seq);
@@ -131,7 +140,8 @@ impl Carriers {
             }
         }
         self.scratch.clear();
-        self.scratch.extend(self.avg.iter().copied().filter(|v| v.is_finite()));
+        self.scratch
+            .extend(self.avg.iter().copied().filter(|v| v.is_finite()));
         if self.scratch.len() < 64 {
             return;
         }
@@ -145,7 +155,8 @@ impl Carriers {
         let bin = rate / spectrum.len() as f64;
         for (freq, level, width) in runs(&self.avg, self.noise_db, center, rate) {
             let snr = level - self.noise_db;
-            let near = |c: &Carrier| (c.freq - freq).abs() <= (0.5 * width.max(c.width_hz)).max(3.0 * bin);
+            let near =
+                |c: &Carrier| (c.freq - freq).abs() <= (0.5 * width.max(c.width_hz)).max(3.0 * bin);
             match self.found.iter_mut().find(|c| near(c)) {
                 Some(c) => {
                     c.freq += 0.3 * (freq - c.freq);
@@ -158,17 +169,30 @@ impl Carriers {
                 }
                 None => {
                     self.next_id += 1;
-                    self.found.push(Carrier { id: self.next_id, freq, level_db: level, snr_db: snr, width_hz: width, first: now, last: now, on_air: true, hits: 1 });
+                    self.found.push(Carrier {
+                        id: self.next_id,
+                        freq,
+                        level_db: level,
+                        snr_db: snr,
+                        width_hz: width,
+                        first: now,
+                        last: now,
+                        on_air: true,
+                        hits: 1,
+                    });
                 }
             }
         }
         // a candidate that is gone before it was confirmed is dropped at once
-        self.found.retain(|c| c.on_air || (c.hits >= CONFIRM && now.duration_since(c.last) <= HOLD));
+        self.found
+            .retain(|c| c.on_air || (c.hits >= CONFIRM && now.duration_since(c.last) <= HOLD));
         self.found.truncate(64);
         self.shown.clear();
-        self.shown.extend(self.found.iter().filter(|c| c.hits >= CONFIRM).cloned());
+        self.shown
+            .extend(self.found.iter().filter(|c| c.hits >= CONFIRM).cloned());
         if self.shown.len() > MAX_CARRIERS {
-            self.shown.sort_by(|a, b| b.on_air.cmp(&a.on_air).then(b.snr_db.total_cmp(&a.snr_db)));
+            self.shown
+                .sort_by(|a, b| b.on_air.cmp(&a.on_air).then(b.snr_db.total_cmp(&a.snr_db)));
             self.shown.truncate(MAX_CARRIERS);
         }
         self.shown.sort_by(|a, b| a.freq.total_cmp(&b.freq));
@@ -185,7 +209,11 @@ mod tests {
             .map(|k| {
                 let f = 100e6 - 0.5e6 + (k as f64 + 0.5) * 1e6 / 1024.0;
                 let noise = -90.0 + ((k * 7919) % 13) as f32 * 0.2;
-                carriers.iter().filter(|c| (f - c.0).abs() <= c.1 / 2.0).map(|c| c.2).fold(noise, f32::max)
+                carriers
+                    .iter()
+                    .filter(|c| (f - c.0).abs() <= c.1 / 2.0)
+                    .map(|c| c.2)
+                    .fold(noise, f32::max)
             })
             .collect()
     }
@@ -194,18 +222,35 @@ mod tests {
     fn finds_level_snr_and_width() {
         let mut c = Carriers::default();
         let t = Instant::now();
-        let s = spectrum(&[(99.8e6, 12_500.0, -50.0), (100.2e6, 25_000.0, -70.0), (100.0e6, 1_000.0, -40.0)]);
+        let s = spectrum(&[
+            (99.8e6, 12_500.0, -50.0),
+            (100.2e6, 25_000.0, -70.0),
+            (100.0e6, 1_000.0, -40.0),
+        ]);
         c.update(&s, 1, 100e6, 1e6, t);
-        assert!(c.list().is_empty(), "one spectrum does not confirm a carrier");
+        assert!(
+            c.list().is_empty(),
+            "one spectrum does not confirm a carrier"
+        );
         for k in 2..=CONFIRM as u64 {
             c.update(&s, k, 100e6, 1e6, t);
         }
         let l = c.list();
         assert_eq!(l.len(), 2, "the DC spike is not a carrier: {l:?}");
-        assert!((l[0].freq - 99.8e6).abs() < 1_000.0 && (l[1].freq - 100.2e6).abs() < 1_000.0, "{l:?}");
-        assert!((l[0].width_hz - 12_500.0).abs() < 2_500.0 && (l[1].width_hz - 25_000.0).abs() < 2_500.0, "{l:?}");
+        assert!(
+            (l[0].freq - 99.8e6).abs() < 1_000.0 && (l[1].freq - 100.2e6).abs() < 1_000.0,
+            "{l:?}"
+        );
+        assert!(
+            (l[0].width_hz - 12_500.0).abs() < 2_500.0
+                && (l[1].width_hz - 25_000.0).abs() < 2_500.0,
+            "{l:?}"
+        );
         assert!((c.noise_db() + 89.0).abs() < 2.0);
-        assert!((l[0].snr_db - 39.0).abs() < 2.5 && l[0].level_db == -50.0, "{l:?}");
+        assert!(
+            (l[0].snr_db - 39.0).abs() < 2.5 && l[0].level_db == -50.0,
+            "{l:?}"
+        );
         // the same frame again changes nothing
         c.update(&spectrum(&[]), CONFIRM as u64, 100e6, 1e6, t);
         assert_eq!(c.list().len(), 2);
@@ -216,7 +261,13 @@ mod tests {
         let mut c = Carriers::default();
         let t = Instant::now();
         for k in 0..CONFIRM as u64 {
-            c.update(&spectrum(&[(99.8e6, 12_500.0, -50.0)]), 1 + k, 100e6, 1e6, t);
+            c.update(
+                &spectrum(&[(99.8e6, 12_500.0, -50.0)]),
+                1 + k,
+                100e6,
+                1e6,
+                t,
+            );
         }
         let id = c.list()[0].id;
         let empty = spectrum(&[]);
@@ -226,9 +277,21 @@ mod tests {
         assert_eq!(c.list().len(), 1);
         assert!(!c.list()[0].on_air);
         // it comes back: the same row
-        c.update(&spectrum(&[(99.8e6, 12_500.0, -50.0)]), 60, 100e6, 1e6, t + Duration::from_secs(2));
+        c.update(
+            &spectrum(&[(99.8e6, 12_500.0, -50.0)]),
+            60,
+            100e6,
+            1e6,
+            t + Duration::from_secs(2),
+        );
         for k in 0..10 {
-            c.update(&spectrum(&[(99.8e6, 12_500.0, -50.0)]), 61 + k, 100e6, 1e6, t + Duration::from_secs(2));
+            c.update(
+                &spectrum(&[(99.8e6, 12_500.0, -50.0)]),
+                61 + k,
+                100e6,
+                1e6,
+                t + Duration::from_secs(2),
+            );
         }
         assert!(c.list()[0].on_air && c.list()[0].id == id);
         for k in 0..30 {
@@ -248,12 +311,24 @@ mod tests {
 
     #[test]
     fn only_the_strongest_are_kept() {
-        let many: Vec<(f64, f64, f32)> = (0..12).map(|i| (99.6e6 + 60e3 * f64::from(i) + 7e3, 12_500.0, -70.0 + i as f32)).collect();
+        let many: Vec<(f64, f64, f32)> = (0..12)
+            .map(|i| {
+                (
+                    99.6e6 + 60e3 * f64::from(i) + 7e3,
+                    12_500.0,
+                    -70.0 + i as f32,
+                )
+            })
+            .collect();
         let mut c = Carriers::default();
         for k in 0..CONFIRM as u64 {
             c.update(&spectrum(&many), 1 + k, 100e6, 1e6, Instant::now());
         }
         assert_eq!(c.list().len(), MAX_CARRIERS);
-        assert!(c.list().iter().all(|k| k.level_db >= -66.0), "{:?}", c.list());
+        assert!(
+            c.list().iter().all(|k| k.level_db >= -66.0),
+            "{:?}",
+            c.list()
+        );
     }
 }

@@ -25,7 +25,8 @@ pub fn signal_bins(spec: &[f32], bin: usize, floor: f32, reach: usize) -> Option
     // the nearest bin over the threshold, at most `reach` away
     let start = (0..=reach).find_map(|d| {
         let (a, b) = (bin.checked_sub(d), bin + d);
-        a.filter(|&i| over(i)).or_else(|| (b < n && over(b)).then_some(b))
+        a.filter(|&i| over(i))
+            .or_else(|| (b < n && over(b)).then_some(b))
     })?;
     let (mut lo, mut hi) = (start, start);
     let mut gap = 0;

@@ -52,7 +52,10 @@ pub(super) struct AppHost {
 }
 
 pub(super) fn unix_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 /// The kind of a message from the name of its mode: "ADS-B" -> "ads-b".
@@ -75,7 +78,11 @@ pub(super) fn kind_of(mode_name: &str) -> String {
 /// The stable key of a memory: its frequency and its mode.
 pub(super) fn mem_key(freq_hz: u64, mode: &str) -> String {
     let mut k = format!("m{freq_hz}_");
-    k.extend(mode.chars().filter(|c| c.is_ascii_alphanumeric()).take(44usize.saturating_sub(k.len())));
+    k.extend(
+        mode.chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .take(44usize.saturating_sub(k.len())),
+    );
     k
 }
 
@@ -104,7 +111,13 @@ fn to_mem(m: &Memory) -> Mem {
 
 impl AppHost {
     pub(super) fn new(root: PathBuf) -> AppHost {
-        AppHost { st: Mutex::new(HostState { status: "not ready".into(), ..Default::default() }), root }
+        AppHost {
+            st: Mutex::new(HostState {
+                status: "not ready".into(),
+                ..Default::default()
+            }),
+            root,
+        }
     }
 
     pub(super) fn state(&self) -> MutexGuard<'_, HostState> {
@@ -127,28 +140,52 @@ impl AppHost {
         }
         let mut g = self.state();
         for d in decodes {
-            let time_ms = d.time.duration_since(UNIX_EPOCH).map(|t| t.as_millis() as i64).unwrap_or(0);
+            let time_ms = d
+                .time
+                .duration_since(UNIX_EPOCH)
+                .map(|t| t.as_millis() as i64)
+                .unwrap_or(0);
             let text = cut(&d.summary, 500);
             if !text.trim().is_empty() {
                 g.seq += 1;
-                let m = onair_remote::swarm::Msg { kind: kind_of(onair_modes::registry::name(d.mode)), text, node_id: String::new(), time_ms };
+                let m = onair_remote::swarm::Msg {
+                    kind: kind_of(onair_modes::registry::name(d.mode)),
+                    text,
+                    node_id: String::new(),
+                    time_ms,
+                };
                 let seq = g.seq;
                 g.msgs.push_back(SeqMsg { seq, m });
                 if g.msgs.len() > MAX_MSGS {
                     g.msgs.pop_front();
                 }
             }
-            let Some((lat, lon)) = d.position else { continue };
+            let Some((lat, lon)) = d.position else {
+                continue;
+            };
             let field = |k: &str| d.fields.iter().find(|f| f.0 == k).map(|f| f.1.as_str());
             let (kind, id) = match (field("icao"), field("mmsi")) {
                 (Some(i), _) => ("adsb", i),
                 (_, Some(i)) => ("ais", i),
                 _ => continue,
             };
-            let id: String = id.chars().filter(|c| c.is_ascii_alphanumeric()).take(16).collect();
+            let id: String = id
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .take(16)
+                .collect();
             let key = format!("{kind}:{id}");
             if !id.is_empty() && (g.tracks.len() < MAX_TRACKS || g.tracks.contains_key(&key)) {
-                g.tracks.insert(key, TrackRow { kind: kind.into(), id, lat, lon, time_ms });
+                g.tracks.insert(
+                    key,
+                    TrackRow {
+                        kind: kind.into(),
+                        id,
+                        lat,
+                        lon,
+                        time_ms,
+                    },
+                );
             }
         }
         let now = unix_ms();
@@ -187,7 +224,9 @@ impl SwarmHost for AppHost {
     }
 
     fn set_mode(&self, name: &str) -> Result<(), String> {
-        let found = onair_modes::registry::all().iter().find(|d| d.info.name.eq_ignore_ascii_case(name) || d.info.id.0.eq_ignore_ascii_case(name));
+        let found = onair_modes::registry::all().iter().find(|d| {
+            d.info.name.eq_ignore_ascii_case(name) || d.info.id.0.eq_ignore_ascii_case(name)
+        });
         match found {
             Some(d) => self.queue(Ctl::Mode(d.info.id)),
             None => Err("no such mode".into()),
@@ -206,7 +245,13 @@ impl SwarmHost for AppHost {
     }
 
     fn messages_since(&self, since: u64, max: usize) -> Vec<SeqMsg> {
-        self.state().msgs.iter().filter(|m| m.seq > since).take(max).cloned().collect()
+        self.state()
+            .msgs
+            .iter()
+            .filter(|m| m.seq > since)
+            .take(max)
+            .cloned()
+            .collect()
     }
 
     fn latest_seq(&self) -> u64 {
@@ -218,7 +263,12 @@ impl SwarmHost for AppHost {
     }
 
     fn memories(&self) -> Vec<Mem> {
-        self.bank().all().iter().map(to_mem).filter(mem_valid).collect()
+        self.bank()
+            .all()
+            .iter()
+            .map(to_mem)
+            .filter(mem_valid)
+            .collect()
     }
 
     /// New memories go to the Memories panel through the panel's next frame.
@@ -232,7 +282,8 @@ impl SwarmHost for AppHost {
             if r.deleted || r.freq_hz < 1.0 || !mem_valid(r) || g.new_mems.len() >= 1000 {
                 continue;
             }
-            let known = bank.find_duplicate(r.freq_hz as u64, &r.mode, 0).is_some() || g.new_mems.iter().any(|x| x.key == r.key);
+            let known = bank.find_duplicate(r.freq_hz as u64, &r.mode, 0).is_some()
+                || g.new_mems.iter().any(|x| x.key == r.key);
             if !known {
                 g.new_mems.push(r.clone());
                 changed += 1;

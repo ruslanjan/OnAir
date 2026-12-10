@@ -36,11 +36,20 @@ fn the_device_list_is_read_once_when_it_opens() {
         .with_accessibility_check(false)
         .build_ui_state(|ui, p: &mut TxPanel| p.mic_device_ui(ui), p);
     h.run_steps(3);
-    assert_eq!(READS.load(Ordering::SeqCst), 0, "not read while the list is closed");
-    h.get_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v == "the default")).click();
+    assert_eq!(
+        READS.load(Ordering::SeqCst),
+        0,
+        "not read while the list is closed"
+    );
+    h.get_by(|n| n.role() == Role::ComboBox && n.value().is_some_and(|v| v == "the default"))
+        .click();
     h.run_steps(10);
     h.get_by_label("Fake mic B");
-    assert_eq!(READS.load(Ordering::SeqCst), 1, "read once while the list is open");
+    assert_eq!(
+        READS.load(Ordering::SeqCst),
+        1,
+        "read once while the list is open"
+    );
     assert!(h.state().mic_state.devices.is_some());
     // the panel is not drawn: the tick forgets the list
     let p = h.state_mut();

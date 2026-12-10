@@ -13,7 +13,11 @@ impl MapPanel {
     pub(super) fn layer_counts(&self) -> [usize; 8] {
         let sh = self.sh.borrow();
         let mut n = [0; 8];
-        let modes = sh.tracks.tracks().map(|t| t.mode.as_str()).chain(sh.tracks.loose.iter().map(|l| l.0.as_str()));
+        let modes = sh
+            .tracks
+            .tracks()
+            .map(|t| t.mode.as_str())
+            .chain(sh.tracks.loose.iter().map(|l| l.0.as_str()));
         for mode in modes {
             let layer = layer_of(mode);
             if let Some(i) = Layer::ALL.iter().position(|l| *l == layer) {
@@ -32,12 +36,20 @@ impl MapPanel {
 
     pub(super) fn sources_menu(&mut self, ui: &mut Ui) {
         let hidden = self.s.hidden_layers.len();
-        let title = if hidden == 0 { "Sources".to_owned() } else { format!("Sources ({hidden} hidden)") };
+        let title = if hidden == 0 {
+            "Sources".to_owned()
+        } else {
+            format!("Sources ({hidden} hidden)")
+        };
         ui.menu_button(title, |ui| {
             let counts = self.layer_counts();
             for (layer, n) in Layer::ALL.into_iter().zip(counts) {
                 let mut on = !self.s.hidden_layers.iter().any(|k| k == layer.key());
-                if ui.checkbox(&mut on, format!("{} ({n})", layer.name())).on_hover_text(layer.about()).changed() {
+                if ui
+                    .checkbox(&mut on, format!("{} ({n})", layer.name()))
+                    .on_hover_text(layer.about())
+                    .changed()
+                {
                     self.set_layer(layer, on);
                 }
             }

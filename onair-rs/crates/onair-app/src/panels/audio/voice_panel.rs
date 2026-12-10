@@ -49,7 +49,10 @@ pub(super) struct VoicePanel {
 
 impl Default for VoicePanel {
     fn default() -> Self {
-        let m = Arc::new(Monitor::new("voice", &home().join("RustyAirSDR").join("Voice")));
+        let m = Arc::new(Monitor::new(
+            "voice",
+            &home().join("RustyAirSDR").join("Voice"),
+        ));
         VoicePanel {
             ms: m.settings(),
             link: MonitorLink::new(m),
@@ -258,7 +261,11 @@ impl Panel for VoicePanel {
             ] {
                 ui.selectable_value(&mut self.tab, t, n);
             }
-            if ui.button("Transcripts…").on_hover_text("Speech to text, captions and the speech model").clicked() {
+            if ui
+                .button("Transcripts…")
+                .on_hover_text("Speech to text, captions and the speech model")
+                .clicked()
+            {
                 cx.open_panel("audio_transcripts");
             }
         });

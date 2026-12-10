@@ -16,7 +16,10 @@ fn file(dir: &Path) -> PathBuf {
 
 /// The notes of a folder (file name to note). A bad file gives no notes.
 pub(super) fn load(dir: &Path) -> BTreeMap<String, String> {
-    std::fs::read_to_string(file(dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    std::fs::read_to_string(file(dir))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
 }
 
 /// Writes the notes; empty notes are not kept.
@@ -36,7 +39,8 @@ pub(super) fn save(dir: &Path, notes: &mut BTreeMap<String, String>) -> Result<(
 
 /// The tags of a note: its words that start with "#".
 pub(super) fn tags(note: &str) -> impl Iterator<Item = &str> {
-    note.split_whitespace().filter(|w| w.len() > 1 && w.starts_with('#'))
+    note.split_whitespace()
+        .filter(|w| w.len() > 1 && w.starts_with('#'))
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ authors = ["OnAir contributors"]
 onair-core = { path = "crates/onair-core" }
 onair-dsp = { path = "crates/onair-dsp" }
 onair-fec = { path = "crates/onair-fec" }
+onair-ais-phy = { path = "crates/onair-ais-phy" }
 onair-source = { path = "crates/onair-source" }
 onair-modes = { path = "crates/onair-modes" }
 onair-engine = { path = "crates/onair-engine" }

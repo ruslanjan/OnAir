@@ -39,7 +39,11 @@ impl WhisperCli {
     }
 
     fn args(&self, wav: &Path, out_base: &Path, o: &SpeechOptions) -> Vec<String> {
-        let lang = if self.english_only { "en" } else { o.language.as_str() };
+        let lang = if self.english_only {
+            "en"
+        } else {
+            o.language.as_str()
+        };
         let mut a: Vec<String> = vec![
             "-m".into(),
             self.model.to_string_lossy().into_owned(),
@@ -75,7 +79,10 @@ pub(super) fn parse_full_json(json: &str) -> Option<SpeechResult> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
     let segs = v.get("transcription")?.as_array()?;
     let mut r = SpeechResult {
-        lang: v["result"]["language"].as_str().unwrap_or_default().to_owned(),
+        lang: v["result"]["language"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
         ..Default::default()
     };
     let (mut sum_p, mut sum_lp, mut n) = (0.0f64, 0.0f64, 0u32);
@@ -114,12 +121,20 @@ impl SpeechEngine for WhisperCli {
     }
     fn transcribe(&self, pcm16k: &[f32], o: &SpeechOptions) -> Result<SpeechResult, String> {
         if !self.model.is_file() {
-            return Err(format!("the speech model {} is not there", self.model.display()));
+            return Err(format!(
+                "the speech model {} is not there",
+                self.model.display()
+            ));
         }
         let wav = TempWav::write(pcm16k)?;
         let base = wav.0.with_extension("out");
         let json = wav.0.with_extension("out.json");
-        let run = run_program(&self.program, &self.args(&wav.0, &base, o), self.timeout, &self.abort);
+        let run = run_program(
+            &self.program,
+            &self.args(&wav.0, &base, o),
+            self.timeout,
+            &self.abort,
+        );
         let file = std::fs::read_to_string(&json);
         let _ = std::fs::remove_file(&json);
         let out = run?;
@@ -135,7 +150,11 @@ impl SpeechEngine for WhisperCli {
             .join(" ");
         Ok(SpeechResult {
             text,
-            lang: if self.english_only { "en".into() } else { String::new() },
+            lang: if self.english_only {
+                "en".into()
+            } else {
+                String::new()
+            },
             ..Default::default()
         })
     }

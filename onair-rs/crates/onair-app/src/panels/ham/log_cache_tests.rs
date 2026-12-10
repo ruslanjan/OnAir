@@ -9,7 +9,13 @@ use super::tests::render;
 use super::*;
 
 fn qso(call: &str, band: &str, contest: &str) -> LogQso {
-    LogQso { call: call.into(), band: band.into(), mode: "FT8".into(), contest_id: contest.into(), ..LogQso::default() }
+    LogQso {
+        call: call.into(),
+        band: band.into(),
+        mode: "FT8".into(),
+        contest_id: contest.into(),
+        ..LogQso::default()
+    }
 }
 
 /// A hub with contest mode on and `log` published.

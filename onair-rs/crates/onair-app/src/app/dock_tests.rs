@@ -14,16 +14,27 @@ use egui_kittest::kittest::Queryable;
 type State = (OnAirApp, eframe::Frame);
 
 fn harness(app: OnAirApp) -> Harness<'static, State> {
-    Harness::builder().with_size(egui::vec2(1400.0, 840.0)).with_max_steps(20).with_accessibility_check(false).build_ui_state(
-        |ui, (app, frame): &mut State| app.ui(ui, frame),
-        (app, eframe::Frame::_new_kittest()),
-    )
+    Harness::builder()
+        .with_size(egui::vec2(1400.0, 840.0))
+        .with_max_steps(20)
+        .with_accessibility_check(false)
+        .build_ui_state(
+            |ui, (app, frame): &mut State| app.ui(ui, frame),
+            (app, eframe::Frame::_new_kittest()),
+        )
 }
 
 fn new_app(show: &str) -> OnAirApp {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx);
-    OnAirApp::new(&cc, Options { no_engine: true, show: (!show.is_empty()).then(|| show.to_owned()), ..Options::default() })
+    OnAirApp::new(
+        &cc,
+        Options {
+            no_engine: true,
+            show: (!show.is_empty()).then(|| show.to_owned()),
+            ..Options::default()
+        },
+    )
 }
 
 fn has(h: &Harness<'_, State>, label: &str) -> bool {
@@ -54,7 +65,11 @@ fn the_dock_space_draws_every_preset() {
         assert!(has(&h, "Start"), "{name}");
         let frame = h.ctx.cumulative_frame_nr();
         assert!(tour::anchors(&h.ctx).has(Anchor::Spectrum, frame), "{name}");
-        assert_eq!(dock::serialise(&h.state().0.dock.tree), h.state().0.s.dock.tree, "{name}");
+        assert_eq!(
+            dock::serialise(&h.state().0.dock.tree),
+            h.state().0.s.dock.tree,
+            "{name}"
+        );
     }
 }
 
@@ -67,14 +82,30 @@ fn a_tab_click_shows_the_other_panel() {
     h.get_by_label("Mode panel").click();
     h.run();
     assert!(has(&h, "Reset this mode") && !has(&h, "Source"));
-    assert_eq!(h.state().0.dock.tree.leaf_of(MODE).map(|l| l.tabs[l.active].clone()).as_deref(), Some(MODE));
+    assert_eq!(
+        h.state()
+            .0
+            .dock
+            .tree
+            .leaf_of(MODE)
+            .map(|l| l.tabs[l.active].clone())
+            .as_deref(),
+        Some(MODE)
+    );
 }
 
 #[test]
 fn a_platform_panel_docks_and_undocks() {
     let mut h = harness(new_app("dock"));
     h.run();
-    let id = h.state().0.panels.iter().map(|p| p.id()).find(|id| *id == "store_memories").expect("the memories panel");
+    let id = h
+        .state()
+        .0
+        .panels
+        .iter()
+        .map(|p| p.id())
+        .find(|id| *id == "store_memories")
+        .expect("the memories panel");
     let title = h.state().0.dock_title(id);
     {
         let app = &mut h.state_mut().0;

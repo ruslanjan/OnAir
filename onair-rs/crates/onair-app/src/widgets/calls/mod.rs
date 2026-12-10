@@ -61,7 +61,12 @@ fn known(v: &str) -> bool {
 }
 
 fn field<'a>(d: &'a Decode, keys: &[&str]) -> Option<(&'a str, &'a str)> {
-    keys.iter().find_map(|k| d.fields.iter().find(|f| f.0 == *k).map(|f| (f.0.as_str(), f.1.as_str())))
+    keys.iter().find_map(|k| {
+        d.fields
+            .iter()
+            .find(|f| f.0 == *k)
+            .map(|f| (f.0.as_str(), f.1.as_str()))
+    })
 }
 
 fn get<'a>(d: &'a Decode, key: &str) -> Option<&'a str> {
@@ -71,13 +76,21 @@ fn get<'a>(d: &'a Decode, key: &str) -> Option<&'a str> {
 impl Call {
     /// Seconds from the start to the last event, or the receiver's own length.
     pub fn length_s(&self) -> f64 {
-        self.duration_s.unwrap_or_else(|| self.last.duration_since(self.start).map_or(0.0, |d| d.as_secs_f64()))
+        self.duration_s.unwrap_or_else(|| {
+            self.last
+                .duration_since(self.start)
+                .map_or(0.0, |d| d.as_secs_f64())
+        })
     }
 
     /// "P25 TG 141" or "DMR 2145 -> 4601".
     pub fn name(&self) -> String {
         let mode = registry::name(self.mode);
-        let from = if known(&self.from) { self.from.as_str() } else { "?" };
+        let from = if known(&self.from) {
+            self.from.as_str()
+        } else {
+            "?"
+        };
         match (self.group, known(&self.to)) {
             (true, true) => format!("{mode} TG {}", self.to),
             (false, true) => format!("{mode} {from} -> {}", self.to),
@@ -97,7 +110,16 @@ impl Call {
 
     /// The text the search box looks in (lower case).
     fn search_text(&self) -> String {
-        format!("{} {} {} {} {} {}", self.name(), self.from, self.state(), self.note, self.tags, self.slot).to_lowercase()
+        format!(
+            "{} {} {} {} {} {}",
+            self.name(),
+            self.from,
+            self.state(),
+            self.note,
+            self.tags,
+            self.slot
+        )
+        .to_lowercase()
     }
 }
 
@@ -181,7 +203,9 @@ impl CallsPanel {
                 && c.slot == slot
                 && same(&c.to, to_v)
                 && same(&c.from, from_v)
-                && d.time.duration_since(c.last).map_or(true, |g| g <= IDLE * 2)
+                && d.time
+                    .duration_since(c.last)
+                    .map_or(true, |g| g <= IDLE * 2)
         });
         let i = match found {
             Some(i) => i,
@@ -222,21 +246,33 @@ impl CallsPanel {
         if known(to_v) {
             c.to = to_v.to_owned();
             let kind = get(d, "kind").unwrap_or("");
-            c.group = to.is_some_and(|t| t.0 == "talkgroup" || t.0 == "group") || kind.starts_with("group") || kind == "all call";
+            c.group = to.is_some_and(|t| t.0 == "talkgroup" || t.0 == "group")
+                || kind.starts_with("group")
+                || kind == "all call";
         }
         let yes = |k: &str| get(d, k).is_some_and(|v| v == "yes" || v == "true");
         c.encrypted |= yes("encrypted");
         c.emergency |= yes("emergency");
-        if let Some(e) = get(d, "errors_pct").and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite()) {
+        if let Some(e) = get(d, "errors_pct")
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+        {
             c.errors_pct = Some(e);
         }
-        c.details = d.fields.iter().filter(|f| !FROM_KEYS.contains(&f.0.as_str()) && !TO_KEYS.contains(&f.0.as_str())).cloned().collect();
+        c.details = d
+            .fields
+            .iter()
+            .filter(|f| !FROM_KEYS.contains(&f.0.as_str()) && !TO_KEYS.contains(&f.0.as_str()))
+            .cloned()
+            .collect();
         if let Some(s) = ended {
             c.active = false;
             c.duration_s = s.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0);
             // the receiver's length counts back from the end event
             if let Some(dur) = c.duration_s.filter(|_| c.events == 1)
-                && let Some(t) = d.time.checked_sub(Duration::from_secs_f64(dur.min(86_400.0)))
+                && let Some(t) = d
+                    .time
+                    .checked_sub(Duration::from_secs_f64(dur.min(86_400.0)))
             {
                 c.start = t;
             }
@@ -256,7 +292,11 @@ impl CallsPanel {
 
     /// The ids of the calls to show, in the order of the list.
     pub fn visible(&self) -> Vec<u64> {
-        let tokens: Vec<String> = self.search.split_whitespace().map(str::to_lowercase).collect();
+        let tokens: Vec<String> = self
+            .search
+            .split_whitespace()
+            .map(str::to_lowercase)
+            .collect();
         let mut v: Vec<&Call> = self
             .calls
             .iter()
@@ -270,7 +310,9 @@ impl CallsPanel {
             .collect();
         match self.sort {
             Sort::Newest => v.sort_by_key(|c| std::cmp::Reverse(c.start)),
-            Sort::ActiveNewest => v.sort_by(|a, b| b.active.cmp(&a.active).then(b.start.cmp(&a.start))),
+            Sort::ActiveNewest => {
+                v.sort_by(|a, b| b.active.cmp(&a.active).then(b.start.cmp(&a.start)))
+            }
             Sort::Longest => v.sort_by(|a, b| b.length_s().total_cmp(&a.length_s())),
         }
         v.into_iter().map(|c| c.id).collect()
@@ -287,9 +329,15 @@ impl CallsPanel {
     /// The shown calls as CSV.
     pub fn csv(&self) -> String {
         fn cell(t: &str) -> String {
-            if t.contains([',', '"', '\n', '\r']) { format!("\"{}\"", t.replace('"', "\"\"")) } else { t.to_owned() }
+            if t.contains([',', '"', '\n', '\r']) {
+                format!("\"{}\"", t.replace('"', "\"\""))
+            } else {
+                t.to_owned()
+            }
         }
-        let mut out = String::from("start_utc,mode,name,from,to,length_s,events,state,errors_pct,keep,note,tags\n");
+        let mut out = String::from(
+            "start_utc,mode,name,from,to,length_s,events,state,errors_pct,keep,note,tags\n",
+        );
         for c in self.visible().into_iter().filter_map(|id| self.find(id)) {
             let row = [
                 crate::format::iso_utc(c.start),

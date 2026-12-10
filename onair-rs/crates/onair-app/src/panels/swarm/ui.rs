@@ -12,7 +12,11 @@ It stays on this network (nothing goes to the internet) and sends no IQ and no a
 A paired node can never reach transmit or the voice keys.";
 
 fn groups4(code: &str) -> String {
-    code.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join(" ")
+    code.as_bytes()
+        .chunks(4)
+        .map(|c| String::from_utf8_lossy(c).into_owned())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// "HH:MM:SS" (UTC) of a Unix time in milliseconds.
@@ -22,7 +26,11 @@ pub(super) fn time_text(ms: i64) -> String {
 }
 
 fn tags(nodes: &[String]) -> String {
-    nodes.iter().map(|n| n.get(..4).unwrap_or(n)).collect::<Vec<_>>().join(", ")
+    nodes
+        .iter()
+        .map(|n| n.get(..4).unwrap_or(n))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl SwarmPanel {
@@ -40,7 +48,10 @@ impl SwarmPanel {
         }
         let st = lock(&self.link.net).stats();
         let cs = self.ctl.as_ref().map(|c| c.status()).unwrap_or_default();
-        ui.weak(format!("{} network(s), {} seen, {} ignored, control port {}, {} requests served", st.interfaces, st.received, st.rejected, cs.port, cs.requests));
+        ui.weak(format!(
+            "{} network(s), {} seen, {} ignored, control port {}, {} requests served",
+            st.interfaces, st.received, st.rejected, cs.port, cs.requests
+        ));
         let note = self.link.pool().note.clone();
         if !note.is_empty() {
             ui.colored_label(ui.visuals().hyperlink_color, note);
@@ -70,13 +81,26 @@ impl SwarmPanel {
     fn draw_off(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         egui::Grid::new("swarm-me").num_columns(2).show(ui, |ui| {
             ui.label("Name of this node");
-            ui.add(egui::TextEdit::singleline(&mut self.s.name).hint_text("automatic").char_limit(32).desired_width(180.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.s.name)
+                    .hint_text("automatic")
+                    .char_limit(32)
+                    .desired_width(180.0),
+            );
             ui.end_row();
             ui.label("Range of the radio (MHz)");
             ui.horizontal(|ui| {
-                ui.add(egui::DragValue::new(&mut self.s.lo_mhz).range(0.0..=100_000.0).speed(1.0));
+                ui.add(
+                    egui::DragValue::new(&mut self.s.lo_mhz)
+                        .range(0.0..=100_000.0)
+                        .speed(1.0),
+                );
                 ui.label("to");
-                ui.add(egui::DragValue::new(&mut self.s.hi_mhz).range(0.0..=100_000.0).speed(1.0));
+                ui.add(
+                    egui::DragValue::new(&mut self.s.hi_mhz)
+                        .range(0.0..=100_000.0)
+                        .speed(1.0),
+                );
             });
             ui.end_row();
         });
@@ -109,61 +133,78 @@ impl SwarmPanel {
         }
         let outs = self.link.pool().book.outs.clone();
         let idle = !self.link.busy.load(Ordering::SeqCst);
-        egui::Grid::new("swarm-nodes").striped(true).num_columns(7).show(ui, |ui| {
-            if !nodes.is_empty() {
-                for h in ["Name", "Radio", "Range (MHz)", "Mode", "Load", "Summary", "Paired"] {
-                    ui.strong(h);
-                }
-                ui.end_row();
-            }
-            for n in nodes {
-                let id = n.info.id.clone();
-                let name = n.info.name.clone();
-                ui.label(&name);
-                ui.label(&n.info.radio);
-                ui.label(format!("{:.1} - {:.1}", n.info.lo_hz / 1e6, n.info.hi_hz / 1e6));
-                ui.label(&n.info.mode);
-                ui.label(format!("{}%", n.info.load));
-                ui.label(&n.info.summary);
-                if outs.iter().any(|p| p.node_id == id) {
-                    ui.add_enabled_ui(idle, |ui| {
-                        ui.horizontal(|ui| {
-                            let ask = |ui: &mut Ui, label: &str, req: String| {
-                                if ui.small_button(label).clicked() {
-                                    let (id, name) = (id.clone(), name.clone());
-                                    self.link.job(move |l| match l.request(&id, &req, 20_000) {
-                                        Some(r) => format!("{name}: {r}"),
-                                        None => format!("{name}: no answer"),
-                                    });
-                                }
-                            };
-                            ask(ui, "Start", "start".into());
-                            ask(ui, "Stop", "stop".into());
-                            let mhz = self.s.tune_mhz.trim().parse::<f64>().unwrap_or(0.0);
-                            ask(ui, "Tune", format!("set_frequency {:.0}", mhz * 1e6));
-                            if ui.small_button("Sync memories").clicked() {
-                                let (id, name) = (id.clone(), name.clone());
-                                self.link.job(move |l| sync_job(l, &id, &name));
-                            }
-                            if ui.small_button("Forget").clicked() {
-                                let mut g = self.link.pool();
-                                g.book.outs.retain(|p| p.node_id != id);
-                                self.link.save(&g);
-                                lock(&self.link.clients).remove(&id);
-                            }
-                        });
-                    });
-                } else if n.info.ctl_port > 0 {
-                    if ui.small_button("Pair...").clicked() {
-                        self.pairing_with = Some(id);
-                        self.code_in.clear();
+        egui::Grid::new("swarm-nodes")
+            .striped(true)
+            .num_columns(7)
+            .show(ui, |ui| {
+                if !nodes.is_empty() {
+                    for h in [
+                        "Name",
+                        "Radio",
+                        "Range (MHz)",
+                        "Mode",
+                        "Load",
+                        "Summary",
+                        "Paired",
+                    ] {
+                        ui.strong(h);
                     }
-                } else {
-                    ui.weak("-");
+                    ui.end_row();
                 }
-                ui.end_row();
-            }
-        });
+                for n in nodes {
+                    let id = n.info.id.clone();
+                    let name = n.info.name.clone();
+                    ui.label(&name);
+                    ui.label(&n.info.radio);
+                    ui.label(format!(
+                        "{:.1} - {:.1}",
+                        n.info.lo_hz / 1e6,
+                        n.info.hi_hz / 1e6
+                    ));
+                    ui.label(&n.info.mode);
+                    ui.label(format!("{}%", n.info.load));
+                    ui.label(&n.info.summary);
+                    if outs.iter().any(|p| p.node_id == id) {
+                        ui.add_enabled_ui(idle, |ui| {
+                            ui.horizontal(|ui| {
+                                let ask = |ui: &mut Ui, label: &str, req: String| {
+                                    if ui.small_button(label).clicked() {
+                                        let (id, name) = (id.clone(), name.clone());
+                                        self.link.job(move |l| {
+                                            match l.request(&id, &req, 20_000) {
+                                                Some(r) => format!("{name}: {r}"),
+                                                None => format!("{name}: no answer"),
+                                            }
+                                        });
+                                    }
+                                };
+                                ask(ui, "Start", "start".into());
+                                ask(ui, "Stop", "stop".into());
+                                let mhz = self.s.tune_mhz.trim().parse::<f64>().unwrap_or(0.0);
+                                ask(ui, "Tune", format!("set_frequency {:.0}", mhz * 1e6));
+                                if ui.small_button("Sync memories").clicked() {
+                                    let (id, name) = (id.clone(), name.clone());
+                                    self.link.job(move |l| sync_job(l, &id, &name));
+                                }
+                                if ui.small_button("Forget").clicked() {
+                                    let mut g = self.link.pool();
+                                    g.book.outs.retain(|p| p.node_id != id);
+                                    self.link.save(&g);
+                                    lock(&self.link.clients).remove(&id);
+                                }
+                            });
+                        });
+                    } else if n.info.ctl_port > 0 {
+                        if ui.small_button("Pair...").clicked() {
+                            self.pairing_with = Some(id);
+                            self.code_in.clear();
+                        }
+                    } else {
+                        ui.weak("-");
+                    }
+                    ui.end_row();
+                }
+            });
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.s.tune_mhz).desired_width(90.0));
             ui.label("MHz for Tune");
@@ -171,16 +212,30 @@ impl SwarmPanel {
     }
 
     fn draw_pair_popup(&mut self, ui: &mut Ui, nodes: &[Node]) {
-        let Some(id) = self.pairing_with.clone() else { return };
+        let Some(id) = self.pairing_with.clone() else {
+            return;
+        };
         let Some(node) = nodes.iter().find(|n| n.info.id == id) else {
             self.pairing_with = None;
             return;
         };
         ui.group(|ui| {
-            ui.label(format!("Type the pairing code that {} shows (32 letters and digits):", node.info.name));
-            ui.add(egui::TextEdit::singleline(&mut self.code_in).desired_width(420.0).font(egui::TextStyle::Monospace));
+            ui.label(format!(
+                "Type the pairing code that {} shows (32 letters and digits):",
+                node.info.name
+            ));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.code_in)
+                    .desired_width(420.0)
+                    .font(egui::TextStyle::Monospace),
+            );
             ui.horizontal(|ui| {
-                if ui.add_enabled(!self.link.busy.load(Ordering::SeqCst), egui::Button::new("Pair")).clicked()
+                if ui
+                    .add_enabled(
+                        !self.link.busy.load(Ordering::SeqCst),
+                        egui::Button::new("Pair"),
+                    )
+                    .clicked()
                     && let Some((ip, port)) = self.link.address(&id)
                 {
                     let (name, code) = (node.info.name.clone(), self.code_in.clone());
@@ -188,7 +243,11 @@ impl SwarmPanel {
                         Ok(token) => {
                             let mut g = l.pool();
                             g.book.outs.retain(|p| p.node_id != id);
-                            g.book.outs.push(Paired { node_id: id, name: name.clone(), token });
+                            g.book.outs.push(Paired {
+                                node_id: id,
+                                name: name.clone(),
+                                token,
+                            });
                             l.save(&g);
                             format!("Paired with {name}.")
                         }
@@ -248,15 +307,29 @@ impl SwarmPanel {
 
     fn draw_scan(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            for (text, label) in [(&mut self.s.scan_lo, "from MHz"), (&mut self.s.scan_hi, "to MHz"), (&mut self.s.scan_step, "step kHz")] {
+            for (text, label) in [
+                (&mut self.s.scan_lo, "from MHz"),
+                (&mut self.s.scan_hi, "to MHz"),
+                (&mut self.s.scan_step, "step kHz"),
+            ] {
                 ui.add(egui::TextEdit::singleline(text).desired_width(60.0));
                 ui.label(label);
             }
         });
-        if ui.add_enabled(!self.link.busy.load(Ordering::SeqCst), egui::Button::new("Scan with the paired nodes")).clicked() {
+        if ui
+            .add_enabled(
+                !self.link.busy.load(Ordering::SeqCst),
+                egui::Button::new("Scan with the paired nodes"),
+            )
+            .clicked()
+        {
             let caps = self.scan_caps();
             let num = |s: &str| s.trim().parse::<f64>().unwrap_or(0.0);
-            let (lo, hi, step) = (num(&self.s.scan_lo) * 1e6, num(&self.s.scan_hi) * 1e6, num(&self.s.scan_step) * 1e3);
+            let (lo, hi, step) = (
+                num(&self.s.scan_lo) * 1e6,
+                num(&self.s.scan_hi) * 1e6,
+                num(&self.s.scan_step) * 1e3,
+            );
             if caps.is_empty() {
                 self.link.pool().note = "No paired node is visible to scan with.".into();
             } else {
@@ -264,7 +337,11 @@ impl SwarmPanel {
                     let rq = |id: &str, req: &str| l.request(id, req, 600_000);
                     match coordinate_scan(&rq, lo, hi, step, &caps, step.max(5e3)) {
                         Ok(out) => {
-                            let note = format!("Scan finished: {} hits, {} node(s) could not scan.", out.hits.len(), out.failed.len());
+                            let note = format!(
+                                "Scan finished: {} hits, {} node(s) could not scan.",
+                                out.hits.len(),
+                                out.failed.len()
+                            );
                             l.pool().scan = Some(out);
                             note
                         }
@@ -276,10 +353,18 @@ impl SwarmPanel {
         let g = self.link.pool();
         if let Some(out) = &g.scan {
             for h in out.hits.iter().take(200) {
-                ui.monospace(format!("{:.4} MHz  {:.1} dB  ({})", h.freq_hz / 1e6, h.level, tags(&h.nodes)));
+                ui.monospace(format!(
+                    "{:.4} MHz  {:.1} dB  ({})",
+                    h.freq_hz / 1e6,
+                    h.level,
+                    tags(&h.nodes)
+                ));
             }
             if !out.uncovered.is_empty() {
-                ui.weak(format!("{} part(s) of the range were not covered.", out.uncovered.len()));
+                ui.weak(format!(
+                    "{} part(s) of the range were not covered.",
+                    out.uncovered.len()
+                ));
             }
         }
     }
@@ -287,21 +372,27 @@ impl SwarmPanel {
     fn draw_pool(&mut self, ui: &mut Ui) {
         let g = self.link.pool();
         ui.weak(format!("{} messages, {} tracks (from this node and the paired nodes; a message heard two times is one row)", g.merger.rows().len(), g.board.len()));
-        egui::ScrollArea::vertical().max_height(180.0).auto_shrink([false, true]).show(ui, |ui| {
-            egui::Grid::new("swarm-pool").striped(true).num_columns(4).show(ui, |ui| {
-                for h in ["Time", "Kind", "Message", "Heard by"] {
-                    ui.strong(h);
-                }
-                ui.end_row();
-                for r in g.merger.rows().iter().rev().take(200) {
-                    ui.monospace(time_text(r.time_ms));
-                    ui.label(&r.kind);
-                    ui.label(&r.text);
-                    ui.label(tags(&r.nodes));
-                    ui.end_row();
-                }
+        egui::ScrollArea::vertical()
+            .max_height(180.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                egui::Grid::new("swarm-pool")
+                    .striped(true)
+                    .num_columns(4)
+                    .show(ui, |ui| {
+                        for h in ["Time", "Kind", "Message", "Heard by"] {
+                            ui.strong(h);
+                        }
+                        ui.end_row();
+                        for r in g.merger.rows().iter().rev().take(200) {
+                            ui.monospace(time_text(r.time_ms));
+                            ui.label(&r.kind);
+                            ui.label(&r.text);
+                            ui.label(tags(&r.nodes));
+                            ui.end_row();
+                        }
+                    });
             });
-        });
     }
 }
 
@@ -312,7 +403,10 @@ fn sync_job(l: &Link, id: &str, name: &str) -> String {
     match sync_memories(&rq, id, &mut local) {
         Ok(st) => {
             let new_here = l.host.apply_memories(&local);
-            format!("Memories synced with {name}: {new_here} new here, {} newer on the other node (names and notes of memories that are on both nodes are not changed here).", st.updated)
+            format!(
+                "Memories synced with {name}: {new_here} new here, {} newer on the other node (names and notes of memories that are on both nodes are not changed here).",
+                st.updated
+            )
         }
         Err(e) => format!("Memory sync with {name} failed: {e}"),
     }

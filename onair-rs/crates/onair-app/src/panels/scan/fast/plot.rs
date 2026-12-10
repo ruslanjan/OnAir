@@ -57,9 +57,18 @@ pub(in crate::panels::scan) fn nice_step(span: f64, n: f64) -> f64 {
 
 /// One value per pixel column: the highest of the bins under it
 /// (`NO_DB` where nothing was measured).
-pub(in crate::panels::scan) fn columns(t: &Traces, v: &[f32], lo_mhz: f64, hi_mhz: f64, cols: usize) -> Vec<f32> {
+pub(in crate::panels::scan) fn columns(
+    t: &Traces,
+    v: &[f32],
+    lo_mhz: f64,
+    hi_mhz: f64,
+    cols: usize,
+) -> Vec<f32> {
     let mut out = vec![NO_DB; cols];
-    if t.bins() == 0 || cols == 0 || hi_mhz.partial_cmp(&lo_mhz) != Some(std::cmp::Ordering::Greater) {
+    if t.bins() == 0
+        || cols == 0
+        || hi_mhz.partial_cmp(&lo_mhz) != Some(std::cmp::Ordering::Greater)
+    {
         return out;
     }
     let per = (hi_mhz - lo_mhz) / cols as f64;
@@ -69,7 +78,10 @@ pub(in crate::panels::scan) fn columns(t: &Traces, v: &[f32], lo_mhz: f64, hi_mh
         let b0 = ((f0 - t.start_hz) / t.bin_hz).floor().max(0.0) as usize;
         let b1 = (((f1 - t.start_hz) / t.bin_hz).ceil().max(0.0) as usize).min(t.bins());
         let end = b1.max(b0 + 1).min(t.bins());
-        *o = (b0..end).filter(|&i| !t.mask.get(i).copied().unwrap_or(false)).filter_map(|i| v.get(i).copied()).fold(NO_DB, f32::max);
+        *o = (b0..end)
+            .filter(|&i| !t.mask.get(i).copied().unwrap_or(false))
+            .filter_map(|i| v.get(i).copied())
+            .fold(NO_DB, f32::max);
     }
     out
 }
@@ -77,7 +89,10 @@ pub(in crate::panels::scan) fn columns(t: &Traces, v: &[f32], lo_mhz: f64, hi_mh
 impl FastPanel {
     /// The MHz range of the plots.
     fn range(&self, t: &Traces) -> (f64, f64) {
-        let full = (t.start_hz / 1e6, t.freq_of(t.bins().saturating_sub(1)) / 1e6);
+        let full = (
+            t.start_hz / 1e6,
+            t.freq_of(t.bins().saturating_sub(1)) / 1e6,
+        );
         match self.view.range {
             Some((a, b)) if b > a => (a, b),
             _ => full,
@@ -101,11 +116,15 @@ impl FastPanel {
             }
         });
         let Some(t) = self.snap.traces.clone().filter(|t| t.bins() > 1) else {
-            ui.label(egui::RichText::new("The traces fill in as the scan goes through the bands.").weak());
+            ui.label(
+                egui::RichText::new("The traces fill in as the scan goes through the bands.")
+                    .weak(),
+            );
             return;
         };
         let h = (ui.available_height() * 0.42).clamp(160.0, 320.0);
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click_and_drag());
+        let (rect, resp) =
+            ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click_and_drag());
         let (lo, hi) = self.range(&t);
         let area = Rect::from_min_max(rect.min + vec2(LEFT, 6.0), rect.max - vec2(8.0, BOTTOM));
         self.draw_traces(ui, &t, rect, area, lo, hi);
@@ -122,11 +141,24 @@ impl FastPanel {
         let cols = area.width().max(1.0) as usize;
         let s = &self.saved;
         // the max-hold last, so it is on top
-        let show = [(s.show_min, &t.min, MIN_COLOR), (s.show_floor, &t.floor, FLOOR_COLOR), (s.show_avg, &t.avg, AVG_COLOR), (s.show_cur, &t.cur, CUR_COLOR), (s.show_max, &t.max, MAX_COLOR)];
-        let lines: Vec<(Vec<f32>, Color32)> = show.iter().filter(|x| x.0).map(|x| (columns(t, x.1, lo, hi, cols), x.2)).collect();
+        let show = [
+            (s.show_min, &t.min, MIN_COLOR),
+            (s.show_floor, &t.floor, FLOOR_COLOR),
+            (s.show_avg, &t.avg, AVG_COLOR),
+            (s.show_cur, &t.cur, CUR_COLOR),
+            (s.show_max, &t.max, MAX_COLOR),
+        ];
+        let lines: Vec<(Vec<f32>, Color32)> = show
+            .iter()
+            .filter(|x| x.0)
+            .map(|x| (columns(t, x.1, lo, hi, cols), x.2))
+            .collect();
         // the dB range: from the lowest floor to the highest max-hold
         let (mut y0, mut y1) = (f32::MAX, f32::MIN);
-        for v in [columns(t, &t.min, lo, hi, cols), columns(t, &t.max, lo, hi, cols)] {
+        for v in [
+            columns(t, &t.min, lo, hi, cols),
+            columns(t, &t.max, lo, hi, cols),
+        ] {
             for x in v.into_iter().filter(|x| *x > NO_DB) {
                 y0 = y0.min(x);
                 y1 = y1.max(x);
@@ -145,11 +177,26 @@ impl FastPanel {
         let mut y = (y0 / ys).ceil() * ys;
         while y <= y1 {
             let py = ypos(y);
-            p.line_segment([pos2(area.left(), py), pos2(area.right(), py)], Stroke::new(1.0, GRID));
-            p.text(pos2(area.left() - 4.0, py), Align2::RIGHT_CENTER, format!("{y:.0}"), font.clone(), text);
+            p.line_segment(
+                [pos2(area.left(), py), pos2(area.right(), py)],
+                Stroke::new(1.0, GRID),
+            );
+            p.text(
+                pos2(area.left() - 4.0, py),
+                Align2::RIGHT_CENTER,
+                format!("{y:.0}"),
+                font.clone(),
+                text,
+            );
             y += ys;
         }
-        p.text(area.left_top() + vec2(4.0, 2.0), Align2::LEFT_TOP, "dBFS", font.clone(), text);
+        p.text(
+            area.left_top() + vec2(4.0, 2.0),
+            Align2::LEFT_TOP,
+            "dBFS",
+            font.clone(),
+            text,
+        );
         if let Some((a, b)) = self.view.pick {
             let r = Rect::from_x_y_ranges(xpos(a.min(b))..=xpos(a.max(b)), area.y_range());
             p.rect_filled(r, 0.0, Color32::from_white_alpha(28));
@@ -158,9 +205,15 @@ impl FastPanel {
             let mut run: Vec<Pos2> = Vec::new();
             for (i, &db) in v.iter().enumerate() {
                 if db > NO_DB {
-                    run.push(pos2(area.left() + i as f32 + 0.5, ypos(f64::from(db)).clamp(area.top(), area.bottom())));
+                    run.push(pos2(
+                        area.left() + i as f32 + 0.5,
+                        ypos(f64::from(db)).clamp(area.top(), area.bottom()),
+                    ));
                 } else if !run.is_empty() {
-                    p.add(Shape::line(std::mem::take(&mut run), Stroke::new(1.0, *color)));
+                    p.add(Shape::line(
+                        std::mem::take(&mut run),
+                        Stroke::new(1.0, *color),
+                    ));
                 }
             }
             if run.len() > 1 {
@@ -168,7 +221,12 @@ impl FastPanel {
             }
         }
         // the channels
-        for c in self.snap.channels.iter().filter(|c| !s.reliable_only || c.reliable()) {
+        for c in self
+            .snap
+            .channels
+            .iter()
+            .filter(|c| !s.reliable_only || c.reliable())
+        {
             let f = c.hit.freq_hz / 1e6;
             if f < lo || f > hi {
                 continue;
@@ -180,19 +238,34 @@ impl FastPanel {
             } else {
                 Color32::from_gray(170)
             };
-            let pt = pos2(xpos(f), ypos(f64::from(c.hit.peak_db)).clamp(area.top(), area.bottom()));
+            let pt = pos2(
+                xpos(f),
+                ypos(f64::from(c.hit.peak_db)).clamp(area.top(), area.bottom()),
+            );
             p.circle_filled(pt, 4.5, color);
         }
         if self.snap.running && self.snap.center_hz > 0.0 {
             let x = xpos(self.snap.center_hz / 1e6);
             if (area.left()..=area.right()).contains(&x) {
-                p.line_segment([pos2(x, area.top()), pos2(x, area.bottom())], Stroke::new(1.5, STEP_COLOR));
+                p.line_segment(
+                    [pos2(x, area.top()), pos2(x, area.bottom())],
+                    Stroke::new(1.5, STEP_COLOR),
+                );
             }
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn mouse(&mut self, ui: &Ui, resp: &egui::Response, cx: &mut PanelCtx<'_>, t: &Traces, area: Rect, lo: f64, hi: f64) {
+    fn mouse(
+        &mut self,
+        ui: &Ui,
+        resp: &egui::Response,
+        cx: &mut PanelCtx<'_>,
+        t: &Traces,
+        area: Rect,
+        lo: f64,
+        hi: f64,
+    ) {
         let mhz_at = |x: f32| lo + f64::from((x - area.left()) / area.width().max(1.0)) * (hi - lo);
         let (full_lo, full_hi) = (t.start_hz / 1e6, t.freq_of(t.bins() - 1) / 1e6);
         let clamp = |a: f64, b: f64| -> Option<(f64, f64)> {
@@ -214,7 +287,8 @@ impl FastPanel {
             self.view.range = None;
             return;
         }
-        if resp.drag_started() && ctrl
+        if resp.drag_started()
+            && ctrl
             && let Some(p) = resp.interact_pointer_pos()
         {
             let f = mhz_at(p.x);
@@ -247,7 +321,10 @@ impl FastPanel {
                 .map(|c| (c.hit.id, c.hit.freq_hz, (c.hit.freq_hz - f).abs()))
                 .filter(|c| c.2 <= near.max(t.bin_hz * 10.0))
                 .min_by(|a, b| a.2.total_cmp(&b.2));
-            let hint = best.and_then(|b| self.snap.channels.iter().find(|c| c.hit.id == b.0)).map(|c| c.hint.clone()).unwrap_or_default();
+            let hint = best
+                .and_then(|b| self.snap.channels.iter().find(|c| c.hit.id == b.0))
+                .map(|c| c.hint.clone())
+                .unwrap_or_default();
             let hz = match best {
                 Some((id, hz, _)) => {
                     self.selected = Some(id);
@@ -265,16 +342,35 @@ fn grid(p: &egui::Painter, area: Rect, lo: f64, hi: f64, label_axis: bool) {
     let font = FontId::proportional(12.0);
     let text = Color32::from_gray(190);
     let step = nice_step(hi - lo, (area.width() / 90.0).max(2.0) as f64);
-    let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil() as usize };
+    let decimals = if step >= 1.0 {
+        0
+    } else {
+        (-step.log10()).ceil() as usize
+    };
     let mut x = (lo / step).ceil() * step;
     while x <= hi {
         let px = area.left() + ((x - lo) / (hi - lo)) as f32 * area.width();
-        p.line_segment([pos2(px, area.top()), pos2(px, area.bottom())], Stroke::new(1.0, GRID));
-        p.text(pos2(px, area.bottom() + 3.0), Align2::CENTER_TOP, format!("{x:.decimals$}"), font.clone(), text);
+        p.line_segment(
+            [pos2(px, area.top()), pos2(px, area.bottom())],
+            Stroke::new(1.0, GRID),
+        );
+        p.text(
+            pos2(px, area.bottom() + 3.0),
+            Align2::CENTER_TOP,
+            format!("{x:.decimals$}"),
+            font.clone(),
+            text,
+        );
         x += step;
     }
     if label_axis {
-        p.text(pos2(area.center().x, area.bottom() + 18.0), Align2::CENTER_TOP, "MHz", font, text);
+        p.text(
+            pos2(area.center().x, area.bottom() + 18.0),
+            Align2::CENTER_TOP,
+            "MHz",
+            font,
+            text,
+        );
     }
 }
 
@@ -287,15 +383,31 @@ fn draw_coverage(ui: &Ui, t: &Traces, rect: Rect, area: Rect, lo: f64, hi: f64) 
     let text = ui.visuals().text_color();
     for (v, label) in [(0.0f32, "0.0"), (0.5, "0.5"), (1.0, "1.0")] {
         let y = area.bottom() - v * area.height();
-        p.text(pos2(area.left() - 4.0, y), Align2::RIGHT_CENTER, label, font.clone(), text);
+        p.text(
+            pos2(area.left() - 4.0, y),
+            Align2::RIGHT_CENTER,
+            label,
+            font.clone(),
+            text,
+        );
     }
     let cols = area.width().max(1.0) as usize;
     let v = columns(t, &t.coverage, lo, hi, cols);
     for (i, c) in v.iter().enumerate() {
         if *c > 0.0 {
             let x = area.left() + i as f32 + 0.5;
-            let color = if *c >= 1.0 { Color32::from_gray(235) } else { Color32::from_gray(110) };
-            p.line_segment([pos2(x, area.bottom()), pos2(x, area.bottom() - c.min(1.0) * area.height())], Stroke::new(1.0, color));
+            let color = if *c >= 1.0 {
+                Color32::from_gray(235)
+            } else {
+                Color32::from_gray(110)
+            };
+            p.line_segment(
+                [
+                    pos2(x, area.bottom()),
+                    pos2(x, area.bottom() - c.min(1.0) * area.height()),
+                ],
+                Stroke::new(1.0, color),
+            );
         }
     }
 }

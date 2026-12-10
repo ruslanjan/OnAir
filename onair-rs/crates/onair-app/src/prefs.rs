@@ -71,7 +71,11 @@ impl Prefs {
             return "UTC".to_owned();
         }
         let (h, m) = (self.utc_offset_min / 60, (self.utc_offset_min % 60).abs());
-        if m == 0 { format!("UTC{h:+}") } else { format!("UTC{h:+}:{m:02}") }
+        if m == 0 {
+            format!("UTC{h:+}")
+        } else {
+            format!("UTC{h:+}:{m:02}")
+        }
     }
 
     /// `t` moved to the time of the clock.
@@ -80,7 +84,11 @@ impl Prefs {
             return t;
         }
         let d = Duration::from_secs(u64::from(self.utc_offset_min.unsigned_abs()) * 60);
-        if self.utc_offset_min >= 0 { t + d } else { t.checked_sub(d).unwrap_or(t) }
+        if self.utc_offset_min >= 0 {
+            t + d
+        } else {
+            t.checked_sub(d).unwrap_or(t)
+        }
     }
 
     /// The time between two frames while the receiver runs. `normal`: the
@@ -118,7 +126,15 @@ mod tests {
         assert_eq!(p.frame_period(f, false), Duration::from_millis(100));
         p.save_power_hidden = true;
         assert_eq!(p.frame_period(f, true), Duration::from_millis(500));
-        assert_eq!(Prefs { utc_offset_min: 9999, ..Prefs::default() }.sanitized().utc_offset_min, 840);
+        assert_eq!(
+            Prefs {
+                utc_offset_min: 9999,
+                ..Prefs::default()
+            }
+            .sanitized()
+            .utc_offset_min,
+            840
+        );
     }
 }
 
@@ -135,7 +151,14 @@ pub enum Accent {
 }
 
 impl Accent {
-    pub const ALL: [Accent; 6] = [Accent::Standard, Accent::Blue, Accent::Green, Accent::Amber, Accent::Red, Accent::Violet];
+    pub const ALL: [Accent; 6] = [
+        Accent::Standard,
+        Accent::Blue,
+        Accent::Green,
+        Accent::Amber,
+        Accent::Red,
+        Accent::Violet,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -164,25 +187,62 @@ impl Accent {
 
 /// Sets the theme with the accent colour and the contrast.
 pub fn apply_look(ctx: &egui::Context, dark: bool, p: &Prefs) {
-    ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
-    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    ctx.set_theme(if dark {
+        egui::ThemePreference::Dark
+    } else {
+        egui::ThemePreference::Light
+    });
+    let mut v = if dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
     if let Some(a) = p.accent.color() {
         v.selection.bg_fill = a;
-        v.selection.stroke.color = if dark { egui::Color32::WHITE } else { egui::Color32::BLACK };
+        v.selection.stroke.color = if dark {
+            egui::Color32::WHITE
+        } else {
+            egui::Color32::BLACK
+        };
         v.hyperlink_color = if dark { a.gamma_multiply(1.4) } else { a };
         v.widgets.active.bg_stroke.color = a;
     }
     if p.high_contrast {
-        let (text, back, line) = if dark { (egui::Color32::WHITE, egui::Color32::BLACK, egui::Color32::from_gray(200)) } else { (egui::Color32::BLACK, egui::Color32::WHITE, egui::Color32::from_gray(40)) };
+        let (text, back, line) = if dark {
+            (
+                egui::Color32::WHITE,
+                egui::Color32::BLACK,
+                egui::Color32::from_gray(200),
+            )
+        } else {
+            (
+                egui::Color32::BLACK,
+                egui::Color32::WHITE,
+                egui::Color32::from_gray(40),
+            )
+        };
         v.override_text_color = Some(text);
         (v.panel_fill, v.window_fill, v.extreme_bg_color) = (back, back, back);
         v.window_stroke.color = line;
-        for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        for w in [
+            &mut v.widgets.noninteractive,
+            &mut v.widgets.inactive,
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+            &mut v.widgets.open,
+        ] {
             w.bg_stroke = egui::Stroke::new(1.0, line);
             w.fg_stroke.color = text;
         }
     }
-    ctx.set_visuals_of(if dark { egui::Theme::Dark } else { egui::Theme::Light }, v);
+    ctx.set_visuals_of(
+        if dark {
+            egui::Theme::Dark
+        } else {
+            egui::Theme::Light
+        },
+        v,
+    );
 }
 
 impl Prefs {
@@ -203,39 +263,77 @@ impl Prefs {
 
 /// The names of the DC spike choices, in the order of the list.
 pub const DC_CHOICES: [(bool, bool, &str, &str); 3] = [
-    (true, false, "Tune beside", "Tunes the radio beside a narrow channel, so the spike is outside the channel. Wide modes: as Remove."),
-    (true, true, "Remove", "Removes the spike from the samples. A signal exactly on the centre loses its carrier."),
-    (false, false, "Keep", "The samples stay as the radio gives them."),
+    (
+        true,
+        false,
+        "Tune beside",
+        "Tunes the radio beside a narrow channel, so the spike is outside the channel. Wide modes: as Remove.",
+    ),
+    (
+        true,
+        true,
+        "Remove",
+        "Removes the spike from the samples. A signal exactly on the centre loses its carrier.",
+    ),
+    (
+        false,
+        false,
+        "Keep",
+        "The samples stay as the radio gives them.",
+    ),
 ];
 
 /// The list of the DC spike choices. `on` is the "DC spike" setting.
 pub fn dc_choice(ui: &mut egui::Ui, salt: &str, on: &mut bool, p: &mut Prefs) {
-    let now = DC_CHOICES.iter().find(|c| c.0 == *on && (!*on || c.1 == p.dc_remove_only)).map_or("Keep", |c| c.2);
-    egui::ComboBox::from_id_salt(salt).selected_text(now).width(140.0).show_ui(ui, |ui| {
-        for (o, only, name, help) in DC_CHOICES {
-            if ui.selectable_label(now == name, name).on_hover_text(help).clicked() {
-                *on = o;
-                if o {
-                    p.dc_remove_only = only;
+    let now = DC_CHOICES
+        .iter()
+        .find(|c| c.0 == *on && (!*on || c.1 == p.dc_remove_only))
+        .map_or("Keep", |c| c.2);
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(now)
+        .width(140.0)
+        .show_ui(ui, |ui| {
+            for (o, only, name, help) in DC_CHOICES {
+                if ui
+                    .selectable_label(now == name, name)
+                    .on_hover_text(help)
+                    .clicked()
+                {
+                    *on = o;
+                    if o {
+                        p.dc_remove_only = only;
+                    }
                 }
             }
-        }
-    });
+        });
 }
 
 /// The list of the FFT sizes, with "Automatic".
 pub fn fft_choice(ui: &mut egui::Ui, salt: &str, size: &mut usize, p: &mut Prefs) {
-    let now = if p.fft_auto { "Automatic".to_owned() } else { size.to_string() };
-    egui::ComboBox::from_id_salt(salt).selected_text(now).show_ui(ui, |ui| {
-        if ui.selectable_label(p.fft_auto, "Automatic").on_hover_text("The engine selects the size from the sample rate").clicked() {
-            p.fft_auto = true;
-        }
-        for n in crate::settings::FFT_SIZES {
-            if ui.selectable_label(!p.fft_auto && *size == n, n.to_string()).clicked() {
-                (*size, p.fft_auto) = (n, false);
+    let now = if p.fft_auto {
+        "Automatic".to_owned()
+    } else {
+        size.to_string()
+    };
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(now)
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(p.fft_auto, "Automatic")
+                .on_hover_text("The engine selects the size from the sample rate")
+                .clicked()
+            {
+                p.fft_auto = true;
             }
-        }
-    });
+            for n in crate::settings::FFT_SIZES {
+                if ui
+                    .selectable_label(!p.fft_auto && *size == n, n.to_string())
+                    .clicked()
+                {
+                    (*size, p.fft_auto) = (n, false);
+                }
+            }
+        });
 }
 
 #[cfg(test)]

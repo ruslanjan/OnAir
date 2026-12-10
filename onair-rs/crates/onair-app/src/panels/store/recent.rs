@@ -28,7 +28,9 @@ impl Recent {
         }
         match &self.now {
             Some((h, m, since)) if *h == hz && m == mode => {
-                if t.duration_since(*since) >= STAY && self.list.front().is_none_or(|f| f.0 != hz || f.1 != mode) {
+                if t.duration_since(*since) >= STAY
+                    && self.list.front().is_none_or(|f| f.0 != hz || f.1 != mode)
+                {
                     self.list.retain(|e| e.0 != hz || e.1 != mode);
                     self.list.push_front((hz, mode.to_owned()));
                     self.list.truncate(MAX);
@@ -41,32 +43,40 @@ impl Recent {
     /// The list. Returns the entry to keep in the memories.
     pub(super) fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> Option<(u64, String)> {
         let mut keep = None;
-        egui::CollapsingHeader::new(format!("Recent ({})", self.list.len())).id_salt("mem-recent").show(ui, |ui| {
-            if self.list.is_empty() {
-                ui.weak("The frequencies that the receiver stays on for 3 seconds come here.");
-                return;
-            }
-            egui::Grid::new("mem-recent-grid").striped(true).show(ui, |ui| {
-                for (hz, mode) in &self.list {
-                    let def = onair_modes::registry::lookup(mode);
-                    ui.monospace(freq_text(*hz as f64));
-                    ui.label(def.map_or(mode.as_str(), |d| d.info.name));
-                    if ui.small_button("Tune").clicked() {
-                        cx.tune(Some(*hz as f64), Some(0.0));
-                        if let Some(d) = def {
-                            cx.set_mode(d.info.id);
+        egui::CollapsingHeader::new(format!("Recent ({})", self.list.len()))
+            .id_salt("mem-recent")
+            .show(ui, |ui| {
+                if self.list.is_empty() {
+                    ui.weak("The frequencies that the receiver stays on for 3 seconds come here.");
+                    return;
+                }
+                egui::Grid::new("mem-recent-grid")
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for (hz, mode) in &self.list {
+                            let def = onair_modes::registry::lookup(mode);
+                            ui.monospace(freq_text(*hz as f64));
+                            ui.label(def.map_or(mode.as_str(), |d| d.info.name));
+                            if ui.small_button("Tune").clicked() {
+                                cx.tune(Some(*hz as f64), Some(0.0));
+                                if let Some(d) = def {
+                                    cx.set_mode(d.info.id);
+                                }
+                            }
+                            if ui
+                                .small_button("Store")
+                                .on_hover_text("Keep this frequency and mode in the memories")
+                                .clicked()
+                            {
+                                keep = Some((*hz, mode.clone()));
+                            }
+                            ui.end_row();
                         }
-                    }
-                    if ui.small_button("Store").on_hover_text("Keep this frequency and mode in the memories").clicked() {
-                        keep = Some((*hz, mode.clone()));
-                    }
-                    ui.end_row();
+                    });
+                if ui.small_button("Clear the list").clicked() {
+                    self.list.clear();
                 }
             });
-            if ui.small_button("Clear the list").clicked() {
-                self.list.clear();
-            }
-        });
         keep
     }
 }

@@ -9,7 +9,9 @@
 
 use super::hub::Hub;
 use super::*;
-use onair_ham::activate::{Activation, Program, activation_qsos, parse_refs, pota_file_name, progress, ref_valid, sota_csv};
+use onair_ham::activate::{
+    Activation, Program, activation_qsos, parse_refs, pota_file_name, progress, ref_valid, sota_csv,
+};
 use onair_ham::adif::{adif_header, from_qso};
 
 pub(super) struct ActivatePanel {
@@ -20,7 +22,11 @@ pub(super) struct ActivatePanel {
 
 impl ActivatePanel {
     pub(super) fn new(hub: Hub) -> Self {
-        ActivatePanel { hub, refs: String::new(), status: String::new() }
+        ActivatePanel {
+            hub,
+            refs: String::new(),
+            status: String::new(),
+        }
     }
 
     fn export(&mut self, name: &str, text: String) {
@@ -55,23 +61,51 @@ impl Panel for ActivatePanel {
         }
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("ham_act_prog")
-                .selected_text(if a.prog == Program::None { "none" } else { a.prog.name() })
+                .selected_text(if a.prog == Program::None {
+                    "none"
+                } else {
+                    a.prog.name()
+                })
                 .show_ui(ui, |ui| {
                     for p in Program::ALL {
-                        ui.selectable_value(&mut a.prog, p, if p == Program::None { "none" } else { p.name() });
+                        ui.selectable_value(
+                            &mut a.prog,
+                            p,
+                            if p == Program::None { "none" } else { p.name() },
+                        );
                     }
                 });
             ui.label("My reference");
-            if ui.add(egui::TextEdit::singleline(&mut self.refs).hint_text(a.prog.example()).desired_width(220.0)).changed() {
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.refs)
+                        .hint_text(a.prog.example())
+                        .desired_width(220.0),
+                )
+                .changed()
+            {
                 a.refs = parse_refs(&self.refs);
             }
         });
         if a.prog != Program::None && a.refs.iter().any(|r| !ref_valid(a.prog, r)) {
-            ui.colored_label(Color32::from_rgb(255, 180, 80), "That does not look like a reference of this program.");
+            ui.colored_label(
+                Color32::from_rgb(255, 180, 80),
+                "That does not look like a reference of this program.",
+            );
         }
         ui.horizontal(|ui| {
-            let text = if a.active() && a.start_utc > 0.0 { "Restart the activation now" } else { "Start the activation" };
-            if ui.add_enabled(a.prog != Program::None && !a.refs.is_empty(), egui::Button::new(text)).clicked() {
+            let text = if a.active() && a.start_utc > 0.0 {
+                "Restart the activation now"
+            } else {
+                "Start the activation"
+            };
+            if ui
+                .add_enabled(
+                    a.prog != Program::None && !a.refs.is_empty(),
+                    egui::Button::new(text),
+                )
+                .clicked()
+            {
                 a.start_utc = now;
             }
             if ui.button("Stop").clicked() {
@@ -92,7 +126,10 @@ impl Panel for ActivatePanel {
                     if p.done {
                         ui.colored_label(Color32::from_rgb(100, 230, 100), "activated");
                     } else {
-                        ui.colored_label(Color32::from_rgb(255, 205, 100), "QSOs still needed today");
+                        ui.colored_label(
+                            Color32::from_rgb(255, 205, 100),
+                            "QSOs still needed today",
+                        );
                     }
                 });
             } else {
@@ -111,7 +148,12 @@ impl Panel for ActivatePanel {
                         self.export(&pota_file_name(&call, &r, now), text);
                     }
                 }
-                ui.label(RichText::new("Upload the file at pota.app yourself; this program does not send it.").weak());
+                ui.label(
+                    RichText::new(
+                        "Upload the file at pota.app yourself; this program does not send it.",
+                    )
+                    .weak(),
+                );
             }
             if a.prog == Program::Sota && ui.button("Export the SOTA CSV").clicked() {
                 let text = sota_csv(&log, &a.refs[0], &call, a.start_utc);

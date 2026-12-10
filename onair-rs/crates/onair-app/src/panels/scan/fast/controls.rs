@@ -8,7 +8,9 @@
 use super::FastPanel;
 use crate::panels::PanelCtx;
 use egui::{Color32, RichText, Ui};
-use onair_scan::fastscan::{FastScanCmd, ScanPhase, builtin_profiles, ceiling_mhz_per_s, radio_profiles};
+use onair_scan::fastscan::{
+    FastScanCmd, ScanPhase, builtin_profiles, ceiling_mhz_per_s, radio_profiles,
+};
 
 /// The amber of the messages.
 pub(super) const AMBER: Color32 = Color32::from_rgb(230, 170, 60);
@@ -68,7 +70,9 @@ impl FastPanel {
             ui.label("bands MHz");
             self.preset_combo(ui, run);
         });
-        egui::CollapsingHeader::new("Advanced").id_salt("fs-advanced").show(ui, |ui| self.advanced_ui(ui, run));
+        egui::CollapsingHeader::new("Advanced")
+            .id_salt("fs-advanced")
+            .show(ui, |ui| self.advanced_ui(ui, run));
         if !self.msg.is_empty() {
             ui.colored_label(AMBER, &self.msg);
         }
@@ -81,21 +85,27 @@ impl FastPanel {
     fn preset_combo(&mut self, ui: &mut Ui, run: bool) {
         let mut pick = None;
         ui.add_enabled_ui(!run, |ui| {
-            egui::ComboBox::from_id_salt("fs-preset").selected_text("Profile preset...").width(240.0).show_ui(ui, |ui| {
-                for p in builtin_profiles() {
-                    if ui.selectable_label(false, &p.name).clicked() {
-                        pick = Some(p);
+            egui::ComboBox::from_id_salt("fs-preset")
+                .selected_text("Profile preset...")
+                .width(240.0)
+                .show_ui(ui, |ui| {
+                    for p in builtin_profiles() {
+                        if ui.selectable_label(false, &p.name).clicked() {
+                            pick = Some(p);
+                        }
                     }
-                }
-                if !self.saved.presets.is_empty() {
-                    ui.separator();
-                }
-                for p in &self.saved.presets {
-                    if ui.selectable_label(false, format!("{} (yours)", p.name)).clicked() {
-                        pick = Some(p.clone());
+                    if !self.saved.presets.is_empty() {
+                        ui.separator();
                     }
-                }
-            });
+                    for p in &self.saved.presets {
+                        if ui
+                            .selectable_label(false, format!("{} (yours)", p.name))
+                            .clicked()
+                        {
+                            pick = Some(p.clone());
+                        }
+                    }
+                });
         });
         if let Some(p) = pick {
             self.preset_name = p.name.clone();
@@ -146,8 +156,18 @@ impl FastPanel {
             ui.add_enabled(false, egui::Checkbox::new(&mut false, "HackRF firmware sweep")).on_disabled_hover_text("Not ported yet.");
         });
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.preset_name).desired_width(160.0).hint_text("preset name"));
-            if ui.add_enabled(!self.preset_name.trim().is_empty(), egui::Button::new("Save preset")).clicked() {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.preset_name)
+                    .desired_width(160.0)
+                    .hint_text("preset name"),
+            );
+            if ui
+                .add_enabled(
+                    !self.preset_name.trim().is_empty(),
+                    egui::Button::new("Save preset"),
+                )
+                .clicked()
+            {
                 let mut q = self.saved.profile.clone();
                 q.name = self.preset_name.trim().to_owned();
                 match self.saved.presets.iter_mut().find(|x| x.name == q.name) {
@@ -155,8 +175,14 @@ impl FastPanel {
                     None => self.saved.presets.push(q),
                 }
             }
-            let mine = self.saved.presets.iter().position(|x| x.name == self.preset_name.trim());
-            if ui.add_enabled(mine.is_some(), egui::Button::new("Delete preset")).clicked()
+            let mine = self
+                .saved
+                .presets
+                .iter()
+                .position(|x| x.name == self.preset_name.trim());
+            if ui
+                .add_enabled(mine.is_some(), egui::Button::new("Delete preset"))
+                .clicked()
                 && let Some(i) = mine
             {
                 self.saved.presets.remove(i);
@@ -178,7 +204,14 @@ impl FastPanel {
         let s = &self.snap;
         if !s.running {
             if let Some(c) = s.restored_center {
-                ui.label(RichText::new(format!("Stopped after pass {}; the radio is back on {:.6} MHz.", s.pass, c / 1e6)).weak());
+                ui.label(
+                    RichText::new(format!(
+                        "Stopped after pass {}; the radio is back on {:.6} MHz.",
+                        s.pass,
+                        c / 1e6
+                    ))
+                    .weak(),
+                );
             }
             return;
         }
@@ -190,19 +223,44 @@ impl FastPanel {
             ScanPhase::Measuring => "measuring",
         };
         let dwell = s.profile.as_ref().map_or(0.0, |p| p.dwell_ms);
-        let ceiling = radio_profiles().into_iter().find(|r| r.name == s.radio).map(|r| ceiling_mhz_per_s(&r, dwell / 1e3));
+        let ceiling = radio_profiles()
+            .into_iter()
+            .find(|r| r.name == s.radio)
+            .map(|r| ceiling_mhz_per_s(&r, dwell / 1e3));
         let mut line = format!("{}: {:.1} MHz/s measured", s.radio, s.stats.mhz_per_s);
         if let Some(c) = ceiling {
             line.push_str(&format!(" (ceiling {c:.0})"));
         }
         if let Some(p) = &s.plan {
-            line.push_str(&format!(", {} steps per pass, pass {:.2} s, settle {:.1} ms", p.hops, s.stats.pass_s, p.settle_s * 1e3));
+            line.push_str(&format!(
+                ", {} steps per pass, pass {:.2} s, settle {:.1} ms",
+                p.hops,
+                s.stats.pass_s,
+                p.settle_s * 1e3
+            ));
         }
         line.push_str(&format!(", {} active hits", s.stats.active_hits));
         ui.label(RichText::new(line).weak());
-        let mut line2 = format!("pass {}, step {}/{} at {:.3} MHz, {phase}; {} confirmed of {} channels", s.pass, s.hop + 1, s.hops, s.center_hz / 1e6, s.stats.confirmed, s.channels.len());
+        let mut line2 = format!(
+            "pass {}, step {}/{} at {:.3} MHz, {phase}; {} confirmed of {} channels",
+            s.pass,
+            s.hop + 1,
+            s.hops,
+            s.center_hz / 1e6,
+            s.stats.confirmed,
+            s.channels.len()
+        );
         if let Some(p) = &s.profile {
-            line2.push_str(&format!("; step {:.1} kHz, dwell {:.1} ms{}", p.step_khz, p.dwell_ms, if self.saved.auto_params { " (automatic)" } else { "" }));
+            line2.push_str(&format!(
+                "; step {:.1} kHz, dwell {:.1} ms{}",
+                p.step_khz,
+                p.dwell_ms,
+                if self.saved.auto_params {
+                    " (automatic)"
+                } else {
+                    ""
+                }
+            ));
         }
         if s.fixed_source {
             line2.push_str("; the source does not retune");

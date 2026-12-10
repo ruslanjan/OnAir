@@ -59,10 +59,16 @@ pub fn string_to_bits(s: &str) -> Bits {
 pub fn parse_pasted(text: &str) -> Vec<Bits> {
     text.lines()
         .map(|line| {
-            if line.chars().all(|c| matches!(c, '0' | '1' | ' ' | '\t' | '\r')) {
+            if line
+                .chars()
+                .all(|c| matches!(c, '0' | '1' | ' ' | '\t' | '\r'))
+            {
                 string_to_bits(line)
             } else {
-                line.chars().filter_map(|c| c.to_digit(16)).flat_map(|v| (0..4).rev().map(move |k| ((v >> k) & 1) as u8)).collect()
+                line.chars()
+                    .filter_map(|c| c.to_digit(16))
+                    .flat_map(|v| (0..4).rev().map(move |k| ((v >> k) & 1) as u8))
+                    .collect()
             }
         })
         .filter(|b| b.len() >= 16)

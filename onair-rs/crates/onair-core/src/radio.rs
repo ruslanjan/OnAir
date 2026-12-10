@@ -110,8 +110,22 @@ pub const CONVERTER_PRESETS: [ConverterPreset; 9] = [
         true,
         false,
     ),
-    preset("spyverter", "SpyVerter (120 MHz up)", 120.0, ConverterMode::Add, false, false),
-    preset("qo100", "QO-100 LNB (9750 MHz)", 9750.0, ConverterMode::Sub, false, false),
+    preset(
+        "spyverter",
+        "SpyVerter (120 MHz up)",
+        120.0,
+        ConverterMode::Add,
+        false,
+        false,
+    ),
+    preset(
+        "qo100",
+        "QO-100 LNB (9750 MHz)",
+        9750.0,
+        ConverterMode::Sub,
+        false,
+        false,
+    ),
     preset(
         "bullseye",
         "Bullseye TCXO LNB (9750 MHz, ppm)",
@@ -213,7 +227,8 @@ impl Converter {
 
     /// The LO with its correction, Hz (0 when none is in use).
     pub fn eff_lo_hz(&self) -> f64 {
-        self.lo_mode().map_or(0.0, |(lo, _, ppm)| lo * (1.0 + ppm * 1e-6))
+        self.lo_mode()
+            .map_or(0.0, |(lo, _, ppm)| lo * (1.0 + ppm * 1e-6))
     }
 
     /// The spectrum comes out mirrored (the engine swaps I and Q).

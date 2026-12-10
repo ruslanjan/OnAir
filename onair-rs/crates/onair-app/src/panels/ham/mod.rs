@@ -58,9 +58,9 @@ use contest::ContestPanel;
 use echolink_panel::*;
 use guide::GuidePanel;
 use heard_panel::HeardPanel;
-use operate::OperatePanel;
 use keyer_antenna::*;
 use logbook::*;
+use operate::OperatePanel;
 use repeaters_winlink::*;
 use spots_aprs::*;
 

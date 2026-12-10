@@ -239,26 +239,41 @@ fn cutter(sh: Arc<Shared>, rx: Receiver<Msg>) {
                     srcs.insert(key, s);
                 }
             }
-            Msg::Audio { src, mono, rate, wall_ms } => {
+            Msg::Audio {
+                src,
+                mono,
+                rate,
+                wall_ms,
+            } => {
                 if srcs.len() > 64 {
                     srcs.retain(|k, s| *k == src.key || s.seg.active());
                 }
                 // a new rate starts a new segmenter (new options too: they
                 // apply from the next channel)
-                if srcs.get(&src.key).is_some_and(|s| s.seg.rate() != rate.max(1000)) {
+                if srcs
+                    .get(&src.key)
+                    .is_some_and(|s| s.seg.rate() != rate.max(1000))
+                {
                     let mut old = srcs.remove(&src.key).expect("checked");
-                    old.seg.flush(wall_ms, &mut |g| out.push((old.info.clone(), g)));
+                    old.seg
+                        .flush(wall_ms, &mut |g| out.push((old.info.clone(), g)));
                 }
                 let s = srcs.entry(src.key).or_insert_with(|| {
                     let mut o = sh.lock().cfg.segmenter.clone();
                     o.reject_music |= src.reject_music;
-                    Src { seg: VoiceSegmenter::new(rate, o), turn: 0, info: src.clone() }
+                    Src {
+                        seg: VoiceSegmenter::new(rate, o),
+                        turn: 0,
+                        info: src.clone(),
+                    }
                 });
                 s.info = src.clone();
-                s.seg.push(&mono, wall_ms, &mut |g| out.push((src.clone(), g)));
+                s.seg
+                    .push(&mono, wall_ms, &mut |g| out.push((src.clone(), g)));
             }
         }
-        sh.cutting.store(srcs.values().any(|s| s.seg.active()), Ordering::Relaxed);
+        sh.cutting
+            .store(srcs.values().any(|s| s.seg.active()), Ordering::Relaxed);
         if !out.is_empty() {
             let mut g = sh.lock();
             for (info, seg) in out {
@@ -279,7 +294,11 @@ fn cutter(sh: Arc<Shared>, rx: Receiver<Msg>) {
                     g.queue.pop_front();
                     g.stats.dropped += 1;
                 }
-                g.queue.push_back(Job { src: info, seg, turn });
+                g.queue.push_back(Job {
+                    src: info,
+                    seg,
+                    turn,
+                });
             }
             drop(g);
             sh.cv.notify_all();
@@ -299,7 +318,12 @@ pub(super) fn prompt_for(domain: &str, extra: &str) -> String {
         }
         _ => "",
     };
-    [p, extra].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ")
+    [p, extra]
+        .iter()
+        .filter(|s| !s.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn speech(sh: Arc<Shared>) {
@@ -321,7 +345,12 @@ fn speech(sh: Arc<Shared>) {
             }
             let job = g.queue.pop_front().expect("checked");
             g.stats.busy = true;
-            (job, g.engine.clone().expect("checked"), g.cfg.clone(), g.stats.avg_rtf)
+            (
+                job,
+                g.engine.clone().expect("checked"),
+                g.cfg.clone(),
+                g.stats.avg_rtf,
+            )
         };
         if let Some(e) = process(&sh, &job, engine.as_ref(), &cfg, avg_rtf) {
             publish(&sh, &job, e);
@@ -370,7 +399,11 @@ fn process(
     let seg = &job.seg;
     let english = engine.english_only();
     let mut so = SpeechOptions {
-        language: if english { "en".into() } else { cfg.language.clone() },
+        language: if english {
+            "en".into()
+        } else {
+            cfg.language.clone()
+        },
         translate: false,
         prompt: prompt_for(&job.src.domain, &cfg.extra_prompt),
         threads: cfg.threads,
@@ -417,7 +450,11 @@ fn process(
     st.translate_skipped += u64::from(skipped);
     if audio_sec > 0.0 {
         st.last_rtf = elapsed / audio_sec;
-        st.avg_rtf = if st.avg_rtf == 0.0 { st.last_rtf } else { st.avg_rtf * 0.8 + st.last_rtf * 0.2 };
+        st.avg_rtf = if st.avg_rtf == 0.0 {
+            st.last_rtf
+        } else {
+            st.avg_rtf * 0.8 + st.last_rtf * 0.2
+        };
     }
     let r = match r {
         Err(e) => {
@@ -441,7 +478,11 @@ fn process(
         channel: job.src.channel.clone(),
         dur_sec: seg.dur_sec,
         text,
-        lang: if r.lang.is_empty() && so.language != "auto" { so.language.clone() } else { r.lang },
+        lang: if r.lang.is_empty() && so.language != "auto" {
+            so.language.clone()
+        } else {
+            r.lang
+        },
         translation,
         confidence: r.confidence,
         confidence_available: r.confidence_available,

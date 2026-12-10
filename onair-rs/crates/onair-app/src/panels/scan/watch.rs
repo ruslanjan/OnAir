@@ -50,7 +50,9 @@ impl WatchPanel {
                 let cats = lists.len();
                 let n = watchlist::replace_plane_alert_lists(&mut self.w.lists, lists);
                 self.edit_values.clear();
-                self.status = format!("plane-alert-db: {n} aircraft in {cats} lists. Tick the categories that you want alerts for.");
+                self.status = format!(
+                    "plane-alert-db: {n} aircraft in {cats} lists. Tick the categories that you want alerts for."
+                );
             }
             Err(e) => self.status = format!("plane-alert-db: {e}"),
         }
@@ -58,47 +60,79 @@ impl WatchPanel {
 
     fn lists_ui(&mut self, ui: &mut Ui) {
         if self.edit_values.len() != self.w.lists.len() {
-            self.edit_values = self.w.lists.iter().map(|l| if watchlist::is_plane_alert_list(l) { String::new() } else { watchlist::join_values(&l.values) }).collect();
+            self.edit_values = self
+                .w
+                .lists
+                .iter()
+                .map(|l| {
+                    if watchlist::is_plane_alert_list(l) {
+                        String::new()
+                    } else {
+                        watchlist::join_values(&l.values)
+                    }
+                })
+                .collect();
         }
         let mut remove = None;
-        egui::ScrollArea::vertical().id_salt("watch_lists").max_height(360.0).show(ui, |ui| {
-            for (i, l) in self.w.lists.iter_mut().enumerate() {
-                ui.separator();
-                if watchlist::is_plane_alert_list(l) {
-                    // thousands of addresses: a line, not an editor
+        egui::ScrollArea::vertical()
+            .id_salt("watch_lists")
+            .max_height(360.0)
+            .show(ui, |ui| {
+                for (i, l) in self.w.lists.iter_mut().enumerate() {
+                    ui.separator();
+                    if watchlist::is_plane_alert_list(l) {
+                        // thousands of addresses: a line, not an editor
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut l.enabled, &l.name);
+                            ui.weak(format!("{} aircraft", l.values.len()));
+                            if ui.small_button("Remove").clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                        continue;
+                    }
                     ui.horizontal(|ui| {
-                        ui.checkbox(&mut l.enabled, &l.name);
-                        ui.weak(format!("{} aircraft", l.values.len()));
+                        ui.checkbox(&mut l.enabled, "");
+                        ui.text_edit_singleline(&mut l.name);
+                        egui::ComboBox::from_id_salt(("watch_kind", i))
+                            .selected_text(l.kind.name())
+                            .show_ui(ui, |ui| {
+                                for k in WatchKind::ALL {
+                                    ui.selectable_value(&mut l.kind, k, k.name());
+                                }
+                            });
+                        if l.kind == WatchKind::Frequency {
+                            let mut khz = l.tol_hz / 1000.0;
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut khz)
+                                        .range(0.0..=10_000.0)
+                                        .speed(0.5)
+                                        .prefix("within ")
+                                        .suffix(" kHz"),
+                                )
+                                .changed()
+                            {
+                                l.tol_hz = khz * 1000.0;
+                            }
+                        }
                         if ui.small_button("Remove").clicked() {
                             remove = Some(i);
                         }
                     });
-                    continue;
-                }
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut l.enabled, "");
-                    ui.text_edit_singleline(&mut l.name);
-                    egui::ComboBox::from_id_salt(("watch_kind", i)).selected_text(l.kind.name()).show_ui(ui, |ui| {
-                        for k in WatchKind::ALL {
-                            ui.selectable_value(&mut l.kind, k, k.name());
-                        }
-                    });
-                    if l.kind == WatchKind::Frequency {
-                        let mut khz = l.tol_hz / 1000.0;
-                        if ui.add(egui::DragValue::new(&mut khz).range(0.0..=10_000.0).speed(0.5).prefix("within ").suffix(" kHz")).changed() {
-                            l.tol_hz = khz * 1000.0;
-                        }
+                    ui.label("Values (one per line or comma separated; a trailing * is a prefix):");
+                    if ui
+                        .add(
+                            egui::TextEdit::multiline(&mut self.edit_values[i])
+                                .desired_rows(2)
+                                .desired_width(f32::INFINITY),
+                        )
+                        .changed()
+                    {
+                        l.values = watchlist::split_values(&self.edit_values[i]);
                     }
-                    if ui.small_button("Remove").clicked() {
-                        remove = Some(i);
-                    }
-                });
-                ui.label("Values (one per line or comma separated; a trailing * is a prefix):");
-                if ui.add(egui::TextEdit::multiline(&mut self.edit_values[i]).desired_rows(2).desired_width(f32::INFINITY)).changed() {
-                    l.values = watchlist::split_values(&self.edit_values[i]);
                 }
-            }
-        });
+            });
         if let Some(i) = remove {
             self.w.lists.remove(i);
             self.edit_values.remove(i);
@@ -132,19 +166,50 @@ impl WatchPanel {
         ui.horizontal(|ui| {
             ui.label("Same station again after");
             let mut min = s.cooldown_s / 60.0;
-            if ui.add(egui::DragValue::new(&mut min).range(0.0..=1440.0).speed(0.5).suffix(" min")).changed() {
+            if ui
+                .add(
+                    egui::DragValue::new(&mut min)
+                        .range(0.0..=1440.0)
+                        .speed(0.5)
+                        .suffix(" min"),
+                )
+                .changed()
+            {
                 s.cooldown_s = min * 60.0;
             }
         });
-        ui.checkbox(&mut s.quiet_on, "Quiet hours (no alerts, still listed in the history)");
+        ui.checkbox(
+            &mut s.quiet_on,
+            "Quiet hours (no alerts, still listed in the history)",
+        );
         if s.quiet_on {
             ui.horizontal(|ui| {
                 ui.label("From");
-                ui.add(egui::DragValue::new(&mut s.quiet_start_min).range(0..=1439).speed(5).custom_formatter(|v, _| hhmm(v as u32)));
+                ui.add(
+                    egui::DragValue::new(&mut s.quiet_start_min)
+                        .range(0..=1439)
+                        .speed(5)
+                        .custom_formatter(|v, _| hhmm(v as u32)),
+                );
                 ui.label("until");
-                ui.add(egui::DragValue::new(&mut s.quiet_end_min).range(0..=1439).speed(5).custom_formatter(|v, _| hhmm(v as u32)));
+                ui.add(
+                    egui::DragValue::new(&mut s.quiet_end_min)
+                        .range(0..=1439)
+                        .speed(5)
+                        .custom_formatter(|v, _| hhmm(v as u32)),
+                );
                 let mut h = f64::from(s.tz_offset_s) / 3600.0;
-                if ui.add(egui::DragValue::new(&mut h).range(-14.0..=14.0).speed(0.25).prefix("UTC ").custom_formatter(|v, _| format!("{v:+}"))).on_hover_text("Your time zone: local time minus UTC, in hours").changed() {
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut h)
+                            .range(-14.0..=14.0)
+                            .speed(0.25)
+                            .prefix("UTC ")
+                            .custom_formatter(|v, _| format!("{v:+}")),
+                    )
+                    .on_hover_text("Your time zone: local time minus UTC, in hours")
+                    .changed()
+                {
                     s.tz_offset_s = (h * 3600.0) as i32;
                 }
             });
@@ -170,23 +235,29 @@ impl WatchPanel {
             return;
         }
         let row_h = ui.text_style_height(&egui::TextStyle::Body) + 2.0;
-        egui::ScrollArea::both().id_salt("watch_history").max_height(360.0).auto_shrink([false, true]).show_rows(ui, row_h, h.len(), |ui, range| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            egui::Grid::new("watch_history_grid").striped(true).show(ui, |ui| {
-                // the newest first
-                for hit in h.iter().rev().skip(range.start).take(range.len()) {
-                    ui.monospace(clock(hit.time));
-                    ui.label(&hit.list);
-                    ui.label(format!("{} {}", hit.ident, hit.summary));
-                    if hit.delivered {
-                        ui.label(outcome(hit));
-                    } else {
-                        ui.weak(outcome(hit));
-                    }
-                    ui.end_row();
-                }
+        egui::ScrollArea::both()
+            .id_salt("watch_history")
+            .max_height(360.0)
+            .auto_shrink([false, true])
+            .show_rows(ui, row_h, h.len(), |ui, range| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                egui::Grid::new("watch_history_grid")
+                    .striped(true)
+                    .show(ui, |ui| {
+                        // the newest first
+                        for hit in h.iter().rev().skip(range.start).take(range.len()) {
+                            ui.monospace(clock(hit.time));
+                            ui.label(&hit.list);
+                            ui.label(format!("{} {}", hit.ident, hit.summary));
+                            if hit.delivered {
+                                ui.label(outcome(hit));
+                            } else {
+                                ui.weak(outcome(hit));
+                            }
+                            ui.end_row();
+                        }
+                    });
             });
-        });
     }
 }
 
@@ -208,7 +279,14 @@ impl Panel for WatchPanel {
         for ev in decode_events(cx) {
             for a in self.w.process(&ev, now) {
                 if a.hit.delivered && !a.requests.is_empty() {
-                    push_row(&mut self.notes, format!("{} {}: push sending is not in this build", clock(now), a.title));
+                    push_row(
+                        &mut self.notes,
+                        format!(
+                            "{} {}: push sending is not in this build",
+                            clock(now),
+                            a.title
+                        ),
+                    );
                 }
                 for e in &a.errors {
                     push_row(&mut self.notes, format!("{} {e}", clock(now)));
@@ -217,11 +295,20 @@ impl Panel for WatchPanel {
         }
     }
     fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
-        ui.checkbox(&mut self.w.settings.enabled, "Watch for these").on_hover_text("An alert comes when something on a list that is on is heard");
+        ui.checkbox(&mut self.w.settings.enabled, "Watch for these")
+            .on_hover_text("An alert comes when something on a list that is on is heard");
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.tab, Tab::Lists, format!("Lists ({})", self.w.lists.len()));
+            ui.selectable_value(
+                &mut self.tab,
+                Tab::Lists,
+                format!("Lists ({})", self.w.lists.len()),
+            );
             ui.selectable_value(&mut self.tab, Tab::Alerts, "Alerts");
-            ui.selectable_value(&mut self.tab, Tab::History, format!("History ({})", self.w.history_len()));
+            ui.selectable_value(
+                &mut self.tab,
+                Tab::History,
+                format!("History ({})", self.w.history_len()),
+            );
         });
         if !self.status.is_empty() {
             ui.weak(&self.status);
@@ -271,7 +358,11 @@ mod tests {
         let h = q.w.history();
         assert_eq!((h.len(), q.w.history_len()), (1, 1));
         assert_eq!(outcome(&h[0]), "alert shown");
-        let held = watchlist::Hit { delivered: false, why: "quiet hours".into(), ..h[0].clone() };
+        let held = watchlist::Hit {
+            delivered: false,
+            why: "quiet hours".into(),
+            ..h[0].clone()
+        };
         assert_eq!(outcome(&held), "held back: quiet hours");
         assert_eq!(hhmm(8 * 60 + 5), "08:05");
     }

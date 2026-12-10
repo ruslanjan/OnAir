@@ -33,7 +33,13 @@ impl ParamsPanel {
     /// Draw the settings of `mode`. Returns the settings the user changed
     /// this frame, as (key, value).
     /// With `limit`, only the first settings are shown (the Simple view).
-    pub fn ui(&mut self, ui: &mut Ui, mode: ModeId, params: &[Param], limit: Option<usize>) -> Vec<(String, String)> {
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        mode: ModeId,
+        params: &[Param],
+        limit: Option<usize>,
+    ) -> Vec<(String, String)> {
         if self.mode != Some(mode) {
             self.mode = Some(mode);
             self.seen.clear();
@@ -44,29 +50,41 @@ impl ParamsPanel {
             ui.weak("This mode has no settings.");
             return changed;
         }
-        egui::ScrollArea::vertical().id_salt("params-scroll").auto_shrink([false, false]).show(ui, |ui| {
-            egui::Grid::new(("params", mode.0)).num_columns(2).striped(true).show(ui, |ui| {
-                let shown = limit.unwrap_or(params.len()).min(params.len());
-                for p in &params[..shown] {
-                    if self.seen.get(&p.key) != Some(&p.value) {
-                        self.seen.insert(p.key.clone(), p.value.clone());
-                        self.local.insert(p.key.clone(), p.value.clone());
-                    }
-                    let value = self.local.entry(p.key.clone()).or_insert_with(|| p.value.clone());
-                    ui.label(&p.label).on_hover_text(&p.key);
-                    let salt = ("param", mode.0, p.key.as_str());
-                    if param_widget(ui, salt, &p.kind, value) {
-                        changed.push((p.key.clone(), value.clone()));
-                    }
-                    ui.end_row();
+        egui::ScrollArea::vertical()
+            .id_salt("params-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                egui::Grid::new(("params", mode.0))
+                    .num_columns(2)
+                    .striped(true)
+                    .show(ui, |ui| {
+                        let shown = limit.unwrap_or(params.len()).min(params.len());
+                        for p in &params[..shown] {
+                            if self.seen.get(&p.key) != Some(&p.value) {
+                                self.seen.insert(p.key.clone(), p.value.clone());
+                                self.local.insert(p.key.clone(), p.value.clone());
+                            }
+                            let value = self
+                                .local
+                                .entry(p.key.clone())
+                                .or_insert_with(|| p.value.clone());
+                            ui.label(&p.label).on_hover_text(&p.key);
+                            let salt = ("param", mode.0, p.key.as_str());
+                            if param_widget(ui, salt, &p.kind, value) {
+                                changed.push((p.key.clone(), value.clone()));
+                            }
+                            ui.end_row();
+                        }
+                    });
+                if let Some(l) = limit
+                    && params.len() > l
+                {
+                    ui.weak(format!(
+                        "{} more settings in the Advanced view.",
+                        params.len() - l
+                    ));
                 }
             });
-            if let Some(l) = limit
-                && params.len() > l
-            {
-                ui.weak(format!("{} more settings in the Advanced view.", params.len() - l));
-            }
-        });
         changed
     }
 }
@@ -79,7 +97,11 @@ fn slider_span(min: f64, max: f64) -> bool {
 /// The tables as CSV text: one block per table, the title first.
 pub fn tables_csv(tables: &[Arc<TableOut>]) -> String {
     fn cell(t: &str) -> String {
-        if t.contains([',', '"', '\n', '\r']) { format!("\"{}\"", t.replace('"', "\"\"")) } else { t.to_owned() }
+        if t.contains([',', '"', '\n', '\r']) {
+            format!("\"{}\"", t.replace('"', "\"\""))
+        } else {
+            t.to_owned()
+        }
     }
     let mut out = String::new();
     for t in tables {
@@ -100,7 +122,12 @@ pub fn tables_csv(tables: &[Arc<TableOut>]) -> String {
 }
 
 /// One typed widget. Returns true when the value is to be sent.
-fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &ParamKind, value: &mut String) -> bool {
+fn param_widget(
+    ui: &mut Ui,
+    id: impl Hash + Copy + std::fmt::Debug,
+    kind: &ParamKind,
+    value: &mut String,
+) -> bool {
     match kind {
         ParamKind::Bool => {
             let mut b = value == "true";
@@ -145,7 +172,9 @@ fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &Para
             (r.changed() && !r.dragged()) || r.drag_stopped()
         }
         // a few short choices are buttons (as the C++ "6.25 k / 12.5 k / 25 k")
-        ParamKind::Choice(options) if options.len() <= 4 && options.iter().map(String::len).sum::<usize>() <= 36 => {
+        ParamKind::Choice(options)
+            if options.len() <= 4 && options.iter().map(String::len).sum::<usize>() <= 36 =>
+        {
             let before = value.clone();
             ui.push_id(id, |ui| {
                 ui.horizontal(|ui| {
@@ -158,15 +187,21 @@ fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &Para
         }
         ParamKind::Choice(options) => {
             let before = value.clone();
-            egui::ComboBox::from_id_salt(id).selected_text(value.as_str()).show_ui(ui, |ui| {
-                for o in options {
-                    ui.selectable_value(value, o.clone(), o);
-                }
-            });
+            egui::ComboBox::from_id_salt(id)
+                .selected_text(value.as_str())
+                .show_ui(ui, |ui| {
+                    for o in options {
+                        ui.selectable_value(value, o.clone(), o);
+                    }
+                });
             *value != before
         }
         ParamKind::Text => {
-            let r = ui.add(egui::TextEdit::singleline(value).id_salt(id).desired_width(160.0));
+            let r = ui.add(
+                egui::TextEdit::singleline(value)
+                    .id_salt(id)
+                    .desired_width(160.0),
+            );
             r.lost_focus()
         }
     }
@@ -211,7 +246,10 @@ impl TextPanel {
 
     #[cfg(test)]
     pub fn text(&self, channel: &str) -> Option<&str> {
-        self.channels.iter().find(|c| c.0 == channel).map(|c| c.1.as_str())
+        self.channels
+            .iter()
+            .find(|c| c.0 == channel)
+            .map(|c| c.1.as_str())
     }
 
     pub fn ui(&mut self, ui: &mut Ui) {
@@ -239,12 +277,13 @@ impl TextPanel {
         let Some((_, text)) = self.channels.iter().find(|c| c.0 == sel) else {
             return;
         };
-        egui::ScrollArea::vertical().id_salt(("text-scroll", sel.as_str())).auto_shrink([false, false]).stick_to_bottom(true).show(
-            ui,
-            |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(("text-scroll", sel.as_str()))
+            .auto_shrink([false, false])
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
                 ui.add(egui::Label::new(RichText::new(text.as_str()).monospace()).wrap());
-            },
-        );
+            });
     }
 }
 
@@ -274,50 +313,68 @@ pub struct ImagesPanel {
 
 impl ImagesPanel {
     pub fn ui(&mut self, ui: &mut Ui, images: &[Arc<ImageOut>]) {
-        self.textures.retain(|k, _| images.iter().any(|i| &i.key == k));
+        self.textures
+            .retain(|k, _| images.iter().any(|i| &i.key == k));
         if images.is_empty() {
-            ui.weak("No images yet. Weather satellites, SSTV and TV modes show their pictures here.");
+            ui.weak(
+                "No images yet. Weather satellites, SSTV and TV modes show their pictures here.",
+            );
             return;
         }
         let max_side = ui.ctx().input(|i| i.max_texture_side).max(64);
-        egui::ScrollArea::vertical().id_salt("images-scroll").auto_shrink([false, false]).show(ui, |ui| {
-            for img in images {
-                if !img.is_valid() {
-                    continue;
-                }
-                let fresh = self.textures.get(&img.key).is_some_and(|(a, _)| Arc::ptr_eq(a, img));
-                if !fresh {
-                    let color = color_image(img, max_side);
-                    let opts = TextureOptions::LINEAR;
-                    match self.textures.get_mut(&img.key) {
-                        Some((a, tex)) => {
-                            tex.set(color, opts);
-                            *a = img.clone();
-                        }
-                        None => {
-                            let tex = ui.ctx().load_texture(format!("rx-image-{}", img.key), color, opts);
-                            self.textures.insert(img.key.clone(), (img.clone(), tex));
+        egui::ScrollArea::vertical()
+            .id_salt("images-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for img in images {
+                    if !img.is_valid() {
+                        continue;
+                    }
+                    let fresh = self
+                        .textures
+                        .get(&img.key)
+                        .is_some_and(|(a, _)| Arc::ptr_eq(a, img));
+                    if !fresh {
+                        let color = color_image(img, max_side);
+                        let opts = TextureOptions::LINEAR;
+                        match self.textures.get_mut(&img.key) {
+                            Some((a, tex)) => {
+                                tex.set(color, opts);
+                                *a = img.clone();
+                            }
+                            None => {
+                                let tex = ui.ctx().load_texture(
+                                    format!("rx-image-{}", img.key),
+                                    color,
+                                    opts,
+                                );
+                                self.textures.insert(img.key.clone(), (img.clone(), tex));
+                            }
                         }
                     }
+                    let Some((_, tex)) = self.textures.get(&img.key) else {
+                        continue;
+                    };
+                    let mut title = RichText::new(&img.title).strong();
+                    if img.partial {
+                        title = title.italics();
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(title);
+                        ui.weak(format!(
+                            "{} x {}{}",
+                            img.width,
+                            img.height,
+                            if img.partial { ", receiving" } else { "" }
+                        ));
+                    });
+                    let w = ui.available_width().max(32.0);
+                    let size = tex.resolution_vec2();
+                    let scale = (w / size.x.max(1.0)).min(4.0);
+                    ui.image((tex.id(), size * scale));
+                    ui.add_space(6.0);
                 }
-                let Some((_, tex)) = self.textures.get(&img.key) else {
-                    continue;
-                };
-                let mut title = RichText::new(&img.title).strong();
-                if img.partial {
-                    title = title.italics();
-                }
-                ui.horizontal(|ui| {
-                    ui.label(title);
-                    ui.weak(format!("{} x {}{}", img.width, img.height, if img.partial { ", receiving" } else { "" }));
-                });
-                let w = ui.available_width().max(32.0);
-                let size = tex.resolution_vec2();
-                let scale = (w / size.x.max(1.0)).min(4.0);
-                ui.image((tex.id(), size * scale));
-                ui.add_space(6.0);
-            }
-        });
+            });
     }
 }
 
@@ -350,7 +407,9 @@ pub struct TablesPanel {
 impl TablesPanel {
     pub fn ui(&mut self, ui: &mut Ui, tables: &[Arc<TableOut>]) {
         if tables.is_empty() {
-            ui.weak("No tables yet. Modes with lists (aircraft, services, stations) show them here.");
+            ui.weak(
+                "No tables yet. Modes with lists (aircraft, services, stations) show them here.",
+            );
             return;
         }
         let sel = match &self.selected {
@@ -370,28 +429,33 @@ impl TablesPanel {
             return;
         };
         let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
-        let cols = t.columns.len().max(t.rows.iter().map(Vec::len).max().unwrap_or(0));
-        egui::ScrollArea::both().id_salt(("table-scroll", t.key.as_str())).auto_shrink([false, false]).show_rows(
-            ui,
-            row_h,
-            t.rows.len() + 1,
-            |ui, range| {
-                egui::Grid::new(("table", t.key.as_str())).num_columns(cols).striped(true).min_row_height(row_h - 4.0).show(ui, |ui| {
-                    for r in range {
-                        if r == 0 {
-                            for c in &t.columns {
-                                ui.label(RichText::new(c).strong());
+        let cols = t
+            .columns
+            .len()
+            .max(t.rows.iter().map(Vec::len).max().unwrap_or(0));
+        egui::ScrollArea::both()
+            .id_salt(("table-scroll", t.key.as_str()))
+            .auto_shrink([false, false])
+            .show_rows(ui, row_h, t.rows.len() + 1, |ui, range| {
+                egui::Grid::new(("table", t.key.as_str()))
+                    .num_columns(cols)
+                    .striped(true)
+                    .min_row_height(row_h - 4.0)
+                    .show(ui, |ui| {
+                        for r in range {
+                            if r == 0 {
+                                for c in &t.columns {
+                                    ui.label(RichText::new(c).strong());
+                                }
+                            } else if let Some(row) = t.rows.get(r - 1) {
+                                for cell in row {
+                                    ui.label(cell);
+                                }
                             }
-                        } else if let Some(row) = t.rows.get(r - 1) {
-                            for cell in row {
-                                ui.label(cell);
-                            }
+                            ui.end_row();
                         }
-                        ui.end_row();
-                    }
-                });
-            },
-        );
+                    });
+            });
     }
 }
 
@@ -405,10 +469,18 @@ mod tests {
             key: "k".into(),
             title: "Cells".into(),
             columns: vec!["a".into(), "b".into()],
-            rows: vec![vec!["1".into(), "x,y".into()], vec!["say \"hi\"".into(), String::new()]],
+            rows: vec![
+                vec!["1".into(), "x,y".into()],
+                vec!["say \"hi\"".into(), String::new()],
+            ],
         });
-        assert_eq!(tables_csv(&[t]), "Cells\na,b\n1,\"x,y\"\n\"say \"\"hi\"\"\",\n");
-        assert!(slider_span(0.0, 100.0) && !slider_span(0.0, f64::INFINITY) && !slider_span(0.0, 1e9));
+        assert_eq!(
+            tables_csv(&[t]),
+            "Cells\na,b\n1,\"x,y\"\n\"say \"\"hi\"\"\",\n"
+        );
+        assert!(
+            slider_span(0.0, 100.0) && !slider_span(0.0, f64::INFINITY) && !slider_span(0.0, 1e9)
+        );
     }
 
     #[test]
@@ -416,13 +488,19 @@ mod tests {
         let mut t = TextPanel::default();
         let piece = "é".repeat(5000) + "\n"; // 10 001 bytes
         for _ in 0..50 {
-            t.push(vec![TextOut { channel: "rx".into(), text: piece.clone() }]);
+            t.push(vec![TextOut {
+                channel: "rx".into(),
+                text: piece.clone(),
+            }]);
         }
         let s = t.text("rx").unwrap();
         assert!(s.len() <= TEXT_CAP, "{}", s.len());
         assert!(s.starts_with('é'));
         for i in 0..40 {
-            t.push(vec![TextOut { channel: format!("c{i}"), text: "x".into() }]);
+            t.push(vec![TextOut {
+                channel: format!("c{i}"),
+                text: "x".into(),
+            }]);
         }
         assert!(t.channels.len() <= MAX_CHANNELS);
         assert!(t.text("rx").is_none(), "the oldest channel went first");
@@ -430,9 +508,20 @@ mod tests {
 
     #[test]
     fn big_images_shrink_to_the_texture_limit() {
-        let img = ImageOut { key: "k".into(), title: "t".into(), width: 1000, height: 10, rgba: vec![255; 1000 * 10 * 4], partial: false };
+        let img = ImageOut {
+            key: "k".into(),
+            title: "t".into(),
+            width: 1000,
+            height: 10,
+            rgba: vec![255; 1000 * 10 * 4],
+            partial: false,
+        };
         let c = color_image(&img, 256);
-        assert!(c.resolution()[0] <= 256 && c.resolution()[1] >= 1, "{:?}", c.resolution());
+        assert!(
+            c.resolution()[0] <= 256 && c.resolution()[1] >= 1,
+            "{:?}",
+            c.resolution()
+        );
         assert_eq!(color_image(&img, 4096).resolution(), [1000, 10]);
     }
 }

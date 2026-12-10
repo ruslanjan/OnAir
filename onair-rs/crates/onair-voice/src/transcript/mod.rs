@@ -199,7 +199,10 @@ impl TranscriptStore {
         g.next_id += 1;
         g.ver += 1;
         if let Some(p) = &g.path
-            && let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(p)
+            && let Ok(mut f) = std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(p)
         {
             let _ = writeln!(f, "{}", transcript_to_json(&e));
         }
@@ -234,12 +237,11 @@ impl TranscriptStore {
             return Vec::new();
         }
         let g = self.lock();
-        let it = g
-            .v
-            .iter()
-            .rev()
-            .filter(|e| (!cs.is_empty() && e.callsign == cs) || (!rg.is_empty() && e.reg == rg))
-            .cloned();
+        let it =
+            g.v.iter()
+                .rev()
+                .filter(|e| (!cs.is_empty() && e.callsign == cs) || (!rg.is_empty() && e.reg == rg))
+                .cloned();
         if limit > 0 {
             it.take(limit).collect()
         } else {

@@ -53,7 +53,10 @@ mod what;
 
 /// The panels of this package, in menu order.
 pub fn panels() -> Vec<Box<dyn Panel>> {
-    vec![Box::new(TxPanel::default()), Box::new(studio::StudioPanel::default())]
+    vec![
+        Box::new(TxPanel::default()),
+        Box::new(studio::StudioPanel::default()),
+    ]
 }
 
 /// A WAV file read on its own thread: the path and the audio at the voice rate.
@@ -128,13 +131,23 @@ fn modes_with_generator() -> Vec<(&'static str, &'static str, bool)> {
     onair_modes::registry::all()
         .iter()
         .filter(|d| d.generator.is_some() || onair_tx::msg::form(d.info.id.0).is_some())
-        .map(|d| (d.info.id.0, d.info.name, onair_tx::msg::form(d.info.id.0).is_some()))
+        .map(|d| {
+            (
+                d.info.id.0,
+                d.info.name,
+                onair_tx::msg::form(d.info.id.0).is_some(),
+            )
+        })
         .collect()
 }
 
 impl TxPanel {
     fn mode_id(&self, cx: &PanelCtx<'_>) -> ModeId {
-        self.s.mode.as_deref().and_then(onair_modes::registry::lookup).map_or(cx.mode, |d| d.info.id)
+        self.s
+            .mode
+            .as_deref()
+            .and_then(onair_modes::registry::lookup)
+            .map_or(cx.mode, |d| d.info.id)
     }
 
     fn sending(&self) -> bool {
@@ -146,9 +159,17 @@ impl TxPanel {
         build::Spec {
             s: self.s.clone(),
             mode,
-            wav: self.wav_audio.as_ref().filter(|(p, _)| Some(p) == self.s.wav.as_ref()).map(|(_, a)| a.clone()),
+            wav: self
+                .wav_audio
+                .as_ref()
+                .filter(|(p, _)| Some(p) == self.s.wav.as_ref())
+                .map(|(_, a)| a.clone()),
             live: live.then(|| self.live.clone()),
-            dtmf: if live { self.dtmf.clone() } else { Arc::new(DtmfQueue::new()) },
+            dtmf: if live {
+                self.dtmf.clone()
+            } else {
+                Arc::new(DtmfQueue::new())
+            },
             align_utc: live,
         }
     }
@@ -179,43 +200,47 @@ impl TxPanel {
         let (tx, rx): (Sender<Started>, _) = channel();
         self.starting = Some(rx);
         self.message = "starting".into();
-        let spawned = std::thread::Builder::new().name("onair-tx-start".into()).spawn(move || {
-            let r = (|| {
-                let made = build::make(&spec)?;
-                let plan = TxPlan {
-                    target: s.target,
-                    label: made.label.clone(),
-                    lo_hz: center + offset + made.band.0,
-                    hi_hz: center + offset + made.band.1,
-                    power_w: s.power_w,
-                    duration_s: duration,
-                };
-                // a refusal is found before any sink (a radio) is opened
-                safety::check(&safety_cfg, &plan, &[], 0.0).map_err(|e| e.to_string())?;
-                let sink = build::open_sink(&s, center, &made.label)?;
-                let cfg = SessionConfig {
-                    target: s.target,
-                    label: made.label.clone(),
-                    offset_hz: offset,
-                    time_limit_s: duration,
-                    trim_db: s.level_db.clamp(-60.0, 0.0),
-                    audit: Some(audit),
-                    ..SessionConfig::default()
-                };
-                let entry = LogEntry {
-                    utc: crate::format::time_of_day_utc(std::time::SystemTime::now()),
-                    label: made.label.clone(),
-                    what: made.what.clone(),
-                    target: s.target,
-                    mhz: (center + offset) / 1e6,
-                    seconds: 0.0,
-                    ended: String::new(),
-                };
-                let session = onair_tx::start_checked(&safety_cfg, &plan, sink, made.payload, cfg).map_err(|e| e.to_string())?;
-                Ok((session, entry))
-            })();
-            let _ = tx.send(r);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("onair-tx-start".into())
+            .spawn(move || {
+                let r = (|| {
+                    let made = build::make(&spec)?;
+                    let plan = TxPlan {
+                        target: s.target,
+                        label: made.label.clone(),
+                        lo_hz: center + offset + made.band.0,
+                        hi_hz: center + offset + made.band.1,
+                        power_w: s.power_w,
+                        duration_s: duration,
+                    };
+                    // a refusal is found before any sink (a radio) is opened
+                    safety::check(&safety_cfg, &plan, &[], 0.0).map_err(|e| e.to_string())?;
+                    let sink = build::open_sink(&s, center, &made.label)?;
+                    let cfg = SessionConfig {
+                        target: s.target,
+                        label: made.label.clone(),
+                        offset_hz: offset,
+                        time_limit_s: duration,
+                        trim_db: s.level_db.clamp(-60.0, 0.0),
+                        audit: Some(audit),
+                        ..SessionConfig::default()
+                    };
+                    let entry = LogEntry {
+                        utc: crate::format::time_of_day_utc(std::time::SystemTime::now()),
+                        label: made.label.clone(),
+                        what: made.what.clone(),
+                        target: s.target,
+                        mhz: (center + offset) / 1e6,
+                        seconds: 0.0,
+                        ended: String::new(),
+                    };
+                    let session =
+                        onair_tx::start_checked(&safety_cfg, &plan, sink, made.payload, cfg)
+                            .map_err(|e| e.to_string())?;
+                    Ok((session, entry))
+                })();
+                let _ = tx.send(r);
+            });
         if spawned.is_err() {
             self.starting = None;
             self.message = "the start thread could not run".into();
@@ -251,8 +276,13 @@ impl TxPanel {
     /// The top row: the stop that always works, the start, the state.
     fn top_ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         ui.horizontal(|ui| {
-            let stop = egui::Button::new(RichText::new("STOP").strong().color(Color32::WHITE)).fill(Color32::DARK_RED);
-            if ui.add(stop).on_hover_text("Stops every transmission at once (also Esc)").clicked() {
+            let stop = egui::Button::new(RichText::new("STOP").strong().color(Color32::WHITE))
+                .fill(Color32::DARK_RED);
+            if ui
+                .add(stop)
+                .on_hover_text("Stops every transmission at once (also Esc)")
+                .clicked()
+            {
                 self.stop();
             }
             let busy = self.sending();
@@ -260,17 +290,28 @@ impl TxPanel {
             if !ptt && ui.add_enabled(!busy, egui::Button::new("Start")).clicked() {
                 self.start(cx);
             }
-            if ui.button("From the receiver").on_hover_text("The top bar's centre and offset").clicked() {
+            if ui
+                .button("From the receiver")
+                .on_hover_text("The top bar's centre and offset")
+                .clicked()
+            {
                 self.s.center_mhz = cx.center / 1e6;
                 self.s.offset_khz = cx.offset / 1e3;
             }
             let (word, col) = if busy {
-                if self.s.target.is_rf() { ("ON AIR", Color32::LIGHT_RED) } else { ("SENDING (no RF)", Color32::YELLOW) }
+                if self.s.target.is_rf() {
+                    ("ON AIR", Color32::LIGHT_RED)
+                } else {
+                    ("SENDING (no RF)", Color32::YELLOW)
+                }
             } else {
                 ("Idle", ui.visuals().weak_text_color())
             };
             ui.label(RichText::new(word).strong().color(col));
-            ui.label(format!("{:.6} MHz", self.s.center_mhz + self.s.offset_khz / 1e3));
+            ui.label(format!(
+                "{:.6} MHz",
+                self.s.center_mhz + self.s.offset_khz / 1e3
+            ));
         });
     }
 }
@@ -305,8 +346,13 @@ impl Panel for TxPanel {
             ui.separator();
             p.target_ui(ui);
             ui.separator();
-            egui::CollapsingHeader::new("Safety").id_salt("tx_safety").default_open(true).show(ui, |ui| p.safety_ui(ui));
-            egui::CollapsingHeader::new("Presets").id_salt("tx_presets").show(ui, |ui| p.presets_ui(ui));
+            egui::CollapsingHeader::new("Safety")
+                .id_salt("tx_safety")
+                .default_open(true)
+                .show(ui, |ui| p.safety_ui(ui));
+            egui::CollapsingHeader::new("Presets")
+                .id_salt("tx_presets")
+                .show(ui, |ui| p.presets_ui(ui));
         };
         let ptt = |p: &mut TxPanel, cx: &PanelCtx<'_>| {
             if std::mem::take(&mut p.ptt_start) && !p.sending() {
@@ -330,7 +376,8 @@ impl Panel for TxPanel {
             self.status_ui(ui);
         }
         if self.sending() || self.preview.busy() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
     fn save(&self) -> Option<String> {

@@ -105,7 +105,8 @@ impl SttSaved {
         self.days = self.days.clamp(1, 365);
         self.columns &= 0x7f;
         self.cap_style = self.cap_style.clamped();
-        self.cap_modes.retain(|k| CAPTION_STANDARDS.iter().any(|s| s.key == k));
+        self.cap_modes
+            .retain(|k| CAPTION_STANDARDS.iter().any(|s| s.key == k));
     }
 
     pub(super) fn cap_ticked(&self, s: &CaptionStandard) -> bool {
@@ -185,7 +186,14 @@ impl SttHub {
                 s2.add(t);
             }
         })));
-        Arc::new(SttHub { store, tr, cap, track, copy_captions: copy, live: Mutex::new(Live::default()) })
+        Arc::new(SttHub {
+            store,
+            tr,
+            cap,
+            track,
+            copy_captions: copy,
+            live: Mutex::new(Live::default()),
+        })
     }
 
     fn live(&self) -> std::sync::MutexGuard<'_, Live> {
@@ -198,7 +206,9 @@ impl SttHub {
     }
 
     /// The caption source that runs now, the text choice and the look.
-    pub(super) fn captions_now(&self) -> Option<(&'static CaptionStandard, CaptionText, CaptionStyle)> {
+    pub(super) fn captions_now(
+        &self,
+    ) -> Option<(&'static CaptionStandard, CaptionText, CaptionStyle)> {
         let g = self.live();
         g.cap_std.map(|s| (s, g.cap_text, g.cap_style))
     }
@@ -225,7 +235,10 @@ impl SttHub {
         }
         let p = recording.with_extension("srt");
         std::fs::write(&p, srt).ok()?;
-        let _ = std::fs::write(recording.with_extension("vtt"), self.track.vtt(o, 0.0, text));
+        let _ = std::fs::write(
+            recording.with_extension("vtt"),
+            self.track.vtt(o, 0.0, text),
+        );
         Some(p)
     }
 
@@ -246,7 +259,11 @@ impl SttHub {
             Utc::now().stamp(),
             if vtt { "vtt" } else { "srt" }
         ));
-        let body = if vtt { self.track.vtt(0.0, 0.0, text) } else { self.track.srt(0.0, 0.0, text) };
+        let body = if vtt {
+            self.track.vtt(0.0, 0.0, text)
+        } else {
+            self.track.srt(0.0, 0.0, text)
+        };
         std::fs::write(&p, body).map_err(|e| format!("cannot write {}: {e}", p.display()))?;
         Ok(p)
     }
@@ -289,7 +306,8 @@ impl SttRun {
             EngineKind::Custom => s.lang != "en",
             EngineKind::Whisper => {
                 s.lang != "en"
-                    && model_file(&s.model).is_some_and(|f| !onair_voice::models::english_only_file(&f))
+                    && model_file(&s.model)
+                        .is_some_and(|f| !onair_voice::models::english_only_file(&f))
             }
         }
     }
@@ -346,11 +364,16 @@ impl SttRun {
         self.engine_key = key;
         let e: Option<Arc<dyn SpeechEngine>> = match (want, s.engine) {
             (false, _) => None,
-            (true, EngineKind::Whisper) => model_file(&s.model)
-                .map(|f| Arc::new(WhisperCli::new(s.whisper_program.trim(), dir.join(f))) as Arc<dyn SpeechEngine>),
+            (true, EngineKind::Whisper) => model_file(&s.model).map(|f| {
+                Arc::new(WhisperCli::new(s.whisper_program.trim(), dir.join(f)))
+                    as Arc<dyn SpeechEngine>
+            }),
             (true, EngineKind::Custom) => {
                 let args: Vec<&str> = s.custom_args.split_whitespace().collect();
-                Some(Arc::new(ExternalEngine::new(s.custom_program.trim(), &args)))
+                Some(Arc::new(ExternalEngine::new(
+                    s.custom_program.trim(),
+                    &args,
+                )))
             }
         };
         self.hub.tr.set_engine(e.clone());
@@ -366,7 +389,12 @@ impl SttRun {
             channel: channel.into(),
             reject_music: mode == "captions",
         };
-        let ticked = || CAPTION_STANDARDS.iter().filter(|c| s.cap_ticked(c)).flat_map(|c| c.modes.iter());
+        let ticked = || {
+            CAPTION_STANDARDS
+                .iter()
+                .filter(|c| s.cap_ticked(c))
+                .flat_map(|c| c.modes.iter())
+        };
         let mut tr = vec![
             route("airband", s.airband, "airband", "aviation", ""),
             route("marine_vhf", s.marine, "marine", "marine", "Marine VHF"),
@@ -383,7 +411,9 @@ impl SttRun {
         tr.push(route("*", s.other, "audio", "general", "Audio"));
         self.hub.tr.set_routes(tr);
         self.hub.cap.set_routes(cap);
-        self.hub.copy_captions.store(s.enabled && s.other, Ordering::Relaxed);
+        self.hub
+            .copy_captions
+            .store(s.enabled && s.other, Ordering::Relaxed);
     }
 
     /// Each frame; the work is done about once a second. True when the
@@ -415,7 +445,10 @@ impl SttRun {
         let cap_std = caption_standard_of(mode).filter(|c| s.cap && ready && s.cap_ticked(c));
         self.routes(s, s.cap && ready);
         // another station: the cues start again
-        let ctx = (cap_std.map_or(String::new(), |_| mode.to_owned()), if cap_std.is_some() { freq } else { 0.0 });
+        let ctx = (
+            cap_std.map_or(String::new(), |_| mode.to_owned()),
+            if cap_std.is_some() { freq } else { 0.0 },
+        );
         if ctx.0 != self.cap_ctx.0 || (ctx.1 - self.cap_ctx.1).abs() > 1.0 {
             self.hub.track.reset();
             self.cap_ctx = ctx;
@@ -438,19 +471,44 @@ impl SttRun {
     }
 
     /// What the transcription does, in plain words.
-    fn status_line(&self, s: &SttSaved, mode: &str, running: bool, a: &TranscriberStats, b: &TranscriberStats) -> (u8, String) {
+    fn status_line(
+        &self,
+        s: &SttSaved,
+        mode: &str,
+        running: bool,
+        a: &TranscriberStats,
+        b: &TranscriberStats,
+    ) -> (u8, String) {
         if !s.enabled && !s.cap {
             return (0, "Transcription is off.".into());
         }
         if !Self::engine_present(s) {
-            return (2, match s.engine {
-                EngineKind::Whisper => "Model missing: download a speech model (Show settings > Speech model).".into(),
-                EngineKind::Custom => "No speech program: set one (Show settings > Speech model).".into(),
-            });
+            return (
+                2,
+                match s.engine {
+                    EngineKind::Whisper => {
+                        "Model missing: download a speech model (Show settings > Speech model)."
+                            .into()
+                    }
+                    EngineKind::Custom => {
+                        "No speech program: set one (Show settings > Speech model).".into()
+                    }
+                },
+            );
         }
         if !self.program_ok {
-            let p = if s.engine == EngineKind::Whisper { &s.whisper_program } else { &s.custom_program };
-            return (2, format!("The speech program \"{}\" was not found: install it or set its path (Show settings > Speech model).", p.trim()));
+            let p = if s.engine == EngineKind::Whisper {
+                &s.whisper_program
+            } else {
+                &s.custom_program
+            };
+            return (
+                2,
+                format!(
+                    "The speech program \"{}\" was not found: install it or set its path (Show settings > Speech model).",
+                    p.trim()
+                ),
+            );
         }
         if !running {
             return (0, "Waiting for a receiver that plays sound.".into());
@@ -466,7 +524,11 @@ impl SttRun {
             return (2, "This mode is not transcribed: tick 'Audio (transcribe what I am listening to)' in the settings.".into());
         }
         if a.errors + b.errors > 0 && a.kept + b.kept == 0 {
-            let e = if a.error.is_empty() { &b.error } else { &a.error };
+            let e = if a.error.is_empty() {
+                &b.error
+            } else {
+                &a.error
+            };
             return (2, format!("The speech engine failed: {e}"));
         }
         if a.busy || b.busy || a.queued + b.queued > 0 {
@@ -477,8 +539,15 @@ impl SttRun {
         }
         let recent = self.seg_at.is_some_and(|t| t.elapsed().as_secs() < 10);
         if a.segments + b.segments > 0 && a.kept + b.kept == 0 && recent {
-            let why = if a.last_filter.is_empty() { "noise" } else { &a.last_filter };
-            return (0, format!("Speech heard, nothing readable in it yet ({why})"));
+            let why = if a.last_filter.is_empty() {
+                "noise"
+            } else {
+                &a.last_filter
+            };
+            return (
+                0,
+                format!("Speech heard, nothing readable in it yet ({why})"),
+            );
         }
         if !recent {
             return (0, "No speech heard in the last 10 s.".into());

@@ -19,7 +19,16 @@ pub enum Layer {
 }
 
 impl Layer {
-    pub const ALL: [Layer; 8] = [Layer::Aircraft, Layer::Ships, Layer::Aprs, Layer::Sondes, Layer::Drones, Layer::Mesh, Layer::Beacons, Layer::Other];
+    pub const ALL: [Layer; 8] = [
+        Layer::Aircraft,
+        Layer::Ships,
+        Layer::Aprs,
+        Layer::Sondes,
+        Layer::Drones,
+        Layer::Mesh,
+        Layer::Beacons,
+        Layer::Other,
+    ];
 
     /// The stable name for a settings file.
     pub fn key(self) -> &'static str {
@@ -52,7 +61,9 @@ impl Layer {
     /// What the layer holds, for the tooltip.
     pub fn about(self) -> &'static str {
         match self {
-            Layer::Aircraft => "ADS-B, UAT, Mode A/C/S, FLARM, OGN, ADS-L, ACARS, VDL, HFDL, Inmarsat Aero",
+            Layer::Aircraft => {
+                "ADS-B, UAT, Mode A/C/S, FLARM, OGN, ADS-L, ACARS, VDL, HFDL, Inmarsat Aero"
+            }
             Layer::Ships => "AIS, DSC, VDES, NAVTEX",
             Layer::Aprs => "APRS, LoRa APRS, packet radio, CATS",
             Layer::Sondes => "Radiosondes and Horus balloons",
@@ -79,7 +90,10 @@ pub fn layer_of(mode: &str) -> Layer {
         Layer::Beacons
     } else if has(&["mesh", "lorawan"]) {
         Layer::Mesh
-    } else if has(&["adsb", "ads_b", "ads_l", "uat", "mode_a", "mode_s", "flarm", "ogn", "acars", "vdl", "hfdl", "aero"]) {
+    } else if has(&[
+        "adsb", "ads_b", "ads_l", "uat", "mode_a", "mode_s", "flarm", "ogn", "acars", "vdl",
+        "hfdl", "aero",
+    ]) {
         Layer::Aircraft
     } else if m == "ais" || m.starts_with("ais_") || has(&["dsc", "vdes", "navtex"]) {
         Layer::Ships

@@ -9,7 +9,9 @@ use super::stt_hub::*;
 use super::stt_panel::TranscriptsPanel;
 use super::*;
 use onair_voice::captions::{CAPTION_STANDARDS, CaptionSource, CaptionText};
-use onair_voice::models::{DownloadState, SPEECH_MODELS, find_speech_model, model_present, user_speech_models};
+use onair_voice::models::{
+    DownloadState, SPEECH_MODELS, find_speech_model, model_present, user_speech_models,
+};
 use onair_voice::transcribe::TranscriberStats;
 
 #[derive(PartialEq, Clone, Copy, Default)]
@@ -40,8 +42,15 @@ pub(super) const LANGS: [(&str, &str); 16] = [
     ("ja", "日本語"),
 ];
 
-pub(super) const COLUMN_NAMES: [&str; 7] =
-    ["Time (UTC)", "Time (local)", "Channel", "Frequency", "Text", "Aircraft", "Confidence"];
+pub(super) const COLUMN_NAMES: [&str; 7] = [
+    "Time (UTC)",
+    "Time (local)",
+    "Channel",
+    "Frequency",
+    "Text",
+    "Aircraft",
+    "Confidence",
+];
 
 const TIP_AUDIO: &str = "Current receiver audio in other supported modes (FM, AM, amateur, CB, digital voice ...). Airband and Marine VHF use their own source switches.";
 const TIP_PROGRAM: &str = "The whisper.cpp command line program (whisper-cli). Give its name when it is in the PATH, or its full path. RustyAirSDR does not include a speech engine.";
@@ -73,11 +82,14 @@ impl TranscriptsPanel {
             }
         });
         let before = self.s.clone();
-        egui::ScrollArea::vertical().id_salt("stt_settings_scroll").auto_shrink([false, false]).show(ui, |ui| match self.tab {
-            SetTab::Transcription => self.transcription_tab(ui),
-            SetTab::Captions => self.captions_tab(ui),
-            SetTab::Model => self.model_tab(ui),
-        });
+        egui::ScrollArea::vertical()
+            .id_salt("stt_settings_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| match self.tab {
+                SetTab::Transcription => self.transcription_tab(ui),
+                SetTab::Captions => self.captions_tab(ui),
+                SetTab::Model => self.model_tab(ui),
+            });
         if self.s != before {
             self.s.clamp();
             self.run.apply(&self.s);
@@ -95,33 +107,49 @@ impl TranscriptsPanel {
     fn model_selector(&mut self, ui: &mut Ui) {
         self.refresh_models(ui);
         let dir = models_dir();
-        egui::Grid::new("stt_engine_grid").num_columns(2).show(ui, |ui| {
-            let l = ui.label("Engine").id;
-            let name = |e| if e == EngineKind::Whisper { "Whisper" } else { "Other program" };
-            egui::ComboBox::from_id_salt("stt_engine").selected_text(name(self.s.engine)).show_ui(ui, |ui| {
-                for e in [EngineKind::Whisper, EngineKind::Custom] {
-                    ui.selectable_value(&mut self.s.engine, e, name(e));
-                }
-            }).response.labelled_by(l);
-            ui.end_row();
-            if self.s.engine == EngineKind::Whisper {
-                let l = ui.label("Model").id;
-                let cur = if model_present(&dir, &self.s.model) {
-                    self.s.model.trim_start_matches("file:").to_owned()
-                } else {
-                    "none".to_owned()
+        egui::Grid::new("stt_engine_grid")
+            .num_columns(2)
+            .show(ui, |ui| {
+                let l = ui.label("Engine").id;
+                let name = |e| {
+                    if e == EngineKind::Whisper {
+                        "Whisper"
+                    } else {
+                        "Other program"
+                    }
                 };
-                egui::ComboBox::from_id_salt("stt_model").selected_text(cur).show_ui(ui, |ui| {
-                    for m in SPEECH_MODELS.iter().filter(|m| m.installed(&dir)) {
-                        ui.selectable_value(&mut self.s.model, m.id.to_owned(), m.id);
-                    }
-                    for f in &self.user_files {
-                        ui.selectable_value(&mut self.s.model, format!("file:{f}"), f);
-                    }
-                }).response.labelled_by(l);
+                egui::ComboBox::from_id_salt("stt_engine")
+                    .selected_text(name(self.s.engine))
+                    .show_ui(ui, |ui| {
+                        for e in [EngineKind::Whisper, EngineKind::Custom] {
+                            ui.selectable_value(&mut self.s.engine, e, name(e));
+                        }
+                    })
+                    .response
+                    .labelled_by(l);
                 ui.end_row();
-            }
-        });
+                if self.s.engine == EngineKind::Whisper {
+                    let l = ui.label("Model").id;
+                    let cur = if model_present(&dir, &self.s.model) {
+                        self.s.model.trim_start_matches("file:").to_owned()
+                    } else {
+                        "none".to_owned()
+                    };
+                    egui::ComboBox::from_id_salt("stt_model")
+                        .selected_text(cur)
+                        .show_ui(ui, |ui| {
+                            for m in SPEECH_MODELS.iter().filter(|m| m.installed(&dir)) {
+                                ui.selectable_value(&mut self.s.model, m.id.to_owned(), m.id);
+                            }
+                            for f in &self.user_files {
+                                ui.selectable_value(&mut self.s.model, format!("file:{f}"), f);
+                            }
+                        })
+                        .response
+                        .labelled_by(l);
+                    ui.end_row();
+                }
+            });
         if !SttRun::engine_present(&self.s) {
             ui.weak(match self.s.engine {
                 EngineKind::Whisper => "No installed model selected. See Speech model settings.",
@@ -133,13 +161,18 @@ impl TranscriptsPanel {
     fn transcription_tab(&mut self, ui: &mut Ui) {
         section(ui, "Speech engine and model");
         self.model_selector(ui);
-        ui.checkbox(&mut self.s.enabled, "Transcribe speech").on_hover_text("Enable speech recognition for the selected sources.");
+        ui.checkbox(&mut self.s.enabled, "Transcribe speech")
+            .on_hover_text("Enable speech recognition for the selected sources.");
 
         section(ui, "Source");
         ui.add_enabled_ui(self.s.enabled, |ui| {
             ui.checkbox(&mut self.s.airband, "Airband channels");
             ui.checkbox(&mut self.s.marine, "Marine VHF");
-            ui.checkbox(&mut self.s.other, "Audio (transcribe what I am listening to)").on_hover_text(TIP_AUDIO);
+            ui.checkbox(
+                &mut self.s.other,
+                "Audio (transcribe what I am listening to)",
+            )
+            .on_hover_text(TIP_AUDIO);
         });
 
         section(ui, "Table headings");
@@ -160,17 +193,28 @@ impl TranscriptsPanel {
         section(ui, "Translation");
         ui.horizontal(|ui| {
             let l = ui.label("Language").id;
-            let name = LANGS.iter().find(|l| l.0 == self.s.lang).map_or(self.s.lang.as_str(), |l| l.1).to_owned();
-            egui::ComboBox::from_id_salt("stt_lang").selected_text(name).show_ui(ui, |ui| {
-                for (code, name) in LANGS {
-                    ui.selectable_value(&mut self.s.lang, code.to_owned(), name);
-                }
-            }).response.labelled_by(l);
+            let name = LANGS
+                .iter()
+                .find(|l| l.0 == self.s.lang)
+                .map_or(self.s.lang.as_str(), |l| l.1)
+                .to_owned();
+            egui::ComboBox::from_id_salt("stt_lang")
+                .selected_text(name)
+                .show_ui(ui, |ui| {
+                    for (code, name) in LANGS {
+                        ui.selectable_value(&mut self.s.lang, code.to_owned(), name);
+                    }
+                })
+                .response
+                .labelled_by(l);
         });
         let can = SttRun::translation_supported(&self.s);
         // the preference stays when the model cannot translate
         let mut checked = can && self.s.translate;
-        let r = ui.add_enabled(can, egui::Checkbox::new(&mut checked, "Translate to English"));
+        let r = ui.add_enabled(
+            can,
+            egui::Checkbox::new(&mut checked, "Translate to English"),
+        );
         if r.changed() {
             self.s.translate = checked;
         }
@@ -247,7 +291,10 @@ impl TranscriptsPanel {
     fn model_tab(&mut self, ui: &mut Ui) {
         self.refresh_models(ui);
         ui.horizontal(|ui| {
-            for (e, n) in [(EngineKind::Whisper, "Whisper"), (EngineKind::Custom, "Other program")] {
+            for (e, n) in [
+                (EngineKind::Whisper, "Whisper"),
+                (EngineKind::Custom, "Other program"),
+            ] {
                 ui.selectable_value(&mut self.model_page, e, n);
             }
         });
@@ -271,7 +318,8 @@ impl TranscriptsPanel {
         section(ui, "Speech program");
         ui.horizontal(|ui| {
             ui.label("Program");
-            ui.text_edit_singleline(&mut self.s.whisper_program).on_hover_text(TIP_PROGRAM);
+            ui.text_edit_singleline(&mut self.s.whisper_program)
+                .on_hover_text(TIP_PROGRAM);
             if ui.button("Select...").clicked()
                 && let Some(p) = rfd::FileDialog::new().pick_file()
             {
@@ -281,13 +329,22 @@ impl TranscriptsPanel {
         if program_found(&self.s.whisper_program) {
             ui.colored_label(egui::Color32::LIGHT_GREEN, "The program was found.");
         } else {
-            ui.colored_label(ui.visuals().warn_fg_color, "The program was not found. Install whisper.cpp (whisper-cli) or select its file.");
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "The program was not found. Install whisper.cpp (whisper-cli) or select its file.",
+            );
         }
 
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             ui.strong("Models");
-            if ui.small_button("Open folder").on_hover_text(format!("{}\nPut a whisper.cpp model file (ggml-*.bin) here to use it.", dir.display())).clicked()
+            if ui
+                .small_button("Open folder")
+                .on_hover_text(format!(
+                    "{}\nPut a whisper.cpp model file (ggml-*.bin) here to use it.",
+                    dir.display()
+                ))
+                .clicked()
                 && let Err(e) = crate::widgets::codecs::open_folder(&dir)
             {
                 self.note = e;
@@ -295,33 +352,54 @@ impl TranscriptsPanel {
         });
         ui.separator();
         if self.s.enabled && !model_present(&dir, &self.s.model) {
-            ui.colored_label(ui.visuals().warn_fg_color, "No speech model installed or selected.");
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "No speech model installed or selected.",
+            );
         } else if self.s.enabled && self.run.hub.tr.has_engine() {
             ui.colored_label(egui::Color32::LIGHT_GREEN, "Speech model selected.");
         }
         match self.run.dl.state() {
             s @ (DownloadState::Downloading | DownloadState::Verifying) => {
-                let (done, total) = (self.run.dl.done_bytes() as f32, self.run.dl.total_bytes().max(1) as f32);
-                let what = if s == DownloadState::Verifying { "checking".to_owned() } else { self.run.dl.model_id() };
-                ui.add(egui::ProgressBar::new(done / total).text(format!("{what} {:.0} / {:.0} MB", done / 1_048_576.0, total / 1_048_576.0)));
+                let (done, total) = (
+                    self.run.dl.done_bytes() as f32,
+                    self.run.dl.total_bytes().max(1) as f32,
+                );
+                let what = if s == DownloadState::Verifying {
+                    "checking".to_owned()
+                } else {
+                    self.run.dl.model_id()
+                };
+                ui.add(egui::ProgressBar::new(done / total).text(format!(
+                    "{what} {:.0} / {:.0} MB",
+                    done / 1_048_576.0,
+                    total / 1_048_576.0
+                )));
                 if ui.small_button("Cancel").clicked() {
                     self.run.dl.cancel();
                 }
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(300));
             }
             DownloadState::Failed => {
                 ui.colored_label(egui::Color32::LIGHT_RED, self.run.dl.error());
             }
             _ => {}
         }
-        for (title, ids) in [("English-only models", ["tiny.en", "base.en", "small.en"]), ("Multilingual models", ["tiny", "base", "small"])] {
+        for (title, ids) in [
+            ("English-only models", ["tiny.en", "base.en", "small.en"]),
+            ("Multilingual models", ["tiny", "base", "small"]),
+        ] {
             ui.weak(title);
             for m in ids.iter().filter_map(|id| find_speech_model(id)) {
                 ui.horizontal(|ui| {
                     ui.label(format!("{} ({} MB)", m.id, m.mib));
                     if m.installed(&dir) {
                         ui.weak("Installed");
-                    } else if ui.add_enabled(!self.run.dl.busy(), egui::Button::new("Download").small()).clicked() {
+                    } else if ui
+                        .add_enabled(!self.run.dl.busy(), egui::Button::new("Download").small())
+                        .clicked()
+                    {
                         self.ask_model = Some(m);
                     }
                 });
@@ -337,7 +415,14 @@ impl TranscriptsPanel {
 
         section(ui, "Engine information");
         ui.label("Backend: Whisper (the whisper.cpp program, one run for each transmission)");
-        ui.label(format!("Model status: {}", if self.run.hub.tr.has_engine() { "Ready" } else { "Not loaded" }));
+        ui.label(format!(
+            "Model status: {}",
+            if self.run.hub.tr.has_engine() {
+                "Ready"
+            } else {
+                "Not loaded"
+            }
+        ));
         section(ui, "Processing");
         ui.weak(processing(&st));
         if !st.error.is_empty() {

@@ -97,7 +97,11 @@ pub enum TunePlan {
 /// cannot retune (a file) always moves the channel only.
 pub fn tune_plan(target: Hz, center: Hz, rate: f64, can_retune: bool) -> TunePlan {
     let offset = target - center;
-    if !can_retune || !rate.is_finite() || offset.abs() < rate * INSIDE_FRAC { TunePlan::Offset(offset) } else { TunePlan::Center(target) }
+    if !can_retune || !rate.is_finite() || offset.abs() < rate * INSIDE_FRAC {
+        TunePlan::Offset(offset)
+    } else {
+        TunePlan::Center(target)
+    }
 }
 
 #[derive(Default)]
@@ -173,10 +177,22 @@ pub fn paint_center_arrow(painter: &egui::Painter, rect: Rect, x: f32) {
     let (s, top) = (5.0, rect.top());
     let pts = match dir {
         0 => vec![pos2(x - s, top), pos2(x + s, top), pos2(x, top + 1.6 * s)],
-        -1 => vec![pos2(x + 1.6 * s, top + 1.0), pos2(x + 1.6 * s, top + 1.0 + 2.0 * s), pos2(x, top + 1.0 + s)],
-        _ => vec![pos2(x - 1.6 * s, top + 1.0), pos2(x - 1.6 * s, top + 1.0 + 2.0 * s), pos2(x, top + 1.0 + s)],
+        -1 => vec![
+            pos2(x + 1.6 * s, top + 1.0),
+            pos2(x + 1.6 * s, top + 1.0 + 2.0 * s),
+            pos2(x, top + 1.0 + s),
+        ],
+        _ => vec![
+            pos2(x - 1.6 * s, top + 1.0),
+            pos2(x - 1.6 * s, top + 1.0 + 2.0 * s),
+            pos2(x, top + 1.0 + s),
+        ],
     };
-    painter.add(egui::Shape::convex_polygon(pts, CENTER_COLOR, Stroke::new(1.0, Color32::from_black_alpha(160))));
+    painter.add(egui::Shape::convex_polygon(
+        pts,
+        CENTER_COLOR,
+        Stroke::new(1.0, Color32::from_black_alpha(160)),
+    ));
 }
 
 impl SpectrumView {
@@ -202,9 +218,15 @@ impl SpectrumView {
             match floor_and_peak(p.spectrum) {
                 Some((f, pk)) if new => {
                     let (s, w) = auto_ranges(f, pk);
-                    (smooth(&mut self.spec_range, s, 0.2), smooth(&mut self.wf_range, w, 0.2))
+                    (
+                        smooth(&mut self.spec_range, s, 0.2),
+                        smooth(&mut self.wf_range, w, 0.2),
+                    )
                 }
-                _ => (self.spec_range.unwrap_or(p.spec_range), self.wf_range.unwrap_or(p.wf_range)),
+                _ => (
+                    self.spec_range.unwrap_or(p.spec_range),
+                    self.wf_range.unwrap_or(p.wf_range),
+                ),
             }
         } else {
             self.spec_range = None;
@@ -222,12 +244,20 @@ impl SpectrumView {
         let to_points = |s: &[f32]| -> Vec<[f64; 2]> {
             let r = reduce_max(s.get(bins.clone()).unwrap_or(&[]), cols);
             let n = r.len();
-            r.iter().enumerate().filter(|(_, v)| v.is_finite()).map(|(i, &v)| [part.bin_freq(i, n) / 1e6, f64::from(v)]).collect()
+            r.iter()
+                .enumerate()
+                .filter(|(_, v)| v.is_finite())
+                .map(|(i, &v)| [part.bin_freq(i, n) / 1e6, f64::from(v)])
+                .collect()
         };
         let trace = to_points(p.spectrum);
         let peak = (p.peak_hold && self.peak.len() == n && n > 0).then(|| to_points(&self.peak));
         let dark = ui.visuals().dark_mode;
-        let line_color = if dark { Color32::from_rgb(235, 235, 225) } else { Color32::from_rgb(30, 60, 120) };
+        let line_color = if dark {
+            Color32::from_rgb(235, 235, 225)
+        } else {
+            Color32::from_rgb(30, 60, 120)
+        };
         let peak_color = Color32::from_rgb(230, 150, 60);
         let marker = Color32::from_rgba_unmultiplied(120, 170, 255, 50);
         let (b_lo, b_hi) = p.channel_band;
@@ -251,40 +281,80 @@ impl SpectrumView {
             .x_axis_formatter(|m, _| format!("{:.3}", m.value))
             .y_axis_formatter(|m, _| format!("{:.0}", m.value))
             .label_formatter(|hp| {
-                let (HoverPosition::NearDataPoint { position, .. } | HoverPosition::Elsewhere { position }) = hp;
-                Some(format!("{}\n{:.1} dB", format_freq(position.x * 1e6), position.y))
+                let (HoverPosition::NearDataPoint { position, .. }
+                | HoverPosition::Elsewhere { position }) = hp;
+                Some(format!(
+                    "{}\n{:.1} dB",
+                    format_freq(position.x * 1e6),
+                    position.y
+                ))
             })
             .show(ui, |pu| {
                 pu.set_plot_bounds_x(lo..=hi);
                 pu.set_plot_bounds_y(f64::from(spec_range.0)..=f64::from(spec_range.1));
-                pu.span(Span::new("", ch_lo..=ch_hi).fill(marker).border(Stroke::new(1.0, marker.gamma_multiply(2.0))));
+                pu.span(
+                    Span::new("", ch_lo..=ch_hi)
+                        .fill(marker)
+                        .border(Stroke::new(1.0, marker.gamma_multiply(2.0))),
+                );
                 pu.vline(VLine::new("", ch).color(CHANNEL_COLOR).width(1.0));
                 if p.floor_line
                     && let Some((f, _)) = floor_and_peak(p.spectrum)
                 {
-                    pu.hline(HLine::new("noise floor", f64::from(f)).color(Color32::from_rgb(90, 170, 110)).width(1.0));
+                    pu.hline(
+                        HLine::new("noise floor", f64::from(f))
+                            .color(Color32::from_rgb(90, 170, 110))
+                            .width(1.0),
+                    );
                 }
                 if p.labels {
-                    let top = f64::from(spec_range.1) - f64::from(spec_range.1 - spec_range.0) * 0.06;
-                    let text = format!("{}  {}", onair_modes::registry::name(p.mode), format_freq(ch * 1e6));
+                    let top =
+                        f64::from(spec_range.1) - f64::from(spec_range.1 - spec_range.0) * 0.06;
+                    let text = format!(
+                        "{}  {}",
+                        onair_modes::registry::name(p.mode),
+                        format_freq(ch * 1e6)
+                    );
                     pu.text(
-                        Text::new("", PlotPoint::new(ch, top), egui::RichText::new(text).small())
-                            .color(Color32::from_rgb(255, 200, 120))
-                            .anchor(egui::Align2::CENTER_BOTTOM),
+                        Text::new(
+                            "",
+                            PlotPoint::new(ch, top),
+                            egui::RichText::new(text).small(),
+                        )
+                        .color(Color32::from_rgb(255, 200, 120))
+                        .anchor(egui::Align2::CENTER_BOTTOM),
                     );
                 }
                 if let Some(pk) = peak {
-                    pu.line(Line::new("peak", PlotPoints::new(pk)).color(peak_color).width(1.0));
+                    pu.line(
+                        Line::new("peak", PlotPoints::new(pk))
+                            .color(peak_color)
+                            .width(1.0),
+                    );
                 }
-                pu.line(Line::new("spectrum", PlotPoints::new(trace)).color(line_color).width(1.0).fill(floor_y).fill_alpha(0.12));
+                pu.line(
+                    Line::new("spectrum", PlotPoints::new(trace))
+                        .color(line_color)
+                        .width(1.0)
+                        .fill(floor_y)
+                        .fill_alpha(0.12),
+                );
             });
 
         let t = &resp.transform;
         let x0 = t.position_from_point_x(lo);
         let x1 = t.position_from_point_x(hi);
         let rect = resp.response.rect;
-        paint_center_arrow(&ui.painter_at(rect), rect, t.position_from_point_x(p.tuned / 1e6));
-        SpectrumOut { response: resp.response, x_range: (x0, x1), wf_range }
+        paint_center_arrow(
+            &ui.painter_at(rect),
+            rect,
+            t.position_from_point_x(p.tuned / 1e6),
+        );
+        SpectrumOut {
+            response: resp.response,
+            x_range: (x0, x1),
+            wf_range,
+        }
     }
 }
 
@@ -294,7 +364,10 @@ mod tests {
 
     #[test]
     fn band_bins() {
-        let b = Band { center: 100e6, rate: 2e6 };
+        let b = Band {
+            center: 100e6,
+            rate: 2e6,
+        };
         assert_eq!(b.lo(), 99e6);
         assert_eq!(b.hi(), 101e6);
         assert_eq!(b.bin_freq(0, 4), 99.25e6);

@@ -29,7 +29,11 @@ pub fn open_folder(p: &Path) -> Result<(), String> {
     } else {
         "xdg-open"
     };
-    std::process::Command::new(prog).arg(p).spawn().map(|_| ()).map_err(|e| format!("cannot open {}: {e}", p.display()))
+    std::process::Command::new(prog)
+        .arg(p)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("cannot open {}: {e}", p.display()))
 }
 
 /// The status text of one id for the table (also tested).
@@ -63,35 +67,53 @@ impl CodecsWindow {
         ui.add_space(4.0);
         let states = codecs.states();
         ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-            Grid::new("codec-table").striped(true).num_columns(4).show(ui, |ui| {
-                ui.strong("Id");
-                ui.strong("Modes");
-                ui.strong("Status");
-                ui.strong("File");
-                ui.end_row();
-                for st in &states {
-                    let modes = IDS.iter().find(|c| c.id == st.id).map_or("", |c| c.modes);
-                    ui.monospace(st.id);
-                    ui.label(modes);
-                    let t = status_text(&st.status);
-                    let col = match st.status {
-                        Status::Working => egui::Color32::from_rgb(80, 190, 90),
-                        Status::Missing => ui.visuals().weak_text_color(),
-                        _ => egui::Color32::from_rgb(230, 120, 60),
-                    };
-                    ui.label(RichText::new(t).color(col)).on_hover_text(st.line());
-                    let file = st.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| onair_codecs::file_name(st.id));
-                    ui.label(file).on_hover_text(st.searched.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n"));
+            Grid::new("codec-table")
+                .striped(true)
+                .num_columns(4)
+                .show(ui, |ui| {
+                    ui.strong("Id");
+                    ui.strong("Modes");
+                    ui.strong("Status");
+                    ui.strong("File");
                     ui.end_row();
-                }
-            });
+                    for st in &states {
+                        let modes = IDS.iter().find(|c| c.id == st.id).map_or("", |c| c.modes);
+                        ui.monospace(st.id);
+                        ui.label(modes);
+                        let t = status_text(&st.status);
+                        let col = match st.status {
+                            Status::Working => egui::Color32::from_rgb(80, 190, 90),
+                            Status::Missing => ui.visuals().weak_text_color(),
+                            _ => egui::Color32::from_rgb(230, 120, 60),
+                        };
+                        ui.label(RichText::new(t).color(col))
+                            .on_hover_text(st.line());
+                        let file = st
+                            .path
+                            .as_ref()
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_else(|| onair_codecs::file_name(st.id));
+                        ui.label(file).on_hover_text(
+                            st.searched
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        );
+                        ui.end_row();
+                    }
+                });
         });
         for st in &states {
             if !matches!(st.status, Status::Working | Status::Missing) {
                 ui.colored_label(egui::Color32::from_rgb(230, 120, 60), st.line());
             }
             for n in &st.near_misses {
-                ui.label(format!("{}: rename it to {}", n.display(), onair_codecs::file_name(st.id)));
+                ui.label(format!(
+                    "{}: rename it to {}",
+                    n.display(),
+                    onair_codecs::file_name(st.id)
+                ));
             }
             for s in &st.shadowed {
                 ui.weak(format!("{}: ignored copy of {}", s.display(), st.id));
@@ -102,7 +124,11 @@ impl CodecsWindow {
         for d in codecs.dirs() {
             ui.horizontal(|ui| {
                 ui.monospace(d.path.display().to_string());
-                ui.weak(format!("({}{})", d.source, if d.path.is_dir() { "" } else { ", not there" }));
+                ui.weak(format!(
+                    "({}{})",
+                    d.source,
+                    if d.path.is_dir() { "" } else { ", not there" }
+                ));
             });
         }
         ui.weak(format!(
@@ -118,7 +144,8 @@ impl CodecsWindow {
             {
                 *t = p.display().to_string();
             }
-            let apply = ui.button("Use").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+            let apply = ui.button("Use").clicked()
+                || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
             if apply && *t != *extra {
                 *extra = t.trim().to_owned();
                 let d = (!extra.is_empty()).then(|| PathBuf::from(&*extra));
@@ -144,7 +171,10 @@ impl CodecsWindow {
             ui.label(m);
         }
         ui.separator();
-        ui.label(RichText::new("Install helper: build the plug-ins on your computer (outside OnAir)").strong());
+        ui.label(
+            RichText::new("Install helper: build the plug-ins on your computer (outside OnAir)")
+                .strong(),
+        );
         ui.label(
             "Run this in the OnAir source folder, with git, cmake and a C compiler (Windows: MSYS2 with gcc, cmake and ninja). \
              The helper shows a notice and asks before it downloads the codec source.",

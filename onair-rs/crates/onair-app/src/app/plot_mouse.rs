@@ -36,7 +36,11 @@ pub(super) struct Wheel {
 
 pub(super) fn read_wheel(ui: &Ui) -> Wheel {
     ui.input(|i| {
-        let mut w = Wheel { zoom: i.zoom_delta(), shift: i.modifiers.shift, ..Wheel::default() };
+        let mut w = Wheel {
+            zoom: i.zoom_delta(),
+            shift: i.modifiers.shift,
+            ..Wheel::default()
+        };
         let ctrl = i.modifiers.command || i.modifiers.ctrl;
         for e in &i.events {
             if let egui::Event::MouseWheel { unit, delta, .. } = e {
@@ -74,7 +78,9 @@ impl OnAirApp {
             self.geom.scale = Some(rect);
         }
         if !self.can_retune() {
-            resp.on_hover_text("The frequency scale. A radio's centre frequency moves when you drag it.");
+            resp.on_hover_text(
+                "The frequency scale. A radio's centre frequency moves when you drag it.",
+            );
             return;
         }
         if resp.dragged() {
@@ -84,11 +90,21 @@ impl OnAirApp {
         if resp.hovered() || resp.dragged() {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
         }
-        resp.on_hover_text(format!("Drag to move the radio's centre frequency ({})", format_freq(self.s.center)));
+        resp.on_hover_text(format!(
+            "Drag to move the radio's centre frequency ({})",
+            format_freq(self.s.center)
+        ));
     }
 
     /// The mouse on the spectrum or the waterfall: tune, zoom and pan.
-    pub(super) fn plot_mouse(&mut self, ui: &Ui, resp: &Response, band: Band, axis: Axis, max_zoom: f32) {
+    pub(super) fn plot_mouse(
+        &mut self,
+        ui: &Ui,
+        resp: &Response,
+        band: Band,
+        axis: Axis,
+        max_zoom: f32,
+    ) {
         let k = axis.hz_per_px();
         if k <= 0.0 {
             return;
@@ -103,8 +119,11 @@ impl OnAirApp {
             if resp.hovered() {
                 ui.ctx().set_cursor_icon(CursorIcon::Help);
             }
-        } else if (if self.s.prefs.double_click_tunes { resp.double_clicked_by(PointerButton::Primary) } else { resp.clicked_by(PointerButton::Primary) }
-            || resp.dragged_by(PointerButton::Primary))
+        } else if (if self.s.prefs.double_click_tunes {
+            resp.double_clicked_by(PointerButton::Primary)
+        } else {
+            resp.clicked_by(PointerButton::Primary)
+        } || resp.dragged_by(PointerButton::Primary))
             && let Some(p) = resp.interact_pointer_pos()
         {
             self.set_offset(axis.freq(p.x) - band.center);
@@ -117,19 +136,28 @@ impl OnAirApp {
             self.menu_freq = Some(axis.freq(p.x));
         }
         resp.context_menu(|ui| self.plot_menu(ui, band, axis));
-        let mut view = FreqView { zoom: self.s.zoom, pan: self.view_pan };
+        let mut view = FreqView {
+            zoom: self.s.zoom,
+            pan: self.view_pan,
+        };
         if resp.dragged_by(PointerButton::Secondary) || resp.dragged_by(PointerButton::Middle) {
             view = view.panned(band, -f64::from(resp.drag_delta().x) * k, max_zoom);
             ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
         }
         if resp.contains_pointer() {
             let w = read_wheel(ui);
-            let at = ui.input(|i| i.pointer.hover_pos()).map_or(axis.view.center, |p| axis.freq(p.x));
+            let at = ui
+                .input(|i| i.pointer.hover_pos())
+                .map_or(axis.view.center, |p| axis.freq(p.x));
             if w.zoom != 1.0 {
                 view = view.zoom_at(band, w.zoom, at, max_zoom);
             } else if w.shift {
                 let steps = wheel_steps(&mut self.wheel_acc, w.lines, w.points, POINTS_PER_STEP);
-                view = view.panned(band, -f64::from(steps) * PAN_PER_NOTCH * axis.view.rate, max_zoom);
+                view = view.panned(
+                    band,
+                    -f64::from(steps) * PAN_PER_NOTCH * axis.view.rate,
+                    max_zoom,
+                );
             } else {
                 let steps = wheel_steps(&mut self.wheel_acc, w.lines, w.points, POINTS_PER_STEP);
                 if self.s.prefs.wheel_zooms {
@@ -150,7 +178,13 @@ impl OnAirApp {
             return;
         };
         ui.weak(format_freq(freq));
-        if ui.button("Identify signal").on_hover_text("Find out what the signal at this frequency is (the Signal identifier window)").clicked() {
+        if ui
+            .button("Identify signal")
+            .on_hover_text(
+                "Find out what the signal at this frequency is (the Signal identifier window)",
+            )
+            .clicked()
+        {
             self.identify = Some(self.identify_region(self.band(), axis, freq));
             self.open_panel(IDENTIFY_PANEL);
             ui.close();
@@ -168,14 +202,27 @@ impl OnAirApp {
             self.set_offset(freq - band.center);
             ui.close();
         }
-        if ui.add_enabled(self.can_retune(), egui::Button::new("Centre the radio here")).clicked() {
+        if ui
+            .add_enabled(
+                self.can_retune(),
+                egui::Button::new("Centre the radio here"),
+            )
+            .clicked()
+        {
             // the channel stays on the same frequency when it is still in the band
             let keep = band.center + self.s.offset - freq;
             self.s.center = freq.max(0.0).round();
-            self.s.offset = if keep.abs() <= band.rate / 2.0 { keep } else { 0.0 };
+            self.s.offset = if keep.abs() <= band.rate / 2.0 {
+                keep
+            } else {
+                0.0
+            };
             ui.close();
         }
-        if ui.add_enabled(self.s.zoom > 1.0, egui::Button::new("Show the whole band")).clicked() {
+        if ui
+            .add_enabled(self.s.zoom > 1.0, egui::Button::new("Show the whole band"))
+            .clicked()
+        {
             self.s.zoom = 1.0;
             ui.close();
         }

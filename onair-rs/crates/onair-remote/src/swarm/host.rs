@@ -59,7 +59,11 @@ fn one_line(s: &str) -> String {
         if o.len() + c.len_utf8() > 200 {
             break;
         }
-        o.push(if (c as u32) < 0x20 || c == '\u{7f}' { ' ' } else { c });
+        o.push(if (c as u32) < 0x20 || c == '\u{7f}' {
+            ' '
+        } else {
+            c
+        });
     }
     o
 }
@@ -106,7 +110,11 @@ pub fn run_command(h: &dyn SwarmHost, req: &str) -> String {
         },
         "set_mode" => {
             let m = c.args.join(" ");
-            if m.is_empty() { fail("need a mode name") } else { done(h.set_mode(&m)) }
+            if m.is_empty() {
+                fail("need a mode name")
+            } else {
+                done(h.set_mode(&m))
+            }
         }
         "set_gain" => match one_arg(&c, 0.0, 200.0) {
             Some(a) => done(h.set_gain_db(a)),
@@ -138,7 +146,11 @@ pub fn run_command(h: &dyn SwarmHost, req: &str) -> String {
                     return fail("too many slices");
                 }
                 let f: Vec<&str> = l.split('\t').collect();
-                let ab = if f.len() == 2 { parse_double(f[0]).zip(parse_double(f[1])) } else { None };
+                let ab = if f.len() == 2 {
+                    parse_double(f[0]).zip(parse_double(f[1]))
+                } else {
+                    None
+                };
                 let Some((a, b)) = ab.filter(|(a, b)| slice_ok(*a, *b, step)) else {
                     return fail("bad slice");
                 };
@@ -159,7 +171,11 @@ pub fn run_command(h: &dyn SwarmHost, req: &str) -> String {
                 _ => None,
             };
             match since {
-                Some(s) => format!("OK {}\n{}", h.latest_seq(), serialize_msgs(&h.messages_since(s, 200))),
+                Some(s) => format!(
+                    "OK {}\n{}",
+                    h.latest_seq(),
+                    serialize_msgs(&h.messages_since(s, 200))
+                ),
                 None => fail("need an optional sequence number"),
             }
         }
@@ -183,7 +199,13 @@ fn short(reply: &str) -> String {
 
 /// Pooled results: pull what the node decoded after `since` into the merger
 /// (tagged with `node_id`). Returns how many were new.
-pub fn pull_results(rq: Requester<'_>, node_id: &str, since: &mut u64, into: &mut MessageMerger, now_ms: i64) -> Result<usize, String> {
+pub fn pull_results(
+    rq: Requester<'_>,
+    node_id: &str,
+    since: &mut u64,
+    into: &mut MessageMerger,
+    now_ms: i64,
+) -> Result<usize, String> {
     let reply = rq(node_id, &format!("results {since}")).ok_or("no answer")?;
     let head = reply.strip_prefix("OK ").ok_or_else(|| short(&reply))?;
     let latest = parse_u64(head.split('\n').next().unwrap_or("")).ok_or("bad reply")?;
@@ -206,12 +228,20 @@ pub fn pull_results(rq: Requester<'_>, node_id: &str, since: &mut u64, into: &mu
 
 /// Combined map: pull the node's own tracks into the board. Returns how many
 /// were accepted.
-pub fn pull_tracks(rq: Requester<'_>, node_id: &str, into: &mut TrackBoard, now_ms: i64) -> Result<usize, String> {
+pub fn pull_tracks(
+    rq: Requester<'_>,
+    node_id: &str,
+    into: &mut TrackBoard,
+    now_ms: i64,
+) -> Result<usize, String> {
     let reply = rq(node_id, "tracks").ok_or("no answer")?;
     if !reply.starts_with("OK") {
         return Err(short(&reply));
     }
-    Ok(parse_tracks(body_of(&reply), 2000).iter().filter(|t| into.update(&t.kind, &t.id, t.lat, t.lon, node_id, t.time_ms, now_ms)).count())
+    Ok(parse_tracks(body_of(&reply), 2000)
+        .iter()
+        .filter(|t| into.update(&t.kind, &t.id, t.lat, t.lon, node_id, t.time_ms, now_ms))
+        .count())
 }
 
 /// The result of a coordinated scan.
@@ -226,9 +256,20 @@ pub struct ScanOutcome {
 
 /// Split `[lo, hi)` across the nodes, send each node its slices in one
 /// request, and merge the hits. No node is asked twice.
-pub fn coordinate_scan(rq: Requester<'_>, lo: f64, hi: f64, step: f64, caps: &[Cap], tol: f64) -> Result<ScanOutcome, String> {
+pub fn coordinate_scan(
+    rq: Requester<'_>,
+    lo: f64,
+    hi: f64,
+    step: f64,
+    caps: &[Cap],
+    tol: f64,
+) -> Result<ScanOutcome, String> {
     let sr = split_range(lo, hi, caps, step)?;
-    let mut out = ScanOutcome { slices: sr.slices.clone(), uncovered: sr.uncovered, ..Default::default() };
+    let mut out = ScanOutcome {
+        slices: sr.slices.clone(),
+        uncovered: sr.uncovered,
+        ..Default::default()
+    };
     let mut per_node: BTreeMap<&str, Vec<&Slice>> = BTreeMap::new();
     for s in &sr.slices {
         per_node.entry(&s.id).or_default().push(s);
@@ -242,26 +283,39 @@ pub fn coordinate_scan(rq: Requester<'_>, lo: f64, hi: f64, step: f64, caps: &[C
         match rq(id, &body).filter(|r| r.starts_with("OK")) {
             None => {
                 out.failed.push(id.to_string());
-                out.uncovered.extend(slices.iter().map(|s| (s.lo_hz, s.hi_hz)));
+                out.uncovered
+                    .extend(slices.iter().map(|s| (s.lo_hz, s.hi_hz)));
             }
             Some(reply) => {
                 for (f, level) in parse_hits(body_of(&reply), 5000) {
                     // A node cannot report outside the slices it was given.
-                    if slices.iter().any(|s| f >= s.lo_hz - tol && f < s.hi_hz + tol) {
-                        hits.push(Hit { freq_hz: f, level, node_id: id.to_string() });
+                    if slices
+                        .iter()
+                        .any(|s| f >= s.lo_hz - tol && f < s.hi_hz + tol)
+                    {
+                        hits.push(Hit {
+                            freq_hz: f,
+                            level,
+                            node_id: id.to_string(),
+                        });
                     }
                 }
             }
         }
     }
     out.hits = merge_hits(&hits, tol);
-    out.uncovered.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    out.uncovered
+        .sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     Ok(out)
 }
 
 /// Memory sync with one of the user's own nodes: fetch its memories, merge
 /// them into `local` (last write wins) and send the merged list back.
-pub fn sync_memories(rq: Requester<'_>, node_id: &str, local: &mut Vec<Mem>) -> Result<MemMergeStats, String> {
+pub fn sync_memories(
+    rq: Requester<'_>,
+    node_id: &str,
+    local: &mut Vec<Mem>,
+) -> Result<MemMergeStats, String> {
     let reply = rq(node_id, "mem_get").ok_or("no answer")?;
     if !reply.starts_with("OK") {
         return Err(short(&reply));

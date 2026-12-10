@@ -210,7 +210,9 @@ pub fn rows() -> Vec<Row> {
             cat: Category::Radio,
             label: "DC spike",
             keys: "dc spike centre center tune beside remove",
-            differs: |s, d| s.dc_removal != d.dc_removal || s.prefs.dc_remove_only != d.prefs.dc_remove_only,
+            differs: |s, d| {
+                s.dc_removal != d.dc_removal || s.prefs.dc_remove_only != d.prefs.dc_remove_only
+            },
             ui: |ui, s| {
                 crate::prefs::dc_choice(ui, "set-dc", &mut s.dc_removal, &mut s.prefs);
             },

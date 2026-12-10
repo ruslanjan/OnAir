@@ -16,9 +16,11 @@ use super::OnAirApp;
 use super::plot_mouse::read_wheel;
 use crate::format::{format_rate, snap_offset};
 use crate::settings::{MAX_ZOOM, SourceType};
-use crate::widgets::spectrum::{Band, CENTER_COLOR, SpectrumOut, SpectrumParams, TunePlan, paint_center_arrow, tune_plan};
-use crate::widgets::waterfall_scale::paint_scales;
+use crate::widgets::spectrum::{
+    Band, CENTER_COLOR, SpectrumOut, SpectrumParams, TunePlan, paint_center_arrow, tune_plan,
+};
 use crate::widgets::view::{FreqView, bin_range, max_zoom_for};
+use crate::widgets::waterfall_scale::paint_scales;
 use egui::{Align2, Color32, CursorIcon, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
 use onair_core::Hz;
 use onair_engine::{Snapshot, Tap, TapCtx, TapEvent, TapMask};
@@ -104,7 +106,11 @@ impl Axis {
     }
     pub fn x(&self, freq: Hz) -> f32 {
         let k = self.hz_per_px();
-        if k > 0.0 { self.x0 + ((freq - self.view.lo()) / k) as f32 } else { self.x0 }
+        if k > 0.0 {
+            self.x0 + ((freq - self.view.lo()) / k) as f32
+        } else {
+            self.x0
+        }
     }
 }
 
@@ -124,7 +130,11 @@ pub(super) struct Geom {
 impl OnAirApp {
     /// The view of the frequency axis (zoom of the settings, pan of this run).
     fn view(&self, band: Band, bins: usize) -> FreqView {
-        FreqView { zoom: self.s.zoom, pan: self.view_pan }.clamped(band, max_zoom_for(bins, MAX_ZOOM))
+        FreqView {
+            zoom: self.s.zoom,
+            pan: self.view_pan,
+        }
+        .clamped(band, max_zoom_for(bins, MAX_ZOOM))
     }
 
     pub(super) fn set_view(&mut self, v: FreqView) {
@@ -134,7 +144,10 @@ impl OnAirApp {
 
     /// True when the source is a radio (its centre frequency can move).
     pub(super) fn can_retune(&self) -> bool {
-        !matches!(self.s.source.kind, SourceType::File | SourceType::TestSignal)
+        !matches!(
+            self.s.source.kind,
+            SourceType::File | SourceType::TestSignal
+        )
     }
 
     /// Move the channel by `steps` tuning steps. At the edge of the band a
@@ -161,7 +174,11 @@ impl OnAirApp {
             return;
         }
         let band = self.band();
-        let center = if self.can_retune() && self.s.center.is_finite() && self.s.center > 0.0 { self.s.center } else { band.center };
+        let center = if self.can_retune() && self.s.center.is_finite() && self.s.center > 0.0 {
+            self.s.center
+        } else {
+            band.center
+        };
         let step = if snap { self.s.step() } else { 0.0 };
         match tune_plan(target, center, band.rate, self.can_retune()) {
             TunePlan::Offset(o) => {
@@ -179,8 +196,15 @@ impl OnAirApp {
     /// the radio goes there, else the centre of the samples.
     fn display_center(&self, data: Band) -> Hz {
         let want = self.s.center;
-        let going = self.sent.center != Some(want) || self.last_center_send.is_some_and(|t| t.elapsed() < RETUNE_TIME);
-        if self.can_retune() && self.snap.running && going && want.is_finite() && want > 0.0 { want } else { data.center }
+        let going = self.sent.center != Some(want)
+            || self
+                .last_center_send
+                .is_some_and(|t| t.elapsed() < RETUNE_TIME);
+        if self.can_retune() && self.snap.running && going && want.is_finite() && want > 0.0 {
+            want
+        } else {
+            data.center
+        }
     }
 
     /// Keep the waterfall history at its frequencies when the radio's centre
@@ -211,7 +235,11 @@ impl OnAirApp {
             let text = if !st.text.is_empty() {
                 st.text.clone()
             } else if snap.running {
-                if st.locked { "locked".to_owned() } else { "looking for a signal".to_owned() }
+                if st.locked {
+                    "locked".to_owned()
+                } else {
+                    "looking for a signal".to_owned()
+                }
             } else {
                 "stopped".to_owned()
             };
@@ -267,22 +295,45 @@ impl OnAirApp {
         ui.spacing_mut().slider_width = h;
         ui.vertical_centered(|ui| {
             ui.weak("Zoom");
-            let rz = ui.add(egui::Slider::new(&mut self.s.zoom, 1.0..=MAX_ZOOM).vertical().logarithmic(true).show_value(false));
+            let rz = ui.add(
+                egui::Slider::new(&mut self.s.zoom, 1.0..=MAX_ZOOM)
+                    .vertical()
+                    .logarithmic(true)
+                    .show_value(false),
+            );
             let notches = slider_wheel(ui, &rz);
             if notches != 0.0 {
                 self.s.zoom = (self.s.zoom * ZOOM_PER_NOTCH.powf(notches)).clamp(1.0, MAX_ZOOM);
             }
-            rz.on_hover_text(format!("Zoom x{:.1}. Ctrl + wheel on the spectrum zooms around the pointer.", self.s.zoom));
+            rz.on_hover_text(format!(
+                "Zoom x{:.1}. Ctrl + wheel on the spectrum zooms around the pointer.",
+                self.s.zoom
+            ));
             // with automatic levels the sliders start from the levels on the screen
-            let shown = self.spectrum.shown_range().unwrap_or((self.s.spec_min_db, self.s.spec_max_db));
-            let (mut lo, mut hi) = if self.s.auto_range { shown } else { (self.s.spec_min_db, self.s.spec_max_db) };
+            let shown = self
+                .spectrum
+                .shown_range()
+                .unwrap_or((self.s.spec_min_db, self.s.spec_max_db));
+            let (mut lo, mut hi) = if self.s.auto_range {
+                shown
+            } else {
+                (self.s.spec_min_db, self.s.spec_max_db)
+            };
             ui.weak("Max");
             let r1 = ui
-                .add(egui::Slider::new(&mut hi, -150.0..=20.0).vertical().show_value(false))
+                .add(
+                    egui::Slider::new(&mut hi, -150.0..=20.0)
+                        .vertical()
+                        .show_value(false),
+                )
                 .on_hover_text(format!("Top of the spectrum: {hi:.0} dB"));
             ui.weak("Min");
             let r2 = ui
-                .add(egui::Slider::new(&mut lo, -200.0..=0.0).vertical().show_value(false))
+                .add(
+                    egui::Slider::new(&mut lo, -200.0..=0.0)
+                        .vertical()
+                        .show_value(false),
+                )
                 .on_hover_text(format!("Bottom of the spectrum: {lo:.0} dB"));
             #[cfg(test)]
             {
@@ -306,7 +357,11 @@ impl OnAirApp {
                 self.s.wf_max_db = hi - pad;
                 self.s.wf_min_db = lo + pad;
             }
-            if ui.selectable_label(self.s.auto_range, "auto").on_hover_text("The levels follow the noise floor").clicked() {
+            if ui
+                .selectable_label(self.s.auto_range, "auto")
+                .on_hover_text("The levels follow the noise floor")
+                .clicked()
+            {
                 self.s.auto_range = !self.s.auto_range;
             }
         });
@@ -317,7 +372,10 @@ impl OnAirApp {
         // is going to (the same, but for the time of a retune). The picture
         // is drawn at its true frequencies, so it moves with a drag at once.
         let data = self.band();
-        let band = Band { center: self.display_center(data), rate: data.rate };
+        let band = Band {
+            center: self.display_center(data),
+            rate: data.rate,
+        };
         let snap = Arc::clone(&self.snap);
         self.state_line(ui);
         ui.separator();
@@ -339,44 +397,54 @@ impl OnAirApp {
         let frac = self.s.spec_frac.clamp(0.15, 0.85);
         let spec_h = ((full_h - DIVIDER_H) * frac).max(80.0);
         ui.horizontal_top(|ui| {
-            ui.allocate_ui_with_layout(vec2(plot_w, full_h), egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let out = self.spectrum.ui(
-                    ui,
-                    &SpectrumParams {
-                        spectrum: &snap.spectrum,
-                        seq: snap.spectrum_seq,
-                        band: data,
-                        tuned: band.center,
+            ui.allocate_ui_with_layout(
+                vec2(plot_w, full_h),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let out = self.spectrum.ui(
+                        ui,
+                        &SpectrumParams {
+                            spectrum: &snap.spectrum,
+                            seq: snap.spectrum_seq,
+                            band: data,
+                            tuned: band.center,
+                            view: vis,
+                            mode: self.s.mode,
+                            channel_band: self.channel_band(),
+                            offset: self.s.offset,
+                            peak_hold: self.s.peak_hold,
+                            auto_range: self.s.auto_range,
+                            spec_range: (self.s.spec_min_db, self.s.spec_max_db),
+                            wf_range: (self.s.wf_min_db, self.s.wf_max_db),
+                            height: spec_h,
+                            labels: self.s.show_labels,
+                            grid: !self.s.prefs.hide_grid,
+                            floor_line: self.s.prefs.floor_line,
+                        },
+                    );
+                    let axis = Axis {
                         view: vis,
-                        mode: self.s.mode,
-                        channel_band: self.channel_band(),
-                        offset: self.s.offset,
-                        peak_hold: self.s.peak_hold,
-                        auto_range: self.s.auto_range,
-                        spec_range: (self.s.spec_min_db, self.s.spec_max_db),
-                        wf_range: (self.s.wf_min_db, self.s.wf_max_db),
-                        height: spec_h,
-                        labels: self.s.show_labels,
-                        grid: !self.s.prefs.hide_grid,
-                        floor_line: self.s.prefs.floor_line,
-                    },
-                );
-                let axis = Axis { view: vis, x0: out.x_range.0, x1: out.x_range.1 };
-                #[cfg(test)]
-                {
-                    self.geom.view = Some(vis);
-                    self.geom.x = out.x_range;
-                    self.geom.spectrum = Some(out.response.rect);
-                }
-                self.scale_drag(ui, &out, axis);
-                self.plot_mouse(ui, &out.response, band, axis, max_zoom);
-                self.divider(ui, plot_w, full_h);
-                self.waterfall_area(ui, &snap, data, band, axis, max_zoom, &out);
-            });
-            ui.allocate_ui_with_layout(vec2(slider_w, full_h), egui::Layout::top_down(egui::Align::Center), |ui| {
-                self.level_sliders(ui, full_h)
-            });
+                        x0: out.x_range.0,
+                        x1: out.x_range.1,
+                    };
+                    #[cfg(test)]
+                    {
+                        self.geom.view = Some(vis);
+                        self.geom.x = out.x_range;
+                        self.geom.spectrum = Some(out.response.rect);
+                    }
+                    self.scale_drag(ui, &out, axis);
+                    self.plot_mouse(ui, &out.response, band, axis, max_zoom);
+                    self.divider(ui, plot_w, full_h);
+                    self.waterfall_area(ui, &snap, data, band, axis, max_zoom, &out);
+                },
+            );
+            ui.allocate_ui_with_layout(
+                vec2(slider_w, full_h),
+                egui::Layout::top_down(egui::Align::Center),
+                |ui| self.level_sliders(ui, full_h),
+            );
         });
     }
 
@@ -398,25 +466,63 @@ impl OnAirApp {
             ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
         }
         let v = ui.visuals();
-        let color = if active { v.widgets.hovered.fg_stroke.color } else { v.widgets.noninteractive.bg_stroke.color };
+        let color = if active {
+            v.widgets.hovered.fg_stroke.color
+        } else {
+            v.widgets.noninteractive.bg_stroke.color
+        };
         let c = rect.center();
-        ui.painter().line_segment([pos2(c.x - 24.0, c.y), pos2(c.x + 24.0, c.y)], Stroke::new(if active { 3.0 } else { 2.0 }, color));
-        resp.on_hover_text("Drag to give the spectrum or the waterfall more room. Double-click for the default.");
+        ui.painter().line_segment(
+            [pos2(c.x - 24.0, c.y), pos2(c.x + 24.0, c.y)],
+            Stroke::new(if active { 3.0 } else { 2.0 }, color),
+        );
+        resp.on_hover_text(
+            "Drag to give the spectrum or the waterfall more room. Double-click for the default.",
+        );
     }
 
     /// The waterfall, lined up with the plot's frequency axis.
     #[allow(clippy::too_many_arguments)]
-    fn waterfall_area(&mut self, ui: &mut Ui, snap: &Snapshot, data: Band, band: Band, axis: Axis, max_zoom: f32, out: &SpectrumOut) {
+    fn waterfall_area(
+        &mut self,
+        ui: &mut Ui,
+        snap: &Snapshot,
+        data: Band,
+        band: Band,
+        axis: Axis,
+        max_zoom: f32,
+        out: &SpectrumOut,
+    ) {
         let avail = ui.available_rect_before_wrap();
-        let rect = Rect::from_min_max(pos2(axis.x0.max(avail.left()), avail.top()), pos2(axis.x1.min(avail.right()), avail.bottom()));
+        let rect = Rect::from_min_max(
+            pos2(axis.x0.max(avail.left()), avail.top()),
+            pos2(axis.x1.min(avail.right()), avail.bottom()),
+        );
         ui.allocate_rect(avail, Sense::hover());
         self.follow_waterfall(data);
         self.waterfall.feed(&snap.spectrum, snap.spectrum_seq);
-        let part = |f: Hz| if data.rate > 0.0 { (f - data.lo()) / data.rate } else { 0.0 };
+        let part = |f: Hz| {
+            if data.rate > 0.0 {
+                (f - data.lo()) / data.rate
+            } else {
+                0.0
+            }
+        };
         let view = (part(axis.view.lo()), part(axis.view.hi()));
-        self.waterfall.paint(ui, rect, view, self.s.colormap, out.wf_range.0, out.wf_range.1);
+        self.waterfall.paint(
+            ui,
+            rect,
+            view,
+            self.s.colormap,
+            out.wf_range.0,
+            out.wf_range.1,
+        );
 
-        let resp = ui.interact(rect, ui.make_persistent_id("waterfall"), Sense::click_and_drag());
+        let resp = ui.interact(
+            rect,
+            ui.make_persistent_id("waterfall"),
+            Sense::click_and_drag(),
+        );
         #[cfg(test)]
         {
             self.geom.waterfall = Some(rect);
@@ -430,16 +536,32 @@ impl OnAirApp {
         let marker = Color32::from_rgba_unmultiplied(255, 255, 255, 90);
         for f in [channel + lo, channel + hi] {
             let x = axis.x(f);
-            painter.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.0, marker));
+            painter.line_segment(
+                [pos2(x, rect.top()), pos2(x, rect.bottom())],
+                Stroke::new(1.0, marker),
+            );
         }
         paint_center_arrow(&painter, rect, axis.x(band.center));
-        paint_scales(&painter, rect, self.s.colormap, out.wf_range, super::SPECTRUM_FPS, ui.ctx().pixels_per_point());
+        paint_scales(
+            &painter,
+            rect,
+            self.s.colormap,
+            out.wf_range,
+            super::SPECTRUM_FPS,
+            ui.ctx().pixels_per_point(),
+        );
         if !snap.running {
             let msg = match (self.engine.is_ok(), self.engine.error()) {
                 (false, Some(_)) => "No engine. Press Start to try again.",
                 _ => "Stopped. Press Start.",
             };
-            painter.text(rect.center(), Align2::CENTER_CENTER, msg, egui::FontId::proportional(16.0), Color32::from_gray(170));
+            painter.text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                msg,
+                egui::FontId::proportional(16.0),
+                Color32::from_gray(170),
+            );
         }
     }
 }
@@ -450,7 +572,11 @@ pub(super) struct TestAxis(Axis);
 
 #[cfg(test)]
 pub(super) fn test_axis(view: Band, x: (f32, f32)) -> TestAxis {
-    TestAxis(Axis { view, x0: x.0, x1: x.1 })
+    TestAxis(Axis {
+        view,
+        x0: x.0,
+        x1: x.1,
+    })
 }
 
 #[cfg(test)]

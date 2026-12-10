@@ -7,7 +7,10 @@
 //! packet is accepted only from a private address on the subnet of one of
 //! this computer's interfaces. The packet carries the announce text only.
 
-use super::announce::{Announce, MAX_ANNOUNCE_BYTES, Node, NodeTable, TableResult, encode_announce, is_private_ipv4, on_local_subnet, parse_announce};
+use super::announce::{
+    Announce, MAX_ANNOUNCE_BYTES, Node, NodeTable, TableResult, encode_announce, is_private_ipv4,
+    on_local_subnet, parse_announce,
+};
 use socket2::{Domain, Protocol, Socket, Type};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,8 +39,15 @@ pub fn private_interfaces() -> Vec<IfaceAddr> {
             continue;
         }
         if let if_addrs::IfAddr::V4(a) = &i.addr {
-            let f = IfaceAddr { ip: u32::from(a.ip), mask: u32::from(a.netmask) };
-            if is_private_ipv4(f.ip) && (f.ip >> 24) != 127 && on_local_subnet(f.ip, f.ip, f.mask) && !v.contains(&f) {
+            let f = IfaceAddr {
+                ip: u32::from(a.ip),
+                mask: u32::from(a.netmask),
+            };
+            if is_private_ipv4(f.ip)
+                && (f.ip >> 24) != 127
+                && on_local_subnet(f.ip, f.ip, f.mask)
+                && !v.contains(&f)
+            {
                 v.push(f);
             }
         }
@@ -83,12 +93,17 @@ fn lock(m: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
 }
 
 fn open_rx(ifs: &[IfaceAddr]) -> Result<UdpSocket, String> {
-    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).map_err(|_| "cannot open sockets")?;
+    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
+        .map_err(|_| "cannot open sockets")?;
     let _ = s.set_reuse_address(true);
     #[cfg(all(unix, not(any(target_os = "solaris", target_os = "illumos"))))]
     let _ = s.set_reuse_port(true);
-    s.bind(&SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT)).into()).map_err(|_| "cannot listen on the swarm port")?;
-    let joined = ifs.iter().filter(|f| s.join_multicast_v4(&GROUP, &Ipv4Addr::from(f.ip)).is_ok()).count();
+    s.bind(&SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT)).into())
+        .map_err(|_| "cannot listen on the swarm port")?;
+    let joined = ifs
+        .iter()
+        .filter(|f| s.join_multicast_v4(&GROUP, &Ipv4Addr::from(f.ip)).is_ok())
+        .count();
     if joined == 0 {
         return Err("cannot join the multicast group".into());
     }
@@ -97,16 +112,25 @@ fn open_rx(ifs: &[IfaceAddr]) -> Result<UdpSocket, String> {
 }
 
 fn open_tx() -> Result<Socket, String> {
-    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).map_err(|_| "cannot open sockets")?;
+    let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
+        .map_err(|_| "cannot open sockets")?;
     // TTL 1: the packet never leaves the local network.
-    s.set_multicast_ttl_v4(1).map_err(|_| "cannot set the multicast TTL")?;
+    s.set_multicast_ttl_v4(1)
+        .map_err(|_| "cannot set the multicast TTL")?;
     let _ = s.set_multicast_loop_v4(false);
     Ok(s)
 }
 
 impl SwarmNet {
     pub fn new() -> SwarmNet {
-        SwarmNet { shared: Arc::new(Mutex::new(Shared { table: NodeTable::new(""), st: NetStats::default() })), stop: Arc::new(AtomicBool::new(false)), th: None }
+        SwarmNet {
+            shared: Arc::new(Mutex::new(Shared {
+                table: NodeTable::new(""),
+                st: NetStats::default(),
+            })),
+            stop: Arc::new(AtomicBool::new(false)),
+            th: None,
+        }
     }
 
     /// Start announcing and listening. An error when no private interface
@@ -122,11 +146,17 @@ impl SwarmNet {
         {
             let mut g = lock(&self.shared);
             g.table = NodeTable::new(own_id);
-            g.st = NetStats { running: true, interfaces: ifs.len(), ..Default::default() };
+            g.st = NetStats {
+                running: true,
+                interfaces: ifs.len(),
+                ..Default::default()
+            };
         }
         self.stop = Arc::new(AtomicBool::new(false));
         let (shared, stop) = (self.shared.clone(), self.stop.clone());
-        let th = std::thread::Builder::new().name("swarm-discovery".into()).spawn(move || run(rx, tx, ifs, announce, shared, stop));
+        let th = std::thread::Builder::new()
+            .name("swarm-discovery".into())
+            .spawn(move || run(rx, tx, ifs, announce, shared, stop));
         self.th = Some(th.map_err(|e| format!("cannot start the discovery thread: {e}"))?);
         Ok(())
     }
@@ -155,7 +185,14 @@ impl Drop for SwarmNet {
     }
 }
 
-fn run(rx: UdpSocket, tx: Socket, ifs: Vec<IfaceAddr>, announce: AnnounceFn, shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>) {
+fn run(
+    rx: UdpSocket,
+    tx: Socket,
+    ifs: Vec<IfaceAddr>,
+    announce: AnnounceFn,
+    shared: Arc<Mutex<Shared>>,
+    stop: Arc<AtomicBool>,
+) {
     let t0 = Instant::now();
     let now_ms = || t0.elapsed().as_millis() as i64;
     let to: socket2::SockAddr = SocketAddr::V4(SocketAddrV4::new(GROUP, PORT)).into();
@@ -168,7 +205,9 @@ fn run(rx: UdpSocket, tx: Socket, ifs: Vec<IfaceAddr>, announce: AnnounceFn, sha
             let pkt = encode_announce(&announce());
             let mut sent = 0;
             for f in &ifs {
-                if tx.set_multicast_if_v4(&Ipv4Addr::from(f.ip)).is_ok() && tx.send_to(pkt.as_bytes(), &to).is_ok() {
+                if tx.set_multicast_if_v4(&Ipv4Addr::from(f.ip)).is_ok()
+                    && tx.send_to(pkt.as_bytes(), &to).is_ok()
+                {
                     sent += 1;
                 }
             }
@@ -183,7 +222,11 @@ fn run(rx: UdpSocket, tx: Socket, ifs: Vec<IfaceAddr>, announce: AnnounceFn, sha
             continue;
         };
         let src = u32::from(*from.ip());
-        let parsed = if n <= MAX_ANNOUNCE_BYTES { parse_announce(&buf[..n]).ok() } else { None };
+        let parsed = if n <= MAX_ANNOUNCE_BYTES {
+            parse_announce(&buf[..n]).ok()
+        } else {
+            None
+        };
         let mut g = lock(&shared);
         let Some(a) = parsed else {
             g.st.rejected += 1;

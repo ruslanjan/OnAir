@@ -26,7 +26,11 @@ impl OperatePanel {
     pub(super) fn page_ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let now = now_utc();
         if let Some((call, grid)) = self.hub.borrow_mut().picked.take() {
-            self.sel = Some(Row { call, grid, ..Row::default() });
+            self.sel = Some(Row {
+                call,
+                grid,
+                ..Row::default()
+            });
         }
         self.keys(ui, now);
         if self.s.mode == SlotMode::Wspr {
@@ -34,7 +38,9 @@ impl OperatePanel {
         } else {
             self.tx_controls(ui, now);
         }
-        egui::CollapsingHeader::new("Transmit output").id_salt("ham_out").show(ui, |ui| self.out_ui(ui));
+        egui::CollapsingHeader::new("Transmit output")
+            .id_salt("ham_out")
+            .show(ui, |ui| self.out_ui(ui));
         if !self.hub.borrow().log_saved {
             ui.label(
                 RichText::new("The log has no file: open or make one on the Log page, or the QSOs are lost when the app closes.").weak(),
@@ -42,9 +48,21 @@ impl OperatePanel {
         }
         ui.horizontal(|ui| {
             if self.s.mode == SlotMode::Wspr {
-                ui.label(format!("State: {}", if self.beacon.active() { "Beacon running" } else { "Beacon off" }));
+                ui.label(format!(
+                    "State: {}",
+                    if self.beacon.active() {
+                        "Beacon running"
+                    } else {
+                        "Beacon off"
+                    }
+                ));
             } else {
-                ui.label(format!("State: {} {}   Logged: {}", self.eng.state().text(), self.eng.dx_call(), self.logged));
+                ui.label(format!(
+                    "State: {} {}   Logged: {}",
+                    self.eng.state().text(),
+                    self.eng.dx_call(),
+                    self.logged
+                ));
             }
         });
         self.timeline(ui, now);
@@ -60,7 +78,9 @@ impl OperatePanel {
                 self.decode_list(ui, cx, now);
             });
             ui.separator();
-            ui.allocate_ui(egui::vec2(right, ui.available_height()), |ui| self.qso_box(ui, now));
+            ui.allocate_ui(egui::vec2(right, ui.available_height()), |ui| {
+                self.qso_box(ui, now)
+            });
         });
     }
 
@@ -73,7 +93,13 @@ impl OperatePanel {
         }
         let (esc, f4, f6, f7, enter) = ui.input(|i| {
             use egui::Key::*;
-            (i.key_pressed(Escape), i.key_pressed(F4), i.key_pressed(F6), i.key_pressed(F7), i.key_pressed(Enter))
+            (
+                i.key_pressed(Escape),
+                i.key_pressed(F4),
+                i.key_pressed(F6),
+                i.key_pressed(F7),
+                i.key_pressed(Enter),
+            )
         });
         if esc {
             self.halt();
@@ -113,19 +139,36 @@ impl OperatePanel {
         ui.horizontal_wrapped(|ui| {
             ui.label("TX Hz");
             let busy = self.eng.active();
-            let mut hz = if busy { self.eng.cfg.tx_hz } else { self.s.qso.tx_hz };
-            if ui.add(egui::DragValue::new(&mut hz).range(200.0..=3000.0).speed(5.0)).changed() {
+            let mut hz = if busy {
+                self.eng.cfg.tx_hz
+            } else {
+                self.s.qso.tx_hz
+            };
+            if ui
+                .add(
+                    egui::DragValue::new(&mut hz)
+                        .range(200.0..=3000.0)
+                        .speed(5.0),
+                )
+                .changed()
+            {
                 self.s.qso.tx_hz = hz;
                 self.eng.cfg.tx_hz = hz;
                 self.eng.user_action(now);
             }
-            ui.checkbox(&mut self.s.qso.hold, "Hold").on_hover_text("Hold the TX frequency: calling a station does not move it to theirs.");
-            ui.checkbox(&mut self.s.qso.auto_seq, "Auto-seq").on_hover_text("Answers the replies by itself: report, R-report, RR73, 73.");
+            ui.checkbox(&mut self.s.qso.hold, "Hold").on_hover_text(
+                "Hold the TX frequency: calling a station does not move it to theirs.",
+            );
+            ui.checkbox(&mut self.s.qso.auto_seq, "Auto-seq")
+                .on_hover_text("Answers the replies by itself: report, R-report, RR73, 73.");
             let mut even = self.eng.cfg.tx_even;
-            egui::ComboBox::from_id_salt("ham_slot").selected_text(if even { "Even" } else { "Odd" }).width(60.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut even, true, "Even");
-                ui.selectable_value(&mut even, false, "Odd");
-            });
+            egui::ComboBox::from_id_salt("ham_slot")
+                .selected_text(if even { "Even" } else { "Odd" })
+                .width(60.0)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut even, true, "Even");
+                    ui.selectable_value(&mut even, false, "Odd");
+                });
             if even != self.eng.cfg.tx_even {
                 self.eng.cfg.tx_even = even;
                 self.eng.user_action(now);
@@ -215,7 +258,10 @@ impl OperatePanel {
         let planned = self.eng.active() || !self.chosen.is_empty() || self.beacon.active();
         for i in 0..n {
             let s = cur - past + i;
-            let r = egui::Rect::from_min_size(rect.min + egui::vec2(i as f32 * bw + 1.0, 0.0), egui::vec2(bw - 2.0, h));
+            let r = egui::Rect::from_min_size(
+                rect.min + egui::vec2(i as f32 * bw + 1.0, 0.0),
+                egui::vec2(bw - 2.0, h),
+            );
             let even = slot_even(slot_start(s, per), per);
             let fill = match self.slots.get(&s) {
                 Some('T') => Color32::from_rgb(200, 60, 55),
@@ -229,10 +275,20 @@ impl OperatePanel {
                 let mut done = r;
                 done.set_width(r.width() * f);
                 p.rect_filled(done, 2.0, Color32::from_white_alpha(45));
-                p.rect_stroke(r, 2.0, egui::Stroke::new(1.5, Color32::WHITE), egui::StrokeKind::Inside);
+                p.rect_stroke(
+                    r,
+                    2.0,
+                    egui::Stroke::new(1.5, Color32::WHITE),
+                    egui::StrokeKind::Inside,
+                );
             }
             if s > cur && planned && even == self.eng.cfg.tx_even {
-                p.rect_stroke(r, 2.0, egui::Stroke::new(2.0, Color32::from_rgb(230, 90, 80)), egui::StrokeKind::Inside);
+                p.rect_stroke(
+                    r,
+                    2.0,
+                    egui::Stroke::new(2.0, Color32::from_rgb(230, 90, 80)),
+                    egui::StrokeKind::Inside,
+                );
             }
             let t = if s == cur {
                 "now"
@@ -257,63 +313,81 @@ impl OperatePanel {
         let me = self.eng.cfg.my_call.clone();
         let hub = self.hub.clone();
         let mut call = None;
-        egui::ScrollArea::vertical().id_salt("ham_decodes").auto_shrink([false, false]).max_height(ui.available_height().max(200.0)).show(
-            ui,
-            |ui| {
-                egui::Grid::new("ham_decode_grid").striped(true).num_columns(7).show(ui, |ui| {
-                    for h in ["UTC", "dB", "DT", "Hz", "Message", "Country", "Info"] {
-                        ui.label(RichText::new(h).strong());
-                    }
-                    ui.end_row();
-                    for r in self.rows.iter().rev() {
-                        let sel = self.sel.as_ref().is_some_and(|s| s.msg == r.msg && s.slot == r.slot);
-                        let resp = ui.selectable_label(sel, hhmmss(r.slot));
-                        if resp.clicked() {
-                            self.sel = Some(r.clone());
+        egui::ScrollArea::vertical()
+            .id_salt("ham_decodes")
+            .auto_shrink([false, false])
+            .max_height(ui.available_height().max(200.0))
+            .show(ui, |ui| {
+                egui::Grid::new("ham_decode_grid")
+                    .striped(true)
+                    .num_columns(7)
+                    .show(ui, |ui| {
+                        for h in ["UTC", "dB", "DT", "Hz", "Message", "Country", "Info"] {
+                            ui.label(RichText::new(h).strong());
                         }
-                        if resp.double_clicked() {
-                            call = Some(r.clone());
-                        }
-                        ui.label(format!("{:+3}", r.snr));
-                        ui.label(format!("{:4.1}", r.dt));
-                        ui.label(format!("{:5.0}", r.hz));
-                        let m = self.marks(r, &band);
-                        let to_me = !me.is_empty() && r.msg.starts_with(&format!("{me} "));
-                        let t = RichText::new(&r.msg).monospace();
-                        ui.label(if to_me {
-                            t.color(Color32::from_rgb(255, 100, 100))
-                        } else if m.worked_call_band && !m.new_dxcc_band {
-                            t.weak()
-                        } else if r.cq {
-                            t.color(Color32::from_rgb(100, 230, 100))
-                        } else {
-                            t
-                        });
-                        let country = if r.call.is_empty() { String::new() } else { DxccDb::builtin().lookup(&r.call).name().to_owned() };
-                        ui.label(RichText::new(country).weak());
-                        let dupe = {
-                            let h = hub.borrow();
-                            h.contest.on && self.dupes.borrow_mut().dupe(&h, &r.call, &band, self.s.mode.name())
-                        };
-                        let info = if dupe {
-                            RichText::new("DUPE").color(Color32::from_rgb(255, 100, 80))
-                        } else if m.new_dxcc {
-                            RichText::new("NEW DXCC").color(Color32::from_rgb(255, 128, 255))
-                        } else if m.new_dxcc_band {
-                            RichText::new("new band").color(Color32::from_rgb(255, 165, 230))
-                        } else if m.new_grid {
-                            RichText::new("new grid").color(Color32::from_rgb(128, 200, 255))
-                        } else if m.worked_call_band {
-                            RichText::new("B4").weak()
-                        } else if m.worked_call {
-                            RichText::new("b4 other band").weak()
-                        } else {
-                            RichText::new("")
-                        };
-                        ui.label(info);
                         ui.end_row();
-                    }
-                });
+                        for r in self.rows.iter().rev() {
+                            let sel = self
+                                .sel
+                                .as_ref()
+                                .is_some_and(|s| s.msg == r.msg && s.slot == r.slot);
+                            let resp = ui.selectable_label(sel, hhmmss(r.slot));
+                            if resp.clicked() {
+                                self.sel = Some(r.clone());
+                            }
+                            if resp.double_clicked() {
+                                call = Some(r.clone());
+                            }
+                            ui.label(format!("{:+3}", r.snr));
+                            ui.label(format!("{:4.1}", r.dt));
+                            ui.label(format!("{:5.0}", r.hz));
+                            let m = self.marks(r, &band);
+                            let to_me = !me.is_empty() && r.msg.starts_with(&format!("{me} "));
+                            let t = RichText::new(&r.msg).monospace();
+                            ui.label(if to_me {
+                                t.color(Color32::from_rgb(255, 100, 100))
+                            } else if m.worked_call_band && !m.new_dxcc_band {
+                                t.weak()
+                            } else if r.cq {
+                                t.color(Color32::from_rgb(100, 230, 100))
+                            } else {
+                                t
+                            });
+                            let country = if r.call.is_empty() {
+                                String::new()
+                            } else {
+                                DxccDb::builtin().lookup(&r.call).name().to_owned()
+                            };
+                            ui.label(RichText::new(country).weak());
+                            let dupe = {
+                                let h = hub.borrow();
+                                h.contest.on
+                                    && self.dupes.borrow_mut().dupe(
+                                        &h,
+                                        &r.call,
+                                        &band,
+                                        self.s.mode.name(),
+                                    )
+                            };
+                            let info = if dupe {
+                                RichText::new("DUPE").color(Color32::from_rgb(255, 100, 80))
+                            } else if m.new_dxcc {
+                                RichText::new("NEW DXCC").color(Color32::from_rgb(255, 128, 255))
+                            } else if m.new_dxcc_band {
+                                RichText::new("new band").color(Color32::from_rgb(255, 165, 230))
+                            } else if m.new_grid {
+                                RichText::new("new grid").color(Color32::from_rgb(128, 200, 255))
+                            } else if m.worked_call_band {
+                                RichText::new("B4").weak()
+                            } else if m.worked_call {
+                                RichText::new("b4 other band").weak()
+                            } else {
+                                RichText::new("")
+                            };
+                            ui.label(info);
+                            ui.end_row();
+                        }
+                    });
                 if self.rows.is_empty() {
                     ui.label(
                         RichText::new(format!(
@@ -324,8 +398,7 @@ impl OperatePanel {
                         .weak(),
                     );
                 }
-            },
-        );
+            });
         if let Some(r) = call {
             self.call_it(now, &r);
         }

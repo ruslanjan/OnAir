@@ -45,9 +45,15 @@ fn free_space_box_gives_free_space() {
 }
 
 /// Run `f` with a frame context: no snapshot, the station K1ABC, 14.074 MHz.
-pub(super) fn with_cx<R>(decodes: &[onair_core::Decode], f: impl FnOnce(&mut PanelCtx<'_>) -> R) -> R {
+pub(super) fn with_cx<R>(
+    decodes: &[onair_core::Decode],
+    f: impl FnOnce(&mut PanelCtx<'_>) -> R,
+) -> R {
     let snap = onair_engine::Snapshot::default();
-    let st = onair_core::Station { callsign: "K1ABC".into(), ..Default::default() };
+    let st = onair_core::Station {
+        callsign: "K1ABC".into(),
+        ..Default::default()
+    };
     let mut r = super::super::Requests::default();
     let mut cx = PanelCtx {
         snapshot: &snap,
@@ -72,7 +78,10 @@ pub(super) fn with_cx<R>(decodes: &[onair_core::Decode], f: impl FnOnce(&mut Pan
 pub(super) fn render(p: &mut dyn Panel, section: Option<&str>) {
     let ctx = egui::Context::default();
     let input = || egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))),
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1200.0, 800.0),
+        )),
         ..Default::default()
     };
     for _ in 0..3 {
@@ -93,7 +102,16 @@ pub(super) fn render(p: &mut dyn Panel, section: Option<&str>) {
 fn every_page_draws_headless() {
     for mut p in panels() {
         let id = p.id();
-        if matches!(id, "ham_operate" | "ham_log" | "ham_contest" | "ham_activate" | "ham_guide" | "ham_heard" | "ham_spots") {
+        if matches!(
+            id,
+            "ham_operate"
+                | "ham_log"
+                | "ham_contest"
+                | "ham_activate"
+                | "ham_guide"
+                | "ham_heard"
+                | "ham_spots"
+        ) {
             render(p.as_mut(), None);
         }
         if id == "ham_operate" {

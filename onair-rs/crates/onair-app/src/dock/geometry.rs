@@ -45,16 +45,34 @@ pub struct SplitBar {
 /// Lay the tree out in `r`. Only panels for which `alive` is true take
 /// space: a closed panel keeps its place in the tree for when it opens
 /// again, and a subtree with nothing alive gives its space to its sibling.
-pub fn layout(root: &Node, r: Rect, gap: f32, alive: &dyn Fn(&str) -> bool, leaves: &mut Vec<LeafBox>, bars: &mut Vec<SplitBar>) {
+pub fn layout(
+    root: &Node,
+    r: Rect,
+    gap: f32,
+    alive: &dyn Fn(&str) -> bool,
+    leaves: &mut Vec<LeafBox>,
+    bars: &mut Vec<SplitBar>,
+) {
     leaves.clear();
     bars.clear();
     let mut path = Vec::new();
     rec(root, r, gap, alive, leaves, bars, &mut path);
 }
 
-fn rec(n: &Node, r: Rect, gap: f32, alive: &dyn Fn(&str) -> bool, leaves: &mut Vec<LeafBox>, bars: &mut Vec<SplitBar>, path: &mut Vec<u8>) {
+fn rec(
+    n: &Node,
+    r: Rect,
+    gap: f32,
+    alive: &dyn Fn(&str) -> bool,
+    leaves: &mut Vec<LeafBox>,
+    bars: &mut Vec<SplitBar>,
+    path: &mut Vec<u8>,
+) {
     if n.kind == Kind::Leaf {
-        let mut b = LeafBox { r, ..LeafBox::default() };
+        let mut b = LeafBox {
+            r,
+            ..LeafBox::default()
+        };
         for (i, t) in n.tabs.iter().enumerate() {
             if !alive(t) {
                 continue;
@@ -101,7 +119,13 @@ fn rec(n: &Node, r: Rect, gap: f32, alive: &dyn Fn(&str) -> bool, leaves: &mut V
         bar.y = r.y + first;
         bar.h = g;
     }
-    bars.push(SplitBar { r: bar, vertical: h, origin: if h { r.x } else { r.y }, len, path: path.clone() });
+    bars.push(SplitBar {
+        r: bar,
+        vertical: h,
+        origin: if h { r.x } else { r.y },
+        len,
+        path: path.clone(),
+    });
     for (k, rk) in [(0u8, r0), (1u8, r1)] {
         path.push(k);
         rec(&n.kids[k as usize], rk, gap, alive, leaves, bars, path);
@@ -141,14 +165,25 @@ pub fn zone_rect(r: Rect, z: Zone, size: f32, outer: bool) -> Rect {
         (Zone::Centre, true) => return Rect::default(),
         (Zone::Centre, false) => (cx, cy),
     };
-    Rect { x, y, w: size, h: size }
+    Rect {
+        x,
+        y,
+        w: size,
+        h: size,
+    }
 }
 
 /// The zone under the point.
 pub fn hit_test(r: Rect, px: f32, py: f32, size: f32, outer: bool) -> Option<Zone> {
-    [Zone::Centre, Zone::Left, Zone::Right, Zone::Top, Zone::Bottom]
-        .into_iter()
-        .find(|&z| !(outer && z == Zone::Centre) && zone_rect(r, z, size, outer).contains(px, py))
+    [
+        Zone::Centre,
+        Zone::Left,
+        Zone::Right,
+        Zone::Top,
+        Zone::Bottom,
+    ]
+    .into_iter()
+    .find(|&z| !(outer && z == Zone::Centre) && zone_rect(r, z, size, outer).contains(px, py))
 }
 
 /// Where a panel dropped on zone `z` of `r` goes.
@@ -157,9 +192,17 @@ pub fn preview_rect(r: Rect, z: Zone, share: f32) -> Rect {
     let (w, h) = ((r.w * s).floor(), (r.h * s).floor());
     match z {
         Zone::Left => Rect { w, ..r },
-        Zone::Right => Rect { x: r.x + r.w - w, w, ..r },
+        Zone::Right => Rect {
+            x: r.x + r.w - w,
+            w,
+            ..r
+        },
         Zone::Top => Rect { h, ..r },
-        Zone::Bottom => Rect { y: r.y + r.h - h, h, ..r },
+        Zone::Bottom => Rect {
+            y: r.y + r.h - h,
+            h,
+            ..r
+        },
         Zone::Centre => r,
     }
 }

@@ -20,7 +20,13 @@ pub(super) struct OutputSaved {
 impl Default for OutputSaved {
     fn default() -> Self {
         // full volume: 0 was "not set", and the window changed it when it opened
-        OutputSaved { device: String::new(), on: false, volume: 1.0, volume_set: true, cleanup: CleanupSettings::default() }
+        OutputSaved {
+            device: String::new(),
+            on: false,
+            volume: 1.0,
+            volume_set: true,
+            cleanup: CleanupSettings::default(),
+        }
     }
 }
 
@@ -219,7 +225,11 @@ impl RecorderPanel {
             gate_db: self.s.gate_db,
             hang_sec: self.s.hang_sec,
             cleanup: self.s.clean.then(|| self.cleanup.clone()),
-            format: if mp3_available() { self.s.format } else { AudioFormat::Wav },
+            format: if mp3_available() {
+                self.s.format
+            } else {
+                AudioFormat::Wav
+            },
             ..Default::default()
         };
         if o.cleanup.is_none() {
@@ -351,7 +361,11 @@ impl Panel for RecorderPanel {
                     mb(a.bytes),
                     a.rate,
                     a.channels,
-                    if a.active && a.gate_open { ", sound present" } else { "" },
+                    if a.active && a.gate_open {
+                        ", sound present"
+                    } else {
+                        ""
+                    },
                     if a.dropped > 0 {
                         format!(", lost {}", a.dropped)
                     } else {

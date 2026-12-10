@@ -31,7 +31,10 @@ impl DupeCache {
             return false;
         }
         let id = hub.contest.contest_id();
-        let same = self.key.as_ref().is_some_and(|k| k.0 == hub.log_version && k.1 == id && k.2 == band && k.3 == mode);
+        let same = self
+            .key
+            .as_ref()
+            .is_some_and(|k| k.0 == hub.log_version && k.1 == id && k.2 == band && k.3 == mode);
         if !same || self.calls.len() >= MAX_CALLS {
             self.key = Some((hub.log_version, id, band.to_owned(), mode.to_owned()));
             self.calls.clear();
@@ -60,9 +63,18 @@ impl WorkedBefore {
     /// The band of the last QSO with `call` (any suffix or prefix), or None.
     pub fn band(&mut self, hub: &HamHub, call: &str) -> Option<&str> {
         let bc = base_call(call);
-        if self.key.as_ref().is_none_or(|k| k.0 != hub.log_version || k.1 != bc) {
+        if self
+            .key
+            .as_ref()
+            .is_none_or(|k| k.0 != hub.log_version || k.1 != bc)
+        {
             self.reads += 1;
-            self.band = hub.log.iter().rev().find(|q| base_call(&q.call) == bc).map(|q| q.band.clone());
+            self.band = hub
+                .log
+                .iter()
+                .rev()
+                .find(|q| base_call(&q.call) == bc)
+                .map(|q| q.band.clone());
             self.key = Some((hub.log_version, bc));
         }
         self.band.as_deref()
@@ -82,7 +94,12 @@ pub(super) struct ContestCache {
 
 impl ContestCache {
     /// Make the values again when the log or the contest changed.
-    pub fn update(&mut self, log_version: u64, contest: &ContestSession, log: &[onair_ham::adif::LogQso]) {
+    pub fn update(
+        &mut self,
+        log_version: u64,
+        contest: &ContestSession,
+        log: &[onair_ham::adif::LogQso],
+    ) {
         let key = (log_version, contest.contest_id());
         if self.key != Some(key) {
             self.reads += 1;

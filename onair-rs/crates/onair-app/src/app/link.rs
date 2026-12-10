@@ -4,7 +4,10 @@
 //! The app's side of the engine: start it, send it each setting once per
 //! change, and read its latest state. The app never waits on the engine.
 
-use super::{CENTER_PERIOD, DECODES_PER_FRAME, DEVICE_PERIOD, GRACE, OnAirApp, SPECTRUM_FPS, Sent, TEXT_PER_FRAME, central};
+use super::{
+    CENTER_PERIOD, DECODES_PER_FRAME, DEVICE_PERIOD, GRACE, OnAirApp, SPECTRUM_FPS, Sent,
+    TEXT_PER_FRAME, central,
+};
 use crate::engine_slot::EngineSlot;
 use onair_core::SourceKind;
 use onair_engine::{Command, EngineConfig, Snapshot};
@@ -50,7 +53,12 @@ impl OnAirApp {
 
     /// Send the settings the user changed earlier for the current mode.
     pub(super) fn send_saved_params(&mut self) {
-        let saved = self.s.params.get(self.s.mode.0).cloned().unwrap_or_default();
+        let saved = self
+            .s
+            .params
+            .get(self.s.mode.0)
+            .cloned()
+            .unwrap_or_default();
         for (key, value) in saved {
             self.send(Command::SetParam { key, value });
         }
@@ -58,7 +66,11 @@ impl OnAirApp {
 
     /// A setting changed in the Settings tab: remember it and send it.
     pub(super) fn set_param(&mut self, key: String, value: String) {
-        self.s.params.entry(self.s.mode.0.to_owned()).or_default().insert(key.clone(), value.clone());
+        self.s
+            .params
+            .entry(self.s.mode.0.to_owned())
+            .or_default()
+            .insert(key.clone(), value.clone());
         self.send(Command::SetParam { key, value });
     }
 
@@ -97,7 +109,9 @@ impl OnAirApp {
         match self.s.source.to_kind() {
             Ok(k) => {
                 self.source_error = None;
-                if matches!(k, SourceKind::File { .. }) && self.sent.source.as_ref().is_some_and(|old| *old != k) {
+                if matches!(k, SourceKind::File { .. })
+                    && self.sent.source.as_ref().is_some_and(|old| *old != k)
+                {
                     // another IQ file: the channel offset of the old one has no meaning in it
                     self.s.offset = 0.0;
                     self.followed_offset = None;
@@ -149,7 +163,10 @@ impl OnAirApp {
         }
         // a drag sends many centres: the radio gets at most one per CENTER_PERIOD
         if self.sent.center != Some(s.center) {
-            if self.last_center_send.is_none_or(|t| t.elapsed() >= CENTER_PERIOD) {
+            if self
+                .last_center_send
+                .is_none_or(|t| t.elapsed() >= CENTER_PERIOD)
+            {
                 push!(center, s.center, Command::SetCenter(s.center));
                 self.last_center_send = Some(Instant::now());
             } else {
@@ -158,7 +175,9 @@ impl OnAirApp {
         }
         push!(offset, s.offset, Command::SetOffset(s.offset));
         // gain and ppm go to the device: at most 5 per second while a slider moves
-        let device_ready = self.last_device_send.is_none_or(|t| t.elapsed() >= DEVICE_PERIOD);
+        let device_ready = self
+            .last_device_send
+            .is_none_or(|t| t.elapsed() >= DEVICE_PERIOD);
         let device_pending = self.sent.gain != Some(s.gain()) || self.sent.ppm != Some(s.ppm);
         if device_pending && device_ready {
             push!(gain, s.gain(), Command::SetGain(s.gain()));
@@ -169,17 +188,30 @@ impl OnAirApp {
         }
         let dc = s.prefs.dc_mode(s.dc_removal);
         push!(dc_mode, dc, Command::SetDcMode(dc));
-        push!(station_search, !s.prefs.no_station_search, Command::SetStationSearch(!s.prefs.no_station_search));
-        push!(iq_correction, s.iq_correction, Command::SetIqCorrection(s.iq_correction));
+        push!(
+            station_search,
+            !s.prefs.no_station_search,
+            Command::SetStationSearch(!s.prefs.no_station_search)
+        );
+        push!(
+            iq_correction,
+            s.iq_correction,
+            Command::SetIqCorrection(s.iq_correction)
+        );
         if self.sent.bias_tee != Some(s.bias_tee) && (s.bias_tee || self.sent.bias_tee.is_some()) {
             // the bias-tee is sent once the user turned it on (off is the radio's own default)
             if self.send(Command::SetBiasTee(s.bias_tee)) {
                 self.sent.bias_tee = Some(s.bias_tee);
             }
         }
-        push!(radio, s.radio.clone(), Command::SetRadioSettings(s.radio.clone()));
+        push!(
+            radio,
+            s.radio.clone(),
+            Command::SetRadioSettings(s.radio.clone())
+        );
         push!(rate, s.sample_rate, Command::SetSampleRate(s.sample_rate));
-        if self.sent.second != Some(s.second.spec()) && (s.second.on || self.sent.second.is_some()) {
+        if self.sent.second != Some(s.second.spec()) && (s.second.on || self.sent.second.is_some())
+        {
             // the second mode is sent once the user ran it (off is the engine's own default)
             if self.send(Command::SetSecondMode(s.second.spec())) {
                 self.sent.second = Some(s.second.spec());
@@ -189,10 +221,16 @@ impl OnAirApp {
         // only one receiver plays its sound
         let mute = s.muted || self.silenced;
         push!(muted, mute, Command::SetMute(mute));
-        if self.sent.cleanup.as_ref() != Some(&s.cleanup) && self.send(Command::SetCleanupBank(s.cleanup.clone())) {
+        if self.sent.cleanup.as_ref() != Some(&s.cleanup)
+            && self.send(Command::SetCleanupBank(s.cleanup.clone()))
+        {
             self.sent.cleanup = Some(s.cleanup.clone());
         }
-        push!(station, s.station.clone(), Command::SetStation(s.station.clone()));
+        push!(
+            station,
+            s.station.clone(),
+            Command::SetStation(s.station.clone())
+        );
         let fft = s.prefs.fft_for_engine(s.fft_size);
         if self.sent.fft != Some(fft) && self.send(Command::SetFftSize(fft)) {
             self.sent.fft = Some(fft);

@@ -203,6 +203,7 @@ impl Assembler {
             block_size: block,
             rsi_blocks: cols.div_ceil(block).max(1),
             preprocess: !h.has_rice || h.rice_flags & ccsds::SZ_NN != 0,
+            byte_align_rsi: true,
         };
         let lines = if h.has_rice { h.rice_lines.max(1) } else { 1 } as usize;
         let per = rp.rsi_blocks * rp.block_size;

@@ -15,7 +15,13 @@ fn nice_steps() {
 
 #[test]
 fn columns_take_the_highest_bin() {
-    let t = Traces { start_hz: 100e6, bin_hz: 1e6, max: vec![-50.0, -20.0, -60.0, NO_DB], mask: vec![false; 4], ..Traces::default() };
+    let t = Traces {
+        start_hz: 100e6,
+        bin_hz: 1e6,
+        max: vec![-50.0, -20.0, -60.0, NO_DB],
+        mask: vec![false; 4],
+        ..Traces::default()
+    };
     let mut t = t;
     t.cur = t.max.clone();
     let c = columns(&t, &t.max, 100.0, 104.0, 2);

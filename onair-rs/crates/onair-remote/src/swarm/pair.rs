@@ -34,7 +34,10 @@ pub fn system_random() -> RandFn {
             // No system generator: the std hasher keys are seeded by the system too.
             use std::hash::{BuildHasher, Hasher};
             for c in p.chunks_mut(8) {
-                let v = std::collections::hash_map::RandomState::new().build_hasher().finish().to_le_bytes();
+                let v = std::collections::hash_map::RandomState::new()
+                    .build_hasher()
+                    .finish()
+                    .to_le_bytes();
                 c.copy_from_slice(&v[..c.len()]);
             }
         }
@@ -283,7 +286,15 @@ impl Default for PairInitiator {
 
 impl PairInitiator {
     pub fn new(rnd: RandFn) -> PairInitiator {
-        PairInitiator { rnd, nc: String::new(), ns: String::new(), token: String::new(), ok: false, failed: false, sent_proof: false }
+        PairInitiator {
+            rnd,
+            nc: String::new(),
+            ns: String::new(),
+            token: String::new(),
+            ok: false,
+            failed: false,
+            sent_proof: false,
+        }
     }
 
     /// The first line.
@@ -313,7 +324,10 @@ impl PairInitiator {
         if w[1] == "CHAL" && w.len() == 3 && !self.sent_proof && from_hex(w[2], 16).is_some() {
             self.ns = w[2].to_string();
             self.sent_proof = true;
-            return format!("{PROTO}PROOF {}", to_hex(&mac(code, "C", &[&self.nc, &self.ns])));
+            return format!(
+                "{PROTO}PROOF {}",
+                to_hex(&mac(code, "C", &[&self.nc, &self.ns]))
+            );
         }
         if w[1] == "OK"
             && w.len() == 4
@@ -420,7 +434,17 @@ pub fn key_id_of(token: &str) -> String {
 /// What a paired peer may ask for: tune, mode, start and stop, gain, rate, a
 /// scan slice, the status. Never transmit, keys, credentials or settings.
 pub fn control_allowed(command: &str) -> bool {
-    matches!(command, "status" | "start" | "stop" | "set_frequency" | "set_mode" | "set_gain" | "set_rate" | "scan_slice")
+    matches!(
+        command,
+        "status"
+            | "start"
+            | "stop"
+            | "set_frequency"
+            | "set_mode"
+            | "set_gain"
+            | "set_rate"
+            | "scan_slice"
+    )
 }
 
 /// A token bucket for one peer.
@@ -441,7 +465,13 @@ impl Default for RateLimiter {
 
 impl RateLimiter {
     pub fn new(per_second: f64, burst: f64) -> RateLimiter {
-        RateLimiter { rate: per_second, burst, tokens: burst, last: 0, started: false }
+        RateLimiter {
+            rate: per_second,
+            burst,
+            tokens: burst,
+            last: 0,
+            started: false,
+        }
     }
 
     /// False when the peer is too fast.

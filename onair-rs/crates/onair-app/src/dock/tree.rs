@@ -38,12 +38,19 @@ pub struct Node {
 }
 
 pub(super) fn clamp_ratio(r: f32) -> f32 {
-    if r.is_finite() { r.clamp(0.05, 0.95) } else { 0.5 }
+    if r.is_finite() {
+        r.clamp(0.05, 0.95)
+    } else {
+        0.5
+    }
 }
 
 impl Node {
     fn leaf(name: &str) -> Node {
-        Node { tabs: vec![name.to_owned()], ..Node::default() }
+        Node {
+            tabs: vec![name.to_owned()],
+            ..Node::default()
+        }
     }
 
     /// A leaf without tabs: the empty tree.
@@ -173,9 +180,17 @@ impl Node {
         let old = std::mem::take(at);
         let fresh = Node::leaf(name);
         *at = Node {
-            kind: if matches!(z, Zone::Left | Zone::Right) { Kind::SplitH } else { Kind::SplitV },
+            kind: if matches!(z, Zone::Left | Zone::Right) {
+                Kind::SplitH
+            } else {
+                Kind::SplitV
+            },
             ratio: if first { s } else { 1.0 - s },
-            kids: if first { vec![fresh, old] } else { vec![old, fresh] },
+            kids: if first {
+                vec![fresh, old]
+            } else {
+                vec![old, fresh]
+            },
             tabs: Vec::new(),
             active: 0,
         };
@@ -203,7 +218,11 @@ impl Node {
         let n = l.tabs.len();
         let mut idx = l.tabs.iter().position(|t| t == name).unwrap_or(0);
         for _ in 0..n {
-            idx = if dir < 0 { (idx + n - 1) % n } else { (idx + 1) % n };
+            idx = if dir < 0 {
+                (idx + n - 1) % n
+            } else {
+                (idx + 1) % n
+            };
             if alive(&l.tabs[idx]) {
                 return l.tabs[idx].clone();
             }

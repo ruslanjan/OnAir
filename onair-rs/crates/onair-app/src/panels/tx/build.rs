@@ -42,7 +42,8 @@ pub(super) fn make(sp: &Spec) -> Result<Made, String> {
     let s = &sp.s;
     match s.what {
         What::Mode => {
-            let def = onair_modes::registry::get(sp.mode).ok_or_else(|| format!("the mode \"{}\" is not known", sp.mode))?;
+            let def = onair_modes::registry::get(sp.mode)
+                .ok_or_else(|| format!("the mode \"{}\" is not known", sp.mode))?;
             let band = def.info.band();
             let id = def.info.id.0;
             if s.message
@@ -50,36 +51,78 @@ pub(super) fn make(sp: &Spec) -> Result<Made, String> {
             {
                 let v = s.msg.get(id).cloned().unwrap_or_else(|| f.defaults());
                 let payload = msg::build(f, &v, def.info.sample_rate, sp.align_utc)?;
-                return Ok(Made { payload, band, label: id.to_owned(), what: msg::summary(f, &v) });
+                return Ok(Made {
+                    payload,
+                    band,
+                    label: id.to_owned(),
+                    what: msg::summary(f, &v),
+                });
             }
-            let p = ModePayload::new(def).ok_or_else(|| format!("{} has no transmit generator", def.info.name))?;
-            Ok(Made { payload: Box::new(p), band, label: id.to_owned(), what: "test signal".into() })
+            let p = ModePayload::new(def)
+                .ok_or_else(|| format!("{} has no transmit generator", def.info.name))?;
+            Ok(Made {
+                payload: Box::new(p),
+                band,
+                label: id.to_owned(),
+                what: "test signal".into(),
+            })
         }
         What::Voice => {
             let (source, what) = match s.audio {
                 AudioIn::Microphone => match &sp.live {
                     Some(l) => (AudioSource::Live(l.clone()), "microphone".to_string()),
-                    None => (AudioSource::Tone { hz: 1000.0, level: 0.8 }, "microphone (a tone in the preview)".into()),
+                    None => (
+                        AudioSource::Tone {
+                            hz: 1000.0,
+                            level: 0.8,
+                        },
+                        "microphone (a tone in the preview)".into(),
+                    ),
                 },
                 AudioIn::Wav => {
                     let a = sp.wav.clone().ok_or("load a WAV file first")?;
-                    (AudioSource::Samples { audio: a, looped: s.looped }, "WAV file".into())
+                    (
+                        AudioSource::Samples {
+                            audio: a,
+                            looped: s.looped,
+                        },
+                        "WAV file".into(),
+                    )
                 }
-                AudioIn::Tone => (AudioSource::Tone { hz: s.tone_hz, level: 0.8 }, format!("{:.0} Hz tone", s.tone_hz)),
+                AudioIn::Tone => (
+                    AudioSource::Tone {
+                        hz: s.tone_hz,
+                        level: 0.8,
+                    },
+                    format!("{:.0} Hz tone", s.tone_hz),
+                ),
                 AudioIn::Silence => (AudioSource::Silence, "silence".into()),
             };
             let p = VoicePayload::new(s.modulation, source, Some(sp.dtmf.clone()));
-            Ok(Made { payload: Box::new(p), band: s.modulation.band(), label: format!("{} voice", s.modulation.name()), what })
+            Ok(Made {
+                payload: Box::new(p),
+                band: s.modulation.band(),
+                label: format!("{} voice", s.modulation.name()),
+                what,
+            })
         }
         What::Dtmf => {
             if sp.dtmf.pending() == 0 && sp.dtmf.push(&s.keys) == 0 {
                 return Err("type DTMF keys (0-9 * # A-D) first".into());
             }
             let p = VoicePayload::dtmf_only(s.modulation, sp.dtmf.clone());
-            Ok(Made { payload: Box::new(p), band: s.modulation.band(), label: "DTMF".into(), what: s.keys.clone() })
+            Ok(Made {
+                payload: Box::new(p),
+                band: s.modulation.band(),
+                label: "DTMF".into(),
+                what: s.keys.clone(),
+            })
         }
         What::Carrier => Ok(Made {
-            payload: Box::new(Carrier { rate: 48_000.0, level: 1.0 }),
+            payload: Box::new(Carrier {
+                rate: 48_000.0,
+                level: 1.0,
+            }),
             band: (-50.0, 50.0),
             label: "carrier".into(),
             what: String::new(),
@@ -110,10 +153,17 @@ pub(super) fn open_sink(s: &Saved, center: f64, label: &str) -> Result<Box<dyn S
             let base = sink::file_base_name(label, center, s.rate);
             let folder = s.folder.clone().unwrap_or_default();
             let path = sink::file_path(&folder, &base, s.format);
-            Box::new(IqFileSink::create(&path, s.format, s.rate, center, label, false).map_err(|e| e.to_string())?)
+            Box::new(
+                IqFileSink::create(&path, s.format, s.rate, center, label, false)
+                    .map_err(|e| e.to_string())?,
+            )
         }
         Target::Network => {
-            let mode = if s.net_tcp { NetMode::Tcp } else { NetMode::Udp };
+            let mode = if s.net_tcp {
+                NetMode::Tcp
+            } else {
+                NetMode::Udp
+            };
             Box::new(NetSink::open(mode, &s.net_addr, s.rate, center).map_err(|e| e.to_string())?)
         }
         Target::SoundCard => {
@@ -125,9 +175,13 @@ pub(super) fn open_sink(s: &Saved, center: f64, label: &str) -> Result<Box<dyn S
         }
         Target::Radio => {
             if !radio::can_transmit(&s.radio_driver) {
-                return Err(format!("the radio driver \"{}\" cannot transmit: choose a radio with a transmitter", s.radio_driver));
+                return Err(format!(
+                    "the radio driver \"{}\" cannot transmit: choose a radio with a transmitter",
+                    s.radio_driver
+                ));
             }
-            let mut k = onair_sdr::open_sink(&s.radio_driver, &s.radio_args, s.rate).map_err(|e| e.to_string())?;
+            let mut k = onair_sdr::open_sink(&s.radio_driver, &s.radio_args, s.rate)
+                .map_err(|e| e.to_string())?;
             k.set_center_frequency(center).map_err(|e| e.to_string())?;
             k
         }

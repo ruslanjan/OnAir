@@ -40,7 +40,11 @@ fn clean(s: &str, max_len: usize) -> String {
         if o.len() + c.len_utf8() > max_len {
             break;
         }
-        o.push(if (c as u32) < 0x20 || c == '\u{7f}' || c == '=' { ' ' } else { c });
+        o.push(if (c as u32) < 0x20 || c == '\u{7f}' || c == '=' {
+            ' '
+        } else {
+            c
+        });
     }
     o
 }
@@ -84,14 +88,20 @@ pub fn parse_announce(p: &[u8]) -> Result<Announce, &'static str> {
         return Err("missing field");
     }
     for line in body.split(|c| *c == b'\n') {
-        let eq = line.iter().position(|c| *c == b'=').filter(|e| *e > 0).ok_or("bad line")?;
+        let eq = line
+            .iter()
+            .position(|c| *c == b'=')
+            .filter(|e| *e > 0)
+            .ok_or("bad line")?;
         let (k, raw) = (&line[..eq], &line[eq + 1..]);
         if !seen.insert(k) {
             return Err("duplicate key");
         }
         let v = String::from_utf8_lossy(raw);
         // The length limits count the bytes of the packet, as in the C++ node.
-        let text = |max: usize, allow_empty: bool| raw.len() <= max && printable(&v, usize::MAX, allow_empty);
+        let text = |max: usize, allow_empty: bool| {
+            raw.len() <= max && printable(&v, usize::MAX, allow_empty)
+        };
         let num = |lo: f64, hi: f64| parse_double(&v).filter(|d| *d >= lo && *d <= hi);
         match k {
             b"id" => {
@@ -131,7 +141,11 @@ pub fn parse_announce(p: &[u8]) -> Result<Announce, &'static str> {
             _ => return Err("unknown key"),
         }
     }
-    if a.id.is_empty() || a.name.is_empty() || !seen.contains(&b"lo"[..]) || !seen.contains(&b"hi"[..]) {
+    if a.id.is_empty()
+        || a.name.is_empty()
+        || !seen.contains(&b"lo"[..])
+        || !seen.contains(&b"hi"[..])
+    {
         return Err("missing field");
     }
     if a.hi_hz < a.lo_hz {
@@ -152,14 +166,22 @@ pub fn announce_preview(a: &Announce) -> String {
         clean(&a.mode, 32),
         a.load,
         clean(&a.summary, 80),
-        if a.ctl_port != 0 { "open for pairing" } else { "closed" }
+        if a.ctl_port != 0 {
+            "open for pairing"
+        } else {
+            "closed"
+        }
     )
 }
 
 /// 10/8, 172.16/12, 192.168/16, 169.254/16, 127/8 (host order).
 pub fn is_private_ipv4(ip: u32) -> bool {
     let (a, b) = (ip >> 24, (ip >> 16) & 255);
-    a == 10 || a == 127 || (a == 172 && (16..=31).contains(&b)) || (a == 192 && b == 168) || (a == 169 && b == 254)
+    a == 10
+        || a == 127
+        || (a == 172 && (16..=31).contains(&b))
+        || (a == 192 && b == 168)
+        || (a == 169 && b == 254)
 }
 
 /// True when `src` is on the subnet of `local`. The mask must be a contiguous
@@ -212,10 +234,23 @@ impl NodeTable {
     }
 
     pub fn with_limits(own_id: &str, expire_ms: i64, max_nodes: usize) -> NodeTable {
-        NodeTable { own: own_id.to_string(), expire_ms, max: max_nodes, nodes: BTreeMap::new(), last_from_ip: BTreeMap::new() }
+        NodeTable {
+            own: own_id.to_string(),
+            expire_ms,
+            max: max_nodes,
+            nodes: BTreeMap::new(),
+            last_from_ip: BTreeMap::new(),
+        }
     }
 
-    pub fn update(&mut self, a: &Announce, src: u32, local: u32, mask: u32, now: i64) -> TableResult {
+    pub fn update(
+        &mut self,
+        a: &Announce,
+        src: u32,
+        local: u32,
+        mask: u32,
+        now: i64,
+    ) -> TableResult {
         if !self.own.is_empty() && a.id == self.own {
             return TableResult::SelfId;
         }
@@ -244,12 +279,21 @@ impl NodeTable {
                 }
             }
             None => {
-                if self.nodes.len() >= self.max || self.nodes.values().filter(|n| n.ip == src).count() >= 4 {
+                if self.nodes.len() >= self.max
+                    || self.nodes.values().filter(|n| n.ip == src).count() >= 4
+                {
                     return TableResult::TableFull;
                 }
             }
         }
-        self.nodes.insert(a.id.clone(), Node { info: a.clone(), ip: src, last_seen_ms: now });
+        self.nodes.insert(
+            a.id.clone(),
+            Node {
+                info: a.clone(),
+                ip: src,
+                last_seen_ms: now,
+            },
+        );
         TableResult::Accepted
     }
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
-//! A copy of the AIS physical layer of crates/onair-modes/src/ais/phy.rs and the GMSK modulator of ais/tx.rs: the
-//! ASM channels of VDES use the AIS physical layer (GMSK 9.6 kbit/s, NRZI, HDLC, CRC-16). This crate cannot depend on
-//! onair-modes (that crate lists this one), so the code is copied until it moves into a shared crate.
+//! The AIS physical layer, one copy for the AIS receiver (`onair-modes`) and for the ASM channels of VDES
+//! (`modes/marine`), which use the same GMSK 9.6 kbit/s, NRZI, HDLC and CRC-16. The modulator of one burst is at the
+//! end of the file.
 //!
 //! AIS physical layer for one burst: complex samples at 48 kHz (5 per bit) of
 //! one channel in, HDLC payloads with a good FCS out.
@@ -44,7 +44,7 @@ pub struct BurstResult {
 }
 
 /// NRZI decode and HDLC frame search over a sequence of line levels.
-fn frames_of(line: &[u8]) -> (Vec<Vec<u8>>, i32) {
+pub fn frames_of(line: &[u8]) -> (Vec<Vec<u8>>, i32) {
     if line.is_empty() {
         return (Vec::new(), 0);
     }
@@ -341,6 +341,24 @@ pub fn decode_burst(x: &[Complex32], core0: usize, core1: usize, taps: &[f32]) -
         }
     }
     decode_once(x, core0, core1)
+}
+
+/// Decode one burst at a given carrier offset (Hz) through the narrow filter: the frequency candidates of the collision search.
+pub fn decode_burst_at(
+    x: &[Complex32],
+    core0: usize,
+    core1: usize,
+    hz: f64,
+    taps: &[f32],
+) -> BurstResult {
+    if x.len() < 200 {
+        return BurstResult::default();
+    }
+    let w = 2.0 * PI * hz / WORK_RATE;
+    let y = narrow_at(x, w, taps);
+    let mut r = decode_once(&y, core0, core1);
+    r.cfo_hz += hz;
+    r
 }
 
 // ---- the transmit side (from ais/tx.rs)

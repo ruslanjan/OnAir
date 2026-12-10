@@ -6,7 +6,6 @@
 
 use super::*;
 
-
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct ScannerSaved {
@@ -82,7 +81,11 @@ impl ScannerPanel {
         self.note = format!(
             "{} channels{}{}",
             channels.len(),
-            if bad > 0 { format!(", {bad} bad lines skipped") } else { String::new() },
+            if bad > 0 {
+                format!(", {bad} bad lines skipped")
+            } else {
+                String::new()
+            },
             if cut { ", the list was cut" } else { "" }
         );
         let settings = self.saved.settings.checked();
@@ -131,7 +134,14 @@ impl Panel for ScannerPanel {
         }
         for e in events {
             match e {
-                ScanEvent::Opened { freq_hz, snr_db } => push_row(&mut self.log, format!("{} open on {} ({snr_db:.1} dB)", clock(wall_now()), mhz(freq_hz))),
+                ScanEvent::Opened { freq_hz, snr_db } => push_row(
+                    &mut self.log,
+                    format!(
+                        "{} open on {} ({snr_db:.1} dB)",
+                        clock(wall_now()),
+                        mhz(freq_hz)
+                    ),
+                ),
                 ScanEvent::Hit(r) => {
                     if let Some(w) = self.writer() {
                         w.write(r.clone());
@@ -143,8 +153,18 @@ impl Panel for ScannerPanel {
                     self.sh.get().push_log(row);
                     push_row(&mut self.hits, r);
                 }
-                ScanEvent::AutoLocked(f) => push_row(&mut self.log, format!("{} locked out {} (no proof)", clock(wall_now()), mhz(f as f64))),
-                ScanEvent::Pass(n) => push_row(&mut self.log, format!("{} pass {n} done", clock(wall_now()))),
+                ScanEvent::AutoLocked(f) => push_row(
+                    &mut self.log,
+                    format!(
+                        "{} locked out {} (no proof)",
+                        clock(wall_now()),
+                        mhz(f as f64)
+                    ),
+                ),
+                ScanEvent::Pass(n) => push_row(
+                    &mut self.log,
+                    format!("{} pass {n} done", clock(wall_now())),
+                ),
             }
         }
     }
@@ -162,23 +182,48 @@ impl Panel for ScannerPanel {
                 if ui.button("Resume").clicked() {
                     self.send(ScanCmd::Resume);
                 }
-            } else if ui.add_enabled(st.running, egui::Button::new("Hold")).clicked() {
+            } else if ui
+                .add_enabled(st.running, egui::Button::new("Hold"))
+                .clicked()
+            {
                 self.send(ScanCmd::Hold);
             }
-            if ui.add_enabled(st.running, egui::Button::new("Skip")).clicked() {
+            if ui
+                .add_enabled(st.running, egui::Button::new("Skip"))
+                .clicked()
+            {
                 self.send(ScanCmd::Skip);
             }
             let ch = st.channel.as_ref().map(|c| c.key());
-            if ui.add_enabled(ch.is_some(), egui::Button::new("Lock out")).clicked()
+            if ui
+                .add_enabled(ch.is_some(), egui::Button::new("Lock out"))
+                .clicked()
                 && let Some(f) = ch
             {
-                self.send(ScanCmd::Lock { freq_hz: f, kind: LockKind::Perm, seconds: 0.0 });
+                self.send(ScanCmd::Lock {
+                    freq_hz: f,
+                    kind: LockKind::Perm,
+                    seconds: 0.0,
+                });
             }
-            ui.add(egui::DragValue::new(&mut self.lock_s).range(0.0..=86_400.0).suffix(" s"));
-            if ui.add_enabled(ch.is_some() && self.lock_s > 0.0, egui::Button::new("Lock for a time")).clicked()
+            ui.add(
+                egui::DragValue::new(&mut self.lock_s)
+                    .range(0.0..=86_400.0)
+                    .suffix(" s"),
+            );
+            if ui
+                .add_enabled(
+                    ch.is_some() && self.lock_s > 0.0,
+                    egui::Button::new("Lock for a time"),
+                )
+                .clicked()
                 && let Some(f) = ch
             {
-                self.send(ScanCmd::Lock { freq_hz: f, kind: LockKind::Timed, seconds: self.lock_s });
+                self.send(ScanCmd::Lock {
+                    freq_hz: f,
+                    kind: LockKind::Timed,
+                    seconds: self.lock_s,
+                });
             }
         });
         ui.label(format!(
@@ -186,7 +231,10 @@ impl Panel for ScannerPanel {
             st.phase.name(),
             st.index + usize::from(st.total > 0),
             st.total,
-            st.channel.as_ref().map(|c| format!("{} {} {}", mhz(c.freq_hz), c.mode, c.name)).unwrap_or_default(),
+            st.channel
+                .as_ref()
+                .map(|c| format!("{} {} {}", mhz(c.freq_hz), c.mode, c.name))
+                .unwrap_or_default(),
             st.level_db,
             st.floor_db,
             st.snr_db,
@@ -202,22 +250,67 @@ impl Panel for ScannerPanel {
         egui::CollapsingHeader::new("Settings").show(ui, |ui| {
             let s = &mut self.saved.settings;
             let mut changed = false;
-            egui::Grid::new("scan_settings").num_columns(2).show(ui, |ui| {
-                let mut row = |ui: &mut Ui, label: &str, v: &mut f64, lo: f64, hi: f64, suffix: &str| {
-                    ui.label(label);
-                    changed |= ui.add(egui::DragValue::new(v).range(lo..=hi).speed(0.05).suffix(suffix)).changed();
-                    ui.end_row();
-                };
-                row(ui, "Squelch above the floor", &mut s.squelch_db, 0.0, 60.0, " dB");
-                row(ui, "Dwell", &mut s.dwell_s, 0.02, 30.0, " s");
-                row(ui, "Hang", &mut s.hang_s, 0.0, 60.0, " s");
-                row(ui, "Settle", &mut s.settle_s, 0.0, 5.0, " s");
-                row(ui, "Longest hold (0: no limit)", &mut s.max_hold_s, 0.0, 3600.0, " s");
-                row(ui, "Channel width", &mut s.bandwidth_hz, 500.0, 500_000.0, " Hz");
-                row(ui, "Priority visit every (0: off)", &mut s.priority_every_s, 0.0, 60.0, " s");
-            });
-            changed |= ui.checkbox(&mut s.auto_lockout, "Lock out a channel that opens three times with no proof").changed();
-            changed |= ui.checkbox(&mut s.stop_on_hit, "Stay on a hit until Resume").changed();
+            egui::Grid::new("scan_settings")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    let mut row =
+                        |ui: &mut Ui, label: &str, v: &mut f64, lo: f64, hi: f64, suffix: &str| {
+                            ui.label(label);
+                            changed |= ui
+                                .add(
+                                    egui::DragValue::new(v)
+                                        .range(lo..=hi)
+                                        .speed(0.05)
+                                        .suffix(suffix),
+                                )
+                                .changed();
+                            ui.end_row();
+                        };
+                    row(
+                        ui,
+                        "Squelch above the floor",
+                        &mut s.squelch_db,
+                        0.0,
+                        60.0,
+                        " dB",
+                    );
+                    row(ui, "Dwell", &mut s.dwell_s, 0.02, 30.0, " s");
+                    row(ui, "Hang", &mut s.hang_s, 0.0, 60.0, " s");
+                    row(ui, "Settle", &mut s.settle_s, 0.0, 5.0, " s");
+                    row(
+                        ui,
+                        "Longest hold (0: no limit)",
+                        &mut s.max_hold_s,
+                        0.0,
+                        3600.0,
+                        " s",
+                    );
+                    row(
+                        ui,
+                        "Channel width",
+                        &mut s.bandwidth_hz,
+                        500.0,
+                        500_000.0,
+                        " Hz",
+                    );
+                    row(
+                        ui,
+                        "Priority visit every (0: off)",
+                        &mut s.priority_every_s,
+                        0.0,
+                        60.0,
+                        " s",
+                    );
+                });
+            changed |= ui
+                .checkbox(
+                    &mut s.auto_lockout,
+                    "Lock out a channel that opens three times with no proof",
+                )
+                .changed();
+            changed |= ui
+                .checkbox(&mut s.stop_on_hit, "Stay on a hit until Resume")
+                .changed();
             if changed && st.running {
                 let c = self.saved.settings.checked();
                 self.send(ScanCmd::Settings(c));
@@ -225,72 +318,94 @@ impl Panel for ScannerPanel {
         });
         egui::CollapsingHeader::new("Frequency list (CSV)").show(ui, |ui| {
             ui.label("freq_mhz,mode,name  or  lo_mhz-hi_mhz,mode,name,step_khz");
-            egui::ScrollArea::vertical().id_salt("scan_list").max_height(160.0).show(ui, |ui| {
-                ui.add(egui::TextEdit::multiline(&mut self.sh.get().list_csv).code_editor().desired_width(f32::INFINITY));
-            });
+            egui::ScrollArea::vertical()
+                .id_salt("scan_list")
+                .max_height(160.0)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.sh.get().list_csv)
+                            .code_editor()
+                            .desired_width(f32::INFINITY),
+                    );
+                });
         });
         egui::CollapsingHeader::new(format!("Lockouts ({})", st.locks.len())).show(ui, |ui| {
             if ui.button("Clear all").clicked() {
                 self.send(ScanCmd::ClearLockouts);
             }
             let mut unlock = None;
-            egui::ScrollArea::vertical().id_salt("scan_locks").max_height(140.0).show(ui, |ui| {
-                for l in &st.locks {
-                    ui.horizontal(|ui| {
-                        let left = if l.seconds_left.is_finite() { format!("{:.0} s left", l.seconds_left) } else { "permanent".into() };
-                        ui.label(format!("{} {:?} {left}", mhz(l.freq_hz as f64), l.kind));
-                        if ui.small_button("Unlock").clicked() {
-                            unlock = Some(l.freq_hz);
-                        }
-                    });
-                }
-            });
+            egui::ScrollArea::vertical()
+                .id_salt("scan_locks")
+                .max_height(140.0)
+                .show(ui, |ui| {
+                    for l in &st.locks {
+                        ui.horizontal(|ui| {
+                            let left = if l.seconds_left.is_finite() {
+                                format!("{:.0} s left", l.seconds_left)
+                            } else {
+                                "permanent".into()
+                            };
+                            ui.label(format!("{} {:?} {left}", mhz(l.freq_hz as f64), l.kind));
+                            if ui.small_button("Unlock").clicked() {
+                                unlock = Some(l.freq_hz);
+                            }
+                        });
+                    }
+                });
             if let Some(f) = unlock {
                 self.send(ScanCmd::Unlock(f));
             }
         });
-        egui::CollapsingHeader::new(format!("Hits ({})", self.hits.len())).default_open(true).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Hit log file (empty: off):");
-                ui.text_edit_singleline(&mut self.saved.hit_log);
+        egui::CollapsingHeader::new(format!("Hits ({})", self.hits.len()))
+            .default_open(true)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Hit log file (empty: off):");
+                    ui.text_edit_singleline(&mut self.saved.hit_log);
+                });
+                if let Some((_, w)) = &self.writer {
+                    if let Some(e) = w.error() {
+                        ui.colored_label(egui::Color32::LIGHT_RED, e);
+                    }
+                    if w.dropped() > 0 {
+                        ui.label(format!("{} hits not written (queue full)", w.dropped()));
+                    }
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Copy as CSV").clicked() {
+                        let v: Vec<HitRecord> = self.hits.iter().cloned().collect();
+                        ui.ctx().copy_text(onair_scan::hitlog::to_csv(&v));
+                    }
+                    if ui.button("Clear").clicked() {
+                        self.hits.clear();
+                    }
+                });
+                egui::ScrollArea::vertical()
+                    .id_salt("scan_hits")
+                    .max_height(200.0)
+                    .show(ui, |ui| {
+                        for h in self.hits.iter().rev() {
+                            ui.label(format!(
+                                "{} {} {} {:.1} s {:.1} dB {}",
+                                onair_scan::util::iso_utc_ms(h.at_ms),
+                                mhz(h.freq_hz),
+                                h.mode,
+                                h.duration_ms as f64 / 1000.0,
+                                h.level_db,
+                                h.proof
+                            ));
+                        }
+                    });
             });
-            if let Some((_, w)) = &self.writer {
-                if let Some(e) = w.error() {
-                    ui.colored_label(egui::Color32::LIGHT_RED, e);
-                }
-                if w.dropped() > 0 {
-                    ui.label(format!("{} hits not written (queue full)", w.dropped()));
-                }
-            }
-            ui.horizontal(|ui| {
-                if ui.button("Copy as CSV").clicked() {
-                    let v: Vec<HitRecord> = self.hits.iter().cloned().collect();
-                    ui.ctx().copy_text(onair_scan::hitlog::to_csv(&v));
-                }
-                if ui.button("Clear").clicked() {
-                    self.hits.clear();
-                }
-            });
-            egui::ScrollArea::vertical().id_salt("scan_hits").max_height(200.0).show(ui, |ui| {
-                for h in self.hits.iter().rev() {
-                    ui.label(format!(
-                        "{} {} {} {:.1} s {:.1} dB {}",
-                        onair_scan::util::iso_utc_ms(h.at_ms),
-                        mhz(h.freq_hz),
-                        h.mode,
-                        h.duration_ms as f64 / 1000.0,
-                        h.level_db,
-                        h.proof
-                    ));
-                }
-            });
-        });
         egui::CollapsingHeader::new("Log").show(ui, |ui| {
-            egui::ScrollArea::vertical().id_salt("scan_log").max_height(140.0).show(ui, |ui| {
-                for l in self.log.iter().rev() {
-                    ui.label(l);
-                }
-            });
+            egui::ScrollArea::vertical()
+                .id_salt("scan_log")
+                .max_height(140.0)
+                .show(ui, |ui| {
+                    for l in self.log.iter().rev() {
+                        ui.label(l);
+                    }
+                });
         });
     }
     fn save(&self) -> Option<String> {

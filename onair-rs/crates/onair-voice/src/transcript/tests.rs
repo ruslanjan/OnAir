@@ -63,12 +63,49 @@ fn find_filters_and_limits() {
     assert_eq!(all[0].wall, 300, "newest first");
     assert_eq!(s.find(&f, 2).len(), 2);
     let q = |f: TranscriptFilter| s.find(&f, 0).len();
-    assert_eq!(q(TranscriptFilter { mode: "marine".into(), ..Default::default() }), 1);
-    assert_eq!(q(TranscriptFilter { freq_hz: 118.702e6, ..Default::default() }), 2);
-    assert_eq!(q(TranscriptFilter { query: "TOWER vilnius".into(), ..Default::default() }), 1);
-    assert_eq!(q(TranscriptFilter { aircraft: "dlh0123".into(), ..Default::default() }), 1);
-    assert_eq!(q(TranscriptFilter { airport: "vilnius".into(), ..Default::default() }), 1);
-    assert_eq!(q(TranscriptFilter { from: 150, to: 250, ..Default::default() }), 1);
+    assert_eq!(
+        q(TranscriptFilter {
+            mode: "marine".into(),
+            ..Default::default()
+        }),
+        1
+    );
+    assert_eq!(
+        q(TranscriptFilter {
+            freq_hz: 118.702e6,
+            ..Default::default()
+        }),
+        2
+    );
+    assert_eq!(
+        q(TranscriptFilter {
+            query: "TOWER vilnius".into(),
+            ..Default::default()
+        }),
+        1
+    );
+    assert_eq!(
+        q(TranscriptFilter {
+            aircraft: "dlh0123".into(),
+            ..Default::default()
+        }),
+        1
+    );
+    assert_eq!(
+        q(TranscriptFilter {
+            airport: "vilnius".into(),
+            ..Default::default()
+        }),
+        1
+    );
+    assert_eq!(
+        q(TranscriptFilter {
+            from: 150,
+            to: 250,
+            ..Default::default()
+        }),
+        1
+    );
     assert_eq!(s.for_aircraft("DLH 123", "", 0).len(), 1);
     assert!(s.for_aircraft("", "", 0).is_empty());
     let v = s.version();

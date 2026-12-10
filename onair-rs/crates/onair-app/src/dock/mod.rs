@@ -16,9 +16,9 @@ mod tree;
 
 pub use geometry::{LeafBox, Rect, SplitBar, hit_test, layout, preview_rect, ratio_at, zone_rect};
 pub use text::{parse, serialise};
-pub use tree::{Node, Zone};
 #[cfg(test)]
 pub use tree::Kind;
+pub use tree::{Node, Zone};
 
 use serde::{Deserialize, Serialize};
 
@@ -30,7 +30,11 @@ pub const SPECTRUM: &str = "spectrum";
 pub const MODE: &str = "mode";
 
 /// The built-in panels and their titles.
-pub const BUILTINS: [(&str, &str); 3] = [(CONTROLS, "Controls"), (SPECTRUM, "Spectrum"), (MODE, "Mode panel")];
+pub const BUILTINS: [(&str, &str); 3] = [
+    (CONTROLS, "Controls"),
+    (SPECTRUM, "Spectrum"),
+    (MODE, "Mode panel"),
+];
 
 pub fn is_builtin(key: &str) -> bool {
     BUILTINS.iter().any(|b| b.0 == key)
@@ -104,7 +108,12 @@ impl DockSettings {
     /// Add a named layout, or replace the one of that name. False when the
     /// name is empty or the list is full.
     pub fn put(&mut self, name: &str, tree: &str) -> bool {
-        let name: String = name.trim().chars().map(|c| if c.is_control() { ' ' } else { c }).take(40).collect();
+        let name: String = name
+            .trim()
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .take(40)
+            .collect();
         if name.is_empty() {
             return false;
         }
@@ -115,7 +124,10 @@ impl DockSettings {
         if self.layouts.len() >= MAX_NAMED {
             return false;
         }
-        self.layouts.push(Named { name, tree: tree.to_owned() });
+        self.layouts.push(Named {
+            name,
+            tree: tree.to_owned(),
+        });
         true
     }
 
@@ -131,7 +143,8 @@ impl DockSettings {
         if parse(&self.tree).is_none() {
             self.tree.clear();
         }
-        self.layouts.retain(|l| !l.name.is_empty() && parse(&l.tree).is_some());
+        self.layouts
+            .retain(|l| !l.name.is_empty() && parse(&l.tree).is_some());
         self.layouts.truncate(MAX_NAMED);
         self
     }

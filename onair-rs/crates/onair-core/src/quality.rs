@@ -23,7 +23,10 @@ pub fn quality_table(verdict: &str, rows: Vec<(&str, String)>) -> TableOut {
         key: QUALITY_KEY.into(),
         title: verdict.into(),
         columns: vec!["Item".into(), "Value".into()],
-        rows: rows.into_iter().map(|(k, v)| vec![k.to_owned(), v]).collect(),
+        rows: rows
+            .into_iter()
+            .map(|(k, v)| vec![k.to_owned(), v])
+            .collect(),
     }
 }
 
@@ -45,7 +48,10 @@ mod tests {
     #[test]
     fn table_and_verdict() {
         let t = quality_table(DECODING_WELL, vec![("frames", "104".into())]);
-        assert_eq!((t.key.as_str(), t.title.as_str(), t.rows.len()), (QUALITY_KEY, DECODING_WELL, 1));
+        assert_eq!(
+            (t.key.as_str(), t.title.as_str(), t.rows.len()),
+            (QUALITY_KEY, DECODING_WELL, 1)
+        );
         assert_eq!(t.rows[0], ["frames", "104"]);
         assert_eq!(verdict(false, 0.0), NOT_DECODING);
         assert_eq!(verdict(true, 0.01), DECODING_WELL);

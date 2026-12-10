@@ -51,7 +51,10 @@ pub fn parse(s: &str) -> Option<Node> {
     if s.is_empty() {
         return Some(Node::default());
     }
-    let mut p = Parser { s: s.chars().collect(), i: 0 };
+    let mut p = Parser {
+        s: s.chars().collect(),
+        i: 0,
+    };
     let mut n = p.node(0)?;
     if p.i != p.s.len() {
         return None;
@@ -85,7 +88,11 @@ impl Parser {
         while self.s.get(self.i).is_some_and(char::is_ascii_digit) && self.i - start < 9 {
             self.i += 1;
         }
-        self.s[start..self.i].iter().collect::<String>().parse().ok()
+        self.s[start..self.i]
+            .iter()
+            .collect::<String>()
+            .parse()
+            .ok()
     }
 
     fn name(&mut self) -> Option<String> {
@@ -122,7 +129,11 @@ impl Parser {
                 return None;
             }
             let active = if active < tabs.len() { active } else { 0 };
-            return Some(Node { tabs, active, ..Node::default() });
+            return Some(Node {
+                tabs,
+                active,
+                ..Node::default()
+            });
         }
         let kind = if self.eat('H') {
             Kind::SplitH
@@ -146,6 +157,12 @@ impl Parser {
         if !self.eat(')') {
             return None;
         }
-        Some(Node { kind, ratio, kids: vec![a, b], tabs: Vec::new(), active: 0 })
+        Some(Node {
+            kind,
+            ratio,
+            kids: vec![a, b],
+            tabs: Vec::new(),
+            active: 0,
+        })
     }
 }

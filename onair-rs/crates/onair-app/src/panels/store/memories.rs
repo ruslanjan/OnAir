@@ -140,7 +140,12 @@ impl Panel for MemoriesPanel {
         if !cx.new_memories.is_empty() {
             self.take_new(cx.new_memories);
         }
-        self.recent.note(cx.center + cx.offset, cx.mode.as_str(), cx.snapshot.running, Instant::now());
+        self.recent.note(
+            cx.center + cx.offset,
+            cx.mode.as_str(),
+            cx.snapshot.running,
+            Instant::now(),
+        );
         cx.requests.starred = Some(self.starred(cx.center + cx.offset, cx.mode.as_str()));
         if let Some(r) = poll(&mut self.job) {
             match r {
@@ -164,11 +169,27 @@ impl Panel for MemoriesPanel {
         }
         // the built-in table and the user's memories of this mode
         let mode = cx.mode.as_str();
-        let starred: Vec<u64> = self.bank().all().iter().filter(|m| m.mode == mode).map(|m| m.freq_hz).collect();
+        let starred: Vec<u64> = self
+            .bank()
+            .all()
+            .iter()
+            .filter(|m| m.mode == mode)
+            .map(|m| m.freq_hz)
+            .collect();
         // a built-in frequency that is also a memory shows once, with the star
         let mut known: Vec<(u64, String)> = onair_store::known::known_for_mode(mode)
             .into_iter()
-            .map(|e| (e.hz, format!("{} MHz  {}{}", memory::freq_mhz_text(e.hz), e.name, if starred.contains(&e.hz) { " *" } else { "" })))
+            .map(|e| {
+                (
+                    e.hz,
+                    format!(
+                        "{} MHz  {}{}",
+                        memory::freq_mhz_text(e.hz),
+                        e.name,
+                        if starred.contains(&e.hz) { " *" } else { "" }
+                    ),
+                )
+            })
             .collect();
         let built_in: Vec<u64> = known.iter().map(|k| k.0).collect();
         known.extend(
@@ -210,7 +231,8 @@ impl Panel for MemoriesPanel {
         ui.set_min_width(520.0);
         if let Some((hz, mode)) = self.recent.ui(ui, cx) {
             let name = format!("{mode} {}", memory::freq_mhz_text(hz));
-            self.bank().add(Memory::new(&name, hz, &mode), DupPolicy::Update, 0);
+            self.bank()
+                .add(Memory::new(&name, hz, &mode), DupPolicy::Update, 0);
             (self.status, self.dirty) = (format!("stored {name}"), true);
         }
         let here = cx.center + cx.offset;

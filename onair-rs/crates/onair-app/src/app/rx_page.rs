@@ -24,7 +24,9 @@ impl OnAirApp {
         };
         let s = &mut self.s;
         let text = &mut self.toolbar_text;
-        let tb = Panel::top("toolbar").show(ui, |ui| toolbar(ui, s, &st, text)).inner;
+        let tb = Panel::top("toolbar")
+            .show(ui, |ui| toolbar(ui, s, &st, text))
+            .inner;
         if tb.mode_changed {
             self.mode_changed();
         }
@@ -51,19 +53,34 @@ impl OnAirApp {
         if self.s.dock.on {
             // View > Docking: the body is a dock space (`docking`)
             let frame = egui::Frame::central_panel(ui.style()).inner_margin(0.0);
-            egui::CentralPanel::default().frame(frame).show(ui, |ui| self.dock_space(ui));
+            egui::CentralPanel::default()
+                .frame(frame)
+                .show(ui, |ui| self.dock_space(ui));
             return;
         }
         if self.s.show_left {
-            Panel::left("left-panel").resizable(true).default_size(330.0).min_size(240.0).show(ui, |ui| self.left_panel(ui));
+            Panel::left("left-panel")
+                .resizable(true)
+                .default_size(330.0)
+                .min_size(240.0)
+                .show(ui, |ui| self.left_panel(ui));
         }
         if self.s.show_decodes {
-            let r = Panel::right("decode-panel").resizable(true).default_size(400.0).min_size(260.0).show(ui, |ui| self.right_panel(ui));
+            let r = Panel::right("decode-panel")
+                .resizable(true)
+                .default_size(400.0)
+                .min_size(260.0)
+                .show(ui, |ui| self.right_panel(ui));
             tour::mark(ui.ctx(), Anchor::Panel, r.response.rect);
         }
         egui::CentralPanel::default().show(ui, |ui| {
             tour::mark(ui.ctx(), Anchor::Spectrum, ui.max_rect());
-            if !self.s.show_left && ui.small_button(">>").on_hover_text("Show the left panel").clicked() {
+            if !self.s.show_left
+                && ui
+                    .small_button(">>")
+                    .on_hover_text("Show the left panel")
+                    .clicked()
+            {
                 self.s.show_left = true;
             }
             self.central(ui)

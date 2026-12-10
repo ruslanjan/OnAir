@@ -86,7 +86,11 @@ pub(super) struct LessonsUi {
 impl OnAirApp {
     /// Help > Get me listening: a source, FM broadcast, sound on, Start.
     pub(super) fn get_me_listening(&mut self) {
-        let radios = if self.shot.is_some() || cfg!(test) { 0 } else { onair_source::list_rtl_devices().len() };
+        let radios = if self.shot.is_some() || cfg!(test) {
+            0
+        } else {
+            onair_source::list_rtl_devices().len()
+        };
         let s = &mut self.s;
         let source = if radios > 0 {
             s.source.kind = SourceType::RtlUsb;
@@ -99,12 +103,20 @@ impl OnAirApp {
             s.source.test_follows_mode = true;
             "the test signal (no RTL-SDR was found)"
         };
-        (s.workspace, s.muted, s.gain_auto, s.show_left, s.show_decodes) = (Workspace::Rx, false, true, true, true);
+        (
+            s.workspace,
+            s.muted,
+            s.gain_auto,
+            s.show_left,
+            s.show_decodes,
+        ) = (Workspace::Rx, false, true, true, true);
         s.volume = s.volume.max(0.3);
         s.mode = crate::settings::DEFAULT_MODE;
         self.mode_changed();
         self.start();
-        self.extras.lessons.note = format!("OnAir uses {source}, the mode FM broadcast, automatic gain and the sound on. Type the frequency of a station: double-click the large frequency, type the MHz, push Enter.");
+        self.extras.lessons.note = format!(
+            "OnAir uses {source}, the mode FM broadcast, automatic gain and the sound on. Type the frequency of a station: double-click the large frequency, type the MHz, push Enter."
+        );
         self.extras.lessons.open = true;
     }
 
@@ -116,48 +128,62 @@ impl OnAirApp {
         let mut listen = false;
         let p = &mut self.s.prefs;
         let note = &self.extras.lessons.note;
-        egui::Window::new("Setup and lessons").id(egui::Id::unique("lessons-window")).open(&mut open).default_size([520.0, 360.0]).default_pos([420.0, 170.0]).show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                if ui.button("Get me listening").on_hover_text("Select a source, FM broadcast and the sound, then start the receiver").clicked() {
-                    listen = true;
-                }
-                ui.weak("One press from a new installation to sound.");
-            });
-            if !note.is_empty() {
-                ui.label(RichText::new(note).color(ui.visuals().warn_fg_color));
-            }
-            ui.separator();
-            let lesson = p.lesson.min(LESSONS.len() - 1);
-            ui.horizontal_wrapped(|ui| {
-                for (n, l) in LESSONS.iter().enumerate() {
-                    if ui.selectable_label(n == lesson, l.name).clicked() {
-                        (p.lesson, p.lesson_step) = (n, 0);
+        egui::Window::new("Setup and lessons")
+            .id(egui::Id::unique("lessons-window"))
+            .open(&mut open)
+            .default_size([520.0, 360.0])
+            .default_pos([420.0, 170.0])
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    if ui
+                        .button("Get me listening")
+                        .on_hover_text(
+                            "Select a source, FM broadcast and the sound, then start the receiver",
+                        )
+                        .clicked()
+                    {
+                        listen = true;
                     }
+                    ui.weak("One press from a new installation to sound.");
+                });
+                if !note.is_empty() {
+                    ui.label(RichText::new(note).color(ui.visuals().warn_fg_color));
                 }
-            });
-            ui.separator();
-            let l = &LESSONS[p.lesson.min(LESSONS.len() - 1)];
-            let step = p.lesson_step.min(l.steps.len() - 1);
-            ui.label(RichText::new(format!("Step {} of {}", step + 1, l.steps.len())).weak());
-            ui.label(RichText::new(l.steps[step]).size(15.0));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui.add_enabled(step > 0, egui::Button::new("Back")).clicked() {
-                    p.lesson_step = step - 1;
-                }
-                if step + 1 < l.steps.len() {
-                    if ui.button("Next").clicked() {
-                        p.lesson_step = step + 1;
+                ui.separator();
+                let lesson = p.lesson.min(LESSONS.len() - 1);
+                ui.horizontal_wrapped(|ui| {
+                    for (n, l) in LESSONS.iter().enumerate() {
+                        if ui.selectable_label(n == lesson, l.name).clicked() {
+                            (p.lesson, p.lesson_step) = (n, 0);
+                        }
                     }
-                } else if p.lesson + 1 < LESSONS.len() {
-                    if ui.button("Next lesson").clicked() {
-                        (p.lesson, p.lesson_step) = (p.lesson + 1, 0);
+                });
+                ui.separator();
+                let l = &LESSONS[p.lesson.min(LESSONS.len() - 1)];
+                let step = p.lesson_step.min(l.steps.len() - 1);
+                ui.label(RichText::new(format!("Step {} of {}", step + 1, l.steps.len())).weak());
+                ui.label(RichText::new(l.steps[step]).size(15.0));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(step > 0, egui::Button::new("Back"))
+                        .clicked()
+                    {
+                        p.lesson_step = step - 1;
                     }
-                } else {
-                    ui.weak("This is the last step.");
-                }
+                    if step + 1 < l.steps.len() {
+                        if ui.button("Next").clicked() {
+                            p.lesson_step = step + 1;
+                        }
+                    } else if p.lesson + 1 < LESSONS.len() {
+                        if ui.button("Next lesson").clicked() {
+                            (p.lesson, p.lesson_step) = (p.lesson + 1, 0);
+                        }
+                    } else {
+                        ui.weak("This is the last step.");
+                    }
+                });
             });
-        });
         self.s.prefs.first_run_done = true;
         if listen {
             self.get_me_listening();
@@ -173,7 +199,11 @@ impl OnAirApp {
             ui.close();
             self.get_me_listening();
         }
-        let label = if self.s.prefs.lesson > 0 || self.s.prefs.lesson_step > 0 { "Continue the lessons…" } else { "Setup and lessons…" };
+        let label = if self.s.prefs.lesson > 0 || self.s.prefs.lesson_step > 0 {
+            "Continue the lessons…"
+        } else {
+            "Setup and lessons…"
+        };
         if ui.button(label).clicked() {
             ui.close();
             self.extras.lessons.open = true;
@@ -191,7 +221,11 @@ impl OnAirApp {
         self.extras.touch_applied = Some((touch, still));
         let d = egui::style::Spacing::default();
         ctx.all_styles_mut(|st| {
-            st.animation_time = if still { 0.0 } else { egui::Style::default().animation_time };
+            st.animation_time = if still {
+                0.0
+            } else {
+                egui::Style::default().animation_time
+            };
             let sp = &mut st.spacing;
             if touch {
                 sp.interact_size = egui::vec2(48.0, 32.0);
@@ -202,8 +236,10 @@ impl OnAirApp {
                 sp.scroll.bar_width = 16.0;
                 sp.scroll.floating = false;
             } else {
-                (sp.interact_size, sp.button_padding, sp.item_spacing) = (d.interact_size, d.button_padding, d.item_spacing);
-                (sp.icon_width, sp.slider_rail_height, sp.scroll) = (d.icon_width, d.slider_rail_height, d.scroll);
+                (sp.interact_size, sp.button_padding, sp.item_spacing) =
+                    (d.interact_size, d.button_padding, d.item_spacing);
+                (sp.icon_width, sp.slider_rail_height, sp.scroll) =
+                    (d.icon_width, d.slider_rail_height, d.scroll);
             }
         });
     }
@@ -234,6 +270,9 @@ mod tests {
         assert!(app.s.prefs.first_run_done);
         app.s.prefs.touch = true;
         app.apply_touch(&ctx);
-        assert_eq!(ctx.style_of(egui::Theme::Dark).spacing.interact_size.y, 32.0);
+        assert_eq!(
+            ctx.style_of(egui::Theme::Dark).spacing.interact_size.y,
+            32.0
+        );
     }
 }

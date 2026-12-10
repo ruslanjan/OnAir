@@ -92,12 +92,14 @@ pub(super) fn run_program(
     // does not wait for a full pipe
     let (out_tx, out_rx) = std::sync::mpsc::channel::<String>();
     if let Some(mut so) = child.stdout.take() {
-        let reader = std::thread::Builder::new().name("onair-speech-out".into()).spawn(move || {
-            use std::io::Read;
-            let mut s = String::new();
-            let _ = so.read_to_string(&mut s);
-            let _ = out_tx.send(s);
-        });
+        let reader = std::thread::Builder::new()
+            .name("onair-speech-out".into())
+            .spawn(move || {
+                use std::io::Read;
+                let mut s = String::new();
+                let _ = so.read_to_string(&mut s);
+                let _ = out_tx.send(s);
+            });
         if let Err(e) = reader {
             let _ = child.kill();
             let _ = child.wait();
@@ -126,7 +128,9 @@ pub(super) fn run_program(
     // The reader then gets no end of file, so the wait for it has a limit:
     // short after a stop, the remaining time after a normal end.
     let wait = match &status {
-        Ok(_) => timeout.saturating_sub(t0.elapsed()).max(STOPPED_OUTPUT_WAIT),
+        Ok(_) => timeout
+            .saturating_sub(t0.elapsed())
+            .max(STOPPED_OUTPUT_WAIT),
         Err(_) => STOPPED_OUTPUT_WAIT,
     };
     let text = out_rx.recv_timeout(wait).unwrap_or_default();
@@ -177,7 +181,14 @@ impl SpeechEngine for ExternalEngine {
                     .replace("{lang}", &o.language)
                     .replace("{prompt}", &o.prompt)
                     .replace("{threads}", &o.threads.to_string())
-                    .replace("{task}", if o.translate { "translate" } else { "transcribe" })
+                    .replace(
+                        "{task}",
+                        if o.translate {
+                            "translate"
+                        } else {
+                            "transcribe"
+                        },
+                    )
             })
             .collect();
         let out = run_program(&self.program, &args, self.timeout, &self.abort)?;

@@ -6,7 +6,7 @@
 //! frame and message layers come from `onair_proto`.
 
 mod collide;
-mod phy;
+use onair_ais_phy as phy;
 mod rx;
 #[cfg(test)]
 mod tests;

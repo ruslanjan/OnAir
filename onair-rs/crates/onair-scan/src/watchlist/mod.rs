@@ -23,7 +23,10 @@ mod watcher;
 
 use matching::{ascii_line, chars_ok, first_of, token_ok, url_ok};
 pub use matching::{freq_range, in_quiet_hours, match_list, norm_id};
-pub use plane_alert::{PlaneAlertEntry, is_plane_alert_list, parse_plane_alert, plane_alert_lists, replace_plane_alert_lists};
+pub use plane_alert::{
+    PlaneAlertEntry, is_plane_alert_list, parse_plane_alert, plane_alert_lists,
+    replace_plane_alert_lists,
+};
 pub use watcher::{
     build_ntfy, build_telegram, build_webhook, from_json, join_values, split_values, to_json,
 };
