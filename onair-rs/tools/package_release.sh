@@ -16,8 +16,9 @@ cd "$root"
 # the program names come from Cargo, so a rename of a [[bin]] needs no change here
 meta=$(cd onair-rs && cargo metadata --no-deps --format-version 1)
 bins=$(echo "$meta" | jq -r '.packages[] | select(.name=="onair-app" or .name=="onair-cli" or .name=="onair-remote")
-         | .targets[] | select(.kind[]=="bin") | .name')
-app=$(echo "$meta" | jq -r '.packages[] | select(.name=="onair-app") | .targets[] | select(.kind[]=="bin") | .name' | head -1)
+         | .targets[] | select(.kind[]=="bin") | .name' | tr -d '\r')
+app=$(echo "$meta" | jq -r '.packages[] | select(.name=="onair-app") | .targets[] | select(.kind[]=="bin") | .name' | tr -d '\r' | head -1)
+# (tr: jq on Windows ends each line with CR LF, and the CR must not be a part of a file name)
 exe=""; case "$target" in *windows*) exe=".exe" ;; esac
 name="${app}-${tag}-${target}${suffix}"
 mkdir -p "dist/$name"
