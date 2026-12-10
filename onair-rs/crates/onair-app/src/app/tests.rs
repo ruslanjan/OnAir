@@ -182,6 +182,25 @@ fn commands_palette_and_panel_windows() {
     assert!(r.top() >= top - 0.5, "window {r:?}, top {top}");
 }
 
+/// B5: a gain that a panel sends (Presets > Apply) is the gain that the
+/// Gain controls show.
+#[test]
+fn panel_gain_follows_into_settings() {
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+    let mut app = OnAirApp::new(&cc, Options { no_engine: true, ..Options::default() });
+    app.s.gain_auto = false;
+    app.s.gain_db = 0.0;
+    let req = crate::panels::Requests { commands: vec![onair_engine::Command::SetGain(None)], ..Default::default() };
+    app.apply_requests(req);
+    assert!(app.s.gain_auto);
+    assert_eq!(app.s.gain(), None);
+    let req = crate::panels::Requests { commands: vec![onair_engine::Command::SetGain(Some(35.0))], ..Default::default() };
+    app.apply_requests(req);
+    assert!(!app.s.gain_auto);
+    assert_eq!(app.s.gain(), Some(35.0));
+}
+
 /// The Calls and Receiver tabs of a voice mode: the quality table goes to the
 /// Receiver tab (not to Tables), the calls come from the decodes, and Tune
 /// in the carrier list moves the channel.

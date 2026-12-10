@@ -49,6 +49,7 @@ impl DmrReceiver {
             Some(s) => s + 0.1 * (snr - s),
             None => snr,
         });
+        self.note_fit(cal);
         self.pend.push(Pend {
             ready: (h.pos + (54 * SPS) as f64 + 4.0).max(0.0) as u64,
             start,

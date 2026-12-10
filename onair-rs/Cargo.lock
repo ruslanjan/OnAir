@@ -64,6 +64,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocator-api2"
+version = "0.2.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+
+[[package]]
 name = "alsa"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -621,6 +627,15 @@ name = "core_detect"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
+name = "core_maths"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "coreaudio-rs"
@@ -1298,6 +1313,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fontdue"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e796cb6894e6418daacea84b28dd4f98d3b32c74d5bb452ba1ecfbf5ad8e84ca"
+dependencies = [
+ "hashbrown 0.15.5",
+ "ttf-parser",
+]
+
+[[package]]
 name = "foreign-types"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1546,6 +1571,8 @@ version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash 0.1.5",
 ]
 
@@ -1739,6 +1766,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1750,6 +1787,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2698,6 +2737,7 @@ dependencies = [
  "onair-engine",
  "onair-geo",
  "onair-ham",
+ "onair-mode-wsjt",
  "onair-modes",
  "onair-prop",
  "onair-remote",
@@ -2708,6 +2748,7 @@ dependencies = [
  "onair-store",
  "onair-tools",
  "onair-tx",
+ "onair-videogen",
  "onair-voice",
  "onair-wide",
  "png",
@@ -3718,9 +3759,14 @@ dependencies = [
 name = "onair-remote"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "clap",
  "crossbeam-channel",
+ "ctr",
  "env_logger",
+ "getrandom 0.4.4",
+ "hmac",
+ "if-addrs",
  "log",
  "onair-core",
  "onair-engine",
@@ -3729,6 +3775,8 @@ dependencies = [
  "onair_net",
  "serde",
  "serde_json",
+ "sha2",
+ "socket2",
 ]
 
 [[package]]
@@ -3809,14 +3857,32 @@ dependencies = [
 name = "onair-tx"
 version = "0.1.0"
 dependencies = [
+ "cpal",
+ "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-cw",
+ "onair-mode-fldigi",
+ "onair-mode-wsjt",
  "onair-modes",
  "onair-sdr",
  "onair-source",
+ "onair_ax25",
+ "onair_pager",
  "rustfft",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "onair-videogen"
+version = "0.1.0"
+dependencies = [
+ "fontdue",
+ "image",
+ "log",
+ "onair-dsp",
+ "onair-mode-tvcore",
 ]
 
 [[package]]
@@ -4892,6 +4958,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "socket2"
+version = "0.6.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5180,6 +5256,15 @@ dependencies = [
  "memchr",
  "nom",
  "petgraph",
+]
+
+[[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+dependencies = [
+ "core_maths",
 ]
 
 [[package]]

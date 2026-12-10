@@ -3,13 +3,19 @@
 
 //! `ham_log`: the logbook, its awards and statistics.
 
+use super::hub::Hub;
 use super::*;
+
+mod log_tools;
+use log_tools::label_or;
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
 pub(super) struct LogSettings {
     path: String,
     my_grid: String,
+    /// A country file (cty.dat) that replaces the built-in table; "" none.
+    cty_path: String,
 }
 
 #[derive(PartialEq, Eq, Clone, Copy, Default)]
@@ -34,11 +40,23 @@ pub(super) struct LogPanel {
     hits_for: String,
     entry: LogQso,
     award: Award,
+    hub: Hub,
+    /// The QSOs changed: give the other pages a copy.
+    publish: bool,
+    /// The country table of the loaded country file.
+    cty: Option<Arc<DxccDb>>,
+    cty_info: String,
+    qsl_src: usize,
 }
 
-impl Default for LogPanel {
-    fn default() -> Self {
+impl LogPanel {
+    pub(super) fn new(hub: Hub) -> Self {
         LogPanel {
+            hub,
+            publish: true,
+            cty: None,
+            cty_info: String::new(),
+            qsl_src: 0,
             s: LogSettings::default(),
             book: new_logbook(),
             loaded: false,
@@ -74,6 +92,7 @@ impl LogPanel {
 
     pub(super) fn changed(&mut self) {
         self.dirty = true;
+        self.publish = true;
         self.hits_for = "\u{0}".into();
     }
 
@@ -161,7 +180,7 @@ impl LogPanel {
             if ui
                 .add_enabled(
                     self.book.can_undo(),
-                    egui::Button::new(if self.book.can_undo() { self.book.undo_label() } else { "Undo".to_owned() }),
+                    egui::Button::new(label_or(self.book.undo_label(), "Undo")),
                 )
                 .clicked()
             {
@@ -171,7 +190,7 @@ impl LogPanel {
             if ui
                 .add_enabled(
                     self.book.can_redo(),
-                    egui::Button::new(if self.book.can_redo() { self.book.redo_label() } else { "Redo".to_owned() }),
+                    egui::Button::new(label_or(self.book.redo_label(), "Redo")),
                 )
                 .clicked()
             {
@@ -322,8 +341,10 @@ impl Panel for LogPanel {
         }
         if let Some(r) = self.load_job.poll() {
             match r {
-                Ok(lb) => {
+                Ok(mut lb) => {
+                    lb.enrich = self.enricher();
                     self.book = lb;
+                    self.publish = true;
                     self.status = format!("{} QSOs", self.book.len());
                     self.hits_for = "\u{0}".into();
                 }
@@ -334,8 +355,13 @@ impl Panel for LogPanel {
             self.status = format!("Cannot save the log: {e}");
             self.dirty = true;
         }
+        self.take_inbox();
         if self.dirty && !self.load_job.running() {
             self.save_now();
+        }
+        if self.publish {
+            self.publish = false;
+            self.hub.borrow_mut().publish(self.book.qsos(), !self.s.path.is_empty());
         }
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
@@ -357,6 +383,7 @@ impl Panel for LogPanel {
             {
                 self.loaded = true;
                 self.book = new_logbook();
+                self.book.enrich = self.enricher();
                 self.s.path = p.to_string_lossy().into_owned();
                 self.changed();
             }
@@ -381,6 +408,7 @@ impl Panel for LogPanel {
             ui.label("My grid");
             ui.add(egui::TextEdit::singleline(&mut self.s.my_grid).desired_width(60.0));
         });
+        self.tools_ui(ui);
         if !self.status.is_empty() {
             ui.label(&self.status);
         }
@@ -406,5 +434,6 @@ impl Panel for LogPanel {
     fn load(&mut self, saved: &str) {
         self.s = load_json(saved);
         self.loaded = false;
+        self.load_cty();
     }
 }

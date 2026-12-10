@@ -5,11 +5,14 @@
 mod generator;
 mod nfm;
 pub mod rds;
+mod rds_demod;
 mod voice;
 mod wfm;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_afc;
 
 pub use generator::{
     AM_TONE_HZ, AmGenerator, FmGenConfig, FmGenerator, NfmGenerator, SSB_TONES_HZ, SsbGenerator,

@@ -116,8 +116,45 @@ pub fn classify(spurs: &[Spur], humps: &[Hump], bin_hz: f64) -> Vec<Finding> {
     let mut out = Vec::new();
     let mut used = vec![false; spurs.len()];
     let cap = |v: f32| v.min(0.95);
+    // 0. Known transmitters first (finding B15: FM stations were named
+    // "switching power supply" and "LED lamp"): a wide carrier in the FM
+    // broadcast band is a station, and a raised region of that band with a
+    // station in it is the station's sidebands.
+    let mut stations: Vec<(f64, f64)> = Vec::new();
+    for (i, sp) in spurs.iter().enumerate() {
+        if is_fm_station(sp, bin_hz) {
+            used[i] = true;
+            stations.push((sp.freq_hz - sp.bw_hz / 2.0, sp.freq_hz + sp.bw_hz / 2.0));
+            out.push(Finding {
+                kind: Kind::Broadcast,
+                confidence: 0.85,
+                start_hz: sp.freq_hz,
+                stop_hz: sp.freq_hz,
+                level_db: sp.level_db,
+                members: vec![sp.freq_hz],
+                count: 1,
+                ..Default::default()
+            });
+        }
+    }
+    let mut hump_done = vec![false; humps.len()];
+    for (k, h) in humps.iter().enumerate() {
+        let in_band = h.start_hz >= FM_BAND.0 - 200e3 && h.stop_hz <= FM_BAND.1 + 200e3;
+        let has_station = stations.iter().any(|s| s.0 < h.stop_hz && s.1 > h.start_hz);
+        if in_band && (has_station || h.stop_hz - h.start_hz <= 600e3) {
+            hump_done[k] = true;
+            out.push(Finding {
+                kind: Kind::Broadcast,
+                confidence: if has_station { 0.8 } else { 0.6 },
+                start_hz: h.start_hz,
+                stop_hz: h.stop_hz,
+                level_db: h.rise_db,
+                ..Default::default()
+            });
+        }
+    }
     // 1. Wide humps: LED lamps, powerline adapters.
-    for h in humps {
+    for (_, h) in humps.iter().enumerate().filter(|(k, _)| !hump_done[*k]) {
         let inside: Vec<usize> = (0..spurs.len())
             .filter(|&i| {
                 !used[i] && spurs[i].freq_hz >= h.start_hz && spurs[i].freq_hz <= h.stop_hz
@@ -253,4 +290,13 @@ impl AlertType {
             AlertType::Cleared => "cleared",
         }
     }
+}
+
+/// The FM broadcast band (87.5 to 108 MHz).
+const FM_BAND: (f64, f64) = (87.5e6, 108e6);
+
+/// A carrier in the FM broadcast band that is wider than a spur: a station
+/// (or, with coarse bins, any carrier there).
+fn is_fm_station(sp: &Spur, bin_hz: f64) -> bool {
+    (FM_BAND.0..=FM_BAND.1).contains(&sp.freq_hz) && (sp.bw_hz >= 30e3 || bin_hz >= 20e3)
 }

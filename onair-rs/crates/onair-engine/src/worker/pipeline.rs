@@ -19,6 +19,7 @@ impl Shared {
             mode: Some(cfg.mode),
             offset: cfg.offset,
             dc_removal: true,
+            station_search: true,
             iq_correction: false,
             ..Snapshot::default()
         };
@@ -27,6 +28,7 @@ impl Shared {
             dropped: AtomicU64::new(0),
             idle: AtomicBool::new(!start_now),
             seconds: AtomicU64::new(0f64.to_bits()),
+            span: Default::default(),
         }
     }
 
@@ -110,7 +112,11 @@ impl Worker {
         q: Queues,
         shared: Arc<Shared>,
     ) -> Worker {
-        let fft = fft_size(cfg.fft_size);
+        let fft = fft_size(if cfg.fft_size == 0 {
+            2048
+        } else {
+            cfg.fft_size
+        });
         let error = registry::info(cfg.mode)
             .is_none()
             .then(|| format!("unknown mode \"{}\"", cfg.mode));
@@ -155,9 +161,12 @@ impl Worker {
             audio_error: None,
             audio_tried: false,
             audio_frames: Vec::new(),
+            audio_pacer: Default::default(),
             cleanup_bank: CleanupBank::default(),
             second: None,
             second_state: Default::default(),
+            decodes: 0,
+            injected: 0,
             cleanup: None,
             params: Vec::new(),
             param_values: Vec::new(),
@@ -176,6 +185,14 @@ impl Worker {
             tune_seq: 0,
             last_tuning: None,
             was_reading: false,
+            search: finder::Search::new(),
+            fft_auto: cfg.fft_size == 0,
+            fft_asked: if cfg.fft_size == 0 {
+                2048
+            } else {
+                cfg.fft_size
+            },
+            beside: dc::Beside::default(),
             cfg,
             f,
             cmd_rx,
@@ -306,6 +323,7 @@ impl Worker {
             .take(INJECT_PER_LOOP)
             .collect::<Vec<_>>()
         {
+            self.injected += 1;
             self.deliver_decode(d);
         }
         if self.taps.is_empty() {
@@ -353,10 +371,12 @@ impl Worker {
             offset: self.offset,
             source_rate: self.rate,
             channel_rate: registry::info(self.mode).map_or(0.0, |i| i.sample_rate),
+            dc_shift: self.beside.shift,
         }
     }
     /// A decode: to the taps, then to the queue of the handle.
     pub(super) fn deliver_decode(&mut self, d: Decode) {
+        self.decodes += 1;
         if self.tap_mask.contains(TapMask::DECODES) {
             let mut taps = std::mem::take(&mut self.taps);
             let err = dispatch(&mut taps, &TapEvent::Decode(&d), &mut self.tap_commands);
@@ -394,7 +414,7 @@ impl Worker {
             }
         }
     }
-    fn move_offset(&mut self, o: Hz) {
+    pub(super) fn move_offset(&mut self, o: Hz) {
         if !o.is_finite() {
             return;
         }
@@ -411,8 +431,8 @@ impl Worker {
         self.center = Some(c);
         let conv = &self.radio.converter;
         if let Some(s) = self.source.as_mut() {
-            match s.set_center_frequency(conv.rf_to_if(c)) {
-                Ok(used) => self.center = Some(conv.if_to_rf(used)),
+            match dc::tune(s.as_mut(), conv, self.beside.shift, c) {
+                Ok(used) => self.center = Some(used),
                 Err(e) => self.error = Some(format!("retune: {e}")),
             }
         }

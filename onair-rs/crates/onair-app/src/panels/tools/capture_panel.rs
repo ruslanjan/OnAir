@@ -39,18 +39,14 @@ impl Panel for CapturePanel {
                 self.msg = "Nothing was captured (is the radio running?).".into();
                 return;
             }
-            c.label = format!(
-                "{} capture",
-                match self.kind {
-                    CaptureKind::Source => "source",
-                    CaptureKind::Channel => "channel",
-                }
-            );
+            // the clip names the tap that filled it, not the choice now
+            c.label = kind_label(c.kind).into();
             self.msg = format!("Captured {:.2} s.", c.duration());
             s.set_clip(c);
         }
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
+        let was = self.kind;
         ui.horizontal(|ui| {
             ui.radio_value(&mut self.kind, CaptureKind::Source, "Source (full band)");
             ui.radio_value(
@@ -61,6 +57,13 @@ impl Panel for CapturePanel {
         });
         {
             let mut s = self.sh.borrow_mut();
+            if s.capturing && self.kind != was {
+                // a new choice during a capture starts the capture again on
+                // the chosen tap (B14)
+                let sec = s.seconds;
+                s.buf.arm_seconds(self.kind, sec, MAX_CLIP);
+                self.msg = format!("Capturing again: {}...", kind_label(Some(self.kind)));
+            }
             ui.horizontal(|ui| {
                 ui.label("Seconds:");
                 ui.add(
@@ -69,8 +72,6 @@ impl Panel for CapturePanel {
                         .speed(0.05),
                 );
             });
-            let rate = cx.snapshot.sample_rate.max(1.0);
-            let n = ((s.seconds * rate) as usize).clamp(1024, MAX_CLIP);
             ui.horizontal(|ui| {
                 if !s.capturing {
                     let can = cx.snapshot.running;
@@ -79,8 +80,10 @@ impl Panel for CapturePanel {
                         .on_disabled_hover_text("Start the radio first.")
                         .clicked()
                     {
-                        s.buf.set_max_samples(n);
-                        s.buf.arm(self.kind);
+                        // the length follows the rate of the chosen tap (the
+                        // channel rate after the mixer, or the source rate)
+                        let sec = s.seconds;
+                        s.buf.arm_seconds(self.kind, sec, MAX_CLIP);
                         s.capturing = true;
                         self.msg = "Capturing...".into();
                     }
@@ -91,7 +94,7 @@ impl Panel for CapturePanel {
                         s.buf.stop();
                         s.capturing = false;
                         let mut c = s.buf.clip();
-                        c.label = "capture (stopped)".into();
+                        c.label = format!("{} (stopped)", kind_label(c.kind));
                         if !c.samples.is_empty() {
                             s.set_clip(c);
                         }
@@ -134,5 +137,13 @@ impl Panel for CapturePanel {
         if !self.msg.is_empty() {
             ui.label(&self.msg);
         }
+    }
+}
+
+fn kind_label(k: Option<CaptureKind>) -> &'static str {
+    match k {
+        Some(CaptureKind::Source) => "source capture",
+        Some(CaptureKind::Channel) => "channel capture",
+        None => "capture",
     }
 }

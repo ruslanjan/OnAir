@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+//! The counts of the status bar (decodes, dropped) and the status of the
+//! whole-span bank. The C++ status bar counts every decode and shows the
+//! lock of the carrier that decodes; the snapshot does the same.
+
+use super::*;
+use crate::SPAN_STATUS_AGE;
+
+impl Worker {
+    /// A new start, source or mode: the decode and drop counts start at 0.
+    pub(super) fn reset_counts(&mut self) {
+        self.decodes = 0;
+        self.injected = 0;
+        self.shared.dropped.store(0, Ordering::Relaxed);
+        *self.shared.span.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    /// The decode counts and the span status into the snapshot (see
+    /// `Snapshot::status`).
+    pub(super) fn decode_snapshot(&self, snap: &mut Snapshot) {
+        snap.decodes = self.decodes;
+        snap.injected_decodes = self.injected;
+        snap.status.decodes = snap.status.decodes.max(self.decodes);
+        let span = self
+            .shared
+            .span
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        snap.span = span
+            .filter(|(t, _)| t.elapsed() <= SPAN_STATUS_AGE && self.running)
+            .map(|(_, s)| s);
+        if let Some(sp) = &snap.span
+            && sp.status.locked
+            && !snap.status.locked
+        {
+            let st = &mut snap.status;
+            st.locked = true;
+            st.snr_db = sp.status.snr_db;
+            st.text = format!(
+                "whole span, {:.4} MHz: {}",
+                sp.freq_hz / 1e6,
+                sp.status.text
+            );
+        }
+    }
+}

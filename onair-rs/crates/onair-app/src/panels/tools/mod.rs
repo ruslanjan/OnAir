@@ -109,6 +109,24 @@ fn take_clip(sh: &SharedRc, msg: &mut String) -> Option<Arc<IqClip>> {
     c
 }
 
+/// The current clip when it is a source (full band) capture or a file; a
+/// channel clip is refused with a note in `msg` (B16).
+fn take_full_band_clip(sh: &SharedRc, msg: &mut String) -> Option<Arc<IqClip>> {
+    let c = take_clip(sh, msg)?;
+    if let Some(note) = c.full_band_note() {
+        *msg = note.into();
+        return None;
+    }
+    Some(c)
+}
+
+/// A warning line under the clip when it is a channel clip.
+fn full_band_warning(ui: &mut Ui, sh: &SharedRc) {
+    if let Some(note) = sh.borrow().clip.as_ref().and_then(|c| c.full_band_note()) {
+        ui.colored_label(ui.visuals().warn_fg_color, note);
+    }
+}
+
 fn clip_line(ui: &mut Ui, sh: &SharedRc) {
     let s = sh.borrow();
     match &s.clip {

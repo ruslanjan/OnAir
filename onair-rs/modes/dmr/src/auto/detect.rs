@@ -17,6 +17,9 @@ use std::sync::OnceLock;
 
 const PHASES: usize = 8;
 const BLOCK: usize = 256;
+/// Least share of mid levels (+-2) in the four-level reading of a two-level (GMSK, 2FSK) signal. A two-level signal
+/// gives about all its symbols there; a four-level signal about a quarter or less.
+const MIN_MID_TWO_LEVEL: f64 = 0.35;
 
 /// The systems told apart.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -284,6 +287,8 @@ struct Evidence {
 pub fn classify(z: &[Complex32], rate: f64) -> Finding {
     let mut ev: Vec<Evidence> = vec![Evidence::default(); ALL.len()];
     let (mut best_eye, mut best_eye_baud, mut eye_unit) = (0.0, 0.0, 0.0);
+    // the share of mid levels (+-2) of the four-level reading at each symbol rate
+    let mut mid_at: Vec<(f64, f64)> = Vec::new();
     for rs in rate_sets() {
         if rate < rs.baud * 3.5 {
             continue;
@@ -291,13 +296,25 @@ pub fn classify(z: &[Complex32], rate: f64) -> Finding {
         let Some(l) = levels(&lowpass(z, rate, rs.cut_hz), rate, rs.baud, rs.two_level) else {
             continue;
         };
-        if !rs.two_level && l.eye > best_eye {
-            best_eye = l.eye;
-            best_eye_baud = rs.baud;
-            eye_unit = l.unit_rad;
+        if !rs.two_level {
+            mid_at.push((rs.baud, l.mid));
+            if l.eye > best_eye {
+                best_eye = l.eye;
+                best_eye_baud = rs.baud;
+                eye_unit = l.unit_rad;
+            }
         }
+        // A four-level signal (P25, DMR) read as two levels matches a two-level sync on its signs only; a P25 control
+        // channel repeats its frames, so a chance match repeats at the D-STAR frame period too. A two-level signal read
+        // as four levels sits at +-2: a two-level sync is only searched when the four-level reading says so.
+        let four_level = mid_at
+            .iter()
+            .any(|&(b, m)| b == rs.baud && m < MIN_MID_TWO_LEVEL);
         for pt in &rs.pats {
             if !pt.two_level && l.mid > 0.5 {
+                continue;
+            }
+            if pt.two_level && four_level {
                 continue;
             }
             let h = search(&l.s, pt);

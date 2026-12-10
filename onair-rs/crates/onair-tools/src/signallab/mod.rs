@@ -84,7 +84,8 @@ pub fn bits_to_hex(b: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests_paste;
-
+#[cfg(test)]
+mod tests_rates;
 #[cfg(test)]
 mod tests {
     use super::testgen::{GenSpec, generate};

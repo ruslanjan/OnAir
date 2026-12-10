@@ -39,7 +39,7 @@ impl Panel for SpotsPanel {
         "ham_spots"
     }
     fn title(&self) -> &str {
-        "DX spots"
+        "DX cluster"
     }
     fn group(&self) -> PanelGroup {
         PanelGroup::Ham

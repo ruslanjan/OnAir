@@ -92,7 +92,8 @@ fn candidates_and_tracker() {
     let c = find_candidates(&db, &fl, 100e6, 1e3, 8.0, 4.0, 1, None);
     assert_eq!(c.len(), 2);
     assert!((c[0].freq_hz - 100.020e6).abs() < 200.0);
-    assert_eq!(c[1].bw_hz, 6e3);
+    // a flat run of 6 bins: about 6 kHz (less the window's own width)
+    assert!((c[1].bw_hz - 6e3).abs() < 700.0, "{}", c[1].bw_hz);
     let mut mask = vec![false; 100];
     mask[20] = true;
     mask[21] = true;

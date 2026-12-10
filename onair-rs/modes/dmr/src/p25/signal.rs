@@ -62,6 +62,9 @@ pub struct P25Gen {
     modu: Fsk4Mod,
     rng: Rng,
     step: usize,
+    /// Only the control channel (TSBK frames back to back, no calls and no gaps), as a P25 trunked system's control
+    /// carrier.
+    control_only: bool,
 }
 
 fn val_bits(v: u64, n: usize, b: &mut Vec<u8>) {
@@ -127,6 +130,15 @@ impl P25Gen {
             modu,
             rng: Rng::new(opt.seed),
             step: 0,
+            control_only: false,
+        }
+    }
+
+    /// A P25 control channel: TSBK frames back to back, no calls and no gaps.
+    pub fn control_channel(opt: GenOptions) -> P25Gen {
+        P25Gen {
+            control_only: true,
+            ..P25Gen::new(opt)
         }
     }
 
@@ -288,6 +300,10 @@ impl P25Gen {
     }
 
     fn next(&mut self) {
+        if self.control_only {
+            self.control();
+            return;
+        }
         let s = self.step % 5;
         self.step += 1;
         match s {

@@ -33,30 +33,20 @@ impl OnAirApp {
             ui.checkbox(&mut self.s.auto_range, "Automatic levels").on_hover_text("The levels follow the noise floor (also the auto button under the Min slider)");
             ui.checkbox(&mut self.s.show_labels, "Labels");
             ui.separator();
-            ui.horizontal(|ui| {
-                let name = ui.label("FFT size").id;
-                egui::ComboBox::from_id_salt("plot-fft")
-                    .selected_text(self.s.fft_size.to_string())
-                    .show_ui(ui, |ui| {
-                        for n in FFT_SIZES {
-                            ui.selectable_value(&mut self.s.fft_size, n, n.to_string());
-                        }
-                    })
-                    .response
-                    .labelled_by(name)
-                    .on_hover_text("More bins: a finer picture and more processor time");
+            // Lists in the pop-up, not combo boxes: egui keeps one pop-up
+            // open, so a combo box here closed this pop-up.
+            ui.set_max_width(260.0);
+            ui.label("FFT size").on_hover_text("More bins: a finer picture and more processor time");
+            ui.horizontal_wrapped(|ui| {
+                for n in FFT_SIZES {
+                    ui.selectable_value(&mut self.s.fft_size, n, n.to_string());
+                }
             });
-            ui.horizontal(|ui| {
-                let name = ui.label("Colours").id;
-                egui::ComboBox::from_id_salt("plot-colours")
-                    .selected_text(self.s.colormap.name())
-                    .show_ui(ui, |ui| {
-                        for m in ColorMap::ALL {
-                            ui.selectable_value(&mut self.s.colormap, m, m.name());
-                        }
-                    })
-                    .response
-                    .labelled_by(name);
+            ui.label("Colours");
+            ui.horizontal_wrapped(|ui| {
+                for m in ColorMap::ALL {
+                    ui.selectable_value(&mut self.s.colormap, m, m.name());
+                }
             });
         });
     }

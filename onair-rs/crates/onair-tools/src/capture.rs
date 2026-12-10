@@ -40,6 +40,8 @@ pub struct IqClip {
     pub center: Hz,
     /// A short text: where the clip came from.
     pub label: String,
+    /// The tap that filled the clip; `None` for a clip from a file.
+    pub kind: Option<CaptureKind>,
 }
 
 impl IqClip {
@@ -50,10 +52,21 @@ impl IqClip {
             0.0
         }
     }
+
+    /// A note when the clip is a channel capture (after the mixer and
+    /// resampler): the frequency calibration and the reception doctor
+    /// need the source (full band). `None` for a source capture or a file.
+    pub fn full_band_note(&self) -> Option<&'static str> {
+        (self.kind == Some(CaptureKind::Channel)).then_some(
+            "This clip is a channel capture (after the mixer). \
+             Capture with \"Source (full band)\" in Tools > IQ capture and try again.",
+        )
+    }
 }
 
 /// One block from the tap.
 struct Block {
+    kind: CaptureKind,
     samples: Vec<Cf>,
     rate: f64,
     center: Hz,
@@ -125,6 +138,7 @@ impl Tap for CaptureTap {
             return;
         }
         let b = Block {
+            kind,
             samples: samples.to_vec(),
             rate,
             center,
@@ -150,6 +164,9 @@ pub struct CaptureBuffer {
     rx: Receiver<Block>,
     tx: Sender<Block>,
     max_samples: usize,
+    /// A length in seconds ([`CaptureBuffer::arm_seconds`]): `max_samples`
+    /// follows the rate of the blocks, at most the cap.
+    seconds: Option<(f64, usize)>,
     /// Keep the newest samples (a ring) instead of stopping when full.
     pub ring: bool,
     clip: IqClip,
@@ -163,6 +180,7 @@ impl CaptureBuffer {
             rx,
             tx,
             max_samples: max_samples.max(1),
+            seconds: None,
             ring: false,
             clip: IqClip::default(),
         }
@@ -185,11 +203,26 @@ impl CaptureBuffer {
     }
 
     pub fn set_max_samples(&mut self, n: usize) {
+        self.seconds = None;
+        self.resize(n);
+    }
+
+    fn resize(&mut self, n: usize) {
         self.max_samples = n.max(1);
         let len = self.clip.samples.len();
         if len > self.max_samples {
             self.clip.samples.drain(..len - self.max_samples);
         }
+    }
+
+    /// Clear the buffer and start copying `seconds` of IQ at the rate of
+    /// the tap that `kind` chooses (the source rate, or the channel rate
+    /// after the mixer), at most `cap` samples. The length in samples is
+    /// set when the first block gives the rate.
+    pub fn arm_seconds(&mut self, kind: CaptureKind, seconds: f64, cap: usize) {
+        self.resize(cap);
+        self.seconds = Some((seconds, cap));
+        self.arm(kind);
     }
 
     /// Clear the buffer and start copying.
@@ -216,6 +249,11 @@ impl CaptureBuffer {
             if !self.shared.armed() && self.clip.samples.len() >= self.max_samples {
                 continue;
             }
+            // a block of the tap armed before (in the queue when the kind
+            // changed) never goes into the new clip
+            if b.kind != self.shared.kind() {
+                continue;
+            }
             // a new rate or frequency starts a new clip
             if !self.clip.samples.is_empty()
                 && (b.rate != self.clip.rate || b.center != self.clip.center)
@@ -224,6 +262,10 @@ impl CaptureBuffer {
             }
             self.clip.rate = b.rate;
             self.clip.center = b.center;
+            self.clip.kind = Some(b.kind);
+            if let Some((sec, cap)) = self.seconds {
+                self.resize(samples_for(sec, b.rate, cap));
+            }
             let room = self.max_samples - self.clip.samples.len().min(self.max_samples);
             if self.ring {
                 self.clip.samples.extend_from_slice(&b.samples);
@@ -255,6 +297,7 @@ impl CaptureBuffer {
     /// A copy of what is held.
     pub fn clip(&self) -> IqClip {
         let mut c = self.clip.clone();
+        c.kind = Some(self.shared.kind());
         c.label = format!(
             "{} capture, {} samples at {:.0} S/s",
             match self.shared.kind() {
@@ -265,6 +308,16 @@ impl CaptureBuffer {
             c.rate
         );
         c
+    }
+}
+
+/// The samples of `seconds` at `rate`: at least 1, at most `cap`.
+pub fn samples_for(seconds: f64, rate: f64, cap: usize) -> usize {
+    let n = seconds * rate;
+    if n.is_finite() && n > 0.0 {
+        (n.round() as usize).clamp(1, cap.max(1))
+    } else {
+        1
     }
 }
 
@@ -309,6 +362,7 @@ pub fn load_file(path: &Path, max_samples: usize, skip: u64) -> Result<IqClip, S
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default(),
+        kind: None,
     })
 }
 
@@ -332,133 +386,4 @@ pub fn save_sigmf(path: &Path, clip: &IqClip) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[cfg(feature = "engine")]
-    use onair_core::ModeId;
-
-    #[cfg(feature = "engine")]
-    fn tuning(rate: f64) -> Tuning {
-        Tuning {
-            mode: ModeId("fm"),
-            center: 100e6,
-            offset: 25e3,
-            source_rate: rate,
-            channel_rate: rate / 10.0,
-        }
-    }
-
-    #[cfg(feature = "engine")]
-    #[test]
-    fn copies_only_when_armed_and_stops_when_full() {
-        let mut buf = CaptureBuffer::new(1000);
-        let mut tap = buf.tap();
-        let t = tuning(1e6);
-        let block = vec![Cf::new(1.0, 0.0); 300];
-        let mut ctx = TapCtx::default();
-        tap.event(
-            &TapEvent::Iq {
-                samples: &block,
-                tuning: &t,
-            },
-            &mut ctx,
-        );
-        buf.pump();
-        assert_eq!(buf.len(), 0);
-        buf.arm(CaptureKind::Source);
-        for _ in 0..5 {
-            tap.event(
-                &TapEvent::Iq {
-                    samples: &block,
-                    tuning: &t,
-                },
-                &mut ctx,
-            );
-            // channel blocks are not wanted now
-            tap.event(
-                &TapEvent::ChannelIq {
-                    samples: &block,
-                    tuning: &t,
-                },
-                &mut ctx,
-            );
-        }
-        assert!(buf.pump());
-        assert_eq!(buf.len(), 1000);
-        assert!(!buf.shared().armed());
-        let c = buf.clip();
-        assert_eq!(c.rate, 1e6);
-        assert_eq!(c.center, 100e6);
-    }
-
-    #[cfg(feature = "engine")]
-    #[test]
-    fn full_queue_drops_and_counts() {
-        let mut buf = CaptureBuffer::new(10_000_000);
-        let mut tap = buf.tap();
-        let t = tuning(1e6);
-        let block = vec![Cf::new(0.5, 0.5); 16];
-        let mut ctx = TapCtx::default();
-        buf.arm(CaptureKind::Channel);
-        for _ in 0..QUEUE_BLOCKS + 10 {
-            tap.event(
-                &TapEvent::ChannelIq {
-                    samples: &block,
-                    tuning: &t,
-                },
-                &mut ctx,
-            );
-        }
-        assert_eq!(buf.shared().dropped(), 10);
-        buf.pump();
-        assert_eq!(buf.len(), QUEUE_BLOCKS * 16);
-        assert_eq!(buf.clip().center, 100e6 + 25e3);
-    }
-
-    #[cfg(feature = "engine")]
-    #[test]
-    fn ring_keeps_the_newest() {
-        let mut buf = CaptureBuffer::new(100);
-        buf.ring = true;
-        let mut tap = buf.tap();
-        let t = tuning(1e6);
-        let mut ctx = TapCtx::default();
-        buf.arm(CaptureKind::Source);
-        for k in 0..10 {
-            let block = vec![Cf::new(k as f32, 0.0); 30];
-            tap.event(
-                &TapEvent::Iq {
-                    samples: &block,
-                    tuning: &t,
-                },
-                &mut ctx,
-            );
-        }
-        buf.pump();
-        assert_eq!(buf.len(), 100);
-        assert_eq!(buf.clip().samples[99].re, 9.0);
-        assert!(buf.shared().armed());
-    }
-
-    #[test]
-    fn file_round_trip() {
-        let dir = std::env::temp_dir().join(format!("onair-tools-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let p = dir.join("clip.sigmf-data");
-        let clip = IqClip {
-            samples: (0..5000)
-                .map(|i| Cf::new(i as f32 / 5000.0, -0.25))
-                .collect(),
-            rate: 250_000.0,
-            center: 433.92e6,
-            label: "test".into(),
-        };
-        save_sigmf(&p, &clip).unwrap();
-        let back = load_file(&p, 4000, 100).unwrap();
-        assert_eq!(back.samples.len(), 4000);
-        assert_eq!(back.rate, 250_000.0);
-        assert_eq!(back.center, 433.92e6);
-        assert!((back.samples[0].re - 100.0 / 5000.0).abs() < 1e-6);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-}
+mod tests;

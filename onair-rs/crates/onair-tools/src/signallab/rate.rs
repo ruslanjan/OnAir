@@ -54,7 +54,7 @@ fn zero() -> Complex64 {
 
 /// Accumulated power spectrum of real segments (mean removed), zero-padded
 /// x4; the strongest whitened line.
-fn line_in(segs: &[Vec<f64>], fs: f64, m: RateMethod) -> RateEstimate {
+fn line_in(segs: &[Vec<f64>], fs: f64, m: RateMethod, min_baud: f64) -> RateEstimate {
     let mut r = RateEstimate {
         method: m,
         baud: 0.0,
@@ -89,7 +89,9 @@ fn line_in(segs: &[Vec<f64>], fs: f64, m: RateMethod) -> RateEstimate {
             st += blk;
         }
     }
-    let lo = (n / blk * 3).max(8);
+    let lo = (n / blk * 3)
+        .max(8)
+        .max((min_baud * n as f64 / fs) as usize);
     let hi = (n as f64 / 2.2) as usize;
     if hi <= lo + 4 {
         return r;
@@ -138,15 +140,18 @@ fn centre_level(s: &[f32]) -> Vec<f64> {
     s.iter().map(|v| *v as f64 - mid).collect()
 }
 
-pub fn rate_cyclo(segs: &[Vec<Cf>], fs: f64) -> RateEstimate {
+/// `min_baud` (all the estimators): the lowest rate looked for. A frame or
+/// slot period (the 30 ms of DMR) makes stronger lines than the symbols do,
+/// and the bandwidth gives a lower limit to the symbol rate.
+pub fn rate_cyclo(segs: &[Vec<Cf>], fs: f64, min_baud: f64) -> RateEstimate {
     let p: Vec<Vec<f64>> = segs
         .iter()
         .map(|s| s.iter().map(|v| v.norm_sqr() as f64).collect())
         .collect();
-    line_in(&p, fs, RateMethod::Cyclostationary)
+    line_in(&p, fs, RateMethod::Cyclostationary, min_baud)
 }
 
-pub fn rate_spectral_line(segs: &[Vec<f32>], fs: f64) -> RateEstimate {
+pub fn rate_spectral_line(segs: &[Vec<f32>], fs: f64, min_baud: f64) -> RateEstimate {
     let p: Vec<Vec<f64>> = segs
         .iter()
         .map(|s| {
@@ -158,7 +163,7 @@ pub fn rate_spectral_line(segs: &[Vec<f32>], fs: f64) -> RateEstimate {
             q
         })
         .collect();
-    line_in(&p, fs, RateMethod::SpectralLine)
+    line_in(&p, fs, RateMethod::SpectralLine, min_baud)
 }
 
 pub fn rate_zero_crossing(segs: &[Vec<f32>], fs: f64) -> RateEstimate {
@@ -288,7 +293,7 @@ pub fn rate_zero_crossing(segs: &[Vec<f32>], fs: f64) -> RateEstimate {
     r
 }
 
-pub fn rate_autocorr(segs: &[Vec<f32>], fs: f64) -> RateEstimate {
+pub fn rate_autocorr(segs: &[Vec<f32>], fs: f64, min_baud: f64) -> RateEstimate {
     let mut r = RateEstimate {
         method: RateMethod::Autocorrelation,
         baud: 0.0,
@@ -334,7 +339,10 @@ pub fn rate_autocorr(segs: &[Vec<f32>], fs: f64) -> RateEstimate {
             st += blk;
         }
     }
-    let max_lag = (blk / 4).min(4096);
+    let mut max_lag = (blk / 4).min(4096);
+    if min_baud > 0.0 {
+        max_lag = max_lag.min((fs / min_baud) as usize + 2);
+    }
     if max_lag < 8 {
         return r;
     }

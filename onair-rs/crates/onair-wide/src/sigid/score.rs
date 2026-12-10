@@ -259,6 +259,25 @@ pub(super) fn score(
                 .any(|b| b.len() == 2 && rf >= b[0] && rf <= b[1]);
             if inb {
                 rule(&mut c, 12.0, 12.0, format!("{rf:.3} MHz is in its band"));
+            } else if k.family == "Satellite" {
+                // a satellite sends only in its allocation, and a pass is
+                // short: a carrier keyed all the time outside the band is a
+                // ground station (finding N5: a SmartNet control channel on
+                // 428.85 MHz was "CubeSat telemetry")
+                let cont = f.duty >= 0.97;
+                rule(
+                    &mut c,
+                    if cont { -20.0 } else { -12.0 },
+                    12.0,
+                    format!(
+                        "{rf:.3} MHz is outside the satellite band{}",
+                        if cont {
+                            " and the carrier is continuous"
+                        } else {
+                            ""
+                        }
+                    ),
+                );
             } else {
                 rule(
                     &mut c,

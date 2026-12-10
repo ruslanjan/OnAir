@@ -53,8 +53,8 @@ impl Worker {
             self.center = Some(rf);
             if let Some(s) = self.source.as_mut() {
                 let conv = &self.radio.converter;
-                match s.set_center_frequency(conv.rf_to_if(rf)) {
-                    Ok(used) => self.center = Some(conv.if_to_rf(used)),
+                match dc::tune(s.as_mut(), conv, self.beside.shift, rf) {
+                    Ok(used) => self.center = Some(used),
                     Err(e) => self.error = Some(format!("tune: {e}")),
                 }
                 self.spectrum.reset();
@@ -119,6 +119,7 @@ impl Worker {
     /// The radio fields of the snapshot.
     pub(super) fn radio_snapshot(&self, snap: &mut Snapshot) {
         snap.radio = self.radio.clone();
+        snap.gain = self.gain;
         snap.radio_center = self.radio_center();
         snap.rate_request = self.rate_request;
         snap.auto_rate = deps::source_rate(self.mode);
