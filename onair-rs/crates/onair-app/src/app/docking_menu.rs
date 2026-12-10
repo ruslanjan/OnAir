@@ -30,7 +30,8 @@ impl OnAirApp {
                     }
                 }
                 "tour" => self.tour_start(arg.parse().ok()),
-                "settings" => self.settings_window.open = true,
+                // "settings:<mode>" is the Settings tab of a mode (`show_tab`)
+                "settings" if arg.is_empty() => self.settings_window.open = true,
                 "about" => self.about_open = true,
                 "codecs" => self.codecs_window.open = true,
                 _ => {}
