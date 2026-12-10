@@ -338,3 +338,30 @@ fn no_spectrum_still_moves_on() {
     }
     assert!(f.h.status().passes >= 1);
 }
+
+#[test]
+fn the_proof_filter_leaves_a_hit_with_no_proof() {
+    let s = ScanSettings { dwell_s: 0.2, hang_s: 1.0, proof_wait_s: 1.0, auto_lockout: false, ..ScanSettings::default() };
+    // no proof: left after the proof time although the signal stays
+    let mut f = Fake::new();
+    f.signals = vec![100.2e6];
+    start(&mut f, chans(&[100.1e6, 100.2e6]), s.clone());
+    f.run(0.6);
+    assert_eq!(f.freq(), 100.2e6);
+    // (the hunt comes back to the signal on its next pass: look at each step)
+    let mut left = false;
+    for _ in 0..30 {
+        f.run(0.04);
+        left |= f.freq() != 100.2e6;
+    }
+    assert!(left, "no proof: the hunt goes on");
+    // a decode proves it: held while the signal stays
+    let mut f = Fake::new();
+    f.signals = vec![100.2e6];
+    start(&mut f, chans(&[100.1e6, 100.2e6]), s);
+    f.run(0.6);
+    assert_eq!(f.freq(), 100.2e6);
+    f.event(&TapEvent::Decode(&Decode::new(ModeId("nfm"), "voice")));
+    f.run(3.0);
+    assert_eq!(f.freq(), 100.2e6, "proven: held");
+}

@@ -74,7 +74,7 @@ fn tab_buttons_switch_the_page_and_are_remembered() {
     assert!(h.query_by_label("Whole span").is_some());
     h.get_by_label("Channels").click();
     h.run();
-    assert!(h.query_by_label_contains("Not ported yet").is_some());
+    assert!(h.query_by_label("+ Channel").is_some());
     assert_eq!(h.state().0.s.scan_tab, "Channels");
     h.get_by_label("Radios").click();
     h.run();

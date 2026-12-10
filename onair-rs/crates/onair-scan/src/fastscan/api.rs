@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use super::core::Traces;
 use super::hits::Hit;
 use super::profile::{ScanProfile, whole_span_profile};
+use super::park::{Capture, ParkConfig};
 use super::qualify::ChannelInfo;
 use super::radio::{RadioProfile, profile_for_board, radio_profile};
 
@@ -37,6 +38,10 @@ pub struct FastScanStart {
     pub max_passes: u64,
     /// The settle time after a retune; None: the radio's.
     pub settle_s: Option<f64>,
+    /// "name new signals" and "record hits" (see [`super::Park`]).
+    pub park: ParkConfig,
+    /// The time to wait for the radio to confirm a tune; None: 0.5 s.
+    pub tune_timeout_s: Option<f64>,
 }
 
 impl FastScanStart {
@@ -49,6 +54,8 @@ impl FastScanStart {
             auto_params: true,
             max_passes: 0,
             settle_s: None,
+            park: ParkConfig::default(),
+            tune_timeout_s: None,
         }
     }
 
@@ -200,6 +207,9 @@ pub enum FastScanEvent {
     HitEnd(Hit),
     PassDone { pass: u64, seconds: f64 },
     Stopped,
+    /// Samples of a new signal for the identifier, or a piece of a hit
+    /// recording ([`ParkConfig`]).
+    Capture(Box<Capture>),
 }
 
 /// The UI's side of the scan tap.

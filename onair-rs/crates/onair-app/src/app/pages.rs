@@ -18,8 +18,6 @@ pub(super) enum Show {
     Panel(&'static str, Option<&'static str>),
     /// Panels one under the other, each under a heading that opens.
     Stack(&'static [(&'static str, &'static str)]),
-    /// Not in the Rust port yet: this text says what is missing.
-    NotPorted(&'static str),
 }
 
 /// One sub-tab: its name, its hover text and what it shows.
@@ -31,10 +29,8 @@ pub(super) const SCAN_TABS: &[SubTab] = &[
     ("Hunt", "Scan a channel list: stop on a signal, lockouts, hit log", Show::Panel("scan_scanner", None)),
     (
         "Channels",
-        "The listening set",
-        Show::NotPorted(
-            "Not ported yet: the listening set (the channels that the hunt opens, with mute, solo and record) is not in the Rust port. The channels that the sweep finds are in Sweep.",
-        ),
+        "The listening set: several channels of the captured band at the same time, with mute, solo and record",
+        Show::Panel("scan_channels", None),
     ),
     ("Radios", "The radio that scans, and what each radio family can do", Show::Panel("scan_radios", None)),
     ("Lists", "The channel lists of the hunt", Show::Panel("scan_lists", None)),
@@ -134,10 +130,6 @@ impl OnAirApp {
                         self.show(ui, Show::Panel(id, None));
                     });
                 }
-            }
-            Show::NotPorted(text) => {
-                ui.add_space(8.0);
-                ui.label(RichText::new(text).weak());
             }
         }
     }

@@ -11,8 +11,11 @@
 //! - `plot`: the trace plot and the coverage plot (click: tune, wheel:
 //!   zoom, drag: pan, Ctrl+drag: pick a range).
 //! - `table`: the channel list with Tune, Save, Lock, Prio and x.
+//! - `fw`: the HackRF firmware sweep (the scan tap of its own thread).
 
 mod controls;
+mod extras;
+mod fw;
 mod plot;
 mod table;
 
@@ -21,7 +24,7 @@ use super::shared::Sh;
 use egui::Ui;
 use onair_core::SourceKind;
 use onair_scan::fastscan::{
-    FastScanCmd, FastScanEvent, FastScanHandle, FastScanSnapshot, FastScanStart, Hit, ScanProfile, ScanSpeed, guess_mode, radio_for_source,
+    FastScanCmd, FastScanEvent, FastScanHandle, FastScanSnapshot, FastScanStart, Hit, ParkConfig, ScanProfile, ScanSpeed, guess_mode, radio_for_source,
 };
 use onair_scan::hitlog::HitRecord;
 use serde::{Deserialize, Serialize};
@@ -47,6 +50,13 @@ pub(super) struct Saved {
     pub show_max: bool,
     pub show_min: bool,
     pub show_floor: bool,
+    /// "name new signals": stay on a new signal for a moment and name it.
+    pub identify: bool,
+    /// "record hits": the channel of each hit to an IQ file.
+    pub record_hits: bool,
+    pub record_khz: f64,
+    /// "HackRF firmware sweep": the firmware of a HackRF tunes.
+    pub fw_sweep: bool,
     /// Start the sweep as soon as the receiver runs (`--sweep`; not saved).
     #[serde(skip_serializing)]
     pub start_on_load: bool,
@@ -66,6 +76,10 @@ impl Default for Saved {
             show_max: true,
             show_min: true,
             show_floor: false,
+            identify: false,
+            record_hits: false,
+            record_khz: 25.0,
+            fw_sweep: true,
             start_on_load: false,
         }
     }
@@ -94,6 +108,10 @@ pub(super) struct FastPanel {
     pending_start: Option<(FastScanStart, Instant)>,
     /// The name field of "Save preset".
     pub(super) preset_name: String,
+    /// "name new signals" and "record hits".
+    pub(super) extras: extras::Extras,
+    /// The firmware sweep that runs.
+    fw: Option<fw::FwRun>,
 }
 
 impl FastPanel {
@@ -109,15 +127,23 @@ impl FastPanel {
             pending_tune: None,
             pending_start: None,
             preset_name: String::new(),
+            extras: extras::Extras::default(),
+            fw: None,
         }
     }
 
     pub(super) fn running(&self) -> bool {
-        self.snap.running || self.pending_start.is_some()
+        self.snap.running || self.pending_start.is_some() || self.fw.is_some()
+    }
+
+    /// The handle of the scan that runs: the firmware sweep, else the tap
+    /// of the engine.
+    fn active(&self) -> Option<&FastScanHandle> {
+        self.fw.as_ref().map(|f| &f.handle).or(self.handle.as_ref())
     }
 
     fn send(&mut self, c: FastScanCmd) {
-        match &self.handle {
+        match self.active() {
             Some(h) => {
                 if !h.send(c) {
                     self.msg = "The scan is busy: try again.".into();
@@ -135,6 +161,7 @@ impl FastPanel {
         s.auto_params = self.saved.auto_params;
         s.speed = if self.saved.normal_speed { ScanSpeed::Normal } else { ScanSpeed::Fast };
         s.settle_s = (self.saved.settle_ms > 0.0).then_some(self.saved.settle_ms / 1e3);
+        s.park = ParkConfig { identify: self.saved.identify, record: self.saved.record_hits, record_khz: self.saved.record_khz, ..ParkConfig::default() };
         s
     }
 
@@ -147,6 +174,13 @@ impl FastPanel {
         self.msg.clear();
         self.view = plot::View::default();
         self.selected = None;
+        if self.fw.is_some() {
+            self.msg = "The firmware sweep runs: stop it first.".into();
+            return;
+        }
+        if self.start_fw(cx, &s) {
+            return;
+        }
         if cx.snapshot.running && self.handle.is_some() {
             if let Some(h) = &self.handle {
                 h.start(s);
@@ -159,6 +193,9 @@ impl FastPanel {
 
     pub(super) fn stop(&mut self) {
         self.pending_start = None;
+        if let Some(f) = &self.fw {
+            f.cancel();
+        }
         self.send(FastScanCmd::Stop);
     }
 
@@ -216,15 +253,19 @@ impl FastPanel {
     }
 
     fn take_events(&mut self) {
-        let Some(h) = &self.handle else { return };
+        let Some(h) = self.active() else { return };
         let events = h.take_events(512);
         let radio = self.snap.radio.clone();
         let mut sh = self.sh.get();
         for e in events {
-            if let FastScanEvent::HitEnd(hit) = e {
-                sh.push_log(log_row(&hit, &radio));
+            match e {
+                FastScanEvent::HitEnd(hit) => sh.push_log(log_row(&hit, &radio)),
+                FastScanEvent::Capture(c) => self.extras.take(*c),
+                _ => {}
             }
         }
+        drop(sh);
+        self.extras.poll();
     }
 }
 
@@ -269,10 +310,11 @@ impl Panel for FastPanel {
         self.snap = FastScanSnapshot::default();
     }
     fn tick(&mut self, cx: &mut PanelCtx<'_>) {
-        if let Some(h) = &self.handle {
+        if let Some(h) = self.active() {
             self.snap = h.snapshot();
         }
         self.take_events();
+        self.poll_fw(cx);
         {
             let mut sh = self.sh.get();
             sh.sweeping = self.snap.running;

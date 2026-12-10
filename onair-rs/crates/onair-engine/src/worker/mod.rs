@@ -34,6 +34,7 @@ mod finder;
 mod pipeline;
 mod playback;
 mod radio;
+pub(crate) mod listen;
 pub(crate) mod second;
 mod step;
 
@@ -197,6 +198,8 @@ pub(crate) struct Worker {
     /// Second mode (`Command::SetSecondMode`).
     second: Option<second::Second>,
     second_state: second::SecondState,
+    /// Listening channels (`Command::SetListen`).
+    listen: Vec<listen::ListenChan>,
     /// Decodes delivered since the start (all paths) and of them the injected ones.
     decodes: u64,
     injected: u64,

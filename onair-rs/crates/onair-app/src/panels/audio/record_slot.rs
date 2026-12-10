@@ -14,6 +14,7 @@ impl RecorderPanel {
     /// Without "Keep recording", the audio recording ends when the mode or
     /// the frequency changes or the receiver stops (as in the C++ app).
     pub(super) fn keep_or_stop(&mut self, cx: &PanelCtx<'_>) {
+        self.take_record_iq(cx);
         if let Ok(mut d) = self.dir_out.lock()
             && *d != self.s.dir
         {

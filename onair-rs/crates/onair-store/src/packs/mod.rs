@@ -8,7 +8,8 @@
 //! Nothing is fetched unless the caller starts a pack (the user's click).
 //! This crate has no network code: a transfer goes through a [`Fetcher`].
 //! [`FileFetcher`] reads `file://` addresses (local copies and the tests);
-//! `https://` needs a fetcher from the program, and the manager refuses
+//! [`HttpsFetcher`] (feature `https`, the default of a new manager when the
+//! feature is on) also takes `https://` addresses. The manager refuses
 //! network addresses until [`PackManager::set_allow_network`] is on (a user
 //! setting, off by default).
 //!
@@ -22,7 +23,12 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod catalog;
+#[cfg(feature = "https")]
+mod https;
 mod manager;
+
+#[cfg(feature = "https")]
+pub use https::HttpsFetcher;
 
 use catalog::safe_rel;
 pub use catalog::{builtin_catalog, parse_catalog_tsv, sha256_file};

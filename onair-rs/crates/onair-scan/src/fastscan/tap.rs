@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 use super::api::*;
 use super::core::FastScanner;
 use super::hits::HitEvent;
+use super::park::{Capture, Park};
 use super::profile::to_config;
 use super::radio::auto_scan;
 use super::ranges::{parse_ranges, span_of};
@@ -55,6 +56,7 @@ pub struct FastScanTap {
     pass_started: f64,
     pub(super) snap: FastScanSnapshot,
     pub(super) last_pub: f64,
+    park: Park,
 }
 
 impl FastScanTap {
@@ -87,6 +89,7 @@ impl FastScanTap {
             pass_started: 0.0,
             snap: FastScanSnapshot::default(),
             last_pub: f64::MIN,
+            park: Park::default(),
         };
         let h = FastScanHandle {
             cmd: cmd_tx,
@@ -215,6 +218,7 @@ impl FastScanTap {
         }
         self.snap.note.clear();
         self.snap.restored_center = None;
+        self.park = Park::new(s.park);
         self.start = Some(s);
         self.fixed = false;
         self.st = St::NeedRate;
@@ -230,6 +234,9 @@ impl FastScanTap {
         cfg.max_passes = s.max_passes;
         if let Some(st) = s.settle_s {
             cfg.settle_s = st.max(0.0);
+        }
+        if let Some(tt) = s.tune_timeout_s {
+            cfg.tune_timeout_s = tt.max(0.0);
         }
         match FastScanner::new(&cfg, &radio) {
             Ok(mut sc) => {
@@ -361,14 +368,27 @@ impl FastScanTap {
             return;
         }
         let hop = sc.plan().order[self.pos];
+        let rate = sc.plan().rate_hz;
         let ev = sc.process_hop(hop, &self.buf, self.centre, now);
+        let (caps, stay) = self.park.after_step(&ev, &self.buf, self.centre, rate, now);
+        self.send_captures(caps);
         self.snap.stats.steps += 1;
         self.send_hits(ev);
+        if stay {
+            self.buf.clear(); // the scan stays on this step
+            return;
+        }
         if self.next_pos(now) && !self.new_pass() {
             self.stop(out);
             return;
         }
         self.enter_hop(now, out);
+    }
+
+    fn send_captures(&self, caps: Vec<Capture>) {
+        for c in caps {
+            let _ = self.ev_tx.try_send(FastScanEvent::Capture(Box::new(c)));
+        }
     }
 
     fn send_hits(&self, ev: Vec<HitEvent>) {
@@ -422,6 +442,8 @@ impl FastScanTap {
             let ev = sc.end_all();
             self.send_hits(ev);
         }
+        let caps = self.park.stop();
+        self.send_captures(caps);
         if let Some(b) = self.before.take() {
             if !self.fixed {
                 out.push(Command::SetCenter(b.center));

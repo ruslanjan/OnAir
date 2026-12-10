@@ -17,6 +17,7 @@ impl Default for ScanSettings {
             auto_lockout: true,
             tune_timeout_s: 1.0,
             stop_on_hit: false,
+            proof_wait_s: 0.0,
         }
     }
 }
@@ -40,6 +41,7 @@ impl ScanSettings {
             auto_lockout: self.auto_lockout,
             tune_timeout_s: pick(self.tune_timeout_s, d.tune_timeout_s, 0.05, 30.0),
             stop_on_hit: self.stop_on_hit,
+            proof_wait_s: pick(self.proof_wait_s, 0.0, 0.0, 600.0),
         }
     }
 }
