@@ -14,3 +14,6 @@ onair-mode-tvcore.workspace = true
 log.workspace = true
 rustfft.workspace = true
 onair-fec.workspace = true
+
+[lints]
+workspace = true

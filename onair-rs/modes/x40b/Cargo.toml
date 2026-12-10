@@ -12,3 +12,6 @@ onair-core.workspace = true
 onair-dsp.workspace = true
 log.workspace = true
 onair-mode-x40a.workspace = true
+
+[lints]
+workspace = true

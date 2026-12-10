@@ -100,7 +100,7 @@ impl Book {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if std::fs::write(path, self.text()).is_ok() {
+        if onair_store::util::write_atomic(path, self.text().as_bytes()).is_ok() {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;

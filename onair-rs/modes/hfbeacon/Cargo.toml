@@ -17,3 +17,6 @@ serde_json.workspace = true
 onair-mode-cw.workspace = true
 onair-mode-fldigi.workspace = true
 onair-mode-wsjt.workspace = true
+
+[lints]
+workspace = true

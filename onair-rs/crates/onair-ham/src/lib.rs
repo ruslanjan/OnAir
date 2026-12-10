@@ -26,3 +26,13 @@ pub mod repeaters;
 pub mod spots;
 mod util;
 pub mod winlink;
+
+/// Write `data` to `path` and flush it to the disk, so that a rename of the
+/// file after this call never puts an empty file in the place of a good one
+/// (a power loss on a small computer with an SD card).
+pub(crate) fn write_synced(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut f = std::fs::File::create(path)?;
+    f.write_all(data)?;
+    f.sync_all()
+}

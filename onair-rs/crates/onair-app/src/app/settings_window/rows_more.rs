@@ -113,6 +113,17 @@ pub fn rows() -> Vec<Row> {
         },
         Row {
             cat: Category::Radio,
+            label: "Station search",
+            keys: "station search fm broadcast recording file find strongest",
+            differs: |s, d| s.prefs.no_station_search != d.prefs.no_station_search,
+            ui: |ui, s| {
+                let mut on = !s.prefs.no_station_search;
+                ui.checkbox(&mut on, "find a station in a recording of the FM broadcast band").on_hover_text("When the channel of a recording holds no station, the channel moves to the strongest station. Not for a live radio.");
+                s.prefs.no_station_search = !on;
+            },
+        },
+        Row {
+            cat: Category::Radio,
             label: "Click on the spectrum",
             keys: "click double tune mouse action drag",
             differs: |s, d| s.prefs.double_click_tunes != d.prefs.double_click_tunes,
