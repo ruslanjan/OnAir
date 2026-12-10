@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Tests of the SatNOGS transmitters window (offline: the lists are files).
+//! Tests of the SatNOGS transmitters window (no network: the lists are files or a test source).
 
 use super::satnogs::*;
 use super::tests::{draw, temp_dir, with_cx};
 use onair_core::{ModeId, Station};
+use onair_geo::satnogs_fetch::{SAT_URL, TX_URL};
 
 const TXS: &str = r#"[
     {"uuid":"a","description":"Mode V/U FM","alive":true,"status":"active","mode":"FM","norad_cat_id":25544,"downlink_low":437800000},
@@ -49,6 +50,43 @@ fn import_filter_tune_and_next_pass() {
     assert_eq!((r.mode, r.center), (None, Some(145.8e6)));
     p.f.text = "aprs".into();
     draw(&mut p, &st);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn fake_get(url: &str) -> Result<Vec<u8>, String> {
+    Ok(if url == SAT_URL { r#"[{"norad_cat_id":25544,"name":"ISS"}]"# } else { TXS }.as_bytes().to_vec())
+}
+
+fn no_net(_: &str) -> Result<Vec<u8>, String> {
+    Err("no network".into())
+}
+
+fn wait(p: &mut SatnogsPanel) {
+    for _ in 0..500 {
+        if !p.poll_refresh() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the refresh did not end");
+}
+
+#[test]
+fn refresh_downloads_and_a_failure_keeps_the_lists() {
+    let dir = temp_dir("satnogs_refresh");
+    let mut p = SatnogsPanel::new(dir.clone());
+    p.load_cache();
+    assert_eq!((p.all.len(), p.fetched_at), (0, 0.0));
+    p.start_refresh(fake_get);
+    assert_eq!(p.note, "Downloading...");
+    wait(&mut p);
+    assert_eq!((p.all.len(), p.note.as_str()), (3, "3 transmitters"));
+    assert!(p.fetched_at > 0.0);
+    p.start_refresh(no_net);
+    wait(&mut p);
+    assert_eq!(p.note, "Download failed: could not download the satellite list: no network");
+    assert_eq!(p.all.len(), 3);
+    draw(&mut p, &Station::default());
     let _ = std::fs::remove_dir_all(dir);
 }
 

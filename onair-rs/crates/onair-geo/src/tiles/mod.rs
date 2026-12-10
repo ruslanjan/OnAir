@@ -26,7 +26,8 @@ mod service;
 #[cfg(test)]
 use service::write_atomic;
 pub use service::{
-    cache_usage, decode_png, default_cache_root, encode_png, enforce_cap, http_get, plan_area,
+    cache_usage, decode_png, default_cache_root, encode_png, enforce_cap, http_get, http_get_limited,
+    plan_area,
     tile_of, world_to_latlon, world_xy,
 };
 

@@ -5,7 +5,8 @@
 //! public lists of satellites and transmitters, parsed from the JSON of
 //! the SatNOGS DB API (`/api/satellites/`, `/api/transmitters/`), the
 //! receiver mode that fits a SatNOGS mode name, and the list filters.
-//! Nothing here touches the network: the user gives the files.
+//! Nothing here touches the network: the lists are text (see
+//! `satnogs_fetch` for the refresh on the user's click).
 
 use serde_json::Value;
 use std::collections::BTreeMap;

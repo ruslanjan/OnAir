@@ -2739,7 +2739,6 @@ dependencies = [
  "onair-ham",
  "onair-mode-modebuilder",
  "onair-mode-nrf24",
- "onair-mode-plugins",
  "onair-mode-wsjt",
  "onair-modes",
  "onair-prop",
