@@ -36,7 +36,13 @@ impl P25Receiver {
                 let n = nid::decode(&nb);
                 if !n.ok || ![HDU, TDU, LDU1, LDU2, TSBK, PDU, TDULC].contains(&n.duid) {
                     self.frames_bad += 1;
+                    self.stats.nid_bad += 1;
                     return;
+                }
+                self.stats.nid(n.duid, n.errs);
+                if let Some(c) = &mut self.call {
+                    c.bits += 64;
+                    c.errs += n.errs.max(0) as u64;
                 }
                 self.last_frame = p.start;
                 let len = clean_len(n.duid);
@@ -240,8 +246,10 @@ impl P25Receiver {
                     let (t, crc) = tsbk_parse(&b);
                     if !end0 || !crc {
                         self.frames_bad += 1;
+                        self.stats.tsbk_bad += 1;
                         break;
                     }
+                    self.stats.tsbk_ok += 1;
                     self.good(nac, "TSBK");
                     self.tsbk(&t, nac);
                     if t.last {

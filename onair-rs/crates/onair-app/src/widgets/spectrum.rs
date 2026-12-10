@@ -8,7 +8,7 @@
 
 use super::view::{bin_range, bins_band};
 use super::waterfall::reduce_max;
-use crate::format::{format_freq, mode_band};
+use crate::format::format_freq;
 use egui::{Color32, Rect, Stroke, Ui, pos2};
 use egui_plot::{HLine, HoverPosition, Line, Plot, PlotPoint, PlotPoints, Span, Text, VLine};
 use onair_core::{Hz, ModeId};
@@ -131,6 +131,8 @@ pub struct SpectrumParams<'a> {
     /// The part of the frequency axis on the screen.
     pub view: Band,
     pub mode: ModeId,
+    /// The edges of the channel marker relative to the channel, Hz.
+    pub channel_band: (Hz, Hz),
     /// The channel, from `tuned`.
     pub offset: Hz,
     pub peak_hold: bool,
@@ -228,7 +230,7 @@ impl SpectrumView {
         let line_color = if dark { Color32::from_rgb(235, 235, 225) } else { Color32::from_rgb(30, 60, 120) };
         let peak_color = Color32::from_rgb(230, 150, 60);
         let marker = Color32::from_rgba_unmultiplied(120, 170, 255, 50);
-        let (b_lo, b_hi) = mode_band(p.mode);
+        let (b_lo, b_hi) = p.channel_band;
         let ch = (p.tuned + p.offset) / 1e6;
         let ch_lo = ch + b_lo / 1e6;
         let ch_hi = ch + b_hi / 1e6;

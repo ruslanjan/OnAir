@@ -51,7 +51,7 @@ fn fm_afc_keeps_a_carrier_in_tune_and_can_be_off() {
     assert!(rx.set_param("afc", "maybe").is_err());
     assert!(asks(&mut rx, &shifted(20_000.0, 1.5)).is_empty());
     rx.reset();
-    assert_eq!(rx.params()[0].value, "false");
+    assert_eq!(rx.params().iter().find(|p| p.key == "afc").map(|p| p.value.as_str()), Some("false"));
     assert_eq!(rx.station_width(), Some(200_000.0));
 }
 

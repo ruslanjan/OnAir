@@ -21,6 +21,7 @@ pub mod policy;
 pub mod pskreporter;
 pub mod services;
 pub mod share;
+pub mod swarm;
 pub mod wirecap;
 
 pub use bridge::{Bridge, Control, DecodeSink, DeviceEntry};

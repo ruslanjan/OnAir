@@ -145,6 +145,7 @@ impl DmrReceiver {
         };
         self.rows.push_front(row);
         self.rows.truncate(50);
+        self.calls_ended += 1;
         if c.ids {
             self.end_group(&c, dur);
         }

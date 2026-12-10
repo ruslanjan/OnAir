@@ -24,8 +24,8 @@
 use super::rds::{RdsDecoder, RdsEvent};
 use super::rds_demod::RdsDemod;
 use onair_core::{
-    AudioBlock, Complex32, Decode, Error, Hz, ModeId, Param, Receiver, Result, RetuneRequest,
-    RxOutput, RxStatus,
+    AudioBlock, Complex32, Decode, Error, Hz, ModeId, Param, ParamKind, Receiver, Result,
+    RetuneRequest, RxOutput, RxStatus,
 };
 use onair_dsp::demod::TAU_50US;
 use onair_dsp::fir::lowpass_taps;
@@ -430,30 +430,55 @@ impl Receiver for WfmReceiver {
         self.offset = offset;
     }
 
-    fn params(&self) -> Vec<Param> {
-        vec![Param::bool("afc", "Fine tuning (AFC)", self.afc)]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        match key {
-            "afc" => {
-                self.afc = match value {
-                    "true" => true,
-                    "false" => false,
-                    _ => return Err(Error::Format(format!("afc: \"{value}\""))),
-                };
-                Ok(())
-            }
-            _ => Err(Error::Unsupported(format!("no setting \"{key}\""))),
-        }
-    }
-
     fn set_tuning(&mut self, _center: Hz, offset: Hz) {
         self.offset = offset;
     }
 
     fn station_width(&self) -> Option<Hz> {
         Some(200_000.0)
+    }
+
+    fn params(&self) -> Vec<Param> {
+        let us = self.deemphasis_us().round() as i32;
+        vec![
+            Param {
+                key: "deemphasis".into(),
+                label: "De-emphasis".into(),
+                value: if us == 0 {
+                    "off".into()
+                } else {
+                    format!("{us} us")
+                },
+                kind: ParamKind::Choice(vec!["50 us".into(), "75 us".into(), "off".into()]),
+            },
+            Param::bool("afc", "Fine tuning (AFC)", self.afc),
+        ]
+    }
+
+    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
+        if key == "afc" {
+            self.afc = match value {
+                "true" => true,
+                "false" => false,
+                _ => return Err(Error::Format(format!("afc: \"{value}\""))),
+            };
+            return Ok(());
+        }
+        if key != "deemphasis" {
+            return Err(Error::Unsupported(format!("no setting \"{key}\"")));
+        }
+        let us = match value.trim() {
+            "50 us" => 50.0,
+            "75 us" => 75.0,
+            "off" => 0.0,
+            _ => {
+                return Err(Error::Format(format!(
+                    "deemphasis: \"{value}\" is not one of the choices"
+                )));
+            }
+        };
+        self.set_deemphasis_us(us);
+        Ok(())
     }
 }
 

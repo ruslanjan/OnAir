@@ -24,7 +24,7 @@ impl RecorderPanel {
         }
         let freq = cx.center + cx.offset;
         if !cx.snapshot.running || cx.mode.0 != self.started.0 || (freq - self.started.1).abs() > 1.0 {
-            self.audio.stop();
+            self.stop_audio();
         }
     }
 
@@ -54,7 +54,7 @@ impl RecorderPanel {
             let label = if on { egui::RichText::new("Stop audio").color(red) } else { egui::RichText::new("Record audio") };
             if ui.add(egui::Button::new(label).selected(on)).on_hover_text("Record the sound of the channel").clicked() {
                 if on {
-                    self.audio.stop();
+                    self.stop_audio();
                 } else {
                     self.start_audio(cx.mode.0, cx.center + cx.offset, &cx.snapshot.cleanup.settings);
                 }

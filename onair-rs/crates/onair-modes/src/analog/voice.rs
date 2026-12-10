@@ -8,18 +8,13 @@
 //! a 300 Hz high-pass (CTCSS) and a 3 kHz low-pass, AM carrier presence comes
 //! from a carrier PLL, and SSB uses the Weaver demodulator of `onair-dsp`.
 
-use onair_core::{AudioBlock, Complex32, ModeId, Receiver, RxOutput, RxStatus};
+use onair_core::{AudioBlock, Complex32, Error, ModeId, Param, ParamKind, Receiver, Result, RxOutput, RxStatus};
 use onair_dsp::fir::lowpass_taps;
 use onair_dsp::util::{mean_power, power_to_db};
-use onair_dsp::{Agc, AmDemod, Biquad, ComplexFir, DcBlocker, FmDemod, Pll, Sideband, SsbDemod};
+use onair_dsp::{Agc, AmDemod, ComplexFir, DcBlocker, Pll, Sideband, SsbDemod};
 
-const FS: f32 = 48_000.0;
-const RATE: u32 = 48_000;
-/// Butterworth 4th order as two biquads.
-const Q1: f32 = 0.541_196;
-const Q2: f32 = 1.306_563;
-/// Below this channel power (dBFS) nothing is there at all.
-const POWER_FLOOR_DB: f32 = -110.0;
+pub(super) const FS: f32 = 48_000.0;
+pub(super) const RATE: u32 = 48_000;
 
 /// The band the input noise is assumed to fill: the engine's resampler keeps
 /// 80 % of the 48 kHz.
@@ -28,15 +23,15 @@ const NOISE_BW: f32 = 0.8 * FS;
 /// Channel level, and an SNR estimate from the power inside the receiver's
 /// pass band against the power outside it (taken as noise only).
 #[derive(Debug, Clone)]
-struct Meter {
-    level_db: f32,
+pub(super) struct Meter {
+    pub(super) level_db: f32,
     band_hz: f32,
     p_all: f32,
     p_band: f32,
 }
 
 impl Meter {
-    fn new(band_hz: f32) -> Self {
+    pub(super) fn new(band_hz: f32) -> Self {
         Meter {
             level_db: -200.0,
             band_hz: band_hz.clamp(100.0, 0.5 * NOISE_BW),
@@ -45,7 +40,7 @@ impl Meter {
         }
     }
     /// `band_power`: mean power of the block inside the pass band (complex-equivalent).
-    fn update(&mut self, block: &[Complex32], band_power: f32) {
+    pub(super) fn update(&mut self, block: &[Complex32], band_power: f32) {
         if block.is_empty() {
             return;
         }
@@ -63,7 +58,7 @@ impl Meter {
             *self = Meter::new(self.band_hz);
         }
     }
-    fn snr_db(&self) -> Option<f32> {
+    pub(super) fn snr_db(&self) -> Option<f32> {
         if self.p_all <= 0.0 {
             return None;
         }
@@ -74,7 +69,7 @@ impl Meter {
     }
 }
 
-fn push_audio(out: &mut RxOutput, audio: &[f32]) {
+pub(super) fn push_audio(out: &mut RxOutput, audio: &[f32]) {
     if audio.is_empty() {
         return;
     }
@@ -90,7 +85,7 @@ fn push_audio(out: &mut RxOutput, audio: &[f32]) {
     }
 }
 
-fn clean(v: f32) -> f32 {
+pub(super) fn clean(v: f32) -> f32 {
     if v.is_finite() {
         v.clamp(-1.0, 1.0)
     } else {
@@ -98,135 +93,23 @@ fn clean(v: f32) -> f32 {
     }
 }
 
-// ---------------------------------------------------------------- NFM
+/// Limits of the AM channel width, Hz.
+const AM_BW: (f32, f32) = (2_000.0, 20_000.0);
 
-/// Narrowband FM: 12.5 kHz channel, 5 kHz deviation, noise squelch.
-pub struct NfmReceiver {
-    chan: ComplexFir,
-    fm: FmDemod,
-    nhp1: Biquad,
-    nhp2: Biquad,
-    noise: f32,
-    power: f32,
-    open: bool,
-    hang: u32,
-    gain: f32,
-    hp1: Biquad,
-    hp2: Biquad,
-    lp1: Biquad,
-    lp2: Biquad,
-    meter: Meter,
-    buf: Vec<Complex32>,
-    audio: Vec<f32>,
-}
-
-/// Noise power (out-of-band, 1.0 = 5 kHz deviation squared) that opens and closes the squelch.
-const NOISE_OPEN: f32 = 0.02;
-const NOISE_CLOSE: f32 = 0.05;
-
-impl Default for NfmReceiver {
-    fn default() -> Self {
-        Self::new()
+/// A setting's number, checked against its range.
+pub(super) fn number(key: &str, value: &str, min: f32, max: f32) -> Result<f32> {
+    match value.trim().parse::<f32>() {
+        Ok(v) if v.is_finite() && v >= min && v <= max => Ok(v),
+        _ => Err(Error::Format(format!("{key}: \"{value}\" is not a number from {min} to {max}"))),
     }
 }
 
-impl NfmReceiver {
-    pub fn new() -> Self {
-        NfmReceiver {
-            chan: ComplexFir::new(lowpass_taps(6_250.0 / FS, 2_500.0 / FS)),
-            fm: FmDemod::new(FS, 5_000.0),
-            nhp1: Biquad::highpass(FS, 7_000.0, Q1),
-            nhp2: Biquad::highpass(FS, 7_000.0, Q2),
-            noise: 1.0,
-            power: 0.0,
-            open: false,
-            hang: 0,
-            gain: 0.0,
-            hp1: Biquad::highpass(FS, 300.0, Q1),
-            hp2: Biquad::highpass(FS, 300.0, Q2),
-            lp1: Biquad::lowpass(FS, 3_000.0, Q1),
-            lp2: Biquad::lowpass(FS, 3_000.0, Q2),
-            meter: Meter::new(12_500.0),
-            buf: Vec::new(),
-            audio: Vec::new(),
-        }
-    }
-
-    /// Smoothed out-of-band noise of the discriminator (for diagnostics).
-    pub fn noise(&self) -> f32 {
-        self.noise
-    }
-
-    /// True when the squelch is open.
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-}
-
-impl Receiver for NfmReceiver {
-    fn mode(&self) -> ModeId {
-        crate::analog::NFM
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        if iq.is_empty() {
-            return;
-        }
-        self.chan.process(iq, &mut self.buf);
-        self.meter.update(iq, mean_power(&self.buf));
-        self.audio.clear();
-        let k = 1.0 / (0.02 * FS);
-        let floor = onair_dsp::util::db_to_power(POWER_FLOOR_DB);
-        let ramp = 1.0 / (0.005 * FS);
-        for &x in &self.buf {
-            let p = x.norm_sqr();
-            self.power += ((if p.is_finite() { p } else { 0.0 }) - self.power) * k;
-            let a = self.fm.process_sample(x);
-            let n = self.nhp2.process_sample(self.nhp1.process_sample(a));
-            self.noise += (n * n - self.noise) * k;
-            if !self.noise.is_finite() || !self.power.is_finite() {
-                self.noise = 1.0;
-                self.power = 0.0;
-            }
-            // Noise squelch: a carrier quiets the discriminator; nothing at all keeps it closed.
-            let quiet = self.noise < if self.open { NOISE_CLOSE } else { NOISE_OPEN };
-            if quiet && self.power > floor {
-                self.open = true;
-                self.hang = (0.15 * FS) as u32;
-            } else if self.hang > 0 {
-                self.hang -= 1;
-            } else {
-                self.open = false;
-            }
-            let want = if self.open { 1.0 } else { 0.0 };
-            self.gain = if want > self.gain {
-                (self.gain + ramp).min(want)
-            } else {
-                (self.gain - ramp).max(want)
-            };
-            let v = self.lp2.process_sample(self.lp1.process_sample(a));
-            let v = self.hp2.process_sample(self.hp1.process_sample(v));
-            self.audio.push(clean(0.7 * v * self.gain));
-        }
-        push_audio(out, &self.audio);
-    }
-
-    fn status(&self) -> RxStatus {
-        RxStatus {
-            locked: self.open,
-            level_db: self.meter.level_db,
-            snr_db: self.meter.snr_db(),
-            text: if self.open {
-                "squelch open".into()
-            } else {
-                "squelch closed".into()
-            },
-            decodes: 0,
-        }
-    }
-
-    fn reset(&mut self) {
-        *self = NfmReceiver::new();
+pub(super) fn float_param(key: &str, label: &str, value: f32, min: f32, max: f32) -> Param {
+    Param {
+        key: key.into(),
+        label: label.into(),
+        value: format!("{value}"),
+        kind: ParamKind::Float { min: f64::from(min), max: f64::from(max) },
     }
 }
 
@@ -234,6 +117,7 @@ impl Receiver for NfmReceiver {
 
 /// AM: 10 kHz channel, envelope, DC block, AGC; carrier lock from a PLL.
 pub struct AmReceiver {
+    bandwidth_hz: f32,
     chan: ComplexFir,
     am: AmDemod,
     dc: DcBlocker<f32>,
@@ -252,13 +136,20 @@ impl Default for AmReceiver {
 
 impl AmReceiver {
     pub fn new() -> Self {
+        Self::with_bandwidth(10_000.0)
+    }
+
+    /// AM with a channel this wide, Hz (2 to 20 kHz).
+    pub fn with_bandwidth(bandwidth_hz: f32) -> Self {
+        let bw = bandwidth_hz.clamp(AM_BW.0, AM_BW.1);
         AmReceiver {
-            chan: ComplexFir::new(lowpass_taps(5_000.0 / FS, 2_000.0 / FS)),
+            bandwidth_hz: bw,
+            chan: ComplexFir::new(lowpass_taps(0.5 * bw / FS, 0.2 * bw / FS)),
             am: AmDemod::new(FS),
             dc: DcBlocker::new(FS, 30.0),
             agc: Agc::new(FS, 0.5, 0.005, 0.5, 100.0),
             pll: Pll::new(FS, 0.0, 30.0, 3_000.0),
-            meter: Meter::new(10_000.0),
+            meter: Meter::new(bw),
             buf: Vec::new(),
             audio: Vec::new(),
         }
@@ -302,7 +193,24 @@ impl Receiver for AmReceiver {
     }
 
     fn reset(&mut self) {
-        *self = AmReceiver::new();
+        *self = AmReceiver::with_bandwidth(self.bandwidth_hz);
+    }
+
+    fn params(&self) -> Vec<Param> {
+        vec![float_param("bandwidth_khz", "Bandwidth (kHz)", self.bandwidth_hz / 1e3, AM_BW.0 / 1e3, AM_BW.1 / 1e3)]
+    }
+
+    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
+        match key {
+            "bandwidth_khz" => {
+                let bw = 1e3 * number(key, value, AM_BW.0 / 1e3, AM_BW.1 / 1e3)?;
+                if bw != self.bandwidth_hz {
+                    *self = AmReceiver::with_bandwidth(bw);
+                }
+                Ok(())
+            }
+            _ => Err(Error::Unsupported(format!("no setting \"{key}\""))),
+        }
     }
 }
 
@@ -311,6 +219,8 @@ impl Receiver for AmReceiver {
 /// USB / LSB: 2.8 kHz (200 .. 3000 Hz) Weaver demodulator, AGC.
 pub struct SsbReceiver {
     mode: ModeId,
+    low_hz: f32,
+    high_hz: f32,
     ssb: SsbDemod,
     agc: Agc,
     meter: Meter,
@@ -319,10 +229,20 @@ pub struct SsbReceiver {
 
 const SSB_LOW: f32 = 200.0;
 const SSB_HIGH: f32 = 3_000.0;
+/// Limits of the two cuts, Hz.
+const SSB_LOW_RANGE: (f32, f32) = (0.0, 1_000.0);
+const SSB_HIGH_RANGE: (f32, f32) = (1_500.0, 6_000.0);
 
 impl SsbReceiver {
     /// `mode` is `crate::analog::USB` or `crate::analog::LSB` (anything else gives USB).
     pub fn new(mode: ModeId) -> Self {
+        Self::with_band(mode, SSB_LOW, SSB_HIGH)
+    }
+
+    /// SSB with the audio band `low_hz` .. `high_hz`.
+    pub fn with_band(mode: ModeId, low_hz: f32, high_hz: f32) -> Self {
+        let low_hz = low_hz.clamp(SSB_LOW_RANGE.0, SSB_LOW_RANGE.1);
+        let high_hz = high_hz.clamp(SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1);
         let (mode, sb) = if mode == crate::analog::LSB {
             (crate::analog::LSB, Sideband::Lower)
         } else {
@@ -330,9 +250,11 @@ impl SsbReceiver {
         };
         SsbReceiver {
             mode,
-            ssb: SsbDemod::new(FS, sb, SSB_LOW, SSB_HIGH),
+            low_hz,
+            high_hz,
+            ssb: SsbDemod::new(FS, sb, low_hz, high_hz),
             agc: Agc::new(FS, 0.5, 0.01, 1.0, 1000.0),
-            meter: Meter::new(SSB_HIGH - SSB_LOW),
+            meter: Meter::new(high_hz - low_hz),
             audio: Vec::new(),
         }
     }
@@ -373,6 +295,26 @@ impl Receiver for SsbReceiver {
     }
 
     fn reset(&mut self) {
-        *self = SsbReceiver::new(self.mode);
+        *self = SsbReceiver::with_band(self.mode, self.low_hz, self.high_hz);
+    }
+
+    fn params(&self) -> Vec<Param> {
+        vec![
+            float_param("low_cut_hz", "Low cut (Hz)", self.low_hz, SSB_LOW_RANGE.0, SSB_LOW_RANGE.1),
+            float_param("high_cut_hz", "High cut (Hz)", self.high_hz, SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1),
+        ]
+    }
+
+    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
+        let (mut low, mut high) = (self.low_hz, self.high_hz);
+        match key {
+            "low_cut_hz" => low = number(key, value, SSB_LOW_RANGE.0, SSB_LOW_RANGE.1)?,
+            "high_cut_hz" => high = number(key, value, SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1)?,
+            _ => return Err(Error::Unsupported(format!("no setting \"{key}\""))),
+        }
+        if (low, high) != (self.low_hz, self.high_hz) {
+            *self = SsbReceiver::with_band(self.mode, low, high);
+        }
+        Ok(())
     }
 }

@@ -3,6 +3,7 @@
 
 //! The menu bar, the file dialog, the theme and the Station window.
 
+use crate::tour;
 use super::OnAirApp;
 use crate::panels::PanelGroup;
 use crate::settings::{SourceType, Theme};
@@ -78,9 +79,10 @@ impl OnAirApp {
                     self.mode_changed();
                 }
             });
-            ui.menu_button("View", |ui| {
+            let view = ui.menu_button("View", |ui| {
                 ui.checkbox(&mut self.s.show_left, "Left panel");
                 ui.checkbox(&mut self.s.show_decodes, "Right panel (mode)");
+                self.docking_menu(ui);
                 ui.separator();
                 ui.label(RichText::new("Theme").weak());
                 ui.radio_value(&mut self.s.theme, Theme::Dark, "Dark");
@@ -95,6 +97,7 @@ impl OnAirApp {
                 self.view_items(ui);
                 self.display_items(ui);
             });
+            tour::mark(ui.ctx(), tour::Anchor::View, view.response.rect);
             for g in PanelGroup::ALL {
                 if !self.panels.iter().any(|p| p.group() == g) {
                     continue;
@@ -123,7 +126,8 @@ impl OnAirApp {
                     self.station_open = true;
                 }
             });
-            ui.menu_button("Help", |ui| {
+            let help = ui.menu_button("Help", |ui| {
+                self.tour_items(ui);
                 self.help_items(ui);
                 if ui.button("Voice codecs…").clicked() {
                     ui.close();
@@ -134,6 +138,7 @@ impl OnAirApp {
                     self.about_open = true;
                 }
             });
+            tour::mark(ui.ctx(), tour::Anchor::Help, help.response.rect);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.weak(onair_core::ATTRIBUTION);
             });

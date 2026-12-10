@@ -114,7 +114,10 @@ impl AutoReceiver {
             self.out.push(n);
         }
         for mut t in self.sub.tables.drain(..) {
-            t.key = format!("auto_{}", t.key);
+            // the quality table keeps its key: the app shows it in the Receiver tab
+            if t.key != onair_core::quality::QUALITY_KEY {
+                t.key = format!("auto_{}", t.key);
+            }
             self.tables.push(t);
         }
         if let Some(a) = self.sub.audio.take() {
