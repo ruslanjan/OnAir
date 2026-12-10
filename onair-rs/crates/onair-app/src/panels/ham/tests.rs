@@ -35,3 +35,11 @@ fn wav_header() {
     assert_eq!(u32::from_le_bytes([w[24], w[25], w[26], w[27]]), 48000);
     assert_eq!(i16::from_le_bytes([w[46], w[47]]), (32767.0 * 0.8) as i16);
 }
+
+#[test]
+fn free_space_box_gives_free_space() {
+    // finding B18: "Free space" gave the template's usual (real) ground
+    assert_eq!(keyer_antenna::ground_choice(0).kind, GroundType::Free);
+    assert_eq!(keyer_antenna::ground_choice(1).kind, GroundType::Perfect);
+    assert_eq!(keyer_antenna::ground_choice(2).kind, GroundType::Real);
+}

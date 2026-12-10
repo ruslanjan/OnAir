@@ -224,22 +224,26 @@ pub(super) struct AntennaPanel {
     result: Option<AntResult>,
 }
 
+/// The ground of the "Ground" box: 0 free space, 1 perfect, 2 real. Free
+/// space is a ground of its own, not the template's usual ground (finding
+/// B18: a dipole in "Free space" got the real ground of an HF template).
+pub(super) fn ground_choice(sel: u8) -> Ground {
+    Ground {
+        kind: match sel {
+            1 => GroundType::Perfect,
+            2 => GroundType::Real,
+            _ => GroundType::Free,
+        },
+        ..Default::default()
+    }
+}
+
 impl AntennaPanel {
     pub(super) fn compute(&mut self) {
         let id = self.s.template.clone();
         let f = self.s.mhz * 1e6;
         let prm = self.params.clone();
-        let ground = match self.s.ground {
-            1 => Some(Ground {
-                kind: GroundType::Perfect,
-                ..Default::default()
-            }),
-            2 => Some(Ground {
-                kind: GroundType::Real,
-                ..Default::default()
-            }),
-            _ => None,
-        };
+        let ground = Some(ground_choice(self.s.ground));
         let z0 = TEMPLATES.iter().find(|t| t.id == id).map_or(50.0, |t| t.z0);
         self.cancel = Arc::new(AtomicBool::new(false));
         let cancel = self.cancel.clone();
@@ -266,7 +270,14 @@ impl AntennaPanel {
             ));
             lines.push(("Gain".into(), format!("{:.2} dBi", fg.max_dbi)));
             lines.push(("Front to back".into(), format!("{:.1} dB", fg.fb_db)));
-            lines.push(("Take-off angle".into(), format!("{:.0}°", fg.takeoff_deg)));
+            lines.push((
+                "Take-off angle".into(),
+                if m.ground.kind == GroundType::Free {
+                    "none (free space)".into()
+                } else {
+                    format!("{:.0}°", fg.takeoff_deg)
+                },
+            ));
             lines.push((
                 "Efficiency".into(),
                 format!("{:.0} %", fg.efficiency * 100.0),
