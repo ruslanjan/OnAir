@@ -81,8 +81,9 @@ pub struct ChannelSpec {
 pub trait DecodeOut: Send {
     /// False when the decode was lost (a full queue, an ended engine).
     fn send(&self, d: Decode) -> bool;
-    /// The best locked channel after each block (None: no channel is
-    /// locked), for the status of the main window.
+    /// The best locked channel (None: no channel is locked), for the
+    /// status of the main window. At most each 100 ms, and at once when a
+    /// channel locks or no channel stays locked.
     fn report(&self, s: Option<onair_engine::SpanStatus>) {
         let _ = s;
     }
@@ -178,4 +179,6 @@ pub struct Bank {
     rx_out: RxOutput,
     load: f64,
     replan: bool,
+    /// The last report to the output: when, and if a channel was locked.
+    last_report: Option<(Instant, bool)>,
 }

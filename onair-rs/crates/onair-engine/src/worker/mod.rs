@@ -53,8 +53,8 @@ const IDLE_WAIT: Duration = Duration::from_millis(100);
 const SPECTRUM_AVERAGING: f32 = 0.5;
 /// A paced source that is this far behind real time restarts its clock.
 const PACE_SLACK: Duration = Duration::from_millis(500);
-/// Most time a file waits for room in the sound card's ring per block (a
-/// stalled device then drops, as for a radio).
+/// Most time a file waits for room in the sound card's ring (a stalled
+/// device then drops, as for a radio, until the ring has room again).
 const AUDIO_WAIT_MAX: Duration = Duration::from_millis(500);
 
 /// Opens a source with the rate and the radio settings asked for.
@@ -181,6 +181,8 @@ pub(crate) struct Worker {
     audio_error: Option<String>,
     audio_tried: bool,
     audio_frames: Vec<[f32; 2]>,
+    /// Paces a file on the sound card; no wait after a stall.
+    audio_pacer: crate::audio::AudioPacer,
     /// Audio clean-up: the settings, and the chain at the device rate.
     cleanup_bank: CleanupBank,
     cleanup: Option<CleanupChain>,

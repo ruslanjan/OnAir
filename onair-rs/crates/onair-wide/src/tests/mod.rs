@@ -209,3 +209,36 @@ fn bank_reports_its_best_locked_channel() {
     b.process(&x[..8192], CENTER, 1.0e6);
     assert!(got.lock().unwrap().last().is_some_and(Option::is_none));
 }
+
+/// The bank reports at most each 100 ms, not after each block, but at once
+/// when the locked state changes.
+#[test]
+fn bank_reports_at_most_each_100_ms() {
+    let mut b = Bank::new();
+    let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    b.set_output(Some(Box::new(Reports(got.clone()))));
+    b.add_receiver(
+        ChannelId(1),
+        ChannelSpec::new(ModeId("bomb"), CENTER),
+        &BOMB_INFO,
+        Box::new(Steady(20.0)),
+    )
+    .unwrap();
+    let x = vec![Complex32::new(0.01, 0.0); 1024];
+    let t0 = std::time::Instant::now();
+    for _ in 0..200 {
+        b.process(&x, CENTER, 1.0e6);
+    }
+    let blocks_ms = t0.elapsed().as_millis() as usize;
+    let n = got.lock().unwrap().len();
+    assert!(
+        n >= 1 && n <= 1 + blocks_ms / 100,
+        "{n} reports in {blocks_ms} ms"
+    );
+    b.clear();
+    b.process(&x, CENTER, 1.0e6);
+    assert!(got.lock().unwrap().last().is_some_and(Option::is_none));
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    b.process(&x, CENTER, 1.0e6);
+    assert_eq!(got.lock().unwrap().len(), n + 2);
+}

@@ -55,3 +55,24 @@ pub(super) fn take_output(
         c.image = Some(Arc::new(img));
     }
 }
+
+/// The bank reports to the output at most this often.
+pub(super) const REPORT_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+
+impl Bank {
+    /// Report the best locked channel: at most each [`REPORT_EVERY`], and at
+    /// once when a channel locks or no channel stays locked.
+    pub(super) fn report(&mut self, s: Option<onair_engine::SpanStatus>) {
+        let Some(out) = self.out.as_deref() else {
+            return;
+        };
+        let now = Instant::now();
+        let due = self.last_report.is_none_or(|(t, had)| {
+            had != s.is_some() || now.saturating_duration_since(t) >= REPORT_EVERY
+        });
+        if due {
+            self.last_report = Some((now, s.is_some()));
+            out.report(s);
+        }
+    }
+}

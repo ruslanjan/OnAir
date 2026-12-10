@@ -161,6 +161,7 @@ impl Worker {
             audio_error: None,
             audio_tried: false,
             audio_frames: Vec::new(),
+            audio_pacer: Default::default(),
             cleanup_bank: CleanupBank::default(),
             second: None,
             second_state: Default::default(),

@@ -20,12 +20,14 @@ impl Bank {
             rx_out: RxOutput::default(),
             load: 0.0,
             replan: true,
+            last_report: None,
         }
     }
 
     /// Where the decodes go (None: they are only counted and shown).
     pub fn set_output(&mut self, out: Option<Box<dyn DecodeOut>>) {
         self.out = out;
+        self.last_report = None;
     }
 
     pub fn set_station(&mut self, st: &Station) {
@@ -294,9 +296,7 @@ impl Bank {
             self.plan();
         }
         if self.chans.is_empty() || samples.is_empty() {
-            if let Some(out) = self.out.as_deref() {
-                out.report(None);
-            }
+            self.report(None);
             return;
         }
         let t0 = Instant::now();
@@ -365,8 +365,8 @@ impl Bank {
             self.apply_retune(i, r);
         }
         self.drop_failed(failed);
-        if let Some(out) = self.out.as_deref() {
-            out.report(self.best_locked());
+        if self.out.is_some() {
+            self.report(self.best_locked());
         }
         let spent = t0.elapsed().as_secs_f64();
         let covers = samples.len() as f64 / rate;

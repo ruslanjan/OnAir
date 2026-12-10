@@ -198,7 +198,8 @@ impl Worker {
             }
             if paced_file {
                 let need = self.audio_frames.len();
-                crate::audio::wait_for_room(|| dev.free(), need, AUDIO_WAIT_MAX);
+                self.audio_pacer
+                    .wait(|| dev.free(), dev.capacity(), need, AUDIO_WAIT_MAX);
             }
             if !dev.push(&self.audio_frames) {
                 self.shared.dropped.fetch_add(1, Ordering::Relaxed);
