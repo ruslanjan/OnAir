@@ -1,0 +1,94 @@
+[package]
+name = "rusty-air-sdr-app"
+description = "Graphical app (egui)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-engine.workspace = true
+rusty-air-sdr-modes.workspace = true
+rusty-air-sdr-source.workspace = true
+# The crates of the platform packages (docs/PLATFORM_PLAN.md). Each package
+# shows its features through its own file in src/panels/.
+rusty-air-sdr-store = { workspace = true, features = ["https"] }
+miniz_oxide.workspace = true
+rusty-air-sdr-scan.workspace = true
+rusty-air-sdr-remote.workspace = true
+rusty-air-sdr-geo.workspace = true
+rusty-air-sdr-prop.workspace = true
+rusty-air-sdr-audio.workspace = true
+rusty-air-sdr-voice.workspace = true
+rusty-air-sdr-codecs.workspace = true
+rusty-air-sdr-plugin.workspace = true
+rusty-air-sdr-sdr.workspace = true
+rusty-air-sdr-rig.workspace = true
+rusty-air-sdr-tools.workspace = true
+rusty-air-sdr-ham.workspace = true
+rusty-air-sdr-tx.workspace = true
+rusty-air-sdr-mode-wsjt.workspace = true
+rusty-air-sdr-mode-modebuilder.workspace = true
+rusty-air-sdr-mode-nrf24.workspace = true
+rusty-air-sdr-wide.workspace = true
+rusty-air-sdr-videogen.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui_plot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+crossbeam-channel.workspace = true
+log.workspace = true
+env_logger.workspace = true
+png.workspace = true
+# The local time column of the Transcripts table (already in the tree through sgp4).
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+
+# The mode groups of `rusty-air-sdr-modes` (rusty-air-sdr/docs/BUILD_FEATURES.md).
+# `--no-default-features --features lite` makes the small build.
+[features]
+default = ["all"]
+all = ["rusty-air-sdr-modes/all"]
+lite = ["rusty-air-sdr-modes/lite"]
+tv = ["rusty-air-sdr-modes/tv"]
+broadcast = ["rusty-air-sdr-modes/broadcast"]
+aircraft = ["rusty-air-sdr-modes/aircraft"]
+marine = ["rusty-air-sdr-modes/marine"]
+satellite = ["rusty-air-sdr-modes/satellite"]
+weather = ["rusty-air-sdr-modes/weather"]
+digital-voice = ["rusty-air-sdr-modes/digital-voice"]
+two-way = ["rusty-air-sdr-modes/two-way"]
+cellular = ["rusty-air-sdr-modes/cellular"]
+pagers = ["rusty-air-sdr-modes/pagers"]
+iot = ["rusty-air-sdr-modes/iot"]
+ham = ["rusty-air-sdr-modes/ham"]
+hf = ["rusty-air-sdr-modes/hf"]
+tools = ["rusty-air-sdr-modes/tools"]
+custom = ["rusty-air-sdr-modes/custom"]
+
+# The file dialogs of the system. Android has none for a native app (src/filedlg.rs).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd.workspace = true
+
+[lib]
+name = "rusty_air_sdr_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rustyairsdr"
+path = "src/main.rs"
+
+[dev-dependencies]
+egui_kittest = "0.38.0"
+
+# Android (crates/rusty-air-sdr-android makes the library of the APK; tools/android/build-apk.sh).
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { workspace = true, features = ["android-native-activity"] }
+# The Java calls of the USB service (the same versions as cpal uses on Android).
+jni = "0.22"
+ndk-context = "0.1"
+# The same crate that winit uses: it gives the type of the Android app.
+android-activity = { version = "0.6", features = ["native-activity"] }
+libc = "0.2"

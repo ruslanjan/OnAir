@@ -57,14 +57,14 @@ credits() {
         legacy/docs/credits-for-website.md \
         || { echo "credits out of date: run python3 tools/gen_credits.py and commit"; return 1; }
 }
-spdx_headers() {   # warns only, so a merged branch with new files does not stop CI; ONAIR_SPDX_STRICT=1 makes it fail
+spdx_headers() {   # warns only, so a merged branch with new files does not stop CI; RUSTYAIRSDR_SPDX_STRICT=1 makes it fail
     python3 -B tools/release/add_spdx.py --check && return 0
-    [ "${ONAIR_SPDX_STRICT:-0}" = 1 ] && return 1
-    echo "warning only (set ONAIR_SPDX_STRICT=1 to fail)"; return 0
+    [ "${RUSTYAIRSDR_SPDX_STRICT:-0}" = 1 ] && return 1
+    echo "warning only (set RUSTYAIRSDR_SPDX_STRICT=1 to fail)"; return 0
 }
 no_legacy_inputs() {   # the Rust build must not read the upstream C++ program
     local hits
-    hits=$(git grep -nE '(include_str|include_bytes|include)!\(.*legacy/|path *= *"[^"]*legacy/' -- 'onair-rs' 'rust' ':!:*.md')
+    hits=$(git grep -nE '(include_str|include_bytes|include)!\(.*legacy/|path *= *"[^"]*legacy/' -- 'rusty-air-sdr' 'rust' ':!:*.md')
     [ -z "$hits" ] && return 0
     echo "$hits"; echo "the Rust build reads a file under legacy/: move the file into the crate that uses it"; return 1
 }
@@ -72,7 +72,7 @@ no_legacy_inputs() {   # the Rust build must not read the upstream C++ program
 step "shell syntax" shell_syntax
 step "workflow YAML" workflow_yaml
 step "python syntax" python_syntax
-step "code files in all folders have at most 512 lines (onair-rs/tools/check_line_limit.py)" python3 -B onair-rs/tools/check_line_limit.py
+step "code files in all folders have at most 512 lines (rusty-air-sdr/tools/check_line_limit.py)" python3 -B rusty-air-sdr/tools/check_line_limit.py
 step "the Rust build reads nothing under legacy/" no_legacy_inputs
 step "credits generator" credits
 step "licences: every tracked file covered (tools/release/check_spdx.py)" python3 -B tools/release/check_spdx.py

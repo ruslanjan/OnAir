@@ -1,0 +1,22 @@
+[package]
+name = "rusty-air-sdr-mode-dvbs"
+description = "RustyAirSDR modes: dvbs (DVB-S / DVB-S2 satellite TV, DVB-NIP, TV satellite beacon decoder) and a DVB-S2 receiver library"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-mode-tvcore.workspace = true
+log.workspace = true
+rustfft.workspace = true
+rusty-air-sdr-fec.workspace = true
+rayon.workspace = true
+roxmltree = "0.21.2"
+miniz_oxide.workspace = true
+
+[lints]
+workspace = true

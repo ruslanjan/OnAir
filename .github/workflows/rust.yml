@@ -1,7 +1,7 @@
-# The Rust program (onair-rs/): build and tests on Linux, Windows and macOS, the small (lite) build and an armv7
+# The Rust program (rusty-air-sdr/): build and tests on Linux, Windows and macOS, the small (lite) build and an armv7
 # check on Linux, clippy (a fixed Rust version) on Linux, the release build (with LTO) on Windows, and the Android app
 # (an APK for arm64, kept as an artifact of the run).
-# The protocol crates (rust/) are a workspace of their own: "cargo test --workspace" in onair-rs/ builds them as
+# The protocol crates (rust/) are a workspace of their own: "cargo test --workspace" in rusty-air-sdr/ builds them as
 # dependencies but does not run their tests, so the "protocol" job runs them.
 # Each test job writes its count of tests to the summary of the run (tools/test_summary.sh).
 # The quick gate (lint, licences, credits, the 512-line rule) is gate.yml.
@@ -33,7 +33,7 @@ env:
 
 defaults:
   run:
-    working-directory: onair-rs
+    working-directory: rusty-air-sdr
 
 jobs:
   linux:
@@ -41,13 +41,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      # the tests of the example plugin (crates/onair-plugin/tests) must run here, not be skipped
-      ONAIR_REQUIRE_WASM: "1"
+      # the tests of the example plugin (crates/rusty-air-sdr-plugin/tests) must run here, not be skipped
+      RUSTYAIRSDR_REQUIRE_WASM: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          # the example plugin is built for WebAssembly by the tests of onair-plugin
+          # the example plugin is built for WebAssembly by the tests of rusty-air-sdr-plugin
           targets: wasm32-unknown-unknown
       - name: Install the system packages (ALSA, xkbcommon, GL)
         run: |
@@ -55,10 +55,10 @@ jobs:
           sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: onair-rs
+          workspaces: rusty-air-sdr
           # one cache for main; a branch reads it and keeps no copy of its own
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # The "ci" profile (onair-rs/Cargo.toml): optimised, no LTO. With the release profile the tests were
+      # The "ci" profile (rusty-air-sdr/Cargo.toml): optimised, no LTO. With the release profile the tests were
       # compiled a second time and each test program was linked with LTO: more than 55 minutes.
       # The release build with LTO is checked by the Windows job and by release.yml.
       - name: Build (ci profile)
@@ -67,7 +67,7 @@ jobs:
         run: cargo test --profile ci --workspace --locked --no-run
       - name: Test
         shell: bash
-        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (onair-rs), Linux"
+        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (rusty-air-sdr), Linux"
 
   # The protocol layers (AIS, ADS-B, ACARS, pager, AX.25 ...) that the modes use as path dependencies.
   protocol:
@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: cargo test --workspace --locked 2>&1 | ../tools/test_summary.sh "Protocol crates (rust/), Linux"
 
-  # The small build (onair-rs/docs/BUILD_FEATURES.md): the "lite" modes build and work, and the code compiles
+  # The small build (rusty-air-sdr/docs/BUILD_FEATURES.md): the "lite" modes build and work, and the code compiles
   # for 32-bit ARM. All modes are checked for armv7 too ("cargo check" makes no code, so it is quick).
   lite:
     name: Linux (lite build, armv7 check)
@@ -112,18 +112,18 @@ jobs:
           tools/armhf_apt.sh
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: onair-rs
+          workspaces: rusty-air-sdr
           key: lite
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the lite programs (ci profile)
-        run: cargo build --profile ci --locked --no-default-features --features lite -p onair-app -p onair-cli -p onair-remote
-      - name: Test onair-modes (lite)
-        run: cargo test --profile ci --locked --no-default-features --features lite -p onair-modes
+        run: cargo build --profile ci --locked --no-default-features --features lite -p rusty-air-sdr-app -p rusty-air-sdr-cli -p rusty-air-sdr-remote
+      - name: Test rusty-air-sdr-modes (lite)
+        run: cargo test --profile ci --locked --no-default-features --features lite -p rusty-air-sdr-modes
       - name: Run the lite CLI
         run: |
           set -euo pipefail
           cli=$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name=="onair-cli") | .targets[] | select(.kind[]=="bin") | .name')
+            | jq -r '.packages[] | select(.name=="rusty-air-sdr-cli") | .targets[] | select(.kind[]=="bin") | .name')
           "target/ci/$cli" --list-modes
           for m in fm dmr tetra adsb; do "target/ci/$cli" --mode "$m" --test-signal --duration 2; done
           # a mode of a group that is not in the build must be refused
@@ -132,9 +132,9 @@ jobs:
       - name: Build the lite programs for armv7
         run: >-
           cargo build --profile ci --locked --target armv7-unknown-linux-gnueabihf --no-default-features --features lite
-          -p onair-app -p onair-cli -p onair-remote
+          -p rusty-air-sdr-app -p rusty-air-sdr-cli -p rusty-air-sdr-remote
       - name: Check all modes for armv7
-        run: cargo check --locked --target armv7-unknown-linux-gnueabihf -p onair-modes --features all
+        run: cargo check --locked --target armv7-unknown-linux-gnueabihf -p rusty-air-sdr-modes --features all
 
   clippy:
     name: Linux (clippy)
@@ -153,7 +153,7 @@ jobs:
           sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: onair-rs
+          workspaces: rusty-air-sdr
           key: clippy
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy
@@ -168,7 +168,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: onair-rs
+          workspaces: rusty-air-sdr
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build (release)
         run: cargo build --release --workspace --locked
@@ -184,7 +184,7 @@ jobs:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: onair-rs
+          workspaces: rusty-air-sdr
           key: android
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # The runner has the Android SDK (ANDROID_HOME) and the NDK (ANDROID_NDK_LATEST_HOME).
@@ -194,11 +194,11 @@ jobs:
         working-directory: .
         env:
           PROFILE: ci
-        run: onair-rs/android/build-apk.sh
+        run: rusty-air-sdr/android/build-apk.sh
       - uses: actions/upload-artifact@v7
         with:
           name: rustyairsdr-android-arm64
-          path: onair-rs/android/build/*.apk
+          path: rusty-air-sdr/android/build/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -220,14 +220,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: onair-rs
+          workspaces: rusty-air-sdr
           key: test
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the tests
         run: cargo test --profile ci --workspace --locked --no-run
       - name: Test
         shell: bash
-        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (onair-rs), ${{ matrix.name }}"
+        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (rusty-air-sdr), ${{ matrix.name }}"
       - name: Test the protocol crates
         shell: bash
         working-directory: rust

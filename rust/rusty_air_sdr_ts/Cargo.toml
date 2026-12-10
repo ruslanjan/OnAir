@@ -1,0 +1,11 @@
+[package]
+name = "rusty_air_sdr_ts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "RustyAirSDR MPEG-TS packet header, PSI/SI section parsers (PAT, PMT, SDT, NIT, EIT, TVCT, TDT), section CRC-32"
+
+[dependencies]
+rusty_air_sdr_common = { path = "../rusty_air_sdr_common" }

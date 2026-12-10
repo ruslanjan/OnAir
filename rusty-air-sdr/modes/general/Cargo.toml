@@ -1,0 +1,20 @@
+[package]
+name = "rusty-air-sdr-mode-general"
+description = "RustyAirSDR modes: Simplex FM, M17, D-STAR, Yaesu Fusion and CATS (amateur voice and packet)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-fec.workspace = true
+log.workspace = true
+codec2 = "0.3.1"
+rusty_air_sdr_dstar = { path = "../../../rust/rusty_air_sdr_dstar" }
+rusty_air_sdr_nxdn = { path = "../../../rust/rusty_air_sdr_nxdn" }
+
+[lints]
+workspace = true

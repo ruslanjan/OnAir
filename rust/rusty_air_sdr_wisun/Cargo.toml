@@ -1,0 +1,11 @@
+[package]
+name = "rusty_air_sdr_wisun"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "RustyAirSDR Wi-SUN FAN: IEEE 802.15.4g SUN FSK PHY header, whitening, FCS and the 802.15.4 MAC / Wi-SUN IE frame parser"
+
+[dependencies]
+rusty_air_sdr_common = { path = "../rusty_air_sdr_common" }

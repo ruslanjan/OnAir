@@ -1,0 +1,28 @@
+[package]
+name = "rusty-air-sdr-tools"
+description = "Tools: direction finding, interference hunter, self-calibration, reception doctor, Signal Lab, Protocol Lab, RF fingerprint, standard detection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-engine = { workspace = true, optional = true }
+rusty-air-sdr-source.workspace = true
+crossbeam-channel.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+
+[features]
+default = ["engine"]
+# The engine tap (CaptureTap as an rusty_air_sdr_engine::Tap). Without it the crate is
+# the analysis library alone, with far fewer dependencies.
+engine = ["dep:rusty-air-sdr-engine"]
+
+[lints]
+workspace = true
