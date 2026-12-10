@@ -69,8 +69,6 @@ impl Panel for CapturePanel {
                         .speed(0.05),
                 );
             });
-            let rate = cx.snapshot.sample_rate.max(1.0);
-            let n = ((s.seconds * rate) as usize).clamp(1024, MAX_CLIP);
             ui.horizontal(|ui| {
                 if !s.capturing {
                     let can = cx.snapshot.running;
@@ -79,8 +77,10 @@ impl Panel for CapturePanel {
                         .on_disabled_hover_text("Start the radio first.")
                         .clicked()
                     {
-                        s.buf.set_max_samples(n);
-                        s.buf.arm(self.kind);
+                        // the length follows the rate of the chosen tap (the
+                        // channel rate after the mixer, or the source rate)
+                        let sec = s.seconds;
+                        s.buf.arm_seconds(self.kind, sec, MAX_CLIP);
                         s.capturing = true;
                         self.msg = "Capturing...".into();
                     }
