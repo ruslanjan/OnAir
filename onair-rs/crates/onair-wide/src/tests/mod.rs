@@ -9,6 +9,7 @@ use onair_dsp::{Mixer, Resampler};
 use onair_engine::{Tap, TapCtx, TapEvent, Tuning};
 use std::time::Duration;
 
+mod auto_wide;
 mod worker;
 
 const CENTER: f64 = 100.0e6;
