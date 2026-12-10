@@ -10,6 +10,8 @@ pub(super) struct SignalLabPanel {
     pub(super) job: Option<Job<signallab::Analysis>>,
     pub(super) res: Option<signallab::Analysis>,
     pub(super) msg: String,
+    /// The bits tools: pasted bits, polarity, descrambler, framing.
+    pub(super) bits: super::labs_bits::BitsUi,
 }
 
 impl Panel for SignalLabPanel {
@@ -28,7 +30,10 @@ impl Panel for SignalLabPanel {
         {
             self.job = None;
             match r {
-                Ok(a) => self.res = Some(a),
+                Ok(a) => {
+                    self.bits.follow(&a);
+                    self.res = Some(a);
+                }
                 Err(e) => self.msg = e,
             }
         }
@@ -63,6 +68,10 @@ impl Panel for SignalLabPanel {
         });
         if !self.msg.is_empty() {
             ui.label(&self.msg);
+        }
+        self.paste_ui(ui);
+        if self.res.is_some() {
+            self.bits_tools_ui(ui);
         }
         let Some(a) = &self.res else { return };
         ui.separator();
