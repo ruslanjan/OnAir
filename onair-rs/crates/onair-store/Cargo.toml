@@ -17,3 +17,10 @@ log.workspace = true
 # Pure Rust (MIT OR Apache-2.0): checksums of the data packs and the backup zip.
 sha2 = "0.11.3"
 crc32fast = "1.5.6"
+# The HTTPS fetcher of the data packs (feature "https"; as in onair-geo).
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"], optional = true }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+
+[features]
+default = []
+https = ["dep:ureq", "dep:rustls"]
