@@ -85,6 +85,9 @@ pub enum Target {
     IqFile,
     /// An IQ stream on the network. No RF.
     Network,
+    /// A sound card (IQ on two channels or the audio of the signal). No RF from this program; a radio on the
+    /// sound card is the operator's own setup.
+    SoundCard,
     /// A radio: RF goes out of the antenna.
     Radio,
 }

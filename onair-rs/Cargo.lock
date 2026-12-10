@@ -3617,11 +3617,18 @@ dependencies = [
 name = "onair-tx"
 version = "0.1.0"
 dependencies = [
+ "cpal",
+ "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-cw",
+ "onair-mode-fldigi",
+ "onair-mode-wsjt",
  "onair-modes",
  "onair-sdr",
  "onair-source",
+ "onair_ax25",
+ "onair_pager",
  "rustfft",
  "serde",
  "serde_json",
