@@ -13,6 +13,7 @@ use onair_modes::registry;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod audio;
 mod commands;
 mod counts;
 mod dc;
@@ -172,6 +173,7 @@ fn factories(
             }) as Box<dyn Receiver>)
         }),
         rate_follows_mode: |_| false,
+        open_audio: Box::new(crate::audio::AudioOut::open),
     };
     (f, counts)
 }
