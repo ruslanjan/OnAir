@@ -9,6 +9,7 @@ impl Default for Factories {
             open_source: Box::new(deps::open_source),
             make_receiver: Box::new(deps::make_receiver),
             rate_follows_mode: deps::rate_follows_mode,
+            open_audio: Box::new(AudioOut::open),
         }
     }
 }
@@ -167,7 +168,6 @@ impl Worker {
             audio_error: None,
             audio_tried: false,
             audio_frames: Vec::new(),
-            audio_pacer: Default::default(),
             cleanup_bank: CleanupBank::default(),
             second: None,
             second_state: Default::default(),

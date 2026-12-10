@@ -43,7 +43,7 @@ impl Worker {
             return;
         }
         self.audio_tried = true;
-        match AudioOut::open(self.audio_ctl.clone()) {
+        match (self.f.open_audio)(self.audio_ctl.clone()) {
             Ok(a) => {
                 let rs = AudioResampler::new(a.rate());
                 self.make_cleanup(a.rate());
@@ -222,6 +222,15 @@ impl Worker {
             }
         }
 
+        if self.audio_waits() {
+            // sound of a file waits for the sound card
+            if let Flow::Quit = self.drain_audio() {
+                return Flow::Quit;
+            }
+            if !self.running || self.source.is_none() {
+                return Flow::Go;
+            }
+        }
         if !realtime && !self.cfg.unpaced {
             let now = Instant::now();
             let (t0, s0) = *self
