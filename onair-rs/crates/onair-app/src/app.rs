@@ -12,6 +12,7 @@
 //! spectrum and waterfall in the middle, and the status bar (`status`).
 
 mod central;
+mod lessons;
 mod link;
 mod menu;
 mod more;
@@ -295,6 +296,8 @@ impl OnAirApp {
                 }
             }
         }
+        // the first start with saved settings: the lessons open by themselves
+        app.extras.lessons.open = storage.is_some() && app.shot.is_none() && !app.s.prefs.first_run_done;
         app.apply_options(&opts);
         if !opts.no_engine {
             let start = opts.autostart || (app.shot.is_none() && app.s.start_on_launch);
@@ -401,6 +404,7 @@ impl eframe::App for OnAirApp {
         self.poll();
         self.cpu.sample();
         self.shortcuts(&ctx);
+        self.apply_touch(&ctx);
 
         Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
 
@@ -418,6 +422,7 @@ impl eframe::App for OnAirApp {
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
         self.palette_ui(&ctx);
+        self.lessons_ui(&ctx);
 
         self.sync();
 

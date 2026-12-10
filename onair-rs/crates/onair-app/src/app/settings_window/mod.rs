@@ -199,6 +199,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.ui_scale = d.ui_scale;
             s.show_left = d.show_left;
             s.show_decodes = d.show_decodes;
+            s.prefs.touch = d.prefs.touch;
         }
         Category::Spectrum => {
             s.fft_size = d.fft_size;

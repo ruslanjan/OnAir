@@ -75,6 +75,15 @@ pub fn rows() -> Vec<Row> {
             },
         },
         Row {
+            cat: Category::Appearance,
+            label: "Touch interface",
+            keys: "touch finger large controls small screen mobile tablet",
+            differs: |s, d| s.prefs.touch != d.prefs.touch,
+            ui: |ui, s| {
+                ui.checkbox(&mut s.prefs.touch, "larger buttons, sliders and scroll bars");
+            },
+        },
+        Row {
             cat: Category::Performance,
             label: "Low power",
             keys: "cpu battery frames single board computer raspberry",

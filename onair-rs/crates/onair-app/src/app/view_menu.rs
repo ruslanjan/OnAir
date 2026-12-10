@@ -25,6 +25,8 @@ pub(super) struct Extras {
     /// "Ask before OnAir closes": the question is open / the answer was yes.
     pub ask_quit: bool,
     pub quit_ok: bool,
+    pub lessons: super::lessons::LessonsUi,
+    pub touch_applied: Option<bool>,
 }
 
 /// A command that a menu, a key or the command palette can run.
@@ -176,6 +178,7 @@ impl OnAirApp {
 
     /// The items of the View menu after the theme.
     pub(super) fn view_items(&mut self, ui: &mut Ui) {
+        ui.checkbox(&mut self.s.prefs.touch, "Touch interface").on_hover_text("Larger buttons, sliders and scroll bars, for a touch screen or a small screen");
         ui.menu_button("Text", |ui| {
             for (name, scale) in TEXT_SIZES {
                 ui.radio_value(&mut self.s.ui_scale, *scale, *name);
@@ -226,6 +229,7 @@ impl OnAirApp {
 
     /// The items of the Help menu before About.
     pub(super) fn help_items(&mut self, ui: &mut Ui) {
+        self.lessons_items(ui);
         if ui.add(egui::Button::new("Command palette…").shortcut_text(ui.ctx().format_shortcut(&KEY_PALETTE))).clicked() {
             ui.close();
             self.extras.palette.toggle();

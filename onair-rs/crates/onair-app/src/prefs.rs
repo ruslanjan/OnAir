@@ -28,6 +28,13 @@ pub struct Prefs {
     /// Streamer mode: the call sign, the position and file paths are not
     /// shown on the screen.
     pub streamer: bool,
+    /// Touch interface: larger controls.
+    pub touch: bool,
+    /// The lesson and the step that the Lessons window shows.
+    pub lesson: usize,
+    pub lesson_step: usize,
+    /// The Lessons window opened once (it opens by itself at the first start).
+    pub first_run_done: bool,
 }
 
 impl Prefs {
