@@ -100,7 +100,7 @@ pub fn ui(ui: &mut egui::Ui, s: &mut Settings) {
         });
         ui.horizontal(|ui| {
             if ui.small_button("Import file…").clicked()
-                && let Some(p) = rfd::FileDialog::new().add_filter("Workspace", &["json"]).pick_file()
+                && let Some(p) = crate::filedlg::FileDialog::new().add_filter("Workspace", &["json"]).pick_file()
             {
                 msg = Some(load_file(&p).map(|l| {
                     *s = l;
@@ -108,7 +108,7 @@ pub fn ui(ui: &mut egui::Ui, s: &mut Settings) {
                 }));
             }
             if ui.small_button("Export file…").clicked()
-                && let Some(p) = rfd::FileDialog::new().add_filter("Workspace", &["json"]).set_file_name("onair-workspace.json").save_file()
+                && let Some(p) = crate::filedlg::FileDialog::new().add_filter("Workspace", &["json"]).set_file_name("onair-workspace.json").save_file()
             {
                 msg = Some(serde_json::to_string_pretty(s).map_err(|e| e.to_string()).and_then(|t| std::fs::write(&p, t).map_err(|e| e.to_string())).map(|()| "Saved the file.".to_owned()));
             }

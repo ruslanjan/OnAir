@@ -138,9 +138,17 @@ impl eframe::App for Receivers {
                 busy |= a.running();
             }
         }
-        let row = Panel::bottom("receiver-row").show(ui, |ui| self.row(ui));
-        crate::tour::mark(&ctx, crate::tour::Anchor::Receivers, row.response.rect);
-        let act = row.inner;
+        #[cfg(target_os = "android")]
+        crate::android::inset_panels(ui);
+        // the phone layout has no room for the row while there is one receiver
+        let phone = self.apps.len() == 1 && self.apps[0].phone(&ctx);
+        let act = if phone {
+            None
+        } else {
+            let row = Panel::bottom("receiver-row").show(ui, |ui| self.row(ui));
+            crate::tour::mark(&ctx, crate::tour::Anchor::Receivers, row.response.rect);
+            row.inner
+        };
         if let Some(a) = self.apps.iter_mut().find(|a| a.rx_id == self.shown) {
             a.ui(ui, frame);
         }

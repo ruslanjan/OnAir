@@ -143,7 +143,7 @@ fn clip_line(ui: &mut Ui, sh: &SharedRc) {
 }
 
 fn save_text(name: &str, ext: &str, text: &str) -> String {
-    let Some(p) = rfd::FileDialog::new()
+    let Some(p) = crate::filedlg::FileDialog::new()
         .set_file_name(format!("{name}.{ext}"))
         .add_filter(ext, &[ext])
         .save_file()

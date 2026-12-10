@@ -53,7 +53,7 @@ impl OnAirApp {
             self.save_message = Some(("No tables to save".to_owned(), true));
             return;
         }
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::filedlg::FileDialog::new()
             .set_title("Save the tables")
             .set_file_name(format!("onair-{}-tables.csv", self.s.mode))
             .add_filter("CSV", &["csv"])

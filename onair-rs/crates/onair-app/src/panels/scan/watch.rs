@@ -112,7 +112,7 @@ impl WatchPanel {
                 .button("Import plane-alert-db…")
                 .on_hover_text("plane-alert-db.csv (github.com/sdr-enthusiasts/plane-alert-db): one list for each category (military, government, police, historic ...), all off until you tick them. A new import comes in place of the old one.")
                 .clicked()
-                && let Some(path) = rfd::FileDialog::new().set_title("Import plane-alert-db").add_filter("CSV", &["csv"]).pick_file()
+                && let Some(path) = crate::filedlg::FileDialog::new().set_title("Import plane-alert-db").add_filter("CSV", &["csv"]).pick_file()
             {
                 match std::fs::read(&path) {
                     Ok(b) if b.len() <= 64_000_000 => self.import_plane_alert(&String::from_utf8_lossy(&b)),

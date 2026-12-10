@@ -125,7 +125,7 @@ impl TranscriptsPanel {
     }
 
     fn export(&mut self, ext: &str) {
-        let Some(path) = rfd::FileDialog::new().set_file_name(format!("rustyairsdr_transcripts.{ext}")).save_file() else {
+        let Some(path) = crate::filedlg::FileDialog::new().set_file_name(format!("rustyairsdr_transcripts.{ext}")).save_file() else {
             return;
         };
         let data = match ext {

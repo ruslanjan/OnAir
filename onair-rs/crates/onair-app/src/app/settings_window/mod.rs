@@ -200,7 +200,7 @@ pub fn reset_page(s: &mut Settings, cat: Category) {
             s.ui_scale = d.ui_scale;
             s.show_left = d.show_left;
             s.show_decodes = d.show_decodes;
-            (s.prefs.touch, s.prefs.high_contrast, s.prefs.accent) = (d.prefs.touch, d.prefs.high_contrast, d.prefs.accent);
+            (s.prefs.touch, s.prefs.high_contrast, s.prefs.accent, s.prefs.phone) = (d.prefs.touch, d.prefs.high_contrast, d.prefs.accent, d.prefs.phone);
             s.prefs.reduce_motion = false;
         }
         Category::Spectrum => {

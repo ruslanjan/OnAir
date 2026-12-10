@@ -57,13 +57,16 @@ impl OnAirApp {
     }
 
     pub(super) fn left_panel(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("<<").on_hover_text("Hide the left panel (View menu shows it again)").clicked() {
-                    self.s.show_left = false;
-                }
+        // the phone layout shows this panel as a page: it has nothing to hide
+        if !self.mobile.on {
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("<<").on_hover_text("Hide the left panel (View menu shows it again)").clicked() {
+                        self.s.show_left = false;
+                    }
+                });
             });
-        });
+        }
         egui::ScrollArea::vertical().id_salt("left-panel-scroll").auto_shrink([false, false]).show(ui, |ui| {
             // the sections of the C++ app: Source (Radio, Record, Listen),
             // Gain (Level, Corrections, Antenna power, Radio settings, Presets)

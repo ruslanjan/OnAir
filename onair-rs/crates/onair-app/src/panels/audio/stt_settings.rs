@@ -273,7 +273,7 @@ impl TranscriptsPanel {
             ui.label("Program");
             ui.text_edit_singleline(&mut self.s.whisper_program).on_hover_text(TIP_PROGRAM);
             if ui.button("Select...").clicked()
-                && let Some(p) = rfd::FileDialog::new().pick_file()
+                && let Some(p) = crate::filedlg::FileDialog::new().pick_file()
             {
                 self.s.whisper_program = p.to_string_lossy().into_owned();
             }

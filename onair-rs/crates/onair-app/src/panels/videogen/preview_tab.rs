@@ -318,7 +318,7 @@ impl VideoGenPanel {
                             .desired_width(150.0),
                     );
                     if ui.button("File...").clicked()
-                        && let Some(p) = rfd::FileDialog::new()
+                        && let Some(p) = crate::filedlg::FileDialog::new()
                             .add_filter("Pictures", &PICTURE_EXTENSIONS)
                             .pick_file()
                     {

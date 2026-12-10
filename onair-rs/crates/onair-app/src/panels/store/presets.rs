@@ -186,7 +186,7 @@ impl Panel for PresetsPanel {
             self.persist();
         }
         if let Some(p) = export_p
-            && let Some(path) = rfd::FileDialog::new()
+            && let Some(path) = crate::filedlg::FileDialog::new()
                 .set_file_name(preset::suggested_file_name(&p))
                 .add_filter("OnAir preset", &["onairpreset"])
                 .save_file()
@@ -225,7 +225,7 @@ impl Panel for PresetsPanel {
                 self.persist();
             }
             if ui.button("Import...").clicked()
-                && let Some(path) = rfd::FileDialog::new()
+                && let Some(path) = crate::filedlg::FileDialog::new()
                     .add_filter("OnAir preset", &["onairpreset", "json"])
                     .pick_file()
             {

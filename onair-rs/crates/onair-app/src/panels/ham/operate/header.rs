@@ -278,7 +278,7 @@ impl OperatePanel {
                         o.folder.as_ref().map_or_else(|| "(the working folder)".into(), |p| p.display().to_string())
                     ));
                     if ui.button("Choose...").clicked()
-                        && let Some(p) = rfd::FileDialog::new().pick_folder()
+                        && let Some(p) = crate::filedlg::FileDialog::new().pick_folder()
                     {
                         o.folder = Some(p);
                     }

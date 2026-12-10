@@ -256,7 +256,7 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
 
 /// The star beside the frequency, as in the C++ app: one press keeps this
 /// frequency and mode as a bookmark, the next removes it.
-fn star_button(ui: &mut Ui, on: bool) -> egui::Response {
+pub fn star_button(ui: &mut Ui, on: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, "Bookmark"));
     if ui.is_rect_visible(rect) {

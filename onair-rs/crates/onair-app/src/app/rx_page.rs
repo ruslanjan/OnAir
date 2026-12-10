@@ -5,7 +5,7 @@
 
 use super::OnAirApp;
 use crate::tour::{self, Anchor};
-use crate::widgets::toolbar::{ToolbarState, toolbar};
+use crate::widgets::toolbar::{ToolbarOut, ToolbarState, toolbar};
 use egui::{Panel, Ui};
 
 impl OnAirApp {
@@ -25,27 +25,7 @@ impl OnAirApp {
         let s = &mut self.s;
         let text = &mut self.toolbar_text;
         let tb = Panel::top("toolbar").show(ui, |ui| toolbar(ui, s, &st, text)).inner;
-        if tb.mode_changed {
-            self.mode_changed();
-        }
-        if tb.star {
-            self.toggle_star();
-        }
-        if tb.open_memories {
-            self.open_panel("store_memories");
-        }
-        if tb.open_settings {
-            self.settings_window.open = true;
-        }
-        if let Some(f) = tb.tune {
-            self.tune_to(f, false);
-        }
-        if tb.start {
-            self.start();
-        }
-        if tb.stop {
-            self.stop();
-        }
+        self.toolbar_actions(tb);
 
         Panel::bottom("status-bar").show(ui, |ui| self.status_bar(ui));
         if self.s.dock.on {
@@ -68,5 +48,30 @@ impl OnAirApp {
             }
             self.central(ui)
         });
+    }
+
+    /// Does what the top bar asked for.
+    pub(super) fn toolbar_actions(&mut self, tb: ToolbarOut) {
+        if tb.mode_changed {
+            self.mode_changed();
+        }
+        if tb.star {
+            self.toggle_star();
+        }
+        if tb.open_memories {
+            self.open_panel("store_memories");
+        }
+        if tb.open_settings {
+            self.settings_window.open = true;
+        }
+        if let Some(f) = tb.tune {
+            self.tune_to(f, false);
+        }
+        if tb.start {
+            self.start();
+        }
+        if tb.stop {
+            self.stop();
+        }
     }
 }

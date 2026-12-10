@@ -221,6 +221,9 @@ impl OnAirApp {
 
     /// The header of the spectrum: title, channel, centre, panorama and resolution.
     fn spectrum_header(&mut self, ui: &mut Ui, band: Band, vis: Band, bins: usize, plot_px: f32) {
+        if self.mobile.on {
+            return self.phone_spectrum_header(ui, band, vis);
+        }
         ui.horizontal(|ui| {
             ui.label(RichText::new("SPECTRUM").strong());
             ui.monospace(format!("{:.4} MHz", (band.center + self.s.offset) / 1e6))
@@ -263,7 +266,9 @@ impl OnAirApp {
 
     /// The vertical sliders beside the spectrum: zoom, max and min dB.
     fn level_sliders(&mut self, ui: &mut Ui, height: f32) {
-        let h = ((height - 4.0 * 22.0) / 3.0).max(40.0);
+        // the labels and the "auto" button are higher with the large controls of the phone layout
+        let row = if self.mobile.on { 36.0 } else { 22.0 };
+        let h = ((height - 4.0 * row) / 3.0).max(40.0);
         ui.spacing_mut().slider_width = h;
         ui.vertical_centered(|ui| {
             ui.weak("Zoom");
@@ -319,8 +324,11 @@ impl OnAirApp {
         let data = self.band();
         let band = Band { center: self.display_center(data), rate: data.rate };
         let snap = Arc::clone(&self.snap);
-        self.state_line(ui);
-        ui.separator();
+        if !self.mobile.on {
+            // the phone layout has the state in its top bar
+            self.state_line(ui);
+            ui.separator();
+        }
         let n = snap.spectrum.len();
         let max_zoom = max_zoom_for(n, MAX_ZOOM);
         // a new channel that is not on the screen: bring the view to it

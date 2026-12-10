@@ -114,7 +114,7 @@ impl CodecsWindow {
             let t = self.dir_text.get_or_insert_with(|| extra.clone());
             let r = ui.add(egui::TextEdit::singleline(t).desired_width(360.0));
             if ui.button("Browse…").clicked()
-                && let Some(p) = rfd::FileDialog::new().pick_folder()
+                && let Some(p) = crate::filedlg::FileDialog::new().pick_folder()
             {
                 *t = p.display().to_string();
             }

@@ -183,7 +183,8 @@ impl OnAirApp {
 
     /// View > Touch interface: larger controls. Applied when it changes.
     pub(super) fn apply_touch(&mut self, ctx: &egui::Context) {
-        let touch = self.s.prefs.touch;
+        // the phone layout always has the large controls
+        let touch = self.s.prefs.touch || self.mobile.on;
         let still = self.s.prefs.reduce_motion;
         if self.extras.touch_applied == Some((touch, still)) {
             return;

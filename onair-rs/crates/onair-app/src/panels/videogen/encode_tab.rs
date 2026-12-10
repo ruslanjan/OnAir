@@ -93,12 +93,12 @@ impl VideoGenPanel {
                 row(ui, "Picture", "A PNG, JPEG or BMP file, or a folder of them (shown in name order).", |ui| {
                     ui.add(egui::TextEdit::singleline(&mut c.path).desired_width(220.0));
                     if ui.button("File...").clicked()
-                        && let Some(p) = rfd::FileDialog::new().add_filter("Pictures", &PICTURE_EXTENSIONS).pick_file()
+                        && let Some(p) = crate::filedlg::FileDialog::new().add_filter("Pictures", &PICTURE_EXTENSIONS).pick_file()
                     {
                         c.path = p.to_string_lossy().to_string();
                     }
                     if ui.button("Folder...").clicked()
-                        && let Some(p) = rfd::FileDialog::new().pick_folder()
+                        && let Some(p) = crate::filedlg::FileDialog::new().pick_folder()
                     {
                         c.path = p.to_string_lossy().to_string();
                     }
@@ -145,7 +145,7 @@ impl VideoGenPanel {
                 row(ui, "File", "An existing file is replaced.", |ui| {
                     ui.add(egui::TextEdit::singleline(&mut c.ts_path).desired_width(220.0));
                     if ui.button("Save as...").clicked()
-                        && let Some(p) = rfd::FileDialog::new().add_filter("MPEG transport stream", &["ts"]).set_file_name("video.ts").save_file()
+                        && let Some(p) = crate::filedlg::FileDialog::new().add_filter("MPEG transport stream", &["ts"]).set_file_name("video.ts").save_file()
                     {
                         c.ts_path = p.to_string_lossy().to_string();
                     }

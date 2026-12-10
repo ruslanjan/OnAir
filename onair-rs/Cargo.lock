@@ -2721,16 +2721,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "onair-android"
+version = "0.1.0"
+dependencies = [
+ "onair-app",
+]
+
+[[package]]
 name = "onair-app"
 version = "0.1.0"
 dependencies = [
+ "android-activity",
  "chrono",
  "eframe",
  "egui",
  "egui_kittest",
  "egui_plot",
  "env_logger",
+ "jni",
+ "libc",
  "log",
+ "ndk-context",
  "onair-audio",
  "onair-codecs",
  "onair-core",

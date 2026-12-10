@@ -82,7 +82,7 @@ impl HistoryPanel {
     pub(super) fn export(&mut self, store: &HistoryStore, station: onair_core::Station) {
         let f = self.export_fmt;
         let name = export::safe_file_name("onair-history", &util::stamp(util::now_ms()), f);
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = crate::filedlg::FileDialog::new()
             .set_title("Export the history")
             .set_file_name(&name)
             .add_filter(f.name(), &[f.ext()])
