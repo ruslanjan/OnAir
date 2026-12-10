@@ -66,6 +66,9 @@ pub struct ScanSettings {
     pub tune_timeout_s: f64,
     /// Stay on a hit until the user resumes (in place of the hang).
     pub stop_on_hit: bool,
+    /// The proof filter: leave a hit that has no proof (no decode, no
+    /// receiver lock) after this time, seconds (0: off).
+    pub proof_wait_s: f64,
 }
 
 /// What the panel asks of the scanner.

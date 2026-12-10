@@ -10,6 +10,8 @@
 //! - `scan_fastscan` (Sweep): the scan of a frequency range with traces
 //!   and a channel list (`onair_scan::fastscan`).
 //! - `scan_scanner` (Hunt): scan lists, squelch, dwell, hang, lockouts, hit log.
+//! - `scan_channels` (Channels): the listening set, several receivers on
+//!   the captured band at the same time.
 //! - `scan_radios` (Radios), `scan_lists` (Lists), `scan_log` (Log).
 //! - `scan_sweep`: the older signal sweep with a trace and a signal log.
 //! - `scan_scheduler`: timed jobs that tune the radio.
@@ -21,7 +23,14 @@
 //! run on their own. The panels only read their status and send commands
 //! through bounded queues, so nothing here waits.
 
+mod channels;
+mod channels_rec;
 mod fast;
+#[cfg(test)]
+mod harness;
+mod hunt_pool;
+mod list_sources;
+mod pool_bus;
 mod learn;
 mod lists;
 mod log;
@@ -62,6 +71,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
     vec![
         Box::new(fast::FastPanel::new(sh.clone())),
         Box::new(ScannerPanel::new(sh.clone())),
+        Box::new(channels::ChannelsPanel::new(sh.clone())),
         Box::new(lists::ListsPanel::new(sh.clone())),
         Box::new(log::LogPanel::new(sh.clone())),
         Box::new(radios::RadiosPanel::new(sh)),

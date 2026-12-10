@@ -21,17 +21,33 @@ pub(super) struct ScanShared {
     /// Lists or Sweep asks the hunt to start on the list: the items of
     /// this mode ("": all).
     pub hunt_request: Option<String>,
+    /// The Lists tab asks the hunt to start on this list.
+    pub hunt_list: Option<onair_scan::lists::ScanList>,
     /// The hits of the Sweep and the Hunt, oldest first.
     pub log: VecDeque<HitRecord>,
     /// The radio family that the Sweep uses now (empty: no scan yet).
     pub sweep_radio: String,
     /// The Sweep runs now.
     pub sweeping: bool,
+    /// The hunt is parked on a signal now: its frequency and mode (the
+    /// Channels tab opens a channel there).
+    pub hunt_open: Option<(f64, String)>,
+    /// The listening channels as the engine reports them.
+    pub listen: Vec<onair_engine::ListenState>,
 }
 
 impl Default for ScanShared {
     fn default() -> Self {
-        ScanShared { list_csv: DEFAULT_LIST.into(), hunt_request: None, log: VecDeque::new(), sweep_radio: String::new(), sweeping: false }
+        ScanShared {
+            list_csv: DEFAULT_LIST.into(),
+            hunt_request: None,
+            hunt_list: None,
+            log: VecDeque::new(),
+            sweep_radio: String::new(),
+            sweeping: false,
+            hunt_open: None,
+            listen: Vec::new(),
+        }
     }
 }
 
@@ -50,5 +66,10 @@ pub(super) struct Sh(pub Rc<RefCell<ScanShared>>);
 impl Sh {
     pub fn get(&self) -> std::cell::RefMut<'_, ScanShared> {
         self.0.borrow_mut()
+    }
+
+    /// The engine's report of listening channel `id`.
+    pub fn get_listen(&self, id: u32) -> Option<onair_engine::ListenState> {
+        self.0.borrow().listen.iter().find(|l| l.id == id).cloned()
     }
 }

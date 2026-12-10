@@ -15,13 +15,16 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod automation;
+pub mod channels;
 pub mod autoparam;
 pub mod event;
 pub mod expr;
 pub mod fastscan;
 pub mod hitlog;
+pub mod huntbook;
 pub mod lists;
 pub mod lockout;
+pub mod radiopool;
 pub mod scanner;
 pub mod sched;
 pub mod sweep;
