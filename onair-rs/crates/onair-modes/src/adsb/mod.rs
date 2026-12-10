@@ -12,6 +12,8 @@ mod track;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_coherent;
 
 use crate::ModeDef;
 use onair_core::{Complex32, Generator, ModeId, ModeInfo, Receiver, RxOutput, RxStatus};

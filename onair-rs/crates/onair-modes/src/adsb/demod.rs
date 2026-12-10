@@ -8,10 +8,12 @@
 //! floor (lower quartile of 256-sample block means) and against the quiet parts of the preamble. Each
 //! candidate is sliced at its best quarter-microsecond phase and the two neighbouring phases (the "other
 //! sample phase" of a 2 Msps signal); the first slicing whose CRC is right wins, a single-bit repair is only
-//! tried when no phase gives a clean CRC.
+//! tried when no phase gives a clean CRC. A coherent slicer (`coherent.rs`) is tried after the first power slicing fails.
 
-use onair_adsb::crc;
 use onair_core::Complex32;
+
+mod coherent;
+mod coherent_isi;
 
 /// Samples of the 4 Msps magnitude stream per microsecond.
 const SPUS: usize = 4;
@@ -67,6 +69,8 @@ pub struct Demod {
     n_in: u64,
     /// 4 Msps magnitude, absolute index of mag[0] is `base`.
     mag: Vec<f32>,
+    /// The complex samples of `mag` (same index): the coherent slicer needs the phase.
+    z: Vec<Complex32>,
     base: u64,
     /// Next absolute 4 Msps index to examine for a preamble.
     scan: u64,
@@ -81,6 +85,8 @@ pub struct Demod {
     pub preambles: u64,
     /// Frames that passed the CRC.
     pub good: u64,
+    /// Use the coherent slicer (the C++ `coherent` setting, on by default).
+    pub coherent: bool,
 }
 
 impl Default for Demod {
@@ -96,6 +102,7 @@ impl Demod {
             hist: [Complex32::default(); 12],
             n_in: 0,
             mag: Vec::with_capacity(16384 + FRAME),
+            z: Vec::with_capacity(16384 + FRAME),
             base: 0,
             scan: 0,
             block_sum: 0.0,
@@ -106,6 +113,7 @@ impl Demod {
             noise: 0.0,
             preambles: 0,
             good: 0,
+            coherent: true,
         }
     }
 
@@ -114,7 +122,9 @@ impl Demod {
         self.noise
     }
 
-    fn push_mag(&mut self, m: f32) {
+    fn push_mag(&mut self, v: Complex32) {
+        let m = v.norm();
+        self.z.push(v);
         self.mag.push(m);
         self.block_sum += m as f64;
         self.block_n += 1;
@@ -160,9 +170,8 @@ impl Demod {
                 for (h, t) in self.hist.iter().zip(self.taps.iter()) {
                     mid += h * *t;
                 }
-                let on = self.hist[5].norm();
-                self.push_mag(on);
-                self.push_mag(mid.norm());
+                self.push_mag(self.hist[5]);
+                self.push_mag(mid);
                 // examined as soon as the data is there: the outcome does not depend on how the input is split
                 self.scan_frames(sink);
             }
@@ -182,6 +191,7 @@ impl Demod {
             let drop = (keep_from - self.base) as usize;
             let drop = drop.min(self.mag.len());
             self.mag.drain(..drop);
+            self.z.drain(..drop);
             self.base += drop as u64;
         }
     }
@@ -412,84 +422,5 @@ impl Demod {
                 None => self.scan = p + 1,
             }
         }
-    }
-
-    /// Slices at the best phase and its two neighbours; returns the length of the frame that was taken.
-    fn try_frame(
-        &self,
-        p: u64,
-        pulse: f32,
-        sink: &mut dyn FnMut(&RawFrame) -> bool,
-    ) -> Option<i32> {
-        let pm = p.saturating_sub(1).max(self.base);
-        // the best phase, the two neighbouring quarter-microsecond phases, then the tie rule (2 x pulse: a and b are sums of two samples)
-        let tries = [
-            (p, 0.0),
-            (pm, 0.0),
-            (p + 1, 0.0),
-            (p, 0.5 * pulse),
-            (p, 0.8 * pulse),
-            (pm, 0.6 * pulse),
-            (p + 1, 0.6 * pulse),
-        ];
-        let mut repaired: Vec<RawFrame> = Vec::new();
-        // (tie < 0: the sequence slicer)
-        for &(q, tie) in tries.iter().chain(std::iter::once(&(p, -1.0))) {
-            let mut b = [0u8; 14];
-            if tie >= 0.0 {
-                self.slice(q, tie, &mut b);
-            } else if !self.viterbi(q, &mut b) {
-                continue;
-            }
-            let df = (b[0] >> 3) as i32;
-            let bits = crc::df_length(df);
-            if bits == 0 {
-                continue;
-            }
-            let rem = crc::crc24(&b, bits);
-            let frame = |bytes: [u8; 14], fixed: u32| RawFrame {
-                bytes,
-                bits,
-                time_s: self.time_of(q),
-                fixed,
-                level: pulse,
-                noise: self.noise,
-            };
-            match df {
-                17 | 18 => {
-                    if rem == 0 {
-                        if sink(&frame(b, 0)) {
-                            return Some(bits);
-                        }
-                    } else {
-                        let pos = crc::single_bit_position(bits, rem);
-                        // never repair the format field itself
-                        if pos >= 5 {
-                            let mut fixed = b;
-                            fixed[(pos >> 3) as usize] ^= 0x80 >> (pos & 7);
-                            if crc::crc24(&fixed, bits) == 0 {
-                                repaired.push(frame(fixed, 1));
-                            }
-                        }
-                    }
-                }
-                // DF11: only the acquisition squitter / replies with interrogator code 0 can be checked
-                11 => {
-                    if rem == 0 && sink(&frame(b, 0)) {
-                        return Some(bits);
-                    }
-                }
-                // address / parity formats: the remainder is the address; the sink knows whether it is an aircraft heard
-                0 | 4 | 5 | 16 | 20 | 21 if sink(&frame(b, 0)) => return Some(bits),
-                _ => {}
-            }
-        }
-        // a single-bit repair only when no phase gave a clean frame
-        for f in &repaired {
-            if sink(f) {
-                return Some(f.bits);
-            }
-        }
-        None
     }
 }
