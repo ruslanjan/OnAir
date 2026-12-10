@@ -1,0 +1,14 @@
+# A plugin in C: one mode that reports when a carrier comes on. See onair-rs/docs/PLUGINS.md.
+abi = 1
+id = "example_c"
+name = "Example in C: carrier detector"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+wasm = "example_c.wasm"
+memory_mb = 4
+
+[[mode]]
+id = "example_c"
+name = "Example carrier detector (C)"
+sample_rate = 48000
+bandwidth = 12500

@@ -28,6 +28,9 @@
 //! What it cannot do: stop a plug-in that crashes, aborts or never
 //! returns. So this module is used only in the codec helper process
 //! (`host`): a fault there ends the helper, not OnAir (`guard`).
+//! A codec can also be written as a plugin (`docs/PLUGINS.md`): it runs in
+//! the WebAssembly sandbox of `onair-plugin`. `onair_core::codec` asks the
+//! plugin codecs when no file of this crate has the id.
 
 use libloading::Library;
 use onair_core::codec::SPEECH_ABI;

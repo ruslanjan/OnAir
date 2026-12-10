@@ -97,9 +97,63 @@ pub fn clean(s: &str, max: usize) -> String {
         .collect()
 }
 
+/// Splits a command line into the program and its arguments, without a shell. White space
+/// separates the parts. A part between double quotes or between single quotes keeps its
+/// spaces, and the quotes are removed: `"C:\Program Files\x.exe" --name 'a b'`. A
+/// backslash is a usual character (Windows paths). A quote that is not closed is an error.
+pub fn split_command(command: &str) -> Result<Vec<String>, String> {
+    let mut parts = Vec::new();
+    let mut part = String::new();
+    // true when the current part exists, also when it is empty ("")
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    for c in command.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => part.push(c),
+            None if c == '"' || c == '\'' => {
+                quote = Some(c);
+                started = true;
+            }
+            None if c.is_whitespace() => {
+                if started {
+                    parts.push(std::mem::take(&mut part));
+                    started = false;
+                }
+            }
+            None => {
+                part.push(c);
+                started = true;
+            }
+        }
+    }
+    if let Some(q) = quote {
+        return Err(format!("the plugin command has a {q} that is not closed"));
+    }
+    if started {
+        parts.push(part);
+    }
+    Ok(parts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_with_spaces_in_a_path() {
+        let split = |s: &str| split_command(s).unwrap();
+        assert_eq!(split("python3 plugin.py --fast"), ["python3", "plugin.py", "--fast"]);
+        assert_eq!(split("  a \t b\n"), ["a", "b"]);
+        assert_eq!(
+            split(r#""C:\Program Files\OnAir\plugin.exe" --name "two words" x"#),
+            [r"C:\Program Files\OnAir\plugin.exe", "--name", "two words", "x"]
+        );
+        assert_eq!(split("'/opt/my plugins/run' --say=\"it's\" ''"), ["/opt/my plugins/run", "--say=it's", ""]);
+        assert_eq!(split(r#"pre"fix and"post"#), ["prefix andpost"]);
+        assert!(split("").is_empty() && split("   ").is_empty());
+        assert!(split_command("\"C:\\Program Files\\x").unwrap_err().contains("not closed"));
+    }
 
     #[test]
     fn base64_round_trip() {

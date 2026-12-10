@@ -69,7 +69,7 @@ this repository gives L4 yet.
 | Broadcast Radio | STL link (studio-to-transmitter) | 785 | `stl` | L1 smoke |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | DARC | 865 | `darc` | L1 smoke |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | AM modulation monitor | 890 | `ammon` | L1 smoke |  | core/src/x40 | modes/x40a |
-| Aircraft Datalinks | ADS-B | 11 | `adsb` | L1 smoke |  | core/src/adsb | coherent slicer with sequence estimation, subtraction of a decoded reply (two replies at the same time); no separation slicer |
+| Aircraft Datalinks | ADS-B | 11 | `adsb` | L1 smoke |  | core/src/adsb | coherent slicer with sequence estimation, subtraction of a decoded reply and separation slicer (two replies at the same time) |
 | Aircraft Datalinks | Mode A/C | 142 | `mode_a_c` | L1 smoke |  | core/src/modeac | modes/vdl2 |
 | Aircraft Datalinks | ACARS | 16 | `acars` | L1 smoke |  | core/src/acars | multi-block reassembly |
 | Aircraft Datalinks | VDL2 | 27 | `vdl2` | L1 smoke |  | core/src/vdl2 | modes/vdl2 |

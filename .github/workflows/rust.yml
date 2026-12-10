@@ -39,9 +39,15 @@ jobs:
     name: Linux (build, test)
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      # the tests of the example plugin (crates/onair-plugin/tests) must run here, not be skipped
+      ONAIR_REQUIRE_WASM: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          # the example plugin is built for WebAssembly by the tests of onair-plugin
+          targets: wasm32-unknown-unknown
       - name: Install the system packages (ALSA, xkbcommon, GL)
         run: |
           sudo apt-get update -o Acquire::Retries=5

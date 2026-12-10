@@ -92,6 +92,10 @@ pub struct Demod {
     pub coherent: bool,
     /// Recover overlapping replies (the C++ `overlap` setting, on by default).
     pub overlap: bool,
+    /// Try the separation slicer on candidates where another reply is likely (with `overlap`; on by default).
+    pub separate: bool,
+    /// Candidates that failed are being tried again after a subtraction.
+    retrying: bool,
     /// Frames that were subtracted, and frames found only after a subtraction.
     pub cancelled: u64,
     pub recovered: u64,
@@ -130,6 +134,8 @@ impl Demod {
             good: 0,
             coherent: true,
             overlap: true,
+            separate: true,
+            retrying: false,
             cancelled: 0,
             recovered: 0,
             cuts: [(u64::MAX, [0; 4]); 4],

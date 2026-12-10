@@ -85,14 +85,33 @@ fn current() -> Option<Arc<dyn SpeechCodecs>> {
     GLOBAL.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+static EXTRA: RwLock<Option<Arc<dyn SpeechCodecs>>> = RwLock::new(None);
+
+/// Sets a second set of codecs (the codecs of the plugins, `docs/PLUGINS.md`).
+/// It is asked when the first set ([`install`]) does not have the id, so a
+/// codec file of the user has priority over a plugin codec with the same id.
+pub fn install_extra(codecs: Arc<dyn SpeechCodecs>) {
+    *EXTRA.write().unwrap_or_else(|e| e.into_inner()) = Some(codecs);
+}
+
+/// The extra set, but not when the thread has its own codecs (tests).
+fn extra() -> Option<Arc<dyn SpeechCodecs>> {
+    if LOCAL.with(|l| l.borrow().is_some()) {
+        return None;
+    }
+    EXTRA.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// A new decoder for `id`, or None when it is not installed.
 pub fn decoder(id: &str) -> Option<Box<dyn SpeechDecoder>> {
-    current()?.decoder(id)
+    current()
+        .and_then(|c| c.decoder(id))
+        .or_else(|| extra()?.decoder(id))
 }
 
 /// True when the codec `id` is installed and ready.
 pub fn available(id: &str) -> bool {
-    current().is_some_and(|c| c.available(id))
+    current().is_some_and(|c| c.available(id)) || extra().is_some_and(|c| c.available(id))
 }
 
 /// Packs bits (one bit per byte, value 0 or 1) into bytes, most significant
