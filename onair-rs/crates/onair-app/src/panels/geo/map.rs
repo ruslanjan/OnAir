@@ -302,15 +302,16 @@ impl Panel for MapPanel {
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         self.frame += 1;
         self.take_tiles(ui.ctx());
+        // a window that is too narrow made the row wrap letter by letter
+        ui.set_min_width(520.0);
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut self.s.show_tracks, "Tracks");
             ui.checkbox(&mut self.s.show_loose, "Other positions");
             ui.checkbox(&mut self.s.show_sats, "Satellites");
             ui.checkbox(&mut self.s.show_airports, "Airports");
             ui.checkbox(&mut self.s.show_labels, "Labels");
-            ui.add_enabled_ui(cx.station.position.is_some(), |ui| {
-                ui.checkbox(&mut self.s.follow_station, "Follow station");
-            });
+            ui.add_enabled(cx.station.position.is_some(), egui::Checkbox::new(&mut self.s.follow_station, "Follow station"))
+                .on_disabled_hover_text("Set your position first (Settings > Station)");
             if ui.button("Clear tracks").clicked() {
                 self.sh.borrow_mut().tracks.clear();
                 self.selected = None;

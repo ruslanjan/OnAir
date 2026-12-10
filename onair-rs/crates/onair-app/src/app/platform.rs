@@ -35,7 +35,7 @@ impl OnAirApp {
         let mut panels = std::mem::take(&mut self.panels);
         let identify = self.identify.take();
         let identify_all = std::mem::take(&mut self.identify_all);
-        for p in &mut panels {
+        for (n, p) in panels.iter_mut().enumerate() {
             let mut cx = PanelCtx {
                 snapshot: &snap,
                 new_decodes: &self.frame_decodes,
@@ -63,8 +63,9 @@ impl OnAirApp {
                 .id(egui::Id::unique(("platform-panel", p.id())))
                 .open(&mut open)
                 .default_size([420.0, 320.0])
-                // below the top bar, beside the left panel (not over the Start button)
-                .default_pos([380.0, 150.0])
+                // below the top bar, beside the left panel (not over the Start
+                // button); each window a step from the last, so none hides another
+                .default_pos([380.0 + 28.0 * (n % 10) as f32, 150.0 + 28.0 * (n % 10) as f32])
                 .resizable(true)
                 .show(ctx, |ui| p.ui(ui, &mut cx));
             if !open {

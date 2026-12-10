@@ -60,7 +60,10 @@ impl OnAirApp {
                 let mut picked = None;
                 for (group, defs) in crate::widgets::mode_picker::matching("", false) {
                     ui.menu_button(format!("{group}  ({})", defs.len()), |ui| {
-                        egui::ScrollArea::vertical().max_height(500.0).show(ui, |ui| {
+                        // a list longer than the menu: the scroll bar is always there, as the cue
+                        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+                        let bar = egui::scroll_area::ScrollBarVisibility::AlwaysVisible;
+                        egui::ScrollArea::vertical().max_height(500.0).scroll_bar_visibility(bar).show(ui, |ui| {
                             for d in defs {
                                 if ui.selectable_label(self.s.mode == d.info.id, d.info.name).on_hover_text(d.info.blurb).clicked() {
                                     picked = Some(d.info.id);

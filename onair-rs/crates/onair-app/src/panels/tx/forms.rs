@@ -241,7 +241,8 @@ impl TxPanel {
             ui.radio_value(&mut self.s.target, Target::DummyLoad, "Dummy load");
             ui.radio_value(&mut self.s.target, Target::IqFile, "IQ file");
             ui.radio_value(&mut self.s.target, Target::Network, "Network");
-            ui.radio_value(&mut self.s.target, Target::Radio, "Radio");
+            ui.radio_value(&mut self.s.target, Target::Radio, "Radio")
+                .on_hover_text("A radio that can transmit (HackRF, PlutoSDR, LimeSDR ...). An RTL-SDR, an Airspy and an SDRplay only receive.");
         });
         match self.s.target {
             Target::DummyLoad => {
@@ -291,6 +292,9 @@ impl TxPanel {
                             .suffix(" W"),
                     );
                 });
+                if rx_only(&self.s.radio_driver) {
+                    ui.colored_label(Color32::YELLOW, "This radio only receives. Select a radio that can transmit, or another target.");
+                }
                 if !self.s.safety.radio_output {
                     ui.colored_label(
                         Color32::YELLOW,
@@ -421,4 +425,10 @@ impl TxPanel {
                 }
             });
     }
+}
+
+/// True for the drivers of radios that cannot transmit.
+pub(super) fn rx_only(driver: &str) -> bool {
+    let d = driver.trim().to_ascii_lowercase();
+    ["rtl", "rtlsdr", "rtl-sdr", "rtl_tcp", "rtltcp", "rtlusb", "airspy", "airspyhf", "sdrplay"].contains(&d.as_str())
 }

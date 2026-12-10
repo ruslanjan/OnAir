@@ -195,6 +195,8 @@ pub struct OnAirApp {
     starred: bool,
     /// The Identify tool of the plot is on: a click identifies a signal.
     identify_tool: bool,
+    /// Decodes that came since the mode was chosen (the status bar).
+    decode_count: u64,
     /// The number of this receiver (1..=4), see `crate::receivers`.
     pub(crate) rx_id: u8,
     /// Another receiver plays its sound: this one is silent.
@@ -272,6 +274,7 @@ impl OnAirApp {
             memories_in: Vec::new(),
             starred: false,
             identify_tool: false,
+            decode_count: 0,
             rx_id,
             silenced: false,
             background: false,
@@ -402,6 +405,7 @@ impl OnAirApp {
     /// of its mode.
     fn mode_changed(&mut self) {
         self.followed_offset = None;
+        self.decode_count = 0;
         self.spectrum.reset_peak();
         self.text.clear();
         if self.s.source.kind == SourceType::TestSignal && self.s.source.test_follows_mode {

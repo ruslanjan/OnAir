@@ -217,6 +217,16 @@ impl OnAirApp {
         self.tuner_rate(ui);
         ui.horizontal(|ui| {
             ui.weak("Centre");
+            if !self.can_retune() {
+                // an IQ file or the test signal: the centre is that of the source
+                let c = self.band().center;
+                let mut text = if c > 0.0 { format!("{:.6}", c / 1e6) } else { String::new() };
+                ui.add_enabled(false, egui::TextEdit::singleline(&mut text).id_salt("center-mhz").desired_width(110.0))
+                    .on_disabled_hover_text("The centre frequency of this source cannot change. Tune in its band with the readout or a click on the spectrum.");
+                self.center_text = None;
+                ui.label("MHz");
+                return;
+            }
             let buf = self.center_text.get_or_insert_with(|| format!("{:.6}", self.s.center / 1e6));
             let resp = ui.add(egui::TextEdit::singleline(buf).id_salt("center-mhz").desired_width(110.0));
             if resp.lost_focus() {

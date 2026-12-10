@@ -277,10 +277,12 @@ impl Panel for MemoriesPanel {
                 "No memory matches the search."
             });
         }
-        egui::ScrollArea::vertical()
+        egui::ScrollArea::both()
             .id_salt("store-mem-rows")
             .max_height(280.0)
             .show(ui, |ui| {
+                // one line for each memory: a long name does not wrap into the next row
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 for m in &rows {
                     let text = format!(
                         "{} {:>13}  {:<8} {}{}",
