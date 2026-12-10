@@ -26,6 +26,9 @@ pub struct Params {
     /// Low data rate optimisation.
     pub ldro: bool,
     pub crc: bool,
+    /// Implicit header: no header is sent; the payload length (this value), `cr` and `crc` are agreed beforehand (plain LoRa
+    /// links such as ExpressLRS). `None`: explicit header.
+    pub implicit_len: Option<usize>,
 }
 
 impl Default for Params {
@@ -39,6 +42,7 @@ impl Default for Params {
             more_sync: Vec::new(),
             ldro: false,
             crc: true,
+            implicit_len: None,
         }
     }
 }
@@ -187,8 +191,21 @@ pub fn gray_decode(mut g: u32) -> u32 {
 
 /// Symbols after the SFD (SX1261/2 datasheet 6.1.4, explicit header).
 pub fn data_symbols(sf: u32, cr: u32, ldro: bool, crc: bool, len: usize) -> usize {
+    data_symbols_with(sf, cr, ldro, crc, len, false)
+}
+
+/// Symbols after the SFD, explicit or implicit header (the implicit header removes 20 bits from the count).
+pub fn data_symbols_with(
+    sf: u32,
+    cr: u32,
+    ldro: bool,
+    crc: bool,
+    len: usize,
+    implicit: bool,
+) -> usize {
     let de = ldro as i64;
-    let num = 8 * len as i64 - 4 * sf as i64 + if sf < 7 { 20 } else { 28 } + 16 * crc as i64;
+    let num = 8 * len as i64 - 4 * sf as i64 + if sf < 7 { 20 } else { 28 } + 16 * crc as i64
+        - if implicit { 20 } else { 0 };
     let den = 4 * (sf as i64 - 2 * de);
     let blocks = if num > 0 && den > 0 {
         (num + den - 1) / den
@@ -203,7 +220,7 @@ pub fn air_seconds(p: &Params, len: usize) -> f64 {
     (p.preamble as f64
         + 4.25
         + sfd_extra_symbols(p.sf) as f64
-        + data_symbols(p.sf, p.cr, p.ldro, p.crc, len) as f64)
+        + data_symbols_with(p.sf, p.cr, p.ldro, p.crc, len, p.implicit_len.is_some()) as f64)
         * symbol_seconds(p.sf, p.bw_hz)
 }
 
@@ -226,7 +243,8 @@ fn interleave(cw: &[u8], cw_len: u32, sf: u32, sf_app: u32, reduced: bool, out: 
     }
 }
 
-/// The data symbols (FFT bins 0..2^sf after the SFD) of an explicit-header frame. Payloads longer than 255 bytes are cut.
+/// The data symbols (FFT bins 0..2^sf after the SFD) of a frame. With an implicit header the header nibbles are not sent and
+/// the payload starts in the first block. Payloads longer than 255 bytes are cut.
 pub fn encode(p: &Params, payload: &[u8]) -> Vec<u16> {
     let payload = &payload[..payload.len().min(255)];
     let (sf, cr) = (p.sf.clamp(5, 12), p.cr.clamp(5, 8));
@@ -236,7 +254,9 @@ pub fn encode(p: &Params, payload: &[u8]) -> Vec<u16> {
     let n1 = (n & 0xF) as u8;
     let n2 = (((cr - 4) << 1) as u8) | p.crc as u8;
     let chk = header_checksum(n0, n1, n2);
-    nib.extend_from_slice(&[n0, n1, n2, chk >> 4, chk & 0xF]);
+    if p.implicit_len.is_none() {
+        nib.extend_from_slice(&[n0, n1, n2, chk >> 4, chk & 0xF]);
+    }
     for (i, &b) in payload.iter().enumerate() {
         let w = b ^ whitening(i);
         nib.push(w & 0xF);

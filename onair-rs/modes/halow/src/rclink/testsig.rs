@@ -89,6 +89,7 @@ pub fn reticulum_params(sf: u32, bw: f64) -> Params {
         more_sync: Vec::new(),
         ldro: auto_ldro(sf, bw),
         crc: true,
+        implicit_len: None,
     }
 }
 

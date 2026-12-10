@@ -197,6 +197,7 @@ impl RcReceiver {
                                     more_sync: Vec::new(),
                                     ldro: auto_ldro(sf, bw),
                                     crc: true,
+                                    implicit_len: None,
                                 },
                                 r,
                             )

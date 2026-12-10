@@ -11,7 +11,8 @@ own mode on the same code).
   bandwidth); the demodulator (preamble search on de-chirped FFTs, sync word check, SFD alignment, fractional carrier / timing
   estimates, windowed-sinc symbol extraction, timing loop for clock drift, soft-decision Hamming decoding with a CRC list search,
   a second pass with the measured drift when the CRC fails). SF5 - SF12, any bandwidth the sample rate allows (62.5 kHz to
-  812.5 kHz here), explicit header, CRC. The modulator of the test signal.
+  812.5 kHz here), explicit or implicit header (`Params::implicit_len`: fixed length, coding rate and CRC flag, as
+  ExpressLRS uses), CRC. The modulator of the test signal.
 * `proto.rs`: the packet layers on `rust/onair_mesh` (Meshtastic header / Data / ports, MeshCore header / payloads, LoRaWAN
   MAC headers, LoRa APRS TNC2, MeshCom frames) and `rust/onair_ax25` (APRS information field), plus the key-dependent parts the
   C++ kept: Meshtastic AES-CTR with the public default key on every preset channel name and user keys (RustCrypto `aes` + `ctr`),
@@ -51,8 +52,8 @@ Generator (white noise at the stated SNR in the LoRa bandwidth, deterministic xo
 * LoRaWAN: three channels, SF7 / 8 / 9 / 10 / 12, data, join request, LinkCheckReq, DevStatusAns at **-5 dB**.
 * Blocks of 1, 37 and 4096 samples give identical decodes; 2.4 GHz LoRa (Meshtastic LORA_24 812.5 kHz) decodes; the hashtag
   directory decrypts; every parameter round-trips; NaN / infinite / huge / empty input and pure noise give no panic and no decode.
-* Unit tests: Hamming, whitening, CRC, sync symbols, encode / decode round trip for SF5 - SF12, CR 4/5 - 4/8, LDRO; clean frames
-  through the demodulator with offsets; crypto known answers (FIPS 180-2, RFC 4231, FIPS 197, RFC 8032); Meshtastic slot
+* Unit tests: Hamming, whitening, CRC, sync symbols, encode / decode round trip for SF5 - SF12, CR 4/5 - 4/8, LDRO; implicit header
+  round trip; clean frames through the demodulator with offsets (also implicit-header SF6 - SF9 at 500 kHz); crypto known answers (FIPS 180-2, RFC 4231, FIPS 197, RFC 8032); Meshtastic slot
   frequencies (869.525 / 906.875 MHz); packet round trips of all protocols.
 
 ## Changes from the C++ (bugs fixed)
