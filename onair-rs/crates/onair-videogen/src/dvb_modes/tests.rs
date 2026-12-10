@@ -218,6 +218,17 @@ fn t2_lite() {
     let mut f = open_filter();
     f[T2_PROFILE_PARAM] = 1;
     assert!(available_modes(DvbSystem::T2, &f, &link(5000.0, 8.0, 30.0)).is_empty());
+    assert_eq!(
+        why_none(DvbSystem::T2, &f, &link(5000.0, 8.0, 30.0)),
+        NoMode::LiteCap
+    );
+    let mut k32 = f;
+    k32[1] = 5;
+    assert_eq!(
+        why_none(DvbSystem::T2, &k32, &link(1000.0, 8.0, 30.0)),
+        NoMode::LiteRules
+    );
+    assert!(NoMode::CnTooLow(3.5).text().contains("3.5 dB"));
     let lite3 = available_modes(DvbSystem::T2, &f, &link(3000.0, 8.0, 20.0));
     assert!(!lite3.is_empty());
     assert!(
@@ -244,6 +255,10 @@ fn t2_lite() {
         .collect();
     assert!(!n13.is_empty() && n13.iter().all(|m| m.value[T2_PROFILE_PARAM] == 1));
     assert!(available_modes(DvbSystem::T2, &f, &link(1000.0, 8.0, 40.0)).is_empty());
+    assert_eq!(
+        why_none(DvbSystem::T2, &f, &link(1000.0, 8.0, 40.0)),
+        NoMode::NoCnFigure
+    );
 }
 
 #[test]

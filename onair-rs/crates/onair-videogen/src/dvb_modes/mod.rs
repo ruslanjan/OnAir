@@ -278,29 +278,68 @@ pub fn available_modes(s: DvbSystem, f: &ModeFilter, link: &LinkInput) -> Vec<Mo
 pub enum NoMode {
     /// No mode has these parameters.
     NoSuchMode,
-    /// None carries the bitrate in the bandwidth.
-    NoCapacity,
+    /// No mode has these parameters because T2-Lite (EN 302 755 annex I) does not allow them.
+    LiteRules,
     /// The C/N is too low; the least C/N that the parameters need.
     CnTooLow(f64),
+    /// The modes that would carry it have no C/N figure in the standards (T2-Lite code rates 1/3 and 2/5).
+    NoCnFigure,
+    /// T2-Lite carries at most 4 Mbit/s for a programme (annex I.10).
+    LiteCap,
+    /// None carries the bitrate in the bandwidth.
+    NoCapacity,
+}
+
+impl NoMode {
+    /// The reason in words.
+    pub fn text(self) -> String {
+        match self {
+            NoMode::NoSuchMode => "No mode has these parameters.".into(),
+            NoMode::LiteRules => "T2-Lite does not allow these parameters (EN 302 755 annex I): no 1K or 32K FFT, no PP8, \
+                                  16 200-bit FEC frames only, no code rate 4/5 or 5/6, no 256-QAM with 2/3 or 3/4."
+                .into(),
+            NoMode::CnTooLow(c) => format!("The C/N is too low: these parameters need at least {c:.1} dB."),
+            NoMode::NoCnFigure => "The modes that would carry it have no C/N figure in the standards (T2-Lite code \
+                                   rates 1/3 and 2/5), so they are not proposed."
+                .into(),
+            NoMode::LiteCap => "T2-Lite carries at most 4 Mbit/s for a programme (EN 302 755 annex I.10): lower the \
+                                bitrate, or choose T2-Base."
+                .into(),
+            NoMode::NoCapacity => "No mode with these parameters carries the bitrate within the bandwidth.".into(),
+        }
+    }
 }
 
 /// The reason when [`available_modes`] is empty.
 pub fn why_none(s: DvbSystem, f: &ModeFilter, link: &LinkInput) -> NoMode {
-    let mut any = false;
-    let mut least: Option<f64> = None;
+    let (mut any, mut capped, mut no_cn) = (false, false, false);
+    let mut best_cn = f64::MAX;
+    let need = link.kbps / 1000.0;
     for m in dvb_modes(s).iter().filter(|m| matches(m, f)) {
         any = true;
-        let hi = LinkInput {
-            cn_db: 1e9,
-            ..*link
-        };
-        if fit_mode(m, &hi).ok {
-            least = Some(least.map_or(m.cn_db, |l: f64| l.min(m.cn_db)));
+        let fit = fit_mode(m, link);
+        let in_bw = fit.bw_mhz <= link.bw_mhz * (1.0 + 1e-9);
+        let room = in_bw && fit.capacity_mbps * (1.0 + 1e-9) >= need;
+        if room && m.has_cn {
+            best_cn = best_cn.min(m.cn_db);
         }
+        no_cn |= room && !m.has_cn;
+        capped |= !room && m.cap_mbps > 0.0 && in_bw && m.rate_mbps >= need;
     }
-    match (any, least) {
-        (false, _) => NoMode::NoSuchMode,
-        (true, None) => NoMode::NoCapacity,
-        (true, Some(c)) => NoMode::CnTooLow(c),
+    let t2 = matches!(s, DvbSystem::T2 | DvbSystem::T2Narrow);
+    if !any {
+        if t2 && f[T2_PROFILE_PARAM] == 1 {
+            NoMode::LiteRules
+        } else {
+            NoMode::NoSuchMode
+        }
+    } else if best_cn < f64::MAX {
+        NoMode::CnTooLow(best_cn)
+    } else if no_cn {
+        NoMode::NoCnFigure
+    } else if capped {
+        NoMode::LiteCap
+    } else {
+        NoMode::NoCapacity
     }
 }

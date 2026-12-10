@@ -2555,6 +2555,7 @@ dependencies = [
  "onair-store",
  "onair-tools",
  "onair-tx",
+ "onair-videogen",
  "onair-voice",
  "onair-wide",
  "png",

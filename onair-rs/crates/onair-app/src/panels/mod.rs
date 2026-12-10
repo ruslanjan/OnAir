@@ -27,6 +27,7 @@ pub mod store;
 pub mod swarm;
 pub mod tools;
 pub mod tx;
+pub mod videogen;
 pub mod wide;
 
 use egui::Ui;
@@ -44,6 +45,7 @@ pub fn all() -> Vec<Box<dyn Panel>> {
     v.extend(store::panels());
     v.extend(geo::panels());
     v.extend(tools::panels());
+    v.extend(videogen::panels());
     v.extend(ham::panels());
     v.extend(net::panels());
     v.extend(swarm::panels());
