@@ -84,15 +84,7 @@ fn bits_to_bytes(bits: &[u8], out: &mut [u8]) {
 
 /// x^16 + x^12 + x^5 + 1, start 0, MSB first, inverted.
 pub fn crc16(bits: &[u8]) -> u16 {
-    let mut c: u16 = 0;
-    for &b in bits {
-        let fb = ((c >> 15) & 1) ^ u16::from(b & 1);
-        c <<= 1;
-        if fb != 0 {
-            c ^= 0x1021;
-        }
-    }
-    !c
+    onair_fec::crc::CRC16_GSM.bits(bits) as u16
 }
 
 fn golay23(d: u16) -> u32 {

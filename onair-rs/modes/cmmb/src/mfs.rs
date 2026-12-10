@@ -13,18 +13,7 @@ use onair_mode_tvcore::ts::{TS_PACKET, finish_section, make_pes, pes_packets, se
 
 /// CRC-32/MPEG-2 (GY/T 220.2 Annex A).
 pub fn crc32(d: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &b in d {
-        crc ^= (b as u32) << 24;
-        for _ in 0..8 {
-            crc = if crc & 0x8000_0000 != 0 {
-                (crc << 1) ^ 0x04C1_1DB7
-            } else {
-                crc << 1
-            };
-        }
-    }
-    crc
+    onair_fec::crc::CRC32_MPEG2.bytes(d)
 }
 
 /// The CRC-8 of a mode-2 multiplex block header (x^8+x^5+x^4+1).

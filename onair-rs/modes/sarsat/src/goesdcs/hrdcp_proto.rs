@@ -24,18 +24,7 @@ pub const TAIL: u8 = 0x80;
 pub const MAX_DATA: usize = 65535;
 
 pub fn crc32(p: &[u8]) -> u32 {
-    let mut c = 0u32;
-    for &v in p {
-        c ^= (v as u32) << 24;
-        for _ in 0..8 {
-            c = if c & 0x8000_0000 != 0 {
-                (c << 1) ^ 0x741B_8CD7
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::Crc::msb(32, 0x741B_8CD7, 0, 0).bytes(p)
 }
 
 #[derive(Clone, Debug, PartialEq)]

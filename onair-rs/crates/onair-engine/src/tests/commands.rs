@@ -174,6 +174,7 @@ fn file_open_failure_is_reported_and_idle() {
         }),
         make_receiver: Box::new(|_m| panic!("not called: the source does not open")),
         rate_follows_mode: |_| false,
+        open_audio: Box::new(crate::audio::AudioOut::open),
     };
     let mut c = cfg(ModeId("ais"), 0.0, true);
     c.source = SourceKind::File {

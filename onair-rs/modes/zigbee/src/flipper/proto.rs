@@ -32,18 +32,7 @@ pub const TAG: usize = 16;
 pub const OVERHEAD: usize = HEADER + IV + TAG;
 
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in p {
-        c ^= (b as u16) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x8005
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CMS.bytes(p) as u16
 }
 
 /// Preamble, sync word, length, payload, CRC.

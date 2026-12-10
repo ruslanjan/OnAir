@@ -220,14 +220,7 @@ fn klw(p: &[u8], n: usize, m: &mut Message) -> bool {
 
 /// CRC-16 CCITT (polynomial 0x1021, start 0, MSB first).
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut crc: u16 = 0;
-    for &b in p {
-        crc ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            crc = (crc << 1) ^ if crc & 0x8000 != 0 { 0x1021 } else { 0 };
-        }
-    }
-    crc
+    onair_fec::crc::CRC16_XMODEM.bytes(p) as u16
 }
 
 /// Parses and checks a whole frame (header, length, CRC and the protocol's fields).

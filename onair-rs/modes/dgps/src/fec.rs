@@ -100,15 +100,7 @@ pub fn viterbi(soft: &[f32], start: Option<u32>, end: Option<u32>) -> Vec<u8> {
 
 /// CRC-24Q (Qualcomm, poly 0x1864CFB) of bits, MSB first.
 pub fn crc24q(bits: &[u8]) -> u32 {
-    let mut r = 0u32;
-    for &b in bits {
-        let fb = ((r >> 23) & 1) ^ u32::from(b & 1);
-        r = (r << 1) & 0xff_ffff;
-        if fb != 0 {
-            r ^= 0x86_4cfb;
-        }
-    }
-    r
+    onair_fec::crc::CRC24_Q.bits(bits)
 }
 
 /// Value of `len` bits (MSB first) at `at`.

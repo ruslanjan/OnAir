@@ -9,18 +9,7 @@ use super::*;
 
 /// CRC16-CCITT: polynomial 0x1021, initial value 0xFFFF, no final XOR.
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in p {
-        c ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x1021
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(p) as u16
 }
 
 pub(super) fn syndrome(mut w: u32) -> u32 {

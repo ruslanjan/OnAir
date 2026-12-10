@@ -154,27 +154,7 @@ pub fn le32(p: &[u8]) -> u32 {
 
 /// CRC-32 (IEEE 802.3, reflected, init and final xor 0xFFFFFFFF): the Wi-Fi FCS.
 pub fn crc32(p: &[u8]) -> u32 {
-    static T: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
-    let t = T.get_or_init(|| {
-        let mut t = [0u32; 256];
-        for (i, v) in t.iter_mut().enumerate() {
-            let mut c = i as u32;
-            for _ in 0..8 {
-                c = if c & 1 != 0 {
-                    0xEDB8_8320 ^ (c >> 1)
-                } else {
-                    c >> 1
-                };
-            }
-            *v = c;
-        }
-        t
-    });
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in p {
-        c = t[((c ^ u32::from(b)) & 0xFF) as usize] ^ (c >> 8);
-    }
-    !c
+    onair_fec::crc::CRC32_IEEE.bytes(p)
 }
 
 #[cfg(test)]

@@ -139,19 +139,7 @@ fn load_standard_dqt(table: &[u8; 65], quality: u8) -> Vec<u8> {
 
 /// CRC-32 (IEEE, reflected).
 pub fn crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &d in data {
-        let mut x = (crc ^ d as u32) & 0xFF;
-        for _ in 0..8 {
-            x = if x & 1 != 0 {
-                (x >> 1) ^ 0xEDB8_8320
-            } else {
-                x >> 1
-            };
-        }
-        crc = (crc >> 8) ^ x;
-    }
-    crc ^ 0xFFFF_FFFF
+    onair_fec::crc::CRC32_IEEE.bytes(data)
 }
 
 /// The base-40 callsign code (at most 6 characters).

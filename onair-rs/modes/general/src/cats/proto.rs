@@ -160,18 +160,7 @@ fn interleave(d: &[u8], inverse: bool) -> Vec<u8> {
 
 /// CRC-16 (reflected 0x8408, start 0xFFFF, inverted).
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &x in p {
-        c ^= u16::from(x);
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC16_X25.bytes(p) as u16
 }
 
 pub fn float_to_half(v: f32) -> u16 {

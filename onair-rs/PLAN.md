@@ -34,7 +34,7 @@ transmit, map tiles, scanner, transcripts, Android and iOS.
 | Receivers (`core/src/<mode>/*_rx.cpp`) | **Port** the algorithms, rewrite the code | The C++ mixes state, locks and UI hooks. |
 | Generators (`*_gen.cpp`) | **Port** | The tests need them. |
 | miniaudio | **Replace** with `cpal` 0.18 | Rust-native audio output. |
-| Engine threads, ring buffer, locks | **Replace** with `crossbeam-channel` 0.5 and an `Arc<Snapshot>` | No shared locks between UI and engine. |
+| Engine threads, ring buffer, locks | **Replace** with `crossbeam-channel` 0.5, `rtrb` 0.4 (the audio ring) and an `Arc<Snapshot>` | No shared locks between UI and engine. |
 | Settings storage (`platform.h`) | **Replace** with eframe persistence (`serde`) | |
 | File dialogs | **Replace** with `rfd` 0.18 | |
 | CLI argument parsing | **Replace** with `clap` 4.6 | |

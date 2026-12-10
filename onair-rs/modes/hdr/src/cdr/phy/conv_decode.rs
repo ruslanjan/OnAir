@@ -95,16 +95,5 @@ pub fn crc8(d: &[u8]) -> u8 {
 
 /// MSB-first CRC-32 (MPEG-2) with the final inversion.
 pub fn crc32(d: &[u8]) -> u32 {
-    let mut c = 0xFFFF_FFFFu32;
-    for &byte in d {
-        c ^= (byte as u32) << 24;
-        for _ in 0..8 {
-            c = if c & 0x8000_0000 != 0 {
-                (c << 1) ^ 0x04C1_1DB7
-            } else {
-                c << 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC32_BZIP2.bytes(d)
 }
