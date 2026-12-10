@@ -60,3 +60,5 @@ pub use tap::FastScanTap;
 mod tests;
 #[cfg(test)]
 mod tests_tap;
+#[cfg(test)]
+mod tests_width;

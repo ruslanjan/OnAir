@@ -75,6 +75,10 @@ pub struct FastScanner {
     dc_frac: f64,
 }
 
+/// The fewest steps for the step-shape calibration (a signal must be at one
+/// position of a minority of the steps).
+const MIN_CAL_HOPS: usize = 5;
+
 impl FastScanner {
     /// A scanner for `c` on radio `r` (at `r.rate_hz`, the source's rate).
     pub fn new(c: &FastScanConfig, r: &RadioProfile) -> Result<FastScanner, String> {
@@ -235,7 +239,10 @@ impl FastScanner {
         let mut step: Vec<f32> = (0..u)
             .map(|j| self.pw[(base + j).clamp(0, n - 1) as usize])
             .collect();
-        if off == 0 && j0 == 0 && j1 == h.n_bins as i64 {
+        // The shape of the step is learned as the median over the steps: with
+        // few steps it learns the signals themselves and takes away a steady
+        // carrier (or makes a wide one flat), so it is not used then.
+        if off == 0 && j0 == 0 && j1 == h.n_bins as i64 && self.plan.hops.len() >= MIN_CAL_HOPS {
             self.cal.apply(&mut step);
         }
         let (j0, j1) = (j0 as usize, j1 as usize);
