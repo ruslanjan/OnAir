@@ -82,19 +82,7 @@ impl TxPanel {
     pub(super) fn mic_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.label("Microphone");
-            let shown = if self.s.mic_device.is_empty() { "the default".to_owned() } else { self.s.mic_device.clone() };
-            egui::ComboBox::from_id_salt("tx_mic").selected_text(shown).show_ui(ui, |ui| {
-                if ui.selectable_label(self.s.mic_device.is_empty(), "the default").clicked() {
-                    self.s.mic_device.clear();
-                    self.mic = None;
-                }
-                for d in onair_tx::mic::input_devices() {
-                    if ui.selectable_label(self.s.mic_device == d, &d).clicked() {
-                        self.s.mic_device = d;
-                        self.mic = None;
-                    }
-                }
-            });
+            self.mic_device_ui(ui);
             ui.label("Gain");
             if ui.add(egui::Slider::new(&mut self.s.mic_gain, 0.0..=8.0).logarithmic(true)).changed() {
                 self.live.set_gain(self.s.mic_gain);

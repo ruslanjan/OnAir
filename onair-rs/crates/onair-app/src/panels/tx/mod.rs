@@ -31,6 +31,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 mod build;
+mod mic;
+#[cfg(test)]
+mod mic_tests;
 mod msgform;
 mod presets;
 mod preview;
@@ -69,7 +72,7 @@ struct TxPanel {
     measured: Option<String>,
     wav_audio: Option<(PathBuf, Arc<Vec<f32>>)>,
     wav_loading: Option<Receiver<WavResult>>,
-    /// The microphone queue and the open microphone (open while push to talk is chosen).
+    /// The microphone queue and the open microphone (closed a few seconds after the last use).
     live: Arc<LiveAudio>,
     mic: Option<MicInput>,
     mic_error: String,
@@ -86,6 +89,8 @@ struct TxPanel {
     ptt_start: bool,
     /// What the release check of push to talk knows of the last frame.
     ptt: ptt::PttState,
+    /// When the microphone closes, and its device list.
+    mic_state: mic::MicState,
 }
 
 impl Default for TxPanel {
@@ -113,6 +118,7 @@ impl Default for TxPanel {
             ptt_down: false,
             ptt_start: false,
             ptt: ptt::PttState::default(),
+            mic_state: mic::MicState::default(),
         }
     }
 }
@@ -235,6 +241,7 @@ impl TxPanel {
         match MicInput::open(&self.s.mic_device, self.live.clone()) {
             Ok(m) => {
                 self.mic = Some(m);
+                self.mic_state.used = Some(std::time::Instant::now());
                 self.mic_error.clear();
             }
             Err(e) => self.mic_error = e,
@@ -284,6 +291,7 @@ impl Panel for TxPanel {
         }
         self.poll_session();
         self.ptt_tick();
+        self.mic_tick();
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         self.top_ui(ui, cx);
