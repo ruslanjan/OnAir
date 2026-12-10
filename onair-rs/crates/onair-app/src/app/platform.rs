@@ -56,9 +56,11 @@ impl OnAirApp {
             let id = p.id().to_owned();
             let mut open = self.s.open_panels.contains(&id);
             // a panel on the page of the workspace tab has no window too
-            if !open || self.background || self.page_panels.contains(&p.id()) {
+            if !open || self.background || self.page_panels.contains(&p.id()) || self.is_docked(p.id()) {
                 continue;
             }
+            // with docking on, the window has a handle that docks it
+            let handle = self.s.dock.on && self.s.workspace == crate::settings::Workspace::Rx;
             egui::Window::new(p.title().to_owned())
                 .id(egui::Id::unique(("platform-panel", p.id())))
                 .open(&mut open)
@@ -69,7 +71,12 @@ impl OnAirApp {
                 .resizable(true)
                 // a window cannot go over the menu bar and the tab row
                 .constrain_to(below(ctx.content_rect(), self.extras.panel_top))
-                .show(ctx, |ui| p.ui(ui, &mut cx));
+                .show(ctx, |ui| {
+                    if handle {
+                        super::docking::float_handle(ui, p.id());
+                    }
+                    p.ui(ui, &mut cx)
+                });
             if !open {
                 self.s.open_panels.remove(&id);
             }

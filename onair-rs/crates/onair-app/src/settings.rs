@@ -252,6 +252,10 @@ pub struct Settings {
     pub sample_rate: Option<f64>,
     /// The second mode of the Tuner section.
     pub second: crate::widgets::tuner::SecondForm,
+    /// Docking: on or off, the tree and the saved layouts (View > Docking).
+    pub dock: crate::dock::DockSettings,
+    /// The tours: seen, and where a guided tour was left.
+    pub tour: crate::tour::TourSettings,
     /// Time, power and the other preferences (`crate::prefs`).
     pub prefs: crate::prefs::Prefs,
 }
@@ -307,6 +311,8 @@ impl Default for Settings {
             radio_presets: Vec::new(),
             sample_rate: None,
             second: crate::widgets::tuner::SecondForm::default(),
+            dock: Default::default(),
+            tour: Default::default(),
             prefs: crate::prefs::Prefs::default(),
         }
     }
@@ -374,6 +380,7 @@ impl Settings {
         self.radio.decimation = self.radio.decimation();
         self.radio.dbm_offset_db = self.radio.dbm_offset();
         self.second = self.second.sanitized();
+        self.dock = self.dock.sanitized();
         for (lo, hi, dlo, dhi) in [
             (&mut self.spec_min_db, &mut self.spec_max_db, d.spec_min_db, d.spec_max_db),
             (&mut self.wf_min_db, &mut self.wf_max_db, d.wf_min_db, d.wf_max_db),
