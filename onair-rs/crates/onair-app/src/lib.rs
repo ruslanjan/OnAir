@@ -18,6 +18,7 @@ mod cpu_windows;
 mod engine_slot;
 pub mod codec_import;
 mod filedlg;
+mod logo;
 pub mod picker;
 mod format;
 mod panels;
@@ -80,12 +81,16 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String>
 /// size of the window between runs. `size`: the size of a new window.
 fn native_options(persist_window: bool, size: Option<(f32, f32)>) -> eframe::NativeOptions {
     let (w, h) = size.unwrap_or((1400.0, 840.0));
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("RustyAirSDR")
+        .with_inner_size([w, h])
+        // a narrow window uses the phone layout (`app::mobile`)
+        .with_min_inner_size([340.0, 480.0]);
+    if let Some(icon) = logo::window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("RustyAirSDR")
-            .with_inner_size([w, h])
-            // a narrow window uses the phone layout (`app::mobile`)
-            .with_min_inner_size([340.0, 480.0]),
+        viewport,
         persist_window,
         ..Default::default()
     }
