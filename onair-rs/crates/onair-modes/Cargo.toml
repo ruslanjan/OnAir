@@ -123,3 +123,6 @@ hf = ["dep:onair-mode-hfutil", "dep:onair-mode-pactor", "dep:onair-mode-cishf", 
 tools = ["dep:onair-mode-wb", "dep:onair-mode-x40a", "dep:onair-mode-x40b", "dep:onair-mode-x40c"]
 # The mode builder, the plugin host and the Kris custom modes
 custom = ["dep:onair-mode-modebuilder", "dep:onair-mode-kaws", "dep:onair-mode-kaal", "dep:onair-mode-plugins"]
+
+[lints]
+workspace = true

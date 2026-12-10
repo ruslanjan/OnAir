@@ -323,30 +323,38 @@ fn speech(sh: Arc<Shared>) {
             g.stats.busy = true;
             (job, g.engine.clone().expect("checked"), g.cfg.clone(), g.stats.avg_rtf)
         };
-        let entry = process(&sh, &job, engine.as_ref(), &cfg, avg_rtf);
-        let Some(mut e) = entry else { continue };
-        let (resolver, on_entry) = {
-            let g = sh.lock();
-            (g.resolver.clone(), g.on_entry.clone())
-        };
-        if job.src.domain == "aviation" {
-            let hits = find_callsigns(&e.text);
-            for h in &hits {
-                match h.kind {
-                    CallsignKind::Flight if e.callsign.is_empty() => e.callsign = h.key.clone(),
-                    CallsignKind::Reg if e.reg.is_empty() => e.reg = h.key.clone(),
-                    _ => {}
-                }
-            }
-            e.speaker = guess_speaker(&hits).into();
-            if let Some(res) = resolver {
-                e.aircraft = hits.iter().find_map(|h| res(h)).unwrap_or_default();
+        if let Some(e) = process(&sh, &job, engine.as_ref(), &cfg, avg_rtf) {
+            publish(&sh, &job, e);
+        }
+        // only now is the job complete: `wait_idle` and `active` must not
+        // see an idle transcriber before the entry is in the store
+        sh.lock().stats.busy = false;
+    }
+}
+
+/// Adds the call signs to an entry, stores it and tells the listener.
+fn publish(sh: &Shared, job: &Job, mut e: TranscriptEntry) {
+    let (resolver, on_entry) = {
+        let g = sh.lock();
+        (g.resolver.clone(), g.on_entry.clone())
+    };
+    if job.src.domain == "aviation" {
+        let hits = find_callsigns(&e.text);
+        for h in &hits {
+            match h.kind {
+                CallsignKind::Flight if e.callsign.is_empty() => e.callsign = h.key.clone(),
+                CallsignKind::Reg if e.reg.is_empty() => e.reg = h.key.clone(),
+                _ => {}
             }
         }
-        e.id = sh.store.add(e.clone());
-        if let Some(cb) = on_entry {
-            cb(&e);
+        e.speaker = guess_speaker(&hits).into();
+        if let Some(res) = resolver {
+            e.aircraft = hits.iter().find_map(|h| res(h)).unwrap_or_default();
         }
+    }
+    e.id = sh.store.add(e.clone());
+    if let Some(cb) = on_entry {
+        cb(&e);
     }
 }
 
@@ -404,7 +412,6 @@ fn process(
     }
     let mut g = sh.lock();
     let st = &mut g.stats;
-    st.busy = false;
     st.done += 1;
     st.translated += u64::from(!translation.is_empty());
     st.translate_skipped += u64::from(skipped);

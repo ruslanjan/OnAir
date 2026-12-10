@@ -14,3 +14,6 @@ log.workspace = true
 rustfft.workspace = true
 onair_nxdn = { path = "../../../rust/onair_nxdn" }
 onair_p25 = { path = "../../../rust/onair_p25" }
+
+[lints]
+workspace = true

@@ -18,7 +18,9 @@ fn ctx_with(pos: egui::Pos2, pressed: bool, focused: bool) -> egui::Context {
             modifiers: egui::Modifiers::NONE,
         });
     }
-    let _ = ctx.run_ui(egui::RawInput { events, focused, ..Default::default() }, |_| {});
+    let mut out = ctx.run_ui(egui::RawInput { events, focused, ..Default::default() }, |_| {});
+    // no renderer in a test: the font texture is not uploaded
+    out.textures_delta.clear();
     ctx
 }
 

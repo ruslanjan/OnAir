@@ -67,6 +67,10 @@ impl Worker {
             return;
         };
         if !s.armed {
+            if self.status_stale {
+                self.status_stale = false;
+                self.status = catch_unwind(AssertUnwindSafe(|| rx.status())).unwrap_or_default();
+            }
             s.unlocked_s = if self.status.locked {
                 0.0
             } else {

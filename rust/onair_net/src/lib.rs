@@ -3,8 +3,7 @@
 
 //! OnAir network: the pure protocol layers of the network code, over byte buffers (no sockets, no threads, no allocation): the remote-control API's HTTP and WebSocket
 //! side (SHA-1 / base64 for the handshake, frames, request head, URL and query text, the flat JSON bodies), the rtl_tcp, SpyServer and SDR++ server protocols, and the
-//! list of network radios the settings keep. Sockets, connections, state and the radio drivers stay in C++. Safe code goes in the modules next to `ffi`; only `ffi` may
-//! use `unsafe` (see rust/README.md).
+//! list of network radios the settings keep. Sockets, connections, state and the radio drivers stay in C++. All code is safe (see rust/README.md).
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 
@@ -18,8 +17,6 @@ pub mod spy;
 pub mod url;
 pub mod ws;
 
-#[allow(unsafe_code)]
-pub mod ffi;
 
 #[cfg(test)]
 mod tests;

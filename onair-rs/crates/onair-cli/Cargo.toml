@@ -14,7 +14,7 @@ onair-source.workspace = true
 onair-modes.workspace = true
 onair-codecs.workspace = true
 clap.workspace = true
-png = "0.18.1"
+png.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 env_logger.workspace = true
@@ -48,3 +48,6 @@ serde_json.workspace = true
 [[bin]]
 name = "rustyairsdr-cli"
 path = "src/main.rs"
+
+[lints]
+workspace = true

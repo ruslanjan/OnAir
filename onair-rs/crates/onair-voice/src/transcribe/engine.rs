@@ -63,6 +63,9 @@ impl Drop for TempWav {
     }
 }
 
+/// How long the output of a stopped program is awaited.
+const STOPPED_OUTPUT_WAIT: Duration = Duration::from_millis(200);
+
 /// Runs a program and gives its standard output. The run ends with an error
 /// after `timeout`, or when `abort` becomes true.
 pub(super) fn run_program(
@@ -87,14 +90,20 @@ pub(super) fn run_program(
         .map_err(|e| format!("cannot start {}: {e}", program.display()))?;
     // the output is read on its own thread, so a program that writes much
     // does not wait for a full pipe
-    let out = child.stdout.take().map(|mut so| {
-        std::thread::spawn(move || {
+    let (out_tx, out_rx) = std::sync::mpsc::channel::<String>();
+    if let Some(mut so) = child.stdout.take() {
+        let reader = std::thread::Builder::new().name("onair-speech-out".into()).spawn(move || {
             use std::io::Read;
             let mut s = String::new();
             let _ = so.read_to_string(&mut s);
-            s
-        })
-    });
+            let _ = out_tx.send(s);
+        });
+        if let Err(e) = reader {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("cannot read the speech program: {e}"));
+        }
+    }
     let t0 = Instant::now();
     let status = loop {
         match child.try_wait() {
@@ -112,7 +121,15 @@ pub(super) fn run_program(
             Err(e) => break Err(e.to_string()),
         }
     };
-    let text = out.and_then(|t| t.join().ok()).unwrap_or_default();
+    // A process that the program started can keep the pipe open after the
+    // program ended (a shell that was stopped leaves its command behind).
+    // The reader then gets no end of file, so the wait for it has a limit:
+    // short after a stop, the remaining time after a normal end.
+    let wait = match &status {
+        Ok(_) => timeout.saturating_sub(t0.elapsed()).max(STOPPED_OUTPUT_WAIT),
+        Err(_) => STOPPED_OUTPUT_WAIT,
+    };
+    let text = out_rx.recv_timeout(wait).unwrap_or_default();
     let status = status?;
     if !status.success() {
         return Err(format!("the speech program failed ({status})"));

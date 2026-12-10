@@ -17,3 +17,6 @@ num-complex.workspace = true
 onair_hfdl = { path = "../../../rust/onair_hfdl" }
 onair_acars = { path = "../../../rust/onair_acars" }
 onair_uat = { path = "../../../rust/onair_uat" }
+
+[lints]
+workspace = true
