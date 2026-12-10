@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The channel list of the Sweep tab: one row per channel, active ones
-//! first, with Tune, Save, Lock, Prio and x.
+//! The channel list of the Sweep tab: one row per channel, in the order of
+//! the frequency, with Tune, Save, Lock, Prio and x.
 
 use super::FastPanel;
 use super::controls::AMBER;
@@ -19,12 +19,29 @@ fn hms(t: f64) -> String {
     super::super::clock(t)
 }
 
-/// The rows that the list shows, in its order: active first, then the
-/// newest.
+/// The rows that the list shows, in the order of the frequency. The order
+/// does not depend on "active", so a row stays at its place when the sweep
+/// stops and a click goes to the row that the user sees.
 pub(in crate::panels::scan) fn rows(channels: &[ChannelInfo], reliable_only: bool) -> Vec<&ChannelInfo> {
     let mut v: Vec<&ChannelInfo> = channels.iter().filter(|c| !reliable_only || c.reliable()).collect();
-    v.sort_by(|a, b| b.hit.active.cmp(&a.hit.active).then(b.hit.last_seen.total_cmp(&a.hit.last_seen)));
+    v.sort_by(|a, b| a.hit.freq_hz.total_cmp(&b.hit.freq_hz).then(a.hit.id.cmp(&b.hit.id)));
     v
+}
+
+/// The mode that Tune selects (an id or a name of the registry). FM
+/// broadcast is only for its band; a digital channel gets the automatic
+/// digital voice mode; the airband gets AM; all others get narrow FM.
+pub(super) fn tune_mode(hz: f64, hint: &str) -> &'static str {
+    let h = hint.to_ascii_lowercase();
+    if (64e6..=108e6).contains(&hz) && !h.contains("nfm") {
+        "fm"
+    } else if h.starts_with("am") || (h.is_empty() && onair_scan::fastscan::guess_mode(hz) == "am") {
+        "am"
+    } else if h.contains("digital") && !h.contains("wide") {
+        "Digital voice (auto)"
+    } else {
+        "nfm"
+    }
 }
 
 /// What a button of a row asks for.
@@ -120,7 +137,7 @@ impl FastPanel {
         let Some((a, i)) = act else { return };
         let h = rows[i].hit;
         match a {
-            Act::Tune => self.tune(cx, h.freq_hz),
+            Act::Tune => self.tune(cx, h.freq_hz, &rows[i].hint),
             Act::Save => self.save_hit(cx, &h),
             Act::Lock => self.command(FastScanCmd::Lock(h.id)),
             Act::Prio if h.priority => {

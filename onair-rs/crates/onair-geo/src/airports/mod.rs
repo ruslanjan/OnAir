@@ -3,7 +3,7 @@
 
 //! The airport table: airports and their radio frequencies from OurAirports
 //! (public domain, <https://ourairports.com/data/>, through
-//! `data/airports/airports.tsv`), search by code, name or city, airports
+//! `onair-rs/crates/onair-geo/data/airports.tsv`), search by code, name or city, airports
 //! near a position, and the airband channels of an airport. Port of
 //! `core/src/airports/airports.cpp`.
 //!
@@ -17,8 +17,8 @@
 use crate::locator::great_circle;
 use std::sync::OnceLock;
 
-/// The built-in table (the text of `data/airports/airports.tsv`).
-pub const BUILTIN_TSV: &str = include_str!("../../../../../data/airports/airports.tsv");
+/// The built-in table (the text of `data/airports.tsv` of this crate).
+pub const BUILTIN_TSV: &str = include_str!("../../data/airports.tsv");
 
 /// One frequency of an airport.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -267,7 +267,7 @@ impl AirportDb {
         &self.v
     }
 
-    /// The table in the format of `data/airports/airports.tsv`.
+    /// The table in the format of `data/airports.tsv` of this crate.
     pub fn to_tsv(&self) -> String {
         let mut o = String::from(
             "# Airports and their radio frequencies (see data/airports/airports.tsv for the format)\n",

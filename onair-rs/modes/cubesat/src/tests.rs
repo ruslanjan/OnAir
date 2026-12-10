@@ -345,12 +345,7 @@ fn from_hex(h: &str) -> Vec<u8> {
 }
 
 fn repo_file(rel: &str) -> Option<Vec<u8>> {
-    std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../..")
-            .join(rel),
-    )
-    .ok()
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)).ok()
 }
 
 #[test]

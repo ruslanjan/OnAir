@@ -10,6 +10,7 @@
 use crate::format::{FREQ_DIGITS, first_significant, format_offset, freq_digits, step_digit};
 use crate::settings::{Settings, TUNE_STEPS, Workspace};
 use crate::widgets::cleanup_popup::cleanup_button;
+use crate::widgets::freq_entry;
 use crate::widgets::icons::{Icon, icon_button};
 use crate::widgets::mode_picker::mode_tree;
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Rect, RichText, Sense, Ui, pos2, vec2};
@@ -322,7 +323,8 @@ fn adc_meter(ui: &mut Ui, db: Option<f32>, hold: &mut Option<(f32, f64)>) {
 
 /// The big frequency readout. Scroll on a digit, click its upper or lower
 /// half, or push the Up or Down arrow key while the pointer is on it, to step
-/// it. Leading zeros are dim, like the C++ app.
+/// it. Leading zeros are dim, like the C++ app. A double click, or a digit
+/// key while the pointer is on it, opens the typed entry (`freq_entry`).
 pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
     let digits = freq_digits(*hz);
     let first = first_significant(&digits);
@@ -332,7 +334,19 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
     let h = 40.0;
     let groups = FREQ_DIGITS / 3;
     let total = dw * FREQ_DIGITS as f32 + sep_w * (groups - 1) as f32;
-    let (rect, _) = ui.allocate_exact_size(vec2(total, h), Sense::hover());
+    let (rect, whole) = ui.allocate_exact_size(vec2(total, h), Sense::hover());
+    if freq_entry::typing(ui, id) {
+        return freq_entry::show(ui, id, rect).is_some_and(|f| {
+            *hz = f;
+            true
+        });
+    }
+    if whole.contains_pointer()
+        && ui.memory(|m| m.focused().is_none())
+        && let Some(d) = freq_entry::typed_digit(ui)
+    {
+        freq_entry::open(ui, id, &d);
+    }
     let painter = ui.painter_at(rect);
     let strong = ui.visuals().strong_text_color();
     let dim = ui.visuals().weak_text_color().gamma_multiply(0.6);
@@ -357,7 +371,8 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
                 i32::from(inp.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp))
                     - i32::from(inp.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown))
             });
-            let steps = steps + keys;
+            // one step for each frame: a wheel notch can come as several events
+            let steps = (steps + keys).signum();
             if steps != 0 {
                 *hz = step_digit(*hz, i, steps);
                 changed = true;
@@ -366,10 +381,14 @@ pub fn freq_display(ui: &mut Ui, hz: &mut Hz, id: Id) -> bool {
             let tri = if up { r.center_top() + vec2(0.0, 3.0) } else { r.center_bottom() - vec2(0.0, 3.0) };
             painter.circle_filled(tri, 2.0, ui.visuals().selection.stroke.color);
         }
-        if resp.clicked()
-            && let Some(p) = resp.interact_pointer_pos()
-        {
-            *hz = step_digit(*hz, i, if p.y < r.center().y { 1 } else { -1 });
+        if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) {
+            let dir = if p.y < r.center().y { 1 } else { -1 };
+            // a double click opens the typed entry: its first click is undone
+            let twice = resp.double_clicked();
+            if twice {
+                freq_entry::open(ui, id, "");
+            }
+            *hz = step_digit(*hz, i, if twice { -dir } else { dir });
             changed = true;
         }
         let color = if i < first { dim } else { strong };

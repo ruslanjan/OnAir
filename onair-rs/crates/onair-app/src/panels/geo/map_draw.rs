@@ -7,7 +7,7 @@ use super::*;
 
 impl MapPanel {
     pub(super) fn draw_map(&mut self, ui: &mut Ui, cx: &PanelCtx<'_>) {
-        let size = ui.available_size().max(Vec2::new(200.0, 150.0));
+        let size = ui.available_size().max(Vec2::new(480.0, 320.0));
         let (resp, painter) = ui.allocate_painter(size, Sense::click_and_drag());
         let rect = resp.rect;
         let c = rect.center();

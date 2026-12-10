@@ -22,6 +22,7 @@ pub fn about_window(ctx: &Context, open: &mut bool) {
     egui::Window::new("About")
         .id(Id::unique("about-window"))
         .open(open)
+        .default_pos([440.0, 170.0])
         .collapsible(false)
         .resizable(false)
         .show(ctx, |ui| {

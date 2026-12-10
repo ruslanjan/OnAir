@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Light consistency check between the hand-written C headers (core/include/dect2/rs/<module>.h) and each crate's `ffi.rs`:
+//! Light consistency check between the hand-written C headers (legacy/core/include/dect2/rs/<module>.h) and each crate's `ffi.rs`:
 //! every `onair_*` function declared in a header is defined as `extern "C"` in ffi.rs and vice versa, and every name carries the
 //! module's prefix (`onair_<module>_`; the proto crate also owns `onair_ais_` and `onair_nmea_`).
 use std::collections::BTreeSet;
@@ -57,7 +57,7 @@ fn ffi_names(text: &str) -> BTreeSet<String> {
 fn headers_match_ffi() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     for m in MODULES {
-        let h = fs::read_to_string(root.join(format!("core/include/dect2/rs/{m}.h"))).unwrap_or_else(|_| panic!("missing header rs/{m}.h"));
+        let h = fs::read_to_string(root.join(format!("legacy/core/include/dect2/rs/{m}.h"))).unwrap_or_else(|_| panic!("missing header rs/{m}.h"));
         let f = fs::read_to_string(root.join(format!("rust/onair_{m}/src/ffi.rs")))
             .unwrap_or_else(|_| panic!("missing rust/onair_{m}/src/ffi.rs"));
         let mut hn = header_names(&h);
