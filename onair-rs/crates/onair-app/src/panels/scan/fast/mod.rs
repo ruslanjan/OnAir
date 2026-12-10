@@ -13,6 +13,7 @@
 //! - `table`: the channel list with Tune, Save, Lock, Prio and x.
 
 mod controls;
+mod extras;
 mod plot;
 mod table;
 
@@ -21,7 +22,7 @@ use super::shared::Sh;
 use egui::Ui;
 use onair_core::SourceKind;
 use onair_scan::fastscan::{
-    FastScanCmd, FastScanEvent, FastScanHandle, FastScanSnapshot, FastScanStart, Hit, ScanProfile, ScanSpeed, guess_mode, radio_for_source,
+    FastScanCmd, FastScanEvent, FastScanHandle, FastScanSnapshot, FastScanStart, Hit, ParkConfig, ScanProfile, ScanSpeed, guess_mode, radio_for_source,
 };
 use onair_scan::hitlog::HitRecord;
 use serde::{Deserialize, Serialize};
@@ -47,6 +48,11 @@ pub(super) struct Saved {
     pub show_max: bool,
     pub show_min: bool,
     pub show_floor: bool,
+    /// "name new signals": stay on a new signal for a moment and name it.
+    pub identify: bool,
+    /// "record hits": the channel of each hit to an IQ file.
+    pub record_hits: bool,
+    pub record_khz: f64,
     /// Start the sweep as soon as the receiver runs (`--sweep`; not saved).
     #[serde(skip_serializing)]
     pub start_on_load: bool,
@@ -66,6 +72,9 @@ impl Default for Saved {
             show_max: true,
             show_min: true,
             show_floor: false,
+            identify: false,
+            record_hits: false,
+            record_khz: 25.0,
             start_on_load: false,
         }
     }
@@ -94,6 +103,8 @@ pub(super) struct FastPanel {
     pending_start: Option<(FastScanStart, Instant)>,
     /// The name field of "Save preset".
     pub(super) preset_name: String,
+    /// "name new signals" and "record hits".
+    pub(super) extras: extras::Extras,
 }
 
 impl FastPanel {
@@ -109,6 +120,7 @@ impl FastPanel {
             pending_tune: None,
             pending_start: None,
             preset_name: String::new(),
+            extras: extras::Extras::default(),
         }
     }
 
@@ -135,6 +147,7 @@ impl FastPanel {
         s.auto_params = self.saved.auto_params;
         s.speed = if self.saved.normal_speed { ScanSpeed::Normal } else { ScanSpeed::Fast };
         s.settle_s = (self.saved.settle_ms > 0.0).then_some(self.saved.settle_ms / 1e3);
+        s.park = ParkConfig { identify: self.saved.identify, record: self.saved.record_hits, record_khz: self.saved.record_khz, ..ParkConfig::default() };
         s
     }
 
@@ -219,10 +232,14 @@ impl FastPanel {
         let radio = self.snap.radio.clone();
         let mut sh = self.sh.get();
         for e in events {
-            if let FastScanEvent::HitEnd(hit) = e {
-                sh.push_log(log_row(&hit, &radio));
+            match e {
+                FastScanEvent::HitEnd(hit) => sh.push_log(log_row(&hit, &radio)),
+                FastScanEvent::Capture(c) => self.extras.take(*c),
+                _ => {}
             }
         }
+        drop(sh);
+        self.extras.poll();
     }
 }
 

@@ -73,11 +73,14 @@ impl FastPanel {
                         self.selected = Some(h.id);
                         act = Some((Act::Tune, i));
                     }
-                    let ty = c.type_text();
-                    if c.reliable() {
-                        ui.label(ty);
-                    } else {
-                        ui.label(RichText::new(ty).color(AMBER));
+                    let label = self.extras.label_at(h.freq_hz);
+                    let ty = match label.filter(|l| !l.name.is_empty()) {
+                        Some(l) => format!("{}: {}", c.type_text(), l.name),
+                        None => c.type_text().to_string(),
+                    };
+                    let r = if c.reliable() { ui.label(ty) } else { ui.label(RichText::new(ty).color(AMBER)) };
+                    if let Some(l) = label {
+                        r.on_hover_text(&l.headline);
                     }
                     ui.label(format!("{} sweeps, {:.0}%", c.sweeps, c.presence * 100.0));
                     ui.label(format!("{:.1}", h.bw_hz / 1e3));

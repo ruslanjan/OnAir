@@ -19,13 +19,16 @@
 //!   it through [`FastScanHandle`]: commands ([`FastScanCmd`]) in, a
 //!   [`FastScanSnapshot`] and [`FastScanEvent`]s out.
 //!
-//! Not ported: the HackRF firmware sweep, recording of hits, the floor
-//! file, "name new signals", the smart revisit order.
+//! * [`Park`]: "name new signals" and "record hits" keep the scan on a
+//!   step for a moment and send the samples out ([`Capture`]).
+//!
+//! Not ported: the floor file, the smart revisit order.
 
 mod api;
 mod core;
 mod floor;
 mod hits;
+mod park;
 mod plan;
 mod profile;
 mod publish;
@@ -41,6 +44,7 @@ pub use api::{
 pub use core::{FastScanner, NO_DB, Traces};
 pub use floor::{DynamicFloor, FloorParams, HopCalibration};
 pub use hits::{Candidate, Hit, HitEvent, HitParams, HitTracker, find_candidates};
+pub use park::{Capture, Park, ParkConfig};
 pub use plan::{FastPlan, Hop, plan_fast};
 pub use profile::{
     FastScanConfig, ScanProfile, builtin_profiles, parse_profile, serialize_profile, to_config,
