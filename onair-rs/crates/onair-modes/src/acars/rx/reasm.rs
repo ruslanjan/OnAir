@@ -115,7 +115,7 @@ pub enum Fed {
     /// Held: nothing to show yet.
     Held,
     /// The whole message.
-    Complete(Done),
+    Complete(Box<Done>),
 }
 
 #[derive(Default)]
@@ -186,7 +186,7 @@ impl Reassembler {
         }
         let e = self.pending.remove(i);
         let gap = e.gap;
-        Fed::Complete(e.finish(gap))
+        Fed::Complete(Box::new(e.finish(gap)))
     }
 
     /// Gives out the messages whose next block is overdue.

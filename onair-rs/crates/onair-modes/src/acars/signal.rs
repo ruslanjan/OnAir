@@ -148,7 +148,7 @@ fn message(a: &mut Aircraft, n: u64, minutes: u32) -> BlockSpec {
 /// two blocks of one message (the first ends in ETB), as the C++ generator sends them.
 fn message_blocks(a: &mut Aircraft, n: u64, minutes: u32) -> Vec<BlockSpec> {
     let one = message(a, n, minutes);
-    if &one.label != b"5Z" || (n / 7) % 3 != 0 {
+    if &one.label != b"5Z" || !(n / 7).is_multiple_of(3) {
         return vec![one];
     }
     let mut payload = format!("WX REQUEST {} {} ", a.dest, a.origin);
