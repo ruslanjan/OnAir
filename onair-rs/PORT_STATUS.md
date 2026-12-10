@@ -394,7 +394,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | HF Monitoring | HF beacons | 67 | `hf_beacons` | done |  | core/src/hfbeacon | modes/hfbeacon |
 | HF Monitoring | HFGCS / HF voice | 344 | `hfgcs_hf_voice` | done |  | core/src/chanvoice | modes/chanvoice |
 | Receivers & Analysers | Signal workbench | 73 | `signal_workbench` | done |  | core/src/wb | modes/wb |
-| Receivers & Analysers | General receiver | 55 | `usb, lsb` | done |  | core/src/general | NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); WFM mono and CW not yet |
+| Receivers & Analysers | General receiver | 55 | `usb, lsb` | done |  | core/src/general | NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); CW and CW-L are the CW detector of usb and lsb, WFM mono is the Mono setting of fm; no DSB and RAW |
 | Receivers & Analysers | Spectrum explorer | 41 | `spectrum_explorer` | done |  | core/src/specx | modes/wb |
 | Receivers & Analysers | Spectrum analyser | 42 | `spectrum_analyser` | done |  | core/src/specan | modes/wb |
 | Meters | Modulation quality (MER) meter | 753 | `mer` | done |  | core/src/x40 | modes/x40b |

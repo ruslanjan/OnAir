@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Voice receivers at 48 kHz: NFM, AM, USB and LSB.
+//! Voice receivers at 48 kHz: the shared parts and AM (SSB and CW are in `ssb.rs`).
 //!
 //! Port of the VFO channel of `core/src/engine/vfo.cpp` (channel filter, then
 //! per-mode demodulator, AGC and squelch). Changes from the C++: the NFM
@@ -13,7 +13,7 @@ use onair_core::{
 };
 use onair_dsp::fir::lowpass_taps;
 use onair_dsp::util::{mean_power, power_to_db};
-use onair_dsp::{Agc, AmDemod, ComplexFir, DcBlocker, Pll, Sideband, SsbDemod};
+use onair_dsp::{Agc, AmDemod, ComplexFir, DcBlocker, Pll};
 
 pub(super) const FS: f32 = 48_000.0;
 pub(super) const RATE: u32 = 48_000;
@@ -224,122 +224,5 @@ impl Receiver for AmReceiver {
             }
             _ => Err(Error::Unsupported(format!("no setting \"{key}\""))),
         }
-    }
-}
-
-// ---------------------------------------------------------------- SSB
-
-/// USB / LSB: 2.8 kHz (200 .. 3000 Hz) Weaver demodulator, AGC.
-pub struct SsbReceiver {
-    mode: ModeId,
-    low_hz: f32,
-    high_hz: f32,
-    ssb: SsbDemod,
-    agc: Agc,
-    meter: Meter,
-    audio: Vec<f32>,
-}
-
-const SSB_LOW: f32 = 200.0;
-const SSB_HIGH: f32 = 3_000.0;
-/// Limits of the two cuts, Hz.
-const SSB_LOW_RANGE: (f32, f32) = (0.0, 1_000.0);
-const SSB_HIGH_RANGE: (f32, f32) = (1_500.0, 6_000.0);
-
-impl SsbReceiver {
-    /// `mode` is `crate::analog::USB` or `crate::analog::LSB` (anything else gives USB).
-    pub fn new(mode: ModeId) -> Self {
-        Self::with_band(mode, SSB_LOW, SSB_HIGH)
-    }
-
-    /// SSB with the audio band `low_hz` .. `high_hz`.
-    pub fn with_band(mode: ModeId, low_hz: f32, high_hz: f32) -> Self {
-        let low_hz = low_hz.clamp(SSB_LOW_RANGE.0, SSB_LOW_RANGE.1);
-        let high_hz = high_hz.clamp(SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1);
-        let (mode, sb) = if mode == crate::analog::LSB {
-            (crate::analog::LSB, Sideband::Lower)
-        } else {
-            (crate::analog::USB, Sideband::Upper)
-        };
-        SsbReceiver {
-            mode,
-            low_hz,
-            high_hz,
-            ssb: SsbDemod::new(FS, sb, low_hz, high_hz),
-            agc: Agc::new(FS, 0.5, 0.01, 1.0, 1000.0),
-            meter: Meter::new(high_hz - low_hz),
-            audio: Vec::new(),
-        }
-    }
-}
-
-impl Receiver for SsbReceiver {
-    fn mode(&self) -> ModeId {
-        self.mode
-    }
-
-    fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        if iq.is_empty() {
-            return;
-        }
-        self.ssb.process(iq, &mut self.audio);
-        // The real output holds half the power of the complex pass band.
-        self.meter.update(iq, 2.0 * mean_power(&self.audio));
-        for v in self.audio.iter_mut() {
-            *v = clean(self.agc.process_sample(*v));
-        }
-        push_audio(out, &self.audio);
-    }
-
-    fn status(&self) -> RxStatus {
-        let snr = self.meter.snr_db();
-        let locked = snr.is_some_and(|s| s > 6.0);
-        RxStatus {
-            locked,
-            level_db: self.meter.level_db,
-            snr_db: snr,
-            text: if locked {
-                "signal".into()
-            } else {
-                "noise".into()
-            },
-            decodes: 0,
-        }
-    }
-
-    fn reset(&mut self) {
-        *self = SsbReceiver::with_band(self.mode, self.low_hz, self.high_hz);
-    }
-
-    fn params(&self) -> Vec<Param> {
-        vec![
-            float_param(
-                "low_cut_hz",
-                "Low cut (Hz)",
-                self.low_hz,
-                SSB_LOW_RANGE.0,
-                SSB_LOW_RANGE.1,
-            ),
-            float_param(
-                "high_cut_hz",
-                "High cut (Hz)",
-                self.high_hz,
-                SSB_HIGH_RANGE.0,
-                SSB_HIGH_RANGE.1,
-            ),
-        ]
-    }
-
-    fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
-        let (mut low, mut high) = (self.low_hz, self.high_hz);
-        match key {
-            "low_cut_hz" => low = number(key, value, SSB_LOW_RANGE.0, SSB_LOW_RANGE.1)?,
-            "high_cut_hz" => high = number(key, value, SSB_HIGH_RANGE.0, SSB_HIGH_RANGE.1)?,
-            _ => return Err(Error::Unsupported(format!("no setting \"{key}\""))),
-        }
-        if (low, high) != (self.low_hz, self.high_hz) {
-            *self = SsbReceiver::with_band(self.mode, low, high);
-        }
-        Ok(())
     }
 }
