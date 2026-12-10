@@ -93,7 +93,8 @@ for ABI in $ABIS; do
     mkdir -p "$OUT/apk/lib/$ABI"
     "$TC/llvm-strip" --strip-unneeded -o "$OUT/apk/lib/$ABI/librustyairsdr_android.so" "$SO"
     # the entry point that NativeActivity calls must be in the library
-    "$TC/llvm-nm" -D --defined-only "$OUT/apk/lib/$ABI/librustyairsdr_android.so" | grep -q ANativeActivity_onCreate \
+    # (grep reads all of the list: "grep -q" stops early, and "pipefail" then reports the broken pipe of llvm-nm)
+    "$TC/llvm-nm" -D --defined-only "$OUT/apk/lib/$ABI/librustyairsdr_android.so" | grep ANativeActivity_onCreate >/dev/null \
         || die "librustyairsdr_android.so ($ABI) has no ANativeActivity_onCreate"
     ls -l "$OUT/apk/lib/$ABI/librustyairsdr_android.so"
 done
