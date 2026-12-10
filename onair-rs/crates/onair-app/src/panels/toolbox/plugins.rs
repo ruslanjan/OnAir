@@ -221,7 +221,7 @@ impl Panel for PluginsPanel {
         };
         ui.horizontal_wrapped(|ui| {
             if ui.button("Install from a folder...").clicked()
-                && let Some(src) = rfd::FileDialog::new().pick_folder()
+                && let Some(src) = crate::filedlg::FileDialog::new().pick_folder()
             {
                 self.install(&src);
             }
