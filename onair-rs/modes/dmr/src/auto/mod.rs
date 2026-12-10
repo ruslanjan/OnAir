@@ -23,6 +23,8 @@ pub const RATE: f64 = 72_000.0;
 const CHUNK: usize = 18_000;
 const WINDOW: usize = 2 * 72_000;
 const EVERY: usize = 4;
+/// A decoder whose last decode is this many chunks old (4 s) no longer counts as decoding.
+const DECODED_CHUNKS: usize = 16;
 
 pub struct AutoReceiver {
     chunk: Vec<Complex32>,
@@ -43,6 +45,8 @@ pub struct AutoReceiver {
     /// The voice of the DMR and P25 receivers (codec plug-ins).
     audio: Option<onair_core::AudioBlock>,
     tables: Vec<TableOut>,
+    /// The chunk in which the DMR, P25 and TETRA decoder last gave a decode.
+    decoded_at: [Option<usize>; 3],
 }
 
 impl Default for AutoReceiver {
@@ -71,6 +75,7 @@ impl AutoReceiver {
             out: Vec::new(),
             audio: None,
             tables: Vec::new(),
+            decoded_at: [None; 3],
         }
     }
 
@@ -92,6 +97,14 @@ impl AutoReceiver {
     }
 
     fn take(&mut self, sys: &'static str) {
+        if !self.sub.decodes.is_empty() {
+            let k = match sys {
+                "DMR" => 0,
+                "P25" => 1,
+                _ => 2,
+            };
+            self.decoded_at[k] = Some(self.chunks);
+        }
         for d in self.sub.decodes.drain(..) {
             let mut n = Decode::new(ID, format!("{sys}: {}", d.summary)).field("system", sys);
             n.fields.extend(d.fields);
@@ -146,6 +159,12 @@ impl AutoReceiver {
         let found = match (f.sys, f.verdict) {
             (Some(s), Verdict::Sure | Verdict::Likely) => Some(s),
             _ => None,
+        };
+        // decoded frames (with their checks) say more than the syncs: while a decoder here decodes, a system that
+        // is not decoded here is not reported
+        let found = match (found, self.decoding()) {
+            (Some(s), Some((d, _))) if s != d && !s.decoded() => None,
+            (x, _) => x,
         };
         match found {
             Some(s) => {
@@ -214,6 +233,31 @@ impl AutoReceiver {
     /// The last finding.
     pub fn finding(&self) -> Option<&Finding> {
         self.last.as_ref()
+    }
+
+    /// The decoder here that decodes frames now (the one of the reported system first) and its status: locked, and
+    /// a decode in the last [`DECODED_CHUNKS`] chunks (a lock on a sync alone is not enough).
+    fn decoding(&self) -> Option<(Sys, RxStatus)> {
+        let all = [
+            (Sys::Dmr, self.dmr.status()),
+            (Sys::P25, self.p25.status()),
+            (Sys::Tetra, self.tetra.status()),
+        ];
+        let recent = |k: usize| {
+            self.decoded_at[k].is_some_and(|c| self.chunks.saturating_sub(c) < DECODED_CHUNKS)
+        };
+        let mut locked = all
+            .into_iter()
+            .enumerate()
+            .filter(|(k, (_, st))| st.locked && recent(*k))
+            .map(|(_, x)| x);
+        let first = locked.next();
+        match self.reported {
+            Some(r) if first.as_ref().is_some_and(|(s, _)| *s != r) => {
+                locked.find(|(s, _)| *s == r).or(first)
+            }
+            _ => first,
+        }
     }
 
     pub fn status(&self) -> RxStatus {

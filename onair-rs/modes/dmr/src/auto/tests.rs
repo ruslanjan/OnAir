@@ -263,3 +263,55 @@ fn clock_and_frequency_offset() {
     let (d, _) = detect(&mut x, 12.0, 5);
     expect_only(&d, Sys::Dpmr);
 }
+
+/// A P25 control channel (TSBK frames back to back) at 72 kHz.
+fn p25_control(seconds: f64, offset_hz: f64) -> Vec<Complex32> {
+    use crate::p25::{GenOptions, P25Gen};
+    let mut g = P25Gen::control_channel(GenOptions {
+        offset_hz,
+        ..GenOptions::default()
+    });
+    let mut x48 = vec![Complex32::default(); (48_000.0 * seconds) as usize];
+    g.generate(&mut x48);
+    let mut up = onair_dsp::Resampler::new(48_000.0, RATE);
+    let mut x = Vec::new();
+    up.process(&x48, &mut x);
+    x
+}
+
+/// F30: a pure P25 TSBK stream is P25 only, never D-STAR.
+#[test]
+fn p25_control_channel_is_p25_only() {
+    for (k, &(off, snr)) in [(0.0, 15.0), (1500.0, 10.0), (-3000.0, 12.0), (0.0, 3.0)]
+        .iter()
+        .enumerate()
+    {
+        let mut x = p25_control(20.0, off);
+        let (d, rx) = detect(&mut x, snr, 40 + k as u64);
+        expect_only(&d, Sys::P25);
+        assert!(rx.status().locked, "{off} {snr}: {:?}", rx.status());
+    }
+}
+
+/// F30: a four-level stream whose frames repeat (as a control channel) and that holds the signs of the D-STAR sync
+/// once per frame is no D-STAR signal: the sync must be found in a two-level signal.
+#[test]
+fn repeated_four_level_frames_are_not_dstar() {
+    let mut rng = Rng::new(12);
+    // 288 symbols: a P25 TSDU of two TSBKs; seven of them make one D-STAR frame period
+    let mut frame = Vec::new();
+    random_levels(&mut rng, 288, &mut frame);
+    for (j, &b) in DSTAR_SYNC.iter().enumerate() {
+        // the sign of the D-STAR sync, the size of a four-level symbol
+        let a = if j % 3 == 0 { 1 } else { 3 };
+        frame[100 + j] = if b != 0 { a } else { -a };
+    }
+    let mut lv = Vec::new();
+    while lv.len() < 4800 * 8 {
+        lv.extend_from_slice(&frame);
+    }
+    let mut x = fsk(&lv, 4800.0, 600.0, 0.0);
+    let (d, _) = detect(&mut x, 20.0, 13);
+    let det = detected(&d);
+    assert!(!det.iter().any(|s| s.starts_with("D-STAR")), "{det:#?}");
+}
