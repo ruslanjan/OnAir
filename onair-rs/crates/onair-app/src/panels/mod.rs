@@ -22,6 +22,7 @@ pub(crate) use job::spawn_job;
 pub mod audio;
 pub mod geo;
 pub mod ham;
+pub mod iq_request;
 pub mod net;
 pub mod scan;
 pub mod sdr;
@@ -190,6 +191,9 @@ pub struct Requests {
     pub starred: Option<bool>,
     /// Make this IQ file the source (the Recording library).
     pub open_file: Option<String>,
+    /// Start (`Some(true)`) or stop (`Some(false)`) the IQ recording of the
+    /// recorder (Recorder panel, its format and folder). See `iq_request`.
+    pub record_iq: Option<bool>,
 }
 
 /// A frequency that a panel asks to keep in the memories.

@@ -76,8 +76,7 @@ channel filter bandwidth) -> receiver; a test passes when the frames sent are de
 ## Not ported
 
 * OFDM definitions (`modulation.type` "OFDM": `ofdm.cpp`, `ofdm_rx.h`) parse but are refused with a message.
-* The Signal view (`SignalView`: level histogram, constellation, eye SNR, measured deviation) and the plots of the Mode Builder window.
-* The editor window itself (Form / JSON tabs, Save / Load into the data folder, Register as mode, which adds a row per saved
-  definition), test-on-recording, CSV / JSON export of the frames (`framesCsv`, `framesJson`), `toJson` (writing a definition back).
-  In this port one mode takes a definition as a setting.
+* "Register as mode", which adds a row per saved definition. In this port one mode takes a definition as a setting.
+* The live Signal tab of a registered mode. The Signal view (`rx/sigview.rs`) is shown for the tests of the Mode Builder window,
+  and the status line of the mode shows the clusters, the eye SNR and the offset.
 * The live receiver runs at a fixed 250 kHz input: definitions wider than about 225 kHz or faster than 62.5 kBd do not run live.

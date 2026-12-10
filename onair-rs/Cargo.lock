@@ -3100,6 +3100,7 @@ version = "0.1.0"
 dependencies = [
  "android-activity",
  "chrono",
+ "crossbeam-channel",
  "eframe",
  "egui",
  "egui_kittest",
@@ -4278,9 +4279,11 @@ dependencies = [
  "directories",
  "log",
  "onair-core",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "ureq",
 ]
 
 [[package]]

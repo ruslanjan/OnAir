@@ -228,6 +228,17 @@ impl ModeBuilderPanel {
         self.start_work(move || run_recording(&d, &path, rate, off));
     }
 
+    /// Write the measured deviation and offset of a test into the definition.
+    pub(super) fn use_measured(&mut self, v: &onair_mode_modebuilder::rx::SignalView) {
+        let Some(mut d) = self.check() else {
+            self.note = "Fix the errors first.".into();
+            return;
+        };
+        super::modebuilder_signal::apply_measured(&mut d, v);
+        self.s.text = to_json(&d);
+        self.note = "The measured values are in the definition. Save it, or use it in the receiver.".into();
+    }
+
     fn export(&mut self, json: bool) {
         let Some((name, text)) = lock(&self.job).result.as_ref().map(|r| {
             if json {
@@ -291,6 +302,7 @@ impl ModeBuilderPanel {
             });
         }
         let (mut csv, mut json) = (false, false);
+        let mut measured = None;
         {
             let j = lock(&self.job);
             if !j.msg.is_empty() {
@@ -305,7 +317,15 @@ impl ModeBuilderPanel {
                         json = ui.button("Export JSON...").clicked();
                     });
                 });
+                egui::CollapsingHeader::new("Signal").id_salt("mb_signal").show(ui, |ui| {
+                    if super::modebuilder_signal::show(ui, &r.signal) {
+                        measured = Some(r.signal.clone());
+                    }
+                });
             }
+        }
+        if let Some(v) = measured {
+            self.use_measured(&v);
         }
         if csv || json {
             self.export(json);

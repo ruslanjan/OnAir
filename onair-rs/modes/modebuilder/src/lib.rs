@@ -60,6 +60,18 @@ pub const EXAMPLES: &[(&str, &str)] = &[
 /// The example used when nothing else is chosen.
 pub const DEFAULT_EXAMPLE: &str = "ook-433-sensor";
 
+/// The Signal view in the status line: the clusters and the eye quality.
+fn signal_text(v: &rx::SignalView) -> String {
+    if !v.have {
+        return String::new();
+    }
+    let mut t = format!(", {} of {} levels, {:.0} dB", v.clusters, v.levels, v.snr_db);
+    if v.resolved && (v.unit == "Hz" || v.modulation == def::Mod::Psk) {
+        t += &format!(", offset {:+.0} Hz", v.offset_hz);
+    }
+    t
+}
+
 /// The definition of a built-in example.
 pub fn example(name: &str) -> Option<Definition> {
     let (_, text) = EXAMPLES.iter().find(|(n, _)| *n == name)?;
@@ -293,10 +305,11 @@ impl Receiver for ModeBuilderRx {
             level_db: 0.0,
             snr_db: (st.frames > 0).then_some(st.snr_db as f32),
             text: format!(
-                "{name}: {} frames, {} sync hits{}",
+                "{name}: {} frames, {} sync hits{}{}",
                 st.frames,
                 st.sync_hits,
-                if st.open { ", signal" } else { "" }
+                if st.open { ", signal" } else { "" },
+                signal_text(&core.signal_view())
             ),
             decodes: self.decodes,
         }

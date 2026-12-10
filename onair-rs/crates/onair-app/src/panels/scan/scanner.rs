@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! `scan_scanner`: the hunt over a channel list (squelch, dwell, hang,
-//! lockouts, hit log).
+//! `scan_scanner`: the Hunt tab: the hunt over ranges and a channel list
+//! (squelch, dwell, hang, lockouts, hit log), with "Look for", the proof
+//! filter, the Catch card, the Found list and the numbers of the hunt
+//! (`hunt_ui`).
 
 use super::*;
+use egui::{Color32, RichText};
+
+#[path = "hunt_rec.rs"]
+mod hunt_rec;
+#[path = "hunt_ui.rs"]
+mod hunt_ui;
+use hunt_ui::{HuntRun, HuntSaved};
 
 
 #[derive(Serialize, Deserialize)]
@@ -15,6 +24,7 @@ struct ScannerSaved {
     lockouts: LockoutBook,
     /// Empty: no hit log file.
     hit_log: String,
+    hunt: HuntSaved,
 }
 
 impl Default for ScannerSaved {
@@ -24,6 +34,7 @@ impl Default for ScannerSaved {
             settings: ScanSettings::default(),
             lockouts: LockoutBook::default(),
             hit_log: String::new(),
+            hunt: HuntSaved::default(),
         }
     }
 }
@@ -37,6 +48,7 @@ pub(super) struct ScannerPanel {
     log: VecDeque<String>,
     note: String,
     lock_s: f64,
+    run: HuntRun,
 }
 
 impl ScannerPanel {
@@ -50,6 +62,7 @@ impl ScannerPanel {
             log: VecDeque::new(),
             note: String::new(),
             lock_s: 0.0,
+            run: HuntRun::default(),
         }
     }
 
@@ -64,8 +77,29 @@ impl ScannerPanel {
         }
     }
 
+    /// Start: the ranges of the Hunt tab and the list.
     fn start(&mut self) {
-        self.start_mode("");
+        let csv = self.sh.get().list_csv.clone();
+        let (list, bad) = self.saved.hunt.list(&csv);
+        self.start_list(list, bad);
+    }
+
+    /// Start on a list (the Lists tab: memories, band plans).
+    fn start_list(&mut self, list: ScanList, bad: usize) {
+        let (channels, cut) = list.channels();
+        if channels.is_empty() {
+            self.note = "Nothing to hunt: add a range or channels to the list.".into();
+            return;
+        }
+        self.note = format!(
+            "{} channels{}{}",
+            channels.len(),
+            if bad > 0 { format!(", {bad} bad lines skipped") } else { String::new() },
+            if cut { ", the list was cut" } else { "" }
+        );
+        let settings = self.saved.hunt.settings(&self.saved.settings);
+        self.run.started = Some(std::time::Instant::now());
+        self.send(ScanCmd::Start { channels, settings });
     }
 
     /// Start on the items of the list in `mode` ("": all of them).
@@ -85,7 +119,8 @@ impl ScannerPanel {
             if bad > 0 { format!(", {bad} bad lines skipped") } else { String::new() },
             if cut { ", the list was cut" } else { "" }
         );
-        let settings = self.saved.settings.checked();
+        let settings = self.saved.hunt.settings(&self.saved.settings);
+        self.run.started = Some(std::time::Instant::now());
         self.send(ScanCmd::Start { channels, settings });
     }
 
@@ -119,20 +154,42 @@ impl Panel for ScannerPanel {
             self.handle = Some(h);
         }
     }
-    fn tick(&mut self, _cx: &mut PanelCtx<'_>) {
+    fn tick(&mut self, cx: &mut PanelCtx<'_>) {
         let hunt = self.sh.get().hunt_request.take();
         if let Some(mode) = hunt {
             self.start_mode(&mode);
         }
+        let list = self.sh.get().hunt_list.take();
+        if let Some(l) = list {
+            self.start_list(l, 0);
+        }
         let Some(h) = &self.handle else { return };
+        let st = h.status();
+        self.sh.get().hunt_open = match (&st.channel, st.phase) {
+            (Some(c), onair_scan::scanner::Phase::Open) => Some((c.freq_hz, c.mode.clone())),
+            _ => None,
+        };
         let events = h.take_events(256);
         if !events.is_empty() {
             self.saved.lockouts = h.lockouts();
         }
+        let mut skip = false;
+        let now = self.run.now();
+        for e in &events {
+            self.book_event(e, &st, now);
+        }
         for e in events {
             match e {
-                ScanEvent::Opened { freq_hz, snr_db } => push_row(&mut self.log, format!("{} open on {} ({snr_db:.1} dB)", clock(wall_now()), mhz(freq_hz))),
+                ScanEvent::Opened { freq_hz, snr_db } => {
+                    let mode = st.channel.as_ref().map(|c| c.mode.clone()).filter(|m| !m.is_empty()).unwrap_or_else(|| cx.mode.0.to_owned());
+                    let act = hunt_pool::on_open(cx.source, freq_hz, &mode);
+                    let to = if act == hunt_pool::Act::Skip { ", handed to another radio" } else { "" };
+                    push_row(&mut self.log, format!("{} open on {} ({snr_db:.1} dB){to}", clock(wall_now()), mhz(freq_hz)));
+                    skip |= act == hunt_pool::Act::Skip;
+                }
                 ScanEvent::Hit(r) => {
+                    hunt_pool::on_close(cx.source);
+                    self.rec_hit_closed(cx);
                     if let Some(w) = self.writer() {
                         w.write(r.clone());
                     }
@@ -147,9 +204,13 @@ impl Panel for ScannerPanel {
                 ScanEvent::Pass(n) => push_row(&mut self.log, format!("{} pass {n} done", clock(wall_now()))),
             }
         }
+        if skip {
+            self.send(ScanCmd::Skip);
+        }
     }
-    fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
+    fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let st = self.handle.as_ref().map(|h| h.status()).unwrap_or_default();
+        self.setup_ui(ui, st.running);
         ui.horizontal(|ui| {
             if !st.running {
                 if ui.button("Start").clicked() {
@@ -199,6 +260,13 @@ impl Panel for ScannerPanel {
         if !self.note.is_empty() {
             ui.label(&self.note);
         }
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_max_width((ui.available_width() - 360.0).max(300.0));
+                self.found_ui(ui, cx);
+            });
+            ui.vertical(|ui| self.catch_ui(ui, cx, &st));
+        });
         egui::CollapsingHeader::new("Settings").show(ui, |ui| {
             let s = &mut self.saved.settings;
             let mut changed = false;
@@ -219,7 +287,7 @@ impl Panel for ScannerPanel {
             changed |= ui.checkbox(&mut s.auto_lockout, "Lock out a channel that opens three times with no proof").changed();
             changed |= ui.checkbox(&mut s.stop_on_hit, "Stay on a hit until Resume").changed();
             if changed && st.running {
-                let c = self.saved.settings.checked();
+                let c = self.saved.hunt.settings(&self.saved.settings);
                 self.send(ScanCmd::Settings(c));
             }
         });

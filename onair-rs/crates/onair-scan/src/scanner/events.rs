@@ -152,7 +152,8 @@ impl ScannerTap {
                     let too_long = s.max_hold_s > 0.0 && now - h.opened_at >= s.max_hold_s;
                     // no frames for a long time: the hold ends as well
                     let silent = now - last_frame >= s.hang_s + s.tune_timeout_s;
-                    if (hang_over && !s.stop_on_hit) || too_long || silent {
+                    let no_proof = s.proof_wait_s > 0.0 && !h.proven && !self.held && now - h.opened_at >= s.proof_wait_s;
+                    if (hang_over && !s.stop_on_hit) || too_long || silent || no_proof {
                         self.close_hit(now);
                         if !self.held {
                             self.advance(now, out);
