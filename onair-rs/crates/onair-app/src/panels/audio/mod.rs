@@ -20,7 +20,7 @@ use onair_voice::codec::{CODEC_NOTICE, CODECS, CodecRegistry};
 use onair_voice::keys::{KeyStore, VoiceKey};
 use onair_voice::{
     ExternalEngine, Monitor, MonitorLink, MonitorSettings, SpeechEngine, TranscribeConfig,
-    Transcriber,
+    Transcriber, TranscriptStore,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -30,6 +30,11 @@ mod codec_keys;
 mod output_rec;
 mod rec_library;
 mod record_slot;
+mod stt_hub;
+mod stt_panel;
+mod stt_settings;
+#[cfg(test)]
+mod stt_tests;
 mod time_machine;
 mod voice_panel;
 
@@ -41,7 +46,9 @@ use voice_panel::*;
 
 /// The panels of this package, in menu order.
 pub fn panels() -> Vec<Box<dyn Panel>> {
-    let rec = RecorderPanel::default();
+    let stt = stt_hub::SttHub::new();
+    let mut rec = RecorderPanel::default();
+    rec.captions = Some(stt.clone());
     let library = LibraryPanel::new(rec.dir_out.clone());
     vec![
         Box::new(OutputPanel::default()),
@@ -49,6 +56,8 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
         Box::new(library),
         Box::new(TimeMachinePanel::default()),
         Box::new(VoicePanel::default()),
+        Box::new(stt_panel::TranscriptsPanel::new(stt.clone())),
+        Box::new(stt_panel::CaptionsPanel::new(stt)),
         Box::new(CodecKeyPanel::default()),
     ]
 }

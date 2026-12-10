@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! Voice: the monitor and the transcriber.
+//! Voice: the monitor and the clips. The transcripts have their own window
+//! (`stt_panel.rs`).
 
 use super::*;
 
@@ -13,10 +14,6 @@ pub(super) struct VoiceSaved {
     clip_dir: String,
     clip_policy: ClipPolicy,
     clip_pins: String,
-    stt_on: bool,
-    stt_program: String,
-    stt_args: String,
-    stt_language: String,
 }
 
 impl Default for VoiceSaved {
@@ -27,10 +24,6 @@ impl Default for VoiceSaved {
             clip_dir: default_dir("Clips"),
             clip_policy: ClipPolicy::default(),
             clip_pins: String::new(),
-            stt_on: false,
-            stt_program: "whisper-cli".into(),
-            stt_args: "-m ggml-base.en.bin -f {wav} -l {lang} -t {threads} -nt -np".into(),
-            stt_language: "en".into(),
         }
     }
 }
@@ -41,7 +34,6 @@ pub(super) enum VoiceTab {
     Calls,
     Settings,
     Clips,
-    Transcripts,
 }
 
 pub(super) struct VoicePanel {
@@ -49,7 +41,6 @@ pub(super) struct VoicePanel {
     ms: MonitorSettings,
     ring: ClipRing,
     clips: ClipHistory,
-    stt: Transcriber,
     s: VoiceSaved,
     tab: VoiceTab,
     query: String,
@@ -64,7 +55,6 @@ impl Default for VoicePanel {
             link: MonitorLink::new(m),
             ring: ClipRing::new(),
             clips: ClipHistory::new("audio"),
-            stt: Transcriber::new(TranscribeConfig::default()),
             s: VoiceSaved::default(),
             tab: VoiceTab::default(),
             query: String::new(),
@@ -74,21 +64,6 @@ impl Default for VoicePanel {
 }
 
 impl VoicePanel {
-    pub(super) fn apply_stt(&mut self) {
-        let mut c = self.stt.config();
-        c.enabled = self.s.stt_on;
-        c.speech.language = self.s.stt_language.clone();
-        self.stt.configure(c);
-        if self.s.stt_on && !self.s.stt_program.trim().is_empty() {
-            let args: Vec<&str> = self.s.stt_args.split_whitespace().collect();
-            let e: Arc<dyn SpeechEngine> =
-                Arc::new(ExternalEngine::new(self.s.stt_program.trim(), &args));
-            self.stt.set_engine(Some(e));
-        } else {
-            self.stt.set_engine(None);
-        }
-    }
-
     pub(super) fn calls_ui(&mut self, ui: &mut Ui) {
         let m = self.link.monitor().clone();
         match m.now_talking() {
@@ -258,71 +233,6 @@ impl VoicePanel {
             self.s.clip_pins = self.clips.save_pins();
         }
     }
-
-    pub(super) fn stt_ui(&mut self, ui: &mut Ui) {
-        ui.label("Speech to text with a program that you installed (for example whisper.cpp). OnAir does not include a speech engine.");
-        let mut ch = ui.checkbox(&mut self.s.stt_on, "On").changed();
-        ui.horizontal(|ui| {
-            ui.label("Program:");
-            ch |= ui
-                .text_edit_singleline(&mut self.s.stt_program)
-                .lost_focus();
-        });
-        ui.horizontal(|ui| {
-            ui.label("Arguments:");
-            ch |= ui.text_edit_singleline(&mut self.s.stt_args).lost_focus();
-        });
-        ui.horizontal(|ui| {
-            ui.label("Language:");
-            ch |= ui
-                .text_edit_singleline(&mut self.s.stt_language)
-                .lost_focus();
-        });
-        if ch {
-            self.apply_stt();
-        }
-        let st = self.stt.stats();
-        ui.label(format!(
-            "{} transmissions, {} kept, {} filtered, {} skipped, {} waiting{}",
-            st.segments,
-            st.kept,
-            st.filtered,
-            st.dropped,
-            st.queued,
-            if st.busy { ", working" } else { "" }
-        ));
-        if !st.error.is_empty() {
-            ui.colored_label(egui::Color32::LIGHT_RED, &st.error);
-        }
-        ui.horizontal(|ui| {
-            if ui.button("Copy as text").clicked() {
-                ui.ctx().copy_text(self.stt.export_text());
-            }
-            if ui.button("Clear").clicked() {
-                self.stt.clear();
-            }
-        });
-        egui::ScrollArea::vertical()
-            .max_height(300.0)
-            .stick_to_bottom(true)
-            .show(ui, |ui| {
-                for e in self.stt.entries() {
-                    let cs: Vec<&str> = e.callsigns.iter().map(|c| c.key.as_str()).collect();
-                    ui.label(format!(
-                        "{} {:.3} MHz {}{}: {}",
-                        Utc::from_unix(e.start_ms / 1000).text(),
-                        e.freq_hz / 1e6,
-                        e.speaker,
-                        if cs.is_empty() {
-                            String::new()
-                        } else {
-                            format!(" [{}]", cs.join(", "))
-                        },
-                        e.text
-                    ));
-                }
-            });
-    }
 }
 
 impl Panel for VoicePanel {
@@ -330,7 +240,7 @@ impl Panel for VoicePanel {
         "audio_voice"
     }
     fn title(&self) -> &str {
-        "Voice monitor, clips and transcripts"
+        "Voice monitor and clips"
     }
     fn group(&self) -> PanelGroup {
         PanelGroup::Radio
@@ -338,17 +248,18 @@ impl Panel for VoicePanel {
     fn attach(&mut self, engine: &mut EngineHost<'_>) {
         engine.add_tap(self.link.tap(""));
         engine.add_tap(self.ring.tap());
-        engine.add_tap(self.stt.tap());
     }
-    fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
+    fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         ui.horizontal(|ui| {
             for (t, n) in [
                 (VoiceTab::Calls, "Calls"),
                 (VoiceTab::Settings, "Monitor settings"),
                 (VoiceTab::Clips, "Clips"),
-                (VoiceTab::Transcripts, "Transcripts"),
             ] {
                 ui.selectable_value(&mut self.tab, t, n);
+            }
+            if ui.button("Transcripts…").on_hover_text("Speech to text, captions and the speech model").clicked() {
+                cx.open_panel("audio_transcripts");
             }
         });
         ui.separator();
@@ -356,7 +267,6 @@ impl Panel for VoicePanel {
             VoiceTab::Calls => self.calls_ui(ui),
             VoiceTab::Settings => self.settings_ui(ui),
             VoiceTab::Clips => self.clips_ui(ui),
-            VoiceTab::Transcripts => self.stt_ui(ui),
         }
         if !self.msg.is_empty() {
             ui.colored_label(egui::Color32::LIGHT_RED, &self.msg);
@@ -385,6 +295,5 @@ impl Panel for VoicePanel {
         self.clips
             .scan_folder(Path::new(&self.s.clip_dir), "audio_clip_");
         self.clips.load_pins(&self.s.clip_pins);
-        self.apply_stt();
     }
 }
