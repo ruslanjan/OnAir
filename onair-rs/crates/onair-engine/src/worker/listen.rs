@@ -143,8 +143,7 @@ impl Worker {
                 continue;
             }
             let Some(p) = c.p.as_mut() else { continue };
-            p.mixer.process(block, &mut p.mixed);
-            p.resampler.process(&p.mixed, &mut p.resampled);
+            p.channel.process(block, &mut p.resampled);
             if let Some(db) = power_db(&p.resampled) {
                 let l = &mut c.state.level_db;
                 *l = if *l <= -199.0 { db } else { *l + LEVEL_AVG * (db - *l) };
@@ -225,7 +224,7 @@ impl ListenChan {
             if self.center != center || self.shift != shift {
                 self.center = center;
                 self.shift = shift;
-                p.mixer.set_shift(-shift);
+                p.channel.set_shift(-shift);
                 let rx = &mut p.rx;
                 let _ = catch_unwind(AssertUnwindSafe(|| rx.set_tuning(center, shift)));
             }

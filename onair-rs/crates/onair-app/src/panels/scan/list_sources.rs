@@ -95,7 +95,7 @@ mod tests {
     #[test]
     fn lists_from_memory_tags() {
         let mems = vec![mem("PMR 1", 446_006_250, "nfm", "pmr, Local"), mem("Tower", 118_100_000, "am", "air,local"), mem("Zero", 0, "fm", "pmr")];
-        assert_eq!(memory_tags(&mems), vec!["air", "pmr", "Local"]);
+        assert_eq!(memory_tags(&mems), vec!["air", "Local", "pmr"]);
         assert_eq!(memory_items(&mems, "").len(), 2, "a memory with no frequency is left out");
         let local = memory_items(&mems, "LOCAL");
         assert_eq!(local.len(), 2);

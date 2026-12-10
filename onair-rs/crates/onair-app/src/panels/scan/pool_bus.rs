@@ -36,8 +36,23 @@ pub(super) struct Board {
 }
 
 pub(super) fn board() -> MutexGuard<'static, Board> {
+    board_cell().lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(not(test))]
+fn board_cell() -> &'static Mutex<Board> {
     static B: OnceLock<Mutex<Board>> = OnceLock::new();
-    B.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+    B.get_or_init(Default::default)
+}
+
+/// Tests: one board for each test thread, so that tests that run at the
+/// same time do not see the radios of each other.
+#[cfg(test)]
+fn board_cell() -> &'static Mutex<Board> {
+    thread_local! {
+        static B: OnceLock<&'static Mutex<Board>> = const { OnceLock::new() };
+    }
+    B.with(|b| *b.get_or_init(|| Box::leak(Box::default())))
 }
 
 /// The caps the pool plans with (C++ `radiosvm::capsOf`).

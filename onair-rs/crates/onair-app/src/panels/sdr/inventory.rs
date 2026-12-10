@@ -65,9 +65,20 @@ struct Use {
     at: Instant,
 }
 
+#[cfg(not(test))]
 fn uses() -> &'static Mutex<Vec<(u64, Use)>> {
     static U: OnceLock<Mutex<Vec<(u64, Use)>>> = OnceLock::new();
     U.get_or_init(Default::default)
+}
+
+/// Tests: one list for each test thread, so that tests that run at the
+/// same time do not see the radios of each other.
+#[cfg(test)]
+fn uses() -> &'static Mutex<Vec<(u64, Use)>> {
+    thread_local! {
+        static U: OnceLock<&'static Mutex<Vec<(u64, Use)>>> = const { OnceLock::new() };
+    }
+    U.with(|u| *u.get_or_init(|| Box::leak(Box::default())))
 }
 
 /// A new instance id for a receiver's panel.

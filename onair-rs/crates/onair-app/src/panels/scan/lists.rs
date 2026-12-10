@@ -138,6 +138,8 @@ impl Panel for ListsPanel {
             ui.group(|ui| {
                 ui.set_min_width(200.0);
                 ui.vertical(|ui| {
+                    // the separator would take the full width and push the items off the window
+                    ui.set_max_width(260.0);
                     let src = &mut self.saved.source;
                     if ui.selectable_label(*src == Source::AllCsv, format!("Hunt list  {}", list.items.len())).clicked() {
                         *src = Source::AllCsv;
