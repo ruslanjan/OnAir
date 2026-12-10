@@ -29,22 +29,10 @@ pub const FRAMES_MAX: usize = 40;
 type Cd = num_complex::Complex<f64>;
 
 fn lowpass(taps: usize, cutoff: f64) -> Vec<f32> {
-    let mut h: Vec<f64> = (0..taps)
-        .map(|i| {
-            let x = i as f64 - 0.5 * (taps - 1) as f64;
-            let s = if x.abs() < 1e-9 {
-                2.0 * cutoff
-            } else {
-                (std::f64::consts::TAU * cutoff * x).sin() / (std::f64::consts::PI * x)
-            };
-            s * (0.54 - 0.46 * (std::f64::consts::TAU * i as f64 / (taps - 1) as f64).cos())
-        })
-        .collect();
-    let sum: f64 = h.iter().sum();
-    for v in &mut h {
-        *v /= sum;
-    }
-    h.into_iter().map(|v| v as f32).collect()
+    onair_dsp::fir::sinc_lowpass(taps, cutoff, onair_dsp::fir::SincWindow::Hamming)
+        .into_iter()
+        .map(|v| v as f32)
+        .collect()
 }
 
 #[derive(Debug, Clone)]

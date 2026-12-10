@@ -46,18 +46,7 @@ impl Default for GenConfig {
 
 /// Root raised cosine pulse at t symbols.
 pub fn rrc_at(t: f64, a: f64) -> f64 {
-    use std::f64::consts::PI;
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    if a > 0.0 && ((4.0 * a * t).abs() - 1.0).abs() < 1e-7 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
-    }
-    let num = (PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos();
-    let den = PI * t * (1.0 - (4.0 * a * t) * (4.0 * a * t));
-    num / den
+    onair_dsp::fir::rrc_pulse(t, a)
 }
 
 const PHASES: usize = 1024;

@@ -409,18 +409,7 @@ pub fn net_bitrate(h: Header, p: &Profile, sym_rate: f64) -> f64 {
 
 /// Square-root raised cosine pulse (roll-off 0.05) at time t in symbol periods, unit energy.
 pub fn srrc_pulse(t: f64) -> f64 {
-    let a = ROLL_OFF;
-    let pi = std::f64::consts::PI;
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / pi;
-    }
-    if ((4.0 * a * t).abs() - 1.0).abs() < 1e-9 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / pi) * (pi / (4.0 * a)).sin()
-                + (1.0 - 2.0 / pi) * (pi / (4.0 * a)).cos());
-    }
-    ((pi * t * (1.0 - a)).sin() + 4.0 * a * t * (pi * t * (1.0 + a)).cos())
-        / (pi * t * (1.0 - (4.0 * a * t) * (4.0 * a * t)))
+    onair_dsp::fir::rrc_pulse(t, ROLL_OFF)
 }
 
 const NR: [u8; 256] = [
