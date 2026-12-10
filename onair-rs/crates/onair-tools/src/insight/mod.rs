@@ -3,13 +3,15 @@
 
 //! Insights: findings from the decodes of this receiver. Port of
 //! `core/include/dect2/insight/*.h` (the ham, APRS, pager, voice and HF
-//! utility analysers and the hub that feeds them).
+//! utility analysers and the hub that feeds them) and of the field
+//! analysers (`field`: aviation, marine and IoT).
 //!
 //! Everything works on what this receiver decoded. Nothing goes to the
 //! internet. Voice findings are per talkgroup or system, never per radio.
 //! Nothing is decrypted.
 
 mod aprs;
+pub mod field;
 mod ham;
 mod hub;
 mod pager;
@@ -40,7 +42,7 @@ use serde::{Deserialize, Serialize};
 pub struct Insight {
     /// Unix seconds (the time of the event).
     pub time: f64,
-    /// "ham", "voice", "pager", "hfutil".
+    /// "ham", "voice", "pager", "hfutil", "aviation", "marine", "iot".
     pub area: String,
     /// "heard_me", "aprs_flood", "pager_auto"...
     pub kind: String,

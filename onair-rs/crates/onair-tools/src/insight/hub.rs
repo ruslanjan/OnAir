@@ -15,6 +15,7 @@ use super::{
     TalkgroupChanges, TalkgroupHeatmap, TrunkLoad, WhoHearsMe, bearing_deg, distance_km,
     grid_to_lat_lon, talkgroup_of, valid_call, words,
 };
+use super::field::Field;
 use onair_core::Decode;
 use std::collections::{BTreeMap, VecDeque};
 
@@ -68,6 +69,8 @@ pub struct Hub {
     pub trunk: BTreeMap<String, TrunkLoad>,
     pub changes: TalkgroupChanges,
     pub sched: ScheduleWatch,
+    /// The aviation, marine and IoT analysers.
+    pub field: Field,
     pending: Vec<Insight>,
     recent: VecDeque<Insight>,
 }
@@ -76,16 +79,21 @@ impl Hub {
     pub fn set_station(&mut self, call: &str, grid: &str, home: Option<(f64, f64)>) {
         self.hears.set_station(call, grid);
         self.hears.set_home(home);
+        self.field.set_home(home);
     }
 
     pub fn set_tz_offset(&mut self, sec: i32) {
         self.heat.set_tz_offset(sec);
+        self.field.set_tz_offset(sec);
     }
 
     /// One decode at `t` (Unix seconds), received on `rf_hz`. Decodes that
     /// no analyser knows are ignored.
     pub fn feed(&mut self, d: &Decode, t: f64, rf_hz: f64) {
         let mode = d.mode.0;
+        if self.field.feed(d, t, rf_hz, &mut self.pending) {
+            return;
+        }
         if let (Some(from), Some(path)) = (field(d, "from"), field(d, "path"))
             && mode == "aprs"
         {
@@ -232,6 +240,7 @@ impl Hub {
             t.tick(now, sys, &mut self.pending);
         }
         self.sched.tick(now, tuned_hz, &mut self.pending);
+        self.field.tick(now, &mut self.pending);
     }
 
     /// A finding of another analyser: shown with the others.

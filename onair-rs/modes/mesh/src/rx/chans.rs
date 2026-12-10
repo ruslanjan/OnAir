@@ -277,6 +277,10 @@ impl MeshReceiver {
             d = d.field("CRC", "none");
         }
         d = d.field("decrypted", p.decrypted);
+        // the role that the sender gives in its node information (the mesh census of the Insights uses it)
+        if let Some(n) = p.nodes.iter().find(|n| n.id == p.from && !n.role.is_empty()) {
+            d = d.field("role", &n.role);
+        }
         for (k, v) in &p.fields {
             d = d.field(k.as_str(), v);
         }
