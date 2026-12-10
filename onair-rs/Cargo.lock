@@ -2843,6 +2843,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "onair-fec"
+version = "0.1.0"
+dependencies = [
+ "onair_fec",
+]
+
+[[package]]
 name = "onair-geo"
 version = "0.1.0"
 dependencies = [
@@ -2882,8 +2889,8 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-tvcore",
- "onair_fec",
  "rustfft",
 ]
 
@@ -2895,8 +2902,8 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-tvcore",
- "onair_fec",
  "roxmltree",
  "rustfft",
 ]
@@ -3000,9 +3007,9 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair_dab",
  "onair_dvbsi",
- "onair_fec",
  "png",
  "rustfft",
  "rusty_aac",
@@ -3102,8 +3109,8 @@ dependencies = [
  "miniz_oxide 0.8.9",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-tvcore",
- "onair_fec",
  "rayon",
  "roxmltree",
  "rustfft",
@@ -3127,8 +3134,8 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-tvcore",
- "onair_fec",
  "rayon",
  "rustfft",
 ]
@@ -3166,6 +3173,7 @@ dependencies = [
  "onair-core",
  "onair-dsp",
  "onair-mode-dvbs",
+ "onair-mode-wxsat",
  "rustfft",
 ]
 
@@ -3308,8 +3316,8 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-fec",
  "onair-mode-tvcore",
- "onair_fec",
  "rayon",
  "rustfft",
 ]
@@ -3630,6 +3638,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-x40a",
 ]
 
 [[package]]

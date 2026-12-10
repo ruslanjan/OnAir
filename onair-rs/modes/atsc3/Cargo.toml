@@ -13,6 +13,6 @@ onair-dsp.workspace = true
 onair-mode-tvcore.workspace = true
 log.workspace = true
 rustfft.workspace = true
-onair_fec = { path = "../../../rust/onair_fec" }
+onair-fec.workspace = true
 miniz_oxide = "0.8.9"
 roxmltree = "0.21.2"

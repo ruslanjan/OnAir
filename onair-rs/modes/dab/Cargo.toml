@@ -13,7 +13,7 @@ onair-dsp.workspace = true
 log.workspace = true
 rustfft.workspace = true
 onair_dab = { path = "../../../rust/onair_dab" }
-onair_fec = { path = "../../../rust/onair_fec" }
+onair-fec.workspace = true
 onair_dvbsi = { path = "../../../rust/onair_dvbsi" }
 # MPEG-1/2 layer II (DAB) audio.
 symphonia = { version = "0.6.1", default-features = false, features = ["mp2"] }

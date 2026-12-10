@@ -13,4 +13,4 @@ onair-dsp.workspace = true
 onair-mode-tvcore.workspace = true
 log.workspace = true
 rustfft.workspace = true
-onair_fec = { path = "../../../rust/onair_fec" }
+onair-fec.workspace = true

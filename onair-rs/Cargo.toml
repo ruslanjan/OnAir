@@ -13,6 +13,7 @@ authors = ["OnAir contributors"]
 [workspace.dependencies]
 onair-core = { path = "crates/onair-core" }
 onair-dsp = { path = "crates/onair-dsp" }
+onair-fec = { path = "crates/onair-fec" }
 onair-source = { path = "crates/onair-source" }
 onair-modes = { path = "crates/onair-modes" }
 onair-engine = { path = "crates/onair-engine" }

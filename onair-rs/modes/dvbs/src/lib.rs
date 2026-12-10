@@ -88,7 +88,7 @@ pub const MODES: &[ModeDef] = &[
 ];
 
 pub mod demod;
-pub mod dsp;
+pub use onair_dsp::scfront as dsp;
 pub mod ip;
 pub mod nip;
 pub mod receiver;

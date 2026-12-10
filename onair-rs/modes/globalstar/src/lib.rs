@@ -6,7 +6,7 @@
 
 pub mod rx;
 pub mod synth;
-pub mod util;
+pub use onair_dsp::noise as util;
 
 #[cfg(test)]
 mod tests;
