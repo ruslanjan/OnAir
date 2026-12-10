@@ -100,6 +100,8 @@ struct Args {
 const NO_RADIO_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
+    // started again as the helper of a speech codec plug-in: serve it and exit (onair_codecs::host)
+    onair_codecs::host::serve_if_requested();
     env_logger::init();
     let args = Args::parse();
     // the user's speech codec plug-ins, for the digital voice modes (none ship with OnAir)

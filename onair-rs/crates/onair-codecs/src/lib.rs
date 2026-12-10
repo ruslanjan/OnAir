@@ -11,13 +11,22 @@
 //! [`onair_core::codec::install`]; the voice modes then find it without a
 //! dependency on this crate. [`Codecs::rescan`] looks again without a
 //! restart.
+//!
+//! A plug-in is never loaded into OnAir itself. Each plug-in file runs in a
+//! helper process of its own ([`host`]) and OnAir watches it ([`guard`]):
+//! a plug-in that crashes, aborts or hangs stops only that codec. A program
+//! that uses this crate calls [`host::serve_if_requested`] first in `main`.
 
+pub mod guard;
+pub mod host;
 pub mod paths;
 pub mod plugin;
+mod wire;
 
+use guard::Guard;
 use onair_core::codec::{SpeechCodecs, SpeechDecoder};
 pub use paths::{CodecDir, file_name, system_dirs, user_codec_dir};
-use plugin::{OpenError, Plugin};
+use plugin::OpenError;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
@@ -127,6 +136,9 @@ pub enum Status {
     WrongAbi(i32),
     /// The file is there but did not load.
     LoadError(String),
+    /// It loaded and then crashed, hung or misbehaved in a call: stopped
+    /// until the next search (the text says why).
+    Stopped(String),
 }
 
 impl Status {
@@ -137,6 +149,7 @@ impl Status {
             Status::Missing => "missing",
             Status::WrongAbi(_) => "wrong ABI",
             Status::LoadError(_) => "load error",
+            Status::Stopped(_) => "stopped",
         }
     }
 }
@@ -183,6 +196,7 @@ impl CodecState {
                 }
                 s
             }
+            Status::Stopped(why) => format!("{}: stopped, {p}: {why}", self.id),
             Status::WrongAbi(_) | Status::LoadError(_) => {
                 let why = match &self.status {
                     Status::WrongAbi(v) => OpenError::WrongAbi(*v).to_string(),
@@ -197,7 +211,18 @@ impl CodecState {
 
 struct Entry {
     state: CodecState,
-    plugin: Option<Arc<Plugin>>,
+    plugin: Option<Arc<Guard>>,
+}
+
+impl Entry {
+    /// The state now: a plug-in that was stopped after it loaded says so.
+    fn state(&self) -> CodecState {
+        let mut st = self.state.clone();
+        if let Some(why) = self.plugin.as_ref().and_then(|g| g.stopped()) {
+            st.status = Status::Stopped(why);
+        }
+        st
+    }
 }
 
 struct Inner {
@@ -294,11 +319,7 @@ impl Codecs {
 
     /// The state of every id, in the order of [`IDS`].
     pub fn states(&self) -> Vec<CodecState> {
-        self.read()
-            .entries
-            .iter()
-            .map(|e| e.state.clone())
-            .collect()
+        self.read().entries.iter().map(Entry::state).collect()
     }
 
     /// The state of one id.
@@ -307,7 +328,7 @@ impl Codecs {
             .entries
             .iter()
             .find(|e| e.state.id == id)
-            .map(|e| e.state.clone())
+            .map(Entry::state)
     }
 
     /// The folder that "Open codecs folder" opens: the user folder (or the
@@ -340,7 +361,7 @@ fn scan_one(id: &'static str, dirs: &[CodecDir]) -> Entry {
                 continue;
             }
             // the first file that loads wins; one that fails is reported unless a later one works
-            match Plugin::load(&p) {
+            match Guard::start(id, &p) {
                 Ok(pl) => {
                     st.status = Status::Working;
                     st.sample_rate = Some(pl.sample_rate());
@@ -372,14 +393,14 @@ impl SpeechCodecs for Codecs {
             .iter()
             .find(|e| e.state.id == id)
             .and_then(|e| e.plugin.clone())?;
-        Plugin::open(&p).map(|d| Box::new(d) as Box<dyn SpeechDecoder>)
+        Guard::open(&p).map(|d| Box::new(d) as Box<dyn SpeechDecoder>)
     }
 
     fn available(&self, id: &str) -> bool {
         self.read()
             .entries
             .iter()
-            .any(|e| e.state.id == id && e.plugin.is_some())
+            .any(|e| e.state.id == id && e.plugin.as_ref().is_some_and(|g| g.stopped().is_none()))
     }
 }
 

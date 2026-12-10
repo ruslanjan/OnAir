@@ -10,6 +10,11 @@
 //! tone is 100 times the number of coded bytes in the frame, so a test can
 //! see which frame size the mode passed (12 bytes: peak 1200).
 //!
+//! A frame that starts with `ONAIR-FAKE:` makes the plug-in misbehave, for
+//! the tests of the codec helper process: `segv` (a write to address 0),
+//! `abort`, `hang` (never returns), `huge` (says it wrote 2^31 - 1 samples)
+//! and `print` (writes text on the standard output).
+//!
 //! `unsafe` is necessary here only because a C function gets raw pointers.
 
 use std::ffi::c_void;
@@ -70,6 +75,21 @@ pub unsafe extern "C" fn onair_speech_decode(
             std::slice::from_raw_parts_mut(pcm, 160),
         )
     };
+    // SAFETY: the caller gives `nbytes` readable bytes.
+    let frame = unsafe { std::slice::from_raw_parts(coded, nbytes) };
+    match frame.strip_prefix(b"ONAIR-FAKE:") {
+        Some(b"segv") => {
+            // SAFETY: none. This is the fault under test: a write to address 0.
+            unsafe { std::ptr::null_mut::<u32>().write_volatile(1) };
+        }
+        Some(b"abort") => std::process::abort(),
+        Some(b"hang") => loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        },
+        Some(b"huge") => return i32::MAX,
+        Some(b"print") => println!("fake codec: a line on the standard output"),
+        _ => {}
+    }
     let peak = 100.0 * nbytes.min(300) as f32;
     for o in out.iter_mut() {
         let x = (2.0 * std::f32::consts::PI * s.phase as f32 / 8.0).sin();

@@ -65,6 +65,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String>
 }
 
 fn main() -> ExitCode {
+    // started again as the helper of a speech codec plug-in: serve it and exit (onair_codecs::host)
+    onair_codecs::host::serve_if_requested();
     applog::init();
     let opts = match parse_args(std::env::args().skip(1)) {
         Ok(o) => o,

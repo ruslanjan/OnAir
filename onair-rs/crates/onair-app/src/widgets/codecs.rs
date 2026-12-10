@@ -39,6 +39,7 @@ pub fn status_text(s: &Status) -> String {
         Status::Missing => "missing".into(),
         Status::WrongAbi(v) => format!("wrong ABI (version {v})"),
         Status::LoadError(_) => "load error".into(),
+        Status::Stopped(_) => "stopped (crashed or hung)".into(),
     }
 }
 

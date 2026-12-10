@@ -147,7 +147,11 @@ fn app_codec_dir(name: &str, lower: &str) -> Option<PathBuf> {
     }
     let home = env("HOME").map(PathBuf::from);
     if cfg!(target_os = "macos") {
-        return home.map(|h| h.join("Library/Application Support").join(name).join("codecs"));
+        return home.map(|h| {
+            h.join("Library/Application Support")
+                .join(name)
+                .join("codecs")
+        });
     }
     if let Some(x) = env("XDG_DATA_HOME") {
         return Some(PathBuf::from(x).join(lower).join("codecs"));
@@ -237,7 +241,10 @@ mod tests {
 
     #[test]
     fn own_folder_is_not_the_onair_folder() {
-        if let (Some(own), Some(onair)) = (app_codec_dir("RustyAirSDR", "rustyairsdr"), onair_codec_dir()) {
+        if let (Some(own), Some(onair)) = (
+            app_codec_dir("RustyAirSDR", "rustyairsdr"),
+            onair_codec_dir(),
+        ) {
             assert_ne!(own, onair);
             assert!(own.to_string_lossy().to_lowercase().contains("rustyairsdr"));
         }
