@@ -410,6 +410,7 @@ impl eframe::App for OnAirApp {
         about_window(&ctx, &mut self.about_open);
         menu::station_window(&ctx, &mut self.station_open, &mut self.s.station, self.s.prefs.streamer);
         self.settings_ui(&ctx);
+        self.picker_poll(&ctx);
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
         self.palette_ui(&ctx);

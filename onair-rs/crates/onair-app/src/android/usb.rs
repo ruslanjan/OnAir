@@ -8,7 +8,7 @@
 //! the descriptor, see `onair_source::usbhost`).
 //!
 //! The Java calls go through JNI from the thread that opens the radio, so
-//! the APK has no Java code of its own.
+//! the USB part needs no Java code of its own.
 
 use jni::errors::Result as JResult;
 use jni::objects::{JObject, JObjectArray, JString};

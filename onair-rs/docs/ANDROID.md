@@ -52,7 +52,10 @@ Low power** draws the screen 10 times per second.
 
 ## Files
 
-Android has no file dialog for an app without Java code. The app uses one folder that needs no permission:
+The file dialogs of the desktop program do not exist on Android. The app has the file picker of the system for two
+tasks: **Open IQ file > Pick a file on the phone…** and **Help > Voice codecs > Import .so or .zip…**. The picked file
+is copied into the folder `picked` of the app (an older copy is deleted first), because the program reads files by
+their path. For all other tasks the app uses one folder that needs no permission:
 `Android/data/io.github.ruslanjan.rustyairsdr/files`. "Save" writes there and shows the path; "choose a folder" gives
 that folder; "open" works for IQ recordings (the list of **Open IQ file**). Settings, data and logs are in the internal
 storage of the app. The log also goes to `logcat` with the tag `RustyAirSDR`.
@@ -72,22 +75,21 @@ computer to build the file; the build helper of `CODECS.md` does not make Androi
   `Android/data/io.github.ruslanjan.rustyairsdr/files/plugins` and start the app again. This is the recommended way:
   one plugin file runs on each system.
 - Native files, as the upstream Android app accepts them: `onair-codec-<id>.so` files that were built for 64-bit ARM
-  Android with the NDK, or a `.zip` of them. Copy the files or the zip into
-  `Android/data/io.github.ruslanjan.rustyairsdr/files/codecs` and start the app again. At the start the app checks each
+  Android with the NDK, or a `.zip` of them. Push **More > Help > Voice codecs > Import .so or .zip…** and pick the
+  file. A second way: copy the files or the zip into `Android/data/io.github.ruslanjan.rustyairsdr/files/codecs` and
+  start the app again. The app checks each
   library (the name, 64-bit ARM, built for Android and not for desktop Linux) and copies the good ones read-only into
   its internal storage, because Android does not load program code from the shared storage. A line at the bottom of
   the screen tells which files were installed and which were refused, with the reason. Other files in a zip are
   ignored.
 
-Differences from the upstream app: there is no file picker (the APK has no Java code), so the files go into the folder
-above; a computer on the USB cable can always write there, and some file managers on the phone cannot. RustyAirSDR
-loads only the `onair-codec-<id>.so` plug-ins: it does not load `libmbe.so` or `libmbe-neo.so` directly.
+Difference from the upstream app: RustyAirSDR loads only the `onair-codec-<id>.so` plug-ins: it does not load `libmbe.so` or `libmbe-neo.so` directly.
 
 **More > Help > Voice codecs** shows the status of each codec.
 
 ## Build
 
-Needs: the Android SDK (one platform and one build-tools version), the NDK, a JDK, `zip`, and Rust with the Android target.
+Needs: the Android SDK (one platform and one build-tools version), the NDK, a JDK 11 or later, `zip`, and Rust with the Android target.
 
 ```sh
 rustup target add aarch64-linux-android
@@ -96,8 +98,8 @@ onair-rs/android/build-apk.sh                # -> onair-rs/android/build/rustyai
 adb install -r onair-rs/android/build/rustyairsdr-*.apk
 ```
 
-The script has no Gradle step, because the APK has no Java code: `cargo` builds `librustyairsdr_android.so`
-(`crates/onair-android`), `aapt2` links the manifest and the resources (`android/`), and `zipalign` and `apksigner`
+The script has no Gradle step: `cargo` builds `librustyairsdr_android.so` (`crates/onair-android`), `javac` and `d8`
+build the one Java class (`android/java`: the activity with the file picker), `aapt2` links the manifest and the resources (`android/`), and `zipalign` and `apksigner`
 finish the file. `ABIS="arm64-v8a x86_64"` adds the library for an emulator. `PROFILE=ci` builds faster (no LTO).
 
 ### Signing
@@ -140,11 +142,11 @@ For a local build, set `ANDROID_KEYSTORE` (the path of the file) and the same th
 - The screen keyboard in text fields.
 - The size of the system bar insets (the app reads them from the window through JNI).
 - Plugins and native codec files from the files folder.
+- The file picker (the activity stops while the picker is open, and starts again after it).
 
 ## Limits
 
-- The app stops receiving when Android stops the activity in the background. A foreground service needs Java code; the
-  APK has none.
+- The app stops receiving when Android stops the activity in the background. A foreground service is not made yet.
 - "Open" dialogs other than **Open IQ file** give no file on Android.
 - One APK for 64-bit ARM. 32-bit ARM is not built.
 - All modes are in the library, so the APK is large. Cargo features for groups of modes can make it smaller (see the

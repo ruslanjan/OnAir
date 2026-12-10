@@ -8,9 +8,9 @@
 //! codecs folder in the internal storage of the app. Android does not load
 //! program code from the shared storage.
 //!
-//! The APK has no Java code, so there is no file picker: the app reads the
-//! files from the folder `codecs` in its files folder at the start.
-//! Nothing is downloaded. The user sees what was installed and what was
+//! The files come from the file picker (Help > Voice codecs > Import, see
+//! `crate::picker`), or from the folder `codecs` in the files folder of the
+//! app, which is read at the start. Nothing is downloaded. The user sees what was installed and what was
 //! refused, with the reason.
 
 use std::path::Path;
@@ -155,6 +155,41 @@ fn store(to: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&part, &dest)
 }
 
+/// Imports one library when it is good and not in `to` already.
+fn consider(to: &Path, name: &str, bytes: &[u8], report: &mut Report) {
+    if std::fs::read(to.join(name)).is_ok_and(|old| old == bytes) {
+        return;
+    }
+    match check(name, bytes).and_then(|()| store(to, name, bytes).map_err(|e| format!("the file could not be stored ({e})"))) {
+        Ok(()) => report.installed.push(name.to_owned()),
+        Err(why) => report.refused.push((name.to_owned(), why)),
+    }
+}
+
+/// Imports the file `path` (a `.so` library or a `.zip` of libraries) into
+/// the codecs folder `to`. A file of another kind is refused.
+pub fn import_file(path: &Path, to: &Path, report: &mut Report) {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let zip = name.to_ascii_lowercase().ends_with(".zip");
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > 4 * MAX_FILE as u64) {
+        report.refused.push((name, "the file is too large".into()));
+        return;
+    }
+    let Ok(bytes) = std::fs::read(path) else {
+        report.refused.push((name, "the file could not be opened".into()));
+        return;
+    };
+    if !zip {
+        consider(to, &name, &bytes, report);
+        return;
+    }
+    match zip_libraries(&bytes) {
+        Ok(libs) if libs.is_empty() => report.refused.push((name, "no .so library in the zip".into())),
+        Ok(libs) => libs.iter().for_each(|(n, b)| consider(to, n, b, report)),
+        Err(why) => report.refused.push((name, why)),
+    }
+}
+
 /// Imports the `.so` and `.zip` files of the folder `from` into the codecs
 /// folder `to`. A library that is in `to` already with the same content is
 /// not copied again and is not in the report.
@@ -165,37 +200,10 @@ pub fn import_dir(from: &Path, to: &Path) -> Report {
     };
     let mut files: Vec<_> = list.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
     files.sort();
-    let consider = |name: &str, bytes: &[u8], report: &mut Report| {
-        if std::fs::read(to.join(name)).is_ok_and(|old| old == bytes) {
-            return;
-        }
-        match check(name, bytes).and_then(|()| store(to, name, bytes).map_err(|e| format!("the file could not be stored ({e})"))) {
-            Ok(()) => report.installed.push(name.to_owned()),
-            Err(why) => report.refused.push((name.to_owned(), why)),
-        }
-    };
     for path in files {
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let lower = name.to_ascii_lowercase();
-        if !(lower.ends_with(".zip") || lower.contains(".so")) {
-            continue;
-        }
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() > 4 * MAX_FILE as u64) {
-            report.refused.push((name, "the file is too large".into()));
-            continue;
-        }
-        let Ok(bytes) = std::fs::read(&path) else {
-            report.refused.push((name, "the file could not be opened".into()));
-            continue;
-        };
-        if !lower.ends_with(".zip") {
-            consider(&name, &bytes, &mut report);
-            continue;
-        }
-        match zip_libraries(&bytes) {
-            Ok(libs) if libs.is_empty() => report.refused.push((name, "no .so library in the zip".into())),
-            Ok(libs) => libs.iter().for_each(|(n, b)| consider(n, b, &mut report)),
-            Err(why) => report.refused.push((name, why)),
+        let lower = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        if lower.ends_with(".zip") || lower.contains(".so") {
+            import_file(&path, to, &mut report);
         }
     }
     report

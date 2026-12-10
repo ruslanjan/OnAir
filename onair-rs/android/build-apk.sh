@@ -6,13 +6,14 @@
 #
 #   onair-rs/android/build-apk.sh
 #
-# The APK has no Java code (one NativeActivity), so the script needs no Gradle: it compiles the
-# Rust library for each ABI with the NDK's clang, links the manifest and the resources with
-# aapt2, adds the libraries, and aligns and signs the file. See onair-rs/docs/ANDROID.md.
+# The app is a native library and one small Java class (android/java: the activity with the file
+# picker), so the script needs no Gradle: it compiles the Rust library for each ABI with the NDK's
+# clang, compiles the Java class with javac and d8, links the manifest and the resources with
+# aapt2, adds the libraries and the code, and aligns and signs the file. See onair-rs/docs/ANDROID.md.
 #
 # Needs: the Android SDK (ANDROID_HOME) with one "platforms/android-NN" and one "build-tools/NN",
 # the NDK (ANDROID_NDK_HOME, or the newest under $ANDROID_HOME/ndk), Rust with the targets of the
-# ABIs (rustup target add aarch64-linux-android), a JDK (keytool, for apksigner) and zip.
+# ABIs (rustup target add aarch64-linux-android), a JDK 11 or later (javac, keytool) and zip.
 #
 # Environment:
 #   ABIS            the ABIs, separated by spaces (default "arm64-v8a"; also armeabi-v7a, x86_64)
@@ -69,7 +70,7 @@ fi
 echo "RustyAirSDR $VERSION_NAME (version code $VERSION_CODE), ABIs: $ABIS, profile: $PROFILE"
 echo "SDK $SDK, build-tools $(basename "$BT"), NDK $(basename "$NDK")"
 
-rm -rf "$OUT/apk" "$OUT/res.zip"
+rm -rf "$OUT/apk" "$OUT/res.zip" "$OUT/classes"
 mkdir -p "$OUT/apk"
 
 # ---- the native library, for each ABI
@@ -106,7 +107,16 @@ done
 "$BT/aapt2" link -o "$OUT/unaligned.apk" --manifest "$HERE/AndroidManifest.xml" -I "$JAR" \
     --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" \
     --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" "$OUT/res.zip"
-(cd "$OUT/apk" && zip -q -r -9 "$OUT/unaligned.apk" lib)
+
+# ---- the Java class (the activity): javac, then d8 makes classes.dex
+rm -rf "$OUT/classes" "$OUT/apk/classes.dex"
+mkdir -p "$OUT/classes"
+find "$HERE/java" -name '*.java' >"$OUT/java-sources.txt"
+javac -source 11 -target 11 -Xlint:-options -classpath "$JAR" -d "$OUT/classes" @"$OUT/java-sources.txt"
+find "$OUT/classes" -name '*.class' >"$OUT/java-classes.txt"
+"$BT/d8" --release --min-api "$MIN_SDK" --lib "$JAR" --output "$OUT/apk" @"$OUT/java-classes.txt"
+[ -f "$OUT/apk/classes.dex" ] || die "d8 made no classes.dex"
+(cd "$OUT/apk" && zip -q -r -9 "$OUT/unaligned.apk" lib classes.dex)
 
 # ---- align and sign
 APK="$OUT/rustyairsdr-$VERSION_NAME.apk"

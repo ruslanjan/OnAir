@@ -70,6 +70,38 @@ impl OnAirApp {
         self.mobile.files = None;
     }
 
+    /// Takes the answer of the file picker of Android (`crate::picker`).
+    pub(super) fn picker_poll(&mut self, ctx: &egui::Context) {
+        use crate::picker::PickFor;
+        if crate::picker::pending() {
+            // the copy of the picked file ends without an event of the window
+            ctx.request_repaint_after(std::time::Duration::from_millis(300));
+        }
+        let Some((what, answer)) = crate::picker::poll() else {
+            return;
+        };
+        match (what, answer) {
+            (_, Ok(None)) => {}
+            (_, Err(why)) => crate::filedlg::set_notice(format!("The file could not be read: {why}.")),
+            (PickFor::IqFile, Ok(Some(path))) => {
+                self.mobile.files = None;
+                self.use_file(&path);
+                self.show_phone_tab(PhoneTab::Spectrum);
+            }
+            (PickFor::Codecs, Ok(Some(path))) => {
+                let mut report = crate::codec_import::Report::default();
+                match onair_codecs::paths::user_codec_dir() {
+                    Some(to) => crate::codec_import::import_file(&path, &to, &mut report),
+                    None => report.refused.push((path.display().to_string(), "no codecs folder".into())),
+                }
+                // the copy in the files folder is not necessary after the import
+                let _ = std::fs::remove_file(&path);
+                self.codecs.rescan();
+                crate::filedlg::set_notice(report.text().unwrap_or_else(|| "These codecs are installed already.".to_owned()));
+            }
+        }
+    }
+
     /// One frame of the phone layout.
     pub(super) fn phone_ui(&mut self, ui: &mut Ui) {
         let snap = Arc::clone(&self.snap);
@@ -238,6 +270,9 @@ impl OnAirApp {
             ui.label(format!("Recordings in {}", dir.display()));
             ui.weak("Copy recordings to this folder with a file manager or from a computer.");
             again = ui.button("Read the folder again").clicked();
+            if cfg!(target_os = "android") && ui.button("Pick a file on the phone…").on_hover_text("Opens the file picker of Android. The file is copied into the folder of the app.").clicked() && !crate::picker::start(crate::picker::PickFor::IqFile) {
+                crate::filedlg::set_notice("The file picker did not open.".to_owned());
+            }
             ui.separator();
             if files.is_empty() {
                 ui.label("No recordings in this folder.");

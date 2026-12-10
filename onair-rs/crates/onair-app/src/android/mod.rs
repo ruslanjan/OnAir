@@ -14,7 +14,10 @@
 //!   layout and the touch interface (`app::mobile`).
 
 mod insets;
+mod picker;
 mod usb;
+
+pub(crate) use picker::{pick_file, take_picked};
 
 pub use android_activity::AndroidApp;
 

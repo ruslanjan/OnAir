@@ -18,6 +18,7 @@ mod cpu_windows;
 mod engine_slot;
 pub mod codec_import;
 mod filedlg;
+pub mod picker;
 mod format;
 mod panels;
 mod prefs;

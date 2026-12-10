@@ -99,5 +99,10 @@ fn import_copies_good_files_once() {
     std::fs::write(from.join("onair-codec-ambe2.so"), elf(EM_AARCH64, b"newer")).unwrap();
     assert_eq!(import_dir(&from, &to).installed, ["onair-codec-ambe2.so"]);
     assert_eq!(Report::default().text(), None);
+    // one picked file of another kind is refused with a reason
+    std::fs::write(from.join("notes.txt"), b"text").unwrap();
+    let mut one = Report::default();
+    import_file(&from.join("notes.txt"), &to, &mut one);
+    assert_eq!(one.refused.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
