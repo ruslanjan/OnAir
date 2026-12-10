@@ -14,17 +14,7 @@ const SPAN: i64 = 6; // pulse half length, symbols
 const TAB: usize = 512; // table points per symbol
 
 fn rrc(t: f64) -> f64 {
-    let a = ROLL_OFF;
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    if (t.abs() - 1.0 / (4.0 * a)).abs() < 1e-9 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
-    }
-    ((PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos())
-        / (PI * t * (1.0 - 16.0 * a * a * t * t))
+    onair_dsp::fir::rrc_pulse(t, ROLL_OFF)
 }
 
 pub(crate) fn rrc_at(t: f64) -> f64 {

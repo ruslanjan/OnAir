@@ -126,30 +126,10 @@ pub fn gfsk_pulse(tau: f64, bt: f64) -> f64 {
 
 /// Windowed-sinc low-pass taps (Hamming), cutoff `fc` as a fraction of the rate, unit DC gain.
 pub fn lowpass(n: usize, fc: f64) -> Vec<f32> {
-    let n = n.max(1);
-    let mut t: Vec<f64> = (0..n)
-        .map(|i| {
-            let x = i as f64 - (n - 1) as f64 / 2.0;
-            let s = if x == 0.0 {
-                2.0 * fc
-            } else {
-                (2.0 * std::f64::consts::PI * fc * x).sin() / (std::f64::consts::PI * x)
-            };
-            let w = if n > 1 {
-                0.54 - 0.46 * (2.0 * std::f64::consts::PI * i as f64 / (n - 1) as f64).cos()
-            } else {
-                1.0
-            };
-            s * w
-        })
-        .collect();
-    let sum: f64 = t.iter().sum();
-    if sum.abs() > 1e-12 {
-        for v in t.iter_mut() {
-            *v /= sum;
-        }
-    }
-    t.into_iter().map(|v| v as f32).collect()
+    onair_dsp::fir::sinc_lowpass(n, fc, onair_dsp::fir::SincWindow::Hamming)
+        .into_iter()
+        .map(|v| v as f32)
+        .collect()
 }
 
 /// A mixer and decimating FIR: shifts the input by `-shift_hz` and keeps every `dec`-th filtered sample. Works on any block

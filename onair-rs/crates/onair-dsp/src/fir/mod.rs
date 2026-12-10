@@ -7,6 +7,11 @@ use crate::util::Sample;
 use onair_core::Complex32;
 use std::f64::consts::PI;
 
+mod rrc;
+mod sinc;
+pub use rrc::rrc_pulse;
+pub use sinc::{SincWindow, sinc_lowpass};
+
 /// The most taps that a design function returns.
 pub const MAX_TAPS: usize = 8191;
 

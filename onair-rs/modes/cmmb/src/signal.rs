@@ -49,18 +49,7 @@ impl Default for SignalConfig {
 }
 
 fn rrc(t: f64) -> f64 {
-    use std::f64::consts::PI;
-    let a = ROLL_OFF;
-    if t.abs() < 1e-9 {
-        return 1.0 - a + 4.0 * a / PI;
-    }
-    if ((4.0 * a * t).abs() - 1.0).abs() < 1e-9 {
-        return a / 2f64.sqrt()
-            * ((1.0 + 2.0 / PI) * (PI / (4.0 * a)).sin()
-                + (1.0 - 2.0 / PI) * (PI / (4.0 * a)).cos());
-    }
-    ((PI * t * (1.0 - a)).sin() + 4.0 * a * t * (PI * t * (1.0 + a)).cos())
-        / (PI * t * (1.0 - (4.0 * a * t) * (4.0 * a * t)))
+    onair_dsp::fir::rrc_pulse(t, ROLL_OFF)
 }
 
 fn xorshift(s: &mut u32) -> u32 {

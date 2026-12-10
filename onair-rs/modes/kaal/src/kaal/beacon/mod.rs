@@ -278,16 +278,7 @@ fn slice_rrc(sps: usize) -> Vec<f64> {
     let mut t: Vec<f64> = (0..l)
         .map(|i| {
             let x = (i as f64 - (SLICE_SPAN * sps / 2) as f64) / sps as f64;
-            if x.abs() < 1e-9 {
-                1.0 - b + 4.0 * b / PI
-            } else if (x.abs() - 1.0 / (4.0 * b)).abs() < 1e-9 {
-                b / 2f64.sqrt()
-                    * ((1.0 + 2.0 / PI) * (PI / (4.0 * b)).sin()
-                        + (1.0 - 2.0 / PI) * (PI / (4.0 * b)).cos())
-            } else {
-                ((PI * x * (1.0 - b)).sin() + 4.0 * b * x * (PI * x * (1.0 + b)).cos())
-                    / (PI * x * (1.0 - (4.0 * b * x).powi(2)))
-            }
+            onair_dsp::fir::rrc_pulse(x, b)
         })
         .collect();
     let e = t.iter().map(|v| v * v).sum::<f64>().sqrt();
