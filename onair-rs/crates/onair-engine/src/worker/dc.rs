@@ -89,7 +89,7 @@ impl Worker {
             return 0.0;
         }
         let bw = registry::info(self.mode).map_or(0.0, |i| i.bandwidth);
-        if !(bw > 0.0) || bw > self.rate / 8.0 {
+        if bw.is_nan() || bw <= 0.0 || bw > self.rate / 8.0 {
             return 0.0;
         }
         let need = bw / 2.0 + GUARD_HZ.max(0.05 * bw);
