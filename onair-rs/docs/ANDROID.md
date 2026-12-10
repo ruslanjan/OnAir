@@ -57,6 +57,26 @@ Android has no file dialog for an app without Java code. The app uses one folder
 that folder; "open" works for IQ recordings (the list of **Open IQ file**). Settings, data and logs are in the internal
 storage of the app. The log also goes to `logcat` with the tag `RustyAirSDR`.
 
+## Windows
+
+In the phone layout a window (Settings, About, a panel) is a sheet over the page: it has the size of the page, its
+content scrolls, and its Close button stays on the screen. A tap on a tab of the tab row closes the sheets. The
+Settings sheet has one column and a **Close settings** button.
+
+## Voice codecs and plugins
+
+The app ships no speech codec ([`CODECS.md`](CODECS.md)). On Android there are two ways to add one. The two need a
+computer to build the file; the build helper of `CODECS.md` does not make Android files.
+
+- A plugin (a WebAssembly module, [`PLUGINS.md`](PLUGINS.md)): copy the plugin folder into
+  `Android/data/io.github.ruslanjan.rustyairsdr/files/plugins` and start the app again. This is the recommended way:
+  one plugin file runs on each system.
+- A native file `onair-codec-<id>.so` that was built for 64-bit ARM Android with the NDK: copy it into
+  `Android/data/io.github.ruslanjan.rustyairsdr/files/codecs` and start the app again. The app copies it into its
+  internal storage at the start, because Android does not load program code from the shared storage.
+
+**More > Help > Voice codecs** shows the status of each codec.
+
 ## Build
 
 Needs: the Android SDK (one platform and one build-tools version), the NDK, a JDK, `zip`, and Rust with the Android target.
@@ -107,11 +127,11 @@ For a local build, set `ANDROID_KEYSTORE` (the path of the file) and the same th
 
 ## Not tested yet (needs a phone)
 
-- The start of the app on a real phone and the OpenGL ES surface.
 - The USB permission dialog and the sample stream of an RTL-SDR through the file descriptor.
 - Sound output (cpal uses AAudio).
 - The screen keyboard in text fields.
-- The size of the system bar insets.
+- The size of the system bar insets (the app reads them from the window through JNI).
+- Plugins and native codec files from the files folder.
 
 ## Limits
 

@@ -13,6 +13,7 @@
 //! * the window is the whole screen, and the app starts with the phone
 //!   layout and the touch interface (`app::mobile`).
 
+mod insets;
 mod usb;
 
 pub use android_activity::AndroidApp;
@@ -64,7 +65,7 @@ pub(crate) fn inset_panels(ui: &mut egui::Ui) {
     let r = app.content_rect();
     let ppp = ui.ctx().pixels_per_point();
     let window_px = ui.ctx().viewport_rect().height() * ppp;
-    let (top, bottom) = insets_of(window_px, (r.top, r.bottom), ppp);
+    let (top, bottom) = insets::insets(insets_of(window_px, (r.top, r.bottom), ppp), ppp, MAX_INSET);
     if top > 0.0 {
         egui::Panel::top("android-inset-top").exact_size(top).show_separator_line(false).show(ui, |_| {});
     }
@@ -106,6 +107,36 @@ fn set_folders(dir: &Path, files: Option<&Path>) {
     let _ = std::fs::create_dir_all(&files);
     // SAFETY: as above.
     unsafe { std::env::set_var(crate::filedlg::FILES_DIR_ENV, &files) };
+    // The user cannot open the internal storage, so the plugins are read
+    // from the files folder (a plugin is data: docs/PLUGINS.md).
+    let plugins = files.join("plugins");
+    let _ = std::fs::create_dir_all(&plugins);
+    // SAFETY: as above.
+    unsafe { std::env::set_var("RUSTYAIRSDR_PLUGIN_DIR", &plugins) };
+    import_codecs(&files.join("codecs"), &dir.join("data").join("codecs"));
+}
+
+/// Copies the native codec files (`onair-codec-<id>.so`) from the files
+/// folder into the internal storage: Android does not load program code
+/// from the shared storage. Returns the number of files that were copied.
+fn import_codecs(from: &Path, to: &Path) -> usize {
+    let _ = std::fs::create_dir_all(from);
+    let Ok(list) = std::fs::read_dir(from) else {
+        return 0;
+    };
+    let mut n = 0;
+    for e in list.flatten() {
+        let name = e.file_name();
+        let text = name.to_string_lossy();
+        if !(text.starts_with("onair-codec-") && text.ends_with(".so")) {
+            continue;
+        }
+        let same = matches!((e.metadata(), std::fs::metadata(to.join(&name))), (Ok(a), Ok(b)) if a.len() == b.len() && a.modified().ok() <= b.modified().ok());
+        if !same && std::fs::create_dir_all(to).is_ok() && std::fs::copy(e.path(), to.join(&name)).is_ok() {
+            n += 1;
+        }
+    }
+    n
 }
 
 /// The Android app: sets the folders, the log and the USB service, then
@@ -118,6 +149,8 @@ pub fn android_main(app: AndroidApp) {
     crate::applog::init();
     let _ = APP.set(app.clone());
     onair_source::usbhost::set_host(Box::new(usb::AndroidUsb));
+    // the plugins (docs/PLUGINS.md), before the first use of the mode list
+    onair_plugin::install_system();
     let mut native = crate::native_options(false, None);
     native.android_app = Some(app);
     // eframe has no default folder for its settings file on Android

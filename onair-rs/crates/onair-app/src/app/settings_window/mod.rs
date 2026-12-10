@@ -10,6 +10,7 @@ use super::OnAirApp;
 use crate::settings::Settings;
 use egui::{RichText, Ui};
 
+mod phone;
 mod rows;
 mod rows_decoding;
 mod rows_more;
@@ -125,69 +126,77 @@ impl OnAirApp {
         let defaults = Settings::default();
         let w = &mut self.settings_window;
         let s = &mut self.s;
-        egui::Window::new("Settings")
-            .id(egui::Id::unique("settings-window"))
-            .open(&mut open)
-            .default_size([900.0, 560.0])
-            .resizable(true)
-            .show(ctx, |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut w.search)
-                        .id_salt("settings-search")
-                        .hint_text("Search all settings")
-                        .desired_width(f32::INFINITY),
-                );
-                ui.separator();
-                let searching = !w.search.trim().is_empty();
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(200.0);
-                        for c in Category::ALL {
-                            let changed = rows.iter().filter(|r| r.cat == c && (r.differs)(s, &defaults)).count();
-                            let label = if changed > 0 { format!("{}  ({changed})", c.name()) } else { c.name().to_owned() };
-                            if ui.selectable_label(!searching && w.cat == c, label).clicked() {
-                                w.cat = c;
-                                w.search.clear();
-                            }
-                        }
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        let shown: Vec<&Row> =
-                            if searching { search(&rows, &w.search) } else { rows.iter().filter(|r| r.cat == w.cat).collect() };
-                        if !searching && ui.button("Reset this page").clicked() {
-                            reset_page(s, w.cat);
-                        }
-                        egui::ScrollArea::vertical().id_salt("settings-rows").show(ui, |ui| {
-                            egui::Grid::new("settings-grid").num_columns(2).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {
-                                if shown.is_empty() {
-                                    ui.weak("No setting matches");
-                                    ui.end_row();
-                                }
-                                for r in shown {
-                                    let mark = if (r.differs)(s, &defaults) { " *" } else { "" };
-                                    let label = if searching {
-                                        format!("{}: {}{mark}", r.cat.name(), r.label)
-                                    } else {
-                                        format!("{}{mark}", r.label)
-                                    };
-                                    ui.label(label);
-                                    ui.push_id(r.label, |ui| (r.ui)(ui, s));
-                                    ui.end_row();
-                                }
-                            });
-                        });
-                    });
-                });
-                ui.separator();
-                ui.label(
-                    RichText::new("* marks a setting that differs from its default. Changes apply at once and are saved.").weak().small(),
-                );
-            });
+        let phone = crate::widgets::sheet::area(ctx).is_some();
+        let mut close = false;
+        let window = egui::Window::new("Settings").id(egui::Id::unique("settings-window")).open(&mut open).default_size([900.0, 560.0]).resizable(true);
+        crate::widgets::sheet::sheet(ctx, window).show(ctx, |ui| {
+            if phone {
+                close = phone::body(ui, w, s, &rows, &defaults);
+            } else {
+                body(ui, w, s, &rows, &defaults);
+            }
+        });
+        open &= !close;
         if !open {
             self.settings_window.open = false;
         }
     }
+}
+
+/// The content of the window in the desktop layout.
+fn body(ui: &mut Ui, w: &mut SettingsWindow, s: &mut Settings, rows: &[Row], defaults: &Settings) {
+    ui.add(
+        egui::TextEdit::singleline(&mut w.search)
+            .id_salt("settings-search")
+            .hint_text("Search all settings")
+            .desired_width(f32::INFINITY),
+    );
+    ui.separator();
+    let searching = !w.search.trim().is_empty();
+    ui.horizontal_top(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(200.0);
+            for c in Category::ALL {
+                let changed = rows.iter().filter(|r| r.cat == c && (r.differs)(s, defaults)).count();
+                let label = if changed > 0 { format!("{}  ({changed})", c.name()) } else { c.name().to_owned() };
+                if ui.selectable_label(!searching && w.cat == c, label).clicked() {
+                    w.cat = c;
+                    w.search.clear();
+                }
+            }
+        });
+        ui.separator();
+        ui.vertical(|ui| {
+            let shown: Vec<&Row> =
+                if searching { search(rows, &w.search) } else { rows.iter().filter(|r| r.cat == w.cat).collect() };
+            if !searching && ui.button("Reset this page").clicked() {
+                reset_page(s, w.cat);
+            }
+            egui::ScrollArea::vertical().id_salt("settings-rows").show(ui, |ui| {
+                egui::Grid::new("settings-grid").num_columns(2).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {
+                    if shown.is_empty() {
+                        ui.weak("No setting matches");
+                        ui.end_row();
+                    }
+                    for r in shown {
+                        let mark = if (r.differs)(s, defaults) { " *" } else { "" };
+                        let label = if searching {
+                            format!("{}: {}{mark}", r.cat.name(), r.label)
+                        } else {
+                            format!("{}{mark}", r.label)
+                        };
+                        ui.label(label);
+                        ui.push_id(r.label, |ui| (r.ui)(ui, s));
+                        ui.end_row();
+                    }
+                });
+            });
+        });
+    });
+    ui.separator();
+    ui.label(
+        RichText::new("* marks a setting that differs from its default. Changes apply at once and are saved.").weak().small(),
+    );
 }
 
 /// Put the settings of a category back to their defaults.

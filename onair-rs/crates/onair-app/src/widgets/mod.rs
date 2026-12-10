@@ -16,6 +16,7 @@ pub mod mode_picker;
 pub mod outputs;
 pub mod radio_settings;
 pub mod region;
+pub mod sheet;
 pub mod source;
 pub mod spectrum;
 pub mod phone_bar;

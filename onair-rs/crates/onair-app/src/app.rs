@@ -396,6 +396,7 @@ impl eframe::App for OnAirApp {
         if self.mobile.on {
             self.phone_ui(ui);
         } else {
+            crate::widgets::sheet::set_area(&ctx, None);
             Panel::top("menu-bar").show(ui, |ui| self.menu(ui));
             Panel::top("workspace-tabs").show(ui, |ui| workspace_tabs(ui, &mut self.s));
             self.extras.panel_top = ui.available_rect_before_wrap().top();

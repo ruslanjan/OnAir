@@ -162,7 +162,8 @@ impl OnAirApp {
 /// The user's station: call sign, position, height. The engine gives it to
 /// the receivers; the platform panels read it.
 pub(super) fn station_window(ctx: &egui::Context, open: &mut bool, st: &mut Station, streamer: bool) {
-    egui::Window::new("Station").id(egui::Id::unique("station-window")).open(open).resizable(false).show(ctx, |ui| {
+    let window = egui::Window::new("Station").id(egui::Id::unique("station-window")).open(open).resizable(false);
+    crate::widgets::sheet::sheet(ctx, window).show(ctx, |ui| {
         if streamer {
             ui.weak("Streamer mode hides the call sign and the position.\nTurn it off in File > Streamer mode to see and change them.");
             return;

@@ -60,6 +60,16 @@ impl OnAirApp {
         self.s.workspace = Workspace::Rx;
     }
 
+    /// Closes the windows (the sheets of the phone layout).
+    fn close_sheets(&mut self) {
+        self.about_open = false;
+        self.station_open = false;
+        self.settings_window.open = false;
+        self.codecs_window.open = false;
+        self.s.open_panels.clear();
+        self.mobile.files = None;
+    }
+
     /// One frame of the phone layout.
     pub(super) fn phone_ui(&mut self, ui: &mut Ui) {
         let snap = Arc::clone(&self.snap);
@@ -89,7 +99,10 @@ impl OnAirApp {
             .inner;
         if let Some(t) = picked {
             self.show_phone_tab(t);
+            self.close_sheets();
         }
+        // the windows are sheets over the page (`widgets::sheet`)
+        crate::widgets::sheet::set_area(ui.ctx(), Some(ui.available_rect_before_wrap()));
         egui::CentralPanel::default().show(ui, |ui| {
             if self.s.workspace != Workspace::Rx {
                 self.workspace_page(ui);

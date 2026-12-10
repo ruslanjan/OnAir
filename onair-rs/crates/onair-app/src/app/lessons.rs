@@ -116,7 +116,8 @@ impl OnAirApp {
         let mut listen = false;
         let p = &mut self.s.prefs;
         let note = &self.extras.lessons.note;
-        egui::Window::new("Setup and lessons").id(egui::Id::unique("lessons-window")).open(&mut open).default_size([520.0, 360.0]).default_pos([420.0, 170.0]).show(ctx, |ui| {
+        let window = egui::Window::new("Setup and lessons").id(egui::Id::unique("lessons-window")).open(&mut open).default_size([520.0, 360.0]).default_pos([420.0, 170.0]);
+        crate::widgets::sheet::sheet(ctx, window).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("Get me listening").on_hover_text("Select a source, FM broadcast and the sound, then start the receiver").clicked() {
                     listen = true;

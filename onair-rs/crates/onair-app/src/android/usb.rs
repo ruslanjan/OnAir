@@ -27,7 +27,7 @@ const PERMISSION_ACTION: &str = "io.github.ruslanjan.rustyairsdr.USB_PERMISSION"
 pub struct AndroidUsb;
 
 /// Runs `f` with the JNI environment of this thread and the activity.
-fn with_env<R>(f: impl for<'j> FnOnce(&mut Env<'j>, &JObject<'j>) -> JResult<R>) -> Result<R, String> {
+pub(super) fn with_env<R>(f: impl for<'j> FnOnce(&mut Env<'j>, &JObject<'j>) -> JResult<R>) -> Result<R, String> {
     let ctx = ndk_context::android_context();
     if ctx.vm().is_null() || ctx.context().is_null() {
         return Err("the Android activity is not available".to_owned());
@@ -47,7 +47,7 @@ fn with_env<R>(f: impl for<'j> FnOnce(&mut Env<'j>, &JObject<'j>) -> JResult<R>)
         }
         r
     })
-    .map_err(|e: jni::errors::Error| format!("Android USB service: {e}"))
+    .map_err(|e: jni::errors::Error| format!("Android service: {e}"))
 }
 
 /// A Java `String` result as text (`None` for null or an error).

@@ -47,10 +47,8 @@ impl CodecsWindow {
     /// changes when the user sets another one (the codecs are searched again).
     pub fn show(&mut self, ctx: &Context, codecs: &Codecs, extra: &mut String) {
         let mut open = self.open;
-        egui::Window::new("Voice codecs")
-            .id(Id::unique("voice-codecs-window"))
-            .open(&mut open)
-            .default_width(720.0)
+        let window = egui::Window::new("Voice codecs").id(Id::unique("voice-codecs-window")).open(&mut open).default_width(720.0);
+        super::sheet::sheet(ctx, window)
             .show(ctx, |ui| self.body(ui, codecs, extra));
         self.open = open;
     }
