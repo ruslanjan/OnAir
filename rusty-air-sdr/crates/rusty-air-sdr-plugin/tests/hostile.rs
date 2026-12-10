@@ -128,6 +128,17 @@ fn files_that_are_not_plugins_are_refused() {
             .unwrap_or_default()
     };
     assert_eq!(load("good", &mode_manifest("good"), Some(&ok)), "");
+    // a plugin made for OnAir SDR: the module `onair` and the `onair_*` exports
+    let legacy = common::wat_module(
+        &format!("{}{}", common::IMPORTS, r#"
+  (memory (export "memory") 2)
+  (func (export "rusty_air_sdr_abi") (result i32) (i32.const 1))
+  (func (export "rusty_air_sdr_alloc") (param i32) (result i32) (i32.const 4096))
+  (func (export "rusty_air_sdr_mode_open") (param i32 f64) (result i32) (i32.const 0))
+  (func (export "rusty_air_sdr_mode_process") (param i32 i32))"#)
+        .replace("rusty_air_sdr", "onair"),
+    );
+    assert_eq!(load("legacy", &mode_manifest("legacy"), Some(&legacy)), "");
     assert!(load("a", &mode_manifest("a"), Some(b"not wasm")).contains("not valid"));
     assert!(load("b", &mode_manifest("b"), None).contains("p.wasm"));
     assert!(load("c", "abi = 2\nid = \"c\"\n", None).contains("abi = 2"));
