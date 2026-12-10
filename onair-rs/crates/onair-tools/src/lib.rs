@@ -26,6 +26,7 @@ pub mod protolab;
 pub mod rfi;
 pub mod selfcal;
 pub mod signallab;
+pub mod ssbconv;
 pub mod util;
 
 pub use capture::{CaptureBuffer, CaptureKind, CaptureTap, IqClip};
