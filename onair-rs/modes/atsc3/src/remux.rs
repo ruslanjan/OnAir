@@ -400,3 +400,5 @@ pub use parse_media::*;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trun_tests;
