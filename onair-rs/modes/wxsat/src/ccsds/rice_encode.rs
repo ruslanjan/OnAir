@@ -130,7 +130,9 @@ pub fn rice_encode(input: &[u16], p: &RiceParams) -> Vec<u8> {
             }
             b += 1;
         }
-        bw.align();
+        if p.byte_align_rsi {
+            bw.align();
+        }
         start += rsi_b * j;
     }
     bw.out

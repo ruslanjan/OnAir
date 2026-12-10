@@ -3159,6 +3159,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-wxsat",
  "rustfft",
 ]
 
@@ -3657,6 +3658,7 @@ dependencies = [
  "log",
  "onair-core",
  "onair-dsp",
+ "onair-mode-wxsat",
  "rustfft",
 ]
 
