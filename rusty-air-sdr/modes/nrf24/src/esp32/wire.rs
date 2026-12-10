@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! The ESP32 serial wire protocol, version 1 (port of
-//! `firmware/esp32/rusty_air_sdr_esp32/rusty_air_sdr_wire.h`; the firmware is unchanged).
+//! `firmware/esp32/onair_esp32/onair_wire.h`; the firmware is unchanged).
 //!
 //! Frame: `0xA5 | len (u16 LE, payload bytes) | type | seq | payload | crc (u16 LE)`,
 //! crc = CRC-16/CCITT-FALSE over len, type, seq and payload. A receiver that

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 //! OnAir modes: Plugins. The C++ app loads native shared libraries through a C ABI
-//! (core/src/plugin, sdk/include/rusty_air_sdr_plugin.h), or runs them in a helper process. This port
+//! (core/src/plugin, sdk/include/onair_plugin.h), or runs them in a helper process. This port
 //! runs every plugin as a separate program that speaks JSON lines on stdin / stdout (the protocol
 //! is in README.md): no foreign code in the program, no `unsafe`, and a plugin that crashes or
 //! hangs takes nothing down with it.

@@ -28,7 +28,12 @@ pub fn about_window(ctx: &Context, open: &mut bool) {
     super::sheet::sheet(ctx, window)
         .show(ctx, |ui| {
             let lines = about_lines();
-            ui.heading(RichText::new(&lines[0]).strong());
+            ui.horizontal(|ui| {
+                if let Some(logo) = crate::logo::texture(ui.ctx()) {
+                    ui.add(egui::Image::new(&logo).fit_to_exact_size(egui::vec2(56.0, 56.0)));
+                }
+                ui.heading(RichText::new(&lines[0]).strong());
+            });
             ui.label("A separate Rust fork of OnAir: egui user interface, rustfft signal processing, one engine thread.");
             ui.horizontal(|ui| {
                 ui.hyperlink_to("Project", rusty_air_sdr_core::FORK_URL);

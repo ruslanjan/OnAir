@@ -200,7 +200,7 @@ pub fn access_hint(e: &OpenError, radio: &str) -> String {
     match e.kind {
         Some(K::Busy) => format!("another program (or a kernel driver) has the {radio}; close it"),
         Some(K::PermissionDenied) => format!(
-            "no access: install the udev rules (packaging/linux/60-rusty-air-sdr-sdr.rules) and plug the {radio} in again"
+            "no access: install the udev rules (legacy/packaging/linux/60-onair-sdr.rules) and plug the {radio} in again"
         ),
         Some(K::Disconnected | K::NotFound) => {
             format!("the {radio} went away; plug it in again")

@@ -19,7 +19,8 @@ PIN_COMMIT="a3c7bbdae9eb21cbfab57006c1a5daca7bdcba7f"
 # For RustyAirSDR on an Android phone:  --android  builds the plug-ins for 64-bit ARM Android with the Android NDK
 # (set ANDROID_NDK_HOME to its folder) into ./rusty-air-sdr-codecs-android/ and makes rusty-air-sdr-codecs-android.zip; import the zip in the
 # app: More > Help > Voice codecs > Import .so or .zip (rusty-air-sdr/docs/CODECS.md, "Build the plug-ins for Android").
-ARG_IDS=""; ARG_YES=""; ARG_SRC=""; ARG_OUT=""; ARG_WEB=""; ARG_ANDROID=""
+# TETRAPOL:  --tetrapol-src <onair_codec_tetrapol.c, its folder, or the zip of the OnAir SDR codec set>  (see extra-codecs.sh).
+ARG_IDS=""; ARG_YES=""; ARG_SRC=""; ARG_OUT=""; ARG_WEB=""; ARG_ANDROID=""; ARG_TETRAPOL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --ids) ARG_IDS="$2"; shift 2 ;;
@@ -28,7 +29,8 @@ while [ $# -gt 0 ]; do
     --out) ARG_OUT="$2"; shift 2 ;;
     --web) ARG_WEB="yes"; shift ;;
     --android) ARG_ANDROID="yes"; shift ;;
-    -h|--help) sed -n 2,5p "$0"; echo "Options: --ids all|\"tetra ambe2 ...\"  --yes  --src DIR  --out DIR  --web  --android"; exit 0 ;;
+    --tetrapol-src) ARG_TETRAPOL="$2"; shift 2 ;;
+    -h|--help) sed -n 2,5p "$0"; echo "Options: --ids all|\"tetra ambe2 ...\"  --yes  --src DIR  --out DIR  --web  --android  --tetrapol-src FILE|DIR|ZIP"; exit 0 ;;
     *) echo "unknown option: $1"; exit 1 ;;
   esac
 done
@@ -38,8 +40,8 @@ WRAPPER="$HERE/rusty_air_sdr_codec_wrapper.c"
 
 OS="$(uname -s)"
 case "$OS" in
-  Darwin) EXT="dylib"; OUTDIR="$HOME/Library/Application Support/RustyAirSDR/codecs"; SHARED="-dynamiclib" ;;
-  Linux)  EXT="so";    OUTDIR="${XDG_DATA_HOME:-$HOME/.local/share}/rustyairsdr/codecs"; SHARED="-shared" ;;
+  Darwin) EXT="dylib"; OUTDIR="$HOME/Library/Application Support/OnAir/codecs"; SHARED="-dynamiclib" ;;
+  Linux)  EXT="so";    OUTDIR="${XDG_DATA_HOME:-$HOME/.local/share}/onair/codecs"; SHARED="-shared" ;;
   *) echo "This script is for macOS and Linux. On Windows use build-codecs.ps1."; exit 1 ;;
 esac
 if [ -n "$ARG_WEB" ]; then   # the browser: WebAssembly modules, imported in the app (nothing is copied into a system folder)
@@ -47,6 +49,8 @@ if [ -n "$ARG_WEB" ]; then   # the browser: WebAssembly modules, imported in the
 fi
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+# shellcheck source=tools/codec-builder/extra-codecs.sh
+. "$HERE/extra-codecs.sh" || die "extra-codecs.sh not found next to this script ($HERE). Use the whole tools/codec-builder folder."
 
 CCBIN="cc"; CMAKE_ANDROID=""; ANDROID_API=26   # Android 8.0, the oldest system of the RustyAirSDR app
 if [ -n "$ARG_ANDROID" ]; then   # the phone: 64-bit ARM libraries, built with the NDK and imported in the app
@@ -89,21 +93,38 @@ echo "  ambe2  AMBE+2 for DMR, NXDN, dPMR"
 echo "  ambe   AMBE for D-STAR"
 echo "  imbe   IMBE for P25"
 echo "  ysf    Yaesu System Fusion (only the 7-byte V/D mode 2 frames)"
-echo "Not made by this helper: aeroambe (legacy/tools/addons/aeroambe, rusty-air-sdr/docs/CODECS.md), iridium and tetrapol (no source in OnAir: bring your own plug-in)."
+if [ -z "$ARG_WEB" ]; then
+echo "  aeroambe  Inmarsat Aero voice"
+echo "  iridium   Iridium voice"
+echo "  tetrapol  TETRAPOL voice (only with --tetrapol-src: its decoder file is not in this repository)"
+fi
 echo
 if [ -n "$ARG_IDS" ]; then CHOICE="$ARG_IDS"; else
 printf 'Which ones? Type ids separated by spaces, or "all": '
 read -r CHOICE
 fi
-[ "$CHOICE" = "all" ] && CHOICE="tetra ambe2 ambe imbe ysf"
-LIST=""
+if [ "$CHOICE" = "all" ]; then
+  CHOICE="tetra ambe2 ambe imbe ysf"
+  if [ -z "$ARG_WEB" ]; then
+    CHOICE="$CHOICE aeroambe iridium"
+    if [ -n "$ARG_TETRAPOL" ]; then CHOICE="$CHOICE tetrapol"; else echo "(tetrapol is not in \"all\": no --tetrapol-src was given)"; fi
+  fi
+fi
+LIST=""; EXTRA=""   # LIST: the plug-ins that use mbelib-neo. EXTRA: the others (extra-codecs.sh)
 for id in $CHOICE; do
   case "$id" in
     tetra|ambe2|ambe|imbe|ysf) LIST="$LIST $id" ;;
+    aeroambe|iridium|tetrapol)
+      [ -z "$ARG_WEB" ] || die "$id cannot be built for the browser by this helper"
+      if [ "$id" = "tetrapol" ]; then
+        [ -n "$ARG_TETRAPOL" ] || die "tetrapol needs --tetrapol-src <onair_codec_tetrapol.c, its folder, or the zip of the OnAir SDR codec set>"
+        tetrapol_find || die "onair_codec_tetrapol.c was not found in: $ARG_TETRAPOL"
+      fi
+      EXTRA="$EXTRA $id" ;;
     *) die "unknown plug-in id: $id" ;;
   esac
 done
-[ -n "$LIST" ] || die "nothing chosen"
+[ -n "$LIST$EXTRA" ] || die "nothing chosen"
 
 cat <<EOF
 
@@ -112,13 +133,16 @@ IMPORTANT, please read.
  - Building and using them is your own choice and your own responsibility. Check the rules where you live,
    including the rules on listening to radio traffic. RustyAirSDR never decodes encrypted calls.
  - RustyAirSDR does not include, download or link these codecs, and the RustyAirSDR project hosts no codec files.
- - If you continue, THIS script (running on your computer, at your request) will download the source of mbelib-neo from
-   $REPO_URL
-   at commit $PIN_COMMIT. That source is GPL-2.0-or-later: you get it from its authors under their licence.
- - It will then compile it on your computer and copy the plug-in files into:
+ - If you continue, THIS script (running on your computer, at your request) will download source code from its authors,
+   under their licence, then compile it on your computer and copy the plug-in files into:
    $OUTDIR
- - Chosen plug-ins:$LIST
+ - Chosen plug-ins:$LIST$EXTRA
 EOF
+if [ -n "$LIST" ]; then
+  echo " -$LIST: the script will download mbelib-neo from $REPO_URL"
+  echo "   at commit $PIN_COMMIT (GPL-2.0-or-later)."
+fi
+for id in $EXTRA; do extra_notice "$id"; done
 echo
 if [ -n "$ARG_YES" ]; then ANSWER="yes"; echo "(--yes given: notice accepted)"; else
 printf 'Type yes to continue (anything else stops here, nothing is downloaded): '
@@ -127,8 +151,11 @@ fi
 [ "$ANSWER" = "yes" ] || { echo "Stopped. Nothing was downloaded."; exit 0; }
 
 MISSING=""
-if [ -n "$ARG_WEB" ]; then need cmake; need emcc; need emcmake; elif [ -n "$ARG_ANDROID" ]; then need cmake; else need cmake; need cc; fi
-[ -n "$ARG_SRC" ] || need git
+if [ -n "$ARG_WEB" ]; then need cmake; need emcc; need emcmake; elif [ -n "$ARG_ANDROID" ]; then [ -z "$LIST" ] || need cmake; else [ -z "$LIST" ] || need cmake; need cc; fi
+NEEDGIT=""
+[ -n "$LIST" ] && [ -z "$ARG_SRC" ] && NEEDGIT="yes"
+case " $EXTRA " in *" aeroambe "*|*" iridium "*) NEEDGIT="yes" ;; esac
+[ -z "$NEEDGIT" ] || need git
 if [ -n "$MISSING" ]; then
   echo "Missing tools:$MISSING"
   [ -n "$ARG_WEB" ] && echo "emcc and emcmake come with the Emscripten SDK: https://emscripten.org/docs/getting_started/downloads.html (then: source emsdk_env.sh)."
@@ -142,6 +169,9 @@ fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/rusty-air-sdr-codecs.XXXXXX")" || die "cannot make a work folder"
 echo "Work folder: $WORK (you can delete it afterwards)"
 
+mkdir -p "$OUTDIR" || die "cannot make $OUTDIR"
+DONE=""
+if [ -n "$LIST" ]; then   # the plug-ins that use mbelib-neo
 if [ -n "$ARG_SRC" ]; then
   [ -f "$ARG_SRC/CMakeLists.txt" ] || die "--src $ARG_SRC is not an mbelib-neo source folder"
   echo "Using the mbelib-neo source you gave: $ARG_SRC (nothing is downloaded)"
@@ -168,8 +198,6 @@ VER="$(find "$WORK/build" -name version.h -path '*mbelib-neo*' | head -n 1)"
 [ -n "$VER" ] || die "generated version.h not found in $WORK/build"
 GENINC="$(dirname "$(dirname "$VER")")"
 
-mkdir -p "$OUTDIR" || die "cannot make $OUTDIR"
-DONE=""
 for id in $LIST; do
   OUT="$WORK/rusty-air-sdr-codec-$id.$EXT"
   UPPER="$(echo "$id" | tr '[:lower:]' '[:upper:]')"
@@ -190,6 +218,8 @@ for id in $LIST; do
     tail -n 20 "$WORK/cc-$id.log"; echo "  plug-in $id failed (see above)"
   fi
 done
+fi
+for id in $EXTRA; do build_extra "$id"; done
 
 echo
 if [ -n "$DONE" ]; then

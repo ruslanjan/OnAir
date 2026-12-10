@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors -->
 <!--
-  The icon of RustyAirSDR (this fork's own drawing, not the OnAir logo): a spectrum
+  The icon of RustyAirSDR (this fork's own drawing, not the OnAir logo; the same as assets/logo.svg): a spectrum
   with one signal, in the colours of the app. The picture is inside the middle 66 of
   the 108 units, as an adaptive icon needs.
 -->

@@ -250,7 +250,7 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
                 ui.weak("none found").on_hover_text(if cfg!(windows) {
                     "Plug the dongle in. On Windows, install the WinUSB driver for it with Zadig."
                 } else {
-                    "Plug the dongle in. On Linux, install the udev rules (packaging/linux/60-rusty-air-sdr-sdr.rules)."
+                    "Plug the dongle in. On Linux, install the udev rules (legacy/packaging/linux/60-onair-sdr.rules)."
                 });
             }
         }

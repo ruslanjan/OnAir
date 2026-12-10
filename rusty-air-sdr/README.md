@@ -1,5 +1,7 @@
 # RustyAirSDR: the Rust port (rusty-air-sdr)
 
+<img src="assets/logo-256.png" width="96" alt="The logo of RustyAirSDR">
+
 The code of RustyAirSDR, a separate Rust fork of OnAir SDR. Bug reports: https://github.com/ruslanjan/RustyAirSDR/issues.
 
 A Rust port of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.

@@ -106,7 +106,7 @@ misbehave on purpose.
 
 ## Not ported
 
-* Native plugins: the C ABI (`sdk/include/rusty_air_sdr_plugin.h`), `dlopen` loading, the in-process watchdog and safe mode, and the
+* Native plugins: the C ABI (`sdk/include/onair_plugin.h`), `dlopen` loading, the in-process watchdog and safe mode, and the
   binary helper protocol. C++ plugins do not run here; they need a small wrapper program speaking the protocol above.
 * The manager screen: installed and bundled plugin list, `manifest.json` reading and validation, enable / disable, the
   permission prompt (network, filesystem, audio-out, record, spawn-process), `.onairplugin` zip packages, the signed Store,

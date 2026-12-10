@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors -->
+<!-- The logo of RustyAirSDR (this fork's own drawing, not the OnAir logo): a spectrum with one signal
+     and the tuned frequency, in the colours of the app. The Android icon is the same drawing
+     (android/res/drawable/ic_launcher_foreground.xml). The PNG and ICO files beside this file are
+     made from it: tools/make_logo.sh. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="15 13 78 78" width="512" height="512">
+  <rect x="15" y="13" width="78" height="78" rx="17" fill="#12171D"/>
+  <path d="M26,76 L82,76" fill="none" stroke="#5A6B7D" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M26,68 L33,66 L38,69 L43,64 L47,58 L50,44 L54,30 L58,44 L61,58 L65,64 L70,68 L76,65 L82,68" fill="none" stroke="#4FC3F7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M54,24 L54,76" fill="none" stroke="#FF7043" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

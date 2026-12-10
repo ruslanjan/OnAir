@@ -92,3 +92,7 @@ ndk-context = "0.1"
 # The same crate that winit uses: it gives the type of the Android app.
 android-activity = { version = "0.6", features = ["native-activity"] }
 libc = "0.2"
+
+# The icon of the Windows program file (build.rs).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1.34"
