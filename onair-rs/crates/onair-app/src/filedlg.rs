@@ -43,7 +43,7 @@ pub fn take_notice() -> Option<String> {
 }
 
 #[cfg(any(target_os = "android", test))]
-fn set_notice(text: String) {
+pub(crate) fn set_notice(text: String) {
     if let Ok(mut n) = NOTICE.lock() {
         *n = Some(text);
     }

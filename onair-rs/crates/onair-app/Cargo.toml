@@ -15,6 +15,7 @@ onair-source.workspace = true
 # The crates of the platform packages (docs/PLATFORM_PLAN.md). Each package
 # shows its features through its own file in src/panels/.
 onair-store.workspace = true
+miniz_oxide.workspace = true
 onair-scan.workspace = true
 onair-remote.workspace = true
 onair-geo.workspace = true

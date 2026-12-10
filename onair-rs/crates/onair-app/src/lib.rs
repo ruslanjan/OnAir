@@ -16,6 +16,7 @@ mod dock;
 #[cfg(windows)]
 mod cpu_windows;
 mod engine_slot;
+pub mod codec_import;
 mod filedlg;
 mod format;
 mod panels;

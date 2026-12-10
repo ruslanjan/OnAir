@@ -58,6 +58,14 @@ impl CodecsWindow {
             "The digital voice modes play sound through speech codec plug-ins that you build yourself \
              (onair-codec-<id>, the same files as the C++ OnAir). OnAir does not include, download or ship them.",
         );
+        if cfg!(target_os = "android")
+            && let Some(dir) = crate::filedlg::files_dir()
+        {
+            ui.label(format!(
+                "On this phone: copy the files onair-codec-<id>.so (built for Android, arm64-v8a), or a .zip of them, into {} and start the app again. The app checks each file and installs it.",
+                dir.join("codecs").display()
+            ));
+        }
         ui.add_space(4.0);
         let states = codecs.states();
         ScrollArea::vertical().max_height(260.0).show(ui, |ui| {

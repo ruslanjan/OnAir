@@ -113,30 +113,12 @@ fn set_folders(dir: &Path, files: Option<&Path>) {
     let _ = std::fs::create_dir_all(&plugins);
     // SAFETY: as above.
     unsafe { std::env::set_var("RUSTYAIRSDR_PLUGIN_DIR", &plugins) };
-    import_codecs(&files.join("codecs"), &dir.join("data").join("codecs"));
-}
-
-/// Copies the native codec files (`onair-codec-<id>.so`) from the files
-/// folder into the internal storage: Android does not load program code
-/// from the shared storage. Returns the number of files that were copied.
-fn import_codecs(from: &Path, to: &Path) -> usize {
-    let _ = std::fs::create_dir_all(from);
-    let Ok(list) = std::fs::read_dir(from) else {
-        return 0;
-    };
-    let mut n = 0;
-    for e in list.flatten() {
-        let name = e.file_name();
-        let text = name.to_string_lossy();
-        if !(text.starts_with("onair-codec-") && text.ends_with(".so")) {
-            continue;
-        }
-        let same = matches!((e.metadata(), std::fs::metadata(to.join(&name))), (Ok(a), Ok(b)) if a.len() == b.len() && a.modified().ok() <= b.modified().ok());
-        if !same && std::fs::create_dir_all(to).is_ok() && std::fs::copy(e.path(), to.join(&name)).is_ok() {
-            n += 1;
-        }
+    // the codec files that the user put into the files folder (`codec_import`)
+    let from = files.join("codecs");
+    let _ = std::fs::create_dir_all(&from);
+    if let Some(text) = crate::codec_import::import_dir(&from, &dir.join("data").join("codecs")).text() {
+        crate::filedlg::set_notice(text);
     }
-    n
 }
 
 /// The Android app: sets the folders, the log and the USB service, then

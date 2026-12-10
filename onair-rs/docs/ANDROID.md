@@ -71,9 +71,17 @@ computer to build the file; the build helper of `CODECS.md` does not make Androi
 - A plugin (a WebAssembly module, [`PLUGINS.md`](PLUGINS.md)): copy the plugin folder into
   `Android/data/io.github.ruslanjan.rustyairsdr/files/plugins` and start the app again. This is the recommended way:
   one plugin file runs on each system.
-- A native file `onair-codec-<id>.so` that was built for 64-bit ARM Android with the NDK: copy it into
-  `Android/data/io.github.ruslanjan.rustyairsdr/files/codecs` and start the app again. The app copies it into its
-  internal storage at the start, because Android does not load program code from the shared storage.
+- Native files, as the upstream Android app accepts them: `onair-codec-<id>.so` files that were built for 64-bit ARM
+  Android with the NDK, or a `.zip` of them. Copy the files or the zip into
+  `Android/data/io.github.ruslanjan.rustyairsdr/files/codecs` and start the app again. At the start the app checks each
+  library (the name, 64-bit ARM, built for Android and not for desktop Linux) and copies the good ones read-only into
+  its internal storage, because Android does not load program code from the shared storage. A line at the bottom of
+  the screen tells which files were installed and which were refused, with the reason. Other files in a zip are
+  ignored.
+
+Differences from the upstream app: there is no file picker (the APK has no Java code), so the files go into the folder
+above; a computer on the USB cable can always write there, and some file managers on the phone cannot. RustyAirSDR
+loads only the `onair-codec-<id>.so` plug-ins: it does not load `libmbe.so` or `libmbe-neo.so` directly.
 
 **More > Help > Voice codecs** shows the status of each codec.
 

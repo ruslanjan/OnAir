@@ -3108,6 +3108,7 @@ dependencies = [
  "jni",
  "libc",
  "log",
+ "miniz_oxide 0.8.9",
  "ndk-context",
  "onair-audio",
  "onair-codecs",
