@@ -5,10 +5,13 @@
 //! Port of `core/src/ais/ais_rx.cpp`, `ais_phy.cpp` and `ais_gen.cpp`. The
 //! frame and message layers come from `onair_proto`.
 
+mod collide;
 mod phy;
 mod rx;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_collide;
 mod tx;
 
 use crate::ModeDef;
