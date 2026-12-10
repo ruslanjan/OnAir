@@ -7,9 +7,10 @@
 use crate::codec::WasmDecoder;
 use crate::manifest::{self, MAX_MANIFEST, Manifest};
 use crate::mode::WasmReceiver;
-use crate::paths::{PluginDir, system_dirs};
+use crate::paths::{PluginDir, system_dirs, user_plugin_dir};
 use crate::runtime::{Code, MAX_WASM};
 use crate::slots;
+use crate::state::State;
 use onair_core::codec::{SpeechCodecs, SpeechDecoder};
 use onair_core::extend::SignatureDef;
 use onair_core::{ModeDef, extend};
@@ -31,12 +32,25 @@ pub struct Rejected {
     pub why: String,
 }
 
+/// A plugin folder that the user's state told the program not to load.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Skipped {
+    pub dir: PathBuf,
+    /// The manifest; the WebAssembly file was not read.
+    pub manifest: Manifest,
+    pub why: &'static str,
+}
+
 /// All plugins of this run.
 #[derive(Default)]
 pub struct PluginSet {
     pub dirs: Vec<PluginDir>,
     pub plugins: Vec<Plugin>,
     pub rejected: Vec<Rejected>,
+    /// The plugins that are disabled, or all plugins in safe mode.
+    pub skipped: Vec<Skipped>,
+    /// The state that was used for the load.
+    pub state: State,
     /// Notes for the user (for example a mode that the mode list refused).
     pub notes: Vec<String>,
 }
@@ -103,24 +117,53 @@ impl Plugin {
 impl PluginSet {
     /// Loads each plugin folder of `dirs`. A plugin id that was found in an earlier folder wins.
     pub fn load(dirs: Vec<PluginDir>) -> PluginSet {
+        PluginSet::load_with(dirs, State::default())
+    }
+
+    /// Loads each plugin folder of `dirs`, but not the plugins that `state`
+    /// disables (in safe mode: no plugin). Those are in `skipped`.
+    pub fn load_with(dirs: Vec<PluginDir>, state: State) -> PluginSet {
         let mut set = PluginSet {
             dirs,
+            state,
             ..PluginSet::default()
         };
         for d in set.dirs.clone() {
-            let Ok(entries) = std::fs::read_dir(&d.path) else {
-                continue;
-            };
-            let mut folders: Vec<PathBuf> = entries
-                .filter_map(|e| e.ok().map(|e| e.path()))
-                .filter(|p| p.join("plugin.toml").is_file())
-                .collect();
-            folders.sort();
-            for dir in folders.into_iter().take(256) {
-                set.add(&dir);
+            for dir in crate::manage::plugin_folders(&d.path).into_iter().take(256) {
+                if !set.skip(&dir) {
+                    set.add(&dir);
+                }
             }
         }
         set
+    }
+
+    /// True when the state says that this folder is not loaded.
+    fn skip(&mut self, dir: &Path) -> bool {
+        if !self.state.safe_mode && self.state.disabled.is_empty() {
+            return false;
+        }
+        // A manifest that cannot be read goes to `add`, which gives the reason.
+        let Some(manifest) = read_limited(&dir.join("plugin.toml"), MAX_MANIFEST)
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .and_then(|t| manifest::parse(&t).ok())
+        else {
+            return false;
+        };
+        let why = if self.state.safe_mode {
+            "safe mode"
+        } else if self.state.is_disabled(&manifest.id) {
+            "disabled"
+        } else {
+            return false;
+        };
+        self.skipped.push(Skipped {
+            dir: dir.to_path_buf(),
+            manifest,
+            why,
+        });
+        true
     }
 
     fn add(&mut self, dir: &Path) {
@@ -220,7 +263,8 @@ impl SpeechCodecs for PluginSet {
 /// Loads the plugins of this machine and gives their modes, signatures and codecs to the
 /// program. Call it one time at the start, before the mode list is used.
 pub fn install_system() -> Arc<PluginSet> {
-    let mut set = PluginSet::load(system_dirs());
+    let state = user_plugin_dir().map(|d| State::load(&d)).unwrap_or_default();
+    let mut set = PluginSet::load_with(system_dirs(), state);
     let defs = set.mode_defs();
     if !defs.is_empty() && !extend::add_modes(defs) {
         set.notes
@@ -288,6 +332,9 @@ pub fn report(set: &PluginSet) -> String {
             "signatures",
             m.signatures.iter().map(|x| x.name.as_str()).collect(),
         ));
+    }
+    for k in &set.skipped {
+        s.push_str(&format!("  not loaded ({}): {} ({})\n", k.why, k.manifest.id, k.dir.display()));
     }
     for r in &set.rejected {
         s.push_str(&format!("  not used: {}: {}\n", r.dir.display(), r.why));
