@@ -333,7 +333,7 @@ impl Panel for RecorderPanel {
                     mb(a.bytes),
                     a.rate,
                     a.channels,
-                    if a.gate_open { ", open" } else { "" },
+                    if a.active && a.gate_open { ", sound present" } else { "" },
                     if a.dropped > 0 {
                         format!(", lost {}", a.dropped)
                     } else {

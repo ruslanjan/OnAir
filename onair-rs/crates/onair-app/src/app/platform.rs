@@ -226,6 +226,11 @@ impl OnAirApp {
             self.s.station = st;
         }
         for c in req.commands {
+            if let onair_engine::Command::SetMute(m) = c {
+                // the top bar and the settings follow (sync sends the command)
+                self.s.muted = m;
+                continue;
+            }
             self.send(c);
         }
     }

@@ -164,20 +164,18 @@ impl Panel for MemoriesPanel {
         }
         // the built-in table and the user's memories of this mode
         let mode = cx.mode.as_str();
+        let starred: Vec<u64> = self.bank().all().iter().filter(|m| m.mode == mode).map(|m| m.freq_hz).collect();
+        // a built-in frequency that is also a memory shows once, with the star
         let mut known: Vec<(u64, String)> = onair_store::known::known_for_mode(mode)
             .into_iter()
-            .map(|e| {
-                (
-                    e.hz,
-                    format!("{} MHz  {}", memory::freq_mhz_text(e.hz), e.name),
-                )
-            })
+            .map(|e| (e.hz, format!("{} MHz  {}{}", memory::freq_mhz_text(e.hz), e.name, if starred.contains(&e.hz) { " *" } else { "" })))
             .collect();
+        let built_in: Vec<u64> = known.iter().map(|k| k.0).collect();
         known.extend(
             self.bank()
                 .all()
                 .iter()
-                .filter(|m| m.mode == mode)
+                .filter(|m| m.mode == mode && !built_in.contains(&m.freq_hz))
                 .map(|m| {
                     (
                         m.freq_hz,
