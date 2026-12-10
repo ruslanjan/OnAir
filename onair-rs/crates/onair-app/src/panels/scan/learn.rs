@@ -1,105 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! The panels of the Learn tab: watchlists, automation rules and decode
-//! triggers.
+//! The panels of the Learn tab: automation rules and decode triggers.
+//! The watchlists are in `watch.rs`.
 
 use super::*;
-
-
-#[derive(Default)]
-pub(super) struct WatchPanel {
-    w: Watcher,
-    alerts: VecDeque<String>,
-    edit_values: Vec<String>,
-}
-
-impl Panel for WatchPanel {
-    fn id(&self) -> &'static str {
-        "scan_watchlists"
-    }
-    fn title(&self) -> &str {
-        "Watchlists"
-    }
-    fn group(&self) -> PanelGroup {
-        PanelGroup::Scan
-    }
-    fn tick(&mut self, cx: &mut PanelCtx<'_>) {
-        if self.w.lists.is_empty() || cx.new_decodes.is_empty() {
-            return;
-        }
-        let now = wall_now();
-        for ev in decode_events(cx) {
-            for a in self.w.process(&ev, now) {
-                let mut line = format!("{} {}: {}", clock(now), a.title, a.body);
-                if !a.hit.delivered {
-                    line += &format!(" (not sent: {})", a.hit.why);
-                } else if !a.requests.is_empty() {
-                    line += " (push sending is not in this build: see the net package)";
-                }
-                for e in &a.errors {
-                    line += &format!(" [{e}]");
-                }
-                push_row(&mut self.alerts, line);
-            }
-        }
-    }
-    fn ui(&mut self, ui: &mut Ui, _cx: &mut PanelCtx<'_>) {
-        ui.checkbox(&mut self.w.settings.enabled, "Alerts on");
-        ui.horizontal(|ui| {
-            ui.label("Same thing again after");
-            ui.add(egui::DragValue::new(&mut self.w.settings.cooldown_s).range(0.0..=86_400.0).suffix(" s"));
-            ui.label("At most per hour (0: no limit)");
-            ui.add(egui::DragValue::new(&mut self.w.settings.max_per_hour).range(0..=10_000));
-        });
-        if self.edit_values.len() != self.w.lists.len() {
-            self.edit_values = self.w.lists.iter().map(|l| watchlist::join_values(&l.values)).collect();
-        }
-        let mut remove = None;
-        for (i, l) in self.w.lists.iter_mut().enumerate() {
-            ui.separator();
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut l.enabled, "");
-                ui.text_edit_singleline(&mut l.name);
-                egui::ComboBox::from_id_salt(("watch_kind", i)).selected_text(l.kind.name()).show_ui(ui, |ui| {
-                    for k in WatchKind::ALL {
-                        ui.selectable_value(&mut l.kind, k, k.name());
-                    }
-                });
-                if ui.small_button("Remove").clicked() {
-                    remove = Some(i);
-                }
-            });
-            ui.label("Values (one per line or comma separated; a trailing * is a prefix):");
-            if ui.add(egui::TextEdit::multiline(&mut self.edit_values[i]).desired_rows(2).desired_width(f32::INFINITY)).changed() {
-                l.values = watchlist::split_values(&self.edit_values[i]);
-            }
-        }
-        if let Some(i) = remove {
-            self.w.lists.remove(i);
-            self.edit_values.remove(i);
-        }
-        if ui.button("Add a list").clicked() {
-            self.w.lists.push(WatchList { id: format!("list{}", self.w.lists.len() + 1), ..WatchList::default() });
-        }
-        ui.separator();
-        ui.label(format!("Alerts ({} sent)", self.w.alerts_sent()));
-        egui::ScrollArea::vertical().id_salt("watch_alerts").max_height(200.0).show(ui, |ui| {
-            for a in self.alerts.iter().rev() {
-                ui.label(a);
-            }
-        });
-    }
-    fn save(&self) -> Option<String> {
-        Some(watchlist::to_json(&self.w.lists, &self.w.settings))
-    }
-    fn load(&mut self, saved: &str) {
-        if let Ok((l, s)) = watchlist::from_json(saved) {
-            self.w = Watcher::new(l, s);
-            self.edit_values.clear();
-        }
-    }
-}
 
 // =============================================================================================== rules
 
