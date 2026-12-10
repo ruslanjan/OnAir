@@ -29,4 +29,5 @@ default = ["mic"]
 mic = ["dep:cpal"]
 
 [dev-dependencies]
-onair-modes.workspace = true
+# The tests use modes of all groups.
+onair-modes = { workspace = true, features = ["all"] }
