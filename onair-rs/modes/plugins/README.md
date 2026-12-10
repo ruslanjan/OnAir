@@ -7,6 +7,10 @@ Port of the C++ **Plugins** row (`app/ui/mode_table.cpp`, group Plugins; C++ hos
 |---|---|---|
 | `plugins` | Plugins | runs a plugin program, gives it the channel's IQ (or FM audio) and shows its decodes, tables, text, images and status |
 
+> **For a new plugin, use the plugin system of [`docs/PLUGINS.md`](../../docs/PLUGINS.md)** (a WebAssembly module with
+> a manifest). It adds modes to the mode list, speech codecs and rows of the signal identifier, and it runs on each
+> system. The mode of this crate stays for experiments on a desktop computer with a program in a language of your choice.
+
 ## How the C++ does it
 
 A C++ plugin is a **native shared library** plus `manifest.json`. OnAir `dlopen`s it, calls `onair_plugin_entry` for a C vtable
@@ -71,6 +75,10 @@ Unknown types and lines that are not JSON objects are counted (`bad lines` in th
 `src/wire.rs` has the base64 and sample packing helpers for plugins written in Rust.
 
 ## The mode
+
+The `command` setting is split into the program and its arguments at white space, without a shell. Put a part that
+has a space between double or single quotes: `"C:\Program Files\My Plugin\plugin.exe" --fast`. A backslash is a
+usual character.
 
 Settings: `command` (the plugin program and its arguments; empty: no plugin), `input` (`iq` or `fm audio`), `fm_deviation`, plus
 the plugin's own settings. Input rate 48 kHz (C++ plugins could ask for any rate; here the engine's resampler gives the mode
