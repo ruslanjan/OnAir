@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn panels_are_cheap_and_well_named() {
     let p = panels();
-    assert_eq!(p.len(), 7);
+    assert_eq!(p.len(), 9);
     for x in &p {
         assert!(x.id().starts_with("store_"));
         assert_eq!(x.group(), PanelGroup::Data);
