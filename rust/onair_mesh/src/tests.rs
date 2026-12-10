@@ -261,6 +261,9 @@ fn environment_map_report_and_nodeinfo_fields() {
     let o = pay(4, &info);
     assert!(o.detail.as_bytes().ends_with(b", public key 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f, MAC 01:02:03:04:05:ab"));
     assert_eq!(o.node.unwrap().public_key.as_bytes(), key);
+}
+
+#[test]
 fn meshcore_control_trace_anon_multipart_raw_advert_features() {
     // direct CONTROL discover request: 0x80 | reply-prefix bit, filter 0x04 (repeaters), tag 0x44332211
     let p = [(11 << 2) | 2, 0, 0x81, 0x04, 0x11, 0x22, 0x33, 0x44];

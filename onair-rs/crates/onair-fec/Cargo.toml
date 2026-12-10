@@ -11,3 +11,6 @@ license.workspace = true
 # The older `no_std` FEC crate (Reed-Solomon, BCH tables, reference Viterbi). This crate exports its modules again,
 # so that a mode crate needs one FEC dependency only.
 onair_fec_base = { package = "onair_fec", path = "../../../rust/onair_fec" }
+
+[lints]
+workspace = true

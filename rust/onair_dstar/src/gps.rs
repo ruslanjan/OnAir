@@ -5,7 +5,7 @@
 //! (`$$CRCxxxx,CALL>DEST,...:!DDMM.mmN/DDDMM.mmE...`, CRC-CCITT of the text after the comma). Numbers are read with the C library (`atof`, `atoi`,
 //! `strtoul`, `lround`) like the C++ reference, so every value is identical bit for bit. The result codes tell whether the reference would have left the
 //! output untouched (the early checks) or filled it before failing.
-use crate::ffi::cfn;
+use crate::cfn;
 use crate::header::crc;
 
 /// A position fix.

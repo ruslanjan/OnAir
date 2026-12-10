@@ -198,9 +198,10 @@ impl SampleQueue {
     pub fn pop_into(&self, out: &mut [Complex32]) -> usize {
         let mut g = lock(&self.inner);
         let n = g.q.len().min(out.len());
-        for (o, s) in out.iter_mut().zip(g.q.iter()) {
-            *o = *s;
-        }
+        let (a, b) = g.q.as_slices();
+        let na = a.len().min(n);
+        out[..na].copy_from_slice(&a[..na]);
+        out[na..n].copy_from_slice(&b[..n - na]);
         g.take_front(n);
         n
     }

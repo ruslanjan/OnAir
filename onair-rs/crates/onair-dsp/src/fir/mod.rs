@@ -233,13 +233,25 @@ impl<S: Sample> DelayLine<S> {
     }
 }
 
+/// Sum of `w[i] * taps[i]`. Eight partial sums that do not depend on each
+/// other, so the compiler can use vector instructions (one running sum
+/// cannot be reordered and stays scalar).
 #[inline]
-fn dot<S: Sample>(w: &[S], taps: &[f32]) -> S {
-    let mut acc = S::default();
-    for (&x, &h) in w.iter().zip(taps) {
-        acc += x * h;
+pub(crate) fn dot<S: Sample>(w: &[S], taps: &[f32]) -> S {
+    const LANES: usize = 8;
+    let mut acc = [S::default(); LANES];
+    let mut ws = w.chunks_exact(LANES);
+    let mut hs = taps.chunks_exact(LANES);
+    for (x, h) in (&mut ws).zip(&mut hs) {
+        for i in 0..LANES {
+            acc[i] += x[i] * h[i];
+        }
     }
-    acc
+    let mut sum = ((acc[0] + acc[1]) + (acc[2] + acc[3])) + ((acc[4] + acc[5]) + (acc[6] + acc[7]));
+    for (&x, &h) in ws.remainder().iter().zip(hs.remainder()) {
+        sum += x * h;
+    }
+    sum
 }
 
 /// FIR filter with real taps over samples of type `S` (`f32` or `Complex32`).
@@ -402,6 +414,10 @@ impl<S: Sample> FirDecimator<S> {
     /// Decimation factor.
     pub fn factor(&self) -> usize {
         self.factor
+    }
+    /// The taps.
+    pub fn taps(&self) -> &[f32] {
+        &self.taps
     }
     /// Number of taps.
     pub fn len(&self) -> usize {

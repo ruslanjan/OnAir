@@ -156,13 +156,16 @@ impl TxPanel {
             _ => {
                 let (tx, rx) = channel();
                 self.wav_loading = Some(rx);
-                std::thread::spawn(move || {
+                let started = crate::panels::spawn_job(move || {
                     let r = std::fs::read(&p)
                         .map_err(|e| format!("{}: {e}", p.display()))
                         .and_then(|b| onair_tx::voice::wav_to_voice_rate(&b).map_err(|e| e.to_string()))
                         .map(|a| (p, a));
                     let _ = tx.send(r);
                 });
+                if !started {
+                    self.wav_loading = None;
+                }
             }
         }
     }

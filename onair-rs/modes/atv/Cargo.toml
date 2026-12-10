@@ -18,3 +18,6 @@ onair_dvbsi = { path = "../../../rust/onair_dvbsi" }
 log.workspace = true
 num-complex.workspace = true
 rustfft.workspace = true
+
+[lints]
+workspace = true

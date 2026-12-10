@@ -14,3 +14,6 @@ log.workspace = true
 rustfft.workspace = true
 onair_adsb = { path = "../../../rust/onair_adsb" }
 onair-mode-cw = { path = "../cw" }
+
+[lints]
+workspace = true

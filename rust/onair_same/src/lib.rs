@@ -5,14 +5,12 @@
 //! state / province tables, location codes in words, issue and purge times, and the county-table CSV reader.
 //!
 //! The format is `ZCZC-ORG-EEE-PSSCCC[-PSSCCC...]+TTTT-JJJHHMM-LLLLLLLL-` and `NNNN` for the end of a message. All code here is safe,
-//! allocation-free and panic-free: text goes into caller buffers through [`text::Buf`]. Only `ffi` uses `unsafe`.
+//! allocation-free and panic-free: text goes into caller buffers through [`text::Buf`]. No `unsafe`.
 //! The county table itself is state (the user loads it) and stays on the C++ side; its text is turned into records by [`county`].
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 
 pub mod county;
-#[allow(unsafe_code)]
-pub mod ffi;
 pub mod locate;
 pub mod parse;
 pub mod tables;

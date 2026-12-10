@@ -19,6 +19,8 @@
 //! | [`fir`] | low-pass / band-pass design, FIR filters, FIR decimator |
 //! | [`resample`] | arbitrary-ratio resampler (complex and audio) |
 //! | [`nco`] | oscillator and frequency shifter |
+//! | [`channel`] | frequency shift and rate change in one block (the engine's channel) |
+//! | [`condition`] | first pass over a source block: finite samples, peak, DC removal |
 //! | [`demod`] | FM, AM, SSB demodulators, de-emphasis, DC blocker, AGC, squelch |
 //! | [`pll`] | phase-locked loop (pilot, carrier) |
 //! | [`goertzel`] | single-tone detector |
@@ -28,8 +30,10 @@
 //! | [`cleanup`] | audio clean-up chain for listening (noise reduction, notch, leveller ...) |
 
 pub mod biquad;
+pub mod channel;
 pub mod cleanup;
 pub mod clock;
+pub mod condition;
 pub mod demod;
 pub mod fir;
 pub mod fixed_fft;
@@ -47,10 +51,12 @@ pub mod util;
 pub use onair_core::Complex32;
 
 pub use biquad::Biquad;
+pub use channel::Channelizer;
 pub use cleanup::{
     AudioProfile, CleanupBank, CleanupChain, CleanupChoice, CleanupSettings, CleanupStats,
 };
 pub use clock::ClockRecovery;
+pub use condition::condition;
 pub use demod::{Agc, AmDemod, DcBlocker, Deemphasis, FmDemod, Sideband, Squelch, SsbDemod};
 pub use fir::{ComplexFir, ComplexTapFir, Fir, FirDecimator, RealFir, Window};
 pub use goertzel::Goertzel;
