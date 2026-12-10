@@ -5,6 +5,10 @@
 use core::ffi::{c_char, c_int};
 mod c {
     use core::ffi::{c_char, c_int};
+    // The Microsoft C library has snprintf only as an inline function of its header. This library has it as a
+    // symbol (the libc crate links it in the same way): without it a test program of a crate that has no other
+    // user of the C library does not link on Windows (LNK2019).
+    #[cfg_attr(target_env = "msvc", link(name = "legacy_stdio_definitions"))]
     extern "C" {
         pub fn snprintf(s: *mut c_char, n: usize, fmt: *const c_char, ...) -> c_int;
     }
