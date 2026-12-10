@@ -1,7 +1,7 @@
 <!-- DRAFT for review by the owner's lawyer. This is not legal advice. -->
 # OnAir name and logo
 
-"OnAir", the OnAir logo and the on-air.dev name are (c) 2026 Kristijonas Adomaitis. All rights reserved. The GPL that covers OnAir's source code does not license the name or the logo (see also [assets/branding](assets/branding/README.md)).
+"OnAir", the OnAir logo and the on-air.dev name are (c) 2026 Kristijonas Adomaitis. All rights reserved. The GPL that covers OnAir's source code does not license the name or the logo (see also [legacy/assets/branding](legacy/assets/branding/README.md)).
 
 Nothing here limits the rights the GPL gives you over the code: you may run, study, modify and share it, including under another name.
 

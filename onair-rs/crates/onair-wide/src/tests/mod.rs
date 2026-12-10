@@ -9,6 +9,8 @@ use onair_dsp::{Mixer, Resampler};
 use onair_engine::{Tap, TapCtx, TapEvent, Tuning};
 use std::time::Duration;
 
+mod auto_wide;
+mod beside;
 mod worker;
 
 const CENTER: f64 = 100.0e6;
@@ -134,6 +136,7 @@ fn tuning(rate: f64) -> Tuning {
         offset: 0.0,
         source_rate: rate,
         channel_rate: 48e3,
+        dc_shift: 0.0,
     }
 }
 
@@ -143,4 +146,101 @@ fn auto_run(auto: &mut crate::auto::Auto, b: &mut Bank, x: &[Complex32], rate: f
         auto.process(blk, CENTER, rate, b);
         b.process(blk, CENTER, rate);
     }
+}
+
+/// Locked with a fixed SNR.
+struct Steady(f32);
+
+impl Receiver for Steady {
+    fn mode(&self) -> ModeId {
+        ModeId("bomb")
+    }
+    fn process(&mut self, _iq: &[Complex32], _out: &mut RxOutput) {}
+    fn status(&self) -> RxStatus {
+        RxStatus {
+            locked: self.0 > 0.0,
+            snr_db: Some(self.0),
+            text: format!("snr {}", self.0),
+            ..RxStatus::default()
+        }
+    }
+    fn reset(&mut self) {}
+}
+
+/// Keeps the reports of the bank.
+struct Reports(std::sync::Arc<std::sync::Mutex<Vec<Option<onair_engine::SpanStatus>>>>);
+
+impl DecodeOut for Reports {
+    fn send(&self, _d: Decode) -> bool {
+        true
+    }
+    fn report(&self, s: Option<onair_engine::SpanStatus>) {
+        self.0.lock().unwrap().push(s);
+    }
+}
+
+/// The bank reports its best locked channel after each block (the main
+/// window shows it while the tuned receiver finds nothing: F8, F15, F22).
+#[test]
+fn bank_reports_its_best_locked_channel() {
+    let mut b = Bank::new();
+    let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    b.set_output(Some(Box::new(Reports(got.clone()))));
+    for (i, (snr, off)) in [(12.0, -200e3), (25.0, 100e3), (-1.0, 300e3)]
+        .iter()
+        .enumerate()
+    {
+        b.add_receiver(
+            ChannelId(i as u32 + 1),
+            ChannelSpec::new(ModeId("bomb"), CENTER + off),
+            &BOMB_INFO,
+            Box::new(Steady(*snr)),
+        )
+        .unwrap();
+    }
+    let x = vec![Complex32::new(0.01, 0.0); 48_000];
+    for blk in x.chunks(8192) {
+        b.process(blk, CENTER, 1.0e6);
+    }
+    let last = got.lock().unwrap().last().cloned().flatten();
+    let s = last.expect("a report");
+    assert_eq!(s.freq_hz, CENTER + 100e3);
+    assert_eq!(s.status.snr_db, Some(25.0));
+    assert_eq!(s.locked, 2);
+    b.clear();
+    b.process(&x[..8192], CENTER, 1.0e6);
+    assert!(got.lock().unwrap().last().is_some_and(Option::is_none));
+}
+
+/// The bank reports at most each 100 ms, not after each block, but at once
+/// when the locked state changes.
+#[test]
+fn bank_reports_at_most_each_100_ms() {
+    let mut b = Bank::new();
+    let got = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    b.set_output(Some(Box::new(Reports(got.clone()))));
+    b.add_receiver(
+        ChannelId(1),
+        ChannelSpec::new(ModeId("bomb"), CENTER),
+        &BOMB_INFO,
+        Box::new(Steady(20.0)),
+    )
+    .unwrap();
+    let x = vec![Complex32::new(0.01, 0.0); 1024];
+    let t0 = std::time::Instant::now();
+    for _ in 0..200 {
+        b.process(&x, CENTER, 1.0e6);
+    }
+    let blocks_ms = t0.elapsed().as_millis() as usize;
+    let n = got.lock().unwrap().len();
+    assert!(
+        n >= 1 && n <= 1 + blocks_ms / 100,
+        "{n} reports in {blocks_ms} ms"
+    );
+    b.clear();
+    b.process(&x, CENTER, 1.0e6);
+    assert!(got.lock().unwrap().last().is_some_and(Option::is_none));
+    std::thread::sleep(std::time::Duration::from_millis(110));
+    b.process(&x, CENTER, 1.0e6);
+    assert_eq!(got.lock().unwrap().len(), n + 2);
 }

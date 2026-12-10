@@ -14,10 +14,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 mod awards;
+mod confirm;
 mod logbook;
 
 use awards::matches;
 pub use awards::{award_key, award_table, log_stats};
+pub use confirm::{MergeResult, QslSource, QslSummary, merge_confirmations, qsl_summary};
 #[cfg(test)]
 use logbook::tidy;
 

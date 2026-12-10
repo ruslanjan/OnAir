@@ -1,0 +1,95 @@
+# The Rust program (onair-rs/): build and tests on Linux, clippy (a fixed Rust version) on Linux, and a build check on Windows.
+# The quick gate (lint, licences, credits, the 512-line rule) is gate.yml.
+name: Rust
+
+on:
+  push:
+    branches: ['main']
+    paths-ignore: ['**.md', 'legacy/**', 'LICENSE*', 'LICENSES/**']
+  pull_request:
+    paths-ignore: ['**.md', 'legacy/**', 'LICENSE*', 'LICENSES/**']
+  workflow_dispatch:
+
+# A new push to a pull request stops the old run. A run on main goes to its end: only that run saves the
+# build cache, and a run that is stopped saves nothing.
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_NET_RETRY: "10"
+
+defaults:
+  run:
+    working-directory: onair-rs
+
+jobs:
+  linux:
+    name: Linux (build, test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the system packages (ALSA, xkbcommon, GL)
+        run: |
+          sudo apt-get update -o Acquire::Retries=5
+          sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          # one cache for main; a branch reads it and keeps no copy of its own
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The "ci" profile (onair-rs/Cargo.toml): optimised, no LTO. With the release profile the tests were
+      # compiled a second time and each test program was linked with LTO: more than 55 minutes.
+      # The release build with LTO is checked by the Windows job and by release.yml.
+      - name: Build (ci profile)
+        run: cargo build --profile ci --workspace --locked
+      - name: Build the tests
+        run: cargo test --profile ci --workspace --locked --no-run
+      - name: Test
+        run: cargo test --profile ci --workspace --locked
+
+  clippy:
+    name: Linux (clippy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # A fixed version: a new stable Rust adds new lints, and the gate must not fail on a day with no change.
+      # Move it forward on purpose, in its own commit, with the fixes for the new lints.
+      - uses: dtolnay/rust-toolchain@1.97.0
+        with:
+          components: clippy
+      - name: Install the system packages (ALSA, xkbcommon, GL)
+        run: |
+          sudo apt-get update -o Acquire::Retries=5
+          sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          key: clippy
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  windows:
+    name: Windows (build)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build (release)
+        run: cargo build --release --workspace --locked

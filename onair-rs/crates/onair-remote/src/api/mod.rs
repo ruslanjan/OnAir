@@ -32,9 +32,9 @@ use server::need_json;
 pub const MAX_CONNS: usize = 16;
 pub const MAX_WS: usize = 8;
 /// The default port of the API.
-pub const DEFAULT_PORT: u16 = 8765;
+pub const DEFAULT_PORT: u16 = 8785;
 /// The default port of the MCP-only listener.
-pub const DEFAULT_MCP_PORT: u16 = 8766;
+pub const DEFAULT_MCP_PORT: u16 = 8786;
 
 /// The settings of an API listener.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]

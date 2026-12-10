@@ -24,6 +24,10 @@ use crate::carrierfind::{CarrierCfg, CarrierFinder};
 use crate::channel::{ChannelPath, Source};
 use crate::sigid;
 use onair_core::{Complex32, Hz, ModeId};
+
+mod pick;
+
+use pick::{BlockRegions, choose, wide_identity};
 use serde::{Deserialize, Serialize};
 
 /// The channel ids of the automatic channels start here (the handle's ids
@@ -159,11 +163,6 @@ fn chan_of(id: u32) -> ChannelId {
     ChannelId(AUTO_ID_BASE.wrapping_add(id))
 }
 
-/// A narrow analogue carrier in the air band.
-fn in_airband(hz: Hz) -> bool {
-    (118e6..137e6).contains(&hz)
-}
-
 impl Auto {
     pub fn new(cfg: AutoConfig) -> Auto {
         Auto {
@@ -276,7 +275,7 @@ impl Auto {
         }
     }
 
-    /// The list, strongest first.
+    /// The list, lowest frequency first.
     pub fn entries(&self) -> Vec<AutoEntry> {
         let mut v: Vec<AutoEntry> = self
             .finder
@@ -297,7 +296,9 @@ impl Auto {
                 })
             })
             .collect();
-        v.sort_by(|a, b| b.level_db.total_cmp(&a.level_db));
+        // by frequency: the level changes each block, and a list sorted by
+        // it moved the rows under the mouse (finding B12)
+        v.sort_by(|a, b| a.abs_hz.total_cmp(&b.abs_hz));
         v
     }
 
@@ -322,6 +323,8 @@ impl Auto {
             self.finder.set_priors(self.priors(), false);
         }
         self.finder.feed(x);
+        // not the wrapped edge of tune beside (no real signal there)
+        let span = crate::bank::usable_span(rate, bank.dc_shift());
         for id in self.finder.take_removed() {
             if let Some(i) = self.entries.iter().position(|e| e.id == id) {
                 if let AutoState::Running(c) = self.entries[i].state {
@@ -336,6 +339,7 @@ impl Auto {
             .carriers()
             .iter()
             .map(|c| (c.id, c.hz, c.width_hz))
+            .filter(|&(_, hz, w)| in_span(span, hz, w))
             .collect();
         for &(id, _, _) in &cars {
             if !self.entries.iter().any(|e| e.id == id) {
@@ -353,6 +357,7 @@ impl Auto {
         }
         // identification and the channels
         let mut busy = self.entries.iter().filter(|e| e.path.is_some()).count();
+        let mut regs = BlockRegions::default();
         for &(id, hz, width) in &cars {
             let abs = self.center + hz;
             let known = self.known_mode(abs);
@@ -385,6 +390,11 @@ impl Auto {
             if e.mode.is_none() {
                 // collect the carrier at baseband
                 if e.path.is_none() {
+                    if let Some(t) = wide_identity(regs.get(x, rate), self.center, hz) {
+                        e.identity = t;
+                        e.state = AutoState::NoDecoder;
+                        continue;
+                    }
                     if busy >= MAX_IDENT {
                         continue;
                     }
@@ -474,34 +484,7 @@ impl Auto {
     }
 }
 
-/// The mode for an identification result: the best candidate with a mode
-/// (not "unknown"), else AM / NFM from the modulation, else the air band.
-fn choose(r: &sigid::IdResult, abs: Hz, width: f64, cfg: &AutoConfig) -> (Option<ModeId>, String) {
-    if r.verdict != sigid::Verdict::Unknown
-        && let Some(c) = r.cands.first()
-    {
-        let text = format!("{} ({:.0} %)", c.name, c.confidence * 100.0);
-        if let Some(m) = c.mode {
-            return (Some(m), text);
-        }
-        if cfg.analogue {
-            match r.f.module {
-                sigid::Mod::Am => return (Some(ModeId("am")), text),
-                sigid::Mod::Fm if width < 30e3 => return (Some(ModeId("nfm")), text),
-                _ => {}
-            }
-        }
-        return (None, text);
-    }
-    if cfg.airband && in_airband(abs) && width < 15e3 {
-        return (Some(ModeId("am")), "air band".into());
-    }
-    if cfg.analogue {
-        match r.f.module {
-            sigid::Mod::Am => return (Some(ModeId("am")), "AM".into()),
-            sigid::Mod::Fm if width < 30e3 => return (Some(ModeId("nfm")), "FM".into()),
-            _ => {}
-        }
-    }
-    (None, r.headline.clone())
+/// True when a carrier at `hz` (from the centre), `w` wide, is inside `span`.
+fn in_span(span: (Hz, Hz), hz: Hz, w: Hz) -> bool {
+    hz - w / 2.0 >= span.0 && hz + w / 2.0 <= span.1
 }

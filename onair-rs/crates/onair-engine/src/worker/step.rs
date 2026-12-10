@@ -63,6 +63,10 @@ impl Worker {
             return Flow::Go;
         };
         let realtime = src.is_realtime();
+        self.plan_dc();
+        let Some(src) = self.source.as_mut() else {
+            return Flow::Go;
+        };
         let n = match src.read(&mut self.buf) {
             Ok(n) => n.min(self.buf.len()),
             Err(Error::EndOfStream) => {
@@ -104,6 +108,8 @@ impl Worker {
         if self.iq_correct && !crate::iq_not_circular(self.mode) {
             self.iq.process(&mut self.buf[..n]);
         }
+        self.beside.mix_back(&mut self.buf[..n]);
+        self.find_station(n, realtime);
         let block = &self.buf[..n];
         self.seconds += n as f64 / self.rate;
         self.shared
@@ -114,6 +120,7 @@ impl Worker {
         let mut new_frame = false;
         if let Some(frame) = self.spectrum.take() {
             self.spec_out = frame;
+            dc::blank_wrapped(&mut self.spec_out, self.rate, self.beside.shift);
             self.spec_seq += 1;
             self.dirty = true;
             new_frame = true;
@@ -275,7 +282,7 @@ impl Worker {
     }
     pub(super) fn publish(&mut self) {
         let center = match (self.source.as_ref(), self.center) {
-            (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()),
+            (Some(s), _) => self.radio.converter.if_to_rf(s.center_frequency()) + self.beside.shift,
             (None, Some(c)) => c,
             (None, None) => match &self.kind {
                 SourceKind::File {
@@ -297,6 +304,7 @@ impl Worker {
             spectrum: self.spec_out.clone(),
             spectrum_seq: self.spec_seq,
             status: self.status.clone(),
+            receiver_status: self.status.clone(),
             error: self.error.clone().or_else(|| self.audio_error.clone()),
             dropped: self.shared.dropped.load(Ordering::Relaxed),
             finished: self.finished,
@@ -312,12 +320,18 @@ impl Worker {
                 .take()
                 .map(|p| (20.0 * p.max(1e-6).log10()).clamp(-120.0, 20.0)),
             dc_removal: self.dc_remove,
+            station_search: self.search.on,
+            spectrum_rbw_hz: self.spectrum.rbw_hz(),
+            fft_auto: self.fft_auto,
+            dc_mode: self.beside.mode,
+            dc_shift: self.beside.shift,
             iq_correction: self.iq_correct,
             cleanup: self.cleanup_state(),
             second: self.second_state.clone(),
             ..Snapshot::default()
         };
         self.radio_snapshot(&mut snap);
+        self.decode_snapshot(&mut snap);
         self.shared.publish(snap);
         self.dirty = false;
         self.last_publish = Instant::now();
@@ -372,9 +386,24 @@ pub(super) fn push_drop_oldest<T>(tx: &ChanTx<T>, rx: &ChanRx<T>, dropped: &Atom
     }
 }
 
-/// A power of two in 256..=16384.
+/// A power of two in 256..=65536.
 pub(super) fn fft_size(n: usize) -> usize {
-    n.clamp(256, 16384).next_power_of_two().min(16384)
+    n.clamp(256, 65536).next_power_of_two().min(65536)
+}
+
+/// The largest automatic FFT size. Larger sizes cost too much on small
+/// one-board computers; a size asked for can be up to 65536.
+pub(crate) const AUTO_FFT_MAX: usize = 8192;
+
+/// The automatic FFT size (C++ `SpectrumAnalyzer::autoSize`: bins of
+/// about 125 Hz or finer, at least 8192), at most [`AUTO_FFT_MAX`]. Thus
+/// 8192 at all rates now.
+pub(crate) fn auto_fft_size(rate: f64) -> usize {
+    let mut n = 8192usize.min(AUTO_FFT_MAX);
+    while n < AUTO_FFT_MAX && rate / n as f64 > 125.0 {
+        n *= 2;
+    }
+    n
 }
 
 pub(super) fn describe_kind(k: &SourceKind) -> String {

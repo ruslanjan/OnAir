@@ -30,6 +30,7 @@ onair-tools = { path = "crates/onair-tools" }
 onair-ham = { path = "crates/onair-ham" }
 onair-tx = { path = "crates/onair-tx" }
 onair-wide = { path = "crates/onair-wide" }
+onair-videogen = { path = "crates/onair-videogen" }
 onair-mode-cmmb = { path = "modes/cmmb" }
 onair-mode-atv = { path = "modes/atv" }
 onair-mode-dvbc = { path = "modes/dvbc" }
@@ -115,7 +116,7 @@ anyhow = "1.0.105"
 thiserror = "2.0.21"
 clap = { version = "4.6.10", features = ["derive"] }
 cpal = "0.18.2"
-eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
+eframe = { version = "0.38.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "links", "persistence", "wayland", "x11"] }
 egui = "0.38.0"
 egui_plot = "0.39.0"
 rfd = "0.18.0"
@@ -129,6 +130,15 @@ env_logger = "0.11"
 [profile.release]
 opt-level = 3
 lto = "thin"
+
+# The profile of the CI tests (.github/workflows/rust.yml). The tests need
+# the optimiser (the DSP tests are slow without it), but not LTO: with LTO
+# the link of each of the test programs takes minutes.
+[profile.ci]
+inherits = "release"
+opt-level = 2
+lto = "off"
+debug = false
 
 [profile.dev.package."*"]
 opt-level = 2

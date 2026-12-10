@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-//! onair-server: OnAir without a window (C++ `server/main.cpp`). The radio is
+//! rustyairsdr-server: RustyAirSDR without a window (C++ `server/main.cpp`). The radio is
 //! attached to this computer; a web browser (the page this program serves) or
 //! any program that speaks the remote-control API controls it. There is no
 //! cloud and no relay. Access from other computers needs `--lan` and a token.
@@ -24,9 +24,9 @@ use std::time::Duration;
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "onair-server",
+    name = "rustyairsdr-server",
     version,
-    about = "OnAir without a window: a receiver that a web browser or a program controls over the network.",
+    about = "RustyAirSDR without a window: a receiver that a web browser or a program controls over the network.",
     after_help = "Every service is off until you turn it on. Listeners use 127.0.0.1 unless you give --lan (with a token).\n\nBased on OnAir by Kristijonas Adomaitis - https://on-air.dev"
 )]
 struct Args {
@@ -39,7 +39,7 @@ struct Args {
     /// Turn on the remote-control API and its web page.
     #[arg(long)]
     api: bool,
-    /// Port of the API (default 8765).
+    /// Port of the API (default 8785).
     #[arg(long)]
     port: Option<u16>,
     /// Let other computers connect to the API (needs --token).
@@ -76,8 +76,8 @@ struct Args {
     /// Serve MCP (JSON-RPC) on standard input and output. Log text goes to standard error.
     #[arg(long)]
     mcp_stdio: bool,
-    /// Serve MCP on its own HTTP port (default 8766).
-    #[arg(long, num_args = 0..=1, default_missing_value = "8766")]
+    /// Serve MCP on its own HTTP port (default 8786).
+    #[arg(long, num_args = 0..=1, default_missing_value = "8786")]
     mcp_http: Option<u16>,
     /// The token of the MCP port.
     #[arg(long)]
@@ -236,19 +236,19 @@ fn main() -> ExitCode {
                     {
                         Ok(n) => v.net = n,
                         Err(e) => {
-                            eprintln!("onair-server: {}: {e}", p.display());
+                            eprintln!("rustyairsdr-server: {}: {e}", p.display());
                             return ExitCode::from(2);
                         }
                     }
                     f = v;
                 }
                 Err(e) => {
-                    eprintln!("onair-server: {}: {e}", p.display());
+                    eprintln!("rustyairsdr-server: {}: {e}", p.display());
                     return ExitCode::from(2);
                 }
             },
             Err(e) => {
-                eprintln!("onair-server: cannot read {}: {e}", p.display());
+                eprintln!("rustyairsdr-server: cannot read {}: {e}", p.display());
                 return ExitCode::from(2);
             }
         }
@@ -268,10 +268,10 @@ fn main() -> ExitCode {
     }
     if a.new_token {
         n.api.token = policy::new_token();
-        eprintln!("onair-server: token {}", n.api.token);
+        eprintln!("rustyairsdr-server: token {}", n.api.token);
     }
     if n.api.on && n.api.lan && !policy::token_usable(&n.api.token) {
-        eprintln!("onair-server: --lan needs --token of 16 characters or more (or --new-token)");
+        eprintln!("rustyairsdr-server: --lan needs --token of 16 characters or more (or --new-token)");
         return ExitCode::from(2);
     }
     n.mcp_on_api |= a.mcp_on_api;
@@ -284,7 +284,7 @@ fn main() -> ExitCode {
         n.mcp.token = t.clone();
     }
     if n.mcp.on && n.mcp.lan && !policy::token_usable(&n.mcp.token) {
-        eprintln!("onair-server: --mcp-lan needs --mcp-token of 16 characters or more");
+        eprintln!("rustyairsdr-server: --mcp-lan needs --mcp-token of 16 characters or more");
         return ExitCode::from(2);
     }
     if let Some(p) = a.share_rtltcp {
@@ -309,7 +309,7 @@ fn main() -> ExitCode {
     if let Some(p) = &a.write_config {
         let text = serde_json::to_string_pretty(&f).unwrap_or_default();
         if let Err(e) = std::fs::write(p, text + "\n") {
-            eprintln!("onair-server: cannot write {}: {e}", p.display());
+            eprintln!("rustyairsdr-server: cannot write {}: {e}", p.display());
             return ExitCode::from(1);
         }
         return ExitCode::SUCCESS;
@@ -320,7 +320,7 @@ fn main() -> ExitCode {
         Some(k) => match mode_by_key(k) {
             Some(d) => d.info.id,
             None => {
-                eprintln!("onair-server: unknown mode \"{k}\"");
+                eprintln!("rustyairsdr-server: unknown mode \"{k}\"");
                 return ExitCode::from(2);
             }
         },
@@ -336,13 +336,13 @@ fn main() -> ExitCode {
         match parse_device(f.device.as_deref().unwrap_or("test"), &devices, mode) {
             Ok(v) => v,
             Err(e) => {
-                eprintln!("onair-server: {e}");
+                eprintln!("rustyairsdr-server: {e}");
                 return ExitCode::from(2);
             }
         };
     if !f.net.any_on() && !a.mcp_stdio {
         eprintln!(
-            "onair-server: every service is off; give --api, --mcp-http, --mcp-stdio, --share-rtltcp or a --config file"
+            "rustyairsdr-server: every service is off; give --api, --mcp-http, --mcp-stdio, --share-rtltcp or a --config file"
         );
         return ExitCode::from(2);
     }
@@ -362,7 +362,7 @@ fn main() -> ExitCode {
         },
     );
     for (k, e) in services.apply(&f.net) {
-        eprintln!("onair-server: {k}: {e}");
+        eprintln!("rustyairsdr-server: {k}: {e}");
     }
     let p = services.api_status().port;
     if p > 0 {
@@ -390,7 +390,7 @@ fn main() -> ExitCode {
     if let Some(mhz) = f.freq_mhz
         && let Err(e) = bridge.set_frequency(mhz * 1e6)
     {
-        eprintln!("onair-server: --freq: {e}");
+        eprintln!("rustyairsdr-server: --freq: {e}");
     }
     if f.autostart {
         let _ = bridge.control(Control::Start(None));

@@ -29,19 +29,21 @@ The interface is the C ABI of `core/include/dect2/codec/speech_codec.h` (`onair_
 
 The first folder that has the file is used:
 
-1. The user folder: `%LOCALAPPDATA%\OnAir\codecs` (Windows), `~/Library/Application Support/OnAir/codecs` (macOS),
-   `~/.local/share/onair/codecs` (Linux). `DECT2_DATA_DIR` changes it.
-2. The extra folder of the settings (Help > Voice codecs), or `--codecs <dir>` of `onair-cli`.
-3. The folder in the environment variable `ONAIR_CODEC_DIR`.
-4. `codecs` next to the program.
-5. A `codecs` folder that exists beside a folder above the program, at most 6 levels up. If you run the program from
-   a source tree, for example `C:\work\onair\OnAir\onair-rs\target\release\onair.exe`, the app finds `C:\work\onair\codecs`.
+1. The user folder: `%LOCALAPPDATA%\RustyAirSDR\codecs` (Windows), `~/Library/Application Support/RustyAirSDR/codecs` (macOS),
+   `~/.local/share/rustyairsdr/codecs` (Linux). `RUSTYAIRSDR_DATA_DIR` changes it.
+2. The extra folder of the settings (Help > Voice codecs), or `--codecs <dir>` of `rustyairsdr-cli`.
+3. The folder in the environment variable `RUSTYAIRSDR_CODEC_DIR` (else `ONAIR_CODEC_DIR`).
+4. The user codecs folder of OnAir SDR (`%LOCALAPPDATA%\OnAir\codecs` and the same places with `OnAir`), so codecs that are
+   already installed for OnAir SDR work. RustyAirSDR only reads this folder.
+5. `codecs` next to the program.
+6. A `codecs` folder that exists beside a folder above the program, at most 6 levels up. If you run the program from
+   a source tree, for example `C:\work\onair\OnAir\onair-rs\target\release\rustyairsdr.exe`, the app finds `C:\work\onair\codecs`.
    This folder is outside the repository.
 
 In each folder the app looks for the file directly, then in the subfolder of the operating system
 (`windows`, `macos` or `linux`).
 
-`onair-cli --list-codecs` and Help > Voice codecs show the folders and the status of each id.
+`rustyairsdr-cli --list-codecs` and Help > Voice codecs show the folders and the status of each id.
 
 ## Build the plug-ins (Install helper)
 
@@ -93,9 +95,9 @@ The cell table shows the row "Voice": the timeslot that is played, why a call is
 ## Check that it works
 
 ```
-onair-cli --list-codecs
-onair-cli --mode tetra --file tetra.cs8 --rate 2000000 --save-audio tetra.wav
-onair-cli --mode dmr --file dmr.cs8 --rate 2400000 --offset 31400 --save-audio dmr.wav
+rustyairsdr-cli --list-codecs
+rustyairsdr-cli --mode tetra --file tetra.cs8 --rate 2000000 --save-audio tetra.wav
+rustyairsdr-cli --mode dmr --file dmr.cs8 --rate 2400000 --offset 31400 --save-audio dmr.wav
 ```
 
 The decodes list shows "TETRA clear voice on timeslot N" and "end of voice ... speech frames" (DMR: "end of voice call").

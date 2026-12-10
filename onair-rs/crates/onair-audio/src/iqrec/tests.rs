@@ -11,6 +11,7 @@ fn tuning(rate: f64) -> Tuning {
         offset: 25e3,
         source_rate: rate,
         channel_rate: 48e3,
+        dc_shift: 0.0,
     }
 }
 
@@ -62,6 +63,10 @@ fn record_and_read_back_sigmf() {
     let s = r.stats();
     assert_eq!(s.error, "");
     assert!((s.seconds - 0.5).abs() < 1e-9, "{s:?}");
+    // B7: only the SigMF pair, no .cs8 beside it
+    assert!(!p.exists());
+    let p = d.join("rec.sigmf-data");
+    assert_eq!(s.path, p);
     assert_eq!(std::fs::metadata(&p).unwrap().len(), 500_000 * 2);
     let meta = std::fs::read_to_string(d.join("rec.sigmf-meta")).unwrap();
     let m = onair_source::sigmf::parse_meta(&meta).unwrap();
@@ -71,7 +76,7 @@ fn record_and_read_back_sigmf() {
     let v: serde_json::Value = serde_json::from_str(&meta).unwrap();
     assert_eq!(v["global"]["core:hw"], "test");
     assert_eq!(v["annotations"][0]["core:sample_count"], 500_000);
-    assert!(d.join("rec.sigmf-data").exists());
+    assert!(v["global"].get("core:dataset").is_none());
     // the IQ reads back
     let raw = std::fs::read(&p).unwrap();
     let mut out = vec![Complex32::default(); 2];
@@ -153,4 +158,27 @@ fn names_and_patterns() {
         "7074071530Z"
     );
     assert_eq!(expand_pattern("..{", "", 0.0, 0.0, t), "{");
+}
+
+/// B7: a meta file beside a raw file names it; no second data file is made.
+#[test]
+fn sigmf_beside_raw_makes_no_second_file() {
+    let d = tmp("b7");
+    std::fs::create_dir_all(&d).unwrap();
+    let raw = d.join("clip.cs8");
+    std::fs::write(&raw, [0u8; 64]).unwrap();
+    let info = SigmfInfo {
+        format: Some(IqFormat::Cs8),
+        rate: 1e6,
+        ..Default::default()
+    };
+    let meta = write_sigmf_beside(&raw, info).unwrap();
+    assert_eq!(meta, d.join("clip.sigmf-meta"));
+    assert!(!d.join("clip.sigmf-data").exists());
+    let m = onair_source::sigmf::parse_meta(&std::fs::read_to_string(&meta).unwrap()).unwrap();
+    assert_eq!(m.dataset.as_deref(), Some("clip.cs8"));
+    assert_eq!(onair_source::sigmf::find_data(&meta, &m).unwrap(), raw);
+    assert_eq!(data_path(&raw, true), d.join("clip.sigmf-data"));
+    assert_eq!(data_path(&raw, false), raw);
+    std::fs::remove_dir_all(d).ok();
 }

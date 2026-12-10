@@ -21,7 +21,14 @@ serde_json.workspace = true
 log.workspace = true
 clap.workspace = true
 env_logger.workspace = true
+getrandom = "0.4"
+if-addrs = "0.16"
+socket2 = { version = "0.6", features = ["all"] }
+hmac = "0.13.0"
+sha2 = "0.11.3"
+aes = "0.9.4"
+ctr = "0.10.1"
 
 [[bin]]
-name = "onair-server"
+name = "rustyairsdr-server"
 path = "src/bin/onair-server.rs"

@@ -49,19 +49,15 @@ pub(super) const SCAN_TABS: &[SubTab] = &[
 /// The sub-tabs of the Ham tab (C++ `ham_ui.cpp`), then the ham panels
 /// that the C++ app has in other places.
 pub(super) const HAM_TABS: &[SubTab] = &[
-    (
-        "Operate",
-        "Weak-signal operating (FT8, FT4 ...)",
-        Show::NotPorted("Not ported yet: the weak-signal operating page (FT8, FT4, Q65 ... with the QSO sequencer and the TX slots) is not in the Rust port."),
-    ),
+    ("Operate", "Weak-signal operating (FT8, FT4 ...): the decodes, CQ, the auto-sequence, the TX slots", Show::Panel("ham_operate", None)),
     ("Log", "The logbook", Show::Panel("ham_log", None)),
     ("Awards", "DXCC, WAS and the other awards of the logbook", Show::Panel("ham_log", Some("awards"))),
     ("Map", "The map", Show::Panel("geo_map", None)),
-    ("Spots", "DX spots", Show::Panel("ham_spots", None)),
+    ("Spots", "The stations heard by your own decoders", Show::Panel("ham_heard", None)),
     ("Cluster", "The DX cluster connection and its spots", Show::Panel("ham_spots", None)),
-    ("Contest", "Contest logging", Show::NotPorted("Not ported yet: contest logging (exchanges, dupes, score) is not in the Rust port.")),
-    ("Activate", "POTA, SOTA and WWFF activations", Show::NotPorted("Not ported yet: the activation page (POTA, SOTA, WWFF) is not in the Rust port.")),
-    ("Guide", "A guide to the ham pages", Show::NotPorted("Not ported yet: the guide is not in the Rust port.")),
+    ("Contest", "Contest mode: exchange, dupes, serials, score, Cabrillo", Show::Panel("ham_contest", None)),
+    ("Activate", "POTA, SOTA and WWFF activations", Show::Panel("ham_activate", None)),
+    ("Guide", "A guide to the ham pages", Show::Panel("ham_guide", None)),
     ("APRS", "APRS stations and messages", Show::Panel("ham_aprs", None)),
     ("Keyer", "The CW keyer", Show::Panel("ham_keyer", None)),
     ("Antenna", "Antenna design", Show::Panel("ham_antenna", None)),
@@ -86,6 +82,9 @@ impl OnAirApp {
                 });
             }
             Workspace::Ham => {
+                // the ham header (mode, band, station, Arm TX) above the sub-tabs, as in the C++ app
+                self.show(ui, Show::Panel("ham_operate", Some("header")));
+                ui.separator();
                 let mut name = std::mem::take(&mut self.s.ham_tab);
                 self.sub_tabs(ui, HAM_TABS, &mut name, "ham");
                 self.s.ham_tab = name;

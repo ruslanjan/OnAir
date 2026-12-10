@@ -43,7 +43,7 @@ impl Default for FeedConfig {
             aprs_server: "rotate.aprs2.net:14580".into(),
             aprs_call: String::new(),
             aprs_pass: String::new(),
-            station: "onair".into(),
+            station: "rustyairsdr".into(),
         }
     }
 }

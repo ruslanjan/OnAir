@@ -95,21 +95,42 @@ pub fn popup_ui(ui: &mut Ui, bank: &mut CleanupBank, advanced: &mut bool, mode: 
     });
     ui.separator();
     let (profile, automatic) = bank.profile_for(mode.0);
+    // A list in the pop-up, not a combo box: egui keeps one pop-up open, so
+    // a combo box here closed the Audio cleanup pop-up.
+    let open_id = ui.scope_id().with("cleanup_profile_open");
+    let mut open = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
     ui.horizontal(|ui| {
-        let name = ui.weak("Settings for").id;
-        egui::ComboBox::from_id_salt("cleanup_profile").width(230.0).selected_text(choice_text(profile, automatic)).show_ui(ui, |ui| {
-            if ui.selectable_label(automatic, "Automatic").clicked() {
-                bank.choose(mode.0, CleanupChoice::Automatic);
-            }
-            for p in AudioProfile::ALL {
-                if ui.selectable_label(!automatic && p == profile, p.name()).clicked() {
-                    bank.choose(mode.0, CleanupChoice::Profile(p));
-                }
-            }
-        })
-        .response
-        .labelled_by(name);
+        ui.weak("Settings for");
+        let choice = choice_text(profile, automatic);
+        let text = format!("{choice}{}", if open { "  (close the list)" } else { "  (change)" });
+        let r = ui.add(egui::Button::new(text).min_size(vec2(230.0, 0.0)));
+        r.widget_info(|| {
+            let mut info = WidgetInfo::labeled(egui::Role::ComboBox, true, "Settings for");
+            info.current_text_value = Some(choice.to_string());
+            info
+        });
+        if r.clicked() {
+            open = !open;
+        }
     });
+    if open {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("cleanup_profile_list").max_height(180.0).show(ui, |ui| {
+                ui.set_min_width(260.0);
+                if ui.selectable_label(automatic, "Automatic").clicked() {
+                    bank.choose(mode.0, CleanupChoice::Automatic);
+                    open = false;
+                }
+                for p in AudioProfile::ALL {
+                    if ui.selectable_label(!automatic && p == profile, p.name()).clicked() {
+                        bank.choose(mode.0, CleanupChoice::Profile(p));
+                        open = false;
+                    }
+                }
+            });
+        });
+    }
+    ui.data_mut(|d| d.insert_temp(open_id, open));
     if *bank != before {
         // the kind changed: the next frame shows its settings
         return true;

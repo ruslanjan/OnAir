@@ -6,7 +6,7 @@
 //! tap copies each block into a bounded queue (a byte budget); a writer
 //! thread converts and writes with `onair_source::IqWriter`. When the queue
 //! is full the block is dropped and counted. A SigMF meta file can go beside
-//! the recording (with a `.sigmf-data` hard link, so IQEngine pairs them).
+//! the recording (with SigMF on, the samples go into the `.sigmf-data` file of the pair).
 //! The file name has the mode, the frequency and the rate, so a replay can
 //! read them back.
 
@@ -23,7 +23,9 @@ use std::time::Duration;
 
 mod recorder;
 
-pub use recorder::{expand_pattern, extension, iq_file_name, sigmf_meta, write_sigmf_beside};
+pub use recorder::{
+    data_path, expand_pattern, extension, iq_file_name, sigmf_meta, write_sigmf_beside,
+};
 
 /// Bytes of samples the queue may hold (as complex f32).
 pub const QUEUE_BYTES: usize = 64 << 20;

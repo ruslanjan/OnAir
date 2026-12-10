@@ -107,6 +107,19 @@ mod imp {
             self.rate
         }
 
+        /// Frames the ring can take now.
+        pub fn free(&self) -> usize {
+            self.tx
+                .capacity()
+                .unwrap_or(usize::MAX)
+                .saturating_sub(self.tx.len())
+        }
+
+        /// Frames the ring holds when it is full.
+        pub fn capacity(&self) -> usize {
+            self.tx.capacity().unwrap_or(usize::MAX)
+        }
+
         /// Queue frames; returns false when some were dropped (ring full).
         pub fn push(&self, frames: &[[f32; 2]]) -> bool {
             for f in frames {
@@ -196,7 +209,110 @@ impl AudioOut {
     pub fn rate(&self) -> u32 {
         48_000
     }
+    pub fn free(&self) -> usize {
+        usize::MAX
+    }
+    pub fn capacity(&self) -> usize {
+        usize::MAX
+    }
     pub fn push(&self, _frames: &[[f32; 2]]) -> bool {
         true
+    }
+}
+
+/// Wait until `free()` gives at least `need` (the device plays what is
+/// queued), at most `limit`. True when there is room. A file plays at the
+/// pace of the sound card this way and loses no sound: a burst after a
+/// stall (the engine catches up) waits for the ring in place of dropping.
+pub(crate) fn wait_for_room(
+    free: impl Fn() -> usize,
+    need: usize,
+    limit: std::time::Duration,
+) -> bool {
+    let t0 = std::time::Instant::now();
+    loop {
+        if free() >= need {
+            return true;
+        }
+        if t0.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+/// Paces a file on the sound card's ring. After one wait that timed out (a
+/// stalled device), it does not wait again until `free()` shows room: the
+/// blocks then drop at once, as for a radio, in place of each waiting.
+#[derive(Default)]
+pub(crate) struct AudioPacer {
+    stalled: bool,
+}
+
+impl AudioPacer {
+    /// Wait for room for `need` frames (at most `capacity`). True when there is room.
+    pub(crate) fn wait(
+        &mut self,
+        free: impl Fn() -> usize,
+        capacity: usize,
+        need: usize,
+        limit: std::time::Duration,
+    ) -> bool {
+        let need = need.min(capacity);
+        if self.stalled {
+            self.stalled = free() < need;
+            return !self.stalled;
+        }
+        let ok = wait_for_room(free, need, limit);
+        self.stalled = !ok;
+        ok
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AudioPacer, wait_for_room};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn waits_while_the_ring_drains() {
+        // the device takes 100 frames every call
+        let taken = AtomicUsize::new(0);
+        let free = || taken.fetch_add(100, Ordering::Relaxed);
+        assert!(wait_for_room(free, 1000, Duration::from_secs(5)));
+        assert!(taken.load(Ordering::Relaxed) > 1000);
+    }
+
+    #[test]
+    fn gives_up_when_the_device_stalls() {
+        let t0 = Instant::now();
+        assert!(!wait_for_room(|| 10, 1000, Duration::from_millis(30)));
+        assert!(t0.elapsed() < Duration::from_secs(1));
+        assert!(wait_for_room(|| 1000, 1000, Duration::ZERO));
+    }
+
+    #[test]
+    fn a_stalled_device_is_waited_for_once() {
+        let mut p = AudioPacer::default();
+        let t0 = Instant::now();
+        assert!(!p.wait(|| 10, 4800, 1000, Duration::from_millis(50)));
+        assert!(t0.elapsed() >= Duration::from_millis(50));
+        // the next blocks do not wait while the ring stays full
+        let t1 = Instant::now();
+        for _ in 0..100 {
+            assert!(!p.wait(|| 10, 4800, 1000, Duration::from_millis(50)));
+        }
+        assert!(t1.elapsed() < Duration::from_millis(50));
+        // room again: pacing comes back
+        assert!(p.wait(|| 1000, 4800, 1000, Duration::from_millis(50)));
+        assert!(!p.stalled);
+    }
+
+    #[test]
+    fn need_is_clamped_to_the_ring() {
+        let mut p = AudioPacer::default();
+        // a block larger than the ring waits only for an empty ring
+        assert!(p.wait(|| 4800, 4800, 10_000, Duration::from_millis(50)));
     }
 }

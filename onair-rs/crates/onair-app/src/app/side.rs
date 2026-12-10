@@ -8,6 +8,8 @@
 //! radio.
 
 use super::OnAirApp;
+use super::tour_ui::mark_section;
+use crate::tour::Anchor;
 use crate::format::{format_rate, parse_freq_mhz};
 use crate::panels::Slot;
 use crate::widgets::mode_picker::mode_tree;
@@ -65,7 +67,7 @@ impl OnAirApp {
         egui::ScrollArea::vertical().id_salt("left-panel-scroll").auto_shrink([false, false]).show(ui, |ui| {
             // the sections of the C++ app: Source (Radio, Record, Listen),
             // Gain (Level, Corrections, Antenna power, Radio settings, Presets)
-            CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| {
+            let r = CollapsingHeader::new(RichText::new("Source").strong()).default_open(true).show(ui, |ui| {
                 self.source_part(ui);
                 sub_heading(ui, "Record");
                 if !self.panel_slot(ui, Slot::Record) {
@@ -74,6 +76,7 @@ impl OnAirApp {
                 sub_heading(ui, "Listen");
                 self.listen_part(ui);
             });
+            mark_section(ui, Anchor::Source, &r);
             CollapsingHeader::new(RichText::new("Gain").strong()).default_open(true).show(ui, |ui| {
                 sub_heading(ui, "Level");
                 self.gain_part(ui);
@@ -87,11 +90,14 @@ impl OnAirApp {
             });
             let r = CollapsingHeader::new(RichText::new("Tuner").strong()).default_open(true).show(ui, |ui| self.tuner_part(ui));
             self.more.scroll_once("tuner", &r.header_response);
-            CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
+            mark_section(ui, Anchor::Tuning, &r);
+            CollapsingHeader::new(RichText::new("Display").strong()).default_open(false).show(ui, |ui| self.display_items(ui));
+            let r = CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
                 if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
                     self.mode_changed();
                 }
             });
+            mark_section(ui, Anchor::Modes, &r);
         });
     }
 
@@ -217,6 +223,16 @@ impl OnAirApp {
         self.tuner_rate(ui);
         ui.horizontal(|ui| {
             ui.weak("Centre");
+            if !self.can_retune() {
+                // an IQ file or the test signal: the centre is that of the source
+                let c = self.band().center;
+                let mut text = if c > 0.0 { format!("{:.6}", c / 1e6) } else { String::new() };
+                ui.add_enabled(false, egui::TextEdit::singleline(&mut text).id_salt("center-mhz").desired_width(110.0))
+                    .on_disabled_hover_text("The centre frequency of this source cannot change. Tune in its band with the readout or a click on the spectrum.");
+                self.center_text = None;
+                ui.label("MHz");
+                return;
+            }
             let buf = self.center_text.get_or_insert_with(|| format!("{:.6}", self.s.center / 1e6));
             let resp = ui.add(egui::TextEdit::singleline(buf).id_salt("center-mhz").desired_width(110.0));
             if resp.lost_focus() {

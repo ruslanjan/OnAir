@@ -95,10 +95,18 @@ pub fn mode_tree(ui: &mut Ui, mode: &mut ModeId, search: &mut String) -> bool {
     }
     let searching = !search.trim().is_empty();
     let selected_group = registry::info(*mode).map(|i| i.group);
+    // the mode changed at another place (a scan, a memory, the menu): open
+    // its group and bring its row into view
+    let seen = egui::Id::unique("mode-tree-seen");
+    let moved = ui.data_mut(|d| {
+        let old = d.get_temp::<ModeId>(seen);
+        d.insert_temp(seen, *mode);
+        old.is_some_and(|old| old != *mode)
+    });
     for (group, defs) in groups {
         let title = RichText::new(format!("{group}  {}", defs.len())).color(group_color(group, dark));
         let mut header = egui::CollapsingHeader::new(title).id_salt(("mode-tree-group", group)).default_open(selected_group == Some(group));
-        if searching {
+        if searching || (moved && selected_group == Some(group)) {
             header = header.open(Some(true));
         }
         header.show(ui, |ui| {
@@ -107,8 +115,12 @@ pub fn mode_tree(ui: &mut Ui, mode: &mut ModeId, search: &mut String) -> bool {
                     .right_text(RichText::new(short(d.info.blurb, 34)).weak().small())
                     .min_size(egui::vec2(ui.available_width(), 0.0));
                 let r = ui.add(b).on_hover_text(format!("{}\n{}\nid: {}", d.info.name, d.info.blurb, d.info.id));
+                if moved && *mode == d.info.id {
+                    r.scroll_to_me(Some(egui::Align::Center));
+                }
                 if r.clicked() {
                     *mode = d.info.id;
+                    ui.data_mut(|data| data.insert_temp(seen, *mode));
                 }
             }
         });

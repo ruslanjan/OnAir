@@ -33,8 +33,8 @@ mod output;
 mod process;
 mod spec;
 
-pub use output::need_bw;
 use output::take_output;
+pub use output::{need_bw, usable_span};
 use spec::yes;
 
 /// Most channels in one bank.
@@ -81,6 +81,12 @@ pub struct ChannelSpec {
 pub trait DecodeOut: Send {
     /// False when the decode was lost (a full queue, an ended engine).
     fn send(&self, d: Decode) -> bool;
+    /// The best locked channel (None: no channel is locked), for the
+    /// status of the main window. At most each 100 ms, and at once when a
+    /// channel locks or no channel stays locked.
+    fn report(&self, s: Option<onair_engine::SpanStatus>) {
+        let _ = s;
+    }
 }
 
 /// The state of one channel.
@@ -173,4 +179,8 @@ pub struct Bank {
     rx_out: RxOutput,
     load: f64,
     replan: bool,
+    /// The last report to the output: when, and if a channel was locked.
+    last_report: Option<(Instant, bool)>,
+    /// Tune beside the DC spike: the radio's shift (`Tuning::dc_shift`).
+    dc_shift: Hz,
 }

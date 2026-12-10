@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! Log files. Each run writes `onair-YYYYMMDD-HHMMSS.log` in the logs
-//! folder (Windows `%LOCALAPPDATA%\OnAir\logs`, macOS
-//! `~/Library/Logs/OnAir`, else `$XDG_STATE_HOME/onair/logs` or
+//! folder (Windows `%LOCALAPPDATA%\RustyAirSDR\logs`, macOS
+//! `~/Library/Logs/RustyAirSDR`, else `$XDG_STATE_HOME/rustyairsdr/logs` or
 //! `~/.local/state/onair/logs`). The 20 newest files are kept. Lines also go
 //! to stderr. The level is `info`; `RUST_LOG=debug` (or another level) changes it.
 //! A panic is written to the log before the program stops.
@@ -57,15 +57,15 @@ impl log::Log for FileLog {
 pub fn log_dir() -> Option<PathBuf> {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if cfg!(windows) {
-        return env("LOCALAPPDATA").map(|d| d.join("OnAir").join("logs"));
+        return env("LOCALAPPDATA").map(|d| d.join("RustyAirSDR").join("logs"));
     }
     if cfg!(target_os = "macos") {
-        return env("HOME").map(|h| h.join("Library/Logs/OnAir"));
+        return env("HOME").map(|h| h.join("Library/Logs/RustyAirSDR"));
     }
     if let Some(x) = env("XDG_STATE_HOME") {
-        return Some(x.join("onair/logs"));
+        return Some(x.join("rustyairsdr/logs"));
     }
-    env("HOME").map(|h| h.join(".local/state/onair/logs"))
+    env("HOME").map(|h| h.join(".local/state/rustyairsdr/logs"))
 }
 
 /// Starts the logger. Returns the path of this run's log file, if one could be made.

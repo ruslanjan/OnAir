@@ -4,6 +4,8 @@ The code of RustyAirSDR, a separate Rust fork of OnAir SDR. Bug reports: https:/
 
 A self-contained Rust port of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.
 It does not change the C++ app or the `rust/` FFI workspace. The plan and the decisions are in [PLAN.md](PLAN.md).
+The C++ app is in [`../legacy/`](../legacy/README.md) and is not built: a path such as `core/src/x.cpp` in the docs and comments
+of this folder means `legacy/core/src/x.cpp`.
 
 ![FM broadcast test signal with RDS](docs/screenshot-fm.png)
 
@@ -12,7 +14,7 @@ It does not change the C++ app or the `rust/` FFI workspace. The plan and the de
 Rust 1.95 or later. On Linux you also need the ALSA, xkbcommon and GL development packages (`libasound2-dev libxkbcommon-dev libgl-dev` on Debian / Ubuntu).
 
 ```
-cargo run --release -p onair-app                      # the window (binary `onair`)
+cargo run --release -p onair-app                      # the window (binary `rustyairsdr`)
 cargo run --release -p onair-cli -- --list-modes
 cargo run --release -p onair-cli -- --mode ais --test-signal --duration 10 --json
 cargo run --release -p onair-cli -- --mode <id> --file rec.cu8 --rate 2.4e6 --param key=value --save-images out/

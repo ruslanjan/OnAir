@@ -4,6 +4,7 @@
 //! receivers, the sources, the engine and the UI talk only through these types.
 
 pub mod codec;
+pub mod quality;
 pub mod radio;
 pub use radio::{
     CONVERTER_PRESETS, Converter, ConverterMode, ConverterPreset, DirectSampling, RadioSettings,
@@ -248,6 +249,13 @@ pub trait Receiver: Send {
     /// after each change. Use it in place of an own `position` setting.
     fn set_station(&mut self, station: &Station) {
         let _ = station;
+    }
+    /// The width of the stations this receiver can find by itself in a
+    /// wide capture (FM broadcast: 200 kHz), or None. The engine then
+    /// searches a recording for a station when the channel holds none
+    /// (`station_search` of the engine).
+    fn station_width(&self) -> Option<Hz> {
+        None
     }
     /// The input ended (the end of a file that does not loop). Give the
     /// output that is still held back: the last partial frame, a summary, a

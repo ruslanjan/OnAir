@@ -123,7 +123,12 @@ impl Default for QualifyParams {
             steady_looks: 24,
             steady_std_db: 0.7,
             steady_min_presence: 0.97,
-            steady_max_bins: 3.0,
+            // the width is the second moment of the power over the floor
+            // less the window's own (hits.rs): a pure line reads near 0, a
+            // narrow modulated carrier (4800 Bd 4FSK, 8 kHz) near its width.
+            // The C++ run of bins (3 bins) took steady control channels for
+            // spurs (finding N9).
+            steady_max_bins: 0.4,
             steady_max_bin_hz: 12500.0,
             image_reject_db: 18.0,
             image_tol_bins: 1.6,
@@ -183,6 +188,8 @@ struct St {
     m2: f64,
     image: bool,
     dc: bool,
+    /// Seen once away from the DC spot of a step: a real signal.
+    off_dc: bool,
 }
 
 /// See the module text.
@@ -235,7 +242,15 @@ impl Qualifier {
                 s.mean += d / f64::from(s.seen);
                 s.m2 += d * (f64::from(x.peak_db) - s.mean);
             }
-            s.dc = h.dc_bin && (x.freq_hz - h.center_hz).abs() <= dcw && x.bw_hz <= 3.0 * bin_hz;
+            // a signal that sits on the DC spot of one step but was seen
+            // away from it in another (overlapping steps) is real: only a hit
+            // that is never seen off the DC spot is the DC spike
+            let at_dc =
+                h.dc_bin && (x.freq_hz - h.center_hz).abs() <= dcw && x.bw_hz <= 3.0 * bin_hz;
+            if !at_dc && x.last_seen >= t - 1e-6 {
+                s.off_dc = true;
+            }
+            s.dc = at_dc && !s.off_dc;
             s.image = inside.iter().any(|o| {
                 o.id != x.id
                     && is_image_of(

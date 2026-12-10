@@ -17,3 +17,8 @@ serde_json.workspace = true
 log.workspace = true
 aes = "0.9.4"
 des = "0.9.0"
+sha2 = "0.11.3"
+# HTTPS for the speech model download (only on the user's click): rustls with
+# the ring crypto provider (no system TLS library, no cmake), as in onair-geo.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }

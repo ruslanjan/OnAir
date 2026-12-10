@@ -284,9 +284,14 @@ fn calibrate_part(ui: &mut Ui, s: &mut Settings, snap: &Snapshot, r: &mut RadioU
                     ui.label(format!("Measuring: {:+.2} ppm, uncertainty {:.2} ppm.", st.estimate.ppm, st.estimate.sigma_ppm));
                 }
                 Stage::Failed => {
-                    ui.colored_label(warn, "No usable reference signal was found.");
+                    ui.colored_label(warn, &st.text);
                 }
                 _ => {}
+            }
+            if let Some(q) = &st.quick {
+                let good = q.verdict == onair_tools::selfcal::QuickVerdict::Good;
+                let c = if good { ui.visuals().text_color() } else { warn };
+                ui.colored_label(c, &q.text);
             }
             if let Some(np) = st.new_ppm() {
                 ui.label(format!("Done: {:+.2} ppm (95 % interval +-{:.2} ppm).", st.estimate.ppm, 1.96 * st.estimate.sigma_ppm));

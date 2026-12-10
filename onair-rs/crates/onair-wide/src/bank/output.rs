@@ -55,3 +55,57 @@ pub(super) fn take_output(
         c.image = Some(Arc::new(img));
     }
 }
+
+/// The bank reports to the output at most this often.
+pub(super) const REPORT_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+
+impl Bank {
+    /// Report the best locked channel: at most each [`REPORT_EVERY`], and at
+    /// once when a channel locks or no channel stays locked.
+    pub(super) fn report(&mut self, s: Option<onair_engine::SpanStatus>) {
+        let Some(out) = self.out.as_deref() else {
+            return;
+        };
+        let now = Instant::now();
+        let due = self.last_report.is_none_or(|(t, had)| {
+            had != s.is_some() || now.saturating_duration_since(t) >= REPORT_EVERY
+        });
+        if due {
+            self.last_report = Some((now, s.is_some()));
+            out.report(s);
+        }
+    }
+}
+
+impl Bank {
+    /// Tune beside the DC spike: the radio is tuned `shift` Hz below the
+    /// centre, and an edge of the span holds no real signal. Channels there
+    /// are out of span.
+    pub fn set_dc_shift(&mut self, shift: Hz) {
+        let shift = if shift.is_finite() { shift } else { 0.0 };
+        if shift != self.dc_shift {
+            self.dc_shift = shift;
+            self.replan = true;
+        }
+    }
+
+    /// The part of the span where channels can run (Hz from the centre, low
+    /// and high): the valid span (`onair_engine::valid_span`) less the
+    /// edges outside [`USABLE_FRAC`].
+    pub fn usable_span(&self) -> (Hz, Hz) {
+        usable_span(self.rate, self.dc_shift)
+    }
+
+    /// The shift of [`Bank::set_dc_shift`].
+    pub fn dc_shift(&self) -> Hz {
+        self.dc_shift
+    }
+}
+
+/// The usable part of a span of `rate` with the tune-beside `shift` (see
+/// [`Bank::usable_span`]).
+pub fn usable_span(rate: f64, shift: Hz) -> (Hz, Hz) {
+    let (lo, hi) = onair_engine::valid_span(rate, shift);
+    let edge = (0.5 - USABLE_FRAC) * rate.max(0.0);
+    (lo + edge, hi - edge)
+}

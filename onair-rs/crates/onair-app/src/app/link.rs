@@ -69,7 +69,27 @@ impl OnAirApp {
 
     pub(super) fn send(&mut self, cmd: Command) -> bool {
         self.poke();
-        self.engine.send(cmd)
+        let gain = match cmd {
+            Command::SetGain(g) => Some(g),
+            _ => None,
+        };
+        let ok = self.engine.send(cmd);
+        if let Some(g) = gain {
+            self.follow_gain(g, ok);
+        }
+        ok
+    }
+
+    /// A gain from a panel (a preset, a memory, the scheduler) becomes the
+    /// gain of the Gain controls, so that they show what the radio has (B5).
+    fn follow_gain(&mut self, g: Option<f32>, sent: bool) {
+        self.s.gain_auto = g.is_none();
+        if let Some(v) = g.filter(|v| v.is_finite()) {
+            self.s.gain_db = v;
+        }
+        if sent {
+            self.sent.gain = Some(self.s.gain());
+        }
     }
 
     /// Send the source form to the engine (or show what is wrong with it).
@@ -77,6 +97,11 @@ impl OnAirApp {
         match self.s.source.to_kind() {
             Ok(k) => {
                 self.source_error = None;
+                if matches!(k, SourceKind::File { .. }) && self.sent.source.as_ref().is_some_and(|old| *old != k) {
+                    // another IQ file: the channel offset of the old one has no meaning in it
+                    self.s.offset = 0.0;
+                    self.followed_offset = None;
+                }
                 if self.engine.is_ok() && self.send(Command::SetSource(k.clone())) {
                     self.sent.source = Some(k);
                     self.waterfall.clear();
@@ -196,6 +221,8 @@ impl OnAirApp {
                 self.frame_decodes.extend_from_slice(&d);
                 self.frame_text.extend_from_slice(&t);
             }
+            self.calls.push(&d);
+            self.decode_count += d.len() as u64;
             self.decodes.log.extend(d);
             self.text.push(t);
         } else if had_engine {

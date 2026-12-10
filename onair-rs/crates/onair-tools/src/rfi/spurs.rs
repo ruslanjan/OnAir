@@ -42,6 +42,7 @@ impl Kind {
             Kind::LedLamp => "LED lamp or driver",
             Kind::Powerline => "Powerline (PLC)",
             Kind::LoLeak => "Local oscillator or clock leak",
+            Kind::Broadcast => "FM broadcast station",
             Kind::Unknown => "Unknown",
         }
     }

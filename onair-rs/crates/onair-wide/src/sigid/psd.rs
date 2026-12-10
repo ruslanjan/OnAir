@@ -267,6 +267,28 @@ impl Psd {
             .clamp(0.0, (self.db.len() - 1) as f64) as usize
     }
 
+    /// The peak of [lo, hi] over the median of the bins beside it (one
+    /// width on each side, inside the inner 92 % of the span), dB. None
+    /// when there are too few bins beside it.
+    pub(super) fn contrast(&self, lo: f64, hi: f64) -> Option<f64> {
+        let n = self.db.len();
+        let (a, b) = (self.index(lo), self.index(hi));
+        if b <= a {
+            return None;
+        }
+        let w = b - a + 1;
+        let e = n / 25;
+        let near: Vec<f64> = (a.saturating_sub(w).max(e)..a)
+            .chain(b + 1..(b + 1 + w).min(n - e))
+            .map(|i| self.db[i])
+            .collect();
+        if near.len() < 8 {
+            return None;
+        }
+        let pk = (a..=b).map(|i| self.db[i]).fold(f64::MIN, f64::max);
+        Some(pk - quantile(&near, 0.5))
+    }
+
     /// Runs of bins above floor + thr (3-bin smoothed), joined over small gaps.
     pub(super) fn regions(&self, thr_db: f64) -> Vec<Region> {
         let n = self.db.len();

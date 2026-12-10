@@ -20,12 +20,15 @@ impl Bank {
             rx_out: RxOutput::default(),
             load: 0.0,
             replan: true,
+            last_report: None,
+            dc_shift: 0.0,
         }
     }
 
     /// Where the decodes go (None: they are only counted and shown).
     pub fn set_output(&mut self, out: Option<Box<dyn DecodeOut>>) {
         self.out = out;
+        self.last_report = None;
     }
 
     pub fn set_station(&mut self, st: &Station) {
@@ -223,6 +226,7 @@ impl Bank {
         }
         self.wanted.clear();
         let center = self.center;
+        let (lo, hi) = self.usable_span();
         for c in &mut self.chans {
             let offset = c.spec.freq_hz - center;
             let half = c.info.bandwidth.abs() * 0.5;
@@ -230,7 +234,7 @@ impl Bank {
                 ChannelState::Disabled
             } else if rate <= 0.0 {
                 ChannelState::Waiting
-            } else if offset.abs() + half > USABLE_FRAC * rate {
+            } else if offset - half < lo || offset + half > hi {
                 ChannelState::OutOfSpan
             } else {
                 ChannelState::Running
@@ -294,6 +298,7 @@ impl Bank {
             self.plan();
         }
         if self.chans.is_empty() || samples.is_empty() {
+            self.report(None);
             return;
         }
         let t0 = Instant::now();
@@ -362,6 +367,9 @@ impl Bank {
             self.apply_retune(i, r);
         }
         self.drop_failed(failed);
+        if self.out.is_some() {
+            self.report(self.best_locked());
+        }
         let spent = t0.elapsed().as_secs_f64();
         let covers = samples.len() as f64 / rate;
         if covers > 0.0 {
@@ -415,6 +423,27 @@ impl Bank {
             }
         }
         self.drop_failed(failed);
+    }
+
+    /// The locked channel with the best SNR (the strongest when none has
+    /// one) and the count of locked channels.
+    pub fn best_locked(&self) -> Option<onair_engine::SpanStatus> {
+        let locked = || {
+            self.chans
+                .iter()
+                .filter(|c| c.state == ChannelState::Running && c.status.locked)
+        };
+        let key = |c: &Chan| (c.status.snr_db.unwrap_or(-1000.0), c.level);
+        let best = locked().max_by(|a, b| {
+            key(a)
+                .partial_cmp(&key(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })?;
+        Some(onair_engine::SpanStatus {
+            freq_hz: best.spec.freq_hz,
+            status: best.status.clone(),
+            locked: locked().count(),
+        })
     }
 
     /// The state for the panel.

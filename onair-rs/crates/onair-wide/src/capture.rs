@@ -8,7 +8,7 @@
 
 use crate::sigid::{self, IdResult, Region};
 use onair_core::{Complex32, Hz};
-use onair_engine::{Tap, TapCtx, TapEvent, TapMask};
+use onair_engine::{Tap, TapCtx, TapEvent, TapMask, Tuning};
 use std::sync::{Arc, Mutex};
 
 /// Most samples one capture keeps (32 MB).
@@ -56,6 +56,8 @@ struct Inner {
     buf: Vec<Complex32>,
     center: Hz,
     rate: f64,
+    /// The part of the span with real signal (`Tuning::valid_span`).
+    span: (Hz, Hz),
     state: CaptureState,
     seq: u64,
 }
@@ -110,18 +112,20 @@ impl Capture {
             .unwrap_or_default()
     }
 
-    fn feed(inner: &Arc<Mutex<Inner>>, x: &[Complex32], center: Hz, rate: f64) {
+    fn feed(inner: &Arc<Mutex<Inner>>, x: &[Complex32], t: &Tuning) {
+        let (center, rate, span) = (t.center, t.source_rate, t.valid_span());
         // try_lock: the engine thread never waits for the panel
         let Ok(mut g) = inner.try_lock() else { return };
         let Some(job) = g.job else { return };
         if !(rate > 0.0) {
             return;
         }
-        if g.rate != rate || g.center != center {
+        if g.rate != rate || g.center != center || g.span != span {
             // a new span (or the first block): start again
             g.buf.clear();
             g.rate = rate;
             g.center = center;
+            g.span = span;
             let secs = if g.secs > 0.0 {
                 g.secs
             } else {
@@ -147,7 +151,7 @@ impl Capture {
         let spawned = std::thread::Builder::new()
             .name("onair-sigid".into())
             .spawn(move || {
-                let res = std::panic::catch_unwind(|| run(job, &buf, center, rate, seq));
+                let res = std::panic::catch_unwind(|| run(job, &buf, center, rate, span, seq));
                 if let Ok(mut g) = inner.lock()
                     && g.seq == seq
                 {
@@ -163,9 +167,41 @@ impl Capture {
     }
 }
 
-fn run(job: Job, x: &[Complex32], center: Hz, rate: f64, seq: u64) -> CaptureResult {
+/// Identify. `span`: the part of the span with real signal; a region
+/// outside it (the wrapped edge of tune beside) is not identified.
+fn run(
+    job: Job,
+    x: &[Complex32],
+    center: Hz,
+    rate: f64,
+    span: (Hz, Hz),
+    seq: u64,
+) -> CaptureResult {
     let mut found = Vec::new();
+    let (lo_ok, hi_ok) = span;
+    let whole = lo_ok <= -rate / 2.0 && hi_ok >= rate / 2.0;
     match job {
+        Job::One { lo_hz, hi_hz } if !whole => {
+            // the strongest (lo == hi): only in the valid part
+            let (lo, hi) = if lo_hz == hi_hz {
+                (lo_ok, hi_ok)
+            } else {
+                (lo_hz.max(lo_ok), hi_hz.min(hi_ok))
+            };
+            if lo < hi {
+                return run(
+                    Job::One {
+                        lo_hz: lo,
+                        hi_hz: hi,
+                    },
+                    x,
+                    center,
+                    rate,
+                    (-rate, rate),
+                    seq,
+                );
+            }
+        }
         Job::One { lo_hz, hi_hz } => {
             let o = sigid::Options {
                 rf_hz: center,
@@ -184,7 +220,11 @@ fn run(job: Job, x: &[Complex32], center: Hz, rate: f64, seq: u64) -> CaptureRes
             found.push((reg, r));
         }
         Job::All { max_n } => {
-            for reg in sigid::find_regions(x, rate, max_n, 8.0) {
+            let inside = |r: &Region| r.lo_hz >= lo_ok && r.hi_hz <= hi_ok;
+            for reg in sigid::find_regions(x, rate, max_n, 8.0)
+                .into_iter()
+                .filter(inside)
+            {
                 let pad = (reg.bw_hz * 0.1).max(rate / 4096.0 * 2.0);
                 let o = sigid::Options {
                     rf_hz: center,
@@ -217,7 +257,7 @@ impl Tap for CaptureTap {
     }
     fn event(&mut self, ev: &TapEvent<'_>, _ctx: &mut TapCtx) {
         if let TapEvent::Iq { samples, tuning } = ev {
-            Capture::feed(&self.inner, samples, tuning.center, tuning.source_rate);
+            Capture::feed(&self.inner, samples, tuning);
         }
     }
 }
@@ -241,6 +281,7 @@ mod tests {
             offset: 0.0,
             source_rate: fs,
             channel_rate: 48e3,
+            dc_shift: 0.0,
         };
         let mut seed = 12345u64;
         let mut rnd = move || {

@@ -16,8 +16,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 mod sinks;
+mod sound;
 
 pub use sinks::{file_base_name, file_path, iq_packet, parse_iq_packet_header};
+pub use sound::{AudioOut, SoundCardSink, SoundMode, to_frames};
 
 /// Writes at the pace of a sample rate (nothing in a file or a socket does it).
 #[derive(Debug, Clone)]
