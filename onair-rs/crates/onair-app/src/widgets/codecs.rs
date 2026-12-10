@@ -55,6 +55,11 @@ impl CodecsWindow {
     }
 
     fn body(&mut self, ui: &mut egui::Ui, codecs: &Codecs, extra: &mut String) {
+        // the phone layout: the rows wrap in the width of the sheet, and a list replaces the table
+        let phone = super::sheet::area(ui.ctx()).is_some();
+        if phone {
+            ui.set_max_width(ui.available_width());
+        }
         ui.label(
             "The digital voice modes play sound through speech codec plug-ins that you build yourself \
              (onair-codec-<id>, the same files as the C++ OnAir). OnAir does not include, download or ship them.",
@@ -68,7 +73,21 @@ impl CodecsWindow {
         }
         ui.add_space(4.0);
         let states = codecs.states();
-        ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+        let status_color = |ui: &egui::Ui, s: &Status| match s {
+            Status::Working => egui::Color32::from_rgb(80, 190, 90),
+            Status::Missing => ui.visuals().weak_text_color(),
+            _ => egui::Color32::from_rgb(230, 120, 60),
+        };
+        // the phone: one row that wraps for each codec (the sheet scrolls, and a table is too wide for it)
+        for st in states.iter().filter(|_| phone) {
+            let modes = IDS.iter().find(|c| c.id == st.id).map_or("", |c| c.modes);
+            ui.horizontal_wrapped(|ui| {
+                ui.monospace(st.id);
+                ui.label(RichText::new(status_text(&st.status)).color(status_color(ui, &st.status)));
+                ui.weak(modes);
+            });
+        }
+        let table = |ui: &mut egui::Ui| {
             Grid::new("codec-table").striped(true).num_columns(4).show(ui, |ui| {
                 ui.strong("Id");
                 ui.strong("Modes");
@@ -80,18 +99,17 @@ impl CodecsWindow {
                     ui.monospace(st.id);
                     ui.label(modes);
                     let t = status_text(&st.status);
-                    let col = match st.status {
-                        Status::Working => egui::Color32::from_rgb(80, 190, 90),
-                        Status::Missing => ui.visuals().weak_text_color(),
-                        _ => egui::Color32::from_rgb(230, 120, 60),
-                    };
+                    let col = status_color(ui, &st.status);
                     ui.label(RichText::new(t).color(col)).on_hover_text(st.line());
                     let file = st.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| onair_codecs::file_name(st.id));
                     ui.label(file).on_hover_text(st.searched.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n"));
                     ui.end_row();
                 }
             });
-        });
+        };
+        if !phone {
+            ScrollArea::vertical().max_height(260.0).show(ui, table);
+        }
         for st in &states {
             if !matches!(st.status, Status::Working | Status::Missing) {
                 ui.colored_label(egui::Color32::from_rgb(230, 120, 60), st.line());
@@ -106,7 +124,7 @@ impl CodecsWindow {
         ui.separator();
         ui.label(RichText::new("Folders searched (the first that has the file wins)").strong());
         for d in codecs.dirs() {
-            ui.horizontal(|ui| {
+            row(ui, phone, |ui| {
                 ui.monospace(d.path.display().to_string());
                 ui.weak(format!("({}{})", d.source, if d.path.is_dir() { "" } else { ", not there" }));
             });
@@ -115,10 +133,11 @@ impl CodecsWindow {
             "In each folder RustyAirSDR also looks in the subfolder \"{}\"; the environment variable RUSTYAIRSDR_CODEC_DIR adds a folder. The codecs folder of OnAir SDR is only read.",
             onair_codecs::paths::os_subfolder()
         ));
-        ui.horizontal(|ui| {
+        row(ui, phone, |ui| {
             ui.label("Extra folder:");
             let t = self.dir_text.get_or_insert_with(|| extra.clone());
-            let r = ui.add(egui::TextEdit::singleline(t).desired_width(360.0));
+            let width = if phone { (ui.available_width() - 8.0).clamp(80.0, 360.0) } else { 360.0 };
+            let r = ui.add(egui::TextEdit::singleline(t).desired_width(width));
             if ui.button("Browse…").clicked()
                 && let Some(p) = crate::filedlg::FileDialog::new().pick_folder()
             {
@@ -156,7 +175,7 @@ impl CodecsWindow {
              The helper shows a notice and asks before it downloads the codec source.",
         );
         for (os, cmd) in onair_codecs::BUILD_COMMANDS {
-            ui.horizontal(|ui| {
+            row(ui, phone, |ui| {
                 ui.label(format!("{os}:"));
                 ui.monospace(*cmd);
                 if ui.small_button("Copy").clicked() {
@@ -172,6 +191,15 @@ impl CodecsWindow {
         ui.label(RichText::new(onair_codecs::NOTICE).italics());
         ui.separator();
         super::plugins::section(ui, &mut self.message);
+    }
+}
+
+/// One row of controls: on a phone the row wraps in the width of the sheet.
+fn row(ui: &mut egui::Ui, phone: bool, f: impl FnOnce(&mut egui::Ui)) {
+    if phone {
+        ui.horizontal_wrapped(f);
+    } else {
+        ui.horizontal(f);
     }
 }
 
