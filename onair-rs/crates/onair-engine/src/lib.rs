@@ -39,6 +39,7 @@ mod tests;
 mod worker;
 
 pub use tap::{DecodeInjector, DecodeTap, Tap, TapCtx, TapEvent, TapId, TapMask, Tuning};
+pub use worker::listen::{ListenSpec, ListenState, MAX_LISTEN};
 pub use worker::second::{SecondSpec, SecondState};
 use worker::{Factories, Shared, TapMsg};
 
@@ -130,6 +131,11 @@ pub enum Command {
     /// frequency (None: off). Its decodes go to the same queue. It runs
     /// only while its frequency is in the captured band.
     SetSecondMode(Option<SecondSpec>),
+    /// Listening channels: more receivers on the same capture, all at the
+    /// same time (at most [`MAX_LISTEN`]; see `ListenSpec`). An empty list
+    /// stops them. Their decodes go to the same queue; the sound of the
+    /// channels that play is mixed in place of the first mode's sound.
+    SetListen(Vec<ListenSpec>),
     /// Engine stops the thread.
     Shutdown,
 }
@@ -227,6 +233,8 @@ pub struct Snapshot {
     pub source_notes: Vec<String>,
     /// The second mode (`Command::SetSecondMode`).
     pub second: SecondState,
+    /// The listening channels (`Command::SetListen`), in the order asked.
+    pub listen: Vec<ListenState>,
 }
 
 /// The audio clean-up that applies now (`Snapshot::cleanup`).

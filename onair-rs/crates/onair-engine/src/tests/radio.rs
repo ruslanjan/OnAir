@@ -148,3 +148,31 @@ fn second_mode_decodes_its_own_channel() {
     assert!(e.send(Command::SetSecondMode(None)));
     wait_for(&e, 5.0, |s| s.second.spec.is_none());
 }
+
+#[test]
+fn listening_channels_run_together() {
+    // the tone is 10 kHz above the centre (100 MHz): channel 1 sits on it,
+    // channel 2 is 30 kHz away (noise only), channel 3 is out of the band
+    let (f, _) = factories(tone_src(10_000.0), 1, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
+    wait_for(&e, 5.0, |s| s.status.text == "10000");
+    let spec = |id, freq| crate::ListenSpec { id, mode: ModeId("ais"), freq, play: false, audio_out: None };
+    let (tx, rx) = crossbeam_channel::bounded(4);
+    let mut one = spec(1, 100.01e6);
+    one.audio_out = Some(tx);
+    assert!(e.send(Command::SetListen(vec![one, spec(2, 100.04e6), spec(3, 300e6)])));
+    let s = wait_for(&e, 5.0, |s| s.listen.len() == 3 && s.listen[0].active && s.listen[1].active && s.listen[0].decodes > 0);
+    assert_eq!(s.listen[0].status.text, "0");
+    assert!(s.listen[0].level_db > s.listen[1].level_db + 10.0, "{} {}", s.listen[0].level_db, s.listen[1].level_db);
+    assert!(!s.listen[2].active);
+    assert_eq!(s.listen[2].note.as_deref(), Some("does not fit in the captured band"));
+    assert_eq!(s.status.text, "10000");
+    // the fake receiver gives no sound: nothing in the recording queue
+    assert!(rx.try_recv().is_err());
+    // a channel kept by id keeps its decode count; an empty list stops all
+    assert!(e.send(Command::SetListen(vec![spec(1, 100.01e6)])));
+    let s = wait_for(&e, 5.0, |s| s.listen.len() == 1);
+    assert!(s.listen[0].decodes > 0);
+    assert!(e.send(Command::SetListen(Vec::new())));
+    wait_for(&e, 5.0, |s| s.listen.is_empty());
+}

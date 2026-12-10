@@ -30,6 +30,7 @@ mod cleanup;
 mod commands;
 mod pipeline;
 mod radio;
+pub(crate) mod listen;
 pub(crate) mod second;
 mod step;
 
@@ -177,6 +178,8 @@ pub(crate) struct Worker {
     /// Second mode (`Command::SetSecondMode`).
     second: Option<second::Second>,
     second_state: second::SecondState,
+    /// Listening channels (`Command::SetListen`).
+    listen: Vec<listen::ListenChan>,
 
     /// The receiver's settings (read after each build and `SetParam`).
     params: Vec<Param>,

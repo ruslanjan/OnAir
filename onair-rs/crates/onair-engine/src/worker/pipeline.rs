@@ -158,6 +158,7 @@ impl Worker {
             cleanup_bank: CleanupBank::default(),
             second: None,
             second_state: Default::default(),
+            listen: Vec::new(),
             cleanup: None,
             params: Vec::new(),
             param_values: Vec::new(),
