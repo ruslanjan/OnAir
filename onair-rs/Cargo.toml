@@ -131,5 +131,14 @@ env_logger = "0.11"
 opt-level = 3
 lto = "thin"
 
+# The profile of the CI tests (.github/workflows/rust.yml). The tests need
+# the optimiser (the DSP tests are slow without it), but not LTO: with LTO
+# the link of each of the test programs takes minutes.
+[profile.ci]
+inherits = "release"
+opt-level = 2
+lto = "off"
+debug = false
+
 [profile.dev.package."*"]
 opt-level = 2
