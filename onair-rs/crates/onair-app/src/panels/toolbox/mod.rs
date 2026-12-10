@@ -10,6 +10,9 @@ use super::Panel;
 use chrono::{DateTime, Utc};
 
 mod insights;
+mod modebuilder;
+#[cfg(test)]
+mod modebuilder_tests;
 mod ssb;
 #[cfg(test)]
 mod tests;
@@ -20,6 +23,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
     vec![
         Box::new(insights::InsightsPanel::new(dir.clone())),
         Box::new(ssb::SsbPanel::new(dir.clone())),
+        Box::new(modebuilder::ModeBuilderPanel::new(dir.clone())),
     ]
 }
 

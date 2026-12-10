@@ -28,6 +28,7 @@ onair-tools.workspace = true
 onair-ham.workspace = true
 onair-tx.workspace = true
 onair-mode-wsjt.workspace = true
+onair-mode-modebuilder.workspace = true
 onair-wide.workspace = true
 onair-videogen.workspace = true
 eframe.workspace = true
