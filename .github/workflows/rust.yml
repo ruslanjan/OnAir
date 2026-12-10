@@ -51,7 +51,8 @@ jobs:
           targets: wasm32-unknown-unknown
       - name: Install the system packages (ALSA, xkbcommon, GL)
         run: |
-          sudo apt-get update -o Acquire::Retries=5
+          # a list of another supplier (for example packages.microsoft.com) can fail: the Ubuntu lists are sufficient
+          sudo apt-get update -o Acquire::Retries=5 || echo "::warning::apt-get update reported an error"
           sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
@@ -107,7 +108,8 @@ jobs:
           targets: armv7-unknown-linux-gnueabihf
       - name: Install the system packages (ALSA, xkbcommon, GL, and the armhf cross tools)
         run: |
-          sudo apt-get update -o Acquire::Retries=5
+          # a list of another supplier (for example packages.microsoft.com) can fail: the Ubuntu lists are sufficient
+          sudo apt-get update -o Acquire::Retries=5 || echo "::warning::apt-get update reported an error"
           sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
           tools/armhf_apt.sh
       - uses: Swatinem/rust-cache@v2
@@ -149,7 +151,8 @@ jobs:
           components: clippy
       - name: Install the system packages (ALSA, xkbcommon, GL)
         run: |
-          sudo apt-get update -o Acquire::Retries=5
+          # a list of another supplier (for example packages.microsoft.com) can fail: the Ubuntu lists are sufficient
+          sudo apt-get update -o Acquire::Retries=5 || echo "::warning::apt-get update reported an error"
           sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:

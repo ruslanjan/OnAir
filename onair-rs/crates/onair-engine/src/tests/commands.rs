@@ -43,7 +43,7 @@ fn decodes_flow_and_mixer_moves_channel_to_baseband() {
 fn commands_work() {
     let (f, _) = factories(tone_src(10_000.0), 1, None);
     let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), false, f);
-    assert!(e.is_idle());
+    wait_idle(&e);
     std::thread::sleep(Duration::from_millis(50));
     assert!(!e.snapshot().running);
     assert!(e.send(Command::Start));
@@ -91,7 +91,7 @@ fn commands_work() {
     wait_for(&e, 5.0, |s| s.gain.is_none() && s.running);
     assert!(e.send(Command::Stop));
     wait_for(&e, 5.0, |s| !s.running);
-    assert!(e.is_idle());
+    wait_idle(&e);
     assert!(e.send(Command::Start));
     wait_for(&e, 5.0, |s| s.running);
 }
@@ -115,7 +115,7 @@ fn file_end_sets_finished_and_join_returns() {
     assert!(!s.running);
     assert!(s.error.is_none(), "{:?}", s.error);
     assert!((e.stream_seconds() - 1.0).abs() < 1e-6);
-    assert!(e.is_idle());
+    wait_idle(&e);
     let t0 = Instant::now();
     e.join();
     assert!(t0.elapsed() < Duration::from_secs(2));
@@ -163,7 +163,7 @@ fn source_error_triggers_retry_with_backoff() {
     // Stop ends the retries
     assert!(e.send(Command::Stop));
     wait_for(&e, 2.0, |s| !s.running);
-    assert!(e.is_idle());
+    wait_idle(&e);
 }
 
 #[test]
