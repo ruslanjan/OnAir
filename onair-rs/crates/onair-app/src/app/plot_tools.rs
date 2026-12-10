@@ -38,8 +38,14 @@ impl OnAirApp {
             ui.set_max_width(260.0);
             ui.label("FFT size").on_hover_text("More bins: a finer picture and more processor time");
             ui.horizontal_wrapped(|ui| {
+                let p = &mut self.s.prefs;
+                if ui.selectable_label(p.fft_auto, "Automatic").on_hover_text("The engine selects the size from the sample rate").clicked() {
+                    p.fft_auto = true;
+                }
                 for n in FFT_SIZES {
-                    ui.selectable_value(&mut self.s.fft_size, n, n.to_string());
+                    if ui.selectable_label(!p.fft_auto && self.s.fft_size == n, n.to_string()).clicked() {
+                        (self.s.fft_size, p.fft_auto) = (n, false);
+                    }
                 }
             });
             ui.label("Colours");

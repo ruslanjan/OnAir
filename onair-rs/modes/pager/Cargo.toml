@@ -14,3 +14,6 @@ onair-fec.workspace = true
 log.workspace = true
 onair_pager = { path = "../../../rust/onair_pager" }
 rustfft.workspace = true
+
+[lints]
+workspace = true

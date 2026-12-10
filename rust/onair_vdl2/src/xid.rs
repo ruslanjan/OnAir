@@ -4,7 +4,7 @@
 //! XID frames (exchange identification, ICAO Doc 9776 section 6.3 / ISO 4335): the VDL parameter groups of ground station information frames (GSIF) and of link
 //! establishment, handoff and parameter negotiation: parameter set, connection management (h and r bits), sequencing, airports, aircraft / ground station
 //! locations (12 bit signed tenths of a degree), frequency and modulation lists.
-use crate::ffi::cfn::format_f;
+use crate::cfn::format_f;
 use crate::proto::{cstr_n, hexs, line, Parsed};
 use onair_common::text::{Buf, Str};
 
@@ -102,10 +102,10 @@ pub fn read_xid(p: &[u8], m: &mut Parsed) {
                                     w.str("  ");
                                     w.str(if id == 0x84 { "aircraft location" } else { "ground station location" });
                                     w.byte(b' ');
-                                    w.fixed(format_f, 1, (if la < 0.0 { -la } else { la }));
+                                    w.fixed(format_f, 1, if la < 0.0 { -la } else { la });
                                     w.byte(if la < 0.0 { b'S' } else { b'N' });
                                     w.byte(b' ');
-                                    w.fixed(format_f, 1, (if lo < 0.0 { -lo } else { lo }));
+                                    w.fixed(format_f, 1, if lo < 0.0 { -lo } else { lo });
                                     w.byte(if lo < 0.0 { b'W' } else { b'E' });
                                     if alt {
                                         w.byte(b' ');

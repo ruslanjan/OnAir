@@ -20,3 +20,6 @@ log.workspace = true
 rustfft.workspace = true
 hayro-jpeg2000 = { version = "0.6.0", default-features = false, features = ["std"] }
 onair-mode-dvbs.workspace = true
+
+[lints]
+workspace = true

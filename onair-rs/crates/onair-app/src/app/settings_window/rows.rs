@@ -5,7 +5,7 @@
 
 use super::{Category, Row};
 use crate::colormap::ColorMap;
-use crate::settings::{FFT_SIZES, Settings, Theme};
+use crate::settings::{Settings, Theme};
 
 fn never(_: &Settings, _: &Settings) -> bool {
     false
@@ -94,15 +94,9 @@ pub fn rows() -> Vec<Row> {
             cat: Category::Spectrum,
             label: "FFT size",
             keys: "fft resolution bins rbw",
-            differs: |s, d| s.fft_size != d.fft_size,
+            differs: |s, d| s.fft_size != d.fft_size || s.prefs.fft_auto != d.prefs.fft_auto,
             ui: |ui, s| {
-                egui::ComboBox::from_id_salt("set-fft")
-                    .selected_text(s.fft_size.to_string())
-                    .show_ui(ui, |ui| {
-                        for n in FFT_SIZES {
-                            ui.selectable_value(&mut s.fft_size, n, n.to_string());
-                        }
-                    });
+                crate::prefs::fft_choice(ui, "set-fft", &mut s.fft_size, &mut s.prefs);
             },
         },
         Row {
@@ -214,11 +208,11 @@ pub fn rows() -> Vec<Row> {
         },
         Row {
             cat: Category::Radio,
-            label: "Remove the DC spike",
-            keys: "dc spike centre center",
-            differs: |s, d| s.dc_removal != d.dc_removal,
+            label: "DC spike",
+            keys: "dc spike centre center tune beside remove",
+            differs: |s, d| s.dc_removal != d.dc_removal || s.prefs.dc_remove_only != d.prefs.dc_remove_only,
             ui: |ui, s| {
-                ui.checkbox(&mut s.dc_removal, "");
+                crate::prefs::dc_choice(ui, "set-dc", &mut s.dc_removal, &mut s.prefs);
             },
         },
         Row {

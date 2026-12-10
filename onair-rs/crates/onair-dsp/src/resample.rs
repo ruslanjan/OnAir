@@ -113,15 +113,33 @@ impl<S: Sample> Resampler<S> {
     /// Resample a block into `out` (cleared first). Output count per block
     /// varies by one; over time it is exactly `in * out_rate / in_rate`.
     pub fn process(&mut self, input: &[S], out: &mut Vec<S>) {
+        self.run(0, input, out);
+    }
+
+    /// The factor and the taps of the first integer stage, if there is one
+    /// (for [`crate::Channelizer`], which does that stage itself).
+    pub(crate) fn first_stage(&self) -> Option<(usize, &[f32])> {
+        self.stages.first().map(|s| (s.factor(), s.taps()))
+    }
+
+    /// Like [`Resampler::process`] for input that the first integer stage
+    /// has already decimated. Only for a resampler with such a stage.
+    pub(crate) fn process_after_first(&mut self, input: &[S], out: &mut Vec<S>) {
+        self.run(1, input, out);
+    }
+
+    /// The stages from number `skip`, then the fractional stage.
+    fn run(&mut self, skip: usize, input: &[S], out: &mut Vec<S>) {
         out.clear();
         let mut a = std::mem::take(&mut self.scratch_a);
         let mut b = std::mem::take(&mut self.scratch_b);
-        for (i, st) in self.stages.iter_mut().enumerate() {
+        let skip = skip.min(self.stages.len());
+        for (i, st) in self.stages[skip..].iter_mut().enumerate() {
             let src: &[S] = if i == 0 { input } else { &a };
             st.process(src, &mut b);
             std::mem::swap(&mut a, &mut b);
         }
-        let src: &[S] = if self.stages.is_empty() { input } else { &a };
+        let src: &[S] = if self.stages.len() == skip { input } else { &a };
         match &mut self.frac {
             Some(f) => f.process(src, out),
             None => out.extend(

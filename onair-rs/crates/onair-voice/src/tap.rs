@@ -105,6 +105,8 @@ enum Msg {
 pub struct MonitorTapStats {
     pub calls: AtomicU64,
     pub dropped: AtomicU64,
+    /// Messages sent to the worker that it did not complete yet.
+    pub pending: AtomicU64,
 }
 
 /// Connects a [`Monitor`] to the engine. Keep it while the tap is used.
@@ -120,15 +122,16 @@ impl MonitorLink {
     pub fn new(monitor: Arc<Monitor>) -> MonitorLink {
         let (tx, rx) = bounded(256);
         let stop = Arc::new(AtomicBool::new(false));
-        let (m, s) = (monitor.clone(), stop.clone());
+        let stats = Arc::new(MonitorTapStats::default());
+        let (m, s, st) = (monitor.clone(), stop.clone(), stats.clone());
         let worker = std::thread::Builder::new()
             .name("onair-voicemon".into())
-            .spawn(move || work(m, rx, s))
+            .spawn(move || work(m, rx, s, st))
             .ok();
         MonitorLink {
             monitor,
             tx,
-            stats: Arc::new(MonitorTapStats::default()),
+            stats,
             stop,
             worker,
         }
@@ -170,12 +173,11 @@ impl MonitorLink {
         );
     }
 
-    /// Waits until the queue is empty (tests).
+    /// Waits until the worker completed each message it got (tests).
     pub fn wait_idle(&self, max: Duration) -> bool {
         let t0 = std::time::Instant::now();
         while t0.elapsed() < max {
-            if self.tx.is_empty() {
-                std::thread::sleep(Duration::from_millis(20));
+            if self.stats.pending.load(Ordering::Acquire) == 0 {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -197,16 +199,21 @@ fn send(tx: &Sender<Msg>, st: &MonitorTapStats, m: Msg) {
     if let Msg::Call(..) = m {
         st.calls.fetch_add(1, Ordering::Relaxed);
     }
+    // counted before the send: the worker can complete the message at once
+    st.pending.fetch_add(1, Ordering::AcqRel);
     if tx.try_send(m).is_err() {
+        st.pending.fetch_sub(1, Ordering::AcqRel);
         st.dropped.fetch_add(1, Ordering::Relaxed);
     }
 }
 
-fn work(m: Arc<Monitor>, rx: Receiver<Msg>, stop: Arc<AtomicBool>) {
+fn work(m: Arc<Monitor>, rx: Receiver<Msg>, stop: Arc<AtomicBool>, st: Arc<MonitorTapStats>) {
     let mut cur: Option<CallInfo> = None;
     let mut since_house = std::time::Instant::now();
     while !stop.load(Ordering::Relaxed) {
-        match rx.recv_timeout(Duration::from_millis(100)) {
+        let got = rx.recv_timeout(Duration::from_millis(100));
+        let counted = got.is_ok();
+        match got {
             Ok(Msg::Call(c, end)) => {
                 if end {
                     m.end_call(&c);
@@ -230,6 +237,9 @@ fn work(m: Arc<Monitor>, rx: Receiver<Msg>, stop: Arc<AtomicBool>) {
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
+        }
+        if counted {
+            st.pending.fetch_sub(1, Ordering::AcqRel);
         }
         if since_house.elapsed() > Duration::from_millis(250) {
             m.housekeep();

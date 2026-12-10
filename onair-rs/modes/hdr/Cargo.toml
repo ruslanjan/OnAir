@@ -14,5 +14,8 @@ onair-fec.workspace = true
 log.workspace = true
 rustfft.workspace = true
 num-complex.workspace = true
-png = "0.18.1"
-jpeg-decoder = { version = "0.3.2", default-features = false }
+png.workspace = true
+jpeg-decoder.workspace = true
+
+[lints]
+workspace = true

@@ -5,7 +5,7 @@
 //! latitude is in the destination address and the longitude, speed and course are in the information field.
 use crate::aprs::Info;
 use crate::arena::{Arena, Span};
-use crate::ffi::cfn;
+use crate::cfn;
 
 fn all_digits(s: &[u8], a: usize, n: usize) -> bool {
     a + n <= s.len() && s[a..a + n].iter().all(|c| c.is_ascii_digit())

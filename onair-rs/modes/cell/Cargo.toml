@@ -14,3 +14,6 @@ onair-fec.workspace = true
 log.workspace = true
 encoding_rs = "0.8.44"
 rustfft = "6.4.1"
+
+[lints]
+workspace = true

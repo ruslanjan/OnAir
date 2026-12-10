@@ -13,5 +13,8 @@ onair-dsp.workspace = true
 onair-fec.workspace = true
 log.workspace = true
 rustfft.workspace = true
-jpeg-decoder = { version = "0.3.2", default-features = false }
+jpeg-decoder.workspace = true
 codec2 = "0.3.1"
+
+[lints]
+workspace = true
