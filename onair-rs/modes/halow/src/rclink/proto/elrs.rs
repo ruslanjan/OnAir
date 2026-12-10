@@ -175,3 +175,34 @@ pub fn elrs_parse(p: &[u8], link: &mut ElrsLink) -> Decoded {
     }
     d
 }
+
+/// Builds an 8 or 13 byte OTA frame for the tests and the test signal: byte 0 is `first` (packet type in bits 0 - 1; in the
+/// 13 byte frame also the flags above them), `body` fills the bytes up to the CRC, and the CRC is seeded with the link's UID
+/// bytes and `nonce`. Nothing here transmits.
+pub fn elrs_build(len: usize, first: u8, body: &[u8], uid4: u8, uid5: u8, nonce: u8) -> Vec<u8> {
+    let len = if len == 8 { 8 } else { 13 };
+    let mut p = vec![0u8; len];
+    p[0] = if len == 8 { first & 3 } else { first };
+    let n = body.len().min(if len == 8 { 6 } else { 10 });
+    p[1..1 + n].copy_from_slice(&body[..n]);
+    let init = elrs_crc_init(uid4, uid5) ^ u16::from(nonce);
+    if len == 8 {
+        let c = elrs_crc(14, ELRS_CRC14_POLY, &p[..7], init);
+        p[0] |= ((c >> 8) << 2) as u8;
+        p[7] = c as u8;
+    } else {
+        let c = elrs_crc(16, ELRS_CRC16_POLY, &p[..11], init);
+        p[11] = c as u8;
+        p[12] = (c >> 8) as u8;
+    }
+    p
+}
+
+/// The bytes of four 10 bit RC channels, packed from the lowest bit (the layout `elrs_parse` reads).
+pub fn elrs_pack_channels(ch: [u16; 4]) -> [u8; 5] {
+    let mut acc = 0u64;
+    for (i, &c) in ch.iter().enumerate() {
+        acc |= u64::from(c & 1023) << (10 * i);
+    }
+    core::array::from_fn(|i| (acc >> (8 * i)) as u8)
+}

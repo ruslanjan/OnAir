@@ -216,6 +216,7 @@ impl LoraSatReceiver {
                                     more_sync: syncs[1..].to_vec(),
                                     ldro: auto_ldro(sf, bw),
                                     crc: true,
+                                    implicit_len: None,
                                 },
                                 fs,
                             )

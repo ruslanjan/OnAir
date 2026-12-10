@@ -5,7 +5,7 @@ and `core/src/engine/modes.cpp` / `app/panels/modeui.cpp` (to guess each family'
 run `python3 onair-rs/tools/port_status.py` after a mode is registered.
 The C++ paths in this file (`app/`, `core/`) are under `legacy/`: the upstream C++ program, kept as the porting reference.
 
-**407 of 409 C++ modes done. 7 of them are verified with a real signal.**
+**409 of 409 C++ modes done. 7 of them are verified with a real signal.**
 
 "Done" means that the receiver agrees with the test signal of the program. The receiver and its test signal can
 agree on a wrong reading of a standard, so only the **Real signal** column shows that a mode works on the air.
@@ -42,19 +42,19 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | TV | MUSE | 908 | `muse` | done |  | core/src/muse | modes/atv |
 | TV | CMMB | 901 | `cmmb` | done |  | core/src/cmmb | modes/cmmb |
 | Broadcast Radio | DAB / DAB+ | 2 | `dab` | done |  | core/src/dab | modes/dab |
-| Broadcast Radio | FM | 5 | `fm` | done | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; no RDS error correction |
+| Broadcast Radio | FM | 5 | `fm` | done | manual: 2026-12-10: IQ recording at 107.850 MHz, stereo lock after a manual tune | core/src/fm | stereo, RDS PS / RT / PI; RDS burst error correction (1 and 2 bits); no soft or voted correction |
 | Broadcast Radio | DRM | 10 | `drm` | done |  | core/src/drm | modes/drm |
 | Broadcast Radio | HD Radio | 21 | `hd_radio` | done |  | core/src/hdr | modes/hdr |
-| Broadcast Radio | AM broadcast | 55 | `am` | done |  | core/src/general | AM in the general receiver; no MW / SW presets, no AMSS |
+| Broadcast Radio | AM broadcast | 55 | `am` | done |  | core/src/general | AM in the general receiver; MW and SW presets are in Known frequencies; AMSS station name and service identifier |
 | Broadcast Radio | AM stereo (C-QUAM) | 107 | `cquam` | done |  | core/src/cquam | modes/hdr |
 | Broadcast Radio | CDR | 22 | `cdr` | done |  | core/src/cdr | modes/hdr |
 | Broadcast Radio | FM modulation monitor | 889 | `fmmon` | done |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | STL link (studio-to-transmitter) | 785 | `stl` | done |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | DARC | 865 | `darc` | done |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | AM modulation monitor | 890 | `ammon` | done |  | core/src/x40 | modes/x40a |
-| Aircraft Datalinks | ADS-B | 11 | `adsb` | done |  | core/src/adsb | no coherent slicer |
+| Aircraft Datalinks | ADS-B | 11 | `adsb` | done |  | core/src/adsb | coherent slicer with sequence estimation, subtraction of a decoded reply (two replies at the same time); no separation slicer |
 | Aircraft Datalinks | Mode A/C | 142 | `mode_a_c` | done |  | core/src/modeac | modes/vdl2 |
-| Aircraft Datalinks | ACARS | 16 | `acars` | done |  | core/src/acars | no multi-block reassembly |
+| Aircraft Datalinks | ACARS | 16 | `acars` | done |  | core/src/acars | multi-block reassembly |
 | Aircraft Datalinks | VDL2 | 27 | `vdl2` | done |  | core/src/vdl2 | modes/vdl2 |
 | Aircraft Datalinks | VDL4 | 82 | `vdl4` | done |  | core/src/vdl4 | modes/vdl2 |
 | Aircraft Datalinks | VDL3 | 640 | `vdl3` | done |  | core/src/vdl3 | modes/vdl2 |
@@ -86,7 +86,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Drones & Light Aviation | FLARM | 66 | `flarm` | done |  | core/src/flarm | modes/dji |
 | Drones & Light Aviation | PilotAware P3i | 909 | `pilotaware_p3i` | done |  | core/src/p3i | modes/dji |
 | Drones & Light Aviation | DJI drones | 68 | `dji_drones` | done |  | core/src/dji | modes/dji |
-| Maritime | AIS | 14 | `ais` | done |  | core/src/ais | no collision cancelling or satellite mode |
+| Maritime | AIS | 14 | `ais` | done |  | core/src/ais | collision cancelling, satellite mode without the TLE Doppler hints |
 | Maritime | VDES | 63 | `vdes` | done |  | core/src/vdes | modes/marine |
 | Maritime | NAVTEX | 15 | `navtex` | done |  | core/src/marine | modes/marine |
 | Maritime | DSC | 15 | `dsc` | done |  | core/src/marine | modes/marine |
@@ -219,7 +219,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Two-way Radio | CB radio | 340 | `cb_radio` | done |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | FRS / GMRS | 341 | `frs_gmrs` | done |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | PMR446 analog | 342 | `pmr446_analog` | done |  | core/src/chanvoice | modes/chanvoice |
-| Two-way Radio | FM (two-way radio) | 55 | `nfm` | done |  | core/src/general | noise squelch; no channel presets |
+| Two-way Radio | FM (two-way radio) | 55 | `nfm` | done |  | core/src/general | noise squelch; channel presets are in Known frequencies |
 | Two-way Radio | MDC-1200 | 345 | `mdc_1200` | done |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | Wireless mic finder | 346 | `wireless_mic_finder` | done |  | core/src/chanvoice | modes/chanvoice |
 | Two-way Radio | Kenwood FleetSync | 347 | `kenwood_fleetsync` | done |  | core/src/chanvoice | modes/chanvoice |
@@ -235,7 +235,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Two-way Radio | Voice inversion scrambler | 801 | `voice_inversion_scrambler` | done |  | core/src/w1a | modes/sarsat |
 | Two-way Radio | DCR (Japan digital convenience radio) | 782 | `dcr` | done |  | core/src/x40 | modes/x40a |
 | Cellular & Rail | End of train (AAR EOT/HOT) | 405 | `eot` | done | test: modes/hfdl/tests/data/demo3eot.wav (PyEOT recording) | core/src/avroad | modes/hfdl |
-| Cellular & Rail | Cell towers | 32 | `cell_towers` | todo |  | core/src/cell |  |
+| Cellular & Rail | Cell towers | 32 | `lte` | done |  | core/src/cell | modes/cell |
 | Cellular & Rail | 5G NR cells | 57 | `nr` | done |  | core/src/nr | modes/cell |
 | Cellular & Rail | NB-IoT cells | 69 | `nbiot` | done |  | core/src/nbiot | modes/cell |
 | Cellular & Rail | GSM-R | 39 | `gsmr` | done |  | core/src/gsmr | modes/cell |
@@ -248,7 +248,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Cellular & Rail | EBICab / Eurobalise (needs a user test) | 207 | `ebicab` | done |  | core/src/ebicab | modes/cell |
 | Pagers | ERMES paging | 409 | `ermes` | done |  | core/src/avroad | modes/hfdl |
 | Pagers | MOBITEX | 910 | `mobitex` | done |  | core/src/mobitex | modes/pager |
-| Pagers | POCSAG | 23 | `pocsag` | done |  | core/src/pager | FLEX not yet |
+| Pagers | POCSAG | 23 | `pocsag` | done |  | core/src/pager | FLEX is the mode flex (modes/pager) |
 | Pagers | FLEX | 23 | `flex` | done |  | core/src/pager | modes/pager |
 | Pagers | Golay paging (GSC) | 330 | `gsc` | done |  | core/src/x40 | modes/x40a |
 | Pagers | Multitone Paging | 75 | `multitone_paging` | done |  | core/src/multitone | modes/pager |
@@ -282,7 +282,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Mesh & LoRa | DECT NR+ | 600 | `dect_nr` | done |  | core/src/xlink | modes/halow |
 | Mesh & LoRa | Flipper Zero Sub-GHz chat | 204 | `flipper_chat` | done |  | core/src/esubghz | modes/zigbee |
 | Radio Control & Drones | RC model PPM (72 MHz) | 881 | `rc_ppm` | done |  | core/src/x40 | modes/x40b |
-| Radio Control & Drones | ExpressLRS | 360 | `expresslrs` | todo |  | core/src/rclink |  |
+| Radio Control & Drones | ExpressLRS | 360 | `expresslrs` | done |  | core/src/rclink | modes/halow |
 | Radio Control & Drones | MAVLink (SiK radio) | 360 | `mavlink_sik_radio` | done |  | core/src/rclink | modes/halow |
 | Radio Control & Drones | FrSky RC (D8 / D16) | 360 | `frsky_rc_d8_d16` | done |  | core/src/rclink | modes/halow |
 | Radio Control & Drones | FlySky RC (AFHDS / 2A) | 360 | `flysky_rc_afhds_2a` | done |  | core/src/rclink | modes/halow |
@@ -347,7 +347,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Amateur - Voice & Packet | M17 | 31 | `m17` | done |  | core/src/m17 | modes/general |
 | Amateur - Voice & Packet | D-STAR | 33 | `d_star` | done |  | core/src/dstar | modes/general |
 | Amateur - Voice & Packet | Yaesu Fusion | 128 | `yaesu_fusion` | done |  | core/src/fusion | modes/general |
-| Amateur - Voice & Packet | APRS (AFSK) | 24 | `aprs` | done |  | core/src/packet | 1200 Bd only, no 9600 Bd |
+| Amateur - Voice & Packet | APRS (AFSK) | 24 | `aprs` | done |  | core/src/packet | 1200 Bd AFSK, as the C++ row |
 | Amateur - Voice & Packet | LoRa APRS | 20 | `lora_aprs` | done |  | core/src/mesh | modes/mesh |
 | Amateur - Voice & Packet | MeshCom | 20 | `meshcom` | done |  | core/src/mesh | modes/mesh |
 | Amateur - Voice & Packet | Ham FM repeaters | 343 | `ham_fm_repeaters` | done |  | core/src/chanvoice | modes/chanvoice |
@@ -394,7 +394,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | HF Monitoring | HF beacons | 67 | `hf_beacons` | done |  | core/src/hfbeacon | modes/hfbeacon |
 | HF Monitoring | HFGCS / HF voice | 344 | `hfgcs_hf_voice` | done |  | core/src/chanvoice | modes/chanvoice |
 | Receivers & Analysers | Signal workbench | 73 | `signal_workbench` | done |  | core/src/wb | modes/wb |
-| Receivers & Analysers | General receiver | 55 | `usb, lsb` | done |  | core/src/general | NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); WFM mono and CW not yet |
+| Receivers & Analysers | General receiver | 55 | `usb, lsb` | done |  | core/src/general | NFM, AM, USB, LSB are separate modes (nfm, am, usb, lsb); CW and CW-L are the CW detector of usb and lsb, WFM mono is the Mono setting of fm; no DSB and RAW |
 | Receivers & Analysers | Spectrum explorer | 41 | `spectrum_explorer` | done |  | core/src/specx | modes/wb |
 | Receivers & Analysers | Spectrum analyser | 42 | `spectrum_analyser` | done |  | core/src/specan | modes/wb |
 | Meters | Modulation quality (MER) meter | 753 | `mer` | done |  | core/src/x40 | modes/x40b |

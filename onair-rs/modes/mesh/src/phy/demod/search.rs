@@ -132,7 +132,12 @@ impl Demod {
     }
 
     pub(super) fn start_fd(&mut self) {
-        self.fd.start(self.sf, self.p.ldro);
+        match self.p.implicit_len {
+            Some(len) => self
+                .fd
+                .start_implicit(self.sf, self.p.ldro, len, self.p.cr, self.p.crc),
+            None => self.fd.start(self.sf, self.p.ldro),
+        }
     }
 
     pub(super) fn wrap(&self, k: i64) -> usize {

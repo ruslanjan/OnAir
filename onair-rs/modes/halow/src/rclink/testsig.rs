@@ -89,6 +89,7 @@ pub fn reticulum_params(sf: u32, bw: f64) -> Params {
         more_sync: Vec::new(),
         ldro: auto_ldro(sf, bw),
         crc: true,
+        implicit_len: None,
     }
 }
 
@@ -112,6 +113,88 @@ pub fn add_lora(
         phase0: 0.0,
     };
     f.render(x, 0.0, fs);
+}
+
+/// The binding phrase of the ExpressLRS test link.
+pub const ELRS_TEST_PHRASE: &str = "onair test link";
+/// The RC channels of the ExpressLRS test frames.
+pub const ELRS_TEST_CHANNELS: [u16; 4] = [172, 992, 811, 500];
+
+/// Adds an ExpressLRS frame at `off` Hz; `inverted`: sent with inverted IQ (the conjugate waveform).
+pub fn add_elrs(
+    x: &mut [Complex32],
+    fs: f64,
+    rate: usize,
+    frame: &[u8],
+    start_sec: f64,
+    off: f64,
+    inverted: bool,
+) {
+    let (sf, cr, pre, len) = super::rx::ELRS_RATES[rate];
+    let p = super::rx::elrs_params(sf, cr, pre, len);
+    if !inverted {
+        add_lora(x, fs, &p, frame, start_sec, off, 0.3);
+        return;
+    }
+    let mut t = vec![Complex32::default(); x.len()];
+    add_lora(&mut t, fs, &p, frame, start_sec, -off, 0.3);
+    for (o, v) in x.iter_mut().zip(&t) {
+        *o += v.conj();
+    }
+}
+
+/// The ExpressLRS scene on the EU868 hop plan (capture centred on the plan): a SYNC frame of the test link, then its RC and
+/// data frames on other hop channels, one of them with inverted IQ, at SF6 / SF7 / SF9 and in the 13 byte format.
+pub fn elrs_scene(fs: f64, cfo: f64) -> Vec<Complex32> {
+    let d = super::rx::ELRS_DOMAINS[super::rx::ELRS_DEFAULT_DOMAIN];
+    let offs = super::rx::elrs_channel_offsets(&d, 0.5 * (d.start_hz + d.stop_hz), fs);
+    let uid = elrs_uid_from_phrase(ELRS_TEST_PHRASE);
+    let (u4, u5) = (uid[4], uid[5]);
+    let mut x = vec![Complex32::default(); (0.085 * fs) as usize];
+    let at = |i: usize| offs[i.min(offs.len() - 1)] + cfo;
+    // SYNC: hop 4, nonce 17, rate index 2
+    let sync = elrs_build(8, 2, &[4, 17, 2, 0, u4, u5], u4, u5, 0); // a SYNC CRC has no nonce
+    add_elrs(&mut x, fs, 0, &sync, 0.002, at(4), false);
+    let rc = elrs_pack_channels(ELRS_TEST_CHANNELS);
+    let mut body = rc.to_vec();
+    body.push(0x80); // armed
+    add_elrs(
+        &mut x,
+        fs,
+        0,
+        &elrs_build(8, 0, &body, u4, u5, 18),
+        0.012,
+        at(8),
+        true,
+    );
+    add_elrs(
+        &mut x,
+        fs,
+        1,
+        &elrs_build(8, 1, &[1, 2, 3, 4, 5, 6], u4, u5, 19),
+        0.022,
+        at(1),
+        false,
+    );
+    add_elrs(
+        &mut x,
+        fs,
+        4,
+        &elrs_build(13, 0x80, &rc, u4, u5, 20),
+        0.034,
+        at(11),
+        false,
+    );
+    add_elrs(
+        &mut x,
+        fs,
+        3,
+        &elrs_build(8, 0, &body, u4, u5, 21),
+        0.044,
+        at(6),
+        false,
+    );
+    x
 }
 
 pub const DSM_ID4: [u8; 4] = [0x12, 0x34, 0x56, 0x79];
@@ -175,6 +258,7 @@ pub fn scene(proto: u32, fs: f64, cfo: f64) -> Vec<Complex32> {
             );
             x
         }
+        ELRS => elrs_scene(fs, cfo),
         SIK => {
             let mut x = vec![Complex32::default(); s(0.05)];
             let mav = mav_position();

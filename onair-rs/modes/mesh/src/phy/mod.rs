@@ -68,4 +68,27 @@ mod tests {
             assert!(fr.len() == 1 && fr[0].crc_ok, "sf {sf} ppm");
         }
     }
+
+    #[test]
+    fn demod_implicit_header_frames() {
+        // ExpressLRS 900 MHz rates: 500 kHz, implicit header, no CRC, 8 / 13 byte payloads
+        for (sf, cr, len) in [(6, 7, 8), (6, 8, 13), (7, 7, 8), (9, 7, 8)] {
+            let p = Params {
+                sf,
+                cr,
+                bw_hz: 500e3,
+                preamble: 8,
+                sync_word: 0x12,
+                crc: false,
+                implicit_len: Some(len),
+                ..Params::default()
+            };
+            let pl: Vec<u8> = (0..len as u8).map(|i| i.wrapping_mul(53) ^ 0x3c).collect();
+            for (cfo, ppm) in [(2500.0, 0.0), (-6000.0, 10.0)] {
+                let fr = run(&p, 1e6, &pl, cfo, ppm);
+                assert_eq!(fr.len(), 1, "sf {sf} cfo {cfo}");
+                assert_eq!(fr[0].payload, pl, "sf {sf} cfo {cfo}");
+            }
+        }
+    }
 }

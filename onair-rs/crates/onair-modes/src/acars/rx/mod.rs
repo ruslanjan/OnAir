@@ -12,9 +12,10 @@
 
 use super::signal::{DEL, ETB, ETX, SOH, SYN};
 use onair_acars::{block, crc, label};
-use onair_core::{Complex32, Decode, RxOutput, RxStatus};
+use onair_core::{Complex32, RxOutput, RxStatus};
 use onair_dsp::{ComplexFir, FirDecimator, Nco, fir};
 
+pub(super) mod reasm;
 mod receiver;
 
 const RATE: f32 = 48_000.0;
@@ -83,6 +84,11 @@ pub struct AcarsReceiver {
     count: i64,
     inst: Vec<Inst>,
     pending: Vec<Pending>,
+    /// Multi-block messages (the C++ `joinBlocks`, on by default).
+    reasm: reasm::Reassembler,
+    pub join_blocks: bool,
+    /// Messages given out (decodes).
+    messages: u64,
     // status
     power: f64,
     /// Noise floor: the lowest power of 10 ms blocks, rising slowly.

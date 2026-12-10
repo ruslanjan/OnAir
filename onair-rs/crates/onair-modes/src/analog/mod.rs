@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Analog voice / broadcast receivers: FM broadcast (stereo, RDS), NFM, AM,
-//! USB and LSB, with their test transmitters.
+//! USB and LSB (voice or CW), with their test transmitters.
 
+pub mod amss;
 mod generator;
 mod nfm;
 pub mod rds;
 mod rds_demod;
+mod ssb;
 mod voice;
 mod wfm;
 
@@ -18,7 +20,8 @@ pub use generator::{
     AM_TONE_HZ, AmGenerator, FmGenConfig, FmGenerator, NfmGenerator, SSB_TONES_HZ, SsbGenerator,
 };
 pub use nfm::{NfmConfig, NfmReceiver, Squelch};
-pub use voice::{AmReceiver, SsbReceiver};
+pub use ssb::SsbReceiver;
+pub use voice::AmReceiver;
 pub use wfm::WfmReceiver;
 
 use crate::ModeDef;
