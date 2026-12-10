@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 use super::*;
+use crate::usbhost::{self, OpenError, UsbInfo};
 
 impl RtlUsbSource {
     /// Opens dongle number `index` (see [`list_rtl_devices`]) with the default settings (2.4 Msps, 100 MHz, automatic gain).
@@ -307,30 +308,19 @@ impl Drop for RtlUsbSource {
 // ---- enumeration and open --------------------------------------------------------------------------------------------------------------
 
 /// The RTL2832U dongles, in a stable order (bus, then port).
-fn rtl_device_infos() -> std::result::Result<Vec<(nusb::DeviceInfo, &'static str)>, String> {
-    use nusb::MaybeFuture;
-    let list = nusb::list_devices()
-        .wait()
-        .map_err(|e| format!("cannot list USB devices: {e}"))?;
-    let mut v: Vec<(nusb::DeviceInfo, &'static str)> = list
-        .filter_map(|d| known_device(d.vendor_id(), d.product_id()).map(|n| (d, n)))
-        .collect();
-    v.sort_by(|a, b| {
-        (a.0.bus_id(), a.0.port_chain(), a.0.device_address()).cmp(&(
-            b.0.bus_id(),
-            b.0.port_chain(),
-            b.0.device_address(),
-        ))
-    });
-    Ok(v)
+fn rtl_device_infos() -> std::result::Result<Vec<(UsbInfo, &'static str)>, String> {
+    Ok(usbhost::list()?
+        .into_iter()
+        .filter_map(|d| known_device(d.vendor_id, d.product_id).map(|n| (d, n)))
+        .collect())
 }
 
-fn info_name(d: &nusb::DeviceInfo, known: &str) -> String {
+fn info_name(d: &UsbInfo, known: &str) -> String {
     device_name(
         known,
-        d.manufacturer_string(),
-        d.product_string(),
-        d.serial_number(),
+        d.manufacturer.as_deref(),
+        d.product.as_deref(),
+        d.serial.as_deref(),
     )
 }
 
@@ -350,35 +340,17 @@ pub fn list_rtl_devices() -> Vec<(u32, String)> {
     }
 }
 
-/// What to do about an error opening or claiming the dongle.
-fn access_hint(kind: nusb::ErrorKind) -> &'static str {
-    use nusb::ErrorKind as K;
-    if cfg!(windows) {
-        match kind {
-            K::Busy => "another program has the dongle open; close it",
-            _ => {
-                "no access or wrong driver: install the WinUSB driver with Zadig (Options > List All Devices, pick \"Bulk-In, Interface (Interface 0)\" of the dongle)"
-            }
-        }
+fn open_error(name: &str, what: &str, e: &OpenError) -> Error {
+    let hint = if cfg!(windows) && e.kind != Some(nusb::ErrorKind::Busy) {
+        "no access or wrong driver: install the WinUSB driver with Zadig (Options > List All Devices, pick \"Bulk-In, Interface (Interface 0)\" of the dongle)".to_owned()
     } else {
-        match kind {
-            K::Busy => "another program (or a kernel driver) has the dongle; close it",
-            K::PermissionDenied => {
-                "no access: install the udev rules (packaging/linux/60-onair-sdr.rules) and plug the dongle in again"
-            }
-            K::Disconnected | K::NotFound => "the dongle went away; plug it in again",
-            _ => "check the USB connection and the driver",
-        }
-    }
-}
-
-fn open_error(name: &str, what: &str, e: &nusb::Error) -> Error {
-    Error::Device(format!("{name}: {what}: {e}; {}", access_hint(e.kind())))
+        usbhost::access_hint(e, "dongle")
+    };
+    Error::Device(format!("{name}: {what}: {e}; {hint}"))
 }
 
 /// Opens, claims interface 0 and runs the driver's open.
 fn open_device(index: u32, cfg: &RtlUsbConfig) -> Result<(Dev, NusbStream, String)> {
-    use nusb::MaybeFuture;
     let mut tries = 0;
     loop {
         tries += 1;
@@ -396,14 +368,9 @@ fn open_device(index: u32, cfg: &RtlUsbConfig) -> Result<(Dev, NusbStream, Strin
         let name = info_name(info, known);
         let device = info
             .open()
-            .wait()
             .map_err(|e| open_error(&name, "cannot open", &e))?;
-        let iface = if cfg!(target_os = "linux") {
-            device.detach_and_claim_interface(0).wait()
-        } else {
-            device.claim_interface(0).wait()
-        }
-        .map_err(|e| open_error(&name, "cannot claim interface 0", &e))?;
+        let iface = usbhost::claim(&device, 0)
+            .map_err(|e| open_error(&name, "cannot claim interface 0", &e))?;
         let reset_requested = Arc::new(AtomicBool::new(false));
         let usb = NusbTransfer {
             device,
@@ -432,7 +399,7 @@ fn open_device(index: u32, cfg: &RtlUsbConfig) -> Result<(Dev, NusbStream, Strin
         }
         let ep = iface
             .endpoint::<nusb::transfer::Bulk, nusb::transfer::In>(BULK_ENDPOINT)
-            .map_err(|e| open_error(&name, "cannot open the sample endpoint 0x81", &e))?;
+            .map_err(|e| open_error(&name, "cannot open the sample endpoint 0x81", &e.into()))?;
         let size = (cfg.transfer_size.max(512) / 512) * 512;
         let stream = NusbStream {
             ep,

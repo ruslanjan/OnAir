@@ -9,6 +9,7 @@
 
 use crate::feed::ByteStream;
 use onair_core::{Error, Result};
+use onair_source::usbhost::{self, OpenError, UsbInfo};
 use std::time::{Duration, Instant};
 
 /// Vendor control requests to the device (recipient: device).
@@ -43,7 +44,7 @@ pub trait ByteSink: Send {
 /// A USB device that a driver may open.
 #[derive(Debug, Clone)]
 pub struct Found {
-    pub info: nusb::DeviceInfo,
+    pub info: UsbInfo,
     pub vid: u16,
     pub pid: u16,
     pub serial: String,
@@ -53,33 +54,19 @@ pub struct Found {
 /// The devices with vendor id `vid` and a product id in `pids`, in a stable
 /// order (bus, port). Empty when USB cannot be read.
 pub fn find(ids: &[(u16, u16)]) -> Vec<Found> {
-    use nusb::MaybeFuture;
-    let Ok(list) = nusb::list_devices().wait() else {
+    let Ok(list) = usbhost::list() else {
         return Vec::new();
     };
-    let mut v: Vec<Found> = list
-        .filter(|d| ids.contains(&(d.vendor_id(), d.product_id())))
+    list.into_iter()
+        .filter(|d| ids.contains(&(d.vendor_id, d.product_id)))
         .map(|d| Found {
-            vid: d.vendor_id(),
-            pid: d.product_id(),
-            serial: d.serial_number().unwrap_or("").trim().to_owned(),
-            product: d.product_string().unwrap_or("").trim().to_owned(),
+            vid: d.vendor_id,
+            pid: d.product_id,
+            serial: d.serial.as_deref().unwrap_or("").trim().to_owned(),
+            product: d.product.as_deref().unwrap_or("").trim().to_owned(),
             info: d,
         })
-        .collect();
-    v.sort_by(|a, b| {
-        (
-            a.info.bus_id(),
-            a.info.port_chain(),
-            a.info.device_address(),
-        )
-            .cmp(&(
-                b.info.bus_id(),
-                b.info.port_chain(),
-                b.info.device_address(),
-            ))
-    });
-    v
+        .collect()
 }
 
 /// True when `serial` ends with `want` (case does not matter), as the vendor
@@ -113,28 +100,11 @@ pub fn pick<'a>(
     }
 }
 
-/// What to do about an error opening or claiming a device.
-pub fn access_hint(kind: nusb::ErrorKind) -> &'static str {
-    use nusb::ErrorKind as K;
-    if cfg!(windows) {
-        match kind {
-            K::Busy => "another program has the radio open; close it",
-            _ => "no access or wrong driver: install the WinUSB driver with Zadig",
-        }
-    } else {
-        match kind {
-            K::Busy => "another program (or a kernel driver) has the radio; close it",
-            K::PermissionDenied => {
-                "no access: install the udev rules (packaging/linux/60-onair-sdr.rules) and plug the radio in again"
-            }
-            K::Disconnected | K::NotFound => "the radio went away; plug it in again",
-            _ => "check the USB connection and the driver",
-        }
-    }
-}
-
-fn open_error(name: &str, what: &str, e: &nusb::Error) -> Error {
-    Error::Device(format!("{name}: {what}: {e}; {}", access_hint(e.kind())))
+fn open_error(name: &str, what: &str, e: &OpenError) -> Error {
+    Error::Device(format!(
+        "{name}: {what}: {e}; {}",
+        usbhost::access_hint(e, "radio")
+    ))
 }
 
 /// An opened device with one claimed interface.
@@ -148,18 +118,12 @@ pub struct UsbDev {
 impl UsbDev {
     /// Opens `f` and claims interface `iface` (on Linux a kernel driver is detached first).
     pub fn open(f: &Found, iface: u8, name: &str) -> Result<UsbDev> {
-        use nusb::MaybeFuture;
         let device = f
             .info
             .open()
-            .wait()
             .map_err(|e| open_error(name, "cannot open", &e))?;
-        let i = if cfg!(target_os = "linux") {
-            device.detach_and_claim_interface(iface).wait()
-        } else {
-            device.claim_interface(iface).wait()
-        }
-        .map_err(|e| open_error(name, &format!("cannot claim interface {iface}"), &e))?;
+        let i = usbhost::claim(&device, iface)
+            .map_err(|e| open_error(name, &format!("cannot claim interface {iface}"), &e))?;
         Ok(UsbDev {
             device,
             iface: i,
@@ -174,7 +138,7 @@ impl UsbDev {
             open_error(
                 &self.name,
                 &format!("cannot select alternate setting {alt}"),
-                &e,
+                &e.into(),
             )
         })
     }
@@ -185,7 +149,7 @@ impl UsbDev {
         let e = self
             .iface
             .endpoint::<nusb::transfer::Bulk, nusb::transfer::In>(ep)
-            .map_err(|e| open_error(&self.name, &format!("cannot open endpoint {ep:#04x}"), &e))?;
+            .map_err(|e| open_error(&self.name, &format!("cannot open endpoint {ep:#04x}"), &e.into()))?;
         let mps = e.max_packet_size().max(1);
         Ok(Box::new(BulkIn {
             ep: e,
@@ -200,7 +164,7 @@ impl UsbDev {
         let e = self
             .iface
             .endpoint::<nusb::transfer::Bulk, nusb::transfer::Out>(ep)
-            .map_err(|e| open_error(&self.name, &format!("cannot open endpoint {ep:#04x}"), &e))?;
+            .map_err(|e| open_error(&self.name, &format!("cannot open endpoint {ep:#04x}"), &e.into()))?;
         Ok(Box::new(BulkOut {
             ep: e,
             transfers: transfers.clamp(1, 64),

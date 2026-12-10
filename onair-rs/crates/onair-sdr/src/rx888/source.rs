@@ -361,7 +361,7 @@ fn upload(f: &Found, args: &Args) -> Result<Found> {
     let before: Vec<String> = list()
         .iter()
         .filter(|d| d.pid == PID_APP)
-        .map(|d| format!("{:?}", d.info.id()))
+        .map(|d| format!("{:?}", d.info.place))
         .collect();
     {
         let mut dev = UsbDev::open(f, 0, "RX888 MkII boot loader")?;
@@ -373,7 +373,7 @@ fn upload(f: &Found, args: &Args) -> Result<Found> {
         std::thread::sleep(Duration::from_millis(200));
         if let Some(d) = list()
             .into_iter()
-            .find(|d| d.pid == PID_APP && !before.contains(&format!("{:?}", d.info.id())))
+            .find(|d| d.pid == PID_APP && !before.contains(&format!("{:?}", d.info.place)))
         {
             return Ok(d);
         }
