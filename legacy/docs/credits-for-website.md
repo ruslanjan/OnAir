@@ -6,6 +6,8 @@ OnAir is released under the **GNU General Public License v3.0 or later** (see [L
 
 OnAir name and logo © 2026 Kristijonas Adomaitis. All rights reserved; the logo is not covered by the GPL licence of the source code.
 
+In RustyAirSDR the upstream C++ program is in `legacy/` and is not built. The paths in the "Where used" column (`core/`, `app/`, `third_party/`, `tests/` and others) are under `legacy/`; `rust/` stays at the root. The crates.io crates of the Rust program (`onair-rs/`) and their licences are in [onair-rs/THIRD_PARTY.md](onair-rs/THIRD_PARTY.md).
+
 How to read the "How" column: **vendored** means the source is in this repository and compiled into OnAir; **ported / re-implemented / read** means OnAir's own code was written from that project's source or documentation (file headers name the project); **linked** means a library OnAir is built against; **loaded at run time** means the user installs it and OnAir finds it, it is not shipped.
 
 The full notices and the open licence points are in [THIRD_PARTY.md](https://github.com/adswill/OnAir/blob/main/THIRD_PARTY.md).
