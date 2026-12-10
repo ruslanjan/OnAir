@@ -16,11 +16,13 @@ onair-dsp = { path = "crates/onair-dsp" }
 onair-fec = { path = "crates/onair-fec" }
 onair-ais-phy = { path = "crates/onair-ais-phy" }
 onair-source = { path = "crates/onair-source" }
-onair-modes = { path = "crates/onair-modes" }
+# No default features here: the programs (onair-app, onair-cli, onair-remote)
+# choose the mode groups (docs/BUILD_FEATURES.md).
+onair-modes = { path = "crates/onair-modes", default-features = false }
 onair-engine = { path = "crates/onair-engine" }
 onair-store = { path = "crates/onair-store" }
 onair-scan = { path = "crates/onair-scan" }
-onair-remote = { path = "crates/onair-remote" }
+onair-remote = { path = "crates/onair-remote", default-features = false }
 onair-geo = { path = "crates/onair-geo" }
 onair-prop = { path = "crates/onair-prop" }
 onair-audio = { path = "crates/onair-audio" }
@@ -151,6 +153,17 @@ unsafe_code = "forbid"
 opt-level = 3
 lto = "thin"
 # No symbol table in the release program: a smaller file for small computers.
+strip = "symbols"
+
+# The small build for single-board computers (docs/BUILD_FEATURES.md):
+#   cargo build --profile small --no-default-features --features lite -p onair-cli
+# It keeps opt-level 3, because speed has priority on a small computer. It
+# removes the symbols and uses one codegen unit, which makes the program
+# smaller and a little faster. Unwinding stays on: the engine restarts a
+# receiver that panics.
+[profile.small]
+inherits = "release"
+codegen-units = 1
 strip = "symbols"
 
 # The profile of the CI tests (.github/workflows/rust.yml). The tests need

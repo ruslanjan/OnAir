@@ -1,4 +1,5 @@
-# The Rust program (onair-rs/): build and tests on Linux, clippy (a fixed Rust version) on Linux, and a build check on Windows.
+# The Rust program (onair-rs/): build and tests on Linux, the small (lite) build and an armv7 check on Linux,
+# clippy (a fixed Rust version) on Linux, and a build check on Windows.
 # The quick gate (lint, licences, credits, the 512-line rule) is gate.yml.
 name: Rust
 
@@ -56,6 +57,53 @@ jobs:
         run: cargo test --profile ci --workspace --locked --no-run
       - name: Test
         run: cargo test --profile ci --workspace --locked
+
+  # The small build (onair-rs/docs/BUILD_FEATURES.md): the "lite" modes build and work, and the code compiles
+  # for 32-bit ARM. All modes are checked for armv7 too ("cargo check" makes no code, so it is quick).
+  lite:
+    name: Linux (lite build, armv7 check)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+      CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+      PKG_CONFIG_ALLOW_CROSS: "1"
+      PKG_CONFIG_LIBDIR_armv7_unknown_linux_gnueabihf: /usr/lib/arm-linux-gnueabihf/pkgconfig
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-gnueabihf
+      - name: Install the system packages (ALSA, xkbcommon, GL, and the armhf cross tools)
+        run: |
+          sudo apt-get update -o Acquire::Retries=5
+          sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
+          tools/armhf_apt.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: onair-rs
+          key: lite
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the lite programs (ci profile)
+        run: cargo build --profile ci --locked --no-default-features --features lite -p onair-app -p onair-cli -p onair-remote
+      - name: Test onair-modes (lite)
+        run: cargo test --profile ci --locked --no-default-features --features lite -p onair-modes
+      - name: Run the lite CLI
+        run: |
+          set -euo pipefail
+          cli=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name=="onair-cli") | .targets[] | select(.kind[]=="bin") | .name')
+          "target/ci/$cli" --list-modes
+          for m in fm dmr tetra adsb; do "target/ci/$cli" --mode "$m" --test-signal --duration 2; done
+          # a mode of a group that is not in the build must be refused
+          if "target/ci/$cli" --mode ft8 --test-signal --duration 1; then echo "ft8 is in the lite build"; exit 1; fi
+      # a real build with the link step, as release.yml does it
+      - name: Build the lite programs for armv7
+        run: >-
+          cargo build --profile ci --locked --target armv7-unknown-linux-gnueabihf --no-default-features --features lite
+          -p onair-app -p onair-cli -p onair-remote
+      - name: Check all modes for armv7
+        run: cargo check --locked --target armv7-unknown-linux-gnueabihf -p onair-modes --features all
 
   clippy:
     name: Linux (clippy)
