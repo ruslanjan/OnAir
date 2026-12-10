@@ -46,6 +46,7 @@ legacy/sdk/rust/**/Cargo.lock
 
 # Voice codec plug-ins are built by the user and never committed or shipped
 /onair-codec-*
+*/onair-codec-*
 */onair-codec-*.dylib
 */onair-codec-*.so
 */onair-codec-*.dll
