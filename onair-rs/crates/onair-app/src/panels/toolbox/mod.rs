@@ -9,6 +9,10 @@
 use super::Panel;
 use chrono::{DateTime, Utc};
 
+mod esp32;
+#[cfg(test)]
+mod esp32_tests;
+mod esp32_ui;
 mod insights;
 mod modebuilder;
 #[cfg(test)]
@@ -36,6 +40,7 @@ pub fn panels() -> Vec<Box<dyn Panel>> {
         Box::new(plugins::PluginsPanel::new(dir.clone())),
         Box::new(radar::RadarPanel::new(dir.clone())),
         Box::new(satnogs::SatnogsPanel::new(dir.clone())),
+        Box::new(esp32::Esp32Panel::new()),
     ]
 }
 

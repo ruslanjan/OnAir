@@ -30,6 +30,7 @@ onair-tx.workspace = true
 onair-mode-wsjt.workspace = true
 onair-mode-modebuilder.workspace = true
 onair-mode-plugins.workspace = true
+onair-mode-nrf24.workspace = true
 onair-wide.workspace = true
 onair-videogen.workspace = true
 eframe.workspace = true
