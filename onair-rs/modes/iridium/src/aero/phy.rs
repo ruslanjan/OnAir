@@ -200,18 +200,7 @@ impl Viterbi {
 
 /// CRC-16/X-25 over bytes 0..9 of each 12-byte SU, sent low byte first in bytes 10 and 11.
 pub fn crc16(p: &[u8]) -> u16 {
-    let mut c: u16 = 0xffff;
-    for &b in p {
-        c ^= b as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC16_X25.bytes(p) as u16
 }
 
 pub fn su_crc_ok(su: &[u8]) -> bool {

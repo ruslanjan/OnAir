@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 onair-core.workspace = true
 onair-dsp.workspace = true
+onair-fec.workspace = true
 log.workspace = true
 codec2 = "0.3.1"
 onair_dstar = { path = "../../../rust/onair_dstar" }

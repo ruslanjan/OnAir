@@ -6,18 +6,7 @@
 
 /// Both CRCs use the reflected CCITT polynomial 0x8408; they differ in the initial value and the final xor.
 fn crc8408(d: &[u8], init: u16, xorout: u16) -> u16 {
-    let mut c = init;
-    for &b in d {
-        c ^= b as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c ^ xorout
+    onair_fec::crc::Crc::lsb(16, 0x8408, u32::from(init), u32::from(xorout)).bytes(d) as u16
 }
 
 /// CRC_A (ISO/IEC 14443-3 Type A): initial 0x6363, no final xor, sent low byte first.

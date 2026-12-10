@@ -68,32 +68,13 @@ impl<'a> BitReader<'a> {
 /// CRC-32 of A/322 6.1.2.2 (x^32 + x^26 + ... as written there: register initialised to ones, no final inversion),
 /// over bits one per byte.
 pub fn l1_crc32(bits: &[u8]) -> u32 {
-    let mut reg = 0xFFFF_FFFFu32;
-    let poly = (1u32 << 21) | (1 << 16) | (1 << 11) | 1;
-    for &b in bits {
-        let fb = ((reg >> 31) & 1) ^ (b as u32 & 1);
-        reg <<= 1;
-        if fb != 0 {
-            reg ^= poly;
-        }
-    }
-    reg
+    // x^32 + x^21 + x^16 + x^11 + 1
+    onair_fec::crc::Crc::msb(32, (1 << 21) | (1 << 16) | (1 << 11) | 1, 0xFFFF_FFFF, 0).bits(bits)
 }
 
 /// CRC-32 of IEEE 802.3 / gzip.
 pub fn crc32_ieee(d: &[u8]) -> u32 {
-    let mut c = 0xFFFF_FFFFu32;
-    for &b in d {
-        c ^= b as u32;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0xEDB8_8320
-            } else {
-                c >> 1
-            };
-        }
-    }
-    !c
+    onair_fec::crc::CRC32_IEEE.bytes(d)
 }
 
 fn scramble_table() -> &'static [u8] {

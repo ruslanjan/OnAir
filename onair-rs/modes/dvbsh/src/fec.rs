@@ -153,30 +153,11 @@ pub fn codeword_iu(pat: usize) -> usize {
 // ============================================================================ CRC, PRBS
 /// CRC-16 (0x1021, register 0xFFFF, MSB first) over bits (one per byte).
 pub fn crc16_bits(bits: &[u8]) -> u16 {
-    let mut reg: u32 = 0xFFFF;
-    for &b in bits {
-        let fb = ((reg >> 15) ^ b as u32) & 1;
-        reg = (reg << 1) & 0xFFFF;
-        if fb != 0 {
-            reg ^= 0x1021;
-        }
-    }
-    reg as u16
+    onair_fec::crc::CRC16_CCITT_FALSE.bits(bits) as u16
 }
 /// The same over bytes.
 pub fn crc16_bytes(b: &[u8]) -> u16 {
-    let mut reg: u32 = 0xFFFF;
-    for &v in b {
-        reg ^= (v as u32) << 8;
-        for _ in 0..8 {
-            reg = if reg & 0x8000 != 0 {
-                ((reg << 1) ^ 0x1021) & 0xFFFF
-            } else {
-                (reg << 1) & 0xFFFF
-            };
-        }
-    }
-    reg as u16
+    onair_fec::crc::CRC16_CCITT_FALSE.bytes(b) as u16
 }
 /// PRBS 1 + X^14 + X^15 loaded with 100101010000000 (the EScrambler and the SH frame padding).
 pub fn prbs_bits(out: &mut [u8]) {

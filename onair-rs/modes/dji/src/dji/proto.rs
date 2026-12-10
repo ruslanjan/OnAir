@@ -98,35 +98,12 @@ pub fn scrambler_bits(n: usize, variant: u32) -> Vec<u8> {
 
 /// LTE CRC-24A, init 0, no reflection (a block followed by its CRC gives 0).
 pub fn crc24a(d: &[u8]) -> u32 {
-    let mut crc = 0u32;
-    for &b in d {
-        crc ^= u32::from(b) << 16;
-        for _ in 0..8 {
-            crc = if crc & 0x80_0000 != 0 {
-                (crc << 1) ^ 0x86_4CFB
-            } else {
-                crc << 1
-            };
-            crc &= 0xFF_FFFF;
-        }
-    }
-    crc
+    onair_fec::crc::CRC24_Q.bytes(d)
 }
 
 /// DJI DUML packet checksum: reflected 0x1021 (Kermit), init 0x3692.
 pub fn crc16_duml(d: &[u8]) -> u16 {
-    let mut c = 0x3692u16;
-    for &b in d {
-        c ^= u16::from(b);
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::Crc::lsb(16, 0x8408, 0x3692, 0).bytes(d) as u16
 }
 
 // ---- the DroneID packet

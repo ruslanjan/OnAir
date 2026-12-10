@@ -87,18 +87,7 @@ pub fn golay_decode(cw: u32) -> Option<(u16, u32)> {
 
 /// CRC-16 of M17: polynomial 0x5935, start 0xFFFF, MSB first, no final XOR (a frame with its CRC gives 0).
 pub fn crc16(d: &[u8]) -> u16 {
-    let mut c: u16 = 0xFFFF;
-    for &b in d {
-        c ^= u16::from(b) << 8;
-        for _ in 0..8 {
-            c = if c & 0x8000 != 0 {
-                (c << 1) ^ 0x5935
-            } else {
-                c << 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::Crc::msb(16, 0x5935, 0xFFFF, 0).bytes(d) as u16
 }
 
 pub fn encode_callsign(cs: &str) -> u64 {

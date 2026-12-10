@@ -56,18 +56,7 @@ pub fn burst_line_bits(hdlc: &[u8]) -> Vec<u8> {
 }
 
 fn crc_reg(p: &[u8]) -> u16 {
-    let mut c = 0xFFFFu16;
-    for &x in p {
-        c ^= x as u16;
-        for _ in 0..8 {
-            c = if c & 1 != 0 {
-                (c >> 1) ^ 0x8408
-            } else {
-                c >> 1
-            };
-        }
-    }
-    c
+    onair_fec::crc::CRC16_MCRF4XX.bytes(p) as u16
 }
 
 pub fn fcs(p: &[u8]) -> u16 {
