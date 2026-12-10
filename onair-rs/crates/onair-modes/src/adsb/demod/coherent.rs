@@ -8,9 +8,10 @@
 //! (the guide), then a fine search turns all pulses into line. Each half bit is then the complex sum of its samples, and
 //! a phase reference from the pulses around each bit (16 on each side) gives one real number per bit: the difference of
 //! the two halves along the reference. Noise out of phase with the signal no longer counts (about 1.5 dB near the
-//! threshold). The sequence estimation on the coherent halves is `coherent_isi.rs`; the C++ separation from a second reply
-//! on the air is not ported.
+//! threshold). The sequence estimation on the coherent halves is `coherent_isi.rs`. The subtraction of a decoded reply is
+//! `cancel.rs`; the C++ separation slicer (`sep`) is not ported.
 
+use super::cancel::Hit;
 use super::coherent_isi as isi;
 use super::{Demod, RawFrame};
 use onair_adsb::crc;
@@ -201,13 +202,15 @@ impl Demod {
         true
     }
 
-    /// Slices at the best phase and its two neighbours; returns the length of the frame that was taken.
+    /// Slices at the best phase and its two neighbours; returns the frame that was taken.
     pub(super) fn try_frame(
         &self,
         p: u64,
         pulse: f32,
         sink: &mut dyn FnMut(&RawFrame) -> bool,
-    ) -> Option<i32> {
+    ) -> Option<Hit> {
+        // what is left of a frame that was subtracted is not offered again
+        let mut sink = |f: &RawFrame, q: u64| !self.is_cut(q, &f.bytes) && sink(f);
         let pm = p.saturating_sub(1).max(self.base);
         // the best phase, the coherent slicer guided by it, the two neighbouring quarter-microsecond phases, then the tie
         // rule (2 x pulse: a and b are sums of two samples), last the sequence slicer
@@ -224,7 +227,7 @@ impl Demod {
             Try::Power(p + 1, 0.6 * pulse),
             Try::Sequence(p),
         ]);
-        let mut repaired: Vec<RawFrame> = Vec::new();
+        let mut repaired: Vec<(RawFrame, u64)> = Vec::new();
         let mut guide = [0u8; 14];
         // the coherent bits and the bits of its sequence estimation
         let (mut coh_bits, mut isi) = ([0u8; 14], [0u8; 14]);
@@ -281,8 +284,8 @@ impl Demod {
             match df {
                 17 | 18 => {
                     if rem == 0 {
-                        if sink(&frame(b, 0)) {
-                            return Some(bits);
+                        if sink(&frame(b, 0), q) {
+                            return Some(Hit { bits, bytes: b, q });
                         }
                     } else {
                         let pos = crc::single_bit_position(bits, rem);
@@ -291,23 +294,32 @@ impl Demod {
                             let mut fixed = b;
                             fixed[(pos >> 3) as usize] ^= 0x80 >> (pos & 7);
                             if crc::crc24(&fixed, bits) == 0 {
-                                repaired.push(frame(fixed, 1));
+                                repaired.push((frame(fixed, 1), q));
                             }
                         }
                     }
                 }
                 // DF11: only the acquisition squitter / replies with interrogator code 0 can be checked
                 11 => {
-                    if rem == 0 && sink(&frame(b, 0)) {
-                        return Some(bits);
+                    if rem == 0 && sink(&frame(b, 0), q) {
+                        return Some(Hit { bits, bytes: b, q });
                     }
                 }
                 // address / parity formats: the remainder is the address; the sink knows whether it is an aircraft heard
-                0 | 4 | 5 | 16 | 20 | 21 if sink(&frame(b, 0)) => return Some(bits),
+                0 | 4 | 5 | 16 | 20 | 21 if sink(&frame(b, 0), q) => {
+                    return Some(Hit { bits, bytes: b, q });
+                }
                 _ => {}
             }
         }
         // a single-bit repair only when no phase gave a clean frame
-        repaired.into_iter().find(|f| sink(f)).map(|f| f.bits)
+        repaired
+            .into_iter()
+            .find(|(f, q)| sink(f, *q))
+            .map(|(f, q)| Hit {
+                bits: f.bits,
+                bytes: f.bytes,
+                q,
+            })
     }
 }

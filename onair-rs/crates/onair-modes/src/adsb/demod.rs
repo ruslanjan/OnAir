@@ -9,9 +9,12 @@
 //! candidate is sliced at its best quarter-microsecond phase and the two neighbouring phases (the "other
 //! sample phase" of a 2 Msps signal); the first slicing whose CRC is right wins, a single-bit repair is only
 //! tried when no phase gives a clean CRC. A coherent slicer (`coherent.rs`) is tried after the first power slicing fails.
+//! A frame that decoded is subtracted from the samples, and the search goes on under it (`cancel.rs`): two replies
+//! at the same time.
 
 use onair_core::Complex32;
 
+mod cancel;
 mod coherent;
 mod coherent_isi;
 
@@ -87,6 +90,18 @@ pub struct Demod {
     pub good: u64,
     /// Use the coherent slicer (the C++ `coherent` setting, on by default).
     pub coherent: bool,
+    /// Recover overlapping replies (the C++ `overlap` setting, on by default).
+    pub overlap: bool,
+    /// Frames that were subtracted, and frames found only after a subtraction.
+    pub cancelled: u64,
+    pub recovered: u64,
+    /// The last frames that were subtracted: (index of the preamble, the first four bytes).
+    cuts: [(u64, [u8; 4]); 4],
+    cut_pos: usize,
+    /// The end of the last frame that was subtracted.
+    cut_end: u64,
+    /// Candidates that failed: (index of the preamble, pulse level).
+    failed: Vec<(u64, f32)>,
 }
 
 impl Default for Demod {
@@ -114,6 +129,13 @@ impl Demod {
             preambles: 0,
             good: 0,
             coherent: true,
+            overlap: true,
+            cancelled: 0,
+            recovered: 0,
+            cuts: [(u64::MAX, [0; 4]); 4],
+            cut_pos: 0,
+            cut_end: 0,
+            failed: Vec::new(),
         }
     }
 
@@ -186,7 +208,8 @@ impl Demod {
 
     fn compact(&mut self) {
         // keep what the scanner may still need
-        let keep_from = self.scan.saturating_sub(4);
+        // (a frame's length back: a candidate that failed can be tried again after a subtraction)
+        let keep_from = self.scan.saturating_sub(FRAME as u64 + 8);
         if keep_from > self.base + 32768 {
             let drop = (keep_from - self.base) as usize;
             let drop = drop.min(self.mag.len());
@@ -415,11 +438,21 @@ impl Demod {
             }
             self.preambles += 1;
             match self.try_frame(best, pulse, sink) {
-                Some(bits) => {
+                Some(hit) => {
                     self.good += 1;
-                    self.scan = best + 32 + 4 * bits as u64 - 8;
+                    if hit.q < self.cut_end {
+                        self.recovered += 1;
+                    }
+                    let (next, cut) = self.after_good(&hit, sink);
+                    if cut {
+                        self.cut_end = self.cut_end.max(hit.q + 32 + 4 * hit.bits as u64);
+                    }
+                    self.scan = next.max(p + 1);
                 }
-                None => self.scan = p + 1,
+                None => {
+                    self.note_failed(best, pulse);
+                    self.scan = p + 1;
+                }
             }
         }
     }

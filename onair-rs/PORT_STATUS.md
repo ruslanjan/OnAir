@@ -52,7 +52,7 @@ agree on a wrong reading of a standard, so only the **Real signal** column shows
 | Broadcast Radio | STL link (studio-to-transmitter) | 785 | `stl` | done |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | DARC | 865 | `darc` | done |  | core/src/x40 | modes/x40a |
 | Broadcast Radio | AM modulation monitor | 890 | `ammon` | done |  | core/src/x40 | modes/x40a |
-| Aircraft Datalinks | ADS-B | 11 | `adsb` | done |  | core/src/adsb | coherent slicer with sequence estimation; no separation of two replies |
+| Aircraft Datalinks | ADS-B | 11 | `adsb` | done |  | core/src/adsb | coherent slicer with sequence estimation, subtraction of a decoded reply (two replies at the same time); no separation slicer |
 | Aircraft Datalinks | Mode A/C | 142 | `mode_a_c` | done |  | core/src/modeac | modes/vdl2 |
 | Aircraft Datalinks | ACARS | 16 | `acars` | done |  | core/src/acars | multi-block reassembly |
 | Aircraft Datalinks | VDL2 | 27 | `vdl2` | done |  | core/src/vdl2 | modes/vdl2 |
