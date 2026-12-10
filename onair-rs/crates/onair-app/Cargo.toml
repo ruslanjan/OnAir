@@ -37,6 +37,8 @@ serde_json.workspace = true
 log.workspace = true
 env_logger.workspace = true
 png = "0.18.1"
+# The local time column of the Transcripts table (already in the tree through sgp4).
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 
 [[bin]]
 name = "rustyairsdr"
