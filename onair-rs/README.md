@@ -4,6 +4,8 @@ The code of RustyAirSDR, a separate Rust fork of OnAir SDR. Bug reports: https:/
 
 A self-contained Rust port of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.
 It does not change the C++ app or the `rust/` FFI workspace. The plan and the decisions are in [PLAN.md](PLAN.md).
+The C++ app is in [`../legacy/`](../legacy/README.md) and is not built: a path such as `core/src/x.cpp` in the docs and comments
+of this folder means `legacy/core/src/x.cpp`.
 
 ![FM broadcast test signal with RDS](docs/screenshot-fm.png)
 
