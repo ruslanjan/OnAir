@@ -14,7 +14,7 @@ use rusty_air_sdr_kaws::{link, profile};
 pub const GAP_S: f64 = 2.0;
 pub const CALL: &str = "ONAIR";
 pub const GRID: &str = "KO24RM";
-pub const TEXT: &str = "RustyAirSDR KAWS test signal: chat from the real transmitter.";
+pub const TEXT: &str = "OnAir KAWS test signal: chat from the real transmitter.";
 pub const LAT: f64 = 54.687;
 pub const LON: f64 = 25.28;
 

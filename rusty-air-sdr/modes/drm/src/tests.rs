@@ -151,7 +151,7 @@ fn expect(cfg: TxConfig, imp: Impair, secs: f64, block: usize, e: Expect) -> Vec
     );
     if e.text {
         assert!(
-            s.iter().any(|x| x == "text: RustyAirSDR DRM test signal"),
+            s.iter().any(|x| x == "text: OnAir DRM test signal"),
             "text: {ctx}"
         );
     }
@@ -195,7 +195,7 @@ fn mode_b_clean() {
         10.0,
         4096,
         Expect {
-            label: "RustyAirSDR DRM",
+            label: "OnAir DRM",
             text: true,
             slide: true,
             frames: 60,
@@ -215,7 +215,7 @@ fn mode_b_long_interleave_noise() {
         12.0,
         4096,
         Expect {
-            label: "RustyAirSDR DRM",
+            label: "OnAir DRM",
             text: true,
             slide: true,
             frames: 40,
@@ -240,7 +240,7 @@ fn modes_a_c_d() {
             10.0,
             4096,
             Expect {
-                label: "RustyAirSDR DRM",
+                label: "OnAir DRM",
                 text: true,
                 slide: false,
                 frames: 30,
@@ -261,7 +261,7 @@ fn mode_e_drm_plus() {
         5.0,
         4096,
         Expect {
-            label: "RustyAirSDR DRM+",
+            label: "OnAir DRM+",
             text: true,
             slide: false,
             frames: 30,
@@ -287,7 +287,7 @@ fn sixteen_qam_and_sdc_4qam() {
         10.0,
         4096,
         Expect {
-            label: "RustyAirSDR DRM",
+            label: "OnAir DRM",
             text: true,
             slide: true,
             frames: 30,
@@ -310,7 +310,7 @@ fn frequency_and_clock_offsets() {
             10.0,
             4096,
             Expect {
-                label: "RustyAirSDR DRM",
+                label: "OnAir DRM",
                 text: true,
                 slide: false,
                 frames: 30,
@@ -329,7 +329,7 @@ fn frequency_and_clock_offsets() {
         5.0,
         4096,
         Expect {
-            label: "RustyAirSDR DRM+",
+            label: "OnAir DRM+",
             text: true,
             slide: false,
             frames: 30,

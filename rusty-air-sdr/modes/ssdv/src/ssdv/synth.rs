@@ -53,7 +53,7 @@ impl Default for GenConfig {
             invert: false,
             preamble_bytes: 16,
             gap_bytes: 4,
-            packets: super::codec::encode_packets(&test_jpeg(96, 64), "RustyAirSDR", 7, 5, false),
+            packets: super::codec::encode_packets(&test_jpeg(96, 64), "OnAir", 7, 5, false),
             seed: 1,
         }
     }

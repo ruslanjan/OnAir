@@ -169,7 +169,7 @@ mod tests {
         prune(&dir, 2);
         let mut left: Vec<String> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();
-        assert_eq!(left, ["rusty-air-sdr-20261203-000000.log", "rusty-air-sdr-20261204-000000.log", "other.txt"]);
+        assert_eq!(left, ["other.txt", "rusty-air-sdr-20261203-000000.log", "rusty-air-sdr-20261204-000000.log"]);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

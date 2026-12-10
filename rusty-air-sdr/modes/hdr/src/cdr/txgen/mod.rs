@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 type C = Complex32;
 
-pub const TEXT: &str = "RustyAirSDR CDR test signal. CDR sound uses the DRA+ codec.";
-pub const NETWORK: &str = "RustyAirSDR CDR";
+pub const TEXT: &str = "OnAir CDR test signal. CDR sound uses the DRA+ codec.";
+pub const NETWORK: &str = "OnAir CDR";
 pub const NETWORK_ID: u64 = 0x100;
 pub const FREQ_10HZ: u32 = 10_610_000;
 pub const SERVICES: [u16; 3] = [0x1001, 0x1002, 0x1003];

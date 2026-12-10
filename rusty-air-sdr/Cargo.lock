@@ -3079,1470 +3079,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rusty-air-sdr-ais-phy"
-version = "0.2.0"
-dependencies = [
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty_air_sdr_proto",
-]
-
-[[package]]
-name = "rusty-air-sdr-android"
-version = "0.2.0"
-dependencies = [
- "rusty-air-sdr-app",
-]
-
-[[package]]
-name = "rusty-air-sdr-app"
-version = "0.2.0"
-dependencies = [
- "android-activity",
- "chrono",
- "crossbeam-channel",
- "eframe",
- "egui",
- "egui_kittest",
- "egui_plot",
- "env_logger",
- "jni",
- "libc",
- "log",
- "miniz_oxide 0.8.9",
- "ndk-context",
- "rusty-air-sdr-audio",
- "rusty-air-sdr-codecs",
- "rusty-air-sdr-core",
- "rusty-air-sdr-engine",
- "rusty-air-sdr-geo",
- "rusty-air-sdr-ham",
- "rusty-air-sdr-mode-modebuilder",
- "rusty-air-sdr-mode-nrf24",
- "rusty-air-sdr-mode-wsjt",
- "rusty-air-sdr-modes",
- "rusty-air-sdr-plugin",
- "rusty-air-sdr-prop",
- "rusty-air-sdr-remote",
- "rusty-air-sdr-rig",
- "rusty-air-sdr-scan",
- "rusty-air-sdr-sdr",
- "rusty-air-sdr-source",
- "rusty-air-sdr-store",
- "rusty-air-sdr-tools",
- "rusty-air-sdr-tx",
- "rusty-air-sdr-videogen",
- "rusty-air-sdr-voice",
- "rusty-air-sdr-wide",
- "png",
- "rfd",
- "serde",
- "serde_json",
- "winresource",
-]
-
-[[package]]
-name = "rusty-air-sdr-audio"
-version = "0.2.0"
-dependencies = [
- "cpal",
- "crossbeam-channel",
- "libloading 0.9.1",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-engine",
- "rusty-air-sdr-source",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-cli"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "clap",
- "env_logger",
- "rusty-air-sdr-codecs",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-engine",
- "rusty-air-sdr-modes",
- "rusty-air-sdr-plugin",
- "rusty-air-sdr-source",
- "png",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-codec-fake"
-version = "0.2.0"
-
-[[package]]
-name = "rusty-air-sdr-codecs"
-version = "0.2.0"
-dependencies = [
- "libc",
- "libloading 0.9.1",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-mode-chanvoice",
- "rusty-air-sdr-mode-dmr",
- "rusty-air-sdr-mode-general",
-]
-
-[[package]]
-name = "rusty-air-sdr-core"
-version = "0.2.0"
-dependencies = [
- "num-complex",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "rusty-air-sdr-dsp"
-version = "0.2.0"
-dependencies = [
- "nnnoiseless",
- "num-complex",
- "rusty-air-sdr-core",
- "rustfft",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-engine"
-version = "0.2.0"
-dependencies = [
- "cpal",
- "crossbeam-channel",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-modes",
- "rusty-air-sdr-sdr",
- "rusty-air-sdr-source",
- "rtrb",
-]
-
-[[package]]
-name = "rusty-air-sdr-fec"
-version = "0.2.0"
-dependencies = [
- "rusty_air_sdr_fec",
-]
-
-[[package]]
-name = "rusty-air-sdr-geo"
-version = "0.2.0"
-dependencies = [
- "crossbeam-channel",
- "rusty-air-sdr-core",
- "png",
- "rustls",
- "serde_json",
- "sgp4",
- "ureq",
-]
-
-[[package]]
-name = "rusty-air-sdr-ham"
-version = "0.2.0"
-dependencies = [
- "num-complex",
- "rusty-air-sdr-core",
- "rusty_air_sdr_ax25",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-airband"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-atsc"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-tvcore",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-atsc3"
-version = "0.2.0"
-dependencies = [
- "log",
- "miniz_oxide 0.8.9",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-tvcore",
- "roxmltree",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-atv"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-tvcore",
- "rusty_air_sdr_dvbsi",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-bgan"
-version = "0.2.0"
-dependencies = [
- "log",
- "miniz_oxide 0.8.9",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-cell"
-version = "0.2.0"
-dependencies = [
- "encoding_rs",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-chanvoice"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty_air_sdr_nxdn",
- "rusty_air_sdr_p25",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-cishf"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-hfutil",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-cmmb"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-tvcore",
- "rayon",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-cubesat"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty_air_sdr_ax25",
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-cw"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dab"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty_air_sdr_dab",
- "rusty_air_sdr_dvbsi",
- "png",
- "rustfft",
- "rusty_aac",
- "symphonia",
- "zune-jpeg",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dect"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dgps"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-gnss",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dji"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dmr"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty_air_sdr_dmr",
- "rusty_air_sdr_nxdn",
- "rusty_air_sdr_p25",
- "rusty_air_sdr_tetra",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-drm"
-version = "0.2.0"
-dependencies = [
- "jpeg-decoder",
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty_air_sdr_dab",
- "rusty_air_sdr_drm",
- "png",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dtmb"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-tvcore",
- "rayon",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dvbc"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-dvbt",
- "rusty-air-sdr-mode-tvcore",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dvbs"
-version = "0.2.0"
-dependencies = [
- "log",
- "miniz_oxide 0.8.9",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-tvcore",
- "rayon",
- "roxmltree",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dvbsh"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-tvcore",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-dvbt"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-tvcore",
- "rayon",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-fldigi"
-version = "0.2.0"
-dependencies = [
- "codec2",
- "jpeg-decoder",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-fy3"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-wxsat",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-fygeo"
-version = "0.2.0"
-dependencies = [
- "hayro-jpeg2000",
- "jpeg-decoder",
- "log",
- "miniz_oxide 0.8.9",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-dvbs",
- "rusty-air-sdr-mode-wxsat",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-general"
-version = "0.2.0"
-dependencies = [
- "codec2",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty_air_sdr_dstar",
- "rusty_air_sdr_nxdn",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-globalstar"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-gnss"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-halow"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-mesh",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-hamsci"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-hdr"
-version = "0.2.0"
-dependencies = [
- "jpeg-decoder",
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "png",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-hfbeacon"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-cw",
- "rusty-air-sdr-mode-fldigi",
- "rusty-air-sdr-mode-wsjt",
- "rustfft",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-hfdl"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-mesh",
- "rusty_air_sdr_acars",
- "rusty_air_sdr_hfdl",
- "rusty_air_sdr_uat",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-hfutil"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-fldigi",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-ifkp"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-cw",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-iridium"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty_air_sdr_acars",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-isdbt"
-version = "0.2.0"
-dependencies = [
- "encoding_rs",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-tvcore",
- "rayon",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-ism"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-kaal"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-kaws"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-kaal",
- "rusty_air_sdr_kaws",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-marine"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-ais-phy",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-cw",
- "rusty_air_sdr_proto",
- "regex",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-mesh"
-version = "0.2.0"
-dependencies = [
- "aes",
- "ctr",
- "ed25519-dalek",
- "hmac",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty_air_sdr_ax25",
- "rusty_air_sdr_mesh",
- "rustfft",
- "sha2 0.11.3",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-modebuilder"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-mpt1327"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-dmr",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-nrf24"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-halow",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-pactor"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-fldigi",
- "rusty-air-sdr-mode-hfutil",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-pager"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty_air_sdr_pager",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-plugins"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-sarsat"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-wxsat",
- "rusty_air_sdr_ax25",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-satmisc"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rustfft",
- "sgp4",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-sd3"
-version = "0.2.0"
-dependencies = [
- "hayro-jpeg2000",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-dvbs",
- "rusty-air-sdr-mode-mesh",
- "rusty-air-sdr-mode-wxsat",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-sferics"
-version = "0.2.0"
-dependencies = [
- "hmac",
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rustfft",
- "sha2 0.11.3",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-sonde"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-ssdv"
-version = "0.2.0"
-dependencies = [
- "jpeg-decoder",
- "jpeg-encoder",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty_air_sdr_same",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-tdscdma"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-cell",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-tvcore"
-version = "0.2.0"
-dependencies = [
- "aes",
- "cbc",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty_air_sdr_dvbsi",
- "rusty_air_sdr_ts",
- "openh264",
- "rustls",
- "symphonia",
- "ureq",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-uplink"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-cw",
- "rusty_air_sdr_adsb",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-vdl2"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty_air_sdr_acars",
- "rusty_air_sdr_adsb",
- "rusty_air_sdr_vdl2",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-wb"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-wifi"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-halow",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-wsjt"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-wxsat"
-version = "0.2.0"
-dependencies = [
- "jpeg-decoder",
- "log",
- "miniz_oxide 0.8.9",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-x40a"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-x40b"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-x40a",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-x40c"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-xband"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-wxsat",
- "rustfft",
-]
-
-[[package]]
-name = "rusty-air-sdr-mode-zigbee"
-version = "0.2.0"
-dependencies = [
- "aes",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-fec",
- "rusty-air-sdr-mode-mesh",
- "rusty_air_sdr_common",
- "rusty_air_sdr_wisun",
- "rustfft",
- "sha2 0.11.3",
-]
-
-[[package]]
-name = "rusty-air-sdr-modes"
-version = "0.2.0"
-dependencies = [
- "log",
- "num-complex",
- "rusty-air-sdr-ais-phy",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-airband",
- "rusty-air-sdr-mode-atsc",
- "rusty-air-sdr-mode-atsc3",
- "rusty-air-sdr-mode-atv",
- "rusty-air-sdr-mode-bgan",
- "rusty-air-sdr-mode-cell",
- "rusty-air-sdr-mode-chanvoice",
- "rusty-air-sdr-mode-cishf",
- "rusty-air-sdr-mode-cmmb",
- "rusty-air-sdr-mode-cubesat",
- "rusty-air-sdr-mode-cw",
- "rusty-air-sdr-mode-dab",
- "rusty-air-sdr-mode-dect",
- "rusty-air-sdr-mode-dgps",
- "rusty-air-sdr-mode-dji",
- "rusty-air-sdr-mode-dmr",
- "rusty-air-sdr-mode-drm",
- "rusty-air-sdr-mode-dtmb",
- "rusty-air-sdr-mode-dvbc",
- "rusty-air-sdr-mode-dvbs",
- "rusty-air-sdr-mode-dvbsh",
- "rusty-air-sdr-mode-dvbt",
- "rusty-air-sdr-mode-fldigi",
- "rusty-air-sdr-mode-fy3",
- "rusty-air-sdr-mode-fygeo",
- "rusty-air-sdr-mode-general",
- "rusty-air-sdr-mode-globalstar",
- "rusty-air-sdr-mode-gnss",
- "rusty-air-sdr-mode-halow",
- "rusty-air-sdr-mode-hamsci",
- "rusty-air-sdr-mode-hdr",
- "rusty-air-sdr-mode-hfbeacon",
- "rusty-air-sdr-mode-hfdl",
- "rusty-air-sdr-mode-hfutil",
- "rusty-air-sdr-mode-ifkp",
- "rusty-air-sdr-mode-iridium",
- "rusty-air-sdr-mode-isdbt",
- "rusty-air-sdr-mode-ism",
- "rusty-air-sdr-mode-kaal",
- "rusty-air-sdr-mode-kaws",
- "rusty-air-sdr-mode-marine",
- "rusty-air-sdr-mode-mesh",
- "rusty-air-sdr-mode-modebuilder",
- "rusty-air-sdr-mode-mpt1327",
- "rusty-air-sdr-mode-nrf24",
- "rusty-air-sdr-mode-pactor",
- "rusty-air-sdr-mode-pager",
- "rusty-air-sdr-mode-plugins",
- "rusty-air-sdr-mode-sarsat",
- "rusty-air-sdr-mode-satmisc",
- "rusty-air-sdr-mode-sd3",
- "rusty-air-sdr-mode-sferics",
- "rusty-air-sdr-mode-sonde",
- "rusty-air-sdr-mode-ssdv",
- "rusty-air-sdr-mode-tdscdma",
- "rusty-air-sdr-mode-tvcore",
- "rusty-air-sdr-mode-uplink",
- "rusty-air-sdr-mode-vdl2",
- "rusty-air-sdr-mode-wb",
- "rusty-air-sdr-mode-wifi",
- "rusty-air-sdr-mode-wsjt",
- "rusty-air-sdr-mode-wxsat",
- "rusty-air-sdr-mode-x40a",
- "rusty-air-sdr-mode-x40b",
- "rusty-air-sdr-mode-x40c",
- "rusty-air-sdr-mode-xband",
- "rusty-air-sdr-mode-zigbee",
- "rusty_air_sdr_acars",
- "rusty_air_sdr_adsb",
- "rusty_air_sdr_ax25",
- "rusty_air_sdr_common",
- "rusty_air_sdr_pager",
- "rusty_air_sdr_proto",
-]
-
-[[package]]
-name = "rusty-air-sdr-plugin"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-mode-dmr",
- "serde",
- "toml",
- "wasmi",
- "wasmtime",
- "wat",
-]
-
-[[package]]
-name = "rusty-air-sdr-prop"
-version = "0.2.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "rusty-air-sdr-remote"
-version = "0.2.0"
-dependencies = [
- "aes",
- "clap",
- "crossbeam-channel",
- "ctr",
- "env_logger",
- "getrandom 0.4.4",
- "hmac",
- "if-addrs",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-engine",
- "rusty-air-sdr-modes",
- "rusty-air-sdr-sdr",
- "rusty_air_sdr_net",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "socket2",
-]
-
-[[package]]
-name = "rusty-air-sdr-rig"
-version = "0.2.0"
-dependencies = [
- "log",
- "rusty-air-sdr-core",
- "serialport",
-]
-
-[[package]]
-name = "rusty-air-sdr-scan"
-version = "0.2.0"
-dependencies = [
- "crossbeam-channel",
- "rusty-air-sdr-core",
- "rusty-air-sdr-engine",
- "regex",
- "rustfft",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-sdr"
-version = "0.2.0"
-dependencies = [
- "cpal",
- "log",
- "nusb",
- "rusty-air-sdr-core",
- "rusty-air-sdr-source",
- "rusty_air_sdr_net",
-]
-
-[[package]]
-name = "rusty-air-sdr-source"
-version = "0.2.0"
-dependencies = [
- "log",
- "nusb",
- "rusty-air-sdr-core",
- "rusty_air_sdr_usb",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-store"
-version = "0.2.0"
-dependencies = [
- "crc32fast",
- "crossbeam-channel",
- "directories",
- "log",
- "rusty-air-sdr-core",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "ureq",
-]
-
-[[package]]
-name = "rusty-air-sdr-tools"
-version = "0.2.0"
-dependencies = [
- "crossbeam-channel",
- "log",
- "num-complex",
- "rusty-air-sdr-core",
- "rusty-air-sdr-engine",
- "rusty-air-sdr-source",
- "rustfft",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-tx"
-version = "0.2.0"
-dependencies = [
- "cpal",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-cw",
- "rusty-air-sdr-mode-fldigi",
- "rusty-air-sdr-mode-wsjt",
- "rusty-air-sdr-modes",
- "rusty-air-sdr-sdr",
- "rusty-air-sdr-source",
- "rusty_air_sdr_ax25",
- "rusty_air_sdr_pager",
- "rustfft",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rusty-air-sdr-videogen"
-version = "0.2.0"
-dependencies = [
- "fontdue",
- "image",
- "log",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-mode-tvcore",
-]
-
-[[package]]
-name = "rusty-air-sdr-voice"
-version = "0.2.0"
-dependencies = [
- "aes",
- "crossbeam-channel",
- "des",
- "log",
- "rusty-air-sdr-audio",
- "rusty-air-sdr-core",
- "rusty-air-sdr-engine",
- "rustls",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "ureq",
-]
-
-[[package]]
-name = "rusty-air-sdr-wide"
-version = "0.2.0"
-dependencies = [
- "crossbeam-channel",
- "log",
- "rusty-air-sdr-core",
- "rusty-air-sdr-dsp",
- "rusty-air-sdr-engine",
- "rusty-air-sdr-modes",
- "rustfft",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "rusty_air_sdr_acars"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_adsb"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_ax25"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_common"
-version = "0.1.0"
-
-[[package]]
-name = "rusty_air_sdr_dab"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
- "rusty_air_sdr_dvbsi",
-]
-
-[[package]]
-name = "rusty_air_sdr_dmr"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_drm"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
- "rusty_air_sdr_dab",
-]
-
-[[package]]
-name = "rusty_air_sdr_dstar"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_dvbsi"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_fec"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_hfdl"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_kaws"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_mesh"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_net"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_nxdn"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_p25"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_pager"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_proto"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_same"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_tetra"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_ts"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_uat"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_usb"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_vdl2"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
-name = "rusty_air_sdr_wisun"
-version = "0.1.0"
-dependencies = [
- "rusty_air_sdr_common",
-]
-
-[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5183,10 +3719,1474 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rusty-air-sdr-ais-phy"
+version = "0.2.0"
+dependencies = [
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty_air_sdr_proto",
+]
+
+[[package]]
+name = "rusty-air-sdr-android"
+version = "0.2.0"
+dependencies = [
+ "rusty-air-sdr-app",
+]
+
+[[package]]
+name = "rusty-air-sdr-app"
+version = "0.2.0"
+dependencies = [
+ "android-activity",
+ "chrono",
+ "crossbeam-channel",
+ "eframe",
+ "egui",
+ "egui_kittest",
+ "egui_plot",
+ "env_logger",
+ "jni",
+ "libc",
+ "log",
+ "miniz_oxide 0.8.9",
+ "ndk-context",
+ "png",
+ "rfd",
+ "rusty-air-sdr-audio",
+ "rusty-air-sdr-codecs",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-engine",
+ "rusty-air-sdr-geo",
+ "rusty-air-sdr-ham",
+ "rusty-air-sdr-mode-modebuilder",
+ "rusty-air-sdr-mode-nrf24",
+ "rusty-air-sdr-mode-wsjt",
+ "rusty-air-sdr-modes",
+ "rusty-air-sdr-plugin",
+ "rusty-air-sdr-prop",
+ "rusty-air-sdr-remote",
+ "rusty-air-sdr-rig",
+ "rusty-air-sdr-scan",
+ "rusty-air-sdr-sdr",
+ "rusty-air-sdr-source",
+ "rusty-air-sdr-store",
+ "rusty-air-sdr-tools",
+ "rusty-air-sdr-tx",
+ "rusty-air-sdr-videogen",
+ "rusty-air-sdr-voice",
+ "rusty-air-sdr-wide",
+ "serde",
+ "serde_json",
+ "winresource",
+]
+
+[[package]]
+name = "rusty-air-sdr-audio"
+version = "0.2.0"
+dependencies = [
+ "cpal",
+ "crossbeam-channel",
+ "libloading 0.9.1",
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-engine",
+ "rusty-air-sdr-source",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-cli"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "env_logger",
+ "png",
+ "rusty-air-sdr-codecs",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-engine",
+ "rusty-air-sdr-modes",
+ "rusty-air-sdr-plugin",
+ "rusty-air-sdr-source",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-codec-fake"
+version = "0.2.0"
+
+[[package]]
+name = "rusty-air-sdr-codecs"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "libloading 0.9.1",
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-mode-chanvoice",
+ "rusty-air-sdr-mode-dmr",
+ "rusty-air-sdr-mode-general",
+]
+
+[[package]]
+name = "rusty-air-sdr-core"
+version = "0.2.0"
+dependencies = [
+ "num-complex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rusty-air-sdr-dsp"
+version = "0.2.0"
+dependencies = [
+ "nnnoiseless",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-engine"
+version = "0.2.0"
+dependencies = [
+ "cpal",
+ "crossbeam-channel",
+ "log",
+ "rtrb",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-modes",
+ "rusty-air-sdr-sdr",
+ "rusty-air-sdr-source",
+]
+
+[[package]]
+name = "rusty-air-sdr-fec"
+version = "0.2.0"
+dependencies = [
+ "rusty_air_sdr_fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-geo"
+version = "0.2.0"
+dependencies = [
+ "crossbeam-channel",
+ "png",
+ "rustls",
+ "rusty-air-sdr-core",
+ "serde_json",
+ "sgp4",
+ "ureq",
+]
+
+[[package]]
+name = "rusty-air-sdr-ham"
+version = "0.2.0"
+dependencies = [
+ "num-complex",
+ "rusty-air-sdr-core",
+ "rusty_air_sdr_ax25",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-airband"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-atsc"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-atsc3"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "miniz_oxide 0.8.9",
+ "roxmltree",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-atv"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-tvcore",
+ "rusty_air_sdr_dvbsi",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-bgan"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "miniz_oxide 0.8.9",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-cell"
+version = "0.2.0"
+dependencies = [
+ "encoding_rs",
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-chanvoice"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty_air_sdr_nxdn",
+ "rusty_air_sdr_p25",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-cishf"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-hfutil",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-cmmb"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rayon",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-cubesat"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty_air_sdr_ax25",
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-cw"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dab"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "png",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty_aac",
+ "rusty_air_sdr_dab",
+ "rusty_air_sdr_dvbsi",
+ "symphonia",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dect"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dgps"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-gnss",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dji"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dmr"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty_air_sdr_dmr",
+ "rusty_air_sdr_nxdn",
+ "rusty_air_sdr_p25",
+ "rusty_air_sdr_tetra",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-drm"
+version = "0.2.0"
+dependencies = [
+ "jpeg-decoder",
+ "log",
+ "num-complex",
+ "png",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty_air_sdr_dab",
+ "rusty_air_sdr_drm",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dtmb"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rayon",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dvbc"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-dvbt",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dvbs"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "miniz_oxide 0.8.9",
+ "rayon",
+ "roxmltree",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dvbsh"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-dvbt"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rayon",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-fldigi"
+version = "0.2.0"
+dependencies = [
+ "codec2",
+ "jpeg-decoder",
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-fy3"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-wxsat",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-fygeo"
+version = "0.2.0"
+dependencies = [
+ "hayro-jpeg2000",
+ "jpeg-decoder",
+ "log",
+ "miniz_oxide 0.8.9",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-dvbs",
+ "rusty-air-sdr-mode-wxsat",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-general"
+version = "0.2.0"
+dependencies = [
+ "codec2",
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty_air_sdr_dstar",
+ "rusty_air_sdr_nxdn",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-globalstar"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-gnss"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-halow"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-mesh",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-hamsci"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-hdr"
+version = "0.2.0"
+dependencies = [
+ "jpeg-decoder",
+ "log",
+ "num-complex",
+ "png",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-hfbeacon"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-cw",
+ "rusty-air-sdr-mode-fldigi",
+ "rusty-air-sdr-mode-wsjt",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-hfdl"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-mesh",
+ "rusty_air_sdr_acars",
+ "rusty_air_sdr_hfdl",
+ "rusty_air_sdr_uat",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-hfutil"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-fldigi",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-ifkp"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-cw",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-iridium"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty_air_sdr_acars",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-isdbt"
+version = "0.2.0"
+dependencies = [
+ "encoding_rs",
+ "log",
+ "rayon",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-ism"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-kaal"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-kaws"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-kaal",
+ "rusty_air_sdr_kaws",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-marine"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "regex",
+ "rusty-air-sdr-ais-phy",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-cw",
+ "rusty_air_sdr_proto",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-mesh"
+version = "0.2.0"
+dependencies = [
+ "aes",
+ "ctr",
+ "ed25519-dalek",
+ "hmac",
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty_air_sdr_ax25",
+ "rusty_air_sdr_mesh",
+ "sha2 0.11.3",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-modebuilder"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-mpt1327"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-dmr",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-nrf24"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-halow",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-pactor"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-fldigi",
+ "rusty-air-sdr-mode-hfutil",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-pager"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty_air_sdr_pager",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-plugins"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-sarsat"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-wxsat",
+ "rusty_air_sdr_ax25",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-satmisc"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "sgp4",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-sd3"
+version = "0.2.0"
+dependencies = [
+ "hayro-jpeg2000",
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-dvbs",
+ "rusty-air-sdr-mode-mesh",
+ "rusty-air-sdr-mode-wxsat",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-sferics"
+version = "0.2.0"
+dependencies = [
+ "hmac",
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "sha2 0.11.3",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-sonde"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-ssdv"
+version = "0.2.0"
+dependencies = [
+ "jpeg-decoder",
+ "jpeg-encoder",
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty_air_sdr_same",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-tdscdma"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-cell",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-tvcore"
+version = "0.2.0"
+dependencies = [
+ "aes",
+ "cbc",
+ "log",
+ "openh264",
+ "rustls",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty_air_sdr_dvbsi",
+ "rusty_air_sdr_ts",
+ "symphonia",
+ "ureq",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-uplink"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-cw",
+ "rusty_air_sdr_adsb",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-vdl2"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty_air_sdr_acars",
+ "rusty_air_sdr_adsb",
+ "rusty_air_sdr_vdl2",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-wb"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-wifi"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-halow",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-wsjt"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-wxsat"
+version = "0.2.0"
+dependencies = [
+ "jpeg-decoder",
+ "log",
+ "miniz_oxide 0.8.9",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-x40a"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-x40b"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-x40a",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-x40c"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-xband"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-wxsat",
+]
+
+[[package]]
+name = "rusty-air-sdr-mode-zigbee"
+version = "0.2.0"
+dependencies = [
+ "aes",
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-fec",
+ "rusty-air-sdr-mode-mesh",
+ "rusty_air_sdr_common",
+ "rusty_air_sdr_wisun",
+ "sha2 0.11.3",
+]
+
+[[package]]
+name = "rusty-air-sdr-modes"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "num-complex",
+ "rusty-air-sdr-ais-phy",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-airband",
+ "rusty-air-sdr-mode-atsc",
+ "rusty-air-sdr-mode-atsc3",
+ "rusty-air-sdr-mode-atv",
+ "rusty-air-sdr-mode-bgan",
+ "rusty-air-sdr-mode-cell",
+ "rusty-air-sdr-mode-chanvoice",
+ "rusty-air-sdr-mode-cishf",
+ "rusty-air-sdr-mode-cmmb",
+ "rusty-air-sdr-mode-cubesat",
+ "rusty-air-sdr-mode-cw",
+ "rusty-air-sdr-mode-dab",
+ "rusty-air-sdr-mode-dect",
+ "rusty-air-sdr-mode-dgps",
+ "rusty-air-sdr-mode-dji",
+ "rusty-air-sdr-mode-dmr",
+ "rusty-air-sdr-mode-drm",
+ "rusty-air-sdr-mode-dtmb",
+ "rusty-air-sdr-mode-dvbc",
+ "rusty-air-sdr-mode-dvbs",
+ "rusty-air-sdr-mode-dvbsh",
+ "rusty-air-sdr-mode-dvbt",
+ "rusty-air-sdr-mode-fldigi",
+ "rusty-air-sdr-mode-fy3",
+ "rusty-air-sdr-mode-fygeo",
+ "rusty-air-sdr-mode-general",
+ "rusty-air-sdr-mode-globalstar",
+ "rusty-air-sdr-mode-gnss",
+ "rusty-air-sdr-mode-halow",
+ "rusty-air-sdr-mode-hamsci",
+ "rusty-air-sdr-mode-hdr",
+ "rusty-air-sdr-mode-hfbeacon",
+ "rusty-air-sdr-mode-hfdl",
+ "rusty-air-sdr-mode-hfutil",
+ "rusty-air-sdr-mode-ifkp",
+ "rusty-air-sdr-mode-iridium",
+ "rusty-air-sdr-mode-isdbt",
+ "rusty-air-sdr-mode-ism",
+ "rusty-air-sdr-mode-kaal",
+ "rusty-air-sdr-mode-kaws",
+ "rusty-air-sdr-mode-marine",
+ "rusty-air-sdr-mode-mesh",
+ "rusty-air-sdr-mode-modebuilder",
+ "rusty-air-sdr-mode-mpt1327",
+ "rusty-air-sdr-mode-nrf24",
+ "rusty-air-sdr-mode-pactor",
+ "rusty-air-sdr-mode-pager",
+ "rusty-air-sdr-mode-plugins",
+ "rusty-air-sdr-mode-sarsat",
+ "rusty-air-sdr-mode-satmisc",
+ "rusty-air-sdr-mode-sd3",
+ "rusty-air-sdr-mode-sferics",
+ "rusty-air-sdr-mode-sonde",
+ "rusty-air-sdr-mode-ssdv",
+ "rusty-air-sdr-mode-tdscdma",
+ "rusty-air-sdr-mode-tvcore",
+ "rusty-air-sdr-mode-uplink",
+ "rusty-air-sdr-mode-vdl2",
+ "rusty-air-sdr-mode-wb",
+ "rusty-air-sdr-mode-wifi",
+ "rusty-air-sdr-mode-wsjt",
+ "rusty-air-sdr-mode-wxsat",
+ "rusty-air-sdr-mode-x40a",
+ "rusty-air-sdr-mode-x40b",
+ "rusty-air-sdr-mode-x40c",
+ "rusty-air-sdr-mode-xband",
+ "rusty-air-sdr-mode-zigbee",
+ "rusty_air_sdr_acars",
+ "rusty_air_sdr_adsb",
+ "rusty_air_sdr_ax25",
+ "rusty_air_sdr_common",
+ "rusty_air_sdr_pager",
+ "rusty_air_sdr_proto",
+]
+
+[[package]]
+name = "rusty-air-sdr-plugin"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-mode-dmr",
+ "serde",
+ "toml",
+ "wasmi",
+ "wasmtime",
+ "wat",
+]
+
+[[package]]
+name = "rusty-air-sdr-prop"
+version = "0.2.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "rusty-air-sdr-remote"
+version = "0.2.0"
+dependencies = [
+ "aes",
+ "clap",
+ "crossbeam-channel",
+ "ctr",
+ "env_logger",
+ "getrandom 0.4.4",
+ "hmac",
+ "if-addrs",
+ "log",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-engine",
+ "rusty-air-sdr-modes",
+ "rusty-air-sdr-sdr",
+ "rusty_air_sdr_net",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "socket2",
+]
+
+[[package]]
+name = "rusty-air-sdr-rig"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "rusty-air-sdr-core",
+ "serialport",
+]
+
+[[package]]
+name = "rusty-air-sdr-scan"
+version = "0.2.0"
+dependencies = [
+ "crossbeam-channel",
+ "regex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-sdr"
+version = "0.2.0"
+dependencies = [
+ "cpal",
+ "log",
+ "nusb",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-source",
+ "rusty_air_sdr_net",
+]
+
+[[package]]
+name = "rusty-air-sdr-source"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "nusb",
+ "rusty-air-sdr-core",
+ "rusty_air_sdr_usb",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-store"
+version = "0.2.0"
+dependencies = [
+ "crc32fast",
+ "crossbeam-channel",
+ "directories",
+ "log",
+ "rustls",
+ "rusty-air-sdr-core",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "ureq",
+]
+
+[[package]]
+name = "rusty-air-sdr-tools"
+version = "0.2.0"
+dependencies = [
+ "crossbeam-channel",
+ "log",
+ "num-complex",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-engine",
+ "rusty-air-sdr-source",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-tx"
+version = "0.2.0"
+dependencies = [
+ "cpal",
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-cw",
+ "rusty-air-sdr-mode-fldigi",
+ "rusty-air-sdr-mode-wsjt",
+ "rusty-air-sdr-modes",
+ "rusty-air-sdr-sdr",
+ "rusty-air-sdr-source",
+ "rusty_air_sdr_ax25",
+ "rusty_air_sdr_pager",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rusty-air-sdr-videogen"
+version = "0.2.0"
+dependencies = [
+ "fontdue",
+ "image",
+ "log",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-mode-tvcore",
+]
+
+[[package]]
+name = "rusty-air-sdr-voice"
+version = "0.2.0"
+dependencies = [
+ "aes",
+ "crossbeam-channel",
+ "des",
+ "log",
+ "rustls",
+ "rusty-air-sdr-audio",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-engine",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "ureq",
+]
+
+[[package]]
+name = "rusty-air-sdr-wide"
+version = "0.2.0"
+dependencies = [
+ "crossbeam-channel",
+ "log",
+ "rustfft",
+ "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
+ "rusty-air-sdr-engine",
+ "rusty-air-sdr-modes",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rusty_aac"
 version = "2.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4acb2ed3ca485ac7d9e141756f5d9a010ab351635a99ab49980f9e411c5686ed"
+
+[[package]]
+name = "rusty_air_sdr_acars"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_adsb"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_ax25"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_common"
+version = "0.1.0"
+
+[[package]]
+name = "rusty_air_sdr_dab"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+ "rusty_air_sdr_dvbsi",
+]
+
+[[package]]
+name = "rusty_air_sdr_dmr"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_drm"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+ "rusty_air_sdr_dab",
+]
+
+[[package]]
+name = "rusty_air_sdr_dstar"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_dvbsi"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_fec"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_hfdl"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_kaws"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_mesh"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_net"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_nxdn"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_p25"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_pager"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_proto"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_same"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_tetra"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_ts"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_uat"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_usb"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_vdl2"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
+
+[[package]]
+name = "rusty_air_sdr_wisun"
+version = "0.1.0"
+dependencies = [
+ "rusty_air_sdr_common",
+]
 
 [[package]]
 name = "safe_arch"

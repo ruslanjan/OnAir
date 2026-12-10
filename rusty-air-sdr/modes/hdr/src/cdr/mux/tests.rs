@@ -21,7 +21,7 @@ fn tables_and_frames_round_trip() {
         country: "CHN".into(),
         network_id: 0x100,
         freqs: vec![10_610_000],
-        name: b"RustyAirSDR CDR".to_vec(),
+        name: b"OnAir CDR".to_vec(),
         ..Default::default()
     };
     let cf = control_frame_bytes(&[smct_bytes(&smct), nit_bytes(&nit)]);

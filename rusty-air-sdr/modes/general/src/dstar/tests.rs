@@ -43,7 +43,7 @@ fn check(d: &[Decode]) {
     assert_eq!(d.len(), 2, "{s:#?}");
     assert_eq!(
         s[0],
-        "N0CALL/ID51 -> CQCQCQ via LY0VNO B / LY0VNO G: RustyAirSDR D-STAR test 73"
+        "N0CALL/ID51 -> CQCQCQ via LY0VNO B / LY0VNO G: OnAir D-STAR test 73"
     );
     assert_eq!(field(&d[0], "voice_frames"), Some("200"));
     assert_eq!(field(&d[0], "end"), Some("end pattern"));
@@ -55,7 +55,7 @@ fn check(d: &[Decode]) {
     );
     assert_eq!(s[1], "LY1TST -> CQCQCQ: Hello via simplex");
     assert_eq!(field(&d[1], "dprs_call"), Some("LY1TST-7"));
-    assert_eq!(field(&d[1], "dprs_comment"), Some("RustyAirSDR D-PRS test"));
+    assert_eq!(field(&d[1], "dprs_comment"), Some("OnAir D-PRS test"));
     assert_eq!(field(&d[1], "squelch_code"), Some("12"));
     let (lat, lon) = d[1].position.expect("position");
     assert!(

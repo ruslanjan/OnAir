@@ -122,7 +122,7 @@ fn prom_num(v: f64) -> String {
 /// Prometheus / OpenMetrics text.
 pub fn metrics_text(m: &Metrics) -> String {
     let mut o = format!(
-        "# HELP rusty_air_sdr_info The active mode and radio (always 1).\n# TYPE rusty_air_sdr_info gauge\nonair_info{{mode=\"{}\",device=\"{}\"}} 1\n",
+        "# HELP rusty_air_sdr_info The active mode and radio (always 1).\n# TYPE rusty_air_sdr_info gauge\nrusty_air_sdr_info{{mode=\"{}\",device=\"{}\"}} 1\n",
         label_escape(&m.mode),
         label_escape(&m.device)
     );

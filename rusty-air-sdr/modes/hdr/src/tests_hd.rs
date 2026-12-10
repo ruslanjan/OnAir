@@ -111,7 +111,7 @@ fn check_full(r: &Run, programs: usize) {
     assert!(
         r.decodes
             .iter()
-            .any(|d| d == "WONR \"RustyAirSDR HD\", ONAIR HD RADIO TEST STATION"),
+            .any(|d| d == "WONR \"OnAir HD\", ONAIR HD RADIO TEST STATION"),
         "{:?}",
         r.decodes
     );

@@ -59,7 +59,8 @@ fn os_subfolder_shadow_and_rescan() {
     std::fs::create_dir_all(&sub).unwrap();
     let c = Codecs::with_dirs(vec![a.clone(), b.clone()]);
     assert_eq!(c.state("ysf").unwrap().status, Status::Missing);
-    assert_eq!(c.state("ysf").unwrap().searched.len(), 4);
+    // two folders, each with its OS subfolder, each with the new and the OnAir SDR file name
+    assert_eq!(c.state("ysf").unwrap().searched.len(), 8);
     // installed while running: found after a rescan, in the OS subfolder
     let used = common::put(common::fake(), &sub, "ysf");
     let ignored = common::put(common::fake(), &b, "ysf");

@@ -241,7 +241,7 @@ pub fn test_schedule(channel: i32) -> Vec<(Vec<u8>, i32, f64, f64)> {
                 &phone,
                 &AdBuilder::new()
                     .flags(0x06)
-                    .name("RustyAirSDR")
+                    .name("OnAir")
                     .tx_power(4)
                     .uuid16(&[0x180F, 0x180D])
                     .mfr(0xFFFF, &[1, 2, 3, 4])
@@ -272,7 +272,7 @@ pub fn test_schedule(channel: i32) -> Vec<(Vec<u8>, i32, f64, f64)> {
         make_pdu(
             SCAN_RSP,
             true,
-            &adv_payload(&phone, &AdBuilder::new().name("RustyAirSDR test phone").b),
+            &adv_payload(&phone, &AdBuilder::new().name("OnAir test phone").b),
             false,
         ),
         0.003,

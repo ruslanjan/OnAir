@@ -35,10 +35,10 @@ fn count(d: &[Decode], s: &str) -> usize {
 }
 
 const WANT: &[&str] = &[
-    "ADV_IND C0:FF:EE:12:34:56: \"RustyAirSDR\", test / no company",
+    "ADV_IND C0:FF:EE:12:34:56: \"OnAir\", test / no company",
     "iBeacon E2C56DB5-DFFB-48D2-B060-D0F5A71096E0 major 100 minor 7, -59 dBm at 1 m",
     "SCAN_REQ 66:55:44:33:22:11: scan request from 66:55:44:33:22:11",
-    "SCAN_RSP C0:FF:EE:12:34:56: \"RustyAirSDR test phone\"",
+    "SCAN_RSP C0:FF:EE:12:34:56: \"OnAir test phone\"",
     "Eddystone URL https://example.com, -20 dBm at 0 m",
     "Eddystone TLM 3000 mV, 21.5 C, 1234 adverts, up 5679 s",
     "Eddystone UID EDD1EBEAC04E5DEFA017 / 000000000001",

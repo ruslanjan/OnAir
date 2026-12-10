@@ -37,9 +37,9 @@ pub const IDLE_INFO: [u8; 12] = [
 /// What the test signal sends (the tests compare the decodes with it).
 pub const CC: i32 = 1;
 pub const CALL1: (u32, u32) = (2_145_007, 9);
-pub const ALIAS1: &str = "RustyAirSDR Test";
+pub const ALIAS1: &str = "OnAir Test";
 pub const CALL2: (u32, u32) = (2_145_016, 2_623_266);
-pub const SMS: (u32, u32, &str) = (2_308_155, 91, "RustyAirSDR DMR test message");
+pub const SMS: (u32, u32, &str) = (2_308_155, 91, "OnAir DMR test message");
 pub const LRRP: (u32, u32, f64, f64) = (204, 1, 54.6872, 25.2797);
 pub const CSBK_IDS: (u32, u32) = (250_997, 2_504_105);
 

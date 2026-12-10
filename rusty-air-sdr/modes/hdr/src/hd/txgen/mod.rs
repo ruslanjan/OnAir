@@ -91,10 +91,10 @@ pub struct TestContent {
 
 pub const CONTENT: TestContent = TestContent {
     call_sign: "WONR",
-    name: "RustyAirSDR HD",
+    name: "OnAir HD",
     long_name: "ONAIR HD RADIO TEST STATION",
     slogan: "Station data you can see, sound you cannot hear",
-    message: "This is a test signal made by RustyAirSDR. HD Radio sound uses the HDC codec, which RustyAirSDR does not decode.",
+    message: "This is a test signal made by OnAir. HD Radio sound uses the HDC codec, which OnAir does not decode.",
     country: "US",
     facility_id: 54321,
     lat: 40.75,
@@ -104,18 +104,18 @@ pub const CONTENT: TestContent = TestContent {
         TestProg {
             number: 0,
             ptype: 5,
-            sig_name: "RustyAirSDR HD",
+            sig_name: "OnAir HD",
             title: "Test Pattern",
-            artist: "The RustyAirSDR Band",
+            artist: "The OnAir Band",
             album: "Signals Vol. 1",
             genre: "Rock",
         },
         TestProg {
             number: 1,
             ptype: 14,
-            sig_name: "RustyAirSDR HD2",
+            sig_name: "OnAir HD2",
             title: "Second Program",
-            artist: "RustyAirSDR Quartet",
+            artist: "OnAir Quartet",
             album: "Data Only",
             genre: "Jazz",
         },
@@ -123,9 +123,9 @@ pub const CONTENT: TestContent = TestContent {
     extended: TestProg {
         number: 2,
         ptype: 9,
-        sig_name: "RustyAirSDR HD3",
+        sig_name: "OnAir HD3",
         title: "Third Program",
-        artist: "RustyAirSDR Trio",
+        artist: "OnAir Trio",
         album: "Extended Partitions",
         genre: "Pop",
     },
@@ -133,7 +133,7 @@ pub const CONTENT: TestContent = TestContent {
     art_lot: 1,
     art_name: "rusty_air_sdr_logo.png",
     traffic_port: 0x1100,
-    traffic_name: "RustyAirSDR Traffic",
+    traffic_name: "OnAir Traffic",
 };
 
 fn prog_info(n: usize) -> &'static TestProg {

@@ -95,7 +95,7 @@ pub fn test_schedule() -> Vec<GenTx> {
                 my: "N0CALL".into(),
                 sfx: "ID51".into(),
             },
-            text: "RustyAirSDR D-STAR test 73".into(),
+            text: "OnAir D-STAR test 73".into(),
             gps: vec![
                 rmc(54.68720, 25.27970, 36.0, 90),
                 gga(54.68720, 25.27970, 112.0),
@@ -112,7 +112,7 @@ pub fn test_schedule() -> Vec<GenTx> {
                 ..Header::default()
             },
             text: "Hello via simplex".into(),
-            gps: vec![dprs("LY1TST-7", 54.89850, 23.90360, "RustyAirSDR D-PRS test")],
+            gps: vec![dprs("LY1TST-7", 54.89850, 23.90360, "OnAir D-PRS test")],
             squelch: Some(12),
             header_resend: true,
             dur_s: 3.0,

@@ -8,7 +8,7 @@ use super::*;
 #[test]
 pub(super) fn noise_thresholds() {
     let x = |frames| Expect {
-        label: "RustyAirSDR DRM",
+        label: "OnAir DRM",
         text: true,
         slide: false,
         frames,

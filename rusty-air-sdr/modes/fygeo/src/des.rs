@@ -151,7 +151,7 @@ mod tests {
         // NBS SP 500-20 variable plaintext test, key 0101010101010101
         let d = Des::new(&[1; 8]);
         assert_eq!(d.block(0x8000_0000_0000_0000, false), 0x95F8_A5E5_DD31_D900);
-        let mut b = b"RustyAirSDR GK-2A test".to_vec();
+        let mut b = b"OnAir GK-2A test".to_vec();
         b.push(7);
         let orig = b.clone();
         d.ecb(&mut b, false);

@@ -10,9 +10,9 @@ use num_complex::Complex32;
 use rusty_air_sdr_core::{Generator, ModeId};
 
 pub const TEXTS: [&str; 3] = [
-    "RustyAirSDR KAPP test signal: message one. Selective-repeat packets, sent by the real transmitter.",
-    "RustyAirSDR KAPP test signal: message two. A receiver that joins late gets the next one.",
-    "RustyAirSDR KAPP test signal: message three, then the first again.",
+    "OnAir KAPP test signal: message one. Selective-repeat packets, sent by the real transmitter.",
+    "OnAir KAPP test signal: message two. A receiver that joins late gets the next one.",
+    "OnAir KAPP test signal: message three, then the first again.",
 ];
 const LEVEL: f32 = 0.35;
 const GAP_S: f64 = 0.03;

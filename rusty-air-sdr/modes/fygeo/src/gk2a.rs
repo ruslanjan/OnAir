@@ -155,13 +155,13 @@ pub fn test_files(encrypt_visible: bool) -> Vec<TestFile> {
         4,
         128,
         "ADD_ANT_143_20261101_030000_01.lrit",
-        "RustyAirSDR GK-2A LRIT test signal\r\nOBSERVATION SCHEDULE (synthetic)\r\nFD every 10 min, nothing is transmitted.\r\n",
+        "OnAir GK-2A LRIT test signal\r\nOBSERVATION SCHEDULE (synthetic)\r\nFD every 10 min, nothing is transmitted.\r\n",
     ));
     v.push(text(
         5,
         160,
         "ADD_SEA_007_20261101_030000_01.lrit",
-        "RustyAirSDR GK-2A additional data test file\r\nSEA STATE: SYNTHETIC\r\n",
+        "OnAir GK-2A additional data test file\r\nSEA STATE: SYNTHETIC\r\n",
     ));
     v
 }

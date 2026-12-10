@@ -94,7 +94,7 @@ fn check_full(r: &Run, what: &str) {
         t.timing_drift_ppm
     );
     assert!(
-        d.iter().any(|s| s.contains("network \"RustyAirSDR CDR\"")),
+        d.iter().any(|s| s.contains("network \"OnAir CDR\"")),
         "{what}: no network"
     );
     for id in ["1001", "1002", "1003"] {
@@ -143,7 +143,7 @@ fn below_threshold_gives_nothing_wrong() {
     assert!(
         r.decodes
             .iter()
-            .all(|d| d.contains("RustyAirSDR CDR") || d.contains("service 100")),
+            .all(|d| d.contains("OnAir CDR") || d.contains("service 100")),
         "{:?}",
         r.decodes
     );

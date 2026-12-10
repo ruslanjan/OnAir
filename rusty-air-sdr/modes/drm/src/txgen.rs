@@ -63,7 +63,7 @@ impl Default for TxConfig {
             prot_b: 1,
             long_interleave: true,
             sdc_mode: 0,
-            label: "RustyAirSDR DRM".into(),
+            label: "OnAir DRM".into(),
             service_id: 0xE12345,
             language: 5,
             language3: "eng".into(),
@@ -71,7 +71,7 @@ impl Default for TxConfig {
             programme_type: 10,
             audio_coding: 0,
             audio_rate_hz: 24000,
-            text: Some("RustyAirSDR DRM test signal".into()),
+            text: Some("OnAir DRM test signal".into()),
             year: 2026,
             month: 10,
             day: 6,
@@ -81,7 +81,7 @@ impl Default for TxConfig {
             slideshow: true,
             data_packets: 8,
             data_packet_len: 45,
-            data_label: "RustyAirSDR Slides".into(),
+            data_label: "OnAir Slides".into(),
         }
     }
 }
@@ -94,7 +94,7 @@ impl TxConfig {
             occupancy: 0,
             msc_qam: 16,
             prot_b: 2,
-            label: "RustyAirSDR DRM+".into(),
+            label: "OnAir DRM+".into(),
             slideshow: false,
             ..TxConfig::default()
         }

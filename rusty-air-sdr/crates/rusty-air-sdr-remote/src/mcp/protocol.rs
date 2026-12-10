@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
+/// The start of the address of one mode resource.
+const MODE_URI: &str = "rusty-air-sdr://mode/";
+
 use super::*;
 
 impl Mcp {
@@ -227,8 +230,8 @@ impl Mcp {
                     .collect();
                 ("application/json", Value::Array(v).to_string())
             }
-            u if u.starts_with("rusty-air-sdr://mode/") => {
-                let d = bridge::mode_by_key(&u[13..]).ok_or("no such mode")?;
+            u if u.starts_with(MODE_URI) => {
+                let d = bridge::mode_by_key(&u[MODE_URI.len()..]).ok_or("no such mode")?;
                 ("application/json", mode_row(d).to_string())
             }
             _ => return Err("unknown resource".into()),

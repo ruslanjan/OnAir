@@ -8,7 +8,7 @@ use super::*;
 
 const RATE: f64 = 12_000.0;
 const SERVICE: u32 = 0x5A3C1E;
-const LABEL: &str = "RustyAirSDR AMSS";
+const LABEL: &str = "OnAir AMSS";
 
 /// splitmix64 with Box-Muller.
 struct Rng(u64);
@@ -161,11 +161,11 @@ fn am_receiver_reports_the_station() {
         decodes.append(&mut out.decodes);
     }
     let last = decodes.last().expect("an AMSS decode");
-    assert_eq!(last.summary, "AMSS \"RustyAirSDR AMSS\" service 5A3C1E");
+    assert_eq!(last.summary, "AMSS \"OnAir AMSS\" service 5A3C1E");
     assert!(decodes.len() <= 2, "{}", decodes.len());
     let st = rx.status();
     assert!(
-        st.text.contains("AMSS 5A3C1E \"RustyAirSDR AMSS\""),
+        st.text.contains("AMSS 5A3C1E \"OnAir AMSS\""),
         "{}",
         st.text
     );
