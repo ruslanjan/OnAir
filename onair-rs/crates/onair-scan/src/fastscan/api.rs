@@ -40,6 +40,8 @@ pub struct FastScanStart {
     pub settle_s: Option<f64>,
     /// "name new signals" and "record hits" (see [`super::Park`]).
     pub park: ParkConfig,
+    /// The time to wait for the radio to confirm a tune; None: 0.5 s.
+    pub tune_timeout_s: Option<f64>,
 }
 
 impl FastScanStart {
@@ -53,6 +55,7 @@ impl FastScanStart {
             max_passes: 0,
             settle_s: None,
             park: ParkConfig::default(),
+            tune_timeout_s: None,
         }
     }
 

@@ -138,15 +138,6 @@ impl Extras {
     }
 }
 
-impl super::FastPanel {
-    /// "HackRF firmware sweep": the HackRF driver of this program does not
-    /// do the firmware sweep (`hackrf_init_sweep`), so the box stays off.
-    pub(super) fn fw_sweep_ui(&mut self, ui: &mut egui::Ui, _run: bool) {
-        ui.add_enabled(false, egui::Checkbox::new(&mut false, "HackRF firmware sweep"))
-            .on_disabled_hover_text("The HackRF driver of this program does not do the firmware sweep. The sweep tunes step by step.");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
