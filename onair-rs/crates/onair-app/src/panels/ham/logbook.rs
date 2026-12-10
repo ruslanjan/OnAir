@@ -161,7 +161,7 @@ impl LogPanel {
             if ui
                 .add_enabled(
                     self.book.can_undo(),
-                    egui::Button::new(format!("Undo {}", self.book.undo_label())),
+                    egui::Button::new(if self.book.can_undo() { self.book.undo_label() } else { "Undo".to_owned() }),
                 )
                 .clicked()
             {
@@ -171,7 +171,7 @@ impl LogPanel {
             if ui
                 .add_enabled(
                     self.book.can_redo(),
-                    egui::Button::new(format!("Redo {}", self.book.redo_label())),
+                    egui::Button::new(if self.book.can_redo() { self.book.redo_label() } else { "Redo".to_owned() }),
                 )
                 .clicked()
             {

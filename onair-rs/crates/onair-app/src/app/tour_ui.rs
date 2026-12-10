@@ -32,6 +32,12 @@ pub(super) struct TourUi {
     height: f32,
 }
 
+impl TourUi {
+    pub(super) fn is_open(&self) -> bool {
+        self.open
+    }
+}
+
 impl Default for TourUi {
     fn default() -> Self {
         TourUi { open: false, which: None, step: None, no_more: true, waited: 0, height: 150.0 }
@@ -65,6 +71,26 @@ impl OnAirApp {
         self.s.workspace = Workspace::Rx;
         (self.s.show_left, self.s.show_decodes) = (true, true);
         self.egui_ctx.request_repaint();
+    }
+
+    /// The entries of Help > Guided tours.
+    pub(super) fn tour_items(&mut self, ui: &mut Ui) {
+        ui.menu_button("Guided tours", |ui| {
+            let mut pick = None;
+            if ui.button("The whole window").on_hover_text("The tour of the first start").clicked() {
+                pick = Some(None);
+            }
+            ui.separator();
+            for (i, t) in TOURS.iter().enumerate() {
+                if ui.button(t.title).clicked() {
+                    pick = Some(Some(i));
+                }
+            }
+            if let Some(which) = pick {
+                ui.close();
+                self.tour_start(which);
+            }
+        });
     }
 
     #[cfg(test)]

@@ -357,6 +357,8 @@ impl OnAirApp {
                         wf_range: (self.s.wf_min_db, self.s.wf_max_db),
                         height: spec_h,
                         labels: self.s.show_labels,
+                        grid: !self.s.prefs.hide_grid,
+                        floor_line: self.s.prefs.floor_line,
                     },
                 );
                 let axis = Axis { view: vis, x0: out.x_range.0, x1: out.x_range.1 };
