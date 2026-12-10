@@ -31,14 +31,19 @@ use std::rc::Rc;
 use std::time::{Instant, SystemTime};
 
 mod airport_panel;
+mod locator_panel;
 mod map;
 mod map_draw;
+mod pass_sky;
+#[cfg(test)]
+mod pass_tests;
 mod passes_locator;
 mod propagation;
 #[cfg(test)]
 mod tests;
 
 use airport_panel::*;
+use locator_panel::*;
 use map::*;
 use passes_locator::*;
 use propagation::*;
