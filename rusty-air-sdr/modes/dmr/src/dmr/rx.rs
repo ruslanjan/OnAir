@@ -17,9 +17,9 @@ use crate::common::{
 use rusty_air_sdr_core::codec::{CallVoice, append_audio};
 use rusty_air_sdr_core::{Complex32, Decode, RxOutput, RxStatus, TableOut};
 use rusty_air_sdr_dmr::burst::{
-    burst_emb, burst_slot_type, data_type_name, match_sync, sync_direct_slot, sync_symbols,
+    burst_emb, data_type_name, match_sync, sync_direct_slot, sync_symbols,
 };
-use rusty_air_sdr_dmr::codes::crc32_msg;
+use rusty_air_sdr_dmr::codes::{crc32_msg, golay2008_decode_soft, qr1676_decode_soft};
 use rusty_air_sdr_dmr::data::{
     DPF_CONFIRMED, DPF_RESPONSE, DPF_SHORT_DEFINED, DPF_SHORT_RAW, DPF_UDT, DPF_UNCONFIRMED,
     DT_RATE1, DT_RATE12, DT_RATE34, DataHeader, data_block_parse, dpf_name, parse_data_header,
@@ -30,7 +30,7 @@ use rusty_air_sdr_dmr::lc::{
     crc_block_check, csbk_name, csbk_parse, lc_burst_decode, parse_full_lc,
 };
 use rusty_air_sdr_dmr::product::{
-    bptc196_decode, cach_decode, emb_lc_decode, rate1_decode, short_lc_decode, symbol_to_dibit,
+    bptc196_decode, bptc196_decode_soft, cach_decode, emb_lc_decode, emb_lc_decode_soft, rate1_decode, short_lc_decode, symbol_to_dibit,
     trellis34_decode,
 };
 use rusty_air_sdr_dmr::text::{Buf, TalkerAlias, dd_name, text_from_bytes};
@@ -43,6 +43,29 @@ const SLOT: f64 = 1440.0;
 const SUPER_STEP: f64 = 2880.0;
 const MAX_SYNC_ERR: usize = 4;
 const MASK_PI: u16 = 0x6969;
+/// Carrier tracking: the share of a good burst's offset that the receiver moves, the largest step (Hz), and how long
+/// after the last good burst the offset is held (samples).
+const AFC_SHARE: f64 = 0.15;
+const AFC_STEP: f64 = 60.0;
+const AFC_HOLD: u64 = 2 * 48_000;
+/// Bursts B..F of a voice superframe whose EMB does not decode before the superframe is given up: a fade of this many
+/// bursts (60 ms each) does not end the reading of a call.
+const MAX_VOICE_MISSES: u8 = 3;
+/// The most wrong bits of an EMB (16 bits) that is read as the likeliest word with the colour code of the channel
+/// (the hard decision decoder corrects two; one in twelve fields of noise passes with three).
+const EMB_SOFT_MAX: i32 = 3;
+/// How long after its last good burst the colour code of the channel counts as known (samples).
+const KNOWN_FOR: u64 = 10 * 48_000;
+/// The most bits that the soft decoder may change in an embedded LC (128 bits) that is taken at once.
+const SOFT_LC_SURE: i32 = 6;
+/// The most bits that the soft decoder may change in a block that has no check of its own.
+const SOFT_UNCHECKED_MAX: i32 = 16;
+/// The channel filter in front of the discriminator: 4.5 kHz each side passes the 4FSK signal (1944 Hz deviation,
+/// 4800 Bd) with a carrier that is 1 kHz off; a wider filter lets in noise that costs more than 1 dB of sensitivity.
+const CHAN_CUTOFF: f32 = 4500.0;
+const CHAN_TRANSITION: f32 = 3000.0;
+/// The limit of the discriminator output: above the outer symbols with a carrier offset, below the noise clicks.
+const DISC_CLIP: f32 = 6000.0;
 
 #[derive(Clone, Copy, Debug)]
 enum Kind {
@@ -92,7 +115,10 @@ struct Msg {
 struct SlotState {
     call: Option<Call>,
     frag: [[u8; 32]; 4],
+    frag_soft: [[f32; 32]; 4],
     frag_have: u8,
+    /// Embedded LCs that the soft decoder read with many bits changed: taken when one comes again.
+    lc_seen: VecDeque<[u8; 9]>,
     ta: TalkerAlias,
     msg: Option<Msg>,
     last_term: Option<(u64, u64)>,
@@ -220,7 +246,7 @@ impl DmrReceiver {
         }
         let list: Vec<Vec<i8>> = pats.iter().map(|p| p.to_vec()).collect();
         DmrReceiver {
-            front: FmFront::new(rrc_taps(SPS, 6, 0.2)),
+            front: FmFront::with_channel(rrc_taps(SPS, 6, 0.2), CHAN_CUTOFF, CHAN_TRANSITION, DISC_CLIP),
             sym_gain: rrc_taps(SPS, 6, 0.2).iter().sum(),
             ring: Ring::new(15),
             search: SyncSearch::new(&list, 0.70),

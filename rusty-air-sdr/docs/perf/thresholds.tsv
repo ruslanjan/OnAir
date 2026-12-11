@@ -196,8 +196,8 @@ fpv_video_analog	5.1	8.6	77.4	17000000
 satbeacon	-4.0	2.3	58.4	1750000
 cb_radio	14.2	16.7	50.7	4500
 dcr	8.6	13.3	46.6	6250
-digital_voice_auto	3.8	5.4	47.8	25000
-dmr	6.9	8.4	47.9	12500
+digital_voice_auto	1.5	3.9	45.5	25000
+dmr	4.3	6.0	45.3	12500
 dpmr_pmr446	6.8	8.4	44.8	6250
 edacs_trunking	6.6	8.4	50.6	25000
 frs_gmrs	-1.0	0.2	52.0	200000

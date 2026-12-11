@@ -41,6 +41,11 @@ const fn code_words<const N: usize>(rows: &[u16], k: usize, p: usize) -> [u32; N
 static GOLAY_WORDS: [u32; 256] = code_words::<256>(&GOLAY_ROWS, 8, 12);
 static QR_WORDS: [u32; 128] = code_words::<128>(&QR_ROWS, 7, 9);
 static HAM743_WORDS: [u32; 16] = code_words::<16>(&HAM743_ROWS, 4, 3);
+/// All words of the two Hamming codes of the BPTC (196,96), for the soft decoder.
+pub(crate) static HAM1393_WORDS: [u32; 512] = code_words::<512>(&HAM1393_ROWS, 9, 4);
+pub(crate) static HAM15113_WORDS: [u32; 2048] = code_words::<2048>(&HAM15113_ROWS, 11, 4);
+/// All words of the Hamming code of the embedded LC rows.
+pub(crate) static HAM16114_WORDS: [u32; 2048] = code_words::<2048>(&HAM16114_ROWS, 11, 5);
 
 /// Nearest codeword by exhaustive search (first of the minimum distance); `None` when farther than `max_err`. Returns (errors, information word).
 fn nearest(words: &[u32], w: u32, max_err: i32) -> Option<(i32, u32)> {
@@ -67,6 +72,47 @@ pub fn golay2008_parity(info8: u32) -> u32 {
 /// Nearest Golay (20,8) codeword within 3 bit errors: (errors, info), or `None`.
 pub fn golay2008_decode(word20: u32) -> Option<(i32, u32)> {
     nearest(&GOLAY_WORDS, word20 & 0xFFFFF, 3)
+}
+/// The most likely word of a short code from soft bits (`soft[0]` is the first bit sent; above zero for a 0, below for
+/// a 1, the size is the confidence), among the words whose information word passes `keep`: (bits that differ from the hard
+/// decisions, information word). `None` when `keep` leaves no word.
+fn likeliest(words: &[u32], soft: &[f32], keep: impl Fn(u32) -> bool) -> Option<(i32, u32)> {
+    let n = soft.len();
+    let mut hard = 0u32;
+    for (j, &l) in soft.iter().enumerate() {
+        if l < 0.0 {
+            hard |= 1 << (n - 1 - j);
+        }
+    }
+    let mut best: Option<(f32, u32)> = None;
+    for (i, &cw) in words.iter().enumerate() {
+        if !keep(i as u32) {
+            continue;
+        }
+        // the cost of a word: the confidence of the bits it turns over
+        let mut diff = cw ^ hard;
+        let mut cost = 0.0f32;
+        while diff != 0 {
+            let b = diff.trailing_zeros() as usize;
+            cost += soft[n - 1 - b].abs();
+            diff &= diff - 1;
+        }
+        if best.map_or(true, |(c, _)| cost < c) {
+            best = Some((cost, i as u32));
+        }
+    }
+    best.map(|(_, i)| (popcount32(words[i as usize] ^ hard), i))
+}
+
+/// Soft decision decoder of the slot type: the most likely Golay (20,8) word among those that `keep` allows (a receiver
+/// that knows the colour code of the channel passes only its words). Returns (bits that differ from the hard decisions,
+/// information word); the caller sets the limit.
+pub fn golay2008_decode_soft(soft: &[f32; 20], keep: impl Fn(u32) -> bool) -> Option<(i32, u32)> {
+    likeliest(&GOLAY_WORDS, soft, keep)
+}
+/// Soft decision decoder of the EMB: as [`golay2008_decode_soft`] for the QR (16,7,6) code.
+pub fn qr1676_decode_soft(soft: &[f32; 16], keep: impl Fn(u32) -> bool) -> Option<(i32, u32)> {
+    likeliest(&QR_WORDS, soft, keep)
 }
 /// EMB (B.3.2): 4 bit colour code, PI, 2 bit LCSS -> 9 parity bits.
 pub fn qr1676_parity(info7: u32) -> u32 {
