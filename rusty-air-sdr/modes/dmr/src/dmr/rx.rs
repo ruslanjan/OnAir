@@ -228,6 +228,8 @@ mod sync;
 
 mod calls;
 
+mod vendor;
+
 mod data;
 
 mod msg;
