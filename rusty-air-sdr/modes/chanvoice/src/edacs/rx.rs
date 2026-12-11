@@ -7,13 +7,17 @@
 use super::ID;
 use super::proto::*;
 use crate::fsk::{FmFront, Ring, Tracker};
-use rusty_air_sdr_core::{Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
+use rusty_air_sdr_core::{
+    Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+};
 use std::collections::HashMap;
 
 const RATE: f64 = 76_800.0;
 const SPS: f64 = 8.0;
 const MAX_DISAGREE: u32 = 4;
 const CALL_HOLD_S: f64 = 4.0;
+/// A call's grant decode is given again after this long while its assignments go on (the trunking follower holds the call).
+const GRANT_REPEAT_S: f64 = 3.0;
 
 #[derive(Clone)]
 struct Call {
@@ -25,6 +29,7 @@ struct Call {
     digital: bool,
     start_s: f64,
     last_s: f64,
+    grant_s: f64,
 }
 
 pub struct EdacsRx {
@@ -135,6 +140,42 @@ impl EdacsRx {
         self.emit(d);
     }
 
+    /// The voice grant of a call, for the trunking follower (Scan > Trunking). The LCN needs the channel plan.
+    fn grant_decode(&mut self, i: usize) {
+        let now = self.now();
+        self.calls[i].grant_s = now;
+        let c = self.calls[i].clone();
+        let d = Decode::new(
+            ID,
+            format!(
+                "EDACS {} grant {} {}{} to LCN {}{}{}",
+                if c.group { "group" } else { "individual" },
+                if c.group { "group" } else { "to unit" },
+                c.gid,
+                if c.lid >= 0 {
+                    format!(" from unit {}", c.lid)
+                } else {
+                    String::new()
+                },
+                c.lcn,
+                if c.emergency { ", emergency" } else { "" },
+                if c.digital {
+                    ", digital (ProVoice)"
+                } else {
+                    ""
+                },
+            ),
+        )
+        .field("type", "grant")
+        .field("group", c.group)
+        .field("gid", c.gid)
+        .field("lid", c.lid)
+        .field("lcn", c.lcn)
+        .field("emergency", c.emergency)
+        .field("digital", c.digital);
+        self.emit(d);
+    }
+
     fn handle(&mut self, a: u32, b: u32) {
         let m = parse(a, b, &self.layout);
         let now = self.now();
@@ -148,6 +189,9 @@ impl EdacsRx {
                         c.last_s = now;
                         c.emergency |= m.emergency;
                         c.digital = m.digital;
+                        if now - c.grant_s >= GRANT_REPEAT_S {
+                            self.grant_decode(i);
+                        }
                         return;
                     }
                     self.end_call(i, "replaced");
@@ -167,7 +211,9 @@ impl EdacsRx {
                     digital: m.digital,
                     start_s: now,
                     last_s: now,
+                    grant_s: now,
                 });
+                self.grant_decode(self.calls.len() - 1);
             }
             MsgType::CallEnd => {
                 if let Some(i) = self.calls.iter().position(|c| c.lcn == m.lcn) {

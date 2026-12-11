@@ -152,3 +152,148 @@ fn one_radio_follows_a_call_inside_its_capture() {
     // Stop: nothing open, nothing to send.
     assert!(f.stop(22.0).is_empty());
 }
+
+#[test]
+fn p25_update_gives_two_grants_and_nxdn_reads_dst() {
+    let plan = ChannelPlan::default();
+    // as the P25 receiver writes a GRP_V_CH_GRANT_UPDT whose identifier table is known
+    let d = Decode::new(
+        ModeId("p25"),
+        "GRP_V_CH_GRANT_UPDT TG 100 on 1-1, TG 200 on 1-2",
+    )
+    .field("type", "grant")
+    .field("tg", "100")
+    .field("channel", "1-1 (851.01250 MHz)")
+    .field("channel_id", "1-1")
+    .field("freq_hz", "851012500")
+    .field("tg2", "200")
+    .field("channel_id2", "1-2")
+    .field("freq_hz2", "851025000");
+    let g = grants_from_decode(&d, &plan);
+    assert_eq!(g.len(), 2);
+    assert_eq!(
+        (g[0].tg, g[0].channel, g[0].freq_hz),
+        (100, (1 << 12) | 1, 851_012_500.0)
+    );
+    assert_eq!(
+        (g[1].tg, g[1].channel, g[1].freq_hz, g[1].src),
+        (200, (1 << 12) | 2, 851_025_000.0, -1)
+    );
+    // the display channel text alone still gives the channel number
+    let d = grant("p25").field("channel", "1-7 (851.08750 MHz)");
+    assert_eq!(grant_from_decode(&d, &plan).unwrap().channel, (1 << 12) | 7);
+    let n = Decode::new(ModeId("nxdn"), "NXDN VCALL_ASSGN")
+        .field("type", "grant")
+        .field("src", "12")
+        .field("dst", "34")
+        .field("channel", "5");
+    let g = grant_from_decode(&n, &plan).unwrap();
+    assert_eq!((g.tg, g.src, g.channel), (34, 12, 5));
+}
+
+#[test]
+fn p25_tdma_grant_opens_phase_2_with_the_site_keys() {
+    let plan = ChannelPlan::default();
+    let d = grant("p25")
+        .field("channel_id", "2-11")
+        .field("freq_hz", "851075000")
+        .field("tdma", "yes")
+        .field("slot", "1")
+        .field("nac", "3D0")
+        .field("wacn", "BEE00")
+        .field("system", "3D1");
+    let g = grant_from_decode(&d, &plan).unwrap();
+    assert_eq!((g.proto, g.slot), (Proto::P25p2, 1));
+    assert_eq!(
+        g.keys,
+        vec![
+            ("wacn".into(), "BEE00".into()),
+            ("system".into(), "3D1".into()),
+            ("nac".into(), "3D0".into())
+        ]
+    );
+    let mut f = Follower::new(PoolConfig::default());
+    f.pool.set_control_channel(851.0e6);
+    let s = snap(true, false, false);
+    let cmds = f.step(&s, &[d], 0.0);
+    assert!(
+        matches!(cmds.as_slice(), [Command::SetSecondMode(Some(m)), Command::SetSecondParams(k)]
+            if m.mode.0 == "p25_phase_2" && k.len() == 3),
+        "{cmds:?}"
+    );
+}
+
+#[test]
+fn dmr_grant_reads_the_voice_slot() {
+    let mut plan = ChannelPlan::default();
+    plan.set_channel(3, 425.0125e6);
+    let d = Decode::new(ModeId("dmr"), "TS1: CSBK TV_GRANT")
+        .field("type", "grant")
+        .field("slot", "1")
+        .field("source", "2001")
+        .field("destination", "90")
+        .field("group", "true")
+        .field("channel", "3")
+        .field("channel_slot", "2");
+    let g = grant_from_decode(&d, &plan).unwrap();
+    assert_eq!(
+        (g.proto, g.tg, g.src, g.channel, g.slot, g.freq_hz),
+        (Proto::DmrTier3, 90, 2001, 3, 2, 425.0125e6)
+    );
+}
+
+/// A TETRA set-up with a channel allocation, as the TETRA receiver writes it: keyed on the call identifier (the
+/// group address is never in a decode), the timeslot and "play the clear call" go to the voice receiver.
+#[test]
+fn tetra_set_up_is_followed_on_its_carrier_and_timeslot() {
+    let d = |enc: &str| {
+        Decode::new(ModeId("tetra"), "TETRA call 77: set-up on timeslots 0010")
+            .field("call_id", 77)
+            .field("event", "set-up")
+            .field("encrypted", enc)
+            .field("timeslots", "0010")
+            .field("type", "grant")
+            .field("carrier", 3712)
+            .field("channel_slot", 3)
+            .field("freq_hz", "392800000")
+    };
+    let plan = ChannelPlan::default();
+    let g = grant_from_decode(&d("no"), &plan).unwrap();
+    assert_eq!(
+        (
+            g.proto,
+            g.tg,
+            g.src,
+            g.channel,
+            g.slot,
+            g.freq_hz,
+            g.encrypted
+        ),
+        (Proto::Tetra, 77, -1, 3712, 3, 392.8e6, false)
+    );
+    assert_eq!(
+        g.keys,
+        [
+            ("timeslot".into(), "3".into()),
+            ("play_unknown".into(), "true".into())
+        ]
+    );
+    // not stated: the voice receiver keeps its own check
+    let g = grant_from_decode(&d("not stated"), &plan).unwrap();
+    assert_eq!((g.encrypted, g.keys.len()), (false, 1));
+    let g = grant_from_decode(&d("yes"), &plan).unwrap();
+    assert!(g.encrypted);
+    // the follower opens the second mode on the carrier with the timeslot
+    let mut f = Follower::new(PoolConfig::default());
+    f.pool.set_control_channel(392.775e6);
+    let mut s = snap(true, false, false);
+    s.center = 392.75e6;
+    let cmds = f.step(&s, &[d("no")], 1.0);
+    match cmds.as_slice() {
+        [Command::SetSecondMode(Some(m)), Command::SetSecondParams(p)] => {
+            assert_eq!((m.mode, m.freq), (ModeId("tetra"), 392.8e6));
+            assert_eq!(p[0], ("timeslot".to_string(), "3".to_string()));
+        }
+        c => panic!("{c:?}"),
+    }
+}

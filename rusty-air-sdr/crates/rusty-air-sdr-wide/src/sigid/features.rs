@@ -10,7 +10,7 @@ pub fn find_regions(x: &[Complex32], fs: f64, max_n: usize, threshold_db: f64) -
         return Vec::new();
     }
     let p = psd(x, fs, fs / 4096.0);
-    let mut r = p.regions(threshold_db);
+    let mut r = p.span_regions(threshold_db);
     r.sort_by(|a, b| b.power_db.total_cmp(&a.power_db));
     r.truncate(max_n);
     r

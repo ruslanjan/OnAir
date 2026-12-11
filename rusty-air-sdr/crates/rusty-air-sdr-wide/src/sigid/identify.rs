@@ -263,6 +263,11 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     if f.module == Mod::Unknown && const_env {
         if f.fm_pilot {
             f.module = Mod::Fm;
+        } else if let Some((pair, rate, db)) = afsk_test(&w, dm) {
+            f.module = Mod::Fm;
+            f.afsk_hz = pair;
+            f.sym_rate = rate;
+            f.sym_line_db = db;
         } else {
             let line_min = if f.duty < 0.5 { 7.0 } else { 9.0 };
             let mut rl = if ld.ok && ld.db > line_min {

@@ -8,6 +8,7 @@
 use super::*;
 
 const TIP_FORMAT: &str = "WAV: 16-bit, large. MP3: small (needs the LAME library, libmp3lame: see Troubleshooting). FM stereo stays stereo.";
+const TIP_CALLS: &str = "Digital voice modes (DMR, P25, NXDN, dPMR, TETRA ...): each call that is played is saved as its own WAV file with a JSON file of its details, in the folder Calls/<date> of the recordings folder. The file name has the time (UTC), the mode, the frequency, the talkgroup and the source. Encrypted calls are not decoded, so not recorded.";
 const TIP_KEEP: &str = "Audio recording continues when you change the mode or the frequency, or stop the receiver. Off: it stops by itself then. The Stop button always works.";
 
 impl RecorderPanel {
@@ -87,6 +88,20 @@ impl RecorderPanel {
             ui.add_enabled(self.s.gated, egui::Checkbox::new(&mut self.s.split, "Split")).on_hover_text("One file for each transmission");
             ui.checkbox(&mut self.s.keep, "Keep recording").on_hover_text(TIP_KEEP);
         });
+        ui.checkbox(&mut self.s.calls, "Record each call").on_hover_text(TIP_CALLS);
+        if self.s.calls {
+            let (files, now, last, err) = self.calls.status();
+            let mut t = format!("calls: {files} saved");
+            if let Some(n) = now {
+                t += &format!(", recording {n}");
+            } else if !last.is_empty() {
+                t += &format!(", last {last}");
+            }
+            ui.weak(t);
+            if !err.is_empty() {
+                ui.colored_label(egui::Color32::LIGHT_RED, err);
+            }
+        }
         let (q, a) = (self.iq.stats(), self.audio.stats());
         if q.active {
             ui.weak(format!("IQ {:.1} s, {}", q.seconds, mb(q.bytes)));

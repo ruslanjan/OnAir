@@ -25,7 +25,7 @@ use rusty_air_sdr_core::codec::append_audio;
 use rusty_air_sdr_core::{Complex32, Decode, Error, Param, Result, RxOutput};
 use rusty_air_sdr_tetra::abi::{Neighbour, Nwrk, Sync, Sysinfo};
 use rusty_air_sdr_tetra::sysinfo::{Parsed, aach_dl_usage, parse_sync};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Seconds the lock is kept after the last signalling block with a good CRC (a cell sends them in every frame).
 const LOCK_HOLD_S: f64 = 3.0;
@@ -80,6 +80,8 @@ pub struct TetraReceiver {
     pub(super) block_pdus: (u64, u64),
     /// The spectrum is read mirrored (I and Q swapped): `demod_block` finds and turns it.
     pub(super) mirrored: bool,
+    /// The encryption state of the calls whose set-up was heard (`grant`).
+    pub(super) call_enc: HashMap<i32, i32>,
 }
 
 impl Default for TetraReceiver {
@@ -116,6 +118,7 @@ impl TetraReceiver {
             frags: Default::default(),
             block_pdus: (0, 0),
             mirrored: false,
+            call_enc: HashMap::new(),
         }
     }
 

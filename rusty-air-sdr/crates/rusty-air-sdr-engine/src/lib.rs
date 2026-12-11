@@ -162,6 +162,9 @@ pub enum Command {
     /// frequency (None: off). Its decodes go to the same queue. It runs
     /// only while its frequency is in the captured band.
     SetSecondMode(Option<SecondSpec>),
+    /// Settings (key, value) of the second mode's receiver, kept until the
+    /// next `SetSecondMode` (a trunk follower gives a call's channel keys).
+    SetSecondParams(Vec<(String, String)>),
     /// Listening channels: more receivers on the same capture, all at the
     /// same time (at most [`MAX_LISTEN`]; see `ListenSpec`). An empty list
     /// stops them. Their decodes go to the same queue; the sound of the

@@ -175,6 +175,7 @@ impl Worker {
             Command::SetRadioSettings(r) => self.set_radio(r),
             Command::SetSampleRate(r) => self.set_rate_request(r),
             Command::SetSecondMode(s) => self.set_second(s),
+            Command::SetSecondParams(v) => self.set_second_params(v),
             Command::SetListen(v) => self.set_listen(v),
             Command::SetVolume(v) => self.audio_ctl.set_volume(v),
             Command::SetMute(m) => self.audio_ctl.set_muted(m),

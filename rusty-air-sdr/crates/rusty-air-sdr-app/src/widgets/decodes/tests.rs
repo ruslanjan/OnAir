@@ -25,18 +25,49 @@ fn ring_drops_oldest() {
     assert_eq!(log.row(2).unwrap().decode.summary, "ship 4");
     assert_eq!(log.find(3).unwrap().decode.summary, "ship 2");
     assert!(log.find(1).is_none());
-    let v = log.version();
     log.clear();
     assert!(log.is_empty());
-    assert!(log.version() > v);
 }
 
 #[test]
-fn default_cap_is_5000() {
+fn cap_can_change() {
     let mut log = DecodeLog::new(MAX_ROWS);
     log.extend((0..5003).map(|i| dec(ModeId("adsb"), &i.to_string())));
-    assert_eq!(log.len(), 5000);
-    assert_eq!(log.dropped, 3);
+    assert_eq!(log.len(), 5003, "the default keeps more than 5000 rows");
+    assert_eq!(log.dropped, 0);
+    log.set_cap(5000);
+    assert_eq!((log.len(), log.dropped), (5000, 3));
+    assert_eq!(log.row(0).unwrap().decode.summary, "3");
+    assert_eq!(log.find(4).unwrap().decode.summary, "3");
+    log.set_cap(1_000_000);
+    log.push(dec(ModeId("adsb"), "next"));
+    assert_eq!(log.len(), 5001);
+}
+
+#[test]
+fn matches_follow_new_and_dropped_rows() {
+    let mut p = DecodePanel::default();
+    p.log.set_cap(4);
+    p.filter = "klm".into();
+    for i in 0..3 {
+        p.log.push(dec(ModeId("adsb"), &format!("KLM{i}")));
+        p.log.push(dec(ModeId("adsb"), &format!("SAS{i}")));
+    }
+    // the 4 rows left: KLM1 SAS1 KLM2 SAS2
+    let shown = |p: &mut DecodePanel| -> Vec<String> {
+        let ids: Vec<u64> = p.visible().iter().copied().collect();
+        ids.iter().map(|&id| p.log.find(id).unwrap().decode.summary.clone()).collect()
+    };
+    assert_eq!(shown(&mut p), ["KLM1", "KLM2"]);
+    p.log.push(dec(ModeId("adsb"), "KLM3"));
+    p.log.push(dec(ModeId("adsb"), "x"));
+    assert_eq!(shown(&mut p), ["KLM2", "KLM3"]);
+    p.filter = "sas".into();
+    assert_eq!(shown(&mut p), ["SAS2"]);
+    p.clear();
+    assert!(shown(&mut p).is_empty());
+    p.log.push(dec(ModeId("adsb"), "SAS9"));
+    assert_eq!(shown(&mut p), ["SAS9"]);
 }
 
 #[test]

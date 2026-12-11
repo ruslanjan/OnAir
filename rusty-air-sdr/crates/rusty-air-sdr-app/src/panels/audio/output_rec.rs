@@ -157,6 +157,8 @@ pub(super) struct RecSaved {
     pub(super) format: AudioFormat,
     /// Go on when the mode or the frequency changes, or the receiver stops.
     pub(super) keep: bool,
+    /// Record each voice call to its own file (as the C++ "Record calls").
+    pub(super) calls: bool,
 }
 
 impl Default for RecSaved {
@@ -175,6 +177,7 @@ impl Default for RecSaved {
             pattern: String::new(),
             format: AudioFormat::Wav,
             keep: false,
+            calls: false,
         }
     }
 }
@@ -206,6 +209,8 @@ pub(super) struct RecorderPanel {
     pub(super) dir_out: Arc<std::sync::Mutex<String>>,
     /// Saves the captions beside an audio recording (None in tests).
     pub(super) captions: Option<Arc<super::stt_hub::SttHub>>,
+    /// "Record each call".
+    pub(super) calls: super::call_rec::CallRecorder,
 }
 
 impl RecorderPanel {
@@ -301,11 +306,14 @@ impl Panel for RecorderPanel {
         // a new engine: the old taps are gone, so the recordings end
         self.stop_audio();
         self.iq.stop();
+        self.calls.reset();
         engine.add_tap(self.audio.tap());
         engine.add_tap(self.iq.tap());
+        engine.add_tap(self.calls.tap());
     }
     fn tick(&mut self, cx: &mut PanelCtx<'_>) {
         self.keep_or_stop(cx);
+        self.calls.tick(self.s.calls, &self.s.dir, cx.snapshot, cx.new_decodes);
     }
     fn slot_ui(&mut self, slot: Slot, ui: &mut Ui, cx: &mut PanelCtx<'_>) -> bool {
         if slot != Slot::Record {
@@ -315,7 +323,7 @@ impl Panel for RecorderPanel {
         true
     }
     fn recording(&self) -> bool {
-        self.audio.active() || self.iq.active()
+        self.audio.active() || self.iq.active() || self.calls.busy()
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         folder_row(ui, "Folder:", &mut self.s.dir);

@@ -115,9 +115,23 @@ impl DmrReceiver {
                 // a manufacturer's CSBK has its own layout: its octets are not the two addresses of the standard
                 let rest = (c.fid == 0x10 && c.opcode == 0x3E).then_some(c.data[0] & 0x0F);
                 let (dst, src) = (be24(&c.data[2..]), be24(&c.data[5..]));
-                let summary = match (c.fid, rest) {
-                    (0, _) => format!("{slot_name}: CSBK {name} {src} -> {}", id_text(dst)),
-                    (_, Some(r)) => format!("{slot_name}: CSBK {name}, rest channel {r}"),
+                let addresses = c.fid == 0 && csbk::has_addresses(c.opcode);
+                let grant = (c.fid == 0)
+                    .then(|| csbk::grant(c.opcode, &c.data))
+                    .flatten();
+                let to = match grant {
+                    Some(g) if g.group => format!("TG {}", id_text(dst)),
+                    _ => id_text(dst),
+                };
+                let summary = match (addresses, grant, rest) {
+                    (true, Some(g), _) => format!(
+                        "{slot_name}: CSBK {name} {src} -> {to} on channel {} slot {}{}",
+                        g.lpcn,
+                        g.slot,
+                        if g.emergency { ", EMERGENCY" } else { "" }
+                    ),
+                    (true, None, _) => format!("{slot_name}: CSBK {name} {src} -> {to}"),
+                    (false, _, Some(r)) => format!("{slot_name}: CSBK {name}, rest channel {r}"),
                     _ => format!("{slot_name}: CSBK {name}"),
                 };
                 let mut d = Decode::new(super::super::ID, summary)
@@ -125,8 +139,29 @@ impl DmrReceiver {
                     .field("cc", cc)
                     .field("opcode", format!("0x{:02X}", c.opcode))
                     .field("fid", c.fid);
-                if c.fid == 0 {
+                if addresses {
                     d = d.field("source", src).field("destination", id_text(dst));
+                }
+                match grant {
+                    // a voice grant is the set-up of a call on the channel it names (trunk follower, Calls tab)
+                    Some(g) if g.voice => {
+                        d = d
+                            .field("type", "grant")
+                            .field("kind", if g.group { "group" } else { "unit to unit" })
+                            .field("group", g.group)
+                            .field("channel", g.lpcn)
+                            .field("channel_slot", g.slot)
+                            .field("late_entry", g.late_entry)
+                            .field("emergency", if g.emergency { "yes" } else { "no" });
+                    }
+                    Some(g) => {
+                        d = d
+                            .field("kind", "data")
+                            .field("channel", g.lpcn)
+                            .field("channel_slot", g.slot);
+                    }
+                    // signalling, not a call: the Calls tab leaves it out
+                    None => d = d.field("kind", "control"),
                 }
                 if let Some(r) = rest {
                     d = d.field("rest_channel", r);
@@ -225,7 +260,8 @@ impl DmrReceiver {
                     .field("slot", slot + 1)
                     .field("source", h.src)
                     .field("destination", id_text(h.dst))
-                    .field("format", cstr(dpf_name(h.dpf)));
+                    .field("format", cstr(dpf_name(h.dpf)))
+                    .field("kind", "data");
                     self.emit(d);
                 }
             }

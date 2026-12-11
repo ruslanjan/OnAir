@@ -116,7 +116,7 @@ VHF TETRAPOL needs a high SNR. Its frames have no precoding against the transmis
 
 - **Single-tuner work:** the C++ receivers' scan and their retuning are not ported:
   - the analog channel scan and the dPMR PMR446 scan;
-  - EDACS and Motorola Type II voice-channel following and power scans;
+  - EDACS and Motorola Type II power scans, and the receivers' own voice-channel following (their grants go to Scan > Trunking follower instead, which follows a call inside the capture);
   - the P25 Phase 2 trunking follower, and the hints a Phase 1 control channel gives it;
   - the TETRAPOL multi-carrier list. Each receiver works on the carrier it is given; the analog modes cover their whole span at once.
 - **Voice and recording:** no digital voice decoding (AMBE / AMBE+2 / TETRAPOL codec / ProVoice), no codec plug-ins, no WAV recording of calls. The voice monitor and its listen policy are not ported either.

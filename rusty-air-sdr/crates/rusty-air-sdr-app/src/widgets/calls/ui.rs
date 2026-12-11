@@ -151,6 +151,16 @@ impl CallsPanel {
             if !c.slot.is_empty() {
                 ui.label(format!("Slot: {}", c.slot));
             }
+            if !c.channel.is_empty() {
+                ui.label(format!("Channel (from the grant): {}", c.channel));
+            }
+            if c.elsewhere() {
+                ui.weak(
+                    "The control channel gave this call another channel, and its voice was not heard here. \
+                     To listen, tune to that channel; the Trunking follower (Scan) goes there by itself \
+                     when its channel plan has the channel's frequency.",
+                );
+            }
             if let Some(e) = c.errors_pct {
                 ui.label(format!("Errors {e:.1} %")).on_hover_text("Bit errors that the receiver found in the frames of this call");
             }

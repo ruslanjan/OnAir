@@ -24,9 +24,11 @@ use std::io::{BufRead, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 mod files;
+mod query;
 
 use files::is_zero;
-pub use files::{day_files, query};
+pub use files::day_files;
+pub use query::{for_each_match, query};
 
 /// One stored decode (one line of a day file).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

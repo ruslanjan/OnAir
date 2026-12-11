@@ -393,6 +393,8 @@ mod tests {
         assert_eq!(b.frame.sync.pattern, a.frame.sync.pattern);
         assert_eq!(b.bits.len(), a.bits.len());
         assert!(!b.checks.is_empty());
+        let old = export::save_analysis_json(&a).replace("rusty-air-sdr-signal-description", "onair-signal-description");
+        assert_eq!(export::load_analysis_json(&old).unwrap().name, a.name);
         let csv = export::to_csv(&a);
         assert_eq!(csv.matches('\n').count(), a.frame.frames.len() + 1);
         assert!(!export::to_hex_dump(&a).is_empty());
