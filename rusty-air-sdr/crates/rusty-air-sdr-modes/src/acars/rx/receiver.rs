@@ -7,24 +7,20 @@ impl Inst {
     fn new(k: usize) -> Self {
         Inst {
             t: BIT_LEN * (1.0 + k as f64 / INSTANCES as f64),
+            grid: BIT_LEN * k as f64 / INSTANCES as f64,
             n: 0,
             reference: Complex32::new(1.0, 0.0),
-            prev_pos: true,
-            prev_bit: false,
+            sr: 0,
             inv: false,
-            st: St::WaitSyn,
-            outbits: 0,
-            nbits: 1,
-            txt: Vec::with_capacity(256),
-            crc: [0; 2],
-            perr: 0,
+            collecting: false,
+            soft: Vec::with_capacity(2048),
+            abs_sum: 0.0,
+            parity_bad: 0,
+            tries: 0,
+            budget: 0,
             lvl_sum: 0.0,
             lvl_n: 0,
         }
-    }
-    fn framer_reset(&mut self) {
-        self.st = St::WaitSyn;
-        self.nbits = 1;
     }
 }
 
@@ -37,15 +33,12 @@ impl Default for AcarsReceiver {
 impl AcarsReceiver {
     pub fn new() -> Self {
         AcarsReceiver {
-            // +-2.4 kHz audio, plus up to 2 kHz of carrier offset
-            chan: ComplexFir::new(fir::lowpass_taps(5_500.0 / RATE, 3_000.0 / RATE)),
+            front: front::Front::new(),
             carrier: 0.0,
-            dec: FirDecimator::with_taps(4, fir::lowpass_taps(4_000.0 / RATE, 2_500.0 / RATE)),
-            dec_out: Vec::with_capacity(8),
             lo: Nco::new(AUDIO_RATE, -1800.0),
             bb: ComplexFir::new(fir::lowpass_taps(
-                1_600.0 / AUDIO_RATE as f32,
-                1_000.0 / AUDIO_RATE as f32,
+                2_600.0 / AUDIO_RATE as f32,
+                1_400.0 / AUDIO_RATE as f32,
             )),
             ring: [Complex32::default(); RING],
             count: 0,
@@ -90,15 +83,9 @@ impl AcarsReceiver {
                 self.blk_sum = 0.0;
                 self.blk_n = 0;
             }
-            let y = self.chan.process_sample(x);
-            let env = y.norm();
-            let env = if env.is_finite() { env } else { 0.0 };
-            // leaky mean of the envelope (about 4 ms): the carrier, taken out of the audio
-            self.carrier += (env - self.carrier) * 0.005;
-            let a = env - self.carrier;
-            self.dec.process(&[a], &mut self.dec_out);
-            if let Some(&s) = self.dec_out.first() {
-                self.audio(s, out);
+            if let Some((a, level)) = self.front.push(x) {
+                self.carrier = level;
+                self.audio(a, out);
             }
         }
         self.flush_messages(out);
@@ -154,7 +141,7 @@ impl AcarsReceiver {
         let carrier = self.carrier;
         {
             let d = &mut self.inst[i];
-            if matches!(d.st, St::Text | St::Crc1 | St::Crc2) {
+            if d.collecting {
                 d.lvl_sum += carrier as f64;
                 d.lvl_n += 1;
             }
@@ -176,145 +163,20 @@ impl AcarsReceiver {
             let ee = self.boundary(t - q).norm();
             let d = &mut self.inst[i];
             d.n = (n + 1) & 3;
-            let pos = (u * d.reference.conj()).re >= 0.0;
+            // how far the bit is on its side of the reference: the soft bit
+            let l = (u * d.reference.conj()).re / d.reference.norm().max(1e-20);
+            let l = if l.is_finite() { l } else { 0.0 };
+            let pos = l >= 0.0;
             d.reference = d.reference * REF_KEEP + if pos { u } else { -u };
             if !(d.reference.re.is_finite() && d.reference.im.is_finite()) {
                 d.reference = Complex32::new(1.0, 0.0);
             }
             let e = ((el - ee) / (el + ee + 1e-12)) as f64;
             let e = if e.is_finite() { e } else { 0.0 };
-            d.t += BIT_LEN * (1.0 + TIMING_GAIN * e);
-            if pos != d.prev_pos {
-                d.prev_bit = !d.prev_bit;
-            }
-            d.prev_pos = pos;
-            let bit = d.prev_bit != d.inv;
-            self.put_bit(i, bit);
+            // between blocks the clocks stay spread over the bit; in a block the clock follows the signal
+            d.t += BIT_LEN * (1.0 + if d.collecting { TIMING_GAIN * e } else { 0.0 });
+            self.put_soft(i, l);
         }
-    }
-
-    fn put_bit(&mut self, i: usize, bit: bool) {
-        let d = &mut self.inst[i];
-        d.outbits >>= 1;
-        if bit {
-            d.outbits |= 0x80;
-        }
-        d.nbits -= 1;
-        if d.nbits <= 0 {
-            self.byte_ready(i);
-        }
-    }
-
-    fn byte_ready(&mut self, i: usize) {
-        let d = &mut self.inst[i];
-        let r = d.outbits;
-        match d.st {
-            St::WaitSyn => {
-                if r == SYN {
-                    d.st = St::Syn2;
-                    d.nbits = 8;
-                } else if r == !SYN {
-                    d.inv = !d.inv;
-                    d.st = St::Syn2;
-                    d.nbits = 8;
-                } else {
-                    d.nbits = 1;
-                }
-            }
-            St::Syn2 => {
-                if r == SYN {
-                    d.st = St::Soh;
-                    d.nbits = 8;
-                } else if r == !SYN {
-                    d.inv = !d.inv;
-                    d.nbits = 8;
-                } else {
-                    d.framer_reset();
-                }
-            }
-            St::Soh => {
-                if r == SOH {
-                    d.st = St::Text;
-                    d.nbits = 8;
-                    d.txt.clear();
-                    d.perr = 0;
-                    d.lvl_sum = 0.0;
-                    d.lvl_n = 0;
-                    if i == 0 {
-                        self.frames += 1;
-                    }
-                } else {
-                    d.framer_reset();
-                }
-            }
-            St::Text => {
-                d.txt.push(r);
-                if !crc::parity_ok(r) {
-                    d.perr += 1;
-                    if d.perr > MAX_PARITY_ERR + 1 {
-                        d.framer_reset();
-                        return;
-                    }
-                }
-                if r == ETX || r == ETB {
-                    d.st = St::Crc1;
-                    d.nbits = 8;
-                } else if d.txt.len() > 20 && r == DEL {
-                    // the suffix was lost: the check bytes sit just before the DEL
-                    let n = d.txt.len() - 3;
-                    d.crc = [d.txt[n], d.txt[n + 1]];
-                    d.txt.truncate(n);
-                    self.finish(i);
-                } else if d.txt.len() > 240 {
-                    d.framer_reset();
-                } else {
-                    d.nbits = 8;
-                }
-            }
-            St::Crc1 => {
-                d.crc[0] = r;
-                d.st = St::Crc2;
-                d.nbits = 8;
-            }
-            St::Crc2 => {
-                d.crc[1] = r;
-                self.finish(i);
-            }
-            St::End => {
-                d.framer_reset();
-                d.nbits = 8;
-            }
-        }
-    }
-
-    fn finish(&mut self, i: usize) {
-        let now = self.count;
-        let d = &mut self.inst[i];
-        let mut txt = std::mem::take(&mut d.txt);
-        let rep = check_and_repair(&mut txt, d.crc);
-        let level_db = if d.lvl_n > 0 {
-            20.0 * ((d.lvl_sum / d.lvl_n as f64) as f32).max(1e-6).log10()
-        } else {
-            -120.0
-        };
-        let b = RawBlock {
-            txt,
-            ok: rep.is_some(),
-            fixed_bits: rep.unwrap_or(0),
-            level_db,
-        };
-        d.st = St::End;
-        d.nbits = 8;
-        d.txt = Vec::with_capacity(256);
-        // the same block from another demodulator: keep the better one
-        let near = (0.03 * AUDIO_RATE) as i64;
-        if let Some(p) = self.pending.iter_mut().find(|p| (p.at - now).abs() <= near) {
-            if (!p.block.ok && b.ok) || (p.block.ok && b.ok && b.fixed_bits < p.block.fixed_bits) {
-                p.block = b;
-            }
-            return;
-        }
-        self.pending.push(Pending { at: now, block: b });
     }
 
     pub(super) fn output(&mut self, b: RawBlock, out: &mut RxOutput) {
@@ -406,10 +268,7 @@ impl AcarsReceiver {
         } else {
             -200.0
         } as f32;
-        let locked = self
-            .inst
-            .iter()
-            .any(|d| matches!(d.st, St::Text | St::Crc1 | St::Crc2))
+        let locked = self.inst.iter().any(|d| d.collecting)
             || self.count - self.last_good < (2.0 * AUDIO_RATE) as i64;
         RxStatus {
             locked,
@@ -421,81 +280,5 @@ impl AcarsReceiver {
             ),
             decodes: self.messages,
         }
-    }
-}
-
-/// The check of a block, with a cautious repair. `txt`: the bytes after SOH up to and including the suffix
-/// (parity bits on); `check`: the two check bytes. Returns the number of bits repaired, or None when the
-/// block is not good.
-///
-/// `rusty_air_sdr_acars::repair::repair_block` (the acarsdec rule) tries every bit of up to 3 bytes with a parity
-/// error, any two bits of one byte, and also accepts a residue that a check-byte error would leave: at
-/// 0 dB it turned about one bad block in eight into a wrong "good" one. Here only the errors the MSK
-/// demodulator makes repair: one bit (it shows as one parity error) or two adjacent bits (a wrong tone
-/// flips two neighbouring bits after the differential decoding: in one byte the parity does not see it,
-/// across two bytes it shows as two parity errors), in the text or in the check bytes. About one bad block
-/// in 150 still passes as good.
-pub(crate) fn check_and_repair(txt: &mut [u8], check: [u8; 2]) -> Option<i32> {
-    let len = txt.len();
-    if len < 13 || len + 2 >= crc::MAX_SYN {
-        return None;
-    }
-    let mut c = crc::crc(txt, 0);
-    c = crc::update(c, check[0]);
-    c = crc::update(c, check[1]);
-    let bad: Vec<usize> = (0..len).filter(|&i| !crc::parity_ok(txt[i])).collect();
-    // byte i of the text is this far from the end of the check bytes
-    let pos = |i: usize| (len - i + 1) as i32;
-    let syn = |p: i32, b: i32| crc::syndrome(p, b);
-    match bad.len() {
-        0 => {
-            if c == 0 {
-                return Some(0);
-            }
-            // two adjacent bits of one byte of the text
-            for (i, byte) in txt.iter_mut().enumerate() {
-                for b in 0..7 {
-                    if syn(pos(i), b) ^ syn(pos(i), b + 1) == c {
-                        *byte ^= 3 << b;
-                        return Some(2);
-                    }
-                }
-            }
-            // the text is right and a check byte took the error (one bit or two adjacent ones)
-            for p in 0..2 {
-                for b in 0..8 {
-                    if syn(p, b) == c || (b < 7 && syn(p, b) ^ syn(p, b + 1) == c) {
-                        return Some(0);
-                    }
-                }
-            }
-            None
-        }
-        1 => {
-            let i = bad[0];
-            for b in 0..8 {
-                if syn(pos(i), b) == c {
-                    txt[i] ^= 1 << b;
-                    return Some(1);
-                }
-            }
-            // the last bit of the byte and the first of the next byte (the next one is the first check byte
-            // when this is the suffix)
-            if i + 1 == len && syn(pos(i), 7) ^ syn(1, 0) == c {
-                txt[i] ^= 0x80;
-                return Some(2);
-            }
-            None
-        }
-        2 if bad[1] == bad[0] + 1 => {
-            let (i, j) = (bad[0], bad[1]);
-            if syn(pos(i), 7) ^ syn(pos(j), 0) == c {
-                txt[i] ^= 0x80;
-                txt[j] ^= 0x01;
-                return Some(2);
-            }
-            None
-        }
-        _ => None,
     }
 }

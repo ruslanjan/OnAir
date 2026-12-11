@@ -3,7 +3,7 @@
 # receiver_snr_db: what the receiver's own SNR estimate read there; - it gives none; x it does not follow the SNR.
 # id	required_db	receiver_snr_db	rule	bandwidth_hz	signal_s
 3g_ale	-9	-8.1	decodes	3000	8.0
-acars	9	1.3	decodes	8000	7.5
+acars	6	-2.1	decodes	8000	7.5
 ads_l	-2	5.7	decodes	1750000	0.7
 adsb	5	12.2	decodes	2000000	0.2
 aeromacs	-3	3.5	decodes	5000000	7.1

@@ -166,10 +166,18 @@ fn decodes_at_4_db() {
     check(&d, &g, 10.0, 0.9);
 }
 
+/// The carrier 1.5 dB under the noise of the whole 48 kHz: 7 dB in 8 kHz by the count of docs/PERFORMANCE.md
+/// (the receiver before the soft decoder needed 12 dB there for nine blocks in ten).
+#[test]
+fn decodes_a_weak_signal() {
+    let (d, g, _) = run(GenOptions::default(), 40.0, -1.5, 4096);
+    check(&d, &g, 40.0, 0.8);
+}
+
 #[test]
 fn low_snr_gives_no_wrong_blocks() {
-    // about half the blocks fail at 0 dB: the parity-guided repair is tried on all of them
-    for snr in [-2.0, 0.0] {
+    // about half the blocks fail at -2.5 dB: the corrections are tried on all of them
+    for snr in [-4.0, -2.5, -1.0] {
         let (d, g, _) = run(GenOptions::default(), 20.0, snr, 4096);
         check(&d, &g, 20.0, 0.0);
     }
@@ -177,7 +185,12 @@ fn low_snr_gives_no_wrong_blocks() {
 
 #[test]
 fn frequency_and_clock_offsets() {
-    for (f, ppm) in [(1000.0, 50.0), (-1000.0, -50.0)] {
+    for (f, ppm) in [
+        (1000.0, 50.0),
+        (-1000.0, -50.0),
+        (2000.0, 100.0),
+        (-2000.0, -100.0),
+    ] {
         let (d, g, _) = run(
             GenOptions {
                 freq_hz: f,
