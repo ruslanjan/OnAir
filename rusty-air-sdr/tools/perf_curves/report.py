@@ -314,7 +314,7 @@ def markdown(rows, weak):
         "```",
         "",
         "`--modes a,b` measures only some modes, and a later line of a mode replaces an earlier one, so one",
-        "mode can be measured again and appended. The whole sweep takes about an hour on four cores.",
+        "mode can be measured again and appended. The whole sweep takes about an hour and a half on four cores. The FT8 family needs `--max-secs 600 --cpu-budget 60 --mode-secs 400`.",
         "",
     ]
     return "\n".join(out)
