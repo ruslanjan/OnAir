@@ -228,7 +228,8 @@ impl Receiver for NfmReceiver {
                 self.noise = 1.0;
                 self.power = 0.0;
             }
-            self.quiet = self.noise < if self.quiet { NOISE_CLOSE } else { NOISE_OPEN } && self.power > floor;
+            self.quiet = self.noise < if self.quiet { NOISE_CLOSE } else { NOISE_OPEN }
+                && self.power > floor;
             let pass = match self.cfg.squelch {
                 // Noise squelch: a carrier quiets the discriminator; nothing at all keeps it closed.
                 Squelch::Auto => {
@@ -280,7 +281,11 @@ impl Receiver for NfmReceiver {
         };
         RxStatus {
             // squelch off passes noise too: the lock is the carrier, not the open gate
-            locked: if self.cfg.squelch == Squelch::Off { self.quiet } else { self.open },
+            locked: if self.cfg.squelch == Squelch::Off {
+                self.quiet
+            } else {
+                self.open
+            },
             level_db: self.meter.level_db,
             snr_db: self.meter.snr_db(),
             text: format!(

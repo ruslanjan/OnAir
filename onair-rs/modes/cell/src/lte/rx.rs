@@ -76,7 +76,8 @@ impl LteReceiver {
             ..SearchOpts::default()
         };
         let cells = search_decode(&self.buf, self.rate, 0.0, &o);
-        self.lock_hold.step(cells.iter().any(|r| r.mib.is_some()), 1.0);
+        self.lock_hold
+            .step(cells.iter().any(|r| r.mib.is_some()), 1.0);
         for r in cells {
             self.merge(&r, out);
         }

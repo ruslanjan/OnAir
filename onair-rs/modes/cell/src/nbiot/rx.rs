@@ -66,7 +66,8 @@ impl NbiotReceiver {
     fn scan(&mut self, out: &mut RxOutput) {
         self.blocks += 1;
         let cell = search_decode(&self.buf, self.rate, 0.0, 15e3);
-        self.lock_hold.step(cell.as_ref().is_some_and(|r| r.mib.is_some()), 1.0);
+        self.lock_hold
+            .step(cell.as_ref().is_some_and(|r| r.mib.is_some()), 1.0);
         if let Some(r) = cell {
             self.merge(&r, out);
         }

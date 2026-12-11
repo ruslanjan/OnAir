@@ -188,7 +188,8 @@ impl Receiver for HamsciRx {
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
-        self.lock_hold.count(self.decodes, iq.len() as f64 / self.rate.max(1.0));
+        self.lock_hold
+            .count(self.decodes, iq.len() as f64 / self.rate.max(1.0));
         if iq.is_empty() {
             return;
         }

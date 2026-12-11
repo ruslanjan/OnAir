@@ -234,6 +234,23 @@ fn packet_frames_blocks_offsets() {
 }
 
 #[test]
+fn packet_lock_ends_when_the_frames_stop() {
+    let mut rx = PacketReceiver::new(PKT);
+    assert!(!rx.status().locked);
+    let (d, _) = run(&mut rx, &packet_signal(0.0, 20.0, 0.0, 13), 4096);
+    check_frames(&d, "lock");
+    // one more block: the lock follows the count of the block before
+    run(&mut rx, &vec![Complex32::default(); 4096], 4096);
+    assert!(rx.status().locked);
+    // a minute with no frame: "decoded since the start" is not a lock
+    let quiet = vec![Complex32::default(); (60.0 * RATE) as usize];
+    let (d, _) = run(&mut rx, &quiet, 65_536);
+    assert!(d.is_empty());
+    let st = rx.status();
+    assert!(!st.locked && st.decodes == 4, "{}", st.text);
+}
+
+#[test]
 fn packet_junk() {
     bad_inputs(|| PacketReceiver::new(PKT));
 }

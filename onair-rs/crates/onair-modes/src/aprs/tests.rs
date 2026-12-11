@@ -225,3 +225,22 @@ fn sweep() {
         println!("CNR {db}: {tot} of {}", 4 * FRAMES.len());
     }
 }
+
+#[test]
+fn a_carrier_without_frames_is_not_a_lock() {
+    // quiet first (the noise floor is learnt), then a bare FM carrier: seen, but nothing decodes
+    let mut x = vec![Complex32::default(); 48_000 * 4];
+    for v in x[48_000 * 2..].iter_mut() {
+        *v = Complex32::new(0.5, 0.0);
+    }
+    add_noise(&mut x, 30.0, 9);
+    let mut rx = AprsReceiver::new();
+    let mut out = RxOutput::default();
+    for c in x.chunks(4096) {
+        rx.process(c, &mut out);
+    }
+    let st = rx.status();
+    assert!(out.decodes.is_empty());
+    assert!(st.text.starts_with("carrier"), "{}", st.text);
+    assert!(!st.locked, "{}", st.text);
+}
