@@ -36,6 +36,8 @@ impl RustyAirSdrApp {
             self.s.source.device_driver = driver.to_owned();
             self.s.source.device_args = args.to_owned();
         }
+        // set once the spectrum has bins (an empty one holds the zoom at 1)
+        self.zoom_option = opts.zoom;
         self.more.show = opts.show.clone();
         // a panel window for a screenshot: --show panel:store_frequencies
         if let Some(id) = opts.show.as_deref().and_then(|s| s.strip_prefix("panel:"))

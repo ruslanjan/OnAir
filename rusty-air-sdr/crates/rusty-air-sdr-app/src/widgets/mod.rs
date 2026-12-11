@@ -12,6 +12,7 @@ mod plugins;
 pub mod decodes;
 pub mod freq_entry;
 pub mod icons;
+pub mod margin;
 pub mod mode_picker;
 pub mod outputs;
 pub mod radio_settings;
@@ -24,6 +25,7 @@ pub mod toolbar;
 pub mod tuner;
 pub mod view;
 pub mod waterfall;
+pub mod waterfall_detail;
 pub mod waterfall_scale;
 #[cfg(test)]
 mod more_tests;

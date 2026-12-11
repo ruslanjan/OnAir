@@ -107,6 +107,8 @@ pub struct HrdcpReceiver {
     slots: Vec<Slot>,
     plats: Vec<Platform>,
     ok_n: u64,
+    /// The lock: messages with a good CRC, held for a minute of input.
+    lock_hold: rusty_air_sdr_core::lock::LockHold,
     bad_n: u64,
     n_in: u64,
     time_sec: f64,

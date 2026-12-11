@@ -30,7 +30,8 @@ Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
   - GPS embedded LC;
   - call end, with duration and voice-frame count.
 - **Control and data:**
-  - CSBKs;
+  - CSBKs. A manufacturer's CSBK (Capacity Plus, Connect Plus) is named and shown with its octets, without addresses: its layout is not the standard's. The Capacity Plus channel status says the rest channel;
+  - a block that is read without a bit error but has another CRC than the standard's (a network with restricted access marks the bursts of its radios) is counted as "another checksum", not as a failed burst, and is not read;
   - data headers;
   - rate 1/2, 3/4 and 1 data blocks, reassembled. The message CRC-32 is checked, then the message is decoded as a short text message or an LRRP position (shown with `Decode::at`);
   - CACH short LC;

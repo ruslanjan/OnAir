@@ -194,6 +194,8 @@ pub struct LrfhssReceiver {
     rows: Vec<Row>,
     pending: Vec<Decode>,
     ok: u64,
+    /// The lock: packets with a good CRC, held for seconds of input.
+    lock_hold: rusty_air_sdr_core::lock::LockHold,
     bad: u64,
     last_snr: f32,
     level: f32,
@@ -227,6 +229,7 @@ impl LrfhssReceiver {
             rows: Vec::new(),
             pending: Vec::new(),
             ok: 0,
+            lock_hold: rusty_air_sdr_core::lock::LockHold::new(30.0),
             bad: 0,
             last_snr: 0.0,
             level: -200.0,
@@ -287,6 +290,7 @@ impl Receiver for LrfhssReceiver {
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
+        self.lock_hold.count(self.ok, iq.len() as f64 / self.rate.max(1.0));
         if iq.is_empty() {
             return;
         }
@@ -324,7 +328,7 @@ impl Receiver for LrfhssReceiver {
             format!("{} packets ({} payload CRC failed)", self.ok, self.bad)
         };
         RxStatus {
-            locked: self.ok > 0,
+            locked: self.lock_hold.locked(),
             level_db: self.level,
             snr_db: (self.ok > 0).then_some(self.last_snr),
             text,

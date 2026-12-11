@@ -135,6 +135,7 @@ impl RustyAirSdrApp {
                     Some(s) => format!("SNR {s:.1} dB"),
                     None => "SNR --".to_owned(),
                 });
+                crate::widgets::margin::label(ui, snap.margin.as_ref(), self.s.mode);
                 ui.separator();
             }
             // a receiver that does not count its frames: the decodes it gave since the mode was chosen

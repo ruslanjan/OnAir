@@ -195,6 +195,8 @@ pub struct VdesReceiver {
     n_in: u64,
     level: f32,
     asm_ok: [u64; 2],
+    /// The lock: good ASM frames, held for seconds of input.
+    lock_hold: rusty_air_sdr_core::lock::LockHold,
     asm_bad: u64,
     vde: u64,
     vde_by_mod: [u64; 4],
@@ -271,6 +273,7 @@ impl VdesReceiver {
             n_in: 0,
             level: -200.0,
             asm_ok: [0; 2],
+            lock_hold: rusty_air_sdr_core::lock::LockHold::new(10.0),
             asm_bad: 0,
             vde: 0,
             vde_by_mod: [0; 4],
@@ -307,6 +310,7 @@ impl Receiver for VdesReceiver {
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
+        self.lock_hold.count(self.asm_ok[0] + self.asm_ok[1], iq.len() as f64 / RATE);
         if iq.is_empty() {
             return;
         }
@@ -342,7 +346,7 @@ impl Receiver for VdesReceiver {
             .map(|b| format!("{:.1}", VDE_BAND_HZ[b] / 1e6))
             .collect();
         RxStatus {
-            locked: ok > 0,
+            locked: self.lock_hold.locked(),
             level_db: self.level,
             snr_db: self.last_snr.map(|v| v as f32),
             text: format!(

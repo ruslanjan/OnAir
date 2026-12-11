@@ -34,6 +34,9 @@ impl DmrReceiver {
             rows.push(("bursts", format!("{} good, {} failed ({:.1} %)", self.bursts_ok, self.bursts_bad, 100.0 * bad)));
             rows.push(("error correction", format!("{} bursts repaired", self.fec_fixed)));
         }
+        if self.bursts_marked > 0 {
+            rows.push(("other checksum", format!("{} bursts received without error but not read: their checksum is not the standard one (a network with restricted access)", self.bursts_marked)));
+        }
         rows.push(("level", format!("{:.1} dBFS", self.level_db)));
         rows.push((
             "voice codec",

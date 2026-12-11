@@ -152,6 +152,7 @@ impl Worker {
                     self.beside.set(want, rate);
                     self.dc = Complex32::default();
                     self.spectrum.reset();
+                    self.detail.reset();
                 }
                 Err(e) => {
                     // back to the centre the user chose, without a shift
@@ -166,6 +167,7 @@ impl Worker {
                     self.beside.set(0.0, rate);
                     self.dc = Complex32::default();
                     self.spectrum.reset();
+                    self.detail.reset();
                 }
             }
         } else {

@@ -38,6 +38,8 @@ pub struct NbiotReceiver {
     rows: Vec<Row>,
     blocks: u64,
     decodes: u64,
+    /// The lock: a search pass decoded a MIB (held for three passes); the rows of the table stay.
+    lock_hold: rusty_air_sdr_core::lock::LockHold,
 }
 
 impl NbiotReceiver {
@@ -57,12 +59,16 @@ impl NbiotReceiver {
             rows: Vec::new(),
             blocks: 0,
             decodes: 0,
+            lock_hold: rusty_air_sdr_core::lock::LockHold::new(3.0),
         }
     }
 
     fn scan(&mut self, out: &mut RxOutput) {
         self.blocks += 1;
-        if let Some(r) = search_decode(&self.buf, self.rate, 0.0, 15e3) {
+        let cell = search_decode(&self.buf, self.rate, 0.0, 15e3);
+        self.lock_hold
+            .step(cell.as_ref().is_some_and(|r| r.mib.is_some()), 1.0);
+        if let Some(r) = cell {
             self.merge(&r, out);
         }
         out.tables.push(self.table());
@@ -247,7 +253,7 @@ impl Receiver for NbiotReceiver {
     fn status(&self) -> RxStatus {
         let best = self.rows.first();
         RxStatus {
-            locked: best.is_some(),
+            locked: self.lock_hold.locked(),
             level_db: best.map_or(-200.0, |r| r.level),
             snr_db: best.map(|r| r.snr),
             text: format!(

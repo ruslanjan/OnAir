@@ -346,3 +346,74 @@ fn a_call_that_starts_with_one_burst_has_no_hole() {
     let first = out.iter().position(|&s| s != 0.0).unwrap();
     assert!(out[first..].iter().all(|&s| s != 0.0));
 }
+
+/// The decodes of a call carry what the Calls tab needs: the call identifier on the signalling and on the voice of its
+/// timeslot, the length at the end, and a call identifier that the network uses again is a new call.
+#[test]
+fn the_decodes_of_a_call_feed_the_call_list() {
+    use rusty_air_sdr_tetra::abi::MacBlock;
+    let mut rx = super::TetraReceiver::new();
+    rx.calls.set_main_carrier(3711);
+    let block = |rx: &mut super::TetraReceiver, c: CallInfo, now: f64| {
+        let mut b = MacBlock {
+            n_call: 1,
+            ..MacBlock::default()
+        };
+        b.call[0] = c;
+        rx.apply_block(&b, &[], &[], now);
+        std::mem::take(&mut rx.out)
+    };
+    let get = |d: &rusty_air_sdr_core::Decode, k: &str| {
+        d.fields.iter().find(|f| f.0 == k).map(|f| f.1.clone())
+    };
+    let release = CallInfo {
+        kind: 3,
+        call_id: 7,
+        enc: -1,
+        slots: -1,
+        carrier: -1,
+        ..CallInfo::default()
+    };
+    for round in 0..2 {
+        let t = f64::from(round) * 30.0;
+        let d = block(&mut rx, setup(7, 0, 0b0100), t);
+        assert_eq!(d.len(), 1, "round {round}");
+        assert_eq!(d[0].summary, "TETRA call 7: set-up on timeslots 0100");
+        assert_eq!(
+            (get(&d[0], "call_id").as_deref(), get(&d[0], "released")),
+            (Some("7"), None)
+        );
+        assert!(
+            block(&mut rx, setup(7, 0, 0b0100), t + 1.0).is_empty(),
+            "the repeated set-up is one decode"
+        );
+        rx.voice_event(VoiceEvent::Start { tn: 2 }, t + 1.0);
+        let mut v = std::mem::take(&mut rx.out);
+        let d = block(&mut rx, release, t + 5.0);
+        // no channel allocation: no timeslots are named
+        assert_eq!(d[0].summary, "TETRA call 7: release");
+        assert_eq!(get(&d[0], "released").as_deref(), Some("yes"));
+        rx.voice_event(
+            VoiceEvent::End {
+                tn: 2,
+                sec: 4.0,
+                frames: 66,
+            },
+            t + 5.0,
+        );
+        v.append(&mut rx.out);
+        assert_eq!(v.len(), 2);
+        assert!(v.iter().all(|d| get(d, "call_id").as_deref() == Some("7")
+            && get(d, "timeslot").as_deref() == Some("2")));
+        assert_eq!(
+            (
+                get(&v[1], "duration_s").as_deref(),
+                get(&v[1], "voice_frames").as_deref()
+            ),
+            (Some("4.00"), Some("66"))
+        );
+    }
+    // voice on a timeslot whose set-up was not heard has no call identifier
+    rx.voice_event(VoiceEvent::Start { tn: 3 }, 70.0);
+    assert_eq!((rx.out.len(), get(&rx.out[0], "call_id")), (1, None));
+}

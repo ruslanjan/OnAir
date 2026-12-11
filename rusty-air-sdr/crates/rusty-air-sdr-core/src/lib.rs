@@ -6,6 +6,7 @@
 pub mod codec;
 mod conceal;
 pub mod extend;
+pub mod lock;
 pub mod quality;
 pub mod radio;
 pub use radio::{
@@ -192,6 +193,9 @@ pub struct Decode {
 /// Receiver status that the UI shows (lock, level, SNR estimate).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RxStatus {
+    /// The receiver decodes now: it has the synchronisation of its mode or a
+    /// good frame came a short time ago. Not "a signal is there" and not
+    /// "decoded once since the start" (see [`lock::LockHold`]).
     pub locked: bool,
     /// Signal level in dBFS (channel power).
     pub level_db: f32,
