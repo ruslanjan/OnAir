@@ -26,15 +26,16 @@ impl Mod {
     }
 }
 
-/// How long to capture at a sample rate (the C++ rule): 2 s at low rates,
-/// at most 3 M samples, at least 0.6 s.
+/// How long to capture at a sample rate: 2 s at low rates, at most 4 M
+/// samples (the C++ rule had 3 M: at 2.4 Msps that was too short for the
+/// TETRA decoder of `verify` to read a frame), at least 0.6 s.
 pub fn capture_seconds(rate: f64) -> f64 {
     if rate <= 0.0 || !rate.is_finite() {
         0.6
-    } else if rate * 2.0 <= 3e6 {
+    } else if rate * 2.0 <= 4e6 {
         2.0
     } else {
-        (3e6 / rate).max(0.6)
+        (4e6 / rate).max(0.6)
     }
 }
 

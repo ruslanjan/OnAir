@@ -20,7 +20,7 @@
 
 pub mod known;
 
-use known::{Signature, Sync, signatures};
+use known::{Known, Signature, Sync, signatures};
 use rusty_air_sdr_core::{Complex32, ModeId};
 use rustfft::FftPlanner;
 use std::f64::consts::PI;
@@ -29,14 +29,20 @@ mod features;
 mod identify;
 mod psd;
 mod score;
+mod text;
+mod verify;
 
-use features::{count_word, fsk_test, gate, ofdm_test, power_lines, related, smooth, snap};
+use features::{
+    count_word, fsk_test, gate, ofdm_test, pi4_test, power_lines, related, smooth, snap,
+};
 pub use features::{find_regions, identify, region_at};
 use identify::identify_impl;
 pub use psd::capture_seconds;
 use psd::{find_line, kmeans, lin, median, power_spec, psd, quantile, rate_line};
-use score::{calibrate, headline, score, summary};
-pub use score::{hz_text, rate_text, to_text};
+use score::{calibrate, score};
+use text::{headline, summary};
+pub use text::{hz_text, rate_text, to_text};
+pub use verify::{MAX_TRIES, identify_verified, verify};
 
 /// The modulation classes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -121,6 +127,8 @@ pub struct Candidate {
     pub evidence: Vec<String>,
     pub sync_hits: usize,
     pub sync_tried: bool,
+    /// The frames its decoder read from the capture ([`verify`]); None: not tried.
+    pub decodes: Option<usize>,
     /// The row's description ("4FSK 4800 Bd, ...").
     pub why: String,
     /// 0 hand-written, 1 measured on its test signal, 2 the mode list only.
@@ -209,5 +217,7 @@ const B3: f64 = 7.64;
 const UNKNOWN_BELOW: f64 = 0.30;
 const LIKELY_FROM: f64 = 0.60;
 
+#[cfg(test)]
+mod mode_tests;
 #[cfg(test)]
 mod tests;
