@@ -41,8 +41,15 @@ Tick "IQ correction" in Gain > Corrections.
 
 ## MP3 is not in the list of audio formats
 
-MP3 recording needs the LAME library (`libmp3lame`). Install it with the
-package manager of the system, then start RustyAirSDR again.
+MP3 recording needs the LAME library (`libmp3lame`). RustyAirSDR does not
+include it. Install it, then start RustyAirSDR again:
+
+- Linux: `sudo apt install libmp3lame0` (or the package of your system).
+- macOS: `brew install lame`.
+- Windows: put `libmp3lame.dll` (64-bit) in the codecs folder,
+  `%LOCALAPPDATA%\RustyAirSDR\codecs`, or next to the program. The codecs
+  folder of OnAir SDR (`%LOCALAPPDATA%\OnAir\codecs`) also works.
+- Android: import `libmp3lame.so` with the codec import.
 
 ## The computer is slow
 

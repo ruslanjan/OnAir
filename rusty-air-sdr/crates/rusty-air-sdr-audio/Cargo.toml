@@ -17,6 +17,7 @@ rtrb.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
+rusty-air-sdr-codecs.workspace = true
 libloading = "0.9.1"
 cpal = { workspace = true, optional = true }
 
