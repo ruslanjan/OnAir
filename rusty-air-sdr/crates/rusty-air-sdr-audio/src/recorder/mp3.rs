@@ -47,16 +47,24 @@ const NAMES: &[&str] = &[
     "mp3lame.dll",
 ];
 
+/// File names looked for in a codecs folder.
+const DIR_NAMES: &[&str] =
+    &["libmp3lame.dll", "libmp3lame-0.dll", "mp3lame.dll", "libmp3lame.so", "libmp3lame.so.0", "libmp3lame.dylib", "libmp3lame.0.dylib"];
+
 fn load() -> Option<Api> {
     // SAFETY: LAME is a plain C library without load-time side effects; the
     // function types below are those of its public header (lame.h).
     let lib = NAMES.iter().find_map(|n| unsafe { Library::new(*n) }.ok());
-    // The codecs folder of the app data folder, when that folder is set (Android: the app imports the library
-    // there, and the system has no LAME of its own).
+    // The codecs folders, the same as for the codec plug-ins (user folder,
+    // RUSTYAIRSDR_CODEC_DIR, the folder of OnAir SDR, next to the program),
+    // as the C++ app looks in its codecs folder. On Android the app imports
+    // the library there, and the system has no LAME of its own.
     let lib = lib.or_else(|| {
-        let dir = std::path::PathBuf::from(std::env::var_os("RUSTYAIRSDR_DATA_DIR").filter(|d| !d.is_empty())?).join("codecs");
-        // SAFETY: as above.
-        ["libmp3lame.so", "libmp3lame.dll", "libmp3lame.dylib"].iter().find_map(|n| unsafe { Library::new(dir.join(n)) }.ok())
+        let sub = rusty_air_sdr_codecs::paths::os_subfolder();
+        rusty_air_sdr_codecs::system_dirs(None).iter().flat_map(|d| [d.path.clone(), d.path.join(sub)]).find_map(|d| {
+            // SAFETY: as above.
+            DIR_NAMES.iter().find_map(|n| unsafe { Library::new(d.join(n)) }.ok())
+        })
     })?;
     macro_rules! sym {
         ($name:literal) => {
