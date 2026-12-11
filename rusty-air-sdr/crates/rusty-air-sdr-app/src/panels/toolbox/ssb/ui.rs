@@ -28,7 +28,10 @@ impl SsbPanel {
     pub(super) fn draw(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         let now = self.now();
         ui.horizontal_wrapped(|ui| {
-            if ui.checkbox(&mut self.s.scan_on, "Find SSB conversations").changed() {
+            let find = ui.checkbox(&mut self.s.scan_on, "Find SSB conversations").on_hover_text(
+                "Search the captured span for SSB voice. The search runs while this window is open, and while it listens or records by itself; it uses the processor, the more the wider the capture.",
+            );
+            if find.changed() {
                 self.apply();
             }
             if ui.button(if self.demo { "Stop demo" } else { "Demo" }).clicked() {

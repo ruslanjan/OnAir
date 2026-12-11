@@ -2,11 +2,13 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! UMTS (3G) cells receiver: every second an 80 ms block of the channel goes through the cell search (primary sync,
-//! secondary sync, CPICH, BCH) and the cells found are kept in a table. Receive only.
+//! secondary sync, CPICH, BCH) and the cells found are kept in a table. A block with no cell is searched once more
+//! for a carrier up to about 240 kHz beside the dial; the offset found is kept for the next blocks. Receive only.
 
-use super::UMTS;
-use super::bch::cn_domains_text;
-use super::cell::cell_search;
+use super::bch::{BchParser, cn_domains_text};
+use super::cell::{carrier_offset, cell_search};
+use super::{UMTS, UMTS_RATE};
+use crate::dsp::mix_down;
 use crate::util::clean;
 use rusty_air_sdr_core::{Complex32, Decode, ModeId, Receiver, RxOutput, RxStatus, TableOut};
 
@@ -27,6 +29,9 @@ struct Row {
     core: String,
     bch_blocks: usize,
     scans: u64,
+    /// The system information of this cell over all the blocks searched: a message in several segments seldom fits
+    /// one block, and a cell repeats it unchanged.
+    parser: BchParser,
 }
 
 pub struct UmtsReceiver {
@@ -35,6 +40,10 @@ pub struct UmtsReceiver {
     rows: Vec<Row>,
     scans: u64,
     decodes: u64,
+    /// Where the carrier was found beside the dial (Hz); every block is moved by it before the search.
+    offset: f64,
+    /// Blocks in a row without a cell.
+    misses: u32,
     /// The lock: a search pass found a cell (held for three passes); the rows of the table stay.
     lock_hold: rusty_air_sdr_core::lock::LockHold,
 }
@@ -53,12 +62,35 @@ impl UmtsReceiver {
             rows: Vec::new(),
             scans: 0,
             decodes: 0,
+            offset: 0.0,
+            misses: 0,
             lock_hold: rusty_air_sdr_core::lock::LockHold::new(3.0),
         }
     }
 
     fn scan(&mut self, out: &mut RxOutput) {
-        let found = cell_search(&self.buf, 7500.0, 8);
+        mix_down(&mut self.buf, self.offset, UMTS_RATE, 0.0);
+        let mut found = cell_search(&self.buf, 7500.0, 8);
+        // nothing near the dial: the carrier may be further off (the first blocks, then every fifth one)
+        if found.is_empty()
+            && (self.misses < 3 || self.misses.is_multiple_of(5))
+            && let Some(off) = carrier_offset(&self.buf)
+            && off.abs() > 5000.0
+        {
+            mix_down(&mut self.buf, off, UMTS_RATE, 0.0);
+            found = cell_search(&self.buf, 7500.0, 8);
+            if !found.is_empty() {
+                self.offset += off;
+            }
+        }
+        if found.is_empty() {
+            self.misses += 1;
+            if self.misses == 3 {
+                self.offset = 0.0;
+            }
+        } else {
+            self.misses = 0;
+        }
         self.lock_hold.step(!found.is_empty(), 1.0);
         self.scans += 1;
         for c in found {
@@ -76,22 +108,26 @@ impl UmtsReceiver {
                 self.rows.len() - 1
             });
             let r = &mut self.rows[i];
-            let learned = (c.info.mcc.is_some() && r.plmn.is_none())
-                || (c.info.cell_identity.is_some() && r.cell_id.is_none());
-            r.cfo = c.cfo_hz;
+            for tb in &c.blocks {
+                r.parser.feed(tb);
+            }
+            let info = &r.parser.info;
+            let learned = (info.mcc.is_some() && r.plmn.is_none())
+                || (info.cell_identity.is_some() && r.cell_id.is_none());
+            r.cfo = c.cfo_hz + self.offset;
             r.ec_io = c.ec_io_db;
             r.rscp = c.rscp_dbfs;
             r.frame_offset = c.frame_offset;
             r.scans += 1;
             r.bch_blocks += c.bch_blocks;
-            if c.info.mcc.is_some() {
-                r.plmn = c.info.mcc;
+            if info.mcc.is_some() {
+                r.plmn = info.mcc;
             }
-            if c.info.cell_identity.is_some() {
-                r.cell_id = c.info.cell_identity;
+            if info.cell_identity.is_some() {
+                r.cell_id = info.cell_identity;
             }
-            if !c.info.cn_domains.is_empty() {
-                r.core = cn_domains_text(&c.info.cn_domains);
+            if !info.cn_domains.is_empty() {
+                r.core = cn_domains_text(&info.cn_domains);
             }
             if is_new || learned {
                 let r = r.clone();
@@ -227,5 +263,7 @@ impl Receiver for UmtsReceiver {
     fn reset(&mut self) {
         self.buf.clear();
         self.skip = 0;
+        self.offset = 0.0;
+        self.misses = 0;
     }
 }

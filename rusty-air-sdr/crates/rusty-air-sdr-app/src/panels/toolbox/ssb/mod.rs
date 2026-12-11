@@ -6,7 +6,10 @@
 //! The finding and the grouping are in `rusty_air_sdr_tools::ssbconv`.
 //!
 //! An engine tap copies the source IQ into a bounded queue while "Find SSB
-//! conversations" is on; a worker thread feeds the scanner and the book.
+//! conversations" is on and the search is in use (`SsbPanel::in_use`: the
+//! window is open, or it listens or records by itself); a worker thread
+//! feeds the scanner and the book. A search that nobody looks at costs a
+//! large part of a processor core at a wide capture, so it does not run.
 //! When the worker falls behind, blocks are dropped (the radio never waits).
 //! Listen tunes the receiver to the conversation in USB or LSB.
 
@@ -29,11 +32,15 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender as Sender, TrySendError, sync_channel as bounded};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 /// Blocks in the queue between the tap and the worker.
 const QUEUE_BLOCKS: usize = 64;
 /// The most audio kept for one recorded conversation, seconds.
 const MAX_REC_SEC: f64 = 600.0;
+/// The window counts as open for this long after it was drawn (it is drawn
+/// with each frame, and a hidden app window draws two frames per second).
+const OPEN_FOR: Duration = Duration::from_secs(3);
 
 /// One block of source IQ.
 struct Block {
@@ -134,7 +141,8 @@ impl Tap for SsbTap {
         "ssb conversations"
     }
     fn wants(&self) -> TapMask {
-        TapMask::IQ
+        // off: the engine does not call the tap
+        if self.on.load(Ordering::Relaxed) { TapMask::IQ } else { TapMask::NONE }
     }
     fn event(&mut self, ev: &TapEvent<'_>, _ctx: &mut TapCtx) {
         let TapEvent::Iq { samples, tuning } = ev else { return };
@@ -244,6 +252,10 @@ pub(crate) struct SsbPanel {
     pub(super) v: View,
     pub(super) core: Shared,
     on: Arc<AtomicBool>,
+    /// When the window was drawn last (None: not in this run).
+    pub(super) drawn: Option<Instant>,
+    /// The search was in use at the last look (`in_use`).
+    used: bool,
     pub(super) auto: AutoListen,
     /// The conversation that the receiver is tuned to.
     pub(super) listening: Option<u32>,
@@ -262,7 +274,9 @@ impl SsbPanel {
             s: Saved::default(),
             v: View { timeline_hours: 1.0, ..View::default() },
             core: Arc::new(Mutex::new(Core::new(data_dir.join("ssb-conversations")))),
-            on: Arc::new(AtomicBool::new(true)),
+            on: Arc::new(AtomicBool::new(false)),
+            drawn: None,
+            used: false,
             auto: AutoListen::default(),
             listening: None,
             note: String::new(),
@@ -278,9 +292,16 @@ impl SsbPanel {
         if self.demo && d > 0.0 { d } else { now_unix() }
     }
 
+    /// Somebody uses the search: the window is open, or the panel listens
+    /// or records by itself (those work with the window closed).
+    pub(super) fn in_use(&self) -> bool {
+        self.drawn.is_some_and(|t| t.elapsed() < OPEN_FOR) || self.auto.enabled || self.s.auto_record || self.recording()
+    }
+
     /// Give the settings to the book and the scanner.
     pub(super) fn apply(&mut self) {
-        self.on.store(self.s.scan_on && !self.demo, Ordering::Relaxed);
+        self.used = self.in_use();
+        self.on.store(self.s.scan_on && !self.demo && self.used, Ordering::Relaxed);
         let mut c = lock(&self.core);
         let mut bo = c.book.o;
         bo.conversation_gap_sec = if self.demo { 10.0 } else { self.s.gap_sec.clamp(5.0, 300.0) };
@@ -385,6 +406,10 @@ impl Panel for SsbPanel {
         }
     }
     fn tick(&mut self, cx: &mut PanelCtx<'_>) {
+        // the window closed, or the last recording ended: the search stops
+        if self.in_use() != self.used {
+            self.apply();
+        }
         let now = self.now();
         let want = {
             let c = lock(&self.core);
@@ -398,6 +423,10 @@ impl Panel for SsbPanel {
         }
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
+        self.drawn = Some(Instant::now());
+        if !self.used {
+            self.apply();
+        }
         self.draw(ui, cx);
     }
     fn recording(&self) -> bool {

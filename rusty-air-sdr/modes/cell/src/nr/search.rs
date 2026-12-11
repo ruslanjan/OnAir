@@ -355,5 +355,7 @@ fn dmrs_metric(s: &Ssb, pci: usize, issb: usize) -> f32 {
     m
 }
 
+mod blind;
 mod decode;
+pub use blind::blind_offsets;
 pub use decode::*;

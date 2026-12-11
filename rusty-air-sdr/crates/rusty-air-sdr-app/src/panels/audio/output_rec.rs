@@ -217,6 +217,13 @@ impl RecorderPanel {
     /// `live`: the Audio cleanup settings of the mode ("Record the cleaned
     /// sound" of the pop-up); the recorder's own clean-up goes first.
     pub(super) fn start_audio(&mut self, mode: &str, freq: f64, live: &CleanupSettings) {
+        let moved = match ready_dir(&mut self.s.dir, "Recordings") {
+            Ok(m) => m,
+            Err(e) => {
+                self.error = e;
+                return;
+            }
+        };
         let p = Path::new(&self.s.dir).join(audio_file_name(mode, freq, Utc::now()));
         let mut o = AudioRecOptions {
             gated: self.s.gated,
@@ -230,7 +237,7 @@ impl RecorderPanel {
         if o.cleanup.is_none() {
             o = o.with_cleanup(live);
         }
-        self.error = self.audio.start(&p, o).err().unwrap_or_default();
+        self.error = self.audio.start(&p, o).err().or(moved).unwrap_or_default();
         self.started = (mode.to_owned(), freq);
         if let Some(c) = &self.captions {
             c.record_start();
@@ -251,6 +258,13 @@ impl RecorderPanel {
     }
 
     pub(super) fn start_iq(&mut self, cx: &PanelCtx<'_>) {
+        let moved = match ready_dir(&mut self.s.dir, "Recordings") {
+            Ok(m) => m,
+            Err(e) => {
+                self.error = e;
+                return;
+            }
+        };
         let f = iq_format(&self.s.iq_format);
         let rate = cx.snapshot.sample_rate;
         let st = cx.station;
@@ -274,7 +288,7 @@ impl RecorderPanel {
             position: st.position,
             ..Default::default()
         };
-        self.error = self.iq.start(&p, o).err().unwrap_or_default();
+        self.error = self.iq.start(&p, o).err().or(moved).unwrap_or_default();
     }
 }
 

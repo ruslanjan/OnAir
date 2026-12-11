@@ -62,12 +62,35 @@ struct Chan {
     peak_at: u64,
     peak_end: u64,
     peak_d: (f64, f64),
+    /// The training sequence of the find fits the mirrored spectrum (I and Q swapped).
+    peak_mirror: bool,
     state: u8,
     b_at: u64,
     b_cfo: f64,
+    /// The burst is read mirrored.
+    b_mirror: bool,
     b_need: u64,
     b_syms: usize,
     info: ChanInfo,
+}
+
+/// How well the 16 samples `s` (mean power `e`) fit the training sequence, as it is and mirrored (I and Q swapped:
+/// every phase step turned round): the better fit, the sum of its phase steps and whether it is the mirrored one.
+fn preamble_fit(s: &[Complex32; PRE], e: f64) -> (f32, (f64, f64), bool) {
+    let mut best = (0.0f32, (0.0, 0.0), false);
+    for flip in [false, true] {
+        let mut d = Complex32::default();
+        for q in 0..PRE - 1 {
+            let dp = (PREAMBLE[q + 1] as f32 - PREAMBLE[q] as f32) * std::f32::consts::FRAC_PI_4;
+            let p = s[q + 1] * s[q].conj() * Complex32::new(dp.cos(), -dp.sin());
+            d += if flip { p.conj() * Complex32::new(dp.cos(), -dp.sin()).powi(2) } else { p };
+        }
+        let m = (f64::from(d.norm()) / (e * (PRE - 1) as f64)) as f32;
+        if m > best.0 {
+            best = (m, (f64::from(d.re), f64::from(d.im)), flip);
+        }
+    }
+    best
 }
 
 struct DemodOut {

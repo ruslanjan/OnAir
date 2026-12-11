@@ -70,6 +70,8 @@ struct Ph {
     hi: usize,
     active: bool,
     dc: f32,
+    /// -1 when the batch is read turned over (a mirrored spectrum).
+    sign: f32,
     nsym: u32,
     words_done: i32,
     cur: u32,

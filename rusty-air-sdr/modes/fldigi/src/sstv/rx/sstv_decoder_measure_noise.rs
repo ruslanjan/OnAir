@@ -319,9 +319,7 @@ impl SstvDecoder {
         }
         self.dirty = false;
         self.vis_idle();
-        self.events.clear();
-        self.pulse_lens.clear();
-        self.in_pulse = false;
+        self.pulses.iter_mut().for_each(PulseLog::clear);
     }
 
     pub fn snapshot(&self, complete: bool) -> SstvImage {

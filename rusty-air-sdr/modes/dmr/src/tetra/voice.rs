@@ -12,16 +12,23 @@
 //!  3. A speech frame is never stored.
 //!
 //! One timeslot is played at a time: the first one with clear voice (or the one the user chose). Its TDMA frames go to
-//! the codec in the order of the air, and a frame without a clear traffic burst (a pause, a stolen half slot, a weak
-//! burst) gives 60 ms of silence, so the pauses keep their length. The receiver decodes a block of 48 slots at a
-//! time, so the sound comes in pieces of about 0.7 s; `Voice` gives it out at the speed of the input samples.
+//! the codec in the order of the air, and each frame gives 60 ms of sound, so the pauses keep their length:
+//!  - a frame of a slot that has no traffic (a pause) gives silence;
+//!  - a frame that was lost inside speech (the network took the burst for signalling, the burst failed its check or
+//!    was not received) is concealed: voiced sound before it is repeated and fades out (`CallVoice::conceal`);
+//!  - the network often takes only the first half of a burst. The second half then holds one speech frame
+//!    (`Slot::Half`): 30 ms are concealed and 30 ms are speech. Without this the speech broke up on a strong signal.
+//!
+//! The receiver decodes a block of 48 slots at a time, so the sound comes in pieces of about 0.7 s; `Voice` gives
+//! it out at the speed of the input samples.
 
 use super::phy::descramble;
-use super::traffic::{BURST_BITS, FRAME_BITS, decode_tch_s};
+use super::traffic::{BURST_BITS, FRAME_BITS, HALF_BITS, decode_tch_s, decode_tch_s_half};
 use rusty_air_sdr_core::AudioBlock;
 use rusty_air_sdr_core::codec::CallVoice;
-use rusty_air_sdr_tetra::abi::CallInfo;
 use std::collections::VecDeque;
+
+pub use super::calls::CallTracker;
 
 /// The audio rate of the TETRA voice (the codec's own rate).
 pub const AUDIO_RATE: u32 = 8000;
@@ -33,15 +40,19 @@ const SPEECH_FRAMES: i64 = 60 * 17;
 const MAX_LOST: i64 = 34;
 /// Silence in front of the sound that starts from a quiet output (the pieces differ in length by one burst).
 const LEAD_SEC: f64 = 0.15;
+/// Sound that starts must last this long: the next piece comes one block (48 slots, 0.68 s) later. The first piece of
+/// a call can hold only one burst; without more silence in front, the output ran empty and the call got a hole.
+const START_SEC: f64 = 0.8;
 /// A followed timeslot without clear voice for this long is left.
 const QUIET_SEC: f64 = 1.5;
 /// A burst of a call whose encryption state is not known yet waits this long for the set-up PDU.
 const PENDING_SEC: f64 = 2.0;
 
-/// A traffic burst that waits for the encryption state of its call (soft bits as received, not decoded).
+/// A traffic burst (or the speech half of one) that waits for the encryption state of its call (soft bits as
+/// received, not decoded).
 struct Waiting {
     speech: i64,
-    bits: [f32; BURST_BITS],
+    bits: Vec<f32>,
     now: f64,
 }
 
@@ -85,111 +96,18 @@ pub fn verdict(e: CallEncryption, play_unknown: bool) -> Verdict {
     }
 }
 
-#[derive(Clone, Copy, Default)]
-struct Entry {
-    valid: bool,
-    call_id: i32,
-    /// 0 clear, 1 encrypted, -1 not stated.
-    enc: i32,
-    enc_seen: bool,
-    t: f64,
-}
-
-/// The encryption state of the call in each downlink timeslot, from the call set-up PDUs (EN 300 392-2 clause 14.7).
-/// A slot is clear only when a set-up PDU for the call in that slot said "clear" and the state is fresh. The call is
-/// tied to the slot through the channel allocation, and only when it names the carrier that is received.
-#[derive(Default)]
-pub struct CallTracker {
-    slot: [Entry; 4],
-    main_carrier: Option<i32>,
-}
-
-impl CallTracker {
-    /// The state is forgotten this long after the last PDU of the call.
-    pub const TTL_SEC: f64 = 20.0;
-
-    pub fn set_main_carrier(&mut self, c: i32) {
-        self.main_carrier = Some(c);
-    }
-
-    pub fn on_event(&mut self, e: &CallInfo, now: f64) {
-        match e.kind {
-            3 => {
-                for s in self.slot.iter_mut().filter(|s| s.call_id == e.call_id) {
-                    s.valid = false;
-                }
-            }
-            4 => {
-                // a talk spurt of a call already known: its state is kept as it is
-                for s in self.slot.iter_mut() {
-                    if s.valid && s.call_id == e.call_id {
-                        s.t = now;
-                    }
-                }
-            }
-            1 | 2 => {
-                if self.main_carrier != Some(e.carrier) || e.slots <= 0 {
-                    return;
-                }
-                for tn in 1..=4 {
-                    if e.slots & (1 << (4 - tn)) == 0 {
-                        continue;
-                    }
-                    let s = &mut self.slot[tn - 1];
-                    if s.valid && s.call_id == e.call_id {
-                        // "encrypted" is believed only after two messages in a row (one bad PDU must not mute a
-                        // clear call); "clear" is accepted at once; "not stated" changes nothing
-                        if e.enc == 1 {
-                            if s.enc_seen {
-                                s.enc = 1;
-                            }
-                            s.enc_seen = true;
-                        } else if e.enc == 0 {
-                            s.enc = 0;
-                            s.enc_seen = false;
-                        }
-                        s.t = now;
-                    } else {
-                        *s = Entry {
-                            valid: true,
-                            call_id: e.call_id,
-                            enc: if e.enc == 0 { 0 } else { -1 },
-                            enc_seen: e.enc == 1,
-                            t: now,
-                        };
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn fresh(&self, tn: usize, now: f64) -> Option<&Entry> {
-        let s = self.slot.get(tn.wrapping_sub(1))?;
-        (s.valid && now - s.t <= Self::TTL_SEC && now >= s.t).then_some(s)
-    }
-
-    pub fn slot_state(&self, tn: usize, now: f64) -> CallEncryption {
-        match self.fresh(tn, now) {
-            Some(s) if s.enc >= 0 => CallEncryption {
-                known: true,
-                enc: s.enc == 1,
-            },
-            // one "encrypted" message is not yet believed, but such a call is not played as "unknown" either
-            Some(s) if s.enc_seen => CallEncryption {
-                known: false,
-                enc: true,
-            },
-            _ => CallEncryption::default(),
-        }
-    }
-
-    /// The call identifier of the clear call in the slot.
-    pub fn slot_call(&self, tn: usize, now: f64) -> Option<i32> {
-        self.fresh(tn, now)
-            .filter(|s| s.enc == 0)
-            .map(|s| s.call_id)
-    }
+/// What one TDMA frame of a timeslot holds.
+#[derive(Clone, Copy)]
+pub enum Slot<'a> {
+    /// A traffic burst: its 432 soft bits, still scrambled.
+    Traffic(&'a [f32]),
+    /// A traffic burst whose first half slot the network took for signalling: the 216 soft bits of its second half
+    /// (one speech frame), still scrambled.
+    Half(&'a [f32]),
+    /// The slot is in traffic use, but the network took this burst for signalling.
+    Stolen,
+    /// No traffic in the slot.
+    Idle,
 }
 
 /// What happened to the followed stream, for the decodes list.
@@ -276,9 +194,8 @@ impl Voice {
     }
 
     /// One TDMA frame (1 to 17 of the multiframe) of timeslot `tn`, in the order of the air. `speech` is its speech
-    /// frame index in the hyperframe; `burst` the 432 soft bits of its traffic burst (still scrambled) or None when
-    /// the slot held no traffic burst; `enc` the encryption state of the call in the slot. The verdict is taken
-    /// first: only a burst that passed is descrambled and decoded.
+    /// frame index in the hyperframe; `slot` what the frame holds; `enc` the encryption state of the call in the
+    /// slot. The verdict is taken first: only a burst that passed is descrambled and decoded.
     ///
     /// The set-up PDU of a call is repeated during the call, so the first bursts often come before the state is
     /// known. Such bursts wait (not decoded, at most `PENDING_SEC`) and are played when the set-up says "clear";
@@ -287,18 +204,26 @@ impl Voice {
         &mut self,
         tn: usize,
         speech: i64,
-        burst: Option<&[f32]>,
+        slot: Slot,
         enc: CallEncryption,
         scr: u32,
         now: f64,
     ) -> Option<VoiceEvent> {
         let mut ev = None;
+        let (burst, stolen) = match slot {
+            Slot::Traffic(b) => (Some(&b[..BURST_BITS]), false),
+            Slot::Half(b) => (Some(&b[..HALF_BITS]), false),
+            Slot::Stolen => (None, true),
+            Slot::Idle => (None, false),
+        };
         let v = burst.map(|_| verdict(enc, self.play_unknown));
         if let Some(v) = v {
             self.last_verdict = Some(v);
         }
         let passed = v == Some(Verdict::Passed);
-        let wanted = self.want_tn == 0 || self.want_tn == tn;
+        // A timeslot is not taken on a half burst: a call often ends with some (the last speech frames and, in the
+        // first half slots, the message that the transmission ended).
+        let wanted = (self.want_tn == 0 || self.want_tn == tn) && !matches!(slot, Slot::Half(_));
         let wait = self.pending.get_mut(tn.wrapping_sub(1))?;
         while wait.front().is_some_and(|w| now - w.now > PENDING_SEC) {
             wait.pop_front();
@@ -306,8 +231,7 @@ impl Voice {
         }
         match (v, burst) {
             (Some(Verdict::Unknown), Some(b)) if !enc.enc && self.tn == 0 && wanted => {
-                let mut bits = [0f32; BURST_BITS];
-                bits.copy_from_slice(&b[..BURST_BITS]);
+                let bits = b.to_vec();
                 wait.push_back(Waiting { speech, bits, now });
             }
             (Some(Verdict::Unknown), _) => self.refused += 1,
@@ -325,26 +249,29 @@ impl Voice {
             self.call_frames = 0;
             ev = Some(VoiceEvent::Start { tn });
             for w in &held {
-                self.play(w.speech, Some(&w.bits), scr, w.now);
+                self.play(w.speech, Some(&w.bits), false, scr, w.now);
             }
         }
         if self.tn == tn {
-            self.play(speech, burst.filter(|_| passed), scr, now);
+            self.play(speech, burst.filter(|_| passed), stolen, scr, now);
         }
         ev
     }
 
-    /// One frame of the followed timeslot: `burst` is a clear traffic burst, or None (60 ms of silence).
-    fn play(&mut self, speech: i64, burst: Option<&[f32]>, scr: u32, now: f64) {
+    /// One frame of the followed timeslot: `burst` is a clear traffic burst (432 bits) or its second half (216 bits:
+    /// the first 30 ms were lost), or None. Without a burst, `lost` says that speech was lost (60 ms of concealment),
+    /// else the frame is a pause (60 ms of silence).
+    fn play(&mut self, speech: i64, burst: Option<&[f32]>, mut lost: bool, scr: u32, now: f64) {
         if self.next >= 0 {
             let back = (self.next - speech).rem_euclid(SPEECH_FRAMES);
             if back > 0 && back <= MAX_LOST {
                 return; // this frame was already played
             }
-            let lost = (speech - self.next).rem_euclid(SPEECH_FRAMES);
-            if lost <= MAX_LOST && !self.codec.missing() {
-                for _ in 0..lost {
-                    self.codec.silence(BURST_MS);
+            // frames that were not received at all
+            let gap = (speech - self.next).rem_euclid(SPEECH_FRAMES);
+            if gap <= MAX_LOST && !self.codec.missing() {
+                for _ in 0..gap {
+                    self.codec.conceal(BURST_MS);
                 }
             }
         }
@@ -352,12 +279,20 @@ impl Voice {
         let mut spoke = false;
         if let Some(b) = burst {
             self.last_clear = now;
-            let mut l = [0f32; BURST_BITS];
-            l.copy_from_slice(&b[..BURST_BITS]);
+            let mut l = b.to_vec();
             descramble(&mut l, scr);
-            match decode_tch_s(&l) {
+            let half = l.len() == HALF_BITS;
+            let frames = if half {
+                decode_tch_s_half(&l)
+            } else {
+                decode_tch_s(&l)
+            };
+            match frames {
                 Some(fr) => {
                     spoke = true;
+                    if half && !self.codec.missing() {
+                        self.codec.conceal(BURST_MS / 2);
+                    }
                     for f in fr.chunks(FRAME_BITS) {
                         if self.codec.frame(f) {
                             self.frames += 1;
@@ -367,11 +302,18 @@ impl Voice {
                         }
                     }
                 }
-                None => self.crc_bad += 1,
+                None => {
+                    self.crc_bad += 1;
+                    lost = true;
+                }
             }
         }
         if !spoke && !self.codec.missing() {
-            self.codec.silence(BURST_MS);
+            if lost {
+                self.codec.conceal(BURST_MS);
+            } else {
+                self.codec.silence(BURST_MS);
+            }
         }
         if let Some(a) = self.codec.take_audio() {
             self.queue.extend(a.samples);
@@ -410,7 +352,9 @@ impl Voice {
             }
             self.playing = true;
             self.credit = 0.0;
-            let lead = (LEAD_SEC * f64::from(AUDIO_RATE)) as usize;
+            let rate = f64::from(AUDIO_RATE);
+            let fill = (START_SEC * rate) as usize;
+            let lead = ((LEAD_SEC * rate) as usize).max(fill.saturating_sub(self.queue.len()));
             for _ in 0..lead {
                 self.queue.push_front(0.0);
             }
@@ -443,48 +387,5 @@ impl Voice {
             samples: self.queue.drain(..).collect(),
         });
         (ev, a)
-    }
-}
-
-/// Joins the MAC-RESOURCE fragment, the MAC-FRAGs and the MAC-END of one timeslot into the whole TL-SDU.
-#[derive(Default)]
-pub struct FragReassembler {
-    active: bool,
-    have: Vec<u8>,
-    meta: (i32, i32, i32),
-    count: u32,
-}
-
-impl FragReassembler {
-    /// `kind`: 1 the start, 2 a MAC-FRAG, 3 the MAC-END; `meta`: the address, the slots and the carrier of the
-    /// start. Returns the TL-SDU and the start's `meta` when the last piece arrives.
-    pub fn feed(
-        &mut self,
-        kind: i32,
-        bits: &[u8],
-        meta: (i32, i32, i32),
-    ) -> Option<(Vec<u8>, (i32, i32, i32))> {
-        if kind == 1 {
-            self.active = true;
-            self.have = bits.to_vec();
-            self.meta = meta;
-            self.count = 1;
-            return None;
-        }
-        if !(kind == 2 || kind == 3) || !self.active {
-            return None;
-        }
-        self.count += 1;
-        if self.count > 40 || self.have.len() + bits.len() > 8192 {
-            self.active = false;
-            self.have.clear();
-            return None;
-        }
-        self.have.extend_from_slice(bits);
-        if kind == 2 {
-            return None;
-        }
-        self.active = false;
-        Some((std::mem::take(&mut self.have), self.meta))
     }
 }

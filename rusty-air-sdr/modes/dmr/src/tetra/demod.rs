@@ -205,6 +205,8 @@ pub(super) struct BlockOut {
     pub cfo_hz: f64,
     pub slots: usize,
     pub snr_db: Option<f32>,
+    /// The block was read mirrored (`cfo_hz` is of the signal as received all the same).
+    pub mirrored: bool,
 }
 
 /// One slot of a block: its first sample in the block, the burst type and the 510 soft bits (> 0 is a 1) of the
@@ -222,19 +224,44 @@ pub(super) struct SlotBits {
 /// Symbols of the neighbour slots that the coherent detector sees on each side of a slot.
 pub(super) const GUARD: i64 = 24;
 
-/// Demodulates one block. `x` and `y` are work buffers kept by the caller.
+/// The training sequence scores folded over the slot length: the best sample of the slot and its score.
+fn fold_peak(dd: &[Complex32], s0: i64, m: i64) -> (usize, f32) {
+    let mut fold = vec![0f32; SLOT_SAMPLES];
+    for k in 0..m {
+        for (ph, f) in fold.iter_mut().enumerate() {
+            *f += fit_slot(dd, s0 + k * SLOT_SAMPLES as i64 + ph as i64).total;
+        }
+    }
+    let phase = (0..SLOT_SAMPLES)
+        .max_by(|&a, &b| fold[a].total_cmp(&fold[b]))
+        .unwrap_or(0);
+    (phase, fold[phase])
+}
+
+/// How much better the training sequences must fit the mirrored spectrum than the spectrum as it is read now before
+/// the reading is turned (noise fits both alike).
+const MIRROR_WIN: f32 = 1.3;
+
+/// Demodulates one block. `x` and `y` are work buffers kept by the caller. `mirrored`: the spectrum is read mirrored
+/// (I and Q swapped by the radio or in a recording, which turns every phase step of pi/4-DQPSK round); the block turns
+/// the reading when its training sequences fit the other way round clearly better.
 pub(super) fn demod_block(
     buf: &[Complex32],
     h: &[f32],
     x: &mut Vec<Complex32>,
     y: &mut Vec<Complex32>,
     coh: &mut Coherent,
+    mirrored: &mut bool,
 ) -> (BlockOut, Vec<SlotBits>) {
     let mut res = BlockOut::default();
     let mut infos: Vec<SlotBits> = Vec::new();
     let n = buf.len();
     x.clear();
-    x.extend_from_slice(buf);
+    if *mirrored {
+        x.extend(buf.iter().map(|v| v.conj()));
+    } else {
+        x.extend_from_slice(buf);
+    }
     // A radio's DC spike on a carrier at the centre pulls the fourth-power frequency estimate off and no slot is
     // found. pi/4-DQPSK has no component at 0 Hz, so the mean of the block is removed.
     if n > 0 {
@@ -261,16 +288,19 @@ pub(super) fn demod_block(
         return (res, infos);
     }
     let m = (avail / SLOT_SAMPLES as i64).min(24);
-    let mut fold = vec![0f32; SLOT_SAMPLES];
-    for k in 0..m {
-        for (ph, f) in fold.iter_mut().enumerate() {
-            *f += fit_slot(&dd, s0 + k * SLOT_SAMPLES as i64 + ph as i64).total;
-        }
+    let (mut phase, mut peak) = fold_peak(&dd, s0, m);
+    let flipped: Vec<Complex32> = dd.iter().map(|v| v.conj()).collect();
+    let (phase2, peak2) = fold_peak(&flipped, s0, m);
+    if peak2 > peak * MIRROR_WIN && peak2 / (m as f32) >= 1.0 {
+        // the filters are real: the filtered mirrored block is the mirrored filtered one
+        *mirrored = !*mirrored;
+        dd = flipped;
+        y.iter_mut().for_each(|v| *v = v.conj());
+        res.cfo_hz = -res.cfo_hz;
+        (phase, peak) = (phase2, peak2);
     }
-    let phase = (0..SLOT_SAMPLES)
-        .max_by(|&a, &b| fold[a].total_cmp(&fold[b]))
-        .unwrap_or(0);
-    if fold[phase] / (m as f32) < 1.0 {
+    res.mirrored = *mirrored;
+    if peak / (m as f32) < 1.0 {
         return (res, infos);
     }
     res.tetra = true;
@@ -423,6 +453,9 @@ pub(super) fn demod_block(
     if !infos.is_empty() && snr_sum > 0.0 {
         let per_symbol = snr_sum / infos.len() as f64;
         res.snr_db = Some((10.0 * (per_symbol * SYM_RATE / 25_000.0).log10()) as f32);
+    }
+    if *mirrored {
+        res.cfo_hz = -res.cfo_hz;
     }
     (res, infos)
 }

@@ -328,6 +328,12 @@ impl TetraReceiver {
             );
         }
         kv("Voice", self.voice.status());
+        if self.mirrored {
+            kv(
+                "Spectrum",
+                "mirrored (I/Q swapped): read turned over".into(),
+            );
+        }
         if self.voice.frames + self.voice.crc_bad + self.voice.refused > 0 {
             kv(
                 "Speech frames / bad bursts / not clear",

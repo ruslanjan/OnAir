@@ -17,6 +17,7 @@ impl Inst {
             abs_sum: 0.0,
             parity_bad: 0,
             tries: 0,
+            gone_bytes: 0,
             budget: 0,
             lvl_sum: 0.0,
             lvl_n: 0,

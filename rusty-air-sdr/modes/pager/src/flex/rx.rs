@@ -33,6 +33,10 @@ const DOUBT_TEXT: f32 = 1.5;
 /// Soft repair of the FIW, BIW and address words: only bits nearer the threshold than 0.6 of the outer amplitude.
 const DOUBT: f32 = 0.6;
 const MARKER: u32 = super::signal::MARKER;
+/// Bit errors allowed in the 32-bit marker. Four, not three: the first frame after a transmitter keys up has its sync 1 bent by
+/// the carrier settling (seen on an off-air 6400/4 recording, where a fourth error cost the frame from about 40 dB SNR down). The
+/// sync code, its complement and the FIW checks reject a wrong lock.
+const MARKER_ERRORS: u32 = 4;
 
 /// Soft-decision repair of a code word (Chase): when the BCH code cannot repair the hard decisions, flip each combination of up to three of
 /// the six least reliable bits and repair again. Of the code words found, the one whose changed bits are the least reliable wins; it must
@@ -116,6 +120,10 @@ struct Lock {
     cnt: usize,
     acc: u32,
     rel: [f32; 32],
+    /// Sums of the straight-line fit of the known symbols after the marker (see `fit_known`): direction d, value x, d*d, d*x, count;
+    /// and the number of them on the wrong side of the centre.
+    fit: [f64; 5],
+    fit_wrong: u32,
     sx: f64,
     sa: f64,
     sn: usize,
@@ -212,9 +220,9 @@ impl FlexReceiver {
             word = (word << 1) | u32::from(xk < mean);
         }
         let mism = (word ^ MARKER).count_ones();
-        let pol = if mism <= 3 {
+        let pol = if mism <= MARKER_ERRORS {
             1.0
-        } else if mism >= 29 {
+        } else if mism >= 32 - MARKER_ERRORS {
             -1.0
         } else {
             return None;
@@ -319,6 +327,8 @@ impl FlexReceiver {
             cnt: 0,
             acc: 0,
             rel: [0.0; 32],
+            fit: [0.0; 5],
+            fit_wrong: 0,
             sx: 0.0,
             sa: 0.0,
             sn: 0,
