@@ -288,6 +288,26 @@ pub fn low_mean(mut v: Vec<f32>, frac: f64) -> f32 {
     v[..k].iter().map(|&x| f64::from(x)).sum::<f64>() as f32 / k as f32
 }
 
+/// The noise of a bin is never taken as less than this part of the strongest signal of the spectrogram. With a strong
+/// signal and almost no noise (a test signal, a local station) the empty bins hold nothing but its leakage, and a sync
+/// score against that is as large beside the signal as on it.
+const NOISE_FLOOR: f32 = 1e-6;
+/// The most that one sync symbol counts for, as power over noise, when a sync score is checked for being the
+/// work of many symbols and not of a few.
+const SYNC_CLIP: f32 = 20.0;
+
+/// The power of the strongest cells of a spectrogram (the 99.9th percentile, of a sample of the cells).
+fn strongest(p: &[f32]) -> f32 {
+    let step = (p.len() / 200_000).max(1);
+    let mut v: Vec<f32> = p.iter().step_by(step).copied().filter(|x| x.is_finite()).collect();
+    if v.is_empty() {
+        return 0.0;
+    }
+    let k = ((v.len() - 1) as f64 * 0.999) as usize;
+    v.select_nth_unstable_by(k, |a, b| a.total_cmp(b));
+    v[k]
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Cand {
     pub bin: i64,
@@ -318,11 +338,12 @@ pub fn sync_scan(
     let nbins = sg.n_bins;
     let mut inv = vec![0f32; nbins];
     let mut col = vec![0f32; sg.frames];
+    let floor = NOISE_FLOOR * strongest(&sg.p);
     for b in 0..nbins {
         for f in 0..sg.frames {
             col[f] = sg.p[f * nbins + b];
         }
-        inv[b] = 1.0 / (low_mean(col.clone(), 0.5) / 0.3069 + 1e-30);
+        inv[b] = 1.0 / ((low_mean(col.clone(), 0.5) / 0.3069).max(floor) + 1e-30);
     }
     let ns = sync_tone.iter().filter(|&&t| t >= 0).count();
     let max_tone = sync_tone.iter().copied().max().unwrap_or(-1).max(0) as i64;
@@ -336,6 +357,7 @@ pub fn sync_scan(
     let nb = nb as usize;
     let mut best = vec![-1e9f32; nb];
     let mut best_lag = vec![0usize; nb];
+    let mut best_few = vec![0f32; nb];
     let nsym = sync_tone.len();
     let syncs: Vec<(usize, i64)> = sync_tone
         .iter()
@@ -352,7 +374,7 @@ pub fn sync_scan(
                 continue;
             }
             for b in 0..nb {
-                let mut a = 0f64;
+                let (mut a, mut few) = (0f64, 0f64);
                 let mut ok = true;
                 for &(i, t) in &syncs {
                     let f = lag + fps * i;
@@ -361,7 +383,9 @@ pub fn sync_scan(
                         ok = false;
                         break;
                     }
-                    a += f64::from(sg.p[f * nbins + bb as usize] * inv[bb as usize]);
+                    let r = sg.p[f * nbins + bb as usize] * inv[bb as usize];
+                    a += f64::from(r);
+                    few += f64::from(r.min(SYNC_CLIP));
                 }
                 if !ok {
                     continue;
@@ -370,8 +394,46 @@ pub fn sync_scan(
                 if sc > best[b] {
                     best[b] = sc;
                     best_lag[b] = lag;
+                    best_few[b] = (few / ns as f64 - 1.0) as f32;
                 }
             }
+        }
+    }
+    // Beside a strong signal the noise of an empty bin is almost nothing, and the keying sidebands and the data
+    // symbols of that signal give the bins around it scores far above the score of its own sync tone. Two checks
+    // tell a sync pattern from them: the score must be the work of many sync positions and not of a few, and the
+    // sync positions must hold more power than the other symbols of the same bins.
+    for b in 0..nb {
+        if best[b] < min_score {
+            continue;
+        }
+        let (mut on, mut off, mut n_off) = (0f64, 0f64, 0usize);
+        for &(i, t) in &syncs {
+            let bb = (b as i64 + t * mult) as usize;
+            on += f64::from(sg.p[(best_lag[b] + fps * i) * nbins + bb]);
+        }
+        let mut tones: Vec<i64> = syncs.iter().map(|&(_, t)| t).collect();
+        tones.sort_unstable();
+        tones.dedup();
+        for &t in &tones {
+            let bb = (b as i64 + t * mult) as usize;
+            for j in 0..nsym {
+                let f = best_lag[b] + fps * j;
+                if i64::from(sync_tone[j]) != t && f < sg.frames {
+                    off += f64::from(sg.p[f * nbins + bb]);
+                    n_off += 1;
+                }
+            }
+        }
+        let contrast = if n_off == 0 { f64::MAX } else { on / ns as f64 / (off / n_off as f64 + 1e-30) - 1.0 };
+        let many = best_few[b] >= 0.6 * best[b].min(SYNC_CLIP - 1.0);
+        if !many || contrast < 0.5 * f64::from(min_score) {
+            // not a candidate, and nothing that a real peak beside it has to stand out from
+            best[b] = 0.0;
+        } else if best[b] > best_few[b] {
+            // a strong signal: the bins are ranked by the limited score (its sidebands have less of it than its
+            // sync tone), and bins with the same limited score by the full one
+            best[b] = best_few[b] + 0.01 * (1.0 + best[b] - best_few[b]).ln();
         }
     }
     // against broadband events: a peak must stand out from the bins around it

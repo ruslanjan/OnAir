@@ -183,6 +183,23 @@ impl Receiver for WsjtRx {
     }
 
     fn set_param(&mut self, key: &str, value: &str) -> Result<()> {
+        if key == "stream_utc" {
+            // not a setting of the panel: a tool or a file reader says when sample 0 was (UTC seconds), and the slots
+            // are counted from there instead of from the computer's clock
+            let t = value
+                .trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|t| t.is_finite() && *t >= 0.0);
+            let Some(t) = t else {
+                return Err(Error::Format(format!(
+                    "\"{value}\": the UTC time of the first sample, in seconds"
+                )));
+            };
+            self.clock = SlotClock::StreamStart(t);
+            self.clear_stream();
+            return Ok(());
+        }
         let Some(p) = self.params().into_iter().find(|p| p.key == key) else {
             return Err(Error::Unsupported(format!("no setting \"{key}\"")));
         };

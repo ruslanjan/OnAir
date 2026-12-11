@@ -144,7 +144,9 @@ struct Rx {
 }
 
 impl Rx {
-    fn new(def: &ModeDef) -> Rx {
+    /// `start_utc`: when sample 0 of the signal was made. The test signal of a slot mode starts where the
+    /// computer's clock is in the slot, and the receiver must count its slots from the same time.
+    fn new(def: &ModeDef, start_utc: f64) -> Rx {
         let mut rx = (def.receiver)();
         rx.set_station(&Station::default());
         rx.set_tuning(def.info.default_frequency, 0.0);
@@ -156,6 +158,7 @@ impl Rx {
         let slots = rx.params().iter().any(stream_clock);
         if slots {
             let _ = rx.set_param("clock", "stream");
+            let _ = rx.set_param("stream_utc", &format!("{start_utc:.6}"));
         }
         Rx { rx, slots }
     }
@@ -186,8 +189,8 @@ impl Rx {
 
 /// Runs a new receiver over `signal` with noise of power `noise` per sample
 /// (0 = none) and gives what it decoded, the output of `flush` included.
-fn run(def: &ModeDef, signal: &[Complex32], noise: f32, seed: u64) -> Items {
-    let mut rx = Rx::new(def);
+fn run(def: &ModeDef, signal: &[Complex32], start_utc: f64, noise: f32, seed: u64) -> Items {
+    let mut rx = Rx::new(def, start_utc);
     let mut rng = Rng::new(seed);
     let amp = noise.sqrt();
     let block = block_len(def.info.sample_rate);
@@ -215,13 +218,18 @@ fn block_len(rate: f64) -> usize {
 
 /// The clean test signal: long enough for `WANT_ITEMS` decodes (or
 /// `WANT_WORDS` words), within the limits of time, memory and processor time.
-/// Gives the samples and true when the processor budget ended the run.
-fn clean_signal(def: &ModeDef, opts: &Opts) -> Option<(Vec<Complex32>, bool)> {
+/// Gives the samples, true when the processor budget ended the run, and the time (UTC seconds) at which the
+/// generator was made, which is the time of sample 0.
+fn clean_signal(def: &ModeDef, opts: &Opts) -> Option<(Vec<Complex32>, bool, f64)> {
+    let start_utc = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
     let mut generator = (def.generator?)();
-    let mut rx = Rx::new(def);
+    let mut rx = Rx::new(def, start_utc);
+    // a slot mode gives nothing until a whole slot of one or two minutes has passed, and then all its stations
+    // at once: it gets twice the signal and ten times the processor time
+    let (more_secs, more_cpu) = if rx.slots { (2.0, 10.0) } else { (1.0, 1.0) };
     let rate = def.info.sample_rate;
     let block = block_len(rate);
-    let limit = ((opts.max_secs * rate) as usize).min(MAX_SAMPLES);
+    let limit = ((opts.max_secs * more_secs * rate) as usize).min(MAX_SAMPLES);
     let mut signal: Vec<Complex32> = Vec::new();
     let mut items = Items::default();
     let mut enough_at: Option<usize> = None;
@@ -239,12 +247,12 @@ fn clean_signal(def: &ModeDef, opts: &Opts) -> Option<(Vec<Complex32>, bool)> {
         if enough_at.is_some_and(|n| signal.len() >= n + n / 8 + block) {
             break;
         }
-        if start.elapsed().as_secs_f64() > opts.cpu_budget {
+        if start.elapsed().as_secs_f64() > opts.cpu_budget * more_cpu {
             out_of_time = true;
             break;
         }
     }
-    Some((signal, out_of_time))
+    Some((signal, out_of_time, start_utc))
 }
 
 /// The mean power of the samples where the signal is on, and the fraction of
@@ -285,6 +293,8 @@ struct Point {
 struct Bench<'a> {
     def: &'a ModeDef,
     signal: &'a [Complex32],
+    /// The time of sample 0 (UTC seconds), for the receivers that count time slots.
+    start_utc: f64,
     clean: &'a Items,
     text: bool,
     /// Noise power per sample for 0 dB SNR in the channel width.
@@ -308,7 +318,7 @@ impl Bench<'_> {
         let mut each = vec![0.0; self.names.len()];
         for t in 0..trials {
             let seed = (snr_db * 16.0) as i64 as u64 ^ ((t as u64 + 1) << 32);
-            let got = run(self.def, self.signal, noise, seed);
+            let got = run(self.def, self.signal, self.start_utc, noise, seed);
             m += matched(got.of(self.text), clean) as f64 / n;
             c += total(got.of(self.text)) as f64 / n;
             for (e, name) in each.iter_mut().zip(&self.names) {
@@ -338,12 +348,12 @@ pub fn measure(def: &ModeDef, opts: &Opts) -> Value {
 fn measure_inner(def: &ModeDef, opts: &Opts) -> Value {
     let info = &def.info;
     let started = Instant::now();
-    let Some((signal, out_of_time)) = clean_signal(def, opts) else {
+    let Some((signal, out_of_time, start_utc)) = clean_signal(def, opts) else {
         return json!({"status": "no_generator"});
     };
     let secs = signal.len() as f64 / info.sample_rate;
     let t0 = Instant::now();
-    let clean = run(def, &signal, 0.0, 0);
+    let clean = run(def, &signal, start_utc, 0.0, 0);
     let run_cpu = t0.elapsed().as_secs_f64();
     let (n_dec, n_words) = (total(&clean.decodes), total(&clean.words));
     let text = n_dec < MIN_ITEMS && n_words >= WANT_WORDS / 2;
@@ -375,7 +385,7 @@ fn measure_inner(def: &ModeDef, opts: &Opts) -> Value {
         names.clear();
     }
     let deadline = started + Duration::from_secs_f64(opts.mode_secs);
-    let bench = Bench { def, signal: &signal, clean: &clean, text, noise_0db: power * info.sample_rate / width, names, deadline };
+    let bench = Bench { def, signal: &signal, start_utc, clean: &clean, text, noise_0db: power * info.sample_rate / width, names, deadline };
     let n_clean = if text { n_words } else { n_dec };
 
     // coarse: one run each 6 dB from the top, until the receiver has been deaf for two points

@@ -302,6 +302,10 @@ pub fn decode(s: &Slot) -> Vec<FtxDecode> {
     let bin_hi = (N as i64 / 2 - 2).min(f_max_bin + 66 * mult + 2);
     let st = sync_tones();
     let mut seen = HashSet::new();
+    // The sync tones of the signals decoded so far. What is left of a decoded signal after it is taken out still
+    // syncs, on its own frequency and one tone beside it, and one tone off the symbols are close to another
+    // codeword: nothing within three tones of a decoded signal is tried again.
+    let mut decoded: Vec<f64> = Vec::new();
     for pass in 0..3 {
         let sg = dsp::spectrogram(&y, N, HOP, bin_lo, bin_hi, true);
         if sg.frames < 4 * 125 + 1 {
@@ -331,6 +335,9 @@ pub fn decode(s: &Slot) -> Vec<FtxDecode> {
         let mut found = false;
         for c in cands {
             let f = c.bin as f64 * df;
+            if decoded.iter().any(|d| (f - d).abs() < 6.5 * df * mult as f64) {
+                continue;
+            }
             if taken
                 .iter()
                 .any(|sp| f > sp.0 - 3.0 * df && f < sp.1 + 3.0 * df)
@@ -348,6 +355,7 @@ pub fn decode(s: &Slot) -> Vec<FtxDecode> {
                 dsp::subtract_tones(&mut y, RATE, ok.start, N, &fr);
             }
             taken.push((ok.freq, ok.freq + 66.0 * mult as f64 * df));
+            decoded.push(ok.freq);
             found = true;
             if !seen.insert(ok.d.msg.clone()) {
                 continue;
