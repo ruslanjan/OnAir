@@ -1,0 +1,29 @@
+[package]
+name = "rusty-air-sdr-store"
+description = "Results store: decode history, sessions, memories, band plans, presets, exports, backup, data packs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+crossbeam-channel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+directories.workspace = true
+log.workspace = true
+# Pure Rust (MIT OR Apache-2.0): checksums of the data packs and the backup zip.
+sha2.workspace = true
+crc32fast = "1.5.6"
+# The HTTPS fetcher of the data packs (feature "https"; as in rusty-air-sdr-geo).
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"], optional = true }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+
+[features]
+default = []
+https = ["dep:ureq", "dep:rustls"]
+
+[lints]
+workspace = true

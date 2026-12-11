@@ -1,0 +1,26 @@
+[package]
+name = "example-dmr"
+description = "Example RustyAirSDR plugin: the DMR receiver of the program as a plugin mode"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "GPL-3.0-or-later"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rusty-air-sdr-plugin-sdk = { path = "../sdk/rust" }
+# The receiver code. A plugin of your own has its own decoder here.
+rusty-air-sdr-core = { path = "../../crates/rusty-air-sdr-core" }
+rusty-air-sdr-mode-dmr = { path = "../../modes/dmr" }
+
+[profile.release]
+opt-level = 2
+lto = true
+strip = true
+panic = "abort"
+
+# Not a member of the workspace of the program: built for wasm32-unknown-unknown (see README.md).
+[workspace]

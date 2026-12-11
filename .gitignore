@@ -13,14 +13,14 @@ recordings/
 build-windows*/
 /release/
 build-packages-arm/
-# only at the root: the tracked assets/ folders of the crates (onair-rs/crates/*/assets) stay visible
+# only at the root: the tracked assets/ folders of the crates (rusty-air-sdr/crates/*/assets) stay visible
 /assets/
 
 # internal notes, not for the public repo
 FEATURES.md
 TASKS.md
 PROJECT_BRIEF.md
-# only at the root: onair-rs/docs and legacy/docs are tracked
+# only at the root: rusty-air-sdr/docs and legacy/docs are tracked
 /docs/
 laptop_brief.md
 laptop_prompt.md
@@ -45,11 +45,14 @@ legacy/sdk/rust/**/target/
 legacy/sdk/rust/**/Cargo.lock
 
 # Voice codec plug-ins are built by the user and never committed or shipped
+/rusty-air-sdr-codec-*
+*/rusty-air-sdr-codec-*
+*/rusty-air-sdr-codec-*.dylib
+*/rusty-air-sdr-codec-*.so
+*/rusty-air-sdr-codec-*.dll
+# the codec file names of OnAir SDR, still loaded
 /onair-codec-*
 */onair-codec-*
-*/onair-codec-*.dylib
-*/onair-codec-*.so
-*/onair-codec-*.dll
 
 # agents' CI watch logs
 .ci*.log

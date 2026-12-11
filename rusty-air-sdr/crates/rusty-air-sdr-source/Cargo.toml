@@ -1,0 +1,18 @@
+[package]
+name = "rusty-air-sdr-source"
+description = "Sample sources: IQ files, SigMF, rtl_tcp, test signals"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+log.workspace = true
+serde_json.workspace = true
+rusty_air_sdr_usb.workspace = true
+nusb.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "rusty_air_sdr_tetra"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "RustyAirSDR TETRA network information layer (ETSI EN 300 392-2)"
+
+[dependencies]
+rusty_air_sdr_common = { path = "../rusty_air_sdr_common" }

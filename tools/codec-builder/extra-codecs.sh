@@ -5,7 +5,7 @@
 # Part of build-codecs.sh (it reads this file): the plug-ins that do not use mbelib-neo.
 #   aeroambe  Inmarsat Aero voice. Plug-in source: legacy/tools/addons/aeroambe (in this repository).
 #             Vocoder: the mbelib of libaeroambe, which the script downloads after your "yes".
-#   iridium   Iridium voice. Wrapper: onair_codec_iridium.c (next to this file, no codec in it).
+#   iridium   Iridium voice. Wrapper: rusty_air_sdr_codec_iridium.c (next to this file, no codec in it).
 #             Vocoder: the codec folder of osmo-ir77, which the script downloads after your "yes".
 #   tetrapol  TETRAPOL voice. The decoder is one file, onair_codec_tetrapol.c, of the OnAir SDR codec set.
 #             This repository does not contain it and the script does not download it: give it with --tetrapol-src.
@@ -16,7 +16,7 @@ AERO_PIN="df7eebf17ca6396cc545bff4869dbeccc1e7dfcd"   # MIT; the mbelib in it is
 IR77_URL="https://gitea.osmocom.org/satellite/osmo-ir77"
 IR77_PIN="6ac44638983f26e5adbb996c7dede554a4b5caba"   # AGPL-3.0-or-later
 AERO_ADDON="$HERE/../../legacy/tools/addons/aeroambe"
-IR77_WRAPPER="$HERE/onair_codec_iridium.c"
+IR77_WRAPPER="$HERE/rusty_air_sdr_codec_iridium.c"
 TETRAPOL_C=""; TETRAPOL_NAME="onair_codec_tetrapol.c"
 
 # Find the TETRAPOL decoder file from --tetrapol-src: the file, a folder with it (or with source/ in it), or the codec set zip.
@@ -58,7 +58,7 @@ fetch_pinned() {   # $1 = URL, $2 = commit, $3 = folder
 # Compile and copy one plug-in. All the functions except the four of the plug-in ABI stay hidden.
 extra_cc() {   # $1 = id, then the compiler arguments
   local id="$1" out; shift
-  out="$WORK/onair-codec-$id.$EXT"
+  out="$WORK/rusty-air-sdr-codec-$id.$EXT"
   # shellcheck disable=SC2086
   if "$CCBIN" $SHARED -fPIC -O2 -fvisibility=hidden -w "$@" -lm -o "$out" 2>"$WORK/cc-$id.log"; then
     cp "$out" "$OUTDIR/" && DONE="$DONE $id"
@@ -81,7 +81,7 @@ build_aeroambe() {
 
 build_iridium() {
   local c f srcs=""
-  [ -f "$IR77_WRAPPER" ] || { echo "  iridium: onair_codec_iridium.c was not found next to the script"; return; }
+  [ -f "$IR77_WRAPPER" ] || { echo "  iridium: rusty_air_sdr_codec_iridium.c was not found next to the script"; return; }
   fetch_pinned "$IR77_URL" "$IR77_PIN" "$WORK/ir77" || return
   c="$WORK/ir77/codec"
   [ -f "$c/ambe.h" ] || { echo "  iridium: the codec folder was not found in the download"; return; }

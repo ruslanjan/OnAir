@@ -1,0 +1,11 @@
+[package]
+name = "rusty_air_sdr_dvbsi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "RustyAirSDR DVB service information text (character sets), teletext (EN 300 706) and DVB subtitle (EN 300 743) decoding"
+
+[dependencies]
+rusty_air_sdr_common = { path = "../rusty_air_sdr_common" }
