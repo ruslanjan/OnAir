@@ -28,6 +28,7 @@ use su::{Acars, Logon, SuDecoder, block_bytes, parse_system_su, split_sus};
 
 mod channel;
 mod message;
+mod regions;
 mod search_evaluate;
 mod tables;
 
