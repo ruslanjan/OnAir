@@ -59,6 +59,8 @@ pub struct TetraReceiver {
     pub(super) out: Vec<Decode>,
     pub(super) voice: Voice,
     pub(super) calls: CallTracker,
+    /// The call identifier of the voice that is played, when the set-up PDU of its timeslot was heard.
+    pub(super) voice_call: Option<i32>,
     /// MAC fragments of each downlink timeslot (index 1 to 4; 0 for slots whose number is not known).
     pub(super) frags: [FragReassembler; 5],
     /// Signalling PDUs of the block that is decoded now: encrypted, clear.
@@ -93,6 +95,7 @@ impl TetraReceiver {
             out: Vec::new(),
             voice: Voice::default(),
             calls: CallTracker::default(),
+            voice_call: None,
             frags: Default::default(),
             block_pdus: (0, 0),
         }
@@ -126,7 +129,7 @@ impl TetraReceiver {
         let mut out = RxOutput::default();
         let (ev, audio) = self.voice.flush();
         if let Some(e) = ev {
-            self.voice_event(e);
+            self.voice_event(e, f64::MAX);
         }
         out.audio = audio;
         out.decodes.append(&mut self.out);
@@ -182,9 +185,12 @@ impl TetraReceiver {
         }
     }
 
-    fn voice_event(&mut self, e: VoiceEvent) {
-        let d = match e {
+    /// `now`: seconds of input, to ask which call holds the timeslot.
+    pub(super) fn voice_event(&mut self, e: VoiceEvent, now: f64) {
+        // the fields are the ones the Calls tab reads (`slot` aside, as the other voice modes name them)
+        let mut d = match e {
             VoiceEvent::Start { tn } => {
+                self.voice_call = self.calls.slot_call(tn, now);
                 Decode::new(super::ID, format!("TETRA clear voice on timeslot {tn}"))
                     .field("timeslot", tn)
             }
@@ -193,9 +199,16 @@ impl TetraReceiver {
                 format!("TETRA end of voice on timeslot {tn}, {sec:.1} s, {frames} speech frames"),
             )
             .field("timeslot", tn)
-            .field("seconds", format!("{sec:.1}"))
-            .field("speech_frames", frames),
+            .field("duration_s", format!("{sec:.2}"))
+            .field("voice_frames", frames),
         };
+        if let Some(id) = self.voice_call {
+            d = d.field("call_id", id);
+        }
+        if matches!(e, VoiceEvent::End { .. }) {
+            self.voice_call = None;
+        }
+        let d = self.with_network(d);
         self.decodes += 1;
         self.dirty = true;
         self.out.push(d);
@@ -354,12 +367,12 @@ impl TetraReceiver {
                 f.now,
             );
             if let Some(e) = ev {
-                self.voice_event(e);
+                self.voice_event(e, f.now);
             }
             last = f.now;
         }
         if let Some(e) = self.voice.end_of_block(last) {
-            self.voice_event(e);
+            self.voice_event(e, last);
         }
     }
 }
