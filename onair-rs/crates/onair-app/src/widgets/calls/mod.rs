@@ -7,9 +7,10 @@
 //! and tags.
 //!
 //! A decode belongs to a call when it has a source or a destination field
-//! (the keys the voice modes use: `source`, `destination`, `talkgroup` ...).
-//! The decode with `duration_s` ends the call. A call with no event for
-//! [`IDLE`] is ended by the list itself.
+//! (the keys the voice modes use: `source`, `destination`, `talkgroup` ...)
+//! or the call identifier of the network (`call_id`: TETRA shows no
+//! addresses). The decode with `duration_s`, or with `released`, ends the
+//! call. A call with no event for [`IDLE`] is ended by the list itself.
 
 mod ui;
 
@@ -26,8 +27,15 @@ pub const MAX_CALLS: usize = 2000;
 /// A call with no event for this long has ended.
 pub const IDLE: Duration = Duration::from_secs(5);
 
-const FROM_KEYS: [&str; 4] = ["source", "src", "from", "unit"];
-const TO_KEYS: [&str; 5] = ["destination", "talkgroup", "dst", "to", "group"];
+/// A call that has a call identifier and went silent goes on when an event of it comes within this time.
+pub const REJOIN: Duration = Duration::from_secs(60);
+
+// the names the voice modes give the two ends (EDACS `lid` / `gid`, D-STAR `my` / `ur`, MPT 1327 `caller` / `called` ...)
+const FROM_KEYS: [&str; 8] = ["source", "src", "from", "unit", "talker", "caller", "lid", "my"];
+const TO_KEYS: [&str; 10] = ["destination", "talkgroup", "tg", "dst", "dest", "to", "called", "gid", "ur", "group"];
+/// The destination keys that name a talkgroup.
+const GROUP_KEYS: [&str; 4] = ["talkgroup", "tg", "gid", "group"];
+const SLOT_KEYS: [&str; 2] = ["slot", "timeslot"];
 
 /// One call.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,6 +52,8 @@ pub struct Call {
     pub group: bool,
     /// The time slot or channel, when the mode has one.
     pub slot: String,
+    /// The call identifier of the network, when the mode has one (TETRA).
+    pub call_id: String,
     pub events: u32,
     pub active: bool,
     pub encrypted: bool,
@@ -60,8 +70,17 @@ fn known(v: &str) -> bool {
     !matches!(v.trim(), "" | "?" | "-1" | "-")
 }
 
+fn flag(v: &str) -> Option<bool> {
+    match v.trim() {
+        "yes" | "true" => Some(true),
+        "no" | "false" => Some(false),
+        _ => None,
+    }
+}
+
+/// The first of the keys the decode has. Some modes use `group` for the flag "a group call", not for the group: that is no address.
 fn field<'a>(d: &'a Decode, keys: &[&str]) -> Option<(&'a str, &'a str)> {
-    keys.iter().find_map(|k| d.fields.iter().find(|f| f.0 == *k).map(|f| (f.0.as_str(), f.1.as_str())))
+    keys.iter().find_map(|k| d.fields.iter().find(|f| f.0 == *k && !(*k == "group" && flag(&f.1).is_some())).map(|f| (f.0.as_str(), f.1.as_str())))
 }
 
 fn get<'a>(d: &'a Decode, key: &str) -> Option<&'a str> {
@@ -82,6 +101,7 @@ impl Call {
             (true, true) => format!("{mode} TG {}", self.to),
             (false, true) => format!("{mode} {from} -> {}", self.to),
             (_, false) if known(&self.from) => format!("{mode} from {from}"),
+            _ if known(&self.call_id) => format!("{mode} call {}", self.call_id),
             _ => format!("{mode} voice"),
         }
     }
@@ -97,7 +117,7 @@ impl Call {
 
     /// The text the search box looks in (lower case).
     fn search_text(&self) -> String {
-        format!("{} {} {} {} {} {}", self.name(), self.from, self.state(), self.note, self.tags, self.slot).to_lowercase()
+        format!("{} {} {} {} {} {} {}", self.name(), self.from, self.state(), self.note, self.tags, self.slot, self.call_id).to_lowercase()
     }
 }
 
@@ -166,23 +186,37 @@ impl CallsPanel {
     fn push_one(&mut self, d: &Decode) {
         let from = field(d, &FROM_KEYS);
         let to = field(d, &TO_KEYS);
+        let call_id = get(d, "call_id").filter(|v| known(v)).unwrap_or("");
+        let yes = |k: &str| get(d, k).and_then(flag) == Some(true);
         let ended = get(d, "duration_s");
+        let dur = ended.and_then(|s| s.parse::<f64>().ok()).filter(|v| v.is_finite() && *v >= 0.0);
+        // the network released the call: an end without a length
+        let released = ended.is_none() && yes("released");
         // the end of a call whose IDs never came still belongs to the list
-        if from.is_none() && to.is_none() && (ended.is_none() || get(d, "voice_frames").is_none()) {
+        if from.is_none() && to.is_none() && call_id.is_empty() && (ended.is_none() || get(d, "voice_frames").is_none()) {
             return;
         }
         let from_v = from.map_or("", |f| f.1);
         let to_v = to.map_or("", |f| f.1);
-        let slot = get(d, "slot").unwrap_or("").to_owned();
+        let slot = field(d, &SLOT_KEYS).map_or("", |f| f.1).to_owned();
         let same = |a: &str, b: &str| !known(a) || !known(b) || a == b;
+        let gap = |c: &Call| d.time.duration_since(c.last).unwrap_or_default();
+        // the list ended the call after IDLE, but the receiver's end event covers the time since: it is the same call
+        let covers = |c: &Call| !c.active && c.duration_s.is_none() && dur.is_some_and(|s| gap(c).as_secs_f64() <= s + IDLE.as_secs_f64());
         let found = self.calls.iter().rposition(|c| {
-            c.active
-                && c.mode == d.mode
-                && c.slot == slot
-                && same(&c.to, to_v)
-                && same(&c.from, from_v)
-                && d.time.duration_since(c.last).map_or(true, |g| g <= IDLE * 2)
+            if c.mode != d.mode {
+                false
+            } else if !call_id.is_empty() && known(&c.call_id) {
+                // the call identifier ties the events, on whatever slot; a call that only went silent goes on
+                c.call_id == call_id && (c.active || covers(c) || (c.duration_s.is_none() && gap(c) <= REJOIN))
+            } else {
+                (c.active || covers(c)) && c.slot == slot && same(&c.to, to_v) && same(&c.from, from_v) && (covers(c) || gap(c) <= IDLE * 2)
+            }
         });
+        // the release of a call that is not in the list (its voice ended it already) is no call
+        if found.is_none() && released {
+            return;
+        }
         let i = match found {
             Some(i) => i,
             None => {
@@ -196,7 +230,8 @@ impl CallsPanel {
                     from: String::new(),
                     to: String::new(),
                     group: false,
-                    slot,
+                    slot: String::new(),
+                    call_id: String::new(),
                     events: 0,
                     active: true,
                     encrypted: false,
@@ -213,6 +248,13 @@ impl CallsPanel {
         };
         let c = &mut self.calls[i];
         c.events += 1;
+        c.active = true;
+        if c.slot.is_empty() {
+            c.slot = slot;
+        }
+        if c.call_id.is_empty() {
+            c.call_id = call_id.to_owned();
+        }
         if d.time > c.last {
             c.last = d.time;
         }
@@ -221,19 +263,24 @@ impl CallsPanel {
         }
         if known(to_v) {
             c.to = to_v.to_owned();
-            let kind = get(d, "kind").unwrap_or("");
-            c.group = to.is_some_and(|t| t.0 == "talkgroup" || t.0 == "group") || kind.starts_with("group") || kind == "all call";
+            let kind = get(d, "kind").or(get(d, "call_type")).unwrap_or("");
+            c.group = get(d, "group")
+                .and_then(flag)
+                .unwrap_or_else(|| to.is_some_and(|t| GROUP_KEYS.contains(&t.0)) || kind.starts_with("group") || kind == "all call");
         }
-        let yes = |k: &str| get(d, k).is_some_and(|v| v == "yes" || v == "true");
         c.encrypted |= yes("encrypted");
         c.emergency |= yes("emergency");
         if let Some(e) = get(d, "errors_pct").and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite()) {
             c.errors_pct = Some(e);
         }
         c.details = d.fields.iter().filter(|f| !FROM_KEYS.contains(&f.0.as_str()) && !TO_KEYS.contains(&f.0.as_str())).cloned().collect();
-        if let Some(s) = ended {
+        if released {
             c.active = false;
-            c.duration_s = s.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0);
+            c.duration_s = c.last.duration_since(c.start).ok().map(|t| t.as_secs_f64());
+        }
+        if ended.is_some() {
+            c.active = false;
+            c.duration_s = dur;
             // the receiver's length counts back from the end event
             if let Some(dur) = c.duration_s.filter(|_| c.events == 1)
                 && let Some(t) = d.time.checked_sub(Duration::from_secs_f64(dur.min(86_400.0)))

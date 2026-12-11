@@ -99,3 +99,66 @@ fn the_list_is_capped_but_kept_calls_stay() {
     assert!(p.find(1).is_some());
     assert!(p.find(2).is_none());
 }
+
+fn tetra(summary: &str) -> Decode {
+    Decode::new(ModeId("tetra"), summary)
+}
+
+#[test]
+fn a_tetra_call_has_no_addresses_but_a_call_identifier() {
+    let mut p = CallsPanel::default();
+    // the decodes of the TETRA receiver: the set-up PDU, the voice of the timeslot, the release
+    p.push(&[at(0, tetra("TETRA call 5323: set-up").field("call_id", 5323).field("event", "set-up").field("encrypted", "no"))]);
+    assert_eq!(p.len(), 1);
+    assert_eq!(p.calls().next().unwrap().name(), "TETRA call 5323");
+    p.push(&[at(1, tetra("TETRA clear voice on timeslot 2").field("timeslot", 2).field("call_id", 5323))]);
+    // the list ends a silent call itself; the end of the voice still belongs to it
+    p.tick(UNIX_EPOCH + Duration::from_secs(1_800_000_000 + 20));
+    assert!(!p.calls().next().unwrap().active);
+    p.push(&[at(31, tetra("TETRA end of voice").field("timeslot", 2).field("duration_s", "30.10").field("voice_frames", 501).field("call_id", 5323))]);
+    assert_eq!(p.len(), 1, "one call, not one per decode");
+    let c = p.calls().next().unwrap();
+    assert_eq!((c.slot.as_str(), c.events, c.duration_s, c.active), ("2", 3, Some(30.1), false));
+    // the release after the voice is not a call of its own; the next talk spurt is
+    let release = || tetra("TETRA call 5323: release").field("call_id", 5323).field("event", "release").field("released", "yes");
+    p.push(&[at(32, release())]);
+    assert_eq!(p.len(), 1);
+    p.push(&[at(40, tetra("TETRA clear voice on timeslot 2").field("timeslot", 2).field("call_id", 5323))]);
+    assert_eq!(p.len(), 2);
+    p.push(&[at(43, release())]);
+    let c = p.calls().last().unwrap();
+    assert_eq!((c.active, c.duration_s, c.events), (false, Some(3.0), 2));
+    // voice whose set-up PDU was not heard, and an encrypted call on another carrier
+    p.push(&[at(50, tetra("TETRA clear voice on timeslot 3").field("timeslot", 3))]);
+    p.push(&[at(53, tetra("TETRA end of voice").field("timeslot", 3).field("duration_s", "3.00").field("voice_frames", 50))]);
+    p.push(&[at(54, tetra("TETRA call 77: set-up").field("call_id", 77).field("encrypted", "yes"))]);
+    assert_eq!(p.len(), 4);
+    let names: Vec<_> = p.calls().skip(2).map(|c| (c.name(), c.state())).collect();
+    assert_eq!(names, [("TETRA voice".to_owned(), "ended"), ("TETRA call 77".to_owned(), "encrypted")]);
+    p.search = "5323".into();
+    assert_eq!(p.visible().len(), 2);
+}
+
+#[test]
+fn the_names_the_other_voice_modes_give_the_two_ends() {
+    let one = |d: Decode| {
+        let mut p = CallsPanel::default();
+        p.push(&[at(0, d)]);
+        assert_eq!(p.len(), 1);
+        let c = p.calls().next().unwrap();
+        (c.from.clone(), c.to.clone(), c.group)
+    };
+    let d = |mode: &'static str| Decode::new(ModeId(mode), "call").field("duration_s", "2.0");
+    let got = |from: &str, to: &str, group: bool| (from.to_owned(), to.to_owned(), group);
+    // `group` is a flag here, not the group
+    assert_eq!(one(d("motorola_type_ii").field("group", true).field("tg", 1616).field("src", 12)), got("12", "1616", true));
+    assert_eq!(one(d("edacs_trunking").field("group", false).field("gid", 301).field("lid", 77)), got("77", "301", false));
+    assert_eq!(one(d("edacs_trunking").field("group", true).field("gid", 301).field("lid", -1)), got("", "301", true));
+    assert_eq!(one(d("tetra_dmo").field("src", 5).field("dest", 9).field("group", true)), got("5", "9", true));
+    assert_eq!(one(d("p25_phase_2").field("src", 5).field("dst", 9).field("group", false)), got("5", "9", false));
+    assert_eq!(one(d("nxdn").field("src", 5).field("dst", 9).field("call_type", "group")), got("5", "9", true));
+    // and here it is the group
+    assert_eq!(one(d("tetrapol").field("group", 4021).field("talker", 88)), got("88", "4021", true));
+    assert_eq!(one(d("dstar").field("my", "SP5ABC").field("ur", "CQCQCQ")), got("SP5ABC", "CQCQCQ", false));
+    assert_eq!(one(d("mpt1327_trunking").field("caller", "20/301").field("called", "20/400")), got("20/301", "20/400", false));
+}
