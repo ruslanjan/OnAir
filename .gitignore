@@ -63,3 +63,5 @@ legacy/ios/build/
 # iqrecordings/ 
 codecs/
 apk/
+target/
+v022/

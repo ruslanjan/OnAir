@@ -29,14 +29,17 @@ pub struct AndroidUsb;
 /// Runs `f` with the JNI environment of this thread and the activity.
 pub(super) fn with_env<R>(f: impl for<'j> FnOnce(&mut Env<'j>, &JObject<'j>) -> JResult<R>) -> Result<R, String> {
     let ctx = ndk_context::android_context();
-    if ctx.vm().is_null() || ctx.context().is_null() {
+    // The context of `ndk_context` is the Application object (android-activity
+    // 0.6), which has no window and none of the methods of `MainActivity`.
+    // The activity itself comes from the `AndroidApp`.
+    let activity_raw = super::APP.get().map_or(std::ptr::null_mut(), |app| app.activity_as_ptr()) as jni::sys::jobject;
+    if ctx.vm().is_null() || activity_raw.is_null() {
         return Err("the Android activity is not available".to_owned());
     }
-    // SAFETY: `android-activity` set the two pointers at the start of the
-    // app; they are the Java VM and a global reference to the activity,
-    // and both live as long as the process.
+    // SAFETY: `android-activity` set the pointer of the Java VM at the start
+    // of the app, and it lives as long as the process. The reference to the
+    // activity is valid while the `AndroidApp` lives, and `APP` keeps it.
     let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
-    let activity_raw = ctx.context() as jni::sys::jobject;
     // the text of a Java exception (`toString`), for the message of the error
     let mut thrown = None;
     vm.attach_current_thread(|env: &mut Env<'_>| {

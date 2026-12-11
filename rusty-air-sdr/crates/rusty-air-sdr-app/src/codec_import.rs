@@ -77,7 +77,8 @@ pub fn stored_name(name: &str) -> Option<String> {
     if stem == "libmbe" || stem == "libmbe-neo" || stem == "libmp3lame" {
         return version_only.then(|| format!("{stem}.so"));
     }
-    let id = stem.strip_prefix("rusty-air-sdr-codec-")?;
+    // also the file names of OnAir SDR (`onair-codec-<id>.so`): the loader reads the two names
+    let id = stem.strip_prefix("rusty-air-sdr-codec-").or_else(|| stem.strip_prefix("onair-codec-"))?;
     let good = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
     (good && rest.is_empty()).then(|| name.to_owned())
 }
@@ -85,7 +86,7 @@ pub fn stored_name(name: &str) -> Option<String> {
 /// Checks one library: `Ok` when the app can use it on a 64-bit ARM phone.
 pub fn check(name: &str, bytes: &[u8]) -> Result<(), String> {
     if stored_name(name).is_none() {
-        return Err("the name must be rusty-air-sdr-codec-<id>.so, libmbe.so, libmbe-neo.so or libmp3lame.so".into());
+        return Err("the name must be rusty-air-sdr-codec-<id>.so, onair-codec-<id>.so, libmbe.so, libmbe-neo.so or libmp3lame.so".into());
     }
     if bytes.len() > MAX_FILE {
         return Err("the file is too large".into());
