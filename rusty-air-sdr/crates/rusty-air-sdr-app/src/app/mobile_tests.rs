@@ -23,7 +23,7 @@ fn new_app() -> RustyAirSdrApp {
 type State = (RustyAirSdrApp, eframe::Frame);
 
 fn harness(app: RustyAirSdrApp, size: egui::Vec2) -> Harness<'static, State> {
-    Harness::builder().with_size(size).with_max_steps(20).with_accessibility_check(false).build_ui_state(
+    Harness::builder().with_size(size).with_max_steps(60).with_accessibility_check(false).build_ui_state(
         |ui, (app, frame): &mut State| app.ui(ui, frame),
         (app, eframe::Frame::_new_kittest()),
     )
