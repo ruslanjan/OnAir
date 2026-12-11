@@ -43,6 +43,12 @@ const DB_PER_NOTCH: f32 = 2.0;
 /// is on the screen at once (the window does not poll for it).
 pub(super) struct RepaintTap(pub egui::Context);
 
+/// The wait of [`RepaintTap`]'s repaint. It is not zero because egui draws
+/// two passes for each immediate request (`Context::request_repaint`) and
+/// one for a request with a wait: with zero the window drew each spectrum
+/// frame twice.
+const REPAINT_WAIT: std::time::Duration = std::time::Duration::from_millis(1);
+
 impl Tap for RepaintTap {
     fn name(&self) -> &str {
         "repaint"
@@ -52,7 +58,7 @@ impl Tap for RepaintTap {
     }
     fn event(&mut self, ev: &TapEvent<'_>, _ctx: &mut TapCtx) {
         if matches!(ev, TapEvent::Spectrum { .. }) {
-            self.0.request_repaint();
+            self.0.request_repaint_after(REPAINT_WAIT);
         }
     }
 }
