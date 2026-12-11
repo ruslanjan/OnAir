@@ -16,7 +16,8 @@ use super::RustyAirSdrApp;
 use super::plot_mouse::read_wheel;
 use crate::format::{format_rate, snap_offset};
 use crate::settings::{MAX_ZOOM, SourceType};
-use crate::widgets::spectrum::{Band, CENTER_COLOR, SpectrumOut, SpectrumParams, TunePlan, paint_center_arrow, tune_plan};
+use crate::widgets::spectrum::{Band, CENTER_COLOR, SpectrumOut, SpectrumParams, Trace, TunePlan, paint_center_arrow, tune_plan};
+use crate::widgets::waterfall::DetailRow;
 use crate::widgets::waterfall_scale::paint_scales;
 use crate::widgets::view::{FreqView, bin_range, max_zoom_for};
 use egui::{Align2, Color32, CursorIcon, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
@@ -244,7 +245,10 @@ impl RustyAirSdrApp {
                 self.s.zoom = 1.0;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (rbw, per_px) = resolution(band.rate, if self.s.prefs.fft_auto { self.snap.spectrum.len() } else { self.s.fft_size }, vis.rate, plot_px);
+                // the trace of a zoomed view is from a larger FFT (`Snapshot::detail`)
+                let fft = Trace::pick(&self.snap.spectrum, self.snap.detail.as_deref(), self.band(), vis).fft;
+                let fft = if fft > 0 || self.s.prefs.fft_auto { fft } else { self.s.fft_size };
+                let (rbw, per_px) = resolution(band.rate, fft, vis.rate, plot_px);
                 // a narrow window has room for the bandwidth only
                 let text = if ui.available_width() > 300.0 {
                     format!("RBW {}  {}/px  BW {}", hz_text(rbw), hz_text(per_px), hz_text(vis.rate))
@@ -256,9 +260,9 @@ impl RustyAirSdrApp {
                 ui.weak(text).on_hover_text(format!(
                     "Resolution bandwidth: {} per FFT bin ({} bins of {}). The plot shows {} bins.",
                     hz_text(rbw),
-                    self.s.fft_size,
+                    fft,
                     format_rate(band.rate),
-                    bins
+                    if band.rate > 0.0 { (vis.rate / band.rate * fft as f64).round() as usize } else { bins }
                 ));
             });
         });
@@ -331,6 +335,9 @@ impl RustyAirSdrApp {
         }
         let n = snap.spectrum.len();
         let max_zoom = max_zoom_for(n, MAX_ZOOM);
+        if n > 0 && let Some(z) = self.zoom_option.take() {
+            self.s.zoom = z;
+        }
         // a new channel that is not on the screen: bring the view to it
         let mut view = self.view(band, n);
         if self.followed_offset != Some(self.s.offset) {
@@ -339,6 +346,8 @@ impl RustyAirSdrApp {
         }
         self.set_view(view);
         let vis = view.visible(band);
+        // the engine makes a finer spectrum of the part on the screen
+        self.spectrum_view = (data.rate > 0.0).then(|| ((vis.lo() - data.lo()) / data.rate, (vis.hi() - data.lo()) / data.rate));
 
         let slider_w = 48.0;
         let plot_w = (ui.available_width() - slider_w - 8.0).max(100.0);
@@ -354,6 +363,7 @@ impl RustyAirSdrApp {
                     &SpectrumParams {
                         spectrum: &snap.spectrum,
                         seq: snap.spectrum_seq,
+                        detail: snap.detail.as_deref(),
                         band: data,
                         tuned: band.center,
                         view: vis,
@@ -419,7 +429,8 @@ impl RustyAirSdrApp {
         let rect = Rect::from_min_max(pos2(axis.x0.max(avail.left()), avail.top()), pos2(axis.x1.min(avail.right()), avail.bottom()));
         ui.allocate_rect(avail, Sense::hover());
         self.follow_waterfall(data);
-        self.waterfall.feed(&snap.spectrum, snap.spectrum_seq);
+        let detail = snap.detail.as_deref().map(|d| DetailRow { db: &d.spectrum, span: d.span, fft: d.fft_size, fresh: d.seq == snap.spectrum_seq });
+        self.waterfall.feed(&snap.spectrum, snap.spectrum_seq, detail);
         let part = |f: Hz| if data.rate > 0.0 { (f - data.lo()) / data.rate } else { 0.0 };
         let view = (part(axis.view.lo()), part(axis.view.hi()));
         self.waterfall.paint(ui, rect, view, self.s.colormap, out.wf_range.0, out.wf_range.1);

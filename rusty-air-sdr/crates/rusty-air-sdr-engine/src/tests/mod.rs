@@ -17,6 +17,7 @@ mod audio;
 mod commands;
 mod counts;
 mod dc;
+mod detail;
 mod failures;
 mod radio;
 mod search;

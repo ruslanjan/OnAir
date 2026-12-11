@@ -25,6 +25,7 @@ pub mod toolbar;
 pub mod tuner;
 pub mod view;
 pub mod waterfall;
+pub mod waterfall_detail;
 pub mod waterfall_scale;
 #[cfg(test)]
 mod more_tests;

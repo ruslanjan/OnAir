@@ -3,7 +3,7 @@
 
 use super::*;
 
-fn noise(n: usize, amp: f32, seed: u64) -> Vec<Complex32> {
+pub(super) fn noise(n: usize, amp: f32, seed: u64) -> Vec<Complex32> {
     let mut s = seed | 1;
     let mut r = || {
         s ^= s << 13;
@@ -16,7 +16,7 @@ fn noise(n: usize, amp: f32, seed: u64) -> Vec<Complex32> {
         .collect()
 }
 
-fn of_mode(mode: &str, secs: f64, noise_amp: f32) -> (Vec<Complex32>, f64, f64) {
+pub(super) fn of_mode(mode: &str, secs: f64, noise_amp: f32) -> (Vec<Complex32>, f64, f64) {
     let id = ModeId(rusty_air_sdr_modes::registry::lookup(mode).unwrap().info.id.0);
     let info = rusty_air_sdr_modes::registry::info(id).unwrap();
     let mut g = rusty_air_sdr_modes::registry::generator(id).unwrap();
@@ -236,7 +236,11 @@ fn smartnet_control_channel_is_offered() {
     );
     assert!(r.f.valid, "{}", r.f.why);
     assert!((r.f.sym_rate - 3600.0).abs() < 40.0, "{}", to_text(&r));
-    let pos = |id: &str| r.cands.iter().position(|c| c.mode.is_some_and(|m| m.0 == id));
+    let pos = |id: &str| {
+        r.cands
+            .iter()
+            .position(|c| c.mode.is_some_and(|m| m.0 == id))
+    };
     let mt = pos("motorola_type_ii");
     assert!(mt.is_some_and(|i| i < 3), "{}", to_text(&r));
     if let Some(cs) = r.cands.iter().position(|c| c.name == "CubeSat telemetry") {
