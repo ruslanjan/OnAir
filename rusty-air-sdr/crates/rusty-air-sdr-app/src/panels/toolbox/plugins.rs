@@ -233,6 +233,7 @@ impl Panel for PluginsPanel {
             if ui.button("Refresh").clicked() {
                 self.state = State::load(&user);
                 self.stale = true;
+                crate::notice::show(ui.ctx(), "Read the plugin folder again");
             }
             let mut safe = self.state.safe_mode;
             if ui.checkbox(&mut safe, "Safe mode").on_hover_text("Load no plugin at the start of the program.").changed() {

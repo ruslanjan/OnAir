@@ -144,7 +144,8 @@ impl Panel for MemoriesPanel {
         cx.requests.starred = Some(self.starred(cx.center + cx.offset, cx.mode.as_str()));
         if let Some(r) = poll(&mut self.job) {
             match r {
-                Ok(m) if m.contains("memories.json") => {}
+                // the autosave says nothing; an export of the same name does
+                Ok(m) if m == format!("saved {}", self.path("memories.json").display()) => {}
                 Ok(m) => self.status = m,
                 Err(e) => self.status = e,
             }

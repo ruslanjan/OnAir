@@ -171,6 +171,7 @@ fn body(ui: &mut Ui, w: &mut SettingsWindow, s: &mut Settings, rows: &[Row], def
                 if searching { search(rows, &w.search) } else { rows.iter().filter(|r| r.cat == w.cat).collect() };
             if !searching && ui.button("Reset this page").clicked() {
                 reset_page(s, w.cat);
+                crate::notice::show(ui.ctx(), "The settings of this page are back to their defaults");
             }
             egui::ScrollArea::vertical().id_salt("settings-rows").show(ui, |ui| {
                 egui::Grid::new("settings-grid").num_columns(2).striped(true).spacing([24.0, 6.0]).show(ui, |ui| {

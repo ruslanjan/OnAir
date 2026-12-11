@@ -136,6 +136,7 @@ impl Panel for ContestPanel {
                 ui.add(egui::DragValue::new(&mut c.next_serial).range(1..=99_999));
                 if ui.small_button("Go on from the log").clicked() {
                     c.resume(&log);
+                    crate::notice::show(ui.ctx(), format!("Next serial {} (from the log)", c.next_serial));
                 }
                 ui.label(format!("Sent exchange: {}", c.sent("")));
             });

@@ -443,6 +443,8 @@ impl eframe::App for RustyAirSdrApp {
             self.lessons_ui(&ctx);
         }
         self.tour_ui(&ctx);
+        // a copy or a save that shows nothing else gets a note at the bottom
+        crate::notice::ui(&ctx);
 
         self.sync();
 
@@ -476,6 +478,8 @@ impl eframe::App for RustyAirSdrApp {
 
 #[cfg(test)]
 mod dock_tests;
+#[cfg(test)]
+mod notice_tests;
 #[cfg(test)]
 mod gain_tests;
 #[cfg(test)]

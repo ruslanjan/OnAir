@@ -144,7 +144,7 @@ impl CodecsWindow {
                 *t = p.display().to_string();
             }
             let apply = ui.button("Use").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            if apply && *t != *extra {
+            if apply {
                 *extra = t.trim().to_owned();
                 let d = (!extra.is_empty()).then(|| PathBuf::from(&*extra));
                 codecs.set_extra_dir(d);

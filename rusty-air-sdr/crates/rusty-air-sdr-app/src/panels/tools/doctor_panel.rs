@@ -274,6 +274,7 @@ impl Panel for SelfCalPanel {
             }
             if ui.button("Reset the mean").clicked() {
                 self.avg.reset();
+                crate::notice::show(ui.ctx(), "The mean starts again from the next measurement");
             }
         });
         if !self.msg.is_empty() {

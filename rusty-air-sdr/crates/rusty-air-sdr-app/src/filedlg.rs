@@ -18,10 +18,11 @@
 //!
 //! Each call on Android leaves a notice ([`take_notice`]) that the app shows.
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", test)))]
 pub use rfd::FileDialog;
 
-#[cfg(target_os = "android")]
+// The tests never open a dialog of the system: they use the folder.
+#[cfg(any(target_os = "android", test))]
 pub use fallback::FileDialog;
 
 use std::path::{Path, PathBuf};

@@ -39,7 +39,7 @@ impl SsbPanel {
             }
             ui.checkbox(&mut self.auto.enabled, "Auto-listen to the best active conversation");
             ui.checkbox(&mut self.auto.hold, "Hold");
-            if ui.button("Skip").clicked()
+            if ui.add_enabled(self.listening.is_some(), egui::Button::new("Skip")).on_disabled_hover_text("Not listening to a conversation").clicked()
                 && let Some(id) = self.listening
             {
                 self.auto.skip(id);

@@ -21,6 +21,7 @@ mod engine_slot;
 pub mod codec_import;
 mod filedlg;
 mod logo;
+mod notice;
 pub mod picker;
 mod format;
 mod panels;
