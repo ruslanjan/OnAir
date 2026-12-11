@@ -25,6 +25,19 @@ fn keep(s: &mut Settings, mode: &str, key: &str, value: &str) {
     }
 }
 
+/// 50000 as "50,000".
+fn grouped(n: usize) -> String {
+    let d = n.to_string();
+    let mut out = String::new();
+    for (i, c) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 pub fn rows() -> Vec<Row> {
     vec![
         Row {
@@ -63,6 +76,24 @@ pub fn rows() -> Vec<Row> {
         },
         Row {
             cat: Category::Decoding,
+            label: "Decodes table: rows kept",
+            keys: "decodes table rows limit cap 5000 history log all keep memory",
+            differs: |s, d| s.prefs.decode_rows() != d.prefs.decode_rows(),
+            ui: |ui, s| {
+                let now = s.prefs.decode_rows();
+                let text = |n: usize| format!("{} newest", grouped(n));
+                egui::ComboBox::from_id_salt("set-decode-rows").selected_text(text(now)).show_ui(ui, |ui| {
+                    for n in crate::widgets::decodes::ROW_CHOICES {
+                        if ui.selectable_label(now == n, text(n)).clicked() {
+                            s.prefs.decode_rows = n;
+                        }
+                    }
+                });
+                ui.weak("A row takes roughly 1 kB of memory. History (Data menu) keeps every decode on disk, with no row limit.");
+            },
+        },
+        Row {
+            cat: Category::Decoding,
             label: "Other modes",
             keys: "mode settings decoder options",
             differs: |_, _| false,
@@ -75,6 +106,7 @@ pub fn rows() -> Vec<Row> {
 
 /// The Decoding page goes back to the mode defaults.
 pub fn reset(s: &mut Settings) {
+    s.prefs.decode_rows = 0;
     keep(s, FM, "deemphasis", "");
     keep(s, FM, "afc", "");
 }
@@ -90,7 +122,9 @@ mod tests {
         keep(&mut s, FM, "deemphasis", "75 us");
         keep(&mut s, FM, "afc", "false");
         let d = Settings::default();
-        assert!(rows().iter().take(2).all(|r| (r.differs)(&s, &d)));
+        s.prefs.decode_rows = 200_000;
+        assert_eq!(grouped(1_000_000), "1,000,000");
+        assert!(rows().iter().take(3).all(|r| (r.differs)(&s, &d)));
         reset(&mut s);
         assert!(rows().iter().all(|r| !(r.differs)(&s, &d)));
     }

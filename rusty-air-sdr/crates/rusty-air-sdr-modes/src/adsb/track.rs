@@ -190,8 +190,14 @@ impl Tracker {
             }
         }
         let a = a.clone();
-        Some(make_decode(&a, &m, new_pos, fixed, snr_db))
+        Some(make_decode(&a, &m, new_pos, fixed, snr_db).field("hex", hex(bytes)))
     }
+}
+
+/// The frame as upper-case hex (the `*...;` of AVR, the payload of Beast),
+/// after any bit repair.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02X}")).collect()
 }
 
 fn make_decode(

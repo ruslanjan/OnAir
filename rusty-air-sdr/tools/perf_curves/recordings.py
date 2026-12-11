@@ -39,7 +39,9 @@ WIKI = "https://www.sigidwiki.com/wiki/Special:FilePath/"
 
 # (label, archive on the wiki, WAV inside it, mode id, offset of the wanted channel from the centre in Hz)
 RECORDINGS = [
+    ("ACARS", "ACARS_IQ.zip", "acars_IQ.wav", "acars", 0),
     ("AIS", "AIS_IQ.zip", "AIS IQ.wav", "ais", 25000),
+    ("dPMR", "DPMR.zip", "SDRSharp_20160101_231640Z_12kHz_IQ.wav", "dpmr_pmr446", 0),
     # as it was recorded, tuned to the middle of the signal: the receiver finds the tones (the dial frequency is 1749 Hz lower)
     ("Link-11 CLEW", "Link-11_CLEW.zip", "Link-11 CLEW.wav", "link_11_clew", 0),
     ("TETRA", "TETRA_IQ.zip", "TETRA IQ.wav", "tetra", 0),
@@ -75,9 +77,10 @@ RECORDINGS = [
     ("5G NR 10 MHz", "NR_OR_10_downlink.zip", "NR_OR_10_downlink.wav", "nr", 0),
 ]
 
-# Recordings whose spectrum is mirrored (I and Q exchanged when they were made): the receivers
-# decode them only when it is turned back.
-MIRRORED = {"TETRA", "VDL2", "ERMES", "DMR"}
+# Recordings whose spectrum is mirrored (I and Q exchanged when they were made) and whose receiver does
+# not find that out itself: turned back here. The TETRA, VDL2, ERMES and DMR recordings are mirrored too;
+# their receivers detect it, so they go in as recorded.
+MIRRORED = set()
 # Recordings of a lower-sideband transmission, for a receiver that takes the upper sideband: turned over the same way.
 # (The SSTV recording has its carrier 1900 Hz above the centre.)
 LOWER_SIDEBAND = {"SSTV Scottie 1"}

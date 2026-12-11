@@ -3,6 +3,10 @@
 
 //! The decode table: a bounded log (oldest rows drop first), a text filter,
 //! the detail view of the selected row and the JSON-lines export.
+//!
+//! The table is the view of the newest decodes only. Every decode also goes
+//! to the decode history on disk (Data > History, `rusty_air_sdr_store`),
+//! which has no row limit; a row that leaves the table is not lost there.
 
 use crate::format::{iso_utc, time_of_day_utc, unix_seconds};
 use egui::{Align2, Color32, FontId, Rect, Sense, TextStyle, Ui, pos2, vec2};
@@ -11,11 +15,17 @@ use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io::Write;
 
+mod colors;
 #[cfg(test)]
 mod tests;
 
-/// Most rows the table keeps.
-pub const MAX_ROWS: usize = 5000;
+pub use colors::{group_color, mode_color};
+
+/// Rows the table keeps by default (Settings > Decoding sets it).
+pub const MAX_ROWS: usize = 50_000;
+
+/// The choices of the row limit. A row takes roughly 1 kB of memory.
+pub const ROW_CHOICES: [usize; 4] = [5_000, 50_000, 200_000, 1_000_000];
 
 /// One row of the table. `id` stays the same while the row lives, so the
 /// selection survives rows dropping off the front.
@@ -35,8 +45,6 @@ pub struct DecodeLog {
     next_id: u64,
     /// Rows dropped because the log was full.
     pub dropped: u64,
-    /// Changes whenever the rows change (for caches).
-    version: u64,
 }
 
 impl DecodeLog {
@@ -46,12 +54,25 @@ impl DecodeLog {
             cap: cap.max(1),
             next_id: 1,
             dropped: 0,
-            version: 0,
+        }
+    }
+
+    pub fn cap(&self) -> usize {
+        self.cap
+    }
+
+    /// A new row limit; the oldest rows go when there are more.
+    pub fn set_cap(&mut self, cap: usize) {
+        self.cap = cap.max(1);
+        if self.rows.len() > self.cap {
+            let extra = self.rows.len() - self.cap;
+            self.rows.drain(..extra);
+            self.dropped += extra as u64;
         }
     }
 
     pub fn push(&mut self, decode: Decode) {
-        if self.rows.len() == self.cap {
+        if self.rows.len() >= self.cap {
             self.rows.pop_front();
             self.dropped += 1;
         }
@@ -74,7 +95,6 @@ impl DecodeLog {
         };
         self.next_id += 1;
         self.rows.push_back(row);
-        self.version += 1;
     }
 
     pub fn extend(&mut self, decodes: impl IntoIterator<Item = Decode>) {
@@ -86,7 +106,6 @@ impl DecodeLog {
     pub fn clear(&mut self) {
         self.rows.clear();
         self.dropped = 0;
-        self.version += 1;
     }
 
     pub fn len(&self) -> usize {
@@ -97,21 +116,19 @@ impl DecodeLog {
         self.rows.is_empty()
     }
 
-    pub fn version(&self) -> u64 {
-        self.version
-    }
-
+    #[cfg(test)]
     pub fn row(&self, index: usize) -> Option<&DecodeRow> {
         self.rows.get(index)
     }
 
     pub fn find(&self, id: u64) -> Option<&DecodeRow> {
-        // ids grow with the index, so a binary search works
-        let i = self.rows.binary_search_by_key(&id, |r| r.id).ok()?;
-        self.rows.get(i)
+        // the ids of the rows are consecutive (rows leave only at the front)
+        let first = self.rows.front()?.id;
+        self.rows.get(usize::try_from(id.checked_sub(first)?).ok()?)
     }
 
     /// Indices of the rows that match `filter`, oldest first.
+    #[cfg(test)]
     pub fn filtered(&self, filter: &str) -> Vec<usize> {
         let tokens = filter_tokens(filter);
         (0..self.rows.len())
@@ -163,15 +180,48 @@ pub fn write_json_lines<'a>(
     Ok(n)
 }
 
+/// The ids of the rows that match a filter, kept up to date one new row at
+/// a time (a full scan only when the filter changes or the log is cleared).
+#[derive(Debug, Default)]
+struct Matches {
+    filter: String,
+    /// The id of the next row to look at.
+    next: u64,
+    ids: VecDeque<u64>,
+}
+
+impl Matches {
+    fn update(&mut self, log: &DecodeLog, filter: &str) {
+        // ids only grow (also over a clear): rows that left are at the front
+        if self.filter != filter {
+            self.filter = filter.to_owned();
+            self.next = 0;
+            self.ids.clear();
+        }
+        let first = log.rows.front().map_or(log.next_id, |r| r.id);
+        while self.ids.front().is_some_and(|&id| id < first) {
+            self.ids.pop_front();
+        }
+        let tokens = filter_tokens(filter);
+        for r in log.rows.iter().skip(self.next.saturating_sub(first) as usize) {
+            if matches(&r.search, &tokens) {
+                self.ids.push_back(r.id);
+            }
+        }
+        self.next = log.next_id;
+    }
+}
+
 /// The panel state: the log, the filter and the selection.
 pub struct DecodePanel {
     pub log: DecodeLog,
     pub filter: String,
     pub selected: Option<u64>,
-    /// (filter, log version) -> matching indices.
-    cache: Option<(String, u64, Vec<usize>)>,
+    cache: Matches,
     /// Last export result, shown under the buttons.
     pub message: Option<(String, bool)>,
+    /// Set when the user asks to open the decode history (the app opens it).
+    pub open_history: bool,
 }
 
 impl Default for DecodePanel {
@@ -180,24 +230,25 @@ impl Default for DecodePanel {
             log: DecodeLog::new(MAX_ROWS),
             filter: String::new(),
             selected: None,
-            cache: None,
+            cache: Matches::default(),
             message: None,
+            open_history: false,
         }
     }
 }
 
 impl DecodePanel {
-    fn visible(&mut self) -> &[usize] {
-        let fresh =
-            matches!(&self.cache, Some((f, v, _)) if *f == self.filter && *v == self.log.version());
-        if !fresh {
-            self.cache = Some((
-                self.filter.clone(),
-                self.log.version(),
-                self.log.filtered(&self.filter),
-            ));
-        }
-        self.cache.as_ref().map(|c| c.2.as_slice()).unwrap_or(&[])
+    /// The ids of the rows that the filter shows, oldest first.
+    fn visible(&mut self) -> &VecDeque<u64> {
+        self.cache.update(&self.log, &self.filter);
+        &self.cache.ids
+    }
+
+    /// Empty the table.
+    pub fn clear(&mut self) {
+        self.log.clear();
+        self.selected = None;
+        self.message = None;
     }
 
     pub fn export(&mut self) {
@@ -209,14 +260,13 @@ impl DecodePanel {
         else {
             return;
         };
-        let idx = self.visible().to_vec();
+        self.visible();
+        let (log, ids) = (&self.log, &self.cache.ids);
         let result = std::fs::File::create(&path).and_then(|f| {
             let mut w = std::io::BufWriter::new(f);
             let n = write_json_lines(
                 &mut w,
-                idx.iter()
-                    .filter_map(|&i| self.log.row(i))
-                    .map(|r| &r.decode),
+                ids.iter().filter_map(|&id| log.find(id)).map(|r| &r.decode),
             )?;
             w.flush()?;
             Ok(n)
@@ -231,6 +281,20 @@ impl DecodePanel {
         ui.horizontal(|ui| {
             ui.heading("Decodes");
             ui.label(format!("{}", self.log.len()));
+            if self.log.dropped > 0 {
+                ui.weak(format!("(newest {}; older ones are in History)", self.log.cap()))
+                    .on_hover_text(
+                        "The table keeps the newest decodes only (Settings > Decoding sets how many). \
+                         History keeps every decode on disk while \"Keep history\" is on.",
+                    );
+            }
+            if ui
+                .small_button("History")
+                .on_hover_text("Every decode, kept on disk: search, sessions and export")
+                .clicked()
+            {
+                self.open_history = true;
+            }
         });
         ui.horizontal(|ui| {
             ui.add(
@@ -240,9 +304,7 @@ impl DecodePanel {
                     .desired_width(ui.available_width() - 120.0),
             );
             if ui.add_enabled(!self.log.is_empty(), egui::Button::new("Clear")).clicked() {
-                self.log.clear();
-                self.selected = None;
-                self.message = None;
+                self.clear();
             }
             if ui
                 .add_enabled(!self.log.is_empty(), egui::Button::new("Export"))
@@ -271,10 +333,10 @@ impl DecodePanel {
         let selected = self.selected;
         let mut clicked = None;
         {
-            let idx = self.visible().to_vec();
-            let log = &self.log;
+            self.visible();
+            let (log, ids) = (&self.log, &self.cache.ids);
             ui.allocate_ui(vec2(ui.available_width(), table_h), |ui| {
-                table(ui, log, &idx, selected, &mut clicked)
+                table(ui, log, ids, selected, &mut clicked)
             });
         }
         if let Some(id) = clicked {
@@ -303,7 +365,7 @@ const COL_MODE: f32 = 100.0;
 fn table(
     ui: &mut Ui,
     log: &DecodeLog,
-    idx: &[usize],
+    idx: &VecDeque<u64>,
     selected: Option<u64>,
     clicked: &mut Option<u64>,
 ) {
@@ -347,7 +409,7 @@ fn table(
         .show_rows(ui, row_h, n, |ui, range| {
             for k in range {
                 // newest first
-                let Some(row) = log.row(idx[n - 1 - k]) else {
+                let Some(row) = log.find(idx[n - 1 - k]) else {
                     continue;
                 };
                 let (rect, _) =
@@ -401,63 +463,6 @@ fn cell(p: &egui::Painter, row: Rect, x: f32, w: f32, t: &str, font: &FontId, c:
         font.clone(),
         c,
     );
-}
-
-/// The accent of each group of the mode list, in `rusty_air_sdr_core::GROUPS` order
-/// (`kGroupCols` of the C++ app's `app/ui/mode_table.cpp`).
-const GROUP_COLORS: [(u8, u8, u8); 36] = [
-    (95, 196, 221),
-    (115, 201, 163),
-    (152, 179, 245),
-    (135, 176, 237),
-    (237, 155, 151),
-    (170, 181, 251),
-    (119, 189, 238),
-    (207, 160, 222),
-    (203, 170, 237),
-    (209, 151, 205),
-    (231, 161, 205),
-    (182, 168, 239),
-    (163, 166, 236),
-    (200, 170, 239),
-    (201, 157, 221),
-    (149, 196, 133),
-    (236, 157, 136),
-    (180, 187, 111),
-    (99, 200, 194),
-    (99, 194, 175),
-    (104, 205, 212),
-    (118, 203, 172),
-    (96, 193, 213),
-    (226, 154, 196),
-    (226, 162, 214),
-    (225, 147, 177),
-    (236, 153, 166),
-    (204, 177, 116),
-    (205, 167, 112),
-    (201, 187, 123),
-    (175, 181, 188),
-    (168, 175, 181),
-    (182, 187, 195),
-    (169, 178, 219),
-    (233, 163, 101),
-    (147, 191, 179),
-];
-
-/// The colour of a group heading, darker on the light theme.
-pub fn group_color(group: &str, dark: bool) -> Color32 {
-    let i = rusty_air_sdr_modes::registry::group_index(group);
-    let (r, g, b) = GROUP_COLORS.get(i).copied().unwrap_or((170, 170, 170));
-    if dark {
-        Color32::from_rgb(r, g, b)
-    } else {
-        Color32::from_rgb(r / 2, g / 2, b / 2)
-    }
-}
-
-/// A colour per mode: the colour of its group (like the C++ app's mode list).
-pub fn mode_color(m: rusty_air_sdr_core::ModeId, dark: bool) -> Color32 {
-    group_color(rusty_air_sdr_modes::registry::info(m).map_or("", |i| i.group), dark)
 }
 
 fn details(ui: &mut Ui, row: &DecodeRow) {

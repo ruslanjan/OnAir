@@ -8,12 +8,16 @@
 use super::ID;
 use super::proto::*;
 use crate::fsk::{Cal, FmFront, Ring, Tracker, fit_levels};
-use rusty_air_sdr_core::{Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
+use rusty_air_sdr_core::{
+    Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+};
 use std::collections::HashMap;
 
 const RATE: f64 = 36_000.0;
 const SPS: f64 = RATE / BAUD;
 const CALL_HOLD_S: f64 = 1.5;
+/// A call's grant decode is given again after this long while its updates go on (the trunking follower holds the call).
+const GRANT_REPEAT_S: f64 = 3.0;
 
 #[derive(Clone)]
 struct Call {
@@ -27,6 +31,7 @@ struct Call {
     emergency: bool,
     start_s: f64,
     last_s: f64,
+    grant_s: f64,
 }
 
 pub struct SmartnetRx {
@@ -174,6 +179,46 @@ impl SmartnetRx {
         self.emit(d);
     }
 
+    /// The voice grant of a call, for the trunking follower (Scan > Trunking).
+    fn grant_decode(&mut self, i: usize) {
+        let now = self.now();
+        let c = &mut self.calls[i];
+        c.grant_s = now;
+        let c = c.clone();
+        let who = if c.group {
+            format!("TG {}", c.tg)
+        } else {
+            format!("unit {}", c.tg)
+        };
+        let d = Decode::new(
+            ID,
+            format!(
+                "Motorola Type II grant, {}{}: {}{} to channel 0x{:03x} ({:.4} MHz)",
+                if c.digital { "digital" } else { "analog" },
+                if c.encrypted { ", encrypted" } else { "" },
+                who,
+                if c.src >= 0 {
+                    format!(" from unit {}", c.src)
+                } else {
+                    String::new()
+                },
+                c.chan,
+                c.freq_hz / 1e6
+            ),
+        )
+        .field("type", "grant")
+        .field("group", c.group)
+        .field("tg", c.tg)
+        .field("src", c.src)
+        .field("chan", format!("0x{:03x}", c.chan))
+        .field("channel", c.chan)
+        .field("freq_hz", format!("{:.0}", c.freq_hz))
+        .field("digital", c.digital)
+        .field("encrypted", c.encrypted)
+        .field("emergency", c.emergency);
+        self.emit(d);
+    }
+
     fn grant(&mut self, m: &Msg) {
         let now = self.now();
         let (tg, group) = if m.kind == Kind::PrivateGrant {
@@ -197,6 +242,9 @@ impl SmartnetRx {
                 c.encrypted |= m.encrypted;
                 if c.src < 0 && m.src >= 0 {
                     c.src = m.src;
+                }
+                if now - c.grant_s >= GRANT_REPEAT_S {
+                    self.grant_decode(i);
                 }
                 return;
             }
@@ -222,7 +270,9 @@ impl SmartnetRx {
                 emergency: m.emergency,
                 start_s: now,
                 last_s: now,
+                grant_s: now,
             });
+            self.grant_decode(self.calls.len() - 1);
         }
     }
 

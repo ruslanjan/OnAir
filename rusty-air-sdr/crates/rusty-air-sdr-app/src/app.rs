@@ -257,7 +257,12 @@ impl RustyAirSdrApp {
         let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
         let saved = match (&shot, storage) {
-            (None, Some(st)) => eframe::get_value::<Settings>(st, &rx_key(STORAGE_KEY, rx_id)),
+            // also the key from before the rename, and every field that still reads
+            (None, Some(st)) => crate::settings_load::load(
+                st,
+                &rx_key(STORAGE_KEY, rx_id),
+                &rx_key(crate::settings_load::OLD_STORAGE_KEY, rx_id),
+            ),
             _ => None,
         };
         // the first start of a new install: the tour opens by itself

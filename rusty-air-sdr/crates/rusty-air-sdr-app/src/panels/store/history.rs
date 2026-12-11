@@ -37,7 +37,7 @@ pub(super) struct HistoryPanel {
     last_gen: u64,
     last_query: Option<Instant>,
     selected: Option<usize>,
-    export_fmt: Format,
+    export_fmt: HistFormat,
     export_job: Option<Receiver<Result<String, String>>>,
     status: String,
     confirm_clear: bool,
@@ -57,7 +57,7 @@ impl HistoryPanel {
             last_gen: u64::MAX,
             last_query: None,
             selected: None,
-            export_fmt: Format::Csv,
+            export_fmt: HistFormat::Table(Format::Csv),
             export_job: None,
             status: String::new(),
             confirm_clear: false,
@@ -81,35 +81,19 @@ impl HistoryPanel {
 
     pub(super) fn export(&mut self, store: &HistoryStore, station: rusty_air_sdr_core::Station) {
         let f = self.export_fmt;
-        let name = export::safe_file_name("rusty-air-sdr-history", &util::stamp(util::now_ms()), f);
         let Some(path) = crate::filedlg::FileDialog::new()
             .set_title("Export the history")
-            .set_file_name(&name)
+            .set_file_name(f.file_name())
             .add_filter(f.name(), &[f.ext()])
             .save_file()
         else {
             return;
         };
-        let mut q = self.query();
-        q.limit = 1_000_000;
-        q.offset = 0;
+        let q = self.query();
         let dir = store.history_dir();
         let (tx, rx) = channel();
         crate::panels::spawn_job(move || {
-            let page = rusty_air_sdr_store::history::query(&dir, &q);
-            let r = export::export_records(&page.records, f, Some(&station), "RustyAirSDR history")
-                .and_then(|text| {
-                    util::write_atomic(&path, text.as_bytes())
-                        .map(|_| {
-                            format!(
-                                "{} decodes written to {}",
-                                page.records.len(),
-                                path.display()
-                            )
-                        })
-                        .map_err(|e| e.to_string())
-                });
-            let _ = tx.send(r);
+            let _ = tx.send(history_export::write(f, &dir, q, &path, &station));
         });
         self.export_job = Some(rx);
         self.status = "exporting...".into();
@@ -224,7 +208,7 @@ impl Panel for HistoryPanel {
             egui::ComboBox::from_id_salt("store-hist-fmt")
                 .selected_text(self.export_fmt.name())
                 .show_ui(ui, |ui| {
-                    for f in Format::ALL {
+                    for f in HistFormat::all() {
                         ui.selectable_value(&mut self.export_fmt, f, f.name());
                     }
                 });
@@ -286,12 +270,22 @@ impl Panel for HistoryPanel {
         ui.separator();
         ui.collapsing("Storage", |ui| {
             let st = store.stats();
-            ui.label(format!(
-                "{} decodes, {:.1} MB in {}",
-                st.records,
-                st.bytes as f64 / 1e6,
-                store.history_dir().display()
-            ));
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!(
+                    "{} decodes, {:.1} MB in {}",
+                    st.records,
+                    st.bytes as f64 / 1e6,
+                    store.history_dir().display()
+                ));
+                if ui
+                    .small_button("Open folder")
+                    .on_hover_text("One JSON lines file per UTC day, every decode with its fields")
+                    .clicked()
+                    && let Err(e) = crate::widgets::codecs::open_folder(&store.history_dir())
+                {
+                    self.status = e;
+                }
+            });
             if st.dropped > 0 || st.write_errors > 0 {
                 ui.colored_label(
                     egui::Color32::YELLOW,

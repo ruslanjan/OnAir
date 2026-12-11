@@ -220,7 +220,8 @@ pub fn save_analysis_json(a: &Analysis) -> String {
 /// Read a saved analysis (or a bare description) back.
 pub fn load_analysis_json(text: &str) -> Result<Analysis, String> {
     let j: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    if j["format"] != "rusty-air-sdr-signal-description" {
+    // "onair-signal-description": files saved before the rename
+    if !matches!(j["format"].as_str(), Some("rusty-air-sdr-signal-description" | "onair-signal-description")) {
         return Err("not an rusty-air-sdr-signal-description file".into());
     }
     let mut a = Analysis {

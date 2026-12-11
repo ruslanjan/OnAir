@@ -233,13 +233,16 @@ fn bad_crc_is_not_output_and_one_bit_is_repaired() {
     let d = feed_frame(&good);
     assert_eq!(d.len(), 1);
     assert_eq!(field(&d[0], "callsign"), Some("RYR12AB"));
-    // one wrong bit: repaired
+    let hex: String = good.iter().map(|b| format!("{b:02X}")).collect();
+    assert_eq!(field(&d[0], "hex"), Some(hex.as_str()));
+    // one wrong bit: repaired (the raw frame is the repaired one)
     let mut one = good;
     one[6] ^= 0x10;
     let d = feed_frame(&one);
     assert_eq!(d.len(), 1);
     assert_eq!(field(&d[0], "crc_fixed_bits"), Some("1"));
     assert_eq!(field(&d[0], "callsign"), Some("RYR12AB"));
+    assert_eq!(field(&d[0], "hex"), Some(hex.as_str()));
     // two wrong bits: dropped
     let mut two = good;
     two[6] ^= 0x10;

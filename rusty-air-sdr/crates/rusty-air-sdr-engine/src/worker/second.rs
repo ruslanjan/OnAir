@@ -30,6 +30,8 @@ pub struct SecondState {
     pub note: Option<String>,
     /// Its receiver's report.
     pub status: RxStatus,
+    /// Its receiver's settings (`Command::SetSecondParams`).
+    pub params: Vec<(String, String)>,
 }
 
 /// The receiver of the second mode and the values it was built for.
@@ -57,6 +59,15 @@ impl Worker {
             self.second_state.note = Some(format!("unknown mode \"{}\"", s.mode));
             self.second_state.spec = None;
         }
+        self.dirty = true;
+    }
+
+    /// `Command::SetSecondParams`: kept for a receiver built later, given to the one that runs now.
+    pub(super) fn set_second_params(&mut self, v: Vec<(String, String)>) {
+        if let Some(s) = self.second.as_mut() {
+            apply_params(&mut s.p.rx, &v);
+        }
+        self.second_state.params = v;
         self.dirty = true;
     }
 
@@ -120,6 +131,7 @@ impl Worker {
         let ok = catch_unwind(AssertUnwindSafe(|| {
             rx.set_station(station);
             rx.set_tuning(center, shift);
+            apply_params(&mut rx, &self.second_state.params);
         }));
         if ok.is_err() {
             self.second_state.note =
@@ -179,6 +191,15 @@ impl Worker {
         if let Some(s) = self.second.as_mut() {
             out.clear();
             s.p.out = out;
+        }
+    }
+}
+
+/// Give settings to a receiver; one it refuses is logged and skipped.
+fn apply_params(rx: &mut Box<dyn Receiver>, v: &[(String, String)]) {
+    for (k, val) in v {
+        if let Err(e) = rx.set_param(k, val) {
+            log::warn!("second mode: setting {k}={val}: {e}");
         }
     }
 }

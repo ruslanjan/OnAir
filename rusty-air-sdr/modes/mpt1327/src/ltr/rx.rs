@@ -187,8 +187,21 @@ impl LtrRx {
             word.home,
             word.free_ch
         );
+        // a user's word that sends it to a repeater: the trunking follower takes it as a voice grant
+        let grant = kind.is_empty() && (1..=20).contains(&word.goto_ch);
         let d = Decode::new(ID, s)
+            .field(
+                "type",
+                if grant {
+                    "grant"
+                } else if kind.is_empty() {
+                    "word"
+                } else {
+                    kind
+                },
+            )
             .field("talkgroup", &tg)
+            .field("lcn", word.goto_ch)
             .field("area", word.area)
             .field("goto", word.goto_ch)
             .field("home", word.home)

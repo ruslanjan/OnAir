@@ -47,6 +47,10 @@ impl TrunkPool {
             ended = Some(r.clone());
         }
         self.free_device(l.dev, l.slice);
+        if l.dev.is_some() && l.dev == self.ctl && l.slice.is_none() {
+            // Back on the control channel: it has its time to be heard again.
+            self.last_cc = now;
+        }
         if let Some(r) = ended {
             self.emit(PoolEvent::CallEnd(r));
         }
@@ -296,11 +300,16 @@ impl TrunkPool {
         }
         if let Some(first) = talking.first() {
             return format!(
-                "Following {calls} call{}: TG {} on {}{}",
+                "Following {calls} call{}: TG {} on {}{}{}",
                 if calls == 1 { "" } else { "s" },
                 first.tg,
                 mhz(first.freq_hz),
-                if calls > 1 { " and more" } else { "" }
+                if calls > 1 { " and more" } else { "" },
+                if self.control_away() {
+                    " (left the control channel, back when the call ends)"
+                } else {
+                    ""
+                }
             );
         }
         let voice = self.voice_radios();

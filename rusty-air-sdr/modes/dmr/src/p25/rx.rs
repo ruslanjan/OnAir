@@ -72,7 +72,8 @@ pub struct P25Receiver {
     nac: Option<i32>,
     site: Site,
     adjacent: Vec<(i64, i64, i64, i64)>,
-    idens: [Option<(f64, f64)>; 16],
+    /// Per identifier: base Hz, spacing Hz, and the TDMA slots per carrier (1: FDMA).
+    idens: [Option<(f64, f64, u32)>; 16],
     recent_tsbk: Vec<(u64, u64)>,
     level_db: f32,
     snr_db: Option<f32>,
@@ -122,6 +123,8 @@ fn clean_len(duid: i32) -> usize {
 mod unit;
 
 mod calls;
+
+mod grant;
 
 mod quality;
 

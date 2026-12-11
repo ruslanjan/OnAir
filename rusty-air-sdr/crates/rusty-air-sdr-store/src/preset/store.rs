@@ -299,7 +299,8 @@ impl Store {
     /// Read a store; the second item lists the presets that were skipped.
     pub fn from_json(j: &Value) -> Result<(Store, String), String> {
         let o = j.as_object().ok_or("not a presets file")?;
-        if o.get("format").and_then(Value::as_str) != Some("rusty-air-sdr-presets") {
+        // "onair-presets": the C++ OnAir SDR and this app before the rename
+        if !matches!(o.get("format").and_then(Value::as_str), Some("rusty-air-sdr-presets" | "onair-presets")) {
             return Err("not a presets file".into());
         }
         let mut s = Store::default();

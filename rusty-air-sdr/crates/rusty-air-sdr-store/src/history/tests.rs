@@ -60,6 +60,38 @@ fn hundred_thousand_round_trip() {
     }
     assert_eq!(seen, 100_000);
 
+    // all of it at once, past any page limit, in time order
+    let mut last = 0;
+    let n = for_each_match(
+        d.path(),
+        &Query {
+            oldest_first: true,
+            limit: 10,
+            ..Default::default()
+        },
+        |r| {
+            assert!(r.t > last);
+            last = r.t;
+            Ok::<(), ()>(())
+        },
+    );
+    assert_eq!(n, Ok(100_000));
+    let ais = for_each_match(
+        d.path(),
+        &Query {
+            mode: "ais".into(),
+            ..Default::default()
+        },
+        |_| Ok::<(), ()>(()),
+    );
+    assert_eq!(ais, Ok(33_334));
+    let mut k = 0;
+    let stop = for_each_match(d.path(), &Query::default(), |_| {
+        k += 1;
+        if k == 5 { Err("full") } else { Ok(()) }
+    });
+    assert_eq!((stop, k), (Err("full"), 5));
+
     // filters
     let p = query(
         d.path(),

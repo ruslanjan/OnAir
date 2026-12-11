@@ -59,6 +59,8 @@ pub struct Prefs {
     pub lesson_step: usize,
     /// The Lessons window opened once (it opens by itself at the first start).
     pub first_run_done: bool,
+    /// Rows the Decodes table keeps (0: [`crate::widgets::decodes::MAX_ROWS`]).
+    pub decode_rows: usize,
 }
 
 /// When the window uses the phone layout: one column, tabs at the bottom.
@@ -101,7 +103,15 @@ pub const PHONE_HEIGHT: f32 = 480.0;
 impl Prefs {
     pub fn sanitized(mut self) -> Prefs {
         self.utc_offset_min = self.utc_offset_min.clamp(-14 * 60, 14 * 60);
+        if !crate::widgets::decodes::ROW_CHOICES.contains(&self.decode_rows) {
+            self.decode_rows = 0;
+        }
         self
+    }
+
+    /// Rows the Decodes table keeps.
+    pub fn decode_rows(&self) -> usize {
+        if self.decode_rows == 0 { crate::widgets::decodes::MAX_ROWS } else { self.decode_rows }
     }
 
     /// "UTC" or "UTC+5", the name of the clock.

@@ -43,6 +43,8 @@ impl DmrReceiver {
                 .field("source", h.src)
                 .field("destination", id_text(h.dst))
                 .field("group", h.group)
+                // a message, not a call: the Calls tab leaves it out
+                .field("kind", "data")
         };
         if let Some(loc) = lrrp::parse(data) {
             let d = match loc.fix {

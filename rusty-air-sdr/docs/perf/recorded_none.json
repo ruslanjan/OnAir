@@ -1,6 +1,4 @@
 [
-{"archive": "ACARS_IQ.zip", "mode": "acars", "name": "ACARS", "what": "5 frames started, no block decoded. The receiver decoded 4 of its 5 messages before the soft-decision change (PR 77)"},
-{"archive": "DPMR.zip", "mode": "dpmr_pmr446", "name": "dPMR / PMR446", "what": "searching: no frame sync on a strong continuous signal"},
 {"archive": "Gqrx_20180224_175841_162476000.wav.zip", "mode": "dmr", "name": "DMR", "what": "searching"},
 {"archive": "AM_HD_Radio_iBiquity.zip", "mode": "hd_radio", "name": "HD Radio", "what": "searching (an AM-band HD Radio signal; the receiver is made for the FM band)"},
 {"archive": "DVB-C.zip", "mode": "dvb_c", "name": "DVB-C", "what": "half a second of signal: the equaliser does not converge in that time"},
