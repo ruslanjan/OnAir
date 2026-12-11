@@ -62,8 +62,44 @@ The test signal of the mode (`psk31` in [PERFORMANCE.md](PERFORMANCE.md)) is fou
 their own, and a decode there is a whole line. That is why its curve falls slowly: the stations drop out one after
 the other. The receiver itself goes from nothing to everything within about 3 dB.
 
+## On recordings
+
+The samples of the [Signal Identification Wiki](https://www.sigidwiki.com/wiki/PSK31) (MP3; not in the repository),
+with `modes/cw/examples/psk_file.rs`:
+
+    ffmpeg -i QPSK31.mp3 -ac 1 -ar 12000 -f f32le QPSK31.f32
+    cargo run --profile ci -p rusty-air-sdr-mode-cw --example psk_file -- QPSK31.f32 --mode QPSK31 --noise 3:24:3
+
+* **QPSK was the wrong way round.** The QPSK31, QPSK63 and QPSK125 samples printed only nonsense, and printed
+  "The quick brown fox jumps over the lazy dog" once their spectrum was mirrored. A quarter turn and three quarters
+  of a turn were swapped (in the C++ program this is a port of, too); the test signal had the same swap, so every
+  test passed. Now the three samples print as they are. A QPSK signal on the lower sideband still needs the other
+  sense, which the receiver does not try.
+* BPSK31, BPSK63, BPSK125 and BPSK250 samples print whole, before and after.
+* "Multiple BPSK-31", about twenty stations off the air in 50 s: the same text before and after on the strong
+  stations, a few more words on the weak ones.
+
+With white noise added (dB against the mean power of the recording; the old receiver got the QPSK sample mirrored so
+that it could decode it at all):
+
+| Recording | Added noise | Words before | after |
+|---|---|---|---|
+| QPSK31 sample | 9 dB | 67 % | 100 % |
+| | 12 dB | 4 % | 100 % |
+| | 15 dB | 0 % | 98 % |
+| | 18 dB | 0 % | 46 % |
+| BPSK31 sample | 15 dB | 91 % | 91 % |
+| | 18 dB | 31 % | 56 % |
+| Multiple BPSK-31 | 0 dB | 37 % | 38 % |
+| | 6 dB | 20 % | 22 % |
+| | 9 dB | 11 % | 13 % |
+
+On the off-air recording the other characters printed (wrong letters, and right ones in words that are not whole)
+rose by a tenth to a fifth with the noise added.
+
 ## Not done
 
-* No off-air recording was used. There is none in the repository.
+* The off-air recording is 50 s of strong and medium stations. A long recording of weak ones, and any off-air QPSK,
+  are not tested.
 * Starting a decoder: the spectrum search needs a peak 5 dB over the median, which is about where BPSK31 stops
   printing anyway. A further gain would need both a better search and error correction that BPSK31 does not have.
