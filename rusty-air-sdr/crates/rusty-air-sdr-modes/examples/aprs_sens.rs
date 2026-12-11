@@ -8,6 +8,7 @@
 //! cargo run --profile ci -p rusty-air-sdr-modes --no-default-features --example aprs_sens -- \
 //!     --snr 3:9:0.5 --frames 400 [--twist DB] [--dev HZ] [--offset HZ] [--ppm N] [--flags N] [--seed N]
 //!     --noise-only SECONDS      white noise only: every decode is a false one
+//!     --bench SECONDS           processor time for that much signal (frames in noise at the first --snr)
 //!     --audio FILE.wav          receiver audio (16 bit mono WAV, e.g. a TNC test CD track), optional --snr
 //! ```
 //!
@@ -58,6 +59,7 @@ struct Opt {
     flags: usize,
     seed: u64,
     noise_only: f64,
+    bench: f64,
     audio: Option<String>,
     has_snr: bool,
 }
@@ -73,6 +75,7 @@ fn options() -> Opt {
         flags: 32,
         seed: 1,
         noise_only: 0.0,
+        bench: 0.0,
         audio: None,
         has_snr: false,
     };
@@ -102,6 +105,7 @@ fn options() -> Opt {
             "--flags" => o.flags = num() as usize,
             "--seed" => o.seed = num() as u64,
             "--noise-only" => o.noise_only = num(),
+            "--bench" => o.bench = num(),
             "--audio" => o.audio = Some(v.clone()),
             x => panic!("unknown option {x}"),
         }
@@ -323,6 +327,43 @@ fn to_48k(x: &[f32], rate: f64) -> Vec<f32> {
 fn main() {
     let o = options();
     let mut r = Rng(0x9E37_79B9_7F4A_7C15 ^ o.seed.wrapping_mul(0x1234_5678_9ABC_DEF1));
+    if o.bench > 0.0 {
+        // processor time of the receiver alone: a minute of frames in noise, made first, received over and over
+        let mut audio = Vec::new();
+        let mut on = Vec::new();
+        let mut tone = 0.0;
+        while audio.len() < 60 * 48_000 {
+            let gap = 4800 + r.below(4800) as usize;
+            audio.resize(audio.len() + gap, 0.0);
+            on.resize(audio.len(), false);
+            let (bytes, _) = random_frame(&mut r);
+            afsk(&levels(&bytes, o.flags), &o, &mut tone, &mut audio);
+            on.resize(audio.len(), true);
+        }
+        let mut x = fm(&audio, &on, o.dev, o.offset);
+        add_noise(&mut x, o.snr.0, &mut r);
+        let mut rx = AprsReceiver::new();
+        let mut out = RxOutput::default();
+        let (mut secs, mut frames) = (0.0, 0usize);
+        let t = std::time::Instant::now();
+        while secs < o.bench {
+            for c in x.chunks(4096) {
+                out.clear();
+                rx.process(c, &mut out);
+                frames += out.decodes.len();
+            }
+            secs += x.len() as f64 / RATE;
+        }
+        frames += rx.flush().decodes.len();
+        let took = t.elapsed().as_secs_f64();
+        println!(
+            "{secs:.0} s of signal at {:.1} dB in {took:.2} s: {:.0} times real time, {:.2} % of one core, {frames} frames",
+            o.snr.0,
+            secs / took,
+            100.0 * took / secs
+        );
+        return;
+    }
     if o.noise_only > 0.0 {
         // blocks of 60 s, each a new receiver would hide nothing: one receiver over all of it
         let mut rx = AprsReceiver::new();

@@ -87,15 +87,40 @@ Measured:
 | Test | Before | Now |
 |---|---|---|
 | white noise only, 2 hours | 0 frames | 0 frames |
-| frames near the threshold (8 to 87 % decode) | 0 false in 52,000 | 1 false in 24,000 |
+| frames near the threshold (8 to 93 % decode) | 1 false in 100,000 | 3 false in 120,000 |
+| the same, counted per frame that was lost | 1 in 46,000 | 1 in 21,000 |
 | stronger frames (99 % and more decode) | 0 false in 24,000 | 0 false in 36,000 |
 | badly damaged frames with a bad FCS that are let through to the FCS, per 3000 frames at the threshold | 5068 | 4836 |
 
-The last row is the fair comparison: each of those frames is one chance in
-65536, so both receivers should give a false frame about once in 40,000
-frames that arrive at their threshold. One came (a real station's frame with
-a few wrong characters); none in 52,000 before is within chance of the same
-rate, but it is not proof that the rate is the same.
+Each receiver was tried around its own threshold (7 to 8.5 dB before, 3.5 to
+5 dB now), in runs of 6000 frames a point with different seeds. All four
+false frames were a real station's frame with a few wrong characters.
+
+The last row says that both receivers should give a false frame about once
+in 40,000 frames that arrive at their threshold, and the count for the new
+one (3 in 120,000) is that. With one and three events the two receivers
+cannot be told apart, but the new one is not shown to be as good either: per
+lost frame it may be up to about twice as likely to give a false frame. In
+use the frames that the old receiver lost between 4.3 and 7.5 dB are now
+mostly decoded, and a decoded frame leaves nothing to get wrong.
+
+## Processor time
+
+`aprs_sens --bench 1800 --snr 6` receives half an hour of frames in noise and
+gives the time it took. On one core of a 2.3 GHz Xeon (cloud machine, three
+runs each):
+
+| | Before | Now |
+|---|---|---|
+| share of one core at 48 kHz | 1.2 % | 3.7 % |
+| times faster than real time | 84 | 27 |
+
+Three times the work: four channel filters instead of one and five tone
+correlators instead of two. The cost does not depend on the signal (the same
+at 6 and at 20 dB). A core five to ten times slower (a small single-board
+computer) would spend 20 to 40 % of itself on it; that has not been measured
+on such a machine. If it matters there, the tone correlators (most of the
+cost) can be made running sums.
 
 ## Not done
 
