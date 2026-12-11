@@ -282,7 +282,10 @@ impl RustyAirSdrApp {
         ui.spacing_mut().slider_width = h;
         ui.vertical_centered(|ui| {
             ui.weak("Zoom");
-            let rz = ui.add(egui::Slider::new(&mut self.s.zoom, 1.0..=MAX_ZOOM).vertical().logarithmic(true).show_value(false));
+            // no spectrum yet (stopped): nothing to zoom into
+            let max = max_zoom_for(self.snap.spectrum.len(), MAX_ZOOM);
+            let rz = ui.add_enabled(max > 1.0, egui::Slider::new(&mut self.s.zoom, 1.0..=MAX_ZOOM).vertical().logarithmic(true).show_value(false));
+            let rz = rz.on_disabled_hover_text("Start the receiver to zoom");
             let notches = slider_wheel(ui, &rz);
             if notches != 0.0 {
                 self.s.zoom = (self.s.zoom * ZOOM_PER_NOTCH.powf(notches)).clamp(1.0, MAX_ZOOM);

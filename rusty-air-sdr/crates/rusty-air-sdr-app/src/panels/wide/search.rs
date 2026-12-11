@@ -294,7 +294,7 @@ impl Panel for Search {
                     self.known_mhz = (cx.center + cx.offset) / 1e6;
                     self.known_mode = cx.mode;
                 }
-                if ui.button("Add").clicked() && self.known_mhz > 0.0 {
+                if ui.add_enabled(self.known_mhz > 0.0, egui::Button::new("Add")).on_disabled_hover_text("Type a frequency or press Here first").clicked() {
                     self.cfg
                         .known
                         .push((self.known_mhz * 1e6, self.known_mode.0.to_owned()));

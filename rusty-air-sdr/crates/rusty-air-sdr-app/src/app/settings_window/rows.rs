@@ -339,7 +339,7 @@ pub fn rows() -> Vec<Row> {
             ui: |ui, s| {
                 ui.horizontal(|ui| {
                     ui.weak(format!("{} modes", s.params.len()));
-                    if ui.button("Forget all").clicked() {
+                    if ui.add_enabled(!s.params.is_empty(), egui::Button::new("Forget all")).on_disabled_hover_text("No mode has saved settings").clicked() {
                         s.params.clear();
                     }
                 });

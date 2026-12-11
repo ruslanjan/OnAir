@@ -160,7 +160,7 @@ impl WatchPanel {
     fn history_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.weak(format!("{} alerts sent", self.w.alerts_sent()));
-            if ui.small_button("Clear").clicked() {
+            if ui.add_enabled(self.w.history_len() > 0, egui::Button::new("Clear").small()).on_disabled_hover_text("Nothing here yet").clicked() {
                 self.w.clear_history();
             }
         });

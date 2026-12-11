@@ -48,6 +48,9 @@ pub(super) struct MobileUi {
 /// Time that a notice stays on the screen, seconds.
 const NOTICE_TIME: f64 = 20.0;
 
+/// Why a zoom control is off.
+pub(super) const ZOOM_OFF: &str = "Start the receiver to zoom (or the view is at the end of the zoom)";
+
 impl RustyAirSdrApp {
     /// True when this frame uses the phone layout.
     pub(crate) fn phone(&self, ctx: &egui::Context) -> bool {
@@ -240,11 +243,16 @@ impl RustyAirSdrApp {
                 self.tune_steps(1);
             }
             ui.separator();
-            if b(ui, "\u{2212}", "Zoom out") {
+            // no spectrum yet (stopped): nothing to zoom into
+            let max = crate::widgets::view::max_zoom_for(self.snap.spectrum.len(), crate::settings::MAX_ZOOM);
+            let z = |ui: &mut Ui, on: bool, text: &str, tip: &str| {
+                ui.add_enabled(on, egui::Button::new(text).min_size(vec2(40.0, 34.0))).on_hover_text(tip).on_disabled_hover_text(ZOOM_OFF).clicked()
+            };
+            if z(ui, self.s.zoom > 1.0, "\u{2212}", "Zoom out") {
                 self.s.zoom = (self.s.zoom / 2.0).max(1.0);
             }
-            if b(ui, "+", "Zoom in") {
-                self.s.zoom = (self.s.zoom * 2.0).min(crate::settings::MAX_ZOOM);
+            if z(ui, self.s.zoom < max, "+", "Zoom in") {
+                self.s.zoom = (self.s.zoom * 2.0).min(max);
             }
             if ui.add_enabled(self.s.zoom > 1.0, egui::Button::new("All").min_size(vec2(40.0, 34.0))).on_hover_text("Show the whole band").clicked() {
                 self.s.zoom = 1.0;
