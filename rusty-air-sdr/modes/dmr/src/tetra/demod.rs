@@ -3,12 +3,16 @@
 
 //! TETRA demodulator for one block of samples (after core/src/tetra/tetra_rx.cpp, `decodeCarrier`): the block is
 //! matched-filtered, its frequency error measured from the fourth power of the one-symbol differential and removed, the
-//! slot grid found by folding the training sequence scores over the slot length, every slot tracked and classified
-//! (synchronisation burst, normal burst with one or two blocks), and its soft bits taken from the differential symbols.
+//! slot grid found by folding the training sequence scores over the slot length, and the timing of every slot taken
+//! from the scores of the slots around it. What is left of the frequency error is then measured from the symbols
+//! themselves. Every slot gives two sets of soft bits: from its symbols against a phase reference (`coherent`, which
+//! also tells the burst type: synchronisation burst, normal burst with one or two blocks) and from the differential
+//! symbols, which need no reference.
 
+use super::coherent::{Coherent, SlotSyms, step_index};
 use super::phy::{
-    RATE, SLOT_BITS, SLOT_SAMPLES, SLOT_SYMS, SPS, SYM_RATE, TRAIN_N, TRAIN_P, TRAIN_Q, TRAIN_Y,
-    dibit_phase,
+    FREQ_CORR, RATE, SLOT_BITS, SLOT_SAMPLES, SLOT_SYMS, SPS, SYM_RATE, TRAIN_N, TRAIN_P, TRAIN_Q,
+    TRAIN_Y, dibit_phase,
 };
 use rusty_air_sdr_core::Complex32;
 use std::f32::consts::PI;
@@ -28,17 +32,21 @@ pub(super) enum Burst {
 struct Tpl {
     k: Vec<i64>,
     e: Vec<Complex32>,
+    /// The steps as the coherent detector numbers them.
+    t: Vec<i8>,
 }
 
 fn make_tpl(bits: &[u8], first: i64) -> Tpl {
     let mut t = Tpl {
         k: Vec::new(),
         e: Vec::new(),
+        t: Vec::new(),
     };
     for i in 0..bits.len() / 2 {
         let ph = dibit_phase(bits[2 * i], bits[2 * i + 1]) as f32 * PI / 4.0;
         t.k.push(first + i as i64);
         t.e.push(Complex32::new(ph.cos(), -ph.sin()));
+        t.t.push(step_index(bits[2 * i], bits[2 * i + 1]));
     }
     t
 }
@@ -85,7 +93,6 @@ fn score(dd: &[Complex32], s: i64, t: &Tpl) -> Score {
 #[derive(Clone, Copy)]
 struct Fit {
     total: f32,
-    mid: f32,
     kind: Burst,
 }
 
@@ -104,8 +111,38 @@ fn fit_slot(dd: &[Complex32], s: i64) -> Fit {
     }
     Fit {
         total: q.v + best.0,
-        mid: best.0,
         kind: best.1,
+    }
+}
+
+/// The steps of a slot and its neighbours (`GUARD` symbols on each side) that are known for a burst type: the
+/// training sequences at both ends and in the middle, and the frequency correction field of a synchronisation burst.
+fn known_steps(b: Burst) -> &'static [i8] {
+    static T: OnceLock<[Vec<i8>; 3]> = OnceLock::new();
+    let all = T.get_or_init(|| {
+        [Burst::Sync, Burst::Full, Burst::Half].map(|b| {
+            let mut v = vec![-1i8; (SLOT_SYMS as i64 + 2 * GUARD + 1) as usize];
+            let q = &tpls().q;
+            let mid = mid_tpl(b);
+            for (k, t) in q.k.iter().zip(&q.t).chain(mid.k.iter().zip(&mid.t)) {
+                v[(k + GUARD) as usize] = *t;
+            }
+            for (k, t) in q.k.iter().zip(&q.t) {
+                v[(k + SLOT_SYMS as i64 + GUARD) as usize] = *t;
+            }
+            if b == Burst::Sync {
+                // bits 14 to 93 of the burst: the steps into the symbols 8 to 47
+                for (i, c) in FREQ_CORR.chunks(2).enumerate() {
+                    v[(8 + i as i64 + GUARD) as usize] = step_index(c[0], c[1]);
+                }
+            }
+            v
+        })
+    });
+    match b {
+        Burst::Sync => &all[0],
+        Burst::Full => &all[1],
+        Burst::Half => &all[2],
     }
 }
 
@@ -156,6 +193,11 @@ fn freq_estimate(y: &[Complex32]) -> f64 {
     w * SYM_RATE / (2.0 * std::f64::consts::PI)
 }
 
+/// Half widths in symbols of the windows of the phase reference: of the fourth-power pass and of the pass with the
+/// decided phases taken off. Longer ones win a little in white noise and lose in fast fading.
+const REF_FOURTH: usize = 32;
+const REF_DECIDED: usize = 16;
+
 /// What a block of samples gave.
 #[derive(Default)]
 pub(super) struct BlockOut {
@@ -165,12 +207,20 @@ pub(super) struct BlockOut {
     pub snr_db: Option<f32>,
 }
 
-/// One slot of a block: its first sample in the block, the burst type and the 510 soft bits (> 0 is a 1).
+/// One slot of a block: its first sample in the block, the burst type and the 510 soft bits (> 0 is a 1) of the
+/// coherent detector (`llr`) and of the differential one (`alt`), which holds where the phase turns too fast for a
+/// reference.
 pub(super) struct SlotBits {
     pub start: i64,
     pub kind: Burst,
     pub llr: Vec<f32>,
+    pub alt: Vec<f32>,
+    /// The symbols against their phase reference, for the iterative decoder.
+    pub syms: SlotSyms,
 }
+
+/// Symbols of the neighbour slots that the coherent detector sees on each side of a slot.
+pub(super) const GUARD: i64 = 24;
 
 /// Demodulates one block. `x` and `y` are work buffers kept by the caller.
 pub(super) fn demod_block(
@@ -178,6 +228,7 @@ pub(super) fn demod_block(
     h: &[f32],
     x: &mut Vec<Complex32>,
     y: &mut Vec<Complex32>,
+    coh: &mut Coherent,
 ) -> (BlockOut, Vec<SlotBits>) {
     let mut res = BlockOut::default();
     let mut infos: Vec<SlotBits> = Vec::new();
@@ -223,44 +274,49 @@ pub(super) fn demod_block(
         return (res, infos);
     }
     res.tetra = true;
-    // track the slots; only those starting inside this block (the tail belongs to the next one)
-    let mut slots: Vec<(i64, Fit, f32)> = Vec::new();
+    // The timing of every slot: the training sequence scores at a few samples around the grid, summed over the
+    // slots near it (one slot's scores are too noisy near the decoding limit, and the timing of a continuous
+    // downlink moves by a fraction of a sample per slot at most). Only the slots that start inside this block are
+    // kept (the tail belongs to the next one).
+    const REACH: i64 = 5;
+    const NEAR: usize = 6;
+    const W: usize = (2 * REACH + 1) as usize;
+    let mut scores: Vec<[f32; W]> = Vec::new();
     let mut s = s0 + phase as i64;
     while s + SLOT_SAMPLES as i64 + 8 < n as i64 {
-        let mut best = fit_slot(&dd, s);
-        let mut bs = s;
-        for d in -3..=3 {
-            if d == 0 {
-                continue;
-            }
-            let f = fit_slot(&dd, s + d);
-            if f.total > best.total {
-                best = f;
-                bs = s + d;
-            }
+        let mut row = [0f32; W];
+        for (d, v) in row.iter_mut().enumerate() {
+            *v = fit_slot(&dd, s + d as i64 - REACH).total;
         }
-        if best.total >= 1.1 {
-            s = bs;
-        } else {
-            best = fit_slot(&dd, s);
-        }
-        if s < BLOCK as i64 + s0 {
-            slots.push((s, best, 0.0));
-        }
+        scores.push(row);
         s += SLOT_SAMPLES as i64;
     }
-    res.slots = slots.len();
-    for sl in slots.iter_mut() {
-        let a = fit_slot(&dd, sl.0 - 1).total;
-        let c = fit_slot(&dd, sl.0 + 1).total;
-        let b = sl.1.total;
-        let den = a - 2.0 * b + c;
-        sl.2 = if den < -1e-6 {
-            (0.5 * (a - c) / den).clamp(-0.5, 0.5)
-        } else {
-            0.0
-        };
+    let mut slots: Vec<(i64, Fit, f32)> = Vec::new();
+    for k in 0..scores.len() {
+        let (lo, hi) = (k.saturating_sub(NEAR), (k + NEAR + 1).min(scores.len()));
+        let mut sum = [0f32; W];
+        for row in &scores[lo..hi] {
+            for (a, b) in sum.iter_mut().zip(row) {
+                *a += b;
+            }
+        }
+        let d = (0..W)
+            .max_by(|&a, &b| sum[a].total_cmp(&sum[b]))
+            .unwrap_or(REACH as usize);
+        let mut mu = 0.0;
+        if d > 0 && d + 1 < W {
+            let den = sum[d - 1] - 2.0 * sum[d] + sum[d + 1];
+            if den < -1e-6 {
+                mu = (0.5 * (sum[d - 1] - sum[d + 1]) / den).clamp(-0.5, 0.5);
+            }
+        }
+        let s = s0 + phase as i64 + (k * SLOT_SAMPLES) as i64 + d as i64 - REACH;
+        // a stretch without the slot rhythm (the carrier went away inside the block) is left out
+        if s < BLOCK as i64 + s0 && sum[d] / (hi - lo) as f32 >= 1.0 {
+            slots.push((s, fit_slot(&dd, s), mu));
+        }
     }
+    res.slots = slots.len();
     let at = |p: f64| -> Complex32 {
         let i = p.floor() as i64;
         if i < 0 || i + 1 >= n as i64 {
@@ -269,14 +325,33 @@ pub(super) fn demod_block(
         let f = (p - i as f64) as f32;
         y[i as usize] * (1.0 - f) + y[i as usize + 1] * f
     };
-    const KD0: i64 = -4;
-    let mut snr_m = 0.0f64;
-    let mut snr_v = 0.0f64;
-    let mut snr_n = 0;
-    for &(s, fit, mu) in &slots {
-        if fit.mid < 0.5 || fit.total < 1.0 {
-            continue;
+    // What is left of the frequency error (the estimate above is from products of two noisy samples and is tens
+    // of Hz off near the decoding limit): from the fourth power of the symbols themselves, now that their timing is
+    // known, compared 4 and 32 symbols apart. In radians per symbol.
+    let mut lag = [Complex32::new(0.0, 0.0); 2];
+    let mut q: Vec<Complex32> = Vec::new();
+    for &(s, _, mu) in &slots {
+        q.clear();
+        for k in 0..=SLOT_SYMS as i64 {
+            let v = at(s as f64 + 4.0 * (k - 1) as f64 + f64::from(mu));
+            let v2 = v * v;
+            q.push(v2 * v2 / (v.norm_sqr() * v.norm() + 1e-20));
         }
+        for (c, l) in lag.iter_mut().zip([4usize, 32]) {
+            for i in l..q.len() {
+                *c += q[i] * q[i - l].conj();
+            }
+        }
+    }
+    let coarse = lag[0].arg() / 16.0;
+    let fine = lag[1].arg();
+    let turn = 2.0 * PI;
+    let step = (fine + turn * ((128.0 * coarse - fine) / turn).round()) / 128.0;
+    res.cfo_hz += f64::from(step) * SYM_RATE / (2.0 * std::f64::consts::PI);
+    const KD0: i64 = -4;
+    let mut sym: Vec<Complex32> = Vec::new();
+    let mut snr_sum = 0.0f64;
+    for &(s, fit, mu) in &slots {
         let mut d = vec![Complex32::new(0.0, 0.0); (SLOT_SYMS as i64 - KD0 + 1) as usize];
         let mut prev = at(s as f64 + 4.0 * (KD0 - 2) as f64 + f64::from(mu));
         for k in KD0..=SLOT_SYMS as i64 {
@@ -286,12 +361,10 @@ pub(super) fn demod_block(
         }
         let mid = mid_tpl(fit.kind);
         let mut sum = Complex32::new(0.0, 0.0);
-        let mut vals = Vec::new();
         for t in [&tpls().q, mid] {
             for (k, e) in t.k.iter().zip(&t.e) {
                 let v = d[(k - KD0) as usize] * e;
                 sum += v;
-                vals.push(v);
             }
         }
         let rot = if sum.norm() > 0.0 {
@@ -301,32 +374,55 @@ pub(super) fn demod_block(
         };
         let mag: f32 = d.iter().map(|v| v.norm()).sum::<f32>() / d.len() as f32;
         let g = if mag > 0.0 { 4.0 / mag } else { 1.0 };
-        if fit.total >= 1.4 {
-            let mu_v: Complex32 =
-                vals.iter().map(|v| v * rot * g).sum::<Complex32>() / vals.len() as f32;
-            let var: f32 = vals
-                .iter()
-                .map(|v| (v * rot * g - mu_v).norm_sqr())
-                .sum::<f32>()
-                / vals.len() as f32;
-            snr_m += f64::from(mu_v.norm_sqr());
-            snr_v += f64::from(var);
-            snr_n += 1;
-        }
         let mut llr = vec![0f32; SLOT_BITS];
         for k in 1..=SLOT_SYMS as i64 {
             let v = d[(k - KD0) as usize] * rot * g;
             llr[(2 * k - 2) as usize] = -v.im;
             llr[(2 * k - 1) as usize] = -v.re;
         }
+        // the same symbols once more, against a phase reference
+        sym.clear();
+        for k in -GUARD..=SLOT_SYMS as i64 + GUARD {
+            let p = s as f64 + 4.0 * (k - 1) as f64 + f64::from(mu);
+            let a = -(f64::from(step) * p / SPS as f64) as f32;
+            sym.push(at(p) * Complex32::new(a.cos(), a.sin()));
+        }
+        let mut syms = SlotSyms::default();
+        coh.reference(
+            &sym,
+            known_steps(fit.kind),
+            REF_FOURTH,
+            REF_DECIDED,
+            &mut syms,
+        );
+        // The burst type once more, from all its known symbols against the reference: the training sequence scores
+        // above are from products of two noisy samples each.
+        let mut kind = fit.kind;
+        let mut best = f32::MIN;
+        for b in [Burst::Full, Burst::Half, Burst::Sync] {
+            let e = coh.evidence(&syms.z, known_steps(b));
+            if e > best {
+                best = e;
+                kind = b;
+            }
+        }
+        syms.known.clear();
+        syms.known.extend_from_slice(known_steps(kind));
+        let mut coh_llr = vec![0f32; SLOT_BITS];
+        coh.soft_bits(&syms, None, (1 + GUARD) as usize, &mut coh_llr);
+        snr_sum += f64::from(syms.snr);
         infos.push(SlotBits {
             start: s,
-            kind: fit.kind,
-            llr,
+            kind,
+            llr: coh_llr,
+            alt: llr,
+            syms,
         });
     }
-    if snr_n > 0 && snr_v > 0.0 {
-        res.snr_db = Some((10.0 * (snr_m / snr_v).log10() + 3.0) as f32);
+    // the symbols' power over the noise in them, as the power over the noise in the 25 kHz channel
+    if !infos.is_empty() && snr_sum > 0.0 {
+        let per_symbol = snr_sum / infos.len() as f64;
+        res.snr_db = Some((10.0 * (per_symbol * SYM_RATE / 25_000.0).log10()) as f32);
     }
     (res, infos)
 }

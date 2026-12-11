@@ -225,9 +225,9 @@ compare the receivers with each other, with theory and with themselves after a c
 | Two-way Radio | MDC-1200 | `mdc_1200` | 200000 | -1.2 | 1.0 | 51.8 |  |
 | Two-way Radio | FRS / GMRS | `frs_gmrs` | 200000 | -1.0 | 0.2 | 52.0 |  |
 | Two-way Radio | PMR446 analog | `pmr446_analog` | 200000 | -0.6 | 0.2 | 52.4 |  |
+| Two-way Radio | TETRA | `tetra` | 25000 | 0.3 | 1.2 | 44.3 | only 5 decodes in the clean signal; sweep cut short by the time limit |
 | Two-way Radio | LTR trunking | `ltr_trunking` | 24000 | 0.8 | 2.9 | 44.6 |  |
 | Two-way Radio | TETRA DMO | `tetra_dmo` | 25000 | 2.4 | 3.9 | 46.4 |  |
-| Two-way Radio | TETRA | `tetra` | 25000 | 2.6 | 3.7 | 46.6 | only 5 decodes in the clean signal; sweep cut short by the time limit |
 | Two-way Radio | Digital voice (auto) | `digital_voice_auto` | 25000 | 1.5 | 3.9 | 45.5 |  |
 | Two-way Radio | Tone decoders (CTCSS, DCS, DTMF, selcall) | `tones` | 25000 | 4.6 | 6.8 | 48.6 |  |
 | Two-way Radio | Motorola Type II | `motorola_type_ii` | 12500 | 4.7 | 6.9 | 45.7 |  |

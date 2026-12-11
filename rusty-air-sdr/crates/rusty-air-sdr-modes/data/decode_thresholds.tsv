@@ -307,7 +307,7 @@ tbs_crossfire	-6	16.4	count	8000000	5.0
 td_scdma_cells	19	x	decodes	1600000	11.1
 tdcs	2	-	decodes	35000	5.5
 tdrs_carriers	12	x	decodes	200000	120.0
-tetra	4	5.3	decodes	25000	120.0
+tetra	1	2.7	decodes	25000	63.4
 tetra_dmo	4	-	decodes	25000	4.0
 tetrapol	8	x	decodes	12500	4.0
 thor	-12	11.5	decodes	3000	14.4
