@@ -192,6 +192,11 @@ pub struct DmrReceiver {
     groups: Vec<telemetry::GroupRow>,
     groups_dirty: bool,
     sent: [Vec<Vec<String>>; 2],
+    /// The levels are read turned over (a mirrored spectrum, polarity.rs); strong syncs since the last burst that
+    /// passed a check; whether one did since the reading was last turned.
+    inverted: bool,
+    unchecked: u32,
+    pol_sure: bool,
 }
 
 /// The audio rate of the DMR voice (the codec's own rate).
@@ -234,6 +239,8 @@ mod msg;
 
 pub(crate) mod telemetry;
 mod quality;
+
+mod polarity;
 
 #[cfg(test)]
 mod tests;
@@ -291,6 +298,9 @@ impl DmrReceiver {
             groups: Vec::new(),
             groups_dirty: false,
             sent: Default::default(),
+            inverted: false,
+            unchecked: 0,
+            pol_sure: false,
         }
     }
 
@@ -335,8 +345,9 @@ impl DmrReceiver {
     pub fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
         let mut fbuf = std::mem::take(&mut self.fbuf);
         self.front.process(iq, &mut fbuf);
+        let sign = if self.inverted { -1.0 } else { 1.0 };
         for &y in &fbuf {
-            self.ring.push(y);
+            self.ring.push(sign * y);
             self.hits.clear();
             let mut hits = std::mem::take(&mut self.hits);
             self.search.step(&self.ring, true, &mut hits);

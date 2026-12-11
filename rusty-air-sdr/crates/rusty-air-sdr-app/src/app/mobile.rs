@@ -255,9 +255,11 @@ impl RustyAirSdrApp {
         });
     }
 
-    /// Opens the file list of the phone layout on `dir` (Android: the files folder of the app).
+    /// Opens the file list of the phone layout on `dir` (Android: the files folder of the app),
+    /// with the IQ recordings of the app (its `Recordings` folder) first.
     pub(super) fn open_file_list(&mut self, dir: std::path::PathBuf) {
-        let files = crate::filedlg::list_files(&dir, &IQ_EXTENSIONS, MAX_FILES);
+        let mut files = crate::filedlg::list_files(&dir.join("Recordings"), &IQ_EXTENSIONS, MAX_FILES);
+        files.extend(crate::filedlg::list_files(&dir, &IQ_EXTENSIONS, MAX_FILES.saturating_sub(files.len())));
         self.mobile.files = Some((dir, files));
     }
 

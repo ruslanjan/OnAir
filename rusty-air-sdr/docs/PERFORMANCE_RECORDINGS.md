@@ -12,49 +12,46 @@ The recordings are not in this repository; `tools/perf_curves/recordings.py` dow
 
 - **SNR** is in the channel width of the mode, as in PERFORMANCE.md, and is the SNR that the receiver sees:
   the added noise together with the noise that the recording already has. That own noise is an estimate from
-  the spectrum of the recording ("own SNR"): in the pauses of a signal that has them, else beside the channel;
-  where it cannot be seen, the SNR is of the added noise alone.
-- **each message at its own level**: a recording often holds several stations of different strength. Where the
-  rows say so, each message's curve is put on the SNR of that message (its level where it was decoded), and the
-  curves are averaged: a recording of a strong and a weak ship is not read as a receiver that needs the
-  strong ship's level. The level is the steady part of a burst, not the first milliseconds where a
-  recorder's AGC may still be catching up.
+  the spectrum of the recording ("own SNR"); where it cannot be seen, the SNR is of the added noise alone.
 - **against the test signal**: the 50 % point on the recording less the 50 % point on the generated signal.
   A real transmitter, a real receiver filter and frequency error cost something, so a few dB is expected;
   a large number says that the receiver leans on something only its own test signal has.
 - A recording is short and holds what it holds: a handful of messages, often of different strength. The
   curves have steps, and a 50 % point from under ten decodes is good to a few dB.
-- 26 recordings measured; 0 more decode but give no curve; 22 recordings of signals that the app has a mode for gave nothing to count.
+- 29 recordings measured; 0 more decode but give no curve; 19 recordings of signals that the app has a mode for gave nothing to count.
 
 ## Thresholds
 
 | Recording | Mode | Decodes | Own SNR, dB | 50 %, dB | 90 %, dB | Test signal 50 %, dB | Against the test signal, dB | Notes |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| AIS | AIS (`ais`) | 9 | 13.9 | 3.7 | 6.1 | 4.3 | -0.6 | messages from 10 to 19 dB own SNR, each measured at its own level |
-| APRS 145.070 MHz | APRS (`aprs`) | 4 | 15.8 | 4.1 | 8.5 | 4.4 | -0.3 | each message measured at its own level |
-| Bluetooth LE | Bluetooth LE (`bluetooth_le`) | 1305 | 24.2 | 17.4 | 23.6 | 4.1 |  | the recording is 1250 kHz wide, the mode takes 2000 kHz: the SNR is not comparable with the test signal's; the recording is close to the threshold already: its own noise counts, and that estimate is rough; sweep cut short by the time limit |
+| 5G NR 10 MHz | 5G NR cells (`nr`) | 1 | 32.3 | -8.3 | -3.6 |  |  | only 1 decode in the recording |
+| AIS | AIS (`ais`) | 7 | 58.4 | 10.5 | 16.4 | 4.3 | +6.2 |  |
+| APRS 145.070 MHz | APRS (`aprs`) | 4 | 34.4 | 3.2 | 5.5 | 4.4 | -1.2 |  |
+| Bluetooth LE | Bluetooth LE (`bluetooth_le`) | 1305 | 24.2 | 17.4 | 23.6 | 4.1 |  | the recording is 1250 kHz wide, the mode takes 2000 kHz: the SNR is not comparable with the test signal's; the recording is close to the threshold already: its own noise counts, and that estimate is rough |
 | LTE 1.4 MHz | Cell towers (`lte`) | 1 |  | -23.7 | -21.8 |  |  | the recording is 1250 kHz wide, the mode takes 10000 kHz: the SNR is not comparable with the test signal's; own noise of the recording not visible: the SNR is of the added noise alone; only 1 decode in the recording |
 | LTE 10 MHz | Cell towers (`lte`) | 1 | 14.2 | -14.0 | -12.8 |  |  | only 1 decode in the recording |
-| DAB | DAB / DAB+ (`dab`) | 11 |  | 2.9 | 3.8 | 1.8 | +1.1 | each message measured at its own level; own noise of the recording not visible: the SNR is of the added noise alone |
+| DAB | DAB / DAB+ (`dab`) | 11 |  | 2.8 | 3.7 | 1.8 | +1.0 | own noise of the recording not visible: the SNR is of the added noise alone |
 | DECT | DECT cordless phones (`dect_cordless_phones`) | 1 | 25.6 | 5.0 |  | 0.6 |  | the recording is 1600 kHz wide, the mode takes 1728 kHz: the SNR is not comparable with the test signal's; only 1 decode in the recording |
 | DMR | DMR (`dmr`) | 2 | 26.9 | -0.7 | 2.6 | 4.3 |  | only 2 decodes in the recording |
 | DRM mode B | DRM (`drm`) | 1 | 36.3 | -5.8 | -5.2 | 11.3 |  | only 1 decode in the recording |
 | ERMES | ERMES paging (`ermes`) | 2 |  | 13.8 | 18.8 | 3.6 |  | own noise of the recording not visible: the SNR is of the added noise alone; only 2 decodes in the recording |
-| FLEX 929.613 MHz | FLEX (`flex`) | 45 | 21.9 | 7.2 | 20.6 | 0.3 | +6.9 |  |
-| GOES-17 CDA | GOES CDA (`goes_cda`) | 210 | 6.1 | 2.5 | 3.1 | 2.3 | +0.2 | each message measured at its own level; the recording is close to the threshold already: its own noise counts, and that estimate is rough |
-| GOES-17 HRIT | GOES HRIT (`goes_hrit`) | 5 | 0.8 | -1.4 | -0.4 | -1.6 | +0.2 | the recording is close to the threshold already: its own noise counts, and that estimate is rough; sweep cut short by the time limit |
+| FLEX 929.613 MHz | FLEX (`flex`) | 45 | 50.5 | 7.4 | 26.7 | 0.3 | +7.1 |  |
+| GOES-17 CDA | GOES CDA (`goes_cda`) | 210 | 6.1 | 2.8 | 3.4 | 2.3 | +0.5 | the recording is close to the threshold already: its own noise counts, and that estimate is rough |
+| GOES-17 HRIT | GOES HRIT (`goes_hrit`) | 5 |  | 4.7 | 8.5 | -1.6 | +6.3 | own noise of the recording not visible: the SNR is of the added noise alone |
+| GSM BCCH | GSM-R (`gsmr`) | 1 |  | -6.0 | -2.8 |  |  | the recording is 300 kHz wide, the mode takes 4800 kHz: the SNR is not comparable with the test signal's; own noise of the recording not visible: the SNR is of the added noise alone; only 1 decode in the recording |
 | Link-11 CLEW | Link 11 CLEW (`link_11_clew`) | 1 | 47.0 | 19.0 | 23.2 | 8.6 |  | only 1 decode in the recording |
 | NB-IoT | NB-IoT cells (`nbiot`) | 1 | 20.7 | -15.0 | -14.2 |  |  | only 1 decode in the recording |
 | NFC | NFC / RFID 13.56 MHz (`nfc_rfid_13_56_mhz`) | 10 | 20.6 | 19.1 | 20.1 | 23.7 |  | the recording is 250 kHz wide, the mode takes 2400 kHz: the SNR is not comparable with the test signal's; the recording is close to the threshold already: its own noise counts, and that estimate is rough |
 | NXDN48 | NXDN (`nxdn`) | 1 | 18.9 | 7.2 | 8.4 | 5.2 |  | only 1 decode in the recording |
 | NXDN96 | NXDN (`nxdn`) | 1 | 48.7 | 9.4 | 11.2 | 5.2 |  | only 1 decode in the recording |
-| POCSAG | POCSAG (`pocsag`) | 6 | 39.5 | 1.2 | 1.8 | 1.4 | -0.2 | each message measured at its own level |
-| DFM17 sonde | Radiosonde (`radiosonde`) | 6 |  | 2.2 | 3.4 | 2.6 | -0.4 | each message measured at its own level; own noise of the recording not visible: the SNR is of the added noise alone |
-| M20 sonde | Radiosonde (`radiosonde`) | 1 | 18.5 | 10.8 |  | 2.6 |  | only 1 decode in the recording |
-| RS41 sonde | Radiosonde (`radiosonde`) | 31 | 18.4 | 2.1 | 2.7 | 2.6 | -0.5 | each message measured at its own level |
-| TETRA | TETRA (`tetra`) | 12 |  | 1.4 | 3.0 | 0.3 | +1.1 | each message measured at its own level; own noise of the recording not visible: the SNR is of the added noise alone |
-| TETRAPOL | TETRAPOL (`tetrapol`) | 23 | 33.8 | 5.9 | 8.2 | 4.7 | +1.2 | each message measured at its own level |
-| VDL2 | VDL2 (`vdl2`) | 17 | 20.9 | 5.5 | 13.6 | -8.3 |  | the recording is 48 kHz wide, the mode takes 400 kHz: the SNR is not comparable with the test signal's; sweep cut short by the time limit |
+| POCSAG | POCSAG (`pocsag`) | 6 | 47.0 | 1.2 | 1.9 | 1.4 | -0.2 |  |
+| DFM17 sonde | Radiosonde (`radiosonde`) | 6 |  | 2.0 | 3.2 | 2.6 | -0.6 | own noise of the recording not visible: the SNR is of the added noise alone |
+| M20 sonde | Radiosonde (`radiosonde`) | 1 | 31.0 | 11.5 |  | 2.6 |  | only 1 decode in the recording |
+| RS41 sonde | Radiosonde (`radiosonde`) | 31 | 40.3 | 2.2 | 2.8 | 2.6 | -0.4 |  |
+| TETRA | TETRA (`tetra`) | 12 |  | 1.5 | 3.4 | 0.3 | +1.2 | own noise of the recording not visible: the SNR is of the added noise alone |
+| TETRAPOL | TETRAPOL (`tetrapol`) | 23 | 35.0 | 10.2 | 12.5 | 5.8 | +4.4 |  |
+| UMTS | UMTS cells (`umts`) | 1 |  | -10.5 | -9.4 |  |  | own noise of the recording not visible: the SNR is of the added noise alone; only 1 decode in the recording |
+| VDL2 | VDL2 (`vdl2`) | 17 | 20.9 | 5.6 | 11.9 | -8.3 |  | the recording is 48 kHz wide, the mode takes 400 kHz: the SNR is not comparable with the test signal's |
 | Wi-Fi | Wi-Fi networks (`wi_fi_networks`) | 26 | 18.2 | 10.3 | 17.1 | -4.0 |  | the recording is 18000 kHz wide, the mode takes 20000 kHz: the SNR is not comparable with the test signal's |
 
 ## Recordings that gave nothing to count
@@ -70,7 +67,6 @@ and make no decodes.
 | Gqrx_20180224_175841_162476000.wav.zip | DMR (`dmr`) | searching |
 | AM_HD_Radio_iBiquity.zip | HD Radio (`hd_radio`) | searching (an AM-band HD Radio signal; the receiver is made for the FM band) |
 | DVB-C.zip | DVB-C (`dvb_c`) | half a second of signal: the equaliser does not converge in that time |
-| GSM_downlink_BCCH.zip | GSM-R (`gsmr`) | no cell found |
 | Inmarsat-C_TDM_EGC_IQ.zip | Inmarsat-C (`inmarsat_c`) | frames decode (station and frame number shown), but the recording holds no message to count |
 | Inmarst_Aero_10500_Bd_OQPSK_IQ.zip | Inmarsat Aero (`inmarsat_aero`) | no channel in sync |
 | E084_radiosonde_raw.zip | Radiosonde (`radiosonde`) | searching (not a sonde type that the receiver knows) |
@@ -79,8 +75,6 @@ and make no decodes.
 | Vor_IQ.zip | VOR (`vor`) | a radial is shown; the receiver gives a reading, not decodes to count |
 | W-Mbus_Mode_S_68b.zip | Wireless M-Bus (meters) (`wireless_m_bus_meters`) | no telegram from the one burst of the recording |
 | BLE_AndroidTV.zip | Bluetooth LE (`bluetooth_le`) | no packet (250 kS/s is too narrow for the 1 MHz signal) |
-| UMTS_O2_5_downlink.zip | UMTS cells (`umts`) | no cell found |
-| NR_OR_10_downlink.zip | 5G NR cells (`nr`) | no cell found |
 | PAL.zip | Analog TV (`analog_tv`) | the standard is recognised; a picture, not decodes to count |
 | SECAM.zip | Analog TV (`analog_tv`) | the standard is recognised; a picture, not decodes to count |
 | Ggak_l2_baseband.zip | Arktika-M GGAK (`arktika_m_ggak`) | no frame |
@@ -93,5 +87,5 @@ and make no decodes.
 ```text
 python3 tools/perf_curves/recordings.py --dir /tmp/sigid
 cargo run --profile ci -p rusty-air-sdr-cli --example perf_curves -- --recordings /tmp/sigid/list.tsv --out recorded.jsonl
-python3 tools/perf_curves/recorded_report.py recorded.jsonl --levels /tmp/sigid/levels.json --out docs/perf
+python3 tools/perf_curves/recorded_report.py recorded.jsonl --out docs/perf
 ```

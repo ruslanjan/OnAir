@@ -65,6 +65,11 @@ RECORDINGS = [
     ("GOES-17 HRIT", "GOES_HRIT+CDA.zip", "GOES17 HRIT+CDA.wav", "goes_hrit", 270000),
     ("GOES-17 CDA", "GOES_HRIT+CDA.zip", "GOES17 HRIT+CDA.wav", "goes_cda", -806641),
     ("NB-IoT", "Telstra_NB_IoT.zip", "SDRSharp_20201028_014744Z_787200000Hz_IQ.wav", "nbiot", 0),
+    # The three below are left as recorded: the UMTS carrier is 100 kHz above the centre of its recording and the
+    # 5G sync block 450 kHz below; the receivers look for them there.
+    ("GSM BCCH", "GSM_downlink_BCCH.zip", "GSM_TK_03_downlink_BCCH.wav", "gsmr", 0),
+    ("UMTS", "UMTS_O2_5_downlink.zip", "UMTS_O2_5_downlink.wav", "umts", 0),
+    ("5G NR 10 MHz", "NR_OR_10_downlink.zip", "NR_OR_10_downlink.wav", "nr", 0),
 ]
 
 # Recordings whose spectrum is mirrored (I and Q exchanged when they were made): the receivers

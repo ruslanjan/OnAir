@@ -72,3 +72,29 @@ fn texts() {
     let f = View { band: 6, side: 2, min_s: 3, ..View::default() }.filter();
     assert_eq!((f.band.as_str(), f.side, f.min_snr_db), ("20 m", Side::Lsb, Some(12.0)));
 }
+
+/// The search costs a large part of a processor core at a wide capture: it
+/// runs only for somebody (the open window, or automatic recording).
+#[test]
+fn the_search_runs_only_while_it_is_in_use() {
+    let dir = temp_dir("ssb-in-use");
+    let mut p = SsbPanel::new(dir.clone());
+    let st = Station::default();
+    let tap = SsbTap { on: p.on.clone(), tx: bounded(1).0 };
+    // a window that was never opened: the engine does not call the tap
+    p.load("{}");
+    with_snap(&Snapshot::default(), &[], &st, 14.2e6, |cx| p.tick(cx));
+    assert!(p.s.scan_on && tap.wants() == TapMask::NONE);
+    draw(&mut p, &st);
+    assert!(tap.wants() == TapMask::IQ, "the open window searches");
+    // the window closed some time ago
+    p.drawn = Instant::now().checked_sub(OPEN_FOR * 2);
+    with_snap(&Snapshot::default(), &[], &st, 14.2e6, |cx| p.tick(cx));
+    assert!(tap.wants() == TapMask::NONE);
+    // automatic recording works with the window closed
+    p.load(r#"{"auto_record":true}"#);
+    assert!(tap.wants() == TapMask::IQ);
+    p.load(r#"{"auto_record":true,"scan_on":false}"#);
+    assert!(tap.wants() == TapMask::NONE);
+    let _ = std::fs::remove_dir_all(dir);
+}

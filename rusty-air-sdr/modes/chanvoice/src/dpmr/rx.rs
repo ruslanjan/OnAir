@@ -57,6 +57,8 @@ pub struct DpmrRx {
     mark: f64,
     packet_hdr: bool,
     from_search: bool,
+    /// Sync follows a header frame: the next frame may be the header again (radios send it more than once).
+    after_hdr: bool,
     fly: bool,
     frame_idx: i32,
     miss: u32,
@@ -93,13 +95,14 @@ impl DpmrRx {
         DpmrRx {
             front: FmFront::new(RATE, 4500.0, 1500.0, 3000.0),
             ring: Ring::new(15),
-            long: SyncSearch::new(&[FS1.to_vec(), FS3.to_vec()], SPS, 0.85),
-            short: SyncSearch::new(&[FS2.to_vec()], SPS, 0.9),
+            long: SyncSearch::new(&[FS1.to_vec()], SPS, 0.85),
+            short: SyncSearch::new(&[FS2.to_vec(), FS3.to_vec()], SPS, 0.9),
             hits: Vec::new(),
             mode: Mode::Search,
             mark: 0.0,
             packet_hdr: false,
             from_search: false,
+            after_hdr: false,
             fly: false,
             frame_idx: 0,
             miss: 0,
@@ -212,12 +215,10 @@ impl DpmrRx {
         for (i, x) in h.iter().enumerate() {
             let is_short = i >= nl;
             let sign = if x.positive { 1.0 } else { -1.0 };
-            let (pat, mut kind): (&[f32], usize) = if is_short {
-                (&FS2, 1)
-            } else if x.pat == 0 {
-                (&FS1, 0)
-            } else {
-                (&FS3, 2)
+            let (pat, mut kind): (&[f32], usize) = match (is_short, x.pat) {
+                (false, _) => (&FS1, 0),
+                (true, 0) => (&FS2, 1),
+                _ => (&FS3, 2),
             };
             let (cal, bad) = fit_sync(&self.ring, x.pos, SPS, pat, sign);
             if !Self::level_ok(cal.a) || bad > usize::from(!is_short) {
@@ -238,7 +239,7 @@ impl DpmrRx {
         let (pat, n): (&[f32], usize) = match kind {
             0 => (&FS1, 24),
             1 => (&FS2, 12),
-            2 => (&FS3, 24),
+            2 => (&FS3, 12),
             _ => (&FS4, 24),
         };
         let first = e - (n - 1) as f64 * SPS;
@@ -280,6 +281,7 @@ impl DpmrRx {
                     self.mark += 133.0 * SPS;
                     self.frame_idx = 0;
                     self.from_search = false;
+                    self.after_hdr = true;
                     self.mode = Mode::Sync;
                 }
             }
@@ -313,8 +315,34 @@ impl DpmrRx {
             }
             Mode::Sync => {
                 let w = SPS / 4.0;
-                if last < self.mark + 23.0 * SPS + w + 2.0 {
+                if last < self.mark + 11.0 * SPS + w + 2.0 {
                     return;
+                }
+                if self.after_hdr {
+                    // a repeated header frame: preamble (36 symbols), FS1, header
+                    let first = self.mark + 36.0 * SPS;
+                    if last < first + 23.0 * SPS + w + 2.0 {
+                        return;
+                    }
+                    self.after_hdr = false;
+                    let pol = self.g.signum();
+                    let (mut b1, mut n1) = (-2f32, first);
+                    let mut s = first - w;
+                    while s <= first + w {
+                        let r = self.corr(s, &FS1) * pol;
+                        if r > b1 {
+                            b1 = r;
+                            n1 = s;
+                        }
+                        s += 1.0;
+                    }
+                    if b1 > 0.8 {
+                        let p: Vec<f32> = FS1.iter().map(|v| v * pol).collect();
+                        self.fit_at(n1, &p);
+                        self.mark = n1 + 23.0 * SPS;
+                        self.mode = Mode::Header;
+                        return;
+                    }
                 }
                 let even = self.frame_idx % 2 == 0;
                 let ccs = cc_symbols(self.cc);
@@ -346,7 +374,7 @@ impl DpmrRx {
                 if b3 > 0.75 && b3 >= b2 {
                     let p: Vec<f32> = FS3.iter().map(|v| v * pol).collect();
                     self.fit_at(n3, &p);
-                    self.mark = n3 + 23.0 * SPS;
+                    self.mark = n3 + 11.0 * SPS;
                     self.mode = Mode::EndWait;
                 } else if let Some(p) = p2.filter(|_| b2 > 0.6) {
                     let p: Vec<f32> = p.iter().map(|v| v * pol).collect();

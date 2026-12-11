@@ -56,6 +56,11 @@ fn clean_and_noisy() {
         let mut r = rx::DpmrRx::new();
         let d = run(&mut g, &mut r, 15.0, 4096);
         check(&d);
+        if snr > 20.0 {
+            // the repeated header frame of a voice call does not end the call
+            let s: Vec<&str> = d.iter().map(|d| d.summary.as_str()).collect();
+            assert!(s.iter().all(|s| !s.contains("signal lost")), "{s:#?}");
+        }
     }
 }
 

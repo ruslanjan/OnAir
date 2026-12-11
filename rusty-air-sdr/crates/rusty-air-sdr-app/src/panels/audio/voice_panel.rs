@@ -49,7 +49,7 @@ pub(super) struct VoicePanel {
 
 impl Default for VoicePanel {
     fn default() -> Self {
-        let m = Arc::new(Monitor::new("voice", &home().join("RustyAirSDR").join("Voice")));
+        let m = Arc::new(Monitor::new("voice", &user_dir().join("Voice")));
         VoicePanel {
             ms: m.settings(),
             link: MonitorLink::new(m),

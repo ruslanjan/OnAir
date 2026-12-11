@@ -9,6 +9,17 @@ use rusty_air_sdr_core::{Complex32, Decode, Generator, Receiver, RxOutput};
 
 /// SNR: carrier power over the noise power in 12.5 kHz.
 pub fn run(opt: GenOptions, seconds: f64, snr_db: f32, block: usize) -> (Vec<Decode>, DmrReceiver) {
+    run_with(opt, seconds, snr_db, block, false)
+}
+
+/// As `run`; `mirror`: the spectrum mirrored (I and Q swapped).
+fn run_with(
+    opt: GenOptions,
+    seconds: f64,
+    snr_db: f32,
+    block: usize,
+    mirror: bool,
+) -> (Vec<Decode>, DmrReceiver) {
     let amp = opt.amp;
     let mut g = DmrGen::new(opt);
     let mut rx = DmrReceiver::new();
@@ -23,6 +34,9 @@ pub fn run(opt: GenOptions, seconds: f64, snr_db: f32, block: usize) -> (Vec<Dec
         let n = block.min(total - done);
         g.generate(&mut buf[..n]);
         add_noise(&mut rng, &mut buf[..n], var);
+        if mirror {
+            buf[..n].iter_mut().for_each(|v| *v = v.conj());
+        }
         out.clear();
         Receiver::process(&mut rx, &buf[..n], &mut out);
         dec.append(&mut out.decodes);
@@ -122,6 +136,31 @@ fn base_station_clean() {
     assert!(rx.status().text.contains("CC 1"), "{}", rx.status().text);
     let (_ok, bad, _) = rx.counts();
     assert!(bad < 5, "bad bursts {bad}");
+}
+
+/// A mirrored spectrum (I and Q swapped) is found from bursts that fail their checks and read turned over; a signal
+/// the right way round is never turned over, not even near the decoding limit.
+#[test]
+fn mirrored_spectrum() {
+    let (d, rx) = run_with(GenOptions::default(), 10.0, 30.0, 4096, true);
+    assert!(rx.inverted());
+    let sums: Vec<&str> = d.iter().map(|x| x.summary.as_str()).collect();
+    assert!(
+        has(&d, &format!("talker alias {}: {ALIAS1}", CALL1.0)),
+        "{sums:#?}"
+    );
+    assert!(
+        has(
+            &d,
+            &format!("Slot 2: message {} -> TG {}: {}", SMS.0, SMS.1, SMS.2)
+        ),
+        "{sums:#?}"
+    );
+    assert!(rx.status().text.contains("CC 1"), "{}", rx.status().text);
+    for snr in [30.0, 12.0, 6.0] {
+        let (_, rx) = run(GenOptions::default(), 7.0, snr, 4096);
+        assert!(!rx.inverted(), "turned over at {snr} dB");
+    }
 }
 
 #[test]
