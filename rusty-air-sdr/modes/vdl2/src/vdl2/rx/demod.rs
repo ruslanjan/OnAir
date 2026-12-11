@@ -85,9 +85,11 @@ impl Vdl2Rx {
                     peak_at: 0,
                     peak_end: 0,
                     peak_d: (0.0, 0.0),
+                    peak_mirror: false,
                     state: 0,
                     b_at: 0,
                     b_cfo: 0.0,
+                    b_mirror: false,
                     b_need: 0,
                     b_syms: 0,
                     info: ChanInfo::default(),
@@ -174,19 +176,11 @@ impl Vdl2Rx {
                 et += s[PRE - 1 - q].norm_sqr() as f64;
             }
             let ener = k.floor > 0.0 && e > 3.0 * k.floor as f64 && eh.min(et) > 4.0 * 0.45 * e;
-            let mut m = 0.0f32;
-            let mut d = (0.0f64, 0.0f64);
-            if ener {
-                for q in 0..PRE - 1 {
-                    let dp = (PREAMBLE[q + 1] as f64 - PREAMBLE[q] as f64) * PI / 4.0;
-                    let a = (s[q + 1].re as f64, s[q + 1].im as f64);
-                    let b = (s[q].re as f64, -s[q].im as f64);
-                    let p = cmul(cmul(a, b), (dp.cos(), -dp.sin()));
-                    d.0 += p.0;
-                    d.1 += p.1;
-                }
-                m = ((d.0 * d.0 + d.1 * d.1).sqrt() / (e * (PRE - 1) as f64)) as f32;
-            }
+            let (m, d, mirror) = if ener {
+                preamble_fit(&s, e)
+            } else {
+                (0.0, (0.0, 0.0), false)
+            };
             if ener && m >= DET_THR && (!k.peak_on || m >= k.peak_m) {
                 if !k.peak_on {
                     k.peak_end = t + ((PRE as f64 + 2.0) * T).ceil() as u64;
@@ -195,6 +189,7 @@ impl Vdl2Rx {
                 k.peak_m = m;
                 k.peak_at = t;
                 k.peak_d = d;
+                k.peak_mirror = mirror;
             }
             // the whole window is searched: a burst's own training sequence can follow a weaker find on its ramp or in the noise
             // before it (the C++ ended the window early when the metric dropped, and so kept the false find)
@@ -204,6 +199,7 @@ impl Vdl2Rx {
                     k.state = 1;
                     k.b_at = k.peak_at;
                     k.b_cfo = k.peak_d.1.atan2(k.peak_d.0) * SYMBOL_RATE / (2.0 * PI);
+                    k.b_mirror = k.peak_mirror;
                     k.b_need = k.b_at + ((PRE as f64 + 10.0) * T).ceil() as u64 + h3_len as u64 + 8;
                     k.info.bursts += 1;
                 }
@@ -214,6 +210,8 @@ impl Vdl2Rx {
 
     // ---------------------------------------------------------------- demodulation
 
+    /// `n` samples from `a` on, filtered, with the carrier offset `cfo` taken off; mirrored when the burst is
+    /// (`cfo` is then of the mirrored signal).
     pub(super) fn segment(k: &Chan, h3: &[f32], a: u64, n: usize, cfo: f64) -> Vec<Complex32> {
         let l = h3.len();
         let m = l / 2;
@@ -222,7 +220,9 @@ impl Vdl2Rx {
             .map(|i| {
                 let idx = (a + i as u64).wrapping_sub(m as u64);
                 let ph = w * (i as f64 - m as f64);
-                k.x1[(idx & MASK) as usize] * Complex32::new(ph.cos() as f32, ph.sin() as f32)
+                let x = k.x1[(idx & MASK) as usize];
+                let x = if k.b_mirror { x.conj() } else { x };
+                x * Complex32::new(ph.cos() as f32, ph.sin() as f32)
             })
             .collect();
         (0..n)
@@ -343,6 +343,9 @@ impl Vdl2Rx {
                     .extend_from_slice(&[(b >> 2) & 1, (b >> 1) & 1, b & 1]);
             }
             prev_idx = idx;
+        }
+        if k.b_mirror {
+            out.cfo_hz = -out.cfo_hz; // of the signal as received
         }
         out.snr_db = (10.0 * (sig.max(1e-12) / err2.max(1e-12)).log10()) as f32;
         out.level_db = (10.0 * (amp * amp).max(1e-20).log10()) as f32;

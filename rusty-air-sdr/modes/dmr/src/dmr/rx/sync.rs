@@ -49,6 +49,9 @@ impl DmrReceiver {
             Some(s) => s + 0.1 * (snr - s),
             None => snr,
         });
+        if self.note_sync(bad, snr) {
+            return;
+        }
         self.note_fit(cal);
         self.pend.push(Pend {
             ready: (h.pos + (54 * SPS) as f64 + 4.0).max(0.0) as u64,
@@ -192,7 +195,9 @@ impl DmrReceiver {
     /// sync), in small steps: a burst that is in the filters keeps its levels, and two radios that take turns on the
     /// slots are both kept in the channel filter.
     fn follow_carrier(&mut self, cal: Cal) {
-        let off = f64::from(cal.b / self.sym_gain.max(1e-3));
+        // the levels of a mirrored spectrum are turned over, the oscillator is in front of that
+        let sign = if self.inverted { -1.0 } else { 1.0 };
+        let off = sign * f64::from(cal.b / self.sym_gain.max(1e-3));
         self.front
             .shift_offset((AFC_SHARE * off).clamp(-AFC_STEP, AFC_STEP));
     }
@@ -246,6 +251,7 @@ impl DmrReceiver {
         if idx == 3 && self.slc_have == 15 {
             let mut lc = 0u32;
             if short_lc_decode(&self.slc, &mut lc) >= 0 {
+                self.confirm_polarity();
                 let slco = lc >> 24;
                 let act = |a: u32| match a {
                     0 => "idle",
@@ -285,7 +291,9 @@ impl DmrReceiver {
     pub(super) fn note_cc(&mut self, cc: i32, family: i32) {
         self.cc = Some(cc);
         self.family = Some(family);
-        self.last_good = self.ring.n;
+        if self.pol_sure {
+            self.last_good = self.ring.n;
+        }
     }
 
     pub(super) fn sync_burst(
@@ -313,7 +321,10 @@ impl DmrReceiver {
             self.note_voice(slot, 0, None, p.start);
             self.voice_audio(slot, bits);
             self.family = Some(family);
-            self.last_good = self.ring.n;
+            // a voice sync has no check of its own: it holds the lock of a channel whose bursts passed checks
+            if self.pol_sure {
+                self.last_good = self.ring.n;
+            }
             if let Some(c) = self.cc {
                 self.note_cc(c, family);
             }
@@ -372,7 +383,9 @@ impl DmrReceiver {
             Some((cc, _pi, lcss, _)) if self.cc.is_none_or(|c| c == cc) => {
                 self.remember(p.start);
                 self.bursts_ok += 1;
-                self.last_good = self.ring.n;
+                if self.pol_sure {
+                    self.last_good = self.ring.n;
+                }
                 self.note_voice(slot, vpos, Some((Some(lcss), emb32, efrag)), p.start);
                 self.voice_audio(slot, bits);
                 self.schedule(slot, vpos + 1, 0, p.start + SUPER_STEP, p.cal);

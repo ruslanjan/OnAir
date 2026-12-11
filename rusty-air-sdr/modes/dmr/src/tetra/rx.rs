@@ -77,6 +77,8 @@ pub struct TetraReceiver {
     pub(super) frags: [FragReassembler; 5],
     /// Signalling PDUs of the block that is decoded now: encrypted, clear.
     pub(super) block_pdus: (u64, u64),
+    /// The spectrum is read mirrored (I and Q swapped): `demod_block` finds and turns it.
+    pub(super) mirrored: bool,
 }
 
 impl Default for TetraReceiver {
@@ -112,6 +114,7 @@ impl TetraReceiver {
             voice_call: None,
             frags: Default::default(),
             block_pdus: (0, 0),
+            mirrored: false,
         }
     }
 
@@ -236,7 +239,14 @@ impl TetraReceiver {
             .sum::<f64>()
             / self.buf.len().max(1) as f64;
         self.level_db = (10.0 * p.max(1e-20).log10()) as f32;
-        let (r, slots) = demod_block(&self.buf, &self.h, &mut self.x, &mut self.y, &mut self.coh);
+        let (r, slots) = demod_block(
+            &self.buf,
+            &self.h,
+            &mut self.x,
+            &mut self.y,
+            &mut self.coh,
+            &mut self.mirrored,
+        );
         self.decode_slots(&slots);
         // A slot rhythm and a SYNC decoded some time ago are not a lock: signalling blocks must still pass their CRC.
         self.hold.count(self.cell.blocks_ok, BLOCK as f64 / RATE);

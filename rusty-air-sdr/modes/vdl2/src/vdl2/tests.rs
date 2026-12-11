@@ -102,6 +102,27 @@ fn noise_threshold() {
     );
 }
 
+/// A mirrored spectrum (I and Q swapped): the bursts are found by their training sequence turned round and decode as
+/// well. The two channels lie either side of the centre, so the mirror puts each on the other.
+#[test]
+fn mirrored_spectrum() {
+    let o = Options {
+        channels: vec![136.825e6, 136.875e6],
+        snr_db: 25.0,
+        cfo_hz: 1500.0,
+        ..Options::default()
+    };
+    let mut g = Vdl2Gen::new(o.clone());
+    let mut x = samples(&mut g, RATE, 8.0);
+    let sent = feed(&mut Vdl2Rx::new(), &x, 4096).len();
+    x.iter_mut().for_each(|v| *v = v.conj());
+    let got = feed(&mut Vdl2Rx::new(), &x, 4096).len();
+    assert!(
+        sent > 10 && got * 100 >= sent * 95,
+        "sent {sent} mirrored {got}"
+    );
+}
+
 #[test]
 fn frequency_and_clock_offset() {
     let o = Options {

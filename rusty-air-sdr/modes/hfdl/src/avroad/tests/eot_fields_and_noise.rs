@@ -153,10 +153,19 @@ fn ermes_code_and_text() {
 
 #[test]
 fn ermes_batches() {
-    for (cfo, ppm) in [(0.0, 0.0), (-1500.0, 50.0), (1200.0, -50.0)] {
+    // the last one with the spectrum mirrored (I and Q swapped)
+    for (cfo, ppm, mirror) in [
+        (0.0, 0.0, false),
+        (-1500.0, 50.0, false),
+        (1200.0, -50.0, false),
+        (-1500.0, 50.0, true),
+    ] {
         let mut x = ermes::test_scene(ermes::RATE, ppm);
         let mut p = 0.0;
         mix(&mut x, cfo, ermes::RATE, &mut p);
+        if mirror {
+            x.iter_mut().for_each(|v| *v = v.conj());
+        }
         let rx = run(ermes_rx(), &x, ermes::RATE);
         let r = kinds(&rx);
         assert_eq!(rx.good(), 1, "cfo {cfo} ppm {ppm}: {r:?}");

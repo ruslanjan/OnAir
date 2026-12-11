@@ -180,6 +180,15 @@ impl DmrReceiver {
             ("Time slots followed", followed.to_string()),
             ("Carrier offset", hz(self.cfo_hz)),
             (
+                "Spectrum",
+                if self.inverted {
+                    "mirrored (I/Q swapped): read turned over"
+                } else {
+                    "normal"
+                }
+                .into(),
+            ),
+            (
                 "Deviation (outer)",
                 self.dev_hz
                     .filter(|_| on)
