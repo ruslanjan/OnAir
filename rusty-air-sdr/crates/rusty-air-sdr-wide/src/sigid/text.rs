@@ -32,6 +32,12 @@ pub(super) fn summary(f: &Features) -> String {
         return f.why.clone();
     }
     let mut s = f.module.name().to_owned();
+    if f.afsk_hz[0] > 0.0 {
+        s += &format!(
+            " with audio FSK {:.0} / {:.0} Hz",
+            f.afsk_hz[0], f.afsk_hz[1]
+        );
+    }
     if f.sym_rate > 0.0 {
         s += &format!(", {}", rate_text(f.sym_rate));
     }

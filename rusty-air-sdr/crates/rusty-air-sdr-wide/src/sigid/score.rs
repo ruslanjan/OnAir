@@ -149,7 +149,29 @@ pub(super) fn score(
                 );
             }
         }
+        let afsk = afsk_spacing(k);
+        if let Some(sp) = afsk {
+            let [lo, hi] = f.afsk_hz;
+            if lo <= 0.0 {
+                rule(&mut c, -10.0, 30.0, "no audio FSK tone pair found".into());
+            } else if ((hi - lo) / sp - 1.0).abs() < 0.15 {
+                rule(
+                    &mut c,
+                    30.0,
+                    30.0,
+                    format!("audio FSK tones {lo:.0} / {hi:.0} Hz match"),
+                );
+            } else {
+                rule(
+                    &mut c,
+                    -10.0,
+                    30.0,
+                    format!("audio FSK tones {lo:.0} / {hi:.0} Hz are not its own"),
+                );
+            }
+        }
         if k.rates.is_empty()
+            && afsk.is_none()
             && matches!(k.module, Mod::Am | Mod::Fm)
             && f.sym_rate > 0.0
             && f.sym_line_db >= 12.0
