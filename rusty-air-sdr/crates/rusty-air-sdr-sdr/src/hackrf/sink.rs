@@ -36,7 +36,8 @@ impl Source for HackRfSource {
                 Ok(())
             }
             Some(db) => {
-                let g = gain_for_total(if db.is_finite() { db.round() as i32 } else { 0 });
+                let db = if db.is_finite() { db.round() as i32 } else { 0 };
+                let g = gain_for_total(db, self.cfg.amp);
                 proto::set_gains(lock(&self.ctl).as_mut(), g)?;
                 self.agc = None;
                 self.cfg.gain = Some(g);
@@ -58,6 +59,17 @@ impl Source for HackRfSource {
 
     fn is_realtime(&self) -> bool {
         true
+    }
+
+    fn controls(&self) -> rusty_air_sdr_core::SourceControls {
+        rusty_air_sdr_core::SourceControls {
+            amp: true,
+            ..Default::default()
+        }
+    }
+
+    fn set_amp(&mut self, on: bool) -> Result<()> {
+        HackRfSource::set_amp(self, on)
     }
 
     fn describe(&self) -> String {

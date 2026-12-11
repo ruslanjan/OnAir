@@ -10,8 +10,8 @@
 //! 0x02, both as signed 8-bit I/Q pairs.
 //!
 //! Arguments: `serial=` (its end is enough), `index=`, `lna=` (0..40 dB),
-//! `vga=` (0..62 dB), `amp=on`, `gain=` (a total that is split over the
-//! stages), `bias=on` (antenna power), `bbfilter=` (Hz, else automatic),
+//! `vga=` (0..62 dB), `amp=on` (the RF amplifier: only ever switched by the
+//! user), `gain=` (a total that is split over the LNA and the VGA), `bias=on` (antenna power), `bbfilter=` (Hz, else automatic),
 //! `ppm=`. Transmit: `txvga=` (0..47 dB), `amp=on`.
 
 use crate::args::Args;
@@ -182,6 +182,9 @@ pub struct RxConfig {
     pub center: Hz,
     /// None: software automatic gain.
     pub gain: Option<GainSetting>,
+    /// The RF amplifier, as the user switched it (`amp=on` or the app's
+    /// switch). The automatic gain and `gain=` never change it.
+    pub amp: bool,
     pub bias: bool,
     pub filter: Option<u32>,
     pub ppm: f64,

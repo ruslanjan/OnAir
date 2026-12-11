@@ -392,6 +392,9 @@ pub struct SourceControls {
     /// Offset tuning (an RTL-SDR with an E4000 or FC00xx tuner).
     #[serde(default)]
     pub offset_tuning: bool,
+    /// A switchable RF amplifier (HackRF amp, Airspy HF+ preamp), [`Source::set_amp`].
+    #[serde(default)]
+    pub amp: bool,
 }
 
 /// A source of complex samples.
@@ -418,6 +421,12 @@ pub trait Source: Send {
     fn set_bias_tee(&mut self, on: bool) -> Result<()> {
         let _ = on;
         Err(Error::Unsupported("antenna power".into()))
+    }
+    /// Switch the RF amplifier. Only the user's own toggle may call this:
+    /// no automatic gain, scan or preset ever switches the amplifier.
+    fn set_amp(&mut self, on: bool) -> Result<()> {
+        let _ = on;
+        Err(Error::Unsupported("RF amplifier".into()))
     }
     /// Set the frequency correction of the radio's clock, in ppm.
     fn set_ppm(&mut self, ppm: f64) -> Result<()> {

@@ -12,7 +12,7 @@
 //! software with a mixer on the reader thread. Samples are signed 16-bit I/Q.
 //!
 //! Arguments: `serial=`, `index=`, `gain=` (0..48 dB: the attenuator in 6 dB
-//! steps, the preamp in the top 6 dB), `preamp=on|off`, `agc=off|low|high`,
+//! steps), `preamp=on` (the +6 dB preamp: only ever switched by the user), `agc=off|low|high`,
 //! `bias=on`, `ppm=`.
 
 use crate::args::Args;
@@ -48,15 +48,16 @@ pub const RX_ENDPOINT: u8 = 0x81;
 pub const GAIN_MAX_DB: f32 = 48.0;
 pub const ATT_STEP_DB: f32 = 6.0;
 
-/// The attenuator step and the preamp for a gain of `db` (0..48).
-pub fn att_for(db: f32, preamp: Option<bool>) -> (u8, bool) {
+/// The attenuator step for a gain of `db` (0..48). The preamp is never
+/// chosen from the gain: `preamp` is the user's own switch and passes through.
+pub fn att_for(db: f32, preamp: bool) -> (u8, bool) {
     let g = if db.is_finite() {
         db.clamp(0.0, GAIN_MAX_DB)
     } else {
         0.0
     };
     let att = ((GAIN_MAX_DB - g) / ATT_STEP_DB).round() as u8;
-    (att, preamp.unwrap_or(g > GAIN_MAX_DB - ATT_STEP_DB))
+    (att, preamp)
 }
 
 /// The tuning word in kHz and the offset (Hz) that the mixer must remove.
@@ -171,7 +172,8 @@ pub struct HfConfig {
     pub rate: f64,
     pub center: Hz,
     pub gain: f32,
-    pub preamp: Option<bool>,
+    /// The preamp, as the user switched it (`preamp=on` or the app's switch).
+    pub preamp: bool,
     /// None: off; Some(high threshold).
     pub agc: Option<bool>,
     pub bias: bool,
@@ -190,7 +192,7 @@ impl HfConfig {
             rate: a.num_or("rate", rate)?,
             center: a.num_or("freq", 7.1e6)?,
             gain: a.num_or("gain", f64::from(GAIN_MAX_DB))? as f32,
-            preamp: a.flag("preamp")?,
+            preamp: a.flag_or("preamp", false)?,
             agc,
             bias: a.flag_or("bias", false)?,
             ppm: a.num_or("ppm", 0.0)?,
@@ -272,11 +274,11 @@ impl AirspyHfSource {
             Some(high) => proto::set_agc(c, true, high)?,
             None => {
                 proto::set_agc(c, false, false)?;
-                let (att, pre) = att_for(cfg.gain, cfg.preamp);
-                proto::set_att(c, att)?;
-                proto::set_lna(c, pre)?;
+                proto::set_att(c, att_for(cfg.gain, cfg.preamp).0)?;
             }
         }
+        // off unless the user asked for it, whatever the radio was left in
+        proto::set_lna(c, cfg.preamp)?;
         let has_bias = proto::bias_tee_count(c) > 0;
         let bias_on = cfg.bias && has_bias;
         if bias_on {
@@ -350,9 +352,7 @@ impl Source for AirspyHfSource {
             }
             Some(db) => {
                 proto::set_agc(c.as_mut(), false, false)?;
-                let (att, pre) = att_for(db, self.cfg.preamp);
-                proto::set_att(c.as_mut(), att)?;
-                proto::set_lna(c.as_mut(), pre)?;
+                proto::set_att(c.as_mut(), att_for(db, self.cfg.preamp).0)?;
                 self.cfg.agc = None;
                 self.cfg.gain = db;
             }
@@ -371,8 +371,16 @@ impl Source for AirspyHfSource {
     fn controls(&self) -> rusty_air_sdr_core::SourceControls {
         rusty_air_sdr_core::SourceControls {
             bias_tee: self.has_bias,
+            amp: true,
             ..Default::default()
         }
+    }
+
+    /// The preamp (+6 dB). Only the user's own switch calls this.
+    fn set_amp(&mut self, on: bool) -> Result<()> {
+        proto::set_lna(lock(&self.ctl).as_mut(), on)?;
+        self.cfg.preamp = on;
+        Ok(())
     }
 
     fn set_bias_tee(&mut self, on: bool) -> Result<()> {

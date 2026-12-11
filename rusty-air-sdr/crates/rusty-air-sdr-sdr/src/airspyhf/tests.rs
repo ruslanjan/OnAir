@@ -66,10 +66,11 @@ fn reqs(l: &[Req], r: u8) -> Vec<&Req> {
 
 #[test]
 fn gain_and_tuning_words() {
-    assert_eq!(att_for(48.0, None), (0, true));
-    assert_eq!(att_for(42.0, None), (1, false));
-    assert_eq!(att_for(0.0, Some(true)), (8, true));
-    assert_eq!(att_for(f32::NAN, None), (8, false));
+    // full gain does not bring the preamp in: only the user's switch does
+    assert_eq!(att_for(48.0, false), (0, false));
+    assert_eq!(att_for(42.0, false), (1, false));
+    assert_eq!(att_for(0.0, true), (8, true));
+    assert_eq!(att_for(f32::NAN, false), (8, false));
     assert_eq!(tuning(7_100_000.0, 0, 768e3, false), (7100, 0.0));
     let (k, off) = tuning(7_100_300.0, 0, 768e3, true);
     assert_eq!(k, 7292);

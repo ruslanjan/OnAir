@@ -125,6 +125,9 @@ pub enum Command {
     /// Antenna power (bias-tee) of the radio. It is kept and applied again
     /// when the radio opens. A source that cannot do it gives an error.
     SetBiasTee(bool),
+    /// The RF amplifier of the radio (HackRF amp, Airspy HF+ preamp). Sent
+    /// only for the user's own switch; kept while the app runs.
+    SetAmp(bool),
     /// Frequency correction of the radio's clock, in ppm (kept, as above).
     SetPpm(f64),
     /// The radio settings (kept and applied again when the radio opens):
