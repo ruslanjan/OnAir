@@ -49,7 +49,7 @@ compare the receivers with each other, with theory and with themselves after a c
 | Amateur - Text Modes | FSQ | `fsq` | 3800 | -3.5 | -2.8 | 32.3 | only 11 decodes in the clean signal |
 | Amateur - Text Modes | IFKP | `ifkp` | 3800 | -3.2 | -2.3 | 32.6 |  |
 | Amateur - Text Modes | SITOR | `sitor` | 3000 | -1.8 | -0.2 | 33.0 | only 9 decodes in the clean signal |
-| Amateur - Text Modes | PSK31 | `psk31` | 3800 | -0.5 | 6.6 | 35.3 |  |
+| Amateur - Text Modes | PSK31 | `psk31` | 3800 | -0.6 | 6.6 | 35.2 | four stations of 14 to 20 dB: see [PSK_SENSITIVITY.md](PSK_SENSITIVITY.md) for one signal |
 | Amateur - Text Modes | MT63 | `mt63` | 3800 | -0.4 | 0.9 | 35.4 |  |
 | Amateur - Text Modes | CW | `cw` | 14000 | 3.2 | 12.2 | 44.7 | only 5 decodes in the clean signal; wide transition: the test signal has parts of different strength or kind |
 | Amateur - Voice & Packet | LoRa APRS | `lora_aprs` | 125000 | -21.6 | -20.3 | 29.4 |  |
@@ -228,7 +228,7 @@ compare the receivers with each other, with theory and with themselves after a c
 | Two-way Radio | TETRA | `tetra` | 25000 | 0.3 | 1.2 | 44.3 | only 5 decodes in the clean signal; sweep cut short by the time limit |
 | Two-way Radio | LTR trunking | `ltr_trunking` | 24000 | 0.8 | 2.9 | 44.6 |  |
 | Two-way Radio | TETRA DMO | `tetra_dmo` | 25000 | 2.4 | 3.9 | 46.4 |  |
-| Two-way Radio | Digital voice (auto) | `digital_voice_auto` | 25000 | 3.8 | 5.4 | 47.8 |  |
+| Two-way Radio | Digital voice (auto) | `digital_voice_auto` | 25000 | 1.5 | 3.9 | 45.5 |  |
 | Two-way Radio | Tone decoders (CTCSS, DCS, DTMF, selcall) | `tones` | 25000 | 4.6 | 6.8 | 48.6 |  |
 | Two-way Radio | Motorola Type II | `motorola_type_ii` | 12500 | 4.7 | 6.9 | 45.7 |  |
 | Two-way Radio | MPT1327 trunking | `mpt1327_trunking` | 12500 | 4.7 | 6.1 | 45.7 |  |
@@ -238,7 +238,7 @@ compare the receivers with each other, with theory and with themselves after a c
 | Two-way Radio | P25 | `p25` | 12500 | 6.1 | 8.1 | 47.1 |  |
 | Two-way Radio | EDACS trunking | `edacs_trunking` | 25000 | 6.6 | 8.4 | 50.6 |  |
 | Two-way Radio | dPMR / PMR446 | `dpmr_pmr446` | 6250 | 6.8 | 8.4 | 44.8 |  |
-| Two-way Radio | DMR | `dmr` | 12500 | 6.9 | 8.4 | 47.9 |  |
+| Two-way Radio | DMR | `dmr` | 12500 | 4.3 | 6.0 | 45.3 |  |
 | Two-way Radio | DCR (Japan digital convenience radio) | `dcr` | 6250 | 8.6 | 13.3 | 46.6 |  |
 | Two-way Radio | CB radio | `cb_radio` | 4500 | 14.2 | 16.7 | 50.7 | only 10 decodes in the clean signal |
 | Vehicles & Roads | 802.11p V2X (ITS-G5, DSRC) | `its_g5` | 10000000 | 5.4 | 6.9 | 75.4 |  |

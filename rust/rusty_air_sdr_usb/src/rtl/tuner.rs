@@ -190,6 +190,27 @@ impl<T: UsbTransfer> RtlSdr<T> {
         0
     }
 
+    /// True when the tuner has stages that can be set one by one (R820T, R828D).
+    pub fn has_tuner_stage_gains(&self) -> bool {
+        matches!(self.tuner_type, Tuner::R820T | Tuner::R828D)
+    }
+
+    /// The LNA, mixer and VGA steps (0..15 each) of an R820T / R828D, each by itself; -1 for another tuner. Not in librtlsdr.
+    pub fn set_tuner_stage_gains(&mut self, lna: u8, mixer: u8, vga: u8) -> i32 {
+        if !self.has_tuner_stage_gains() {
+            return -1;
+        }
+        self.set_i2c_repeater(true);
+        let r = self.r82_set_stage_gains(lna, mixer, vga);
+        self.set_i2c_repeater(false);
+        r
+    }
+
+    /// (lna, mixer, vga) steps as last written to an R820T / R828D.
+    pub fn get_tuner_stage_gains(&self) -> Option<(u8, u8, u8)> {
+        self.has_tuner_stage_gains().then(|| self.r82_stage_gains())
+    }
+
     /// Tuner gain mode: 0 = automatic, 1 = manual (`rtlsdr_set_tuner_gain_mode`).
     pub fn set_tuner_gain_mode(&mut self, mode: i32) -> i32 {
         if self.t_has_tuner() {

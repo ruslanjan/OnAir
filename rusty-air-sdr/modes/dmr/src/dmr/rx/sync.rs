@@ -16,11 +16,11 @@ impl DmrReceiver {
             return;
         }
         let sign = if h.positive { 1.0 } else { -1.0 };
+        let start = h.pos - (77 * SPS) as f64;
         let (cal, bad) = fit_sync(&self.ring, h.pos, &self.pats[h.pat], sign);
         if bad > MAX_SYNC_ERR || cal.a.abs() < 100.0 {
             return;
         }
-        let start = h.pos - (77 * SPS) as f64;
         if self.recent.iter().any(|&r| (r - start).abs() < 30.0) {
             return;
         }
@@ -85,6 +85,60 @@ impl DmrReceiver {
         }
     }
 
+    /// The soft bits of levels (two per symbol, as `bits_of`): above zero for a 0, below for a 1, the size is how far
+    /// the level is from the nearest one of the other kind. The first bit of a symbol is its sign, the second is 1 for
+    /// the outer levels.
+    pub(super) fn soft_of(z: &[f32], out: &mut [f32]) {
+        for (k, &v) in z.iter().enumerate() {
+            if 2 * k + 1 < out.len() {
+                let near = |a: f32, b: f32| ((v - a) * (v - a)).min((v - b) * (v - b));
+                out[2 * k] = near(-1.0, -3.0) - near(1.0, 3.0);
+                out[2 * k + 1] = near(3.0, -3.0) - near(1.0, -1.0);
+            }
+        }
+    }
+
+    /// The slot type of a data burst from its soft bits: (colour code, data type, sure). The most likely word of the
+    /// code, with up to three wrong bits as the hard decision decoder ("sure"); when that fails on a channel whose
+    /// colour code is known, the most likely word with that colour code and up to five wrong bits.
+    pub(super) fn slot_type(&self, soft: &[f32; 264]) -> Option<(i32, i32, bool)> {
+        let mut w = [0f32; 20];
+        w[..10].copy_from_slice(&soft[98..108]);
+        w[10..].copy_from_slice(&soft[156..166]);
+        if let Some((e, info)) = golay2008_decode_soft(&w, |_| true)
+            && e <= 3
+        {
+            return Some(((info >> 4) as i32, (info & 15) as i32, true));
+        }
+        let cc = self
+            .cc
+            .filter(|_| self.ring.n.saturating_sub(self.last_good) < KNOWN_FOR)?;
+        let (e, info) = golay2008_decode_soft(&w, |i| (i >> 4) as i32 == cc)?;
+        (e <= 5).then_some((cc, (info & 15) as i32, false))
+    }
+
+    /// The EMB field of a voice burst from its soft bits, as `burst_emb`: on a channel whose colour code is known, the
+    /// most likely of the eight words with that colour code.
+    pub(super) fn emb(
+        &self,
+        bits: &[u8; 264],
+        soft: &[f32; 264],
+        emb32: &mut [u8; 32],
+    ) -> Option<(i32, i32, i32, i32)> {
+        let hard = burst_emb(bits, emb32);
+        let Some(cc) = self.cc else { return hard };
+        let mut w = [0f32; 16];
+        w[..8].copy_from_slice(&soft[108..116]);
+        w[8..].copy_from_slice(&soft[148..156]);
+        let (e, out) = qr1676_decode_soft(&w, |i| (i >> 3) as i32 == cc)?;
+        (e <= EMB_SOFT_MAX).then_some((
+            (out >> 3) as i32,
+            ((out >> 2) & 1) as i32,
+            (out & 3) as i32,
+            e,
+        ))
+    }
+
     pub(super) fn remember(&mut self, start: f64) {
         self.recent.push_back(start);
         while self.recent.len() > 8 {
@@ -119,13 +173,28 @@ impl DmrReceiver {
         Self::bits_of(&z[12..], &mut bits);
         let mut cbits = [0u8; 24];
         Self::bits_of(&z[..12], &mut cbits);
+        let mut soft = [0f32; 264];
+        Self::soft_of(&z[12..], &mut soft);
+        let ok = self.bursts_ok;
         match p.kind {
             Kind::Sync(sync) => {
                 self.remember(p.start);
-                self.sync_burst(sync, p, &z, &bits, &cbits);
+                self.sync_burst(sync, p, &z, &bits, &soft, &cbits);
+                if self.bursts_ok > ok {
+                    self.follow_carrier(p.cal);
+                }
             }
-            Kind::Voice(s, vpos, misses) => self.expected_voice(s, vpos, misses, p, &bits),
+            Kind::Voice(s, vpos, misses) => self.expected_voice(s, vpos, misses, p, &bits, &soft),
         }
+    }
+
+    /// Moves the receiver a part of the way to the carrier of a good burst (its offset is in the level fit of the
+    /// sync), in small steps: a burst that is in the filters keeps its levels, and two radios that take turns on the
+    /// slots are both kept in the channel filter.
+    fn follow_carrier(&mut self, cal: Cal) {
+        let off = f64::from(cal.b / self.sym_gain.max(1e-3));
+        self.front
+            .shift_offset((AFC_SHARE * off).clamp(-AFC_STEP, AFC_STEP));
     }
 
     /// The slot of a base station burst: the CACH in front of it, or the alternation from the last one.
@@ -225,6 +294,7 @@ impl DmrReceiver {
         p: Pend,
         z: &[f32; 144],
         bits: &[u8; 264],
+        soft: &[f32; 264],
         cbits: &[u8; 24],
     ) {
         let family = match sync {
@@ -250,12 +320,14 @@ impl DmrReceiver {
             self.schedule(slot, 1, 0, p.start + SUPER_STEP, p.cal);
             return;
         }
-        let Some((cc, dt, _)) = burst_slot_type(bits) else {
+        let Some((cc, dt, sure)) = self.slot_type(soft) else {
             self.bursts_bad += 1;
             return;
         };
-        self.note_cc(cc, family);
-        self.data_burst(slot, cc, dt, z, bits);
+        if sure {
+            self.note_cc(cc, family);
+        }
+        self.data_burst(slot, cc, dt, z, bits, soft);
     }
 
     pub(super) fn schedule(&mut self, slot: usize, vpos: u8, misses: u8, start: f64, cal: Cal) {
@@ -274,6 +346,7 @@ impl DmrReceiver {
         misses: u8,
         p: Pend,
         bits: &[u8; 264],
+        soft: &[f32; 264],
     ) {
         let mut centre = [0u8; 48];
         centre.copy_from_slice(&bits[108..156]);
@@ -293,19 +366,36 @@ impl DmrReceiver {
             return; // a burst with a sync: the search has it
         }
         let mut emb32 = [0u8; 32];
-        match burst_emb(bits, &mut emb32) {
+        let mut efrag = [0f32; 32];
+        efrag.copy_from_slice(&soft[116..148]);
+        match self.emb(bits, soft, &mut emb32) {
             Some((cc, _pi, lcss, _)) if self.cc.is_none_or(|c| c == cc) => {
                 self.remember(p.start);
                 self.bursts_ok += 1;
                 self.last_good = self.ring.n;
-                self.note_voice(slot, vpos, Some((lcss, emb32)), p.start);
+                self.note_voice(slot, vpos, Some((Some(lcss), emb32, efrag)), p.start);
                 self.voice_audio(slot, bits);
                 self.schedule(slot, vpos + 1, 0, p.start + SUPER_STEP, p.cal);
             }
             _ => {
                 self.bursts_bad += 1;
-                if misses < 1 && self.slots[slot].call.is_some() {
-                    self.schedule(slot, vpos + 1, misses + 1, p.start + SUPER_STEP, p.cal);
+                // a call that is known (its IDs, or embedded signalling that decoded) is held over a fade: the EMB
+                // is lost, not the burst, whose place in the superframe is known, and its voice is decoded. A call
+                // that is only a voice sync so far may be noise: one burst is waited for, as before.
+                let known = self.slots[slot]
+                    .call
+                    .as_ref()
+                    .map(|c| c.ids || c.emb_ok >= 3);
+                match known {
+                    Some(true) if misses < MAX_VOICE_MISSES => {
+                        self.note_voice(slot, vpos, Some((None, emb32, efrag)), p.start);
+                        self.voice_audio(slot, bits);
+                        self.schedule(slot, vpos + 1, misses + 1, p.start + SUPER_STEP, p.cal);
+                    }
+                    Some(false) if misses < 1 => {
+                        self.schedule(slot, vpos + 1, misses + 1, p.start + SUPER_STEP, p.cal);
+                    }
+                    _ => {}
                 }
             }
         }

@@ -205,6 +205,19 @@ fn fake_bridge_start_retune_stop() {
     assert_eq!(r.len(), 8);
     assert_eq!(r[0], w(8, 0xf580));
     assert!(src.set_center_frequency(5e9).is_err());
+    // one stage at a time (50 dB is LNA 24 + mixer 19 + IF 7): the others keep their values
+    let values = |s: &MiricsSource| s.gain_stages().iter().map(|g| g.value).collect::<Vec<_>>();
+    assert_eq!(values(&src), [24.0, 19.0, 7.0]);
+    lock(&log).clear();
+    src.set_gain_stage("mirics.lna", 0.0).unwrap();
+    src.set_gain_stage("mirics.if", 35.4).unwrap();
+    assert_eq!(values(&src), [0.0, 19.0, 35.0]);
+    let want = Gain { lna: false, mixer: true, if_db: 35 };
+    assert_eq!(regs(&log_of(&log))[14..], gain_regs(want, Band::Am));
+    assert!(src.set_gain_stage("mirics.vga", 1.0).is_err());
+    // the overall gain rules all stages again
+    src.set_gain(Some(50.0)).unwrap();
+    assert_eq!(values(&src), [24.0, 19.0, 7.0]);
     // unplugged: the read reports it
     drop(tx);
     let t = Instant::now();

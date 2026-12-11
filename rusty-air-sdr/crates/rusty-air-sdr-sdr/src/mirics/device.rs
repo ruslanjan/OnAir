@@ -389,6 +389,7 @@ impl MiricsSource {
             rate: rr.rate_hz,
             center: cfg.center,
             cfg,
+            stages: None,
         };
         s.program()?;
         s.ctl.vendor_out(REQ_START, 0, 0, &[]).map_err(|e| {
@@ -400,7 +401,8 @@ impl MiricsSource {
     }
 
     /// The tuner and the gain for `self.center`.
-    fn program(&mut self) -> Result<()> {
+    pub(super) fn program(&mut self) -> Result<()> {
+        let gain = self.gain();
         let c = self.ctl.as_mut();
         let filt = filter_for(self.rate, self.cfg.filter);
         let hz = crate::hackrf::ppm_corrected(self.center, self.cfg.ppm).max(0.0);
@@ -409,10 +411,7 @@ impl MiricsSource {
             send(c, x, "tuning")?;
         }
         // the gain follows every retune: the band decides what the LNA bit means
-        for x in gain_regs(
-            gain_for(self.cfg.gain, &self.cfg.lna, &self.cfg.mixer),
-            t.band,
-        ) {
+        for x in gain_regs(gain, t.band) {
             send(c, x, "gain")?;
         }
         Ok(())
@@ -450,7 +449,16 @@ impl Source for MiricsSource {
     /// dB, 0..102; None = 40 dB (the tuner has no automatic gain).
     fn set_gain(&mut self, db: Option<f32>) -> Result<()> {
         self.cfg.gain = db.map_or(40.0, f64::from);
+        self.stages = None;
         self.program()
+    }
+
+    fn gain_stages(&self) -> Vec<GainStage> {
+        self.stage_list()
+    }
+
+    fn set_gain_stage(&mut self, key: &str, value: f32) -> Result<()> {
+        self.set_stage(key, value)
     }
 
     fn read(&mut self, out: &mut [Complex32]) -> Result<usize> {

@@ -92,9 +92,27 @@ impl RustyAirSdrApp {
         ok
     }
 
+    /// The gain stages of the open radio that the engine must still get:
+    /// a value the user set, or None for one that follows the Gain again.
+    /// Nothing while the gain is automatic (the engine keeps what it has).
+    pub(super) fn pending_stages(&self) -> Vec<(String, Option<f32>)> {
+        if self.s.gain_auto {
+            return Vec::new();
+        }
+        let (want, sent) = (&self.s.stage_gains, &self.sent.stages);
+        let keys = self.snap.gain_stages.iter().map(|st| &st.key);
+        keys.filter(|k| want.get(*k) != sent.get(*k)).map(|k| (k.clone(), want.get(k).copied())).collect()
+    }
+
     /// A gain from a panel (a preset, a memory, the scheduler) becomes the
     /// gain of the Gain controls, so that they show what the radio has (B5).
     fn follow_gain(&mut self, g: Option<f32>, sent: bool) {
+        if g != self.s.gain() {
+            // not from the Gain controls: the stages of this radio follow the new gain
+            for st in &self.snap.gain_stages {
+                self.s.stage_gains.remove(&st.key);
+            }
+        }
         self.s.gain_auto = g.is_none();
         if let Some(v) = g.filter(|v| v.is_finite()) {
             self.s.gain_db = v;
@@ -171,9 +189,18 @@ impl RustyAirSdrApp {
         push!(offset, s.offset, Command::SetOffset(s.offset));
         // gain and ppm go to the device: at most 5 per second while a slider moves
         let device_ready = self.last_device_send.is_none_or(|t| t.elapsed() >= DEVICE_PERIOD);
-        let device_pending = self.sent.gain != Some(s.gain()) || self.sent.ppm != Some(s.ppm);
+        let stages = self.pending_stages();
+        let device_pending = self.sent.gain != Some(s.gain()) || self.sent.ppm != Some(s.ppm) || !stages.is_empty();
         if device_pending && device_ready {
             push!(gain, s.gain(), Command::SetGain(s.gain()));
+            for (key, value) in stages {
+                if self.send(Command::SetGainStage { key: key.clone(), value }) {
+                    match value {
+                        Some(v) => self.sent.stages.insert(key, v),
+                        None => self.sent.stages.remove(&key),
+                    };
+                }
+            }
             push!(ppm, s.ppm, Command::SetPpm(s.ppm));
             self.last_device_send = Some(Instant::now());
         } else if device_pending {
@@ -187,6 +214,12 @@ impl RustyAirSdrApp {
             // the bias-tee is sent once the user turned it on (off is the radio's own default)
             if self.send(Command::SetBiasTee(s.bias_tee)) {
                 self.sent.bias_tee = Some(s.bias_tee);
+            }
+        }
+        if self.sent.rf_amp != Some(s.rf_amp) && (s.rf_amp || self.sent.rf_amp.is_some()) {
+            // the amplifier follows only the user's own switch
+            if self.send(Command::SetAmp(s.rf_amp)) {
+                self.sent.rf_amp = Some(s.rf_amp);
             }
         }
         push!(radio, s.radio.clone(), Command::SetRadioSettings(s.radio.clone()));

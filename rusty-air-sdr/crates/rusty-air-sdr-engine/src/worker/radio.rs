@@ -117,10 +117,50 @@ impl Worker {
         })
     }
 
+    /// The kept gain stages to the open radio (after an overall gain).
+    pub(super) fn apply_gain_stages(&mut self) {
+        if let Some(s) = self.source.as_mut()
+            && let Some(e) = apply_gain_stages(s.as_mut(), self.gain, &self.stage_gains)
+        {
+            self.error = Some(e);
+        }
+    }
+
+    /// `Command::SetGainStage`: keep one stage and give it to the radio, or
+    /// forget it and let the overall gain set that stage again.
+    pub(super) fn set_gain_stage(&mut self, key: String, value: Option<f32>) {
+        let Some(v) = value else {
+            if self.stage_gains.remove(&key).is_some()
+                && self.gain.is_some()
+                && let Some(s) = self.source.as_mut()
+            {
+                let r = s.set_gain(self.gain);
+                let e = apply_gain_stages(s.as_mut(), self.gain, &self.stage_gains);
+                if let Some(e) = r.err().map(|e| format!("gain: {e}")).or(e) {
+                    self.error = Some(e);
+                }
+            }
+            return;
+        };
+        // a radio that has no such stage keeps the value for the one that has
+        if let Some(s) = self.source.as_mut()
+            && s.gain_stages().iter().any(|g| g.key == key)
+            && let Err(e) = s.set_gain_stage(&key, v)
+        {
+            self.error = Some(format!("gain: {e}"));
+        }
+        self.stage_gains.insert(key, v);
+    }
+
     /// The radio fields of the snapshot.
     pub(super) fn radio_snapshot(&self, snap: &mut Snapshot) {
         snap.radio = self.radio.clone();
         snap.gain = self.gain;
+        snap.gain_stages = self
+            .source
+            .as_ref()
+            .map(|s| s.gain_stages())
+            .unwrap_or_default();
         snap.radio_center = self.radio_center();
         snap.rate_request = self.rate_request;
         snap.auto_rate = deps::source_rate(self.mode);
@@ -135,4 +175,25 @@ impl Worker {
         }
         snap.rate_note = self.rate_note();
     }
+}
+
+/// Gives the radio the kept stages that it has, when the gain is set by
+/// hand (automatic gain rules all stages). Returns the first error.
+pub(super) fn apply_gain_stages(
+    s: &mut dyn Source,
+    gain: Option<f32>,
+    kept: &std::collections::BTreeMap<String, f32>,
+) -> Option<String> {
+    if gain.is_none() || kept.is_empty() {
+        return None;
+    }
+    let mut error = None;
+    for st in s.gain_stages() {
+        if let Some(&v) = kept.get(&st.key)
+            && let Err(e) = s.set_gain_stage(&st.key, v)
+        {
+            error.get_or_insert(format!("gain: {e}"));
+        }
+    }
+    error
 }

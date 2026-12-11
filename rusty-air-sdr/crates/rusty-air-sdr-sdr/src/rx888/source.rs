@@ -108,6 +108,7 @@ impl Rx888Source {
             cfg,
             set,
             firmware,
+            stages: None,
         };
         s.apply()?;
         out(
@@ -127,9 +128,10 @@ impl Rx888Source {
     }
 
     /// The input, the switches, the tuning and the gains for `self.center`.
-    fn apply(&mut self) -> Result<()> {
+    pub(super) fn apply(&mut self) -> Result<()> {
         let f = self.center.max(0.0);
         let vhf = self.cfg.vhf_for(f);
+        let g = self.gains_in_use();
         let c = self.ctl.as_mut();
         if self.set.vhf != Some(vhf) {
             switch_input(c, &self.cfg, &mut self.set, vhf)?;
@@ -168,7 +170,6 @@ impl Rx888Source {
                 self.set.tune = Some(hz);
             }
         }
-        let g = gains(self.cfg.gain, self.cfg.hf_att);
         let mut set_arg = |a: u16, v: u16, have: &mut Option<u16>| -> Result<()> {
             if *have != Some(v) {
                 out(
@@ -303,7 +304,16 @@ impl Source for Rx888Source {
     /// dB; None = 30 dB (the radio has no automatic gain).
     fn set_gain(&mut self, db: Option<f32>) -> Result<()> {
         self.cfg.gain = db.map_or(30.0, f64::from);
+        self.stages = None;
         self.apply()
+    }
+
+    fn gain_stages(&self) -> Vec<GainStage> {
+        self.stage_list()
+    }
+
+    fn set_gain_stage(&mut self, key: &str, value: f32) -> Result<()> {
+        self.set_stage(key, value)
     }
 
     fn read(&mut self, out: &mut [Complex32]) -> Result<usize> {

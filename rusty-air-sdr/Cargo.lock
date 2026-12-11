@@ -3791,6 +3791,7 @@ dependencies = [
  "libloading 0.9.1",
  "log",
  "rtrb",
+ "rusty-air-sdr-codecs",
  "rusty-air-sdr-core",
  "rusty-air-sdr-dsp",
  "rusty-air-sdr-engine",

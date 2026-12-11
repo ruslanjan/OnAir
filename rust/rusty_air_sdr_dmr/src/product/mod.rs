@@ -7,17 +7,20 @@
 use crate::bits::{bits_to_bytes, Out};
 use crate::codes::{checksum5, crc8_short, hamming743_decode, hamming743_parity, hamming_correct, hamming_parity, Hamming};
 
+mod soft;
 mod trellis;
+
+pub use soft::{bptc196_decode_soft, emb_lc_decode_soft};
 
 pub use trellis::{dibit_to_symbol, symbol_to_dibit, trellis34_decode, trellis34_encode};
 
 /// Sequential number of the encoder matrix element (row r, column c) of table B.2; R(3) has index 0.
-fn bptc_index(r: usize, c: usize) -> usize {
+pub(crate) fn bptc_index(r: usize, c: usize) -> usize {
     1 + r * 15 + c
 }
 
 /// Positions (row * 15 + column) of I(95)..I(0) in the nine information rows: row 0 has three reserved bits in front.
-fn bptc_info_positions() -> [usize; 96] {
+pub(crate) fn bptc_info_positions() -> [usize; 96] {
     let mut out = [0usize; 96];
     let mut k = 0;
     for r in 0..9usize {

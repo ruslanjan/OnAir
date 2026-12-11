@@ -169,6 +169,10 @@ impl DmrReceiver {
     }
 
     pub(super) fn check_timeouts(&mut self) {
+        // no burst for a while: the receiver goes back to the centre of the channel for the next carrier
+        if self.ring.n.saturating_sub(self.last_good) > AFC_HOLD {
+            self.front.shift_offset(-0.2 * self.front.offset());
+        }
         for s in 0..2 {
             if let Some(c) = &self.slots[s].call
                 && self.ring.n.saturating_sub(c.last_voice) > 30_000
@@ -182,7 +186,7 @@ impl DmrReceiver {
         &mut self,
         slot: usize,
         vpos: u8,
-        emb: Option<(i32, [u8; 32])>,
+        emb: Option<(Option<i32>, [u8; 32], [f32; 32])>,
         _start: f64,
     ) {
         let now = self.ring.n;
@@ -204,29 +208,49 @@ impl DmrReceiver {
             st.seen = now;
             st.state = telemetry::STATE_VOICE;
         }
-        let Some((lcss, e)) = emb else { return };
+        let Some((lcss, e, es)) = emb else { return };
         if !(1..=4).contains(&vpos) {
             return;
         }
         let idx = (vpos - 1) as usize;
         let want = [1, 3, 3, 2][idx];
         let st = &mut self.slots[slot];
-        if lcss != want {
-            st.frag_have = 0;
-            return;
-        }
-        if let Some(c) = &mut st.call {
-            c.emb_ok += 1;
+        match lcss {
+            Some(l) if l != want => {
+                st.frag_have = 0;
+                return;
+            }
+            Some(_) => {
+                if let Some(c) = &mut st.call {
+                    c.emb_ok += 1;
+                }
+            }
+            // the EMB did not decode: the burst is where bursts B..E of the superframe are, its fragment is kept
+            None => {}
         }
         if idx == 0 {
             st.frag_have = 0;
         }
         st.frag[idx] = e;
+        st.frag_soft[idx] = es;
         st.frag_have |= 1 << idx;
         if idx == 3 && st.frag_have == 15 {
             st.frag_have = 0;
             let mut lc = [0u8; 9];
-            if emb_lc_decode(&st.frag, &mut lc) >= 0 {
+            let mut ok = emb_lc_decode(&st.frag, &mut lc) >= 0;
+            if !ok {
+                // the soft decoder finds a word in noise too and the checksum is short: its LC is taken with few
+                // bits changed, or when the same LC came before (the embedded LC of a call repeats)
+                let r = emb_lc_decode_soft(&st.frag_soft, &mut lc);
+                ok = r >= 0 && (r <= SOFT_LC_SURE || st.lc_seen.contains(&lc));
+                if r >= 0 && !ok {
+                    st.lc_seen.push_back(lc);
+                    if st.lc_seen.len() > 4 {
+                        st.lc_seen.pop_front();
+                    }
+                }
+            }
+            if ok {
                 let f = parse_full_lc(&lc);
                 self.embedded_lc(slot, &f);
             }

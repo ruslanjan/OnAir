@@ -117,3 +117,122 @@ fn utf16_le_sent_under_a_be_label_is_read_as_le() {
         }
     }
 }
+
+/// A deterministic noise source for the soft decoder tests (sum of uniforms, close to Gaussian).
+fn noise(state: &mut u64) -> f32 {
+    let mut s = 0.0;
+    for _ in 0..12 {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        s += (*state >> 40) as f32 / (1u64 << 24) as f32;
+    }
+    s - 6.0
+}
+
+#[test]
+fn soft_bptc_reads_what_the_hard_decoder_cannot() {
+    use crate::product::{bptc196_decode, bptc196_decode_soft, bptc196_encode};
+    let mut st = 0x0123_4567_89AB_CDEF_u64;
+    let (mut hard_ok, mut soft_ok, mut wrong) = (0, 0, 0);
+    for t in 0..300 {
+        let mut info = [0u8; 96];
+        for (i, b) in info.iter_mut().enumerate() {
+            *b = ((t * 31 + i * 7 + (i * i) % 5) % 3 == 0) as u8;
+        }
+        let tx = bptc196_encode(&info);
+        // +-1 with noise of sigma 0.65: about 6 % of the bits are wrong
+        let mut soft = [0f32; 196];
+        let mut bits = [0u8; 196];
+        for i in 0..196 {
+            soft[i] = (1.0 - 2.0 * f32::from(tx[i])) + 0.65 * noise(&mut st);
+            bits[i] = u8::from(soft[i] < 0.0);
+        }
+        let mut out = [0u8; 96];
+        if bptc196_decode(&bits, &mut out) >= 0 && out == info {
+            hard_ok += 1;
+        }
+        let mut out = [0u8; 96];
+        if bptc196_decode_soft(&soft, &mut out) >= 0 {
+            if out == info {
+                soft_ok += 1;
+            } else {
+                wrong += 1;
+            }
+        }
+    }
+    assert!(soft_ok >= 290 && hard_ok <= 150 && wrong <= 1, "hard {hard_ok}, soft {soft_ok}, wrong {wrong} of 300");
+    // a clean block comes back unchanged; noise alone gives no word near it
+    let info = [1u8; 96];
+    let tx = bptc196_encode(&info);
+    let soft: [f32; 196] = core::array::from_fn(|i| 1.0 - 2.0 * f32::from(tx[i]));
+    let mut out = [0u8; 96];
+    assert_eq!(bptc196_decode_soft(&soft, &mut out), 0);
+    assert_eq!(out, info);
+    let mut found = 0;
+    for _ in 0..200 {
+        let soft: [f32; 196] = core::array::from_fn(|_| noise(&mut st));
+        found += i32::from((0..=16).contains(&bptc196_decode_soft(&soft, &mut out)));
+    }
+    assert_eq!(found, 0, "noise blocks decoded with few bits changed");
+}
+
+#[test]
+fn soft_slot_type_and_emb() {
+    use crate::codes::{golay2008_decode_soft, golay2008_parity, qr1676_decode_soft, qr1676_parity};
+    let info = 0x13u32;
+    let w = (info << 12) | golay2008_parity(info);
+    let mut soft: [f32; 20] = core::array::from_fn(|j| if (w >> (19 - j)) & 1 != 0 { -1.0 } else { 1.0 });
+    // four weak wrong bits: one more than the hard decoder corrects
+    for j in [1, 6, 11, 17] {
+        soft[j] *= -0.2;
+    }
+    assert_eq!(golay2008_decode_soft(&soft, |_| true), Some((4, info)));
+    assert_eq!(golay2008_decode_soft(&soft, |i| i >> 4 == 2).map(|r| r.1 >> 4), Some(2));
+    let info = 0x2Bu32;
+    let w = (info << 9) | qr1676_parity(info);
+    let mut soft: [f32; 16] = core::array::from_fn(|j| if (w >> (15 - j)) & 1 != 0 { -1.0 } else { 1.0 });
+    for j in [0, 7, 12] {
+        soft[j] *= -0.2;
+    }
+    assert_eq!(qr1676_decode_soft(&soft, |_| true), Some((3, info)));
+}
+
+#[test]
+fn soft_embedded_lc_reads_what_the_hard_decoder_cannot() {
+    use crate::product::{emb_lc_decode, emb_lc_decode_soft, emb_lc_encode};
+    let mut st = 0x0FED_CBA9_8765_4321_u64;
+    let (mut hard_ok, mut soft_ok, mut wrong) = (0, 0, 0);
+    for t in 0..300usize {
+        let lc: [u8; 9] = core::array::from_fn(|i| (t * 37 + i * 101 + 5) as u8);
+        let mut frag = [[0u8; 32]; 4];
+        emb_lc_encode(&lc, &mut frag);
+        let mut soft = [[0f32; 32]; 4];
+        let mut bits = [[0u8; 32]; 4];
+        for f in 0..4 {
+            for i in 0..32 {
+                soft[f][i] = (1.0 - 2.0 * f32::from(frag[f][i])) + 0.6 * noise(&mut st);
+                bits[f][i] = u8::from(soft[f][i] < 0.0);
+            }
+        }
+        let mut out = [0u8; 9];
+        hard_ok += i32::from(emb_lc_decode(&bits, &mut out) >= 0 && out == lc);
+        let mut out = [0u8; 9];
+        if emb_lc_decode_soft(&soft, &mut out) >= 0 {
+            if out == lc {
+                soft_ok += 1;
+            } else {
+                wrong += 1;
+            }
+        }
+    }
+    assert!(soft_ok >= 285 && hard_ok <= 200 && wrong <= 1, "hard {hard_ok}, soft {soft_ok}, wrong {wrong} of 300");
+    // noise alone: no word with few bits changed
+    let mut out = [0u8; 9];
+    let mut found = 0;
+    for _ in 0..300 {
+        let soft: [[f32; 32]; 4] = core::array::from_fn(|_| core::array::from_fn(|_| noise(&mut st)));
+        found += i32::from((0..=6).contains(&emb_lc_decode_soft(&soft, &mut out)));
+    }
+    assert_eq!(found, 0);
+}

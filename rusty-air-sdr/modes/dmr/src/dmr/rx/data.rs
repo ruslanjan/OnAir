@@ -13,16 +13,29 @@ impl DmrReceiver {
         dt: i32,
         z: &[f32; 144],
         bits: &[u8; 264],
+        soft: &[f32; 264],
     ) {
         let mut pay = [0u8; 196];
         pay[..98].copy_from_slice(&bits[..98]);
         pay[98..].copy_from_slice(&bits[166..]);
+        let mut spay = [0f32; 196];
+        spay[..98].copy_from_slice(&soft[..98]);
+        spay[98..].copy_from_slice(&soft[166..]);
         self.slots[slot].last_burst = data_short(dt).to_string();
         self.note_data_burst(slot, dt);
+        // the hard decision decoder first; the soft one reads what it cannot. A block of a kind that has no check of
+        // its own is taken from the soft decoder only with few bits changed (it finds a word in noise too).
+        // (the blocks of a message are under its CRC-32)
+        let checked = matches!(dt, DT_VLC | DT_TLC | DT_CSBK | DT_PI | DT_DATA_HEADER)
+            || (dt == DT_RATE12 && self.slots[slot].msg.is_some());
         let bptc = |pay: &[u8; 196]| -> Option<([u8; 96], i32)> {
             let mut info = [0u8; 96];
             let r = bptc196_decode(pay, &mut info);
-            if r < 0 { None } else { Some((info, r)) }
+            if r >= 0 {
+                return Some((info, r));
+            }
+            let r = bptc196_decode_soft(&spay, &mut info);
+            (r >= 0 && (checked || r <= SOFT_UNCHECKED_MAX)).then_some((info, r))
         };
         match dt {
             DT_VLC | DT_TLC => {

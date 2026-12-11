@@ -130,6 +130,36 @@ fn base_station_noise_9db() {
     check_bs(&d);
 }
 
+/// Weak signals: everything decodes at 7 dB; at 5 dB, with the carrier 1 kHz off, the calls, the message and the CSBK
+/// still do (the soft decision decoders, the narrow channel filter and the carrier tracking; the hard decision
+/// receiver gave a part of them at 7 dB).
+#[test]
+fn base_station_weak() {
+    let (d, _) = run(GenOptions::default(), 7.0, 7.0, 4096);
+    check_bs(&d);
+    let opt = GenOptions {
+        offset_hz: 1000.0,
+        ppm: 30.0,
+        ..GenOptions::default()
+    };
+    let (d, rx) = run(opt, 7.0, 5.0, 4096);
+    let sums: Vec<&str> = d.iter().map(|x| x.summary.as_str()).collect();
+    for want in [
+        format!("Slot 1: group call {} -> TG {}", CALL1.0, CALL1.1),
+        format!("Slot 1: unit to unit call {} -> {}", CALL2.0, CALL2.1),
+        format!("Slot 2: message {} -> TG {}: {}", SMS.0, SMS.1, SMS.2),
+        format!("Slot 2: CSBK unit to unit voice request {}", CSBK_IDS.0),
+    ] {
+        assert!(has(&d, &want), "{want}: {sums:#?}");
+    }
+    // the receiver has moved most of the way to the carrier
+    assert!(
+        (rx.carrier_offset_hz() - 1000.0).abs() < 300.0,
+        "{}",
+        rx.carrier_offset_hz()
+    );
+}
+
 #[test]
 fn offsets() {
     let opt = GenOptions {

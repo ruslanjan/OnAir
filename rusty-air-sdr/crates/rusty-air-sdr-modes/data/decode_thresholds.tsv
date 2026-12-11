@@ -65,10 +65,10 @@ dect_cordless_phones	4	-	decodes	1728000	0.0
 dect_nr	3	-	decodes	1600000	0.1
 dfcw_grabber	-7	8.9	lock	200	120.0
 dgps_beacon	7	-	decodes	500	8.0
-digital_voice_auto	4	14.7	decodes	25000	2.0
+digital_voice_auto	2	15.0	decodes	25000	2.0
 dji_drones	0	1.2	decodes	20000000	2.0
 dme	-14	-	decodes	1000000	16.7
-dmr	7	14.0	decodes	12500	1.9
+dmr	4	12.7	decodes	12500	1.9
 dmsp_rtd	-14	-0.5	lock	1433600	20.0
 dominoex	-12	12.5	decodes	3000	6.0
 doppler_log	1	x	text	30000	120.0
@@ -266,7 +266,7 @@ pmr446_analog	15	x	decodes	200000	12.8
 pocsag	1	x	decodes	12500	5.8
 proba_s_band_dump	-3	0.6	decodes	2800000	10.0
 proba_v_x_band_dump	1	3.7	decodes	49000000	0.6
-psk31	-1	9.5	decodes	3800	22.1
+psk31	-3	7.5	decodes	3800	22.1
 psk_demodulator_experimental	-9	8.1	decodes	200000	4.3
 qo_100	-14	32.1	decodes	10000000	4.0
 qrss_grabber	-8	8.3	lock	200	120.0

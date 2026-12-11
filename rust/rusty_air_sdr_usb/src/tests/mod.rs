@@ -143,6 +143,26 @@ fn fc0013_opens_and_tunes() {
 }
 
 #[test]
+fn r820t_gain_stages_one_by_one() {
+    let mut d = RtlSdr::open(FakeRtl::new(FakeChip::R820T)).ok().unwrap();
+    assert_eq!(d.set_tuner_stage_gains(9, 4, 12), 0);
+    assert_eq!(d.get_tuner_stage_gains(), Some((9, 4, 12)));
+    // LNA by hand (bit 4 set), mixer by hand (bit 4 clear), VGA from its register (bit 4 clear)
+    assert_eq!(d.transport().chip_reg(0x34, 0x05) & 0x1f, 0x19);
+    assert_eq!(d.transport().chip_reg(0x34, 0x07) & 0x1f, 0x04);
+    assert_eq!(d.transport().chip_reg(0x34, 0x0c) & 0x9f, 0x0c);
+    // above the range: the last step
+    assert_eq!(d.set_tuner_stage_gains(99, 99, 99), 0);
+    assert_eq!(d.get_tuner_stage_gains(), Some((15, 15, 15)));
+    // the overall gain still works afterwards and puts the VGA back to 16.3 dB
+    assert_eq!(d.set_tuner_gain(0), 0);
+    assert_eq!(d.get_tuner_stage_gains(), Some((0, 0, 8)));
+    let mut d = RtlSdr::open(FakeRtl::new(FakeChip::Fc0013)).ok().unwrap();
+    assert_eq!(d.set_tuner_stage_gains(1, 1, 1), -1);
+    assert_eq!(d.get_tuner_stage_gains(), None);
+}
+
+#[test]
 fn fc0013_pure_tables() {
     use crate::fc0013::{divider, lna_code, vhf_track_bits};
     assert_eq!(divider(36_000_000), (96, 0x82, 0x00));

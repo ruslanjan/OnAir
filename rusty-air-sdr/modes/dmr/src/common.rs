@@ -240,17 +240,25 @@ pub struct FmFront {
 impl FmFront {
     /// `sym_taps`: the filter on the discriminator output (the matched filter).
     pub fn new(sym_taps: Vec<f32>) -> FmFront {
+        FmFront::with_channel(sym_taps, 7000.0, 3000.0, 3500.0)
+    }
+    /// As [`FmFront::new`] with the channel filter (cutoff and transition width, Hz) and the limit of the discriminator
+    /// output (Hz) given. The noise that the discriminator turns into clicks grows with the width of this filter.
+    pub fn with_channel(sym_taps: Vec<f32>, cutoff: f32, transition: f32, clip: f32) -> FmFront {
         FmFront {
             dc: Complex32::new(0.0, 0.0),
             dc_n: 0,
-            chan: Fir::new(lowpass_taps(7000.0 / RATE48 as f32, 3000.0 / RATE48 as f32)),
+            chan: Fir::new(lowpass_taps(
+                cutoff / RATE48 as f32,
+                transition / RATE48 as f32,
+            )),
             sym: Fir::new(sym_taps),
             prev: Complex32::new(1.0, 0.0),
             nco_phase: 0.0,
             nco_hz: 0.0,
             pow_acc: 0.0,
             pow_n: 0,
-            clip: 3500.0,
+            clip,
         }
     }
     /// Delay of the whole chain in samples (channel and symbol filters).

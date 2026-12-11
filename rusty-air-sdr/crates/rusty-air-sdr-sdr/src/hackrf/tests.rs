@@ -121,6 +121,10 @@ fn args_to_config() {
     let c = RxConfig::from_args(&Args::parse("gain=70,amp=off"), 48e3).unwrap();
     assert_eq!(c.rate, 2e6);
     assert!(!c.gain.unwrap().amp);
+    let c = RxConfig::from_args(&Args::parse("gain=100"), 2e6).unwrap();
+    assert!(!c.amp && !c.gain.unwrap().amp);
+    let c = RxConfig::from_args(&Args::parse("amp=on"), 2e6).unwrap();
+    assert!(c.amp && c.gain.is_none());
     assert_eq!(
         RxConfig::from_args(&Args::parse(""), 30e6).unwrap().gain,
         None
@@ -184,9 +188,42 @@ fn receive_setup_stream_and_shutdown() {
         1_090_000_000.0
     );
     s.set_gain(Some(70.0)).unwrap();
-    assert_eq!(s.gains(), gain_for_total(70));
+    // a high gain does not bring the amplifier in: only the user's switch does
+    assert_eq!(s.gains(), gain_for_total(70, false));
+    assert!(
+        find(&log_of(&log), req::AMP_ENABLE)
+            .iter()
+            .all(|r| r.value == 0)
+    );
+    assert!(s.controls().amp);
+    s.set_amp(true).unwrap();
+    assert_eq!(
+        find(&log_of(&log), req::AMP_ENABLE).last().unwrap().value,
+        1
+    );
+    s.set_gain(Some(20.0)).unwrap();
+    assert_eq!(s.gains(), gain_for_total(20, true));
     s.set_gain(None).unwrap();
     assert!(s.describe().contains("auto"));
+    // one stage at a time: on a step, the other stage and the amplifier are not touched
+    let before = log_of(&log);
+    let count = |l: &[Req], r: u8| find(l, r).len();
+    s.set_gain_stage("hackrf.lna", 21.0).unwrap();
+    let l = log_of(&log);
+    assert_eq!(find(&l, req::SET_LNA_GAIN).last().unwrap().index, 24);
+    assert_eq!(
+        count(&l, req::SET_VGA_GAIN),
+        count(&before, req::SET_VGA_GAIN)
+    );
+    s.set_gain_stage("hackrf.vga", 30.0).unwrap();
+    let l = log_of(&log);
+    assert_eq!(find(&l, req::SET_VGA_GAIN).last().unwrap().index, 30);
+    assert_eq!(count(&l, req::AMP_ENABLE), count(&before, req::AMP_ENABLE));
+    let st = s.gain_stages();
+    assert_eq!((st[0].key.as_str(), st[0].value), ("hackrf.lna", 24.0));
+    assert_eq!((st[1].key.as_str(), st[1].value), ("hackrf.vga", 30.0));
+    assert!(!s.describe().contains("auto"));
+    assert!(s.set_gain_stage("hackrf.amp", 1.0).is_err());
     drop(s);
     let l = log_of(&log);
     let modes = find(&l, req::SET_TRANSCEIVER_MODE);
