@@ -31,8 +31,8 @@ compare the receivers with each other, with theory and with themselves after a c
 | Aircraft Datalinks | VDL2 | `vdl2` | 400000 | -8.3 | -5.4 | 47.7 |  |
 | Aircraft Datalinks | Mode A/C | `mode_a_c` | 2000000 | 2.9 | 8.1 | 65.9 |  |
 | Aircraft Datalinks | VDL4 | `vdl4` | 300000 | 3.4 | 6.0 | 58.2 |  |
+| Aircraft Datalinks | ACARS | `acars` | 8000 | 5.9 | 7.0 | 44.9 |  |
 | Aircraft Datalinks | UAT | `uat` | 1300000 | 6.4 | 12.3 | 67.5 |  |
-| Aircraft Datalinks | ACARS | `acars` | 8000 | 9.7 | 11.4 | 48.7 |  |
 | Aircraft Datalinks | VDL3 | `vdl3` | 25000 | 9.8 | 19.9 | 53.8 |  |
 | Aircraft Datalinks | ADS-B | `adsb` | 2000000 | 10.5 | 13.7 | 73.5 |  |
 | Amateur - Images & Data | SSTV | `sstv` | 3000 | 2.8 | 7.1 | 37.6 | only 6 decodes in the clean signal |
