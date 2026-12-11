@@ -23,8 +23,10 @@ Platform package `store` (number 1): see [docs/PLATFORM_PLAN.md](../../docs/PLAT
 | `packs` | Offline data packs: the catalog, fetch through a `Fetcher`, SHA-256 check, resume, re-check, delete. Network addresses are refused until the user turns the setting on (off by default). This crate has no network code. | `packs/packs.cpp`, `packs/datasets.cpp` |
 | `util` | UTC dates without a time crate, atomic file writes, the CSV reader and writer. | - |
 
-The data folder is `RUSTYAIRSDR_DATA_DIR` when it is set, else the system data folder of RustyAirSDR (`~/.local/share/rustyairsdr` on Linux,
-`%APPDATA%\RustyAirSDR\data` on Windows). It is never the folder of OnAir SDR, so both programs can run side by side.
+The data folder is `RUSTYAIRSDR_DATA_DIR` when it is set (Android sets it), else `RustyAirSDR/Data` in the user's home folder,
+beside `RustyAirSDR/Recordings`. Older versions used the system data folder (`~/.local/share/rustyairsdr` on Linux,
+`%APPDATA%\RustyAirSDR\data` on Windows); `default_root` moves it to the new place once (it stays where it is when the
+move fails). It is never the folder of OnAir SDR, so both programs can run side by side.
 
 ## Tests
 

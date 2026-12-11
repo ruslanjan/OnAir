@@ -59,5 +59,8 @@ pub fn group_color(group: &str, dark: bool) -> Color32 {
 
 /// A colour per mode: the colour of its group (like the C++ app's mode list).
 pub fn mode_color(m: rusty_air_sdr_core::ModeId, dark: bool) -> Color32 {
-    group_color(rusty_air_sdr_modes::registry::info(m).map_or("", |i| i.group), dark)
+    group_color(
+        rusty_air_sdr_modes::registry::info(m).map_or("", |i| i.group),
+        dark,
+    )
 }

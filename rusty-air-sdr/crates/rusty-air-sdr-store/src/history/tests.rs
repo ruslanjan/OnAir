@@ -76,7 +76,14 @@ fn hundred_thousand_round_trip() {
         },
     );
     assert_eq!(n, Ok(100_000));
-    let ais = for_each_match(d.path(), &Query { mode: "ais".into(), ..Default::default() }, |_| Ok::<(), ()>(()));
+    let ais = for_each_match(
+        d.path(),
+        &Query {
+            mode: "ais".into(),
+            ..Default::default()
+        },
+        |_| Ok::<(), ()>(()),
+    );
     assert_eq!(ais, Ok(33_334));
     let mut k = 0;
     let stop = for_each_match(d.path(), &Query::default(), |_| {
