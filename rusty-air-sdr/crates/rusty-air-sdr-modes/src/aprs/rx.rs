@@ -357,6 +357,14 @@ impl Receiver for AprsReceiver {
         }
     }
 
+    fn flush(&mut self) -> RxOutput {
+        // the branches run 60 ms behind the input and a frame is held for 60 ms more (`accept.rs`):
+        // silence pushes out a frame that ended with the input
+        let mut out = RxOutput::default();
+        self.process(&[Complex32::default(); 7200], &mut out);
+        out
+    }
+
     fn reset(&mut self) {
         *self = AprsReceiver::new();
     }

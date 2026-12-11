@@ -199,6 +199,27 @@ fn carrier_offset_is_followed() {
 }
 
 #[test]
+fn a_frame_at_the_end_of_the_input_comes_with_the_flush() {
+    // the input stops with the last flag of the last frame (a file, a transmit loop-back)
+    let mut g = AprsGenerator::new();
+    let x = signal(&mut g, 1);
+    let end = x.iter().rposition(|v| v.norm() > 0.1).unwrap() + 1;
+    let mut rx = AprsReceiver::new();
+    let mut out = RxOutput::default();
+    for c in x[..end].chunks(4096) {
+        rx.process(c, &mut out);
+    }
+    assert_eq!(out.decodes.len(), FRAMES.len() - 1);
+    let last = rx.flush();
+    assert_eq!(last.decodes.len(), 1, "{:#?}", summaries(&last.decodes));
+    assert!(
+        last.decodes[0]
+            .summary
+            .starts_with(FRAMES[FRAMES.len() - 1].from)
+    );
+}
+
+#[test]
 fn block_size_independent() {
     let mut g = AprsGenerator::new();
     let mut x = signal(&mut g, 1);
