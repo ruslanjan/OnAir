@@ -14,6 +14,19 @@ Stable and fast. It runs on desktop computers and on simple single-board compute
   <a href="LICENSE"><b>Licence (GPL-3.0-or-later)</b></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/ruslanjan/RustyAirSDR/releases/latest"><img src="https://img.shields.io/github/v/release/ruslanjan/RustyAirSDR?label=download" alt="Latest release"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/releases"><img src="https://img.shields.io/github/downloads/ruslanjan/RustyAirSDR/total?label=downloads" alt="Downloads"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/stargazers"><img src="https://img.shields.io/github/stars/ruslanjan/RustyAirSDR?style=flat&label=stars" alt="Stars"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/issues?q=is%3Aissue+is%3Aclosed"><img src="https://img.shields.io/github/issues-closed/ruslanjan/RustyAirSDR?label=issues%20closed" alt="Closed issues"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/pulls?q=is%3Apr+is%3Aclosed"><img src="https://img.shields.io/github/issues-pr-closed/ruslanjan/RustyAirSDR?label=pull%20requests%20closed" alt="Closed pull requests"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/actions/workflows/rust.yml"><img src="https://github.com/ruslanjan/RustyAirSDR/actions/workflows/rust.yml/badge.svg?branch=main" alt="CI"></a>
+  <br>
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-lightgrey" alt="Platforms: Windows, Linux, macOS, Android">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-orange" alt="Licence: GPL-3.0-or-later"></a>
+  <a href="https://discord.gg/9QaRUskYV"><img src="https://img.shields.io/badge/chat-Discord-5865F2?logo=discord&logoColor=white" alt="Chat on Discord"></a>
+</p>
+
 <p align="center"><img src="rusty-air-sdr/docs/screenshot-dmr.png" width="860" alt="RustyAirSDR on Windows: the DMR test signal with the spectrum, the waterfall and the call list"></p>
 
 ## What it is
