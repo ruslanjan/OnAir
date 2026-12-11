@@ -1,0 +1,26 @@
+[package]
+name = "rusty-air-sdr-wide"
+description = "Wideband: secondary receivers, channeliser, wide-span decoding, signal identification, DSP extras"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-engine.workspace = true
+rusty-air-sdr-modes.workspace = true
+crossbeam-channel.workspace = true
+rustfft.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+
+[dev-dependencies]
+# The tests use modes of all groups.
+rusty-air-sdr-modes = { workspace = true, features = ["all"] }
+
+[lints]
+workspace = true

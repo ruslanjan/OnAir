@@ -1,0 +1,23 @@
+[package]
+name = "rusty-air-sdr-mode-hfdl"
+description = "RustyAirSDR modes: HFDL, UAT and the aviation, rail and road modes (FANET, OGN, GBAS, LDACS, AeroMACS, EOT, ERMES, DSRC, 802.11p, C-V2X, radar detection)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-fec.workspace = true
+rusty-air-sdr-mode-mesh.workspace = true
+log.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
+rusty_air_sdr_hfdl = { path = "../../../rust/rusty_air_sdr_hfdl" }
+rusty_air_sdr_acars = { path = "../../../rust/rusty_air_sdr_acars" }
+rusty_air_sdr_uat = { path = "../../../rust/rusty_air_sdr_uat" }
+
+[lints]
+workspace = true

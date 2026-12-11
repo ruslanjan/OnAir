@@ -1,0 +1,19 @@
+[package]
+name = "rusty-air-sdr-mode-wifi"
+description = "RustyAirSDR modes: Wi-Fi networks, ESP-NOW, Bluetooth LE, BLE tracker detector, Bluetooth Classic, Auracast"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-fec.workspace = true
+rusty-air-sdr-mode-halow.workspace = true
+log.workspace = true
+rustfft.workspace = true
+
+[lints]
+workspace = true

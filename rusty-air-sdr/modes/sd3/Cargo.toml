@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
+
+[package]
+name = "rusty-air-sdr-mode-sd3"
+description = "RustyAirSDR modes: sd3 (GOES GRB / GVAR / CDA / MDL, GK-2A UHRIT / CDAS, S-band CCSDS, UHF cubesats, QO-100, PSK demodulator, LoRa satellites)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-fec.workspace = true
+rusty-air-sdr-mode-wxsat.workspace = true
+rusty-air-sdr-mode-mesh.workspace = true
+log.workspace = true
+rustfft.workspace = true
+hayro-jpeg2000 = { version = "0.6.0", default-features = false, features = ["std"] }
+rusty-air-sdr-mode-dvbs.workspace = true
+
+[lints]
+workspace = true

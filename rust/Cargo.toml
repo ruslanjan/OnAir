@@ -1,10 +1,10 @@
 [workspace]
 resolver = "2"
 members = [
-    "onair_common", "onair_proto",
-    "onair_adsb", "onair_acars", "onair_same", "onair_pager", "onair_ax25", "onair_dmr", "onair_p25", "onair_nxdn",
-    "onair_dstar", "onair_tetra", "onair_vdl2", "onair_hfdl", "onair_mesh", "onair_wisun", "onair_uat",
-    "onair_ts", "onair_dvbsi", "onair_dab", "onair_drm", "onair_files", "onair_net", "onair_engine", "onair_fec", "onair_usb", "onair_ring", "onair_kris", "onair_kaws",
+    "rusty_air_sdr_common", "rusty_air_sdr_proto",
+    "rusty_air_sdr_adsb", "rusty_air_sdr_acars", "rusty_air_sdr_same", "rusty_air_sdr_pager", "rusty_air_sdr_ax25", "rusty_air_sdr_dmr", "rusty_air_sdr_p25", "rusty_air_sdr_nxdn",
+    "rusty_air_sdr_dstar", "rusty_air_sdr_tetra", "rusty_air_sdr_vdl2", "rusty_air_sdr_hfdl", "rusty_air_sdr_mesh", "rusty_air_sdr_wisun", "rusty_air_sdr_uat",
+    "rusty_air_sdr_ts", "rusty_air_sdr_dvbsi", "rusty_air_sdr_dab", "rusty_air_sdr_drm", "rusty_air_sdr_files", "rusty_air_sdr_net", "rusty_air_sdr_engine", "rusty_air_sdr_fec", "rusty_air_sdr_usb", "rusty_air_sdr_ring", "rusty_air_sdr_kris", "rusty_air_sdr_kaws",
 ]
 
 [workspace.package]

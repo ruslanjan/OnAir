@@ -1,0 +1,21 @@
+[package]
+name = "rusty-air-sdr-mode-hdr"
+description = "RustyAirSDR modes: hdr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-fec.workspace = true
+log.workspace = true
+rustfft.workspace = true
+num-complex.workspace = true
+png.workspace = true
+jpeg-decoder.workspace = true
+
+[lints]
+workspace = true

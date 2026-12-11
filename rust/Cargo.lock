@@ -3,200 +3,200 @@
 version = 3
 
 [[package]]
-name = "onair_acars"
+name = "rusty_air_sdr_acars"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_adsb"
+name = "rusty_air_sdr_adsb"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_ax25"
+name = "rusty_air_sdr_ax25"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_common"
+name = "rusty_air_sdr_common"
 version = "0.1.0"
 
 [[package]]
-name = "onair_dab"
+name = "rusty_air_sdr_dab"
 version = "0.1.0"
 dependencies = [
- "onair_common",
- "onair_dvbsi",
+ "rusty_air_sdr_common",
+ "rusty_air_sdr_dvbsi",
 ]
 
 [[package]]
-name = "onair_dmr"
+name = "rusty_air_sdr_dmr"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_drm"
+name = "rusty_air_sdr_drm"
 version = "0.1.0"
 dependencies = [
- "onair_common",
- "onair_dab",
+ "rusty_air_sdr_common",
+ "rusty_air_sdr_dab",
 ]
 
 [[package]]
-name = "onair_dstar"
+name = "rusty_air_sdr_dstar"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_dvbsi"
+name = "rusty_air_sdr_dvbsi"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_engine"
+name = "rusty_air_sdr_engine"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_fec"
+name = "rusty_air_sdr_fec"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_files"
+name = "rusty_air_sdr_files"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_hfdl"
+name = "rusty_air_sdr_hfdl"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_kaws"
+name = "rusty_air_sdr_kaws"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_kris"
+name = "rusty_air_sdr_kris"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_mesh"
+name = "rusty_air_sdr_mesh"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_net"
+name = "rusty_air_sdr_net"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_nxdn"
+name = "rusty_air_sdr_nxdn"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_p25"
+name = "rusty_air_sdr_p25"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_pager"
+name = "rusty_air_sdr_pager"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_proto"
+name = "rusty_air_sdr_proto"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_ring"
+name = "rusty_air_sdr_ring"
 version = "0.1.0"
 
 [[package]]
-name = "onair_same"
+name = "rusty_air_sdr_same"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_tetra"
+name = "rusty_air_sdr_tetra"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_ts"
+name = "rusty_air_sdr_ts"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_uat"
+name = "rusty_air_sdr_uat"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_usb"
+name = "rusty_air_sdr_usb"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_vdl2"
+name = "rusty_air_sdr_vdl2"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
 
 [[package]]
-name = "onair_wisun"
+name = "rusty_air_sdr_wisun"
 version = "0.1.0"
 dependencies = [
- "onair_common",
+ "rusty_air_sdr_common",
 ]
