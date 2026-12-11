@@ -117,10 +117,12 @@ impl MptRx {
         if m.sys >= 0 {
             d = d.field("sys", m.sys);
         }
-        if m.kind == "GTC"
-            && let Some(f) = self.chan_freq(m.channel)
-        {
-            d = d.field("freq_hz", format!("{f:.0}"));
+        if m.kind == "GTC" {
+            // the trunking follower takes a speech GTC as a voice grant
+            d = d.field("data", if m.data { "yes" } else { "no" });
+            if let Some(f) = self.chan_freq(m.channel) {
+                d = d.field("freq_hz", format!("{f:.0}"));
+            }
         }
         out.decodes.push(d);
         self.decodes += 1;
