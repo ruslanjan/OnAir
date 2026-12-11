@@ -9,6 +9,7 @@
 
 mod cell;
 mod demod;
+mod frag;
 pub mod phy;
 pub mod rx;
 pub mod signal;

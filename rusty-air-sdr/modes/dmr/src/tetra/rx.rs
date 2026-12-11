@@ -13,11 +13,12 @@
 //! A traffic slot of a clear call goes to `voice` (channel decoding in `traffic`, then the user's codec plug-in).
 
 use super::demod::{BLOCK, BlockOut, Burst, SlotBits, TAIL, demod_block};
+use super::frag::FragReassembler;
 use super::phy::{
     BSCH, ChanSpec, NB_BB1, NB_BB2, NB_BKN1, NB_BKN2, RATE, SB_BB, SB_BKN2, SB_SB, SCH_F, SCH_HD,
     SLOT_SAMPLES, SPS, decode_aach, decode_channel, rrc, scrambler_init,
 };
-use super::voice::{CallTracker, FragReassembler, Voice, VoiceEvent};
+use super::voice::{CallTracker, Slot, Voice, VoiceEvent};
 use rusty_air_sdr_core::codec::append_audio;
 use rusty_air_sdr_core::{Complex32, Decode, Error, Param, Result, RxOutput};
 use rusty_air_sdr_tetra::abi::{Neighbour, Nwrk, Sync, Sysinfo};
@@ -268,6 +269,8 @@ impl TetraReceiver {
             tn: usize,
             speech: i64,
             burst: Option<&'a [f32]>,
+            /// The slot is in traffic use, but this burst holds signalling (a stolen burst).
+            stolen: bool,
             now: f64,
         }
         let mut frames: Vec<Frame> = Vec::new();
@@ -302,6 +305,7 @@ impl TetraReceiver {
                     tn,
                     speech: mf * 17 + fn_ as i64 - 1,
                     burst: traffic.then(|| &llr[..]),
+                    stolen: !traffic && usage.is_some_and(|u| u >= 4),
                     now,
                 });
             }
@@ -345,14 +349,12 @@ impl TetraReceiver {
                 t[216..].copy_from_slice(&l[NB_BKN2..NB_BKN2 + 216]);
                 t
             });
-            let ev = self.voice.frame(
-                f.tn,
-                f.speech,
-                burst.as_ref().map(|b| &b[..]),
-                ce,
-                scr,
-                f.now,
-            );
+            let slot = match &burst {
+                Some(b) => Slot::Traffic(&b[..]),
+                None if f.stolen => Slot::Stolen,
+                None => Slot::Idle,
+            };
+            let ev = self.voice.frame(f.tn, f.speech, slot, ce, scr, f.now);
             if let Some(e) = ev {
                 self.voice_event(e);
             }

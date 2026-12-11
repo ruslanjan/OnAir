@@ -22,6 +22,7 @@
 //! | `tetra` | TETRA | 137: one bit per byte, B(1)..B(137) |
 
 use crate::AudioBlock;
+use crate::conceal::Concealer;
 use std::cell::RefCell;
 use std::sync::{Arc, RwLock};
 
@@ -145,6 +146,7 @@ pub struct CallVoice {
     have_last: bool,
     pcm: Vec<f32>,
     frames: u64,
+    plc: Concealer,
 }
 
 impl CallVoice {
@@ -160,6 +162,7 @@ impl CallVoice {
             have_last: false,
             pcm: Vec::new(),
             frames: 0,
+            plc: Concealer::new(out_rate),
         }
     }
 
@@ -173,6 +176,7 @@ impl CallVoice {
         self.dec = None;
         self.phase = 0.0;
         self.have_last = false;
+        self.plc.reset();
     }
 
     /// True while a decoder is open.
@@ -216,10 +220,20 @@ impl CallVoice {
         true
     }
 
-    /// Adds silence of `ms` milliseconds (a lost frame inside a call).
+    /// Adds silence of `ms` milliseconds (a pause inside a call).
     pub fn silence(&mut self, ms: u32) {
         let n = (u64::from(self.out_rate) * u64::from(ms) / 1000) as usize;
         self.pcm.extend(std::iter::repeat_n(0.0, n));
+        self.have_last = false;
+        self.plc.reset();
+    }
+
+    /// Adds `ms` milliseconds for a frame that was lost inside speech (taken for signalling, or its check
+    /// failed): the audio before it is repeated and fades out, and the next frame fades in. This hides a short
+    /// hole. After a pause ([`CallVoice::silence`]) or at the start of a call it gives silence.
+    pub fn conceal(&mut self, ms: u32) {
+        let n = (u64::from(self.out_rate) * u64::from(ms) / 1000) as usize;
+        self.plc.fill(&mut self.pcm, n);
         self.have_last = false;
     }
 
@@ -234,6 +248,7 @@ impl CallVoice {
         if !self.have_last {
             self.phase = 0.0;
         }
+        let at = self.pcm.len();
         for &s in pcm {
             let cur = f32::from(s) / 32768.0;
             // output samples between prev (t = 0) and cur (t = 1)
@@ -247,6 +262,7 @@ impl CallVoice {
         }
         self.last = prev;
         self.have_last = true;
+        self.plc.speech(&mut self.pcm[at..]);
     }
 
     /// The audio collected since the last call, or None.

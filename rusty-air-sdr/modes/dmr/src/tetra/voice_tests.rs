@@ -3,6 +3,7 @@
 
 //! Tests of the TETRA voice path with a stand-in codec.
 
+use super::frag::FragReassembler;
 use super::phy::scramble;
 use super::traffic::{BURST_BITS, FRAME_BITS, encode_tch_s};
 use super::voice::*;
@@ -101,22 +102,36 @@ fn clear_call_is_played_with_its_pauses() {
     let b = burst();
     // two bursts before the set-up is known: they wait
     assert!(
-        v.frame(2, 10, Some(&b), CallEncryption::default(), SCR, 0.00)
-            .is_none()
+        v.frame(
+            2,
+            10,
+            Slot::Traffic(&b),
+            CallEncryption::default(),
+            SCR,
+            0.00
+        )
+        .is_none()
     );
     assert!(
-        v.frame(2, 11, Some(&b), CallEncryption::default(), SCR, 0.06)
-            .is_none()
+        v.frame(
+            2,
+            11,
+            Slot::Traffic(&b),
+            CallEncryption::default(),
+            SCR,
+            0.06
+        )
+        .is_none()
     );
     assert_eq!((v.frames, v.timeslot()), (0, 0));
     // the set-up said clear: the waiting bursts and this one are played
-    let ev = v.frame(2, 12, Some(&b), CLEAR, SCR, 0.12);
+    let ev = v.frame(2, 12, Slot::Traffic(&b), CLEAR, SCR, 0.12);
     assert_eq!(ev, Some(VoiceEvent::Start { tn: 2 }));
     assert_eq!((v.frames, v.timeslot()), (6, 2));
     // another timeslot is not played; a frame without a burst and a lost frame give silence
-    v.frame(3, 12, Some(&b), CLEAR, SCR, 0.13);
-    v.frame(2, 13, None, CLEAR, SCR, 0.18);
-    v.frame(2, 15, Some(&b), CLEAR, SCR, 0.30);
+    v.frame(3, 12, Slot::Traffic(&b), CLEAR, SCR, 0.13);
+    v.frame(2, 13, Slot::Idle, CLEAR, SCR, 0.18);
+    v.frame(2, 15, Slot::Traffic(&b), CLEAR, SCR, 0.30);
     assert_eq!(v.frames, 8);
     // 4 bursts of speech and 2 of silence, 480 samples each, and the lead
     let a = v.take_audio(10.0).unwrap();
@@ -149,14 +164,17 @@ fn encrypted_and_unknown_calls_are_not_decoded() {
         enc: true,
     };
     for i in 0..5 {
-        assert!(v.frame(1, i, Some(&b), enc, SCR, i as f64 * 0.06).is_none());
+        assert!(
+            v.frame(1, i, Slot::Traffic(&b), enc, SCR, i as f64 * 0.06)
+                .is_none()
+        );
     }
     // unknown: waits 2 s, then is dropped
     for i in 0..50 {
         v.frame(
             2,
             i,
-            Some(&b),
+            Slot::Traffic(&b),
             CallEncryption::default(),
             SCR,
             i as f64 * 0.06,
@@ -168,8 +186,15 @@ fn encrypted_and_unknown_calls_are_not_decoded() {
     // the user's choice: play it
     v.play_unknown = true;
     assert!(
-        v.frame(2, 50, Some(&b), CallEncryption::default(), SCR, 3.0)
-            .is_some()
+        v.frame(
+            2,
+            50,
+            Slot::Traffic(&b),
+            CallEncryption::default(),
+            SCR,
+            3.0
+        )
+        .is_some()
     );
     assert!(v.frames >= 2);
 }
@@ -178,7 +203,7 @@ fn encrypted_and_unknown_calls_are_not_decoded() {
 fn missing_codec_and_bad_bursts() {
     let mut v = Voice::default();
     let b = burst();
-    v.frame(2, 0, Some(&b), CLEAR, SCR, 0.0);
+    v.frame(2, 0, Slot::Traffic(&b), CLEAR, SCR, 0.0);
     assert!(v.codec_missing() && v.take_audio(1.0).is_none());
     assert!(v.status().contains("codec tetra missing"));
     let _g = install_local(Arc::new(Set));
@@ -186,7 +211,7 @@ fn missing_codec_and_bad_bursts() {
     let noise: Vec<f32> = (0..BURST_BITS)
         .map(|i| if i * 7 % 3 == 0 { 1.0 } else { -1.0 })
         .collect();
-    v.frame(2, 0, Some(&noise), CLEAR, SCR, 0.0);
+    v.frame(2, 0, Slot::Traffic(&noise), CLEAR, SCR, 0.0);
     assert_eq!((v.frames, v.crc_bad), (0, 1));
 }
 
@@ -199,4 +224,44 @@ fn fragments_join() {
     let (sdu, meta) = f.feed(3, &[1], (0, 0, 0)).unwrap();
     assert_eq!((sdu, meta), (vec![1, 0, 0, 1, 1], (5, 4, 3711)));
     assert!(f.feed(3, &[1], (0, 0, 0)).is_none());
+}
+
+#[test]
+fn lost_speech_is_concealed_and_a_pause_is_silent() {
+    let _g = install_local(Arc::new(Set));
+    let mut v = Voice::default();
+    let b = burst();
+    let noise: Vec<f32> = (0..BURST_BITS)
+        .map(|i| if (i * 7919) % 13 < 6 { 1.0 } else { -1.0 })
+        .collect();
+    // speech, a stolen burst, speech, a burst that fails its check, a frame that was not received (5), speech,
+    // then two stolen bursts and a pause
+    v.frame(2, 0, Slot::Traffic(&b), CLEAR, SCR, 0.00);
+    v.frame(2, 1, Slot::Stolen, CLEAR, SCR, 0.06);
+    v.frame(2, 2, Slot::Traffic(&b), CLEAR, SCR, 0.12);
+    v.frame(2, 3, Slot::Traffic(&noise), CLEAR, SCR, 0.18);
+    v.frame(2, 4, Slot::Traffic(&b), CLEAR, SCR, 0.24);
+    v.frame(2, 6, Slot::Traffic(&b), CLEAR, SCR, 0.36);
+    v.frame(2, 7, Slot::Stolen, CLEAR, SCR, 0.42);
+    v.frame(2, 8, Slot::Stolen, CLEAR, SCR, 0.48);
+    v.frame(2, 9, Slot::Idle, CLEAR, SCR, 0.54);
+    v.frame(2, 10, Slot::Stolen, CLEAR, SCR, 0.60);
+    assert_eq!((v.frames, v.crc_bad), (8, 1));
+    let a = v.take_audio(10.0).unwrap();
+    assert_eq!(a.samples.len(), 11 * 480 + 1200);
+    let fr = |i: usize| &a.samples[1200 + i * 480..1200 + (i + 1) * 480];
+    let level = 1000.0 / 32768.0;
+    // each lost burst continues the sound and gets quieter; it is not a hole
+    for i in [1, 3, 5, 7] {
+        assert!((fr(i)[0] - level).abs() < 1e-4, "frame {i}: {}", fr(i)[0]);
+        assert!(fr(i)[479] > 0.0 && fr(i)[479] < 0.5 * level, "frame {i}");
+    }
+    // the speech after it fades in and then has its full level
+    for i in [2, 4, 6] {
+        assert!(fr(i)[0] == 0.0 && fr(i)[20] < level && fr(i)[100] == level);
+    }
+    // a long loss is silent after 90 ms; a pause is silence, and a stolen burst after a pause too
+    assert!(fr(8)[..240].iter().any(|&s| s > 0.0) && fr(8)[240..].iter().all(|&s| s == 0.0));
+    assert!(fr(9).iter().all(|&s| s == 0.0));
+    assert!(fr(10).iter().all(|&s| s == 0.0));
 }

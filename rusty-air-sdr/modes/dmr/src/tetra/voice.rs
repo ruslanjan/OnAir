@@ -12,9 +12,14 @@
 //!  3. A speech frame is never stored.
 //!
 //! One timeslot is played at a time: the first one with clear voice (or the one the user chose). Its TDMA frames go to
-//! the codec in the order of the air, and a frame without a clear traffic burst (a pause, a stolen half slot, a weak
-//! burst) gives 60 ms of silence, so the pauses keep their length. The receiver decodes a block of 48 slots at a
-//! time, so the sound comes in pieces of about 0.7 s; `Voice` gives it out at the speed of the input samples.
+//! the codec in the order of the air, and each frame gives 60 ms of sound, so the pauses keep their length:
+//!  - a frame of a slot that has no traffic (a pause) gives silence;
+//!  - a frame that was lost inside speech (the network took the burst for signalling, the burst failed its check or
+//!    was not received) is concealed: the sound before it is repeated and fades out (`CallVoice::conceal`). The
+//!    network takes bursts often, and silence there made the speech break up on a strong signal.
+//!
+//! The receiver decodes a block of 48 slots at a time, so the sound comes in pieces of about 0.7 s; `Voice` gives
+//! it out at the speed of the input samples.
 
 use super::phy::descramble;
 use super::traffic::{BURST_BITS, FRAME_BITS, decode_tch_s};
@@ -192,6 +197,17 @@ impl CallTracker {
     }
 }
 
+/// What one TDMA frame of a timeslot holds.
+#[derive(Clone, Copy)]
+pub enum Slot<'a> {
+    /// A traffic burst: its 432 soft bits, still scrambled.
+    Traffic(&'a [f32]),
+    /// The slot is in traffic use, but the network took this burst for signalling.
+    Stolen,
+    /// No traffic in the slot.
+    Idle,
+}
+
 /// What happened to the followed stream, for the decodes list.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum VoiceEvent {
@@ -276,9 +292,8 @@ impl Voice {
     }
 
     /// One TDMA frame (1 to 17 of the multiframe) of timeslot `tn`, in the order of the air. `speech` is its speech
-    /// frame index in the hyperframe; `burst` the 432 soft bits of its traffic burst (still scrambled) or None when
-    /// the slot held no traffic burst; `enc` the encryption state of the call in the slot. The verdict is taken
-    /// first: only a burst that passed is descrambled and decoded.
+    /// frame index in the hyperframe; `slot` what the frame holds; `enc` the encryption state of the call in the
+    /// slot. The verdict is taken first: only a burst that passed is descrambled and decoded.
     ///
     /// The set-up PDU of a call is repeated during the call, so the first bursts often come before the state is
     /// known. Such bursts wait (not decoded, at most `PENDING_SEC`) and are played when the set-up says "clear";
@@ -287,12 +302,17 @@ impl Voice {
         &mut self,
         tn: usize,
         speech: i64,
-        burst: Option<&[f32]>,
+        slot: Slot,
         enc: CallEncryption,
         scr: u32,
         now: f64,
     ) -> Option<VoiceEvent> {
         let mut ev = None;
+        let (burst, stolen) = match slot {
+            Slot::Traffic(b) => (Some(b), false),
+            Slot::Stolen => (None, true),
+            Slot::Idle => (None, false),
+        };
         let v = burst.map(|_| verdict(enc, self.play_unknown));
         if let Some(v) = v {
             self.last_verdict = Some(v);
@@ -325,26 +345,28 @@ impl Voice {
             self.call_frames = 0;
             ev = Some(VoiceEvent::Start { tn });
             for w in &held {
-                self.play(w.speech, Some(&w.bits), scr, w.now);
+                self.play(w.speech, Some(&w.bits), false, scr, w.now);
             }
         }
         if self.tn == tn {
-            self.play(speech, burst.filter(|_| passed), scr, now);
+            self.play(speech, burst.filter(|_| passed), stolen, scr, now);
         }
         ev
     }
 
-    /// One frame of the followed timeslot: `burst` is a clear traffic burst, or None (60 ms of silence).
-    fn play(&mut self, speech: i64, burst: Option<&[f32]>, scr: u32, now: f64) {
+    /// One frame of the followed timeslot: `burst` is a clear traffic burst, or None. Without a burst, `lost` says
+    /// that speech was lost (60 ms of concealment), else the frame is a pause (60 ms of silence).
+    fn play(&mut self, speech: i64, burst: Option<&[f32]>, mut lost: bool, scr: u32, now: f64) {
         if self.next >= 0 {
             let back = (self.next - speech).rem_euclid(SPEECH_FRAMES);
             if back > 0 && back <= MAX_LOST {
                 return; // this frame was already played
             }
-            let lost = (speech - self.next).rem_euclid(SPEECH_FRAMES);
-            if lost <= MAX_LOST && !self.codec.missing() {
-                for _ in 0..lost {
-                    self.codec.silence(BURST_MS);
+            // frames that were not received at all
+            let gap = (speech - self.next).rem_euclid(SPEECH_FRAMES);
+            if gap <= MAX_LOST && !self.codec.missing() {
+                for _ in 0..gap {
+                    self.codec.conceal(BURST_MS);
                 }
             }
         }
@@ -367,11 +389,18 @@ impl Voice {
                         }
                     }
                 }
-                None => self.crc_bad += 1,
+                None => {
+                    self.crc_bad += 1;
+                    lost = true;
+                }
             }
         }
         if !spoke && !self.codec.missing() {
-            self.codec.silence(BURST_MS);
+            if lost {
+                self.codec.conceal(BURST_MS);
+            } else {
+                self.codec.silence(BURST_MS);
+            }
         }
         if let Some(a) = self.codec.take_audio() {
             self.queue.extend(a.samples);
@@ -443,48 +472,5 @@ impl Voice {
             samples: self.queue.drain(..).collect(),
         });
         (ev, a)
-    }
-}
-
-/// Joins the MAC-RESOURCE fragment, the MAC-FRAGs and the MAC-END of one timeslot into the whole TL-SDU.
-#[derive(Default)]
-pub struct FragReassembler {
-    active: bool,
-    have: Vec<u8>,
-    meta: (i32, i32, i32),
-    count: u32,
-}
-
-impl FragReassembler {
-    /// `kind`: 1 the start, 2 a MAC-FRAG, 3 the MAC-END; `meta`: the address, the slots and the carrier of the
-    /// start. Returns the TL-SDU and the start's `meta` when the last piece arrives.
-    pub fn feed(
-        &mut self,
-        kind: i32,
-        bits: &[u8],
-        meta: (i32, i32, i32),
-    ) -> Option<(Vec<u8>, (i32, i32, i32))> {
-        if kind == 1 {
-            self.active = true;
-            self.have = bits.to_vec();
-            self.meta = meta;
-            self.count = 1;
-            return None;
-        }
-        if !(kind == 2 || kind == 3) || !self.active {
-            return None;
-        }
-        self.count += 1;
-        if self.count > 40 || self.have.len() + bits.len() > 8192 {
-            self.active = false;
-            self.have.clear();
-            return None;
-        }
-        self.have.extend_from_slice(bits);
-        if kind == 2 {
-            return None;
-        }
-        self.active = false;
-        Some((std::mem::take(&mut self.have), self.meta))
     }
 }
