@@ -459,4 +459,6 @@ mod mouse_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]
+mod right_tests;
+#[cfg(test)]
 mod tests;
