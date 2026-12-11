@@ -405,6 +405,7 @@ fn bare(s: &str) -> &str {
 
 mod pack_type4;
 mod unpack77_inner;
+pub mod wspr50;
 
 pub use pack_type4::*;
 pub use unpack77_inner::*;

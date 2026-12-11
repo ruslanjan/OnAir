@@ -479,6 +479,8 @@ pub fn sync_scan(
     out
 }
 
+mod blank;
+pub use blank::limit_impulses;
 mod drift_search;
 
 pub use drift_search::*;
