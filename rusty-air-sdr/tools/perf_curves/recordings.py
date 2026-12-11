@@ -38,7 +38,8 @@ WIKI = "https://www.sigidwiki.com/wiki/Special:FilePath/"
 # (label, archive on the wiki, WAV inside it, mode id, offset of the wanted channel from the centre in Hz)
 RECORDINGS = [
     ("AIS", "AIS_IQ.zip", "AIS IQ.wav", "ais", 25000),
-    ("Link-11 CLEW", "Link-11_CLEW.zip", "Link-11 CLEW.wav", "link_11_clew", -1749),
+    # as it was recorded, tuned to the middle of the signal: the receiver finds the tones (the dial frequency is 1749 Hz lower)
+    ("Link-11 CLEW", "Link-11_CLEW.zip", "Link-11 CLEW.wav", "link_11_clew", 0),
     ("TETRA", "TETRA_IQ.zip", "TETRA IQ.wav", "tetra", 0),
     ("VDL2", "VDL-M2_IQ.zip", "VDL2 IQ.wav", "vdl2", 0),
     ("ERMES", "ERMES_IQ.zip", "ERMES IQ.wav", "ermes", 0),
@@ -63,14 +64,24 @@ RECORDINGS = [
     ("GOES-17 HRIT", "GOES_HRIT+CDA.zip", "GOES17 HRIT+CDA.wav", "goes_hrit", 0),
     ("GOES-17 CDA", "GOES_HRIT+CDA.zip", "GOES17 HRIT+CDA.wav", "goes_cda", -806641),
     ("NB-IoT", "Telstra_NB_IoT.zip", "SDRSharp_20201028_014744Z_787200000Hz_IQ.wav", "nbiot", 0),
+    ("SSTV Scottie 1", "SSTV_Scottie_1_LSB.7z", "SSTV Scottie 1 LSB.wav", "sstv", -1900),
+    ("Inmarsat Aero 10500", "Inmarst_Aero_10500_Bd_OQPSK_IQ.zip", "Inmarst Aero 10500 Bd OQPSK.wav", "inmarsat_aero", 0),
 ]
 
 # Recordings whose spectrum is mirrored (I and Q exchanged when they were made): the receivers
 # decode them only when it is turned back.
 MIRRORED = {"TETRA", "VDL2", "ERMES", "DMR"}
+# Recordings of a lower-sideband transmission, for a receiver that takes the upper sideband: turned over the same way.
+# (The SSTV recording has its carrier 1900 Hz above the centre.)
+LOWER_SIDEBAND = {"SSTV Scottie 1"}
+# Recordings far stronger than their own noise that are brought to a much higher rate: the images of the usual
+# resampling filter (70 dB down) would stand above that noise as carriers of their own.
+STRONG = {"Inmarsat Aero 10500"}
 # Where the signal is in the recording when that is not at the offset: the AIS receiver takes two
 # channels 25 kHz either side of its centre, and the recording holds one of them at its own centre.
-SIGNAL_AT = {"AIS": 0}
+SIGNAL_AT = {"AIS": 0, "SSTV Scottie 1": -150}
+# What else makes a recording's threshold no measure of the receiver's sensitivity.
+NOTES = {"SSTV Scottie 1": "the recording lost samples every few seconds, and the decode counted is its one picture in one piece"}
 
 
 def fetch(folder, archive):
@@ -85,6 +96,14 @@ def fetch(folder, archive):
         time.sleep(1.5)  # a small site: one file at a time
     if not os.path.isdir(out):
         os.makedirs(out)
+        if archive.endswith(".7z"):
+            try:
+                import py7zr  # pip install py7zr
+                with py7zr.SevenZipFile(path) as z:
+                    z.extractall(out)
+            except ImportError:
+                subprocess.run(["7z", "x", "-y", "-o" + out, path], check=True, stdout=subprocess.DEVNULL)
+            return out
         try:
             with zipfile.ZipFile(path) as z:
                 z.extractall(out)
@@ -116,13 +135,13 @@ def read_wav(path):
     return int(rate), (x[:, 0] + 1j * x[:, 1]).astype(np.complex64)
 
 
-def channel(z, rate, offset, out_rate):
-    """The channel at `offset` moved to the centre, at `out_rate`."""
+def channel(z, rate, offset, out_rate, strong=False):
+    """The channel at `offset` moved to the centre, at `out_rate` (`strong`: with a filter 140 dB deep)."""
     if offset:
         z = z * np.exp(-2j * np.pi * offset / rate * np.arange(len(z))).astype(np.complex64)
     f = Fraction(out_rate / rate).limit_denominator(2000)
     if f != 1:
-        z = sp.resample_poly(z, f.numerator, f.denominator)
+        z = sp.resample_poly(z, f.numerator, f.denominator, window=("kaiser", 14.0 if strong else 5.0))
     return z.astype(np.complex64)
 
 
@@ -181,13 +200,13 @@ def main():
             continue
         info = modes[mode]
         rate, z = read_wav(os.path.join(fetch(args.dir, archive), wav))
-        if label in MIRRORED:
+        if label in MIRRORED or label in LOWER_SIDEBAND:
             z = np.conj(z)
         power, snr = levels(channel(z, rate, SIGNAL_AT.get(label, offset), rate), rate, info["bandwidth"])
-        z = channel(z, rate, offset, info["sample_rate"])[:40_000_000]
+        z = channel(z, rate, offset, info["sample_rate"], label in STRONG)[:40_000_000]
         name = "".join(c if c.isalnum() else "_" for c in label) + ".cf32"
         z.tofile(os.path.join(args.dir, "cut", name))
-        note = ""
+        note = NOTES.get(label, "")
         if rate < info["bandwidth"] * 0.99:
             note = f"the recording is {rate / 1e3:.0f} kHz wide, the mode takes {info['bandwidth'] / 1e3:.0f} kHz"
         rows.append(f"{mode}\tcut/{name}\t{label}\t{power:.6g}\t{'' if snr is None else f'{snr:.1f}'}\t{note}")

@@ -235,3 +235,40 @@ fn samples_lost_on_the_way() {
         assert!(err < 12.0, "{}: error {err}", sp.name);
     }
 }
+
+#[test]
+fn a_picture_that_stops_half_way_ends() {
+    // the transmitter goes off after 5 of 12 seconds; noise goes on
+    struct Stops(SstvGen, usize);
+    impl Generator for Stops {
+        fn mode(&self) -> ModeId {
+            ID
+        }
+        fn generate(&mut self, out: &mut [Complex32]) {
+            self.0.generate(out);
+            let on = self.1.min(out.len());
+            out[on..].fill(Complex32::default());
+            self.1 -= on;
+        }
+    }
+    let mut g = Stops(SstvGen::new(15, false, 0.0, 0.0), 5 * 12000);
+    let mut rx = SstvReceiver::new();
+    let r = run(
+        &mut g,
+        &mut rx,
+        &Opt {
+            seconds: 12.0,
+            snr_db: Some(15.0),
+            ..Default::default()
+        },
+    );
+    let sums: Vec<_> = r
+        .out
+        .iter()
+        .flat_map(|o| o.decodes.iter())
+        .map(|d| d.summary.clone())
+        .collect();
+    assert_eq!(sums.len(), 1, "{sums:?}");
+    assert!(sums[0].contains("(cut off)"), "{sums:?}");
+    assert!(!rx.status().locked);
+}

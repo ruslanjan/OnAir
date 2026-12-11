@@ -11,7 +11,8 @@ Reads `modes.json` in the output folder (the test-signal thresholds, from `repor
     recorded_none.json     the recordings that gave nothing to count
     PERFORMANCE_RECORDINGS.md   the table (written one folder up)
 
-A later line of a recording replaces an earlier one. Python 3.9, no packages.
+A later line of a recording replaces an earlier one. With `--keep` the recordings that the inputs do not have stay
+as they are in the output folder (to measure one recording again without the whole sweep). Python 3.9, no packages.
 """
 import argparse
 import json
@@ -33,7 +34,6 @@ NOT_DECODED = [
     ("DVB-C.zip", "dvb_c", "half a second of signal: the equaliser does not converge in that time"),
     ("GSM_downlink_BCCH.zip", "gsmr", "no cell found"),
     ("Inmarsat-C_TDM_EGC_IQ.zip", "inmarsat_c", "frames decode (station and frame number shown), but the recording holds no message to count"),
-    ("Inmarst_Aero_10500_Bd_OQPSK_IQ.zip", "inmarsat_aero", "no channel in sync"),
     ("E084_radiosonde_raw.zip", "radiosonde", "searching (not a sonde type that the receiver knows)"),
     ("13.56MHz_RFID_roomlock.zip", "nfc_rfid_13_56_mhz", "no frame"),
     ("125kHz_RFID_doorlock.zip", "em4100", "carrier found, no tag read"),
@@ -46,8 +46,8 @@ NOT_DECODED = [
     ("SECAM.zip", "analog_tv", "the standard is recognised; a picture, not decodes to count"),
     ("Ggak_l2_baseband.zip", "arktika_m_ggak", "no frame"),
     ("Epirbsignal.zip", "cospas_sarsat_406_mhz", "no beacon decoded from the one burst"),
-    ("MFSKIQ.zip", "mfsk", "no text"),
-    ("SSTV_Scottie_1_LSB.7z", "sstv", "no picture started"),
+    ("MFSKIQ.zip", "mfsk", "no text, and none to be had: one tone at a time that steps down 877 Hz every 53 ms in a fixed staircase "
+     "over 5 kHz at 130.9 kHz. No MFSK of the receiver (8 to 64 tones in 150 to 630 Hz), and no page of the wiki uses the file"),
 ]
 
 
@@ -191,6 +191,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--keep", action="store_true", help="keep the recordings of the output folder that the inputs do not have")
     args = ap.parse_args()
     with open(os.path.join(args.out, "modes.json"), encoding="utf-8") as f:
         modes = {m["mode"]: m for m in json.load(f)}
@@ -204,6 +205,11 @@ def main():
         with open(os.path.join(args.out, name), "w", encoding="utf-8") as f:
             f.write("[\n" + ",\n".join(json.dumps(v, ensure_ascii=False) for v in value) + "\n]\n")
 
+    if args.keep:
+        have = {r["recording"] for r in rows}
+        for name, into in (("recorded.json", rows), ("recorded_curves.json", curves)):
+            with open(os.path.join(args.out, name), encoding="utf-8") as f:
+                into.extend(v for v in json.load(f) if v["recording"] not in have)
     rows.sort(key=lambda r: (r["name"].lower(), r["recording"]))
     dump("recorded.json", rows)
     dump("recorded_curves.json", curves)

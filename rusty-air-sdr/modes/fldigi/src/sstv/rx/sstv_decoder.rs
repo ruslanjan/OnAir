@@ -33,6 +33,7 @@ impl SstvDecoder {
             rx: Rx::default(),
             active: false,
             pulse_hold_until: 0,
+            last_pulse: 0.0,
             noise_filter: true,
             dirty: false,
             finished: Vec::new(),
@@ -382,7 +383,10 @@ impl SstvDecoder {
         let gated = self.rx.n_fit >= 3 && (cm - self.line_start(k)).abs() > 24.0;
         if !found || gated {
             self.rx.missed += 1;
-            if self.rx.missed >= 12 && !self.rx.vis {
+            // the end of a picture that had no header: 12 lines without a pulse where it should be, and no pulse anywhere
+            // in the last three lines (a signal that is there with broken timing goes on, see `pulse_active`)
+            let quiet = self.n as f64 - self.last_pulse > 3.0 * self.rx.period;
+            if self.rx.missed >= 12 && !self.rx.vis && (quiet || self.rx.missed >= 48) {
                 self.finish(false);
             }
             return;

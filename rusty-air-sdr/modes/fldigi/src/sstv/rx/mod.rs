@@ -101,6 +101,8 @@ pub struct SstvDecoder {
     rx: Rx,
     pub active: bool,
     pulse_hold_until: u64,
+    /// When the last sync pulse of the picture being received was seen (samples), wherever it was.
+    last_pulse: f64,
     pub noise_filter: bool,
     /// The picture changed since the last `take_dirty`.
     dirty: bool,

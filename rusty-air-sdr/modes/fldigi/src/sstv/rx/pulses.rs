@@ -126,9 +126,11 @@ impl SstvDecoder {
     pub(super) fn pulse_active(&mut self, i: u64, fb: f64) {
         let sp = self.spec();
         let w = sp.sync_ms * 8.0;
-        if !self.pulses[0].step(i, fb, THRESHOLD_HZ + self.rx.off, 0.5 * w..=1.6 * w, false)
-            || self.rx.missed < 2
-        {
+        if !self.pulses[0].step(i, fb, THRESHOLD_HZ + self.rx.off, 0.5 * w..=1.6 * w, false) {
+            return;
+        }
+        self.last_pulse = i as f64;
+        if self.rx.missed < 2 {
             return;
         }
         let p = &self.pulses[0];
