@@ -35,6 +35,8 @@ pub struct UmtsReceiver {
     rows: Vec<Row>,
     scans: u64,
     decodes: u64,
+    /// The lock: a search pass found a cell (held for three passes); the rows of the table stay.
+    lock_hold: rusty_air_sdr_core::lock::LockHold,
 }
 
 impl Default for UmtsReceiver {
@@ -51,11 +53,13 @@ impl UmtsReceiver {
             rows: Vec::new(),
             scans: 0,
             decodes: 0,
+            lock_hold: rusty_air_sdr_core::lock::LockHold::new(3.0),
         }
     }
 
     fn scan(&mut self, out: &mut RxOutput) {
         let found = cell_search(&self.buf, 7500.0, 8);
+        self.lock_hold.step(!found.is_empty(), 1.0);
         self.scans += 1;
         for c in found {
             let idx = self.rows.iter().position(|r| r.psc == c.psc);
@@ -207,7 +211,7 @@ impl Receiver for UmtsReceiver {
     fn status(&self) -> RxStatus {
         let best = self.rows.first();
         RxStatus {
-            locked: !self.rows.is_empty(),
+            locked: self.lock_hold.locked(),
             level_db: best.map_or(-200.0, |r| r.rscp as f32),
             snr_db: best.map(|r| r.ec_io as f32),
             text: format!(

@@ -24,6 +24,9 @@ use rusty_air_sdr_tetra::abi::{Neighbour, Nwrk, Sync, Sysinfo};
 use rusty_air_sdr_tetra::sysinfo::{Parsed, aach_dl_usage, parse_sync};
 use std::collections::HashSet;
 
+/// Seconds the lock is kept after the last signalling block with a good CRC (a cell sends them in every frame).
+const LOCK_HOLD_S: f64 = 3.0;
+
 /// Cell state kept across blocks.
 #[derive(Default)]
 pub(super) struct Cell {
@@ -54,6 +57,8 @@ pub struct TetraReceiver {
     pub(super) snr_db: Option<f32>,
     pub(super) cfo_hz: f64,
     pub(super) locked: bool,
+    /// Lock from the signalling blocks with a good CRC (seconds of input).
+    pub(super) hold: rusty_air_sdr_core::lock::LockHold,
     pub(super) decodes: u64,
     pub(super) dirty: bool,
     pub(super) out: Vec<Decode>,
@@ -90,6 +95,7 @@ impl TetraReceiver {
             snr_db: None,
             cfo_hz: 0.0,
             locked: false,
+            hold: rusty_air_sdr_core::lock::LockHold::new(LOCK_HOLD_S),
             decodes: 0,
             dirty: false,
             out: Vec::new(),
@@ -224,7 +230,9 @@ impl TetraReceiver {
         self.level_db = (10.0 * p.max(1e-20).log10()) as f32;
         let (r, slots) = demod_block(&self.buf, &self.h, &mut self.x, &mut self.y);
         self.decode_slots(&slots);
-        self.locked = r.tetra && self.cell.sync.is_some();
+        // A slot rhythm and a SYNC decoded some time ago are not a lock: signalling blocks must still pass their CRC.
+        self.hold.count(self.cell.blocks_ok, BLOCK as f64 / RATE);
+        self.locked = r.tetra && self.cell.sync.is_some() && self.hold.locked();
         let BlockOut {
             tetra,
             cfo_hz,
