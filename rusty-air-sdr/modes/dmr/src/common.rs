@@ -358,6 +358,10 @@ impl Ring {
         self.buf.iter_mut().for_each(|v| *v = 0.0);
         self.n = 0;
     }
+    /// Turns every sample that the ring holds over (the receiver now reads the levels of a mirrored spectrum).
+    pub fn negate(&mut self) {
+        self.buf.iter_mut().for_each(|v| *v = -*v);
+    }
     /// Sample `i` (absolute index); 0 when outside what the ring holds.
     pub fn at(&self, i: i64) -> f32 {
         if i < 0 || i as u64 >= self.n || self.n - i as u64 > self.buf.len() as u64 {
