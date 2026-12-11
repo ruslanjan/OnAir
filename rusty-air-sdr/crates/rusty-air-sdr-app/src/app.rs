@@ -86,6 +86,8 @@ struct Sent {
     center: Option<Hz>,
     offset: Option<Hz>,
     gain: Option<Option<f32>>,
+    /// The gain stages as the engine has them (`Command::SetGainStage`).
+    stages: std::collections::BTreeMap<String, f32>,
     volume: Option<f32>,
     muted: Option<bool>,
     fft: Option<usize>,
@@ -467,6 +469,8 @@ impl eframe::App for RustyAirSdrApp {
 
 #[cfg(test)]
 mod dock_tests;
+#[cfg(test)]
+mod gain_tests;
 #[cfg(test)]
 mod mobile_tests;
 #[cfg(test)]

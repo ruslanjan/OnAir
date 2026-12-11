@@ -46,6 +46,34 @@ impl Source for HackRfSource {
         }
     }
 
+    /// The LNA and the VGA; the amplifier is not a stage (it stays as it is).
+    fn gain_stages(&self) -> Vec<GainStage> {
+        let g = self.gains();
+        vec![
+            GainStage::new("hackrf.lna", "LNA", (0.0, 40.0), 8.0, "dB", g.lna as f32),
+            GainStage::new("hackrf.vga", "VGA", (0.0, 62.0), 2.0, "dB", g.vga as f32),
+        ]
+    }
+
+    fn set_gain_stage(&mut self, key: &str, value: f32) -> Result<()> {
+        let stages = self.gain_stages();
+        let Some(st) = stages.iter().find(|s| s.key == key) else {
+            return Err(Error::Unsupported(format!("HackRF: gain stage {key}")));
+        };
+        let v = st.snap(value) as i32;
+        let mut g = self.gains();
+        if key == "hackrf.lna" {
+            proto::set_lna(lock(&self.ctl).as_mut(), v)?;
+            g.lna = v;
+        } else {
+            proto::set_vga(lock(&self.ctl).as_mut(), v)?;
+            g.vga = v;
+        }
+        self.agc = None;
+        self.cfg.gain = Some(g);
+        Ok(())
+    }
+
     fn read(&mut self, out: &mut [Complex32]) -> Result<usize> {
         let n = self.reader.feed.read(out)?;
         if let Some(a) = self.agc.as_mut()

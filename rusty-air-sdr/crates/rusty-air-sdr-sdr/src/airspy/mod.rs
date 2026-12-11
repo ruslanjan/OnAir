@@ -18,7 +18,7 @@ use crate::args::Args;
 use crate::feed::{self, Feed, Reader, lock};
 use crate::realiq::RealToIq;
 use crate::usb::{Control, UsbDev};
-use rusty_air_sdr_core::{Complex32, Error, Hz, Result, Source};
+use rusty_air_sdr_core::{Complex32, Error, GainStage, Hz, Result, Source};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -424,6 +424,14 @@ impl Source for AirspySource {
         self.set_airspy_gain(g)
     }
 
+    fn gain_stages(&self) -> Vec<GainStage> {
+        self.stages()
+    }
+
+    fn set_gain_stage(&mut self, key: &str, value: f32) -> Result<()> {
+        self.set_stage(key, value)
+    }
+
     fn read(&mut self, out: &mut [Complex32]) -> Result<usize> {
         self.reader.feed.read(out)
     }
@@ -463,6 +471,8 @@ impl Drop for AirspySource {
         }
     }
 }
+
+mod stages;
 
 #[cfg(test)]
 mod tests;

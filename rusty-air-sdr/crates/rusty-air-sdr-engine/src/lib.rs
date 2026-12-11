@@ -89,6 +89,9 @@ pub enum Command {
     SetOffset(Hz),
     /// Gain in dB, or None for automatic gain.
     SetGain(Option<f32>),
+    /// One gain stage of the radio (`Snapshot::gain_stages`), kept and applied again when the radio
+    /// opens with a gain by hand. None forgets it: the split of `SetGain` rules that stage again.
+    SetGainStage { key: String, value: Option<f32> },
     Start,
     Stop,
     /// Audio volume 0..=1.
@@ -270,6 +273,8 @@ pub struct Snapshot {
     /// The gain the engine gives the radio (`Command::SetGain`): dB, or
     /// None for automatic gain. The app shows this one (B5).
     pub gain: Option<f32>,
+    /// The gain stages of the open radio with their values now (empty: it has only the one gain).
+    pub gain_stages: Vec<rusty_air_sdr_core::GainStage>,
     /// The engine removes or avoids the DC spike (`dc_mode` is not `Off`).
     pub dc_removal: bool,
     /// What the engine does about the DC spike (`Command::SetDcMode`).

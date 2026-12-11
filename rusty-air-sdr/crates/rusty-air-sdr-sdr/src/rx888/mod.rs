@@ -24,7 +24,7 @@ use crate::args::Args;
 use crate::feed::{self, Feed, Reader, lock};
 use crate::realiq::RealDdc;
 use crate::usb::{Control, Found, UsbDev};
-use rusty_air_sdr_core::{Complex32, Error, Hz, Result, Source};
+use rusty_air_sdr_core::{Complex32, Error, GainStage, Hz, Result, Source};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -171,7 +171,11 @@ pub struct Rx888Source {
     set: Set,
     center: Hz,
     firmware: (u8, u8),
+    /// The stages the user set one by one; None: the split of `cfg.gain`.
+    stages: Option<Gains>,
 }
+
+mod stages;
 
 #[cfg(test)]
 mod tests;
