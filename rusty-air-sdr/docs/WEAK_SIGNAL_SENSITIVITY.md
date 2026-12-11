@@ -45,6 +45,8 @@ The sample files of WSJT-X (<https://sourceforge.net/projects/wsjt/files/samples
 | WSPR/150426_0918.wav | WSPR | 7 |
 | Q65/60A_EME_6m/210106_1621.wav | Q65-60A | 4 |
 | FST4+FST4W/210115_0058.wav | FST4-60 | 2 |
+| FST4+FST4W/201230_0300.wav | FST4W-1800 | 1 ("DL0HOT JO60 30", as WSJT-X; it reports -44 dB) |
+| FST4+FST4W/210203_0600.wav | holds WSPR, no FST4 | 0 as FST4/FST4W |
 | JT65/JT65B/000000_0001.wav to 0003 | JT65B | 0 |
 
 The JT65B files hold one EME signal near 1300 Hz at about -25 dB; the sync is found and the
@@ -86,8 +88,25 @@ and after. Wrong decodes after the change:
 
 In the last row the two stations of the recording fade out as they should: N5TM (-9 dB in the
 recording) decodes in 12 of 12 slots with noise at the recording's own level, 6 of 12 at 4 dB more
-and none at 8 dB more; K9KFR decodes down to 28 dB more (10 of 12). Only one FST4 recording could be
-reached, and it holds two strong signals: weak FST4 off the air is still untested.
+and none at 8 dB more; K9KFR decodes down to 28 dB more (10 of 12). The recording
+`210115_0058.wav` holds two strong signals.
+
+### A weak FST4W signal off the air
+
+`201230_0300.wav` is 30 minutes of the 2200 m band with one FST4W-1800 signal that WSJT-X reports at
+-44 dB. It showed two faults that no generated signal could, because the generator shared them:
+
+- FST4W carried the 50-bit message of WSPR. The real mode sends the first 50 bits of the "WSPR type" of the
+  77-bit message family, another packing. The signal was found (38 of 40 sync symbols) and its codeword passed
+  the CRC, and then the text came out as nothing. `msg77::wspr50` now packs and reads all three types.
+- The noise of that band is static crashes: 94 % of the power sits in the 10 % of samples above 3 standard
+  deviations of the quiet part. Without limiting them the signal is not found at all. `dsp::limit_impulses` holds
+  such samples at 3 standard deviations before FST4 and FST4W decode, and leaves steady noise alone (it acts
+  when over 10 % of the power is out there; steady noise has 3 %).
+
+With both, the file decodes as WSJT-X shows it. The decode rates and the false-decode counts above are the
+same after the change. The SNR shown is -35 dB, not -44: it is measured after the limiter, which removes most
+of the noise power.
 
 ## Not done
 
