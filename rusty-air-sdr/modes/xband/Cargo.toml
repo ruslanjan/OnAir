@@ -1,0 +1,18 @@
+[package]
+name = "rusty-air-sdr-mode-xband"
+description = "RustyAirSDR modes: xband"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-mode-wxsat.workspace = true
+log.workspace = true
+rustfft.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,130 @@
+[package]
+name = "rusty-air-sdr-modes"
+description = "Receivers and test-signal generators"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-mode-cmmb = { workspace = true, optional = true }
+rusty-air-sdr-mode-atv = { workspace = true, optional = true }
+rusty-air-sdr-mode-dvbc = { workspace = true, optional = true }
+rusty-air-sdr-mode-dvbsh = { workspace = true, optional = true }
+rusty-air-sdr-mode-dtmb = { workspace = true, optional = true }
+rusty-air-sdr-mode-dvbs = { workspace = true, optional = true }
+rusty-air-sdr-mode-isdbt = { workspace = true, optional = true }
+rusty-air-sdr-mode-atsc3 = { workspace = true, optional = true }
+rusty-air-sdr-mode-atsc = { workspace = true, optional = true }
+rusty-air-sdr-mode-dvbt = { workspace = true, optional = true }
+rusty-air-sdr-mode-tvcore = { workspace = true, optional = true }
+rusty-air-sdr-mode-modebuilder = { workspace = true, optional = true }
+rusty-air-sdr-mode-kaws = { workspace = true, optional = true }
+rusty-air-sdr-mode-kaal = { workspace = true, optional = true }
+rusty-air-sdr-mode-plugins = { workspace = true, optional = true }
+rusty-air-sdr-mode-wb = { workspace = true, optional = true }
+rusty-air-sdr-mode-hfbeacon = { workspace = true, optional = true }
+rusty-air-sdr-mode-cishf = { workspace = true, optional = true }
+rusty-air-sdr-mode-pactor = { workspace = true, optional = true }
+rusty-air-sdr-mode-hfutil = { workspace = true, optional = true }
+rusty-air-sdr-mode-general = { workspace = true, optional = true }
+rusty-air-sdr-mode-ifkp = { workspace = true, optional = true }
+rusty-air-sdr-mode-cw = { workspace = true, optional = true }
+rusty-air-sdr-mode-fldigi = { workspace = true, optional = true }
+rusty-air-sdr-mode-wsjt = { workspace = true, optional = true }
+rusty-air-sdr-mode-wifi = { workspace = true, optional = true }
+rusty-air-sdr-mode-nrf24 = { workspace = true, optional = true }
+rusty-air-sdr-mode-zigbee = { workspace = true, optional = true }
+rusty-air-sdr-mode-halow = { workspace = true, optional = true }
+rusty-air-sdr-mode-mesh = { workspace = true, optional = true }
+rusty-air-sdr-mode-dect = { workspace = true, optional = true }
+rusty-air-sdr-mode-ism = { workspace = true, optional = true }
+rusty-air-sdr-mode-pager = { workspace = true, optional = true }
+rusty-air-sdr-mode-tdscdma = { workspace = true, optional = true }
+rusty-air-sdr-mode-cell = { workspace = true, optional = true }
+rusty-air-sdr-mode-mpt1327 = { workspace = true, optional = true }
+rusty-air-sdr-mode-chanvoice = { workspace = true, optional = true }
+rusty-air-sdr-mode-dmr = { workspace = true, optional = true }
+rusty-air-sdr-mode-sferics = { workspace = true, optional = true }
+rusty-air-sdr-mode-hamsci = { workspace = true, optional = true }
+rusty-air-sdr-mode-ssdv = { workspace = true, optional = true }
+rusty-air-sdr-mode-sonde = { workspace = true, optional = true }
+rusty-air-sdr-mode-fy3 = { workspace = true, optional = true }
+rusty-air-sdr-mode-xband = { workspace = true, optional = true }
+rusty-air-sdr-mode-fygeo = { workspace = true, optional = true }
+rusty-air-sdr-mode-wxsat = { workspace = true, optional = true }
+rusty-air-sdr-mode-sarsat = { workspace = true, optional = true }
+rusty-air-sdr-mode-sd3 = { workspace = true, optional = true }
+rusty-air-sdr-mode-cubesat = { workspace = true, optional = true }
+rusty-air-sdr-mode-globalstar = { workspace = true, optional = true }
+rusty-air-sdr-mode-satmisc = { workspace = true, optional = true }
+rusty-air-sdr-mode-iridium = { workspace = true, optional = true }
+rusty-air-sdr-mode-bgan = { workspace = true, optional = true }
+rusty-air-sdr-mode-dgps = { workspace = true, optional = true }
+rusty-air-sdr-mode-gnss = { workspace = true, optional = true }
+rusty-air-sdr-mode-marine = { workspace = true, optional = true }
+rusty-air-sdr-mode-dji = { workspace = true, optional = true }
+rusty-air-sdr-mode-uplink = { workspace = true, optional = true }
+rusty-air-sdr-mode-airband = { workspace = true, optional = true }
+rusty-air-sdr-mode-vdl2 = { workspace = true, optional = true }
+rusty-air-sdr-mode-hfdl = { workspace = true, optional = true }
+rusty-air-sdr-mode-hdr = { workspace = true, optional = true }
+rusty-air-sdr-mode-drm = { workspace = true, optional = true }
+rusty-air-sdr-mode-dab = { workspace = true, optional = true }
+rusty-air-sdr-mode-x40c = { workspace = true, optional = true }
+rusty-air-sdr-mode-x40b = { workspace = true, optional = true }
+rusty-air-sdr-mode-x40a = { workspace = true, optional = true }
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+num-complex.workspace = true
+rusty-air-sdr-ais-phy.workspace = true
+rusty_air_sdr_proto.workspace = true
+rusty_air_sdr_adsb.workspace = true
+rusty_air_sdr_pager.workspace = true
+rusty_air_sdr_acars.workspace = true
+rusty_air_sdr_ax25.workspace = true
+rusty_air_sdr_common.workspace = true
+log.workspace = true
+
+# One feature for each group of mode crates. `default` builds all modes.
+# `lite` is the small build for single-board computers: the modes of this
+# crate (FM, NFM, AM, USB, LSB, ADS-B, AIS, APRS, POCSAG, ACARS) and DMR, P25
+# and TETRA. See rusty-air-sdr/docs/BUILD_FEATURES.md.
+[features]
+default = ["all"]
+all = ["tv", "broadcast", "aircraft", "marine", "satellite", "weather", "digital-voice", "two-way", "cellular", "pagers", "iot", "ham", "hf", "tools", "custom"]
+lite = ["digital-voice"]
+# TV: DVB-T/T2/C/C2/S/S2/SH, ATSC 1.0/3.0, ISDB-T, DTMB, CMMB, analogue TV
+tv = ["dep:rusty-air-sdr-mode-cmmb", "dep:rusty-air-sdr-mode-atv", "dep:rusty-air-sdr-mode-dvbc", "dep:rusty-air-sdr-mode-dvbsh", "dep:rusty-air-sdr-mode-dtmb", "dep:rusty-air-sdr-mode-dvbs", "dep:rusty-air-sdr-mode-isdbt", "dep:rusty-air-sdr-mode-atsc3", "dep:rusty-air-sdr-mode-atsc", "dep:rusty-air-sdr-mode-dvbt", "dep:rusty-air-sdr-mode-tvcore"]
+# Digital broadcast radio: DAB/DAB+, DRM, HD Radio
+broadcast = ["dep:rusty-air-sdr-mode-hdr", "dep:rusty-air-sdr-mode-drm", "dep:rusty-air-sdr-mode-dab"]
+# Aircraft, navaids, radar and drones: VDL2, HFDL, airband, uplinks, DJI
+aircraft = ["dep:rusty-air-sdr-mode-airband", "dep:rusty-air-sdr-mode-vdl2", "dep:rusty-air-sdr-mode-hfdl", "dep:rusty-air-sdr-mode-uplink", "dep:rusty-air-sdr-mode-dji"]
+# Maritime and navigation: DSC, NAVTEX, GNSS, DGPS
+marine = ["dep:rusty-air-sdr-mode-marine", "dep:rusty-air-sdr-mode-dgps", "dep:rusty-air-sdr-mode-gnss"]
+# Satellites: weather pictures, cubesats, Iridium, BGAN, Globalstar, SARSAT
+satellite = ["dep:rusty-air-sdr-mode-fy3", "dep:rusty-air-sdr-mode-xband", "dep:rusty-air-sdr-mode-fygeo", "dep:rusty-air-sdr-mode-wxsat", "dep:rusty-air-sdr-mode-sarsat", "dep:rusty-air-sdr-mode-sd3", "dep:rusty-air-sdr-mode-cubesat", "dep:rusty-air-sdr-mode-globalstar", "dep:rusty-air-sdr-mode-satmisc", "dep:rusty-air-sdr-mode-iridium", "dep:rusty-air-sdr-mode-bgan"]
+# Weather, sondes and science: radiosondes, SSDV, sferics, HamSCI
+weather = ["dep:rusty-air-sdr-mode-sonde", "dep:rusty-air-sdr-mode-ssdv", "dep:rusty-air-sdr-mode-sferics", "dep:rusty-air-sdr-mode-hamsci"]
+# DMR, P25 and TETRA
+digital-voice = ["dep:rusty-air-sdr-mode-dmr"]
+# Other two-way radio: NXDN, dPMR, P25 phase 2, MPT 1327
+two-way = ["dep:rusty-air-sdr-mode-chanvoice", "dep:rusty-air-sdr-mode-mpt1327"]
+# Cellular and rail: GSM, LTE, TD-SCDMA, GSM-R
+cellular = ["dep:rusty-air-sdr-mode-cell", "dep:rusty-air-sdr-mode-tdscdma"]
+# FLEX and the other pagers (POCSAG is always built)
+pagers = ["dep:rusty-air-sdr-mode-pager"]
+# Smart devices, mesh and wireless networks: ISM sensors, DECT, Zigbee, LoRa, nRF24, Wi-Fi, HaLow
+iot = ["dep:rusty-air-sdr-mode-ism", "dep:rusty-air-sdr-mode-dect", "dep:rusty-air-sdr-mode-zigbee", "dep:rusty-air-sdr-mode-nrf24", "dep:rusty-air-sdr-mode-mesh", "dep:rusty-air-sdr-mode-halow", "dep:rusty-air-sdr-mode-wifi"]
+# Amateur radio: FT8 and the WSJT modes, CW, PSK, RTTY, fldigi modes, D-STAR, Fusion
+ham = ["dep:rusty-air-sdr-mode-wsjt", "dep:rusty-air-sdr-mode-fldigi", "dep:rusty-air-sdr-mode-cw", "dep:rusty-air-sdr-mode-ifkp", "dep:rusty-air-sdr-mode-general"]
+# HF utility, data and monitoring: PACTOR, ALE, CIS modes, beacons
+hf = ["dep:rusty-air-sdr-mode-hfutil", "dep:rusty-air-sdr-mode-pactor", "dep:rusty-air-sdr-mode-cishf", "dep:rusty-air-sdr-mode-hfbeacon"]
+# Analysers, meters and interference hunting
+tools = ["dep:rusty-air-sdr-mode-wb", "dep:rusty-air-sdr-mode-x40a", "dep:rusty-air-sdr-mode-x40b", "dep:rusty-air-sdr-mode-x40c"]
+# The mode builder, the plugin host and the Kris custom modes
+custom = ["dep:rusty-air-sdr-mode-modebuilder", "dep:rusty-air-sdr-mode-kaws", "dep:rusty-air-sdr-mode-kaal", "dep:rusty-air-sdr-mode-plugins"]
+
+[lints]
+workspace = true

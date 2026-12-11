@@ -4,7 +4,7 @@
 
 # Reads the output of "cargo test" on its input, prints it unchanged, and at the end writes the count of tests
 # under a title: to the summary of the GitHub run when there is one, and to the output.
-#   cargo test --workspace 2>&1 | tools/test_summary.sh "Application (onair-rs), Linux"
+#   cargo test --workspace 2>&1 | tools/test_summary.sh "Application (rusty-air-sdr), Linux"
 # Exits 1 when the text shows a failure: a "test result: FAILED" line, a compile error, or no result line at all.
 # (With "set -o pipefail", as in the workflows, the failure of cargo itself also fails the step.)
 set -u

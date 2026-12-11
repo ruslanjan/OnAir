@@ -1,0 +1,34 @@
+# The DMR receiver of the program as a plugin. See rusty-air-sdr/docs/PLUGINS.md.
+abi = 1
+id = "example_dmr"
+name = "Example: DMR as a plugin"
+version = "0.1.0"
+author = "RustyAirSDR contributors"
+license = "GPL-3.0-or-later"
+description = "The built-in DMR receiver, built as a WebAssembly plugin. It shows a full digital voice mode in the plugin system."
+wasm = "example_dmr.wasm"
+memory_mb = 64
+
+[[mode]]
+# The id and the name must be different from those of the built-in mode ("dmr", "DMR").
+id = "dmr_plugin"
+name = "DMR (plugin)"
+group = "Two-way Radio"
+blurb = "DMR two-slot digital voice and data, 12.5 kHz channel: the plugin example"
+default_frequency = 446.10625e6
+sample_rate = 48000
+source_rate = 2400000
+bandwidth = 12500
+audio = true
+keys = "dmr plugin example tier ii mototrbo hytera talkgroup colour color code"
+
+[[signature]]
+name = "DMR (plugin example)"
+mode = "dmr_plugin"
+family = "Plugins"
+modulation = "fsk4"
+rates = [4800]
+bandwidth = [7600, 9500]
+deviation = 1944
+duty = "any"
+note = "4FSK 4800 Bd, +-648 / +-1944 Hz: the row of the DMR plugin example"

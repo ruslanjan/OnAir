@@ -1,0 +1,20 @@
+[package]
+name = "rusty-air-sdr-mode-dvbt"
+description = "RustyAirSDR modes: dvbt (DVB-T and DVB-T2, automatic; TV standard detection)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-dsp.workspace = true
+rusty-air-sdr-mode-tvcore.workspace = true
+log.workspace = true
+rustfft.workspace = true
+rusty-air-sdr-fec.workspace = true
+rayon.workspace = true
+
+[lints]
+workspace = true
