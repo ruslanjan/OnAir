@@ -22,6 +22,7 @@ impl Default for PoolConfig {
             preempt: true,
             allow_slices: true,
             promote_control: true,
+            leave_control: false,
         }
     }
 }
@@ -309,7 +310,26 @@ impl TrunkPool {
         self.cc_seen = true;
     }
     pub fn control_lost(&self, now: f64) -> bool {
-        self.cc_seen && now - self.last_cc > self.cfg.cc_loss_s
+        self.cc_seen && !self.control_away() && now - self.last_cc > self.cfg.cc_loss_s
+    }
+    /// The control radio left the control channel for a call
+    /// ([`PoolConfig::leave_control`]).
+    pub fn control_away(&self) -> bool {
+        self.ctl.is_some_and(|c| self.dev[c].call != 0)
+    }
+    /// The control radio may leave the control channel for a call on `hz`:
+    /// it is the only radio, it follows nothing now, and `hz` is outside its capture.
+    pub(super) fn may_leave_control(&self, hz: f64) -> Option<usize> {
+        let c = self.ctl?;
+        let d = &self.dev[c];
+        (self.cfg.leave_control
+            && self.voice_radios() == 0
+            && self.live.is_empty()
+            && Self::usable(d)
+            && d.call == 0
+            && d.slice_calls.iter().all(|c| *c == 0)
+            && !self.covers(d.rx.as_deref()?, hz))
+        .then_some(c)
     }
     // -------------------------------------------------------------------------------------------- helpers
 

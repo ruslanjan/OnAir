@@ -5,12 +5,16 @@
 //! `app/trunkpool/trunkpool_ui.cpp`): the voice grants of a control channel
 //! mode (P25, DMR, NXDN, TETRA, MPT 1327, EDACS, LTR...) go to the trunk
 //! pool of `rusty_air_sdr_scan::trunkfollow`, which follows one call at a time as
-//! the second mode inside the capture. Encrypted calls are logged and never
-//! followed. Receive only.
+//! the second mode inside the capture. With "Retune for calls outside the
+//! capture" a call outside it moves the capture to the call and back to the
+//! control channel at its end (a radio only, not a recording). Encrypted
+//! calls are logged and never followed. Receive only.
 
 use super::{now_unix, utc_text};
 use crate::panels::{Panel, PanelCtx, PanelGroup};
 use egui::{DragValue, Grid, RichText, Ui};
+use rusty_air_sdr_core::SourceKind;
+use rusty_air_sdr_engine::Command;
 use rusty_air_sdr_scan::trunkfollow::{Follower, is_trunk_mode};
 use rusty_air_sdr_scan::trunkpool::{CallRecord, PoolConfig};
 use serde::{Deserialize, Serialize};
@@ -59,15 +63,17 @@ impl TrunkingPanel {
             if self.active {
                 self.active = false;
                 for c in self.f.stop(now) {
-                    cx.send(c);
+                    send(cx, c);
                 }
             }
             return;
         }
         self.active = true;
-        self.f.pool.set_control_channel(cx.center + cx.offset);
+        // A recording cannot retune; a radio can (the top bar tunes it).
+        self.f.set_can_retune(matches!(cx.source, Some(k) if !matches!(k, SourceKind::File { .. })));
+        self.f.set_control_channel(cx.center + cx.offset);
         for c in self.f.step(cx.snapshot, cx.new_decodes, now) {
-            cx.send(c);
+            send(cx, c);
         }
         let _ = self.f.pool.take_events();
     }
@@ -111,6 +117,17 @@ impl TrunkingPanel {
                 self.msg = format!("Cannot save: {e}");
                 None
             }
+        }
+    }
+}
+
+/// A follower command to the engine. A move of the capture goes through the
+/// top bar's tuning (the frequency shown follows), never a gain or the amp.
+fn send(cx: &mut PanelCtx<'_>, c: Command) {
+    match c {
+        Command::SetCenter(hz) => cx.tune(Some(hz), None),
+        c => {
+            cx.send(c);
         }
     }
 }
@@ -170,7 +187,30 @@ impl Panel for TrunkingPanel {
             st.missed_denied,
             st.encrypted
         ));
-        ui.weak("This radio follows one call at a time, inside its capture. Encrypted calls are logged only.");
+        ui.horizontal(|ui| {
+            let mut c = self.s.cfg.clone();
+            ui.checkbox(&mut c.leave_control, "Retune for calls outside the capture").on_hover_text(
+                "One radio alone: for a call outside the capture the radio retunes to the voice channel and \
+                 comes back to the control channel when the call ends. No grant is heard meanwhile, so other \
+                 calls are missed. Gains and the RF amp are not touched. Not for recordings.",
+            );
+            if c != self.s.cfg {
+                self.f.pool.set_config(c.clone());
+                self.s.cfg = c;
+            }
+        });
+        ui.weak(if self.s.cfg.leave_control {
+            "This radio follows one call at a time: inside its capture, or by retuning to it and back. Encrypted calls are logged only."
+        } else {
+            "This radio follows one call at a time, inside its capture. Encrypted calls are logged only."
+        });
+        if let Some(a) = self.f.away() {
+            ui.label(format!(
+                "On the call at {:.5} MHz, back to the control channel at {:.5} MHz when it ends",
+                a.voice_hz / 1e6,
+                self.f.pool.control_channel_hz() / 1e6
+            ));
+        }
         if !self.msg.is_empty() {
             ui.label(&self.msg);
         }
