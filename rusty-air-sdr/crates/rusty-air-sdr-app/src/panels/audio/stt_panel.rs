@@ -310,7 +310,7 @@ impl Panel for TranscriptsPanel {
         if !self.attached {
             self.attached = true;
             self.run.hub.store.set_limits(20000, self.s.days);
-            let p = home().join("RustyAirSDR").join("transcripts").join("transcripts.jsonl");
+            let p = user_dir().join("transcripts").join("transcripts.jsonl");
             if let Err(e) = self.run.hub.store.attach_file(&p) {
                 self.note = e;
             }
