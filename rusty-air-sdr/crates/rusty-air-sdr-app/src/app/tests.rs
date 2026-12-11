@@ -146,6 +146,35 @@ fn a_mode_change_keeps_the_frequency() {
 }
 
 #[test]
+fn picking_a_mode_tunes_to_its_frequency_unless_told_not_to() {
+    use crate::settings::{Settings, SourceType, default_frequency};
+    let ctx = egui::Context::default();
+    let cc = eframe::CreationContext::_new_kittest(ctx);
+    let mut app = RustyAirSdrApp::new(&cc, Options { no_engine: true, ..Options::default() });
+    let (adsb, ais) = (rusty_air_sdr_core::ModeId("adsb"), rusty_air_sdr_core::ModeId("ais"));
+    assert_ne!(default_frequency(adsb), default_frequency(ais));
+    assert!(Settings::default().mode_tunes, "tuning to the mode is the default");
+    let pick = |app: &mut RustyAirSdrApp, mode, tunes, shift| {
+        (app.s.center, app.s.offset, app.s.mode, app.s.mode_tunes) = (433.5e6, 20e3, mode, tunes);
+        app.mode_picked(shift);
+        (app.s.center, app.s.offset)
+    };
+    let kept = (433.5e6, 20e3);
+    // a radio: the pick tunes; Shift, or the switch off, keeps the frequency
+    app.s.source.kind = SourceType::RtlTcp;
+    assert_eq!(pick(&mut app, adsb, true, false), (default_frequency(adsb), 0.0));
+    assert_eq!(pick(&mut app, ais, true, true), kept);
+    assert_eq!(pick(&mut app, adsb, false, false), kept);
+    assert_eq!(pick(&mut app, ais, false, true), (default_frequency(ais), 0.0), "Shift does the opposite");
+    // a file has its own frequency
+    app.s.source.kind = SourceType::File;
+    assert_eq!(pick(&mut app, adsb, true, false), kept);
+    // an old settings file has no such key: it gets the default
+    let old: Settings = serde_json::from_str(r#"{"mode":"ais"}"#).unwrap();
+    assert!(old.mode_tunes);
+}
+
+#[test]
 fn commands_palette_and_panel_windows() {
     use super::palette::Action;
     use super::view_menu::Cmd;

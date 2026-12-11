@@ -76,6 +76,17 @@ pub fn mode_picker(ui: &mut Ui, salt: &str, mode: &mut ModeId, search: &mut Stri
     *mode != before
 }
 
+/// The switch over the mode tree: does picking a mode tune the radio to the
+/// usual frequency of the mode?
+pub fn tune_toggle(ui: &mut Ui, on: &mut bool) {
+    ui.checkbox(on, "Tune to the mode's frequency").on_hover_text(
+        "On: picking a mode tunes the radio to the usual frequency of that mode.\n\
+         Off: the frequency stays where it is.\n\
+         Hold Shift while you pick a mode to do the opposite once.\n\
+         A file and the test signal keep their own frequency.",
+    );
+}
+
 /// The searchable tree of modes: one collapsible row per group with its
 /// count, and the modes with their blurbs. A search opens every group that
 /// has a match; the group of the selected mode is open at first. Returns

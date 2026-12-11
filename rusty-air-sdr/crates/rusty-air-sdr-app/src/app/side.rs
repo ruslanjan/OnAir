@@ -12,7 +12,7 @@ use super::tour_ui::mark_section;
 use crate::tour::Anchor;
 use crate::format::{format_rate, parse_freq_mhz};
 use crate::panels::Slot;
-use crate::widgets::mode_picker::mode_tree;
+use crate::widgets::mode_picker::{mode_tree, tune_toggle};
 use crate::widgets::source::source_section;
 use egui::{CollapsingHeader, RichText, Ui};
 use rusty_air_sdr_modes::registry;
@@ -96,8 +96,9 @@ impl RustyAirSdrApp {
             mark_section(ui, Anchor::Tuning, &r);
             CollapsingHeader::new(RichText::new("Display").strong()).default_open(false).show(ui, |ui| self.display_items(ui));
             let r = CollapsingHeader::new(RichText::new("Mode").strong()).default_open(true).show(ui, |ui| {
+                tune_toggle(ui, &mut self.s.mode_tunes);
                 if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
-                    self.mode_changed();
+                    self.mode_picked_now(ui.ctx());
                 }
             });
             mark_section(ui, Anchor::Modes, &r);

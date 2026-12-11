@@ -237,6 +237,8 @@ pub struct Settings {
     pub follow_calls: bool,
     /// The right panel shows only the main settings of the mode.
     pub simple: bool,
+    /// Picking a mode tunes the radio to the mode's usual frequency (Shift-click: the opposite).
+    pub mode_tunes: bool,
     /// The tuning step in Hz (0 = the step of the mode).
     pub tune_step: f64,
     /// Start the receiver when RustyAirSDR starts.
@@ -309,6 +311,7 @@ impl Default for Settings {
             whole_span: false,
             follow_calls: false,
             simple: true,
+            mode_tunes: true,
             tune_step: 0.0,
             start_on_launch: false,
             ui_scale: 1.0,
@@ -437,8 +440,7 @@ mod tests {
         assert_eq!(f.to_kind(), Ok(SourceKind::RtlTcp { host: "127.0.0.1".into(), port: 1234 }));
         f.rtl_host = " ".into();
         assert!(f.to_kind().is_err());
-        f.kind = SourceType::RtlUsb;
-        f.rtl_usb_index = 1;
+        (f.kind, f.rtl_usb_index) = (SourceType::RtlUsb, 1);
         assert_eq!(f.to_kind(), Ok(SourceKind::RtlUsb { index: 1 }));
         f.kind = SourceType::Device;
         assert!(f.to_kind().is_err());

@@ -86,7 +86,7 @@ impl RustyAirSdrApp {
                     && m != self.s.mode
                 {
                     self.s.mode = m;
-                    self.mode_changed();
+                    self.mode_picked_now(ui.ctx());
                 }
             });
             let view = ui.menu_button("View", |ui| {
