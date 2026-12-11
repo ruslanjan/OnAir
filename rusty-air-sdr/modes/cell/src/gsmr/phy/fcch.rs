@@ -130,6 +130,18 @@ pub fn find_fcch(x: &[Complex32]) -> Vec<FcchHit> {
             _ => m.push(h),
         }
     }
+    // A strong base station also sends stretches that look like a tone at the carrier itself (bits in its fill
+    // bursts that turn the phase back and forth), a quarter of the symbol rate below the real bursts and, with
+    // other bits among them, less pure. Taken for frequency bursts they would put the carrier 68 kHz off.
+    let best = m.iter().map(|h| h.coherence).fold(0.0, f32::max);
+    let all = m.clone();
+    m.retain(|h| {
+        h.coherence >= 0.8 * best
+            && !all.iter().any(|g| {
+                let above = g.freq_err_hz - h.freq_err_hz;
+                g.coherence >= 0.8 * h.coherence && (45e3..90e3).contains(&above)
+            })
+    });
     m
 }
 

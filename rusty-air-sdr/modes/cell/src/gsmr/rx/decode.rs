@@ -114,6 +114,7 @@ impl GsmrReceiver {
         let tsc = (d.bsic & 7) as usize;
         let mut drift = 0.0;
         let fr = FRAME_SAMPLES as f64;
+        d.fn0 = d.fnum as i64 - (sch_pos / fr).round() as i64;
         let fn_first = d.fnum as i64 - (sch_pos / fr).floor() as i64 - 1;
         let fn_last = d.fnum as i64 + ((s.len() as f64 - sch_pos) / fr).floor() as i64 + 1;
         for f0 in fn_first..=fn_last {
@@ -185,6 +186,17 @@ impl GsmrReceiver {
             }
         }
         self.blocks += 1;
+        // A very strong base station is heard again, far weaker, on other frequencies of the capture (images of the
+        // radio or of a resampler): the same station colour and the same frame number at the same instant.
+        let image: Vec<bool> = found
+            .iter()
+            .map(|(c, d)| {
+                found.iter().any(|(c2, d2)| {
+                    d2.bsic == d.bsic && d2.fn0 == d.fn0 && c2.power_db > c.power_db + 35.0
+                })
+            })
+            .collect();
+        let found = found.into_iter().zip(image).filter(|f| !f.1).map(|f| f.0);
         for (c, d) in found {
             self.merge(&c, &d, sec, out);
         }

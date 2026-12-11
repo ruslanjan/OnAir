@@ -91,6 +91,8 @@ pub struct UmtsCell {
     pub rscp_dbfs: f64,
     pub info: BchInfo,
     pub bch_blocks: usize,
+    /// The broadcast channel blocks of this search, in the order they were sent.
+    pub blocks: Vec<[u8; super::bch::BCH_INFO]>,
 }
 
 mod search;
@@ -132,6 +134,11 @@ pub fn cell_search(x2: &[Complex32], max_cfo: f64, max_cells: usize) -> Vec<Umts
         }
     }
     found
+}
+
+/// The carrier offset to try when `cell_search` found nothing: see `wide_offset`.
+pub fn carrier_offset(x2: &[Complex32]) -> Option<f64> {
+    wide_offset(x2)
 }
 
 /// A test cell of the generator.
