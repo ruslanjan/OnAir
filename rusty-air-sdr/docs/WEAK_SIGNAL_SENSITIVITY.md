@@ -56,4 +56,5 @@ which this decoder does not have.
 - FST4 is still 1.5 to 3 dB from what its authors state. The sync is found at -27 dB; the loss is in
   the bit metrics and the LDPC stage.
 - Averaging over periods (JT65, Q65, JT4) and a-priori decoding.
-- JT4 was not looked at.
+- JT4 and FT2 were only measured: with the sweep tool fixed they have curves in `docs/PERFORMANCE.md`
+  (JT4 -23.8 dB per station against the guide's -23, FT2 -12.9 dB).

@@ -20,7 +20,7 @@ compare the receivers with each other, with theory and with themselves after a c
 - A test signal with several stations or bursts of different strength gives a curve with steps; the
   SNR is then that of the whole signal.
 
-249 of 409 modes have a curve; the others are listed at the end with the reason.
+251 of 409 modes have a curve; the others are listed at the end with the reason.
 
 ## Thresholds
 
@@ -66,6 +66,7 @@ compare the receivers with each other, with theory and with themselves after a c
 | Amateur - Weak Signal | WSPR | `wspr` | 2800 | -21.1 | -17.6 | 13.4 | see the per-station numbers |
 | Amateur - Weak Signal | JT9 | `jt9` | 2800 | -19.1 | -13.2 | 15.4 | see the per-station numbers |
 | Amateur - Weak Signal | FST4 | `fst4` | 2800 | -18.6 | -15.6 | 15.9 | see the per-station numbers |
+| Amateur - Weak Signal | JT4 | `jt4` | 2800 | -17.2 | -11.9 | 17.3 | sweep cut short by the time limit; see the per-station numbers |
 | Amateur - Weak Signal | JT65 | `jt65` | 2800 | -16.8 | -9.2 | 17.7 | see the per-station numbers |
 | Amateur - Weak Signal | JT6M | `jt6m` | 2800 | -14.5 | -11.3 | 20.0 | scored by the number of decodes, right or wrong (their text changes from run to run) |
 | Amateur - Weak Signal | FT8 | `ft8` | 2800 | -8.8 | -4.5 | 25.7 | see the per-station numbers |
@@ -73,6 +74,7 @@ compare the receivers with each other, with theory and with themselves after a c
 | Amateur - Weak Signal | FT4 | `ft4` | 2800 | -8.2 | -3.4 | 26.3 | see the per-station numbers |
 | Amateur - Weak Signal | ISCAT | `iscat` | 2800 | -8.0 | 9.2 | 26.5 | only 5 decodes in the clean signal; sweep cut short by the time limit; wide transition: the test signal has parts of different strength or kind |
 | Amateur - Weak Signal | MSK144 | `msk144` | 2800 | -7.3 | -6.3 | 27.2 | sweep cut short by the time limit; see the per-station numbers |
+| Amateur - Weak Signal | FT2 | `ft2` | 2800 | -7.2 | -3.5 | 27.3 | see the per-station numbers |
 | Amateur - Weak Signal | FSK441 | `fsk441` | 2800 | -2.9 | -2.2 | 31.6 | scored by the number of decodes, right or wrong (their text changes from run to run) |
 | Amateur - Weak Signal | Moon echo (EME) test | `moon_echo_eme_test` | 1000 | 9.0 | 11.7 | 39.0 | only 7 decodes in the clean signal |
 | Broadcast Radio | CDR | `cdr` | 500000 | -1.6 | -1.1 | 55.4 | only 5 decodes in the clean signal; sweep cut short by the time limit |
@@ -287,8 +289,10 @@ is the decoding threshold from the
 | Mode | Stations | 50 % per station, dB in 2500 Hz | WSJT-X guide, dB |
 |---|---:|---:|---:|
 | FST4 | 5 | -27.1 |  |
+| FT2 | 3 | -12.9 |  |
 | FT4 | 5 | -15.7 | -16.5 |
 | FT8 | 8 | -21.0 | -20.0 |
+| JT4 | 4 | -23.8 | -23.0 |
 | JT65 | 5 | -23.9 | -25.0 |
 | JT9 | 5 | -26.1 | -27.0 |
 | MSK144 | 1 | -6.9 |  |
@@ -298,7 +302,7 @@ is the decoding threshold from the
 ## Not measured
 
 - **Too few decodes within the time budget (a wide or slow mode)** (76): ATSC, AWS L-band, Arktika-M RDAS, CDMA2000 cells, CIS OFDM HDR, CIS-128, CMMB, CP16, Cell towers, DJI drones, DVB-S/S2, DVB-SH, EOS DB (Aqua, Aura), EOS DB (Terra), Elektro-L RDAS, FM broadcast, FM modulation monitor, FY-2 S-VISSR, FY-3 AHRPT, FY-3 MPT, FreeDV, GCOM-C1, GCOM-W1, GSM-R, Gonets, HRPT / AHRPT, ILS, ISDB-S (BS), ISDB-T, ISDB-TSB, JPSS HRD (NOAA-21), JPSS HRD (NPP, NOAA-20), KAFT, KAPP, KAVB, KAWS, Kanopus-V, Landsat 8/9 S-band, MSG Raw Data, MUSE, MetOp X-band dump, MetOp-SG DDB, Meteor HRPT, Meteor-M LRPT, NB-IoT cells, NFM, NOAA APT, NOAA DSB, NOAA GAC, NOAA HRPT, Oceansat-2 DB, Oceansat-3 L-band, Oceansat-3 X-band dump, PACTOR-II, PACTOR-III, PACTOR-IV, PI4, Proba S-band dump, Proba-V X-band dump, Pulsar folding, QO-100, ROS (HF), SSDV pictures, STL link (studio-to-transmitter), Saral L-band, Saral X-band dump, Shortwave, TD-SCDMA cells, TV (auto), Tsikada / Parus, UMTS cells, VOR, Wireless mic finder, Zombie satellites, eLoran / Loran-C, mioty
-- **No countable decodes from the test signal: sound, picture and measuring modes, and a few modes this tool does not drive right** (44): 5G NR cells, AM, AM modulation monitor, AM stereo (C-QUAM), ASTERIX, ATSC 3.0, AeroMACS (structure), Beacon propagation monitor, C-V2X (structure), CIS-36 (MFSK), Coquelet-8, DFCW grabber, DME, DMSP RTD, ELT 121.5 MHz, EM4100 LF RFID (125 kHz), FT2, GNSS, HF beacons, HamDRM, Hellschreiber, Internet TV (IPTV), Ionospheric sounders, JT4, LDACS (structure), MAC, Marine radar (detect), NAVTEX, NDB, OpenSky identifier, Piccolo Mk VI, QRSS grabber, Radio astronomy, Riometer, STEREO high rate, Schumann resonance monitor, SuperSID (VLF), TBS Crossfire, Time signals, UVB-76 buzzer monitor, Voice inversion scrambler, Weather fax, Weather radar (detect), e-CALLISTO solar bursts
+- **No countable decodes from the test signal: sound, picture and measuring modes, and a few modes this tool does not drive right** (42): 5G NR cells, AM, AM modulation monitor, AM stereo (C-QUAM), ASTERIX, ATSC 3.0, AeroMACS (structure), Beacon propagation monitor, C-V2X (structure), CIS-36 (MFSK), Coquelet-8, DFCW grabber, DME, DMSP RTD, ELT 121.5 MHz, EM4100 LF RFID (125 kHz), GNSS, HF beacons, HamDRM, Hellschreiber, Internet TV (IPTV), Ionospheric sounders, LDACS (structure), MAC, Marine radar (detect), NAVTEX, NDB, OpenSky identifier, Piccolo Mk VI, QRSS grabber, Radio astronomy, Riometer, STEREO high rate, Schumann resonance monitor, SuperSID (VLF), TBS Crossfire, Time signals, UVB-76 buzzer monitor, Voice inversion scrambler, Weather fax, Weather radar (detect), e-CALLISTO solar bursts
 - **A meter or analyser, not a demodulator** (31): AFSK (TNC) tone tuner, Burst finder, CW keying quality meter, Carrier frequency accuracy meter, Crest factor (PAPR / CCDF) meter, FM SINAD meter, FSK parameter analyser, Frequency-hopper analyser, Intermodulation finder, LSB, Modulation quality (MER) meter, Narrowband FM deviation and CTCSS meter, Noise figure (Y-factor) meter, Noise floor logger, Occupied bandwidth meter, PTT and duty-cycle logger, Persistent carrier (birdie) finder, Phase noise meter, Plugins, Power-line noise locator, SDR input health meter, SDR stream glitch detector, SSB transmitter test meter, Signal workbench, Spectral kurtosis RFI finder, Spectrum analyser, Spectrum explorer, Spectrum occupancy monitor, Spur and image finder, Transmitter frequency stability meter, USB
 - **No threshold found: it reports the same on noise alone (a detector)** (6): OneWeb detector, Space station, Starlink detector, TDRS carriers, Tiangong / Shenzhou carriers, What satellite is this?
 - **No test signal** (2): GeoNetCast, HimawariCast

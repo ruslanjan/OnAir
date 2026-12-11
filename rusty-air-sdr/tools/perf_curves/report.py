@@ -105,6 +105,8 @@ WEAK = {
                    ("CQ DX G4ABC IO91", -3.0)]),
     "fst4": (None, [("CQ K1ABC FN42", 0.0), ("K1ABC W9XYZ -12", -4.0), ("W9XYZ K1ABC RRR", -8.0),
                     ("CQ DX G4ABC IO91", -3.0), ("TNX BOB 73 GL", -6.0)]),
+    "ft2": (None, [("CQ K1ABC FN42", 0.0), ("K1ABC W9XYZ -10", -4.0), ("W9XYZ K1ABC RRR", -7.0)]),
+    "jt4": (-23.0, JT[:4]),
     "msk144": (None, [("CQ K1ABC FN42", 0.0)]),
 }
 
