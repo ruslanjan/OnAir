@@ -8,10 +8,12 @@
 
 use super::view::{bin_range, bins_band};
 use super::waterfall::reduce_max;
+use super::waterfall_detail::{covers, noise_gain_db, remap};
 use crate::format::format_freq;
 use egui::{Color32, Rect, Stroke, Ui, pos2};
 use egui_plot::{HLine, HoverPosition, Line, Plot, PlotPoint, PlotPoints, Span, Text, VLine};
 use rusty_air_sdr_core::{Hz, ModeId};
+use rusty_air_sdr_engine::SpectrumDetail;
 
 /// Frequency span of the plot: the source's band.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -67,6 +69,49 @@ pub fn update_peak(peak: &mut Vec<f32>, spec: &[f32]) {
     }
 }
 
+/// What the trace is drawn from: the spectrum of the whole band, or the
+/// finer one of a part of it (`Snapshot::detail`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Trace<'a> {
+    pub db: &'a [f32],
+    /// The part of the band that `db` covers (fractions; 0..1 = all).
+    pub span: (f64, f64),
+    /// Size of the FFT (bins over the whole band).
+    pub fft: usize,
+}
+
+impl<'a> Trace<'a> {
+    /// The finer spectrum when it covers `view` (Hz) of `band`, else the
+    /// spectrum of the whole band.
+    pub fn pick(spectrum: &'a [f32], detail: Option<&'a SpectrumDetail>, band: Band, view: Band) -> Trace<'a> {
+        let part = |f: Hz| if band.rate > 0.0 { (f - band.lo()) / band.rate } else { 0.0 };
+        match detail {
+            Some(d) if !d.spectrum.is_empty() && covers(d.span, (part(view.lo()), part(view.hi()))) => Trace { db: &d.spectrum, span: d.span, fft: d.fft_size },
+            _ => Trace { db: spectrum, span: (0.0, 1.0), fft: spectrum.len() },
+        }
+    }
+
+    /// The band that `db` covers.
+    pub fn band(&self, band: Band) -> Band {
+        let (lo, hi) = (band.lo() + self.span.0 * band.rate, band.lo() + self.span.1 * band.rate);
+        Band { center: (lo + hi) / 2.0, rate: hi - lo }
+    }
+}
+
+/// Peak hold when the trace changes its part of the band or its FFT size
+/// (`old` to `new`): the peaks that the old part has stay at their
+/// frequencies, the rest starts from the trace.
+pub fn carry_peak(peak: &mut Vec<f32>, old: (usize, (f64, f64)), new: &Trace<'_>) {
+    let mut next = new.db.to_vec();
+    remap(peak, old.1, new.span, noise_gain_db(old.0, new.fft), &mut next);
+    for (p, &v) in next.iter_mut().zip(new.db) {
+        if !p.is_finite() || v > *p {
+            *p = v;
+        }
+    }
+    *peak = next;
+}
+
 /// Exponential smoothing of the display range (so it does not flicker).
 fn smooth(old: &mut Option<(f32, f32)>, new: (f32, f32), k: f32) -> (f32, f32) {
     let v = match *old {
@@ -103,6 +148,8 @@ pub fn tune_plan(target: Hz, center: Hz, rate: f64, can_retune: bool) -> TunePla
 #[derive(Default)]
 pub struct SpectrumView {
     pub peak: Vec<f32>,
+    /// FFT size and part of the band that `peak` is of.
+    peak_of: (usize, (f64, f64)),
     last_seq: Option<u64>,
     spec_range: Option<(f32, f32)>,
     wf_range: Option<(f32, f32)>,
@@ -123,6 +170,8 @@ pub struct SpectrumParams<'a> {
     /// The spectrum of the whole band.
     pub spectrum: &'a [f32],
     pub seq: u64,
+    /// The finer spectrum of the part on the screen, if the engine sent one.
+    pub detail: Option<&'a SpectrumDetail>,
     /// The whole band of the source.
     pub band: Band,
     /// The centre that the radio is going to (the same as the band centre,
@@ -192,14 +241,21 @@ impl SpectrumView {
     pub fn ui(&mut self, ui: &mut Ui, p: &SpectrumParams<'_>) -> SpectrumOut {
         let new = self.last_seq != Some(p.seq);
         self.last_seq = Some(p.seq);
+        // the finer spectrum when it covers the view
+        let trace = Trace::pick(p.spectrum, p.detail, p.band, p.view);
+        let src = trace.db;
+        if p.peak_hold && !self.peak.is_empty() && self.peak_of != (trace.fft, trace.span) {
+            carry_peak(&mut self.peak, self.peak_of, &trace);
+        }
+        self.peak_of = (trace.fft, trace.span);
         if new && p.peak_hold {
-            update_peak(&mut self.peak, p.spectrum);
+            update_peak(&mut self.peak, src);
         }
         if !p.peak_hold && !self.peak.is_empty() {
             self.peak.clear();
         }
         let (spec_range, wf_range) = if p.auto_range {
-            match floor_and_peak(p.spectrum) {
+            match floor_and_peak(src) {
                 Some((f, pk)) if new => {
                     let (s, w) = auto_ranges(f, pk);
                     (smooth(&mut self.spec_range, s, 0.2), smooth(&mut self.wf_range, w, 0.2))
@@ -213,9 +269,9 @@ impl SpectrumView {
         };
 
         self.shown = Some(spec_range);
-        let (band, view) = (p.band, p.view);
+        let (band, view) = (trace.band(p.band), p.view);
         let (lo, hi) = (view.lo() / 1e6, view.hi() / 1e6);
-        let n = p.spectrum.len();
+        let n = src.len();
         let bins = bin_range(band, n, view);
         let part = bins_band(band, n, &bins);
         let cols = ((ui.available_width() * ui.ctx().pixels_per_point()) as usize).clamp(64, 4096);
@@ -224,7 +280,7 @@ impl SpectrumView {
             let n = r.len();
             r.iter().enumerate().filter(|(_, v)| v.is_finite()).map(|(i, &v)| [part.bin_freq(i, n) / 1e6, f64::from(v)]).collect()
         };
-        let trace = to_points(p.spectrum);
+        let trace = to_points(src);
         let peak = (p.peak_hold && self.peak.len() == n && n > 0).then(|| to_points(&self.peak));
         let dark = ui.visuals().dark_mode;
         let line_color = if dark { Color32::from_rgb(235, 235, 225) } else { Color32::from_rgb(30, 60, 120) };
@@ -260,7 +316,7 @@ impl SpectrumView {
                 pu.span(Span::new("", ch_lo..=ch_hi).fill(marker).border(Stroke::new(1.0, marker.gamma_multiply(2.0))));
                 pu.vline(VLine::new("", ch).color(CHANNEL_COLOR).width(1.0));
                 if p.floor_line
-                    && let Some((f, _)) = floor_and_peak(p.spectrum)
+                    && let Some((f, _)) = floor_and_peak(src)
                 {
                     pu.hline(HLine::new("noise floor", f64::from(f)).color(Color32::from_rgb(90, 170, 110)).width(1.0));
                 }
@@ -319,6 +375,39 @@ mod tests {
         let ((a, b), (c, d)) = auto_ranges(-90.0, -85.0);
         assert_eq!((a, b), (-100.0, -60.0));
         assert_eq!((c, d), (-88.0, -40.0));
+    }
+
+    #[test]
+    fn the_trace_is_the_detail_when_it_covers_the_view() {
+        let band = Band { center: 100e6, rate: 2e6 };
+        let whole = vec![-90.0f32; 1024];
+        let d = SpectrumDetail { spectrum: vec![-102.0; 4096], span: (0.5, 0.75), fft_size: 16384, rbw_hz: 244.7, seq: 1 };
+        let inside = Band { center: 100.2e6, rate: 2e5 };
+        let t = Trace::pick(&whole, Some(&d), band, inside);
+        assert_eq!((t.db.len(), t.span, t.fft), (4096, (0.5, 0.75), 16384));
+        assert_eq!(t.band(band), Band { center: 100.25e6, rate: 5e5 });
+        // a view that leaves the detail, no detail, an empty one: the whole band
+        let out = Band { center: 99.9e6, rate: 4e5 };
+        for t in [Trace::pick(&whole, Some(&d), band, out), Trace::pick(&whole, None, band, inside), Trace::pick(&whole, Some(&SpectrumDetail::default()), band, inside)] {
+            assert_eq!((t.db.len(), t.span, t.fft), (1024, (0.0, 1.0), 1024));
+            assert_eq!(t.band(band), band);
+        }
+    }
+
+    #[test]
+    fn peak_hold_follows_the_trace() {
+        // the whole band, 8 bins, a peak in bin 5; then a detail of 0.5..1 with 8 bins (FFT 16)
+        let mut peak = vec![-90.0, -90.0, -90.0, -90.0, -90.0, -20.0, -90.0, -90.0];
+        let db = [-93.0f32; 8];
+        carry_peak(&mut peak, (8, (0.0, 1.0)), &Trace { db: &db, span: (0.5, 1.0), fft: 16 });
+        // bin 5 of 8 is bins 2 and 3 of the detail, 3 dB down; the trace is never above its peak
+        assert!((peak[2] + 23.01).abs() < 0.01 && (peak[3] + 23.01).abs() < 0.01, "{peak:?}");
+        assert!(peak.iter().zip(&db).all(|(p, v)| p >= v));
+        // back to the whole band: the part that the detail had keeps its peak
+        let whole = [-90.0f32; 8];
+        carry_peak(&mut peak, (16, (0.5, 1.0)), &Trace { db: &whole, span: (0.0, 1.0), fft: 8 });
+        assert_eq!(peak.len(), 8);
+        assert!((peak[5] + 20.0).abs() < 0.01 && peak[0] == -90.0, "{peak:?}");
     }
 
     #[test]

@@ -58,6 +58,7 @@ impl Worker {
                     Err(e) => self.error = Some(format!("tune: {e}")),
                 }
                 self.spectrum.reset();
+                self.detail.reset();
             }
             self.tune_seq += 1;
             self.tune_receiver();

@@ -58,6 +58,13 @@ pub fn start(what: PickFor) -> Result<(), String> {
     r
 }
 
+/// Forgets the picker that is open. For Android, when the activity that
+/// opened it is not the current one any more: its answer does not come to the
+/// new activity, and without this no picker could open again.
+pub fn reset() {
+    *pending_slot() = None;
+}
+
 /// True while a picker is open or its file is being copied.
 pub fn pending() -> bool {
     pending_slot().is_some()
@@ -86,13 +93,26 @@ pub fn parse(text: &str) -> Answer {
 mod tests {
     use super::*;
 
+    /// The two tests use the same place (`PENDING`).
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_answer_text_is_read() {
+        let _one_at_a_time = TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         assert_eq!(parse(""), Ok(None));
         assert_eq!(parse("! the file is too large"), Err("the file is too large".to_owned()));
         assert_eq!(parse("/data/picked/a.zip"), Ok(Some(PathBuf::from("/data/picked/a.zip"))));
         // a desktop computer has no picker
         assert!(start(PickFor::Codecs).is_err() && !pending() && poll().is_none());
         assert!(crate::filedlg::take_notice().unwrap().contains("did not open"));
+    }
+
+    #[test]
+    fn a_picker_of_an_older_activity_is_forgotten() {
+        let _one_at_a_time = TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        *pending_slot() = Some(PickFor::IqFile);
+        assert!(pending());
+        reset();
+        assert!(!pending() && poll().is_none());
     }
 }

@@ -19,6 +19,7 @@ impl HamsciRx {
             level_db: -200.0,
             snr_db: None,
             decodes: 0,
+            lock_hold: rusty_air_sdr_core::lock::LockHold::new(300.0),
             found: String::new(),
             text_sent: String::new(),
             folded: String::new(),

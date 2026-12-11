@@ -17,9 +17,24 @@ impl Worker {
         *self.shared.span.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
-    /// The decode counts and the span status into the snapshot (see
-    /// `Snapshot::status`).
+    /// A new spectrum frame goes to the channel meter (`Snapshot::margin`).
+    pub(super) fn meter_frame(&mut self) {
+        match self.mode_info() {
+            Some(i) => {
+                let tuned = self.tuned_center();
+                self.meter.frame(&self.spec_out, SPECTRUM_AVERAGING, self.rate, self.offset + i.band_center, i.bandwidth, tuned);
+            }
+            None => self.meter.reset(),
+        }
+    }
+
+    /// The decode counts, the margin and the span status into the snapshot
+    /// (see `Snapshot::status`).
     pub(super) fn decode_snapshot(&self, snap: &mut Snapshot) {
+        if self.running {
+            let th = rusty_air_sdr_modes::margin::threshold(self.mode);
+            snap.margin = crate::margin::margin(th, self.meter.snr_db(), &snap.receiver_status);
+        }
         snap.decodes = self.decodes;
         snap.injected_decodes = self.injected;
         snap.status.decodes = snap.status.decodes.max(self.decodes);

@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! The right panel of the mode, as in the C++ app: the state line with
-//! Start, "Reset this mode", the Simple / Advanced view, the mode's settings
-//! as widgets, its outputs (decodes, text, images, tables) and "Save results".
+//! Start, "Reset this mode", the mode's settings as widgets (with the Simple /
+//! Advanced view when the mode has more settings than Simple shows), its
+//! outputs (decodes, text, images, tables) and "Save results".
 
 use super::{RustyAirSdrApp, Tab};
 use crate::widgets::outputs::tables_csv;
@@ -74,8 +75,12 @@ impl RustyAirSdrApp {
             let ok = Color32::from_rgb(110, 200, 120);
             if snap.running {
                 ui.colored_label(ok, "ON");
-                let st = &snap.status;
-                ui.label(if st.locked { "Receiving. Locked." } else { "Receiving. Looking for a signal." });
+                // `status` has the lock of the whole-span bank too: say whose lock it is
+                ui.label(match (snap.receiver_status.locked, snap.status.locked) {
+                    (true, _) => "Receiving. Locked.",
+                    (false, true) => "Receiving. Locked on another channel of the whole span.",
+                    (false, false) => "Receiving. Looking for a signal.",
+                });
                 if ui.button("Stop").clicked() {
                     self.stop();
                 }
@@ -95,14 +100,6 @@ impl RustyAirSdrApp {
             {
                 self.reset_mode();
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.selectable_label(!self.s.simple, "Advanced").on_hover_text("Show all the settings of the mode").clicked() {
-                    self.s.simple = false;
-                }
-                if ui.selectable_label(self.s.simple, "Simple").on_hover_text("Show only the main settings").clicked() {
-                    self.s.simple = true;
-                }
-            });
         });
         let mode = snap.mode.unwrap_or(self.s.mode);
         if let Some(info) = registry::info(mode) {
@@ -159,6 +156,17 @@ impl RustyAirSdrApp {
         match self.tab {
             Tab::Decodes => self.decodes.ui(ui),
             Tab::Params => {
+                // Simple / Advanced: only where the choice changes what is shown
+                if snap.params.len() > SIMPLE_PARAMS {
+                    ui.horizontal(|ui| {
+                        if ui.selectable_label(self.s.simple, "Simple").on_hover_text("Show only the main settings").clicked() {
+                            self.s.simple = true;
+                        }
+                        if ui.selectable_label(!self.s.simple, "Advanced").on_hover_text("Show all the settings of the mode").clicked() {
+                            self.s.simple = false;
+                        }
+                    });
+                }
                 let limit = self.s.simple.then_some(SIMPLE_PARAMS);
                 for (k, v) in self.params.ui(ui, mode, &snap.params, limit) {
                     self.set_param(k, v);
@@ -169,6 +177,9 @@ impl RustyAirSdrApp {
             Tab::Tables => self.tables.ui(ui, &tables),
             Tab::Calls => self.calls.ui(ui),
             Tab::Receiver => {
+                if snap.running {
+                    crate::widgets::margin::section(ui, snap.margin.as_ref(), mode);
+                }
                 let band = self.band();
                 let (lo, hi) = self.channel_band();
                 let cx = ReceiverCtx {

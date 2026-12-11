@@ -12,7 +12,7 @@ Platform package `sdr`: see [docs/PLATFORM_PLAN.md](../../docs/PLATFORM_PLAN.md)
 | `airspy` | Airspy R2 and Mini | Real 12-bit samples to IQ (fs/4 shift, half-band filter). Gain modes: linearity, sensitivity, or by stage. |
 | `airspyhf` | Airspy HF+ Dual, Discovery | Low-IF tuning with a software mixer. |
 | `rx888` | RX888 MkII | FX3 firmware upload (the user gives `firmware=SDDC_FX3.img`), HF and VHF inputs, real 16-bit DDC. |
-| `mirics` | SDRplay RSP1 and MSi2500 + MSi001 TV sticks | Bulk USB, 14/12/10/8-bit formats. |
+| `mirics` | SDRplay RSP1 (and clones, USB id 1df7:2500) and MSi2500 + MSi001 TV sticks | Bulk USB, 14/12/10/8-bit formats. On Windows the radio needs the WinUSB driver (Zadig). Not the RSP1A, RSP1B, RSP2, RSPduo or RSPdx: those need SDRplay's API (use them through `sdrpp`). |
 | `spyserver` | SpyServer | IQ in 8, 16 or float format. Sequence gaps are counted. |
 | `kiwisdr` | KiwiSDR | 12 kHz IQ over WebSocket. |
 | `openwebrx` | OpenWebRX | Audio (IMA ADPCM) to IQ. |

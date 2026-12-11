@@ -7,6 +7,37 @@ pub fn ids() -> Vec<(u16, u16)> {
     MODELS.iter().map(|m| (m.0, m.1)).collect()
 }
 
+/// The name of an SDRplay product id that this driver cannot run.
+pub fn unsupported_name(vid: u16, pid: u16) -> Option<&'static str> {
+    if vid != SDRPLAY_VID || MODELS.iter().any(|m| (m.0, m.1) == (vid, pid)) {
+        return None;
+    }
+    Some(
+        UNSUPPORTED_SDRPLAY
+            .iter()
+            .find(|m| m.0 == pid)
+            .map_or("SDRplay radio of an unknown model", |m| m.1),
+    )
+}
+
+/// The connected SDRplay radios that this driver cannot run.
+pub fn unsupported_sdrplay() -> Vec<&'static str> {
+    rusty_air_sdr_source::usbhost::list()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|d| unsupported_name(d.vendor_id, d.product_id))
+        .collect()
+}
+
+/// What to tell the owner of such a radio.
+pub fn unsupported_note(name: &str) -> String {
+    format!(
+        "{name} is connected, but the built-in Mirics driver runs only the SDRplay RSP1 and its clones (USB id 1df7:2500). \
+         The newer SDRplay models need SDRplay's own API: run SDR++ with its SDRplay source in server mode \
+         (sdrpp --server) and choose the driver \"sdrpp\" with host=127.0.0.1:5259"
+    )
+}
+
 pub(super) const fn w(reg: u8, value: u32) -> Write {
     Write { reg, value }
 }
@@ -291,51 +322,19 @@ fn send(c: &mut dyn Control, x: Write, what: &str) -> Result<()> {
     let (v, i) = write_setup(x);
     c.vendor_out(REQ_WRITE_REG, v, i, &[]).map_err(|e| {
         Error::Device(format!(
-            "Mirics: the radio refused the {what} registers ({e})"
+            "Mirics: could not write the {what} registers: {e}"
         ))
     })
-}
-
-impl Control for MiriCtl {
-    fn vendor_in(
-        &mut self,
-        request: u8,
-        value: u16,
-        index: u16,
-        len: usize,
-    ) -> std::result::Result<Vec<u8>, String> {
-        self.0.vendor_in(request, value, index, len)
-    }
-    fn vendor_out(
-        &mut self,
-        request: u8,
-        value: u16,
-        index: u16,
-        data: &[u8],
-    ) -> std::result::Result<(), String> {
-        use nusb::MaybeFuture;
-        use nusb::transfer::{ControlOut, ControlType, Recipient};
-        self.0
-            .iface
-            .control_out(
-                ControlOut {
-                    control_type: ControlType::Vendor,
-                    recipient: Recipient::Endpoint,
-                    request,
-                    value,
-                    index,
-                    data,
-                },
-                Duration::from_secs(1),
-            )
-            .wait()
-            .map_err(|e| e.to_string())
-    }
 }
 
 impl MiricsSource {
     pub fn open(args: &Args, rate: f64) -> Result<MiricsSource> {
         let found = crate::usb::find(&ids());
+        if found.is_empty()
+            && let Some(name) = unsupported_sdrplay().first()
+        {
+            return Err(Error::Unsupported(unsupported_note(name)));
+        }
         let f = crate::usb::pick(
             &found,
             args.get("serial"),
@@ -349,7 +348,7 @@ impl MiricsSource {
             .unwrap_or(MODELS[0]);
         let cfg = Config::from_args(args, rate, flavour)?;
         let dev = UsbDev::open(f, 0, model)?;
-        let mut ctl = MiriCtl(dev.clone());
+        let mut ctl = dev.clone();
         // the radio may still stream for a program that ended without stopping it
         let _ = ctl.vendor_out(REQ_STOP, 0, 0, &[]);
         dev.set_alt(0)?;
@@ -394,7 +393,7 @@ impl MiricsSource {
         s.program()?;
         s.ctl.vendor_out(REQ_START, 0, 0, &[]).map_err(|e| {
             Error::Device(format!(
-                "Mirics: the radio would not start sending samples ({e})"
+                "Mirics: could not start the samples: {e}"
             ))
         })?;
         Ok(s)

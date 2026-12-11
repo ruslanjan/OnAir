@@ -101,6 +101,8 @@ pub struct HamsciRx {
     level_db: f32,
     snr_db: Option<f32>,
     decodes: u64,
+    /// The lock: the slow modes decode rarely, so it is held for minutes of input.
+    lock_hold: rusty_air_sdr_core::lock::LockHold,
     found: String,
     text_sent: String,
     folded: String,

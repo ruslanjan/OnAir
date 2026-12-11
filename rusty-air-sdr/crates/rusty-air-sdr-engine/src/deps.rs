@@ -12,7 +12,8 @@ use rusty_air_sdr_core::{
 use rusty_air_sdr_modes::registry;
 use rusty_air_sdr_source::{RtlTcpSource, RtlUsbConfig, RtlUsbSource};
 
-pub use rusty_air_sdr_dsp::{Channelizer, Spectrum, condition};
+pub use rusty_air_sdr_dsp::spectrum::WINDOW_ENBW_BINS;
+pub use rusty_air_sdr_dsp::{Channelizer, Spectrum, ZoomSpectrum, condition};
 
 /// The rate a radio is set to for `mode` (2.4 MS/s for an unknown mode).
 pub fn source_rate(mode: ModeId) -> f64 {

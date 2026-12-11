@@ -219,3 +219,14 @@ fn fake_bridge_start_retune_stop() {
     assert_eq!(l[0].request, REQ_STOP);
     assert_eq!(regs(&l), [ADC_STOP]);
 }
+
+#[test]
+fn other_sdrplay_models_are_named() {
+    assert_eq!(device::unsupported_name(0x1df7, 0x2500), None);
+    assert_eq!(device::unsupported_name(0x1df7, 0x3000), Some("SDRplay RSP1A"));
+    assert_eq!(device::unsupported_name(0x1df7, 0x3030), Some("SDRplay RSPdx"));
+    assert!(device::unsupported_name(0x1df7, 0x9999).is_some());
+    assert_eq!(device::unsupported_name(0x1d50, 0x3000), None);
+    let t = unsupported_note("SDRplay RSP1A");
+    assert!(t.contains("RSP1A") && t.contains("1df7:2500") && t.contains("sdrpp"), "{t}");
+}

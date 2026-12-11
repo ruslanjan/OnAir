@@ -69,19 +69,17 @@ impl DmrReceiver {
                     return self.bad();
                 };
                 let Some(c) = csbk_parse(&info) else {
-                    return self.bad();
+                    return self.bad_check(&info, fixed);
                 };
                 self.good(fixed);
                 self.end_by_data(slot);
                 if c.opcode == 0x3D && c.fid == 0 {
                     return; // preamble: the data follows
                 }
-                let dst = be24(&c.data[2..]);
-                let src = be24(&c.data[5..]);
-                let key = (u64::from(c.opcode as u8) << 56)
-                    | (u64::from(c.fid as u8) << 48)
-                    | (u64::from(dst) << 24)
-                    | u64::from(src);
+                let mut key = [0u8; 10];
+                key[0] = c.opcode as u8;
+                key[1] = c.fid as u8;
+                key[2..].copy_from_slice(&c.data);
                 let now = self.ring.n;
                 if let Some((k, t)) = self.slots[slot].last_csbk
                     && k == key
@@ -92,21 +90,27 @@ impl DmrReceiver {
                 self.slots[slot].last_csbk = Some((key, now));
                 let name = vendor_csbk_name(c.fid, c.opcode)
                     .unwrap_or_else(|| cstr(csbk_name(c.opcode, c.fid)));
-                let d = Decode::new(
-                    super::super::ID,
-                    format!(
-                        "{}: CSBK {name} {src} -> {}",
-                        Self::slot_name(slot),
-                        id_text(dst)
-                    ),
-                )
-                .field("slot", slot + 1)
-                .field("cc", cc)
-                .field("opcode", format!("0x{:02X}", c.opcode))
-                .field("fid", c.fid)
-                .field("source", src)
-                .field("destination", id_text(dst))
-                .field(
+                let slot_name = Self::slot_name(slot);
+                // a manufacturer's CSBK has its own layout: its octets are not the two addresses of the standard
+                let rest = (c.fid == 0x10 && c.opcode == 0x3E).then_some(c.data[0] & 0x0F);
+                let (dst, src) = (be24(&c.data[2..]), be24(&c.data[5..]));
+                let summary = match (c.fid, rest) {
+                    (0, _) => format!("{slot_name}: CSBK {name} {src} -> {}", id_text(dst)),
+                    (_, Some(r)) => format!("{slot_name}: CSBK {name}, rest channel {r}"),
+                    _ => format!("{slot_name}: CSBK {name}"),
+                };
+                let mut d = Decode::new(super::super::ID, summary)
+                    .field("slot", slot + 1)
+                    .field("cc", cc)
+                    .field("opcode", format!("0x{:02X}", c.opcode))
+                    .field("fid", c.fid);
+                if c.fid == 0 {
+                    d = d.field("source", src).field("destination", id_text(dst));
+                }
+                if let Some(r) = rest {
+                    d = d.field("rest_channel", r);
+                }
+                let d = d.field(
                     "data",
                     c.data
                         .iter()
@@ -151,7 +155,7 @@ impl DmrReceiver {
                 };
                 let mut d10 = [0u8; 10];
                 if !crc_block_check(&info, MASK_DATA_HEADER, &mut d10) {
-                    return self.bad();
+                    return self.bad_check(&info, fixed);
                 }
                 let (ok, h) = parse_data_header(&d10);
                 if !ok {
@@ -279,6 +283,17 @@ impl DmrReceiver {
 
     pub(super) fn bad(&mut self) {
         self.bursts_bad += 1;
+    }
+
+    /// A block that the error correction read but whose CRC is not the one of the standard. With no bit repaired the
+    /// block is as it was sent: its sender marked the CRC (networks with restricted access do this to the bursts
+    /// of their radios), so it is not a reception error and it is not read. Otherwise it is a failed burst.
+    pub(super) fn bad_check(&mut self, info: &[u8; 96], fixed: i32) {
+        if fixed == 0 && info.iter().any(|&b| b != 0) {
+            self.bursts_marked += 1;
+        } else {
+            self.bad();
+        }
     }
 
     pub(super) fn end_by_data(&mut self, slot: usize) {
