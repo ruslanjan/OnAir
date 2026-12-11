@@ -59,6 +59,7 @@ impl Worker {
                             self.center = Some(used);
                             // the average holds the old frequency: start again
                             self.spectrum.reset();
+                            self.detail.reset();
                             if let Some(p) = self.pipeline.as_mut() {
                                 p.rx.reset();
                             }
@@ -181,6 +182,7 @@ impl Worker {
                 }
                 self.size_spectrum();
             }
+            Command::SetSpectrumView(v) => self.detail.set_view(v),
         }
         Flow::Go
     }

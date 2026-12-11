@@ -57,6 +57,21 @@ pub fn sane_size(size: usize) -> usize {
         .min(MAX_SIZE)
 }
 
+/// The 4-term Blackman-Harris window of `size` points and the factor that
+/// makes a complex tone of amplitude 1 read power 1 in its bin.
+pub fn blackman_harris(size: usize) -> (Vec<f32>, f32) {
+    let n = size as f64;
+    let window: Vec<f32> = (0..size)
+        .map(|i| {
+            let x = std::f64::consts::TAU * i as f64 / n;
+            (0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos()
+                - 0.01168 * (3.0 * x).cos()) as f32
+        })
+        .collect();
+    let sum: f32 = window.iter().sum();
+    (window, 1.0 / (sum * sum))
+}
+
 impl Spectrum {
     /// Spectrum of `size` bins (rounded up to a power of two, 256 ..= 65536)
     /// for input at `sample_rate`, producing about `fps` frames per second.
@@ -65,15 +80,7 @@ impl Spectrum {
         let size = sane_size(size);
         let fft = FftPlanner::new().plan_fft_forward(size);
         let scratch = vec![Complex32::default(); fft.get_inplace_scratch_len()];
-        let n = size as f64;
-        let window: Vec<f32> = (0..size)
-            .map(|i| {
-                let x = std::f64::consts::TAU * i as f64 / n;
-                (0.35875 - 0.48829 * x.cos() + 0.14128 * (2.0 * x).cos()
-                    - 0.01168 * (3.0 * x).cos()) as f32
-            })
-            .collect();
-        let sum: f32 = window.iter().sum();
+        let (window, norm) = blackman_harris(size);
         let mut s = Spectrum {
             size,
             sample_rate: 1.0,
@@ -81,7 +88,7 @@ impl Spectrum {
             hop: size,
             fft,
             window,
-            norm: 1.0 / (sum * sum),
+            norm,
             ring: vec![Complex32::default(); size],
             wpos: 0,
             filled: 0,

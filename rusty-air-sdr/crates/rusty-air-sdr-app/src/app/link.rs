@@ -211,6 +211,9 @@ impl RustyAirSdrApp {
             self.waterfall.clear();
             self.spectrum.reset_peak();
         }
+        if self.sent.view != Some(self.spectrum_view) && self.send(Command::SetSpectrumView(self.spectrum_view)) {
+            self.sent.view = Some(self.spectrum_view);
+        }
         self.sync_params();
     }
 
