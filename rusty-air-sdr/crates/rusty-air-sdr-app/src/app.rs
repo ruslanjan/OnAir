@@ -18,6 +18,7 @@ mod lessons;
 mod link;
 mod menu;
 mod mobile;
+mod mode_pick;
 mod more;
 mod options;
 mod palette;
@@ -375,10 +376,11 @@ impl RustyAirSdrApp {
         self.s.offset = snap_offset(offset, self.s.step()).clamp(-half, half);
     }
 
-    /// The mode changed (picker or panel): reset what belongs to the old
-    /// mode. The tuned frequency stays. The only exception is the test
-    /// signal that follows the mode: that source is made at the frequency
-    /// of its mode.
+    /// The mode changed (a panel, a scan, a memory): reset what belongs to
+    /// the old mode. The tuned frequency stays (the caller tunes when it
+    /// wants to; the user's own pick is `mode_picked`). The only exception
+    /// is the test signal that follows the mode: that source is made at the
+    /// frequency of its mode.
     fn mode_changed(&mut self) {
         self.followed_offset = None;
         self.decode_count = 0;

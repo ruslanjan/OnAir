@@ -79,7 +79,7 @@ impl RustyAirSdrApp {
             Action::Panel(id) => self.open_panel(&id),
             Action::Mode(m) if m != self.s.mode => {
                 self.s.mode = m;
-                self.mode_changed();
+                self.mode_picked_now(ctx);
             }
             Action::Mode(_) => {}
         }

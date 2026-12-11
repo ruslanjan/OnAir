@@ -13,7 +13,7 @@ use crate::settings::{Settings, TUNE_STEPS, Workspace};
 use crate::widgets::cleanup_popup::cleanup_button;
 use crate::widgets::freq_entry;
 use crate::widgets::icons::{Icon, icon_button};
-use crate::widgets::mode_picker::mode_tree;
+use crate::widgets::mode_picker::{mode_tree, tune_toggle};
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Rect, RichText, Sense, Ui, pos2, vec2};
 use rusty_air_sdr_core::{Hz, RxStatus};
 use rusty_air_sdr_engine::CleanupStats;
@@ -24,8 +24,10 @@ use rusty_air_sdr_modes::registry;
 pub struct ToolbarOut {
     pub start: bool,
     pub stop: bool,
-    /// The mode changed (the app retunes to the mode's default frequency).
-    pub mode_changed: bool,
+    /// The user picked another mode; true: Shift was held. The app tunes
+    /// to the usual frequency of the mode or keeps the frequency
+    /// (`Settings::mode_tunes`, and Shift does the opposite).
+    pub mode_picked: Option<bool>,
     /// Open the Memory window (Memory button).
     pub open_memories: bool,
     /// The star was pressed: store this frequency and mode in the memories,
@@ -181,8 +183,9 @@ pub fn toolbar(ui: &mut Ui, s: &mut Settings, st: &ToolbarState<'_>, text: &mut 
             |ui| {
                 ui.set_min_width(360.0);
                 egui::ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
+                    tune_toggle(ui, &mut s.mode_tunes);
                     if mode_tree(ui, &mut s.mode, &mut text.mode_search) {
-                        out.mode_changed = true;
+                        out.mode_picked = Some(ui.input(|i| i.modifiers.shift));
                         egui::Popup::close_all(ui.ctx());
                     }
                 });

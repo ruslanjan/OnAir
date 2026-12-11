@@ -19,7 +19,7 @@
 use super::RustyAirSdrApp;
 use crate::format::format_freq;
 use crate::settings::Workspace;
-use crate::widgets::mode_picker::mode_tree;
+use crate::widgets::mode_picker::{mode_tree, tune_toggle};
 use crate::widgets::phone_bar::{PhoneTab, TOUCH_H, phone_bar, phone_tabs};
 use crate::widgets::spectrum::Band;
 use crate::widgets::toolbar::ToolbarState;
@@ -178,8 +178,9 @@ impl RustyAirSdrApp {
     /// The Modes tab: the mode tree over the whole page.
     fn phone_modes(&mut self, ui: &mut Ui) {
         egui::ScrollArea::vertical().id_salt("phone-modes").auto_shrink([false, false]).show(ui, |ui| {
+            tune_toggle(ui, &mut self.s.mode_tunes);
             if mode_tree(ui, &mut self.s.mode, &mut self.mode_search) {
-                self.mode_changed();
+                self.mode_picked_now(ui.ctx());
                 self.show_phone_tab(PhoneTab::Spectrum);
             }
         });

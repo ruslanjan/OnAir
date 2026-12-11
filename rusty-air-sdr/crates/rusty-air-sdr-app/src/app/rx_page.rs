@@ -52,8 +52,8 @@ impl RustyAirSdrApp {
 
     /// Does what the top bar asked for.
     pub(super) fn toolbar_actions(&mut self, tb: ToolbarOut) {
-        if tb.mode_changed {
-            self.mode_changed();
+        if let Some(shift) = tb.mode_picked {
+            self.mode_picked(shift);
         }
         if tb.star {
             self.toggle_star();
