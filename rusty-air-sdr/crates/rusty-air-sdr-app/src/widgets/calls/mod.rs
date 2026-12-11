@@ -177,7 +177,6 @@ impl CallsPanel {
         self.calls.is_empty()
     }
 
-    #[cfg(test)]
     pub fn calls(&self) -> impl Iterator<Item = &Call> {
         self.calls.iter()
     }
