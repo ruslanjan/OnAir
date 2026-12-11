@@ -1,0 +1,15 @@
+[package]
+name = "rusty-air-sdr-plugin-sdk"
+description = "Write a RustyAirSDR plugin in Rust (rusty-air-sdr/docs/PLUGINS.md)"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "GPL-3.0-or-later"
+
+[features]
+# For a plugin with #![no_std]: the SDK gives the panic handler (a panic stops the plugin with a trap).
+panic-handler = []
+
+# This crate is not a member of the workspace of the program: a plugin is built for wasm32-unknown-unknown.
+[workspace]

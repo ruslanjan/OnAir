@@ -28,7 +28,7 @@ SPDX-License-Identifier = "LicenseRef-FSF-GPL-verbatim"
 
 # ---------------------------------------------------------------- Unicode character mappings
 [[annotations]]
-path = ["rust/onair_dvbsi/src/iso8859.rs", "LICENSES/Unicode-3.0.txt"]
+path = ["rust/rusty_air_sdr_dvbsi/src/iso8859.rs", "LICENSES/Unicode-3.0.txt"]
 precedence = "closest"
 SPDX-FileCopyrightText = "Copyright (C) 2015 Unicode, Inc."
 SPDX-License-Identifier = "Unicode-3.0"
@@ -81,7 +81,7 @@ SPDX-License-Identifier = "MIT"
 # data/frequencies, data/bandplans/*.json|csv, data/modes: compiled from public regulations and standards, text written for
 # OnAir (docs/frequency-db.md, docs/band-plans.md): the project licence applies (default entry).
 [[annotations]]
-path = "onair-rs/crates/onair-geo/data/airports.tsv"
+path = "rusty-air-sdr/crates/rusty-air-sdr-geo/data/airports.tsv"
 precedence = "closest"
 SPDX-FileCopyrightText = [
   "OurAirports contributors (David Megginson), https://ourairports.com/data/",
@@ -393,9 +393,9 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 path = [
   "legacy/core/src/uat/uat_decode.c",
   "legacy/core/include/dect2/uat/uat_decode_c.h",
-  "rust/onair_uat/src/downlink.rs",
-  "rust/onair_uat/src/uplink.rs",
-  "rust/onair_uat/src/lib.rs",
+  "rust/rusty_air_sdr_uat/src/downlink.rs",
+  "rust/rusty_air_sdr_uat/src/uplink.rs",
+  "rust/rusty_air_sdr_uat/src/lib.rs",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -407,9 +407,9 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 # librtlsdr (RTL-SDR Blog fork 1.4.0, osmocom rtl-sdr), translated to Rust
 [[annotations]]
 path = [
-  "rust/onair_usb/src/rtl/**",
-  "rust/onair_usb/src/r82xx/**",
-  "rust/onair_usb/src/e4k/**",
+  "rust/rusty_air_sdr_usb/src/rtl/**",
+  "rust/rusty_air_sdr_usb/src/r82xx/**",
+  "rust/rusty_air_sdr_usb/src/e4k/**",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [
@@ -425,7 +425,7 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 [[annotations]]
 path = [
   "legacy/core/src/common/text_charset.cpp",
-  "rust/onair_dvbsi/src/tables.rs",
+  "rust/rusty_air_sdr_dvbsi/src/tables.rs",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = [

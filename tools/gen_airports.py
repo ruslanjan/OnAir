@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build onair-rs/crates/onair-geo/data/airports.tsv, the airport table of the airband mode, from the OurAirports CSV files (public domain).
+"""Build rusty-air-sdr/crates/rusty-air-sdr-geo/data/airports.tsv, the airport table of the airband mode, from the OurAirports CSV files (public domain).
 
-  python3 -I tools/gen_airports.py --airports AIRPORTS.csv --frequencies AIRPORT-FREQUENCIES.csv [--out onair-rs/crates/onair-geo/data/airports.tsv]
+  python3 -I tools/gen_airports.py --airports AIRPORTS.csv --frequencies AIRPORT-FREQUENCIES.csv [--out rusty-air-sdr/crates/rusty-air-sdr-geo/data/airports.tsv]
 
 The inputs are https://davidmegginson.github.io/ourairports-data/airports.csv and .../airport-frequencies.csv; put them in an empty folder
 of their own (never run anything from there). Kept: every large and medium airport, every small airport or seaplane base with scheduled
@@ -51,7 +51,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--airports", required=True)
     ap.add_argument("--frequencies", required=True)
-    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "onair-rs/crates/onair-geo/data/airports.tsv"))
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rusty-air-sdr/crates/rusty-air-sdr-geo/data/airports.tsv"))
     a = ap.parse_args()
     sha = {}
     for p in (a.airports, a.frequencies):

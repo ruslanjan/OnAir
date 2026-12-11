@@ -1,11 +1,11 @@
-# Release: a tag "v*" (or a manual run with a tag) builds the Rust program (onair-rs/) for
+# Release: a tag "v*" (or a manual run with a tag) builds the Rust program (rusty-air-sdr/) for
 # Windows, Linux (x86_64, aarch64 e.g. a Raspberry Pi 4/5, and 32-bit armv7 e.g. a Raspberry Pi 2/3) and
 # macOS (Apple silicon), and the Android app (an APK for arm64), and uploads the files to the GitHub release
 # of that tag. The release is made if it is not there. Each Linux target also gets a "-lite" archive: the
-# small build for single-board computers (onair-rs/docs/BUILD_FEATURES.md).
+# small build for single-board computers (rusty-air-sdr/docs/BUILD_FEATURES.md).
 #
 # The APK is signed with the key of the repository secrets ANDROID_KEYSTORE_BASE64 (base64 of the .jks file),
-# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (onair-rs/docs/ANDROID.md). Without the
+# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (rusty-air-sdr/docs/ANDROID.md). Without the
 # secrets it is signed with a debug key of the run: it installs, but the next release cannot update it.
 name: Release
 
@@ -60,13 +60,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            onair-rs
+            rusty-air-sdr
             rust
           key: release-test
           save-if: false
-      - name: Test the program (onair-rs)
-        working-directory: onair-rs
-        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (onair-rs), ${{ matrix.os }}"
+      - name: Test the program (rusty-air-sdr)
+        working-directory: rusty-air-sdr
+        run: cargo test --profile ci --workspace --locked 2>&1 | ../tools/test_summary.sh "Application (rusty-air-sdr), ${{ matrix.os }}"
       - name: Test the protocol crates (rust)
         working-directory: rust
         run: cargo test --workspace --locked 2>&1 | ../tools/test_summary.sh "Protocol crates (rust/), ${{ matrix.os }}"
@@ -103,12 +103,12 @@ jobs:
           sudo apt-get install -y -o Acquire::Retries=5 libasound2-dev libxkbcommon-dev libgl-dev pkg-config
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: onair-rs
+          workspaces: rusty-air-sdr
           save-if: false
       - name: Install the cross compiler and the armhf libraries (armv7)
         if: matrix.cross
         run: |
-          onair-rs/tools/armhf_apt.sh
+          rusty-air-sdr/tools/armhf_apt.sh
           {
             echo "CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER=arm-linux-gnueabihf-gcc"
             echo "CC_armv7_unknown_linux_gnueabihf=arm-linux-gnueabihf-gcc"
@@ -121,27 +121,27 @@ jobs:
         run: |
           if [ "${{ matrix.cross }}" = true ]; then
             echo "TARGET_FLAG=--target ${{ matrix.target }}" >> "$GITHUB_ENV"
-            echo "OUT=onair-rs/target/${{ matrix.target }}" >> "$GITHUB_ENV"
+            echo "OUT=rusty-air-sdr/target/${{ matrix.target }}" >> "$GITHUB_ENV"
           else
             echo "TARGET_FLAG=" >> "$GITHUB_ENV"
-            echo "OUT=onair-rs/target" >> "$GITHUB_ENV"
+            echo "OUT=rusty-air-sdr/target" >> "$GITHUB_ENV"
           fi
       - name: Build (release, all modes)
-        working-directory: onair-rs
-        run: cargo build --release --locked $TARGET_FLAG -p onair-app -p onair-cli -p onair-remote
+        working-directory: rusty-air-sdr
+        run: cargo build --release --locked $TARGET_FLAG -p rusty-air-sdr-app -p rusty-air-sdr-cli -p rusty-air-sdr-remote
       - name: Package
-        run: onair-rs/tools/package_release.sh "$TAG" "${{ matrix.target }}" "$OUT/release" "${{ matrix.archive }}"
-      # The small build for single-board computers (onair-rs/docs/BUILD_FEATURES.md): the "lite" modes and
+        run: rusty-air-sdr/tools/package_release.sh "$TAG" "${{ matrix.target }}" "$OUT/release" "${{ matrix.archive }}"
+      # The small build for single-board computers (rusty-air-sdr/docs/BUILD_FEATURES.md): the "lite" modes and
       # the "small" profile.
       - name: Build (small, lite modes)
         if: matrix.lite
-        working-directory: onair-rs
+        working-directory: rusty-air-sdr
         run: >-
           cargo build --profile small --locked $TARGET_FLAG --no-default-features --features lite
-          -p onair-app -p onair-cli -p onair-remote
+          -p rusty-air-sdr-app -p rusty-air-sdr-cli -p rusty-air-sdr-remote
       - name: Package (lite)
         if: matrix.lite
-        run: onair-rs/tools/package_release.sh "$TAG" "${{ matrix.target }}" "$OUT/small" "${{ matrix.archive }}" -lite
+        run: rusty-air-sdr/tools/package_release.sh "$TAG" "${{ matrix.target }}" "$OUT/small" "${{ matrix.archive }}" -lite
       - uses: actions/upload-artifact@v7
         with:
           name: dist-${{ matrix.target }}
@@ -161,7 +161,7 @@ jobs:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: onair-rs
+          workspaces: rusty-air-sdr
           key: android
           save-if: false
       - name: Build the APK (release)
@@ -179,13 +179,13 @@ jobs:
           else
             echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK is signed with a debug key of this run"
           fi
-          onair-rs/android/build-apk.sh
+          rusty-air-sdr/android/build-apk.sh
           rm -f "$RUNNER_TEMP/release.jks"
           mkdir -p dist
-          app=$(cd onair-rs && cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name=="onair-app") | .targets[] | select(.kind[]=="bin") | .name' | head -1)
+          app=$(cd rusty-air-sdr && cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name=="rusty-air-sdr-app") | .targets[] | select(.kind[]=="bin") | .name' | head -1)
           out="${app}-${TAG}-android-arm64.apk"
-          cp onair-rs/android/build/*.apk "dist/$out"
+          cp rusty-air-sdr/android/build/*.apk "dist/$out"
           (cd dist && sha256sum "$out" > "$out.sha256" && ls -l)
       - uses: actions/upload-artifact@v7
         with:

@@ -1,6 +1,6 @@
 # Contributing to RustyAirSDR
 
-RustyAirSDR is a separate Rust fork of OnAir SDR. The Rust code is in `onair-rs/` (it also uses the crates in `rust/`). The upstream C++ code is in `legacy/`: it is the porting reference and it is not built (`legacy/README.md`).
+RustyAirSDR is a separate Rust fork of OnAir SDR. The Rust code is in `rusty-air-sdr/` (it also uses the crates in `rust/`). The upstream C++ code is in `legacy/`: it is the porting reference and it is not built (`legacy/README.md`).
 
 Thank you for helping! Bug reports, test results from your radio and pull requests are all welcome.
 
@@ -10,7 +10,7 @@ Open an issue at https://github.com/ruslanjan/RustyAirSDR/issues (not on the ups
 
 ## Building and testing
 
-You need Rust 1.95 or later. On Linux, also install the ALSA, xkbcommon and GL development packages (see the README). Then, in `onair-rs/`:
+You need Rust 1.95 or later. On Linux, also install the ALSA, xkbcommon and GL development packages (see the README). Then, in `rusty-air-sdr/`:
 
 ```sh
 cargo build --release --workspace
@@ -18,7 +18,7 @@ cargo test --release --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-From the repository root, `tools/gate/run.sh` runs the quick checks without a build (syntax, the 512-line rule of `onair-rs/tools/check_line_limit.py`, credits and licence coverage). CI runs the gate (`.github/workflows/gate.yml`) and the Rust build, tests and clippy on Linux with a build check on Windows (`.github/workflows/rust.yml`).
+From the repository root, `tools/gate/run.sh` runs the quick checks without a build (syntax, the 512-line rule of `rusty-air-sdr/tools/check_line_limit.py`, credits and licence coverage). CI runs the gate (`.github/workflows/gate.yml`) and the Rust build, tests and clippy on Linux with a build check on Windows (`.github/workflows/rust.yml`).
 
 ## Pull requests
 
@@ -83,7 +83,7 @@ By making a contribution to this project, I certify that:
 
 ## Making a release
 
-1. Set the version in `onair-rs/Cargo.toml` (workspace `version`) and commit it on `main`.
+1. Set the version in `rusty-air-sdr/Cargo.toml` (workspace `version`) and commit it on `main`.
 2. Make and push a tag: `git tag v0.1.0 && git push origin v0.1.0`.
 3. The workflow `.github/workflows/release.yml` builds Windows, Linux (x86_64 and aarch64) and macOS (Apple silicon) archives and uploads them to the GitHub release of that tag. It makes the release if it is not there.
 4. To build an existing tag again, run the "Release" workflow by hand (Actions > Release > Run workflow) and type the tag. Files with the same name are replaced.
