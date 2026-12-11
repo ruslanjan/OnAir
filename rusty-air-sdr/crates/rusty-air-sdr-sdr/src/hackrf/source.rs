@@ -125,26 +125,22 @@ impl RxConfig {
         } else {
             10e6
         };
+        // the amplifier is on only when the user wrote `amp=on`
+        let amp = a.flag_or("amp", false)?;
         let gain = match (a.num("gain")?, a.num("lna")?, a.num("vga")?) {
-            (Some(t), _, _) => Some(gain_for_total(t.round() as i32)),
+            (Some(t), _, _) => Some(gain_for_total(t.round() as i32, amp)),
             (None, None, None) => None,
             (None, l, v) => Some(GainSetting {
                 lna: l.unwrap_or(16.0).round() as i32,
                 vga: v.unwrap_or(20.0).round() as i32,
-                amp: a.flag_or("amp", false)?,
+                amp,
             }),
-        };
-        let gain = match (gain, a.flag("amp")?) {
-            (Some(mut g), Some(amp)) => {
-                g.amp = amp;
-                Some(g)
-            }
-            (g, _) => g,
         };
         Ok(RxConfig {
             rate,
             center: a.num_or("freq", 100e6)?,
             gain,
+            amp,
             bias: a.flag_or("bias", false)?,
             filter: a.num("bbfilter")?.map(|f| f.clamp(0.0, 4e9) as u32),
             ppm: a.num_or("ppm", 0.0)?,
@@ -185,11 +181,14 @@ impl HackRfSource {
         let agc = cfg.gain.is_none().then(|| {
             SoftAgc::new(
                 AutoGainConfig::default(),
-                gain_for_total(40),
+                gain_for_total(40, cfg.amp),
                 (cfg.rate / 20.0) as usize,
             )
         });
-        let gain = cfg.gain.unwrap_or_else(|| gain_for_total(40));
+        let gain = GainSetting {
+            amp: cfg.amp,
+            ..cfg.gain.unwrap_or_else(|| gain_for_total(40, cfg.amp))
+        };
         let c = ctl.as_mut();
         proto::set_rate(c, cfg.rate)?;
         proto::set_filter(
@@ -242,8 +241,24 @@ impl HackRfSource {
     pub fn gains(&self) -> GainSetting {
         match &self.agc {
             Some(a) => a.gain,
-            None => self.cfg.gain.unwrap_or_default(),
+            None => GainSetting {
+                amp: self.cfg.amp,
+                ..self.cfg.gain.unwrap_or_default()
+            },
         }
+    }
+
+    /// The RF amplifier (+14 dB). Only the user's own switch calls this.
+    pub fn set_amp(&mut self, on: bool) -> Result<()> {
+        proto::set_amp(lock(&self.ctl).as_mut(), on)?;
+        self.cfg.amp = on;
+        if let Some(g) = self.cfg.gain.as_mut() {
+            g.amp = on;
+        }
+        if let Some(a) = self.agc.as_mut() {
+            a.gain.amp = on;
+        }
+        Ok(())
     }
 
     /// Antenna power (One and Pro only).

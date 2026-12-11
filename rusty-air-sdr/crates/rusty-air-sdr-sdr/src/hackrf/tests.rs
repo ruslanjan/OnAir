@@ -121,6 +121,10 @@ fn args_to_config() {
     let c = RxConfig::from_args(&Args::parse("gain=70,amp=off"), 48e3).unwrap();
     assert_eq!(c.rate, 2e6);
     assert!(!c.gain.unwrap().amp);
+    let c = RxConfig::from_args(&Args::parse("gain=100"), 2e6).unwrap();
+    assert!(!c.amp && !c.gain.unwrap().amp);
+    let c = RxConfig::from_args(&Args::parse("amp=on"), 2e6).unwrap();
+    assert!(c.amp && c.gain.is_none());
     assert_eq!(
         RxConfig::from_args(&Args::parse(""), 30e6).unwrap().gain,
         None
@@ -184,7 +188,21 @@ fn receive_setup_stream_and_shutdown() {
         1_090_000_000.0
     );
     s.set_gain(Some(70.0)).unwrap();
-    assert_eq!(s.gains(), gain_for_total(70));
+    // a high gain does not bring the amplifier in: only the user's switch does
+    assert_eq!(s.gains(), gain_for_total(70, false));
+    assert!(
+        find(&log_of(&log), req::AMP_ENABLE)
+            .iter()
+            .all(|r| r.value == 0)
+    );
+    assert!(s.controls().amp);
+    s.set_amp(true).unwrap();
+    assert_eq!(
+        find(&log_of(&log), req::AMP_ENABLE).last().unwrap().value,
+        1
+    );
+    s.set_gain(Some(20.0)).unwrap();
+    assert_eq!(s.gains(), gain_for_total(20, true));
     s.set_gain(None).unwrap();
     assert!(s.describe().contains("auto"));
     drop(s);

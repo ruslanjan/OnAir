@@ -133,6 +133,14 @@ impl Worker {
                     self.error = Some(format!("antenna power: {e}"));
                 }
             }
+            Command::SetAmp(on) => {
+                self.amp = Some(on);
+                if let Some(s) = self.source.as_mut()
+                    && let Err(e) = s.set_amp(on)
+                {
+                    self.error = Some(format!("RF amplifier: {e}"));
+                }
+            }
             Command::SetPpm(p) => {
                 if !p.is_finite() {
                     return Flow::Go;
@@ -232,6 +240,12 @@ impl Worker {
                     && let Err(e) = s.set_bias_tee(on)
                 {
                     self.error = Some(format!("antenna power: {e}"));
+                }
+                if let Some(on) = self.amp
+                    && controls.amp
+                    && let Err(e) = s.set_amp(on)
+                {
+                    self.error = Some(format!("RF amplifier: {e}"));
                 }
                 if let Some(p) = self.ppm
                     && controls.ppm

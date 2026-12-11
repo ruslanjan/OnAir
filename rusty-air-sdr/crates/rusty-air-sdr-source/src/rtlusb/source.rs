@@ -249,6 +249,7 @@ impl Source for RtlUsbSource {
             ppm: true,
             rtl: true,
             offset_tuning: true,
+            amp: false,
         }
     }
 

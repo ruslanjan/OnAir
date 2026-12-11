@@ -189,6 +189,12 @@ impl RustyAirSdrApp {
                 self.sent.bias_tee = Some(s.bias_tee);
             }
         }
+        if self.sent.rf_amp != Some(s.rf_amp) && (s.rf_amp || self.sent.rf_amp.is_some()) {
+            // the amplifier follows only the user's own switch
+            if self.send(Command::SetAmp(s.rf_amp)) {
+                self.sent.rf_amp = Some(s.rf_amp);
+            }
+        }
         push!(radio, s.radio.clone(), Command::SetRadioSettings(s.radio.clone()));
         push!(rate, s.sample_rate, Command::SetSampleRate(s.sample_rate));
         if self.sent.second != Some(s.second.spec()) && (s.second.on || self.sent.second.is_some()) {

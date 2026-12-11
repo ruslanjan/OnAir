@@ -98,6 +98,7 @@ struct Sent {
     params: Option<std::collections::BTreeMap<String, String>>,
     iq_correction: Option<bool>,
     bias_tee: Option<bool>,
+    rf_amp: Option<bool>,
     ppm: Option<f64>,
     cleanup: Option<CleanupBank>,
     radio: Option<rusty_air_sdr_core::RadioSettings>,

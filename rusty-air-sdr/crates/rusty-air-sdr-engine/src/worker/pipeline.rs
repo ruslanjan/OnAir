@@ -158,6 +158,7 @@ impl Worker {
             iq_correct: false,
             iq: rusty_air_sdr_dsp::IqBalance::new(),
             bias_tee: None,
+            amp: None,
             ppm: None,
             radio: RadioSettings::default(),
             rate_request: None,

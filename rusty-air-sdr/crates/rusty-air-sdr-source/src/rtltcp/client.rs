@@ -426,6 +426,7 @@ impl Source for RtlTcpSource {
             ppm: true,
             rtl: true,
             offset_tuning: true,
+            amp: false,
         }
     }
 

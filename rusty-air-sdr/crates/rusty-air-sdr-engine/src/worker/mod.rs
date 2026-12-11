@@ -180,6 +180,8 @@ pub(crate) struct Worker {
     /// Antenna power and ppm the user asked for (None: never asked; the
     /// radio keeps its own setting).
     bias_tee: Option<bool>,
+    /// The user's RF amplifier switch (None: never touched).
+    amp: Option<bool>,
     ppm: Option<f64>,
     /// Radio settings (`Command::SetRadioSettings`) and the rate chosen.
     radio: RadioSettings,

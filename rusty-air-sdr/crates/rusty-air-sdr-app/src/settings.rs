@@ -216,6 +216,10 @@ pub struct Settings {
     pub iq_correction: bool,
     /// Antenna power (bias-tee) of the radio.
     pub bias_tee: bool,
+    /// The RF amplifier of the radio. Never saved: it is off at every start
+    /// and only the user's own switch turns it on.
+    #[serde(skip)]
+    pub rf_amp: bool,
     /// Frequency correction of the radio's clock, in ppm.
     pub ppm: f64,
     /// Spectrum zoom: 1 = the whole band (panorama), up to [`MAX_ZOOM`].
@@ -294,6 +298,7 @@ impl Default for Settings {
             dc_removal: true,
             iq_correction: false,
             bias_tee: false,
+            rf_amp: false,
             ppm: 0.0,
             zoom: 1.0,
             spec_frac: 0.42,
@@ -453,6 +458,13 @@ mod tests {
         n.source.rtl_usb_index = 2;
         let back: Settings = serde_json::from_str(&serde_json::to_string(&n).unwrap()).unwrap();
         assert_eq!(back, n);
+    }
+
+    #[test]
+    fn the_rf_amp_is_never_saved() {
+        let s = Settings { rf_amp: true, ..Settings::default() };
+        assert!(!serde_json::to_string(&s).unwrap().contains("rf_amp"));
+        assert!(!serde_json::from_str::<Settings>(r#"{"rf_amp":true}"#).unwrap().rf_amp);
     }
 
     #[test]
