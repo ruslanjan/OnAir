@@ -195,15 +195,16 @@ fn run(
     let whole = lo_ok <= -rate / 2.0 && hi_ok >= rate / 2.0;
     match job {
         Job::At { hz, width_hz } => {
-            // the tuned mode's width is not the signal's: a 25 kHz carrier
-            // under a 12.5 kHz or a 200 kHz mode is measured whole
-            let reg = sigid::region_at(x, rate, hz, width_hz.max(rate / 4096.0 * 8.0));
-            let pad = (reg.bw_hz * 0.15).max(rate / 4096.0 * 2.0);
-            let one = Job::One {
-                lo_hz: reg.lo_hz - pad,
-                hi_hz: reg.hi_hz + pad,
-            };
-            return run(one, x, center, rate, span, seq);
+            // the same path as every other caller (`sigid::identify_at`)
+            if hz < lo_ok || hz > hi_ok {
+                return CaptureResult {
+                    center,
+                    rate,
+                    found,
+                    seq,
+                };
+            }
+            found.push(sigid::identify_at(x, rate, center, hz, width_hz));
         }
         Job::One { lo_hz, hi_hz } if !whole => {
             // the strongest (lo == hi): only in the valid part
@@ -227,12 +228,7 @@ fn run(
             }
         }
         Job::One { lo_hz, hi_hz } => {
-            let o = sigid::Options {
-                rf_hz: center,
-                lo_hz,
-                hi_hz,
-            };
-            let r = sigid::identify_verified(x, rate, &o, sigid::MAX_TRIES);
+            let r = sigid::identify_region(x, rate, center, lo_hz, hi_hz);
             let reg = Region {
                 lo_hz,
                 hi_hz,
@@ -245,19 +241,8 @@ fn run(
         }
         Job::All { max_n } => {
             let inside = |r: &Region| r.lo_hz >= lo_ok && r.hi_hz <= hi_ok;
-            for reg in sigid::find_regions(x, rate, max_n, 8.0)
-                .into_iter()
-                .filter(inside)
-            {
-                let pad = (reg.bw_hz * 0.1).max(rate / 4096.0 * 2.0);
-                let o = sigid::Options {
-                    rf_hz: center,
-                    lo_hz: reg.lo_hz - pad,
-                    hi_hz: reg.hi_hz + pad,
-                };
-                // two decoders per signal: a span may hold a dozen
-                found.push((reg, sigid::identify_verified(x, rate, &o, 2)));
-            }
+            // each signal as "Tuned channel" names it (`sigid::identify_all`)
+            found = sigid::identify_all(x, rate, center, max_n, inside);
         }
     }
     CaptureResult {

@@ -5,7 +5,8 @@
 //! The scan tap sends `Capture`s; here:
 //!
 //! * an identifier thread names each new signal with
-//!   `rusty_air_sdr_wide::sigid::identify` (bounded queue: a capture is dropped
+//!   `rusty_air_sdr_wide::sigid::identify_at`, the same path as the
+//!   identifier panel's "Tuned channel" (bounded queue: a capture is dropped
 //!   when two wait), and the names come back as labels;
 //! * an IQ recorder per hit writes the channel of the hit as a 2-channel
 //!   16-bit WAV (I left, Q right) into the scan recordings folder.
@@ -15,7 +16,7 @@ use crossbeam_channel::{Receiver, Sender, bounded};
 use rusty_air_sdr_core::Complex32;
 use rusty_air_sdr_scan::fastscan::Capture;
 use rusty_air_sdr_scan::hitlog::hit_file_name;
-use rusty_air_sdr_wide::sigid::{Options, Verdict, identify};
+use rusty_air_sdr_wide::sigid::{Verdict, identify_at};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -43,9 +44,8 @@ pub(in crate::panels::scan) struct Extras {
 
 /// Name the signal at `freq_hz` in `x` (centre `centre_hz`, rate `rate_hz`).
 pub(in crate::panels::scan) fn name_signal(freq_hz: f64, bw_hz: f64, centre_hz: f64, rate_hz: f64, x: &[Complex32]) -> Label {
-    let off = freq_hz - centre_hz;
-    let half = (0.7 * bw_hz).max(6000.0);
-    let r = identify(x, rate_hz, &Options { rf_hz: centre_hz, lo_hz: off - half, hi_hz: off + half });
+    // the signal's own edges and its decoders, as the receiver's identifier
+    let (_, r) = identify_at(x, rate_hz, centre_hz, freq_hz - centre_hz, bw_hz);
     let name = match (r.verdict, r.cands.first()) {
         (Verdict::Unknown, _) | (_, None) => String::new(),
         (_, Some(c)) => c.name.clone(),

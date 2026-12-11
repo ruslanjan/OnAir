@@ -5,9 +5,10 @@
 //! `identifyNew` and recorder parts):
 //!
 //! * "name new signals": a new hit that has no name yet keeps the scan on
-//!   its step until about 0.6 s of samples are there; they go out as a
+//!   its step until as many samples are there as the identifier
+//!   panel takes (2 s, less at high rates); they go out as a
 //!   [`Capture`] for the signal identifier (the app runs it on its own
-//!   thread) and the scan goes on. At most 3 s per signal.
+//!   thread) and the scan goes on. At most 5 s per signal.
 //! * "record hits": a new hit keeps the scan on its step while the hit
 //!   lasts (at most `max_park_s`); the channel of the hit is mixed to
 //!   0 Hz, filtered and decimated to about `record_khz`, and goes out in
@@ -64,10 +65,17 @@ pub enum Capture {
 
 /// Most identify captures kept as "asked" (their frequencies).
 const MAX_ASKED: usize = 2000;
-/// Seconds of samples for one identification.
-const ID_SECONDS: f64 = 0.6;
 /// A step is left after this long, identification or not.
-const ID_TIMEOUT_S: f64 = 3.0;
+const ID_TIMEOUT_S: f64 = 5.0;
+
+/// Seconds of samples for one identification: as long as the identifier
+/// panel takes (`rusty_air_sdr_wide::sigid::capture_seconds`: 2 s, at most
+/// 4 M samples, at least 0.6 s). With 0.6 s the scan misread symbol rates
+/// that the panel read right, and the decoders that prove a name had too
+/// few frames.
+fn id_seconds(rate_hz: f64) -> f64 {
+    if rate_hz * 2.0 <= 4e6 { 2.0 } else { (4e6 / rate_hz).max(0.6) }
+}
 
 /// One channel being recorded: a mixer and a box-car decimator.
 #[derive(Debug, Clone)]
@@ -139,7 +147,7 @@ impl Park {
         }
         if let Some((f, bw, since, buf)) = self.id.as_mut() {
             buf.extend_from_slice(x);
-            let want = (ID_SECONDS * rate_hz) as usize;
+            let want = (id_seconds(rate_hz) * rate_hz) as usize;
             if buf.len() >= want || now - *since > ID_TIMEOUT_S {
                 let (f, bw) = (*f, *bw);
                 let samples = std::mem::take(buf);
@@ -219,22 +227,23 @@ mod tests {
         let x = vec![Complex32::new(0.1, 0.0); 20_000];
         let (c, stay) = p.after_step(&[HitEvent::Start(hit(1, 446e6))], &x, 446.01e6, rate, 0.0);
         assert!(stay && c.is_empty());
-        for i in 1..2 {
+        // 2 s at 100 kS/s, as long as the identifier panel's capture
+        for i in 1..9 {
             let (c, stay) = p.after_step(&[], &x, 446.01e6, rate, i as f64 * 0.2);
             assert!(stay && c.is_empty());
         }
-        let (c, stay) = p.after_step(&[], &x, 446.01e6, rate, 0.6);
+        let (c, stay) = p.after_step(&[], &x, 446.01e6, rate, 1.8);
         assert!(!stay);
         match &c[0] {
             Capture::Identify { freq_hz, samples, rate_hz, .. } => {
                 assert_eq!(*freq_hz, 446e6);
-                assert_eq!(samples.len(), 60_000);
+                assert_eq!(samples.len(), 200_000);
                 assert_eq!(*rate_hz, rate);
             }
             x => panic!("{x:?}"),
         }
         // the same signal again: no new identification
-        let (c, stay) = p.after_step(&[HitEvent::Start(hit(2, 446.001e6))], &x, 446.01e6, rate, 1.0);
+        let (c, stay) = p.after_step(&[HitEvent::Start(hit(2, 446.001e6))], &x, 446.01e6, rate, 2.0);
         assert!(!stay && c.is_empty());
     }
 
