@@ -105,6 +105,9 @@ impl VoiceReceiver for SliceRadio {
             freq: r.freq_hz,
             audio: true,
         })));
+        if !r.keys.is_empty() {
+            v.commands.push(Command::SetSecondParams(r.keys.clone()));
+        }
         Some(0)
     }
     fn close_slice(&mut self, _slice: usize) {

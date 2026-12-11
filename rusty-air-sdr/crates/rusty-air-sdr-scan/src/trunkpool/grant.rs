@@ -44,6 +44,7 @@ impl Default for GrantEvent {
             priority: 4,
             site: -1,
             quality_db: -999.0,
+            keys: Vec::new(),
         }
     }
 }

@@ -124,6 +124,8 @@ mod unit;
 
 mod calls;
 
+mod grant;
+
 mod quality;
 
 impl P25Receiver {

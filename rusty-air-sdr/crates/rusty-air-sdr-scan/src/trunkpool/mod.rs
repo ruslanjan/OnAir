@@ -72,6 +72,9 @@ pub struct GrantEvent {
     pub site: i32,
     /// How well the host hears that site (higher is better). -999 when not known.
     pub quality_db: f64,
+    /// Settings (key, value) of the voice receiver for this call, for example
+    /// the phase 2 descrambler keys of a P25 site.
+    pub keys: Vec<(String, String)>,
 }
 
 /// The result of a CSV import.
@@ -161,6 +164,8 @@ pub struct TuneRequest {
     pub src: i64,
     /// The control channel (a radio that takes over from a lost control radio).
     pub control: bool,
+    /// Settings of the voice receiver ([`GrantEvent::keys`]).
+    pub keys: Vec<(String, String)>,
 }
 
 /// The receive state of a radio.

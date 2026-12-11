@@ -275,6 +275,7 @@ impl TrunkPool {
             tg: g.tg,
             src: g.src,
             control: false,
+            keys: g.keys.clone(),
         };
         let was_missed = |p: &Self| p.row(id).is_some_and(|k| p.log[k].missed);
         if self.live.len() >= self.cfg.max_calls {

@@ -120,10 +120,15 @@ impl P25Receiver {
         // the synchronisation broadcast (phase 2 slot timing) changes every time: one line per 10 s is enough
         let args = if t.opcode == 0x30 && t.mfid <= 1 { 0 } else { t.args };
         let key = (u64::from(t.opcode as u8) << 56) ^ args ^ (u64::from(t.mfid as u8) << 48);
+        let standard = t.mfid == 0 || t.mfid == 1;
+        let grants = if standard { grant::grants(t.opcode, t.args) } else { grant::vendor_grants(t.mfid, t.opcode, t.args) };
+        // a grant comes again sooner: the follower retries a call it could not take on its repeat
+        let window = if grants.is_empty() { 10 * 48_000 } else { grant::GRANT_REPEAT };
         self.recent_tsbk.retain(|&(_, at)| now - at < 10 * 48_000);
-        if self.recent_tsbk.iter().any(|&(k, _)| k == key) {
+        if self.recent_tsbk.iter().any(|&(k, at)| k == key && now - at < window) {
             return;
         }
+        self.recent_tsbk.retain(|&(k, _)| k != key);
         self.recent_tsbk.push((key, now));
         if self.recent_tsbk.len() > 256 {
             self.recent_tsbk.remove(0);
@@ -147,6 +152,7 @@ impl P25Receiver {
             } else {
                 base(self.grant_update(a, "MOT_GRG_CN_GRANT_UPDT"))
             };
+            let d = self.grant_fields(d, &grants);
             self.emit(d);
             return;
         }
@@ -254,6 +260,17 @@ impl P25Receiver {
                 .field("rfss", rf)
                 .field("site", st)
             }
+            0x03 | 0x06 if !grants.is_empty() => {
+                let g = grants[0];
+                base(format!(
+                    "{} {}{} on channel {}{}",
+                    if t.opcode == 0x03 { "GRP_V_CH_GRANT_UPDT_EXP" } else { "UU_V_CH_GRANT_UPDT" },
+                    if g.group { "TG " } else { "" },
+                    g.tg,
+                    self.chan(g.ch),
+                    if g.opts & 0x40 != 0 { ", encrypted" } else { "" }
+                ))
+            }
             0x39 => {
                 // secondary control channels: RFSS, site, two channels, each followed by its service class
                 let (c1, c2) = ((a >> 32) & 0xFFFF, (a >> 8) & 0xFFFF);
@@ -266,6 +283,7 @@ impl P25Receiver {
             _ if name != "TSBK" => base(format!("{name}: {a:016X}")),
             _ => base(format!("TSBK opcode 0x{:02X}: {:016X}", t.opcode, a)),
         };
+        let d = if grants.is_empty() { d } else { self.grant_fields(d, &grants) };
         self.emit(d);
     }
 
