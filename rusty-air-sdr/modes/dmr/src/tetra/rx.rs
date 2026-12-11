@@ -271,6 +271,8 @@ impl TetraReceiver {
             burst: Option<&'a [f32]>,
             /// The slot is in traffic use, but this burst holds signalling (a stolen burst).
             stolen: bool,
+            /// Only the first half of the stolen burst holds signalling: the second half, which holds one speech frame.
+            half: Option<&'a [f32]>,
             now: f64,
         }
         let mut frames: Vec<Frame> = Vec::new();
@@ -300,15 +302,7 @@ impl TetraReceiver {
                 usage = Some(4);
             }
             let traffic = sl.kind == Burst::Full && usage.is_some_and(|u| u >= 4);
-            if tn >= 1 && (1..=17).contains(&fn_) {
-                frames.push(Frame {
-                    tn,
-                    speech: mf * 17 + fn_ as i64 - 1,
-                    burst: traffic.then(|| &llr[..]),
-                    stolen: !traffic && usage.is_some_and(|u| u >= 4),
-                    now,
-                });
-            }
+            let stolen = !traffic && usage.is_some_and(|u| u >= 4);
             let mut blocks: Vec<(Vec<f32>, ChanSpec)> = Vec::new();
             match sl.kind {
                 Burst::Sync => blocks.push((llr[SB_BKN2..SB_BKN2 + 216].to_vec(), SCH_HD)),
@@ -324,14 +318,41 @@ impl TetraReceiver {
                     }
                 }
             }
-            for (l, c) in blocks {
-                match decode_channel(&l, c, scr) {
+            // A stolen burst holds speech in its second half when the first half is good signalling that does not say
+            // "the second half is stolen too" (EN 300 392-2 clause 21.4.3.1: MAC-RESOURCE, length indication 62 or 63)
+            // and the second half is no signalling block.
+            let mut half = None;
+            for (i, (l, c)) in blocks.iter().enumerate() {
+                let r = decode_channel(l, *c, scr);
+                if i == 1 && half.is_some() {
+                    if r.is_none() {
+                        continue; // not signalling: the speech frame (its own check comes in `voice`)
+                    }
+                    half = None;
+                }
+                match r {
                     Some(t1) => {
                         self.cell.blocks_ok += 1;
+                        if i == 0 && stolen && sl.kind == Burst::Half {
+                            let len = t1[7..13].iter().fold(0u8, |a, &b| (a << 1) | b);
+                            if !(t1[..2] == [0, 0] && len >= 62) {
+                                half = Some(&llr[NB_BKN2..NB_BKN2 + 216]);
+                            }
+                        }
                         self.mac_block(&t1, tn, now);
                     }
                     None => self.cell.blocks_bad += 1,
                 }
+            }
+            if tn >= 1 && (1..=17).contains(&fn_) {
+                frames.push(Frame {
+                    tn,
+                    speech: mf * 17 + fn_ as i64 - 1,
+                    burst: traffic.then(|| &llr[..]),
+                    stolen,
+                    half,
+                    now,
+                });
             }
         }
         // pass 3: the traffic bursts. Clear only when the call's set-up PDU said "no encryption"; encrypted PDUs in
@@ -349,10 +370,11 @@ impl TetraReceiver {
                 t[216..].copy_from_slice(&l[NB_BKN2..NB_BKN2 + 216]);
                 t
             });
-            let slot = match &burst {
-                Some(b) => Slot::Traffic(&b[..]),
-                None if f.stolen => Slot::Stolen,
-                None => Slot::Idle,
+            let slot = match (&burst, f.half) {
+                (Some(b), _) => Slot::Traffic(&b[..]),
+                (None, Some(h)) => Slot::Half(h),
+                (None, None) if f.stolen => Slot::Stolen,
+                (None, None) => Slot::Idle,
             };
             let ev = self.voice.frame(f.tn, f.speech, slot, ce, scr, f.now);
             if let Some(e) = ev {

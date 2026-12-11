@@ -7,6 +7,7 @@
 //! encrypted calls are never decoded.
 //! The PDU layer is `rusty_air_sdr_tetra`; the physical layer (pi/4-DQPSK, RCPC, interleaving, scrambling, Reed-Muller) is `phy`.
 
+mod calls;
 mod cell;
 mod demod;
 mod frag;

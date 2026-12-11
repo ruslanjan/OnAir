@@ -5,7 +5,7 @@
 
 use super::frag::FragReassembler;
 use super::phy::scramble;
-use super::traffic::{BURST_BITS, FRAME_BITS, encode_tch_s};
+use super::traffic::{BURST_BITS, FRAME_BITS, HALF_BITS, encode_tch_s, encode_tch_s_half};
 use super::voice::*;
 use rusty_air_sdr_core::codec::{SpeechCodecs, SpeechDecoder, install_local};
 use rusty_air_sdr_tetra::abi::CallInfo;
@@ -133,11 +133,13 @@ fn clear_call_is_played_with_its_pauses() {
     v.frame(2, 13, Slot::Idle, CLEAR, SCR, 0.18);
     v.frame(2, 15, Slot::Traffic(&b), CLEAR, SCR, 0.30);
     assert_eq!(v.frames, 8);
-    // 4 bursts of speech and 2 of silence, 480 samples each, and the lead
+    // 4 bursts of speech and 2 of silence, 480 samples each, and silence in front: the sound that starts lasts 0.8 s
     let a = v.take_audio(10.0).unwrap();
     assert_eq!(a.rate, AUDIO_RATE);
-    assert_eq!(a.samples.len(), 6 * 480 + 1200);
-    assert!(a.samples[1200 + 100] > 0.0 && a.samples[1200 + 3 * 480 + 100] == 0.0);
+    assert_eq!(a.samples.len(), 6400);
+    let lead = 6400 - 6 * 480;
+    assert!(a.samples[..lead].iter().all(|&s| s == 0.0));
+    assert!(a.samples[lead + 100] > 0.0 && a.samples[lead + 3 * 480 + 100] == 0.0);
     assert!(v.end_of_block(0.5).is_none());
     let end = v.end_of_block(3.0);
     assert!(
@@ -260,8 +262,73 @@ fn lost_speech_is_concealed_and_a_pause_is_silent() {
     for i in [2, 4, 6] {
         assert!(fr(i)[0] == 0.0 && fr(i)[20] < level && fr(i)[100] == level);
     }
-    // a long loss is silent after 90 ms; a pause is silence, and a stolen burst after a pause too
-    assert!(fr(8)[..240].iter().any(|&s| s > 0.0) && fr(8)[240..].iter().all(|&s| s == 0.0));
+    // a long loss is silent after 60 ms; a pause is silence, and a stolen burst after a pause too
+    assert!(fr(8).iter().all(|&s| s == 0.0));
     assert!(fr(9).iter().all(|&s| s == 0.0));
     assert!(fr(10).iter().all(|&s| s == 0.0));
+}
+
+#[test]
+fn a_stolen_first_half_keeps_the_speech_of_the_second_half() {
+    let _g = install_local(Arc::new(Set));
+    let mut v = Voice::default();
+    let b = burst();
+    let a: Vec<u8> = (0..FRAME_BITS).map(|i| (i % 7 == 0) as u8).collect();
+    let mut t = encode_tch_s_half(&a);
+    scramble(&mut t, SCR);
+    let h: Vec<f32> = t.iter().map(|&x| if x == 1 { 1.0 } else { -1.0 }).collect();
+    assert_eq!(h.len(), HALF_BITS);
+    let noise: Vec<f32> = (0..HALF_BITS)
+        .map(|i| if (i * 7919) % 13 < 6 { 1.0 } else { -1.0 })
+        .collect();
+    v.frame(2, 0, Slot::Traffic(&b), CLEAR, SCR, 0.00);
+    v.frame(2, 1, Slot::Half(&h), CLEAR, SCR, 0.06);
+    v.frame(2, 2, Slot::Traffic(&b), CLEAR, SCR, 0.12);
+    // a second half that is not speech: the full 60 ms are lost
+    v.frame(2, 3, Slot::Half(&noise), CLEAR, SCR, 0.18);
+    assert_eq!((v.frames, v.crc_bad), (5, 1));
+    let au = v.take_audio(10.0).unwrap();
+    // each frame gives 60 ms, also the one with a stolen half
+    let lead = au.samples.len() - 4 * 480;
+    let fr = |i: usize| &au.samples[lead + i * 480..lead + (i + 1) * 480];
+    let level = 1000.0 / 32768.0;
+    // 30 ms of concealment (it gets quieter), then the speech frame at its full level
+    assert!((fr(1)[0] - level).abs() < 1e-4 && fr(1)[239] < 0.6 * level);
+    assert!(fr(1)[240] == 0.0 && fr(1)[300..].iter().all(|&s| s == level));
+    assert!(fr(2).iter().all(|&s| s == level));
+    // an encrypted call: the half slot is not decoded
+    let mut v = Voice::default();
+    let enc = CallEncryption {
+        known: true,
+        enc: true,
+    };
+    v.frame(2, 0, Slot::Half(&h), enc, SCR, 0.0);
+    assert_eq!((v.frames, v.refused), (0, 1));
+    assert!(v.take_audio(1.0).is_none());
+}
+
+#[test]
+fn a_call_that_starts_with_one_burst_has_no_hole() {
+    let _g = install_local(Arc::new(Set));
+    let mut v = Voice::default();
+    let b = burst();
+    // the first block of the call holds one burst, the next blocks (0.68 s each) hold twelve
+    v.frame(2, 0, Slot::Traffic(&b), CLEAR, SCR, 0.0);
+    let mut out = Vec::new();
+    let mut speech = 1;
+    for _ in 0..3 {
+        for _ in 0..68 {
+            let a = v
+                .take_audio(0.01)
+                .expect("the output ran empty inside the call");
+            out.extend(a.samples);
+        }
+        for _ in 0..12 {
+            v.frame(2, speech, Slot::Traffic(&b), CLEAR, SCR, 0.0);
+            speech += 1;
+        }
+    }
+    // silence only in front of the speech
+    let first = out.iter().position(|&s| s != 0.0).unwrap();
+    assert!(out[first..].iter().all(|&s| s != 0.0));
 }
