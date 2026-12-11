@@ -117,11 +117,14 @@ impl Worker {
             .store(self.seconds.to_bits(), Ordering::Relaxed);
 
         self.spectrum.push(block);
+        self.detail.push(block);
         let mut new_frame = false;
         if let Some(frame) = self.spectrum.take() {
             self.spec_out = frame;
             dc::blank_wrapped(&mut self.spec_out, self.rate, self.beside.shift);
             self.spec_seq += 1;
+            let (base, shift) = (self.spectrum.size(), self.beside.shift);
+            self.detail.frame(base, self.rate, shift, self.spec_seq, SPECTRUM_AVERAGING);
             self.dirty = true;
             new_frame = true;
         }
@@ -319,6 +322,7 @@ impl Worker {
             offset: self.offset,
             spectrum: self.spec_out.clone(),
             spectrum_seq: self.spec_seq,
+            detail: self.detail.out(),
             status: self.status.clone(),
             receiver_status: self.status.clone(),
             error: self.error.clone().or_else(|| self.audio_error.clone()),

@@ -159,6 +159,7 @@ pub(crate) struct Worker {
     spectrum: Spectrum,
     spec_out: Vec<f32>,
     spec_seq: u64,
+    detail: crate::detail::Detail,
     status: RxStatus,
     /// The receiver ran after `status` was read. The status is read again
     /// only before a use (a publish, a status tap, the station search).

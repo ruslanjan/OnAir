@@ -276,3 +276,27 @@ fn right_click_menu_identifies_the_signal() {
     // a right-click did not move the channel or the view
     assert_eq!((r.app.s.offset, r.app.s.zoom), (0.0, 1.0));
 }
+
+#[test]
+fn a_zoomed_view_asks_for_a_finer_spectrum_and_draws_it() {
+    let mut r = Rig::new();
+    assert_eq!(r.app.spectrum_view, Some((0.0, 1.0)));
+    r.app.s.zoom = 16.0;
+    r.run(vec![]);
+    // the view is 1/16 of the band around the centre
+    let (lo, hi) = r.app.spectrum_view.unwrap();
+    assert!((lo - (0.5 - 1.0 / 32.0)).abs() < 1e-9 && (hi - (0.5 + 1.0 / 32.0)).abs() < 1e-9, "{lo} {hi}");
+    assert!(!r.app.waterfall.fine_shown());
+    // the engine answers with 4096 bins of 0.4375..0.5625 (an FFT of 32768)
+    let detail = rusty_air_sdr_engine::SpectrumDetail { spectrum: vec![-104.0; 4096], span: (0.4375, 0.5625), fft_size: 32768, rbw_hz: 146.8, seq: 0 };
+    Arc::make_mut(&mut r.app.snap).detail = Some(Arc::new(detail));
+    r.run(vec![]);
+    assert!(r.app.waterfall.fine_shown());
+    // 2048 of its columns are on the screen (the history of the band had 256 there)
+    assert_eq!(r.app.waterfall.shown().0, 1024..3072);
+    // a view that leaves the detail shows the band again, until the engine follows
+    r.app.view_pan = 0.9e6;
+    r.run(vec![]);
+    assert!(!r.app.waterfall.fine_shown());
+    assert_eq!(r.app.waterfall.shown().0.len(), 256);
+}

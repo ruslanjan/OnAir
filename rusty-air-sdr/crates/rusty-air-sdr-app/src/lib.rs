@@ -35,7 +35,7 @@ use receivers::Receivers;
 use std::process::ExitCode;
 
 /// Parse the command line. `--screenshot <path.png>`,
-/// `--screenshot-frames <n>`, `--size`, `--tab`, `--device` and `--sweep` are for
+/// `--screenshot-frames <n>`, `--size`, `--zoom`, `--tab`, `--device` and `--sweep` are for
 /// testing and are not in the help text.
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String> {
     let mut o = Options {
@@ -59,6 +59,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Options, String>
                 let v = it.next().ok_or("--size needs WIDTHxHEIGHT")?;
                 o.size = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).ok_or("--size needs WIDTHxHEIGHT")?.into();
             }
+            // the zoom of the spectrum: --zoom 32
+            "--zoom" => o.zoom = Some(it.next().and_then(|v| v.parse().ok()).ok_or("--zoom needs a number")?),
             "--start" => o.autostart = true,
             // for screenshots of the pages: --tab scan/sweep
             "--tab" => o.tab = Some(it.next().ok_or("--tab needs a name")?),
@@ -164,6 +166,8 @@ mod tests {
         assert!(o.autostart);
         assert_eq!(parse_args(args(&["--size", "390x800"])).unwrap().size, Some((390.0, 800.0)));
         assert!(parse_args(args(&["--size", "390"])).is_err());
+        assert_eq!(parse_args(args(&["--zoom", "32"])).unwrap().zoom, Some(32.0));
+        assert!(parse_args(args(&["--zoom"])).is_err());
         assert!(parse_args(args(&["--screenshot"])).is_err());
         assert!(parse_args(args(&["--bogus"])).is_err());
     }
