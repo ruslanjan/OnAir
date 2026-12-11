@@ -314,12 +314,16 @@ impl Viterbi {
     }
 }
 
-/// QPSK phase change (quarter turns counter-clockwise) of a symbol, and back (fldigi's mapping, upper sideband).
+/// QPSK phase change (quarter turns counter-clockwise, on the upper sideband) of a symbol, and back: 0 -> half a
+/// turn, 1 -> three quarters, 2 -> none, 3 -> one quarter. This is what fldigi sends on the upper sideband (its
+/// table read with the sign of its mixer) and what the QPSK31 / 63 / 125 samples of the Signal Identification Wiki
+/// hold. Until December 2026 quarter and three quarters were swapped here, in the generator too, so the receiver
+/// agreed with itself and printed nothing right from a real upper sideband signal.
 pub fn qpsk_turns(sym: u32) -> u32 {
-    (2u32.wrapping_sub(sym)) & 3
+    (sym + 2) & 3
 }
 pub fn qpsk_symbol(turns: u32) -> u32 {
-    (2u32.wrapping_sub(turns)) & 3
+    (turns + 2) & 3
 }
 
 #[cfg(test)]
@@ -338,6 +342,16 @@ mod tests {
             }
         }
         assert_eq!(s, "CQ de LY2ABC 599\n");
+    }
+
+    /// The sideband sense of QPSK, as the recordings of real programs have it (docs/PSK_SENSITIVITY.md): the
+    /// generator and the receiver agree with each other either way, so only this holds it.
+    #[test]
+    fn qpsk_sense_is_the_upper_sideband_one() {
+        assert_eq!([0, 1, 2, 3].map(qpsk_turns), [2, 3, 0, 1]);
+        for s in 0..4 {
+            assert_eq!(qpsk_symbol(qpsk_turns(s)), s);
+        }
     }
 
     #[test]
