@@ -179,8 +179,21 @@ fn transfer_text(e: &nusb::transfer::TransferError) -> String {
         T::Disconnected => "the radio was unplugged".to_owned(),
         T::Stall => "the radio refused the request".to_owned(),
         T::Cancelled => "timed out".to_owned(),
+        T::Unknown(code) => os_error_text(*code, cfg!(windows)),
         e => format!("USB transfer failed: {e}"),
     }
+}
+
+/// An error number of the system that `nusb` has no name for.
+fn os_error_text(code: u32, windows: bool) -> String {
+    let name = match (windows, code) {
+        (true, 1) => "Windows does not support this request with the installed USB driver (error 1, ERROR_INVALID_FUNCTION); install the WinUSB driver for the radio with Zadig",
+        (true, 5) => "Windows denied access to the radio (error 5, ERROR_ACCESS_DENIED); close other radio programs",
+        (true, 87) => "Windows rejected the USB request as invalid (error 87, ERROR_INVALID_PARAMETER); the request did not reach the radio",
+        (true, 995) => "the request was cancelled (error 995, ERROR_OPERATION_ABORTED)",
+        _ => return format!("USB transfer failed with system error {code}"),
+    };
+    name.to_owned()
 }
 
 const CONTROL_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -403,5 +416,15 @@ mod tests {
         assert!(pick(&[], None, 0, "HackRF").is_err());
         // list without radios does not panic
         let _ = find(&[(0x1d50, 0x6089)]);
+    }
+
+    #[test]
+    fn system_errors_have_names() {
+        use nusb::transfer::TransferError as T;
+        let t = os_error_text(87, true);
+        assert!(t.contains("ERROR_INVALID_PARAMETER") && !t.contains("unknown"), "{t}");
+        assert_eq!(os_error_text(87, false), "USB transfer failed with system error 87");
+        assert_eq!(os_error_text(4321, true), "USB transfer failed with system error 4321");
+        assert!(!transfer_text(&T::Unknown(87)).contains("unknown"));
     }
 }
