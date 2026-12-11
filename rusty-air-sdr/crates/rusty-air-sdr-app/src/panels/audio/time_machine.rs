@@ -197,7 +197,7 @@ impl Panel for TimeMachinePanel {
             {
                 self.save_clip(cx, st.stored_rate);
             }
-            if ui.button("Discard").clicked() {
+            if crate::widgets::act_button(ui, "Discard", st.filled_seconds > 0.0, "Nothing kept yet").clicked() {
                 self.tm.discard();
             }
         });

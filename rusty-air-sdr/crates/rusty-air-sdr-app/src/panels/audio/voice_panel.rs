@@ -82,7 +82,9 @@ impl VoicePanel {
                 ui.label("No call now.");
             }
         }
-        if ui.button("Release hold").clicked() {
+        let held = m.settings().hold;
+        let text = if held.is_empty() { "Release hold".to_owned() } else { format!("Release hold ({held})") };
+        if crate::widgets::act_button(ui, &text, !held.is_empty(), "No talkgroup is held").clicked() {
             m.release_hold();
         }
         let (n, lost) = self.link.stats();
@@ -90,7 +92,7 @@ impl VoicePanel {
         ui.horizontal(|ui| {
             ui.label("Find:");
             ui.text_edit_singleline(&mut self.query);
-            if ui.button("Clear history").clicked() {
+            if crate::widgets::act_button(ui, "Clear history", !m.history("", 1).is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 m.clear_history();
             }
         });

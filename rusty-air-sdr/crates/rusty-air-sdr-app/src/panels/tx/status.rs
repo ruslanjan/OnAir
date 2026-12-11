@@ -93,7 +93,7 @@ impl TxPanel {
     fn log_ui(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.strong("Log");
-            if ui.small_button("Copy as CSV").clicked() {
+            if crate::widgets::act_small_button(ui, "Copy as CSV", !self.log.is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 let mut t = String::from("utc,mode,what,target,mhz,seconds,ended\n");
                 for e in &self.log {
                     t.push_str(&e.csv());
@@ -101,7 +101,7 @@ impl TxPanel {
                 }
                 ui.ctx().copy_text(t);
             }
-            if ui.small_button("Clear").clicked() {
+            if crate::widgets::act_small_button(ui, "Clear", !self.log.is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 self.log.clear();
             }
         });

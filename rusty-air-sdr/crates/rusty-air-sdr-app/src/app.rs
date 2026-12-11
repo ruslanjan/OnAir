@@ -470,6 +470,8 @@ impl eframe::App for RustyAirSdrApp {
 
 
 #[cfg(test)]
+mod audit_tests;
+#[cfg(test)]
 mod dock_tests;
 #[cfg(test)]
 mod gain_tests;

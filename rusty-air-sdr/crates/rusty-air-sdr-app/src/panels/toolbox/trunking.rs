@@ -208,7 +208,7 @@ impl Panel for TrunkingPanel {
             if ui.button("Save CSV").clicked() {
                 self.export_log();
             }
-            if ui.button("Clear").clicked() {
+            if crate::widgets::act_button(ui, "Clear", !self.f.pool.calls().is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 self.f.pool.clear();
             }
         });

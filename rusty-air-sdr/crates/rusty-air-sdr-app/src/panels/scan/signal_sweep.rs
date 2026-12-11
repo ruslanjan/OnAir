@@ -78,7 +78,7 @@ impl Panel for SweepPanel {
             {
                 h.send(SweepCmd::Stop);
             }
-            if ui.button("Clear signals").clicked()
+            if crate::widgets::act_button(ui, "Clear signals", !st.signals.is_empty() || !self.new_signals.is_empty(), crate::widgets::NOTHING_YET).clicked()
                 && let Some(h) = &self.handle
             {
                 h.send(SweepCmd::ClearLog);

@@ -78,7 +78,7 @@ impl Panel for HeardPanel {
             ui.checkbox(&mut self.cq_only, "CQ only");
             ui.label("Band");
             ui.add(egui::TextEdit::singleline(&mut self.band).hint_text("all").desired_width(50.0));
-            if ui.button("Clear").clicked() {
+            if crate::widgets::act_button(ui, "Clear", !self.list.rows().is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 self.list.clear();
             }
         });

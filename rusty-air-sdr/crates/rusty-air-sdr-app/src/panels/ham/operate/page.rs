@@ -146,7 +146,7 @@ impl OperatePanel {
             {
                 self.answer_best(now);
             }
-            if ui.button("Clear DX").on_hover_text("Ends the QSO without sending anything more (F4)").clicked() {
+            if crate::widgets::act_button(ui, "Clear DX", self.eng.active() || !self.chosen.is_empty(), "No QSO is in progress").on_hover_text("Ends the QSO without sending anything more (F4)").clicked() {
                 self.eng.halt();
                 self.chosen.clear();
             }

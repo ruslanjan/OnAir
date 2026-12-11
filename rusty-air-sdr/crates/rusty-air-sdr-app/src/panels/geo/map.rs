@@ -323,7 +323,8 @@ impl Panel for MapPanel {
             self.sources_menu(ui);
             ui.add_enabled(cx.station.position.is_some(), egui::Checkbox::new(&mut self.s.follow_station, "Follow station"))
                 .on_disabled_hover_text("Set your position first (Settings > Station)");
-            if ui.button("Clear tracks").clicked() {
+            let any = { let sh = self.sh.borrow(); !sh.tracks.is_empty() || !sh.tracks.loose.is_empty() };
+            if crate::widgets::act_button(ui, "Clear tracks", any, "No tracks yet").clicked() {
                 self.sh.borrow_mut().tracks.clear();
                 self.selected = None;
             }

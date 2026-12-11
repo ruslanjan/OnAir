@@ -74,7 +74,7 @@ impl Panel for ActivatePanel {
             if ui.add_enabled(a.prog != Program::None && !a.refs.is_empty(), egui::Button::new(text)).clicked() {
                 a.start_utc = now;
             }
-            if ui.button("Stop").clicked() {
+            if crate::widgets::act_button(ui, "Stop", a.active() || !self.refs.is_empty(), "No activation is running").clicked() {
                 a = Activation::default();
                 self.refs.clear();
             }

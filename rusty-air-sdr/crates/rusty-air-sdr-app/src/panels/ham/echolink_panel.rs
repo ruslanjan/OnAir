@@ -239,7 +239,9 @@ impl Panel for EchoLinkPanel {
                 });
             ui.horizontal(|ui| {
                 let r = ui.text_edit_singleline(&mut self.chat_in);
-                if (ui.button("Send").clicked()
+                let can = self.client.is_some() && !self.chat_in.is_empty();
+                let why = if self.client.is_none() { "Connect first" } else { "Type a message first" };
+                if (crate::widgets::act_button(ui, "Send", can, why).clicked()
                     || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))))
                     && !self.chat_in.is_empty()
                     && let Some(cl) = &mut self.client

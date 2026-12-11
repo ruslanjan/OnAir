@@ -33,3 +33,18 @@ mod more_tests;
 mod ui_tests;
 #[cfg(test)]
 mod cleanup_tests;
+
+/// A button that acts on what a list or a state holds ("Clear", "Stop",
+/// "Send"): off while there is nothing to act on, and the hover text says
+/// why, so a click never does nothing without a word.
+pub fn act_button(ui: &mut egui::Ui, text: &str, can: bool, why_not: &str) -> egui::Response {
+    ui.add_enabled(can, egui::Button::new(text)).on_disabled_hover_text(why_not)
+}
+
+/// [`act_button`], small.
+pub fn act_small_button(ui: &mut egui::Ui, text: &str, can: bool, why_not: &str) -> egui::Response {
+    ui.add_enabled(can, egui::Button::new(text).small()).on_disabled_hover_text(why_not)
+}
+
+/// The hover text of a list button while the list is empty.
+pub const NOTHING_YET: &str = "Nothing here yet";

@@ -203,10 +203,10 @@ impl Panel for ChannelsPanel {
             });
             ui.label(RichText::new(format!("{} / {}", self.saved.set.open_count(), self.saved.set.channels().len())).weak())
                 .on_hover_text("Open / all. Channels open when the hunt or their receiver hears a signal and close after the hang. Solo plays only the soloed channels.");
-            if ui.button("Mute all").clicked() {
+            if crate::widgets::act_button(ui, "Mute all", self.saved.set.channels().iter().any(|c| !c.muted), "No channel to mute").clicked() {
                 self.saved.set.mute_all(true);
             }
-            if ui.button("Unmute all").clicked() {
+            if crate::widgets::act_button(ui, "Unmute all", self.saved.set.channels().iter().any(|c| c.muted), "No channel is muted").clicked() {
                 self.saved.set.mute_all(false);
             }
             ui.checkbox(&mut self.saved.from_hunt, "add the catches of the hunt");

@@ -103,7 +103,7 @@ impl Panel for SpotsPanel {
             ui.add(egui::TextEdit::singleline(&mut self.s.band).desired_width(50.0));
             ui.label("Mode");
             ui.add(egui::TextEdit::singleline(&mut self.s.mode).desired_width(50.0));
-            if ui.button("Clear").clicked() {
+            if crate::widgets::act_button(ui, "Clear", !self.book.rows().is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 self.book.clear();
             }
         });
@@ -194,7 +194,7 @@ impl Panel for AprsPanel {
                 format!("Messages ({})", self.board.messages.list().len()),
             );
             ui.label(format!("{} packets", self.board.packets));
-            if ui.button("Clear").clicked() {
+            if crate::widgets::act_button(ui, "Clear", self.board.packets > 0 || !self.board.stations.is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 self.board.clear();
             }
         });

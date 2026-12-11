@@ -331,11 +331,11 @@ impl Panel for ScannerPanel {
                 }
             }
             ui.horizontal(|ui| {
-                if ui.button("Copy as CSV").clicked() {
+                if crate::widgets::act_button(ui, "Copy as CSV", !self.hits.is_empty(), crate::widgets::NOTHING_YET).clicked() {
                     let v: Vec<HitRecord> = self.hits.iter().cloned().collect();
                     ui.ctx().copy_text(rusty_air_sdr_scan::hitlog::to_csv(&v));
                 }
-                if ui.button("Clear").clicked() {
+                if crate::widgets::act_button(ui, "Clear", !self.hits.is_empty(), crate::widgets::NOTHING_YET).clicked() {
                     self.hits.clear();
                 }
             });

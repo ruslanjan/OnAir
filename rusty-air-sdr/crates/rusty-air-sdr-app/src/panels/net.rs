@@ -87,7 +87,7 @@ fn token_edit(ui: &mut Ui, token: &mut String) {
     if ui.button("New").on_hover_text("Make a new random token").clicked() {
         *token = policy::new_token();
     }
-    if ui.button("Copy").clicked() {
+    if crate::widgets::act_button(ui, "Copy", !token.is_empty(), "No token yet: press New").clicked() {
         ui.ctx().copy_text(token.clone());
     }
 }
