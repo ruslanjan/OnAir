@@ -190,7 +190,8 @@ pub fn to_json(p: &Preset, include_location: bool) -> Value {
 /// dropped with a note in the second item. Err only when it is not a preset.
 pub fn from_json(j: &Value) -> Result<(Preset, String), String> {
     let o = j.as_object().ok_or("not a preset")?;
-    if o.get("format").and_then(Value::as_str) != Some("rusty-air-sdr-preset") {
+    // "onair-preset": the C++ OnAir SDR and this app before the rename
+    if !matches!(o.get("format").and_then(Value::as_str), Some("rusty-air-sdr-preset" | "onair-preset")) {
         return Err("not a RustyAirSDR preset file".into());
     }
     let mut notes = String::new();

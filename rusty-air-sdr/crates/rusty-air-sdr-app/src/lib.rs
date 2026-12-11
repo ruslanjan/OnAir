@@ -27,6 +27,7 @@ mod panels;
 mod prefs;
 mod receivers;
 mod settings;
+mod settings_load;
 mod shot;
 mod tour;
 mod weblink;

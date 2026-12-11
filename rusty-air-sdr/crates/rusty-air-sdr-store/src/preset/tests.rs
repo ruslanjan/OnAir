@@ -107,3 +107,12 @@ fn store_model_and_file() {
             .is_empty()
     );
 }
+
+#[test]
+fn files_saved_before_the_rename_still_read() {
+    let one = r#"{"format":"onair-preset","version":3,"name":"Old","mode":"fm","values":{"freqMhz":99.5}}"#;
+    assert_eq!(import_text(one).unwrap().0.name, "Old");
+    let mut j = Store::default().to_json();
+    j["format"] = "onair-presets".into();
+    assert!(Store::from_json(&j).is_ok());
+}
