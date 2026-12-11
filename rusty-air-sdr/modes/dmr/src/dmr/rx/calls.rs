@@ -221,8 +221,13 @@ impl DmrReceiver {
                 return;
             }
             Some(_) => {
+                // three embedded signalling fields of a superframe with the right LCSS: the reading is confirmed
                 if let Some(c) = &mut st.call {
                     c.emb_ok += 1;
+                    if c.emb_ok >= 3 {
+                        self.unchecked = 0;
+                        self.pol_sure = true;
+                    }
                 }
             }
             // the EMB did not decode: the burst is where bursts B..E of the superframe are, its fragment is kept
@@ -255,6 +260,7 @@ impl DmrReceiver {
                 };
             }
             if ok {
+                self.confirm_polarity();
                 let f = parse_full_lc(&lc);
                 self.embedded_lc(slot, &f);
             }

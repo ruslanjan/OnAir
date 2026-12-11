@@ -205,6 +205,25 @@ fn frequency_and_clock_offsets() {
     }
 }
 
+/// Transmitters on the air may key off right after the DEL: the carrier is seen to go before the last
+/// bytes of the block have come out of the demodulator (the off-air recording of the Signal
+/// Identification Wiki gave no block at all before this was handled).
+#[test]
+fn carrier_off_right_after_del() {
+    for (snr, min) in [(20.0, 1.0), (10.0, 0.9)] {
+        let (d, g, _) = run(
+            GenOptions {
+                tail_s: 0.0,
+                ..Default::default()
+            },
+            10.0,
+            snr,
+            4096,
+        );
+        check(&d, &g, 10.0, min);
+    }
+}
+
 #[test]
 fn block_size_independence() {
     let s = |block| {

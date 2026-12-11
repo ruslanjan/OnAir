@@ -31,6 +31,7 @@ impl DmrReceiver {
             self.bursts_bad += 1;
             return;
         }
+        self.confirm_polarity();
         let dst = if h.group {
             format!("TG {}", id_text(h.dst))
         } else {

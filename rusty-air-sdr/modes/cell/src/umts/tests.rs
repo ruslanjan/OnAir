@@ -40,6 +40,19 @@ fn offsets() {
 }
 
 #[test]
+fn carrier_beside_the_dial() {
+    // the dial 100 kHz below and 180 kHz above the carrier: far outside the +-7.5 kHz of the cell search
+    expect(&run(3.0, 100e3, 0.0, &[65536]), "100 kHz");
+    let r = run(3.0, -180e3, 5.0, &[65536]);
+    expect(&r, "-180 kHz");
+    let t = r.table("umts_cells").unwrap();
+    let cfo: f64 = t.rows.iter().find(|row| row[0] == "17").unwrap()[4]
+        .parse()
+        .unwrap();
+    assert!((cfo + 180e3).abs() < 500.0, "offset {cfo}");
+}
+
+#[test]
 fn block_sizes_same() {
     let a = run(5.0, 1000.0, 0.0, &[65536]).summaries();
     let b = run(5.0, 1000.0, 0.0, &[1, 37, 4096]).summaries();

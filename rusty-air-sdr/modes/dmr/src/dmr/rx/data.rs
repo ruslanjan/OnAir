@@ -167,6 +167,10 @@ impl DmrReceiver {
             DT_IDLE => {
                 if let Some((_, fixed)) = bptc(&pay) {
                     self.good(fixed);
+                    // an idle burst read without the soft decoder has passed its BPTC checks
+                    if bptc196_decode(&pay, &mut [0u8; 96]) >= 0 {
+                        self.confirm_polarity();
+                    }
                 }
                 self.end_by_data(slot);
             }
@@ -231,7 +235,7 @@ impl DmrReceiver {
                     let Some((info, fixed)) = bptc(&pay) else {
                         return self.bad();
                     };
-                    self.good(fixed);
+                    self.good_unchecked(fixed);
                     for (i, &b) in info.iter().enumerate() {
                         oct[i / 8] |= b << (7 - i % 8);
                     }
@@ -246,11 +250,11 @@ impl DmrReceiver {
                     if e < 0 {
                         return self.bad();
                     }
-                    self.good(e);
+                    self.good_unchecked(e);
                     oct[..18].copy_from_slice(&d18);
                 } else {
                     rate1_decode(&pay, &mut oct);
-                    self.good(0);
+                    self.good_unchecked(0);
                 }
                 let st = &mut self.slots[slot];
                 let Some(m) = &mut st.msg else { return };
@@ -286,13 +290,21 @@ impl DmrReceiver {
             }
             _ => {
                 if bptc(&pay).is_some() {
-                    self.good(0);
+                    self.good_unchecked(0);
                 }
             }
         }
     }
 
+    /// A burst that passed a check of its own (CRC, Reed-Solomon code).
     pub(super) fn good(&mut self, fixed: i32) {
+        self.good_unchecked(fixed);
+        self.confirm_polarity();
+    }
+
+    /// A burst that decoded, with no check that tells that it was read right (data blocks under the CRC of their
+    /// message, blocks of reserved kinds).
+    pub(super) fn good_unchecked(&mut self, fixed: i32) {
         self.bursts_ok += 1;
         self.bits_checked += 196;
         self.bits_fixed += fixed.max(0) as u64;
@@ -312,6 +324,8 @@ impl DmrReceiver {
     pub(super) fn bad_check(&mut self, info: &[u8; 96], fixed: i32) {
         if fixed == 0 && info.iter().any(|&b| b != 0) {
             self.bursts_marked += 1;
+            // its BPTC checks passed without a repair: the levels are read the right way round
+            self.confirm_polarity();
         } else {
             self.bad();
         }

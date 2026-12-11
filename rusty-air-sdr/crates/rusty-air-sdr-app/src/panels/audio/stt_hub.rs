@@ -121,7 +121,7 @@ impl SttSaved {
 }
 
 pub(super) fn models_dir() -> PathBuf {
-    home().join("RustyAirSDR").join("models")
+    user_dir().join("models")
 }
 
 /// True when a program name is a file, or is found in the PATH folders.
@@ -238,7 +238,7 @@ impl SttHub {
             let g = self.live();
             (g.cap_text, g.freq_hz)
         };
-        let dir = home().join("RustyAirSDR").join("captions");
+        let dir = user_dir().join("captions");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let p = dir.join(format!(
             "rustyairsdr_captions_{:.3}MHz_{}.{}",

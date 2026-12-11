@@ -16,7 +16,8 @@ const P2: [usize; 30] = [
     7, 22, 27, 17,
 ];
 
-/// gCRC16 = D16 + D12 + D5 + 1; the parity bits, lowest first as transmitted reversed (TS 25.212 4.2.1.2).
+/// gCRC16 = D16 + D12 + D5 + 1; the parity bits, lowest order first: the order in which they are sent, the reverse of
+/// the usual one (TS 25.212 4.2.1.2).
 fn crc16(b: &[u8]) -> [u8; 16] {
     let mut r: u32 = 0;
     for &x in b {
@@ -57,9 +58,7 @@ pub fn bch_encode(tb: &[u8]) -> Vec<u8> {
     let mut a = [0u8; BCH_BITS];
     a[..BCH_INFO].copy_from_slice(&tb[..BCH_INFO]);
     let par = crc16(&tb[..BCH_INFO]);
-    for i in 0..16 {
-        a[BCH_INFO + i] = par[15 - i];
-    }
+    a[BCH_INFO..BCH_INFO + 16].copy_from_slice(&par);
     let mut c = [0u8; 540];
     let mut s = 0u32;
     for i in 0..BCH_BITS {
@@ -134,7 +133,7 @@ pub fn bch_decode(soft: &[f32]) -> Option<[u8; BCH_INFO]> {
     let mut tb = [0u8; BCH_INFO];
     tb.copy_from_slice(&bits[..BCH_INFO]);
     let par = crc16(&tb);
-    if (0..16).all(|i| bits[BCH_INFO + i] == par[15 - i]) {
+    if (0..16).all(|i| bits[BCH_INFO + i] == par[i]) {
         Some(tb)
     } else {
         None
@@ -247,7 +246,7 @@ pub struct BchInfo {
 }
 
 /// Collects complete SIBs and their segments.
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct BchParser {
     seg: HashMap<i32, Vec<u8>>,
     seg_next: HashMap<i32, i32>,
@@ -452,6 +451,45 @@ impl BchParser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The channel bits of a block worked out from TS 25.212 step by step, apart from `bch_encode`.
+    #[test]
+    fn channel_bits_as_in_the_standard() {
+        let tb = make_mib(262, 7, 2);
+        // 4.2.1.1: the remainder of a(D) D^16 by D^16 + D^12 + D^5 + 1; p1 is its highest order
+        let mut rem = tb.clone();
+        rem.resize(BCH_INFO + 16, 0);
+        for i in 0..BCH_INFO {
+            if rem[i] != 0 {
+                for k in [0, 4, 11, 16] {
+                    rem[i + k] ^= 1;
+                }
+            }
+        }
+        // 4.2.1.2: attached as p16, p15, .. p1; 4.2.3.1: eight tail zeros, then G0 = 561 and G1 = 753 (octal)
+        let mut a = tb.clone();
+        a.extend(rem[BCH_INFO..].iter().rev());
+        a.resize(BCH_BITS, 0);
+        let at = |i: usize, d: usize| if i >= d { a[i - d] } else { 0 };
+        let coded: Vec<u8> = (0..BCH_BITS)
+            .flat_map(|i| {
+                [
+                    [0, 2, 3, 4, 8].iter().fold(0, |x, &d| x ^ at(i, d)),
+                    [0, 1, 2, 3, 5, 7, 8].iter().fold(0, |x, &d| x ^ at(i, d)),
+                ]
+            })
+            .collect();
+        // 4.2.5: two radio frames take the bits in turn; 4.2.11: 30 columns, permuted, read column by column
+        let mut want = Vec::new();
+        for f in 0..2 {
+            for col in P2 {
+                for row in 0..9 {
+                    want.push(coded[2 * (row * 30 + col) + f]);
+                }
+            }
+        }
+        assert_eq!(bch_encode(&tb), want);
+    }
 
     #[test]
     fn bch_round_trip() {

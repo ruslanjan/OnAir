@@ -128,8 +128,7 @@ fn word_levels(w: u64, n: usize) -> Vec<i8> {
 pub const NXDN_FSW: [i8; 10] = [-3, 1, -3, 3, -3, -3, 3, 3, -1, 3];
 pub const NXDN_FRAME: usize = 192;
 pub const DPMR_FS1: u64 = 0x57FF_5F75_D577;
-pub const DPMR_FS2: u64 = 0x5FF7D7;
-pub const DPMR_FS3: u64 = 0x7DFF_D5F5_5D5F;
+pub const DPMR_FS2: u64 = 0x5FF77D;
 pub const DPMR_FS4: u64 = 0xFD55_F5DF_7FDD;
 pub const DPMR_FRAME: usize = 192;
 pub const YSF_SYNC: u64 = 0xD4_71C9_634D;
@@ -204,7 +203,7 @@ fn rate_sets() -> &'static [RateSet] {
             two_level: false,
             period: NXDN_FRAME as i64,
         });
-        for w in [DPMR_FS1, DPMR_FS3, DPMR_FS4] {
+        for w in [DPMR_FS1, DPMR_FS4] {
             r2.pats.push(Pattern {
                 sys: Sys::Dpmr,
                 what: "dPMR frame sync",
