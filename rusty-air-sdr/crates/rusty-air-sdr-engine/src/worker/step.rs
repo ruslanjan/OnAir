@@ -124,6 +124,7 @@ impl Worker {
             self.spec_seq += 1;
             self.dirty = true;
             new_frame = true;
+            self.meter_frame();
         }
         if self.tap_mask.contains(TapMask::IQ)
             || (new_frame && self.tap_mask.contains(TapMask::SPECTRUM))
