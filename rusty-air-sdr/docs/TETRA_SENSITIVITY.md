@@ -29,6 +29,9 @@ its broadcast messages every second, so that number stays good while most blocks
 "Before" is the receiver at commit ba9d1664 (differential detection, one Viterbi pass), 60 s of signal per
 point, the same signal and noise for both.
 
+The sweep of [PERFORMANCE.md](PERFORMANCE.md) (`perf_curves --modes tetra --cpu-budget 30 --mode-secs 900`,
+240 s of signal, half of the 5 different messages): 2.5 dB before, 0.3 dB now.
+
 ## Blocks decoded and access assignments read, %
 
 | SNR, dB | Blocks before | Blocks now | Access assignment before | Access assignment now |
@@ -86,7 +89,7 @@ decoder on the same soft bits, 19 with the soft decoder.
   the iteration wins less on it, and half of them decode at about 1.6 dB. Below that the receiver may
   wait many seconds for the first one; after it the cell is known and the other blocks decode.
 - Processor time on this machine (one core, 72 kHz input): 5 % of real time before, 7 % now on a good
-  signal, about 13 % on a signal at the decoding limit, where most blocks go through the iteration.
+  signal, about 16 % on a signal at the decoding limit, where most blocks go through the iteration.
 - No off-air recording was used: none is in the repository. A recording of a real cell would show
   what adjacent carriers, the radio's filters and real multipath add.
 - Speech frames (traffic channel) use the coherent soft bits but not the iteration.

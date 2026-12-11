@@ -75,7 +75,7 @@ mod tests {
             .collect();
         // five bits wrong but weak: too many for the algebraic decoder
         for i in [1, 8, 13, 22, 27] {
-            l[i] = -0.1 * l[i];
+            l[i] *= -0.1;
         }
         assert_ne!(decode_aach(&l, scr), Some(aa));
         assert_eq!(decode_aach_soft(&l, scr), Some(aa));

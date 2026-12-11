@@ -82,6 +82,7 @@ impl Coherent {
     /// Forward and backward pass over the symbols `z`. `known[i]` is the step into symbol `i` when it is a training
     /// symbol; `prior` are soft bits of the steps into the symbols from `first` on. `exact`: sums of probabilities
     /// (the scale of `z` must be right), else the largest only.
+    #[allow(clippy::needless_range_loop)]
     fn passes(
         &mut self,
         z: &[Complex32],
@@ -205,6 +206,7 @@ impl Coherent {
 
     /// The symbols `r` of a slot (one sample each) against a phase reference. `w4` and `wd` are the half widths in
     /// symbols of the reference windows of the fourth-power and of the decision-directed pass.
+    #[allow(clippy::needless_range_loop)]
     pub(super) fn reference(
         &mut self,
         r: &[Complex32],
