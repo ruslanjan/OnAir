@@ -64,6 +64,16 @@ pub(super) fn grants(opcode: i32, a: u64) -> Vec<Grant> {
     .collect()
 }
 
+/// The grants of a manufacturer's TSBK: Motorola's patched group grant (0x02) and its update (0x03) have the standard
+/// layout of the group grant and its update.
+pub(super) fn vendor_grants(mfid: i32, opcode: i32, a: u64) -> Vec<Grant> {
+    match (mfid, opcode) {
+        (0x90, 0x02) => grants(0x00, a),
+        (0x90, 0x03) => grants(0x02, a),
+        _ => Vec::new(),
+    }
+}
+
 impl P25Receiver {
     /// Add the follower's fields of these grants to a decode.
     pub(super) fn grant_fields(&self, mut d: Decode, gs: &[Grant]) -> Decode {
@@ -90,13 +100,12 @@ impl P25Receiver {
                 format!("channel_id{sfx}"),
                 format!("{}-{}", (g.ch >> 12) & 15, g.ch & 0xFFF),
             );
-            let slots = i64::from(self.iden_slots[((g.ch >> 12) & 15) as usize]);
-            if slots > 1 {
-                d = d
-                    .field(format!("tdma{sfx}"), "yes")
-                    .field(format!("slot{sfx}"), (g.ch & 0xFFF) % slots);
-            }
-            if let Some(f) = self.freq_of(g.ch).filter(|f| *f > 0.0) {
+            if let Some((f, slot)) = self.freq_of(g.ch).filter(|(f, _)| *f > 0.0) {
+                if let Some(slot) = slot {
+                    d = d
+                        .field(format!("tdma{sfx}"), "yes")
+                        .field(format!("slot{sfx}"), slot);
+                }
                 d = d.field(format!("freq_hz{sfx}"), format!("{f:.0}"));
             }
         }
@@ -151,7 +160,7 @@ mod tests {
     #[test]
     fn freq_from_the_identifier_table() {
         let mut r = P25Receiver::new();
-        r.idens[1] = Some((851_006_250.0, 6_250.0));
+        r.idens[1] = Some((851_006_250.0, 6_250.0, 1));
         let d = r.grant_fields(
             Decode::new(super::super::super::ID, "x"),
             &grants(0x00, (0x1002u64 << 40) | (5 << 24)),
@@ -171,8 +180,7 @@ mod tests {
     #[test]
     fn tdma_channel_counts_slots() {
         let mut r = P25Receiver::new();
-        r.idens[2] = Some((851_012_500.0, 12_500.0));
-        r.iden_slots[2] = 2;
+        r.idens[2] = Some((851_012_500.0, 12_500.0, 2));
         r.site.wacn = 0xBEE00;
         r.site.sys = 0x123;
         // channel 2-7: carrier 3, slot 1
@@ -191,5 +199,13 @@ mod tests {
         assert_eq!(get("slot").as_deref(), Some("1"));
         assert_eq!(get("wacn").as_deref(), Some("BEE00"));
         assert_eq!(get("system").as_deref(), Some("123"));
+    }
+
+    #[test]
+    fn motorola_patched_group_grants() {
+        let a = (0x1123u64 << 40) | (500 << 24) | 4321;
+        assert_eq!(vendor_grants(0x90, 0x02, a), grants(0x00, a));
+        assert_eq!(vendor_grants(0x90, 0x03, a).len(), 2);
+        assert!(vendor_grants(0x90, 0x09, a).is_empty());
     }
 }

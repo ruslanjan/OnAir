@@ -72,9 +72,8 @@ pub struct P25Receiver {
     nac: Option<i32>,
     site: Site,
     adjacent: Vec<(i64, i64, i64, i64)>,
-    idens: [Option<(f64, f64)>; 16],
-    /// Voice slots per carrier of each identifier (2 for a phase 2 TDMA channel, from IDEN_UP_TDMA).
-    iden_slots: [u8; 16],
+    /// Per identifier: base Hz, spacing Hz, and the TDMA slots per carrier (1: FDMA).
+    idens: [Option<(f64, f64, u32)>; 16],
     recent_tsbk: Vec<(u64, u64)>,
     level_db: f32,
     snr_db: Option<f32>,
@@ -145,7 +144,6 @@ impl P25Receiver {
             site: Site::default(),
             adjacent: Vec::new(),
             idens: [None; 16],
-            iden_slots: [1; 16],
             recent_tsbk: Vec::new(),
             level_db: -120.0,
             snr_db: None,

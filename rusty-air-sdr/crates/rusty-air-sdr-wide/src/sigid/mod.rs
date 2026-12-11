@@ -25,6 +25,7 @@ use rusty_air_sdr_core::{Complex32, ModeId};
 use rustfft::FftPlanner;
 use std::f64::consts::PI;
 
+mod afsk;
 mod features;
 mod identify;
 mod psd;
@@ -32,6 +33,7 @@ mod score;
 mod text;
 mod verify;
 
+use afsk::{afsk_spacing, afsk_test};
 use features::{
     count_word, fsk_test, gate, ofdm_test, pi4_test, power_lines, related, smooth, snap,
 };
@@ -110,6 +112,8 @@ pub struct Features {
     pub ofdm_corr: f64,
     /// A 19 kHz pilot in the FM discriminator.
     pub fm_pilot: bool,
+    /// Audio FSK: the two tones on the FM carrier, Hz (0: none).
+    pub afsk_hz: [f64; 2],
 }
 
 /// One candidate.

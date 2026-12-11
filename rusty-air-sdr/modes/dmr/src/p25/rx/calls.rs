@@ -81,11 +81,13 @@ impl P25Receiver {
         self.dirty = true;
     }
 
-    pub(super) fn freq_of(&self, ch: i64) -> Option<f64> {
-        let id = ((ch >> 12) & 15) as usize;
-        let (base, spacing) = self.idens[id]?;
-        // a TDMA channel number counts the slots: the carrier is the number over the slots per carrier
-        Some(base + ((ch & 0xFFF) / i64::from(self.iden_slots[id].max(1))) as f64 * spacing)
+    /// The frequency of a channel number and, on a TDMA (phase 2) carrier, its slot. A TDMA identifier counts
+    /// slots, not carriers: channel 2654 of a two-slot identifier is slot 0 of carrier 1327 (TIA-102.AABC).
+    pub(super) fn freq_of(&self, ch: i64) -> Option<(f64, Option<u32>)> {
+        let (base, spacing, slots) = self.idens[((ch >> 12) & 15) as usize]?;
+        let n = (ch & 0xFFF) as u32;
+        let s = slots.max(1);
+        Some((base + f64::from(n / s) * spacing, (s > 1).then_some(n % s)))
     }
 
     pub(super) fn chan(&self, ch: i64) -> String {
@@ -93,16 +95,33 @@ impl P25Receiver {
         let n = channel_text(ch as i32, &mut b);
         let t = String::from_utf8_lossy(&b[..n]).into_owned();
         match self.freq_of(ch) {
-            Some(f) => format!("{t} ({:.5} MHz)", f / 1e6),
+            Some((f, None)) => format!("{t} ({:.5} MHz)", f / 1e6),
+            Some((f, Some(slot))) => format!("{t} ({:.5} MHz TDMA slot {slot}, phase 2)", f / 1e6),
             None => t,
         }
     }
 
+    /// A group voice grant (0x00, and Motorola's patched group grant): source, talkgroup, channel.
+    fn group_grant(&self, a: u64, name: &str) -> (String, u64, u64, String) {
+        let (ch, tg, src) = ((a >> 40) & 0xFFFF, (a >> 24) & 0xFFFF, a & 0xFF_FFFF);
+        let chan = self.chan(ch as i64);
+        let enc = if (a >> 56) & 0x40 != 0 { ", encrypted" } else { "" };
+        (format!("{name} {src} -> TG {tg} on channel {chan}{enc}"), src, tg, chan)
+    }
+
+    /// A grant update (0x02, and Motorola's patched one): two talkgroups and their channels.
+    fn grant_update(&self, a: u64, name: &str) -> String {
+        let (c1, g1, c2, g2) = ((a >> 48) & 0xFFFF, (a >> 32) & 0xFFFF, (a >> 16) & 0xFFFF, a & 0xFFFF);
+        format!("{name} TG {g1} on {}, TG {g2} on {}", self.chan(c1 as i64), self.chan(c2 as i64))
+    }
+
     pub(super) fn tsbk(&mut self, t: &Tsbk, nac: i32) {
         let now = self.ring.n;
-        let key = (u64::from(t.opcode as u8) << 56) ^ t.args ^ (u64::from(t.mfid as u8) << 48);
+        // the synchronisation broadcast (phase 2 slot timing) changes every time: one line per 10 s is enough
+        let args = if t.opcode == 0x30 && t.mfid <= 1 { 0 } else { t.args };
+        let key = (u64::from(t.opcode as u8) << 56) ^ args ^ (u64::from(t.mfid as u8) << 48);
         let standard = t.mfid == 0 || t.mfid == 1;
-        let grants = if standard { grant::grants(t.opcode, t.args) } else { Vec::new() };
+        let grants = if standard { grant::grants(t.opcode, t.args) } else { grant::vendor_grants(t.mfid, t.opcode, t.args) };
         // a grant comes again sooner: the follower retries a call it could not take on its repeat
         let window = if grants.is_empty() { 10 * 48_000 } else { grant::GRANT_REPEAT };
         self.recent_tsbk.retain(|&(_, at)| now - at < 10 * 48_000);
@@ -115,13 +134,28 @@ impl P25Receiver {
             self.recent_tsbk.remove(0);
         }
         let a = t.args;
-        let name = cstr(opcode_name(t.opcode));
+        let name = match cstr(opcode_name(t.opcode)) {
+            "TSBK" => other_name(t.opcode),
+            n => n,
+        };
         let base = |s: String| {
             Decode::new(super::super::ID, s)
                 .field("nac", format!("{nac:03X}"))
                 .field("opcode", format!("0x{:02X}", t.opcode))
                 .field("mfid", t.mfid)
         };
+        if t.mfid == 0x90 && matches!(t.opcode, 0x02 | 0x03) {
+            // Motorola: a voice grant to a patched group (supergroup), laid out as the standard grant (update)
+            let d = if t.opcode == 0x02 {
+                let (text, src, tg, chan) = self.group_grant(a, "MOT_GRG_CN_GRANT");
+                base(text).field("source", src).field("talkgroup", tg).field("channel", chan)
+            } else {
+                base(self.grant_update(a, "MOT_GRG_CN_GRANT_UPDT"))
+            };
+            let d = self.grant_fields(d, &grants);
+            self.emit(d);
+            return;
+        }
         if t.mfid != 0 && t.mfid != 1 {
             let d = base(format!(
                 "TSBK manufacturer 0x{:02X} opcode 0x{:02X}: {:016X}",
@@ -132,16 +166,8 @@ impl P25Receiver {
         }
         let d = match t.opcode {
             0x00 => {
-                let (ch, tg, src) = ((a >> 40) & 0xFFFF, (a >> 24) & 0xFFFF, a & 0xFF_FFFF);
-                let opts = a >> 56;
-                base(format!(
-                    "{name} {src} -> TG {tg} on channel {}{}",
-                    self.chan(ch as i64),
-                    if opts & 0x40 != 0 { ", encrypted" } else { "" }
-                ))
-                .field("source", src)
-                .field("talkgroup", tg)
-                .field("channel", self.chan(ch as i64))
+                let (text, src, tg, chan) = self.group_grant(a, name);
+                base(text).field("source", src).field("talkgroup", tg).field("channel", chan)
             }
             0x04 => {
                 let (ch, dst, src) = ((a >> 48) & 0xFFFF, (a >> 24) & 0xFF_FFFF, a & 0xFF_FFFF);
@@ -152,19 +178,7 @@ impl P25Receiver {
                 .field("source", src)
                 .field("destination", dst)
             }
-            0x02 => {
-                let (c1, g1, c2, g2) = (
-                    (a >> 48) & 0xFFFF,
-                    (a >> 32) & 0xFFFF,
-                    (a >> 16) & 0xFFFF,
-                    a & 0xFFFF,
-                );
-                base(format!(
-                    "{name} TG {g1} on {}, TG {g2} on {}",
-                    self.chan(c1 as i64),
-                    self.chan(c2 as i64)
-                ))
-            }
+            0x02 => base(self.grant_update(a, name)),
             0x34 | 0x3D | 0x33 => {
                 let id = ((a >> 60) & 15) as usize;
                 let base_hz = (a & 0xFFFF_FFFF) as f64 * 5.0;
@@ -180,16 +194,14 @@ impl P25Receiver {
                         * (toff & 0x1FFF) as f64
                         * spacing
                 };
-                self.idens[id] = Some((base_hz, spacing));
-                // IDEN_UP_TDMA: the channel type gives the slots per carrier (TIA-102.AABC, as OP25)
-                self.iden_slots[id] = if t.opcode == 0x33 {
-                    [1, 1, 1, 2, 4, 2].get(((a >> 56) & 15) as usize).copied().unwrap_or(1)
-                } else {
-                    1
-                };
+                // IDEN_UP_TDMA: the channel type gives the slots per carrier (as OP25's table)
+                const SLOTS: [u32; 6] = [1, 1, 1, 2, 4, 2];
+                let slots = if t.opcode == 0x33 { SLOTS.get(((a >> 56) & 15) as usize).copied().unwrap_or(1) } else { 1 };
+                self.idens[id] = Some((base_hz, spacing, slots));
                 self.dirty = true;
+                let tdma = if slots > 1 { format!(", TDMA {slots} slots (phase 2)") } else { String::new() };
                 base(format!(
-                    "{name} {id}: base {:.5} MHz, spacing {:.2} kHz, transmit offset {:+.3} MHz",
+                    "{name} {id}: base {:.5} MHz, spacing {:.2} kHz, transmit offset {:+.3} MHz{tdma}",
                     base_hz / 1e6,
                     spacing / 1e3,
                     off / 1e6
@@ -259,6 +271,16 @@ impl P25Receiver {
                     if g.opts & 0x40 != 0 { ", encrypted" } else { "" }
                 ))
             }
+            0x39 => {
+                // secondary control channels: RFSS, site, two channels, each followed by its service class
+                let (c1, c2) = ((a >> 32) & 0xFFFF, (a >> 8) & 0xFFFF);
+                let mut s = format!("{name} {}", self.chan(c1 as i64));
+                if c2 != 0 && c2 != c1 {
+                    s.push_str(&format!(", {}", self.chan(c2 as i64)));
+                }
+                base(s)
+            }
+            _ if name != "TSBK" => base(format!("{name}: {a:016X}")),
             _ => base(format!("TSBK opcode 0x{:02X}: {:016X}", t.opcode, a)),
         };
         let d = if grants.is_empty() { d } else { self.grant_fields(d, &grants) };
@@ -352,5 +374,74 @@ impl P25Receiver {
 
     pub fn counts(&self) -> (u64, u64) {
         (self.frames_ok, self.frames_bad)
+    }
+}
+
+/// Names of the outbound TSBKs that `opcode_name` does not know (TIA-102.AABC), "TSBK" for the rest.
+fn other_name(op: i32) -> &'static str {
+    match op {
+        0x03 => "GRP_V_CH_GRANT_UPDT_EXP",
+        0x05 => "UU_ANS_REQ",
+        0x06 => "UU_V_CH_GRANT_UPDT",
+        0x08 => "TELE_INT_CH_GRANT",
+        0x14 => "SN_DATA_CHN_GNT",
+        0x16 => "SNDCP_DATA_CH_ANN_EXP",
+        0x20 => "ACK_RSP_FNE",
+        0x27 => "DENY_RSP",
+        0x28 => "GRP_AFF_RSP",
+        0x29 => "SCCB_EXP",
+        0x2C => "U_REG_RSP",
+        0x2F => "U_DE_REG_ACK",
+        0x30 => "SYNC_BCST",
+        0x33 => "IDEN_UP_TDMA",
+        0x35 => "TIME_DATE_ANN",
+        0x38 => "SYS_SRV_BCST",
+        0x39 => "SCCB",
+        _ => "TSBK",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tsbk(rx: &mut P25Receiver, mfid: i32, opcode: i32, args: u64) -> String {
+        let t = Tsbk { last: true, prot: false, opcode, mfid, args };
+        rx.tsbk(&t, 0x123);
+        rx.out.pop().map(|d| d.summary).unwrap_or_default()
+    }
+
+    #[test]
+    fn tdma_channels_count_slots() {
+        let mut rx = P25Receiver::new();
+        // IDEN_UP_TDMA 6: channel type 3 (two slots), spacing 50 kHz (400 x 125 Hz), base 380.0125 MHz
+        let iden = (6u64 << 60) | (3 << 56) | (400 << 32) | (380_012_500 / 5);
+        let s = tsbk(&mut rx, 0, 0x33, iden);
+        assert!(s.starts_with("IDEN_UP_TDMA 6: base 380.01250 MHz, spacing 50.00 kHz"), "{s}");
+        assert!(s.ends_with("TDMA 2 slots (phase 2)"), "{s}");
+        // channel 6-2655: carrier 1327, slot 1
+        let (f, slot) = rx.freq_of(0x6000 | 2655).unwrap();
+        assert!((f - (380.0125e6 + 1327.0 * 50e3)).abs() < 1.0);
+        assert_eq!(slot, Some(1));
+        // a grant on it says so
+        let g = tsbk(&mut rx, 0, 0x00, (0x6A5Fu64 << 40) | (77 << 24) | 1234);
+        assert!(g.contains("6-2655 (446.36250 MHz TDMA slot 1, phase 2)"), "{g}");
+    }
+
+    #[test]
+    fn motorola_patch_grant_is_a_call() {
+        let mut rx = P25Receiver::new();
+        let t = Tsbk { last: true, prot: false, opcode: 0x02, mfid: 0x90, args: (0x1072u64 << 40) | (500 << 24) | 4321 };
+        rx.tsbk(&t, 0x123);
+        let d = rx.out.pop().unwrap();
+        assert_eq!(d.summary, "MOT_GRG_CN_GRANT 4321 -> TG 500 on channel 1-114");
+        assert!(d.fields.iter().any(|(k, v)| k == "talkgroup" && v == "500"), "{:?}", d.fields);
+    }
+
+    #[test]
+    fn sync_broadcast_once_per_ten_seconds() {
+        let mut rx = P25Receiver::new();
+        assert!(tsbk(&mut rx, 0, 0x30, 1).starts_with("SYNC_BCST"));
+        assert_eq!(tsbk(&mut rx, 0, 0x30, 2), "");
     }
 }
