@@ -33,6 +33,7 @@ use std::time::Duration;
 
 mod audio;
 mod deps;
+pub mod margin;
 mod detail;
 pub mod tap;
 #[cfg(test)]
@@ -224,6 +225,10 @@ pub struct Snapshot {
     pub status: RxStatus,
     /// The status of the tuned receiver as it gave it.
     pub receiver_status: RxStatus,
+    /// The decode margin of the tuned mode: the dB to spare over the SNR
+    /// that the mode needs (None: the mode has no known threshold, or
+    /// there is no SNR to compare).
+    pub margin: Option<margin::Margin>,
     /// Decodes since the last start, from all paths: the receiver, the
     /// second mode and the injected ones (whole span, other threads).
     pub decodes: u64,

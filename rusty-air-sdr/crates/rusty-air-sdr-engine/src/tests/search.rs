@@ -111,3 +111,21 @@ fn no_search_on_a_live_radio_or_when_off() {
         assert_eq!(s.station_search, search);
     }
 }
+
+#[test]
+fn the_margin_is_the_channel_snr_over_the_threshold() {
+    use crate::margin::SnrSource;
+    let e = fm_engine(false, STATION, false);
+    // The station has the power 0.09; the noise of the source is uniform,
+    // +-0.025 on each part: 4.2e-4 in 2.4 MHz, 3.5e-5 in the 200 kHz of
+    // the channel. That is 34 dB.
+    let s = wait_for(&e, 20.0, |s| s.margin.is_some_and(|m| !m.below_noise && (m.snr_db - 34.1).abs() < 2.0));
+    let m = s.margin.unwrap();
+    assert_eq!(m.source, SnrSource::Channel);
+    let th = rusty_air_sdr_modes::margin::threshold(ModeId("fm")).expect("FM broadcast has a threshold");
+    assert!((m.margin_db - (m.snr_db - th.required_db)).abs() < 1e-3 && m.margin_db > 10.0, "{m:?}");
+    // tuned to an empty part of the band: no signal, a margin far below 0
+    assert!(e.send(Command::SetOffset(400_000.0)));
+    let s = wait_for(&e, 20.0, |s| (s.offset - 400_000.0).abs() < 1.0 && s.margin.is_some_and(|m| m.source == SnrSource::Channel && m.margin_db < -5.0));
+    assert!(s.margin.is_some_and(|m| m.snr_db < 0.0), "{:?}", s.margin);
+}

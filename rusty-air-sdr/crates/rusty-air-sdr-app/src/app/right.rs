@@ -177,6 +177,9 @@ impl RustyAirSdrApp {
             Tab::Tables => self.tables.ui(ui, &tables),
             Tab::Calls => self.calls.ui(ui),
             Tab::Receiver => {
+                if snap.running {
+                    crate::widgets::margin::section(ui, snap.margin.as_ref(), mode);
+                }
                 let band = self.band();
                 let (lo, hi) = self.channel_band();
                 let cx = ReceiverCtx {

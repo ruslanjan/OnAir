@@ -22,6 +22,7 @@
 //! `docs/BUILD_FEATURES.md`.
 
 mod extra;
+pub mod margin;
 pub mod registry;
 
 pub mod acars;

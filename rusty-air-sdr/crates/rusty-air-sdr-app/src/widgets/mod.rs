@@ -12,6 +12,7 @@ mod plugins;
 pub mod decodes;
 pub mod freq_entry;
 pub mod icons;
+pub mod margin;
 pub mod mode_picker;
 pub mod outputs;
 pub mod radio_settings;
