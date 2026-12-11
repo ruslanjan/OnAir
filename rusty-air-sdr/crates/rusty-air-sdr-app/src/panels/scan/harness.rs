@@ -61,7 +61,7 @@ impl Rig {
 pub(super) fn harness(rig: Rig) -> Harness<'static, Rig> {
     Harness::builder()
         .with_size(egui::vec2(1400.0, 900.0))
-        .with_max_steps(8)
+        .with_max_steps(60)
         .with_accessibility_check(false)
         .build_ui_state(|ui, rig: &mut Rig| rig.frame(ui), rig)
 }
