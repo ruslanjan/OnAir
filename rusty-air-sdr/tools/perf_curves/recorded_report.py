@@ -34,7 +34,6 @@ NOT_DECODED = [
     ("GSM_downlink_BCCH.zip", "gsmr", "no cell found"),
     ("Inmarsat-C_TDM_EGC_IQ.zip", "inmarsat_c", "frames decode (station and frame number shown), but the recording holds no message to count"),
     ("Inmarst_Aero_10500_Bd_OQPSK_IQ.zip", "inmarsat_aero", "no channel in sync"),
-    ("Link-11_CLEW.zip", "link_11_clew", "waiting: no message"),
     ("E084_radiosonde_raw.zip", "radiosonde", "searching (not a sonde type that the receiver knows)"),
     ("13.56MHz_RFID_roomlock.zip", "nfc_rfid_13_56_mhz", "no frame"),
     ("125kHz_RFID_doorlock.zip", "em4100", "carrier found, no tag read"),
@@ -49,7 +48,6 @@ NOT_DECODED = [
     ("Epirbsignal.zip", "cospas_sarsat_406_mhz", "no beacon decoded from the one burst"),
     ("MFSKIQ.zip", "mfsk", "no text"),
     ("SSTV_Scottie_1_LSB.7z", "sstv", "no picture started"),
-    ("Taxi_trunk.zip", "mpt1327_trunking", "searching for a control channel: no code word"),
 ]
 
 

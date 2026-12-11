@@ -7,7 +7,6 @@
 {"archive": "GSM_downlink_BCCH.zip", "mode": "gsmr", "name": "GSM-R", "what": "no cell found"},
 {"archive": "Inmarsat-C_TDM_EGC_IQ.zip", "mode": "inmarsat_c", "name": "Inmarsat-C", "what": "frames decode (station and frame number shown), but the recording holds no message to count"},
 {"archive": "Inmarst_Aero_10500_Bd_OQPSK_IQ.zip", "mode": "inmarsat_aero", "name": "Inmarsat Aero", "what": "no channel in sync"},
-{"archive": "Link-11_CLEW.zip", "mode": "link_11_clew", "name": "Link 11 CLEW", "what": "waiting: no message"},
 {"archive": "E084_radiosonde_raw.zip", "mode": "radiosonde", "name": "Radiosonde", "what": "searching (not a sonde type that the receiver knows)"},
 {"archive": "13.56MHz_RFID_roomlock.zip", "mode": "nfc_rfid_13_56_mhz", "name": "NFC / RFID 13.56 MHz", "what": "no frame"},
 {"archive": "125kHz_RFID_doorlock.zip", "mode": "em4100", "name": "EM4100 LF RFID (125 kHz)", "what": "carrier found, no tag read"},
@@ -21,6 +20,5 @@
 {"archive": "Ggak_l2_baseband.zip", "mode": "arktika_m_ggak", "name": "Arktika-M GGAK", "what": "no frame"},
 {"archive": "Epirbsignal.zip", "mode": "cospas_sarsat_406_mhz", "name": "COSPAS-SARSAT 406 MHz", "what": "no beacon decoded from the one burst"},
 {"archive": "MFSKIQ.zip", "mode": "mfsk", "name": "MFSK", "what": "no text"},
-{"archive": "SSTV_Scottie_1_LSB.7z", "mode": "sstv", "name": "SSTV", "what": "no picture started"},
-{"archive": "Taxi_trunk.zip", "mode": "mpt1327_trunking", "name": "MPT1327 trunking", "what": "searching for a control channel: no code word"}
+{"archive": "SSTV_Scottie_1_LSB.7z", "mode": "sstv", "name": "SSTV", "what": "no picture started"}
 ]

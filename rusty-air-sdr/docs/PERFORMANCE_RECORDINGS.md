@@ -18,7 +18,7 @@ The recordings are not in this repository; `tools/perf_curves/recordings.py` dow
   a large number says that the receiver leans on something only its own test signal has.
 - A recording is short and holds what it holds: a handful of messages, often of different strength. The
   curves have steps, and a 50 % point from under ten decodes is good to a few dB.
-- 25 recordings measured; 0 more decode but give no curve; 24 recordings of signals that the app has a mode for gave nothing to count.
+- 26 recordings measured; 0 more decode but give no curve; 22 recordings of signals that the app has a mode for gave nothing to count.
 
 ## Thresholds
 
@@ -37,6 +37,7 @@ The recordings are not in this repository; `tools/perf_curves/recordings.py` dow
 | FLEX 929.613 MHz | FLEX (`flex`) | 45 | 50.5 | 7.4 | 26.7 | 0.3 | +7.1 |  |
 | GOES-17 CDA | GOES CDA (`goes_cda`) | 210 | 6.1 | 2.8 | 3.4 | 2.3 | +0.5 | the recording is close to the threshold already: its own noise counts, and that estimate is rough |
 | GOES-17 HRIT | GOES HRIT (`goes_hrit`) | 5 |  | 4.7 | 8.5 | -1.6 | +6.3 | own noise of the recording not visible: the SNR is of the added noise alone |
+| Link-11 CLEW | Link 11 CLEW (`link_11_clew`) | 1 | 47.0 | 19.0 | 23.2 | 8.6 |  | only 1 decode in the recording |
 | NB-IoT | NB-IoT cells (`nbiot`) | 1 | 20.7 | -15.0 | -14.2 |  |  | only 1 decode in the recording |
 | NFC | NFC / RFID 13.56 MHz (`nfc_rfid_13_56_mhz`) | 10 | 20.6 | 19.1 | 20.1 | 23.7 |  | the recording is 250 kHz wide, the mode takes 2400 kHz: the SNR is not comparable with the test signal's; the recording is close to the threshold already: its own noise counts, and that estimate is rough |
 | NXDN48 | NXDN (`nxdn`) | 1 | 18.9 | 7.2 | 8.4 | 5.2 |  | only 1 decode in the recording |
@@ -66,7 +67,6 @@ and make no decodes.
 | GSM_downlink_BCCH.zip | GSM-R (`gsmr`) | no cell found |
 | Inmarsat-C_TDM_EGC_IQ.zip | Inmarsat-C (`inmarsat_c`) | frames decode (station and frame number shown), but the recording holds no message to count |
 | Inmarst_Aero_10500_Bd_OQPSK_IQ.zip | Inmarsat Aero (`inmarsat_aero`) | no channel in sync |
-| Link-11_CLEW.zip | Link 11 CLEW (`link_11_clew`) | waiting: no message |
 | E084_radiosonde_raw.zip | Radiosonde (`radiosonde`) | searching (not a sonde type that the receiver knows) |
 | 13.56MHz_RFID_roomlock.zip | NFC / RFID 13.56 MHz (`nfc_rfid_13_56_mhz`) | no frame |
 | 125kHz_RFID_doorlock.zip | EM4100 LF RFID (125 kHz) (`em4100`) | carrier found, no tag read |
@@ -81,7 +81,6 @@ and make no decodes.
 | Epirbsignal.zip | COSPAS-SARSAT 406 MHz (`cospas_sarsat_406_mhz`) | no beacon decoded from the one burst |
 | MFSKIQ.zip | MFSK (`mfsk`) | no text |
 | SSTV_Scottie_1_LSB.7z | SSTV (`sstv`) | no picture started |
-| Taxi_trunk.zip | MPT1327 trunking (`mpt1327_trunking`) | searching for a control channel: no code word |
 
 ## Measure again
 

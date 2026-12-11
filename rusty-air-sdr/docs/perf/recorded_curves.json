@@ -434,5 +434,19 @@
 {"recording": "VDL2", "mode": "vdl2", "snr_db": 18.4, "added_snr_db": 22.0, "fraction": 1.0, "fit": 1.0, "trials": 1},
 {"recording": "VDL2", "mode": "vdl2", "snr_db": 20.13, "added_snr_db": 28.0, "fraction": 1.0, "fit": 1.0, "trials": 1},
 {"recording": "VDL2", "mode": "vdl2", "snr_db": 20.69, "added_snr_db": 34.0, "fraction": 1.0, "fit": 1.0, "trials": 1},
-{"recording": "VDL2", "mode": "vdl2", "snr_db": 20.85, "added_snr_db": 40.0, "fraction": 1.0, "fit": 1.0, "trials": 1}
+{"recording": "VDL2", "mode": "vdl2", "snr_db": 20.85, "added_snr_db": 40.0, "fraction": 1.0, "fit": 1.0, "trials": 1},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": -8.0, "added_snr_db": -8.0, "fraction": 0.0, "fit": 0.0, "trials": 1},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": -2.0, "added_snr_db": -2.0, "fraction": 0.0, "fit": 0.0, "trials": 1},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 4.0, "added_snr_db": 4.0, "fraction": 0.0, "fit": 0.0, "trials": 1},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 10.0, "added_snr_db": 10.0, "fraction": 0.0, "fit": 0.0, "trials": 1},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 16.0, "added_snr_db": 16.0, "fraction": 0.375, "fit": 0.3333, "trials": 8},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 17.0, "added_snr_db": 17.0, "fraction": 0.375, "fit": 0.3333, "trials": 8},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 17.99, "added_snr_db": 18.0, "fraction": 0.25, "fit": 0.3333, "trials": 8},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 18.99, "added_snr_db": 19.0, "fraction": 0.875, "fit": 0.5, "trials": 8},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 19.99, "added_snr_db": 20.0, "fraction": 0.25, "fit": 0.5, "trials": 8},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 20.99, "added_snr_db": 21.0, "fraction": 0.375, "fit": 0.5, "trials": 8},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 21.99, "added_snr_db": 22.0, "fraction": 0.875, "fit": 0.875, "trials": 8},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 27.95, "added_snr_db": 28.0, "fraction": 1.0, "fit": 1.0, "trials": 1},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 33.79, "added_snr_db": 34.0, "fraction": 1.0, "fit": 1.0, "trials": 1},
+{"recording": "Link-11 CLEW", "mode": "link_11_clew", "snr_db": 39.21, "added_snr_db": 40.0, "fraction": 1.0, "fit": 1.0, "trials": 1}
 ]

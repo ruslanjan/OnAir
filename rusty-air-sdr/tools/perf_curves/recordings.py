@@ -38,6 +38,7 @@ WIKI = "https://www.sigidwiki.com/wiki/Special:FilePath/"
 # (label, archive on the wiki, WAV inside it, mode id, offset of the wanted channel from the centre in Hz)
 RECORDINGS = [
     ("AIS", "AIS_IQ.zip", "AIS IQ.wav", "ais", 25000),
+    ("Link-11 CLEW", "Link-11_CLEW.zip", "Link-11 CLEW.wav", "link_11_clew", -1749),
     ("TETRA", "TETRA_IQ.zip", "TETRA IQ.wav", "tetra", 0),
     ("VDL2", "VDL-M2_IQ.zip", "VDL2 IQ.wav", "vdl2", 0),
     ("ERMES", "ERMES_IQ.zip", "ERMES IQ.wav", "ermes", 0),
