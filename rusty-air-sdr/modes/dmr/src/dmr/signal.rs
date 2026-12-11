@@ -409,7 +409,12 @@ impl Generator for DmrGen {
             while self.modu.queued() < 4096 {
                 self.frame();
             }
-            done += self.modu.read(&mut out[done..]);
+            let n = self.modu.read(&mut out[done..]);
+            if n == 0 {
+                // the read position is at the end of what is queued (the queue can be a sample or two over the mark)
+                self.frame();
+            }
+            done += n;
         }
         let _ = RATE48;
     }

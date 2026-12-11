@@ -97,7 +97,7 @@ Based on OnAir by Kristijonas Adomaitis - https://on-air.dev
 
 | Mode | Full decode at | Notes |
 |---|---|---|
-| DMR | 9 dB | Decodes are partial at 7 dB. No wrong decodes at 3 dB. Direct mode is tested too. |
+| DMR | 7 dB | At 5 dB with the carrier 1 kHz off the calls, the message and the CSBK decode. No wrong decodes at 3 dB. Direct mode is tested too. |
 | P25 | 10 dB | No wrong decodes at 3 dB. |
 | TETRA | 6 dB (passes at 5) | The clean case has 0 bad blocks. No wrong decodes at 2 dB. |
 | auto, synthetic NXDN 96/48, dPMR, Fusion, D-STAR | 8 dB (passes at 6) | |

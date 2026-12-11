@@ -205,6 +205,11 @@ impl DmrReceiver {
         }
     }
 
+    /// How far the carrier tracking has moved the receiver from the centre of the channel (Hz).
+    pub fn carrier_offset_hz(&self) -> f64 {
+        self.front.offset()
+    }
+
     /// Bursts decoded and failed (for the tests and the status).
     pub fn counts(&self) -> (u64, u64, u64) {
         (self.bursts_ok, self.bursts_bad, self.fec_fixed)
