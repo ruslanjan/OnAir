@@ -277,6 +277,7 @@ impl RustyAirSdrApp {
             self.calls.scope(self.snap.running, self.snap.mode, self.snap.center + self.snap.offset);
             self.calls.push(&d);
             self.decode_count += d.len() as u64;
+            self.decodes.log.set_cap(self.s.prefs.decode_rows());
             self.decodes.log.extend(d);
             self.text.push(t);
         } else if had_engine {

@@ -40,6 +40,7 @@ mod gallery_io;
 #[cfg(test)]
 mod gallery_tests;
 mod history;
+mod history_export;
 mod memories;
 mod memory_star;
 mod presets;
@@ -51,6 +52,7 @@ use backups::*;
 use bandplans::*;
 use frequencies::FrequenciesPanel;
 use history::*;
+use history_export::HistFormat;
 use memories::*;
 use presets::*;
 

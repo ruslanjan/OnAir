@@ -140,10 +140,11 @@ impl RustyAirSdrApp {
             }
             // a receiver that does not count its frames: the decodes it gave since the mode was chosen
             ui.label(format!("decodes {}", st.decodes.max(self.decode_count)));
-            if snap.dropped > 0 || self.decodes.log.dropped > 0 {
+            // rows that leave the Decodes table are not lost (History keeps them): not counted here
+            if snap.dropped > 0 {
                 ui.separator();
-                ui.colored_label(ui.visuals().warn_fg_color, format!("dropped {}", snap.dropped + self.decodes.log.dropped))
-                    .on_hover_text("Blocks or decodes dropped because a consumer was slow, or old rows dropped from the table");
+                ui.colored_label(ui.visuals().warn_fg_color, format!("dropped {}", snap.dropped))
+                    .on_hover_text("Blocks or decodes dropped because a consumer was slow");
             }
             if snap.finished {
                 ui.separator();

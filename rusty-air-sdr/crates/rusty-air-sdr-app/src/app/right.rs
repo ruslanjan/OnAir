@@ -154,7 +154,12 @@ impl RustyAirSdrApp {
         });
         ui.separator();
         match self.tab {
-            Tab::Decodes => self.decodes.ui(ui),
+            Tab::Decodes => {
+                self.decodes.ui(ui);
+                if std::mem::take(&mut self.decodes.open_history) {
+                    self.s.open_panels.insert("store_history".to_owned());
+                }
+            }
             Tab::Params => {
                 // Simple / Advanced: only where the choice changes what is shown
                 if snap.params.len() > SIMPLE_PARAMS {
