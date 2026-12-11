@@ -56,6 +56,47 @@ fn weak_bpsk31_and_offsets() {
     );
 }
 
+/// Signals that only the slow carrier detect opens: 8 dB in the baud rate (BPSK31) and 9 dB (QPSK31, which needed
+/// 13 dB before the decoder's fit opened the DCD).
+#[test]
+fn weak_signals_open_the_slow_dcd() {
+    for (m, snr, seed) in [(Modulation::Bpsk31, 8.0, 11), (Modulation::Qpsk31, 9.0, 12)] {
+        let s = PskSignal {
+            offset_hz: 1217.3,
+            mode: m,
+            snr_db: snr,
+            text: "CQ CQ DE LY2ABC LY2ABC PSE K\nCQ CQ DE LY2ABC LY2ABC PSE K\n".into(),
+            start_sec: 2.0,
+            ..PskSignal::default()
+        };
+        let mut rx = PskReceiver::new();
+        rx.set_mode(m);
+        let c = run(&mut rx, vec![s], 40.0, 4096, seed);
+        assert!(
+            c.all_text().contains("DE LY2ABC LY2ABC"),
+            "{m:?}: {:?}",
+            c.channel_text()
+        );
+    }
+}
+
+/// A decoder put on a frequency with only noise prints next to nothing, in every modulation.
+#[test]
+fn a_decoder_on_noise_stays_quiet() {
+    for m in [Modulation::Bpsk31, Modulation::Qpsk31, Modulation::Qpsk63] {
+        let mut rx = PskReceiver::new();
+        rx.set_mode(m);
+        rx.set_param("focus", "1500").unwrap();
+        let c = run(&mut rx, Vec::new(), 120.0, 4096, 13);
+        let n = c.all_text().chars().filter(|c| !c.is_whitespace()).count();
+        assert!(
+            n <= 8,
+            "{m:?}: {n} characters from noise: {:?}",
+            c.channel_text()
+        );
+    }
+}
+
 #[test]
 fn qpsk_and_fast_modes() {
     for (m, snr) in [

@@ -49,7 +49,7 @@ compare the receivers with each other, with theory and with themselves after a c
 | Amateur - Text Modes | FSQ | `fsq` | 3800 | -3.5 | -2.8 | 32.3 | only 11 decodes in the clean signal |
 | Amateur - Text Modes | IFKP | `ifkp` | 3800 | -3.2 | -2.3 | 32.6 |  |
 | Amateur - Text Modes | SITOR | `sitor` | 3000 | -1.8 | -0.2 | 33.0 | only 9 decodes in the clean signal |
-| Amateur - Text Modes | PSK31 | `psk31` | 3800 | -0.5 | 6.6 | 35.3 |  |
+| Amateur - Text Modes | PSK31 | `psk31` | 3800 | -0.6 | 6.6 | 35.2 | four stations of 14 to 20 dB: see [PSK_SENSITIVITY.md](PSK_SENSITIVITY.md) for one signal |
 | Amateur - Text Modes | MT63 | `mt63` | 3800 | -0.4 | 0.9 | 35.4 |  |
 | Amateur - Text Modes | CW | `cw` | 14000 | 3.2 | 12.2 | 44.7 | only 5 decodes in the clean signal; wide transition: the test signal has parts of different strength or kind |
 | Amateur - Voice & Packet | LoRa APRS | `lora_aprs` | 125000 | -21.6 | -20.3 | 29.4 |  |
