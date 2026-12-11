@@ -164,3 +164,74 @@ fn bad_input_and_noise() {
     assert!(rx.set_param("noise_filter", "false").is_ok());
     assert!(rx.set_param("noise_filter", "x").is_err());
 }
+
+#[test]
+fn tuned_beside_the_signal_no_vis() {
+    // 250 Hz off either way: the sync pulses are at 1450 or 950 Hz, black at 1750 or 1250 Hz
+    for off in [250.0, -250.0, 180.0, -120.0] {
+        let mut g = SstvGen::new(15, false, off, 0.0);
+        let mut rx = SstvReceiver::new();
+        let r = run(
+            &mut g,
+            &mut rx,
+            &Opt {
+                seconds: 16.0,
+                snr_db: Some(15.0),
+                ..Default::default()
+            },
+        );
+        let (err, sum) =
+            picture_error(&r.out, 15, true).unwrap_or_else(|| panic!("no picture at {off} Hz"));
+        assert!(sum.contains("Robot 12 B&W"), "{off} Hz: {sum}");
+        assert!(err < 25.0, "{off} Hz: error {err}: {sum}");
+        let d = r.out.iter().flat_map(|o| o.decodes.iter()).next().unwrap();
+        let got: f64 = d
+            .fields
+            .iter()
+            .find(|(k, _)| k == "offset_hz")
+            .unwrap()
+            .1
+            .parse()
+            .unwrap();
+        assert!((got - off).abs() < 25.0, "{off} Hz: measured {got}");
+    }
+}
+
+#[test]
+fn samples_lost_on_the_way() {
+    // a receiver or a recording that drops samples: the lines come 5 ms and then 11 ms early, and 8 ms late
+    for mode in [15, 4] {
+        let sp = &table()[mode];
+        let secs = sp.total_lines as f64 * sp.line_ms / 1e3 + 3.0;
+        let mut g = SstvGen::new(mode, false, 30.0, 0.0);
+        let mut iq = vec![Complex32::default(); (secs * 12000.0) as usize];
+        g.generate(&mut iq);
+        let at = |part: f64| (part * sp.total_lines as f64 * sp.line_ms * 12.0) as usize;
+        iq.drain(at(0.7)..at(0.7) + 132);
+        let quiet = vec![Complex32::default(); 96];
+        iq.splice(at(0.45)..at(0.45), quiet);
+        iq.drain(at(0.2)..at(0.2) + 60);
+        let mut rx = SstvReceiver::new();
+        let mut out = Vec::new();
+        for c in iq.chunks(4096) {
+            let mut o = RxOutput::default();
+            rx.process(c, &mut o);
+            out.push(o);
+        }
+        let decodes: Vec<_> = out.iter().flat_map(|o| o.decodes.iter()).collect();
+        assert_eq!(
+            decodes.len(),
+            1,
+            "{}: {:?}",
+            sp.name,
+            decodes.iter().map(|d| &d.summary).collect::<Vec<_>>()
+        );
+        // one picture, complete; the few lines at each jump are displaced, the rest is in place
+        let (err, sum) = picture_error(&out, mode, true).expect("no complete picture");
+        assert!(
+            sum.contains(&format!("{} of {} lines", sp.height, sp.height)),
+            "{sum}"
+        );
+        assert!(err < 12.0, "{}: error {err}", sp.name);
+    }
+}

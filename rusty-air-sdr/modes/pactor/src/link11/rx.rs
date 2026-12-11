@@ -16,6 +16,9 @@ impl Link11Rx {
             dop_sum: 0.0,
             dop_n: 0,
             dop: 0.0,
+            tune: 0.0,
+            tune_ok: 0.0,
+            fft: rustfft::FftPlanner::new().plan_fft_forward(SEARCH_N),
             last_dop: Cd::default(),
             have_last_dop: false,
             pre_start: 0,
@@ -42,8 +45,9 @@ impl Link11Rx {
     pub fn messages(&self) -> u64 {
         self.n_msg
     }
+    /// Where the Doppler tone is, from 605 Hz: the tuning error and the Doppler shift together.
     pub fn doppler(&self) -> f64 {
-        self.dop
+        self.tune + self.dop
     }
 
     /// DFT of [start, start + len) at f, referred to absolute time (a steady tone keeps its phase between windows).
@@ -137,15 +141,23 @@ impl Link11Rx {
     }
 
     pub(super) fn hop(&mut self) {
-        let (ed, es, em, en) = self.energies(
-            self.pos,
-            FAST_W,
-            if self.state == 1 { self.dop } else { 0.0 },
-        );
-        let floor = en.max(1e-12);
+        let at = |rx: &Self| {
+            rx.energies(
+                rx.pos,
+                FAST_W,
+                rx.tune + if rx.state == 1 { rx.dop } else { 0.0 },
+            )
+        };
+        let (mut ed, mut es, mut em, mut en) = at(self);
+        let mut floor = en.max(1e-12);
         if self.state == 0 {
             // the Doppler tone alone decides each hop: a window across a turn-over of the sync tone holds little of it
-            let pre = ed > 8.0 * floor && em < 0.2 * ed;
+            let mut pre = ed > 8.0 * floor && em < 0.2 * ed;
+            if !pre && self.pre_hops == 0 && self.search_tune() {
+                (ed, es, em, en) = at(self);
+                floor = en.max(1e-12);
+                pre = ed > 8.0 * floor && em < 0.2 * ed;
+            }
             if pre {
                 if self.pre_hops == 0 {
                     self.pre_start = self.pos;
@@ -158,7 +170,7 @@ impl Link11Rx {
                 if es > 8.0 * floor && em < 0.2 * es {
                     self.sync_seen += 1;
                 }
-                let d = self.dft(DOPPLER, self.pos, FAST_W);
+                let d = self.dft(DOPPLER + self.tune, self.pos, FAST_W);
                 if self.have_last_dop {
                     self.dop_sum += (d * self.last_dop.conj()).arg();
                     self.dop_n += 1;
@@ -172,10 +184,12 @@ impl Link11Rx {
                         0.0
                     };
                     self.state = 1;
+                    self.tune_ok = self.tune;
                     self.event("preamble (Doppler and sync tones)".into());
                 }
             } else {
                 self.pre_hops = 0;
+                self.tune = self.tune_ok;
             }
             return;
         }
@@ -188,7 +202,7 @@ impl Link11Rx {
             self.state = 0;
             self.pre_hops = 0;
         } else if self.pre_hops < 1000 {
-            let d = self.dft(DOPPLER, self.pos, FAST_W);
+            let d = self.dft(DOPPLER + self.tune, self.pos, FAST_W);
             if self.have_last_dop {
                 self.dop_sum += (d * self.last_dop.conj()).arg();
                 self.dop_n += 1;
@@ -211,8 +225,8 @@ impl Link11Rx {
                 break;
             }
             for k in 0..TONES {
-                let x1 = self.dft(data_tone(k) + self.dop, w1, FAST_W);
-                let x2 = self.dft(data_tone(k) + self.dop, w2, FAST_W);
+                let x1 = self.dft(data_tone(k) + self.tune + self.dop, w1, FAST_W);
+                let x2 = self.dft(data_tone(k) + self.tune + self.dop, w2, FAST_W);
                 num += (x1 * x2.conj()).re;
                 den += x1.norm() * x2.norm();
             }
@@ -254,7 +268,7 @@ impl Link11Rx {
         let f = if bf { FAST_F } else { SLOW_F };
         self.msg = Link11Msg {
             fast: bf,
-            doppler_hz: self.dop,
+            doppler_hz: self.tune + self.dop,
             start_sec: self.pre_start as f64 / FS,
             preamble_frames: ((self.b0 - self.pre_start) as f64 / f as f64).round() as i32,
             ..Link11Msg::default()
@@ -266,20 +280,21 @@ impl Link11Rx {
         let mut xs = [Cd::default(); TONES + 1];
         let mut em = 0.0;
         for k in 0..TONES {
-            xs[k] = self.dft(data_tone(k) + self.dop, ws, w);
+            xs[k] = self.dft(data_tone(k) + self.tune + self.dop, ws, w);
             em += xs[k].norm_sqr();
         }
-        xs[TONES] = self.dft(DOPPLER + self.dop, ws, w);
+        xs[TONES] = self.dft(DOPPLER + self.tune + self.dop, ws, w);
         em /= TONES as f64;
-        let en = NOISE_HZ
+        let en = FRAME_NOISE_HZ
             .iter()
-            .map(|&f| self.dft(f + self.dop, ws, w).norm_sqr())
+            .map(|&f| self.dft(f + self.tune + self.dop, ws, w).norm_sqr())
             .sum::<f64>()
-            / 4.0;
+            / FRAME_NOISE_HZ.len() as f64;
         if self.frame == 0 {
             self.ref_em = em;
         }
-        let low = em < 0.15 * self.ref_em;
+        // the end: the tones fall far below the first frame, or (a message that started weak) to the noise between them
+        let low = em < 0.15 * self.ref_em || em < 2.5 * en;
         self.low_run = if low { self.low_run + 1 } else { 0 };
         if self.low_run >= 2 || self.frame > 20_000 {
             self.finish();
@@ -366,8 +381,14 @@ impl Link11Receiver {
 }
 
 pub(super) fn msg_line(m: &Link11Msg) -> String {
+    // more than the Doppler shift of any aircraft on HF: the receiver was not tuned to the dial frequency
+    let tone = if m.doppler_hz.abs() > 60.0 {
+        format!("tones {:+.0} Hz from the dial frequency", m.doppler_hz)
+    } else {
+        format!("Doppler tone {:+.1} Hz", m.doppler_hz)
+    };
     format!(
-        "Link 11 message: {} frames, {} data frames, {:.2} s, Doppler tone {:+.1} Hz, phase changes at {:.0} deg",
+        "Link 11 message: {} frames, {} data frames, {:.2} s, {tone}, phase changes at {:.0} deg",
         if m.fast {
             "fast (13.33 ms)"
         } else {
@@ -375,7 +396,6 @@ pub(super) fn msg_line(m: &Link11Msg) -> String {
         },
         m.frames,
         m.duration_sec,
-        m.doppler_hz,
         m.offset_deg
     )
 }

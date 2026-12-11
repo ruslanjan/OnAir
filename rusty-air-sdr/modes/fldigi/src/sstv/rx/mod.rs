@@ -3,8 +3,9 @@
 //! SSTV decoder (core/src/hfdig/hfdig_sstv.cpp). The 8 kHz audio is mixed down by 1900 Hz, low-passed and turned into an
 //! unwrapped phase kept in a ring: any mean frequency over any stretch of time is one subtraction. Idle: the VIS header
 //! state machine on the 4 ms mean frequency, and a log of 1200 Hz pulses (five at the line period of a mode start it without
-//! a header). Receiving: each line's sync pulse is searched near where the previous ones predict it; a straight line through
-//! the line starts gives the slant; a line is cut into pixels when its time has passed. Picture filter: a 7-pixel Wiener
+//! a header; the log is kept for several tuning errors, so a signal up to 300 Hz off starts too). Receiving: each line's sync
+//! pulse is searched near where the previous ones predict it; a straight line through the line starts gives the slant; when
+//! the pulses are lost and come back at another place (samples lost on the way) the line starts follow them; a line is cut into pixels when its time has passed. Picture filter: a 7-pixel Wiener
 //! filter along each line with the tone noise measured on the sync pulses, then a 3x3 Wiener (Lee) filter with the noise of
 //! each colour measured on the picture (median |Laplacian|), clicks replaced by the median on very noisy pictures.
 
@@ -19,6 +20,8 @@ const LOWPASS_HZ: f64 = 950.0;
 const RING: usize = 1 << 17;
 const BOX: u64 = 32;
 const LAP_BINS: usize = 1024;
+
+use pulses::{GUESSES, PulseLog};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Vs {
@@ -92,11 +95,9 @@ pub struct SstvDecoder {
     edge1: f64,
     edge2: f64,
     edge3: f64,
-    in_pulse: bool,
-    run_start: u64,
-    events: Vec<f64>,
-    /// Lengths (samples) of the pulses in `events`.
-    pulse_lens: Vec<f64>,
+    /// The 1200 Hz pulses seen, one log for each guess of the tuning error (`GUESSES`); while a picture is received only
+    /// the first is kept, at the tuning error of the picture.
+    pulses: Vec<PulseLog>,
     rx: Rx,
     pub active: bool,
     pulse_hold_until: u64,
@@ -113,5 +114,6 @@ impl Default for SstvDecoder {
     }
 }
 
+mod pulses;
 mod sstv_decoder;
 mod sstv_decoder_measure_noise;
