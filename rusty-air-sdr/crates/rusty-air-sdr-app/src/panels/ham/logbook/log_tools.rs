@@ -92,7 +92,7 @@ impl LogPanel {
             {
                 let call = self.book.qsos().iter().rev().find(|q| !q.my_call.is_empty()).map(|q| q.my_call.clone()).unwrap_or_default();
                 let text = cabrillo_all(self.book.qsos(), &call, &self.s.my_grid);
-                self.save_job = Job::start(move || saved(p, text));
+                self.export_job = Job::start(move || saved(p, text));
             }
             ui.separator();
             egui::ComboBox::from_id_salt("ham_qsl_src").selected_text(QslSource::ALL[self.qsl_src.min(2)].name()).show_ui(ui, |ui| {

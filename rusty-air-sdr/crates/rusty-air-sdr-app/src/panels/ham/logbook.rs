@@ -31,8 +31,9 @@ pub(super) struct LogPanel {
     book: Logbook,
     loaded: bool,
     load_job: Job<Result<Logbook, String>>,
-    /// Writes the log or an export; Ok carries what to tell the user ("" for the autosave).
-    save_job: Job<Result<String, String>>,
+    save_job: Job<Result<(), String>>,
+    /// An export (ADIF, Cabrillo): its own job, so neither it nor the autosave loses its note.
+    export_job: Job<Result<String, String>>,
     dirty: bool,
     status: String,
     tab: LogTab,
@@ -63,6 +64,7 @@ impl LogPanel {
             loaded: false,
             load_job: Job::none(),
             save_job: Job::none(),
+            export_job: Job::none(),
             dirty: false,
             status: String::new(),
             tab: LogTab::Log,
@@ -103,7 +105,7 @@ impl LogPanel {
         }
         let text = self.book.export_adif();
         let path = PathBuf::from(&self.s.path);
-        self.save_job = Job::start(move || write_atomic(path, text).map(|()| String::new()));
+        self.save_job = Job::start(move || write_atomic(path, text));
         self.dirty = false;
     }
 
@@ -352,13 +354,12 @@ impl Panel for LogPanel {
                 Err(e) => self.status = format!("Cannot open the log: {e}"),
             }
         }
-        match self.save_job.poll() {
-            Some(Err(e)) => {
-                self.status = format!("Cannot save the log: {e}");
-                self.dirty = true;
-            }
-            Some(Ok(note)) if !note.is_empty() => self.status = note,
-            _ => {}
+        if let Some(Err(e)) = self.save_job.poll() {
+            self.status = format!("Cannot save the log: {e}");
+            self.dirty = true;
+        }
+        if let Some(r) = self.export_job.poll() {
+            self.status = r.unwrap_or_else(|e| format!("Cannot export: {e}"));
         }
         self.take_inbox();
         if self.dirty && !self.load_job.running() {
@@ -408,7 +409,7 @@ impl Panel for LogPanel {
                 && let Some(p) = save_file("Export ADIF", "rusty-air-sdr-export.adi")
             {
                 let text = self.book.export_some(&self.hits);
-                self.save_job = Job::start(move || saved(p, text));
+                self.export_job = Job::start(move || saved(p, text));
             }
             ui.label("My grid");
             ui.add(egui::TextEdit::singleline(&mut self.s.my_grid).desired_width(60.0));

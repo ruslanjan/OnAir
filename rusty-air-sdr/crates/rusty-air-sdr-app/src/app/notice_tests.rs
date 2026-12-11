@@ -47,33 +47,29 @@ fn look_again_says_what_it_found() {
     }
     assert!(!has_text(&h, "Looked again"));
     h.get_by_label("Look again").click();
-    for _ in 0..100 {
+    // a real look on USB: slow on some machines
+    assert!(wait_for(&mut h, "Looked again"), "no note after Look again");
+}
+
+/// Frames until `part` shows, up to a minute of real time.
+fn wait_for(h: &mut Harness<'static, State>, part: &str) -> bool {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while std::time::Instant::now() < end {
         h.run_steps(1);
-        if has_text(&h, "Looked again") {
-            return;
+        if has_text(h, part) {
+            return true;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    panic!("no note after Look again");
+    false
 }
 
 #[test]
 fn an_export_of_the_memories_says_where() {
-    let dir = std::env::temp_dir().join(format!("rusty-air-sdr-notice-{}", std::process::id()));
-    // the dialog of the tests writes into this folder
-    // SAFETY: the tests of this crate read this variable only in the file dialog
-    unsafe { std::env::set_var(crate::filedlg::FILES_DIR_ENV, &dir) };
+    // the file dialog of the tests writes into the files folder of the run (test_dirs)
     let mut h = harness();
     h.state_mut().0.open_panel("store_memories");
     h.run_steps(3);
     h.get_by_label("Export...").click();
-    for _ in 0..100 {
-        h.run_steps(1);
-        if has_text(&h, "saved ") {
-            let _ = std::fs::remove_dir_all(&dir);
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    panic!("no note after Export");
+    assert!(wait_for(&mut h, "saved "), "no note after Export");
 }

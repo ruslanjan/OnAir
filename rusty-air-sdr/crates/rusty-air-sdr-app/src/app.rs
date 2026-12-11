@@ -254,6 +254,8 @@ impl RustyAirSdrApp {
     /// Receiver `rx_id`; the receivers after the first keep their settings
     /// under their own keys (`rx_key`).
     pub fn with_id(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>, opts: Options, rx_id: u8) -> Self {
+        #[cfg(test)]
+        crate::test_dirs::isolate();
         let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
         let saved = match (&shot, storage) {
@@ -443,8 +445,8 @@ impl eframe::App for RustyAirSdrApp {
             self.lessons_ui(&ctx);
         }
         self.tour_ui(&ctx);
-        // a copy or a save that shows nothing else gets a note at the bottom
-        crate::notice::ui(&ctx);
+        // a copy or a save that shows nothing else gets a note above the bottom bars
+        crate::notice::ui(&ctx, if self.mobile.on { 84.0 } else { 60.0 });
 
         self.sync();
 

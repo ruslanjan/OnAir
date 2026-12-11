@@ -21,6 +21,8 @@ pub(super) struct MemoriesPanel {
     region: String,
     pub(super) status: String,
     job: Option<Receiver<Result<String, String>>>,
+    /// The job writes an export (its note is shown), not the autosave.
+    job_is_export: bool,
     dirty: bool,
     recent: recent::Recent,
 }
@@ -43,6 +45,7 @@ impl MemoriesPanel {
             region: String::new(),
             status: String::new(),
             job: None,
+            job_is_export: false,
             dirty: false,
             recent: Default::default(),
         }
@@ -76,6 +79,7 @@ impl MemoriesPanel {
         let lists = self.lists.to_json();
         let (p1, p2) = (self.path("memories.json"), self.path("memory-lists.json"));
         self.job = Some(write_later(p1, json.into_bytes()));
+        self.job_is_export = false;
         let _ = write_later(p2, lists.into_bytes());
     }
 
@@ -122,6 +126,7 @@ impl MemoriesPanel {
         };
         let text = listfmt::write_list(self.bank().all(), f);
         self.job = Some(write_later(path, text.into_bytes()));
+        self.job_is_export = true;
     }
 }
 
@@ -144,8 +149,8 @@ impl Panel for MemoriesPanel {
         cx.requests.starred = Some(self.starred(cx.center + cx.offset, cx.mode.as_str()));
         if let Some(r) = poll(&mut self.job) {
             match r {
-                // the autosave says nothing; an export of the same name does
-                Ok(m) if m == format!("saved {}", self.path("memories.json").display()) => {}
+                // the autosave says nothing; an export does
+                Ok(_) if !self.job_is_export => {}
                 Ok(m) => self.status = m,
                 Err(e) => self.status = e,
             }

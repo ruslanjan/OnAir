@@ -27,8 +27,10 @@ pub fn current(ctx: &Context) -> Option<String> {
     ctx.data(|d| d.get_temp::<(String, f64)>(key())).filter(|(_, t)| now - t < SHOW_S).map(|(s, _)| s)
 }
 
-/// Draw the note; call once a frame after everything else.
-pub fn ui(ctx: &Context) {
+/// Draw the note `gap` above the bottom of the window: above the status
+/// and receiver bars, or the tab bar of the phone layout, over the lower
+/// edge of the waterfall. Call once a frame after everything else.
+pub fn ui(ctx: &Context, gap: f32) {
     let copied = ctx.output(|o| o.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(t) if !t.is_empty())));
     if copied {
         show(ctx, "Copied to the clipboard");
@@ -39,7 +41,7 @@ pub fn ui(ctx: &Context) {
         .order(egui::Order::Tooltip)
         .interactable(false)
         .pivot(egui::Align2::CENTER_BOTTOM)
-        .fixed_pos(egui::pos2(rect.center().x, rect.bottom() - 36.0))
+        .fixed_pos(egui::pos2(rect.center().x, rect.bottom() - gap))
         .show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
                 ui.label(text);
