@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 //! The TETRAPOL receiver (a port of `tetrapol_rx.cpp`): GMSK discriminator at 64 kHz with a slow frequency control, an early-late
-//! symbol loop, frame sync on three frame headers in a row with automatic polarity, the scrambling constant and the band coding
+//! symbol loop, symbol decisions through the intersymbol interference of BT 0.25 (`mlse`), frame sync on three frame headers
+//! in a row with automatic polarity, the scrambling constant and the band coding
 //! found by the frame CRCs, then data blocks, HDLC, signalling and the calls of a traffic channel. Voice frames are counted and
 //! never decoded; an encrypted call is only reported as encrypted.
 
@@ -10,7 +11,9 @@ use super::ID;
 use super::codec::*;
 use super::link::*;
 use crate::common::clean;
-use rusty_air_sdr_core::{Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut};
+use rusty_air_sdr_core::{
+    Complex32, Decode, Error, Param, Receiver, Result, RxOutput, RxStatus, TableOut,
+};
 use std::collections::{HashSet, VecDeque};
 use std::f64::consts::PI;
 
@@ -217,6 +220,8 @@ pub struct TetrapolRx {
     // bits and frames
     raw: Vec<u8>,
     rel: Vec<f32>,
+    /// The soft symbol behind each of `raw` (positive = mark), for `mlse`.
+    soft: Vec<f32>,
     scan: usize,
     sync: u8,
     frame_at: usize,
@@ -282,6 +287,8 @@ mod sig;
 
 mod frames;
 
+mod mlse;
+
 impl TetrapolRx {
     pub fn new() -> TetrapolRx {
         TetrapolRx {
@@ -305,6 +312,7 @@ impl TetrapolRx {
             n: 0,
             raw: Vec::new(),
             rel: Vec::new(),
+            soft: Vec::new(),
             scan: 0,
             sync: 0,
             frame_at: 0,

@@ -3,7 +3,10 @@
 # Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 """Turns the JSON lines of `perf_curves --recordings` into the report on off-air recordings.
 
-    python3 tools/perf_curves/recorded_report.py recorded.jsonl [more.jsonl ...] --out docs/perf
+    python3 tools/perf_curves/recorded_report.py recorded.jsonl [more.jsonl ...] --levels /tmp/sigid/levels.json --out docs/perf
+
+`--levels` (written by `recordings.py`) puts each message on its own SNR; without it the SNR of a recording is
+that of its mean level.
 
 Reads `modes.json` in the output folder (the test-signal thresholds, from `report.py`) and writes there:
     recorded.json          one row per recording: what it decodes, the thresholds, the test-signal threshold
@@ -66,7 +69,61 @@ def seen(snr, own):
     return -10.0 * math.log10(10 ** (-snr / 10.0) + 10 ** (-own / 10.0))
 
 
-def analyse(d, modes):
+def message_levels(d, lev):
+    """For each item of a recording: (its power against the power the sweep used, its own SNR in dB or None).
+
+    The level of a message is read from the level track (`recordings.py`) in the 200 ms before the end of the
+    block in which it first decoded: of the frames there that are within 20 dB of the strongest and 6 dB above
+    the recording's noise, the lower quartile, less the noise. Not the strongest frame: the recorder's AGC can
+    leave a burst 10 to 20 dB stronger in its first milliseconds than in the rest of it (the AIS recording does).
+    None when the recording has no track or the sweep no item positions."""
+    items, at = d.get("items") or [], d.get("item_at") or []
+    if not lev or not items or len(at) != len(items) or not lev.get("track"):
+        return None
+    rate, secs, ref, floor, tr = d["sample_rate"], lev["secs"], lev["power"], lev["floor"], lev["track"]
+    out = []
+    for a in at:
+        if a is None:
+            return None
+        end = min(len(tr), int(a / rate / secs) + 1)
+        window = tr[max(0, end - int(0.2 / secs)):end] or tr[-1:]
+        on = sorted(v for v in window if v >= max(window) / 100 and v >= 4 * floor) or [max(window)]
+        p = on[len(on) // 4] - floor
+        # no burst in the window (a receiver that decodes long after the signal): no level to read
+        if p <= 0 or (floor > 0 and p < 2 * floor):
+            return None
+        out.append((p / ref, 10.0 * math.log10(p / floor) if floor > 0 else None))
+    return out
+
+
+def per_message(d, levels, added):
+    """The decode fraction against the SNR of each message itself: each item's curve moved to the SNR that
+    its own level gives, and the curves averaged. Gives (SNRs, fractions, (weakest, strongest) own SNR)."""
+    pts = {p["snr_db"]: p for p in d["coarse"]}
+    pts.update({p["snr_db"]: p for p in d["points"]})
+    curves = []
+    for i, (rel, own) in enumerate(levels):
+        xs = [seen(x + 10.0 * math.log10(rel), own) for x in added]
+        ys = isotonic([min(1.0, pts[x]["each"][i]) for x in added], [pts[x]["trials"] for x in added])
+        curves.append((xs, ys))
+    lo = min(c[0][0] for c in curves)
+    hi = max(c[0][-1] for c in curves)
+    grid = [lo + 0.25 * k for k in range(int((hi - lo) / 0.25) + 1)]
+
+    def at(xs, ys, g):
+        if g <= xs[0]:
+            return ys[0]
+        for k in range(1, len(xs)):
+            if g <= xs[k]:
+                return ys[k - 1] + (ys[k] - ys[k - 1]) * (g - xs[k - 1]) / max(xs[k] - xs[k - 1], 1e-9)
+        return ys[-1]
+
+    frac = isotonic([sum(at(xs, ys, g) for xs, ys in curves) / len(curves) for g in grid], [1] * len(grid))
+    owns = [o for _, o in levels if o is not None]
+    return grid, frac, ((min(owns), max(owns)) if owns else None)
+
+
+def analyse(d, modes, lev=None):
     own = d.get("recorded_snr_db")
     test = modes.get(d["mode"], {})
     row = {
@@ -91,8 +148,18 @@ def analyse(d, modes):
         notes.append("no threshold found")
     else:
         row["measured"] = True
+        # only where the 50 % point is compared with the test signal's: enough messages, a recording as wide as the mode
+        levels = message_levels(d, lev) if row["clean_items"] >= 4 and not d.get("recording_note") else None
+        cx, cy = xs, fit
+        if levels:
+            cx, cy, span = per_message(d, levels, added)
+            row["per_message"] = True
+            if span and span[1] - span[0] >= 3.0:
+                notes.append(f"messages from {span[0]:.0f} to {span[1]:.0f} dB own SNR, each measured at its own level")
+            else:
+                notes.append("each message measured at its own level")
         for key, level in (("snr50", 0.5), ("snr90", 0.9)):
-            v = crossing(xs, fit, level)
+            v = crossing(cx, cy, level)
             row[key] = None if v is None else round(v, 1)
         v = crossing(added, fit, 0.5)
         row["added50"] = None if v is None else round(v, 1)
@@ -137,7 +204,13 @@ def markdown(rows, modes):
         "",
         "- **SNR** is in the channel width of the mode, as in PERFORMANCE.md, and is the SNR that the receiver sees:",
         "  the added noise together with the noise that the recording already has. That own noise is an estimate from",
-        "  the spectrum of the recording (\"own SNR\"); where it cannot be seen, the SNR is of the added noise alone.",
+        "  the spectrum of the recording (\"own SNR\"): in the pauses of a signal that has them, else beside the channel;",
+        "  where it cannot be seen, the SNR is of the added noise alone.",
+        "- **each message at its own level**: a recording often holds several stations of different strength. Where the",
+        "  rows say so, each message's curve is put on the SNR of that message (its level where it was decoded), and the",
+        "  curves are averaged: a recording of a strong and a weak ship is not read as a receiver that needs the",
+        "  strong ship's level. The level is the steady part of a burst, not the first milliseconds where a",
+        "  recorder's AGC may still be catching up.",
         "- **against the test signal**: the 50 % point on the recording less the 50 % point on the generated signal.",
         "  A real transmitter, a real receiver filter and frequency error cost something, so a few dB is expected;",
         "  a large number says that the receiver leans on something only its own test signal has.",
@@ -177,7 +250,7 @@ def markdown(rows, modes):
         "```text",
         "python3 tools/perf_curves/recordings.py --dir /tmp/sigid",
         "cargo run --profile ci -p rusty-air-sdr-cli --example perf_curves -- --recordings /tmp/sigid/list.tsv --out recorded.jsonl",
-        "python3 tools/perf_curves/recorded_report.py recorded.jsonl --out docs/perf",
+        "python3 tools/perf_curves/recorded_report.py recorded.jsonl --levels /tmp/sigid/levels.json --out docs/perf",
         "```",
         "",
     ]
@@ -188,13 +261,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--levels", help="levels.json of recordings.py: measure each message at its own level")
     ap.add_argument("--update", action="store_true", help="keep the rows of the output folder for recordings that are not in the inputs")
     args = ap.parse_args()
+    lev = {}
+    if args.levels:
+        with open(args.levels, encoding="utf-8") as f:
+            lev = json.load(f)
     with open(os.path.join(args.out, "modes.json"), encoding="utf-8") as f:
         modes = {m["mode"]: m for m in json.load(f)}
     rows, curves = [], []
     for d in load(args.inputs):
-        row, curve = analyse(d, modes)
+        row, curve = analyse(d, modes, lev.get(d["recording"]))
         rows.append(row)
         curves += curve
     if args.update:

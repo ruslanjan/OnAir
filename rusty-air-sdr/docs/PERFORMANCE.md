@@ -242,7 +242,7 @@ The same sweep on off-air recordings is in [PERFORMANCE_RECORDINGS.md](PERFORMAN
 | Two-way Radio | MPT1327 trunking | `mpt1327_trunking` | 12500 | 4.7 | 6.1 | 45.7 |  |
 | Two-way Radio | NXDN | `nxdn` | 12500 | 5.2 | 7.4 | 46.2 |  |
 | Two-way Radio | P25 Phase 2 | `p25_phase_2` | 12500 | 5.5 | 7.5 | 46.5 |  |
-| Two-way Radio | TETRAPOL | `tetrapol` | 12500 | 5.8 | 6.7 | 46.8 | only 6 decodes in the clean signal; sweep cut short by the time limit |
+| Two-way Radio | TETRAPOL | `tetrapol` | 12500 | 4.7 | 5.6 | 45.7 | only 6 decodes in the clean signal |
 | Two-way Radio | P25 | `p25` | 12500 | 6.1 | 8.1 | 47.1 |  |
 | Two-way Radio | EDACS trunking | `edacs_trunking` | 25000 | 6.6 | 8.4 | 50.6 |  |
 | Two-way Radio | dPMR / PMR446 | `dpmr_pmr446` | 6250 | 6.8 | 8.4 | 44.8 |  |
