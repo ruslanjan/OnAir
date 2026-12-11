@@ -11,7 +11,7 @@
 //! side, and the carrier offset is taken out first so that the narrow ones
 //! stay centred.
 
-use super::demod::{AUDIO_RATE, AfskMulti};
+use super::demod::{AUDIO_RATE, AfskMulti, SLICER_GAINS};
 use rusty_air_sdr_core::Complex32;
 use rusty_air_sdr_dsp::fir::lowpass_taps;
 use rusty_air_sdr_dsp::{ComplexFir, DcBlocker};
@@ -34,17 +34,16 @@ pub const AFC_DELAY: usize = 2880;
 const RECT_LEN: usize = 48;
 const HANN_LEN: usize = 80;
 
+/// Slicers on the Hann correlator: the middle one and the two outer ones.
+const HANN_GAINS: [f32; 3] = [1.0, 0.5, 2.0];
+
 /// The branches: -6 dB point and transition width of the channel filter (Hz),
-/// slicers on the 48-sample correlator, and whether there is a Hann one too.
-/// The narrow one is the best for 2 to 3.5 kHz of deviation, the others take
-/// over above. Every slicer that fails on a damaged frame is one more chance
-/// in 65536 of a wrong frame with a good FCS, so there are no more of them
-/// than earn their place: ten, which give about as many bad-FCS frames as the
-/// twelve of the receiver before (more of them gave under 0.1 dB).
-pub const BRANCHES: [(f64, f64, usize, bool); 3] = [
-    (3000.0, 7000.0, 3, true),
-    (4500.0, 6000.0, 2, false),
-    (6500.0, 3000.0, 3, true),
+/// and whether there is a Hann correlator too. The narrow one is the best for
+/// 2 to 3.5 kHz of deviation, the others take over above.
+pub const BRANCHES: [(f64, f64, bool); 3] = [
+    (3000.0, 7000.0, true),
+    (4500.0, 6000.0, false),
+    (6500.0, 3000.0, true),
 ];
 
 /// One detector branch.
@@ -59,10 +58,10 @@ pub struct Front {
 
 impl Front {
     /// A branch of [`BRANCHES`].
-    pub fn new(cut_hz: f64, trans_hz: f64, slicers: usize, hann: bool) -> Self {
-        let mut afsk = vec![AfskMulti::new(RECT_LEN, false, slicers, 0.70, 0.80)];
+    pub fn new(cut_hz: f64, trans_hz: f64, hann: bool) -> Self {
+        let mut afsk = vec![AfskMulti::new(RECT_LEN, false, &SLICER_GAINS, 0.70, 0.80)];
         if hann {
-            afsk.push(AfskMulti::new(HANN_LEN, true, 1, 0.75, 0.85));
+            afsk.push(AfskMulti::new(HANN_LEN, true, &HANN_GAINS, 0.75, 0.85));
         }
         let taps = lowpass_taps((cut_hz / AUDIO_RATE) as f32, (trans_hz / AUDIO_RATE) as f32);
         Front {
@@ -80,14 +79,9 @@ impl Front {
         self.afsk.iter().any(|a| a.busy())
     }
 
-    /// The best slicer quality of the branch (see [`AfskMulti::sample`]).
-    pub fn quality(&self) -> f32 {
-        self.afsk.iter().map(|a| a.quality()).fold(0.0, f32::max)
-    }
-
     /// A block of channel samples; `frame` gets every frame with a good FCS
-    /// and the quality of the slicer that made it.
-    pub fn process(&mut self, x: &[Complex32], mut frame: impl FnMut(&[u8], f32)) {
+    /// and whether its slicer was sure of it (see `demod.rs`).
+    pub fn process(&mut self, x: &[Complex32], mut frame: impl FnMut(&[u8], bool)) {
         let mut buf = std::mem::take(&mut self.buf);
         buf.clear();
         buf.extend_from_slice(x);

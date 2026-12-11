@@ -25,8 +25,6 @@ use std::collections::VecDeque;
 const BLOCK: usize = 960; // 20 ms
 const NOISE_BLOCKS: usize = 250; // 5 s
 const DUP_WINDOW: u64 = (0.25 * AUDIO_RATE) as u64;
-/// A slicer is trusted alone when its quality is this share of the best slicer's.
-const TRUST: f32 = 0.92;
 const LOCK_SAMPLES: u64 = (10.0 * AUDIO_RATE) as u64;
 
 /// The APRS receiver.
@@ -36,10 +34,9 @@ pub struct AprsReceiver {
     fronts: Vec<Front>,
     filt: Vec<Complex32>,
     late: Vec<Complex32>,
-    found: Vec<(Vec<u8>, f32)>,
+    found: Vec<(Vec<u8>, bool)>,
     recent: VecDeque<(u64, u64)>, // (hash, sample)
     unsure: VecDeque<(u64, u64)>, // (hash, sample)
-    q_ref: f32,
     n: u64,
     // level, carrier
     blk_sum: f64,
@@ -65,14 +62,13 @@ impl AprsReceiver {
             chan: ComplexFir::new(taps),
             fronts: BRANCHES
                 .iter()
-                .map(|&(c, t, n, h)| Front::new(c, t, n, h))
+                .map(|&(c, t, h)| Front::new(c, t, h))
                 .collect(),
             filt: Vec::new(),
             late: Vec::new(),
             found: Vec::new(),
             recent: VecDeque::new(),
             unsure: VecDeque::new(),
-            q_ref: 0.0,
             n: 0,
             blk_sum: 0.0,
             blk_n: 0,
@@ -128,12 +124,12 @@ impl AprsReceiver {
         })
     }
 
-    /// A frame with a good FCS from a slicer of quality `q`. A damaged frame
-    /// passes the 16-bit FCS once in 65536, and it is the slicers that fare
-    /// badly on this signal that offer the badly damaged ones. So a frame
-    /// counts when its slicer is about as good as the best one, or when a
-    /// second slicer gives the same frame.
-    fn on_frame(&mut self, bytes: &[u8], q: f32, out: &mut RxOutput) {
+    /// A frame with a good FCS. A damaged frame passes the 16-bit FCS once in
+    /// 65536, and it is the slicers that fare badly on this signal that offer
+    /// the badly damaged ones. So a frame counts when its slicer was sure of
+    /// it (few weak decisions, `demod.rs`), or when a second slicer gives the
+    /// same frame.
+    fn on_frame(&mut self, bytes: &[u8], sure: bool, out: &mut RxOutput) {
         let h = Self::hash(bytes);
         let n = self.n;
         for list in [&mut self.recent, &mut self.unsure] {
@@ -147,7 +143,7 @@ impl AprsReceiver {
         if self.recent.iter().any(|&(x, _)| x == h) {
             return;
         }
-        if q < TRUST * self.q_ref && !self.unsure.iter().any(|&(x, _)| x == h) {
+        if !sure && !self.unsure.iter().any(|&(x, _)| x == h) {
             self.unsure.push_back((h, n));
             return;
         }
@@ -165,10 +161,9 @@ impl AprsReceiver {
 
 #[cfg(test)]
 impl AprsReceiver {
-    /// A frame from a slicer of quality `q` while the best slicer has `best`.
-    pub(super) fn offer(&mut self, bytes: &[u8], q: f32, best: f32, out: &mut RxOutput) {
-        self.q_ref = best;
-        self.on_frame(bytes, q, out);
+    /// A frame with a good FCS from a slicer that was sure of it or not.
+    pub(super) fn offer(&mut self, bytes: &[u8], sure: bool, out: &mut RxOutput) {
+        self.on_frame(bytes, sure, out);
     }
 }
 
@@ -329,7 +324,7 @@ impl Receiver for AprsReceiver {
             }
             self.chan.process_in_place(&mut filt);
             for fr in &mut self.fronts {
-                fr.process(&late, |f, q| found.push((f.to_vec(), q)));
+                fr.process(&late, |f, sure| found.push((f.to_vec(), sure)));
             }
             for &y in &filt {
                 self.blk_sum += y.norm_sqr() as f64;
@@ -341,12 +336,8 @@ impl Receiver for AprsReceiver {
                 self.block_end();
                 self.afc.block_end(self.carrier);
             }
-            for (f, q) in found.drain(..) {
-                self.on_frame(&f, q, out);
-            }
-            if self.blk_n == 0 {
-                // at block ends, so that the result does not depend on how the input is cut
-                self.q_ref = self.fronts.iter().map(|f| f.quality()).fold(0.0, f32::max);
+            for (f, sure) in found.drain(..) {
+                self.on_frame(&f, sure, out);
             }
         }
         self.late = late;

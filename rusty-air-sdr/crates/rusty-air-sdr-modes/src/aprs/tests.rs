@@ -259,7 +259,7 @@ fn crc_failure_is_not_output() {
 
 #[test]
 fn a_poor_slicer_alone_is_not_believed() {
-    // a good FCS from a slicer that fares much worse than the best one is most likely a damaged frame
+    // a good FCS from a slicer that had many weak decisions in the frame is most likely a damaged frame
     // that passed by chance: it counts only when a second slicer gives the same frame
     let frame = |i: usize| {
         let mut f = build_frame(&FRAMES[i]);
@@ -268,18 +268,14 @@ fn a_poor_slicer_alone_is_not_believed() {
     };
     let mut rx = AprsReceiver::new();
     let mut out = RxOutput::default();
-    rx.offer(&frame(0), 0.40, 0.50, &mut out);
+    rx.offer(&frame(0), false, &mut out);
     assert!(out.decodes.is_empty());
-    rx.offer(&frame(1), 0.47, 0.50, &mut out);
-    assert_eq!(
-        out.decodes.len(),
-        1,
-        "a slicer near the best is believed alone"
-    );
-    rx.offer(&frame(0), 0.38, 0.50, &mut out);
+    rx.offer(&frame(1), true, &mut out);
+    assert_eq!(out.decodes.len(), 1, "a sure slicer is believed alone");
+    rx.offer(&frame(0), false, &mut out);
     assert_eq!(out.decodes.len(), 2, "two slicers with the same frame");
-    rx.offer(&frame(0), 0.50, 0.50, &mut out);
-    rx.offer(&frame(1), 0.30, 0.50, &mut out);
+    rx.offer(&frame(0), true, &mut out);
+    rx.offer(&frame(1), false, &mut out);
     assert_eq!(out.decodes.len(), 2, "each frame once");
     assert_eq!(rx.status().decodes, 2);
 }

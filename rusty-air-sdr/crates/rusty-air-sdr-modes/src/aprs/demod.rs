@@ -5,11 +5,16 @@
 //! Port of `AfskMulti` in `core/include/dect2/packet/packet_demod.h`: the
 //! 48 kHz audio is correlated with the mark (1200 Hz) and space (2200 Hz)
 //! tones over one to two bits (the caller's choice); each slicer compares the
-//! two magnitudes with its own weight (0, -3, +3 dB: covers pre-emphasised,
-//! de-emphasised and flat audio; the -6 and +6 dB slicers and the envelope
-//! slicer of the port decoded nothing that these do not, up to 18 dB of
-//! difference between the tones). Every slicer has its own clock loop (a phase that is pulled to
-//! the level transitions) and HDLC receiver from `rusty_air_sdr_ax25` (NRZI inside).
+//! two magnitudes with its own weight (0, -3, +3, -6, +6 dB: covers
+//! pre-emphasised, de-emphasised and flat audio). Every slicer has its own
+//! clock loop (a phase that is pulled to the level transitions) and HDLC
+//! receiver from `rusty_air_sdr_ax25` (NRZI inside).
+//!
+//! A frame with wrong bits passes the 16-bit FCS once in 65536, and many
+//! slicers make many such frames. So each slicer also counts the decisions of
+//! a frame where the two tones were nearly as strong as each other: a slicer
+//! that fares badly on a signal has many of them, and its frames are marked
+//! as not sure.
 
 use rusty_air_sdr_ax25::hdlc::{Event, Hdlc};
 use std::f64::consts::PI;
@@ -17,8 +22,12 @@ use std::f64::consts::PI;
 /// Audio rate of the demodulator.
 pub const AUDIO_RATE: f64 = 48_000.0;
 /// Mark / space weights of the slicers.
-pub const SLICER_GAINS: [f32; 3] = [1.0, 0.71, 1.41];
-const QUALITY_RATE: f32 = 1.0 / 128.0;
+pub const SLICER_GAINS: [f32; 5] = [1.0, 0.71, 1.41, 0.5, 2.0];
+/// A decision is weak when the tones differ by less than this share of their sum.
+const WEAK: f32 = 0.3;
+/// A frame is sure when at most one decision in this many was weak (near the
+/// limit of a good slicer one in 20 to one in 12 is, of a poor one one in 7 and more).
+const SURE_ONE_IN: u32 = 10;
 
 struct Chain {
     gain: f32,
@@ -27,7 +36,9 @@ struct Chain {
     prev_lev: bool,
     snap_bits: u32,
     hdlc: Hdlc,
-    q: f32,
+    /// Decisions since the last flag, and the weak ones among them.
+    bits: u32,
+    weak: u32,
 }
 
 impl Chain {
@@ -39,7 +50,8 @@ impl Chain {
             prev_lev: false,
             snap_bits: 0,
             hdlc: Hdlc::default(),
-            q: 0.0,
+            bits: 0,
+            weak: 0,
         }
     }
 }
@@ -61,9 +73,10 @@ pub struct AfskMulti {
 }
 
 impl AfskMulti {
-    /// `len` correlator length in samples, `hann` window, `slicers`: how many
-    /// of [`SLICER_GAINS`], clock-loop inertia while hunting and after a flag.
-    pub fn new(len: usize, hann: bool, slicers: usize, inertia: f32, inertia_locked: f32) -> Self {
+    /// `len` correlator length in samples, `hann` window, `gains`: the mark /
+    /// space weights of the slicers, clock-loop inertia while hunting and
+    /// after a flag.
+    pub fn new(len: usize, hann: bool, gains: &[f32], inertia: f32, inertia_locked: f32) -> Self {
         let len = len.max(8);
         let mut mr = vec![0.0; len];
         let mut mi = mr.clone();
@@ -82,8 +95,7 @@ impl AfskMulti {
             sr[t] = (w * (2.0 * PI * 2200.0 * k / AUDIO_RATE).cos()) as f32;
             si[t] = (w * (2.0 * PI * 2200.0 * k / AUDIO_RATE).sin()) as f32;
         }
-        let ns = slicers.clamp(1, SLICER_GAINS.len());
-        let chains: Vec<Chain> = SLICER_GAINS[..ns].iter().map(|&g| Chain::new(g)).collect();
+        let chains: Vec<Chain> = gains.iter().map(|&g| Chain::new(g)).collect();
         AfskMulti {
             len,
             inertia,
@@ -104,15 +116,9 @@ impl AfskMulti {
         self.chains.iter().any(|c| c.hdlc.flag_recent > 0)
     }
 
-    /// The best quality of the slicers: see [`AfskMulti::sample`].
-    pub fn quality(&self) -> f32 {
-        self.chains.iter().map(|c| c.q).fold(0.0, f32::max)
-    }
-
     /// One audio sample. `frame` gets every good frame (bytes without FCS)
-    /// and the quality of the slicer that made it: the mean distance between
-    /// the tones at its decisions, 0 (noise) to 1 (clean).
-    pub fn sample(&mut self, x: f32, mut frame: impl FnMut(&[u8], f32)) {
+    /// and whether it is sure: few of its decisions were weak.
+    pub fn sample(&mut self, x: f32, mut frame: impl FnMut(&[u8], bool)) {
         let x = if x.is_finite() { x } else { 0.0 };
         // history twice, so the newest `len` samples are always contiguous
         self.hist[self.hpos] = x;
@@ -147,12 +153,17 @@ impl AfskMulti {
             ch.ph += step;
             if ch.ph >= 0.5 {
                 ch.ph -= 1.0;
-                // how far apart the two tones are at the decisions, 0 to 1, over about 128 bits
                 let gs = ch.gain * s;
-                let open = (m - gs).abs() / (m + gs).max(1e-20);
-                ch.q += QUALITY_RATE * (if open.is_finite() { open } else { 0.0 } - ch.q);
+                ch.bits += 1;
+                ch.weak += u32::from((m - gs).abs() < WEAK * (m + gs));
                 if let Event::Good(n) = ch.hdlc.bit(ch.lev as i32, true) {
-                    frame(&ch.hdlc.buf[..n.min(ch.hdlc.buf.len())], ch.q);
+                    let sure = ch.weak * SURE_ONE_IN <= ch.bits;
+                    frame(&ch.hdlc.buf[..n.min(ch.hdlc.buf.len())], sure);
+                }
+                if ch.hdlc.pat == 0x7E {
+                    // a flag: what follows is another frame
+                    ch.bits = 0;
+                    ch.weak = 0;
                 }
                 if ch.hdlc.resync_clock {
                     ch.hdlc.resync_clock = false;
