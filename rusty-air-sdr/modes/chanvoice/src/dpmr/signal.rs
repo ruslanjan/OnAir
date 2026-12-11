@@ -152,9 +152,11 @@ pub fn tx_symbols(tx: &Tx) -> Vec<f32> {
             b.end(tx.own);
         }
         Kind::Voice => {
+            // radios send the header frame more than once: preamble, FS1 and header again
+            b.header(&h, tx.cc, false);
+            b.0.extend((0..36).map(|i| if i % 2 == 1 { -3.0 } else { 3.0 }));
             b.header(&h, tx.cc, false);
             let n = (((tx.dur_s / 0.08 / 4.0).round() as usize) * 4).max(4);
-            let pn = pn9(288);
             let mut vfn = 0;
             for f in 0..n {
                 b.frame_start(f, tx.cc);
@@ -172,9 +174,6 @@ pub fn tx_symbols(tx: &Tx) -> Vec<f32> {
                 for _ in 0..4 {
                     tch.extend_from_slice(&known_voice(vfn));
                     vfn += 1;
-                }
-                for (t, p) in tch.iter_mut().zip(&pn) {
-                    *t ^= p;
                 }
                 b.bits(&tch);
             }

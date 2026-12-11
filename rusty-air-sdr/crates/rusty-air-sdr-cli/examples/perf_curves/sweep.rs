@@ -18,6 +18,7 @@
 //! (carrier to noise density, dB-Hz) does not depend on that width.
 
 use crate::Opts;
+use crate::recorded::{self, Recording};
 use rusty_air_sdr_core::{Complex32, ModeDef, ParamKind, Receiver, RxOutput, Station};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -80,6 +81,10 @@ impl Rng {
 struct Items {
     decodes: HashMap<String, usize>,
     words: HashMap<String, usize>,
+    /// For each decode: the sample at the end of the block in which it first came (`at`).
+    first_at: HashMap<String, usize>,
+    /// Samples fed so far.
+    at: usize,
 }
 
 /// Units that mark the number before them as a measured value.
@@ -114,7 +119,9 @@ fn key(summary: &str) -> String {
 impl Items {
     fn add(&mut self, out: &RxOutput) {
         for d in &out.decodes {
-            *self.decodes.entry(key(&d.summary)).or_default() += 1;
+            let k = key(&d.summary);
+            self.first_at.entry(k.clone()).or_insert(self.at);
+            *self.decodes.entry(k).or_default() += 1;
         }
         for t in &out.text {
             for w in t.text.split_whitespace().filter(|w| w.len() >= 2) {
@@ -168,6 +175,7 @@ impl Rx {
     fn feed(&mut self, iq: &[Complex32], items: &mut Items) {
         let mut out = RxOutput::default();
         self.rx.process(iq, &mut out);
+        items.at += iq.len();
         items.add(&out);
         if self.slots {
             let start = Instant::now();
@@ -332,32 +340,47 @@ impl Bench<'_> {
 
 /// Measures one mode and gives its JSON line. Never panics: a receiver or
 /// generator that does is reported as `"status": "panic"`.
-pub fn measure(def: &ModeDef, opts: &Opts) -> Value {
+pub fn measure(def: &ModeDef, opts: &Opts, rec: Option<&Recording>) -> Value {
     let info = &def.info;
     let mut line = json!({
         "mode": info.id.0, "name": info.name, "group": info.group,
         "sample_rate": info.sample_rate, "bandwidth": info.bandwidth,
     });
-    let extra = catch_unwind(AssertUnwindSafe(|| measure_inner(def, opts))).unwrap_or_else(|_| json!({"status": "panic"}));
+    if let Some(r) = rec {
+        line["recording"] = json!(r.label);
+        line["recorded_snr_db"] = json!(r.snr_db);
+        line["recording_note"] = json!(r.note);
+    }
+    let extra = catch_unwind(AssertUnwindSafe(|| measure_inner(def, opts, rec))).unwrap_or_else(|_| json!({"status": "panic"}));
     if let (Some(a), Some(b)) = (line.as_object_mut(), extra.as_object()) {
         a.extend(b.clone());
     }
     line
 }
 
-fn measure_inner(def: &ModeDef, opts: &Opts) -> Value {
+fn measure_inner(def: &ModeDef, opts: &Opts, rec: Option<&Recording>) -> Value {
     let info = &def.info;
     let started = Instant::now();
-    let Some((signal, out_of_time, start_utc)) = clean_signal(def, opts) else {
-        return json!({"status": "no_generator"});
+    let (signal, out_of_time, start_utc) = match rec {
+        Some(r) => match recorded::load(r, ((opts.max_secs * info.sample_rate) as usize).min(MAX_SAMPLES)) {
+            Ok(s) => (s, false, 0.0), // when it was recorded is not known
+            Err(e) => return json!({"status": "no_file", "error": e}),
+        },
+        None => match clean_signal(def, opts) {
+            Some(s) => s,
+            None => return json!({"status": "no_generator"}),
+        },
     };
     let secs = signal.len() as f64 / info.sample_rate;
     let t0 = Instant::now();
     let clean = run(def, &signal, start_utc, 0.0, 0);
     let run_cpu = t0.elapsed().as_secs_f64();
     let (n_dec, n_words) = (total(&clean.decodes), total(&clean.words));
-    let text = n_dec < MIN_ITEMS && n_words >= WANT_WORDS / 2;
+    // a recording is short: one decode is enough to follow as noise is added
+    let min_items = if rec.is_some() { 1 } else { MIN_ITEMS };
+    let text = n_dec < min_items && n_words >= WANT_WORDS / 2;
     let (power, duty) = on_power(&signal);
+    let power = rec.and_then(|r| r.power).unwrap_or(power);
     let base = json!({
         "signal_secs": secs, "run_cpu_secs": run_cpu, "clean_decodes": n_dec, "clean_words": n_words,
         "duty": duty, "metric": if text { "text" } else { "decodes" },
@@ -370,7 +393,7 @@ fn measure_inner(def: &ModeDef, opts: &Opts) -> Value {
         }
         v
     };
-    if (n_dec < MIN_ITEMS && !text) || power <= 0.0 {
+    if (n_dec < min_items && !text) || power <= 0.0 {
         // nothing to count: an analogue or measuring mode, or a receiver too slow for the budget
         return with(if out_of_time { "too_slow" } else { "no_decodes" }, json!({}));
     }
@@ -444,6 +467,8 @@ fn measure_inner(def: &ModeDef, opts: &Opts) -> Value {
         json!({
             "basis": if by_count { "count" } else { "matched" },
             "noise_width_hz": width, "cut_short": cut_short, "items": bench.names, "coarse": rows(&coarse), "points": rows(&fine),
+            // where in the signal each item first decoded (samples), for the level of each message of a recording
+            "item_at": bench.names.iter().map(|n| clean.first_at.get(n).copied()).collect::<Vec<_>>(),
             "total_cpu_secs": started.elapsed().as_secs_f64(),
         }),
     )

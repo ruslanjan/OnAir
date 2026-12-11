@@ -148,6 +148,7 @@ impl Worker {
             },
             spec_out: Vec::new(),
             spec_seq: 0,
+            spectrum_due: false,
             meter: Default::default(),
             detail: Default::default(),
             status: RxStatus::default(),
@@ -256,6 +257,7 @@ impl Worker {
                 if self.dirty || self.last_publish.elapsed() >= PUBLISH_EVERY {
                     self.publish();
                 }
+                self.spectrum_taps();
                 continue;
             }
             // Stopped, or waiting to retry.

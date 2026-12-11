@@ -191,42 +191,7 @@ impl AeroCore {
         used.select_nth_unstable_by(mid, |a, b| a.total_cmp(b));
         let floor = used[mid].max(1e-30);
         self.floor_db = 10.0 * floor.log10();
-        let thr = floor * 2.0;
-        let mut regs = Vec::new();
-        let mut j = 0;
-        while j < n {
-            if !ok[j] || s[j] <= thr {
-                j += 1;
-                continue;
-            }
-            let (a, mut b, mut gap) = (j, j, 0);
-            let mut k = j + 1;
-            while k < n && ok[k] && (s[k] > thr || gap < 2) {
-                if s[k] > thr {
-                    b = k;
-                    gap = 0;
-                } else {
-                    gap += 1;
-                }
-                k += 1;
-            }
-            let (mut ws, mut fs, mut peak) = (0f64, 0f64, 0f64);
-            for q in a..=b {
-                let w = (s[q] as f64 - floor as f64).max(0.0);
-                ws += w;
-                fs += w * f_of(q);
-                peak = peak.max(s[q] as f64);
-            }
-            let width = (b - a + 1) as f64 * bin;
-            if ws > 0.0 && width < 40000.0 {
-                regs.push(Region {
-                    freq: fs / ws,
-                    width,
-                    peak_db: 10.0 * (peak / floor as f64).log10(),
-                });
-            }
-            j = b + 1;
-        }
+        let mut regs = regions::find(&s, &ok, floor, bin);
         let score = |r: &Region| r.peak_db + if r.width >= 6000.0 { 8.0 } else { 0.0 };
         regs.sort_by(|x, y| score(y).total_cmp(&score(x)));
         let now = self.now();

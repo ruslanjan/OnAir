@@ -3,19 +3,23 @@
 
 //! 5G NR cells receiver: every half second an 80 ms block (four SSB periods) is searched at the sync raster points
 //! inside the channel (or at the dial when it is off every band), for 30 and 15 kHz SSBs, and the PBCH of every SSB
-//! found is decoded. The cells are kept in a table. Receive only.
+//! found is decoded. The cells are kept in a table. While no cell is seen there (a recording played without its
+//! real frequency, a dial outside every band), the channel is searched for a 15 kHz SSB at any offset, at the start
+//! and then every ten seconds. Receive only.
 
 use super::NR;
 use super::phy::{
     NR_BANDS, band_info, band_of_gscn, coreset0_info, gscn_to_hz, hz_to_gscn, lmax_for,
 };
-use super::search::{Beam, CellResult, SearchOpts, search_decode};
+use super::search::{Beam, CellResult, SearchOpts, blind_offsets, search_decode};
 use crate::util::clean;
 use rusty_air_sdr_core::{Complex32, Decode, ModeId, Receiver, RxOutput, RxStatus, TableOut};
 
 const BLOCK_SEC: f64 = 0.080;
 const SKIP_SEC: f64 = 0.42;
 const MAX_ROWS: usize = 64;
+/// Blocks without a cell between two searches of the whole channel.
+const BLIND_EVERY: u32 = 20;
 
 #[derive(Clone, Copy, Debug)]
 struct Cand {
@@ -58,6 +62,10 @@ pub struct NrReceiver {
     pbch_ok: u64,
     pbch_bad: u64,
     decodes: u64,
+    /// SSB offsets from the centre found without the raster (Hz).
+    blind: Vec<f64>,
+    /// Blocks in a row without a cell.
+    idle: u32,
     /// The lock: a search pass decoded a MIB (held for three passes); the rows of the table stay.
     lock_hold: rusty_air_sdr_core::lock::LockHold,
 }
@@ -83,6 +91,8 @@ impl NrReceiver {
             pbch_ok: 0,
             pbch_bad: 0,
             decodes: 0,
+            blind: Vec::new(),
+            idle: 0,
             lock_hold: rusty_air_sdr_core::lock::LockHold::new(3.0),
         }
     }
@@ -154,20 +164,45 @@ impl NrReceiver {
                 add(&mut out, 0.0, scs, -1, 60e3);
             }
         }
+        for &off in &self.blind {
+            add(&mut out, off, 15, -1, 7.5e3);
+        }
         out
+    }
+
+    /// Searches the block at the candidates; true when a cell was seen.
+    fn search(&mut self, cands: &[Cand], sec: f64, out: &mut RxOutput) -> (bool, bool) {
+        let (mut seen, mut mib) = (false, false);
+        for cd in cands {
+            let o = SearchOpts::new(cd.scs, cd.max_cfo);
+            for r in search_decode(&self.buf, self.rate, cd.off, &o) {
+                seen |= r.mib.is_some() || r.sss_sig >= 6.0;
+                mib |= r.mib.is_some();
+                self.merge(cd, &r, sec, out);
+            }
+        }
+        (seen, mib)
     }
 
     fn scan(&mut self, out: &mut RxOutput) {
         let sec = self.samples as f64 / self.rate;
         self.blocks += 1;
-        let mut mib = false;
-        for cd in self.candidates() {
-            let o = SearchOpts::new(cd.scs, cd.max_cfo);
-            for r in search_decode(&self.buf, self.rate, cd.off, &o) {
-                mib |= r.mib.is_some();
-                self.merge(&cd, &r, sec, out);
-            }
+        let cands = self.candidates();
+        let (mut seen, mut mib) = self.search(&cands, sec, out);
+        if !seen && self.idle.is_multiple_of(BLIND_EVERY) {
+            // an SSB of 240 subcarriers and a guard must stay inside the channel
+            let max_off = self.rate * 0.46 - 1.9e6;
+            self.blind = blind_offsets(&self.buf, self.rate, 15, max_off, 2);
+            let fresh: Vec<Cand> = self
+                .candidates()
+                .into_iter()
+                .filter(|c| !cands.iter().any(|d| d.scs == c.scs && d.off == c.off))
+                .collect();
+            let again = self.search(&fresh, sec, out);
+            seen |= again.0;
+            mib |= again.1;
         }
+        self.idle = if seen { 0 } else { self.idle + 1 };
         self.lock_hold.step(mib, 1.0);
         self.rows.sort_by(|a, b| {
             b.last_sec
@@ -455,6 +490,8 @@ impl Receiver for NrReceiver {
         if (t - self.dial_hz).abs() > 1.0 {
             self.buf.clear();
             self.skip = 0;
+            self.blind.clear();
+            self.idle = 0;
         }
         self.dial_hz = t;
     }

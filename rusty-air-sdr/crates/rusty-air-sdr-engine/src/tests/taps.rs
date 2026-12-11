@@ -145,3 +145,39 @@ fn the_status_is_read_for_a_publish_and_not_for_each_block() {
     );
     assert_eq!(s.receiver_status.text, "counted");
 }
+
+/// Reads the snapshot when a spectrum frame comes, as the window does.
+struct FrameTap {
+    shared: Arc<crate::Shared>,
+    /// (frames, frames that the snapshot did not hold yet)
+    seen: Arc<Mutex<(u32, u32)>>,
+}
+
+impl Tap for FrameTap {
+    fn name(&self) -> &str {
+        "frame"
+    }
+    fn wants(&self) -> TapMask {
+        TapMask::SPECTRUM
+    }
+    fn event(&mut self, ev: &TapEvent<'_>, _ctx: &mut TapCtx) {
+        if let TapEvent::Spectrum { db, .. } = ev {
+            let mut seen = self.seen.lock().unwrap();
+            seen.0 += 1;
+            if self.shared.snapshot().spectrum != *db {
+                seen.1 += 1;
+            }
+        }
+    }
+}
+
+#[test]
+fn the_snapshot_holds_a_spectrum_frame_before_the_taps_get_it() {
+    let (f, _) = factories(tone_src(1000.0), 1, None);
+    let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), false, f);
+    let seen = Arc::new(Mutex::new((0, 0)));
+    e.add_tap(Box::new(FrameTap { shared: e.shared.clone(), seen: seen.clone() })).unwrap();
+    assert!(e.send(Command::Start));
+    wait_for(&e, 5.0, |_| seen.lock().unwrap().0 >= 5);
+    assert_eq!(seen.lock().unwrap().1, 0, "a tap got a frame that the snapshot did not hold");
+}

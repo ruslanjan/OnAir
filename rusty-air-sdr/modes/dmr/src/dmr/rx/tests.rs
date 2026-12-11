@@ -6,7 +6,7 @@
 
 use super::*;
 use rusty_air_sdr_dmr::burst::make_data_burst;
-use rusty_air_sdr_dmr::lc::{Csbk, crc_block_info, csbk_info};
+use rusty_air_sdr_dmr::lc::{Csbk, crc_block_info, csbk_info, lc_burst_info};
 use rusty_air_sdr_dmr::product::bptc196_encode;
 
 fn burst(dt: i32, info: &[u8; 96]) -> [u8; 264] {
@@ -142,4 +142,67 @@ fn another_checksum_is_no_reception_error() {
     // an empty block (no signal) is a failed burst
     data(&mut rx, 0, 1, DT_CSBK, &z, &burst(DT_CSBK, &[0u8; 96]));
     assert_eq!((rx.bursts_marked, rx.bursts_bad), (2, 2));
+}
+
+/// A header or terminator with the parity changed in all three octets, as a network with restricted access sends it.
+fn marked_lc(dt: i32, lc: &[u8; 9]) -> [u8; 264] {
+    let mut info = [0u8; 96];
+    lc_burst_info(lc, dt == DT_TLC, &mut info);
+    for i in [72, 75, 81, 86, 90, 95] {
+        info[i] ^= 1;
+    }
+    burst(dt, &info)
+}
+
+/// The voice header of Capacity Plus (16-bit addresses, the rest channel between them) under a parity that is not
+/// the standard's: the first one is only counted, the second starts the call; the terminator ends it. None is a
+/// failed burst. With a repaired bit nothing is read.
+#[test]
+fn capacity_plus_call_with_another_parity() {
+    let mut rx = DmrReceiver::new();
+    let z = [0f32; 144];
+    let header = marked_lc(DT_VLC, &[0x04, 0x10, 0x40, 0, 0x01, 0x02, 0x07, 0x03, 0x04]);
+    data(&mut rx, 0, 1, DT_VLC, &z, &header);
+    assert_eq!((rx.bursts_marked, rx.bursts_bad, rx.out.len()), (1, 0, 0));
+    data(&mut rx, 0, 1, DT_VLC, &z, &header);
+    assert_eq!((rx.bursts_marked, rx.bursts_bad, rx.out.len()), (2, 0, 1));
+    let d = &rx.out[0];
+    assert_eq!(d.summary, "Slot 1: group call 772 -> TG 258, encrypted");
+    let term = marked_lc(DT_TLC, &[0x00, 0x10, 0x40, 0, 0x01, 0x02, 0, 0x03, 0x04]);
+    data(&mut rx, 0, 1, DT_TLC, &z, &term);
+    assert!(rx.slots[0].call.is_some());
+    data(&mut rx, 0, 1, DT_TLC, &z, &term);
+    assert!(rx.slots[0].call.is_none());
+    assert_eq!((rx.bursts_marked, rx.bursts_bad), (4, 0));
+    // a bit error: the block is not as it was sent, nothing is read from it
+    let mut rx = DmrReceiver::new();
+    let mut hit = header;
+    hit[20] ^= 1;
+    data(&mut rx, 0, 1, DT_VLC, &z, &hit);
+    data(&mut rx, 0, 1, DT_VLC, &z, &hit);
+    assert_eq!((rx.bursts_marked, rx.bursts_bad, rx.out.len()), (0, 2, 0));
+}
+
+/// The embedded LC of Capacity Plus (opcode 0x20) is a group call; opcode 4 of the manufacturer is the call of
+/// the header and not the talker alias header of the standard.
+#[test]
+fn capacity_plus_lc_layouts() {
+    let e = vendor::call_lc(&parse_full_lc(&[
+        0x20, 0x10, 0x60, 0, 0x01, 0x02, 0, 0x03, 0x04,
+    ]))
+    .unwrap();
+    assert_eq!(
+        (e.flco, e.dst, e.src, e.svc),
+        (FLCO_GROUP_VOICE, 258, 772, 0x60)
+    );
+    let h = vendor::call_lc(&parse_full_lc(&[
+        0x04, 0x10, 0x60, 0, 0x01, 0x02, 9, 0x03, 0x04,
+    ]))
+    .unwrap();
+    assert_eq!((h.flco, h.dst, h.src), (FLCO_GROUP_VOICE, 258, 772));
+    assert!(vendor::call_lc(&parse_full_lc(&[0x04, 0, 0, 0, 0, 0, 0, 0, 0])).is_none());
+    let mut seen = VecDeque::new();
+    assert!(!vendor::again(&mut seen, [1; 9]));
+    assert!(vendor::again(&mut seen, [1; 9]));
+    assert!(!vendor::again(&mut seen, [0; 9]) && !vendor::again(&mut seen, [0; 9]));
 }

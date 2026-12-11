@@ -221,8 +221,13 @@ impl DmrReceiver {
                 return;
             }
             Some(_) => {
+                // three embedded signalling fields of a superframe with the right LCSS: the reading is confirmed
                 if let Some(c) = &mut st.call {
                     c.emb_ok += 1;
+                    if c.emb_ok >= 3 {
+                        self.unchecked = 0;
+                        self.pol_sure = true;
+                    }
                 }
             }
             // the EMB did not decode: the burst is where bursts B..E of the superframe are, its fragment is kept
@@ -237,20 +242,25 @@ impl DmrReceiver {
         if idx == 3 && st.frag_have == 15 {
             st.frag_have = 0;
             let mut lc = [0u8; 9];
-            let mut ok = emb_lc_decode(&st.frag, &mut lc) >= 0;
+            let hard = emb_lc_decode(&st.frag, &mut lc);
+            let mut ok = hard >= 0;
             if !ok {
                 // the soft decoder finds a word in noise too and the checksum is short: its LC is taken with few
-                // bits changed, or when the same LC came before (the embedded LC of a call repeats)
-                let r = emb_lc_decode_soft(&st.frag_soft, &mut lc);
-                ok = r >= 0 && (r <= SOFT_LC_SURE || st.lc_seen.contains(&lc));
-                if r >= 0 && !ok {
-                    st.lc_seen.push_back(lc);
-                    if st.lc_seen.len() > 4 {
-                        st.lc_seen.pop_front();
-                    }
+                // bits changed, or when the same LC came before (the embedded LC of a call repeats). The same
+                // holds for a word whose checksum is not the standard's (a network with restricted access).
+                let mut soft = [0u8; 9];
+                let r = emb_lc_decode_soft(&st.frag_soft, &mut soft);
+                if r != -1 {
+                    lc = soft;
                 }
+                ok = if (0..=SOFT_LC_SURE).contains(&r) {
+                    true
+                } else {
+                    (r != -1 || hard == -2) && vendor::again(&mut st.lc_seen, lc)
+                };
             }
             if ok {
+                self.confirm_polarity();
                 let f = parse_full_lc(&lc);
                 self.embedded_lc(slot, &f);
             }
@@ -261,8 +271,10 @@ impl DmrReceiver {
         if f.fid != 0 && f.fid != 0x10 {
             return;
         }
+        if let Some(call) = vendor::call_lc(f) {
+            return self.start_call(slot, &call, true);
+        }
         match f.flco {
-            FLCO_GROUP_VOICE | FLCO_UNIT_VOICE => self.start_call(slot, f, true),
             FLCO_TA_HEADER..=FLCO_TA_BLOCK3 => {
                 let st = &mut self.slots[slot];
                 st.ta.add(f);
