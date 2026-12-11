@@ -30,8 +30,6 @@ from report import crossing, fmt, isotonic  # noqa: E402
 # (archive, mode id, what the receiver does with it). Checked at the recording's centre, on the
 # strongest carrier, and with the spectrum mirrored.
 NOT_DECODED = [
-    ("ACARS_IQ.zip", "acars", "5 frames started, no block decoded. The receiver decoded 4 of its 5 messages before the soft-decision change (PR 77)"),
-    ("DPMR.zip", "dpmr_pmr446", "searching: no frame sync on a strong continuous signal"),
     ("Gqrx_20180224_175841_162476000.wav.zip", "dmr", "searching"),
     ("AM_HD_Radio_iBiquity.zip", "hd_radio", "searching (an AM-band HD Radio signal; the receiver is made for the FM band)"),
     ("DVB-C.zip", "dvb_c", "half a second of signal: the equaliser does not converge in that time"),
