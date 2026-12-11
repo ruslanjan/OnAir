@@ -84,6 +84,14 @@ fn tracker_gates_by_set_up() {
     assert_eq!(verdict(t.slot_state(3, 3.0), true), Verdict::Unknown);
     t.on_event(&setup(9, 1, 0b0010), 3.1);
     assert_eq!(verdict(t.slot_state(3, 3.2), true), Verdict::Encrypted);
+    // a clear message after that: clear from its time on, the bursts before it stay refused
+    t.on_event(&setup(9, 0, 0b0010), 3.5);
+    assert_eq!(verdict(t.slot_state(3, 3.6), true), Verdict::Passed);
+    assert_ne!(verdict(t.slot_state(3, 3.3), false), Verdict::Passed);
+    // a state that is too old does not come back with a repeat: it starts again at the repeat
+    t.on_event(&setup(9, 0, 0b0010), 40.0);
+    assert_eq!(verdict(t.slot_state(3, 39.0), false), Verdict::Unknown);
+    assert_eq!(verdict(t.slot_state(3, 40.5), false), Verdict::Passed);
     // another carrier: ignored
     let mut other = setup(11, 0, 0b0001);
     other.carrier = 3700;

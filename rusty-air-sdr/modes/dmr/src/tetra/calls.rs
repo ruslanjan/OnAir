@@ -13,7 +13,8 @@ struct Entry {
     /// 0 clear, 1 encrypted, -1 not stated.
     enc: i32,
     enc_seen: bool,
-    /// The time of the first and of the newest PDU of the call in this slot.
+    /// The time from which the state of now is true (the first PDU of the call, or the PDU that changed the state
+    /// to "clear"), and the time of the newest PDU of the call in this slot.
     since: f64,
     t: f64,
 }
@@ -45,7 +46,7 @@ impl CallTracker {
             4 => {
                 // a talk spurt of a call already known: its state is kept as it is
                 for s in self.slot.iter_mut() {
-                    if s.valid && s.call_id == e.call_id {
+                    if s.valid && s.call_id == e.call_id && now - s.t <= Self::TTL_SEC {
                         s.t = now;
                     }
                 }
@@ -59,7 +60,7 @@ impl CallTracker {
                         continue;
                     }
                     let s = &mut self.slot[tn - 1];
-                    if s.valid && s.call_id == e.call_id {
+                    if s.valid && s.call_id == e.call_id && now - s.t <= Self::TTL_SEC {
                         // "encrypted" is believed only after two messages in a row (one bad PDU must not mute a
                         // clear call); "clear" is accepted at once; "not stated" changes nothing
                         if e.enc == 1 {
@@ -68,6 +69,10 @@ impl CallTracker {
                             }
                             s.enc_seen = true;
                         } else if e.enc == 0 {
+                            if s.enc != 0 || s.enc_seen {
+                                // the state changes to "clear": it is not true for the bursts before this PDU
+                                s.since = now;
+                            }
                             s.enc = 0;
                             s.enc_seen = false;
                         }
@@ -88,10 +93,11 @@ impl CallTracker {
         }
     }
 
-    /// The state of the slot at the time `now`: from the first PDU of the call until `TTL_SEC` after its newest
-    /// one. The set-up PDU is repeated during the call. A burst that came before a repeat in the same block is
-    /// still a burst of the known call: when the time of the newest PDU was the limit, each repeat made the
-    /// bursts before it "unknown" and cut a hole of up to 0.7 s into the speech.
+    /// The state of the slot at the time `now`: from the PDU that made the state until `TTL_SEC` after the newest
+    /// PDU of the call. The set-up PDU is repeated during the call. A burst that came before a repeat in the same
+    /// block is still a burst of the known call: when the time of the newest PDU was the limit, each repeat made
+    /// the bursts before it "unknown" and cut a hole of up to 0.7 s into the speech. A PDU that changes the state
+    /// to "clear" is a new start: no burst before it becomes clear. A state that is too old does not come back.
     fn fresh(&self, tn: usize, now: f64) -> Option<&Entry> {
         let s = self.slot.get(tn.wrapping_sub(1))?;
         (s.valid && now - s.t <= Self::TTL_SEC && now >= s.since).then_some(s)
