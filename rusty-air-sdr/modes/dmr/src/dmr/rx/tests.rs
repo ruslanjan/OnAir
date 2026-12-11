@@ -206,3 +206,54 @@ fn capacity_plus_lc_layouts() {
     assert!(vendor::again(&mut seen, [1; 9]));
     assert!(!vendor::again(&mut seen, [0; 9]) && !vendor::again(&mut seen, [0; 9]));
 }
+
+/// An aloha's octets are the system code and a mask, not two addresses (they made a call "0 -> 12845057" in the
+/// Calls tab); a voice grant says its channel and slot and that it is a grant.
+#[test]
+fn aloha_has_no_addresses_and_a_grant_names_its_channel() {
+    let mut rx = DmrReceiver::new();
+    let z = [0f32; 144];
+    data(
+        &mut rx,
+        0,
+        1,
+        DT_CSBK,
+        &z,
+        &csbk(0, 0x19, [0, 0, 0xC4, 0, 1, 0, 0, 0]),
+    );
+    data(
+        &mut rx,
+        0,
+        1,
+        DT_CSBK,
+        &z,
+        &csbk(0, 0x31, [0x12, 0x3C, 0, 0, 100, 0, 0, 200]),
+    );
+    assert_eq!(rx.out.len(), 2);
+    let aloha = &rx.out[0];
+    assert!(
+        !has_field(aloha, "source") && !has_field(aloha, "destination"),
+        "{}",
+        aloha.summary
+    );
+    assert!(
+        aloha
+            .fields
+            .iter()
+            .any(|f| f.0 == "kind" && f.1 == "control")
+    );
+    let g = &rx.out[1];
+    let f = |k: &str| g.fields.iter().find(|f| f.0 == k).map(|f| f.1.as_str());
+    assert_eq!(
+        g.summary,
+        "Slot 1: CSBK talkgroup voice channel grant 200 -> TG 100 on channel 291 slot 2"
+    );
+    assert_eq!(
+        (f("type"), f("channel"), f("channel_slot"), f("kind")),
+        (Some("grant"), Some("291"), Some("2"), Some("group"))
+    );
+    assert_eq!(
+        (f("source"), f("destination"), f("slot")),
+        (Some("200"), Some("100"), Some("1"))
+    );
+}

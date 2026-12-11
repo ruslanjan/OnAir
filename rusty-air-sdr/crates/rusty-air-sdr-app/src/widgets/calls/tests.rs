@@ -259,3 +259,36 @@ fn a_retune_a_stop_or_another_mode_parts_the_calls() {
     assert_eq!(p.len(), 5);
     assert_eq!(p.calls().filter(|c| c.active).count(), 1);
 }
+
+/// What a DMR Tier III control channel sends: an aloha names no call; a data message is no call; a grant whose voice
+/// comes on the slot it names is one row with that voice; a grant whose voice is never heard is a row "other channel".
+#[test]
+fn dmr_grants_join_their_voice_and_signalling_is_no_call() {
+    let mut p = CallsPanel::default();
+    let aloha = Decode::new(ModeId("dmr"), "aloha").field("slot", 1).field("kind", "control");
+    let sms = Decode::new(ModeId("dmr"), "text").field("slot", 1).field("source", 5).field("destination", 6).field("kind", "data");
+    p.push(&[at(0, aloha), at(0, sms)]);
+    assert!(p.is_empty(), "signalling and messages are no calls");
+    let grant = |src: u32, slot: u8, ch: u32| {
+        Decode::new(ModeId("dmr"), "grant")
+            .field("slot", 1)
+            .field("source", src)
+            .field("destination", 100)
+            .field("type", "grant")
+            .field("kind", "group")
+            .field("group", true)
+            .field("channel", ch)
+            .field("channel_slot", slot)
+    };
+    let voice = |src: u32| Decode::new(ModeId("dmr"), "group call").field("slot", 2).field("kind", "group").field("source", src).field("destination", 100);
+    p.push(&[at(1, grant(7, 2, 20)), at(1, voice(7)), at(2, grant(7, 2, 20))]);
+    assert_eq!(p.len(), 1, "the grant and the voice are one call");
+    let c = p.calls().next().unwrap();
+    assert_eq!((c.slot.as_str(), c.channel.as_str(), c.heard, c.state()), ("2", "20", true, "active"));
+    // another call is granted a slot whose voice never comes here
+    p.push(&[at(3, grant(8, 1, 21)), at(4, grant(8, 1, 21))]);
+    assert_eq!(p.len(), 2);
+    let c = p.calls().last().unwrap();
+    assert!(c.active && c.elsewhere());
+    assert_eq!((c.name().as_str(), c.state()), ("DMR TG 100", "other channel"));
+}
