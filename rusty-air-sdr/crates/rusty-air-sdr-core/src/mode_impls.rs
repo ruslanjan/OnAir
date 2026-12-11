@@ -70,6 +70,11 @@ impl ModeInfo {
     /// True when `query` (lower case words) matches the name, id, blurb, group
     /// or keys: every word must appear in one of them.
     pub fn matches(&self, query: &str) -> bool {
+        // No word: every mode matches. The lists of modes ask this for
+        // each mode in each frame, so the text below is not made for it.
+        if query.trim().is_empty() {
+            return true;
+        }
         let hay = format!(
             "{} {} {} {} {}",
             self.name, self.id.0, self.blurb, self.group, self.keys
