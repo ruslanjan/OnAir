@@ -212,7 +212,12 @@ impl Drop for Listener {
     }
 }
 
-fn work(sh: Arc<Shared>, rx: Receiver<(u32, Vec<f32>)>, stop: Arc<AtomicBool>, out: AudioOutput) {
+fn work(
+    sh: Arc<Shared>,
+    rx: Receiver<(u32, Vec<f32>)>,
+    stop: Arc<AtomicBool>,
+    mut out: AudioOutput,
+) {
     let mut chain: Option<CleanupChain> = None;
     let mut rc: Option<(u32, StereoRateChanger)> = None;
     let mut seen = 0u64;

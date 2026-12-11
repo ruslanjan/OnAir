@@ -9,6 +9,7 @@
 //! own threads. Drops are counted, never waited for.
 
 pub mod device;
+pub mod out_ring;
 pub mod wav;
 
 pub use device::{AudioOutput, OutputCtl, OutputDevice, output_devices};
