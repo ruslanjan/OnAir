@@ -41,6 +41,23 @@ fn badge(ui: &mut Ui, text: &str, fill: Color32, hover: &str) {
     egui::Frame::NONE.fill(fill).corner_radius(3).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| ui.label(label)).response.on_hover_text(hover);
 }
 
+/// A badge that is a button (the pointer changes on it). True when it was clicked.
+fn badge_button(ui: &mut Ui, text: &str, fill: Color32, hover: &str) -> bool {
+    let label = RichText::new(text).small().color(Color32::from_rgb(16, 18, 20));
+    let button = egui::Button::new(label).fill(fill).corner_radius(3).frame(true).small();
+    ui.add(button).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(hover).clicked()
+}
+
+/// Where the click on the "codec missing" badge is kept until the app opens the Voice codecs window.
+fn open_codecs_id() -> egui::Id {
+    egui::Id::unique("open-voice-codecs")
+}
+
+/// True, one time, after a click on the "codec missing" badge: the app then opens Help > Voice codecs.
+pub fn take_open_codecs(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| d.remove_temp::<bool>(open_codecs_id())).unwrap_or(false)
+}
+
 /// The badge row of a voice mode. `encrypted`: the name of an encrypted call
 /// that is on the air now.
 pub fn badges(ui: &mut Ui, mode: ModeId, running: bool, status: &RxStatus, encrypted: Option<&str>) {
@@ -56,7 +73,10 @@ pub fn badges(ui: &mut Ui, mode: ModeId, running: bool, status: &RxStatus, encry
             if rusty_air_sdr_core::codec::available(id) {
                 badge(ui, &format!("{name} ready"), GOOD, "The speech codec plug-in is loaded: clear calls are played");
             } else {
-                badge(ui, &format!("{name} missing"), WARN, "No speech codec plug-in: calls are listed but not played. See Help > Voice codecs.");
+                let hover = "No speech codec plug-in: calls are listed but not played. Click to see how to install it (Help > Voice codecs).";
+                if badge_button(ui, &format!("{name} missing: how to install…"), WARN, hover) {
+                    ui.ctx().data_mut(|d| d.insert_temp(open_codecs_id(), true));
+                }
             }
         }
         if let Some(name) = encrypted {
@@ -191,5 +211,33 @@ impl ReceiverPanel {
         ui.separator();
         quality_ui(ui, cx.quality, cx.running, cx.status);
         tune
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A click on the "codec missing" badge is given to the app one time.
+    #[test]
+    fn the_request_to_open_the_codecs_window_is_taken_once() {
+        let ctx = egui::Context::default();
+        assert!(!take_open_codecs(&ctx));
+        ctx.data_mut(|d| d.insert_temp(open_codecs_id(), true));
+        assert!(take_open_codecs(&ctx));
+        assert!(!take_open_codecs(&ctx));
+    }
+
+    /// Without a codec, the badge of a voice mode is a button, and its click asks for the window.
+    #[test]
+    fn the_missing_codec_badge_is_a_button() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = egui_kittest::Harness::builder().with_max_steps(60).build_ui(|ui| {
+            badges(ui, ModeId("dmr"), false, &RxStatus::default(), None);
+        });
+        h.run();
+        h.get_by_label_contains("AMBE+2 missing").click();
+        h.run();
+        assert!(take_open_codecs(&h.ctx));
     }
 }

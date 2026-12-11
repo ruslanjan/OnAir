@@ -411,6 +411,10 @@ impl eframe::App for RustyAirSdrApp {
         menu::station_window(&ctx, &mut self.station_open, &mut self.s.station, self.s.prefs.streamer);
         self.settings_ui(&ctx);
         self.picker_poll(&ctx);
+        // the "codec missing" badge of a voice mode opens the window that tells how to install the codec
+        if crate::widgets::receiver::take_open_codecs(&ctx) {
+            self.codecs_window.open = true;
+        }
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
         self.palette_ui(&ctx);
