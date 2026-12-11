@@ -153,6 +153,52 @@ fn offsets_and_twist() {
 }
 
 #[test]
+fn weak_signal() {
+    // 6 dB in 12.5 kHz, below the threshold of a plain discriminator (which got 1 frame in 300 here):
+    // the weighted discriminator behind the narrow filter gets nearly all (99.7 % over many frames)
+    let mut n = 0;
+    for seed in 0..4 {
+        let mut g = AprsGenerator::new();
+        let mut x = signal(&mut g, 1);
+        add_noise(&mut x, 6.0, 40 + seed);
+        n += run(&x, 4096).len();
+    }
+    assert!(
+        n >= 4 * FRAMES.len() - 2,
+        "{n} of {} at 6 dB",
+        4 * FRAMES.len()
+    );
+}
+
+#[test]
+fn carrier_offset_is_followed() {
+    // 3 kHz off (20 ppm at 145 MHz): the offset is found in the preamble of the first frame
+    for cfo in [3000.0, -2500.0] {
+        let mut g = AprsGenerator::with_options(cfo, 0.0, 0.0);
+        let mut x = signal(&mut g, 1);
+        add_noise(&mut x, 8.0, 5);
+        let mut rx = AprsReceiver::new();
+        let mut out = RxOutput::default();
+        for c in x.chunks(4096) {
+            rx.process(c, &mut out);
+        }
+        assert_eq!(
+            out.decodes.len(),
+            FRAMES.len(),
+            "cfo {cfo}: {:#?}",
+            summaries(&out.decodes)
+        );
+        let text = rx.status().text;
+        let hz: f64 = text
+            .rsplit("offset ")
+            .next()
+            .and_then(|t| t.trim_end_matches(" Hz").parse().ok())
+            .unwrap_or_else(|| panic!("{text}"));
+        assert!((hz - cfo).abs() < 150.0, "cfo {cfo}: {text}");
+    }
+}
+
+#[test]
 fn block_size_independent() {
     let mut g = AprsGenerator::new();
     let mut x = signal(&mut g, 1);
@@ -209,6 +255,33 @@ fn crc_failure_is_not_output() {
     assert!(describe(&f).is_some());
     f[0] = 0x01;
     assert!(describe(&f).is_none());
+}
+
+#[test]
+fn a_poor_slicer_alone_is_not_believed() {
+    // a good FCS from a slicer that fares much worse than the best one is most likely a damaged frame
+    // that passed by chance: it counts only when a second slicer gives the same frame
+    let frame = |i: usize| {
+        let mut f = build_frame(&FRAMES[i]);
+        f.truncate(f.len() - 2);
+        f
+    };
+    let mut rx = AprsReceiver::new();
+    let mut out = RxOutput::default();
+    rx.offer(&frame(0), 0.40, 0.50, &mut out);
+    assert!(out.decodes.is_empty());
+    rx.offer(&frame(1), 0.47, 0.50, &mut out);
+    assert_eq!(
+        out.decodes.len(),
+        1,
+        "a slicer near the best is believed alone"
+    );
+    rx.offer(&frame(0), 0.38, 0.50, &mut out);
+    assert_eq!(out.decodes.len(), 2, "two slicers with the same frame");
+    rx.offer(&frame(0), 0.50, 0.50, &mut out);
+    rx.offer(&frame(1), 0.30, 0.50, &mut out);
+    assert_eq!(out.decodes.len(), 2, "each frame once");
+    assert_eq!(rx.status().decodes, 2);
 }
 
 #[test]

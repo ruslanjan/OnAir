@@ -7,6 +7,7 @@
 //! from `rusty_air_sdr_ax25`.
 
 mod demod;
+mod front;
 mod rx;
 #[cfg(test)]
 mod tests;
