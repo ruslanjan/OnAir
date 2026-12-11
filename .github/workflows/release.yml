@@ -11,11 +11,12 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    # tag filters are case-sensitive: "V*" is here so that a tag typed as "V0.2.26" also starts a run
+    tags: ['v*', 'V*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to build and publish (for example v0.1.0); the tag must exist'
+        description: 'Tag to build and publish, exactly as it is spelled (for example v0.1.0, not V0.1.0); the tag must exist'
         required: true
 
 concurrency:
