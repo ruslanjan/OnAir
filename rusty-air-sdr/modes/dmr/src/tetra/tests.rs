@@ -15,6 +15,17 @@ pub fn run(
     snr_db: f32,
     block: usize,
 ) -> (Vec<Decode>, TetraReceiver) {
+    run_with(opt, seconds, snr_db, block, false)
+}
+
+/// As `run`; `mirror`: the spectrum mirrored (I and Q swapped).
+fn run_with(
+    opt: GenOptions,
+    seconds: f64,
+    snr_db: f32,
+    block: usize,
+    mirror: bool,
+) -> (Vec<Decode>, TetraReceiver) {
     let amp = opt.amp;
     let mut g = TetraGen::new(opt);
     let mut rx = TetraReceiver::new();
@@ -29,6 +40,9 @@ pub fn run(
         let n = block.min(total - done);
         g.generate(&mut buf[..n]);
         add_noise(&mut rng, &mut buf[..n], var);
+        if mirror {
+            buf[..n].iter_mut().for_each(|v| *v = v.conj());
+        }
         out.clear();
         Receiver::process(&mut rx, &buf[..n], &mut out);
         dec.append(&mut out.decodes);
@@ -86,6 +100,22 @@ fn clean() {
     let (d, rx) = run(GenOptions::default(), 5.0, 30.0, 4096);
     check(&d, &rx);
     assert_eq!(rx.counts().1, 0, "{:?}", rx.counts());
+}
+
+/// A mirrored spectrum (I and Q swapped) decodes as well as the right one, with the carrier off tune; a signal the
+/// right way round is not turned at the decoding limit.
+#[test]
+fn mirrored_spectrum() {
+    let opt = GenOptions {
+        offset_hz: 1500.0,
+        ..GenOptions::default()
+    };
+    let (d, rx) = run_with(opt.clone(), 5.0, 6.0, 4096, true);
+    check(&d, &rx);
+    assert!(rx.mirrored);
+    assert!((rx.cfo_hz + 1500.0).abs() < 100.0, "{}", rx.cfo_hz);
+    let (_, rx) = run(opt, 5.0, 2.0, 4096);
+    assert!(!rx.mirrored);
 }
 
 #[test]

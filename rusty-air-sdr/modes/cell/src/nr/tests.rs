@@ -210,3 +210,44 @@ fn no_panic_on_garbage() {
     rx.set_tuning(f64::NAN, 1.0);
     garbage(&mut rx);
 }
+
+#[test]
+fn ssb_beside_the_centre_without_a_frequency() {
+    // a 15 kHz SSB 450 kHz below the centre of a capture whose frequency is not known (a recording): no raster
+    let mut p = placed(cell(44, 15, 4, 300));
+    p.off_hz = -450e3;
+    let r = run(
+        &Sc {
+            cells: vec![p],
+            snr: 6.0,
+            cfo: -3e3,
+            ppm: 0.0,
+            tune: 0.0,
+            sec: 0.085,
+        },
+        &[65536],
+        7,
+    );
+    let d = mib_of(&r, 44);
+    let cfo_hz: f64 = f(d, "cfo_hz").parse().unwrap();
+    assert!((cfo_hz + 3e3).abs() < 800.0, "cfo {cfo_hz}");
+    let t = r.table("nr_cells").unwrap();
+    assert_eq!(t.rows.len(), 1, "{:?}", r.summaries());
+    assert_eq!(t.rows[0][0], "-450.0");
+    // and with a dial that puts raster points into the channel, none of them at the SSB
+    let mut p = placed(cell(44, 15, 4, 300));
+    p.off_hz = -450e3;
+    let r = run(
+        &Sc {
+            cells: vec![p],
+            snr: 6.0,
+            cfo: 0.0,
+            ppm: 0.0,
+            tune: 3541.44e6,
+            sec: 0.085,
+        },
+        &[65536],
+        8,
+    );
+    mib_of(&r, 44);
+}

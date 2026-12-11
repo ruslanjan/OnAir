@@ -143,6 +143,8 @@ struct Decoded {
     synced: bool,
     bsic: u32,
     fnum: u32,
+    /// The frame number at the start of the block.
+    fn0: i64,
     cfo_hz: f64,
     snr_db: f32,
     bad: u64,

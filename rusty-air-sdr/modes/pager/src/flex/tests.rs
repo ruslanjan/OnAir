@@ -68,6 +68,17 @@ fn clean_all_speeds() {
 }
 
 #[test]
+fn clean_signal_loses_no_code_words() {
+    // the words after the messages are fill, not counted
+    let s = SPEED_IDS.to_vec();
+    let mut g = FlexGen::new(ID, GenOptions::default());
+    let mut rx = FlexReceiver::new(ID);
+    run(&mut g, &mut rx, RATE, seconds(&s, 1), 0.0, 4096, 21);
+    let t = rusty_air_sdr_core::Receiver::status(&rx).text;
+    assert!(t.ends_with("0 repaired, 0 lost"), "{t}");
+}
+
+#[test]
 fn two_level_in_noise_with_offset_and_clock_error() {
     // 6 dB in 25 kHz (all pages still pass at 2 dB)
     let s = vec![3, 4];

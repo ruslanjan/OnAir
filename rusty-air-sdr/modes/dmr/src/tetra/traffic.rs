@@ -11,15 +11,15 @@
 //! mother code -> type-2 bits -> CRC check of the class 2 bits -> re-ordering by table 5 -> two speech frames.
 //!
 //! A frame for the plug-in is 137 bytes, one bit per byte, byte i = speech frame bit B(i+1) of table 4.
-//! The half slot mode with a stolen first half (5.6) and the AMR codec are not decoded.
+//! A burst whose first half slot was stolen holds one speech frame in its second half (5.6): 4 parity bits, class 2
+//! at rate 8/17 and the interleaving of the stealing channel. The AMR codec is not decoded.
 
 /// Bits of one speech frame (30 ms).
 pub const FRAME_BITS: usize = 137;
 /// Type-3 / type-4 bits of a full slot traffic burst.
 pub const BURST_BITS: usize = 432;
-/// Type-2 bits of the two frames: 2 x (51 + 56 + 30) + 8 parity + 4 tail.
-const TYPE2_BITS: usize = 286;
-
+/// Type-3 / type-4 bits of a half slot.
+pub const HALF_BITS: usize = 216;
 /// Table 5: the speech frame bit (B-number of table 4) behind each pair of type-2 bits. Pairs 0..50 are class 0,
 /// 51..106 class 1, 107..136 class 2.
 pub const T5: [u8; 137] = [
@@ -32,19 +32,89 @@ pub const T5: [u8; 137] = [
     132,
 ];
 
-const C0: usize = 102; // type-2 bits of class 0 for both frames
-const C1: usize = 112;
-const C2: usize = 60;
-const PARITY_AT: usize = C0 + C1 + C2; // 274: 8 parity bits, then 4 tail bits
-const ENC_BITS: usize = TYPE2_BITS - C0; // 184: the encoder takes type-2 bits 103..286
-const MOTHER: usize = ENC_BITS * 3; // 552
+/// The coding of one block: the bits of one speech frame are `51 + 56 + 30` (class 0, 1, 2).
+struct Code {
+    /// Speech frames in the block.
+    frames: usize,
+    /// Parity bits after the class 2 bits.
+    parity: usize,
+    /// Puncturing of the class 2 bits and its period (class 1 is always rate 2/3).
+    p2: &'static [usize],
+    period2: usize,
+    /// Type-3 / type-4 bits.
+    bits: usize,
+}
 
-// Puncturing (5.5.2.1, 5.5.2.2). Class 1 (112 bits, 336 mother bits): rate 8/12; class 2 (72 bits): rate 8/18.
+/// Two frames in a slot (5.5): 8 parity bits, class 2 at rate 8/18, 432 bits.
+const FULL: Code = Code {
+    frames: 2,
+    parity: 8,
+    p2: &[1, 2, 3, 4, 5, 7, 8, 10, 11],
+    period2: 12,
+    bits: BURST_BITS,
+};
+/// One frame in the second half slot, the first half is stolen (5.6): 4 parity bits, class 2 at rate 8/17, 216 bits.
+const HALF: Code = Code {
+    frames: 1,
+    parity: 4,
+    p2: &[1, 2, 3, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 20, 22, 23],
+    period2: 24,
+    bits: HALF_BITS,
+};
+/// Puncturing of class 1 (5.5.2.1): rate 8/12.
 const P23: [usize; 3] = [1, 2, 4];
-const P818: [usize; 9] = [1, 2, 3, 4, 5, 7, 8, 10, 11];
-const K3A: usize = 168;
-const K3B: usize = 162;
-const SEG_A: usize = C1 * 3;
+
+impl Code {
+    fn c0(&self) -> usize {
+        51 * self.frames
+    }
+    fn c1(&self) -> usize {
+        56 * self.frames
+    }
+    /// The first parity bit: after the class 0, 1 and 2 bits.
+    fn parity_at(&self) -> usize {
+        FRAME_BITS * self.frames
+    }
+    /// Bits into the encoder: class 1, class 2, parity and 4 tail bits.
+    fn enc(&self) -> usize {
+        self.parity_at() + self.parity + 4 - self.c0()
+    }
+    /// Coded bits of class 1 and of class 2.
+    fn k3(&self) -> (usize, usize) {
+        let a = self.c1() * 3 / 2;
+        (a, self.bits - self.c0() - a)
+    }
+    /// The parity bits of the class 2 bits `c` (5.5.1, 5.6.1).
+    fn parity_bits(&self, c: &[u8]) -> Vec<u8> {
+        if self.parity == 4 {
+            let f = crc(c, 4, 0x03);
+            return (0..4).map(|m| (f >> m) & 1).collect();
+        }
+        let f = crc(c, 7, 0x09);
+        let mut out: Vec<u8> = (0..7).map(|m| (f >> m) & 1).collect();
+        let all = c.iter().chain(&out).fold(0u8, |x, &v| x ^ (v & 1));
+        out.push(all);
+        out
+    }
+    /// The 0-based mother code bit of each coded bit, class 1 then class 2.
+    fn kept(&self) -> impl Iterator<Item = usize> + '_ {
+        let (a, b) = self.k3();
+        let seg = self.c1() * 3;
+        (1..=a)
+            .map(|j| punct_k(j, 6, &P23) - 1)
+            .chain((1..=b).map(move |j| seg + punct_k(j, self.period2, self.p2) - 1))
+    }
+    /// The interleaving of 5.5.3 (two frames) or of the stealing channel (one frame): type-3 index of type-4 bit `i`.
+    fn type3_of(&self, i: usize) -> usize {
+        if self.frames == 2 {
+            (i % 24) * 18 + i / 24
+        } else {
+            // EN 300 392-2 clause 8, block interleaver (216, 101): type-4 bit (101 k mod 216) is type-3 bit k, k from
+            // 1. 77 is the inverse of 101 modulo 216.
+            (i * 77 + 215) % 216
+        }
+    }
+}
 
 /// k of formula (49) for type-3 bit j (1-based); a 1-based index into the mother code bits.
 fn punct_k(j: usize, period: usize, p: &[usize]) -> usize {
@@ -60,84 +130,87 @@ fn par(v: u8) -> u8 {
     (v.count_ones() & 1) as u8
 }
 
-/// CRC (5.5.1): G(X) = 1 + X^3 + X^7 over the 60 class 2 bits. Returns f(0)..f(6) in bits 0..6.
-fn crc7(c: &[u8]) -> u8 {
+/// CRC with `n` parity bits; `taps` are the low coefficients of G(X) (5.5.1: 1 + X^3 + X^7, 5.6.1: 1 + X + X^4).
+/// Returns f(0)..f(n-1) in bits 0..n-1.
+fn crc(c: &[u8], n: u32, taps: u8) -> u8 {
+    let mask = (1u8 << n) - 1;
     let mut rem = 0u8;
     for &b in c.iter().rev() {
-        let fb = ((rem >> 6) & 1) ^ (b & 1);
-        rem = (rem << 1) & 0x7F;
+        let fb = ((rem >> (n - 1)) & 1) ^ (b & 1);
+        rem = (rem << 1) & mask;
         if fb != 0 {
-            rem ^= 0x09;
+            rem ^= taps;
         }
     }
     rem
 }
 
-/// The transmit side (tests and the signal generator): two 137-bit speech frames -> 432 type-4 bits (not scrambled).
-pub fn encode_tch_s(a: &[u8], b: &[u8]) -> Vec<u8> {
-    let mut t2 = [0u8; TYPE2_BITS];
+fn encode(code: &Code, frames: &[&[u8]]) -> Vec<u8> {
+    let pa = code.parity_at();
+    let mut t2 = vec![0u8; pa + code.parity + 4];
     for (p, &n) in T5.iter().enumerate() {
-        t2[2 * p] = a[usize::from(n) - 1] & 1;
-        t2[2 * p + 1] = b[usize::from(n) - 1] & 1;
+        for (f, fr) in frames.iter().enumerate() {
+            t2[code.frames * p + f] = fr[usize::from(n) - 1] & 1;
+        }
     }
-    let f = crc7(&t2[C0 + C1..PARITY_AT]);
-    let mut all = t2[C0 + C1..PARITY_AT].iter().fold(0u8, |x, &v| x ^ v);
-    for m in 0..7 {
-        t2[PARITY_AT + m] = (f >> m) & 1;
-        all ^= (f >> m) & 1;
-    }
-    t2[PARITY_AT + 7] = all;
-    let mut v = [0u8; MOTHER];
+    let par_bits = code.parity_bits(&t2[code.c0() + code.c1()..pa]);
+    t2[pa..pa + code.parity].copy_from_slice(&par_bits);
+    let mut v = vec![0u8; code.enc() * 3];
     let mut w = 0u8;
-    for k in 0..ENC_BITS {
-        w = ((w << 1) | t2[C0 + k]) & 0x1F;
+    for k in 0..code.enc() {
+        w = ((w << 1) | t2[code.c0() + k]) & 0x1F;
         for (i, g) in G.iter().enumerate() {
             v[3 * k + i] = par(w & g);
         }
     }
-    let mut t3 = [0u8; BURST_BITS];
-    t3[..C0].copy_from_slice(&t2[..C0]);
-    for j in 1..=K3A {
-        t3[C0 + j - 1] = v[punct_k(j, 6, &P23) - 1];
-    }
-    for j in 1..=K3B {
-        t3[C0 + K3A + j - 1] = v[SEG_A + punct_k(j, 12, &P818) - 1];
-    }
-    let mut t4 = vec![0u8; BURST_BITS];
-    for i in 0..18 {
-        for j in 0..24 {
-            t4[i * 24 + j] = t3[j * 18 + i];
-        }
-    }
-    t4
+    let mut t3 = t2[..code.c0()].to_vec();
+    t3.extend(code.kept().map(|k| v[k]));
+    (0..code.bits).map(|i| t3[code.type3_of(i)]).collect()
+}
+
+/// The transmit side (tests and the signal generator): two 137-bit speech frames -> 432 type-4 bits (not scrambled).
+pub fn encode_tch_s(a: &[u8], b: &[u8]) -> Vec<u8> {
+    encode(&FULL, &[a, b])
+}
+
+/// The transmit side with a stolen first half slot: one speech frame -> the 216 type-4 bits of the second half slot.
+pub fn encode_tch_s_half(a: &[u8]) -> Vec<u8> {
+    encode(&HALF, &[a])
 }
 
 /// Decodes the 432 descrambled type-4 soft bits (> 0 is a 1) of a speech traffic burst. Returns the two speech
 /// frames (2 x 137 bytes, one bit per byte), or None when the CRC of the class 2 bits fails (both frames are bad).
 pub fn decode_tch_s(type4: &[f32]) -> Option<Vec<u8>> {
-    if type4.len() != BURST_BITS {
+    decode(&FULL, type4)
+}
+
+/// Decodes the 216 descrambled type-4 soft bits of the second half slot of a burst whose first half was stolen: the
+/// one speech frame (137 bytes) that the half slot holds, or None when its CRC fails. The check has only 4 bits:
+/// call this only for a half slot that is known to hold speech.
+pub fn decode_tch_s_half(type4: &[f32]) -> Option<Vec<u8>> {
+    decode(&HALF, type4)
+}
+
+fn decode(code: &Code, type4: &[f32]) -> Option<Vec<u8>> {
+    if type4.len() != code.bits {
         return None;
     }
-    let mut t3 = [0f32; BURST_BITS];
-    for i in 0..18 {
-        for j in 0..24 {
-            t3[j * 18 + i] = type4[i * 24 + j];
-        }
+    let mut t3 = vec![0f32; code.bits];
+    for (i, &l) in type4.iter().enumerate() {
+        t3[code.type3_of(i)] = l;
     }
+    let (c0, enc) = (code.c0(), code.enc());
     // depuncture: 0 = the mother bit was not sent (it costs nothing)
-    let mut m = [0f32; MOTHER];
-    for j in 1..=K3A {
-        m[punct_k(j, 6, &P23) - 1] = t3[C0 + j - 1];
-    }
-    for j in 1..=K3B {
-        m[SEG_A + punct_k(j, 12, &P818) - 1] = t3[C0 + K3A + j - 1];
+    let mut m = vec![0f32; enc * 3];
+    for (k, &l) in code.kept().zip(&t3[c0..]) {
+        m[k] = l;
     }
     // Viterbi, 16 states, soft decisions. State = the last four input bits (bit 0 = the most recent).
     const INF: f32 = 1e30;
     let mut pm = [INF; 16];
     pm[0] = 0.0;
-    let mut dbuf = [[0u8; 16]; ENC_BITS];
-    for k in 0..ENC_BITS {
+    let mut dbuf = vec![[0u8; 16]; enc];
+    for k in 0..enc {
         let mut nm = [INF; 16];
         for s in 0..16u8 {
             let base = pm[usize::from(s)];
@@ -164,32 +237,22 @@ pub fn decode_tch_s(type4: &[f32]) -> Option<Vec<u8>> {
         pm = nm;
     }
     // The 4 tail bits are zero: the encoder ends in state 0.
-    let mut u = [0u8; ENC_BITS];
+    let mut t2: Vec<u8> = t3[..c0].iter().map(|&l| u8::from(l > 0.0)).collect();
+    t2.resize(c0 + enc, 0);
     let mut s = 0u8;
-    for k in (0..ENC_BITS).rev() {
-        u[k] = s & 1;
+    for k in (0..enc).rev() {
+        t2[c0 + k] = s & 1;
         s = (s >> 1) | (dbuf[k][usize::from(s)] << 3);
     }
-    let mut t2 = [0u8; TYPE2_BITS];
-    for (d, &l) in t2[..C0].iter_mut().zip(&t3[..C0]) {
-        *d = u8::from(l > 0.0);
-    }
-    t2[C0..].copy_from_slice(&u);
-    let f = crc7(&t2[C0 + C1..PARITY_AT]);
-    let mut all = t2[C0 + C1..PARITY_AT].iter().fold(0u8, |x, &v| x ^ v);
-    let mut ok = true;
-    for mm in 0..7 {
-        ok &= t2[PARITY_AT + mm] == (f >> mm) & 1;
-        all ^= (f >> mm) & 1;
-    }
-    ok &= t2[PARITY_AT + 7] == all;
-    if !ok {
+    let pa = code.parity_at();
+    if code.parity_bits(&t2[c0 + code.c1()..pa]) != t2[pa..pa + code.parity] {
         return None;
     }
-    let mut out = vec![0u8; 2 * FRAME_BITS];
+    let mut out = vec![0u8; code.frames * FRAME_BITS];
     for (p, &n) in T5.iter().enumerate() {
-        out[usize::from(n) - 1] = t2[2 * p];
-        out[FRAME_BITS + usize::from(n) - 1] = t2[2 * p + 1];
+        for f in 0..code.frames {
+            out[f * FRAME_BITS + usize::from(n) - 1] = t2[code.frames * p + f];
+        }
     }
     Some(out)
 }
@@ -231,6 +294,36 @@ mod tests {
             assert_eq!(&out[..FRAME_BITS], &a[..]);
             assert_eq!(&out[FRAME_BITS..], &b[..]);
         }
+    }
+
+    #[test]
+    fn half_slot_round_trip() {
+        let soft = |t4: &[u8]| -> Vec<f32> {
+            t4.iter()
+                .map(|&x| if x == 1 { 1.0 } else { -1.0 })
+                .collect()
+        };
+        let mut refused = 0;
+        for seed in 1..40 {
+            let (a, b) = frames(seed);
+            let t4 = encode_tch_s_half(&a);
+            assert_eq!(t4.len(), HALF_BITS);
+            let mut s = soft(&t4);
+            assert_eq!(decode_tch_s_half(&s).expect("crc"), a);
+            // errors in coded bits are corrected (type-4 bit i holds type-3 bit (77 i + 215) mod 216; 51 and up are coded)
+            for i in (0..HALF_BITS)
+                .filter(|i| (i * 77 + 215) % 216 >= 51)
+                .step_by(40)
+            {
+                s[i] *= -0.5;
+            }
+            assert_eq!(decode_tch_s_half(&s).expect("crc after correction"), a);
+            // a half slot of another kind: the 4-bit check lets about 1 in 16 through
+            let other = encode_tch_s(&a, &b);
+            refused += u32::from(decode_tch_s_half(&soft(&other[..HALF_BITS])).is_none());
+        }
+        assert!(refused >= 30, "{refused}");
+        assert!(decode_tch_s_half(&[1.0; BURST_BITS]).is_none());
     }
 
     #[test]

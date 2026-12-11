@@ -29,13 +29,11 @@ impl SstvDecoder {
             edge1: 0.0,
             edge2: 0.0,
             edge3: 0.0,
-            in_pulse: false,
-            run_start: 0,
-            events: Vec::new(),
-            pulse_lens: Vec::new(),
+            pulses: vec![PulseLog::default(); GUESSES.len()],
             rx: Rx::default(),
             active: false,
             pulse_hold_until: 0,
+            last_pulse: 0.0,
             noise_filter: true,
             dirty: false,
             finished: Vec::new(),
@@ -124,11 +122,12 @@ impl SstvDecoder {
             self.advance_rx();
             if self.active {
                 let fb = self.box_f(i);
+                self.pulse_active(i, fb);
                 self.vis_step(i, fb);
             }
         } else {
             let fb = self.box_f(i);
-            self.pulse_log(i, fb);
+            self.pulse_idle(i, fb);
             self.vis_step(i, fb);
         }
     }
@@ -264,59 +263,6 @@ impl SstvDecoder {
         false
     }
 
-    pub(super) fn pulse_log(&mut self, i: u64, fb: f64) {
-        if fb < 1330.0 {
-            if !self.in_pulse {
-                self.in_pulse = true;
-                self.run_start = i;
-            }
-            return;
-        }
-        if !self.in_pulse {
-            return;
-        }
-        self.in_pulse = false;
-        let len = (i - self.run_start) as f64;
-        if !(6.0..=320.0).contains(&len) || i < self.pulse_hold_until {
-            return;
-        }
-        let centre = (self.run_start as f64 + i as f64) * 0.5 - BOX as f64 / 2.0;
-        self.events.push(centre);
-        self.pulse_lens.push(len);
-        if self.events.len() > 8 {
-            self.events.remove(0);
-            self.pulse_lens.remove(0);
-        }
-        if self.events.len() < 5 {
-            return;
-        }
-        let m = self.events.len();
-        let d = (self.events[m - 1] - self.events[m - 5]) / 4.0;
-        for k in m - 4..m {
-            if ((self.events[k] - self.events[k - 1]) - d).abs() > 0.006 * d {
-                return;
-            }
-        }
-        // Modes with the same line time (Robot 12 and 24 B&W) are told apart by the length of the sync pulse; the C++
-        // takes the first in the table.
-        let len = self.pulse_lens[m - 5..].iter().sum::<f64>() / 5.0;
-        let best = table()
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| (d - s.line_ms * 8.0).abs() < 0.01 * d)
-            .min_by(|a, b| {
-                let ea = (a.1.sync_ms * 8.0 - len).abs();
-                let eb = (b.1.sync_ms * 8.0 - len).abs();
-                ea.total_cmp(&eb)
-            })
-            .map(|(i, _)| i);
-        if let Some(s) = best {
-            let sp = &table()[s];
-            let start_of_pulse = self.events[m - 5] - sp.sync_ms * 4.0;
-            self.start_rx(s, false, start_of_pulse - sp.sync_off_ms * 8.0, 0.0);
-        }
-    }
-
     pub(super) fn start_rx(&mut self, s: usize, vis: bool, c0: f64, off: f64) {
         let sp = &table()[s];
         self.rx = Rx {
@@ -333,9 +279,7 @@ impl SstvDecoder {
         };
         self.active = true;
         self.vis_idle();
-        self.events.clear();
-        self.pulse_lens.clear();
-        self.in_pulse = false;
+        self.pulses.iter_mut().for_each(PulseLog::clear);
         self.dirty = true;
     }
 
@@ -434,11 +378,15 @@ impl SstvDecoder {
         }
         let r = self.ratio();
         let cm = tb - sp.sync_off_ms * 8.0 * r;
-        let found = mv < 1200.0 + self.rx.off + 110.0 && mv > 1000.0;
+        // the lower bound follows the tuning error too: 200 Hz too low puts the pulse at 1000 Hz
+        let found = mv < 1200.0 + self.rx.off + 110.0 && mv > 1000.0 + self.rx.off.min(0.0);
         let gated = self.rx.n_fit >= 3 && (cm - self.line_start(k)).abs() > 24.0;
         if !found || gated {
             self.rx.missed += 1;
-            if self.rx.missed >= 12 && !self.rx.vis {
+            // the end of a picture that had no header: 12 lines without a pulse where it should be, and no pulse anywhere
+            // in the last three lines (a signal that is there with broken timing goes on, see `pulse_active`)
+            let quiet = self.n as f64 - self.last_pulse > 3.0 * self.rx.period;
+            if self.rx.missed >= 12 && !self.rx.vis && (quiet || self.rx.missed >= 48) {
                 self.finish(false);
             }
             return;

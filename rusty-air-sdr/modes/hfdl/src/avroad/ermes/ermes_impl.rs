@@ -182,7 +182,7 @@ impl Ermes {
     pub(super) fn symbol(&mut self, pi: usize, v: f32, s: &mut Sink) {
         if self.ph[pi].active {
             let p = &mut self.ph[pi];
-            p.cur = (p.cur << 2) | sym2bits(v - p.dc);
+            p.cur = (p.cur << 2) | sym2bits(p.sign * (v - p.dc));
             p.nsym += 1;
             if p.nsym == WORD_SYMS {
                 p.nsym = 0;
@@ -198,29 +198,34 @@ impl Ermes {
         if p.hi < 30 {
             return;
         }
-        // the preamble (eight -4687 and seven +4687 Hz symbols) measures the carrier offset, then the 30 symbols are compared
+        // the preamble (eight -4687 and seven +4687 Hz symbols) measures the carrier offset, then the 30 symbols are
+        // compared; as they are and turned over (a mirrored spectrum, I and Q swapped, turns the frequencies round)
         let m: f32 = (0..15).map(|i| p.hist[(p.hi + i) % 30]).sum();
-        let dc = m / 15.0 + 312.5;
         let want_all = ((PREAMBLE as u64) << 30) | SYNC as u64;
-        let mut errs = 0;
-        let mut rd = 0.0f32;
-        for i in 0..30 {
-            if errs > 2 {
-                break;
+        for sign in [1.0f32, -1.0] {
+            let dc = m / 15.0 + sign * 312.5;
+            let mut errs = 0;
+            let mut rd = 0.0f32;
+            for i in 0..30 {
+                if errs > 2 {
+                    break;
+                }
+                let want = ((want_all >> (2 * (29 - i))) & 3) as u32;
+                let v = sign * (p.hist[(p.hi + i) % 30] - dc);
+                rd += v.abs();
+                if sym2bits(v) != want {
+                    errs += 1;
+                }
             }
-            let want = ((want_all >> (2 * (29 - i))) & 3) as u32;
-            let v = p.hist[(p.hi + i) % 30] - dc;
-            rd += v.abs();
-            if sym2bits(v) != want {
-                errs += 1;
+            if errs <= 2 && rd / 30.0 > 1800.0 {
+                self.begin(pi, dc, sign, s);
+                return;
             }
-        }
-        if errs <= 2 && rd / 30.0 > 1800.0 {
-            self.begin(pi, dc, s);
         }
     }
 
-    pub(super) fn begin(&mut self, pi: usize, dc: f32, s: &mut Sink) {
+    /// A batch found on phase `pi`; `sign` -1: its spectrum is mirrored.
+    pub(super) fn begin(&mut self, pi: usize, dc: f32, sign: f32, s: &mut Sink) {
         self.act = Some(pi);
         self.wait = SPS as i32;
         self.terr = 0.0;
@@ -232,6 +237,7 @@ impl Ermes {
         }
         let p = &mut self.ph[pi];
         p.dc = dc;
+        p.sign = sign;
         p.active = true;
         p.stage = 0;
         p.nsym = 0;

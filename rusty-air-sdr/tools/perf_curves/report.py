@@ -257,6 +257,7 @@ def markdown(rows, weak):
         "into its receiver with white Gaussian noise added. There is no fading, no frequency error, no",
         "interference and no radio, so a real antenna needs more signal than these numbers say. Use them to",
         "compare the receivers with each other, with theory and with themselves after a change.",
+        "The same sweep on off-air recordings is in [PERFORMANCE_RECORDINGS.md](PERFORMANCE_RECORDINGS.md).",
         "",
         "## How to read the numbers",
         "",

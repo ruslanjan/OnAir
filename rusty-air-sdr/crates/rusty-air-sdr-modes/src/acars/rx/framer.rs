@@ -18,8 +18,12 @@ const fn start_bits() -> u64 {
 /// Wrong bits allowed in SYN SYN SOH and in the bit-sync characters before them (the demodulator still
 /// settles there). Noise alone passes about once a minute; such a block then fails in `soft::decode_block`.
 const START_ERR: (u32, u32) = (2, 5);
-/// The block is given up when the carrier falls to this part of its mean level in the block.
+/// The block is given up when the carrier falls to this part of its mean level in the block...
 const CARRIER_GONE: f64 = 0.35;
+/// ...and this many more bytes have come. The carrier level is ahead of the bits (they wait in the
+/// filters and the bit clock looks a bit ahead), and a transmitter may key off right after the DEL that
+/// ends the block: its last bytes are only complete when the carrier is already seen to be gone.
+const GONE_BYTES: u32 = 2;
 /// Longest text of a block with its suffix and check bytes.
 const MAX_BYTES: usize = 245;
 /// Places in one block where the end is tried.
@@ -67,6 +71,7 @@ impl AcarsReceiver {
             d.abs_sum = 0.0;
             d.parity_bad = 0;
             d.tries = 0;
+            d.gone_bytes = 0;
             d.budget = soft::TRIES;
             d.lvl_sum = 0.0;
             d.lvl_n = 0;
@@ -92,7 +97,12 @@ impl AcarsReceiver {
         d.parity_bad += !crc::parity_ok(byte) as u32;
         // the carrier went away: the block is over (without this, noise after a block that did not decode
         // is tried as more of the block, and each try is a chance for a wrong block)
-        let gone = d.lvl_n > 0 && (self.carrier as f64) < CARRIER_GONE * d.lvl_sum / d.lvl_n as f64;
+        if d.gone_bytes > 0
+            || (d.lvl_n > 0 && (self.carrier as f64) < CARRIER_GONE * d.lvl_sum / d.lvl_n as f64)
+        {
+            d.gone_bytes += 1;
+        }
+        let gone = d.gone_bytes > GONE_BYTES;
         // noise has a wrong parity in every second character
         if gone || bytes > MAX_BYTES || (bytes >= 24 && d.parity_bad as usize * 5 > bytes * 2) {
             self.give_up(i);

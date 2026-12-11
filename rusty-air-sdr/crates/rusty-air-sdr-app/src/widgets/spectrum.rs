@@ -42,8 +42,11 @@ pub fn floor_and_peak(spec: &[f32]) -> Option<(f32, f32)> {
     if v.is_empty() {
         return None;
     }
-    v.sort_by(f32::total_cmp);
-    Some((v[v.len() / 5], v[v.len() - 1]))
+    // the plot asks for each frame: a selection, not a sort of all the bins
+    let peak = v.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let k = v.len() / 5;
+    let (_, floor, _) = v.select_nth_unstable_by(k, f32::total_cmp);
+    Some((*floor, peak))
 }
 
 /// Display ranges that follow the floor: the spectrum from 10 dB under the

@@ -16,6 +16,12 @@ impl FlexReceiver {
         match l.stage {
             Stage::NotCode => {
                 l.acc = (l.acc << 1) | bit_of(l, x);
+                fit_known(
+                    l,
+                    x,
+                    (u32::from(!l.mode.code) >> (15 - l.cnt)) & 1,
+                    bit_of(l, x),
+                );
                 l.cnt += 1;
                 if l.cnt == 16 {
                     if ((l.acc & 0xFFFF) ^ u32::from(!l.mode.code)).count_ones() > 4 {
@@ -28,8 +34,10 @@ impl FlexReceiver {
                 }
             }
             Stage::NotMarker => {
+                fit_known(l, x, (!(MARKER >> 16) >> (15 - l.cnt)) & 1, bit_of(l, x));
                 l.cnt += 1;
                 if l.cnt == 16 {
+                    refit(l);
                     l.stage = Stage::Fiw;
                     l.cnt = 0;
                     l.acc = 0;
@@ -251,6 +259,70 @@ impl FlexReceiver {
                 .field("phase", ["A", "B", "C", "D"][phase.min(3)])
                 .field("fixed bits", pg.fixed)
                 .field("damaged", pg.damaged),
+        );
+    }
+}
+
+/// One known symbol after the marker (`bit` sent, `seen` as sliced) into the fit of centre and amplitude.
+fn fit_known(l: &mut Lock, x: f64, bit: u32, seen: u32) {
+    // bit 1 lies below the centre for the normal polarity
+    let d = if bit == 1 { -l.pol } else { l.pol };
+    l.fit[0] += d;
+    l.fit[1] += x;
+    l.fit[2] += d * d;
+    l.fit[3] += d * x;
+    l.fit[4] += 1.0;
+    l.fit_wrong += u32::from(bit != seen);
+}
+
+/// Centre and amplitude again from the 32 known symbols after the marker, for the FIW and the data. The marker's own symbols, which set
+/// them first, can be bent: the first frame after a transmitter keys up starts while its carrier is still settling.
+fn refit(l: &mut Lock) {
+    let [sd, sx, sdd, sdx, n] = l.fit;
+    let den = n * sdd - sd * sd;
+    if l.fit_wrong > 4 || n < 16.0 || den.abs() < 1e-9 {
+        return;
+    }
+    let amp = (n * sdx - sd * sx) / den;
+    let m = (sx - amp * sd) / n;
+    if amp > 0.5 * l.amp && amp < 2.0 * l.amp && (m - l.m).abs() < 0.5 * l.amp {
+        l.m = m;
+        l.amp = amp;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn centre_and_amplitude_from_the_known_symbols_after_the_marker() {
+        // a marker read while the carrier was still settling: its centre 0.15 too high and its amplitude too small; the complement of
+        // the sync code and of the marker's first half, which follow it, are sent at the true centre and amplitude
+        let (m, amp) = (0.03, 0.6);
+        let mut rx = FlexReceiver::new(super::super::super::ID);
+        let code = SPEEDS[0].code;
+        rx.start_lock(Hit {
+            score: 0.45,
+            mean: 0.18,
+            pol: 1.0,
+            code,
+            at: 0,
+        });
+        let known = (u32::from(!code) << 16) | (!(MARKER >> 16) & 0xFFFF);
+        let mut out = RxOutput::default();
+        for k in 0..32 {
+            let bit = (known >> (31 - k)) & 1;
+            let x = if bit == 1 { m - amp } else { m + amp };
+            rx.symbol(x, 0.0, &mut out);
+        }
+        let l = rx.lock.as_ref().expect("still locked");
+        assert!(l.stage == Stage::Fiw);
+        assert!(
+            (l.m - m).abs() < 1e-9 && (l.amp - amp).abs() < 1e-9,
+            "{} {}",
+            l.m,
+            l.amp
         );
     }
 }

@@ -64,6 +64,8 @@ struct Inst {
     abs_sum: f32,
     parity_bad: u32,
     tries: u32,
+    /// Bytes that came since the carrier was seen to go away.
+    gone_bytes: u32,
     /// Corrections `soft::decode_block` may still try for this block.
     budget: usize,
     lvl_sum: f64,
