@@ -17,6 +17,8 @@ A recording already has noise of its own. The script estimates it (see
 `levels`) and writes the SNR of the recording in the channel width of its mode
 beside the signal power; `report.py` puts the curve on the SNR that the
 receiver sees: the recording's own noise and the added noise together.
+It also writes `levels.json`, the level of each recording over time, with
+which `recorded_report.py --levels` reads the level of each message.
 Needs numpy and scipy.
 """
 import argparse
@@ -57,10 +59,10 @@ RECORDINGS = [
     ("NXDN96", "NXDN_IQ.zip", "NXDN96 IQ.wav", "nxdn", 0),
     ("NXDN48", "NXDN_IQ.zip", "NXDN48 IQ.wav", "nxdn", 0),
     ("POCSAG", "POCSAG_IQ.zip", "POCSAG_IQ.wav", "pocsag", -10484),
-    ("TETRAPOL", "Tetrapol_2_channels.zip", "Tetrapol.wav", "tetrapol", 750),
+    ("TETRAPOL", "Tetrapol_2_channels.zip", "Tetrapol.wav", "tetrapol", 5750),
     ("Wi-Fi", "Wi-Fi.zip", "Wi-Fi.wav", "wi_fi_networks", 0),
     ("Bluetooth LE", "BLE_McDonalds.zip", "BLE_McDonalds.wav", "bluetooth_le", 0),
-    ("GOES-17 HRIT", "GOES_HRIT+CDA.zip", "GOES17 HRIT+CDA.wav", "goes_hrit", 0),
+    ("GOES-17 HRIT", "GOES_HRIT+CDA.zip", "GOES17 HRIT+CDA.wav", "goes_hrit", 270000),
     ("GOES-17 CDA", "GOES_HRIT+CDA.zip", "GOES17 HRIT+CDA.wav", "goes_cda", -806641),
     ("NB-IoT", "Telstra_NB_IoT.zip", "SDRSharp_20201028_014744Z_787200000Hz_IQ.wav", "nbiot", 0),
 ]
@@ -71,6 +73,12 @@ MIRRORED = {"TETRA", "VDL2", "ERMES", "DMR"}
 # Where the signal is in the recording when that is not at the offset: the AIS receiver takes two
 # channels 25 kHz either side of its centre, and the recording holds one of them at its own centre.
 SIGNAL_AT = {"AIS": 0}
+# Where the recording's own noise is read when `levels` cannot see it, as a band (Hz from the centre of the
+# recording) where its spectrum is flat noise: the HRIT carrier fills the channel with no pause, and outside
+# it the recording's passband rises and holds the CDA carrier.
+NOISE_AT = {"GOES-17 HRIT": (-650000, -330000)}
+# The level track (see `track`): one value per this many seconds.
+TRACK_SECS = 0.002
 
 
 def fetch(folder, archive):
@@ -117,16 +125,27 @@ def read_wav(path):
 
 
 def channel(z, rate, offset, out_rate):
-    """The channel at `offset` moved to the centre, at `out_rate`."""
-    if offset:
-        z = z * np.exp(-2j * np.pi * offset / rate * np.arange(len(z))).astype(np.complex64)
+    """The channel at `offset` moved to the centre, at `out_rate`.
+
+    The move is made at the higher of the two rates: moved at the lower one, a
+    channel near the edge of the recording would wrap around it (the AIS
+    channel, 25 kHz off the centre of a 48 kS/s recording, did)."""
+
+    def move(z, r):
+        if not offset:
+            return z
+        return z * np.exp(-2j * np.pi * offset / r * np.arange(len(z))).astype(np.complex64)
+
     f = Fraction(out_rate / rate).limit_denominator(2000)
+    if f > 1:
+        return move(sp.resample_poly(z, f.numerator, f.denominator).astype(np.complex64), out_rate)
+    z = move(z, rate)
     if f != 1:
         z = sp.resample_poly(z, f.numerator, f.denominator)
     return z.astype(np.complex64)
 
 
-def levels(z, rate, width):
+def levels(z, rate, width, noise_at=None):
     """(signal power per sample inside `width` while the signal is on, SNR in dB or None).
 
     `z` is the recording with the channel at the centre, at its own rate. The
@@ -136,7 +155,8 @@ def levels(z, rate, width):
     percentile over the part of the recording's passband outside the channel).
     A signal that fills the recording with no pause shows no noise: an SNR
     under 3 dB is given as unknown. It is an estimate: the noise beside a
-    channel is not always the noise inside it."""
+    channel is not always the noise inside it. `noise_at`, a band of flat
+    noise (Hz from the centre of `z`), replaces the estimate."""
     width = min(width, rate) if width > 0 else rate
     nfft = 1024
     while nfft < 16384 and rate / nfft > width / 24:
@@ -157,15 +177,45 @@ def levels(z, rate, width):
     total = float(p[on].mean())
     # an exponential variable (the power of noise in one bin): its 10th percentile is 0.105 of its mean
     low = np.percentile(s, 10, axis=0) / 0.105
-    floors = [float(low[inside].sum())] if (~on).mean() > 0.1 else []
     quiet = np.median(s, axis=0)
-    passband = (quiet > np.median(quiet[inside]) * 1e-6) & ~inside & (np.abs(f) < rate * 0.47)
-    if passband.sum() >= max(8, inside.sum() // 4):
-        floors.append(float(np.percentile(quiet[passband], 10) / 0.693 * inside.sum()))
+    if noise_at is not None:
+        band = (f >= noise_at[0]) & (f <= noise_at[1])
+        floor = float(np.mean(quiet[band]) / 0.693 * inside.sum())
+        return total - floor, 10 * np.log10(max(total - floor, 1e-30) / floor)
+    if (~on).mean() > 0.1:
+        # the noise inside the channel itself, in the pauses: the best estimate where there are pauses. Beside the
+        # channel a recording often holds only the stop band of the recorder's filter (AIS, 58 dB too optimistic)
+        floors = [float(low[inside].sum())]
+    else:
+        floors = []
+        passband = (quiet > np.median(quiet[inside]) * 1e-6) & ~inside & (np.abs(f) < rate * 0.47)
+        if passband.sum() >= max(8, inside.sum() // 4):
+            floors.append(float(np.percentile(quiet[passband], 10) / 0.693 * inside.sum()))
     if not floors or total <= min(floors) * 2:
         return total, None
     floor = min(floors)
     return total - floor, 10 * np.log10((total - floor) / floor)
+
+
+def track(z, rate, width, offset=0.0):
+    """The power inside `width` around `offset` (Hz) in frames of TRACK_SECS: the level of each message.
+
+    `perf_curves` says where in the signal each message first decoded; `recorded_report.py` reads the level
+    of the message there, so that a recording of several stations of different strength is measured message by
+    message and not by the mean level of the strongest ones."""
+    n = max(16, int(rate * TRACK_SECS))
+    k = len(z) // n
+    if k == 0:
+        return []
+    win = np.hanning(n).astype(np.float32)
+    f = np.fft.fftfreq(n, 1 / rate)
+    keep = np.abs(f - offset) <= max(width, rate / n) / 2
+    out = []
+    for a in range(0, k, 512):  # in pieces: a long recording does not fit in memory as one array
+        b = min(k, a + 512)
+        spec = np.fft.fft(z[a * n:b * n].reshape(b - a, n) * win, axis=1)
+        out += list((np.abs(spec[:, keep]) ** 2).sum(axis=1) / ((win**2).sum() * n))
+    return [float(v) for v in out]
 
 
 def main():
@@ -175,7 +225,7 @@ def main():
     args = ap.parse_args()
     modes = {m["mode"]: m for m in json.load(open(MODES))}
     os.makedirs(os.path.join(args.dir, "cut"), exist_ok=True)
-    rows = []
+    rows, tracks = [], {}
     for label, archive, wav, mode, offset in RECORDINGS:
         if args.only and label not in args.only.split(","):
             continue
@@ -183,10 +233,20 @@ def main():
         rate, z = read_wav(os.path.join(fetch(args.dir, archive), wav))
         if label in MIRRORED:
             z = np.conj(z)
-        power, snr = levels(channel(z, rate, SIGNAL_AT.get(label, offset), rate), rate, info["bandwidth"])
+        at = SIGNAL_AT.get(label, offset)
+        noise_at = NOISE_AT.get(label)
+        if noise_at is not None:
+            noise_at = (noise_at[0] - at, noise_at[1] - at)
+        power, snr = levels(channel(z, rate, at, rate), rate, info["bandwidth"], noise_at)
         z = channel(z, rate, offset, info["sample_rate"])[:40_000_000]
         name = "".join(c if c.isalnum() else "_" for c in label) + ".cf32"
         z.tofile(os.path.join(args.dir, "cut", name))
+        width = min(info["bandwidth"], info["sample_rate"]) if info["bandwidth"] > 0 else info["sample_rate"]
+        floor = power / 10 ** (snr / 10) if snr is not None else 0.0
+        tracks[label] = {
+            "secs": TRACK_SECS, "power": power, "floor": floor,
+            "track": [float(f"{v:.4g}") for v in track(z, info["sample_rate"], width, at - offset)],
+        }
         note = ""
         if rate < info["bandwidth"] * 0.99:
             note = f"the recording is {rate / 1e3:.0f} kHz wide, the mode takes {info['bandwidth'] / 1e3:.0f} kHz"
@@ -194,6 +254,12 @@ def main():
         print(rows[-1], file=sys.stderr)
     with open(os.path.join(args.dir, "list.tsv"), "w") as f:
         f.write("# mode\tfile\tlabel\tpower\trecorded SNR dB\tnote\n" + "\n".join(rows) + "\n")
+    # the level of each recording over time, for `recorded_report.py --levels` (kept with labels not prepared now)
+    path = os.path.join(args.dir, "levels.json")
+    old = json.load(open(path)) if os.path.exists(path) else {}
+    old.update(tracks)
+    with open(path, "w") as f:
+        json.dump(old, f)
 
 
 if __name__ == "__main__":

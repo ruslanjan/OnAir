@@ -309,7 +309,7 @@ tdcs	2	-	decodes	35000	5.5
 tdrs_carriers	12	x	decodes	200000	120.0
 tetra	1	2.7	decodes	25000	63.4
 tetra_dmo	4	-	decodes	25000	4.0
-tetrapol	8	x	decodes	12500	4.0
+tetrapol	6	x	decodes	12500	4.0
 thor	-12	11.5	decodes	3000	14.4
 thread	1	-	decodes	2000000	0.0
 throb	-3	22.7	text	2800	120.0
