@@ -59,6 +59,10 @@ fn each_call_gets_its_own_file_with_its_details() {
     std::thread::sleep(Duration::from_millis(600));
     rec.tick(true, &d, &s, &[]);
     assert!(!rec.busy());
+    // a text message on the other slot is no call to record
+    let msg = Decode::new(ModeId("dmr"), "message").field("slot", 2).field("source", 7).field("destination", 91).field("format", "short data").field("text", "hi");
+    rec.tick(true, &d, &s, &[msg]);
+    assert!(!rec.busy());
     // the next call, another talkgroup
     rec.tick(true, &d, &s, &[dmr(2620002, 262)]);
     voice(&rec, 0.5);
@@ -103,7 +107,7 @@ fn encrypted_and_silent_calls_leave_no_file_and_off_records_nothing() {
     assert!(wavs(&dir).is_empty(), "{:?}", wavs(&dir));
 }
 
-/// A real recording, paced as the radio would give it:
+/// A real recording (or the test signal), paced as the radio would give it:
 /// `CALLREC_FILE=x.sigmf-data CALLREC_OFFSET=<Hz> CALLREC_CODECS=<folder of rusty-air-sdr-codec-ambe2>
 /// RUSTYAIRSDR_CODEC_HOST=<rusty-air-sdr-codec-host> cargo test -p rusty-air-sdr-app --lib on_a_recording -- --ignored --nocapture`
 #[test]
@@ -111,13 +115,17 @@ fn encrypted_and_silent_calls_leave_no_file_and_off_records_nothing() {
 fn on_a_recording() {
     use rusty_air_sdr_core::SourceKind;
     use rusty_air_sdr_engine::{Engine, EngineConfig};
-    let file = std::env::var("CALLREC_FILE").expect("CALLREC_FILE");
+    // no file: the built-in DMR test signal (a clear call, an encrypted call, messages), 20 s
+    let file = std::env::var("CALLREC_FILE").ok();
     let offset: f64 = std::env::var("CALLREC_OFFSET").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
     let _codecs = rusty_air_sdr_codecs::install_system(std::env::var_os("CALLREC_CODECS").map(PathBuf::from));
     let dir = tmp("real");
     let d = dir.to_string_lossy().into_owned();
     let cfg = EngineConfig {
-        source: SourceKind::File { path: file, rate: None, center: None, looped: false },
+        source: match &file {
+            Some(f) => SourceKind::File { path: f.clone(), rate: None, center: None, looped: false },
+            None => SourceKind::TestSignal(ModeId("dmr")),
+        },
         mode: ModeId("dmr"),
         offset,
         audio: false,
@@ -129,7 +137,7 @@ fn on_a_recording() {
     engine.add_tap(rec.tap());
     let mut calls = 0;
     loop {
-        let idle = engine.is_idle();
+        let idle = engine.is_idle() || (file.is_none() && engine.stream_seconds() > 20.0);
         let decodes = engine.take_decodes(10_000);
         for x in decodes.iter().filter(|x| x.fields.iter().any(|f| f.0 == "source")) {
             calls += 1;

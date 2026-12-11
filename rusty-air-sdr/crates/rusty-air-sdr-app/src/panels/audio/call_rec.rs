@@ -7,7 +7,8 @@
 //! mode, the frequency, the talkgroup or destination and the source.
 //!
 //! The calls are the ones of the Calls tab: the same list
-//! ([`crate::widgets::calls::CallsPanel`]) is fed with the same decodes here.
+//! ([`crate::widgets::calls::CallsPanel`]) is fed with the same decodes here,
+//! less the data (messages, positions, control blocks), which have no voice.
 //! One call is recorded at a time (the receiver plays one): the newest that
 //! is on the air, kept until it ends. Encrypted calls are never recorded.
 //! An engine tap copies the sound to a worker thread, which writes the files
@@ -29,6 +30,13 @@ use std::time::{Duration, Instant, SystemTime};
 const QUIET: Duration = Duration::from_secs(2);
 /// After the end of a call, the sound still in the pipeline goes into its file for this long.
 const END_TAIL: Duration = Duration::from_millis(500);
+/// A decode with one of these fields is data (a text message, a position, a control block such as a
+/// channel grant): it has a source and a destination but no voice on this channel, so it is never a call to record.
+const DATA_KEYS: [&str; 6] = ["opcode", "format", "text", "latitude", "pos", "data"];
+
+fn is_data(d: &rusty_air_sdr_core::Decode) -> bool {
+    d.fields.iter().any(|f| DATA_KEYS.contains(&f.0.as_str()))
+}
 
 enum Msg {
     Audio(Vec<f32>, u16, u32),
@@ -239,7 +247,8 @@ impl CallRecorder {
         self.on.store(on, Ordering::Relaxed);
         let freq = snap.center + snap.offset;
         self.calls.scope(snap.running, snap.mode, freq);
-        self.calls.push(decodes);
+        let voice: Vec<_> = decodes.iter().filter(|d| !is_data(d)).cloned().collect();
+        self.calls.push(&voice);
         self.calls.tick(SystemTime::now());
         if !on {
             self.end_current(true);
