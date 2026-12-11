@@ -5,7 +5,6 @@
 {"archive": "AM_HD_Radio_iBiquity.zip", "mode": "hd_radio", "name": "HD Radio", "what": "searching (an AM-band HD Radio signal; the receiver is made for the FM band)"},
 {"archive": "DVB-C.zip", "mode": "dvb_c", "name": "DVB-C", "what": "half a second of signal: the equaliser does not converge in that time"},
 {"archive": "Inmarsat-C_TDM_EGC_IQ.zip", "mode": "inmarsat_c", "name": "Inmarsat-C", "what": "frames decode (station and frame number shown), but the recording holds no message to count"},
-{"archive": "Inmarst_Aero_10500_Bd_OQPSK_IQ.zip", "mode": "inmarsat_aero", "name": "Inmarsat Aero", "what": "no channel in sync"},
 {"archive": "E084_radiosonde_raw.zip", "mode": "radiosonde", "name": "Radiosonde", "what": "searching (not a sonde type that the receiver knows)"},
 {"archive": "13.56MHz_RFID_roomlock.zip", "mode": "nfc_rfid_13_56_mhz", "name": "NFC / RFID 13.56 MHz", "what": "no frame"},
 {"archive": "125kHz_RFID_doorlock.zip", "mode": "em4100", "name": "EM4100 LF RFID (125 kHz)", "what": "carrier found, no tag read"},
@@ -16,6 +15,5 @@
 {"archive": "SECAM.zip", "mode": "analog_tv", "name": "Analog TV", "what": "the standard is recognised; a picture, not decodes to count"},
 {"archive": "Ggak_l2_baseband.zip", "mode": "arktika_m_ggak", "name": "Arktika-M GGAK", "what": "no frame"},
 {"archive": "Epirbsignal.zip", "mode": "cospas_sarsat_406_mhz", "name": "COSPAS-SARSAT 406 MHz", "what": "no beacon decoded from the one burst"},
-{"archive": "MFSKIQ.zip", "mode": "mfsk", "name": "MFSK", "what": "no text"},
-{"archive": "SSTV_Scottie_1_LSB.7z", "mode": "sstv", "name": "SSTV", "what": "no picture started"}
+{"archive": "MFSKIQ.zip", "mode": "mfsk", "name": "MFSK", "what": "no text, and none to be had: one tone at a time that steps down 877 Hz every 53 ms in a fixed staircase over 5 kHz at 130.9 kHz. No MFSK of the receiver (8 to 64 tones in 150 to 630 Hz), and no page of the wiki uses the file"}
 ]

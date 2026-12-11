@@ -10,10 +10,13 @@
 //! frames. What is read: the start and end of each message, its frame rate, the Doppler offset, the number of frames,
 //! and each frame's 15 phase changes as raw quarter turns (0..3). The bit mapping, the error code and the addresses
 //! are not public: no bits, words or addresses are shown. SLEW is not covered. Input: complex baseband at 24 kHz,
-//! the dial at 0 Hz, the tones at positive frequencies.
+//! the dial at 0 Hz, the tones at positive frequencies. A receiver tuned elsewhere (to the middle of the signal, as
+//! one does on a waterfall) is followed: the preamble's two tones are searched 3.5 kHz either side.
 
 use num_complex::Complex64 as Cd;
-use rusty_air_sdr_core::{Complex32, Decode, Generator, ModeId, Receiver, RxOutput, RxStatus, TableOut};
+use rusty_air_sdr_core::{
+    Complex32, Decode, Generator, ModeId, Receiver, RxOutput, RxStatus, TableOut,
+};
 use rusty_air_sdr_mode_hfutil::common::{LoopGen, LoopOpt, RATE24, level_db, push_text};
 use std::f64::consts::PI;
 
@@ -28,8 +31,14 @@ const FAST_W: i64 = 218;
 const SLOW_W: i64 = 436;
 const HOP: i64 = 40;
 const TONES: usize = 15;
+/// The noise of the preamble: in the middle between its two tones, where the turn-overs of the sync tone splash least.
 const NOISE_HZ: [f64; 4] = [1430.0, 1650.0, 1870.0, 2090.0];
+/// The noise of a data frame: where no tone is, on the grid of the tones (odd multiples of 55 Hz). A window of
+/// 1/110 s inside one frame holds none of the 16 tones there. (At `NOISE_HZ`, half way between two data tones, it
+/// holds a third of each: the C++ measured the tones themselves as the noise.)
+const FRAME_NOISE_HZ: [f64; 6] = [715.0, 825.0, 2475.0, 2585.0, 2695.0, 2805.0];
 const EVENTS_MAX: usize = 200;
+const SEARCH_N: usize = 1024;
 
 /// Data tone k (0..14): 935 + 110 k, the last one the sync tone.
 pub fn data_tone(k: usize) -> f64 {
@@ -123,6 +132,11 @@ pub struct Link11Rx {
     dop_sum: f64,
     dop_n: i32,
     dop: f64,
+    /// Where the tones were found when they are not at their dial frequencies (Hz), see `search_tune`.
+    tune: f64,
+    /// The last `tune` that a preamble was received with: a find of the search that leads to nothing is dropped for it.
+    tune_ok: f64,
+    fft: std::sync::Arc<dyn rustfft::Fft<f64>>,
     last_dop: Cd,
     have_last_dop: bool,
     pre_start: i64,
@@ -149,6 +163,7 @@ impl Default for Link11Rx {
 
 mod gen_impl;
 mod rx;
+mod search;
 
 pub use gen_impl::*;
 pub use rx::*;

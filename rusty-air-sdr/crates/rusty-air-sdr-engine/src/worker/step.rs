@@ -129,26 +129,16 @@ impl Worker {
             new_frame = true;
             self.meter_frame();
         }
-        if self.tap_mask.contains(TapMask::IQ)
-            || (new_frame && self.tap_mask.contains(TapMask::SPECTRUM))
-        {
+        // the spectrum taps get the frame after it is published (`spectrum_taps`)
+        self.spectrum_due |= new_frame && self.tap_mask.contains(TapMask::SPECTRUM);
+        if self.tap_mask.contains(TapMask::IQ) {
             let t = self.tuning();
             let mut taps = std::mem::take(&mut self.taps);
-            let mut err = None;
-            if self.tap_mask.contains(TapMask::IQ) {
-                let ev = TapEvent::Iq {
-                    samples: &self.buf[..n],
-                    tuning: &t,
-                };
-                err = dispatch(&mut taps, &ev, &mut self.tap_commands).or(err);
-            }
-            if new_frame && self.tap_mask.contains(TapMask::SPECTRUM) {
-                let ev = TapEvent::Spectrum {
-                    db: &self.spec_out,
-                    tuning: &t,
-                };
-                err = dispatch(&mut taps, &ev, &mut self.tap_commands).or(err);
-            }
+            let ev = TapEvent::Iq {
+                samples: &self.buf[..n],
+                tuning: &t,
+            };
+            let err = dispatch(&mut taps, &ev, &mut self.tap_commands);
             self.taps = taps;
             self.after_dispatch(err);
         }
@@ -239,6 +229,24 @@ impl Worker {
             }
         }
         Flow::Go
+    }
+    /// Give the new spectrum frame to the taps. The loop calls this after
+    /// `publish`: a tap that wakes a reader of the snapshot (the window)
+    /// must not run before the snapshot holds the frame, or the reader
+    /// draws the frame of before.
+    pub(super) fn spectrum_taps(&mut self) {
+        if !std::mem::take(&mut self.spectrum_due) || !self.running || self.source.is_none() {
+            return;
+        }
+        let t = self.tuning();
+        let mut taps = std::mem::take(&mut self.taps);
+        let ev = TapEvent::Spectrum {
+            db: &self.spec_out,
+            tuning: &t,
+        };
+        let err = dispatch(&mut taps, &ev, &mut self.tap_commands);
+        self.taps = taps;
+        self.after_dispatch(err);
     }
     /// The input ended: take what the receiver still holds back.
     fn flush_receiver(&mut self) {

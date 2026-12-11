@@ -36,7 +36,6 @@ NOT_DECODED = [
     ("AM_HD_Radio_iBiquity.zip", "hd_radio", "searching (an AM-band HD Radio signal; the receiver is made for the FM band)"),
     ("DVB-C.zip", "dvb_c", "half a second of signal: the equaliser does not converge in that time"),
     ("Inmarsat-C_TDM_EGC_IQ.zip", "inmarsat_c", "frames decode (station and frame number shown), but the recording holds no message to count"),
-    ("Inmarst_Aero_10500_Bd_OQPSK_IQ.zip", "inmarsat_aero", "no channel in sync"),
     ("E084_radiosonde_raw.zip", "radiosonde", "searching (not a sonde type that the receiver knows)"),
     ("13.56MHz_RFID_roomlock.zip", "nfc_rfid_13_56_mhz", "no frame"),
     ("125kHz_RFID_doorlock.zip", "em4100", "carrier found, no tag read"),
@@ -47,8 +46,8 @@ NOT_DECODED = [
     ("SECAM.zip", "analog_tv", "the standard is recognised; a picture, not decodes to count"),
     ("Ggak_l2_baseband.zip", "arktika_m_ggak", "no frame"),
     ("Epirbsignal.zip", "cospas_sarsat_406_mhz", "no beacon decoded from the one burst"),
-    ("MFSKIQ.zip", "mfsk", "no text"),
-    ("SSTV_Scottie_1_LSB.7z", "sstv", "no picture started"),
+    ("MFSKIQ.zip", "mfsk", "no text, and none to be had: one tone at a time that steps down 877 Hz every 53 ms in a fixed staircase "
+     "over 5 kHz at 130.9 kHz. No MFSK of the receiver (8 to 64 tones in 150 to 630 Hz), and no page of the wiki uses the file"),
 ]
 
 
