@@ -6,7 +6,9 @@
 //! `packet_gen.cpp` (the 1200 baud path). The HDLC, AX.25 and APRS layers come
 //! from `rusty_air_sdr_ax25`.
 
+mod accept;
 mod demod;
+mod front;
 mod rx;
 #[cfg(test)]
 mod tests;
