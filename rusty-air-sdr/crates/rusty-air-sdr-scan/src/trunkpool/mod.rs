@@ -274,6 +274,10 @@ pub struct PoolConfig {
     pub allow_slices: bool,
     /// When the control radio goes, the first idle radio that can takes over.
     pub promote_control: bool,
+    /// One radio alone: for a call outside its capture the control radio
+    /// retunes to the voice channel and comes back to the control channel
+    /// when the call ends. No grant is heard while it is away. Off by default.
+    pub leave_control: bool,
 }
 
 /// One row of the call log.

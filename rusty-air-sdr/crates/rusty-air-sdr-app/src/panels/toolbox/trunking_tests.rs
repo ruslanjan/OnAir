@@ -41,3 +41,57 @@ fn follows_a_grant_and_stops_at_off() {
     q.load(&saved);
     assert_eq!(q.f.pool.plan.channel_count(), 1);
 }
+
+/// One frame of the panel with a radio as the source (it can retune).
+fn radio_frame(p: &mut TrunkingPanel, snap: &Snapshot, decodes: &[Decode], center: f64, now: f64) -> crate::panels::Requests {
+    let mut r = crate::panels::Requests::default();
+    let src = rusty_air_sdr_core::SourceKind::RtlUsb { index: 0 };
+    let station = Station::default();
+    let mut cx = crate::panels::PanelCtx {
+        snapshot: snap,
+        new_decodes: decodes,
+        new_text: &[],
+        mode: ModeId("dmr"),
+        center,
+        offset: 0.0,
+        station: &station,
+        identify: None,
+        identify_all: false,
+        whole_span: false,
+        follow_calls: false,
+        source: Some(&src),
+        new_memories: &[],
+        requests: &mut r,
+    };
+    p.step(&mut cx, now);
+    r
+}
+
+#[test]
+fn retunes_through_the_top_bar_for_a_call_outside_and_back() {
+    let mut p = TrunkingPanel::new(temp_dir("trunking-retune"));
+    p.load(r#"{"on": true, "cfg": {"leave_control": true}}"#);
+    assert!(p.s.cfg.leave_control && p.f.pool.config().leave_control);
+    let home = 425.0e6;
+    let snap = Snapshot { running: true, center: home, sample_rate: 2.4e6, ..Default::default() };
+    radio_frame(&mut p, &snap, &[], home, 0.0);
+    let g = Decode::new(ModeId("dmr"), "grant").field("type", "grant").field("tg", "90").field("freq_hz", "428000000");
+    let r = radio_frame(&mut p, &snap, &[g], home, 1.0);
+    // The capture moves through the top bar (centre request), never as a raw command.
+    assert_eq!(r.center, Some(428.0e6));
+    assert!(matches!(r.commands.as_slice(), [Command::SetSecondMode(Some(s))] if s.freq == 428.0e6), "{:?}", r.commands);
+    draw(&mut p, &Station::default());
+    // Off while on the call: the capture goes back to the control channel.
+    p.s.on = false;
+    let away = Snapshot { center: 428.0e6, ..snap.clone() };
+    let r = radio_frame(&mut p, &away, &[], 428.0e6, 2.0);
+    assert_eq!(r.center, Some(home));
+    assert!(matches!(r.commands.as_slice(), [Command::SetSecondMode(None)]), "{:?}", r.commands);
+    // A recording (the helper's source is none) never retunes.
+    let mut q = TrunkingPanel::new(temp_dir("trunking-file"));
+    q.load(r#"{"on": true, "cfg": {"leave_control": true}}"#);
+    let g = Decode::new(ModeId("dmr"), "grant").field("type", "grant").field("tg", "90").field("freq_hz", "428000000");
+    with_snap(&snap, &[], &Station::default(), home, |cx| q.step(cx, 0.0));
+    let (_, r) = with_snap(&snap, &[g], &Station::default(), home, |cx| q.step(cx, 1.0));
+    assert!(r.center.is_none() && r.commands.is_empty(), "{:?}", r.commands);
+}
