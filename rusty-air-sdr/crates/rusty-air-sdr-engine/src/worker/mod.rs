@@ -161,6 +161,8 @@ pub(crate) struct Worker {
     spectrum: Spectrum,
     spec_out: Vec<f32>,
     spec_seq: u64,
+    /// A new frame waits for the spectrum taps (`spectrum_taps`).
+    spectrum_due: bool,
     /// The SNR of the tuned channel, from the spectrum (margin.rs).
     meter: crate::margin::ChannelMeter,
     detail: crate::detail::Detail,

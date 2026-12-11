@@ -44,13 +44,21 @@ impl DmrReceiver {
                 };
                 let mut lc = [0u8; 9];
                 if lc_burst_decode(&info, dt == DT_TLC, &mut lc) < 0 {
-                    return self.bad();
+                    // not the parity of the standard. A block with no bit repaired is as it was sent (a network
+                    // with restricted access): its LC is read when the same LC came before in this slot.
+                    self.bad_check(&info, fixed);
+                    lc = std::array::from_fn(|i| {
+                        info[i * 8..i * 8 + 8].iter().fold(0, |a, &b| a << 1 | b)
+                    });
+                    if fixed != 0 || !vendor::again(&mut self.slots[slot].lc_seen, lc) {
+                        return;
+                    }
+                } else {
+                    self.good(fixed);
                 }
-                self.good(fixed);
-                let f = parse_full_lc(&lc);
-                if f.flco != FLCO_GROUP_VOICE && f.flco != FLCO_UNIT_VOICE {
+                let Some(f) = vendor::call_lc(&parse_full_lc(&lc)) else {
                     return;
-                }
+                };
                 if dt == DT_VLC {
                     self.start_call(slot, &f, false);
                 } else {
