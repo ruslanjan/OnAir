@@ -19,6 +19,9 @@ pub const MAX_SAMPLES: usize = 4 << 20;
 pub enum Job {
     /// One signal: the region (Hz from the span centre); lo == hi: the strongest.
     One { lo_hz: f64, hi_hz: f64 },
+    /// The signal at `hz` (from the span centre), however wide it is; a
+    /// channel of `width_hz` around `hz` when there is none.
+    At { hz: f64, width_hz: f64 },
     /// Every signal of the span (at most `max_n`).
     All { max_n: usize },
 }
@@ -94,6 +97,16 @@ impl Capture {
             } else {
                 0.0
             };
+        }
+    }
+
+    /// Do a job on samples that are already there (a recording, a test),
+    /// on this thread; the state is `Done` after it.
+    pub fn run_now(&self, job: Job, x: &[Complex32], center: Hz, rate: f64) {
+        let res = run(job, x, center, rate, (-rate, rate), 0);
+        if let Ok(mut g) = self.inner.lock() {
+            g.job = None;
+            g.state = CaptureState::Done(Arc::new(res));
         }
     }
 
@@ -181,6 +194,17 @@ fn run(
     let (lo_ok, hi_ok) = span;
     let whole = lo_ok <= -rate / 2.0 && hi_ok >= rate / 2.0;
     match job {
+        Job::At { hz, width_hz } => {
+            // the tuned mode's width is not the signal's: a 25 kHz carrier
+            // under a 12.5 kHz or a 200 kHz mode is measured whole
+            let reg = sigid::region_at(x, rate, hz, width_hz.max(rate / 4096.0 * 8.0));
+            let pad = (reg.bw_hz * 0.15).max(rate / 4096.0 * 2.0);
+            let one = Job::One {
+                lo_hz: reg.lo_hz - pad,
+                hi_hz: reg.hi_hz + pad,
+            };
+            return run(one, x, center, rate, span, seq);
+        }
         Job::One { lo_hz, hi_hz } if !whole => {
             // the strongest (lo == hi): only in the valid part
             let (lo, hi) = if lo_hz == hi_hz {
@@ -208,7 +232,7 @@ fn run(
                 lo_hz,
                 hi_hz,
             };
-            let r = sigid::identify(x, rate, &o);
+            let r = sigid::identify_verified(x, rate, &o, sigid::MAX_TRIES);
             let reg = Region {
                 lo_hz,
                 hi_hz,
@@ -231,7 +255,8 @@ fn run(
                     lo_hz: reg.lo_hz - pad,
                     hi_hz: reg.hi_hz + pad,
                 };
-                found.push((reg, sigid::identify(x, rate, &o)));
+                // two decoders per signal: a span may hold a dozen
+                found.push((reg, sigid::identify_verified(x, rate, &o, 2)));
             }
         }
     }
