@@ -106,3 +106,26 @@ fn noise_and_garbage_do_not_panic() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_receiver_tuned_beside_the_dial_frequency() {
+    // tuned to the middle of the signal (as the off-air recording of the Signal Identification Wiki is), and above it
+    for (cfo, snr, bad) in [
+        (-1749.0, 99.0, 0),
+        (-1749.0, 10.0, 40),
+        (1310.0, 10.0, 40),
+        (-3300.0, 10.0, 40),
+        (95.0, 10.0, 40),
+    ] {
+        for fast in [true, false] {
+            let s = check(
+                &sig(fast, snr, cfo, 0.0),
+                fast,
+                cfo,
+                bad,
+                &format!("{cfo} Hz at {snr} dB, fast {fast}"),
+            );
+            assert!(s[0].contains("from the dial frequency"), "{}", s[0]);
+        }
+    }
+}

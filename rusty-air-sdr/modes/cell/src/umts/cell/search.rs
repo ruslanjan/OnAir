@@ -269,6 +269,7 @@ pub(super) fn search_block(
                 }
                 if let Some(tb) = bch_decode(&soft) {
                     parser.feed(&tb);
+                    cell.blocks.push(tb);
                     good += 1;
                 }
                 tti += 1;
@@ -369,4 +370,53 @@ pub(crate) fn lagrange(x: &[Complex32], t: f64) -> Complex32 {
     let w2 = -(fr + 1.0) * fr * (fr - 2.0) / 2.0;
     let w3 = (fr + 1.0) * fr * (fr - 1.0) / 6.0;
     x[i - 1] * w0 + x[i] * w1 + x[i + 1] * w2 + x[i + 2] * w3
+}
+
+/// The carrier offset of the strongest primary synchronisation code within about +-240 kHz, for a block where the
+/// narrow search found no cell (a dial beside the channel, or a receiver clock far off): `None` when no code stands
+/// out. The code is correlated in pieces of 8 chips, and a 64-point transform over the 32 pieces gives its power at
+/// offsets 7.5 kHz apart for every chip of the slot, summed over 30 slots.
+pub(super) fn wide_offset(x2: &[Complex32]) -> Option<f64> {
+    const PIECES: usize = 32;
+    const BINS: usize = 64;
+    const SLOTS: usize = 30;
+    let n = (x2.len() / 2).min(SLOTS * CHIPS_PER_SLOT + 256);
+    if n < 4 * CHIPS_PER_SLOT + 256 {
+        return None;
+    }
+    let p = &*PSC;
+    let fft = crate::dsp::fft_plan(BINS, false);
+    let mut acc = vec![0f32; CHIPS_PER_SLOT * BINS];
+    let mut buf = [Complex32::new(0.0, 0.0); BINS];
+    for s in 0..n - 256 {
+        for (b, v) in buf.iter_mut().enumerate() {
+            *v = Complex32::new(0.0, 0.0);
+            if b < PIECES {
+                for k in 0..8 {
+                    *v += x2[2 * (s + b * 8 + k)] * p[b * 8 + k];
+                }
+            }
+        }
+        fft.process(&mut buf);
+        let row = &mut acc[(s % CHIPS_PER_SLOT) * BINS..][..BINS];
+        for (a, v) in row.iter_mut().zip(&buf) {
+            *a += v.norm_sqr();
+        }
+    }
+    let mean = acc.iter().map(|&v| v as f64).sum::<f64>() / acc.len() as f64;
+    let (at, &top) = acc.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;
+    if mean <= 0.0 || (top as f64) < 3.0 * mean {
+        return None;
+    }
+    let (row, bin) = (at / BINS, at % BINS);
+    let near = |d: usize| acc[row * BINS + (bin + d) % BINS] as f64;
+    let (l, c, r) = (near(BINS - 1), top as f64, near(1));
+    let den = l - 2.0 * c + r;
+    let frac = if den < 0.0 { 0.5 * (l - r) / den } else { 0.0 };
+    let k = if bin < BINS / 2 {
+        bin as f64
+    } else {
+        bin as f64 - BINS as f64
+    };
+    Some((k + frac) * CHIP_RATE / (8 * BINS) as f64)
 }

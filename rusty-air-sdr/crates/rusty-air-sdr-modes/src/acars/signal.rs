@@ -201,6 +201,9 @@ pub struct GenOptions {
     pub amp: f32,
     pub depth: f32,
     pub start_s: f64,
+    /// Carrier after the DEL that ends a block (its fall of 3 ms included). Transmitters on the air may
+    /// key off right after it.
+    pub tail_s: f64,
 }
 
 impl Default for GenOptions {
@@ -212,6 +215,7 @@ impl Default for GenOptions {
             amp: 0.3,
             depth: 0.6,
             start_s: 0.1,
+            tail_s: 0.006,
         }
     }
 }
@@ -286,7 +290,7 @@ impl AcarsGen {
         let bits = frame_bits(&build_frame(&spec));
         self.sent.push((self.next_start, spec));
         let lead = 0.006;
-        let total = lead + bits.len() as f64 / BAUD + 0.006;
+        let total = lead + bits.len() as f64 / BAUD + self.opt.tail_s;
         let aud_phase = self.rng.uni() * std::f64::consts::TAU;
         let car_phase = self.rng.uni() * std::f64::consts::TAU;
         self.burst = Some(Burst {

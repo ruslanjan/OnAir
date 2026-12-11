@@ -11,7 +11,8 @@ Reads `modes.json` in the output folder (the test-signal thresholds, from `repor
     recorded_none.json     the recordings that gave nothing to count
     PERFORMANCE_RECORDINGS.md   the table (written one folder up)
 
-A later line of a recording replaces an earlier one. Python 3.9, no packages.
+A later line of a recording replaces an earlier one. With `--update` the recordings that are not in the
+inputs keep the rows that the output folder already has for them. Python 3.9, no packages.
 """
 import argparse
 import json
@@ -31,23 +32,19 @@ NOT_DECODED = [
     ("Gqrx_20180224_175841_162476000.wav.zip", "dmr", "searching"),
     ("AM_HD_Radio_iBiquity.zip", "hd_radio", "searching (an AM-band HD Radio signal; the receiver is made for the FM band)"),
     ("DVB-C.zip", "dvb_c", "half a second of signal: the equaliser does not converge in that time"),
-    ("GSM_downlink_BCCH.zip", "gsmr", "no cell found"),
     ("Inmarsat-C_TDM_EGC_IQ.zip", "inmarsat_c", "frames decode (station and frame number shown), but the recording holds no message to count"),
-    ("Inmarst_Aero_10500_Bd_OQPSK_IQ.zip", "inmarsat_aero", "no channel in sync"),
     ("E084_radiosonde_raw.zip", "radiosonde", "searching (not a sonde type that the receiver knows)"),
     ("13.56MHz_RFID_roomlock.zip", "nfc_rfid_13_56_mhz", "no frame"),
     ("125kHz_RFID_doorlock.zip", "em4100", "carrier found, no tag read"),
     ("Vor_IQ.zip", "vor", "a radial is shown; the receiver gives a reading, not decodes to count"),
     ("W-Mbus_Mode_S_68b.zip", "wireless_m_bus_meters", "no telegram from the one burst of the recording"),
     ("BLE_AndroidTV.zip", "bluetooth_le", "no packet (250 kS/s is too narrow for the 1 MHz signal)"),
-    ("UMTS_O2_5_downlink.zip", "umts", "no cell found"),
-    ("NR_OR_10_downlink.zip", "nr", "no cell found"),
     ("PAL.zip", "analog_tv", "the standard is recognised; a picture, not decodes to count"),
     ("SECAM.zip", "analog_tv", "the standard is recognised; a picture, not decodes to count"),
     ("Ggak_l2_baseband.zip", "arktika_m_ggak", "no frame"),
     ("Epirbsignal.zip", "cospas_sarsat_406_mhz", "no beacon decoded from the one burst"),
-    ("MFSKIQ.zip", "mfsk", "no text"),
-    ("SSTV_Scottie_1_LSB.7z", "sstv", "no picture started"),
+    ("MFSKIQ.zip", "mfsk", "no text, and none to be had: one tone at a time that steps down 877 Hz every 53 ms in a fixed staircase "
+     "over 5 kHz at 130.9 kHz. No MFSK of the receiver (8 to 64 tones in 150 to 630 Hz), and no page of the wiki uses the file"),
 ]
 
 
@@ -191,6 +188,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("inputs", nargs="+")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--update", action="store_true", help="keep the rows of the output folder for recordings that are not in the inputs")
     args = ap.parse_args()
     with open(os.path.join(args.out, "modes.json"), encoding="utf-8") as f:
         modes = {m["mode"]: m for m in json.load(f)}
@@ -199,6 +197,11 @@ def main():
         row, curve = analyse(d, modes)
         rows.append(row)
         curves += curve
+    if args.update:
+        new = {r["recording"] for r in rows}
+        for name, into in (("recorded.json", rows), ("recorded_curves.json", curves)):
+            with open(os.path.join(args.out, name), encoding="utf-8") as f:
+                into[:0] = [r for r in json.load(f) if r["recording"] not in new]
 
     def dump(name, value):
         with open(os.path.join(args.out, name), "w", encoding="utf-8") as f:

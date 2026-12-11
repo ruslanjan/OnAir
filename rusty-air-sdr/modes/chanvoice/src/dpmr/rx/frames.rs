@@ -206,14 +206,14 @@ impl DpmrRx {
     }
 
     /// The four AMBE+2 frames of the TCH of the frame at `s`: 144 symbols, hard bits (the first bit of a dibit is 1 below
-    /// zero, the second 1 on an outer level), PN9 removed, 72 bits per frame (as the C++ dpmr_rx.cpp).
+    /// zero, the second 1 on an outer level), 72 bits per frame. The voice is not scrambled (as DSDcc; the Golay code of
+    /// the AMBE+2 frames checks out on an off-air recording only so).
     pub(super) fn tch_voice(&mut self, s: f64) {
-        let pn = pn9(288);
         let mut air = [0u8; 288];
         for k in 0..144 {
             let l = hard4(self.x(s + 48.0 * SPS, k));
-            air[2 * k] = u8::from(l < 0) ^ (pn[2 * k] & 1);
-            air[2 * k + 1] = u8::from(l.abs() == 3) ^ (pn[2 * k + 1] & 1);
+            air[2 * k] = u8::from(l < 0);
+            air[2 * k + 1] = u8::from(l.abs() == 3);
         }
         for vf in 0..4 {
             let mut vb = [0u8; 72];
