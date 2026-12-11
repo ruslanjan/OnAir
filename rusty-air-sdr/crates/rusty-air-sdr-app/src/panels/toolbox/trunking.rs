@@ -253,7 +253,10 @@ impl Panel for TrunkingPanel {
             if ui.button("Save CSV").clicked() {
                 self.export_log();
             }
-            if crate::widgets::act_button(ui, "Clear", !self.f.pool.calls().is_empty(), crate::widgets::NOTHING_YET).clicked() {
+            let p = &self.f.pool;
+            // Clear also ends the live calls and forgets the messages and the counts
+            let any = !p.calls().is_empty() || !p.messages.is_empty() || p.stats().grants > 0 || p.stats().calls > 0;
+            if crate::widgets::act_button(ui, "Clear", any, crate::widgets::NOTHING_YET).clicked() {
                 self.f.pool.clear();
             }
         });

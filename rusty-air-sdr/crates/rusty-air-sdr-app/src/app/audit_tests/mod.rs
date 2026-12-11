@@ -25,6 +25,9 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+mod probe;
+use probe::{Probe, probe};
+
 type State = (RustyAirSdrApp, eframe::Frame);
 
 const SIZE: egui::Vec2 = egui::vec2(1600.0, 1000.0);
@@ -40,6 +43,8 @@ enum Step {
     Click(&'static str),
     /// Hover the first node with this label (opens a sub-menu).
     Hover(&'static str),
+    /// Click this control (through accessibility): what it reveals is the next level.
+    Key(Key),
 }
 
 #[derive(Clone, Debug)]
@@ -51,7 +56,24 @@ struct Surface {
 fn new_app() -> RustyAirSdrApp {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx);
-    RustyAirSdrApp::new(&cc, Options { no_engine: true, ..Options::default() })
+    let engine = engine_on();
+    RustyAirSdrApp::new(&cc, Options { no_engine: !engine, autostart: engine, ..Options::default() })
+}
+
+/// `AUDIT_ENGINE=1`: the engine runs (the test signal), and each step waits
+/// a little real time for it.
+fn engine_on() -> bool {
+    std::env::var("AUDIT_ENGINE").is_ok()
+}
+
+/// Frames, with real time between them when the engine runs.
+fn frames(h: &mut Harness<'static, State>, n: usize) {
+    for _ in 0..n {
+        h.step();
+        if engine_on() {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+    }
 }
 
 fn harness(app: RustyAirSdrApp) -> Harness<'static, State> {
@@ -83,7 +105,7 @@ fn open(s: &Surface) -> Harness<'static, State> {
         clean_home();
     }
     let mut h = harness(new_app());
-    h.run_steps(3);
+    frames(&mut h, if engine_on() { 25 } else { 3 });
     for st in &s.steps {
         match st {
             Step::Workspace(w) => h.state_mut().0.s.workspace = *w,
@@ -102,13 +124,18 @@ fn open(s: &Surface) -> Harness<'static, State> {
                     n.click();
                 }
             }
+            Step::Key(k) => {
+                if let Some(n) = find(&h, k) {
+                    n.click_accesskit();
+                }
+            }
             Step::Hover(l) => {
                 if let Some(n) = h.query_all_by_label(l).next() {
                     n.hover();
                 }
             }
         }
-        h.run_steps(3);
+        frames(&mut h, 3);
     }
     h
 }
@@ -327,7 +354,8 @@ fn audit() {
     let out = std::env::var("AUDIT_OUT").unwrap_or_else(|_| "/tmp/audit.tsv".into());
     let only = std::env::var("AUDIT_ONLY").ok();
     let inputs = std::env::var("AUDIT_INPUTS").is_ok();
-    let mut rows: Vec<String> = Vec::new();
+    let depth: usize = std::env::var("AUDIT_DEPTH").ok().and_then(|d| d.parse().ok()).unwrap_or(2);
+    let mut w = Walk { rows: Vec::new(), inputs, depth, out };
     // controls of the plain RX page: tested on "rx" only
     let base: BTreeSet<Key> = controls(&open(&surfaces()[0]), clickable).into_iter().map(|(k, _)| k).collect();
     for s in surfaces() {
@@ -336,177 +364,72 @@ fn audit() {
         {
             continue;
         }
-        let h = match catch_unwind(AssertUnwindSafe(|| open(&s))) {
+        let known = if s.name == "rx" { BTreeSet::new() } else { base.clone() };
+        w.surface(&s, &known, 0);
+        w.save();
+    }
+    w.save();
+}
+
+struct Walk {
+    rows: Vec<String>,
+    inputs: bool,
+    depth: usize,
+    out: String,
+}
+
+impl Walk {
+    fn save(&self) {
+        std::fs::write(&self.out, self.rows.join("\n") + "\n").unwrap();
+    }
+
+    /// Probe each control of the surface that is not in `known`; a click
+    /// that reveals controls (a tab, a section, a drop-down, a sub-menu)
+    /// makes a surface of the next level.
+    fn surface(&mut self, s: &Surface, known: &BTreeSet<Key>, level: usize) {
+        let h = match catch_unwind(AssertUnwindSafe(|| open(s))) {
             Ok(h) => h,
             Err(_) => {
-                rows.push(format!("{}\t-\t-\t0\tpanic-open\t", s.name));
-                continue;
+                self.rows.push(format!("{}\t-\t-\t0\tpanic-open\t", s.name));
+                return;
             }
         };
-        let pick: fn(Role) -> bool = if inputs { editable } else { clickable };
+        let all: BTreeSet<Key> = controls(&h, clickable).into_iter().map(|(k, _)| k).collect();
+        let pick: fn(Role) -> bool = if self.inputs { editable } else { clickable };
         let list = controls(&h, pick);
         drop(h);
         eprintln!("{}: {} controls", s.name, list.len());
+        let mut seen = known.clone();
+        seen.extend(all.iter().cloned());
         for (k, disabled) in list {
-            if s.name != "rx" && base.contains(&k) {
+            if known.contains(&k) {
                 continue;
             }
             if disabled {
-                rows.push(format!("{}\t{}\t{}\t{}\tdisabled\t", s.name, k.role, k.label, k.nth));
+                self.rows.push(format!("{}\t{}\t{}\t{}\tdisabled\t", s.name, k.role, k.label, k.nth));
                 continue;
             }
-            let r = catch_unwind(AssertUnwindSafe(|| probe(&s, &k, inputs, false)));
-            let (mut res, mut what) = r.unwrap_or_else(|_| ("panic".into(), String::new()));
+            let r = catch_unwind(AssertUnwindSafe(|| probe(s, &k, self.inputs, false)));
+            let mut p = r.unwrap_or_else(|_| Probe::panic());
             // a click that hit something else (a clipped or covered control): try it by accessibility
-            if !inputs && (res == "silent" || res == "offscreen") {
-                let r = catch_unwind(AssertUnwindSafe(|| probe(&s, &k, false, true)));
-                let (r2, w2) = r.unwrap_or_else(|_| ("panic".into(), String::new()));
-                if r2 != "silent" {
-                    res = format!("{res}-mouse/{r2}-a11y");
-                    what = w2;
+            if !self.inputs && (p.res == "silent" || p.res == "offscreen") {
+                let r = catch_unwind(AssertUnwindSafe(|| probe(s, &k, false, true)));
+                let p2 = r.unwrap_or_else(|_| Probe::panic());
+                if p2.res != "silent" {
+                    p = Probe { res: format!("{}-mouse/{}-a11y", p.res, p2.res), ..p2 };
                 }
             }
-            rows.push(format!("{}\t{}\t{}\t{}\t{}\t{}", s.name, k.role, k.label.replace(['\t', '\n'], " "), k.nth, res, what));
-        }
-        std::fs::write(&out, rows.join("\n") + "\n").unwrap();
-    }
-    std::fs::write(&out, rows.join("\n") + "\n").unwrap();
-}
-
-/// Open the surface, act on one control, say what changed.
-fn probe(s: &Surface, k: &Key, input: bool, a11y: bool) -> (String, String) {
-    let mut h = open(s);
-    let far = egui::pos2(SIZE.x - 2.0, SIZE.y - 2.0);
-    h.hover_at(far);
-    h.run_steps(2);
-    let a0 = lines(&h);
-    h.run_steps(2);
-    let a1 = lines(&h);
-    let (n1, n2) = multiset_diff(&a0, &a1);
-    let noise: BTreeSet<String> = n1.into_iter().chain(n2).collect();
-    let set0 = settings_json(&h);
-    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE);
-    for _ in 0..8 {
-        let Some(n) = find(&h, k) else { return ("lost".into(), String::new()) };
-        if screen.contains(n.rect().center()) {
-            break;
-        }
-        n.scroll_to_me();
-        h.run_steps(3);
-    }
-    h.hover_at(far);
-    h.run_steps(2);
-    let a1 = lines(&h);
-    let Some(n) = find(&h, k) else { return ("lost".into(), String::new()) };
-    let r = n.rect();
-    if !a11y && !egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE).contains(r.center()) {
-        return ("offscreen".into(), format!("{r:?}"));
-    }
-    let self_before = describe(&n);
-    let was_on = {
-        let a = n.accesskit_node();
-        a.is_selected() == Some(true) || a.toggled() == Some(Toggled::True)
-    };
-    let files0 = files();
-    if input {
-        n.click();
-        h.run_steps(1);
-        let n = find(&h, k);
-        if let Some(n) = n {
-            if k.role == "Slider" || k.role == "SpinButton" {
-                n.increment_accesskit();
-            } else {
-                n.type_text("12");
-                h.run_steps(1);
-                h.key_press(egui::Key::Enter);
+            let label = k.label.replace(['\t', '\n'], " ");
+            self.rows.push(format!("{}\t{}\t{}\t{}\t{}\t{}", s.name, k.role, label, k.nth, p.res, p.what));
+            let revealed: Vec<Key> = p.revealed.into_iter().filter(|r| !seen.contains(r)).collect();
+            if !self.inputs && level < self.depth && !revealed.is_empty() && !p.moved {
+                let mut steps = s.steps.clone();
+                steps.push(Step::Key(k.clone()));
+                let child = Surface { name: format!("{} > {}", s.name, label.chars().take(30).collect::<String>()), steps };
+                self.surface(&child, &seen, level + 1);
+                // what a level showed is not probed again by its siblings
+                seen.extend(revealed);
             }
         }
-    } else if a11y {
-        n.click_accesskit();
-    } else {
-        n.click();
-    }
-    let mut fx = Vec::new();
-    for _ in 0..3 {
-        h.step();
-        effects(&h, &mut fx);
-    }
-    h.hover_at(far);
-    for _ in 0..3 {
-        h.step();
-        effects(&h, &mut fx);
-    }
-    let b = lines(&h);
-    let set1 = settings_json(&h);
-    let home = std::env::var("HOME").unwrap_or_default();
-    for (f, len) in files() {
-        if files0.get(&f) != Some(&len) {
-            fx.push(format!("wrote({})", f.trim_start_matches(home.as_str())));
-        }
-    }
-    let (gone, new) = multiset_diff(&a1, &b);
-    let gone: Vec<String> = gone.into_iter().filter(|x| !noise.contains(x)).collect();
-    let new: Vec<String> = new.into_iter().filter(|x| !noise.contains(x)).collect();
-    let changed_set: Vec<String> = set1.iter().filter(|(k, v)| set0.get(*k) != Some(*v)).map(|(k, _)| k.clone()).collect();
-    let self_after = find(&h, k).map(|n| describe(&n));
-    let selfdiff = self_after.as_deref() != Some(self_before.as_str());
-    let what = format!(
-        "fx[{}] set[{}] -[{}] +[{}]",
-        fx.join(","),
-        changed_set.join(","),
-        short(&gone, 3),
-        short(&new, 3)
-    );
-    let n_other = gone.len() + new.len();
-    let res = if n_other == 0 && changed_set.is_empty() && fx.is_empty() && was_on {
-        "noop-on"
-    } else if n_other == 0 && changed_set.is_empty() && fx.is_empty() {
-        "silent"
-    } else if n_other == 0 && changed_set.is_empty() {
-        "effect"
-    } else if n_other == 0 {
-        "setting"
-    } else if selfdiff && n_other <= 2 {
-        "self"
-    } else {
-        "changed"
-    };
-    (res.into(), what)
-}
-
-fn describe(n: &egui_kittest::Node<'_>) -> String {
-    let a = n.accesskit_node();
-    format!("{:?}{:?}{:?}{:?}", a.toggled(), a.is_selected(), a.value(), a.numeric_value())
-}
-
-/// A button that acts on a list or a state is off while there is nothing
-/// to act on (the audit found them doing nothing, without a word).
-#[test]
-fn buttons_with_nothing_to_act_on_are_off() {
-    for (panel, label) in [
-        ("tx_transmit", "Clear"),
-        ("tx_transmit", "Copy as CSV"),
-        ("scan_scanner", "Clear"),
-        ("scan_log", "Clear"),
-        ("scan_channels", "Mute all"),
-        ("scan_channels", "Unmute all"),
-        ("scan_sweep", "Clear signals"),
-        ("ham_heard", "Clear"),
-        ("ham_spots", "Clear"),
-        ("ham_aprs", "Clear"),
-        ("ham_activate", "Stop"),
-        ("ham_operate", "Clear DX"),
-        ("ham_echolink", "Send"),
-        ("geo_map", "Clear tracks"),
-        ("audio_voice", "Release hold"),
-        ("audio_voice", "Clear history"),
-        ("audio_time_machine", "Discard"),
-        ("toolbox_trunking", "Clear"),
-    ] {
-        let s = Surface { name: panel.into(), steps: vec![Step::Panel(panel.into())] };
-        let h = open(&s);
-        let nodes: Vec<_> = h.query_all_by_label(label).collect();
-        assert!(!nodes.is_empty(), "{panel}: no {label}");
-        assert!(nodes.iter().all(|n| n.accesskit_node().is_disabled()), "{panel}: {label} is on with nothing to act on");
     }
 }

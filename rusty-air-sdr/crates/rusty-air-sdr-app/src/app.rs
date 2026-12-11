@@ -475,6 +475,8 @@ impl eframe::App for RustyAirSdrApp {
 
 
 #[cfg(test)]
+mod act_button_tests;
+#[cfg(test)]
 mod audit_tests;
 #[cfg(test)]
 mod dock_tests;
