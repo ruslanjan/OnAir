@@ -96,7 +96,7 @@ struct SlotState {
     ta: TalkerAlias,
     msg: Option<Msg>,
     last_term: Option<(u64, u64)>,
-    last_csbk: Option<(u64, u64)>,
+    last_csbk: Option<([u8; 10], u64)>,
     last_burst: String,
     /// Bursts that decoded on this slot, the sample of the last one, and what it was (telemetry::STATE_*).
     bursts: u64,
@@ -140,6 +140,8 @@ pub struct DmrReceiver {
     decodes: u64,
     bursts_ok: u64,
     bursts_bad: u64,
+    /// Bursts read without a bit error whose CRC is not the standard's (data.rs `bad_check`).
+    bursts_marked: u64,
     fec_fixed: u64,
     rows: VecDeque<CallRow>,
     dirty: bool,
@@ -207,6 +209,9 @@ mod msg;
 pub(crate) mod telemetry;
 mod quality;
 
+#[cfg(test)]
+mod tests;
+
 impl DmrReceiver {
     pub fn new() -> DmrReceiver {
         let mut pats = [[0i8; 24]; 5];
@@ -237,6 +242,7 @@ impl DmrReceiver {
             decodes: 0,
             bursts_ok: 0,
             bursts_bad: 0,
+            bursts_marked: 0,
             fec_fixed: 0,
             rows: VecDeque::new(),
             dirty: false,

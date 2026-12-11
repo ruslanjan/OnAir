@@ -196,8 +196,15 @@ impl DmrReceiver {
             (
                 "Bursts",
                 format!(
-                    "{} decoded, {} failed, {} repaired",
-                    self.bursts_ok, self.bursts_bad, self.fec_fixed
+                    "{} decoded, {} failed, {} repaired{}",
+                    self.bursts_ok,
+                    self.bursts_bad,
+                    self.fec_fixed,
+                    if self.bursts_marked > 0 {
+                        format!(", {} with another checksum", self.bursts_marked)
+                    } else {
+                        String::new()
+                    }
                 ),
             ),
             ("Calls", self.calls_seen.to_string()),
