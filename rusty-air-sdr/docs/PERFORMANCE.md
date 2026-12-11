@@ -58,9 +58,9 @@ compare the receivers with each other, with theory and with themselves after a c
 | Amateur - Voice & Packet | CATS | `cats` | 25000 | 1.4 | 2.8 | 45.4 |  |
 | Amateur - Voice & Packet | M17 | `m17` | 12500 | 3.6 | 6.2 | 44.6 |  |
 | Amateur - Voice & Packet | HF packet 300 Bd | `hf_packet_300_bd` | 4000 | 3.7 | 5.2 | 39.7 |  |
+| Amateur - Voice & Packet | APRS | `aprs` | 12500 | 4.4 | 5.4 | 45.4 |  |
 | Amateur - Voice & Packet | Yaesu Fusion | `yaesu_fusion` | 12500 | 5.5 | 6.3 | 46.5 |  |
 | Amateur - Voice & Packet | Simplex FM | `simplex_fm` | 12500 | 7.5 | 7.9 | 48.5 |  |
-| Amateur - Voice & Packet | APRS | `aprs` | 12500 | 7.6 | 8.7 | 48.6 |  |
 | Amateur - Voice & Packet | D-STAR | `d_star` | 6250 | 7.9 | 9.7 | 45.9 |  |
 | Amateur - Weak Signal | Q65 | `q65` | 2800 | -21.5 | -16.5 | 13.0 | see the per-station numbers |
 | Amateur - Weak Signal | WSPR | `wspr` | 2800 | -21.1 | -17.6 | 13.4 | see the per-station numbers |

@@ -1,40 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! APRS receiver: NFM channel at 48 kHz, AFSK 1200 baud, AX.25, APRS.
 //!
-//! Port of the 1200 baud path of `core/src/packet/packet_rx.cpp` and the FM
-//! front end of `packet_demod.cpp`: channel filter, FM discriminator (clicks
-//! clipped), DC blocker (removes a carrier offset), two tone-correlator pairs
-//! (rectangular and Hann window) with six slicers each, so pre-emphasised,
-//! de-emphasised and flat audio all decode; a frame that several slicers
-//! decode is kept once. The FCS is checked by the HDLC layer of `rusty_air_sdr_ax25`
-//! before anything is parsed; the frame and APRS layers are `rusty_air_sdr_ax25` too.
+//! Grown from the 1200 baud path of `core/src/packet/packet_rx.cpp` and the FM
+//! front end of `packet_demod.cpp`. The carrier offset is followed and taken
+//! out, then three detector branches run side by side (`front.rs`): channel
+//! filters of three widths, a discriminator weighted with the momentary
+//! signal power, and tone correlators with several slicers each, so
+//! pre-emphasised, de-emphasised and flat audio of narrow or wide deviation
+//! all decode; a frame that several slicers decode is kept once. The FCS is
+//! checked by the HDLC layer of `rusty_air_sdr_ax25` before anything is
+//! parsed; the frame and APRS layers are `rusty_air_sdr_ax25` too.
 //! Carrier, noise floor and SNR come from 20 ms power blocks.
 
-use super::demod::{AUDIO_RATE, AfskMulti};
+use super::accept::Votes;
+use super::demod::AUDIO_RATE;
+use super::front::{Afc, BRANCHES, Front};
 use rusty_air_sdr_ax25::aprs::{self, Info, TYPE_NAMES};
 use rusty_air_sdr_ax25::arena::{Arena, Span};
 use rusty_air_sdr_ax25::frame::{AddrRef, Frame, parse_frame, put_path, put_tnc2, type_name};
 use rusty_air_sdr_core::{Complex32, Decode, ModeId, Receiver, RxOutput, RxStatus};
+use rusty_air_sdr_dsp::ComplexFir;
 use rusty_air_sdr_dsp::fir::lowpass_taps;
-use rusty_air_sdr_dsp::{ComplexFir, DcBlocker, FmDemod};
 use std::collections::VecDeque;
 
-const DEV_HZ: f32 = 3000.0;
-const CLIP: f32 = 8000.0 / DEV_HZ;
 const BLOCK: usize = 960; // 20 ms
 const NOISE_BLOCKS: usize = 250; // 5 s
-const DUP_WINDOW: u64 = (0.25 * AUDIO_RATE) as u64;
 const LOCK_SAMPLES: u64 = (10.0 * AUDIO_RATE) as u64;
 
 /// The APRS receiver.
 pub struct AprsReceiver {
+    afc: Afc,
     chan: ComplexFir,
-    fm: FmDemod,
-    dc: DcBlocker<f32>,
-    afsk: Vec<AfskMulti>,
+    fronts: Vec<Front>,
     filt: Vec<Complex32>,
-    found: Vec<Vec<u8>>,
-    recent: VecDeque<(u64, u64)>, // (hash, sample)
+    late: Vec<Complex32>,
+    found: Vec<(u64, Vec<u8>, bool)>, // (sample, frame, sure)
+    votes: Votes,
     n: u64,
     // level, carrier
     blk_sum: f64,
@@ -53,19 +54,19 @@ pub struct AprsReceiver {
 
 impl AprsReceiver {
     pub fn new() -> Self {
-        // the channel: 3 kHz deviation + 2.2 kHz tone (Carson +-5.2 kHz) and up to +-1 kHz of carrier offset
+        // the channel for the level and the offset estimate: 3 kHz deviation + 2.2 kHz tone (Carson +-5.2 kHz)
         let taps = lowpass_taps((6500.0 / AUDIO_RATE) as f32, (3000.0 / AUDIO_RATE) as f32);
         AprsReceiver {
+            afc: Afc::new(),
             chan: ComplexFir::new(taps),
-            fm: FmDemod::new(AUDIO_RATE as f32, DEV_HZ),
-            dc: DcBlocker::new(AUDIO_RATE as f32, 40.0),
-            afsk: vec![
-                AfskMulti::new(40, false, 0.70, 0.80),
-                AfskMulti::new(40, true, 0.75, 0.85),
-            ],
+            fronts: BRANCHES
+                .iter()
+                .map(|&(c, t, h)| Front::new(c, t, h))
+                .collect(),
             filt: Vec::new(),
+            late: Vec::new(),
             found: Vec::new(),
-            recent: VecDeque::new(),
+            votes: Votes::default(),
             n: 0,
             blk_sum: 0.0,
             blk_n: 0,
@@ -115,25 +116,8 @@ impl AprsReceiver {
         }
     }
 
-    fn hash(d: &[u8]) -> u64 {
-        d.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
-            (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
-        })
-    }
-
+    /// A frame that is believed (`accept.rs`): its line, or a count when it is not AX.25.
     fn on_frame(&mut self, bytes: &[u8], out: &mut RxOutput) {
-        let h = Self::hash(bytes);
-        while self
-            .recent
-            .front()
-            .is_some_and(|&(_, t)| self.n.saturating_sub(t) > DUP_WINDOW)
-        {
-            self.recent.pop_front();
-        }
-        if self.recent.iter().any(|&(x, _)| x == h) {
-            return;
-        }
-        self.recent.push_back((h, self.n));
         match describe(bytes) {
             Some(d) => {
                 out.decodes.push(d);
@@ -141,6 +125,16 @@ impl AprsReceiver {
                 self.last_good = Some(self.n);
             }
             None => self.bad_frames += 1,
+        }
+    }
+}
+
+#[cfg(test)]
+impl AprsReceiver {
+    /// A frame with a good FCS at sample `t` from a slicer that was sure of it or not.
+    pub(super) fn offer(&mut self, bytes: &[u8], sure: bool, t: u64, out: &mut RxOutput) {
+        if let Some(f) = self.votes.report(bytes, sure, t) {
+            self.on_frame(&f, out);
         }
     }
 }
@@ -282,33 +276,53 @@ impl Receiver for AprsReceiver {
         if iq.is_empty() {
             return;
         }
+        // the offset estimate works on the signal as it arrives, the detector branches on a delayed copy;
+        // the estimate changes at the ends of the 20 ms blocks, so the input is cut there
         let mut filt = std::mem::take(&mut self.filt);
-        filt.clear();
-        filt.extend(iq.iter().map(|&v| {
-            if v.re.is_finite() && v.im.is_finite() && v.re.abs() < 1e4 && v.im.abs() < 1e4 {
-                v
-            } else {
-                Complex32::default()
-            }
-        }));
-        self.chan.process_in_place(&mut filt);
+        let mut late = std::mem::take(&mut self.late);
         let mut found = std::mem::take(&mut self.found);
-        for &y in &filt {
-            self.blk_sum += y.norm_sqr() as f64;
-            self.blk_n += 1;
-            if self.blk_n == BLOCK {
+        let mut rest = iq;
+        while !rest.is_empty() {
+            let (part, tail) = rest.split_at((BLOCK - self.blk_n).min(rest.len()));
+            rest = tail;
+            filt.clear();
+            late.clear();
+            for &v in part {
+                let ok =
+                    v.re.is_finite() && v.im.is_finite() && v.re.abs() < 1e4 && v.im.abs() < 1e4;
+                let (now, old) = self.afc.sample(if ok { v } else { Complex32::default() });
+                filt.push(now);
+                late.push(old);
+            }
+            self.chan.process_in_place(&mut filt);
+            let n0 = self.n;
+            for fr in &mut self.fronts {
+                fr.process(&late, |f, sure, i| {
+                    found.push((n0 + i as u64, f.to_vec(), sure))
+                });
+            }
+            for &y in &filt {
+                self.blk_sum += y.norm_sqr() as f64;
+                self.afc.filtered(y);
+            }
+            self.blk_n += part.len();
+            self.n += part.len() as u64;
+            if self.blk_n >= BLOCK {
                 self.block_end();
+                self.afc.block_end(self.carrier);
             }
-            let a = self.fm.process_sample(y).clamp(-CLIP, CLIP);
-            let a = self.dc.process_sample(a);
-            for dm in &mut self.afsk {
-                dm.sample(a, |f| found.push(f.to_vec()));
+            // in the order of time, whatever branch gave them
+            found.sort_by_key(|f| f.0);
+            for (t, f, sure) in found.drain(..) {
+                if let Some(done) = self.votes.report(&f, sure, t) {
+                    self.on_frame(&done, out);
+                }
             }
-            self.n += 1;
-            for f in found.drain(..) {
-                self.on_frame(&f, out);
+            if let Some(done) = self.votes.tick(self.n) {
+                self.on_frame(&done, out);
             }
         }
+        self.late = late;
         self.found = found;
         self.filt = filt;
     }
@@ -317,7 +331,7 @@ impl Receiver for AprsReceiver {
         let good = self
             .last_good
             .is_some_and(|t| self.n.saturating_sub(t) < LOCK_SAMPLES);
-        let carrier = self.carrier || self.afsk.iter().any(|a| a.busy());
+        let carrier = self.carrier || self.fronts.iter().any(|f| f.busy());
         RxStatus {
             // a carrier or HDLC flags in noise are not a lock: a frame with a good FCS is
             locked: good,
@@ -328,7 +342,7 @@ impl Receiver for AprsReceiver {
                 None
             },
             text: format!(
-                "{}, {} frames, {} not AX.25, noise {}",
+                "{}, {} frames, {} not AX.25, noise {}, offset {:+.0} Hz",
                 if carrier { "carrier" } else { "no carrier" },
                 self.decodes,
                 self.bad_frames,
@@ -336,10 +350,19 @@ impl Receiver for AprsReceiver {
                     format!("{:.0} dB", 10.0 * self.nf.log10())
                 } else {
                     "-".into()
-                }
+                },
+                self.afc.offset_hz()
             ),
             decodes: self.decodes,
         }
+    }
+
+    fn flush(&mut self) -> RxOutput {
+        // the branches run 60 ms behind the input and a frame is held for 60 ms more (`accept.rs`):
+        // silence pushes out a frame that ended with the input
+        let mut out = RxOutput::default();
+        self.process(&[Complex32::default(); 7200], &mut out);
+        out
     }
 
     fn reset(&mut self) {
