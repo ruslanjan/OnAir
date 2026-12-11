@@ -231,6 +231,7 @@ pub struct Viterbi {
     hist: [u16; VIT_DEPTH],
     pos: usize,
     filled: usize,
+    fit: f32,
 }
 
 impl Default for Viterbi {
@@ -240,6 +241,7 @@ impl Default for Viterbi {
             hist: [0; VIT_DEPTH],
             pos: 0,
             filled: 0,
+            fit: 0.0,
         }
     }
 }
@@ -248,11 +250,18 @@ impl Viterbi {
     pub fn reset(&mut self) {
         *self = Viterbi::default();
     }
+    /// The two soft values of a symbol (> 0 means 1), for a mapping where the bits can be told apart.
     pub fn decode(&mut self, s0: f32, s1: f32) -> Option<u8> {
-        let (s0, s1) = (
-            if s0.is_finite() { s0 } else { 0.0 },
-            if s1.is_finite() { s1 } else { 0.0 },
-        );
+        self.decode_sym([-s0 - s1, s0 - s1, s1 - s0, s0 + s1])
+    }
+    /// How well the best path fitted the last symbol: its `m`, at most the largest of the four.
+    pub fn fit(&self) -> f32 {
+        self.fit
+    }
+    /// One symbol: how much the received symbol looks like each of the four (bit 0 and bit 1 of the index are the
+    /// two coded bits). A bit comes out after 40 symbols.
+    pub fn decode_sym(&mut self, m: [f32; 4]) -> Option<u8> {
+        let m = m.map(|v| if v.is_finite() { v } else { 0.0 });
         let mut nm = [0f32; 16];
         let mut dec = 0u16;
         for ns in 0..16usize {
@@ -264,11 +273,9 @@ impl Viterbi {
                 let reg = (((ps << 1) | b) & 0x1F) as u32;
                 let e0 = parity(reg & 0x17);
                 let e1 = parity(reg & 0x19);
-                let m = self.metric[ps]
-                    + if e0 == 1 { s0 } else { -s0 }
-                    + if e1 == 1 { s1 } else { -s1 };
-                if m > best {
-                    best = m;
+                let v = self.metric[ps] + m[(e0 | (e1 << 1)) as usize];
+                if v > best {
+                    best = v;
                     bx = x;
                 }
             }
@@ -287,6 +294,7 @@ impl Viterbi {
         for s in 0..16 {
             self.metric[s] = nm[s] - top;
         }
+        self.fit = top;
         self.hist[self.pos] = dec;
         self.pos = (self.pos + 1) % VIT_DEPTH;
         if self.filled < VIT_DEPTH {
