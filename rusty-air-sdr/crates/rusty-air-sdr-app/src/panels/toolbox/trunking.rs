@@ -16,7 +16,7 @@ use egui::{DragValue, Grid, RichText, Ui};
 use rusty_air_sdr_core::SourceKind;
 use rusty_air_sdr_engine::Command;
 use rusty_air_sdr_scan::trunkfollow::{Follower, is_trunk_mode};
-use rusty_air_sdr_scan::trunkpool::{CallRecord, PoolConfig};
+use rusty_air_sdr_scan::trunkpool::{CallRecord, PoolConfig, Proto};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -135,7 +135,12 @@ fn send(cx: &mut PanelCtx<'_>, c: Command) {
 fn call_row(ui: &mut Ui, r: &CallRecord) {
     ui.label(utc_text(r.wall_start as f64, false));
     ui.label(r.proto.name());
-    let tg = format!("{}{}", r.tg, if r.group { "" } else { " (unit)" });
+    // a TETRA call is keyed on its call identifier: the group address is never shown
+    let tg = if r.proto == Proto::Tetra {
+        format!("call {}", r.tg)
+    } else {
+        format!("{}{}", r.tg, if r.group { "" } else { " (unit)" })
+    };
     ui.label(if r.emergency { RichText::new(tg).color(egui::Color32::LIGHT_RED) } else { RichText::new(tg) });
     ui.label(if r.src >= 0 { r.src.to_string() } else { "-".into() });
     ui.label(format!("{:.5}", r.freq_hz / 1e6));

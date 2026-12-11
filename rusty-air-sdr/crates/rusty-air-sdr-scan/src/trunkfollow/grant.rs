@@ -113,7 +113,8 @@ pub fn grant_from_decode(d: &Decode, plan: &ChannelPlan) -> Option<GrantEvent> {
 /// number. MPT 1327 gives the called and calling address (`called`,
 /// `caller`), EDACS `gid` and `lid`, LTR the talkgroup "area-home-id" and the
 /// repeater number as `lcn`. A decode that carries a second grant (a P25 grant update) gives
-/// it with the suffix "2": `tg2`, `channel_id2`, `freq_hz2`.
+/// it with the suffix "2": `tg2`, `channel_id2`, `freq_hz2`. A TETRA grant is keyed on its `call_id`: the group
+/// address is never in a decode.
 pub fn grants_from_decode(d: &Decode, plan: &ChannelPlan) -> Vec<GrantEvent> {
     let Some(proto) = proto_of_mode(d.mode.0) else {
         return Vec::new();
@@ -139,7 +140,13 @@ pub fn grants_from_decode(d: &Decode, plan: &ChannelPlan) -> Vec<GrantEvent> {
             "gid",
         ]
         .map(k);
-        let Some(tg) = int(d, &tg_keys.each_ref().map(String::as_str)) else {
+        // TETRA: the call identifier stands for the group, whose address is never shown or logged
+        let tg = if proto == Proto::Tetra {
+            int(d, &[&k("call_id")])
+        } else {
+            int(d, &tg_keys.each_ref().map(String::as_str))
+        };
+        let Some(tg) = tg else {
             continue;
         };
         let first = sfx.is_empty();
@@ -182,7 +189,7 @@ pub fn grants_from_decode(d: &Decode, plan: &ChannelPlan) -> Vec<GrantEvent> {
         // "1-291" or "1-291 (851.01250 MHz)": the number before any text
         let ch = field(
             d,
-            &["channel_id", "channel", "lcn"]
+            &["channel_id", "channel", "lcn", "carrier"]
                 .map(k)
                 .each_ref()
                 .map(String::as_str),
@@ -206,6 +213,14 @@ pub fn grants_from_decode(d: &Decode, plan: &ChannelPlan) -> Vec<GrantEvent> {
                 if g.freq_hz <= 0.0 {
                     g.freq_hz = plan.channel_hz(n);
                 }
+            }
+        }
+        // TETRA: the voice receiver plays the granted timeslot; the set-up said the call is clear, which the
+        // receiver on another carrier does not hear itself
+        if proto == Proto::Tetra && g.slot > 0 {
+            g.keys.push(("timeslot".into(), g.slot.to_string()));
+            if field(d, &["encrypted"]).is_some_and(|v| v.eq_ignore_ascii_case("no")) {
+                g.keys.push(("play_unknown".into(), "true".into()));
             }
         }
         if tdma || proto == Proto::P25p2 {
