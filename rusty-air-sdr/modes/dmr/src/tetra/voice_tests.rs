@@ -73,6 +73,12 @@ fn tracker_gates_by_set_up() {
         Verdict::Unknown,
         "expired"
     );
+    // the set-up is repeated at 2.5 s: a burst at 2.2 s (before it, in the same block) is still clear; a burst
+    // before the first set-up is not
+    t.on_event(&setup(7, 0, 0b0100), 2.5);
+    assert_eq!(verdict(t.slot_state(2, 2.2), false), Verdict::Passed);
+    assert_eq!(verdict(t.slot_state(2, 0.9), false), Verdict::Unknown);
+    assert_eq!(verdict(t.slot_state(2, 30.0), false), Verdict::Unknown);
     // encrypted needs two messages; then it wins until a clear one
     t.on_event(&setup(9, 1, 0b0010), 3.0);
     assert_eq!(verdict(t.slot_state(3, 3.0), true), Verdict::Unknown);

@@ -13,6 +13,8 @@ struct Entry {
     /// 0 clear, 1 encrypted, -1 not stated.
     enc: i32,
     enc_seen: bool,
+    /// The time of the first and of the newest PDU of the call in this slot.
+    since: f64,
     t: f64,
 }
 
@@ -76,6 +78,7 @@ impl CallTracker {
                             call_id: e.call_id,
                             enc: if e.enc == 0 { 0 } else { -1 },
                             enc_seen: e.enc == 1,
+                            since: now,
                             t: now,
                         };
                     }
@@ -85,9 +88,13 @@ impl CallTracker {
         }
     }
 
+    /// The state of the slot at the time `now`: from the first PDU of the call until `TTL_SEC` after its newest
+    /// one. The set-up PDU is repeated during the call. A burst that came before a repeat in the same block is
+    /// still a burst of the known call: when the time of the newest PDU was the limit, each repeat made the
+    /// bursts before it "unknown" and cut a hole of up to 0.7 s into the speech.
     fn fresh(&self, tn: usize, now: f64) -> Option<&Entry> {
         let s = self.slot.get(tn.wrapping_sub(1))?;
-        (s.valid && now - s.t <= Self::TTL_SEC && now >= s.t).then_some(s)
+        (s.valid && now - s.t <= Self::TTL_SEC && now >= s.since).then_some(s)
     }
 
     pub fn slot_state(&self, tn: usize, now: f64) -> CallEncryption {
