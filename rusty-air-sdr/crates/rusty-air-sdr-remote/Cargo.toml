@@ -1,0 +1,59 @@
+[package]
+name = "rusty-air-sdr-remote"
+description = "Network services: remote API and web server, feeds, MCP server, MQTT, Wireshark capture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+rusty-air-sdr-core.workspace = true
+rusty-air-sdr-engine.workspace = true
+rusty-air-sdr-modes.workspace = true
+rusty-air-sdr-sdr.workspace = true
+# The pure protocol layers that the C++ remote API also uses (HTTP head,
+# WebSocket frames, SHA-1 and base64, URL text).
+rusty_air_sdr_net = { path = "../../../rust/rusty_air_sdr_net" }
+crossbeam-channel.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+getrandom = "0.4"
+if-addrs = "0.16"
+socket2 = { version = "0.6", features = ["all"] }
+hmac.workspace = true
+sha2.workspace = true
+aes.workspace = true
+ctr.workspace = true
+
+# The mode groups of `rusty-air-sdr-modes` (rusty-air-sdr/docs/BUILD_FEATURES.md).
+# `--no-default-features --features lite` makes the small build.
+[features]
+default = ["all"]
+all = ["rusty-air-sdr-modes/all"]
+lite = ["rusty-air-sdr-modes/lite"]
+tv = ["rusty-air-sdr-modes/tv"]
+broadcast = ["rusty-air-sdr-modes/broadcast"]
+aircraft = ["rusty-air-sdr-modes/aircraft"]
+marine = ["rusty-air-sdr-modes/marine"]
+satellite = ["rusty-air-sdr-modes/satellite"]
+weather = ["rusty-air-sdr-modes/weather"]
+digital-voice = ["rusty-air-sdr-modes/digital-voice"]
+two-way = ["rusty-air-sdr-modes/two-way"]
+cellular = ["rusty-air-sdr-modes/cellular"]
+pagers = ["rusty-air-sdr-modes/pagers"]
+iot = ["rusty-air-sdr-modes/iot"]
+ham = ["rusty-air-sdr-modes/ham"]
+hf = ["rusty-air-sdr-modes/hf"]
+tools = ["rusty-air-sdr-modes/tools"]
+custom = ["rusty-air-sdr-modes/custom"]
+
+[[bin]]
+name = "rustyairsdr-server"
+path = "src/bin/rusty-air-sdr-server.rs"
+
+[lints]
+workspace = true

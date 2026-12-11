@@ -1,0 +1,18 @@
+[package]
+name = "rusty-air-sdr-ham"
+description = "Amateur radio: logbook, DXCC, spots, contests, keyer, Winlink, EchoLink, APRS board, antenna designer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+num-complex.workspace = true
+rusty_air_sdr_ax25.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusty-air-sdr-core.workspace = true
+
+[lints]
+workspace = true

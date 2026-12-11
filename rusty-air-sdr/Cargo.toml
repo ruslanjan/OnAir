@@ -1,0 +1,191 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "modes/*"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "GPL-3.0-or-later"
+authors = ["OnAir contributors"]
+
+[workspace.dependencies]
+rusty-air-sdr-core = { path = "crates/rusty-air-sdr-core" }
+rusty-air-sdr-dsp = { path = "crates/rusty-air-sdr-dsp" }
+rusty-air-sdr-fec = { path = "crates/rusty-air-sdr-fec" }
+rusty-air-sdr-ais-phy = { path = "crates/rusty-air-sdr-ais-phy" }
+rusty-air-sdr-source = { path = "crates/rusty-air-sdr-source" }
+# No default features here: the programs (rusty-air-sdr-app, rusty-air-sdr-cli, rusty-air-sdr-remote)
+# choose the mode groups (docs/BUILD_FEATURES.md).
+rusty-air-sdr-modes = { path = "crates/rusty-air-sdr-modes", default-features = false }
+rusty-air-sdr-engine = { path = "crates/rusty-air-sdr-engine" }
+rusty-air-sdr-store = { path = "crates/rusty-air-sdr-store" }
+rusty-air-sdr-scan = { path = "crates/rusty-air-sdr-scan" }
+rusty-air-sdr-remote = { path = "crates/rusty-air-sdr-remote", default-features = false }
+rusty-air-sdr-geo = { path = "crates/rusty-air-sdr-geo" }
+rusty-air-sdr-prop = { path = "crates/rusty-air-sdr-prop" }
+rusty-air-sdr-audio = { path = "crates/rusty-air-sdr-audio" }
+rusty-air-sdr-voice = { path = "crates/rusty-air-sdr-voice" }
+rusty-air-sdr-codecs = { path = "crates/rusty-air-sdr-codecs" }
+rusty-air-sdr-plugin = { path = "crates/rusty-air-sdr-plugin" }
+rusty-air-sdr-sdr = { path = "crates/rusty-air-sdr-sdr" }
+rusty-air-sdr-rig = { path = "crates/rusty-air-sdr-rig" }
+rusty-air-sdr-tools = { path = "crates/rusty-air-sdr-tools" }
+rusty-air-sdr-ham = { path = "crates/rusty-air-sdr-ham" }
+rusty-air-sdr-tx = { path = "crates/rusty-air-sdr-tx" }
+rusty-air-sdr-wide = { path = "crates/rusty-air-sdr-wide" }
+rusty-air-sdr-videogen = { path = "crates/rusty-air-sdr-videogen" }
+rusty-air-sdr-mode-cmmb = { path = "modes/cmmb" }
+rusty-air-sdr-mode-atv = { path = "modes/atv" }
+rusty-air-sdr-mode-dvbc = { path = "modes/dvbc" }
+rusty-air-sdr-mode-dvbsh = { path = "modes/dvbsh" }
+rusty-air-sdr-mode-dtmb = { path = "modes/dtmb" }
+rusty-air-sdr-mode-dvbs = { path = "modes/dvbs" }
+rusty-air-sdr-mode-isdbt = { path = "modes/isdbt" }
+rusty-air-sdr-mode-atsc3 = { path = "modes/atsc3" }
+rusty-air-sdr-mode-atsc = { path = "modes/atsc" }
+rusty-air-sdr-mode-dvbt = { path = "modes/dvbt" }
+rusty-air-sdr-mode-tvcore = { path = "modes/tvcore" }
+rusty-air-sdr-mode-modebuilder = { path = "modes/modebuilder" }
+rusty-air-sdr-mode-kaws = { path = "modes/kaws" }
+rusty-air-sdr-mode-kaal = { path = "modes/kaal" }
+rusty-air-sdr-mode-plugins = { path = "modes/plugins" }
+rusty-air-sdr-mode-wb = { path = "modes/wb" }
+rusty-air-sdr-mode-hfbeacon = { path = "modes/hfbeacon" }
+rusty-air-sdr-mode-cishf = { path = "modes/cishf" }
+rusty-air-sdr-mode-pactor = { path = "modes/pactor" }
+rusty-air-sdr-mode-hfutil = { path = "modes/hfutil" }
+rusty-air-sdr-mode-general = { path = "modes/general" }
+rusty-air-sdr-mode-ifkp = { path = "modes/ifkp" }
+rusty-air-sdr-mode-cw = { path = "modes/cw" }
+rusty-air-sdr-mode-fldigi = { path = "modes/fldigi" }
+rusty-air-sdr-mode-wsjt = { path = "modes/wsjt" }
+rusty-air-sdr-mode-wifi = { path = "modes/wifi" }
+rusty-air-sdr-mode-nrf24 = { path = "modes/nrf24" }
+rusty-air-sdr-mode-zigbee = { path = "modes/zigbee" }
+rusty-air-sdr-mode-halow = { path = "modes/halow" }
+rusty-air-sdr-mode-mesh = { path = "modes/mesh" }
+rusty-air-sdr-mode-dect = { path = "modes/dect" }
+rusty-air-sdr-mode-ism = { path = "modes/ism" }
+rusty-air-sdr-mode-pager = { path = "modes/pager" }
+rusty-air-sdr-mode-tdscdma = { path = "modes/tdscdma" }
+rusty-air-sdr-mode-cell = { path = "modes/cell" }
+rusty-air-sdr-mode-mpt1327 = { path = "modes/mpt1327" }
+rusty-air-sdr-mode-chanvoice = { path = "modes/chanvoice" }
+rusty-air-sdr-mode-dmr = { path = "modes/dmr" }
+rusty-air-sdr-mode-sferics = { path = "modes/sferics" }
+rusty-air-sdr-mode-hamsci = { path = "modes/hamsci" }
+rusty-air-sdr-mode-ssdv = { path = "modes/ssdv" }
+rusty-air-sdr-mode-sonde = { path = "modes/sonde" }
+rusty-air-sdr-mode-fy3 = { path = "modes/fy3" }
+rusty-air-sdr-mode-xband = { path = "modes/xband" }
+rusty-air-sdr-mode-fygeo = { path = "modes/fygeo" }
+rusty-air-sdr-mode-wxsat = { path = "modes/wxsat" }
+rusty-air-sdr-mode-sarsat = { path = "modes/sarsat" }
+rusty-air-sdr-mode-sd3 = { path = "modes/sd3" }
+rusty-air-sdr-mode-cubesat = { path = "modes/cubesat" }
+rusty-air-sdr-mode-globalstar = { path = "modes/globalstar" }
+rusty-air-sdr-mode-satmisc = { path = "modes/satmisc" }
+rusty-air-sdr-mode-iridium = { path = "modes/iridium" }
+rusty-air-sdr-mode-bgan = { path = "modes/bgan" }
+rusty-air-sdr-mode-dgps = { path = "modes/dgps" }
+rusty-air-sdr-mode-gnss = { path = "modes/gnss" }
+rusty-air-sdr-mode-marine = { path = "modes/marine" }
+rusty-air-sdr-mode-dji = { path = "modes/dji" }
+rusty-air-sdr-mode-uplink = { path = "modes/uplink" }
+rusty-air-sdr-mode-airband = { path = "modes/airband" }
+rusty-air-sdr-mode-vdl2 = { path = "modes/vdl2" }
+rusty-air-sdr-mode-hfdl = { path = "modes/hfdl" }
+rusty-air-sdr-mode-hdr = { path = "modes/hdr" }
+rusty-air-sdr-mode-drm = { path = "modes/drm" }
+rusty-air-sdr-mode-dab = { path = "modes/dab" }
+rusty-air-sdr-mode-x40c = { path = "modes/x40c" }
+rusty-air-sdr-mode-x40b = { path = "modes/x40b" }
+rusty-air-sdr-mode-x40a = { path = "modes/x40a" }
+# Protocol layers that already exist in Rust (safe code, no FFI needed).
+rusty_air_sdr_proto = { path = "../rust/rusty_air_sdr_proto" }
+rusty_air_sdr_adsb = { path = "../rust/rusty_air_sdr_adsb" }
+rusty_air_sdr_pager = { path = "../rust/rusty_air_sdr_pager" }
+rusty_air_sdr_acars = { path = "../rust/rusty_air_sdr_acars" }
+rusty_air_sdr_ax25 = { path = "../rust/rusty_air_sdr_ax25" }
+rusty_air_sdr_common = { path = "../rust/rusty_air_sdr_common" }
+rusty_air_sdr_usb = { path = "../rust/rusty_air_sdr_usb" }
+# External crates (versions checked on crates.io, 2026-12-07).
+num-complex = "0.4.6"
+rustfft = "6.4.1"
+crossbeam-channel = "0.5.17"
+# Single-producer single-consumer ring of the audio output (MIT OR Apache-2.0).
+rtrb = "0.4.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+anyhow = "1.0.105"
+thiserror = "2.0.21"
+clap = { version = "4.6.10", features = ["derive"] }
+cpal = "0.18.2"
+eframe = { version = "0.38.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "links", "persistence", "wayland", "x11"] }
+egui = "0.38.0"
+egui_plot = "0.39.0"
+rfd = "0.18.0"
+directories = "6.0.0"
+nusb = "0.2.9"
+# RNNoise in Rust (BSD-3-Clause), the neural voice noise remover of the audio clean-up.
+nnnoiseless = { version = "0.5.2", default-features = false }
+log = "0.4"
+# The plugin host (crates/rusty-air-sdr-plugin, docs/PLUGINS.md). Versions checked on crates.io, 2026-12-10.
+# wasmi: a WebAssembly interpreter in Rust (MIT OR Apache-2.0); no "wat" (text format) and no "memory64".
+# "portable-dispatch" is necessary, do not replace it with "auto-dispatch": the automatic (tail call) dispatch
+# needs an optimisation of the compiler that is not guaranteed. With the "ci" profile it was not done, and a long
+# loop in a plugin overflowed the stack of the program. The portable dispatch is a loop: slower, always safe.
+wasmi = { version = "2.0.5", default-features = false, features = ["std", "validate", "portable-dispatch"] }
+# wasmtime: the WebAssembly JIT compiler of the Bytecode Alliance (Apache-2.0 WITH LLVM-exception). Only the
+# compiler (Cranelift) and the runtime: no WASI, no async, no cache, no component model, no threads.
+wasmtime = { version = "51.0.1", default-features = false, features = ["cranelift", "runtime", "std"] }
+toml = "1.2.3"
+wat = "1.264.0"
+env_logger = "0.11"
+# Crates that more than one member uses: one version for all.
+sha2 = "0.11.3"
+png = "0.18.1"
+jpeg-decoder = { version = "0.3.2", default-features = false }
+rayon = "1.12.0"
+miniz_oxide = "0.8.9"
+aes = "0.9.4"
+hmac = "0.13.0"
+ctr = "0.10.1"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+
+# No crate has `unsafe` code, except the four that call C libraries (rusty-air-sdr-codecs, rusty-air-sdr-audio, rusty-air-sdr-app,
+# rusty-air-sdr-codec-fake): those do not take the workspace lints. New unsafe code thus needs a decision.
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+# No symbol table in the release program: a smaller file for small computers.
+strip = "symbols"
+
+# The small build for single-board computers (docs/BUILD_FEATURES.md):
+#   cargo build --profile small --no-default-features --features lite -p rusty-air-sdr-cli
+# It keeps opt-level 3, because speed has priority on a small computer. It
+# removes the symbols and uses one codegen unit, which makes the program
+# smaller and a little faster. Unwinding stays on: the engine restarts a
+# receiver that panics.
+[profile.small]
+inherits = "release"
+codegen-units = 1
+strip = "symbols"
+
+# The profile of the CI tests (.github/workflows/rust.yml). The tests need
+# the optimiser (the DSP tests are slow without it), but not LTO: with LTO
+# the link of each of the test programs takes minutes.
+[profile.ci]
+inherits = "release"
+opt-level = 2
+lto = "off"
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 2
