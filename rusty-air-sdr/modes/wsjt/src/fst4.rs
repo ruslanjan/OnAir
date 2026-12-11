@@ -65,11 +65,8 @@ fn message_bits(msg: &str, w: bool) -> Option<Vec<u8>> {
         }
         Some(bits)
     } else {
-        let d = crate::wsprmsg::pack(msg)?;
         let mut bits = vec![0u8; 74];
-        for i in 0..50 {
-            bits[i] = (d[i / 8] >> (7 - i % 8)) & 1;
-        }
+        bits[..50].copy_from_slice(&crate::msg77::wspr50::pack(msg)?);
         let c = crc24(&bits, 74);
         for i in 0..24 {
             bits[50 + i] = ((c >> (23 - i)) & 1) as u8;
@@ -139,7 +136,7 @@ pub fn decode(s: &Slot, w: bool, st: &mut DecState) -> Vec<FtxDecode> {
 impl Fst4<'_> {
     fn run(&self, st: &mut DecState) -> Vec<FtxDecode> {
         let mut res = Vec::new();
-        let y = dsp::resample(&self.s.x, AUDIO_RATE, self.r);
+        let y = dsp::resample(&dsp::limit_impulses(&self.s.x), AUDIO_RATE, self.r);
         let hop = self.n / 4;
         let df = self.baud;
         let bin_lo = ((self.s.f_lo / df).floor() as i64).max(2);
@@ -364,16 +361,10 @@ impl Fst4<'_> {
             }
             d.fill_call_grid();
         } else {
-            let mut db = [0u8; 7];
-            for i in 0..50 {
-                if cw[i] != 0 {
-                    db[i / 8] |= 0x80 >> (i % 8);
-                }
-            }
-            let (msg, dbm) = crate::wsprmsg::unpack(&db, &mut st.wspr_hash)?;
+            let (msg, dbm) = crate::msg77::wspr50::unpack(&cw[..50], &mut st.hash)?;
             let (c, g) = crate::wsprmsg::call_grid(&msg);
             d.msg = msg;
-            d.dbm = Some(dbm);
+            d.dbm = dbm;
             d.call = c;
             d.grid = g;
             d.cq = true;

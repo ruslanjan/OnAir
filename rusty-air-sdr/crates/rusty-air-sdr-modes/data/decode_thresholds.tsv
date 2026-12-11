@@ -13,7 +13,7 @@ am	2	0.0	lock	10000	120.0
 ammon	-13	x	text	12000	120.0
 analog_tv	12	10.2	count	8000000	0.9
 ant_sensors	-9	x	decodes	2000000	0.3
-aprs	8	8.0	decodes	12500	7.0
+aprs	4	3.9	decodes	12500	7.1
 ardop	-5	13.7	decodes	3000	11.4
 argos	-16	21.8	decodes	100000	14.8
 arktika_m_ggak	0	7.2	decodes	50000	5.4
