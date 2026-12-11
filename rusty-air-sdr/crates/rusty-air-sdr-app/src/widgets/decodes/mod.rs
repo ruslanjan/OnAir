@@ -239,7 +239,7 @@ impl DecodePanel {
                     .hint_text("filter")
                     .desired_width(ui.available_width() - 120.0),
             );
-            if ui.button("Clear").clicked() {
+            if ui.add_enabled(!self.log.is_empty(), egui::Button::new("Clear")).clicked() {
                 self.log.clear();
                 self.selected = None;
                 self.message = None;

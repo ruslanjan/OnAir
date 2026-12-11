@@ -33,11 +33,14 @@ use std::time::Duration;
 
 mod audio;
 mod deps;
+pub mod margin;
+mod detail;
 pub mod tap;
 #[cfg(test)]
 mod tests;
 mod worker;
 
+pub use detail::{DETAIL_MAX_SIZE, DETAIL_SECONDS, DETAIL_VIEW_BINS, SpectrumDetail, detail_max_size, detail_size};
 pub use tap::{
     DecodeInjector, DecodeTap, SpanStatus, Tap, TapCtx, TapEvent, TapId, TapMask, Tuning,
     valid_span,
@@ -95,6 +98,10 @@ pub enum Command {
     /// (the C++ default: bins of about 125 Hz or finer, 32768 bins at
     /// 2.4 Msps; it follows the rate).
     SetFftSize(usize),
+    /// The part of the band that the spectrum plot shows: its low and high
+    /// edge as fractions of the band (0 = centre - rate/2), or None for the
+    /// whole band. The engine then publishes [`Snapshot::detail`].
+    SetSpectrumView(Option<(f64, f64)>),
     /// The user's station; each receiver gets it (`Receiver::set_station`).
     SetStation(Station),
     /// The DC spike on (`DcMode::TuneBeside` or the way chosen before) or
@@ -207,6 +214,9 @@ pub struct Snapshot {
     pub fft_auto: bool,
     /// Increments each time `spectrum` is new (the waterfall adds a row then).
     pub spectrum_seq: u64,
+    /// A finer spectrum of the part that the plot shows, when the plot is
+    /// zoomed in far enough to need it (`Command::SetSpectrumView`).
+    pub detail: Option<Arc<SpectrumDetail>>,
     /// The status of the tuned receiver. Two changes by the engine:
     /// `decodes` is at least [`Snapshot::decodes`] (every decode, from all
     /// paths), and while the tuned receiver is not locked and the whole-span
@@ -215,6 +225,10 @@ pub struct Snapshot {
     pub status: RxStatus,
     /// The status of the tuned receiver as it gave it.
     pub receiver_status: RxStatus,
+    /// The decode margin of the tuned mode: the dB to spare over the SNR
+    /// that the mode needs (None: the mode has no known threshold, or
+    /// there is no SNR to compare).
+    pub margin: Option<margin::Margin>,
     /// Decodes since the last start, from all paths: the receiver, the
     /// second mode and the injected ones (whole span, other threads).
     pub decodes: u64,

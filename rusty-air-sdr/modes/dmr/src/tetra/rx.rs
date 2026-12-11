@@ -24,6 +24,9 @@ use rusty_air_sdr_tetra::abi::{Neighbour, Nwrk, Sync, Sysinfo};
 use rusty_air_sdr_tetra::sysinfo::{Parsed, aach_dl_usage, parse_sync};
 use std::collections::HashSet;
 
+/// Seconds the lock is kept after the last signalling block with a good CRC (a cell sends them in every frame).
+const LOCK_HOLD_S: f64 = 3.0;
+
 /// Cell state kept across blocks.
 #[derive(Default)]
 pub(super) struct Cell {
@@ -54,11 +57,15 @@ pub struct TetraReceiver {
     pub(super) snr_db: Option<f32>,
     pub(super) cfo_hz: f64,
     pub(super) locked: bool,
+    /// Lock from the signalling blocks with a good CRC (seconds of input).
+    pub(super) hold: rusty_air_sdr_core::lock::LockHold,
     pub(super) decodes: u64,
     pub(super) dirty: bool,
     pub(super) out: Vec<Decode>,
     pub(super) voice: Voice,
     pub(super) calls: CallTracker,
+    /// The call identifier of the voice that is played, when the set-up PDU of its timeslot was heard.
+    pub(super) voice_call: Option<i32>,
     /// MAC fragments of each downlink timeslot (index 1 to 4; 0 for slots whose number is not known).
     pub(super) frags: [FragReassembler; 5],
     /// Signalling PDUs of the block that is decoded now: encrypted, clear.
@@ -88,11 +95,13 @@ impl TetraReceiver {
             snr_db: None,
             cfo_hz: 0.0,
             locked: false,
+            hold: rusty_air_sdr_core::lock::LockHold::new(LOCK_HOLD_S),
             decodes: 0,
             dirty: false,
             out: Vec::new(),
             voice: Voice::default(),
             calls: CallTracker::default(),
+            voice_call: None,
             frags: Default::default(),
             block_pdus: (0, 0),
         }
@@ -126,7 +135,7 @@ impl TetraReceiver {
         let mut out = RxOutput::default();
         let (ev, audio) = self.voice.flush();
         if let Some(e) = ev {
-            self.voice_event(e);
+            self.voice_event(e, f64::MAX);
         }
         out.audio = audio;
         out.decodes.append(&mut self.out);
@@ -182,9 +191,12 @@ impl TetraReceiver {
         }
     }
 
-    fn voice_event(&mut self, e: VoiceEvent) {
-        let d = match e {
+    /// `now`: seconds of input, to ask which call holds the timeslot.
+    pub(super) fn voice_event(&mut self, e: VoiceEvent, now: f64) {
+        // the fields are the ones the Calls tab reads (`slot` aside, as the other voice modes name them)
+        let mut d = match e {
             VoiceEvent::Start { tn } => {
+                self.voice_call = self.calls.slot_call(tn, now);
                 Decode::new(super::ID, format!("TETRA clear voice on timeslot {tn}"))
                     .field("timeslot", tn)
             }
@@ -193,9 +205,16 @@ impl TetraReceiver {
                 format!("TETRA end of voice on timeslot {tn}, {sec:.1} s, {frames} speech frames"),
             )
             .field("timeslot", tn)
-            .field("seconds", format!("{sec:.1}"))
-            .field("speech_frames", frames),
+            .field("duration_s", format!("{sec:.2}"))
+            .field("voice_frames", frames),
         };
+        if let Some(id) = self.voice_call {
+            d = d.field("call_id", id);
+        }
+        if matches!(e, VoiceEvent::End { .. }) {
+            self.voice_call = None;
+        }
+        let d = self.with_network(d);
         self.decodes += 1;
         self.dirty = true;
         self.out.push(d);
@@ -211,7 +230,9 @@ impl TetraReceiver {
         self.level_db = (10.0 * p.max(1e-20).log10()) as f32;
         let (r, slots) = demod_block(&self.buf, &self.h, &mut self.x, &mut self.y);
         self.decode_slots(&slots);
-        self.locked = r.tetra && self.cell.sync.is_some();
+        // A slot rhythm and a SYNC decoded some time ago are not a lock: signalling blocks must still pass their CRC.
+        self.hold.count(self.cell.blocks_ok, BLOCK as f64 / RATE);
+        self.locked = r.tetra && self.cell.sync.is_some() && self.hold.locked();
         let BlockOut {
             tetra,
             cfo_hz,
@@ -354,12 +375,12 @@ impl TetraReceiver {
                 f.now,
             );
             if let Some(e) = ev {
-                self.voice_event(e);
+                self.voice_event(e, f.now);
             }
             last = f.now;
         }
         if let Some(e) = self.voice.end_of_block(last) {
-            self.voice_event(e);
+            self.voice_event(e, last);
         }
     }
 }

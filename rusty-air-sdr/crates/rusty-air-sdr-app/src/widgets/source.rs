@@ -146,6 +146,11 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
                 .map(|d| d.name.clone())
                 .unwrap_or_else(|| if f.device_driver.is_empty() { "(choose)".to_owned() } else { f.device_driver.clone() });
             let before = (f.device_driver.clone(), f.device_args.clone());
+            // nothing chosen yet: take the first radio that was found
+            if let (true, Some(d)) = (f.device_driver.is_empty(), devices.first()) {
+                f.device_driver = d.driver.clone();
+                f.device_args = d.args.clone();
+            }
             egui::ComboBox::from_id_salt("sdr-device-picker").selected_text(current).width(ui.available_width() - 40.0).show_ui(ui, |ui| {
                 for d in devices.iter() {
                     if ui.selectable_label(d.driver == f.device_driver && d.args == f.device_args, &d.name).clicked() {

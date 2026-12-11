@@ -39,6 +39,14 @@ impl TetraReceiver {
         }
     }
 
+    /// The network of the cell for the decodes of a call ("MCC-MNC"): a call identifier means a call only inside it.
+    pub(super) fn with_network(&self, d: Decode) -> Decode {
+        match self.cell.sync {
+            Some(s) => d.field("network", format!("{}-{}", s.mcc, s.mnc)),
+            None => d,
+        }
+    }
+
     /// One decoded signalling block of timeslot `tn` (0: not known) at `now` seconds of input.
     pub(super) fn mac_block(&mut self, t1: &[u8], tn: usize, now: f64) {
         let mut nwrk = [Nwrk::default(); 4];
@@ -73,7 +81,13 @@ impl TetraReceiver {
         }
     }
 
-    fn apply_block(&mut self, blk: &MacBlock, nwrk: &[Nwrk], nbr: &[Neighbour], now: f64) {
+    pub(super) fn apply_block(
+        &mut self,
+        blk: &MacBlock,
+        nwrk: &[Nwrk],
+        nbr: &[Neighbour],
+        now: f64,
+    ) {
         self.cell.encrypted += blk.encrypted.max(0) as u64;
         for (a, b) in self.cell.by_pd.iter_mut().zip(blk.by_pd) {
             *a += b.max(0) as u64;
@@ -99,30 +113,48 @@ impl TetraReceiver {
         for c in blk.call.iter().take(blk.n_call.clamp(0, 4) as usize) {
             self.calls.on_event(c, now);
             // the group and subscriber addresses stay inside rusty_air_sdr_tetra (see `CallInfo`): only the call and its encryption are shown
-            let d = Decode::new(
-                super::ID,
-                format!(
-                    "TETRA call {} on timeslots {:04b}{}",
-                    c.call_id,
-                    c.slots & 15,
+            let what = match c.kind {
+                1 => "set-up",
+                2 => "connect",
+                3 => "release",
+                4 => "transmission",
+                5 => "alerting",
+                _ => "proceeding",
+            };
+            let mut text = format!("TETRA call {}: {what}", c.call_id);
+            // -1: the PDU came without a channel allocation
+            if c.slots > 0 {
+                text += &format!(" on timeslots {:04b}", c.slots & 15);
+            }
+            if c.enc == 1 {
+                text += ", end-to-end encrypted";
+            }
+            let mut d = Decode::new(super::ID, text)
+                .field("call_id", c.call_id)
+                .field("event", what)
+                .field(
+                    "encrypted",
                     if c.enc == 1 {
-                        ", end-to-end encrypted"
+                        "yes"
+                    } else if c.enc == 0 {
+                        "no"
                     } else {
-                        ""
-                    }
-                ),
-            )
-            .field("call_id", c.call_id)
-            .field(
-                "encrypted",
-                if c.enc == 1 {
-                    "yes"
-                } else if c.enc == 0 {
-                    "no"
-                } else {
-                    "not stated"
-                },
-            );
+                        "not stated"
+                    },
+                );
+            if c.slots > 0 {
+                d = d.field("timeslots", format!("{:04b}", c.slots & 15));
+            }
+            // a network uses a call identifier again: the release forgets the call, a later PDU of it is a new call
+            if c.kind == 3 {
+                d = d.field("released", "yes");
+                for k in [1, 2, 4, 5, 6] {
+                    self.seen.remove(&format!("call {} {k}", c.call_id));
+                }
+            } else {
+                self.seen.remove(&format!("call {} 3", c.call_id));
+            }
+            let d = self.with_network(d);
             self.emit_once(format!("call {} {}", c.call_id, c.kind), d);
         }
     }
