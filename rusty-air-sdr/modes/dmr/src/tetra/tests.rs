@@ -94,6 +94,32 @@ fn noise() {
     check(&d, &rx);
 }
 
+/// 3.5 dB in 25 kHz, where the differential detector with one decoding pass lost nearly every block: the coherent
+/// detector and the iteration with the channel decoder keep most of them.
+#[test]
+fn weak_signal() {
+    let (d, rx) = run(GenOptions::default(), 8.0, 3.5, 4096);
+    check(&d, &rx);
+    let (clean, ..) = run(GenOptions::default(), 8.0, 40.0, 4096).1.counts();
+    let (ok, ..) = rx.counts();
+    assert!(ok * 10 >= clean * 8, "{ok} of {clean} blocks");
+}
+
+/// The same with the carrier off tune and the sample clock off.
+#[test]
+fn weak_signal_off_tune() {
+    let opt = GenOptions {
+        offset_hz: 1500.0,
+        ppm: 30.0,
+        ..GenOptions::default()
+    };
+    let (d, rx) = run(opt.clone(), 8.0, 4.0, 4096);
+    check(&d, &rx);
+    let (clean, ..) = run(opt, 8.0, 40.0, 4096).1.counts();
+    let (ok, ..) = rx.counts();
+    assert!(ok * 10 >= clean * 8, "{ok} of {clean} blocks");
+}
+
 #[test]
 fn offsets() {
     let (d, rx) = run(

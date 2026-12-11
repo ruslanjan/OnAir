@@ -7,7 +7,7 @@
 
 use super::*;
 
-const TIP_FORMAT: &str = "WAV: 16-bit, large. MP3: small (needs the LAME library, libmp3lame). FM stereo stays stereo.";
+const TIP_FORMAT: &str = "WAV: 16-bit, large. MP3: small (needs the LAME library, libmp3lame: see Troubleshooting). FM stereo stays stereo.";
 const TIP_KEEP: &str = "Audio recording continues when you change the mode or the frequency, or stop the receiver. Off: it stops by itself then. The Stop button always works.";
 
 impl RecorderPanel {

@@ -4,9 +4,10 @@
 use super::*;
 
 impl GainSweep {
-    /// `generic_max_db` > 0: one overall gain; `rf_max` > 0: RF states too;
-    /// `amp_mode`: 0 the sweep may switch the amp, 1 off, 2 on.
-    pub fn start(&mut self, now: f64, generic_max_db: i32, rf_max: i32, amp_mode: i32) {
+    /// `generic_max_db` > 0: one overall gain; `rf_max` > 0: RF states too.
+    /// `amp`: the RF amplifier as the user switched it. The sweep never
+    /// changes it: every setting it tries carries this state.
+    pub fn start(&mut self, now: f64, generic_max_db: i32, rf_max: i32, amp: bool) {
         self.e.clear();
         self.best_rf = -1;
         if generic_max_db > 0 && rf_max > 0 {
@@ -29,45 +30,20 @@ impl GainSweep {
                 ));
             }
         } else {
-            for lna in [24, 32, 40] {
-                for vga in [12, 20, 28] {
-                    self.e.push(SweepEntry::new(
-                        GainSetting {
-                            lna,
-                            vga,
-                            amp: true,
-                        },
-                        -1,
-                    ));
+            for lna in [16, 24, 32, 40] {
+                for vga in [12, 20, 28, 36] {
+                    self.e
+                        .push(SweepEntry::new(GainSetting { lna, vga, amp }, -1));
                 }
-            }
-            for lna in [32, 40] {
-                for vga in [20, 32] {
-                    self.e.push(SweepEntry::new(
-                        GainSetting {
-                            lna,
-                            vga,
-                            amp: false,
-                        },
-                        -1,
-                    ));
-                }
-            }
-        }
-        if amp_mode != 0 && generic_max_db <= 0 {
-            let keep = amp_mode == 2;
-            for e in &mut self.e {
-                if e.g.amp == keep {
-                    continue;
-                }
-                e.g.vga = (e.g.vga + if keep { -14 } else { 14 }).clamp(0, 62);
-                e.g.amp = keep;
             }
         }
         self.idx = -1;
         self.active = true;
         self.t0 = now;
-        self.best = GainSetting::default();
+        self.best = GainSetting {
+            amp,
+            ..GainSetting::default()
+        };
     }
 
     pub fn active(&self) -> bool {

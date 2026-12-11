@@ -165,6 +165,10 @@ impl RustyAirSdrApp {
                 .response
                 .on_hover_text("Off: the gain below. Radio AGC: the radio sets its own gain.");
             ui.end_row();
+            if !self.snap.gain_stages.is_empty() {
+                self.gain_stage_rows(ui);
+                return;
+            }
             ui.weak("Gain");
             ui.add_enabled(!self.s.gain_auto, egui::Slider::new(&mut self.s.gain_db, 0.0..=50.0).suffix(" dB").step_by(0.5))
                 .on_hover_text(match self.snap.gain {
@@ -174,6 +178,40 @@ impl RustyAirSdrApp {
                 .on_disabled_hover_text("Set Auto gain to Off to set the gain");
             ui.end_row();
         });
+    }
+
+    /// One slider for each gain stage of the open radio (LNA, mixer, VGA
+    /// ...) in the place of the one Gain slider. With automatic gain they
+    /// show what the radio has. The first change by hand keeps the other
+    /// stages where they are.
+    fn gain_stage_rows(&mut self, ui: &mut Ui) {
+        let stages = self.snap.gain_stages.clone();
+        let mut changed = None;
+        for st in &stages {
+            let mut v = match self.s.stage_gains.get(&st.key) {
+                Some(&v) if !self.s.gain_auto => st.snap(v),
+                _ => st.value,
+            };
+            ui.weak(&st.label);
+            let unit = if st.unit.is_empty() { String::new() } else { format!(" {}", st.unit) };
+            let slider = egui::Slider::new(&mut v, st.min..=st.max).step_by(f64::from(st.step)).suffix(unit);
+            let hover = if st.unit.is_empty() {
+                format!("{} of the radio, in the steps of its chip ({} is the most gain)", st.label, st.max)
+            } else {
+                format!("{} of the radio, in steps of {} {}", st.label, st.step, st.unit)
+            };
+            let r = ui.add_enabled(!self.s.gain_auto, slider).on_hover_text(hover).on_disabled_hover_text("Set Auto gain to Off to set this stage");
+            if r.changed() {
+                changed = Some((st.key.clone(), v));
+            }
+            ui.end_row();
+        }
+        if let Some((key, v)) = changed {
+            for st in &stages {
+                self.s.stage_gains.entry(st.key.clone()).or_insert(st.value);
+            }
+            self.s.stage_gains.insert(key, v);
+        }
     }
 
     fn corrections_part(&mut self, ui: &mut Ui) {
@@ -204,6 +242,12 @@ impl RustyAirSdrApp {
                 "Send DC power up the antenna cable (for an active antenna or an LNA). Do not use it with a plain antenna on a DC short.",
             )
             .on_disabled_hover_text(NOT_THIS_RADIO);
+        let ok = self.snap.controls.is_some_and(|c| c.amp);
+        ui.add_enabled(ok, egui::Checkbox::new(&mut self.s.rf_amp, "RF amplifier (amp / preamp)"))
+            .on_hover_text(
+                "The amplifier at the radio's input (HackRF amp, Airspy HF+ preamp). Only this switch turns it on or off: the automatic gain and the gain slider never touch it. It is off at every start. A strong signal can damage it.",
+            )
+            .on_disabled_hover_text("Open a radio that has a switchable RF amplifier to use this.");
     }
 
     fn radio_part(&mut self, ui: &mut Ui) {

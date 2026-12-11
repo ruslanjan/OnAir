@@ -86,6 +86,8 @@ struct Sent {
     center: Option<Hz>,
     offset: Option<Hz>,
     gain: Option<Option<f32>>,
+    /// The gain stages as the engine has them (`Command::SetGainStage`).
+    stages: std::collections::BTreeMap<String, f32>,
     volume: Option<f32>,
     muted: Option<bool>,
     fft: Option<usize>,
@@ -98,6 +100,7 @@ struct Sent {
     params: Option<std::collections::BTreeMap<String, String>>,
     iq_correction: Option<bool>,
     bias_tee: Option<bool>,
+    rf_amp: Option<bool>,
     ppm: Option<f64>,
     cleanup: Option<CleanupBank>,
     radio: Option<rusty_air_sdr_core::RadioSettings>,
@@ -466,6 +469,8 @@ impl eframe::App for RustyAirSdrApp {
 
 #[cfg(test)]
 mod dock_tests;
+#[cfg(test)]
+mod gain_tests;
 #[cfg(test)]
 mod mobile_tests;
 #[cfg(test)]

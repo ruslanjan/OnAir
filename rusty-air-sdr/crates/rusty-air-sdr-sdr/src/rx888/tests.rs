@@ -243,6 +243,28 @@ fn fake_radio_hf_then_vhf() {
     lock(&log).clear();
     src.set_center_frequency(145e6).unwrap();
     assert!(log_of(&log).is_empty());
+    // the VHF stages one at a time: only the changed one is sent
+    let keys = |s: &Rx888Source| {
+        s.gain_stages()
+            .iter()
+            .map(|g| g.key.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(keys(&src), ["rx888.lna", "rx888.vga"]);
+    src.set_gain_stage("rx888.vga", 9.0).unwrap();
+    let l = log_of(&log);
+    assert_eq!(l.len(), 1);
+    assert_eq!((l[0].value, l[0].index), (9, arg::R82XX_VGA));
+    assert!(src.set_gain_stage("rx888.att", 10.0).is_err());
+    // the HF input has the attenuator and the IF amplifier
+    src.set_center_frequency(7.1e6).unwrap();
+    assert_eq!(keys(&src), ["rx888.att", "rx888.if"]);
+    lock(&log).clear();
+    src.set_gain_stage("rx888.att", 10.2).unwrap();
+    src.set_gain_stage("rx888.if", 40.0).unwrap();
+    let sent: Vec<(u16, u16)> = log_of(&log).iter().map(|r| (r.value, r.index)).collect();
+    assert_eq!(sent, [(20, arg::DAT31), (0x80 | 25, arg::AD8340)]);
+    assert_eq!(src.gain_stages()[1].value, 40.0);
     drop(tx);
     drop(src);
     assert_eq!(log_of(&log).last().unwrap().request, req::STOP_FX3);

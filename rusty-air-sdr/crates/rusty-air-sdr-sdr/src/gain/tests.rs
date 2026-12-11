@@ -5,53 +5,58 @@ use super::*;
 
 #[test]
 fn split_of_a_total() {
-    assert_eq!(
-        gain_for_total(0),
-        GainSetting {
-            lna: 0,
-            vga: 0,
-            amp: false
+    let g = |lna, vga, amp| GainSetting { lna, vga, amp };
+    assert_eq!(gain_for_total(0, false), g(0, 0, false));
+    assert_eq!(gain_for_total(40, false), g(24, 16, false));
+    assert_eq!(gain_for_total(61, false), g(40, 20, false));
+    assert_eq!(gain_for_total(500, false), g(40, 62, false));
+    assert_eq!(gain_for_total(-5, false).total(), 0);
+    for t in 0..=140 {
+        // the amplifier is the user's: no total ever turns it on or off
+        for amp in [false, true] {
+            let g = gain_for_total(t, amp);
+            assert_eq!(g.amp, amp, "{t}");
+            assert!(g.lna % 8 == 0 && g.vga % 2 == 0 && (0..=62).contains(&g.vga));
+            assert!((g.lna + g.vga - t.min(102)).abs() <= 1, "{t} {g:?}");
         }
-    );
-    assert_eq!(
-        gain_for_total(40),
-        GainSetting {
-            lna: 24,
-            vga: 16,
-            amp: false
-        }
-    );
-    assert_eq!(
-        gain_for_total(61),
-        GainSetting {
-            lna: 40,
-            vga: 20,
-            amp: false
-        }
-    );
-    assert_eq!(
-        gain_for_total(62),
-        GainSetting {
-            lna: 32,
-            vga: 16,
-            amp: true
-        }
-    );
-    assert_eq!(
-        gain_for_total(500),
-        GainSetting {
-            lna: 40,
-            vga: 62,
-            amp: true
-        }
-    );
-    assert_eq!(gain_for_total(-5).total(), 0);
-    for t in 0..=116 {
-        let g = gain_for_total(t);
-        assert!(g.lna % 8 == 0 && g.vga % 2 == 0 && (0..=62).contains(&g.vga));
-        assert!((g.total() - t).abs() <= 1, "{t} {g:?}");
     }
     assert_eq!(generic_gain(70, 49).vga, 49);
+}
+
+#[test]
+fn automatic_gain_never_switches_the_amp() {
+    let low = SignalStats {
+        peak: 0.01,
+        rms_dbfs: -45.0,
+        clip_fraction: 0.0,
+    };
+    let clip = SignalStats {
+        peak: 1.0,
+        rms_dbfs: -5.0,
+        clip_fraction: 0.1,
+    };
+    for amp in [false, true] {
+        // all the way up on a quiet band, then all the way down on a clipping one
+        let mut agc = AutoGain::new(AutoGainConfig::default());
+        let mut g = gain_for_total(0, amp);
+        let mut t = 0.0;
+        for st in [low, clip] {
+            for _ in 0..60 {
+                agc.update(t, &st, &mut g);
+                assert_eq!(g.amp, amp);
+                t += 2.0;
+            }
+            if st == low {
+                assert!(g.lna + g.vga >= 60, "{g:?}");
+            } else {
+                assert_eq!(g.lna + g.vga, 0);
+            }
+        }
+        let mut s = GainSweep::default();
+        s.start(0.0, 0, 0, amp);
+        assert!(s.entries().iter().all(|e| e.g.amp == amp));
+        assert_eq!(s.best().amp, amp);
+    }
 }
 
 #[test]
@@ -85,7 +90,7 @@ fn adc_verdicts() {
 #[test]
 fn auto_gain_climbs_and_backs_off() {
     let mut agc = AutoGain::new(AutoGainConfig::default());
-    let mut g = gain_for_total(20);
+    let mut g = gain_for_total(20, false);
     let low = SignalStats {
         peak: 0.05,
         rms_dbfs: -35.0,
@@ -126,8 +131,8 @@ fn auto_gain_climbs_and_backs_off() {
 #[test]
 fn sweep_keeps_best_snr() {
     let mut s = GainSweep::default();
-    s.start(0.0, 0, 0, 0);
-    assert_eq!(s.entries().len(), 13);
+    s.start(0.0, 0, 0, false);
+    assert_eq!(s.entries().len(), 16);
     let mut g = GainSetting::default();
     let mut t = 0.0;
     assert!(s.update(t, &SweepSample::default(), &mut g));
@@ -149,11 +154,10 @@ fn sweep_keeps_best_snr() {
         assert!(t < 100.0);
     }
     assert_eq!(g, s.entries()[4].g);
-    assert!(s.summary().starts_with("best: LNA 32"));
+    assert!(s.summary().starts_with("best: LNA 24"));
+    assert!(s.summary().ends_with("amp off"));
     let mut s = GainSweep::default();
-    s.start(0.0, 0, 0, 1);
-    assert!(s.entries().iter().all(|e| !e.g.amp));
-    s.start(0.0, 49, 3, 0);
+    s.start(0.0, 49, 3, false);
     assert_eq!(s.entries().len(), 12);
     assert_eq!(s.rf(), -1);
 }
@@ -194,7 +198,7 @@ fn optimiser_tries_each_knob() {
 
 #[test]
 fn soft_agc_raises_a_quiet_radio() {
-    let mut a = SoftAgc::new(AutoGainConfig::default(), gain_for_total(16), 100);
+    let mut a = SoftAgc::new(AutoGainConfig::default(), gain_for_total(16, false), 100);
     let quiet = vec![Complex32::new(0.02, 0.0); 100];
     assert_eq!(a.feed_at(0.0, &quiet[..50]), None);
     let g = a.feed_at(0.0, &quiet[..50]).unwrap();

@@ -31,7 +31,7 @@
 use crate::args::Args;
 use crate::feed::{self, Feed, Reader};
 use crate::usb::{Control, UsbDev};
-use rusty_air_sdr_core::{Complex32, Error, Hz, Result, Source};
+use rusty_air_sdr_core::{Complex32, Error, GainStage, Hz, Result, Source};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -214,6 +214,48 @@ pub struct MiricsSource {
     cfg: Config,
     rate: f64,
     center: Hz,
+    /// The stages the user set one by one; None: the split of `cfg.gain`.
+    stages: Option<Gain>,
+}
+
+/// Gain of the LNA and of the mixer when they are on (dB).
+pub const LNA_DB: i32 = 24;
+pub const MIXER_DB: i32 = 19;
+
+impl MiricsSource {
+    /// The stages in use.
+    pub fn gain(&self) -> Gain {
+        self.stages
+            .unwrap_or_else(|| gain_for(self.cfg.gain, &self.cfg.lna, &self.cfg.mixer))
+    }
+
+    fn stage_list(&self) -> Vec<GainStage> {
+        let g = self.gain();
+        let on = |b: bool, db: i32| if b { db as f32 } else { 0.0 };
+        let (l, m) = (LNA_DB as f32, MIXER_DB as f32);
+        vec![
+            GainStage::new("mirics.lna", "LNA", (0.0, l), l, "dB", on(g.lna, LNA_DB)),
+            GainStage::new("mirics.mixer", "Mixer", (0.0, m), m, "dB", on(g.mixer, MIXER_DB)),
+            GainStage::new("mirics.if", "IF gain", (0.0, 59.0), 1.0, "dB", g.if_db as f32),
+        ]
+    }
+
+    /// Sets one stage; the two others keep their values.
+    fn set_stage(&mut self, key: &str, value: f32) -> Result<()> {
+        let stages = self.stage_list();
+        let Some(st) = stages.iter().find(|s| s.key == key) else {
+            return Err(Error::Unsupported(format!("Mirics: gain stage {key}")));
+        };
+        let v = st.snap(value);
+        let mut g = self.gain();
+        match key {
+            "mirics.lna" => g.lna = v > 0.0,
+            "mirics.mixer" => g.mixer = v > 0.0,
+            _ => g.if_db = v as i32,
+        }
+        let before = self.stages.replace(g);
+        self.program().inspect_err(|_| self.stages = before)
+    }
 }
 
 #[cfg(test)]

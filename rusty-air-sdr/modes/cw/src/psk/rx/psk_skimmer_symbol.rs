@@ -33,6 +33,17 @@ impl PskSkimmer {
         } else if c.dcd && old > 0.0 {
             c.err_shown = old;
         }
+        // the slow carrier detect, for signals too weak for `q`. BPSK: the doubled phase step adds up for a signal
+        // and averages out in noise. QPSK: how much better the decoder's best path fits than it does in noise
+        if !qp {
+            c.slow += SLOW_A * ((d.re * d.re - d.im * d.im) / d.norm_sqr() - c.slow);
+        }
+        let slow = if qp {
+            (c.slow / c.step_pw.max(1e-30) - FIT_NOISE) / (1.0 - FIT_NOISE)
+        } else {
+            c.slow
+        };
+        let (open, close, hold) = if qp { SLOW_QPSK } else { SLOW_BPSK };
         let yp = y.norm_sqr();
         c.fast_pw += SQL_A * (yp - c.fast_pw);
         if c.dcd {
@@ -41,11 +52,23 @@ impl PskSkimmer {
             c.dcd_pw = c.fast_pw;
         }
         let gone = c.dcd && c.fast_pw < SQL_T * c.dcd_pw;
-        if !c.dcd && c.q > 0.5 {
+        // a quick opening (`q`) closes by `q`, as long as the slow detector has not seen the signal too
+        let seen = slow > open && c.syms > WARM_UP;
+        c.held |= c.dcd && seen;
+        let lost = if c.held {
+            slow < close || (c.q < 0.25 && slow < hold)
+        } else {
+            c.q < 0.25
+        };
+        if !c.dcd && (c.q > 0.5 || seen) {
             c.dcd = true;
-        } else if c.dcd && (c.q < 0.25 || gone) {
+            c.held = seen;
+        } else if c.dcd && (gone || lost) {
             c.dcd = false;
+            c.held = false;
             c.q = c.q.min(0.2);
+            // the slow detector starts again, or the end of a signal would open it once more
+            c.slow = if qp { FIT_NOISE * c.step_pw } else { 0.0 };
             c.vrx.reset();
             if !c.line.is_empty() {
                 let l = std::mem::take(&mut c.line);
@@ -55,7 +78,7 @@ impl PskSkimmer {
         // AFC: the remaining phase step per symbol is the frequency error
         let ferr = err * baud / (2.0 * PI);
         let gain = if c.dcd { 0.04 } else { 0.1 } * (62.5 / baud).min(1.0);
-        if (!c.manual || c.dcd) && c.q > 0.2 {
+        if (!c.manual || c.dcd) && (c.q > 0.2 || c.dcd) {
             let mut nf = c.f + gain * ferr;
             if (nf - c.f0).abs() > 2.0 * baud {
                 nf = c.f0;
@@ -64,16 +87,17 @@ impl PskSkimmer {
         }
         let mut out: [Sym; 1] = [Sym::None];
         if qp {
-            let mut b1 = [-2f32; 2];
-            let mut b0 = [-2f32; 2];
+            // how much the phase step looks like each of the four symbols, weighted with the strength of the two
+            // symbols (the mapping is not a Gray code, so the two bits cannot be weighed apart)
+            let mut m = [0f32; 4];
             for k in 0..4u32 {
-                let cq = (a - k as f64 * PI / 2.0).cos() as f32;
-                let sym = qpsk_symbol(k);
-                let (i0, i1) = ((sym & 1) as usize, ((sym >> 1) & 1) as usize);
-                b0[i0] = b0[i0].max(cq);
-                b1[i1] = b1[i1].max(cq);
+                let (sn, cs) = (k as f64 * PI / 2.0).sin_cos();
+                m[qpsk_symbol(k) as usize] = d.re * cs as f32 + d.im * sn as f32;
             }
-            if let Some(bit) = c.vit.decode(b0[1] - b0[0], b1[1] - b1[0])
+            let bit = c.vit.decode_sym(m);
+            c.slow += SLOW_A * (c.vit.fit() - c.slow);
+            c.step_pw += SLOW_A * (d.norm() - c.step_pw);
+            if let Some(bit) = bit
                 && c.dcd
             {
                 out[0] = c.vrx.bit(bit);

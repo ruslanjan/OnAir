@@ -19,11 +19,11 @@ impl GainSetting {
     }
 }
 
-/// A sensible split of a total gain: the amp only for high totals, the LNA before the VGA.
-pub fn gain_for_total(total: i32) -> GainSetting {
-    let total = total.clamp(0, 40 + 62 + 14);
-    let amp = total >= 62;
-    let r = total - if amp { 14 } else { 0 };
+/// A sensible split of `total` dB over the LNA and the VGA (the LNA first).
+/// The RF amplifier is never chosen here: `amp` is the user's own switch and
+/// passes through as it is, its 14 dB are not part of `total`.
+pub fn gain_for_total(total: i32, amp: bool) -> GainSetting {
+    let r = total.clamp(0, 40 + 62);
     let lna = ((f64::from(r - 20) / 8.0).round() as i32 * 8).clamp(0, 40);
     let vga = (r - lna).clamp(0, 62) & !1;
     GainSetting { lna, vga, amp }
@@ -244,7 +244,9 @@ impl AutoGain {
         if delta.abs() < 1.0 {
             return false;
         }
-        let tot = g.total();
+        // the amplifier stays as the user left it: only the LNA and the VGA move
+        let amp_db = g.total() - g.lna - g.vga;
+        let tot = g.total() - amp_db;
         let dir = if delta > 0.0 { 2 } else { -2 };
         let mut step = (delta / 2.0).round() as i32 * 2;
         if step == 0 {
@@ -254,13 +256,13 @@ impl AutoGain {
             let n = if c.generic_max_db > 0 {
                 generic_gain(tot + step, c.generic_max_db)
             } else {
-                gain_for_total(tot + step)
+                gain_for_total(tot + step, g.amp)
             };
             if n != *g
                 && (if delta > 0.0 {
-                    n.total() > tot
+                    n.total() - amp_db > tot
                 } else {
-                    n.total() < tot
+                    n.total() - amp_db < tot
                 })
             {
                 *g = n;
