@@ -39,6 +39,8 @@ pub const FORK_URL: &str = "https://github.com/ruslanjan/RustyAirSDR";
 pub const ISSUES_URL: &str = "https://github.com/ruslanjan/RustyAirSDR/issues";
 /// Where the releases of this fork are.
 pub const RELEASES_URL: &str = "https://github.com/ruslanjan/RustyAirSDR/releases";
+/// The Discord server of this fork: questions, and bug reports without a GitHub account.
+pub const DISCORD_URL: &str = "https://discord.gg/yHdza54BAj";
 
 /// Errors that sources and receivers return. No code may panic on bad input.
 #[derive(Debug, thiserror::Error)]

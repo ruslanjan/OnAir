@@ -3,7 +3,7 @@
 <img src="assets/logo-256.png" width="96" alt="The logo of RustyAirSDR">
 
 The code of RustyAirSDR, a separate Rust fork of OnAir SDR. Bug reports: https://github.com/ruslanjan/RustyAirSDR/issues.
-Discord: https://discord.gg/9QaRUskYV.
+Discord: https://discord.gg/yHdza54BAj.
 
 A Rust port of OnAir: radio or file in, spectrum, waterfall, decodes and sound out.
 **The port is experimental.** Most modes are proven only with the test signals of the program itself, not with real

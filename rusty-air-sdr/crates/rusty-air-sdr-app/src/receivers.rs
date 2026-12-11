@@ -163,6 +163,7 @@ impl eframe::App for Receivers {
             // the receivers in the background give their data to the panels
             ctx.request_repaint_after(Duration::from_millis(100));
         }
+        crate::weblink::end_frame(&ctx);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

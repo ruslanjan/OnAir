@@ -39,6 +39,7 @@ pub fn about_window(ctx: &Context, open: &mut bool) {
                 ui.hyperlink_to("Project", rusty_air_sdr_core::FORK_URL);
                 ui.hyperlink_to("Report a bug", rusty_air_sdr_core::ISSUES_URL);
                 ui.hyperlink_to("Releases", rusty_air_sdr_core::RELEASES_URL);
+                ui.hyperlink_to("Discord", rusty_air_sdr_core::DISCORD_URL);
             });
             ui.add_space(6.0);
             ui.label(&lines[1]);

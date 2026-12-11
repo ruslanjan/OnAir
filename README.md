@@ -8,7 +8,7 @@ Stable and fast. It runs on desktop computers and on simple single-board compute
 <p align="center">
   <a href="https://github.com/ruslanjan/RustyAirSDR/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/ruslanjan/RustyAirSDR/issues"><b>Report a bug</b></a> &nbsp;·&nbsp;
-  <a href="https://discord.gg/9QaRUskYV"><b>Discord</b></a> &nbsp;·&nbsp;
+  <a href="https://discord.gg/yHdza54BAj"><b>Discord</b></a> &nbsp;·&nbsp;
   <a href="rusty-air-sdr/README.md"><b>Build</b></a> &nbsp;·&nbsp;
   <a href="rusty-air-sdr/PORT_STATUS.md"><b>Port status</b></a> &nbsp;·&nbsp;
   <a href="LICENSE"><b>Licence (GPL-3.0-or-later)</b></a>
@@ -24,7 +24,7 @@ Stable and fast. It runs on desktop computers and on simple single-board compute
   <br>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-lightgrey" alt="Platforms: Windows, Linux, macOS, Android">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-orange" alt="Licence: GPL-3.0-or-later"></a>
-  <a href="https://discord.gg/9QaRUskYV"><img src="https://img.shields.io/badge/chat-Discord-5865F2?logo=discord&logoColor=white" alt="Chat on Discord"></a>
+  <a href="https://discord.gg/yHdza54BAj"><img src="https://img.shields.io/badge/chat-Discord-5865F2?logo=discord&logoColor=white" alt="Chat on Discord"></a>
 </p>
 
 <p align="center"><img src="rusty-air-sdr/docs/screenshot-dmr.png" width="860" alt="RustyAirSDR on Windows: the DMR test signal with the spectrum, the waterfall and the call list"></p>
