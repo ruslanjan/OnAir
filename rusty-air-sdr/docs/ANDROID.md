@@ -155,6 +155,10 @@ For a local build, set `ANDROID_KEYSTORE` (the path of the file) and the same th
   in OnAir SDR for Android). A fault in a codec file stops the app.
 - The app stops receiving when Android stops the activity in the background. A foreground service is not made yet.
 - "Open" dialogs other than **Open IQ file** give no file on Android.
+- When Android destroys the activity, the process of the app ends, and the next start of the app is a new process
+  (`MainActivity.onDestroy`): the window loop of the native code runs only once in a process. The native code does
+  not keep the activity of the start: the file picker, the USB service and the screen insets use the activity that
+  is current at each call (`android/mod.rs`, `APP`).
 - One APK for 64-bit ARM. 32-bit ARM is not built.
 - All modes are in the library, so the APK is large. Cargo features for groups of modes can make it smaller (see the
   codebase audit).

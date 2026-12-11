@@ -31,14 +31,20 @@ pub(super) fn with_env<R>(f: impl for<'j> FnOnce(&mut Env<'j>, &JObject<'j>) -> 
     let ctx = ndk_context::android_context();
     // The context of `ndk_context` is the Application object (android-activity
     // 0.6), which has no window and none of the methods of `MainActivity`.
-    // The activity itself comes from the `AndroidApp`.
-    let activity_raw = super::APP.get().map_or(std::ptr::null_mut(), |app| app.activity_as_ptr()) as jni::sys::jobject;
+    // The activity itself comes from the `AndroidApp` of the activity that is
+    // current at this call (Android can make the activity again). `app` is
+    // held until the end of the function.
+    let Some((_, app)) = super::current() else {
+        return Err("the Android activity is not available".to_owned());
+    };
+    let activity_raw = app.activity_as_ptr() as jni::sys::jobject;
     if ctx.vm().is_null() || activity_raw.is_null() {
         return Err("the Android activity is not available".to_owned());
     }
     // SAFETY: `android-activity` set the pointer of the Java VM at the start
     // of the app, and it lives as long as the process. The reference to the
-    // activity is valid while the `AndroidApp` lives, and `APP` keeps it.
+    // activity is a global reference of the `AndroidApp`: it is valid while
+    // an `AndroidApp` lives, and `app` lives longer than the calls below.
     let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
     // the text of a Java exception (`toString`), for the message of the error
     let mut thrown = None;
