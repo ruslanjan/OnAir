@@ -1,0 +1,5 @@
+[
+{"mode": "ft4", "name": "FT4", "stations": 5, "station_snr50_db": -15.7, "guide_db": -16.5},
+{"mode": "ft8", "name": "FT8", "stations": 8, "station_snr50_db": -21.0, "guide_db": -20.0},
+{"mode": "msk144", "name": "MSK144", "stations": 1, "station_snr50_db": -6.9, "guide_db": null}
+]
