@@ -20,7 +20,7 @@ fn combo<'a, S>(h: &'a Harness<'_, S>, text: &'a str) -> egui_kittest::Node<'a> 
 
 fn snap_rtl() -> Snapshot {
     Snapshot {
-        controls: Some(rusty_air_sdr_core::SourceControls { bias_tee: true, ppm: true, rtl: true, offset_tuning: true }),
+        controls: Some(rusty_air_sdr_core::SourceControls { bias_tee: true, ppm: true, rtl: true, offset_tuning: true, amp: true }),
         rates: vec![1.024e6, 2.048e6, 2.4e6],
         auto_rate: 2.0e6,
         rate_note: Some("the radio runs at 2.048 Msps".into()),

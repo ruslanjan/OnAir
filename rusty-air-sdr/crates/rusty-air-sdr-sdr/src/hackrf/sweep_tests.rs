@@ -19,7 +19,7 @@ fn block(start_hz: u64, i: i8, q: i8) -> Vec<u8> {
 
 #[test]
 fn init_sweep_data_is_as_libhackrf_makes_it() {
-    let c = SweepConfig::linear(100, 6000, gain_for_total(40));
+    let c = SweepConfig::linear(100, 6000, gain_for_total(40, false));
     let d = init_sweep_data(&c);
     assert_eq!(d.len(), 13);
     assert_eq!(&d[..4], &15_000_000u32.to_le_bytes());
@@ -103,7 +103,7 @@ fn bad_settings_are_refused() {
         board: 2,
         refuse_gain: false,
     };
-    let mut c = SweepConfig::linear(100, 50, gain_for_total(40));
+    let mut c = SweepConfig::linear(100, 50, gain_for_total(40, false));
     assert!(init_sweep(&mut f, &c).is_err());
     c.hi_mhz = 200;
     c.bytes_per_step = 1000;

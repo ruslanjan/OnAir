@@ -7,14 +7,17 @@
 //! encrypted calls are never decoded.
 //! The PDU layer is `rusty_air_sdr_tetra`; the physical layer (pi/4-DQPSK, RCPC, interleaving, scrambling, Reed-Muller) is `phy`.
 
+mod aach;
 mod calls;
 mod cell;
+mod coherent;
 mod demod;
 mod frag;
 pub mod phy;
 pub mod rx;
 pub mod signal;
 pub mod traffic;
+mod turbo;
 pub mod voice;
 
 #[cfg(test)]
@@ -22,7 +25,9 @@ mod tests;
 #[cfg(test)]
 mod voice_tests;
 
-use rusty_air_sdr_core::{Complex32, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus};
+use rusty_air_sdr_core::{
+    Complex32, Generator, ModeId, Param, Receiver, Result, RxOutput, RxStatus,
+};
 
 pub use rx::TetraReceiver;
 pub use signal::{GenOptions, TetraGen};

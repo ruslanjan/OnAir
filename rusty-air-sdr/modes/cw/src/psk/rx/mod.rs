@@ -8,7 +8,8 @@
 //! matched filter (two symbols long), the symbol clock from the envelope (the per-phase average, then a Gardner
 //! loop), the neighbour-symbol interference taken out, differential detection against an averaged phase reference
 //! (BPSK) or the soft K = 5 Viterbi (QPSK), AFC from the residual phase step, a DCD from how clean the phase decisions
-//! are, and the varicode. A new signal first gets the last 1.5 s of the band replayed so its first words are not lost.
+//! are (quick, strong signals) or from a slow average (weak signals: the doubled phase step, or for QPSK how well the
+//! decoder's best path fits), and the varicode. A new signal first gets the last 1.5 s of the band replayed so its first words are not lost.
 
 use super::varicode::{Sym, VaricodeRx, Viterbi, qpsk_symbol};
 use super::{Modulation, baud};
@@ -27,6 +28,15 @@ const REPLAY_SEC: f64 = 1.5;
 const REF_A: f32 = 0.25;
 const SQL_A: f32 = 0.4;
 const SQL_T: f32 = 0.2;
+/// The slow carrier detect: averaged over about 64 symbols, not used on the first symbols of a signal.
+const SLOW_A: f32 = 1.0 / 64.0;
+const WARM_UP: usize = 64;
+/// (opens above, closes below, closes below when `q` is low too). Noise alone reaches 0.18 (BPSK) and 0.27 (QPSK)
+/// about once in half an hour; a signal 6 dB over the noise in the baud rate gives about 0.45 and 0.2.
+const SLOW_BPSK: (f32, f32, f32) = (0.25, 0.10, 0.20);
+const SLOW_QPSK: (f32, f32, f32) = (0.30, 0.12, 0.12);
+/// The share of a symbol step that the QPSK decoder's best path fits in white noise.
+const FIT_NOISE: f32 = 0.774;
 pub const MAX_SIGNALS: usize = 24;
 pub const TEXT_MAX: usize = 2000;
 const KEPT_MAX: usize = 2 * MAX_SIGNALS;
@@ -85,6 +95,11 @@ struct Chan {
     fast_pw: f32,
     dcd_pw: f32,
     vit: Viterbi,
+    /// The slow carrier detect (see `symbol`), and for QPSK the mean size of a symbol step that it is measured against.
+    slow: f32,
+    step_pw: f32,
+    /// The slow detector holds the DCD open.
+    held: bool,
     vrx: VaricodeRx,
     text: String,
     line: String,

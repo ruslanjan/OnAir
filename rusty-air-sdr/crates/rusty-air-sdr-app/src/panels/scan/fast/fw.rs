@@ -80,7 +80,7 @@ impl FastPanel {
         let Some(args) = hackrf_args(cx.source).map(str::to_owned) else { return false };
         let Some((plan, f)) = plan_firmware_sweep(s) else { return false };
         let a = Args::parse(&args);
-        let gain = RxConfig::from_args(&a, 20e6).ok().and_then(|c| c.gain).unwrap_or_else(|| rusty_air_sdr_sdr::gain::gain_for_total(40));
+        let gain = RxConfig::from_args(&a, 20e6).ok().and_then(|c| c.gain).unwrap_or_else(|| rusty_air_sdr_sdr::gain::gain_for_total(40, false));
         let cfg = SweepConfig::linear(plan.lo_mhz, plan.hi_mhz, gain);
         let (mut tap, handle) = FastScanTap::new();
         handle.start(f);
@@ -164,7 +164,7 @@ mod tests {
     fn the_constants_of_the_scan_match_the_driver() {
         use rusty_air_sdr_scan::fastscan::{FW_BLOCK_SAMPLES, FW_OFFSET_HZ, FW_RATE_HZ, FW_STEP_HZ};
         use rusty_air_sdr_sdr::hackrf::sweep::{SWEEP_BLOCK_SAMPLES, SWEEP_RATE_HZ};
-        let c = SweepConfig::linear(1, 31, rusty_air_sdr_sdr::gain::gain_for_total(40));
+        let c = SweepConfig::linear(1, 31, rusty_air_sdr_sdr::gain::gain_for_total(40, false));
         assert_eq!(FW_BLOCK_SAMPLES, SWEEP_BLOCK_SAMPLES);
         assert_eq!(FW_RATE_HZ, SWEEP_RATE_HZ);
         assert_eq!(FW_STEP_HZ, f64::from(c.step_hz));

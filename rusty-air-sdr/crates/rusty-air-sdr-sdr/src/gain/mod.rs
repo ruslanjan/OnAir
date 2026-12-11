@@ -24,7 +24,8 @@ pub struct GainSetting {
     pub lna: i32,
     /// 0..62 dB in 2 dB steps.
     pub vga: i32,
-    /// The +14 dB RF amplifier.
+    /// The +14 dB RF amplifier. A sensitive part: only the user switches it,
+    /// nothing in this module turns it on or off.
     pub amp: bool,
 }
 

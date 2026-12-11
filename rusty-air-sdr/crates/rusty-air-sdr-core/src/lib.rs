@@ -393,7 +393,13 @@ pub struct SourceControls {
     /// Offset tuning (an RTL-SDR with an E4000 or FC00xx tuner).
     #[serde(default)]
     pub offset_tuning: bool,
+    /// A switchable RF amplifier (HackRF amp, Airspy HF+ preamp), [`Source::set_amp`].
+    #[serde(default)]
+    pub amp: bool,
 }
+
+mod gain_stage;
+pub use gain_stage::GainStage;
 
 /// A source of complex samples.
 pub trait Source: Send {
@@ -420,6 +426,12 @@ pub trait Source: Send {
         let _ = on;
         Err(Error::Unsupported("antenna power".into()))
     }
+    /// Switch the RF amplifier. Only the user's own toggle may call this:
+    /// no automatic gain, scan or preset ever switches the amplifier.
+    fn set_amp(&mut self, on: bool) -> Result<()> {
+        let _ = on;
+        Err(Error::Unsupported("RF amplifier".into()))
+    }
     /// Set the frequency correction of the radio's clock, in ppm.
     fn set_ppm(&mut self, ppm: f64) -> Result<()> {
         let _ = ppm;
@@ -436,6 +448,17 @@ pub trait Source: Send {
     /// The sample rates the radio offers (empty: any, or not known).
     fn sample_rates(&self) -> Vec<f64> {
         Vec::new()
+    }
+    /// The gain stages of the radio that can be set one by one (LNA, mixer,
+    /// VGA ...) with their values now. Empty: only the one gain of `set_gain`.
+    fn gain_stages(&self) -> Vec<GainStage> {
+        Vec::new()
+    }
+    /// Set one stage of `gain_stages` by its key. It ends automatic gain;
+    /// the other stages keep their values.
+    fn set_gain_stage(&mut self, key: &str, value: f32) -> Result<()> {
+        let _ = value;
+        Err(Error::Unsupported(format!("gain stage {key}")))
     }
     /// Notes about the radio's state that the UI shows (a rate the radio
     /// cannot give, a frequency outside its range ...). Empty by default.

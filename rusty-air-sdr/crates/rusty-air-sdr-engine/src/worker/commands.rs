@@ -89,7 +89,9 @@ impl Worker {
                 {
                     self.error = Some(format!("gain: {e}"));
                 }
+                self.apply_gain_stages();
             }
+            Command::SetGainStage { key, value } => self.set_gain_stage(key, value),
             Command::Start => {
                 if !self.running {
                     self.reset_counts();
@@ -131,6 +133,14 @@ impl Worker {
                     && let Err(e) = s.set_bias_tee(on)
                 {
                     self.error = Some(format!("antenna power: {e}"));
+                }
+            }
+            Command::SetAmp(on) => {
+                self.amp = Some(on);
+                if let Some(s) = self.source.as_mut()
+                    && let Err(e) = s.set_amp(on)
+                {
+                    self.error = Some(format!("RF amplifier: {e}"));
                 }
             }
             Command::SetPpm(p) => {
@@ -226,12 +236,22 @@ impl Worker {
                 {
                     self.error = Some(format!("gain: {e}"));
                 }
+                if let Some(e) = radio::apply_gain_stages(s.as_mut(), self.gain, &self.stage_gains)
+                {
+                    self.error = Some(e);
+                }
                 let controls = s.controls();
                 if let Some(on) = self.bias_tee
                     && controls.bias_tee
                     && let Err(e) = s.set_bias_tee(on)
                 {
                     self.error = Some(format!("antenna power: {e}"));
+                }
+                if let Some(on) = self.amp
+                    && controls.amp
+                    && let Err(e) = s.set_amp(on)
+                {
+                    self.error = Some(format!("RF amplifier: {e}"));
                 }
                 if let Some(p) = self.ppm
                     && controls.ppm

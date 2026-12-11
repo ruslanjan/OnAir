@@ -12,7 +12,7 @@ upper sideband audio at positive frequencies (CP16 and SITOR also read the lower
 | id | what it does |
 |---|---|
 | `cw` | CW skimmer: spectrum peaks in the window (+-7 kHz) or across the whole input span (12 kHz slices), each signal a channel with adaptive speed (2-means clustering of marks and spaces, Farnsworth gaps, replay of the backlog); callsign spots as `Decode`; a "CW signals" table. `single` / `focus` read one frequency. |
-| `psk31` | Every BPSK31/63/125/250 and QPSK31/63/125 signal in the upper sideband (or both sidebands): matched filter, Gardner clock, AFC, DCD, varicode; QPSK through a K=5 Viterbi. A `Decode` per finished line. |
+| `psk31` | Every BPSK31/63/125/250 and QPSK31/63/125 signal in the upper sideband (or both sidebands): matched filter, Gardner clock, AFC, DCD (a quick one and a slow one for weak signals, see docs/PSK_SENSITIVITY.md), varicode; QPSK through a K=5 Viterbi. A `Decode` per finished line. |
 | `js8call` | JS8 normal / fast / turbo: 8-FSK with Costas arrays, LDPC (174,87) with CRC-12 (written here), message layer (heartbeat, CQ, directed, relays, Huffman data); no UTC slot clock needed (every window start is searched). Grid squares go through `Decode::at`. |
 | `sitor` | SITOR-B / NAVTEX (FEC, both polarities, phasing, the two copies combined) and a SITOR-A (ARQ) monitor (selective call, repeats dropped, change-over). NAVTEX messages and ARQ link events as `Decode`. |
 | `fsq` | FSQ, 33 tones, the step between tones is the data, speeds 1.5 .. 6 baud found automatically, AFC and symbol timing. A line `CALL:crc ...` goes out as a `Decode` only when the sender's CRC-8 is right (sender, addressee, command). |

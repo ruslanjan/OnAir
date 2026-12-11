@@ -10,15 +10,15 @@
 //! 0x02, both as signed 8-bit I/Q pairs.
 //!
 //! Arguments: `serial=` (its end is enough), `index=`, `lna=` (0..40 dB),
-//! `vga=` (0..62 dB), `amp=on`, `gain=` (a total that is split over the
-//! stages), `bias=on` (antenna power), `bbfilter=` (Hz, else automatic),
+//! `vga=` (0..62 dB), `amp=on` (the RF amplifier: only ever switched by the
+//! user), `gain=` (a total that is split over the LNA and the VGA), `bias=on` (antenna power), `bbfilter=` (Hz, else automatic),
 //! `ppm=`. Transmit: `txvga=` (0..47 dB), `amp=on`.
 
 use crate::args::Args;
 use crate::feed::{self, Feed, Reader, lock};
 use crate::gain::{AutoGainConfig, GainSetting, SoftAgc, gain_for_total};
 use crate::usb::{ByteSink, Control, UsbDev};
-use rusty_air_sdr_core::{Complex32, Error, Hz, Result, Sink, Source};
+use rusty_air_sdr_core::{Complex32, Error, GainStage, Hz, Result, Sink, Source};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -135,19 +135,21 @@ pub mod proto {
     }
 
     pub fn set_gains(c: &mut dyn Control, g: GainSetting) -> Result<()> {
-        gain_req(
-            c,
-            "set LNA gain",
-            req::SET_LNA_GAIN,
-            (g.lna.clamp(0, 40) & !7) as u16,
-        )?;
-        gain_req(
-            c,
-            "set VGA gain",
-            req::SET_VGA_GAIN,
-            (g.vga.clamp(0, 62) & !1) as u16,
-        )?;
+        set_lna(c, g.lna)?;
+        set_vga(c, g.vga)?;
         set_amp(c, g.amp)
+    }
+
+    /// The LNA (IF) gain alone: 0..40 dB in 8 dB steps.
+    pub fn set_lna(c: &mut dyn Control, db: i32) -> Result<()> {
+        let v = (db.clamp(0, 40) & !7) as u16;
+        gain_req(c, "set LNA gain", req::SET_LNA_GAIN, v)
+    }
+
+    /// The VGA (baseband) gain alone: 0..62 dB in 2 dB steps.
+    pub fn set_vga(c: &mut dyn Control, db: i32) -> Result<()> {
+        let v = (db.clamp(0, 62) & !1) as u16;
+        gain_req(c, "set VGA gain", req::SET_VGA_GAIN, v)
     }
 
     pub fn set_amp(c: &mut dyn Control, on: bool) -> Result<()> {
@@ -182,6 +184,9 @@ pub struct RxConfig {
     pub center: Hz,
     /// None: software automatic gain.
     pub gain: Option<GainSetting>,
+    /// The RF amplifier, as the user switched it (`amp=on` or the app's
+    /// switch). The automatic gain and `gain=` never change it.
+    pub amp: bool,
     pub bias: bool,
     pub filter: Option<u32>,
     pub ppm: f64,

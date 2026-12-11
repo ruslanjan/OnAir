@@ -12,11 +12,13 @@
 //!
 //! A traffic slot of a clear call goes to `voice` (channel decoding in `traffic`, then the user's codec plug-in).
 
+use super::aach::decode_aach_soft;
+use super::coherent::Coherent;
 use super::demod::{BLOCK, BlockOut, Burst, SlotBits, TAIL, demod_block};
 use super::frag::FragReassembler;
 use super::phy::{
     BSCH, ChanSpec, NB_BB1, NB_BB2, NB_BKN1, NB_BKN2, RATE, SB_BB, SB_BKN2, SB_SB, SCH_F, SCH_HD,
-    SLOT_SAMPLES, SPS, decode_aach, decode_channel, rrc, scrambler_init,
+    SLOT_SAMPLES, SPS, decode_channel, rrc, scrambler_init,
 };
 use super::voice::{CallTracker, Slot, Voice, VoiceEvent};
 use rusty_air_sdr_core::codec::append_audio;
@@ -27,6 +29,10 @@ use std::collections::HashSet;
 
 /// Seconds the lock is kept after the last signalling block with a good CRC (a cell sends them in every frame).
 const LOCK_HOLD_S: f64 = 3.0;
+
+/// Most rounds of the iterative decoder on a block that the plain decoders lost (each costs about as much as six
+/// plain decodings; rounds beyond these win little).
+const TURBO_ROUNDS: usize = 8;
 
 /// Cell state kept across blocks.
 #[derive(Default)]
@@ -52,6 +58,7 @@ pub struct TetraReceiver {
     pub(super) h: Vec<f32>,
     pub(super) y: Vec<Complex32>,
     pub(super) x: Vec<Complex32>,
+    pub(super) coh: Coherent,
     pub(super) cell: Cell,
     pub(super) seen: HashSet<String>,
     pub(super) level_db: f32,
@@ -87,6 +94,7 @@ impl TetraReceiver {
             h: rrc(SPS, 8),
             y: Vec::new(),
             x: Vec::new(),
+            coh: Coherent::default(),
             cell: Cell {
                 usage: [-1; 4],
                 ..Cell::default()
@@ -229,7 +237,7 @@ impl TetraReceiver {
             .sum::<f64>()
             / self.buf.len().max(1) as f64;
         self.level_db = (10.0 * p.max(1e-20).log10()) as f32;
-        let (r, slots) = demod_block(&self.buf, &self.h, &mut self.x, &mut self.y);
+        let (r, slots) = demod_block(&self.buf, &self.h, &mut self.x, &mut self.y, &mut self.coh);
         self.decode_slots(&slots);
         // A slot rhythm and a SYNC decoded some time ago are not a lock: signalling blocks must still pass their CRC.
         self.hold.count(self.cell.blocks_ok, BLOCK as f64 / RATE);
@@ -262,11 +270,33 @@ impl TetraReceiver {
         }
     }
 
+    /// The type 1 bits of the logical channel whose coded bits are the `pieces` (first bit, length) of a slot: from
+    /// the coherent soft bits, else from the differential ones, else by iteration between the symbol detector and the
+    /// channel decoder.
+    fn channel(
+        &mut self,
+        sl: &SlotBits,
+        pieces: &[(usize, usize)],
+        c: ChanSpec,
+        scr: u32,
+    ) -> Option<Vec<u8>> {
+        for soft in [&sl.llr, &sl.alt] {
+            let mut l: Vec<f32> = Vec::with_capacity(c.k);
+            for &(at, len) in pieces {
+                l.extend_from_slice(&soft[at..at + len]);
+            }
+            if let Some(t1) = decode_channel(&l, c, scr) {
+                return Some(t1);
+            }
+        }
+        super::turbo::decode(&mut self.coh, &sl.syms, pieces, c, scr, TURBO_ROUNDS)
+    }
+
     fn decode_slots(&mut self, infos: &[SlotBits]) {
         // pass 1: the synchronisation bursts
         let scr0 = scrambler_init(0, 0, 0);
         for sl in infos.iter().filter(|sl| sl.kind == Burst::Sync) {
-            let Some(t1) = decode_channel(&sl.llr[SB_SB..SB_SB + 120], BSCH, scr0) else {
+            let Some(t1) = self.channel(sl, &[(SB_SB, 120)], BSCH, scr0) else {
                 self.cell.blocks_bad += 1;
                 continue;
             };
@@ -308,7 +338,7 @@ impl TetraReceiver {
                 bb[..14].copy_from_slice(&llr[NB_BB1..NB_BB1 + 14]);
                 bb[14..].copy_from_slice(&llr[NB_BB2..NB_BB2 + 16]);
             }
-            let mut usage = decode_aach(&bb, scr).map(|aa| aach_dl_usage(aa, fn_ == 18));
+            let mut usage = decode_aach_soft(&bb, scr).map(|aa| aach_dl_usage(aa, fn_ == 18));
             if let (Some(u), true) = (usage, tn >= 1) {
                 if u >= 0 && self.cell.usage[tn - 1] != u {
                     self.cell.usage[tn - 1] = u;
@@ -324,27 +354,20 @@ impl TetraReceiver {
             }
             let traffic = sl.kind == Burst::Full && usage.is_some_and(|u| u >= 4);
             let stolen = !traffic && usage.is_some_and(|u| u >= 4);
-            let mut blocks: Vec<(Vec<f32>, ChanSpec)> = Vec::new();
-            match sl.kind {
-                Burst::Sync => blocks.push((llr[SB_BKN2..SB_BKN2 + 216].to_vec(), SCH_HD)),
-                Burst::Half => {
-                    blocks.push((llr[NB_BKN1..NB_BKN1 + 216].to_vec(), SCH_HD));
-                    blocks.push((llr[NB_BKN2..NB_BKN2 + 216].to_vec(), SCH_HD));
-                }
-                Burst::Full => {
-                    if !traffic {
-                        let mut v = llr[NB_BKN1..NB_BKN1 + 216].to_vec();
-                        v.extend_from_slice(&llr[NB_BKN2..NB_BKN2 + 216]);
-                        blocks.push((v, SCH_F));
-                    }
-                }
-            }
+            const BKN1: (usize, usize) = (NB_BKN1, 216);
+            const BKN2: (usize, usize) = (NB_BKN2, 216);
+            let blocks: &[(&[(usize, usize)], ChanSpec)] = match sl.kind {
+                Burst::Sync => &[(&[(SB_BKN2, 216)], SCH_HD)],
+                Burst::Half => &[(&[BKN1], SCH_HD), (&[BKN2], SCH_HD)],
+                Burst::Full if !traffic => &[(&[BKN1, BKN2], SCH_F)],
+                Burst::Full => &[],
+            };
             // A stolen burst holds speech in its second half when the first half is good signalling that does not say
             // "the second half is stolen too" (EN 300 392-2 clause 21.4.3.1: MAC-RESOURCE, length indication 62 or 63)
             // and the second half is no signalling block.
             let mut half = None;
-            for (i, (l, c)) in blocks.iter().enumerate() {
-                let r = decode_channel(l, *c, scr);
+            for (i, &(pieces, c)) in blocks.iter().enumerate() {
+                let r = self.channel(sl, pieces, c, scr);
                 if i == 1 && half.is_some() {
                     if r.is_none() {
                         continue; // not signalling: the speech frame (its own check comes in `voice`)
