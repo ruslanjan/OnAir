@@ -254,6 +254,8 @@ impl RustyAirSdrApp {
     /// Receiver `rx_id`; the receivers after the first keep their settings
     /// under their own keys (`rx_key`).
     pub fn with_id(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>, opts: Options, rx_id: u8) -> Self {
+        #[cfg(test)]
+        crate::test_dirs::isolate();
         let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
         let saved = match (&shot, storage) {

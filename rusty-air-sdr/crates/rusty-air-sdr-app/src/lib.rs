@@ -21,6 +21,8 @@ mod engine_slot;
 pub mod codec_import;
 mod filedlg;
 mod logo;
+#[cfg(test)]
+mod test_dirs;
 pub mod picker;
 mod format;
 mod panels;
