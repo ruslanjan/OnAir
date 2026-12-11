@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-# OnAir voice codec build helper for macOS and Linux.
+# RustyAirSDR voice codec build helper for macOS and Linux.
 # Run it yourself:  bash tools/codec-builder/build-codecs.sh
 # It asks which plug-ins you want, shows a patent/licence notice, and fetches the upstream source ONLY after you type "yes".
-# OnAir (the app and the project) hosts and ships no codec binary and no codec source. See docs/CODECS-BUILD-HELPER.md.
+# RustyAirSDR (the app and the project) hosts and ships no codec binary and no codec source. See docs/CODECS-BUILD-HELPER.md.
 set -u
 
 REPO_URL="https://github.com/arancormonk/mbelib-neo"
@@ -14,11 +14,11 @@ PIN_COMMIT="a3c7bbdae9eb21cbfab57006c1a5daca7bdcba7f"
 
 # Non-interactive use (you have read the notice below and accept it):
 #   bash build-codecs.sh --ids all --yes [--src <mbelib-neo source dir you already downloaded>] [--out <codecs folder>]
-# For OnAir in the browser (test.on-air.dev):  --web  builds WebAssembly plug-ins (onair-codec-<id>.wasm) with Emscripten (emcc,
-# https://emscripten.org) into ./onair-codecs-web/; import them in OnAir > Settings > Codecs > Import codec files.
+# For OnAir in the browser (test.on-air.dev):  --web  builds WebAssembly plug-ins (rusty-air-sdr-codec-<id>.wasm) with Emscripten (emcc,
+# https://emscripten.org) into ./rusty-air-sdr-codecs-web/; import them in RustyAirSDR > Settings > Codecs > Import codec files.
 # For RustyAirSDR on an Android phone:  --android  builds the plug-ins for 64-bit ARM Android with the Android NDK
-# (set ANDROID_NDK_HOME to its folder) into ./onair-codecs-android/ and makes onair-codecs-android.zip; import the zip in the
-# app: More > Help > Voice codecs > Import .so or .zip (onair-rs/docs/CODECS.md, "Build the plug-ins for Android").
+# (set ANDROID_NDK_HOME to its folder) into ./rusty-air-sdr-codecs-android/ and makes rusty-air-sdr-codecs-android.zip; import the zip in the
+# app: More > Help > Voice codecs > Import .so or .zip (rusty-air-sdr/docs/CODECS.md, "Build the plug-ins for Android").
 # TETRAPOL:  --tetrapol-src <onair_codec_tetrapol.c, its folder, or the zip of the OnAir SDR codec set>  (see extra-codecs.sh).
 ARG_IDS=""; ARG_YES=""; ARG_SRC=""; ARG_OUT=""; ARG_WEB=""; ARG_ANDROID=""; ARG_TETRAPOL=""
 while [ $# -gt 0 ]; do
@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
 done
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-WRAPPER="$HERE/onair_codec_wrapper.c"
+WRAPPER="$HERE/rusty_air_sdr_codec_wrapper.c"
 
 OS="$(uname -s)"
 case "$OS" in
@@ -45,7 +45,7 @@ case "$OS" in
   *) echo "This script is for macOS and Linux. On Windows use build-codecs.ps1."; exit 1 ;;
 esac
 if [ -n "$ARG_WEB" ]; then   # the browser: WebAssembly modules, imported in the app (nothing is copied into a system folder)
-  EXT="wasm"; OUTDIR="$PWD/onair-codecs-web"
+  EXT="wasm"; OUTDIR="$PWD/rusty-air-sdr-codecs-web"
 fi
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -79,12 +79,12 @@ if [ -n "$ARG_ANDROID" ]; then   # the phone: 64-bit ARM libraries, built with t
   [ -x "$CCBIN" ] || die "the NDK compiler was not found: $CCBIN"
   CMAKE_ANDROID="-DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$ANDROID_API -DBUILD_SHARED_LIBS=OFF"
   # 16 kB pages: Android 15 phones need libraries that are aligned for them
-  EXT="so"; SHARED="-shared -Wl,-z,max-page-size=16384"; OUTDIR="$PWD/onair-codecs-android"
+  EXT="so"; SHARED="-shared -Wl,-z,max-page-size=16384"; OUTDIR="$PWD/rusty-air-sdr-codecs-android"
 fi
 need() { command -v "$1" >/dev/null 2>&1 || MISSING="$MISSING $1"; }
 
 [ -n "$ARG_OUT" ] && OUTDIR="$ARG_OUT"
-echo "OnAir voice codec build helper"
+echo "RustyAirSDR voice codec build helper"
 echo "=============================="
 echo
 echo "Plug-ins you can build (each one decodes the voice of one or more modes):"
@@ -131,8 +131,8 @@ cat <<EOF
 IMPORTANT, please read.
  - These speech codecs (TETRA ACELP, IMBE, AMBE, AMBE+2) may be covered by patents in some countries.
  - Building and using them is your own choice and your own responsibility. Check the rules where you live,
-   including the rules on listening to radio traffic. OnAir never decodes encrypted calls.
- - OnAir does not include, download or link these codecs, and the OnAir project hosts no codec files.
+   including the rules on listening to radio traffic. RustyAirSDR never decodes encrypted calls.
+ - RustyAirSDR does not include, download or link these codecs, and the RustyAirSDR project hosts no codec files.
  - If you continue, THIS script (running on your computer, at your request) will download source code from its authors,
    under their licence, then compile it on your computer and copy the plug-in files into:
    $OUTDIR
@@ -164,9 +164,9 @@ if [ -n "$MISSING" ]; then
   echo "Nothing was installed or downloaded. Run this script again afterwards."
   exit 1
 fi
-[ -f "$WRAPPER" ] || die "onair_codec_wrapper.c not found next to this script ($HERE). Use the whole tools/codec-builder folder."
+[ -f "$WRAPPER" ] || die "rusty_air_sdr_codec_wrapper.c not found next to this script ($HERE). Use the whole tools/codec-builder folder."
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/onair-codecs.XXXXXX")" || die "cannot make a work folder"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/rusty-air-sdr-codecs.XXXXXX")" || die "cannot make a work folder"
 echo "Work folder: $WORK (you can delete it afterwards)"
 
 mkdir -p "$OUTDIR" || die "cannot make $OUTDIR"
@@ -199,7 +199,7 @@ VER="$(find "$WORK/build" -name version.h -path '*mbelib-neo*' | head -n 1)"
 GENINC="$(dirname "$(dirname "$VER")")"
 
 for id in $LIST; do
-  OUT="$WORK/onair-codec-$id.$EXT"
+  OUT="$WORK/rusty-air-sdr-codec-$id.$EXT"
   UPPER="$(echo "$id" | tr '[:lower:]' '[:upper:]')"
   echo "Building plug-in $id ..."
   # MBE_STATIC: the static mbelib-neo is linked in, so on Windows (MSYS2) its header must not mark the functions dllimport (#468)
@@ -207,7 +207,7 @@ for id in $LIST; do
   if [ -n "$ARG_WEB" ]; then
     # a standalone module: its own memory, only these functions exported (OnAir in the browser: core/src/codec/wasm_module.cpp)
     emcc -O2 -sSTANDALONE_WASM --no-entry -sALLOW_MEMORY_GROWTH=1 \
-      -sEXPORTED_FUNCTIONS=_onair_speech_open,_onair_speech_close,_onair_speech_sample_rate,_onair_speech_decode,_malloc,_free \
+      -sEXPORTED_FUNCTIONS=_rusty_air_sdr_speech_open,_rusty_air_sdr_speech_close,_rusty_air_sdr_speech_sample_rate,_rusty_air_sdr_speech_decode,_malloc,_free \
       -DMBE_STATIC=1 -DCODEC_"$UPPER" -I"$WORK/src/include" -I"$GENINC" "$WRAPPER" "$LIB" -lm -o "$OUT" 2>"$WORK/cc-$id.log" \
       && cp "$OUT" "$OUTDIR/" && DONE="$DONE $id" || { tail -n 20 "$WORK/cc-$id.log"; echo "  plug-in $id failed (see above)"; }
     continue
@@ -225,11 +225,11 @@ echo
 if [ -n "$DONE" ]; then
   echo "Installed into $OUTDIR:$DONE"
   if [ -n "$ARG_ANDROID" ]; then
-    ZIP="$PWD/onair-codecs-android.zip"
-    if command -v zip >/dev/null 2>&1 && (cd "$OUTDIR" && rm -f "$ZIP" && zip -q "$ZIP" onair-codec-*.so); then echo "Zip: $ZIP"; fi
+    ZIP="$PWD/rusty-air-sdr-codecs-android.zip"
+    if command -v zip >/dev/null 2>&1 && (cd "$OUTDIR" && rm -f "$ZIP" && zip -q "$ZIP" rusty-air-sdr-codec-*.so); then echo "Zip: $ZIP"; fi
     echo "Next: copy the zip (or the .so files) to the phone, open RustyAirSDR, More > Help > Voice codecs > Import .so or .zip."
-  elif [ -n "$ARG_WEB" ]; then echo "Next: open OnAir in the browser, Settings > Codecs > Import codec files, and pick these .wasm files (or a .zip of them)."
-  else echo "Next: open OnAir, Help > Voice codecs, press Rescan, and accept the notice for each codec."; fi
+  elif [ -n "$ARG_WEB" ]; then echo "Next: open RustyAirSDR in the browser, Settings > Codecs > Import codec files, and pick these .wasm files (or a .zip of them)."
+  else echo "Next: open RustyAirSDR, Help > Voice codecs, press Rescan, and accept the notice for each codec."; fi
 else
   echo "No plug-in was built."
 fi

@@ -1,6 +1,6 @@
-# OnAir modes
+# RustyAirSDR modes
 
-Every mode in OnAir's mode list, grouped as in the app. Generated from `app/ui/mode_table.cpp` by `tools/gen_modes_list.py`; don't edit by hand. The quick gate fails when this file is out of date.
+Every mode in RustyAirSDR's mode list, grouped as in the app. Generated from `app/ui/mode_table.cpp` by `tools/gen_modes_list.py`; don't edit by hand. The quick gate fails when this file is out of date.
 
 **409 modes.**
 

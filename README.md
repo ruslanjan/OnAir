@@ -1,4 +1,4 @@
-<p align="center"><img src="onair-rs/assets/logo-256.png" width="112" alt="The logo of RustyAirSDR"></p>
+<p align="center"><img src="rusty-air-sdr/assets/logo-256.png" width="112" alt="The logo of RustyAirSDR"></p>
 
 <h1 align="center">RustyAirSDR</h1>
 
@@ -9,12 +9,12 @@ Stable and fast. It runs on desktop computers and on simple single-board compute
   <a href="https://github.com/ruslanjan/RustyAirSDR/releases"><b>Releases</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/ruslanjan/RustyAirSDR/issues"><b>Report a bug</b></a> &nbsp;·&nbsp;
   <a href="https://discord.gg/9QaRUskYV"><b>Discord</b></a> &nbsp;·&nbsp;
-  <a href="onair-rs/README.md"><b>Build</b></a> &nbsp;·&nbsp;
-  <a href="onair-rs/PORT_STATUS.md"><b>Port status</b></a> &nbsp;·&nbsp;
+  <a href="rusty-air-sdr/README.md"><b>Build</b></a> &nbsp;·&nbsp;
+  <a href="rusty-air-sdr/PORT_STATUS.md"><b>Port status</b></a> &nbsp;·&nbsp;
   <a href="LICENSE"><b>Licence (GPL-3.0-or-later)</b></a>
 </p>
 
-<p align="center"><img src="onair-rs/docs/screenshot-fm.png" width="640" alt="FM broadcast test signal with RDS"></p>
+<p align="center"><img src="rusty-air-sdr/docs/screenshot-dmr.png" width="860" alt="RustyAirSDR on Windows: the DMR test signal with the spectrum, the waterfall and the call list"></p>
 
 ## What it is
 
@@ -23,14 +23,14 @@ broadcast radio and TV, aircraft, ships, satellites, two-way radio, pagers, sens
 It shows the spectrum, the waterfall and the decoded data, and it plays the audio.
 
 RustyAirSDR is a fork of [OnAir SDR](https://github.com/adswill/OnAir-SDR) by Kristijonas Adomaitis and the OnAir contributors.
-The receiver is written again in Rust. The code is in [`onair-rs/`](onair-rs/).
+The receiver is written again in Rust. The code is in [`rusty-air-sdr/`](rusty-air-sdr/).
 
 ## Why this fork
 
 - **Stability.** OnAir SDR has crashes and bugs. This fork fixes them. A receiver must not stop the program when it gets bad input.
 - **Speed.** The program must run easily on simple single-board computers (for example a Raspberry Pi). The CPU load must stay low.
 - **Mobile support.** The user interface must work well on small screens and touch screens. There is a phone layout and an Android app
-  ([onair-rs/docs/ANDROID.md](onair-rs/docs/ANDROID.md)).
+  ([rusty-air-sdr/docs/ANDROID.md](rusty-air-sdr/docs/ANDROID.md)).
 
 Stability and speed have priority over new features.
 
@@ -40,7 +40,7 @@ Stability and speed have priority over new features.
 - We **mirror** the features, fixes and changes of upstream. Sometimes the implementation is different, when a different design is more stable or faster.
 - We **credit** the work of the original author and contributors. The attribution that the licence requires stays in the About screen (see [Licence](#licence)).
 - We do **not** use the upstream servers. The features that send data to, or get data from, the OnAir servers (crash reports, update checks, live map, web share, relay, rooms, plug-in store, download mirror) are not in this fork.
-  The list is in [onair-rs/docs/NOT_PORTED_SERVER_FEATURES.md](onair-rs/docs/NOT_PORTED_SERVER_FEATURES.md).
+  The list is in [rusty-air-sdr/docs/NOT_PORTED_SERVER_FEATURES.md](rusty-air-sdr/docs/NOT_PORTED_SERVER_FEATURES.md).
 - Bug reports and releases of this fork are on this repository, not on the upstream project.
   Do not send bug reports for RustyAirSDR to the upstream project.
 
@@ -60,12 +60,15 @@ RustyAirSDR and OnAir SDR can be installed and run on the same computer. RustyAi
 
 RustyAirSDR never writes to the folders of OnAir SDR. It only reads the codecs folder of OnAir SDR, so voice codecs that are already installed work.
 Preset and backup files (`.onairpreset`, `.onairbackup`) keep their format and names, so you can move them between the two programs.
+Voice codec plug-ins are named `rusty-air-sdr-codec-<id>`; plug-ins named `onair-codec-<id>` (with the `onair_speech_*` functions) still load.
+WebAssembly plug-ins import the module `rusty_air_sdr` and export `rusty_air_sdr_*` functions; plug-ins made for OnAir SDR (module `onair`, `onair_*` exports) still load.
+The code uses the RustyAirSDR names everywhere: the folder `rusty-air-sdr/`, the crates `rusty-air-sdr-*` (`rust/rusty_air_sdr_*`) and the environment variables `RUSTYAIRSDR_*`.
 
 ## Status
 
 The Rust port is experimental. It has most of the modes of the C++ app, but most of them are proven only with the test signals of the program itself: a mode in the list is not a claim that it is equal to the C++ mode.
-All modes, by group, are in [MODES.md](MODES.md). How far each mode is proven in the Rust port (synthetic test, test vectors, real signal) and what is known to be missing is in [onair-rs/PORT_STATUS.md](onair-rs/PORT_STATUS.md); what is not checked on real signals yet is in [REAL_WORLD_CHECKLIST.md](REAL_WORLD_CHECKLIST.md).
-The design decisions of the first slice are in [onair-rs/PLAN.md](onair-rs/PLAN.md).
+All modes, by group, are in [MODES.md](MODES.md). How far each mode is proven in the Rust port (synthetic test, test vectors, real signal) and what is known to be missing is in [rusty-air-sdr/PORT_STATUS.md](rusty-air-sdr/PORT_STATUS.md); what is not checked on real signals yet is in [REAL_WORLD_CHECKLIST.md](REAL_WORLD_CHECKLIST.md).
+The design decisions of the first slice are in [rusty-air-sdr/PLAN.md](rusty-air-sdr/PLAN.md).
 
 Sources: the built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16 .cu16 .cf32`, two-channel WAV, SigMF), rtl_tcp, and an RTL-SDR on USB (own driver, no librtlsdr).
 
@@ -85,14 +88,14 @@ sudo apt install libasound2-dev libxkbcommon-dev libgl-dev    # Debian, Ubuntu, 
 Then:
 
 ```sh
-cd onair-rs
-cargo run --release -p onair-app                              # the window (binary `rustyairsdr`)
-cargo run --release -p onair-cli -- --list-modes              # the command line
-cargo run --release -p onair-cli -- --mode fm --rtl-usb 0 --center 100e6 --duration 30
+cd rusty-air-sdr
+cargo run --release -p rusty-air-sdr-app                              # the window (binary `rustyairsdr`)
+cargo run --release -p rusty-air-sdr-cli -- --list-modes              # the command line
+cargo run --release -p rusty-air-sdr-cli -- --mode fm --rtl-usb 0 --center 100e6 --duration 30
 ```
 
 On Windows, install the WinUSB driver for the radio once with [Zadig](https://zadig.akeo.ie).
-More commands and the rules for a new mode are in [onair-rs/README.md](onair-rs/README.md).
+More commands and the rules for a new mode are in [rusty-air-sdr/README.md](rusty-air-sdr/README.md).
 
 ### Single-board computers
 
@@ -115,8 +118,8 @@ The program does not send crash reports. Logs are on your computer only (on Wind
 
 Pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md). For this fork:
 
-- A code file has a maximum of 512 lines. Split a larger file into modules (`python3 onair-rs/tools/check_line_limit.py` checks this).
-- Run `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --release` in `onair-rs/`.
+- A code file has a maximum of 512 lines. Split a larger file into modules (`python3 rusty-air-sdr/tools/check_line_limit.py` checks this).
+- Run `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace --release` in `rusty-air-sdr/`.
 - Run `tools/gate/run.sh` from the repository root (quick checks, no build).
 - Sign your commits (`git commit -s`, Developer Certificate of Origin).
 - When you port an upstream change, give the upstream commit in the commit message.

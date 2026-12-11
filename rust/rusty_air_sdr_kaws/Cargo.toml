@@ -1,0 +1,12 @@
+[package]
+name = "rusty_air_sdr_kaws"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "RustyAirSDR KAWS (the owner's HF weak-signal mode, 2.4 kHz): chirp and OFDM modems, woven-lattice preamble and detector, LDPC, Watterson channel simulator"
+
+[dependencies]
+rusty_air_sdr_common = { path = "../rusty_air_sdr_common" }
+
