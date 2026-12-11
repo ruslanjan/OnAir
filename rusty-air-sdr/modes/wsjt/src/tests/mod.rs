@@ -471,3 +471,5 @@ fn receiver_clock_jump_is_bounded() {
 }
 
 mod bad_input_never_panics;
+
+mod weak;

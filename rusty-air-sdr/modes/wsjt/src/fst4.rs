@@ -4,7 +4,8 @@
 //! 8-symbol sync words, 120 data symbols = 240 bits of an LDPC code: FST4 (240,101) with the 77-bit message (scrambled with the
 //! FT4 vector) and CRC-24; FST4W (240,74) with the 50-bit WSPR message and CRC-24. Decoder: audio resampled so that a symbol is
 //! a power of two samples -> spectrogram -> sync words -> fine fit (and drift) -> coherent refinement on the sync words ->
-//! complex tone amplitudes -> bit metrics of 1, 2 and 4 coherently combined symbols -> BP, then OSD (order 2) -> CRC-24.
+//! complex tone amplitudes -> bit metrics of 1, 2, 4 and 8 coherently combined symbols -> BP, then OSD (order 2) -> CRC-24, then OSD of the code and
+//! the CRC together.
 //! Port of core/src/hfdig/hfdig_fst4.cpp (after WSJT-X lib/fst4/*.f90, K1JT / G4WJS, GPL-3).
 
 use crate::common::{AUDIO_RATE, DecState, FtxDecode, Slot};
@@ -98,6 +99,28 @@ struct Fst4<'a> {
     t0: f64,
 }
 
+/// The least sync score of a candidate and the most candidates tried. At the decoding limit (Es/N0 near 1 dB) the
+/// sync score is about 1; a limit of 1 lost half of the signals that the code could still correct.
+const MIN_SYNC: f32 = 0.5;
+const MAX_CAND: usize = 24;
+/// The least Es/N0 measured on the sync symbols for which decoding is tried, dB.
+const MIN_ES_N0_DB: f64 = -0.5;
+/// The fit that a codeword of [`LdpcTab::osd_crc`] must have (see `decode_bits`).
+/// Alone, the codeword must be this much nearer than the next one. Noise, 38 400 tries: the largest margin was 0.044,
+/// and the tail falls tenfold every 0.009, so 0.055 passes about once in a million tries (the CRC of the other
+/// decoders: 1.5 times in a million, 25 codewords checked per try).
+const OSD_MARGIN_ALONE: f32 = 0.055;
+/// With this margin it is taken when another bit metric of the same candidate led to the same codeword (with at
+/// least `OSD_MARGIN_SEEN`). Noise, 9600 candidates: no two metrics ever agreed on a codeword.
+const OSD_MARGIN_TWICE: f32 = 0.02;
+const OSD_MARGIN_SEEN: f32 = 0.005;
+/// In both cases its distance from the soft bits is at most this (noise: under 0.11 once in 1000 tries).
+const OSD_MAX_DIST: f32 = 0.115;
+/// The least ones and the least zeros of the 240 bits of a codeword, and of the hard decisions it is sought from.
+const MIN_ONES: usize = 80;
+/// The least sync symbols (of 40) whose strongest tone is the sync tone; 10 by chance.
+const MIN_NSYNC: usize = 14;
+
 /// Decodes one slot of FST4 (`w` false) or FST4W.
 pub fn decode(s: &Slot, w: bool, st: &mut DecState) -> Vec<FtxDecode> {
     let baud = 12000.0 / nsps_of(s.period) as f64;
@@ -144,8 +167,8 @@ impl Fst4<'_> {
             lag_lo,
             lag_hi as usize,
             nb,
-            1.0,
-            10,
+            MIN_SYNC,
+            MAX_CAND,
             3,
         );
         let mut seen = HashSet::new();
@@ -250,12 +273,18 @@ impl Fst4<'_> {
         }
         es /= 40.0;
         nn /= 40.0;
-        if nsync < 16 || !(nn > 0.0) {
+        if nsync < MIN_NSYNC || !(nn > 0.0) {
             return None;
         }
         let snr = 10.0 * ((es - nn).max(0.01 * nn) / nn * baud / 2500.0).log10();
+        // No signal this weak decodes (the code needs an Es/N0 of 1 dB and more); a candidate that measures less is
+        // noise, and four tries of the decoders on it only give the CRC chances to pass by accident.
+        if snr < 10.0 * (baud / 2500.0).log10() + MIN_ES_N0_DB {
+            return None;
+        }
         let dp = data_positions();
-        for (pass, ns) in [1usize, 2, 4].into_iter().enumerate() {
+        let mut unsure: Vec<Vec<u8>> = Vec::new();
+        for (pass, ns) in [1usize, 2, 4, 8].into_iter().enumerate() {
             let bm = bit_metrics(&cs, ns);
             let mut llr = vec![0f32; 240];
             for i in 0..120 {
@@ -272,7 +301,7 @@ impl Fst4<'_> {
             for v in &mut llr {
                 *v = (2.83 * f64::from(*v) / sd) as f32;
             }
-            if let Some(mut d) = self.decode_bits(&llr, st) {
+            if let Some(mut d) = self.decode_bits(&llr, st, &mut unsure) {
                 d.hz = bf as f32;
                 d.dt = (bs as f64 / r + self.s.x0 - self.t0) as f32;
                 d.snr_db = snr.round() as f32;
@@ -283,12 +312,44 @@ impl Fst4<'_> {
         None
     }
 
-    fn decode_bits(&self, llr: &[f32], st: &mut DecState) -> Option<FtxDecode> {
+    /// The message of the soft bits `llr`. `unsure`: the codewords of the earlier bit metrics of this candidate that
+    /// the last decoder found and could not accept alone.
+    fn decode_bits(
+        &self,
+        llr: &[f32],
+        st: &mut DecState,
+        unsure: &mut Vec<Vec<u8>>,
+    ) -> Option<FtxDecode> {
         let t = tab(self.w);
         let mut cw = vec![0u8; 240];
-        let ok = (t.bp(llr, 50, &mut cw) == 0 && crc24(&cw, t.k) == 0)
+        let mut ok = (t.bp(llr, 50, &mut cw) == 0 && crc24(&cw, t.k) == 0)
             || t.osd(llr, 2, &mut cw, &|c: &[u8]| crc24(c, t.k) == 0);
-        if !ok {
+        // The last resort: the nearest codeword of the code and the CRC together. No CRC is left to check it, so it
+        // is taken only when it fits far better than the next one, or when two different bit metrics of the same
+        // candidate lead to the same codeword and one of them fits well. See docs/WEAK_SIGNAL_SENSITIVITY.md for
+        // how often noise passes each rule.
+        // (Soft bits of mostly one sign are not a codeword in noise: they come from steady tones, and their nearest
+        // codeword is the all-zero one.)
+        let ones = llr.iter().filter(|v| **v > 0.0).count();
+        let balanced = (MIN_ONES..=llr.len() - MIN_ONES).contains(&ones);
+        if !ok
+            && balanced
+            && let Some(f) = t.osd_crc(llr, &mut cw)
+        {
+            let good_crc = crc24(&cw, t.k) == 0;
+            let alone = f.margin > OSD_MARGIN_ALONE && f.dist < OSD_MAX_DIST;
+            let twice =
+                f.margin > OSD_MARGIN_TWICE && f.dist < OSD_MAX_DIST && unsure.contains(&cw);
+            ok = good_crc && (alone || twice);
+            if !ok && good_crc && f.margin > OSD_MARGIN_SEEN {
+                unsure.push(cw.clone());
+            }
+        }
+        // A codeword of the scrambled message and its parity bits has about as many ones as zeros (120 of 240, 8 more
+        // or less). The all-zero word passes every check of the code and the CRC, and it is what steady tones of
+        // another mode decode to.
+        let weight = cw.iter().filter(|&&b| b != 0).count();
+        if !ok || !(MIN_ONES..=cw.len() - MIN_ONES).contains(&weight) {
             return None;
         }
         let mut d = FtxDecode::default();

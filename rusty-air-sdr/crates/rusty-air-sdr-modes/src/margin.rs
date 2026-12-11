@@ -9,9 +9,10 @@
 //! the decodes still come. They are thresholds for a clean signal in white
 //! noise: a real signal with fading or interference needs more.
 //!
-//! The weak-signal modes of [`PUBLISHED`] decode in fixed time slots that
-//! the tool does not keep; they have the threshold that their authors
-//! publish. A mode with no decode to count (it only makes sound, or it is
+//! The weak-signal modes decode in fixed time slots that the tool does not
+//! keep. Those of [`SLOT_MEASURED`] have the threshold measured slot by slot
+//! with the example `wsjt_sens` of `rusty-air-sdr-mode-wsjt`; those of
+//! [`PUBLISHED`] have the one that their authors publish. A mode with no decode to count (it only makes sound, or it is
 //! a meter or an analyser) has no threshold and [`threshold`] gives None.
 
 use rusty_air_sdr_core::ModeId;
@@ -46,12 +47,17 @@ pub struct Threshold {
 }
 
 /// The weak-signal modes: the SNR in 2500 Hz at which they still decode.
-/// FT8 is the number measured for RustyAirSDR (`rusty_air_sdr_prop::mode_snr`); the
-/// others are from the WSJT-X user guide ("Thresholds for decodability are
-/// around ... -23 dB for JT4, -25 dB for JT65, and -27 dB for JT9", WSPR
-/// "as low as -31 dB in a 2500 Hz bandwidth"). The receivers report their
-/// SNR in the same 2500 Hz.
-pub const PUBLISHED: &[(&str, f32)] = &[("ft8", -21.0), ("jt4", -23.0), ("jt65", -25.0), ("jt9", -27.0), ("wspr", -31.0)];
+/// FT8 is the number measured for RustyAirSDR (`rusty_air_sdr_prop::mode_snr`); JT4
+/// is from the WSJT-X user guide ("Thresholds for decodability are around
+/// ... -23 dB for JT4"). The receivers report their SNR in the same 2500 Hz.
+pub const PUBLISHED: &[(&str, f32)] = &[("ft8", -21.0), ("jt4", -23.0)];
+
+/// The weak-signal modes measured with `wsjt_sens`: the SNR in 2500 Hz at
+/// which this program decodes half of the single transmissions in white
+/// noise (JT65A, JT9, WSPR, Q65-60A, FST4-60; whole dB, rounded up). The
+/// WSJT-X user guide gives -25 dB for JT65, -27 for JT9 and "as low as
+/// -31" for WSPR.
+pub const SLOT_MEASURED: &[(&str, f32)] = &[("jt65", -24.0), ("jt9", -26.0), ("wspr", -29.0), ("q65", -27.0), ("fst4", -26.0)];
 
 const TABLE: &str = include_str!("../data/decode_thresholds.tsv");
 
@@ -59,6 +65,9 @@ static ALL: LazyLock<HashMap<&'static str, Threshold>> = LazyLock::new(|| {
     let mut map = HashMap::new();
     for (id, db) in PUBLISHED {
         map.insert(*id, Threshold { required_db: *db, receiver_db: Some(*db), basis: Basis::Published });
+    }
+    for (id, db) in SLOT_MEASURED {
+        map.insert(*id, Threshold { required_db: *db, receiver_db: Some(*db), basis: Basis::Decodes });
     }
     map.extend(TABLE.lines().filter_map(parse_line));
     map
@@ -106,6 +115,7 @@ mod tests {
             assert!((-35.0..30.0).contains(&t.required_db), "{id}: {t:?}");
         }
         assert_eq!(threshold(ModeId("ft8")).map(|t| (t.basis, t.receiver_db)), Some((Basis::Published, Some(-21.0))));
+        assert_eq!(threshold(ModeId("fst4")).map(|t| (t.basis, t.receiver_db)), Some((Basis::Decodes, Some(-26.0))));
         assert!(threshold(ModeId("no such mode")).is_none());
         assert!(parse_line("x\t5\t-\tlock").is_some_and(|(_, t)| t.receiver_db.is_none() && t.basis == Basis::Lock));
         assert!(parse_line("x\t5\tx\tcount").is_some_and(|(_, t)| t.receiver_db.is_none() && t.basis == Basis::Decodes));

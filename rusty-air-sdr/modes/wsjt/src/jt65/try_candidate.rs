@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// See `explains` in [`try_candidate`].
+const MIN_EXPLAINED: f64 = 0.45;
+
 pub(super) fn try_candidate(
     y: &[f32],
     s: &Slot,
@@ -136,11 +139,19 @@ pub(super) fn try_candidate(
         return None;
     }
     let avg_p: f64 = (0..63).map(|i| q[i][best_cw[i] as usize]).sum::<f64>() / 63.0;
-    let ok = if free {
-        ne == 0 && avg_p > 0.35
-    } else {
-        avg_p > 0.12 || ne == 0
-    };
+    // the codeword against the strongest tones: a codeword that the erasures made out of a few symbols explains
+    // little of what was received (the decodes of real signals: 0.57 and more, at any SNR)
+    let avg_best: f64 = rel.iter().sum::<f64>() / 63.0;
+    let explains = avg_p > MIN_EXPLAINED * avg_best;
+    // the all-zero codeword is what the decoder finds beside strong signals; no station sends it
+    let zero = best_cw.iter().all(|&v| v == 0);
+    let ok = !zero
+        && explains
+        && if free {
+            ne == 0 && avg_p > 0.35
+        } else {
+            avg_p > 0.12 || ne == 0
+        };
     let snr = 10.0 * (sig / nn * df / 2500.0).log10();
     if !ok || snr < -28.0 {
         return None;

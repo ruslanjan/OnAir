@@ -211,6 +211,169 @@ impl LdpcTab {
     }
 }
 
+/// How well the codeword of [`LdpcTab::osd_crc`] fits what was received.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OsdFit {
+    /// Bits of the codeword that differ from the hard decisions.
+    pub hard_errors: u32,
+    /// The reliability of those bits over the reliability of all the bits (0 = a perfect fit).
+    pub dist: f32,
+    /// How much further the second nearest codeword is, in the same unit.
+    pub margin: f32,
+}
+
+impl LdpcTab {
+    /// Ordered-statistics decoding (order 2) of the code that the LDPC code and the CRC-24 of its last 24 message bits make
+    /// together: `self.k - 24` free bits. Every codeword tried has a good CRC, so the nearest of them is nearer the best
+    /// possible decoder than the nearest of the LDPC code alone followed by a CRC check, by about 1.5 dB for FST4. No
+    /// check is left to tell a wrong codeword: the caller must judge the fit.
+    pub fn osd_crc(&self, llr: &[f32], cw: &mut [u8]) -> Option<OsdFit> {
+        const WW: usize = 4;
+        type Row = [u64; WW];
+        let (n, kk) = (self.n, self.k);
+        if kk <= 24 || n > 64 * WW || llr.len() < n || cw.len() < n {
+            return None;
+        }
+        let k = kk - 24;
+        let getb = |r: &Row, i: usize| (r[i / 64] >> (i % 64)) & 1 != 0;
+        // the rows: the codewords of the single message bits, with their CRC
+        let mut g: Vec<Row> = Vec::with_capacity(k);
+        let mut bits = vec![0u8; kk];
+        for j in 0..k {
+            bits.fill(0);
+            bits[j] = 1;
+            let c = crc24(&bits, kk);
+            for i in 0..24 {
+                bits[k + i] = ((c >> (23 - i)) & 1) as u8;
+            }
+            let word = self.encode(&bits);
+            let mut row: Row = [0; WW];
+            for (i, &b) in word.iter().enumerate() {
+                if b != 0 {
+                    row[i / 64] |= 1 << (i % 64);
+                }
+            }
+            g.push(row);
+        }
+        let mut idx: Vec<usize> = (0..n).collect();
+        idx.sort_by(|&a, &b| llr[b].abs().total_cmp(&llr[a].abs()));
+        // the most reliable independent bits; `order[r]` = the rows from the most to the least reliable pivot
+        let mut used = vec![false; k];
+        let mut order: Vec<usize> = Vec::with_capacity(k);
+        let mut piv = vec![0usize; k];
+        for &c in &idx {
+            if order.len() >= k {
+                break;
+            }
+            let Some(r) = (0..k).find(|&i| !used[i] && getb(&g[i], c)) else {
+                continue;
+            };
+            used[r] = true;
+            piv[r] = c;
+            order.push(r);
+            let pr = g[r];
+            for (i, row) in g.iter_mut().enumerate() {
+                if i != r && getb(row, c) {
+                    for q in 0..WW {
+                        row[q] ^= pr[q];
+                    }
+                }
+            }
+        }
+        if order.len() < k {
+            return None;
+        }
+        let mut hard: Row = [0; WW];
+        for i in 0..n {
+            if llr[i] > 0.0 {
+                hard[i / 64] |= 1 << (i % 64);
+            }
+        }
+        let mut base: Row = [0; WW];
+        for r in 0..k {
+            if getb(&hard, piv[r]) {
+                for q in 0..WW {
+                    base[q] ^= g[r][q];
+                }
+            }
+        }
+        let dist = |c: &Row| -> f32 {
+            let mut d = 0.0;
+            for q in 0..WW {
+                let mut x = c[q] ^ hard[q];
+                while x != 0 {
+                    d += llr[q * 64 + x.trailing_zeros() as usize].abs();
+                    x &= x - 1;
+                }
+            }
+            d
+        };
+        let mut best = base;
+        let mut d_best = dist(&base);
+        let mut d2 = f32::MAX;
+        let mut consider = |c: &Row| {
+            let d = dist(c);
+            if d < d_best {
+                d2 = d_best;
+                d_best = d;
+                best = *c;
+            } else if d < d2 {
+                d2 = d;
+            }
+        };
+        // one flipped bit anywhere, two among the least reliable PAIRS of the basis, three among the last TRIPLES
+        const PAIRS: usize = 60;
+        const TRIPLES: usize = 24;
+        for &a in &order {
+            let mut c = base;
+            for q in 0..WW {
+                c[q] ^= g[a][q];
+            }
+            consider(&c);
+        }
+        let tail = &order[k - PAIRS.min(k)..];
+        for (ia, &a) in tail.iter().enumerate() {
+            let mut c = base;
+            for q in 0..WW {
+                c[q] ^= g[a][q];
+            }
+            for &b in &tail[ia + 1..] {
+                let mut c2 = c;
+                for q in 0..WW {
+                    c2[q] ^= g[b][q];
+                }
+                consider(&c2);
+            }
+        }
+        let tail = &order[k - TRIPLES.min(k)..];
+        for (ia, &a) in tail.iter().enumerate() {
+            for (ib, &b) in tail.iter().enumerate().skip(ia + 1) {
+                let mut c = base;
+                for q in 0..WW {
+                    c[q] ^= g[a][q] ^ g[b][q];
+                }
+                for &d in &tail[ib + 1..] {
+                    let mut c3 = c;
+                    for q in 0..WW {
+                        c3[q] ^= g[d][q];
+                    }
+                    consider(&c3);
+                }
+            }
+        }
+        for (i, v) in cw.iter_mut().enumerate().take(n) {
+            *v = u8::from(getb(&best, i));
+        }
+        let tot: f32 = llr[..n].iter().map(|v| v.abs()).sum::<f32>().max(1e-30);
+        let he: u32 = (0..WW).map(|q| (best[q] ^ hard[q]).count_ones()).sum();
+        Some(OsdFit {
+            hard_errors: he,
+            dist: d_best / tot,
+            margin: (d2.min(1e30) - d_best) / tot,
+        })
+    }
+}
+
 /// CRC-24 of WSJT-X (get_crc24.f90): the remainder over `len` bits (0 = good when the CRC is included).
 pub fn crc24(mc: &[u8], len: usize) -> u32 {
     const P: [u8; 25] = [

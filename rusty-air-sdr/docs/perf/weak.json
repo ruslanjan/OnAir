@@ -1,5 +1,12 @@
 [
+{"mode": "fst4", "name": "FST4", "stations": 5, "station_snr50_db": -27.1, "guide_db": null},
+{"mode": "ft2", "name": "FT2", "stations": 3, "station_snr50_db": -12.9, "guide_db": null},
 {"mode": "ft4", "name": "FT4", "stations": 5, "station_snr50_db": -15.7, "guide_db": -16.5},
 {"mode": "ft8", "name": "FT8", "stations": 8, "station_snr50_db": -21.0, "guide_db": -20.0},
-{"mode": "msk144", "name": "MSK144", "stations": 1, "station_snr50_db": -6.9, "guide_db": null}
+{"mode": "jt4", "name": "JT4", "stations": 4, "station_snr50_db": -23.8, "guide_db": -23.0},
+{"mode": "jt65", "name": "JT65", "stations": 5, "station_snr50_db": -23.9, "guide_db": -25.0},
+{"mode": "jt9", "name": "JT9", "stations": 5, "station_snr50_db": -26.1, "guide_db": -27.0},
+{"mode": "msk144", "name": "MSK144", "stations": 1, "station_snr50_db": -6.9, "guide_db": null},
+{"mode": "q65", "name": "Q65", "stations": 4, "station_snr50_db": -27.5, "guide_db": null},
+{"mode": "wspr", "name": "WSPR", "stations": 5, "station_snr50_db": -29.6, "guide_db": -31.0}
 ]
