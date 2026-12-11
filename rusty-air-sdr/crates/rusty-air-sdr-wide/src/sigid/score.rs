@@ -67,6 +67,15 @@ pub(super) fn score(
                 35.0,
                 format!("modulation {mn} is related to its own"),
             );
+        } else if rate_fits(f, k) {
+            // the symbol rate is the sharper measurement: with it right, a
+            // wrong class is more often a misread than another signal
+            rule(
+                &mut c,
+                -8.0,
+                35.0,
+                format!("modulation reads as {mn}, not its own, but the symbol rate is its"),
+            );
         } else {
             rule(
                 &mut c,
@@ -139,6 +148,22 @@ pub(super) fn score(
                     "no symbol rate found, one was expected".into(),
                 );
             }
+        }
+        if k.rates.is_empty()
+            && matches!(k.module, Mod::Am | Mod::Fm)
+            && f.sym_rate > 0.0
+            && f.sym_line_db >= 12.0
+        {
+            // speech and music have no clock: a clear symbol rate line is data
+            rule(
+                &mut c,
+                -15.0,
+                25.0,
+                format!(
+                    "a symbol rate ({:.0} Bd) was found, and the mode is analogue",
+                    f.sym_rate
+                ),
+            );
         }
         if !k.bw.is_empty() && f.obw_hz > 0.0 {
             let analog = k.rates.is_empty() && matches!(k.module, Mod::Am | Mod::Fm | Mod::Carrier);
@@ -281,7 +306,7 @@ pub(super) fn score(
             } else {
                 rule(
                     &mut c,
-                    -3.0,
+                    -8.0,
                     12.0,
                     format!("{rf:.3} MHz is outside its band"),
                 );
@@ -320,6 +345,13 @@ pub(super) fn score(
             res.cands.push(c);
         }
     }
+}
+
+/// True when the measured symbol rate is one of the row's (within 2 %).
+fn rate_fits(f: &Features, k: &Known) -> bool {
+    k.module != Mod::Ofdm
+        && f.sym_rate > 0.0
+        && k.rates.iter().any(|r| (f.sym_rate / r - 1.0).abs() < 0.02)
 }
 
 /// Scores to probabilities (the C++ logistic fit) and the verdict.
@@ -368,112 +400,4 @@ pub(super) fn calibrate(r: &mut IdResult) {
     } else {
         Verdict::Ambiguous
     };
-}
-
-/// "4800 Bd", "1.2 kBd".
-pub fn rate_text(rs: f64) -> String {
-    if rs >= 1e6 {
-        format!("{:.3} MBd", rs / 1e6)
-    } else if rs >= 1e3 {
-        format!("{:.4} kBd", rs / 1e3)
-    } else {
-        format!("{rs:.4} Bd")
-    }
-}
-
-/// "12.5 kHz".
-pub fn hz_text(hz: f64) -> String {
-    if hz.abs() >= 1e6 {
-        format!("{:.3} MHz", hz / 1e6)
-    } else if hz.abs() >= 1e3 {
-        format!("{:.3} kHz", hz / 1e3)
-    } else {
-        format!("{hz:.0} Hz")
-    }
-}
-
-pub(super) fn summary(f: &Features) -> String {
-    if !f.valid {
-        return f.why.clone();
-    }
-    let mut s = f.module.name().to_owned();
-    if f.sym_rate > 0.0 {
-        s += &format!(", {}", rate_text(f.sym_rate));
-    }
-    if f.fsk_levels == 4 {
-        s += &format!(", +-{:.0} / +-{:.0} Hz", f.dev_hz[2], f.dev_hz[3]);
-    } else if f.fsk_levels == 2 {
-        s += &format!(", +-{:.0} Hz", f.dev_hz[1]);
-    }
-    if f.ofdm_tu_sec > 0.0 {
-        s += &format!(", Tu {:.4} us", f.ofdm_tu_sec * 1e6);
-    }
-    s += &format!(", {} wide", hz_text(f.obw_hz));
-    if f.duty >= 0.97 {
-        s += ", continuous";
-    } else {
-        s += &format!(
-            ", bursts ({:.0} % on, {:.3} ms)",
-            f.duty * 100.0,
-            f.burst_ms
-        );
-    }
-    s
-}
-
-pub(super) fn headline(r: &IdResult) -> String {
-    if !r.f.valid {
-        return format!("{}.", r.summary);
-    }
-    let names = |n: usize| {
-        r.cands
-            .iter()
-            .take(n)
-            .map(|c| c.name.as_str())
-            .collect::<Vec<_>>()
-            .join(" or ")
-    };
-    match r.verdict {
-        Verdict::Likely => format!(
-            "{}. Most likely {}, {:.0} % sure.",
-            r.summary,
-            names(1),
-            r.cands[0].confidence * 100.0
-        ),
-        Verdict::Ambiguous => format!("{}. Perhaps {}.", r.summary, names(3)),
-        Verdict::Unknown => format!("{}. Not known.", r.summary),
-    }
-}
-
-/// The result as plain text (for the clipboard and bug reports).
-pub fn to_text(r: &IdResult) -> String {
-    let f = &r.f;
-    let mut s = format!("{}\n\n", r.headline);
-    if f.valid {
-        s += &format!(
-            "centre {}  width 99 % {}  -3 dB {}  -20 dB {}  SNR {:.1} dB\n",
-            hz_text(f.centre_hz),
-            hz_text(f.obw_hz),
-            hz_text(f.bw3_hz),
-            hz_text(f.bw20_hz),
-            f.snr_db
-        );
-        s += &format!(
-            "envelope kurtosis {:.2}  carrier line {:.1} dB  lines x^1 x^2 x^4 x^8: {:.0} {:.0} {:.0} {:.0} dB\n",
-            f.env_kurt, f.carrier_db, f.line_db[0], f.line_db[1], f.line_db[2], f.line_db[3]
-        );
-    }
-    for c in r.cands.iter().take(8) {
-        s += &format!(
-            "\n{} ({:.0}, {:.0} %){}\n",
-            c.name,
-            c.score,
-            c.confidence * 100.0,
-            c.mode.map(|m| format!(" -> mode {m}")).unwrap_or_default()
-        );
-        for e in &c.evidence {
-            s += &format!("  {e}\n");
-        }
-    }
-    s
 }

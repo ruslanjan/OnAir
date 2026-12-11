@@ -30,6 +30,9 @@ WideTap (IQ | STATE)  --->   bounded queue (blocks and samples; a full queue dro
   tracking, line rejection, cap).
 * `widespan`: the span decimator of whole-span decoding (span cap 250 kHz by default).
 * `sigid`: signal identification (modulation, symbol rate, widths, bursts, OFDM) and the table of known signals (`sigid::known`).
+  pi/4-DQPSK (TETRA) is told from QPSK by the two lines of x^4 one symbol rate apart. `sigid::verify` then runs the decoders of
+  the best candidates on the capture: a decoder that reads frames from it, and none from the capture played backwards (meters
+  and tone decoders report on anything), puts its mode first. Every headline gives the confidence of what it names.
 * `capture`: the identifier's tap: copies IQ only when armed, then identifies on its own thread.
 * `quality`: one reception quality figure from SNR margin and FEC block results.
 * `transponders`: DVB-S / S2 transponders in the averaged spectrum of a wide capture.
@@ -60,6 +63,9 @@ WideTap (IQ | STATE)  --->   bounded queue (blocks and samples; a full queue dro
 * In a real engine: the POCSAG test signal, a wide channel on it, the decodes come back through the engine's decode stream.
 * Polyphase bank against a mixer + FIR + decimator; channel paths.
 * Identifier: POCSAG and AIS test signals, a carrier, noise, OFDM symbol length, regions of a span, bad input (NaN, infinity, empty).
+  TETRA at an offset in a 2 MHz span in noise (the strongest signal, its channel, a region far wider than it), the proof by
+  the decoder (TETRA, DMR, P25, NXDN, POCSAG). `survey_all_modes` (ignored, minutes) runs every mode's test signal through the
+  identifier and prints where its own mode lands.
 * Automatic search: known channels (POCSAG and APRS get channels and decode), identification of a POCSAG carrier without a list, the
   search in the worker through the tap.
 * Carrier finder: carriers on and off the raster, debounce, hold, cap, shift after a retune, line rejection, NaN input.

@@ -147,6 +147,8 @@ impl Worker {
             },
             spec_out: Vec::new(),
             spec_seq: 0,
+            meter: Default::default(),
+            detail: Default::default(),
             status: RxStatus::default(),
             status_stale: false,
             info_cache: std::cell::Cell::new((cfg.mode, registry::info(cfg.mode))),

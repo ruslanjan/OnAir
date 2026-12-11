@@ -73,6 +73,8 @@ pub struct Options {
     pub show: Option<String>,
     /// The size of the window in points (a screenshot of the phone layout).
     pub size: Option<(f32, f32)>,
+    /// The zoom of the spectrum (a screenshot of a zoomed view).
+    pub zoom: Option<f32>,
 }
 
 /// What the engine was last told, so a setting is sent once per change.
@@ -87,6 +89,8 @@ struct Sent {
     volume: Option<f32>,
     muted: Option<bool>,
     fft: Option<usize>,
+    /// The part of the band on the screen (`Command::SetSpectrumView`).
+    view: Option<Option<(f64, f64)>>,
     station: Option<Station>,
     dc_mode: Option<rusty_air_sdr_engine::DcMode>,
     station_search: Option<bool>,
@@ -199,6 +203,10 @@ pub struct RustyAirSdrApp {
     codecs_window: crate::widgets::codecs::CodecsWindow,
     /// The band centre that the waterfall history is lined up with.
     waterfall_center: Option<Hz>,
+    /// The part of the band that the spectrum shows (fractions), for the engine.
+    spectrum_view: Option<(f64, f64)>,
+    /// `Options::zoom`, until it is set.
+    zoom_option: Option<f32>,
     #[cfg(test)]
     geom: central::Geom,
     /// Last result of "Save results".
@@ -297,6 +305,8 @@ impl RustyAirSdrApp {
             codecs,
             codecs_window: Default::default(),
             waterfall_center: None,
+            spectrum_view: None,
+            zoom_option: None,
             #[cfg(test)]
             geom: central::Geom::default(),
             save_message: None,
@@ -411,6 +421,10 @@ impl eframe::App for RustyAirSdrApp {
         menu::station_window(&ctx, &mut self.station_open, &mut self.s.station, self.s.prefs.streamer);
         self.settings_ui(&ctx);
         self.picker_poll(&ctx);
+        // the "codec missing" badge of a voice mode opens the window that tells how to install the codec
+        if crate::widgets::receiver::take_open_codecs(&ctx) {
+            self.codecs_window.open = true;
+        }
         self.codecs_window.show(&ctx, &self.codecs, &mut self.s.codec_dir);
         self.run_panels(&ctx);
         self.palette_ui(&ctx);
@@ -458,5 +472,7 @@ mod mobile_tests;
 mod mouse_tests;
 #[cfg(test)]
 mod page_tests;
+#[cfg(test)]
+mod right_tests;
 #[cfg(test)]
 mod tests;

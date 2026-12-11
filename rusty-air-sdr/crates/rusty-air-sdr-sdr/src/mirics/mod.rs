@@ -15,6 +15,15 @@
 //! in 1024-byte blocks: a 16-byte header with a 32-bit sample counter, then
 //! the data. The isochronous setting is not used.
 //!
+//! The vendor requests go to the device recipient (bmRequestType 0x40), as
+//! the Linux `msi2500` driver sends them. libmirisdr sends 0x42 (endpoint
+//! recipient), which Windows rejects with error 87 as soon as the low byte
+//! of wIndex (a part of the register value) is not an endpoint address.
+//!
+//! Other SDRplay radios (RSP1A, RSP1B, RSP2, RSPduo, RSPdx) keep 1df7 as the
+//! vendor id but need SDRplay's own API; [`UNSUPPORTED_SDRPLAY`] names them
+//! for the messages.
+//!
 //! Arguments: `serial=`, `index=`, `rate=`, `gain=` (dB, 0..102),
 //! `lna=auto|on|off`, `mixer=auto|on|off`, `bbfilter=` (Hz),
 //! `format=auto|14|12|10|8`, `frontend=rsp1|generic`, `ppm=`.
@@ -32,7 +41,7 @@ mod device;
 use device::w;
 pub use device::{
     filter_for, format_for, gain_for, gain_regs, ids, rate_regs, tune_regs, unpack_block,
-    write_setup,
+    unsupported_note, unsupported_sdrplay, write_setup,
 };
 
 pub const REQ_WRITE_REG: u8 = 0x41;
@@ -57,6 +66,18 @@ pub const MODELS: [(u16, u16, &str, Flavour); 5] = [
     (0x07ca, 0x8591, "AverMedia A859 Pure DVBT", Flavour::Generic),
     (0x04bb, 0x0537, "IO-DATA GV-TV100", Flavour::Generic),
     (0x0511, 0x0037, "Logitec LDT-1S310U/J", Flavour::Generic),
+];
+
+pub const SDRPLAY_VID: u16 = 0x1df7;
+
+/// SDRplay radios that this driver cannot run (product id, name).
+pub const UNSUPPORTED_SDRPLAY: [(u16, &str); 6] = [
+    (0x3000, "SDRplay RSP1A"),
+    (0x3010, "SDRplay RSP2"),
+    (0x3020, "SDRplay RSPduo"),
+    (0x3030, "SDRplay RSPdx"),
+    (0x3050, "SDRplay RSP1B"),
+    (0x3060, "SDRplay RSPdx-R2"),
 ];
 
 /// One register write.
@@ -185,10 +206,6 @@ pub struct Config {
     pub ppm: f64,
     pub center: f64,
 }
-
-/// Vendor requests to the bridge go to the endpoint recipient
-/// (bmRequestType 0x42, as libmirisdr sends them).
-struct MiriCtl(UsbDev);
 
 /// A Mirics radio as a source.
 pub struct MiricsSource {

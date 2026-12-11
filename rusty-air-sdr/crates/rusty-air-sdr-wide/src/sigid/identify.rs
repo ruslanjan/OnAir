@@ -27,7 +27,19 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     };
     let sp = psd(x, fs, want);
     let (lo, hi) = if region {
-        (o.lo_hz, o.hi_hz)
+        // a picked region far wider than the signal in it (a click with a
+        // wide mode tuned): measure the signal, not the noise beside it,
+        // which made a 25 kHz TETRA carrier "132 kHz wide"
+        sp.regions(6.0)
+            .into_iter()
+            .filter(|r| r.hi_hz > o.lo_hz && r.lo_hz < o.hi_hz)
+            .max_by(|a, b| a.power_db.total_cmp(&b.power_db))
+            .map(|r| {
+                let pad = (0.15 * r.bw_hz).max(2.0 * sp.bin_hz);
+                ((r.lo_hz - pad).max(o.lo_hz), (r.hi_hz + pad).min(o.hi_hz))
+            })
+            .filter(|(a, b)| b - a >= 8.0 * sp.bin_hz && b - a < 0.5 * (o.hi_hz - o.lo_hz))
+            .unwrap_or((o.lo_hz, o.hi_hz))
     } else {
         match sp
             .regions(6.0)
@@ -64,7 +76,7 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     let sig_w = obw.max(bw20).max(4.0 * sp.bin_hz);
     let mut half = (0.5 * sig_w * 1.15 + 2.0 * sp.bin_hz).min(fs / 2.0);
     if region {
-        half = half.min((0.5 * (o.hi_hz - o.lo_hz)).max(4.0 * sp.bin_hz));
+        half = half.min((0.5 * (hi - lo)).max(4.0 * sp.bin_hz));
     }
     let out_rate = (6.0 * half).max(4e3).min(fs);
     let mut mixed = Vec::new();
@@ -222,7 +234,11 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     let mut syms: Vec<f64> = Vec::new();
     let mut mid = 0.0;
     let const_env = f.env_kurt < 1.12;
-    if sig_w < 400.0 && f.carrier_db > 15.0 {
+    if let Some((rs, db)) = pi4_test(&w, f, sig_w, le) {
+        f.module = Mod::Pi4Dqpsk;
+        f.sym_rate = snap(sigs, rs);
+        f.sym_line_db = db;
+    } else if sig_w < 400.0 && f.carrier_db > 15.0 {
         f.module = Mod::Carrier;
     } else if f.env_kurt > 1.6 {
         if f.env_kurt < 3.5 && ofdm_test(&w, f) {

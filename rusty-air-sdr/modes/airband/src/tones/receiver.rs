@@ -76,7 +76,8 @@ impl Receiver for TonesRx {
             parts.push(format!("last: {h}"));
         }
         RxStatus {
-            locked: self.ctcss.is_some() || self.dcs.is_some() || !self.history.is_empty(),
+            // a tone that is on now; the history of past tones is not a lock
+            locked: self.ctcss.is_some() || self.dcs.is_some(),
             level_db: self.level_db,
             snr_db: None,
             text: parts.join(", "),

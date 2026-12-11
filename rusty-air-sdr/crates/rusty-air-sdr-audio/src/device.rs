@@ -5,8 +5,9 @@
 //! device chosen by name ("" is the system default; a name that is not found
 //! falls back to the default). The cpal stream lives on its own thread (a
 //! cpal stream is not `Send` on every platform). The caller pushes stereo
-//! frames at the device rate into a bounded ring; the device callback plays
-//! silence when the ring is empty and applies the volume.
+//! frames at the device rate into a bounded ring ([`crate::out_ring`]: slices
+//! in, slices out, no lock); the device callback plays silence when the ring
+//! is empty and applies the volume.
 //!
 //! Without the `device` feature, the list is empty and `open` fails.
 
@@ -91,10 +92,11 @@ pub use imp::{AudioOutput, output_devices};
 
 #[cfg(feature = "device")]
 mod imp {
-    use super::{OutputCtl, OutputDevice, spread};
+    use super::{OutputCtl, OutputDevice};
+    use crate::out_ring::{OutReader, OutWriter, out_ring};
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{FromSample, SampleFormat, SizedSample};
-    use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
+    use crossbeam_channel::{Sender, bounded};
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
     use std::thread::JoinHandle;
@@ -132,7 +134,7 @@ mod imp {
 
     /// An open output device.
     pub struct AudioOutput {
-        tx: Sender<[f32; 2]>,
+        tx: OutWriter,
         rate: u32,
         name: String,
         ctl: Arc<OutputCtl>,
@@ -140,7 +142,7 @@ mod imp {
         thread: Option<JoinHandle<()>>,
     }
 
-    type Ready = Result<(u32, String, Sender<[f32; 2]>), String>;
+    type Ready = Result<(u32, String, OutWriter), String>;
 
     impl AudioOutput {
         /// Opens the device `name` ("" = the default) with a ring of
@@ -193,18 +195,12 @@ mod imp {
         }
         /// Frames waiting in the ring.
         pub fn queued(&self) -> usize {
-            self.tx.len()
+            self.tx.queued()
         }
         /// Queue frames; returns the count accepted (the ring may be full).
-        pub fn push(&self, frames: &[[f32; 2]]) -> usize {
-            for (i, f) in frames.iter().enumerate() {
-                if let Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) =
-                    self.tx.try_send(*f)
-                {
-                    return i;
-                }
-            }
-            frames.len()
+        /// One call is one ring operation, whatever the number of frames.
+        pub fn push(&mut self, frames: &[[f32; 2]]) -> usize {
+            self.tx.push(frames)
         }
     }
 
@@ -217,7 +213,7 @@ mod imp {
         }
     }
 
-    type Built = (cpal::Stream, u32, String, Sender<[f32; 2]>);
+    type Built = (cpal::Stream, u32, String, OutWriter);
 
     fn build(want: &str, ctl: Arc<OutputCtl>, ring_seconds: f64) -> Result<Built, String> {
         let host = cpal::default_host();
@@ -241,7 +237,7 @@ mod imp {
         let rate = config.sample_rate;
         let channels = usize::from(config.channels.max(1));
         let cap = ((f64::from(rate) * ring_seconds.clamp(0.05, 10.0)) as usize).max(1024);
-        let (tx, rx) = bounded::<[f32; 2]>(cap);
+        let (tx, rx) = out_ring(cap);
         let stream = match sup.sample_format() {
             SampleFormat::F32 => stream::<f32>(&dev, config, channels, rx, ctl),
             SampleFormat::I16 => stream::<i16>(&dev, config, channels, rx, ctl),
@@ -257,31 +253,13 @@ mod imp {
         dev: &cpal::Device,
         config: cpal::StreamConfig,
         channels: usize,
-        rx: Receiver<[f32; 2]>,
+        mut rx: OutReader,
         ctl: Arc<OutputCtl>,
     ) -> Result<cpal::Stream, String> {
-        let mut tmp = vec![0.0f32; channels];
         dev.build_output_stream::<T, _, _>(
             config,
             move |data: &mut [T], _| {
-                let g = ctl.gain();
-                let (mut played, mut under) = (0u64, 0u64);
-                for frame in data.chunks_mut(channels) {
-                    let f = match rx.try_recv() {
-                        Ok(f) => {
-                            played += 1;
-                            f
-                        }
-                        Err(_) => {
-                            under += 1;
-                            [0.0; 2]
-                        }
-                    };
-                    spread([f[0] * g, f[1] * g], channels, &mut tmp);
-                    for (s, v) in frame.iter_mut().zip(&tmp) {
-                        *s = T::from_sample(*v);
-                    }
-                }
+                let (played, under) = rx.play(channels, ctl.gain(), data, T::from_sample);
                 ctl.played.fetch_add(played, Ordering::Relaxed);
                 ctl.underruns.fetch_add(under, Ordering::Relaxed);
             },
@@ -321,7 +299,7 @@ impl AudioOutput {
     pub fn queued(&self) -> usize {
         0
     }
-    pub fn push(&self, frames: &[[f32; 2]]) -> usize {
+    pub fn push(&mut self, frames: &[[f32; 2]]) -> usize {
         frames.len()
     }
 }

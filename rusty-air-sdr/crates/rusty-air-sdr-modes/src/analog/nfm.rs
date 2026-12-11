@@ -109,6 +109,8 @@ pub struct NfmReceiver {
     noise: f32,
     power: f32,
     open: bool,
+    /// A carrier quiets the discriminator (the test of the noise squelch, kept with the squelch off for the lock).
+    quiet: bool,
     hang: u32,
     gain: f32,
     hp: Option<(Biquad, Biquad)>,
@@ -151,6 +153,7 @@ impl NfmReceiver {
             noise: 1.0,
             power: 0.0,
             open: false,
+            quiet: false,
             hang: 0,
             gain: 0.0,
             hp: pair(Biquad::highpass, cfg.highpass_hz),
@@ -225,6 +228,8 @@ impl Receiver for NfmReceiver {
                 self.noise = 1.0;
                 self.power = 0.0;
             }
+            self.quiet = self.noise < if self.quiet { NOISE_CLOSE } else { NOISE_OPEN }
+                && self.power > floor;
             let pass = match self.cfg.squelch {
                 // Noise squelch: a carrier quiets the discriminator; nothing at all keeps it closed.
                 Squelch::Auto => {
@@ -275,7 +280,12 @@ impl Receiver for NfmReceiver {
             (_, false) => "squelch closed",
         };
         RxStatus {
-            locked: self.open,
+            // squelch off passes noise too: the lock is the carrier, not the open gate
+            locked: if self.cfg.squelch == Squelch::Off {
+                self.quiet
+            } else {
+                self.open
+            },
             level_db: self.meter.level_db,
             snr_db: self.meter.snr_db(),
             text: format!(

@@ -16,6 +16,7 @@
 //! | Module | Contents |
 //! |---|---|
 //! | [`spectrum`] | windowed FFT power spectrum (dBFS, DC in the middle) |
+//! | [`zoom`] | spectrum of a size that follows the zoom of the plot |
 //! | [`fir`] | low-pass / band-pass design, FIR filters, FIR decimator |
 //! | [`resample`] | arbitrary-ratio resampler (complex and audio) |
 //! | [`nco`] | oscillator and frequency shifter |
@@ -47,6 +48,7 @@ pub mod scfront;
 pub mod spectrum;
 pub mod station;
 pub mod util;
+pub mod zoom;
 
 pub use rusty_air_sdr_core::Complex32;
 
@@ -67,3 +69,4 @@ pub use resample::{AudioResampler, Resampler};
 pub use spectrum::Spectrum;
 pub use station::StationFinder;
 pub use util::Sample;
+pub use zoom::ZoomSpectrum;

@@ -22,8 +22,20 @@ const REFRESH: Duration = Duration::from_millis(700);
 /// The insets of the window, (top, bottom) in pixels (`None`: Android gave none).
 type WindowInsets = Option<(i32, i32)>;
 
-/// The last read and its time.
-static LAST: Mutex<Option<(Instant, WindowInsets)>> = Mutex::new(None);
+/// The last read: its time, the number of the activity that it is from, and
+/// the value.
+static LAST: Mutex<Option<(Instant, u64, WindowInsets)>> = Mutex::new(None);
+
+/// Forgets the last read (the activity is not the same any more).
+pub(super) fn forget() {
+    *LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+}
+
+/// True when a read is good to use again: it is from the same activity and
+/// not older than [`REFRESH`].
+fn fresh(read_activity: u64, age: Duration, activity: u64) -> bool {
+    read_activity == activity && age < REFRESH
+}
 
 /// `activity.getWindow().getDecorView().getRootWindowInsets()`: the top and
 /// the bottom inset in pixels. `None` before the window is attached.
@@ -45,16 +57,17 @@ fn window_insets<'j>(env: &mut Env<'j>, activity: &JObject<'j>) -> JResult<Optio
     Ok(Some((top, bottom)))
 }
 
-/// The insets of the window in pixels, read again after [`REFRESH`].
-fn read() -> Option<(i32, i32)> {
+/// The insets of the window of the activity `activity` in pixels, read again
+/// after [`REFRESH`] and for each new activity.
+fn read(activity: u64) -> Option<(i32, i32)> {
     let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some((at, v)) = *last
-        && at.elapsed() < REFRESH
+    if let Some((at, of, v)) = *last
+        && fresh(of, at.elapsed(), activity)
     {
         return v;
     }
     let v = with_env(window_insets).ok().flatten();
-    *last = Some((Instant::now(), v));
+    *last = Some((Instant::now(), activity, v));
     v
 }
 
@@ -72,8 +85,9 @@ pub(super) fn combine(content: (f32, f32), window: Option<(i32, i32)>, pixels_pe
 }
 
 /// The parts of the window that the system bars cover: (top, bottom), points.
-pub(super) fn insets(content: (f32, f32), pixels_per_point: f32, max: f32) -> (f32, f32) {
-    combine(content, read(), pixels_per_point, max)
+/// `activity`: the number of the current activity (`super::current`).
+pub(super) fn insets(activity: u64, content: (f32, f32), pixels_per_point: f32, max: f32) -> (f32, f32) {
+    combine(content, read(activity), pixels_per_point, max)
 }
 
 #[cfg(test)]
@@ -87,5 +101,12 @@ mod tests {
         assert_eq!(combine((0.0, 0.0), None, 3.0, 96.0), (DEFAULT_TOP, 0.0));
         assert_eq!(combine((24.0, 10.0), None, 3.0, 96.0), (24.0, 10.0));
         assert_eq!(combine((0.0, 0.0), Some((9000, 0)), 3.0, 96.0), (96.0, 0.0));
+    }
+
+    #[test]
+    fn a_read_of_an_older_activity_is_not_used() {
+        assert!(fresh(1, Duration::from_millis(10), 1));
+        assert!(!fresh(1, Duration::from_millis(10), 2));
+        assert!(!fresh(2, REFRESH, 2));
     }
 }

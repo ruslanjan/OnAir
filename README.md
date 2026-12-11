@@ -6,12 +6,25 @@
 Stable and fast. It runs on desktop computers and on simple single-board computers.</p>
 
 <p align="center">
-  <a href="https://github.com/ruslanjan/RustyAirSDR/releases"><b>Releases</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/ruslanjan/RustyAirSDR/releases/latest"><b>Download</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/ruslanjan/RustyAirSDR/issues"><b>Report a bug</b></a> &nbsp;·&nbsp;
   <a href="https://discord.gg/9QaRUskYV"><b>Discord</b></a> &nbsp;·&nbsp;
   <a href="rusty-air-sdr/README.md"><b>Build</b></a> &nbsp;·&nbsp;
   <a href="rusty-air-sdr/PORT_STATUS.md"><b>Port status</b></a> &nbsp;·&nbsp;
   <a href="LICENSE"><b>Licence (GPL-3.0-or-later)</b></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ruslanjan/RustyAirSDR/releases/latest"><img src="https://img.shields.io/github/v/release/ruslanjan/RustyAirSDR?label=download" alt="Latest release"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/releases"><img src="https://img.shields.io/github/downloads/ruslanjan/RustyAirSDR/total?label=downloads" alt="Downloads"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/stargazers"><img src="https://img.shields.io/github/stars/ruslanjan/RustyAirSDR?style=flat&label=stars" alt="Stars"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/issues?q=is%3Aissue+is%3Aclosed"><img src="https://img.shields.io/github/issues-closed/ruslanjan/RustyAirSDR?label=issues%20closed" alt="Closed issues"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/pulls?q=is%3Apr+is%3Aclosed"><img src="https://img.shields.io/github/issues-pr-closed/ruslanjan/RustyAirSDR?label=pull%20requests%20closed" alt="Closed pull requests"></a>
+  <a href="https://github.com/ruslanjan/RustyAirSDR/actions/workflows/rust.yml"><img src="https://github.com/ruslanjan/RustyAirSDR/actions/workflows/rust.yml/badge.svg?branch=main" alt="CI"></a>
+  <br>
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-lightgrey" alt="Platforms: Windows, Linux, macOS, Android">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-orange" alt="Licence: GPL-3.0-or-later"></a>
+  <a href="https://discord.gg/9QaRUskYV"><img src="https://img.shields.io/badge/chat-Discord-5865F2?logo=discord&logoColor=white" alt="Chat on Discord"></a>
 </p>
 
 <p align="center"><img src="rusty-air-sdr/docs/screenshot-dmr.png" width="860" alt="RustyAirSDR on Windows: the DMR test signal with the spectrum, the waterfall and the call list"></p>
@@ -74,8 +87,28 @@ Sources: the built-in test signal of each mode, IQ files (`.cu8 .cs8 .cs16 .cu16
 
 ## Download
 
-Get the file for your system from the **[releases page](https://github.com/ruslanjan/RustyAirSDR/releases)**.
-If there is no release for your system yet, build from source (below).
+**[Download the latest release](https://github.com/ruslanjan/RustyAirSDR/releases/latest)**. On that page, open "Assets" and get the file for your system:
+
+| System | File (`<version>` is the release, for example `v0.2.2`) |
+|---|---|
+| Windows 10 or 11, 64-bit | `rustyairsdr-<version>-x86_64-pc-windows-msvc.zip` |
+| Linux, 64-bit PC | `rustyairsdr-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux, 64-bit ARM (Raspberry Pi 4 or 5 with a 64-bit system) | `rustyairsdr-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| Linux, 32-bit ARM (Raspberry Pi 2 or 3, or a 32-bit system) | `rustyairsdr-<version>-armv7-unknown-linux-gnueabihf.tar.gz` |
+| macOS, Apple silicon | `rustyairsdr-<version>-aarch64-apple-darwin.tar.gz` |
+| Android phone or tablet, 64-bit ARM, Android 8.0 or later | `rustyairsdr-<version>-android-arm64.apk` |
+
+- **Windows:** unpack the zip and run `rustyairsdr.exe`.
+- **Linux and macOS:** unpack the file and run `./rustyairsdr`. The Linux files are not for one distribution: they run on
+  each system with glibc 2.39 or later (for example Ubuntu 24.04, Debian 13, Fedora 40, Arch) that has the ALSA, xkbcommon
+  and OpenGL libraries. On an older system, build from source.
+- **Linux `-lite` files:** the small build for single-board computers, with fewer modes
+  ([BUILD_FEATURES.md](rusty-air-sdr/docs/BUILD_FEATURES.md)).
+- **Android:** open the `.apk` on the phone and permit the installation ([ANDROID.md](rusty-air-sdr/docs/ANDROID.md)).
+- Each file has a `.sha256` file with its checksum.
+
+All releases are on the [releases page](https://github.com/ruslanjan/RustyAirSDR/releases).
+If there is no file for your system, build from source (below).
 
 ## Build from source
 

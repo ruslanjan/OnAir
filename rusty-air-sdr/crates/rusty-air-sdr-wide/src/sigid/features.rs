@@ -144,6 +144,53 @@ pub(super) fn power_lines(w: &mut Work, f: &mut Features) {
     }
 }
 
+/// pi/4-DQPSK (TETRA, TETRA DMO, the US and Japanese TDMA systems): each
+/// symbol turns the phase by an odd multiple of 45 degrees, so x^4 changes
+/// its sign with every symbol. Its spectrum has two lines one symbol rate
+/// apart (at 4 f0 - Rs/2 and 4 f0 + Rs/2) and none between them, where
+/// plain QPSK has its one line. The 8th power has a line at the centre
+/// too, but it needs about 6 dB more signal: off the air the classifier
+/// read TETRA as FM without this test. Returns the symbol rate and the
+/// weaker line, dB.
+pub(super) fn pi4_test(w: &Work, f: &Features, sig_w: f64, env_rate: Line) -> Option<(f64, f64)> {
+    if !(f.env_kurt > 1.06 && f.env_kurt < 1.7) {
+        return None;
+    }
+    let p = &w.p[2];
+    let edge = 0.48 * w.fsd;
+    let a = find_line(p, w.fsd, -edge, edge);
+    if !a.ok || a.db < 15.0 {
+        return None;
+    }
+    let mut b = Line::default();
+    for sgn in [-1.0, 1.0] {
+        let (near, far) = (a.hz + sgn * 0.45 * sig_w, a.hz + sgn * 1.3 * sig_w);
+        let (lo, hi) = (near.min(far).max(-edge), near.max(far).min(edge));
+        let l = find_line(p, w.fsd, lo, hi);
+        if hi > lo && l.ok && l.db > b.db {
+            b = l;
+        }
+    }
+    if !b.ok || b.db < 14.0 || b.db < a.db - 10.0 {
+        return None;
+    }
+    let rs = (b.hz - a.hz).abs();
+    let tol = (3.0 * w.fsd / p.len().max(1) as f64).max(0.02 * rs);
+    let mid = (a.hz + b.hz) / 2.0;
+    let m = find_line(p, w.fsd, mid - tol, mid + tol);
+    if m.ok && m.db > a.db.min(b.db) - 6.0 {
+        return None;
+    }
+    // the envelope's own symbol rate line, when there is one, must agree
+    if env_rate.ok && env_rate.db > 12.0 {
+        let r = env_rate.hz / rs;
+        if !((r - 1.0).abs() < 0.03 || (r - 2.0).abs() < 0.06 || (r - 0.5).abs() < 0.015) {
+            return None;
+        }
+    }
+    Some((rs, a.db.min(b.db)))
+}
+
 /// OFDM: the cyclic prefix shows as a peak of the autocorrelation at the
 /// useful symbol length (computed with an FFT over the whole capture).
 pub(super) fn ofdm_test(w: &Work, f: &mut Features) -> bool {
