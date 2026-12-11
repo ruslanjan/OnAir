@@ -27,6 +27,8 @@ permissions:
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  # The program's version (Help > About, Check for updates): rusty-air-sdr-app/src/update_check.rs
+  RUSTYAIRSDR_RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_NET_RETRY: "10"

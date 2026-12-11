@@ -44,6 +44,9 @@ crossbeam-channel.workspace = true
 log.workspace = true
 env_logger.workspace = true
 png.workspace = true
+# Help > Check for updates: the release list of GitHub, only when the user asks.
+ureq.workspace = true
+rustls.workspace = true
 # The local time column of the Transcripts table (already in the tree through sgp4).
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 
