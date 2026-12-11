@@ -9,6 +9,8 @@
 
 #[cfg(target_os = "android")]
 mod android;
+#[cfg(any(target_os = "android", test))]
+mod android_current;
 mod app;
 mod applog;
 mod colormap;
