@@ -229,6 +229,44 @@ impl Source for RtlUsbSource {
         self.with_dev(|d| apply_gain(d, db))
     }
 
+    /// The LNA, the mixer and the VGA of an R820T / R828D by their steps
+    /// (0..15); another tuner has only the one gain.
+    fn gain_stages(&self) -> Vec<rusty_air_sdr_core::GainStage> {
+        let Ok(Some((l, m, v))) = self.with_dev(|d| Ok(d.get_tuner_stage_gains())) else {
+            return Vec::new();
+        };
+        [
+            ("rtl.lna", "LNA", l),
+            ("rtl.mixer", "Mixer", m),
+            ("rtl.vga", "VGA", v),
+        ]
+        .into_iter()
+        .map(|(key, label, x)| {
+            rusty_air_sdr_core::GainStage::new(key, label, (0.0, 15.0), 1.0, "", f32::from(x))
+        })
+        .collect()
+    }
+
+    fn set_gain_stage(&mut self, key: &str, value: f32) -> Result<()> {
+        let x = if value.is_finite() {
+            value.round().clamp(0.0, 15.0) as u8
+        } else {
+            0
+        };
+        self.with_dev(|d| {
+            let (mut l, mut m, mut v) = match (key, d.get_tuner_stage_gains()) {
+                ("rtl.lna" | "rtl.mixer" | "rtl.vga", Some(g)) => g,
+                _ => return Err(Error::Unsupported(format!("RTL-SDR: gain stage {key}"))),
+            };
+            match key {
+                "rtl.lna" => l = x,
+                "rtl.mixer" => m = x,
+                _ => v = x,
+            }
+            retry_once(d, "set gain stage", |d| d.set_tuner_stage_gains(l, m, v)).map(|_| ())
+        })
+    }
+
     fn read(&mut self, out: &mut [Complex32]) -> Result<usize> {
         let n = self.shared.queue.pop_into(out);
         if n == 0

@@ -184,6 +184,8 @@ pub struct Settings {
     pub offset: Hz,
     pub gain_auto: bool,
     pub gain_db: f32,
+    /// The gain stages set one by one, by the key of the stage ("hackrf.lna").
+    pub stage_gains: std::collections::BTreeMap<String, f32>,
     pub volume: f32,
     pub muted: bool,
     pub theme: Theme,
@@ -272,6 +274,7 @@ impl Default for Settings {
             offset: 0.0,
             gain_auto: true,
             gain_db: 30.0,
+            stage_gains: Default::default(),
             volume: 0.5,
             muted: false,
             theme: Theme::Dark,
@@ -360,6 +363,7 @@ impl Settings {
             self.gain_db = d.gain_db;
         }
         self.gain_db = self.gain_db.clamp(0.0, 60.0);
+        self.stage_gains.retain(|_, v| v.is_finite());
         if !self.ppm.is_finite() {
             self.ppm = 0.0;
         }

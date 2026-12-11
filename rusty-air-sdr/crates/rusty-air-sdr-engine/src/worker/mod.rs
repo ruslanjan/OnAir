@@ -144,6 +144,8 @@ pub(crate) struct Worker {
     offset: Hz,
     center: Option<Hz>,
     gain: Option<f32>,
+    /// The gain stages the user set one by one (`Command::SetGainStage`), by key.
+    stage_gains: std::collections::BTreeMap<String, f32>,
 
     /// The user wants the engine to run.
     running: bool,

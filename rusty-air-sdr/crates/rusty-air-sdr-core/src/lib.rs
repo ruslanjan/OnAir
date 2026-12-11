@@ -394,6 +394,9 @@ pub struct SourceControls {
     pub offset_tuning: bool,
 }
 
+mod gain_stage;
+pub use gain_stage::GainStage;
+
 /// A source of complex samples.
 pub trait Source: Send {
     fn sample_rate(&self) -> f64;
@@ -435,6 +438,17 @@ pub trait Source: Send {
     /// The sample rates the radio offers (empty: any, or not known).
     fn sample_rates(&self) -> Vec<f64> {
         Vec::new()
+    }
+    /// The gain stages of the radio that can be set one by one (LNA, mixer,
+    /// VGA ...) with their values now. Empty: only the one gain of `set_gain`.
+    fn gain_stages(&self) -> Vec<GainStage> {
+        Vec::new()
+    }
+    /// Set one stage of `gain_stages` by its key. It ends automatic gain;
+    /// the other stages keep their values.
+    fn set_gain_stage(&mut self, key: &str, value: f32) -> Result<()> {
+        let _ = value;
+        Err(Error::Unsupported(format!("gain stage {key}")))
     }
     /// Notes about the radio's state that the UI shows (a rate the radio
     /// cannot give, a frequency outside its range ...). Empty by default.

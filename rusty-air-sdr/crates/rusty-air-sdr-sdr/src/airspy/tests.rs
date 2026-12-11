@@ -163,6 +163,21 @@ fn mini_setup_stream_and_shutdown() {
     assert!((f - 0.1).abs() < 1e-3, "{f}");
 
     s.set_center_frequency(137.5e6).unwrap();
+    // one stage at a time: the two others keep their values
+    s.set_gain(Some(10.0)).unwrap();
+    let (lna, mixer, _) = stages_for(10, false);
+    s.set_gain_stage("airspy.vga", 99.0).unwrap();
+    assert_eq!(s.stage_values(), (lna, mixer, 15));
+    s.set_gain_stage("airspy.lna", 3.0).unwrap();
+    let st = s.gain_stages();
+    assert_eq!(
+        st.iter().map(|g| g.value).collect::<Vec<_>>(),
+        [3.0, f32::from(mixer), 15.0]
+    );
+    let l = log_of(&log);
+    assert_eq!(reqs(&l, req::SET_LNA_GAIN).last().unwrap().index, 3);
+    assert_eq!(reqs(&l, req::SET_VGA_GAIN).last().unwrap().index, 15);
+    assert!(s.set_gain_stage("hackrf.lna", 3.0).is_err());
     s.set_gain(None).unwrap();
     assert!(s.describe().contains("AGC"));
     drop(s);

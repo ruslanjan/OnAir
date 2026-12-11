@@ -72,6 +72,27 @@ impl<T: UsbTransfer> RtlSdr<T> {
         0
     }
 
+    /// The LNA, the mixer and the VGA by their steps 0..15, each by itself
+    /// (not in librtlsdr, which gives one overall gain and a fixed VGA): the
+    /// automatic gain of the LNA and of the mixer goes off, the VGA is set
+    /// from its register and not from the demodulator's pin.
+    pub(crate) fn r82_set_stage_gains(&mut self, lna: u8, mixer: u8, vga: u8) -> i32 {
+        let writes = [(0x05, 0x10 | lna.min(15), 0x1f), (0x07, mixer.min(15), 0x1f), (0x0c, vga.min(15), 0x9f)];
+        for (reg, val, mask) in writes {
+            let rc = self.r82_write_reg_mask(reg, val, mask);
+            if rc < 0 {
+                return rc;
+            }
+        }
+        0
+    }
+
+    /// (lna, mixer, vga) steps as last written (the register shadow).
+    pub(crate) fn r82_stage_gains(&self) -> (u8, u8, u8) {
+        let reg = |r: usize| self.r82.regs[r - super::REG_SHADOW_START as usize] & 0x0f;
+        (reg(0x05), reg(0x07), reg(0x0c))
+    }
+
     /// Fixed VGA gain (16.3 dB) (`r82xx_set_vga_gain`).
     fn r82_set_vga_gain(&mut self) -> i32 {
         self.r82_write_reg_mask(0x0c, 0x08, 0x9f)

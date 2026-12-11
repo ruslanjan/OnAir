@@ -89,7 +89,9 @@ impl Worker {
                 {
                     self.error = Some(format!("gain: {e}"));
                 }
+                self.apply_gain_stages();
             }
+            Command::SetGainStage { key, value } => self.set_gain_stage(key, value),
             Command::Start => {
                 if !self.running {
                     self.reset_counts();
@@ -225,6 +227,10 @@ impl Worker {
                     && let Err(e) = s.set_gain(self.gain)
                 {
                     self.error = Some(format!("gain: {e}"));
+                }
+                if let Some(e) = radio::apply_gain_stages(s.as_mut(), self.gain, &self.stage_gains)
+                {
+                    self.error = Some(e);
                 }
                 let controls = s.controls();
                 if let Some(on) = self.bias_tee

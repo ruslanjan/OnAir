@@ -131,6 +131,7 @@ impl Worker {
             offset: cfg.offset,
             center: None,
             gain: None,
+            stage_gains: Default::default(),
             running: start_now,
             finished: false,
             source: None,
