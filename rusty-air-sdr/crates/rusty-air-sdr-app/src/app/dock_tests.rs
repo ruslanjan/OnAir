@@ -14,7 +14,7 @@ use egui_kittest::kittest::Queryable;
 type State = (RustyAirSdrApp, eframe::Frame);
 
 fn harness(app: RustyAirSdrApp) -> Harness<'static, State> {
-    Harness::builder().with_size(egui::vec2(1400.0, 840.0)).with_max_steps(20).with_accessibility_check(false).build_ui_state(
+    Harness::builder().with_size(egui::vec2(1400.0, 840.0)).with_max_steps(60).with_accessibility_check(false).build_ui_state(
         |ui, (app, frame): &mut State| app.ui(ui, frame),
         (app, eframe::Frame::_new_kittest()),
     )

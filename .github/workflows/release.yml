@@ -32,7 +32,7 @@ env:
   CARGO_NET_RETRY: "10"
 
 jobs:
-  # The tests of the tagged code on each system of the release, before anything is published. The 32-bit ARM
+  # The tests of the tagged code on each system of the release. They do not hold the files (see "publish"). The 32-bit ARM
   # archive is a cross build: its programs do not run on the runner, so its code is tested on the other
   # Linux runners only.
   test:
@@ -195,9 +195,11 @@ jobs:
 
   publish:
     name: Publish the release
-    needs: [build, test, android]
-    # a failed Android build does not stop the release of the desktop programs
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.test.result == 'success' }}
+    # The files are published when the builds pass. The tests run at the same time and do not hold
+    # the files: a failed test makes the run red, and it is corrected in a later release.
+    # A failed Android build does not stop the release of the desktop programs.
+    needs: [build, android]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

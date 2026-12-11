@@ -58,6 +58,9 @@ fn zip(files: &[(&str, &[u8], bool)]) -> Vec<u8> {
 fn only_android_arm64_plugins_pass() {
     let good = elf(EM_AARCH64, b"libc.so\0libm.so\0");
     assert_eq!(check("rusty-air-sdr-codec-ambe2.so", &good), Ok(()));
+    // a codec set of OnAir SDR is used as it is
+    assert_eq!(check("onair-codec-tetrapol.so", &good), Ok(()));
+    assert_eq!(stored_name("onair-codec-tetrapol.so").as_deref(), Some("onair-codec-tetrapol.so"));
     assert_eq!(check("libmbe-neo.so.2", &good), Ok(()));
     assert_eq!(stored_name("libmbe-neo.so.2").as_deref(), Some("libmbe-neo.so"));
     assert_eq!(stored_name("libmbe.so").as_deref(), Some("libmbe.so"));
