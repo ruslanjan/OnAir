@@ -3,7 +3,9 @@
 
 //! dPMR mode 1 air interface helpers (a port of `dpmr_proto.cpp`): sync words, colour code symbols, CRCs, the Hamming
 //! (12,8) block code with block interleaving and PN9, and the header, CCH, end and data block layouts. The field layout of
-//! the header, CCH and end blocks follows the C++ app, which wrote it from public descriptions of ETSI TS 102 490.
+//! the header, CCH and end blocks follows the C++ app, which wrote it from public descriptions of ETSI TS 102 490. The sync
+//! words, the scrambler, the Hamming code and the colour code are those of DSDcc's dPMR decoder; the C++ app's own differed
+//! and decoded nothing off the air (the header frames of the Signal Identification Wiki's dPMR recording decode with these).
 
 pub const FRAME_SYM: usize = 192;
 pub const FS_LONG: usize = 24;
@@ -35,11 +37,12 @@ const fn sync<const N: usize>(v: u64) -> [f32; N] {
 }
 
 pub const FS1: [f32; 24] = sync::<24>(0x57FF5F75D577);
-pub const FS3: [f32; 24] = sync::<24>(0x7DFFD5F55D5F);
 pub const FS4: [f32; 24] = sync::<24>(0xFD55F5DF7FDD);
-pub const FS2: [f32; 12] = sync::<12>(0x5FF7D7);
+pub const FS2: [f32; 12] = sync::<12>(0x5FF77D);
+pub const FS3: [f32; 12] = sync::<12>(0x7DDFF5);
 
-const SYN: [u8; 8] = [0x3, 0x5, 0x6, 0x7, 0x9, 0xA, 0xB, 0xC];
+/// The parity bits of each data bit of the (12,8) Hamming code (as DSDcc's `Hamming_12_8`; checked on an off-air header).
+const SYN: [u8; 8] = [0xE, 0x7, 0xA, 0x5, 0xB, 0xC, 0x6, 0x3];
 
 pub fn dibit_sym(d: u8) -> f32 {
     match d {
@@ -50,12 +53,16 @@ pub fn dibit_sym(d: u8) -> f32 {
     }
 }
 
+/// The colour code field: 12 symbols of one bit each, a 1 sent as -3 and a 0 as +3, the first symbol the most
+/// significant bit (as DSDcc reads it; an off-air header frame has the same form).
 pub fn cc_symbols(cc: i32) -> [f32; CC_SYM] {
     let mut o = [0f32; CC_SYM];
-    for i in 0..6 {
-        let b = (cc >> (5 - i)) & 1 == 1;
-        o[2 * i] = if b { 3.0 } else { -3.0 };
-        o[2 * i + 1] = if b { -3.0 } else { 3.0 };
+    for (i, v) in o.iter_mut().enumerate() {
+        *v = if (cc >> (CC_SYM - 1 - i)) & 1 == 1 {
+            -3.0
+        } else {
+            3.0
+        };
     }
     o
 }
@@ -64,14 +71,13 @@ pub fn cc_symbols(cc: i32) -> [f32; CC_SYM] {
 pub fn cc_decode(v: &[f32]) -> (i32, f32) {
     let mut cc = 0;
     let mut sc = 0.0;
-    for i in 0..6 {
-        let d = v[2 * i] - v[2 * i + 1];
-        if d > 0.0 {
-            cc |= 1 << (5 - i);
+    for (i, x) in v.iter().take(CC_SYM).enumerate() {
+        if *x < 0.0 {
+            cc |= 1 << (CC_SYM - 1 - i);
         }
-        sc += d.abs();
+        sc += (x.abs() / 3.0).min(1.0);
     }
-    (cc, sc / 36.0)
+    (cc, sc / CC_SYM as f32)
 }
 
 fn crc_gen(b: &[u8], deg: u32, poly: u32, init: u32) -> u32 {
@@ -112,14 +118,16 @@ pub fn ham_encode(d: &[u8]) -> [u8; 12] {
     c
 }
 
+/// The scrambling sequence of the header, CCH, end and data blocks (not of the voice): DSDcc's dPMR `LFSRGenerator`,
+/// a 10-bit register of ones that is shifted before each output bit, the feedback the XOR of the new bits 0 and 4.
 pub fn pn9(n: usize) -> Vec<u8> {
-    let mut s = 0x1FFu32;
+    let mut s = 0x3FFu32;
     (0..n)
         .map(|_| {
-            let o = (s & 1) as u8;
-            let f = (s ^ (s >> 5)) & 1;
-            s = (s >> 1) | (f << 8);
-            o
+            s >>= 1;
+            let o = s & 1;
+            s = (s & 0x1FF) | ((((s >> 4) & 1) ^ o) << 9);
+            o as u8
         })
         .collect()
 }
@@ -436,5 +444,51 @@ mod tests {
             FS4.iter().zip(&FS1).filter(|(a, b)| **a == -**b).count(),
             24
         );
+    }
+
+    /// Bits of a word, MSB first, as soft values (a 1 positive).
+    fn soft_of(w: u128, n: usize) -> Vec<f32> {
+        (0..n)
+            .map(|i| {
+                if (w >> (n - 1 - i)) & 1 == 1 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            })
+            .collect()
+    }
+
+    /// Fields of a header frame and a payload frame of the Signal Identification Wiki's dPMR recording (DPMR.zip), as
+    /// dibits; they decode only with the sync words, scrambler, Hamming code and colour code of this file.
+    #[test]
+    fn off_air_frames() {
+        let mut info = [0u8; 80];
+        assert!(
+            block_decode_soft(
+                &soft_of(0xc9dc48e6cb6571973c3952f87a6f80, 120),
+                10,
+                &mut info
+            )
+            .is_some()
+        );
+        let h = header_parse(&info).expect("header CRC");
+        assert_eq!(
+            (h.typ, h.comm_mode, h.own, h.called),
+            (HDR_COMM, VOICE, 0x57FFFF, 0x57FFFF)
+        );
+        let mut cch = [0u8; 48];
+        assert!(block_decode_soft(&soft_of(0xbe87ee743268ffdbff, 72), 6, &mut cch).is_some());
+        let c = cch_parse(&cch).expect("CCH CRC");
+        assert_eq!((c.frame, c.id_part, c.comm_mode), (0, 0x57F, VOICE));
+        let dib = |w: u64, n: usize| -> Vec<f32> {
+            (0..n)
+                .map(|i| dibit_sym(((w >> (2 * (n - 1 - i))) & 3) as u8))
+                .collect()
+        };
+        assert_eq!(dib(0x5ff77d, 12), FS2.to_vec());
+        let (cc, score) = cc_decode(&dib(0x57dd75, 12));
+        assert_eq!((cc, score), (420, 1.0));
+        assert_eq!(cc_symbols(420).to_vec(), dib(0x57dd75, 12));
     }
 }
