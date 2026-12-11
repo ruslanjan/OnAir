@@ -40,6 +40,8 @@ pub struct LteReceiver {
     rows: Vec<Row>,
     blocks: u64,
     decodes: u64,
+    /// The lock: a search pass decoded a MIB (held for three passes); the rows of the table stay.
+    lock_hold: onair_core::lock::LockHold,
 }
 
 impl LteReceiver {
@@ -59,6 +61,7 @@ impl LteReceiver {
             rows: Vec::new(),
             blocks: 0,
             decodes: 0,
+            lock_hold: onair_core::lock::LockHold::new(3.0),
         }
     }
 
@@ -72,7 +75,9 @@ impl LteReceiver {
             },
             ..SearchOpts::default()
         };
-        for r in search_decode(&self.buf, self.rate, 0.0, &o) {
+        let cells = search_decode(&self.buf, self.rate, 0.0, &o);
+        self.lock_hold.step(cells.iter().any(|r| r.mib.is_some()), 1.0);
+        for r in cells {
             self.merge(&r, out);
         }
         self.rows.sort_by(|a, b| b.rsrp.total_cmp(&a.rsrp));
@@ -288,7 +293,7 @@ impl Receiver for LteReceiver {
     fn status(&self) -> RxStatus {
         let best = self.rows.first();
         RxStatus {
-            locked: self.rows.iter().any(|r| r.mib.is_some()),
+            locked: self.lock_hold.locked(),
             level_db: best.map_or(-200.0, |r| r.rsrp),
             snr_db: best.map(|r| r.sinr),
             text: format!(

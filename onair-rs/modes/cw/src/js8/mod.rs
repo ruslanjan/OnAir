@@ -78,6 +78,8 @@ pub struct Js8Receiver {
     open: Vec<Open>,
     stations: Vec<Station>,
     frames_ok: u64,
+    /// The lock: decoded frames, held for three 15 s cycles of input.
+    lock_hold: onair_core::lock::LockHold,
     messages: u64,
     last_snr: Option<f32>,
     level: f32,
@@ -114,6 +116,7 @@ impl Js8Receiver {
             open: Vec::new(),
             stations: Vec::new(),
             frames_ok: 0,
+            lock_hold: onair_core::lock::LockHold::new(45.0),
             messages: 0,
             last_snr: None,
             level: -200.0,
@@ -352,6 +355,7 @@ impl Receiver for Js8Receiver {
         ID
     }
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
+        self.lock_hold.count(self.frames_ok, iq.len() as f64 / RATE);
         self.tmp.clear();
         for v in iq {
             let v = clean(*v);
@@ -382,7 +386,7 @@ impl Receiver for Js8Receiver {
     }
     fn status(&self) -> RxStatus {
         RxStatus {
-            locked: self.frames_ok > 0,
+            locked: self.lock_hold.locked(),
             level_db: self.level,
             snr_db: self.last_snr,
             text: format!(

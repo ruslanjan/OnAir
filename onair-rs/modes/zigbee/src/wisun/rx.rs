@@ -203,6 +203,8 @@ pub struct WisunReceiver {
     level: f32,
     snr_avg: f64,
     ok: u64,
+    /// The lock: frames with a good CRC, held for seconds of input.
+    lock_hold: onair_core::lock::LockHold,
     bad: u64,
     fec: u64,
     corrected: u64,
@@ -252,6 +254,7 @@ impl WisunReceiver {
             level: -200.0,
             snr_avg: 0.0,
             ok: 0,
+            lock_hold: onair_core::lock::LockHold::new(10.0),
             bad: 0,
             fec: 0,
             corrected: 0,

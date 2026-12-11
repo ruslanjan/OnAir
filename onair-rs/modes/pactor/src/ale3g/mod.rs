@@ -32,6 +32,8 @@ pub struct Ale3gReceiver {
     cfo: f64,
     snr: f64,
     n: u64,
+    /// The lock: bursts with a good CRC, held for some seconds of input.
+    lock_hold: onair_core::lock::LockHold,
 }
 
 impl Default for Ale3gReceiver {
@@ -53,6 +55,7 @@ impl Ale3gReceiver {
             cfo: 0.0,
             snr: 0.0,
             n: 0,
+            lock_hold: onair_core::lock::LockHold::new(10.0),
         }
     }
 
@@ -105,6 +108,7 @@ impl Receiver for Ale3gReceiver {
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
+        self.lock_hold.count(self.bw0.good + self.traffic.good, iq.len() as f64 / RATE24);
         if !iq.is_empty() {
             self.level = level_db(iq);
         }
@@ -137,7 +141,7 @@ impl Receiver for Ale3gReceiver {
         let bursts = self.bw0.bursts + self.traffic.bursts;
         let good = self.bw0.good + self.traffic.good;
         RxStatus {
-            locked: good > 0,
+            locked: self.lock_hold.locked(),
             level_db: self.level,
             snr_db: (bursts > 0).then_some(self.snr as f32),
             text: if bursts > 0 {

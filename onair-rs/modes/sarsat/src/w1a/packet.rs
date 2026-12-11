@@ -48,6 +48,8 @@ pub struct PacketReceiver {
     prev_sign: bool,
     hdlc: Hdlc,
     good: u64,
+    /// The lock: frames with a good FCS, held for seconds of input.
+    lock_hold: onair_core::lock::LockHold,
     bad: u64,
     calls: Vec<String>,
     last: String,
@@ -77,6 +79,7 @@ impl PacketReceiver {
             prev_sign: false,
             hdlc: Hdlc::default(),
             good: 0,
+            lock_hold: onair_core::lock::LockHold::new(30.0),
             bad: 0,
             calls: Vec::new(),
             last: String::new(),
@@ -153,6 +156,7 @@ impl Receiver for PacketReceiver {
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
+        self.lock_hold.count(self.good, iq.len() as f64 / RATE);
         let w = 2.0 * PI * CENTRE / RATE;
         let k = (RATE / (2.0 * PI)) as f32;
         for x in iq {
@@ -255,7 +259,7 @@ impl Receiver for PacketReceiver {
             "HF packet: searching".to_string()
         };
         RxStatus {
-            locked: self.good > 0,
+            locked: self.lock_hold.locked(),
             level_db: self.level_db,
             snr_db: Some(self.snr),
             text,

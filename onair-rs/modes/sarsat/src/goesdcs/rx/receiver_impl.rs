@@ -196,6 +196,7 @@ impl Receiver for DcsReceiver {
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
+        self.lock_hold.count(self.ok_n, iq.len() as f64 / self.rate.max(1.0));
         for chunk in iq.chunks(65536) {
             let x: Vec<Complex32> = chunk
                 .iter()
@@ -258,7 +259,7 @@ impl Receiver for DcsReceiver {
             )
         };
         RxStatus {
-            locked: self.ok_n > 0,
+            locked: self.lock_hold.locked(),
             level_db: self.noise_db,
             snr_db: best,
             text,

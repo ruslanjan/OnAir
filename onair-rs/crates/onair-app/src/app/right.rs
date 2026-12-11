@@ -74,8 +74,12 @@ impl OnAirApp {
             let ok = Color32::from_rgb(110, 200, 120);
             if snap.running {
                 ui.colored_label(ok, "ON");
-                let st = &snap.status;
-                ui.label(if st.locked { "Receiving. Locked." } else { "Receiving. Looking for a signal." });
+                // `status` has the lock of the whole-span bank too: say whose lock it is
+                ui.label(match (snap.receiver_status.locked, snap.status.locked) {
+                    (true, _) => "Receiving. Locked.",
+                    (false, true) => "Receiving. Locked on another channel of the whole span.",
+                    (false, false) => "Receiving. Looking for a signal.",
+                });
                 if ui.button("Stop").clicked() {
                     self.stop();
                 }

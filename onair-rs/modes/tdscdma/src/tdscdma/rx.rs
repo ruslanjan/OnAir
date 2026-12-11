@@ -33,6 +33,8 @@ pub struct TdscdmaReceiver {
     rows: Vec<Row>,
     scans: u64,
     decodes: u64,
+    /// The lock: a search pass found a cell (held for three passes); the rows of the table stay.
+    lock_hold: onair_core::lock::LockHold,
     fft: Option<FftPair>,
 }
 
@@ -50,6 +52,7 @@ impl TdscdmaReceiver {
             rows: Vec::new(),
             scans: 0,
             decodes: 0,
+            lock_hold: onair_core::lock::LockHold::new(3.0),
             fft: None,
         }
     }
@@ -85,6 +88,7 @@ impl TdscdmaReceiver {
 
     fn scan(&mut self, out: &mut RxOutput) {
         let found: Vec<Found> = search(&self.buf, &SearchOpts::default(), &mut self.fft);
+        self.lock_hold.step(!found.is_empty(), 1.0);
         self.scans += 1;
         for c in found {
             let i = match self.rows.iter().position(|r| r.sync_dl == c.sync_dl) {
@@ -189,7 +193,7 @@ impl Receiver for TdscdmaReceiver {
     fn status(&self) -> RxStatus {
         let best = self.rows.first();
         RxStatus {
-            locked: !self.rows.is_empty(),
+            locked: self.lock_hold.locked(),
             level_db: best.map_or(-200.0, |r| r.level as f32),
             snr_db: best.map(|r| r.snr as f32),
             text: format!(

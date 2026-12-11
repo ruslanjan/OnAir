@@ -62,6 +62,8 @@ pub struct NdbRx {
     pub ident: String,
     pub words: Vec<String>,
     repeats: u32,
+    /// The lock: the ident was read again a short time ago (an NDB repeats it at least every 30 s).
+    lock_hold: onair_core::lock::LockHold,
     decodes: u64,
     pending: Vec<Decode>,
     table_due: u32,
@@ -123,6 +125,7 @@ impl NdbRx {
             ident: String::new(),
             words: Vec::new(),
             repeats: 0,
+            lock_hold: onair_core::lock::LockHold::new(90.0),
             decodes: 0,
             pending: Vec::new(),
             table_due: 0,
@@ -297,6 +300,9 @@ impl NdbRx {
             self.words.remove(0);
         }
         self.words.push(w.clone());
+        if confirmed || w == self.ident {
+            self.lock_hold.good();
+        }
         if !confirmed {
             if w == self.ident {
                 self.repeats += 1;
@@ -372,6 +378,7 @@ impl Receiver for NdbRx {
     }
 
     fn process(&mut self, iq: &[C32], out: &mut RxOutput) {
+        self.lock_hold.pass(iq.len() as f64 / RATE);
         for &x in iq {
             let x = clean(x, 4.0);
             self.at8k(C64::new(x.re as f64, x.im as f64));
@@ -399,7 +406,7 @@ impl Receiver for NdbRx {
         let level = db(self.pwr) as f32;
         let p10_90 = self.reader.depth();
         RxStatus {
-            locked: !self.ident.is_empty(),
+            locked: self.lock_hold.locked(),
             level_db: level,
             snr_db: None,
             text: if self.ident.is_empty() {

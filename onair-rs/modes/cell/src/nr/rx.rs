@@ -58,6 +58,8 @@ pub struct NrReceiver {
     pbch_ok: u64,
     pbch_bad: u64,
     decodes: u64,
+    /// The lock: a search pass decoded a MIB (held for three passes); the rows of the table stay.
+    lock_hold: onair_core::lock::LockHold,
 }
 
 impl NrReceiver {
@@ -81,6 +83,7 @@ impl NrReceiver {
             pbch_ok: 0,
             pbch_bad: 0,
             decodes: 0,
+            lock_hold: onair_core::lock::LockHold::new(3.0),
         }
     }
 
@@ -157,12 +160,15 @@ impl NrReceiver {
     fn scan(&mut self, out: &mut RxOutput) {
         let sec = self.samples as f64 / self.rate;
         self.blocks += 1;
+        let mut mib = false;
         for cd in self.candidates() {
             let o = SearchOpts::new(cd.scs, cd.max_cfo);
             for r in search_decode(&self.buf, self.rate, cd.off, &o) {
+                mib |= r.mib.is_some();
                 self.merge(&cd, &r, sec, out);
             }
         }
+        self.lock_hold.step(mib, 1.0);
         self.rows.sort_by(|a, b| {
             b.last_sec
                 .total_cmp(&a.last_sec)
@@ -419,7 +425,7 @@ impl Receiver for NrReceiver {
     fn status(&self) -> RxStatus {
         let best = self.rows.iter().max_by(|a, b| a.rsrp.total_cmp(&b.rsrp));
         RxStatus {
-            locked: self.rows.iter().any(|r| r.mib.is_some()),
+            locked: self.lock_hold.locked(),
             level_db: best.map_or(-200.0, |r| r.rsrp),
             snr_db: best.map(|r| r.sinr),
             text: format!(

@@ -319,7 +319,8 @@ impl Receiver for AprsReceiver {
             .is_some_and(|t| self.n.saturating_sub(t) < LOCK_SAMPLES);
         let carrier = self.carrier || self.afsk.iter().any(|a| a.busy());
         RxStatus {
-            locked: good || carrier,
+            // a carrier or HDLC flags in noise are not a lock: a frame with a good FCS is
+            locked: good,
             level_db: self.level_db,
             snr_db: if self.last_carrier.is_some() {
                 self.snr_ema

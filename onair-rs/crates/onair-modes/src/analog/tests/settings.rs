@@ -60,11 +60,11 @@ fn nfm_squelch_modes() {
     let noise: Vec<Complex32> = (0..48_000)
         .map(|_| Complex32::new(0.05 * r.gauss() as f32, 0.05 * r.gauss() as f32))
         .collect();
-    // off: noise is heard
+    // off: noise is heard, and it is not a lock
     let mut rx = NfmReceiver::new();
     rx.set_param("squelch", "Off").unwrap();
     let out = run(&mut rx, &noise, 4096);
-    assert!(out.status.locked && out.audio[24_000..].iter().any(|v| v.abs() > 1e-3));
+    assert!(!out.status.locked && out.audio[24_000..].iter().any(|v| v.abs() > 1e-3));
     // level: the noise (about -24 dBFS in the channel) is under -10 dBFS and above -60 dBFS
     rx.set_param("squelch", "Level").unwrap();
     rx.set_param("squelch_db", "-10").unwrap();

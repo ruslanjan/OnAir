@@ -34,6 +34,8 @@ pub struct CdmaReceiver {
     rows: Vec<Row>,
     scans: u64,
     decodes: u64,
+    /// The lock: a search pass found a cell (held for three passes); the rows of the table stay.
+    lock_hold: onair_core::lock::LockHold,
     center: Hz,
     searcher: Option<Box<Searcher>>,
 }
@@ -52,6 +54,7 @@ impl CdmaReceiver {
             rows: Vec::new(),
             scans: 0,
             decodes: 0,
+            lock_hold: onair_core::lock::LockHold::new(3.0),
             center: 0.0,
             searcher: None,
         }
@@ -125,6 +128,7 @@ impl CdmaReceiver {
             .searcher
             .get_or_insert_with(|| Box::new(Searcher::new()));
         let found: Vec<Found> = searcher.search(&self.buf, &SearchOpts::default());
+        self.lock_hold.step(!found.is_empty(), 1.0);
         self.scans += 1;
         for c in &found {
             let idx = match &c.msg {
@@ -291,7 +295,7 @@ impl Receiver for CdmaReceiver {
         let best = self.rows.first();
         let ids = self.rows.iter().filter(|r| r.msg.is_some()).count();
         RxStatus {
-            locked: !self.rows.is_empty(),
+            locked: self.lock_hold.locked(),
             level_db: best.map_or(-200.0, |r| r.pilot_dbfs as f32),
             snr_db: best.map(|r| r.ec_io as f32),
             text: format!(

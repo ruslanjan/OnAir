@@ -38,6 +38,7 @@ impl DcsReceiver {
             slots: Vec::new(),
             plats: Vec::new(),
             ok_n: 0,
+            lock_hold: onair_core::lock::LockHold::new(60.0),
             bad_n: 0,
             carriers_seen: 0,
             n_in: 0,

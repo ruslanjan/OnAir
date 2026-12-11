@@ -198,6 +198,7 @@ impl Receiver for WisunReceiver {
     }
 
     fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
+        self.lock_hold.count(self.ok, iq.len() as f64 / self.rate.max(1.0));
         if iq.is_empty() {
             return;
         }
@@ -257,7 +258,7 @@ impl Receiver for WisunReceiver {
             )
         };
         RxStatus {
-            locked: self.ok > 0,
+            locked: self.lock_hold.locked(),
             level_db: self.level,
             snr_db: (self.ok > 0).then_some(self.snr_avg as f32),
             text,

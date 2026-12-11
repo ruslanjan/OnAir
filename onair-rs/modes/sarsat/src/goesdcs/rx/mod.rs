@@ -126,6 +126,8 @@ pub struct DcsReceiver {
     // results
     plats: Vec<Platform>,
     ok_n: u64,
+    /// The lock: messages with a good CRC, held for a minute of input.
+    lock_hold: onair_core::lock::LockHold,
     bad_n: u64,
     carriers_seen: u64,
     n_in: u64,
