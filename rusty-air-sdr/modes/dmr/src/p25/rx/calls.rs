@@ -82,8 +82,10 @@ impl P25Receiver {
     }
 
     pub(super) fn freq_of(&self, ch: i64) -> Option<f64> {
-        let (base, spacing) = self.idens[((ch >> 12) & 15) as usize]?;
-        Some(base + (ch & 0xFFF) as f64 * spacing)
+        let id = ((ch >> 12) & 15) as usize;
+        let (base, spacing) = self.idens[id]?;
+        // a TDMA channel number counts the slots: the carrier is the number over the slots per carrier
+        Some(base + ((ch & 0xFFF) / i64::from(self.iden_slots[id].max(1))) as f64 * spacing)
     }
 
     pub(super) fn chan(&self, ch: i64) -> String {
@@ -99,10 +101,15 @@ impl P25Receiver {
     pub(super) fn tsbk(&mut self, t: &Tsbk, nac: i32) {
         let now = self.ring.n;
         let key = (u64::from(t.opcode as u8) << 56) ^ t.args ^ (u64::from(t.mfid as u8) << 48);
+        let standard = t.mfid == 0 || t.mfid == 1;
+        let grants = if standard { grant::grants(t.opcode, t.args) } else { Vec::new() };
+        // a grant comes again sooner: the follower retries a call it could not take on its repeat
+        let window = if grants.is_empty() { 10 * 48_000 } else { grant::GRANT_REPEAT };
         self.recent_tsbk.retain(|&(_, at)| now - at < 10 * 48_000);
-        if self.recent_tsbk.iter().any(|&(k, _)| k == key) {
+        if self.recent_tsbk.iter().any(|&(k, at)| k == key && now - at < window) {
             return;
         }
+        self.recent_tsbk.retain(|&(k, _)| k != key);
         self.recent_tsbk.push((key, now));
         if self.recent_tsbk.len() > 256 {
             self.recent_tsbk.remove(0);
@@ -174,6 +181,12 @@ impl P25Receiver {
                         * spacing
                 };
                 self.idens[id] = Some((base_hz, spacing));
+                // IDEN_UP_TDMA: the channel type gives the slots per carrier (TIA-102.AABC, as OP25)
+                self.iden_slots[id] = if t.opcode == 0x33 {
+                    [1, 1, 1, 2, 4, 2].get(((a >> 56) & 15) as usize).copied().unwrap_or(1)
+                } else {
+                    1
+                };
                 self.dirty = true;
                 base(format!(
                     "{name} {id}: base {:.5} MHz, spacing {:.2} kHz, transmit offset {:+.3} MHz",
@@ -235,8 +248,20 @@ impl P25Receiver {
                 .field("rfss", rf)
                 .field("site", st)
             }
+            0x03 | 0x06 if !grants.is_empty() => {
+                let g = grants[0];
+                base(format!(
+                    "{} {}{} on channel {}{}",
+                    if t.opcode == 0x03 { "GRP_V_CH_GRANT_UPDT_EXP" } else { "UU_V_CH_GRANT_UPDT" },
+                    if g.group { "TG " } else { "" },
+                    g.tg,
+                    self.chan(g.ch),
+                    if g.opts & 0x40 != 0 { ", encrypted" } else { "" }
+                ))
+            }
             _ => base(format!("TSBK opcode 0x{:02X}: {:016X}", t.opcode, a)),
         };
+        let d = if grants.is_empty() { d } else { self.grant_fields(d, &grants) };
         self.emit(d);
     }
 

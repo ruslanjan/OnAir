@@ -4887,7 +4887,10 @@ dependencies = [
  "regex",
  "rustfft",
  "rusty-air-sdr-core",
+ "rusty-air-sdr-dsp",
  "rusty-air-sdr-engine",
+ "rusty-air-sdr-mode-dmr",
+ "rusty-air-sdr-modes",
  "serde",
  "serde_json",
 ]

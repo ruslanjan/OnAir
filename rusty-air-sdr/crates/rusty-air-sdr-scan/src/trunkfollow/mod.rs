@@ -19,7 +19,7 @@ mod radio;
 #[cfg(test)]
 mod tests;
 
-pub use grant::{grant_from_decode, is_trunk_mode, proto_of_mode, voice_mode};
+pub use grant::{grant_from_decode, grants_from_decode, is_trunk_mode, proto_of_mode, voice_mode};
 pub use radio::{SliceRadio, SliceView};
 
 use crate::trunkpool::{PoolConfig, TrunkPool};
@@ -56,7 +56,7 @@ impl Follower {
                 continue;
             }
             self.pool.on_control_seen(now);
-            if let Some(g) = grant_from_decode(d, &self.pool.plan) {
+            for g in grants_from_decode(d, &self.pool.plan) {
                 self.grants_seen += 1;
                 self.pool.on_grant(&g, now);
             }

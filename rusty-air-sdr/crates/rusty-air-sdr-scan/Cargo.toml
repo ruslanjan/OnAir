@@ -16,5 +16,11 @@ serde_json.workspace = true
 rustfft.workspace = true
 regex = "1.13"
 
+[dev-dependencies]
+# the engine test runs the P25 receiver
+rusty-air-sdr-modes = { workspace = true, features = ["digital-voice"] }
+rusty-air-sdr-mode-dmr.workspace = true
+rusty-air-sdr-dsp.workspace = true
+
 [lints]
 workspace = true
