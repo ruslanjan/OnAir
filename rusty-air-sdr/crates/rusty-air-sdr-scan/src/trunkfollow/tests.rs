@@ -241,3 +241,59 @@ fn dmr_grant_reads_the_voice_slot() {
         (Proto::DmrTier3, 90, 2001, 3, 2, 425.0125e6)
     );
 }
+
+/// A TETRA set-up with a channel allocation, as the TETRA receiver writes it: keyed on the call identifier (the
+/// group address is never in a decode), the timeslot and "play the clear call" go to the voice receiver.
+#[test]
+fn tetra_set_up_is_followed_on_its_carrier_and_timeslot() {
+    let d = |enc: &str| {
+        Decode::new(ModeId("tetra"), "TETRA call 77: set-up on timeslots 0010")
+            .field("call_id", 77)
+            .field("event", "set-up")
+            .field("encrypted", enc)
+            .field("timeslots", "0010")
+            .field("type", "grant")
+            .field("carrier", 3712)
+            .field("channel_slot", 3)
+            .field("freq_hz", "392800000")
+    };
+    let plan = ChannelPlan::default();
+    let g = grant_from_decode(&d("no"), &plan).unwrap();
+    assert_eq!(
+        (
+            g.proto,
+            g.tg,
+            g.src,
+            g.channel,
+            g.slot,
+            g.freq_hz,
+            g.encrypted
+        ),
+        (Proto::Tetra, 77, -1, 3712, 3, 392.8e6, false)
+    );
+    assert_eq!(
+        g.keys,
+        [
+            ("timeslot".into(), "3".into()),
+            ("play_unknown".into(), "true".into())
+        ]
+    );
+    // not stated: the voice receiver keeps its own check
+    let g = grant_from_decode(&d("not stated"), &plan).unwrap();
+    assert_eq!((g.encrypted, g.keys.len()), (false, 1));
+    let g = grant_from_decode(&d("yes"), &plan).unwrap();
+    assert!(g.encrypted);
+    // the follower opens the second mode on the carrier with the timeslot
+    let mut f = Follower::new(PoolConfig::default());
+    f.pool.set_control_channel(392.775e6);
+    let mut s = snap(true, false, false);
+    s.center = 392.75e6;
+    let cmds = f.step(&s, &[d("no")], 1.0);
+    match cmds.as_slice() {
+        [Command::SetSecondMode(Some(m)), Command::SetSecondParams(p)] => {
+            assert_eq!((m.mode, m.freq), (ModeId("tetra"), 392.8e6));
+            assert_eq!(p[0], ("timeslot".to_string(), "3".to_string()));
+        }
+        c => panic!("{c:?}"),
+    }
+}

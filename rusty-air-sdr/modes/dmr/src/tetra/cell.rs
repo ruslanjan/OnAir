@@ -112,6 +112,8 @@ impl TetraReceiver {
         }
         for c in blk.call.iter().take(blk.n_call.clamp(0, 4) as usize) {
             self.calls.on_event(c, now);
+            // a D-CONNECT that does not state the encryption has the state of its set-up
+            let enc = self.call_enc(c);
             // the group and subscriber addresses stay inside rusty_air_sdr_tetra (see `CallInfo`): only the call and its encryption are shown
             let what = match c.kind {
                 1 => "set-up",
@@ -126,7 +128,7 @@ impl TetraReceiver {
             if c.slots > 0 {
                 text += &format!(" on timeslots {:04b}", c.slots & 15);
             }
-            if c.enc == 1 {
+            if enc == 1 {
                 text += ", end-to-end encrypted";
             }
             let mut d = Decode::new(super::ID, text)
@@ -134,9 +136,9 @@ impl TetraReceiver {
                 .field("event", what)
                 .field(
                     "encrypted",
-                    if c.enc == 1 {
+                    if enc == 1 {
                         "yes"
-                    } else if c.enc == 0 {
+                    } else if enc == 0 {
                         "no"
                     } else {
                         "not stated"
@@ -154,6 +156,7 @@ impl TetraReceiver {
             } else {
                 self.seen.remove(&format!("call {} 3", c.call_id));
             }
+            let d = self.with_grant(d, c);
             let d = self.with_network(d);
             self.emit_once(format!("call {} {}", c.call_id, c.kind), d);
         }
