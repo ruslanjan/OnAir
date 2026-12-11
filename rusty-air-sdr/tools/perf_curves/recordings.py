@@ -66,6 +66,11 @@ RECORDINGS = [
     ("NB-IoT", "Telstra_NB_IoT.zip", "SDRSharp_20201028_014744Z_787200000Hz_IQ.wav", "nbiot", 0),
     ("SSTV Scottie 1", "SSTV_Scottie_1_LSB.7z", "SSTV Scottie 1 LSB.wav", "sstv", -1900),
     ("Inmarsat Aero 10500", "Inmarst_Aero_10500_Bd_OQPSK_IQ.zip", "Inmarst Aero 10500 Bd OQPSK.wav", "inmarsat_aero", 0),
+    # The three below are left as recorded: the UMTS carrier is 100 kHz above the centre of its recording and the
+    # 5G sync block 450 kHz below; the receivers look for them there.
+    ("GSM BCCH", "GSM_downlink_BCCH.zip", "GSM_TK_03_downlink_BCCH.wav", "gsmr", 0),
+    ("UMTS", "UMTS_O2_5_downlink.zip", "UMTS_O2_5_downlink.wav", "umts", 0),
+    ("5G NR 10 MHz", "NR_OR_10_downlink.zip", "NR_OR_10_downlink.wav", "nr", 0),
 ]
 
 # Recordings whose spectrum is mirrored (I and Q exchanged when they were made): the receivers

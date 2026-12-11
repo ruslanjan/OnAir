@@ -128,6 +128,9 @@ impl Page {
 /// Counters of one phase.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct PhaseStat {
+    /// Counted are the words the phase uses: the block information word, the address and vector fields and the message words the vectors
+    /// point at (all 88 words when the BIW cannot be read). The rest of a phase is fill: transmitters send idle patterns there, which are
+    /// not code words, and end a short transmission there.
     /// Words that passed unchanged.
     pub ok: i32,
     /// Words repaired by the BCH code.
@@ -208,28 +211,40 @@ pub fn decode_phase(bits: &[u8], out: &mut [Page], st: &mut PhaseStat) -> usize 
             if c.ok {
                 f[i] = rev21(c.data);
                 fx[i] = c.bits;
-                if c.bits != 0 {
-                    st.fixed += 1;
-                } else {
-                    st.ok += 1;
-                }
             } else {
                 f[i] = 0;
                 fx[i] = -1;
-                st.failed += 1;
             }
         }
     }
+    // the words in use end at `in_use` (see PhaseStat)
+    let mut in_use = PHASE_WORDS;
+    let n = parse_phase(&f, &fx, out, &mut in_use);
+    st.biw_ok = n.is_some();
+    for &x in &fx[..in_use] {
+        match x {
+            0 => st.ok += 1,
+            x if x > 0 => st.fixed += 1,
+            _ => st.failed += 1,
+        }
+    }
+    n.unwrap_or(0)
+}
+
+/// The pages of one phase from its repaired words (`fx[i]`: bits repaired, -1 for a word beyond repair). None: no block information word.
+/// `in_use` is set to the end of the words the phase uses.
+fn parse_phase(f: &[u32; PHASE_WORDS], fx: &[i32; PHASE_WORDS], out: &mut [Page], in_use: &mut usize) -> Option<usize> {
     let mut count = 0;
     if fx[0] < 0 || f[0] == 0 || f[0] == 0x1F_FFFF || !check_ok(f[0]) {
-        return 0;
+        return None;
     }
-    st.biw_ok = true;
     let aoff = ((f[0] >> 8) & 3) as usize + 1;
     let voff = ((f[0] >> 10) & 0x3F) as usize;
     if voff < aoff || voff >= PHASE_WORDS {
-        return 0;
+        return Some(0);
     }
+    // the BIW, the addresses and their vectors; each message below extends this
+    let mut end = (2 * voff - aoff).min(PHASE_WORDS);
     let (mut i, mut j) = (aoff, voff);
     while i < voff && j < PHASE_WORDS {
         let a = f[i];
@@ -310,6 +325,7 @@ pub fn decode_phase(bits: &[u8], out: &mut [Page], st: &mut PhaseStat) -> usize 
             } else {
                 (f[mw1], fx[mw1], mw1 + 1, (mw1 + len - 1).min(PHASE_WORDS - 1))
             };
+            end = end.max(t2 + 1);
             if vtype == 0 {
                 m.mtype = T_SECURE;
                 m.set_text(b"secure, not shown");
@@ -347,6 +363,7 @@ pub fn decode_phase(bits: &[u8], out: &mut [Page], st: &mut PhaseStat) -> usize 
             // 4-bit groups running across word boundaries, after skipping 2 bits (10 for numbered numeric); 12 is filler. A long address starts
             // with the second vector word and then takes e words from the start word.
             let cnt = ((viw >> 14) & 7) as usize + 1;
+            end = end.max((mw1 + cnt - usize::from(long_addr)).min(PHASE_WORDS));
             let mut nb = Bits::new();
             let mut skip = if vtype == 7 { 10 } else { 2 };
             let mut feed = |nb: &mut Bits, w: u32| {
@@ -394,9 +411,10 @@ pub fn decode_phase(bits: &[u8], out: &mut [Page], st: &mut PhaseStat) -> usize 
                 continue;
             }
             let t2 = (if long_addr { mw1 + len - 2 } else { mw1 + len - 1 }).min(PHASE_WORDS - 1);
+            end = end.max(t2 + 1);
             let pre: &[u8] = if vtype == 6 { b"binary, hex:" } else { b"short instruction, hex:" };
             tmp[..pre.len()].copy_from_slice(pre);
-            let (n, dmg) = hex_words(&f, &fx, mw1, t2, &mut tmp, pre.len());
+            let (n, dmg) = hex_words(f, fx, mw1, t2, &mut tmp, pre.len());
             for w in mw1..=t2 {
                 if fx[w] > 0 {
                     fixed_bits += fx[w];
@@ -412,5 +430,41 @@ pub fn decode_phase(bits: &[u8], out: &mut [Page], st: &mut PhaseStat) -> usize 
             count += 1;
         }
     }
-    count
+    *in_use = end;
+    Some(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bch::encode_word;
+
+    /// `f` with the check nibble that makes `check_ok` pass.
+    fn checked(f: u32) -> u32 {
+        (0..16).map(|c| (f & !0xF) | c).find(|&w| check_ok(w)).unwrap()
+    }
+
+    #[test]
+    fn fill_after_the_messages_is_not_counted() {
+        // BIW (addresses from word 1, vectors from word 2), one short address, its numeric vector (message in word 3, one word), the
+        // message; the rest of the phase is an idle pattern that is no code word
+        let mut raw = [0x9999_9999u32; PHASE_WORDS];
+        let words = [checked(2 << 10), 0x8000 + 1234, checked((3 << 7) | (3 << 4)), 0x0_1234 << 2];
+        for (r, &w) in raw.iter_mut().zip(&words) {
+            *r = encode_word(rev21(w));
+        }
+        let mut bits = vec![0u8; PHASE_BITS];
+        for (i, &w) in raw.iter().enumerate() {
+            for j in 0..32 {
+                bits[(i / 8) * 256 + j * 8 + i % 8] = ((w >> (31 - j)) & 1) as u8;
+            }
+        }
+        let mut pages = [Page::new(0); 4];
+        let mut st = PhaseStat::default();
+        let n = decode_phase(&bits, &mut pages, &mut st);
+        assert_eq!(n, 1);
+        assert_eq!(pages[0].address, 1234);
+        assert!(st.biw_ok);
+        assert_eq!((st.ok, st.fixed, st.failed), (4, 0, 0));
+    }
 }

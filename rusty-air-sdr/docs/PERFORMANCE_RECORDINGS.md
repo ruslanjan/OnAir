@@ -18,12 +18,13 @@ The recordings are not in this repository; `tools/perf_curves/recordings.py` dow
   a large number says that the receiver leans on something only its own test signal has.
 - A recording is short and holds what it holds: a handful of messages, often of different strength. The
   curves have steps, and a 50 % point from under ten decodes is good to a few dB.
-- 28 recordings measured; 0 more decode but give no curve; 20 recordings of signals that the app has a mode for gave nothing to count.
+- 31 recordings measured; 0 more decode but give no curve; 17 recordings of signals that the app has a mode for gave nothing to count.
 
 ## Thresholds
 
 | Recording | Mode | Decodes | Own SNR, dB | 50 %, dB | 90 %, dB | Test signal 50 %, dB | Against the test signal, dB | Notes |
 |---|---|---:|---:|---:|---:|---:|---:|---|
+| 5G NR 10 MHz | 5G NR cells (`nr`) | 1 | 32.3 | -8.3 | -3.6 |  |  | only 1 decode in the recording |
 | AIS | AIS (`ais`) | 7 | 58.4 | 10.5 | 16.4 | 4.3 | +6.2 |  |
 | APRS 145.070 MHz | APRS (`aprs`) | 4 | 34.4 | 3.2 | 5.5 | 4.4 | -1.2 |  |
 | Bluetooth LE | Bluetooth LE (`bluetooth_le`) | 1305 | 24.2 | 17.4 | 23.6 | 4.1 |  | the recording is 1250 kHz wide, the mode takes 2000 kHz: the SNR is not comparable with the test signal's; the recording is close to the threshold already: its own noise counts, and that estimate is rough |
@@ -37,6 +38,7 @@ The recordings are not in this repository; `tools/perf_curves/recordings.py` dow
 | FLEX 929.613 MHz | FLEX (`flex`) | 45 | 50.5 | 7.4 | 26.7 | 0.3 | +7.1 |  |
 | GOES-17 CDA | GOES CDA (`goes_cda`) | 210 | 6.1 | 2.8 | 3.4 | 2.3 | +0.5 | the recording is close to the threshold already: its own noise counts, and that estimate is rough |
 | GOES-17 HRIT | GOES HRIT (`goes_hrit`) | 5 |  | 4.7 | 8.5 | -1.6 | +6.3 | own noise of the recording not visible: the SNR is of the added noise alone |
+| GSM BCCH | GSM-R (`gsmr`) | 1 |  | -6.0 | -2.8 |  |  | the recording is 300 kHz wide, the mode takes 4800 kHz: the SNR is not comparable with the test signal's; own noise of the recording not visible: the SNR is of the added noise alone; only 1 decode in the recording |
 | Inmarsat Aero 10500 | Inmarsat Aero (`inmarsat_aero`) | 3 |  | -21.5 | -19.5 | -11.0 |  | the recording is 48 kHz wide, the mode takes 1200 kHz: the SNR is not comparable with the test signal's; own noise of the recording not visible: the SNR is of the added noise alone; only 3 decodes in the recording |
 | Link-11 CLEW | Link 11 CLEW (`link_11_clew`) | 27 | 49.0 | 2.9 | 10.8 | 8.6 | -5.7 | scored by the number of decodes |
 | NB-IoT | NB-IoT cells (`nbiot`) | 1 | 20.7 | -15.0 | -14.2 |  |  | only 1 decode in the recording |
@@ -50,6 +52,7 @@ The recordings are not in this repository; `tools/perf_curves/recordings.py` dow
 | SSTV Scottie 1 | SSTV (`sstv`) | 1 | 79.1 | 21.5 | 26.4 | 2.8 |  | the recording lost samples every few seconds, and the decode counted is its one picture in one piece: the SNR is not comparable with the test signal's; only 1 decode in the recording |
 | TETRA | TETRA (`tetra`) | 12 |  | 1.5 | 3.4 | 0.3 | +1.2 | own noise of the recording not visible: the SNR is of the added noise alone |
 | TETRAPOL | TETRAPOL (`tetrapol`) | 23 | 35.0 | 10.2 | 12.5 | 5.8 | +4.4 |  |
+| UMTS | UMTS cells (`umts`) | 1 |  | -10.5 | -9.4 |  |  | own noise of the recording not visible: the SNR is of the added noise alone; only 1 decode in the recording |
 | VDL2 | VDL2 (`vdl2`) | 17 | 20.9 | 5.6 | 11.9 | -8.3 |  | the recording is 48 kHz wide, the mode takes 400 kHz: the SNR is not comparable with the test signal's |
 | Wi-Fi | Wi-Fi networks (`wi_fi_networks`) | 26 | 18.2 | 10.3 | 17.1 | -4.0 |  | the recording is 18000 kHz wide, the mode takes 20000 kHz: the SNR is not comparable with the test signal's |
 
@@ -66,7 +69,6 @@ and make no decodes.
 | Gqrx_20180224_175841_162476000.wav.zip | DMR (`dmr`) | searching |
 | AM_HD_Radio_iBiquity.zip | HD Radio (`hd_radio`) | searching (an AM-band HD Radio signal; the receiver is made for the FM band) |
 | DVB-C.zip | DVB-C (`dvb_c`) | half a second of signal: the equaliser does not converge in that time |
-| GSM_downlink_BCCH.zip | GSM-R (`gsmr`) | no cell found |
 | Inmarsat-C_TDM_EGC_IQ.zip | Inmarsat-C (`inmarsat_c`) | frames decode (station and frame number shown), but the recording holds no message to count |
 | E084_radiosonde_raw.zip | Radiosonde (`radiosonde`) | searching (not a sonde type that the receiver knows) |
 | 13.56MHz_RFID_roomlock.zip | NFC / RFID 13.56 MHz (`nfc_rfid_13_56_mhz`) | no frame |
@@ -74,8 +76,6 @@ and make no decodes.
 | Vor_IQ.zip | VOR (`vor`) | a radial is shown; the receiver gives a reading, not decodes to count |
 | W-Mbus_Mode_S_68b.zip | Wireless M-Bus (meters) (`wireless_m_bus_meters`) | no telegram from the one burst of the recording |
 | BLE_AndroidTV.zip | Bluetooth LE (`bluetooth_le`) | no packet (250 kS/s is too narrow for the 1 MHz signal) |
-| UMTS_O2_5_downlink.zip | UMTS cells (`umts`) | no cell found |
-| NR_OR_10_downlink.zip | 5G NR cells (`nr`) | no cell found |
 | PAL.zip | Analog TV (`analog_tv`) | the standard is recognised; a picture, not decodes to count |
 | SECAM.zip | Analog TV (`analog_tv`) | the standard is recognised; a picture, not decodes to count |
 | Ggak_l2_baseband.zip | Arktika-M GGAK (`arktika_m_ggak`) | no frame |

@@ -4,11 +4,14 @@
 //!
 //!   cargo run --profile ci -p rusty-air-sdr-modes --no-default-features --example acars_sens -- \
 //!       [--snr FROM:TO:STEP] [--seconds N] [--seeds N] [--offset HZ] [--ppm N] [--noise-only 1]
+//!       [--tail SECONDS]
 //!
 //! The SNR is the power of the signal while it is on over the noise in 8 kHz (as `perf_curves` and
 //! docs/PERFORMANCE.md count it). "wrong" counts blocks that came out but were not sent like that;
 //! "bits_repaired" is the share of the bits of the good blocks that the decoder turned (near the raw bit
-//! error rate of the demodulator when most blocks decode).
+//! error rate of the demodulator when most blocks decode). `--tail` is how long the carrier stays after the
+//! DEL that ends a block, its 3 ms fall included (6 ms by default; transmitters on the air may key off
+//! right after the DEL).
 
 use rusty_air_sdr_core::{Complex32, Decode, Generator, Receiver, RxOutput};
 use rusty_air_sdr_modes::acars::{AcarsGen, AcarsReceiver, GenOptions};
@@ -50,6 +53,7 @@ fn main() {
     let seeds = num("--seeds", 4.0) as u64;
     let (offset, ppm) = (num("--offset", 0.0), num("--ppm", 0.0));
     let noise_only = num("--noise-only", 0.0) > 0.0;
+    let tail_s = num("--tail", 0.006);
     let range = arg("--snr").unwrap_or_else(|| "4:12:1".into());
     let r: Vec<f64> = range.split(':').filter_map(|v| v.parse().ok()).collect();
     let (from, to, step) = (r[0], *r.get(1).unwrap_or(&r[0]), *r.get(2).unwrap_or(&1.0));
@@ -63,6 +67,7 @@ fn main() {
                 seed,
                 freq_hz: offset,
                 sro_ppm: ppm,
+                tail_s,
                 ..Default::default()
             };
             let (amp, depth) = (opt.amp as f64, opt.depth as f64);

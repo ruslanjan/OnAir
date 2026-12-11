@@ -29,3 +29,27 @@ fn coding_round_trips() {
     // the SCH only carries T3' (multiple of 10 + 1)
     assert_eq!(f % 51, 1 + 10 * ((123_456 % 51 - 1) / 10));
 }
+
+#[test]
+fn fcch_among_fill_that_looks_like_a_carrier() {
+    // a strong carrier 10 kHz off: random bursts, one frequency burst, and a long stretch of the bit pattern 0011
+    // (the phase turns back and forth: nearly a tone at the carrier, 67.7 kHz below the FCCH tone)
+    let mut rng = crate::util::Rng::new(4);
+    let mut x = Vec::new();
+    let mut burst = |bits: Vec<u8>| x.extend(gmsk_burst(&bits, SPS));
+    for part in 0..6 {
+        match part {
+            2 => burst(vec![0; 148]),
+            4 => burst((0..600).map(|i| (i / 2 % 2) as u8).collect()),
+            _ => burst((0..148).map(|_| (rng.next_u32() & 1) as u8).collect()),
+        }
+    }
+    let w = 2.0 * PI * 10e3 / STREAM_RATE;
+    for (n, v) in x.iter_mut().enumerate() {
+        let ph = w * n as f64;
+        *v *= Complex32::new(ph.cos() as f32, ph.sin() as f32);
+    }
+    let h = find_fcch(&x);
+    assert_eq!(h.len(), 1, "{h:?}");
+    assert!((h[0].freq_err_hz - 10e3).abs() < 300.0, "{h:?}");
+}
