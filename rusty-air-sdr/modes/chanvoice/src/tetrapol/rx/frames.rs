@@ -111,10 +111,21 @@ impl TetrapolRx {
     }
 
     pub(super) fn on_frame(&mut self, at: usize) {
-        let raw = &self.raw[at..at + FRAME_BITS];
-        let bits = frame_bits152(raw, self.invert);
+        let mut raw = [0u8; FRAME_BITS];
+        raw.copy_from_slice(&self.raw[at..at + FRAME_BITS]);
         let mut rel = [0f32; DATA_BITS];
         rel.copy_from_slice(&self.rel[at + HDR_BITS..at + FRAME_BITS]);
+        // the decisions through the intersymbol interference, with a few symbols on each side for the search to start
+        let (lo, hi) = (
+            at.saturating_sub(4),
+            (at + FRAME_BITS + 4).min(self.soft.len()),
+        );
+        if let Some((b, r)) = mlse::equalise(&self.soft[lo..hi]) {
+            // the same convention as `raw`: 1 for a space; `frame_bits152` applies the polarity
+            raw.copy_from_slice(&b[at - lo..at - lo + FRAME_BITS]);
+            rel.copy_from_slice(&r[at - lo + HDR_BITS..at - lo + FRAME_BITS]);
+        }
+        let bits = frame_bits152(&raw, self.invert);
         if self.sync == 1 {
             self.cand_frames += 1;
             self.detect(&bits, &rel);
@@ -240,6 +251,7 @@ impl TetrapolRx {
         if keep > 4096 {
             self.raw.drain(..keep);
             self.rel.drain(..keep);
+            self.soft.drain(..keep);
             if self.sync == 0 {
                 self.scan -= keep;
                 self.frame_at = 0;
@@ -270,6 +282,7 @@ impl TetrapolRx {
                 err = 0.0;
             }
             self.raw.push(u8::from(s < 0.0));
+            self.soft.push(if s.is_finite() { s } else { 0.0 });
             let a = if s.is_finite() { s.abs() } else { 0.0 };
             self.rel.push(a);
             self.soft_abs += 0.002 * (a - self.soft_abs);

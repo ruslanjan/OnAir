@@ -81,6 +81,10 @@ impl Rng {
 struct Items {
     decodes: HashMap<String, usize>,
     words: HashMap<String, usize>,
+    /// For each decode: the sample at the end of the block in which it first came (`at`).
+    first_at: HashMap<String, usize>,
+    /// Samples fed so far.
+    at: usize,
 }
 
 /// Units that mark the number before them as a measured value.
@@ -115,7 +119,9 @@ fn key(summary: &str) -> String {
 impl Items {
     fn add(&mut self, out: &RxOutput) {
         for d in &out.decodes {
-            *self.decodes.entry(key(&d.summary)).or_default() += 1;
+            let k = key(&d.summary);
+            self.first_at.entry(k.clone()).or_insert(self.at);
+            *self.decodes.entry(k).or_default() += 1;
         }
         for t in &out.text {
             for w in t.text.split_whitespace().filter(|w| w.len() >= 2) {
@@ -169,6 +175,7 @@ impl Rx {
     fn feed(&mut self, iq: &[Complex32], items: &mut Items) {
         let mut out = RxOutput::default();
         self.rx.process(iq, &mut out);
+        items.at += iq.len();
         items.add(&out);
         if self.slots {
             let start = Instant::now();
@@ -460,6 +467,8 @@ fn measure_inner(def: &ModeDef, opts: &Opts, rec: Option<&Recording>) -> Value {
         json!({
             "basis": if by_count { "count" } else { "matched" },
             "noise_width_hz": width, "cut_short": cut_short, "items": bench.names, "coarse": rows(&coarse), "points": rows(&fine),
+            // where in the signal each item first decoded (samples), for the level of each message of a recording
+            "item_at": bench.names.iter().map(|n| clean.first_at.get(n).copied()).collect::<Vec<_>>(),
             "total_cpu_secs": started.elapsed().as_secs_f64(),
         }),
     )
