@@ -268,16 +268,26 @@ fn a_poor_slicer_alone_is_not_believed() {
     };
     let mut rx = AprsReceiver::new();
     let mut out = RxOutput::default();
-    rx.offer(&frame(0), false, &mut out);
-    assert!(out.decodes.is_empty());
-    rx.offer(&frame(1), true, &mut out);
+    let s = 48_000; // a second between the transmissions
+    rx.offer(&frame(0), false, s, &mut out);
+    rx.offer(&frame(1), true, 2 * s, &mut out);
+    assert!(out.decodes.is_empty(), "one slicer that was not sure");
+    rx.offer(&frame(0), false, 3 * s, &mut out);
     assert_eq!(out.decodes.len(), 1, "a sure slicer is believed alone");
-    rx.offer(&frame(0), false, &mut out);
+    rx.offer(&frame(0), false, 3 * s + 20, &mut out);
+    rx.offer(&frame(2), true, 4 * s, &mut out);
     assert_eq!(out.decodes.len(), 2, "two slicers with the same frame");
-    rx.offer(&frame(0), true, &mut out);
-    rx.offer(&frame(1), false, &mut out);
-    assert_eq!(out.decodes.len(), 2, "each frame once");
-    assert_eq!(rx.status().decodes, 2);
+    // one transmission is one frame: the one that the most slicers give
+    rx.offer(&frame(3), true, 4 * s + 10, &mut out);
+    rx.offer(&frame(3), false, 4 * s + 30, &mut out);
+    rx.offer(&frame(4), true, 5 * s, &mut out);
+    assert_eq!(out.decodes.len(), 3);
+    assert!(
+        out.decodes[2].summary.starts_with(FRAMES[3].from),
+        "{}",
+        out.decodes[2].summary
+    );
+    assert_eq!(rx.status().decodes, 3);
 }
 
 #[test]

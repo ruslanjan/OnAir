@@ -12,6 +12,7 @@
 //! parsed; the frame and APRS layers are `rusty_air_sdr_ax25` too.
 //! Carrier, noise floor and SNR come from 20 ms power blocks.
 
+use super::accept::Votes;
 use super::demod::AUDIO_RATE;
 use super::front::{Afc, BRANCHES, Front};
 use rusty_air_sdr_ax25::aprs::{self, Info, TYPE_NAMES};
@@ -24,7 +25,6 @@ use std::collections::VecDeque;
 
 const BLOCK: usize = 960; // 20 ms
 const NOISE_BLOCKS: usize = 250; // 5 s
-const DUP_WINDOW: u64 = (0.25 * AUDIO_RATE) as u64;
 const LOCK_SAMPLES: u64 = (10.0 * AUDIO_RATE) as u64;
 
 /// The APRS receiver.
@@ -34,9 +34,8 @@ pub struct AprsReceiver {
     fronts: Vec<Front>,
     filt: Vec<Complex32>,
     late: Vec<Complex32>,
-    found: Vec<(Vec<u8>, bool)>,
-    recent: VecDeque<(u64, u64)>, // (hash, sample)
-    unsure: VecDeque<(u64, u64)>, // (hash, sample)
+    found: Vec<(u64, Vec<u8>, bool)>, // (sample, frame, sure)
+    votes: Votes,
     n: u64,
     // level, carrier
     blk_sum: f64,
@@ -67,8 +66,7 @@ impl AprsReceiver {
             filt: Vec::new(),
             late: Vec::new(),
             found: Vec::new(),
-            recent: VecDeque::new(),
-            unsure: VecDeque::new(),
+            votes: Votes::default(),
             n: 0,
             blk_sum: 0.0,
             blk_n: 0,
@@ -118,36 +116,8 @@ impl AprsReceiver {
         }
     }
 
-    fn hash(d: &[u8]) -> u64 {
-        d.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
-            (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
-        })
-    }
-
-    /// A frame with a good FCS. A damaged frame passes the 16-bit FCS once in
-    /// 65536, and it is the slicers that fare badly on this signal that offer
-    /// the badly damaged ones. So a frame counts when its slicer was sure of
-    /// it (few weak decisions, `demod.rs`), or when a second slicer gives the
-    /// same frame.
-    fn on_frame(&mut self, bytes: &[u8], sure: bool, out: &mut RxOutput) {
-        let h = Self::hash(bytes);
-        let n = self.n;
-        for list in [&mut self.recent, &mut self.unsure] {
-            while list
-                .front()
-                .is_some_and(|&(_, t)| n.saturating_sub(t) > DUP_WINDOW)
-            {
-                list.pop_front();
-            }
-        }
-        if self.recent.iter().any(|&(x, _)| x == h) {
-            return;
-        }
-        if !sure && !self.unsure.iter().any(|&(x, _)| x == h) {
-            self.unsure.push_back((h, n));
-            return;
-        }
-        self.recent.push_back((h, self.n));
+    /// A frame that is believed (`accept.rs`): its line, or a count when it is not AX.25.
+    fn on_frame(&mut self, bytes: &[u8], out: &mut RxOutput) {
         match describe(bytes) {
             Some(d) => {
                 out.decodes.push(d);
@@ -161,9 +131,11 @@ impl AprsReceiver {
 
 #[cfg(test)]
 impl AprsReceiver {
-    /// A frame with a good FCS from a slicer that was sure of it or not.
-    pub(super) fn offer(&mut self, bytes: &[u8], sure: bool, out: &mut RxOutput) {
-        self.on_frame(bytes, sure, out);
+    /// A frame with a good FCS at sample `t` from a slicer that was sure of it or not.
+    pub(super) fn offer(&mut self, bytes: &[u8], sure: bool, t: u64, out: &mut RxOutput) {
+        if let Some(f) = self.votes.report(bytes, sure, t) {
+            self.on_frame(&f, out);
+        }
     }
 }
 
@@ -323,8 +295,11 @@ impl Receiver for AprsReceiver {
                 late.push(old);
             }
             self.chan.process_in_place(&mut filt);
+            let n0 = self.n;
             for fr in &mut self.fronts {
-                fr.process(&late, |f, sure| found.push((f.to_vec(), sure)));
+                fr.process(&late, |f, sure, i| {
+                    found.push((n0 + i as u64, f.to_vec(), sure))
+                });
             }
             for &y in &filt {
                 self.blk_sum += y.norm_sqr() as f64;
@@ -336,8 +311,15 @@ impl Receiver for AprsReceiver {
                 self.block_end();
                 self.afc.block_end(self.carrier);
             }
-            for (f, sure) in found.drain(..) {
-                self.on_frame(&f, sure, out);
+            // in the order of time, whatever branch gave them
+            found.sort_by_key(|f| f.0);
+            for (t, f, sure) in found.drain(..) {
+                if let Some(done) = self.votes.report(&f, sure, t) {
+                    self.on_frame(&done, out);
+                }
+            }
+            if let Some(done) = self.votes.tick(self.n) {
+                self.on_frame(&done, out);
             }
         }
         self.late = late;

@@ -79,15 +79,16 @@ impl Front {
         self.afsk.iter().any(|a| a.busy())
     }
 
-    /// A block of channel samples; `frame` gets every frame with a good FCS
-    /// and whether its slicer was sure of it (see `demod.rs`).
-    pub fn process(&mut self, x: &[Complex32], mut frame: impl FnMut(&[u8], bool)) {
+    /// A block of channel samples; `frame` gets every frame with a good FCS,
+    /// whether its slicer was sure of it (see `demod.rs`) and the index of
+    /// the sample that ended it.
+    pub fn process(&mut self, x: &[Complex32], mut frame: impl FnMut(&[u8], bool, usize)) {
         let mut buf = std::mem::take(&mut self.buf);
         buf.clear();
         buf.extend_from_slice(x);
         self.chan.process_in_place(&mut buf);
         let k = AUDIO_RATE as f32 / (2.0 * PI * DEV_HZ);
-        for &y in &buf {
+        for (i, &y) in buf.iter().enumerate() {
             let d = y * self.prev.conj();
             self.prev = y;
             let r = d.norm();
@@ -99,7 +100,7 @@ impl Front {
             let a = (d.im.atan2(d.re) * k).clamp(-CLIP, CLIP) * w;
             let a = self.dc.process_sample(if a.is_finite() { a } else { 0.0 });
             for dm in &mut self.afsk {
-                dm.sample(a, &mut frame);
+                dm.sample(a, |f, sure| frame(f, sure, i));
             }
         }
         self.buf = buf;
