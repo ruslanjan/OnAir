@@ -16,6 +16,8 @@
 //! probabilities with a reject option ("unknown").
 //!
 //! [`find_regions`] lists the signals of a span, strongest first.
+//! [`identify_at`] / [`identify_all`] are the one way every caller (the
+//! identifier panel, the scan) names a signal of a radio's span.
 //! `identify` is a pure function; the panel runs it on the worker thread.
 
 pub mod known;
@@ -30,6 +32,7 @@ mod features;
 mod identify;
 mod psd;
 mod score;
+mod signal;
 mod text;
 mod verify;
 
@@ -42,6 +45,7 @@ use identify::identify_impl;
 pub use psd::capture_seconds;
 use psd::{find_line, kmeans, lin, median, power_spec, psd, quantile, rate_line};
 use score::{calibrate, score};
+pub use signal::{identify_all, identify_at, identify_region, identify_signal};
 use text::{headline, summary};
 pub use text::{hz_text, rate_text, to_text};
 pub use verify::{MAX_TRIES, identify_verified, verify};
@@ -198,6 +202,8 @@ struct Psd {
     db: Vec<f64>,
     bin_hz: f64,
     floor_db: f64,
+    /// The floor inside the radio's passband (finding signals in a span).
+    band_floor_db: f64,
 }
 
 // ---------------------------------------------------------------- the steps

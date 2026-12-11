@@ -248,15 +248,44 @@ pub(super) fn psd(x: &[Complex32], fs: f64, want_bin: f64) -> Psd {
     let dbv: Vec<f64> = (0..size)
         .map(|i| db(acc[(i + size / 2) % size] / segs / (ws * ws)))
         .collect();
-    // the floor: the 10th percentile of the inner 92 % of the bins (the
-    // edges may be the roll-off of the radio's filter)
+    // the floor of the measurements: the 10th percentile of the inner 92 %
+    // of the bins (the edges may be the roll-off of the radio's filter)
     let e = size / 25;
     let floor_db = quantile(&dbv[e..size - e], 0.10);
+    let band_floor_db = passband_floor(&dbv);
     Psd {
         db: dbv,
         bin_hz: fs / size as f64,
         floor_db,
+        band_floor_db,
     }
+}
+
+/// The noise floor of a radio's span for [`Psd::regions`]: the 10th
+/// percentile of the bins inside the radio's passband. The inner 92 % of
+/// the span is not enough: a 5 Msps capture of
+/// a radio with a 3.6 MHz filter has a quarter of its bins 17 dB down, the
+/// floor came from them, and the whole passband was one "signal". The
+/// passband is found from the edges inwards on a coarse level (the median
+/// of blocks of 1/64 of the span, so narrow signals do not count): a block
+/// 6 dB under the level of the middle half is roll-off, up to a quarter of
+/// the span on each side. (Not for the measurements of one signal: a test
+/// signal that fills its capture would lose its skirts from the floor.)
+fn passband_floor(dbv: &[f64]) -> f64 {
+    let n = dbv.len();
+    let e = n / 25;
+    let bw = (n / 64).max(4);
+    let nb = n / bw;
+    let lvl: Vec<f64> = (0..nb)
+        .map(|b| median(&dbv[b * bw..(b + 1) * bw]))
+        .collect();
+    let mid = median(&lvl[nb / 4..3 * nb / 4]);
+    let low = |b: &usize| lvl[*b] < mid - 6.0;
+    let left = (0..nb / 4).take_while(low).count();
+    let right = (0..nb / 4).map(|k| nb - 1 - k).take_while(low).count();
+    let lo = (left * bw).max(e);
+    let hi = (n - right * bw).min(n - e);
+    quantile(&dbv[lo..hi], 0.10)
 }
 
 impl Psd {
@@ -292,6 +321,16 @@ impl Psd {
 
     /// Runs of bins above floor + thr (3-bin smoothed), joined over small gaps.
     pub(super) fn regions(&self, thr_db: f64) -> Vec<Region> {
+        self.regions_over(self.floor_db, thr_db)
+    }
+
+    /// [`Psd::regions`] of a radio's span: over the floor inside the
+    /// radio's passband ([`passband_floor`]).
+    pub(super) fn span_regions(&self, thr_db: f64) -> Vec<Region> {
+        self.regions_over(self.band_floor_db, thr_db)
+    }
+
+    fn regions_over(&self, floor_db: f64, thr_db: f64) -> Vec<Region> {
         let n = self.db.len();
         let sm: Vec<f64> = (0..n)
             .map(|i| {
@@ -300,7 +339,7 @@ impl Psd {
                 db((a..=b).map(|j| lin(self.db[j])).sum::<f64>() / (b - a + 1) as f64)
             })
             .collect();
-        let on: Vec<bool> = sm.iter().map(|&v| v > self.floor_db + thr_db).collect();
+        let on: Vec<bool> = sm.iter().map(|&v| v > floor_db + thr_db).collect();
         let mut out = Vec::new();
         let mut i = 0;
         // skip the outer 4 % (the resampler's roll-off)
@@ -322,7 +361,7 @@ impl Psd {
                 }
                 i += 1;
             }
-            let fl = lin(self.floor_db);
+            let fl = lin(floor_db);
             let p: f64 = (a..=b).map(|j| (lin(self.db[j]) - fl).max(0.0)).sum();
             let peak = (a..=b).map(|j| self.db[j]).fold(f64::MIN, f64::max);
             let c: f64 = (a..=b)
@@ -334,7 +373,7 @@ impl Psd {
                 hi_hz: self.hz(b) + self.bin_hz / 2.0,
                 centre_hz: c,
                 bw_hz: (b - a + 1) as f64 * self.bin_hz,
-                snr_db: peak - self.floor_db,
+                snr_db: peak - floor_db,
                 power_db: db(p),
             });
         }
