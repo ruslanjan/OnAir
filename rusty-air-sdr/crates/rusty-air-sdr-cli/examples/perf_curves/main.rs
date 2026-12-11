@@ -18,6 +18,7 @@
 //! cargo run --profile ci -p rusty-air-sdr-cli --example perf_curves -- --modes ais,adsb,pocsag
 //! ```
 
+mod recorded;
 mod sweep;
 
 use rusty_air_sdr_modes::registry;
@@ -42,13 +43,17 @@ pub struct Opts {
     pub mode_secs: f64,
     /// Only classify the modes (clean run), no sweep.
     pub probe_only: bool,
+    /// A list of recordings to sweep instead of the test signals (see `recorded`).
+    recordings: Option<String>,
 }
 
 fn usage() -> ! {
     eprintln!(
         "perf_curves [--modes a,b,..] [--skip a,b,..] [--out FILE] [--jobs N] [--trials N]\n\
          \x20           [--cpu-budget SECONDS] [--max-secs SECONDS] [--mode-secs SECONDS] [--probe]\n\
+         \x20           [--recordings LIST]\n\
          Decode fraction against SNR for each mode with a test signal, as JSON lines.\n\
+         --recordings: sweep recordings instead (lines of mode<TAB>file.cf32<TAB>label<TAB>power<TAB>SNR).\n\
          {}",
         rusty_air_sdr_core::ATTRIBUTION
     );
@@ -66,6 +71,7 @@ fn parse_args() -> Opts {
         max_secs: 240.0,
         mode_secs: 300.0,
         probe_only: false,
+        recordings: None,
     };
     let list = |s: String| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
     let mut it = std::env::args().skip(1);
@@ -81,6 +87,7 @@ fn parse_args() -> Opts {
             "--max-secs" => o.max_secs = val().parse().unwrap_or_else(|_| usage()),
             "--mode-secs" => o.mode_secs = val().parse().unwrap_or_else(|_| usage()),
             "--probe" => o.probe_only = true,
+            "--recordings" => o.recordings = Some(val()),
             _ => usage(),
         }
     }
@@ -114,17 +121,33 @@ fn main() {
         },
         None => Box::new(std::io::stdout()),
     });
+    // the work: each mode with its test signal, or each recording with its mode
+    let mut work: Vec<(&rusty_air_sdr_core::ModeDef, Option<recorded::Recording>)> = defs.iter().map(|d| (*d, None)).collect();
+    if let Some(list) = &opts.recordings {
+        let recs = recorded::read_list(list).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1);
+        });
+        work.clear();
+        for r in recs {
+            match defs.iter().find(|d| d.info.id.0 == r.mode) {
+                Some(d) => work.push((*d, Some(r))),
+                None if registry::lookup(&r.mode).is_none() => eprintln!("unknown mode \"{}\" in {list}", r.mode),
+                None => {}
+            }
+        }
+    }
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     std::thread::scope(|s| {
-        for _ in 0..opts.jobs.min(defs.len().max(1)) {
+        for _ in 0..opts.jobs.min(work.len().max(1)) {
             s.spawn(|| {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(def) = defs.get(i) else { break };
-                    let line = sweep::measure(def, &opts);
+                    let Some((def, rec)) = work.get(i) else { break };
+                    let line = sweep::measure(def, &opts, rec.as_ref());
                     let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-                    eprintln!("[{n}/{}] {} {}", defs.len(), def.info.id.0, line["status"].as_str().unwrap_or(""));
+                    eprintln!("[{n}/{}] {} {}", work.len(), def.info.id.0, line["status"].as_str().unwrap_or(""));
                     if let Ok(mut w) = sink.lock() {
                         let _ = writeln!(w, "{line}");
                         let _ = w.flush();
