@@ -17,8 +17,8 @@ rustfft.workspace = true
 regex = "1.13"
 
 [dev-dependencies]
-# the engine test runs the P25 receiver
-rusty-air-sdr-modes = { workspace = true, features = ["digital-voice"] }
+# the engine tests run the P25 and MPT 1327 receivers; the grant tests the analog trunking ones
+rusty-air-sdr-modes = { workspace = true, features = ["digital-voice", "two-way"] }
 rusty-air-sdr-mode-dmr.workspace = true
 rusty-air-sdr-dsp.workspace = true
 

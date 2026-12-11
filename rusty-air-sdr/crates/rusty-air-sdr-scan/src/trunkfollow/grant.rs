@@ -57,8 +57,47 @@ fn flag(d: &Decode, key: &str, word: &str) -> bool {
     }
 }
 
+/// A number, or an address in the form a mode writes it: "TG 1234", an MPT 1327
+/// "prefix/ident" (prefix * 10000 + ident, so 20/400 is 200400), "ident 301", or
+/// an LTR "area-home-id" (the digits: 1-05-123 is 105123).
+fn address(v: &str) -> Option<i64> {
+    let v = v
+        .trim()
+        .trim_start_matches("TG ")
+        .trim_start_matches("ident ")
+        .trim();
+    if let Ok(n) = v.parse() {
+        return Some(n);
+    }
+    if let Some((p, i)) = v.split_once('/') {
+        let (p, i) = (p.trim().parse::<i64>().ok()?, i.trim().parse::<i64>().ok()?);
+        return (p >= 0 && (0..10_000).contains(&i)).then_some(p * 10_000 + i);
+    }
+    let parts: Vec<&str> = v.split('-').collect();
+    if parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return parts.concat().parse().ok();
+    }
+    None
+}
+
 fn int(d: &Decode, keys: &[&str]) -> Option<i64> {
-    field(d, keys).and_then(|v| v.trim_start_matches("TG ").trim().parse().ok())
+    field(d, keys).and_then(address)
+}
+
+/// True when the decode is a voice grant: `type` (or `kind`) says "grant", or
+/// an MPT 1327 GTC (go to channel) that is not for data.
+fn is_grant(d: &Decode, proto: Proto) -> bool {
+    let Some(t) = field(d, &["type", "kind"]) else {
+        return false;
+    };
+    t.to_ascii_lowercase().contains("grant")
+        || (proto == Proto::Mpt1327
+            && t == "GTC"
+            && !field(d, &["data"]).is_some_and(|v| matches!(v, "yes" | "true" | "1")))
 }
 
 /// A voice grant from a decode of a control channel mode: the first of
@@ -71,19 +110,35 @@ pub fn grant_from_decode(d: &Decode, plan: &ChannelPlan) -> Option<GrantEvent> {
 /// say `type` (or `kind`) "grant" and give a talkgroup. The frequency is the
 /// `freq_hz` (or `freq_mhz`) field, or comes from the channel plan: a P25
 /// channel "iden-number" (`channel_id` or `channel`), or a logical channel
-/// number. A decode that carries a second grant (a P25 grant update) gives
+/// number. MPT 1327 gives the called and calling address (`called`,
+/// `caller`), EDACS `gid` and `lid`, LTR the talkgroup "area-home-id" and the
+/// repeater number as `lcn`. A decode that carries a second grant (a P25 grant update) gives
 /// it with the suffix "2": `tg2`, `channel_id2`, `freq_hz2`.
 pub fn grants_from_decode(d: &Decode, plan: &ChannelPlan) -> Vec<GrantEvent> {
     let Some(proto) = proto_of_mode(d.mode.0) else {
         return Vec::new();
     };
-    if !field(d, &["type", "kind"]).is_some_and(|t| t.to_ascii_lowercase().contains("grant")) {
+    if !is_grant(d, proto) {
+        return Vec::new();
+    }
+    let digital = field(d, &["digital"]).is_some_and(|v| matches!(v, "yes" | "true" | "1"));
+    // EDACS ProVoice has no decoder here: such a call cannot be followed
+    if proto == Proto::Edacs && digital {
         return Vec::new();
     }
     let mut out = Vec::new();
     for sfx in ["", "2"] {
         let k = |name: &str| format!("{name}{sfx}");
-        let tg_keys = ["tg", "talkgroup", "destination", "dst", "gssi"].map(k);
+        let tg_keys = [
+            "tg",
+            "talkgroup",
+            "destination",
+            "dst",
+            "gssi",
+            "called",
+            "gid",
+        ]
+        .map(k);
         let Some(tg) = int(d, &tg_keys.each_ref().map(String::as_str)) else {
             continue;
         };
@@ -92,10 +147,19 @@ pub fn grants_from_decode(d: &Decode, plan: &ChannelPlan) -> Vec<GrantEvent> {
         let tdma = proto == Proto::P25p1
             && field(d, &[&k("tdma")]).is_some_and(|v| v.eq_ignore_ascii_case("yes"));
         let mut g = GrantEvent {
-            proto: if tdma { Proto::P25p2 } else { proto },
+            // a digital Motorola Type II call is APCO 25 (phase 1) voice
+            proto: if tdma {
+                Proto::P25p2
+            } else if proto == Proto::MotorolaTypeII && digital {
+                Proto::P25p1
+            } else {
+                proto
+            },
             tg,
             src: if first {
-                int(d, &["src", "source", "ssi"]).unwrap_or(-1)
+                int(d, &["src", "source", "ssi", "caller", "lid"])
+                    .filter(|s| *s >= 0)
+                    .unwrap_or(-1)
             } else {
                 -1
             },

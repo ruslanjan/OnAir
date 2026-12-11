@@ -137,6 +137,8 @@ pub struct Message {
     pub channel: i32,
     /// System identity (BCAST, MARK), -1 none.
     pub sys: i32,
+    /// GTC: the channel is for data (audio muted), not speech.
+    pub data: bool,
     pub cw: u64,
 }
 
@@ -231,10 +233,11 @@ pub fn decode_address(cw: u64) -> Option<Message> {
         m.called = Address::new(pfix, ident1);
         m.channel = f(24, 10) as i32;
         m.caller = Address::new(-1, f(34, 13) as i32);
+        m.data = f(23, 1) != 0;
         m.detail = format!(
             "go to channel {}, {}",
             m.channel,
-            if f(23, 1) != 0 {
+            if m.data {
                 "data (audio muted)"
             } else {
                 "speech"
