@@ -39,6 +39,14 @@ impl TetraReceiver {
         }
     }
 
+    /// The network of the cell for the decodes of a call ("MCC-MNC"): a call identifier means a call only inside it.
+    pub(super) fn with_network(&self, d: Decode) -> Decode {
+        match self.cell.sync {
+            Some(s) => d.field("network", format!("{}-{}", s.mcc, s.mnc)),
+            None => d,
+        }
+    }
+
     /// One decoded signalling block of timeslot `tn` (0: not known) at `now` seconds of input.
     pub(super) fn mac_block(&mut self, t1: &[u8], tn: usize, now: f64) {
         let mut nwrk = [Nwrk::default(); 4];
@@ -146,6 +154,7 @@ impl TetraReceiver {
             } else {
                 self.seen.remove(&format!("call {} 3", c.call_id));
             }
+            let d = self.with_network(d);
             self.emit_once(format!("call {} {}", c.call_id, c.kind), d);
         }
     }

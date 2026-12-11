@@ -208,6 +208,7 @@ impl TetraReceiver {
         if matches!(e, VoiceEvent::End { .. }) {
             self.voice_call = None;
         }
+        let d = self.with_network(d);
         self.decodes += 1;
         self.dirty = true;
         self.out.push(d);

@@ -162,3 +162,100 @@ fn the_names_the_other_voice_modes_give_the_two_ends() {
     assert_eq!(one(d("dstar").field("my", "SP5ABC").field("ur", "CQCQCQ")), got("SP5ABC", "CQCQCQ", false));
     assert_eq!(one(d("mpt1327_trunking").field("caller", "20/301").field("called", "20/400")), got("20/301", "20/400", false));
 }
+
+/// The decodes of a TETRA call in the order of the receiver: the signalling of a block comes before its voice, so the
+/// release comes before the end of the voice.
+fn tetra_call(p: &mut CallsPanel, t: u64, id: u32, network: &str) {
+    let d = |text: &str| tetra(text).field("call_id", id).field("network", network);
+    p.push(&[at(t, d("set-up").field("event", "set-up").field("encrypted", "no"))]);
+    p.push(&[at(t + 1, d("clear voice").field("timeslot", 2))]);
+    p.push(&[at(t + 8, d("release").field("event", "release").field("released", "yes"))]);
+    p.push(&[at(t + 9, d("end of voice").field("timeslot", 2).field("duration_s", "7.50").field("voice_frames", 125))]);
+}
+
+#[test]
+fn the_release_before_the_end_of_the_voice_is_one_call() {
+    let mut p = CallsPanel::default();
+    p.push(&[at(0, tetra("set-up").field("call_id", 9).field("event", "set-up"))]);
+    p.push(&[at(1, tetra("clear voice").field("timeslot", 2).field("call_id", 9))]);
+    p.push(&[at(8, tetra("release").field("call_id", 9).field("event", "release").field("released", "yes"))]);
+    let c = p.calls().next().unwrap();
+    assert_eq!((c.active, c.duration_s, c.end), (false, Some(8.0), End::Released(UNIX_EPOCH + Duration::from_secs(1_800_000_008))));
+    p.push(&[at(9, tetra("end of voice").field("timeslot", 2).field("duration_s", "7.50").field("voice_frames", 125).field("call_id", 9))]);
+    assert_eq!(p.len(), 1, "the end of the voice completes the released call");
+    let c = p.calls().next().unwrap();
+    assert_eq!((c.active, c.state(), c.duration_s, c.events, c.end), (false, "ended", Some(7.5), 4, End::Done));
+    // nothing more joins it: not a second end, not a late one of another call with the identifier
+    p.push(&[at(10, tetra("end of voice").field("timeslot", 2).field("duration_s", "1.00").field("voice_frames", 16).field("call_id", 9))]);
+    assert_eq!(p.len(), 2);
+    let mut p = CallsPanel::default();
+    p.push(&[at(0, tetra("set-up").field("call_id", 9).field("event", "set-up"))]);
+    p.push(&[at(2, tetra("release").field("call_id", 9).field("released", "yes"))]);
+    p.push(&[at(30, tetra("end of voice").field("timeslot", 2).field("duration_s", "3.00").field("voice_frames", 50).field("call_id", 9))]);
+    assert_eq!(p.len(), 2, "an end long after the release is not of that call");
+    assert_eq!(p.calls().next().unwrap().duration_s, Some(2.0));
+}
+
+#[test]
+fn a_call_identifier_is_a_call_only_once() {
+    // the network gives the identifier to the next call
+    let mut p = CallsPanel::default();
+    tetra_call(&mut p, 0, 7, "260-1");
+    tetra_call(&mut p, 15, 7, "260-1");
+    assert_eq!(p.len(), 2);
+    assert!(p.calls().all(|c| c.events == 4 && c.end == End::Done && c.duration_s == Some(7.5)));
+    // a new set-up while the call of before only went silent (its release was not heard)
+    let mut p = CallsPanel::default();
+    let setup = || tetra("set-up").field("call_id", 7).field("event", "set-up");
+    p.push(&[at(0, setup())]);
+    p.push(&[at(20, tetra("transmission").field("call_id", 7).field("event", "transmission"))]);
+    assert_eq!(p.len(), 1, "the call goes on");
+    p.push(&[at(30, setup())]);
+    assert_eq!(p.len(), 2, "a second set-up is a new call");
+    p.push(&[at(31, tetra("clear voice").field("timeslot", 1).field("call_id", 7))]);
+    assert_eq!(p.calls().map(|c| c.events).collect::<Vec<_>>(), [2, 2], "and its voice belongs to it");
+    // the voice came first (late entry), the set-up of the same call after it
+    let mut p = CallsPanel::default();
+    p.push(&[at(0, tetra("clear voice").field("timeslot", 1).field("call_id", 7))]);
+    p.push(&[at(1, setup())]);
+    assert_eq!(p.len(), 1);
+    // an event long after the last one is not of that call
+    p.push(&[at(200, tetra("transmission").field("call_id", 7))]);
+    assert_eq!(p.len(), 2);
+    // the same identifier in another network
+    let mut p = CallsPanel::default();
+    p.push(&[at(0, tetra("clear voice").field("timeslot", 1).field("call_id", 7).field("network", "260-1"))]);
+    p.push(&[at(1, tetra("transmission").field("call_id", 7).field("network", "260-2"))]);
+    assert_eq!(p.len(), 2);
+}
+
+#[test]
+fn a_retune_a_stop_or_another_mode_parts_the_calls() {
+    let voice = |t: u64| at(t, tetra("clear voice").field("timeslot", 1).field("call_id", 7));
+    let mode = Some(ModeId("tetra"));
+    let mut p = CallsPanel::default();
+    p.scope(true, mode, 392.775e6);
+    p.push(&[voice(0)]);
+    // fine tuning is the same channel
+    p.scope(true, mode, 392.775e6 + 200.0);
+    p.push(&[voice(1)]);
+    assert_eq!((p.len(), p.calls().next().unwrap().active), (1, true));
+    // the next carrier
+    p.scope(true, mode, 392.800e6);
+    assert!(!p.calls().next().unwrap().active, "the call of the old frequency is over");
+    p.push(&[voice(2)]);
+    assert_eq!(p.len(), 2);
+    // stop and start on the same frequency
+    p.scope(false, mode, 392.800e6);
+    p.scope(true, mode, 392.800e6);
+    p.push(&[voice(3)]);
+    assert_eq!(p.len(), 3);
+    // another mode on the same frequency, and the calls with addresses too
+    let dmr = |t: u64| at(t, Decode::new(ModeId("dmr"), "call").field("slot", 1).field("source", 7).field("destination", 9));
+    p.scope(true, Some(ModeId("dmr")), 392.800e6);
+    p.push(&[dmr(4)]);
+    p.scope(true, Some(ModeId("dmr")), 392.900e6);
+    p.push(&[dmr(5)]);
+    assert_eq!(p.len(), 5);
+    assert_eq!(p.calls().filter(|c| c.active).count(), 1);
+}

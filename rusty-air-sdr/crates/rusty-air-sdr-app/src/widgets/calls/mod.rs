@@ -29,6 +29,10 @@ pub const IDLE: Duration = Duration::from_secs(5);
 
 /// A call that has a call identifier and went silent goes on when an event of it comes within this time.
 pub const REJOIN: Duration = Duration::from_secs(60);
+/// The receiver says the end of the voice this long after the release of the call, at most (it waits for the last bursts).
+pub const RELEASE_TAIL: Duration = Duration::from_secs(4);
+/// The receiver moved when it is tuned this far away, Hz: the calls of before are not the calls of now.
+const RETUNE_HZ: f64 = 1000.0;
 
 // the names the voice modes give the two ends (EDACS `lid` / `gid`, D-STAR `my` / `ur`, MPT 1327 `caller` / `called` ...)
 const FROM_KEYS: [&str; 8] = ["source", "src", "from", "unit", "talker", "caller", "lid", "my"];
@@ -36,6 +40,17 @@ const TO_KEYS: [&str; 10] = ["destination", "talkgroup", "tg", "dst", "dest", "t
 /// The destination keys that name a talkgroup.
 const GROUP_KEYS: [&str; 4] = ["talkgroup", "tg", "gid", "group"];
 const SLOT_KEYS: [&str; 2] = ["slot", "timeslot"];
+
+/// How a call ended. A call that only went silent (the list ended it after [`IDLE`]) is still `Open`.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum End {
+    #[default]
+    Open,
+    /// The network released it, at this time; the end of its voice may still come.
+    Released(SystemTime),
+    /// The receiver gave its end and its length.
+    Done,
+}
 
 /// One call.
 #[derive(Debug, Clone, PartialEq)]
@@ -54,6 +69,13 @@ pub struct Call {
     pub slot: String,
     /// The call identifier of the network, when the mode has one (TETRA).
     pub call_id: String,
+    /// The network of the call, when the mode says it (TETRA: MCC-MNC).
+    pub network: String,
+    /// The run of the receiver the call was heard in: see [`CallsPanel::scope`].
+    pub session: u64,
+    pub end: End,
+    /// True when a set-up event of the call came: the next one is another call.
+    pub setup: bool,
     pub events: u32,
     pub active: bool,
     pub encrypted: bool,
@@ -135,6 +157,9 @@ pub enum Sort {
 pub struct CallsPanel {
     calls: VecDeque<Call>,
     next_id: u64,
+    /// Counts the runs of the receiver; the mode and the frequency of this one.
+    session: u64,
+    tuned: Option<(Option<ModeId>, f64)>,
     pub search: String,
     pub only_active: bool,
     pub only_kept: bool,
@@ -174,6 +199,24 @@ impl CallsPanel {
         }
     }
 
+    /// What the receiver listens to now. A stop, another mode or another frequency ends the calls of before: the
+    /// decodes that come after are never tied to them, whatever call identifier or addresses they carry.
+    pub fn scope(&mut self, running: bool, mode: Option<ModeId>, tuned_hz: f64) {
+        let now = running.then_some((mode, tuned_hz));
+        let same = match (self.tuned, now) {
+            (Some(a), Some(b)) => a.0 == b.0 && (a.1 - b.1).abs() <= RETUNE_HZ,
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.tuned = now;
+            self.session += 1;
+            for c in self.calls.iter_mut() {
+                c.active = false;
+            }
+        }
+    }
+
     /// End the calls that have been silent; `now` is the wall clock.
     pub fn tick(&mut self, now: SystemTime) {
         for c in self.calls.iter_mut().filter(|c| c.active) {
@@ -199,16 +242,28 @@ impl CallsPanel {
         let from_v = from.map_or("", |f| f.1);
         let to_v = to.map_or("", |f| f.1);
         let slot = field(d, &SLOT_KEYS).map_or("", |f| f.1).to_owned();
+        let network = get(d, "network").unwrap_or("");
+        let setup = get(d, "event") == Some("set-up");
         let same = |a: &str, b: &str| !known(a) || !known(b) || a == b;
         let gap = |c: &Call| d.time.duration_since(c.last).unwrap_or_default();
         // the list ended the call after IDLE, but the receiver's end event covers the time since: it is the same call
-        let covers = |c: &Call| !c.active && c.duration_s.is_none() && dur.is_some_and(|s| gap(c).as_secs_f64() <= s + IDLE.as_secs_f64());
+        let covers = |c: &Call| !c.active && c.end == End::Open && dur.is_some_and(|s| gap(c).as_secs_f64() <= s + IDLE.as_secs_f64());
+        let session = self.session;
         let found = self.calls.iter().rposition(|c| {
-            if c.mode != d.mode {
+            if c.mode != d.mode || c.session != session || !same(&c.network, network) {
                 false
             } else if !call_id.is_empty() && known(&c.call_id) {
-                // the call identifier ties the events, on whatever slot; a call that only went silent goes on
-                c.call_id == call_id && (c.active || covers(c) || (c.duration_s.is_none() && gap(c) <= REJOIN))
+                // the call identifier ties the events, on whatever slot
+                c.call_id == call_id
+                    && match c.end {
+                        End::Done => false,
+                        // the end of the voice of a released call completes its row; nothing else belongs to it
+                        End::Released(t) => dur.is_some() && d.time.duration_since(t).is_ok_and(|g| g <= RELEASE_TAIL),
+                        // a second set-up is another call that got the same identifier
+                        End::Open if setup && c.setup => false,
+                        // a call that only went silent goes on
+                        End::Open => covers(c) || gap(c) <= REJOIN,
+                    }
             } else {
                 (c.active || covers(c)) && c.slot == slot && same(&c.to, to_v) && same(&c.from, from_v) && (covers(c) || gap(c) <= IDLE * 2)
             }
@@ -232,6 +287,10 @@ impl CallsPanel {
                     group: false,
                     slot: String::new(),
                     call_id: String::new(),
+                    network: String::new(),
+                    session,
+                    end: End::Open,
+                    setup: false,
                     events: 0,
                     active: true,
                     encrypted: false,
@@ -255,6 +314,10 @@ impl CallsPanel {
         if c.call_id.is_empty() {
             c.call_id = call_id.to_owned();
         }
+        if c.network.is_empty() {
+            c.network = network.to_owned();
+        }
+        c.setup |= setup;
         if d.time > c.last {
             c.last = d.time;
         }
@@ -276,10 +339,12 @@ impl CallsPanel {
         c.details = d.fields.iter().filter(|f| !FROM_KEYS.contains(&f.0.as_str()) && !TO_KEYS.contains(&f.0.as_str())).cloned().collect();
         if released {
             c.active = false;
+            c.end = End::Released(d.time);
             c.duration_s = c.last.duration_since(c.start).ok().map(|t| t.as_secs_f64());
         }
         if ended.is_some() {
             c.active = false;
+            c.end = End::Done;
             c.duration_s = dur;
             // the receiver's length counts back from the end event
             if let Some(dur) = c.duration_s.filter(|_| c.events == 1)
