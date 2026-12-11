@@ -29,6 +29,7 @@ mod receivers;
 mod settings;
 mod shot;
 mod tour;
+mod weblink;
 mod widgets;
 mod workspaces;
 

@@ -252,6 +252,7 @@ impl RustyAirSdrApp {
         ui.hyperlink_to("Documentation", format!("{}#readme", rusty_air_sdr_core::FORK_URL));
         ui.hyperlink_to("Troubleshooting", format!("{}/blob/main/rusty-air-sdr/docs/TROUBLESHOOTING.md", rusty_air_sdr_core::FORK_URL));
         ui.hyperlink_to("Report a problem", rusty_air_sdr_core::ISSUES_URL);
+        ui.hyperlink_to("Discord", rusty_air_sdr_core::DISCORD_URL);
         ui.hyperlink_to("Releases", rusty_air_sdr_core::RELEASES_URL);
         ui.separator();
     }
