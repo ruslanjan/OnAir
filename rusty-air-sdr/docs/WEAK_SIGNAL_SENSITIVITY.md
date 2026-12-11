@@ -51,6 +51,44 @@ The JT65B files hold one EME signal near 1300 Hz at about -25 dB; the sync is fo
 Reed-Solomon decoder fails. WSJT-X uses these files to show message averaging over several periods,
 which this decoder does not have.
 
+## FST4: the decoder that has no CRC left to check it
+
+FST4 and FST4W try three decoders on each candidate: belief propagation and ordered statistics on the
+LDPC code, each followed by the CRC-24, and last `LdpcTab::osd_crc`, ordered statistics on the code
+and the CRC together. Every codeword of the last one has a good CRC by construction, so nothing
+independent checks it. What stands in for the CRC, and what was measured (FST4-60):
+
+- **Fit.** The codeword is taken alone when it is nearer than the second nearest by a margin over
+  0.055 (of the summed reliability of the bits) and its own distance is under 0.115. On noise, with
+  the sync and SNR limits of the candidates switched off, 38 400 tries gave a largest margin of 0.044;
+  the tail falls tenfold every 0.009, so the rule passes noise about once in a million tries. The
+  CRC-24 of the other two decoders passes noise 1.5 times in a million tries (25 codewords each).
+  The first version of the rule (margin 0.04) passed once in those 38 400 tries.
+- **Agreement.** With a margin over 0.02 it is taken when another bit metric of the same candidate
+  (1, 2, 4 or 8 symbols combined) led to the same codeword. In 9600 noise candidates no two metrics
+  ever agreed on a codeword.
+- **Balance.** A codeword must have between 80 and 160 ones of 240 (all three decoders), and the last
+  decoder is not tried on soft bits more lopsided than that. The steady tones of other 4-FSK modes
+  give soft bits of one sign, and the all-zero word is a codeword with a good CRC: with the candidate
+  limits off, the WSPR and JT4 recordings below each had it accepted, and only the message unpacking
+  stopped it.
+- **Candidate limits.** At least 14 of 40 sync symbols right and a measured Es/N0 of -0.5 dB.
+
+The stricter rules cost nothing measurable: 53, 35, 21 and 4 of 60 decoded at -25 to -28 dB before
+and after. Wrong decodes after the change:
+
+| Input | Slots | Wrong decodes |
+|---|---:|---:|
+| Noise alone | 300 | 0 |
+| Generated FST4 at -28 to 0 dB | 420 | 0 |
+| WSJT-X recordings of JT9, WSPR, Q65, JT65B, FT8 and JT4, read as FST4-15/30/60/120 and FST4W-120 | 40 | 0 |
+| The FST4 recording `210115_0058.wav` with white noise added, 24 levels | 288 | 0 |
+
+In the last row the two stations of the recording fade out as they should: N5TM (-9 dB in the
+recording) decodes in 12 of 12 slots with noise at the recording's own level, 6 of 12 at 4 dB more
+and none at 8 dB more; K9KFR decodes down to 28 dB more (10 of 12). Only one FST4 recording could be
+reached, and it holds two strong signals: weak FST4 off the air is still untested.
+
 ## Not done
 
 - FST4 is still 1.5 to 3 dB from what its authors state. The sync is found at -27 dB; the loss is in

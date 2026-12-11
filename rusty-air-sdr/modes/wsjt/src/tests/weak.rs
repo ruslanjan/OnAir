@@ -82,3 +82,34 @@ fn receiver_stream_that_starts_mid_slot() {
             .any(|(k, v)| k == "slot_utc" && v == "221500")
     }));
 }
+
+#[test]
+fn fst4_gives_nothing_for_the_tones_of_other_modes() {
+    // Steady 4-FSK of another mode gives soft bits of mostly one sign, and the all-zero word is a codeword with a
+    // good CRC: strong WSPR and JT4 signals, read as FST4 and FST4W of each period that fits, decode to nothing.
+    for (from, periods) in [
+        (Mode::Wspr, &[30.0, 60.0, 120.0][..]),
+        (Mode::Jt4, &[15.0, 30.0, 60.0][..]),
+    ] {
+        for snr in [99.0, 0.0] {
+            let mut sl = make_slot(Make::new(from, snr));
+            for &period in periods {
+                for mode in [Mode::Fst4, Mode::Fst4w] {
+                    if mode == Mode::Fst4w && period < 120.0 {
+                        continue;
+                    }
+                    sl.mode = mode;
+                    sl.period = period;
+                    sl.dt_min = -crate::wave::dt_low(mode, period);
+                    sl.dt_max = crate::wave::dt_range(mode, period);
+                    let d = decode_slot(&sl, &mut DecState::default());
+                    assert!(
+                        d.is_empty(),
+                        "{from:?} at {snr} dB as {mode:?}-{period}: {:?}",
+                        msgs(&d)
+                    );
+                }
+            }
+        }
+    }
+}
