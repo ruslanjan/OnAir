@@ -5,7 +5,7 @@
 //! panel and window on a fresh app, and say what the user saw change.
 //!
 //! `AUDIT_OUT=/tmp/audit.tsv cargo test -p rusty-air-sdr-app --lib audit -- --ignored --nocapture`
-//! (`AUDIT_ONLY=<surface prefix>` for one part). One row per control:
+//! (`AUDIT_ONLY=<surface prefixes, comma separated>` for some parts). One row per control:
 //! `surface, role, label, nth, result, what changed`. Results:
 //! * `silent`: nothing in the accessibility tree and no setting changed;
 //! * `self`: only the control's own state (a toggle, a selection) changed;
@@ -45,6 +45,8 @@ enum Step {
     Hover(&'static str),
     /// Click this control (through accessibility): what it reveals is the next level.
     Key(Key),
+    /// The phone layout, on this tab.
+    Phone(crate::widgets::phone_bar::PhoneTab),
 }
 
 #[derive(Clone, Debug)]
@@ -123,6 +125,10 @@ fn open(s: &Surface) -> Harness<'static, State> {
                 if let Some(n) = h.query_all_by_label(l).next() {
                     n.click();
                 }
+            }
+            Step::Phone(t) => {
+                h.state_mut().0.s.prefs.phone = crate::prefs::PhoneLayout::On;
+                h.state_mut().0.mobile.tab = *t;
             }
             Step::Key(k) => {
                 if let Some(n) = find(&h, k) {
@@ -327,6 +333,9 @@ fn surfaces() -> Vec<Surface> {
     for g in crate::panels::PanelGroup::ALL {
         v.push(Surface { name: format!("menu:View/{}", g.name()), steps: vec![Step::Click("View"), Step::Hover(g.name())] });
     }
+    for t in crate::widgets::phone_bar::PhoneTab::ALL {
+        v.push(Surface { name: format!("phone:{t:?}"), steps: vec![Step::Phone(t)] });
+    }
     v.push(Surface { name: "win:All settings".into(), steps: vec![Step::Click("Settings"), Step::Click("All settings…")] });
     v.push(Surface { name: "win:Station".into(), steps: vec![Step::Click("Settings"), Step::Click("Station…")] });
     v.push(Surface { name: "win:About".into(), steps: vec![Step::Click("Help"), Step::Click("About RustyAirSDR")] });
@@ -359,8 +368,9 @@ fn audit() {
     // controls of the plain RX page: tested on "rx" only
     let base: BTreeSet<Key> = controls(&open(&surfaces()[0]), clickable).into_iter().map(|(k, _)| k).collect();
     for s in surfaces() {
+        // AUDIT_ONLY: prefixes of surface names, separated by commas
         if let Some(o) = &only
-            && !s.name.starts_with(o.as_str())
+            && !o.split(',').any(|p| s.name.starts_with(p))
         {
             continue;
         }
