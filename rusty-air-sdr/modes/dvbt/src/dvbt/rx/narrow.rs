@@ -55,7 +55,9 @@ impl DvbtDemod {
             for &(a, b) in &pairs {
                 let ia = ((a as i64 + sh - kc).rem_euclid(n)) as usize;
                 let ib = ((b as i64 + sh - kc).rem_euclid(n)) as usize;
-                acc += self.fbuf[ia] * self.fbuf[ib].conj() * (pilot_value(a as usize) * pilot_value(b as usize));
+                acc += self.fbuf[ia]
+                    * self.fbuf[ib].conj()
+                    * (pilot_value(a as usize) * pilot_value(b as usize));
             }
             self.pair_score[(sh + r) as usize] += acc.norm() as f64;
         }

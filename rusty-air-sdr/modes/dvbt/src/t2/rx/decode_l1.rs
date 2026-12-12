@@ -373,7 +373,8 @@ impl T2Demod {
             // noise: the pilots against the mean of their neighbours (on a partial band only where the radio
             // passes the signal: elsewhere the pilots are nothing and so is their residual)
             let floor = if self.narrow.is_some() {
-                let m = grid.iter().map(|v| v.norm_sqr() as f64).sum::<f64>() / grid.len().max(1) as f64;
+                let m = grid.iter().map(|v| v.norm_sqr() as f64).sum::<f64>()
+                    / grid.len().max(1) as f64;
                 0.1 * m
             } else {
                 -1.0

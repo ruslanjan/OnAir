@@ -42,11 +42,16 @@ fn receive(id: &str, x: &[Complex32]) -> (Vec<Decode>, String) {
 }
 
 fn field<'a>(d: &'a Decode, k: &str) -> Option<&'a str> {
-    d.fields.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
+    d.fields
+        .iter()
+        .find(|(a, _)| a == k)
+        .map(|(_, v)| v.as_str())
 }
 
 fn signals(d: &[Decode]) -> Vec<&Decode> {
-    d.iter().filter(|d| d.summary.starts_with("Signal: ")).collect()
+    d.iter()
+        .filter(|d| d.summary.starts_with("Signal: "))
+        .collect()
 }
 
 fn dvbt(p: Params, seconds: f64) -> Vec<Complex32> {
@@ -70,13 +75,23 @@ fn generated(id: &str, seconds: f64) -> Vec<Complex32> {
 /// Checks one "Signal" decode: its summary, partial band, and the channel centre found within 5 kHz.
 fn expect_signal(d: &[Decode], summary: &str, offset: f64) {
     let s = signals(d);
-    assert!(!s.is_empty(), "no Signal decode: {:?}", d.iter().map(|d| &d.summary).collect::<Vec<_>>());
+    assert!(
+        !s.is_empty(),
+        "no Signal decode: {:?}",
+        d.iter().map(|d| &d.summary).collect::<Vec<_>>()
+    );
     let d = s.last().unwrap();
     assert!(d.summary.starts_with(summary), "{}", d.summary);
     assert_eq!(field(d, "partial_band"), Some("true"), "{:?}", d.fields);
-    let off: f64 = field(d, "channel_offset_hz").expect("offset").parse().unwrap();
+    let off: f64 = field(d, "channel_offset_hz")
+        .expect("offset")
+        .parse()
+        .unwrap();
     // the radio is tuned `offset` above the centre: the centre is `offset` below the tuned frequency
-    assert!((off + offset).abs() < 5e3, "centre {off} for tuning {offset}");
+    assert!(
+        (off + offset).abs() < 5e3,
+        "centre {off} for tuning {offset}"
+    );
 }
 
 #[test]
@@ -129,7 +144,11 @@ fn a_clean_whole_channel_is_not_a_partial_band() {
     let (d, text) = receive("dvb", &x);
     let s = signals(&d);
     assert!(!s.is_empty(), "{text}");
-    assert!(s.iter().all(|d| field(d, "partial_band").is_none()), "{:?}", s[0].fields);
+    assert!(
+        s.iter().all(|d| field(d, "partial_band").is_none()),
+        "{:?}",
+        s[0].fields
+    );
     assert!(!text.contains("partial band"), "{text}");
 }
 
@@ -165,12 +184,28 @@ fn noise_and_narrow_carriers_give_no_signal() {
     let mut z = Vec::new();
     up.process(&y, &mut z);
     let (d, text) = receive("dvb", &z);
-    assert!(signals(&d).is_empty(), "{:?}", d.iter().map(|d| &d.summary).collect::<Vec<_>>());
+    assert!(
+        signals(&d).is_empty(),
+        "{:?}",
+        d.iter().map(|d| &d.summary).collect::<Vec<_>>()
+    );
     assert!(text.starts_with("searching"), "{text}");
     // TV (auto) says it was not found, and that the radio saw only part of a channel
     let (d, _) = receive("tv_auto", &z);
     assert!(signals(&d).is_empty());
-    let nr: Vec<_> = d.iter().filter(|d| d.summary.starts_with("Not recognised")).collect();
-    assert_eq!(nr.len(), 1, "{:?}", d.iter().map(|d| &d.summary).collect::<Vec<_>>());
-    assert!(nr[0].summary.contains("the radio passes only"), "{}", nr[0].summary);
+    let nr: Vec<_> = d
+        .iter()
+        .filter(|d| d.summary.starts_with("Not recognised"))
+        .collect();
+    assert_eq!(
+        nr.len(),
+        1,
+        "{:?}",
+        d.iter().map(|d| &d.summary).collect::<Vec<_>>()
+    );
+    assert!(
+        nr[0].summary.contains("the radio passes only"),
+        "{}",
+        nr[0].summary
+    );
 }

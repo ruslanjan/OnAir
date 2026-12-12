@@ -394,7 +394,11 @@ impl Receiver for TvAutoReceiver {
             return;
         }
         // a partial band needs longer: the band is measured first, and a P1 is believed after three frames
-        let try_for = if self.core.narrow().is_some() { 2.0 * TRY_SECONDS } else { TRY_SECONDS };
+        let try_for = if self.core.narrow().is_some() {
+            2.0 * TRY_SECONDS
+        } else {
+            TRY_SECONDS
+        };
         if self.since < try_for {
             return;
         }

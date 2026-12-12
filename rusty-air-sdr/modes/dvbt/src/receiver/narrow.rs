@@ -62,7 +62,10 @@ impl BandMeter {
             return None;
         }
         let bin = fs / n as f64;
-        let flat = p[best.0..best.1].iter().filter(|&&v| v >= top * 0.25).count();
+        let flat = p[best.0..best.1]
+            .iter()
+            .filter(|&&v| v >= top * 0.25)
+            .count();
         Some((
             (best.0 as f64 - (n / 2) as f64) * bin,
             (best.1 as f64 - (n / 2) as f64) * bin,
@@ -95,7 +98,14 @@ impl DvbCore {
             self.narrow_seen = w;
         }
         let same_kind = pb.is_some() == self.narrow_vote.0.is_some();
-        self.narrow_vote = (pb, if same_kind { self.narrow_vote.1.saturating_add(1) } else { 1 });
+        self.narrow_vote = (
+            pb,
+            if same_kind {
+                self.narrow_vote.1.saturating_add(1)
+            } else {
+                1
+            },
+        );
         if self.narrow_vote.1 < 2 {
             return;
         }
@@ -114,7 +124,11 @@ impl DvbCore {
 
     /// The width (MHz, within 6 dB) of the band the radio passes on a partial band; 0 otherwise.
     pub fn seen_mhz(&self) -> f64 {
-        if self.narrow.is_some() { self.narrow_seen / 1e6 } else { 0.0 }
+        if self.narrow.is_some() {
+            self.narrow_seen / 1e6
+        } else {
+            0.0
+        }
     }
 
     fn channel_mhz(&self) -> f64 {
@@ -163,7 +177,9 @@ impl DvbCore {
         }
         if self.which == Some(true) {
             let s = self.t2.status();
-            dec = dec.field("p1_count", s.p1_count).field("cp_frames", s.cp_frames);
+            dec = dec
+                .field("p1_count", s.p1_count)
+                .field("cp_frames", s.cp_frames);
             if let Some(f) = s.p1_spacing_s {
                 dec = dec.field("frame_ms", (f * 1e4).round() / 10.0);
             }
@@ -187,12 +203,19 @@ impl DvbCore {
             self.seen_mhz(),
             self.channel_mhz()
         );
-        let off = self
-            .channel_offset()
-            .map_or(String::new(), |o| format!(" | channel centre {:+.3} MHz from the tuned frequency", o / 1e6));
+        let off = self.channel_offset().map_or(String::new(), |o| {
+            format!(
+                " | channel centre {:+.3} MHz from the tuned frequency",
+                o / 1e6
+            )
+        });
         if self.t2.locked() {
             let s = self.t2.status();
-            let post = if s.post.is_some() { "L1-post decoded too" } else { "L1-post not" };
+            let post = if s.post.is_some() {
+                "L1-post decoded too"
+            } else {
+                "L1-post not"
+            };
             return format!(
                 "{} | L1-pre (CRC ok) in {} of {} frames, {post}{off} | {head}",
                 self.describe(),

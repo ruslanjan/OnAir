@@ -18,7 +18,12 @@ const S2_MARGIN: f64 = 1.6;
 
 impl T2Demod {
     /// The P1 at `d` decoded on the visible carriers `vis` (Hz relative to the tuned frequency, low, high).
-    pub(super) fn decode_p1_narrow(&mut self, d: i64, cfo_c: f64, vis: (f64, f64)) -> Option<P1Info> {
+    pub(super) fn decode_p1_narrow(
+        &mut self,
+        d: i64,
+        cfo_c: f64,
+        vis: (f64, f64),
+    ) -> Option<P1Info> {
         let step = self.fs / P1_C as f64;
         let bin = self.fs / 1024.0;
         let (lo, hi) = (vis.0 + EDGE_GUARD_HZ, vis.1 - EDGE_GUARD_HZ);
@@ -26,7 +31,8 @@ impl T2Demod {
             return None;
         }
         let rnd = p1_randomiser();
-        let sgn = |bytes: &[u8], i: usize| 1.0 - 2.0 * ((bytes[i >> 3] >> (7 - (i & 7))) & 1) as f64;
+        let sgn =
+            |bytes: &[u8], i: usize| 1.0 - 2.0 * ((bytes[i >> 3] >> (7 - (i & 7))) & 1) as f64;
         // the channel centre can be anywhere that leaves some P1 carriers in the visible band
         let reach = 0.5 * self.fs;
         let kmax = (reach / step).ceil() as i32;
@@ -97,7 +103,9 @@ impl T2Demod {
                 for s in 0..8 {
                     let sc: f64 = s1_idx
                         .iter()
-                        .map(|&i| sgn(&S1_PATTERNS[s], if i < 64 { i } else { i - 320 }) * z[i].re as f64)
+                        .map(|&i| {
+                            sgn(&S1_PATTERNS[s], if i < 64 { i } else { i - 320 }) * z[i].re as f64
+                        })
                         .sum();
                     if sc > b.0 {
                         b = (sc, s as u8);

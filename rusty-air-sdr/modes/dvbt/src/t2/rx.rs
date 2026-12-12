@@ -23,9 +23,9 @@ use rusty_air_sdr_core::Complex32;
 
 /// Direction of the fractional timing correction of [`T2Demod::symbol`].
 const TIMING_SIGN: f64 = 1.0;
+use rayon::prelude::*;
 use rusty_air_sdr_mode_tvcore::bbunpack::BbUnpacker;
 use rusty_air_sdr_mode_tvcore::ts::{TS_PACKET, TsSink};
-use rayon::prelude::*;
 use std::f64::consts::PI;
 
 const P1_THRESHOLD: f64 = 0.30;

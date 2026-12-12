@@ -22,7 +22,10 @@ fn read(path: &str, fmt: &str, max: usize) -> Vec<Complex32> {
         "ci16" => 4,
         _ => 2,
     };
-    f.by_ref().take((max * per) as u64).read_to_end(&mut raw).expect("read");
+    f.by_ref()
+        .take((max * per) as u64)
+        .read_to_end(&mut raw)
+        .expect("read");
     raw.chunks_exact(per)
         .map(|c| match fmt {
             "cf32" => Complex32::new(
@@ -42,10 +45,17 @@ fn read(path: &str, fmt: &str, max: usize) -> Vec<Complex32> {
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     if a.len() < 4 {
-        eprintln!("usage: dvb_file <file> <cf32|ci16|cs8|cu8> <rate> [--radio R] [--offset Hz] [--snr dB] [--mode id] [--seconds s]");
+        eprintln!(
+            "usage: dvb_file <file> <cf32|ci16|cs8|cu8> <rate> [--radio R] [--offset Hz] [--snr dB] [--mode id] [--seconds s]"
+        );
         std::process::exit(2);
     }
-    let opt = |k: &str| a.iter().position(|v| v == k).and_then(|i| a.get(i + 1)).cloned();
+    let opt = |k: &str| {
+        a.iter()
+            .position(|v| v == k)
+            .and_then(|i| a.get(i + 1))
+            .cloned()
+    };
     let rate: f64 = a[3].parse().expect("rate");
     let radio: Option<f64> = opt("--radio").map(|v| v.parse().expect("radio"));
     let offset: f64 = opt("--offset").map_or(0.0, |v| v.parse().expect("offset"));
