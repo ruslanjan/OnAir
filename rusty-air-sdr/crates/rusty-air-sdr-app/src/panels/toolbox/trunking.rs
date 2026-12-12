@@ -292,8 +292,8 @@ impl Panel for TrunkingPanel {
             let mut c = self.s.cfg.clone();
             Grid::new("trunk-cfg-grid").num_columns(2).show(ui, |ui| {
                 let num = |ui: &mut Ui, name: &str, v: &mut f64, max: f64| {
-                    ui.label(name);
-                    ui.add(DragValue::new(v).range(0.1..=max).speed(0.1));
+                    let name_lbl = ui.label(name);
+                    ui.add(DragValue::new(v).range(0.1..=max).speed(0.1)).labelled_by(name_lbl.id);
                     ui.end_row();
                 };
                 num(ui, "Hang time (s)", &mut c.hang_s, 30.0);
@@ -301,7 +301,7 @@ impl Panel for TrunkingPanel {
                 num(ui, "Control channel lost after (s)", &mut c.cc_loss_s, 120.0);
                 num(ui, "Longest call (s)", &mut c.max_call_s, 7200.0);
                 ui.label("Priority calls take the radio");
-                ui.checkbox(&mut c.preempt, "");
+                crate::widgets::named_checkbox(ui, &mut c.preempt, "Priority calls take the radio");
                 ui.end_row();
             });
             if c != self.s.cfg {

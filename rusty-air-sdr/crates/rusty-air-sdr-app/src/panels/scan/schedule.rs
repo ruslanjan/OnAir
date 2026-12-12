@@ -105,8 +105,8 @@ impl Panel for SchedulerPanel {
                 ui.label("Name");
                 ui.text_edit_singleline(&mut self.name);
                 ui.end_row();
-                ui.label("Frequency (0: leave)");
-                ui.add(egui::DragValue::new(&mut self.freq_mhz).range(0.0..=10_000.0).speed(0.01).suffix(" MHz"));
+                let name_lbl = ui.label("Frequency (0: leave)");
+                ui.add(egui::DragValue::new(&mut self.freq_mhz).range(0.0..=10_000.0).speed(0.01).suffix(" MHz")).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Mode (empty: leave)");
                 ui.text_edit_singleline(&mut self.mode);
@@ -114,15 +114,15 @@ impl Panel for SchedulerPanel {
                 ui.label("Time");
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut self.hour).range(0..=23));
-                    ui.label(":");
-                    ui.add(egui::DragValue::new(&mut self.minute).range(0..=59));
+                    let name_lbl = ui.label(":");
+                    ui.add(egui::DragValue::new(&mut self.minute).range(0..=59)).labelled_by(name_lbl.id);
                 });
                 ui.end_row();
                 ui.label("Or a cron line");
                 ui.text_edit_singleline(&mut self.cron);
                 ui.end_row();
-                ui.label("Duration");
-                ui.add(egui::DragValue::new(&mut self.duration_min).range(1..=1440).suffix(" min"));
+                let name_lbl = ui.label("Duration");
+                ui.add(egui::DragValue::new(&mut self.duration_min).range(1..=1440).suffix(" min")).labelled_by(name_lbl.id);
                 ui.end_row();
             });
             if ui.button("Add").clicked() {
@@ -158,7 +158,7 @@ impl Panel for SchedulerPanel {
             let mut run = None;
             for (i, j) in self.jobs.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
-                    toggled |= ui.checkbox(&mut j.enabled, "").changed();
+                    toggled |= crate::widgets::named_checkbox(ui, &mut j.enabled, &format!("{} on", j.name)).changed();
                     ui.label(format!("{}: {}, {} min, {}", j.name, j.when.describe(), j.duration_s / 60, if j.action.freq_hz > 0.0 { mhz(j.action.freq_hz) } else { "no retune".into() }));
                     if ui.small_button("Run now").clicked() {
                         run = Some(j.id.clone());

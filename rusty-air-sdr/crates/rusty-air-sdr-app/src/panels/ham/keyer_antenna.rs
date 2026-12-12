@@ -123,8 +123,8 @@ impl Panel for KeyerPanel {
         let mut pick = None;
         for (i, m) in self.s.memories.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                ui.label(format!("M{}", i + 1));
-                ui.add(egui::TextEdit::singleline(m).desired_width(260.0));
+                let name_lbl = ui.label(format!("M{}", i + 1));
+                ui.add(egui::TextEdit::singleline(m).desired_width(260.0)).labelled_by(name_lbl.id);
                 if ui.button("Use").clicked() {
                     pick = Some(i);
                 }
@@ -134,8 +134,8 @@ impl Panel for KeyerPanel {
             self.text = self.expand(&self.s.memories[i], &call);
         }
         ui.horizontal(|ui| {
-            ui.label("Text");
-            ui.add(egui::TextEdit::singleline(&mut self.text).desired_width(300.0));
+            let name_lbl = ui.label("Text");
+            ui.add(egui::TextEdit::singleline(&mut self.text).desired_width(300.0)).labelled_by(name_lbl.id);
         });
         ui.horizontal(|ui| {
             let busy = self.job.running();

@@ -285,12 +285,12 @@ impl RustyAirSdrApp {
         ui.checkbox(&mut self.s.auto_range, "Automatic levels");
         ui.add_enabled_ui(!self.s.auto_range, |ui| {
             egui::Grid::new("level-grid").num_columns(3).show(ui, |ui| {
-                ui.label("Spectrum");
-                ui.add(egui::DragValue::new(&mut self.s.spec_min_db).range(-200.0..=0.0).suffix(" dB"));
+                let name_lbl = ui.label("Spectrum");
+                ui.add(egui::DragValue::new(&mut self.s.spec_min_db).range(-200.0..=0.0).suffix(" dB")).labelled_by(name_lbl.id);
                 ui.add(egui::DragValue::new(&mut self.s.spec_max_db).range(-200.0..=20.0).suffix(" dB"));
                 ui.end_row();
-                ui.label("Waterfall");
-                ui.add(egui::DragValue::new(&mut self.s.wf_min_db).range(-200.0..=0.0).suffix(" dB"));
+                let name_lbl = ui.label("Waterfall");
+                ui.add(egui::DragValue::new(&mut self.s.wf_min_db).range(-200.0..=0.0).suffix(" dB")).labelled_by(name_lbl.id);
                 ui.add(egui::DragValue::new(&mut self.s.wf_max_db).range(-200.0..=20.0).suffix(" dB"));
                 ui.end_row();
             });

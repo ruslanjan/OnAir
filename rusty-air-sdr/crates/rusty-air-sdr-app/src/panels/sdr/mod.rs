@@ -243,21 +243,21 @@ impl LinkSettings {
                         .hint_text("/dev/ttyUSB0, COM3; empty: TCP"),
                 );
                 ui.end_row();
-                ui.label("Baud rate");
-                ui.add(egui::DragValue::new(&mut self.baud).range(1200..=230_400));
+                let name_lbl = ui.label("Baud rate");
+                ui.add(egui::DragValue::new(&mut self.baud).range(1200..=230_400)).labelled_by(name_lbl.id);
                 ui.end_row();
             }
             if self.network() || self.device.trim().is_empty() {
                 ui.label("Host");
                 ui.text_edit_singleline(&mut self.host);
                 ui.end_row();
-                ui.label("Port");
-                ui.add(egui::DragValue::new(&mut self.port).range(1..=65_535));
+                let name_lbl = ui.label("Port");
+                ui.add(egui::DragValue::new(&mut self.port).range(1..=65_535)).labelled_by(name_lbl.id);
                 ui.end_row();
             }
             if self.kind == "civ" {
-                ui.label("CI-V address (hex)");
-                ui.add(egui::TextEdit::singleline(&mut self.addr).desired_width(40.0));
+                let name_lbl = ui.label("CI-V address (hex)");
+                ui.add(egui::TextEdit::singleline(&mut self.addr).desired_width(40.0)).labelled_by(name_lbl.id);
                 ui.end_row();
             }
         });

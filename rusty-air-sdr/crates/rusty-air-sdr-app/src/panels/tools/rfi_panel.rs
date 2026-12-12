@@ -301,10 +301,10 @@ impl Panel for BearingPanel {
                     fix_position(&self.lines, m)
                 });
             }
-            ui.label("One line: range km");
-            ui.add(egui::DragValue::new(&mut self.range_km).range(0.1..=5000.0));
-            ui.label("+-");
-            ui.add(egui::DragValue::new(&mut self.range_sigma_km).range(0.01..=5000.0));
+            let name_lbl = ui.label("One line: range km");
+            ui.add(egui::DragValue::new(&mut self.range_km).range(0.1..=5000.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("+-");
+            ui.add(egui::DragValue::new(&mut self.range_sigma_km).range(0.01..=5000.0)).labelled_by(name_lbl.id);
         });
         if let Some(f) = &self.fix {
             if f.ok {

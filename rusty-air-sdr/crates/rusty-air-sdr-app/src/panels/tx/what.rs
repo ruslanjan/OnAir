@@ -36,8 +36,8 @@ impl TxPanel {
     fn mode_list(&mut self, ui: &mut Ui, cx: &PanelCtx<'_>) {
         let cur = self.mode_id(cx);
         ui.horizontal(|ui| {
-            ui.label("Mode");
-            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("search").desired_width(140.0));
+            let name_lbl = ui.label("Mode");
+            ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("search").desired_width(140.0)).labelled_by(name_lbl.id);
             if ui.selectable_label(self.s.mode.is_none(), "Follow the receiver").on_hover_text("The mode selected for receiving").clicked()
             {
                 self.s.mode = None;
@@ -97,8 +97,8 @@ impl TxPanel {
             }
             AudioIn::Tone => {
                 ui.horizontal(|ui| {
-                    ui.label("Tone");
-                    ui.add(egui::DragValue::new(&mut self.s.tone_hz).range(100.0..=3000.0).suffix(" Hz"));
+                    let name_lbl = ui.label("Tone");
+                    ui.add(egui::DragValue::new(&mut self.s.tone_hz).range(100.0..=3000.0).suffix(" Hz")).labelled_by(name_lbl.id);
                 });
             }
             AudioIn::Silence => {
@@ -110,8 +110,8 @@ impl TxPanel {
 
     fn keys_ui(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.label("DTMF keys");
-            ui.add(egui::TextEdit::singleline(&mut self.s.keys).desired_width(120.0));
+            let name_lbl = ui.label("DTMF keys");
+            ui.add(egui::TextEdit::singleline(&mut self.s.keys).desired_width(120.0)).labelled_by(name_lbl.id);
             for k in ["1", "2", "3", "A", "4", "5", "6", "B", "7", "8", "9", "C", "*", "0", "#", "D"] {
                 if ui.small_button(k).clicked() {
                     if self.sending() {

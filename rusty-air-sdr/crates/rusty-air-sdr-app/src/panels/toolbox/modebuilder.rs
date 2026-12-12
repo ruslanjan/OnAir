@@ -280,8 +280,8 @@ impl ModeBuilderPanel {
             });
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("Recording");
-            ui.add(egui::TextEdit::singleline(&mut self.s.rec_path).desired_width(260.0).hint_text("IQ file: raw, WAV or SigMF"));
+            let name_lbl = ui.label("Recording");
+            ui.add(egui::TextEdit::singleline(&mut self.s.rec_path).desired_width(260.0).hint_text("IQ file: raw, WAV or SigMF")).labelled_by(name_lbl.id);
             if ui.button("Browse...").clicked()
                 && let Some(p) = crate::filedlg::FileDialog::new().pick_file()
             {

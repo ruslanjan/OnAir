@@ -209,8 +209,8 @@ impl Panel for SelfCalPanel {
                     }
                 });
             if self.group == "AM" {
-                ui.label("kHz:");
-                ui.add(egui::DragValue::new(&mut self.am_khz).range(100.0..=30_000.0));
+                let name_lbl = ui.label("kHz:");
+                ui.add(egui::DragValue::new(&mut self.am_khz).range(100.0..=30_000.0)).labelled_by(name_lbl.id);
             } else {
                 let list: Vec<String> = self
                     .refs

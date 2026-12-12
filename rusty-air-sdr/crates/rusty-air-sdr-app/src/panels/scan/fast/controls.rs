@@ -109,8 +109,8 @@ impl FastPanel {
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut p.exclusions).desired_width(220.0))
                     .on_hover_text("Known interferers and FM broadcast: steps wholly inside are skipped, bins inside never report.");
-                ui.label("exclude MHz");
-                ui.add(egui::TextEdit::singleline(&mut p.priority_bands).desired_width(140.0)).on_hover_text("Ranges visited more often.");
+                let name_lbl = ui.label("exclude MHz");
+                ui.add(egui::TextEdit::singleline(&mut p.priority_bands).desired_width(140.0)).on_hover_text("Ranges visited more often.").labelled_by(name_lbl.id);
                 ui.label("priority MHz");
             });
             ui.horizontal(|ui| {
@@ -120,8 +120,8 @@ impl FastPanel {
             });
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut p.step_khz).range(0.5..=1000.0).speed(0.1).max_decimals(2));
-                ui.label("step kHz");
-                ui.add(egui::DragValue::new(&mut p.dwell_ms).range(0.5..=1000.0).speed(0.1).max_decimals(1));
+                let name_lbl = ui.label("step kHz");
+                ui.add(egui::DragValue::new(&mut p.dwell_ms).range(0.5..=1000.0).speed(0.1).max_decimals(1)).labelled_by(name_lbl.id);
                 ui.label("dwell ms");
                 ui.add(egui::DragValue::new(&mut p.channel_khz).range(0.0..=1000.0).speed(0.1).max_decimals(2))
                     .on_hover_text("0: hits are free frequencies. A channel width snaps hits to that raster (25, 12.5, 8.33 ...).");
@@ -133,8 +133,8 @@ impl FastPanel {
             ui.horizontal(|ui| {
                 ui.add(egui::Slider::new(&mut p.threshold_db, 3.0..=30.0).text("floor + dB")).on_hover_text("A hit starts this far above the noise floor of its own bin.");
                 ui.add(egui::DragValue::new(&mut p.min_dur_s).range(0.0..=60.0).speed(0.01).max_decimals(2));
-                ui.label("min s");
-                ui.add(egui::DragValue::new(&mut p.hang_s).range(0.0..=600.0).speed(0.1).max_decimals(1));
+                let name_lbl = ui.label("min s");
+                ui.add(egui::DragValue::new(&mut p.hang_s).range(0.0..=600.0).speed(0.1).max_decimals(1)).labelled_by(name_lbl.id);
                 ui.label("hang s");
             });
         });

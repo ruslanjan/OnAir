@@ -224,7 +224,7 @@ impl Panel for TriggerPanel {
         let mut remove = None;
         for (i, r) in self.saved.rules.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                changed |= ui.checkbox(&mut r.enabled, "").changed();
+                changed |= crate::widgets::named_checkbox(ui, &mut r.enabled, &format!("Rule {} on", i + 1)).changed();
                 changed |= ui.add(egui::TextEdit::singleline(&mut r.name).desired_width(100.0)).changed();
                 egui::ComboBox::from_id_salt(("trig_kind", i)).selected_text(r.kind.name()).show_ui(ui, |ui| {
                     for k in trigger::Kind::ALL {

@@ -9,7 +9,7 @@ use crate::widgets::mode_picker::mode_tree;
 use crate::widgets::toolbar::{ToolbarState, ToolbarText, toolbar};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use rusty_air_sdr_core::{ModeId, RxStatus};
 
 #[test]
@@ -110,4 +110,19 @@ fn arrow_keys_step_the_hovered_digit() {
     harness.run();
     assert_eq!(harness.state().0, 100e6 - 1.0);
     assert!(harness.state().1 >= 2);
+}
+
+/// Fields beside a label carry its name (screen readers, the UI audit).
+#[test]
+fn fields_and_check_boxes_carry_the_name_beside_them() {
+    let h = Harness::new_ui_state(
+        |ui, (text, on): &mut (String, bool)| {
+            let name_lbl = ui.label("Callsign");
+            ui.add(egui::TextEdit::singleline(text)).labelled_by(name_lbl.id);
+            crate::widgets::named_checkbox(ui, on, "Active scan");
+        },
+        (String::new(), false),
+    );
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Callsign").accesskit_node().role(), Role::TextInput);
+    h.get_by_role_and_label(Role::CheckBox, "Active scan");
 }

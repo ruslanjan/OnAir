@@ -114,14 +114,14 @@ impl PropPanel {
                 ui.label("Far end (locator or position)");
                 ui.text_edit_singleline(&mut self.s.target);
                 ui.end_row();
-                ui.label("Month (0: this month)");
-                ui.add(egui::DragValue::new(&mut self.s.month).range(0..=12));
+                let name_lbl = ui.label("Month (0: this month)");
+                ui.add(egui::DragValue::new(&mut self.s.month).range(0..=12)).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Sunspot number R12");
-                ui.add(egui::DragValue::new(&mut self.s.r12).range(0.0..=250.0));
+                let name_lbl = ui.label("Sunspot number R12");
+                ui.add(egui::DragValue::new(&mut self.s.r12).range(0.0..=250.0)).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Power (W)");
-                ui.add(egui::DragValue::new(&mut self.s.tx_power_w).range(0.01..=100_000.0));
+                let name_lbl = ui.label("Power (W)");
+                ui.add(egui::DragValue::new(&mut self.s.tx_power_w).range(0.01..=100_000.0)).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Antenna gain TX / RX (dBi)");
                 ui.horizontal(|ui| {
@@ -302,8 +302,8 @@ impl PropPanel {
                         .speed(0.01),
                 );
                 ui.end_row();
-                ui.label("Satellite EIRP (dBW)");
-                ui.add(egui::DragValue::new(&mut l.eirp_dbw).range(-30.0..=80.0));
+                let name_lbl = ui.label("Satellite EIRP (dBW)");
+                ui.add(egui::DragValue::new(&mut l.eirp_dbw).range(-30.0..=80.0)).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Dish gain (dBi) / diameter (m)");
                 ui.horizontal(|ui| {
@@ -363,10 +363,10 @@ impl PropPanel {
                 } else {
                     self.s.geo_lon = None;
                     ui.horizontal(|ui| {
-                        ui.label("elevation");
-                        ui.add(egui::DragValue::new(&mut l.elev_deg).range(0.1..=90.0));
-                        ui.label("range km");
-                        ui.add(egui::DragValue::new(&mut l.range_km).range(100.0..=50_000.0));
+                        let name_lbl = ui.label("elevation");
+                        ui.add(egui::DragValue::new(&mut l.elev_deg).range(0.1..=90.0)).labelled_by(name_lbl.id);
+                        let name_lbl = ui.label("range km");
+                        ui.add(egui::DragValue::new(&mut l.range_km).range(100.0..=50_000.0)).labelled_by(name_lbl.id);
                     });
                 }
                 ui.end_row();

@@ -58,13 +58,13 @@ impl ParamsPanel {
                     let salt = ("param", mode.0, p.key.as_str());
                     if narrow {
                         ui.add(egui::Label::new(&p.label).wrap()).on_hover_text(&p.key);
-                        if ui.horizontal_wrapped(|ui| param_widget(ui, salt, &p.kind, value)).inner {
+                        if ui.horizontal_wrapped(|ui| param_widget(ui, salt, &p.label, &p.kind, value)).inner {
                             changed.push((p.key.clone(), value.clone()));
                         }
                         ui.add_space(4.0);
                     } else {
                         ui.label(&p.label).on_hover_text(&p.key);
-                        if param_widget(ui, salt, &p.kind, value) {
+                        if param_widget(ui, salt, &p.label, &p.kind, value) {
                             changed.push((p.key.clone(), value.clone()));
                         }
                         ui.end_row();
@@ -115,11 +115,11 @@ pub fn tables_csv(tables: &[Arc<TableOut>]) -> String {
 }
 
 /// One typed widget. Returns true when the value is to be sent.
-fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &ParamKind, value: &mut String) -> bool {
+fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, name: &str, kind: &ParamKind, value: &mut String) -> bool {
     match kind {
         ParamKind::Bool => {
             let mut b = value == "true";
-            let r = ui.push_id(id, |ui| ui.checkbox(&mut b, "")).inner;
+            let r = ui.push_id(id, |ui| crate::widgets::named_checkbox(ui, &mut b, name)).inner;
             if r.changed() {
                 *value = b.to_string();
                 return true;

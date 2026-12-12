@@ -18,8 +18,8 @@ impl StudioPanel {
         });
         egui::Grid::new("studio_test").num_columns(2).show(ui, |ui| {
             let hz = |ui: &mut Ui, label: &str, v: &mut f64| {
-                ui.label(label);
-                ui.add(egui::DragValue::new(v).range(-10e6..=10e6).speed(10.0).suffix(" Hz"));
+                let name_lbl = ui.label(label);
+                ui.add(egui::DragValue::new(v).range(-10e6..=10e6).speed(10.0).suffix(" Hz")).labelled_by(name_lbl.id);
                 ui.end_row();
             };
             match t.kind {
@@ -29,25 +29,25 @@ impl StudioPanel {
                     hz(ui, "Second tone", &mut t.tone2_hz);
                 }
                 TestKind::MultiTone => {
-                    ui.label("Tones");
-                    ui.add(egui::DragValue::new(&mut t.tones).range(1..=256));
+                    let name_lbl = ui.label("Tones");
+                    ui.add(egui::DragValue::new(&mut t.tones).range(1..=256)).labelled_by(name_lbl.id);
                     ui.end_row();
                     hz(ui, "Spacing", &mut t.spacing_hz);
                 }
                 TestKind::Sweep => {
                     hz(ui, "From", &mut t.sweep_from_hz);
                     hz(ui, "To", &mut t.sweep_to_hz);
-                    ui.label("Sweep time");
-                    ui.add(egui::DragValue::new(&mut t.sweep_s).range(0.001..=60.0).speed(0.01).suffix(" s"));
+                    let name_lbl = ui.label("Sweep time");
+                    ui.add(egui::DragValue::new(&mut t.sweep_s).range(0.001..=60.0).speed(0.01).suffix(" s")).labelled_by(name_lbl.id);
                     ui.end_row();
                 }
                 TestKind::Noise => hz(ui, "Bandwidth (0: all)", &mut t.noise_bw_hz),
                 TestKind::Pulses => {
-                    ui.label("Pulse");
-                    ui.add(egui::DragValue::new(&mut t.pulse_ms).range(0.01..=10_000.0).suffix(" ms"));
+                    let name_lbl = ui.label("Pulse");
+                    ui.add(egui::DragValue::new(&mut t.pulse_ms).range(0.01..=10_000.0).suffix(" ms")).labelled_by(name_lbl.id);
                     ui.end_row();
-                    ui.label("Period");
-                    ui.add(egui::DragValue::new(&mut t.period_ms).range(0.02..=60_000.0).suffix(" ms"));
+                    let name_lbl = ui.label("Period");
+                    ui.add(egui::DragValue::new(&mut t.period_ms).range(0.02..=60_000.0).suffix(" ms")).labelled_by(name_lbl.id);
                     ui.end_row();
                 }
                 TestKind::Carrier => {}
@@ -55,8 +55,8 @@ impl StudioPanel {
             ui.label("Level");
             ui.add(egui::Slider::new(&mut t.level, 0.0..=1.0));
             ui.end_row();
-            ui.label("Sample rate");
-            ui.add(egui::DragValue::new(&mut self.s.rate).range(1000.0..=20e6).speed(1000.0).suffix(" Hz"));
+            let name_lbl = ui.label("Sample rate");
+            ui.add(egui::DragValue::new(&mut self.s.rate).range(1000.0..=20e6).speed(1000.0).suffix(" Hz")).labelled_by(name_lbl.id);
             ui.end_row();
         });
     }
@@ -137,8 +137,8 @@ impl StudioPanel {
             });
         });
         ui.horizontal(|ui| {
-            ui.label("Centre (metadata)");
-            ui.add(egui::DragValue::new(&mut self.s.center_mhz).range(0.0..=10_000.0).speed(0.001).suffix(" MHz"));
+            let name_lbl = ui.label("Centre (metadata)");
+            ui.add(egui::DragValue::new(&mut self.s.center_mhz).range(0.0..=10_000.0).speed(0.001).suffix(" MHz")).labelled_by(name_lbl.id);
             let has = self.signal.is_some();
             if ui.add_enabled(has, egui::Button::new("Save to IQ file")).clicked() {
                 self.save_iq();
@@ -173,8 +173,8 @@ impl StudioPanel {
         ui.horizontal(|ui| {
             ui.radio_value(&mut self.s.source, Source::Test, "Test signal");
             ui.radio_value(&mut self.s.source, Source::Mode, "Mode");
-            ui.label("Length");
-            ui.add(egui::DragValue::new(&mut self.s.seconds).range(0.01..=600.0).speed(0.1).suffix(" s"));
+            let name_lbl = ui.label("Length");
+            ui.add(egui::DragValue::new(&mut self.s.seconds).range(0.01..=600.0).speed(0.1).suffix(" s")).labelled_by(name_lbl.id);
             if ui.button("Generate").clicked() {
                 self.generate();
             }

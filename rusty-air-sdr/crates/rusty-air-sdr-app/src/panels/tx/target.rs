@@ -70,10 +70,10 @@ impl TxPanel {
         }
         egui::CollapsingHeader::new("Driver and arguments").id_salt("tx_radio_manual").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Driver");
-                ui.add(egui::TextEdit::singleline(&mut self.s.radio_driver).desired_width(80.0));
-                ui.label("Arguments");
-                ui.add(egui::TextEdit::singleline(&mut self.s.radio_args).desired_width(160.0));
+                let name_lbl = ui.label("Driver");
+                ui.add(egui::TextEdit::singleline(&mut self.s.radio_driver).desired_width(80.0)).labelled_by(name_lbl.id);
+                let name_lbl = ui.label("Arguments");
+                ui.add(egui::TextEdit::singleline(&mut self.s.radio_args).desired_width(160.0)).labelled_by(name_lbl.id);
             });
             if !self.s.radio_driver.is_empty() && !rusty_air_sdr_tx::radio::can_transmit(&self.s.radio_driver) {
                 ui.colored_label(Color32::YELLOW, format!("\"{}\" cannot transmit", self.s.radio_driver));
@@ -158,18 +158,18 @@ impl TxPanel {
         }
         ui.horizontal(|ui| {
             if !matches!(self.s.target, Target::Radio | Target::SoundCard) {
-                ui.label("Sample rate");
-                ui.add(egui::DragValue::new(&mut self.s.rate).range(8_000.0..=20e6).speed(1000.0).suffix(" Hz"));
+                let name_lbl = ui.label("Sample rate");
+                ui.add(egui::DragValue::new(&mut self.s.rate).range(8_000.0..=20e6).speed(1000.0).suffix(" Hz")).labelled_by(name_lbl.id);
             }
             ui.label("Output level");
             ui.add(egui::DragValue::new(&mut self.s.level_db).range(-60.0..=0.0).speed(0.5).suffix(" dB"))
                 .on_hover_text("The level of the signal under full scale (0 dB = full scale)");
         });
         ui.horizontal(|ui| {
-            ui.label("Frequency");
-            ui.add(egui::DragValue::new(&mut self.s.center_mhz).range(0.0..=10_000.0).speed(0.001).suffix(" MHz"));
-            ui.label("Offset");
-            ui.add(egui::DragValue::new(&mut self.s.offset_khz).range(-10_000.0..=10_000.0).suffix(" kHz"));
+            let name_lbl = ui.label("Frequency");
+            ui.add(egui::DragValue::new(&mut self.s.center_mhz).range(0.0..=10_000.0).speed(0.001).suffix(" MHz")).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Offset");
+            ui.add(egui::DragValue::new(&mut self.s.offset_khz).range(-10_000.0..=10_000.0).suffix(" kHz")).labelled_by(name_lbl.id);
             ui.checkbox(&mut self.s.endless, "until stopped");
             if !self.s.endless {
                 ui.add(egui::DragValue::new(&mut self.s.seconds).range(0.1..=3600.0).suffix(" s"));

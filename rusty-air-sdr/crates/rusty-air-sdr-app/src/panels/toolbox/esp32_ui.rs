@@ -12,13 +12,13 @@ use rusty_air_sdr_mode_nrf24::esp32::{State, auth_name, wire};
 pub(super) fn settings(ui: &mut Ui, s: &mut Saved) {
     ui.weak("Every parameter of the selected radio. Changes apply with Listen.");
     Grid::new("esp32-settings").num_columns(2).show(ui, |ui| {
-        ui.label("Baud (serial)");
-        ui.add(DragValue::new(&mut s.baud).range(9600..=3_000_000));
+        let name_lbl = ui.label("Baud (serial)");
+        ui.add(DragValue::new(&mut s.baud).range(9600..=3_000_000)).labelled_by(name_lbl.id);
         ui.end_row();
         match s.radio {
             wire::RADIO_NRF24 => {
-                ui.label("Channel (0-125)");
-                ui.add(DragValue::new(&mut s.nrf_channel).range(0..=125));
+                let name_lbl = ui.label("Channel (0-125)");
+                ui.add(DragValue::new(&mut s.nrf_channel).range(0..=125)).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Data rate");
                 ui.horizontal(|ui| {
@@ -38,33 +38,33 @@ pub(super) fn settings(ui: &mut Ui, s: &mut Saved) {
                 });
                 ui.end_row();
                 ui.label("Auto acknowledge");
-                ui.checkbox(&mut s.nrf_auto_ack, "");
+                crate::widgets::named_checkbox(ui, &mut s.nrf_auto_ack, "Auto acknowledge");
                 ui.end_row();
-                ui.label("Retry delay (x250 us, 0-15)");
-                ui.add(DragValue::new(&mut s.nrf_retry_delay).range(0..=15));
+                let name_lbl = ui.label("Retry delay (x250 us, 0-15)");
+                ui.add(DragValue::new(&mut s.nrf_retry_delay).range(0..=15)).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Retries (0-15)");
-                ui.add(DragValue::new(&mut s.nrf_retries).range(0..=15));
+                let name_lbl = ui.label("Retries (0-15)");
+                ui.add(DragValue::new(&mut s.nrf_retries).range(0..=15)).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Payload length (0 = dynamic, 1-32)");
-                ui.add(DragValue::new(&mut s.nrf_payload).range(0..=32));
+                let name_lbl = ui.label("Payload length (0 = dynamic, 1-32)");
+                ui.add(DragValue::new(&mut s.nrf_payload).range(0..=32)).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Power (0-3 = -18..0 dBm)");
-                ui.add(DragValue::new(&mut s.nrf_power).range(0..=3));
+                let name_lbl = ui.label("Power (0-3 = -18..0 dBm)");
+                ui.add(DragValue::new(&mut s.nrf_power).range(0..=3)).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Promiscuous (find unknown addresses)");
-                ui.checkbox(&mut s.nrf_promiscuous, "");
+                crate::widgets::named_checkbox(ui, &mut s.nrf_promiscuous, "Promiscuous (find unknown addresses)");
                 ui.end_row();
             }
             wire::RADIO_BLE => {
-                ui.label("Channels (bit mask 37/38/39)");
-                ui.add(DragValue::new(&mut s.ble_mask).range(1..=7));
+                let name_lbl = ui.label("Channels (bit mask 37/38/39)");
+                ui.add(DragValue::new(&mut s.ble_mask).range(1..=7)).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Active scan");
-                ui.checkbox(&mut s.ble_active, "");
+                crate::widgets::named_checkbox(ui, &mut s.ble_active, "Active scan");
                 ui.end_row();
-                ui.label("Power (0-7)");
-                ui.add(DragValue::new(&mut s.ble_power).range(0..=7));
+                let name_lbl = ui.label("Power (0-7)");
+                ui.add(DragValue::new(&mut s.ble_power).range(0..=7)).labelled_by(name_lbl.id);
                 ui.end_row();
             }
             wire::RADIO_WIFI => {
@@ -74,16 +74,16 @@ pub(super) fn settings(ui: &mut Ui, s: &mut Saved) {
                     ui.selectable_value(&mut s.wifi_scan, true, "Scan (active)");
                 });
                 ui.end_row();
-                ui.label("Channel (0 = hop)");
-                ui.add(DragValue::new(&mut s.wifi_channel).range(0..=14));
+                let name_lbl = ui.label("Channel (0 = hop)");
+                ui.add(DragValue::new(&mut s.wifi_channel).range(0..=14)).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Hop time (ms)");
-                ui.add(DragValue::new(&mut s.wifi_hop_ms).range(50..=5000));
+                let name_lbl = ui.label("Hop time (ms)");
+                ui.add(DragValue::new(&mut s.wifi_hop_ms).range(50..=5000)).labelled_by(name_lbl.id);
                 ui.end_row();
             }
             wire::RADIO_IEEE802154 => {
-                ui.label("Channel (11-26)");
-                ui.add(DragValue::new(&mut s.ieee_channel).range(11..=26));
+                let name_lbl = ui.label("Channel (11-26)");
+                ui.add(DragValue::new(&mut s.ieee_channel).range(11..=26)).labelled_by(name_lbl.id);
                 ui.end_row();
             }
             _ => {

@@ -208,8 +208,8 @@ impl Panel for ListsPanel {
             });
         });
         egui::CollapsingHeader::new("Edit the hunt list (CSV)").id_salt("scan-lists-csv").show(ui, |ui| {
-            ui.label(RichText::new("freq_mhz,mode,name  or  lo_mhz-hi_mhz,mode,name,step_khz").weak());
-            ui.add(egui::TextEdit::multiline(&mut self.sh.get().list_csv).code_editor().desired_rows(8).desired_width(f32::INFINITY));
+            let name_lbl = ui.label(RichText::new("freq_mhz,mode,name  or  lo_mhz-hi_mhz,mode,name,step_khz").weak());
+            ui.add(egui::TextEdit::multiline(&mut self.sh.get().list_csv).code_editor().desired_rows(8).desired_width(f32::INFINITY)).labelled_by(name_lbl.id);
         });
     }
     fn save(&self) -> Option<String> {

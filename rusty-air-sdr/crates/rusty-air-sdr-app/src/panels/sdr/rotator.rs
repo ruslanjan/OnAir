@@ -139,10 +139,10 @@ impl Panel for RotatorPanel {
             });
         error_line(ui, &st.error);
         ui.horizontal(|ui| {
-            ui.label("Azimuth");
-            ui.add(egui::DragValue::new(&mut self.az).range(0.0..=360.0));
-            ui.label("Elevation");
-            ui.add(egui::DragValue::new(&mut self.el).range(0.0..=90.0));
+            let name_lbl = ui.label("Azimuth");
+            ui.add(egui::DragValue::new(&mut self.az).range(0.0..=360.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Elevation");
+            ui.add(egui::DragValue::new(&mut self.el).range(0.0..=90.0)).labelled_by(name_lbl.id);
             if ui.button("Go").clicked() {
                 w.send(RotCmd::Goto(self.az, self.el));
             }

@@ -87,8 +87,8 @@ impl Panel for RepeaterPanel {
                     .hint_text("FM, DMR, D-STAR...")
                     .desired_width(80.0),
             );
-            ui.label("Within km");
-            ui.add(egui::DragValue::new(&mut self.s.max_km).range(1.0..=5000.0));
+            let name_lbl = ui.label("Within km");
+            ui.add(egui::DragValue::new(&mut self.s.max_km).range(1.0..=5000.0)).labelled_by(name_lbl.id);
             ui.label("Locator");
             ui.add(
                 egui::TextEdit::singleline(&mut self.grid)
@@ -207,8 +207,8 @@ impl Panel for WinlinkPanel {
                 ui.label("Call sign");
                 ui.text_edit_singleline(&mut self.s.wl.mycall);
                 ui.end_row();
-                ui.label("Winlink password");
-                ui.add(egui::TextEdit::singleline(&mut self.s.wl.password).password(true));
+                let name_lbl = ui.label("Winlink password");
+                ui.add(egui::TextEdit::singleline(&mut self.s.wl.password).password(true)).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Locator");
                 ui.text_edit_singleline(&mut self.s.wl.locator);

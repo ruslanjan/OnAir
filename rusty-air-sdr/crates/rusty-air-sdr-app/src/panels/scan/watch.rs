@@ -76,7 +76,7 @@ impl WatchPanel {
                     continue;
                 }
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut l.enabled, "");
+                    crate::widgets::named_checkbox(ui, &mut l.enabled, &format!("List {} on", i + 1));
                     ui.text_edit_singleline(&mut l.name);
                     egui::ComboBox::from_id_salt(("watch_kind", i)).selected_text(l.kind.name()).show_ui(ui, |ui| {
                         for k in WatchKind::ALL {
@@ -126,8 +126,8 @@ impl WatchPanel {
     fn alerts_ui(&mut self, ui: &mut Ui) {
         let s = &mut self.w.settings;
         ui.horizontal(|ui| {
-            ui.label("Most alerts per hour (0: no limit)");
-            ui.add(egui::DragValue::new(&mut s.max_per_hour).range(0..=10_000));
+            let name_lbl = ui.label("Most alerts per hour (0: no limit)");
+            ui.add(egui::DragValue::new(&mut s.max_per_hour).range(0..=10_000)).labelled_by(name_lbl.id);
         });
         ui.horizontal(|ui| {
             ui.label("Same station again after");
@@ -139,10 +139,10 @@ impl WatchPanel {
         ui.checkbox(&mut s.quiet_on, "Quiet hours (no alerts, still listed in the history)");
         if s.quiet_on {
             ui.horizontal(|ui| {
-                ui.label("From");
-                ui.add(egui::DragValue::new(&mut s.quiet_start_min).range(0..=1439).speed(5).custom_formatter(|v, _| hhmm(v as u32)));
-                ui.label("until");
-                ui.add(egui::DragValue::new(&mut s.quiet_end_min).range(0..=1439).speed(5).custom_formatter(|v, _| hhmm(v as u32)));
+                let name_lbl = ui.label("From");
+                ui.add(egui::DragValue::new(&mut s.quiet_start_min).range(0..=1439).speed(5).custom_formatter(|v, _| hhmm(v as u32))).labelled_by(name_lbl.id);
+                let name_lbl = ui.label("until");
+                ui.add(egui::DragValue::new(&mut s.quiet_end_min).range(0..=1439).speed(5).custom_formatter(|v, _| hhmm(v as u32))).labelled_by(name_lbl.id);
                 let mut h = f64::from(s.tz_offset_s) / 3600.0;
                 if ui.add(egui::DragValue::new(&mut h).range(-14.0..=14.0).speed(0.25).prefix("UTC ").custom_formatter(|v, _| format!("{v:+}"))).on_hover_text("Your time zone: local time minus UTC, in hours").changed() {
                     s.tz_offset_s = (h * 3600.0) as i32;

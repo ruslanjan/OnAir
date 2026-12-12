@@ -7,7 +7,7 @@
 //! `AUDIT_OUT=/tmp/audit.tsv cargo test -p rusty-air-sdr-app --lib audit -- --ignored --nocapture`
 //! (`AUDIT_ONLY=<surface prefixes, comma separated>` for some parts; `AUDIT_DEVICE=hackrf`
 //! on a real radio, receive only, see `hw.rs`; `AUDIT_FILE=<IQ file> AUDIT_MODE=dmr` on a
-//! recording, for the controls of rows that need data). One row per control:
+//! recording; `AUDIT_SEED=1` with made-up rows in the output tabs). One row per control:
 //! `surface, role, label, nth, result, what changed`. Results:
 //! * `silent`: nothing in the accessibility tree and no setting changed;
 //! * `self`: only the control's own state (a toggle, a selection) changed;
@@ -30,6 +30,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 mod probe;
 use probe::{Probe, probe};
 mod hw;
+mod seed;
 
 type State = (RustyAirSdrApp, eframe::Frame);
 
@@ -72,6 +73,9 @@ fn new_app() -> RustyAirSdrApp {
             app.s.mode = ModeId(Box::leak(m.into_boxed_str()));
         }
         app.use_file(std::path::Path::new(&f));
+    }
+    if seed::on() {
+        seed::fill(&mut app);
     }
     app
 }
@@ -120,8 +124,15 @@ fn open(s: &Surface) -> Harness<'static, State> {
     if std::env::var("HOME").is_ok_and(|h| h.starts_with("/tmp/")) {
         clean_home();
     }
+    if seed::on() {
+        seed::files();
+    }
     let mut h = harness(new_app());
     frames(&mut h, if engine_on() { 25 } else { 3 });
+    // a recording: let its data arrive first (AUDIT_WARM frames of 60 ms, default 150)
+    if std::env::var("AUDIT_FILE").is_ok() {
+        frames(&mut h, std::env::var("AUDIT_WARM").ok().and_then(|n| n.parse().ok()).unwrap_or(150));
+    }
     for st in &s.steps {
         match st {
             Step::Workspace(w) => h.state_mut().0.s.workspace = *w,

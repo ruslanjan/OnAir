@@ -116,8 +116,8 @@ impl Panel for EchoLinkPanel {
                 ui.label("Directory server");
                 ui.text_edit_singleline(&mut self.s.directory);
                 ui.end_row();
-                ui.label("Audio port");
-                ui.add(egui::DragValue::new(&mut self.s.audio_port));
+                let name_lbl = ui.label("Audio port");
+                ui.add(egui::DragValue::new(&mut self.s.audio_port)).labelled_by(name_lbl.id);
                 ui.end_row();
             });
         });

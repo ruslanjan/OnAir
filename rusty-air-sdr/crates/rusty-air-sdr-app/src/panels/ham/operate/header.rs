@@ -69,13 +69,13 @@ impl OperatePanel {
             self.call_edit = cx.station.callsign.clone();
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("Callsign");
-            if ui.add(egui::TextEdit::singleline(&mut self.call_edit).desired_width(90.0)).changed() {
+            let name_lbl = ui.label("Callsign");
+            if ui.add(egui::TextEdit::singleline(&mut self.call_edit).desired_width(90.0)).labelled_by(name_lbl.id).changed() {
                 self.call_edit = self.call_edit.trim().to_ascii_uppercase();
                 cx.set_station(Station { callsign: self.call_edit.clone(), ..cx.station.clone() });
             }
-            ui.label("Grid");
-            if ui.add(egui::TextEdit::singleline(&mut self.s.grid).desired_width(60.0)).changed() {
+            let name_lbl = ui.label("Grid");
+            if ui.add(egui::TextEdit::singleline(&mut self.s.grid).desired_width(60.0)).labelled_by(name_lbl.id).changed() {
                 self.s.grid = self.s.grid.trim().to_ascii_uppercase();
             }
             if ui.small_button("Setup").on_hover_text("Station setup: callsign, grid, licence, transmit output").clicked() {
@@ -287,12 +287,12 @@ impl OperatePanel {
             }
             Target::Radio => {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label("Driver");
-                    ui.add(egui::TextEdit::singleline(&mut o.radio_driver).desired_width(90.0));
-                    ui.label("Arguments");
-                    ui.add(egui::TextEdit::singleline(&mut o.radio_args).desired_width(160.0));
-                    ui.label("Power W");
-                    ui.add(egui::DragValue::new(&mut o.power_w).range(0.0..=1500.0));
+                    let name_lbl = ui.label("Driver");
+                    ui.add(egui::TextEdit::singleline(&mut o.radio_driver).desired_width(90.0)).labelled_by(name_lbl.id);
+                    let name_lbl = ui.label("Arguments");
+                    ui.add(egui::TextEdit::singleline(&mut o.radio_args).desired_width(160.0)).labelled_by(name_lbl.id);
+                    let name_lbl = ui.label("Power W");
+                    ui.add(egui::DragValue::new(&mut o.power_w).range(0.0..=1500.0)).labelled_by(name_lbl.id);
                 });
                 ui.checkbox(&mut o.safety.radio_output, "Radio output on (until the app closes; never saved)");
             }

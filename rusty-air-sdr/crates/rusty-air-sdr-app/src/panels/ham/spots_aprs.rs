@@ -68,8 +68,8 @@ impl Panel for SpotsPanel {
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         ui.horizontal_wrapped(|ui| {
-            ui.label("Cluster");
-            ui.add(egui::TextEdit::singleline(&mut self.s.host).desired_width(140.0));
+            let name_lbl = ui.label("Cluster");
+            ui.add(egui::TextEdit::singleline(&mut self.s.host).desired_width(140.0)).labelled_by(name_lbl.id);
             ui.add(egui::DragValue::new(&mut self.s.port));
             if self.client.is_none() {
                 let call = cx.station.callsign.clone();
@@ -99,10 +99,10 @@ impl Panel for SpotsPanel {
             }
         });
         ui.horizontal(|ui| {
-            ui.label("Band");
-            ui.add(egui::TextEdit::singleline(&mut self.s.band).desired_width(50.0));
-            ui.label("Mode");
-            ui.add(egui::TextEdit::singleline(&mut self.s.mode).desired_width(50.0));
+            let name_lbl = ui.label("Band");
+            ui.add(egui::TextEdit::singleline(&mut self.s.band).desired_width(50.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Mode");
+            ui.add(egui::TextEdit::singleline(&mut self.s.mode).desired_width(50.0)).labelled_by(name_lbl.id);
             if crate::widgets::act_button(ui, "Clear", !self.book.rows().is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 self.book.clear();
             }

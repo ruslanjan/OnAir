@@ -111,16 +111,16 @@ impl LogPanel {
         ui.horizontal_wrapped(|ui| {
             ui.label("Call");
             let r = ui.add(egui::TextEdit::singleline(&mut self.entry.call).desired_width(90.0));
-            ui.label("Mode");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.mode).desired_width(50.0));
-            ui.label("Sent");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.rst_sent).desired_width(40.0));
-            ui.label("Rcvd");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.rst_rcvd).desired_width(40.0));
-            ui.label("Grid");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.grid).desired_width(60.0));
-            ui.label("Comment");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.comment).desired_width(120.0));
+            let name_lbl = ui.label("Mode");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.mode).desired_width(50.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Sent");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.rst_sent).desired_width(40.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Rcvd");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.rst_rcvd).desired_width(40.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Grid");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.grid).desired_width(60.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Comment");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.comment).desired_width(120.0)).labelled_by(name_lbl.id);
             let freq = cx.center + cx.offset;
             let band = band_name_for(freq);
             ui.label(format!("{:.3} MHz {band}", freq / 1e6));
@@ -405,8 +405,8 @@ impl Panel for LogPanel {
                 let text = self.book.export_some(&self.hits);
                 self.save_job = Job::start(move || write_atomic(p, text));
             }
-            ui.label("My grid");
-            ui.add(egui::TextEdit::singleline(&mut self.s.my_grid).desired_width(60.0));
+            let name_lbl = ui.label("My grid");
+            ui.add(egui::TextEdit::singleline(&mut self.s.my_grid).desired_width(60.0)).labelled_by(name_lbl.id);
         });
         self.tools_ui(ui);
         if !self.status.is_empty() {

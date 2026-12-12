@@ -77,13 +77,13 @@ impl NetPanel {
 }
 
 fn port_edit(ui: &mut Ui, label: &str, port: &mut u16) {
-    ui.label(label);
-    ui.add(egui::DragValue::new(port).range(1..=65535));
+    let name_lbl = ui.label(label);
+    ui.add(egui::DragValue::new(port).range(1..=65535)).labelled_by(name_lbl.id);
 }
 
 fn token_edit(ui: &mut Ui, token: &mut String) {
-    ui.label("Token");
-    ui.add(egui::TextEdit::singleline(token).password(true).desired_width(180.0));
+    let name_lbl = ui.label("Token");
+    ui.add(egui::TextEdit::singleline(token).password(true).desired_width(180.0)).labelled_by(name_lbl.id);
     if ui.button("New").on_hover_text("Make a new random token").clicked() {
         *token = policy::new_token();
     }
@@ -202,12 +202,12 @@ impl Panel for NetPanel {
                 ui.add(egui::TextEdit::singleline(&mut f.aprs_server).desired_width(160.0));
             });
             ui.horizontal(|ui| {
-                ui.label("Callsign");
-                ui.add(egui::TextEdit::singleline(&mut f.aprs_call).desired_width(90.0));
-                ui.label("Passcode");
-                ui.add(egui::TextEdit::singleline(&mut f.aprs_pass).password(true).desired_width(70.0));
-                ui.label("Station");
-                ui.add(egui::TextEdit::singleline(&mut f.station).desired_width(90.0));
+                let name_lbl = ui.label("Callsign");
+                ui.add(egui::TextEdit::singleline(&mut f.aprs_call).desired_width(90.0)).labelled_by(name_lbl.id);
+                let name_lbl = ui.label("Passcode");
+                ui.add(egui::TextEdit::singleline(&mut f.aprs_pass).password(true).desired_width(70.0)).labelled_by(name_lbl.id);
+                let name_lbl = ui.label("Station");
+                ui.add(egui::TextEdit::singleline(&mut f.station).desired_width(90.0)).labelled_by(name_lbl.id);
             });
 
             ui.separator();
@@ -215,18 +215,18 @@ impl Panel for NetPanel {
             let m = &mut e.mqtt;
             ui.horizontal(|ui| {
                 ui.checkbox(&mut m.on, "On");
-                ui.label("Broker");
-                ui.add(egui::TextEdit::singleline(&mut m.broker).hint_text("host:1883").desired_width(160.0));
+                let name_lbl = ui.label("Broker");
+                ui.add(egui::TextEdit::singleline(&mut m.broker).hint_text("host:1883").desired_width(160.0)).labelled_by(name_lbl.id);
             });
             ui.horizontal(|ui| {
-                ui.label("User");
-                ui.add(egui::TextEdit::singleline(&mut m.user).desired_width(90.0));
-                ui.label("Password");
-                ui.add(egui::TextEdit::singleline(&mut m.password).password(true).desired_width(90.0));
+                let name_lbl = ui.label("User");
+                ui.add(egui::TextEdit::singleline(&mut m.user).desired_width(90.0)).labelled_by(name_lbl.id);
+                let name_lbl = ui.label("Password");
+                ui.add(egui::TextEdit::singleline(&mut m.password).password(true).desired_width(90.0)).labelled_by(name_lbl.id);
             });
             ui.horizontal(|ui| {
-                ui.label("Topic");
-                ui.add(egui::TextEdit::singleline(&mut m.topic).desired_width(220.0));
+                let name_lbl = ui.label("Topic");
+                ui.add(egui::TextEdit::singleline(&mut m.topic).desired_width(220.0)).labelled_by(name_lbl.id);
                 ui.checkbox(&mut m.retain, "Retain");
                 ui.add(egui::DragValue::new(&mut m.qos).range(0..=1).prefix("QoS "));
             });
@@ -237,12 +237,12 @@ impl Panel for NetPanel {
             ui.label("Sends the call signs that the WSJT modes decode to pskreporter.info (public). Needs your own call sign and locator.");
             ui.horizontal(|ui| {
                 ui.checkbox(&mut k.on, "On");
-                ui.label("Call sign");
-                ui.add(egui::TextEdit::singleline(&mut k.call).desired_width(90.0));
-                ui.label("Locator");
-                ui.add(egui::TextEdit::singleline(&mut k.locator).desired_width(70.0));
-                ui.label("Antenna");
-                ui.add(egui::TextEdit::singleline(&mut k.antenna).desired_width(90.0));
+                let name_lbl = ui.label("Call sign");
+                ui.add(egui::TextEdit::singleline(&mut k.call).desired_width(90.0)).labelled_by(name_lbl.id);
+                let name_lbl = ui.label("Locator");
+                ui.add(egui::TextEdit::singleline(&mut k.locator).desired_width(70.0)).labelled_by(name_lbl.id);
+                let name_lbl = ui.label("Antenna");
+                ui.add(egui::TextEdit::singleline(&mut k.antenna).desired_width(90.0)).labelled_by(name_lbl.id);
             });
 
             ui.separator();
