@@ -453,6 +453,8 @@ impl Panel for SessionsPanel {
         ui.horizontal(|ui| {
             if ui.button("Show its decodes").clicked() {
                 self.sh.borrow_mut().show_session = Some(s.id);
+                // the decodes are in the History window: bring it up
+                cx.open_panel("store_history");
             }
             if s.hz > 0.0 && ui.button("Tune there").clicked() {
                 tune_to(cx, s.hz, &s.mode);
