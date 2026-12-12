@@ -28,6 +28,7 @@ fn tick(p: &mut Search, identify_all: Option<bool>) -> Requests {
         follow_calls: false,
         source: None,
         new_memories: &[],
+        muted: false,
         requests: &mut req,
     };
     p.tick(&mut cx);

@@ -118,11 +118,12 @@ fn follow_calls_above_the_spectrum_follows_grants_and_retunes() {
             offset: 0.0,
             station: &station,
             identify: None,
-            identify_all: false,
+            identify_all: None,
             whole_span: top,
             follow_calls: top,
             source: Some(&src),
             new_memories: &[],
+            muted: false,
             requests: &mut r,
         };
         p.step(&mut cx, now);
@@ -188,11 +189,12 @@ fn follow_calls_puts_the_main_receiver_back_on_the_control_channel() {
             offset,
             station: &station,
             identify: None,
-            identify_all: false,
+            identify_all: None,
             whole_span: true,
             follow_calls: true,
             source: None,
             new_memories: &[],
+            muted: false,
             requests: &mut r,
         };
         p.step(&mut cx, now);
