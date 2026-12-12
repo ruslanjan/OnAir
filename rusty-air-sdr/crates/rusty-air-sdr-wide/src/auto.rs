@@ -25,6 +25,7 @@ use crate::channel::{ChannelPath, Source};
 use crate::sigid;
 use rusty_air_sdr_core::{Complex32, Hz, ModeId};
 
+mod ident;
 mod pick;
 
 use pick::{BlockRegions, choose, wide_identity};
@@ -136,6 +137,9 @@ struct Entry {
     tries: u32,
     path: Option<ChannelPath>,
     buf: Vec<Complex32>,
+    /// The identification of `buf`, running on a thread of its own: its
+    /// decoders take ~0.1 s, too long for the wide worker's block.
+    job: Option<ident::Job>,
 }
 
 /// The automatic search (see the module text).
@@ -151,6 +155,8 @@ pub struct Auto {
     /// that comes back there gets its receiver at once (a trunked system
     /// keys a carrier only for the call, and the call must not wait).
     learned: Vec<(Hz, ModeId)>,
+    /// Wait for each identification ([`Auto::wait_for_identification`]).
+    wait_ident: bool,
 }
 
 /// Entries of the learned list at most.
@@ -174,7 +180,14 @@ impl Auto {
             next_chan: 0,
             mix: Vec::new(),
             learned: Vec::new(),
+            wait_ident: false,
         }
+    }
+
+    /// Wait in [`Auto::process`] for each identification to finish, for a
+    /// caller that feeds samples faster than real time (tests, files).
+    pub fn wait_for_identification(&mut self, on: bool) {
+        self.wait_ident = on;
     }
 
     pub fn config(&self) -> &AutoConfig {
@@ -352,11 +365,16 @@ impl Auto {
                     tries: 0,
                     path: None,
                     buf: Vec::new(),
+                    job: None,
                 });
             }
         }
         // identification and the channels
-        let mut busy = self.entries.iter().filter(|e| e.path.is_some()).count();
+        let mut busy = self
+            .entries
+            .iter()
+            .filter(|e| e.path.is_some() || e.job.is_some())
+            .count();
         let mut regs = BlockRegions::default();
         for &(id, hz, width) in &cars {
             let abs = self.center + hz;
@@ -389,7 +407,7 @@ impl Auto {
             }
             if e.mode.is_none() {
                 // collect the carrier at baseband
-                if e.path.is_none() {
+                if e.path.is_none() && e.job.is_none() {
                     if let Some(t) = wide_identity(regs.get(x, rate), self.center, hz) {
                         e.identity = t;
                         e.state = AutoState::NoDecoder;
@@ -403,28 +421,32 @@ impl Auto {
                     e.path = Some(ChannelPath::new(Source::Direct, rate, hz, out));
                     e.buf.clear();
                 }
-                let Some(p) = e.path.as_mut() else {
-                    continue;
+                let r = match ident::poll(&mut e.job) {
+                    ident::Poll::Ready(r) => *r,
+                    ident::Poll::Busy => continue,
+                    ident::Poll::Idle => {
+                        let Some(p) = e.path.as_mut() else {
+                            continue;
+                        };
+                        p.retune(hz);
+                        self.mix.clear();
+                        p.process(x, &mut self.mix);
+                        e.buf.extend_from_slice(&self.mix);
+                        let out = p.out_rate();
+                        if (e.buf.len() as f64) < self.cfg.ident_sec * out {
+                            continue;
+                        }
+                        e.path = None;
+                        let buf = std::mem::take(&mut e.buf);
+                        match ident::start(buf, out, abs, self.wait_ident) {
+                            Ok(r) => r,
+                            Err(job) => {
+                                e.job = job;
+                                continue;
+                            }
+                        }
+                    }
                 };
-                p.retune(hz);
-                self.mix.clear();
-                p.process(x, &mut self.mix);
-                e.buf.extend_from_slice(&self.mix);
-                let out = p.out_rate();
-                if (e.buf.len() as f64) < self.cfg.ident_sec * out {
-                    continue;
-                }
-                let r = sigid::identify(
-                    &e.buf,
-                    out,
-                    &sigid::Options {
-                        rf_hz: abs,
-                        lo_hz: 0.0,
-                        hi_hz: 0.0,
-                    },
-                );
-                e.path = None;
-                e.buf = Vec::new();
                 e.tries += 1;
                 let (mode, identity) = choose(&r, abs, width, &self.cfg);
                 e.identity = identity;

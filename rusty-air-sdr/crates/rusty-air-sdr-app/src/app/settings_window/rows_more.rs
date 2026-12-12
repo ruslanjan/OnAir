@@ -71,7 +71,7 @@ pub fn rows() -> Vec<Row> {
             keys: "confirm quit exit close",
             differs: |s, d| s.prefs.confirm_quit != d.prefs.confirm_quit,
             ui: |ui, s| {
-                ui.checkbox(&mut s.prefs.confirm_quit, "");
+                crate::widgets::named_checkbox(ui, &mut s.prefs.confirm_quit, "Ask before RustyAirSDR closes");
             },
         },
         Row {
@@ -246,14 +246,29 @@ pub fn rows() -> Vec<Row> {
                 let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| s.station.locator().unwrap_or_default());
                 let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(90.0).hint_text("LO71ab"));
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Locator"));
+                let square = rusty_air_sdr_geo::locator::from_locator(&text);
                 if r.lost_focus() {
-                    // the centre of the square becomes the position
-                    if let Some(sq) = rusty_air_sdr_geo::locator::from_locator(&text) {
-                        s.station = s.station.clone().at(sq.lat, sq.lon);
+                    match square {
+                        // the centre of the square becomes the position
+                        Some(sq) => {
+                            s.station = s.station.clone().at(sq.lat, sq.lon);
+                            ui.data_mut(|d| {
+                                d.remove::<String>(id);
+                            });
+                        }
+                        // keep what was typed so the note below says why nothing changed
+                        None if !text.trim().is_empty() => {
+                            ui.data_mut(|d| d.insert_temp(id, text.clone()));
+                        }
+                        None => ui.data_mut(|d| {
+                            d.remove::<String>(id);
+                        }),
                     }
-                    ui.data_mut(|d| d.remove::<String>(id));
-                } else if r.has_focus() {
-                    ui.data_mut(|d| d.insert_temp(id, text));
+                } else if r.has_focus() || r.changed() {
+                    ui.data_mut(|d| d.insert_temp(id, text.clone()));
+                }
+                if square.is_none() && !text.trim().is_empty() {
+                    ui.colored_label(egui::Color32::from_rgb(180, 60, 0), "Not a locator (like LO71ab); the position is unchanged.");
                 }
             },
         },

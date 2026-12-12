@@ -214,8 +214,8 @@ fn source_fields(ui: &mut Ui, s: &mut Settings, out: &mut SourceOut, text: &mut 
         SourceType::RtlTcp => {
             let r = ui.add(egui::TextEdit::singleline(&mut f.rtl_host).id_salt("rtl-host").desired_width(110.0));
             out.apply_source |= enter(&r);
-            ui.label(":");
-            ui.add(egui::DragValue::new(&mut f.rtl_port).range(1..=65535));
+            let name_lbl = ui.label(":");
+            ui.add(egui::DragValue::new(&mut f.rtl_port).range(1..=65535)).labelled_by(name_lbl.id);
         }
         SourceType::RtlUsb => {
             text.lists.poll();

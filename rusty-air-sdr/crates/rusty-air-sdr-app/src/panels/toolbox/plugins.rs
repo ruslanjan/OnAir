@@ -161,7 +161,7 @@ impl PluginsPanel {
         ui.horizontal_wrapped(|ui| {
             if !r.id.is_empty() {
                 let mut on = !self.state.is_disabled(&r.id);
-                if ui.checkbox(&mut on, "").on_hover_text("Load this plugin at the start of the program.").changed() {
+                if crate::widgets::named_checkbox(ui, &mut on, &format!("Load {}", r.id)).on_hover_text("Load this plugin at the start of the program.").changed() {
                     self.set_enabled(&r.id, on);
                 }
             }
@@ -233,6 +233,7 @@ impl Panel for PluginsPanel {
             if ui.button("Refresh").clicked() {
                 self.state = State::load(&user);
                 self.stale = true;
+                crate::notice::show(ui.ctx(), "Read the plugin folder again");
             }
             let mut safe = self.state.safe_mode;
             if ui.checkbox(&mut safe, "Safe mode").on_hover_text("Load no plugin at the start of the program.").changed() {

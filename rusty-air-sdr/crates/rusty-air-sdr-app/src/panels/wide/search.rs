@@ -11,11 +11,17 @@
 //! * "Follow calls" (`PanelCtx::follow_calls`, the C++ `wideFollow`): the
 //!   main receiver goes to the carrier whose receiver decodes a voice call
 //!   (`rusty_air_sdr_wide::follow`). A trunked system such as DMR Capacity Plus puts
-//!   each call on another carrier.
+//!   each call on another carrier. A control channel that grants the calls
+//!   (DMR Tier III) keeps the main receiver: the Trunking follower goes to
+//!   each call from its grant (`toolbox::trunking`), so this follower waits.
 
 use super::*;
 use rusty_air_sdr_wide::follow::{Carrier, Follower};
 use std::time::Instant;
+
+#[cfg(test)]
+#[path = "search_tests.rs"]
+mod tests;
 
 /// Whole span works for a mode with a narrow channel: the bank gives each
 /// carrier a receiver, and a wide mode fills the span with one channel.
@@ -43,6 +49,8 @@ pub(super) struct Search {
     started: Instant,
     /// The last tune of the follower, for the panel.
     followed: String,
+    /// When a receiver last heard a control channel that grants calls, on the clock of `started`.
+    grants_at: Option<f64>,
     /// The settings differ from what the worker has.
     changed: bool,
     known_mode: ModeId,
@@ -64,6 +72,7 @@ impl Search {
             follower: Follower::default(),
             started: Instant::now(),
             followed: String::new(),
+            grants_at: None,
             changed: false,
             known_mode: ModeId("pocsag"),
             known_mhz: 0.0,
@@ -89,9 +98,10 @@ impl Search {
 
     /// Whole span and Follow calls, each frame.
     fn sync(&mut self, cx: &mut PanelCtx<'_>) {
-        if cx.identify_all && !self.on {
-            self.on = true;
+        if let Some(on) = cx.identify_all {
+            self.on = on;
         }
+        cx.requests.search_on = Some(self.on);
         let forced = (cx.whole_span || cx.follow_calls) && mode_supports_whole_span(cx.mode);
         self.force = if forced {
             cx.mode.0.to_owned()
@@ -129,12 +139,35 @@ impl Search {
             })
             .collect();
         let now = self.started.elapsed().as_secs_f64();
+        // a control channel that grants the calls (a DMR Tier III aloha or grant, of any receiver): the Trunking
+        // follower keeps the main receiver on it and goes to each call
+        let grant = |d: &&rusty_air_sdr_core::Decode| {
+            let f = |k: &str| d.fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+            f("type") == Some("grant") || (d.mode.0 == "dmr" && f("fid") == Some("0") && f("opcode") == Some("0x19"))
+        };
+        if cx.new_decodes.iter().any(|d| grant(&d)) {
+            self.grants_at = Some(now);
+        }
+        if self.on_control_channel(now) || cx.snapshot.second.active {
+            self.follower.reset();
+            return;
+        }
         if let Some(hz) = self.follower.pick(now, cx.center + cx.offset, &carriers) {
             cx.tune(None, Some(hz - cx.center));
             self.followed = format!("Followed a call to {} MHz", mhz(hz));
         }
     }
 }
+
+impl Search {
+    /// A control channel that grants the calls was heard lately: the Trunking follower takes them.
+    fn on_control_channel(&self, now: f64) -> bool {
+        self.grants_at.is_some_and(|t| now - t < CONTROL_HOLD_S)
+    }
+}
+
+/// After the last control channel decode, this follower leaves the main receiver alone this long, s.
+const CONTROL_HOLD_S: f64 = 30.0;
 
 impl Panel for Search {
     fn id(&self) -> &'static str {
@@ -163,7 +196,9 @@ impl Panel for Search {
                     ""
                 }
             ));
-            if cx.follow_calls && !self.followed.is_empty() {
+            if cx.follow_calls && self.on_control_channel(self.started.elapsed().as_secs_f64()) {
+                ui.weak("A control channel grants the calls here: the receiver stays on it and each call is followed from its grant (Scan > Trunking follower).");
+            } else if cx.follow_calls && !self.followed.is_empty() {
                 ui.weak(&self.followed);
             }
         }
@@ -294,7 +329,7 @@ impl Panel for Search {
                     self.known_mhz = (cx.center + cx.offset) / 1e6;
                     self.known_mode = cx.mode;
                 }
-                if ui.button("Add").clicked() && self.known_mhz > 0.0 {
+                if ui.add_enabled(self.known_mhz > 0.0, egui::Button::new("Add")).on_disabled_hover_text("Type a frequency or press Here first").clicked() {
                     self.cfg
                         .known
                         .push((self.known_mhz * 1e6, self.known_mode.0.to_owned()));
@@ -376,7 +411,7 @@ impl Panel for Search {
 
     fn save(&self) -> Option<String> {
         serde_json::to_string(&SearchSaved {
-            on: self.on,
+            on: false,
             cfg: self.cfg.clone(),
         })
         .ok()
@@ -384,7 +419,10 @@ impl Panel for Search {
 
     fn load(&mut self, saved: &str) {
         if let Ok(v) = serde_json::from_str::<SearchSaved>(saved) {
-            self.on = v.on;
+            // the search is not started again at launch: it decodes every
+            // carrier of the span in the background, which the user forgets
+            // (it came on with "Identify all signals" of the spectrum menu)
+            self.on = false;
             self.cfg = AutoConfig {
                 force: String::new(),
                 ..v.cfg

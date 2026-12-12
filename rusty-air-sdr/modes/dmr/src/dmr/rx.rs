@@ -123,6 +123,8 @@ struct SlotState {
     msg: Option<Msg>,
     last_term: Option<(u64, u64)>,
     last_csbk: Option<([u8; 10], u64)>,
+    /// The header of a multiple block control and the sample it came at (mbc.rs).
+    mbc: Option<(rusty_air_sdr_dmr::lc::Csbk, u64)>,
     last_burst: String,
     /// Bursts that decoded on this slot, the sample of the last one, and what it was (telemetry::STATE_*).
     bursts: u64,
@@ -197,6 +199,8 @@ pub struct DmrReceiver {
     inverted: bool,
     unchecked: u32,
     pol_sure: bool,
+    /// The frequency of each channel of the network that it told (mbc.rs), Hz by logical channel number.
+    channel_hz: std::collections::BTreeMap<u16, f64>,
 }
 
 /// The audio rate of the DMR voice (the codec's own rate).
@@ -237,6 +241,7 @@ mod vendor;
 
 mod csbk;
 mod data;
+mod mbc;
 
 mod msg;
 
@@ -304,6 +309,7 @@ impl DmrReceiver {
             inverted: false,
             unchecked: 0,
             pol_sure: false,
+            channel_hz: Default::default(),
         }
     }
 

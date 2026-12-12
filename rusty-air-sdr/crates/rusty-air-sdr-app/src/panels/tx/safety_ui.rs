@@ -27,8 +27,8 @@ impl TxPanel {
                     _ => LicenceClass::None,
                 };
             }
-            ui.label("Call sign");
-            ui.add(egui::TextEdit::singleline(&mut sc.callsign).desired_width(80.0));
+            let name_lbl = ui.label("Call sign");
+            ui.add(egui::TextEdit::singleline(&mut sc.callsign).desired_width(80.0)).labelled_by(name_lbl.id);
             if !sc.callsign.is_empty() && !safety::call_valid(&sc.callsign) {
                 ui.colored_label(Color32::YELLOW, "not a valid call sign");
             }
@@ -61,10 +61,10 @@ impl TxPanel {
             ui.small(format!("Example table: {}. Check your national rules.", t.join(", ")));
         }
         ui.horizontal(|ui| {
-            ui.label("Time limit");
-            ui.add(egui::DragValue::new(&mut sc.time_limit_s).range(1.0..=safety::MAX_TIME_LIMIT_S).suffix(" s"));
-            ui.label("ID every");
-            ui.add(egui::DragValue::new(&mut sc.id_interval_s).range(10.0..=600.0).suffix(" s"));
+            let name_lbl = ui.label("Time limit");
+            ui.add(egui::DragValue::new(&mut sc.time_limit_s).range(1.0..=safety::MAX_TIME_LIMIT_S).suffix(" s")).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("ID every");
+            ui.add(egui::DragValue::new(&mut sc.id_interval_s).range(10.0..=600.0).suffix(" s")).labelled_by(name_lbl.id);
             ui.add(egui::DragValue::new(&mut sc.id_wpm).range(5.0..=40.0).suffix(" WPM"));
         });
         ui.checkbox(&mut sc.radio_output, RichText::new("Enable radio output (RF from the antenna; not saved)").color(Color32::LIGHT_RED));

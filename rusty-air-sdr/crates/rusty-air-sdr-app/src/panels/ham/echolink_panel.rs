@@ -101,11 +101,11 @@ impl Panel for EchoLinkPanel {
         }
         egui::CollapsingHeader::new("Settings").show(ui, |ui| {
             egui::Grid::new("ham_el_set").show(ui, |ui| {
-                ui.label("Call sign");
-                ui.text_edit_singleline(&mut self.s.call);
+                let name_lbl = ui.label("Call sign");
+                ui.text_edit_singleline(&mut self.s.call).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Name");
-                ui.text_edit_singleline(&mut self.s.name);
+                let name_lbl = ui.label("Name");
+                ui.text_edit_singleline(&mut self.s.name).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Network");
                 ui.checkbox(
@@ -113,11 +113,11 @@ impl Panel for EchoLinkPanel {
                     "Allow (opens UDP ports, uses the internet)",
                 );
                 ui.end_row();
-                ui.label("Directory server");
-                ui.text_edit_singleline(&mut self.s.directory);
+                let name_lbl = ui.label("Directory server");
+                ui.text_edit_singleline(&mut self.s.directory).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Audio port");
-                ui.add(egui::DragValue::new(&mut self.s.audio_port));
+                let name_lbl = ui.label("Audio port");
+                ui.add(egui::DragValue::new(&mut self.s.audio_port)).labelled_by(name_lbl.id);
                 ui.end_row();
             });
         });
@@ -239,7 +239,9 @@ impl Panel for EchoLinkPanel {
                 });
             ui.horizontal(|ui| {
                 let r = ui.text_edit_singleline(&mut self.chat_in);
-                if (ui.button("Send").clicked()
+                let can = self.client.is_some() && !self.chat_in.is_empty();
+                let why = if self.client.is_none() { "Connect first" } else { "Type a message first" };
+                if (crate::widgets::act_button(ui, "Send", can, why).clicked()
                     || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))))
                     && !self.chat_in.is_empty()
                     && let Some(cl) = &mut self.client

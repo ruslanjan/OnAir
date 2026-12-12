@@ -190,3 +190,31 @@ fn the_decoder_proves_it() {
     verify(&noise(96_000, 0.1, 5), 48e3, &mut r, MAX_TRIES);
     assert!(r.cands.is_empty());
 }
+
+/// A weak GSM cell in a 2 Msps span: one signal of 200 kHz (not the comb
+/// of lines its repeating dummy bursts make) that repeats every GSM frame
+/// and is named GSM. Off the air such a cell read "AM", "QAM" or a dozen
+/// narrow "pulses".
+#[test]
+fn a_weak_gsm_cell_is_one_gsm_signal() {
+    let fs = 2e6;
+    let x = in_span("gsmr", fs, 0.0, 0.0, 2.0);
+    let regs = find_regions(&x, fs, 12, 8.0);
+    let cell = regs[0];
+    assert!(cell.bw_hz > 120e3, "{regs:?}");
+    // no fragments of it left beside it
+    assert!(
+        !regs[1..]
+            .iter()
+            .any(|r| r.centre_hz > cell.lo_hz && r.centre_hz < cell.hi_hz),
+        "{regs:?}"
+    );
+    let r = identify_signal(&x, fs, 926.4e6, &cell);
+    assert!(r.f.gsm_frame > 0.0, "{}", r.summary);
+    assert_eq!(
+        r.cands.first().and_then(|c| c.mode).map(|m| m.0),
+        Some("gsmr"),
+        "{}",
+        r.headline
+    );
+}

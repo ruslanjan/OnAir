@@ -21,8 +21,8 @@ impl Panel for LocatorPanel {
         PanelGroup::Map
     }
     fn ui(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
-        ui.label("A locator (KO24pq) or a position (54.687 25.280, 54°41'13\"N 25°16'48\"E):");
-        ui.text_edit_singleline(&mut self.text);
+        let name_lbl = ui.label("A locator (KO24pq) or a position (54.687 25.280, 54°41'13\"N 25°16'48\"E):");
+        ui.text_edit_singleline(&mut self.text).labelled_by(name_lbl.id);
         match rusty_air_sdr_geo::parse_position(&self.text) {
             Some((la, lo)) => {
                 egui::Grid::new("geo-loc").num_columns(2).show(ui, |ui| {

@@ -278,7 +278,12 @@ pub fn cam_bytes(station: u32, lat: f64, lon: f64) -> Vec<u8> {
     let la = (lat * 1e7 + 900000000.0).round() as u64;
     let lo = (lon * 1e7 + 1800000000.0).round() as u64;
     let mut bits = Vec::new();
-    let mut put = |x: u64, n: u32| (0..n).rev().for_each(|i| bits.push(((x >> i) & 1) as u8));
+    // bits past the 64 of a u64 are zero (a plain `>>` of 64 or more panics in debug)
+    let mut put = |x: u64, n: u32| {
+        (0..n)
+            .rev()
+            .for_each(|i| bits.push((x.checked_shr(i).unwrap_or(0) & 1) as u8))
+    };
     put(0, 3);
     put(0, 1);
     put(5, 8);

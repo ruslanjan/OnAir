@@ -292,3 +292,38 @@ fn dmr_grants_join_their_voice_and_signalling_is_no_call() {
     assert!(c.active && c.elsewhere());
     assert_eq!((c.name().as_str(), c.state()), ("DMR TG 100", "other channel"));
 }
+
+/// Follow calls moves the receiver to the channel a grant gave: the voice heard there completes the grant's row, and
+/// a row whose voice never came says where it was and how to get such calls.
+#[test]
+fn a_followed_grant_gets_its_voice_after_the_retune() {
+    let mut p = CallsPanel::default();
+    p.scope(true, Some(ModeId("dmr")), 425.975e6);
+    let grant = Decode::new(ModeId("dmr"), "grant")
+        .field("slot", 1)
+        .field("source", 7)
+        .field("destination", 100)
+        .field("type", "grant")
+        .field("kind", "group")
+        .field("group", true)
+        .field("channel", 611)
+        .field("channel_slot", 1)
+        .field("freq_hz", "426387500");
+    p.push(&[at(1, grant.clone())]);
+    assert!(p.calls().next().unwrap().elsewhere());
+    assert_eq!(p.calls().next().unwrap().channel_hz, Some(426.3875e6));
+    // the radio retunes to the voice channel: the call goes on there
+    p.scope(true, Some(ModeId("dmr")), 426.3875e6);
+    let voice = Decode::new(ModeId("dmr"), "group call").field("slot", 1).field("kind", "group").field("source", 7).field("destination", 100);
+    p.push(&[at(2, voice)]);
+    assert_eq!(p.len(), 1, "{:?}", p.calls().collect::<Vec<_>>());
+    let c = p.calls().next().unwrap();
+    assert!(c.heard && !c.elsewhere() && c.state() == "active");
+    // another mode is another receiver: nothing goes on
+    p.push(&[at(3, grant.field("source", 8).field("destination", 200))]);
+    p.scope(true, Some(ModeId("p25")), 426.3875e6);
+    assert_eq!(p.calls().filter(|c| c.active).count(), 0);
+    let t = super::ui::elsewhere_text("611", Some(426.3875e6));
+    assert!(t.contains("426.38750 MHz") && t.contains("Follow calls"), "{t}");
+    assert!(super::ui::elsewhere_text("611", None).contains("did not say which frequency"));
+}

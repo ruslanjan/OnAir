@@ -151,6 +151,14 @@ fn write_later(path: PathBuf, data: Vec<u8>) -> Receiver<Result<String, String>>
     rx
 }
 
+/// Write a small export now and say how it went (for the status line).
+fn write_now(path: &std::path::Path, data: &[u8]) -> String {
+    match util::write_atomic(path, data) {
+        Ok(_) => format!("saved {}", path.display()),
+        Err(e) => format!("cannot write {}: {e}", path.display()),
+    }
+}
+
 fn poll<T>(rx: &mut Option<Receiver<T>>) -> Option<T> {
     let r = rx.as_ref()?.try_recv();
     match r {

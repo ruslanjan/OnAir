@@ -114,7 +114,7 @@ impl Panel for CodecKeyPanel {
                     ui.label(k.key_id.map(|v| v.to_string()).unwrap_or_default());
                     ui.label(k.talkgroup.map(|v| v.to_string()).unwrap_or_default());
                     let mut on = k.enabled;
-                    if ui.checkbox(&mut on, "").changed() {
+                    if crate::widgets::named_checkbox(ui, &mut on, &format!("Use the key {}", k.name)).changed() {
                         toggle = Some((i, VoiceKey { enabled: on, ..k }));
                     }
                     ui.end_row();

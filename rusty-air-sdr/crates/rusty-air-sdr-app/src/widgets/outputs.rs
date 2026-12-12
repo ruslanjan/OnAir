@@ -57,14 +57,14 @@ impl ParamsPanel {
                     let value = self.local.entry(p.key.clone()).or_insert_with(|| p.value.clone());
                     let salt = ("param", mode.0, p.key.as_str());
                     if narrow {
-                        ui.add(egui::Label::new(&p.label).wrap()).on_hover_text(&p.key);
-                        if ui.horizontal_wrapped(|ui| param_widget(ui, salt, &p.kind, value)).inner {
+                        let lbl = ui.add(egui::Label::new(&p.label).wrap()).on_hover_text(&p.key).id;
+                        if ui.horizontal_wrapped(|ui| param_widget(ui, salt, (&p.label, lbl), &p.kind, value)).inner {
                             changed.push((p.key.clone(), value.clone()));
                         }
                         ui.add_space(4.0);
                     } else {
-                        ui.label(&p.label).on_hover_text(&p.key);
-                        if param_widget(ui, salt, &p.kind, value) {
+                        let lbl = ui.label(&p.label).on_hover_text(&p.key).id;
+                        if param_widget(ui, salt, (&p.label, lbl), &p.kind, value) {
                             changed.push((p.key.clone(), value.clone()));
                         }
                         ui.end_row();
@@ -115,11 +115,11 @@ pub fn tables_csv(tables: &[Arc<TableOut>]) -> String {
 }
 
 /// One typed widget. Returns true when the value is to be sent.
-fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &ParamKind, value: &mut String) -> bool {
+fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, (name, lbl): (&str, egui::Id), kind: &ParamKind, value: &mut String) -> bool {
     match kind {
         ParamKind::Bool => {
             let mut b = value == "true";
-            let r = ui.push_id(id, |ui| ui.checkbox(&mut b, "")).inner;
+            let r = ui.push_id(id, |ui| crate::widgets::named_checkbox(ui, &mut b, name)).inner;
             if r.changed() {
                 *value = b.to_string();
                 return true;
@@ -131,9 +131,9 @@ fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &Para
             let r = ui
                 .push_id(id, |ui| {
                     if slider_span(*min as f64, *max as f64) {
-                        ui.add(egui::Slider::new(&mut v, *min..=*max))
+                        ui.add(egui::Slider::new(&mut v, *min..=*max)).labelled_by(lbl)
                     } else {
-                        ui.add(egui::DragValue::new(&mut v).range(*min..=*max))
+                        ui.add(egui::DragValue::new(&mut v).range(*min..=*max)).labelled_by(lbl)
                     }
                 })
                 .inner;
@@ -148,9 +148,9 @@ fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &Para
             let r = ui
                 .push_id(id, |ui| {
                     if slider_span(*min, *max) {
-                        ui.add(egui::Slider::new(&mut v, *min..=*max))
+                        ui.add(egui::Slider::new(&mut v, *min..=*max)).labelled_by(lbl)
                     } else {
-                        ui.add(egui::DragValue::new(&mut v).range(*min..=*max).speed(speed))
+                        ui.add(egui::DragValue::new(&mut v).range(*min..=*max).speed(speed)).labelled_by(lbl)
                     }
                 })
                 .inner;
@@ -173,15 +173,19 @@ fn param_widget(ui: &mut Ui, id: impl Hash + Copy + std::fmt::Debug, kind: &Para
         }
         ParamKind::Choice(options) => {
             let before = value.clone();
-            egui::ComboBox::from_id_salt(id).selected_text(value.as_str()).show_ui(ui, |ui| {
-                for o in options {
-                    ui.selectable_value(value, o.clone(), o);
-                }
-            });
+            egui::ComboBox::from_id_salt(id)
+                .selected_text(value.as_str())
+                .show_ui(ui, |ui| {
+                    for o in options {
+                        ui.selectable_value(value, o.clone(), o);
+                    }
+                })
+                .response
+                .labelled_by(lbl);
             *value != before
         }
         ParamKind::Text => {
-            let r = ui.add(egui::TextEdit::singleline(value).id_salt(id).desired_width(160.0));
+            let r = ui.add(egui::TextEdit::singleline(value).id_salt(id).desired_width(160.0)).labelled_by(lbl);
             r.lost_focus()
         }
     }

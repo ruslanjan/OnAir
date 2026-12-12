@@ -153,6 +153,8 @@ fn open_sink(out: &TxOut, b: &Burst) -> Result<Box<dyn Sink>, String> {
         Target::Network => return Err("the Operate page does not send to the network".into()),
         Target::SoundCard => return Err("the Operate page does not send to the sound card; choose the radio, the dummy load or an IQ file".into()),
         Target::Radio => {
+            #[cfg(test)]
+            crate::hw_guard::refuse("a radio for transmit");
             let mut k = rusty_air_sdr_sdr::open_sink(&out.radio_driver, &out.radio_args, out.radio_rate).map_err(|e| e.to_string())?;
             k.set_center_frequency(b.dial_hz).map_err(|e| e.to_string())?;
             k

@@ -149,11 +149,11 @@ impl RustyAirSdrApp {
                 }
             });
             tour::mark(ui.ctx(), tour::Anchor::Help, help.response.rect);
-            // the phone layout shows the credit line on its More page
-            if !self.mobile.on {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(rusty_air_sdr_core::ATTRIBUTION);
-                });
+            // the attribution line is in About (and on the phone's More page)
+            if self.mobile.on {
+                self.update_check.button(ui);
+            } else {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.update_check.button(ui));
             }
         });
     }
@@ -187,8 +187,8 @@ pub(super) fn station_window(ctx: &egui::Context, open: &mut bool, st: &mut Stat
             ui.add_enabled(known, egui::DragValue::new(&mut lon).range(-180.0..=180.0).speed(0.001).max_decimals(5).suffix("°"));
             ui.end_row();
             *st = if known { st.clone().at(lat, lon) } else { Station { position: None, ..st.clone() } };
-            ui.label("Height");
-            ui.add(egui::DragValue::new(&mut st.altitude_m).range(-500.0..=10_000.0).suffix(" m"));
+            let name_lbl = ui.label("Height");
+            ui.add(egui::DragValue::new(&mut st.altitude_m).range(-500.0..=10_000.0).suffix(" m")).labelled_by(name_lbl.id);
             ui.end_row();
             ui.label("Locator");
             ui.monospace(st.locator().unwrap_or_else(|| "--".to_owned()));

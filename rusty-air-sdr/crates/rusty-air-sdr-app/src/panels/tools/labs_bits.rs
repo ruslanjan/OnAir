@@ -96,10 +96,10 @@ impl SignalLabPanel {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("Sync word (bits)");
-                ui.add(egui::TextEdit::singleline(&mut self.bits.sync).desired_width(260.0).font(egui::TextStyle::Monospace));
-                ui.label("Length");
-                ui.add(egui::DragValue::new(&mut self.bits.frame_len).range(0..=65_536)).on_hover_text("Payload bits after the sync word. 0: automatic.");
+                let name_lbl = ui.label("Sync word (bits)");
+                ui.add(egui::TextEdit::singleline(&mut self.bits.sync).desired_width(260.0).font(egui::TextStyle::Monospace)).labelled_by(name_lbl.id);
+                let name_lbl = ui.label("Length");
+                ui.add(egui::DragValue::new(&mut self.bits.frame_len).range(0..=65_536)).on_hover_text("Payload bits after the sync word. 0: automatic.").labelled_by(name_lbl.id);
                 if ui.add_enabled(idle, egui::Button::new("Re-frame")).clicked() {
                     self.reframe();
                 }

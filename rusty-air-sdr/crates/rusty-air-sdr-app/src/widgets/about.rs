@@ -11,7 +11,7 @@ pub const LICENCE: &str = "GPL-3.0-or-later";
 /// The lines of the About screen (also tested, so the attribution never goes missing).
 pub fn about_lines() -> Vec<String> {
     vec![
-        format!("{} {} (Rust port)", rusty_air_sdr_core::FORK_NAME, env!("CARGO_PKG_VERSION")),
+        format!("{} {} (Rust port)", rusty_air_sdr_core::FORK_NAME, crate::update_check::running_version()),
         format!("Licence: {LICENCE}, with an additional attribution term (GPL section 7(b))."),
         rusty_air_sdr_core::ATTRIBUTION.to_owned(),
         rusty_air_sdr_core::CONTRIBUTORS_CREDIT.to_owned(),

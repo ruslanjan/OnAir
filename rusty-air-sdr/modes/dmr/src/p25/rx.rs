@@ -128,6 +128,8 @@ mod grant;
 
 mod quality;
 
+mod tsbk_text;
+
 impl P25Receiver {
     pub fn new() -> P25Receiver {
         P25Receiver {

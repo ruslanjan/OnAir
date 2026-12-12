@@ -63,7 +63,7 @@ impl Recent {
                     ui.end_row();
                 }
             });
-            if ui.small_button("Clear the list").clicked() {
+            if ui.add_enabled(!self.list.is_empty(), egui::Button::new("Clear the list").small()).on_disabled_hover_text("Nothing here yet").clicked() {
                 self.list.clear();
             }
         });

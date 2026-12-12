@@ -105,7 +105,7 @@ impl Panel for LogPanel {
                     Err(e) => format!("cannot write {}: {e}", p.display()),
                 };
             }
-            if ui.button("Clear").clicked() {
+            if crate::widgets::act_button(ui, "Clear", !sh.log.is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 sh.log.clear();
             }
         });

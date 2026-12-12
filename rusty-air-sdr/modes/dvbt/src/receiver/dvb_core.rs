@@ -24,6 +24,13 @@ impl DvbCore {
             clean: Vec::new(),
             unlocked_for: 0.0,
             own_decodes: 0,
+            probe: BandMeter::default(),
+            narrow: None,
+            narrow_vote: (None, 0),
+            probe_since: 0.0,
+            narrow_seen: 0.0,
+            band_known: false,
+            dc: Complex32::new(0.0, 0.0),
         }
     }
 
@@ -44,6 +51,8 @@ impl DvbCore {
         self.t.set_low_priority(self.lp);
         self.t2 = T2Demod::new(fs);
         self.t2.set_plp((self.plp >= 0).then_some(self.plp as u32));
+        self.t.set_narrow(self.narrow.is_some());
+        self.t2.set_narrow(self.narrow);
         self.which = None;
     }
 
@@ -58,11 +67,19 @@ impl DvbCore {
         self.out.clear();
         self.announced.clear();
         self.unlocked_for = 0.0;
+        self.probe.reset();
+        self.probe_since = 0.0;
+        self.narrow_vote = (None, 0);
     }
 
     /// True while a standard is locked (its signalling decodes).
     pub fn locked(&self) -> bool {
-        self.t.locked() || self.t2.locked()
+        self.t.locked() || self.t2_found()
+    }
+
+    /// DVB-T2 found: L1 decoded, or on a partial band three P1s in a row.
+    pub(super) fn t2_found(&self) -> bool {
+        self.t2.locked() || self.t2.narrow_found()
     }
 
     pub fn process(&mut self, iq: &[Complex32], out: &mut RxOutput) {
@@ -83,6 +100,8 @@ impl DvbCore {
         } else {
             self.level + 0.1 * (db - self.level)
         };
+        self.watch_band();
+        self.block_dc();
         let mut x = std::mem::take(&mut self.clean);
         if let Some(rs) = self.rs.as_mut() {
             rs.process(&x, &mut self.rbuf);
@@ -99,7 +118,7 @@ impl DvbCore {
         self.clean = x;
         // follow the one that locked; both again when it is lost
         if self.which.is_none() {
-            if self.t2.locked() {
+            if self.t2_found() {
                 self.which = Some(true);
                 self.t.reset();
             } else if self.t.locked() {
@@ -121,7 +140,7 @@ impl DvbCore {
             }
         }
         let d = self.describe();
-        if !d.is_empty() && d != self.announced {
+        if self.band_known && self.ready_to_announce() && !d.is_empty() && d != self.announced {
             self.announced = d.clone();
             out.decodes.push(self.signal_decode(&d));
             self.own_decodes += 1;
@@ -132,6 +151,9 @@ impl DvbCore {
 
     /// One line on the signal's parameters (empty until a standard is locked).
     pub fn describe(&self) -> String {
+        if self.narrow.is_some() && self.t2_found() && !self.t2.locked() {
+            return self.describe_p1();
+        }
         if self.which == Some(true) || (self.which.is_none() && self.t2.locked()) {
             let s = self.t2.status();
             let mut d = format!("DVB-T2 {}", s.fft_name);
@@ -158,7 +180,11 @@ impl DvbCore {
         if self.which == Some(false) || self.t.locked() {
             let s = self.t.status();
             if let Some(p) = s.params {
-                return dvbt_name(&p);
+                // on a partial band the cell id is one of the few things there is to tell
+                return match s.cell_id.filter(|_| self.narrow.is_some()) {
+                    Some(c) => format!("{}, cell id {c}", dvbt_name(&p)),
+                    None => dvbt_name(&p),
+                };
             }
         }
         String::new()
@@ -167,6 +193,7 @@ impl DvbCore {
     pub(super) fn signal_decode(&self, d: &str) -> Decode {
         let mut dec =
             Decode::new(self.mode, format!("Signal: {d}")).field("bandwidth_mhz", self.bw_mhz());
+        dec = self.narrow_fields(dec);
         if self.which == Some(true) {
             let s = self.t2.status();
             dec = dec.field("standard", "DVB-T2").field("fft", s.fft_name);
@@ -252,6 +279,9 @@ impl DvbCore {
         if locked_sig {
             text += " | ";
             text += &fe.text;
+        }
+        if self.narrow.is_some() {
+            text = self.narrow_status(&text);
         }
         RxStatus {
             locked: locked_sig && fe.locked,
@@ -365,12 +395,28 @@ impl Receiver for TvAutoReceiver {
             self.plan = Some(plan);
             return;
         }
-        if self.since < TRY_SECONDS {
+        // a partial band needs longer: the band is measured first, and a P1 is believed after three frames
+        let try_for = if self.core.narrow().is_some() {
+            2.0 * TRY_SECONDS
+        } else {
+            TRY_SECONDS
+        };
+        if self.since < try_for {
             return;
         }
         self.since = MEASURE_SECONDS;
+        let narrow = self.core.narrow().is_some();
+        let cur = self.core.bandwidth();
         let next = match (&mut self.plan, guess) {
             (Some(p), Some(_)) if !p.is_empty() => Some(p.remove(0)),
+            (Some(p), None) if narrow => {
+                // a partial band tells nothing of the channel width: try the others once
+                if !self.narrow_plan {
+                    self.narrow_plan = true;
+                    *p = [0, 1, 2].into_iter().filter(|&b| b != cur).collect();
+                }
+                (!p.is_empty()).then(|| p.remove(0))
+            }
             _ => None,
         };
         match next {
@@ -404,6 +450,7 @@ impl Receiver for TvAutoReceiver {
         self.measured = None;
         self.plan = None;
         self.reported = false;
+        self.narrow_plan = false;
         self.since = 0.0;
     }
 

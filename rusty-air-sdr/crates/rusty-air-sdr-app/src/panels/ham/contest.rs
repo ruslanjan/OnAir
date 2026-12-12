@@ -48,8 +48,8 @@ impl ContestPanel {
                     ContestField::Grid => ("My grid", &mut st.my_grid),
                     ContestField::CqZone | ContestField::ItuZone => {
                         let z = if *f == ContestField::CqZone { &mut st.cq_zone } else { &mut st.itu_zone };
-                        ui.label(if *f == ContestField::CqZone { "My CQ zone" } else { "My ITU zone" });
-                        ui.add(egui::DragValue::new(z).range(0..=90));
+                        let name_lbl = ui.label(if *f == ContestField::CqZone { "My CQ zone" } else { "My ITU zone" });
+                        ui.add(egui::DragValue::new(z).range(0..=90)).labelled_by(name_lbl.id);
                         if *z == 0 && ui.small_button("From my call").clicked() {
                             let h = DxccDb::builtin().lookup(my_call);
                             *z = if *f == ContestField::CqZone { h.cqz } else { h.ituz };
@@ -132,10 +132,11 @@ impl Panel for ContestPanel {
             Self::station_ui(ui, c, &cx.station.callsign);
             c.station.my_call = cx.station.callsign.clone();
             ui.horizontal_wrapped(|ui| {
-                ui.label("Next serial");
-                ui.add(egui::DragValue::new(&mut c.next_serial).range(1..=99_999));
+                let name_lbl = ui.label("Next serial");
+                ui.add(egui::DragValue::new(&mut c.next_serial).range(1..=99_999)).labelled_by(name_lbl.id);
                 if ui.small_button("Go on from the log").clicked() {
                     c.resume(&log);
+                    crate::notice::show(ui.ctx(), format!("Next serial {} (from the log)", c.next_serial));
                 }
                 ui.label(format!("Sent exchange: {}", c.sent("")));
             });
@@ -145,13 +146,14 @@ impl Panel for ContestPanel {
         let def = self.hub.borrow().contest.def();
         let band = band_name_for(cx.center + cx.offset);
         ui.horizontal_wrapped(|ui| {
-            ui.label("Call");
-            ui.add(egui::TextEdit::singleline(&mut self.call).desired_width(90.0));
+            let name_lbl = ui.label("Call");
+            ui.add(egui::TextEdit::singleline(&mut self.call).desired_width(90.0)).labelled_by(name_lbl.id);
             ui.label("Rcvd");
             let names: Vec<&str> = def.fields.iter().map(|f| f.name()).collect();
             let r = ui.add(egui::TextEdit::singleline(&mut self.rcvd).hint_text(names.join(" ")).desired_width(120.0));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("Log").clicked() || enter {
+            let log = ui.add_enabled(!self.call.trim().is_empty(), egui::Button::new("Log")).on_disabled_hover_text("Type a callsign first");
+            if log.clicked() || enter {
                 self.log_entry(cx);
             }
             let dupe = self.dupes.dupe(&self.hub.borrow(), self.call.trim(), band, cx.mode.as_str());
@@ -205,8 +207,8 @@ impl Panel for ContestPanel {
                 ("Club", &mut hd.club),
                 ("Soapbox", &mut hd.soapbox),
             ] {
-                ui.label(n);
-                ui.add(egui::TextEdit::singleline(v).desired_width(220.0));
+                let name_lbl = ui.label(n);
+                ui.add(egui::TextEdit::singleline(v).desired_width(220.0)).labelled_by(name_lbl.id);
                 ui.end_row();
             }
         });

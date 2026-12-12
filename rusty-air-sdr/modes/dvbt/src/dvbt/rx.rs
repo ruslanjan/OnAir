@@ -30,6 +30,9 @@ pub struct DvbtStatus {
     pub rs_failed: u64,
     pub rs_corrected: u64,
     pub cell_id: Option<u16>,
+    /// TPS blocks (whole frames) that passed and failed the BCH check since TPS was found.
+    pub tps_ok_frames: u64,
+    pub tps_bad_frames: u64,
 }
 
 struct Held {
@@ -111,7 +114,15 @@ pub struct DvbtDemod {
     n0: Vec<f32>,
     pub fec: FecDecoder,
     lp: bool,
+    /// Partial band (the radio sees only part of the channel): the integer offset is searched over the whole band
+    /// and only the TPS is read (no equalisation, no channel decoder).
+    narrow: bool,
+    /// Partial band: the close continual-pilot pairs' score of every shift (see `narrow`).
+    pair_score: Vec<f64>,
+    tps_ok_frames: u64,
+    tps_bad_frames: u64,
 }
 
 mod acquire;
 mod equalise_and_decode;
+mod narrow;

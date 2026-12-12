@@ -50,7 +50,10 @@ pub(super) struct VoicePanel {
 impl Default for VoicePanel {
     fn default() -> Self {
         let m = Arc::new(Monitor::new("voice", &user_dir().join("Voice")));
-        VoicePanel {
+        #[cfg(test)]
+        let seeded = std::env::var("AUDIT_SEED").is_ok().then(|| seed(&m));
+        #[allow(unused_mut)]
+        let mut p = VoicePanel {
             ms: m.settings(),
             link: MonitorLink::new(m),
             ring: ClipRing::new(),
@@ -59,8 +62,40 @@ impl Default for VoicePanel {
             tab: VoiceTab::default(),
             query: String::new(),
             msg: String::new(),
+        };
+        #[cfg(test)]
+        if let Some(dir) = seeded {
+            p.ms = p.link.monitor().settings();
+            p.s.clip_dir = dir.to_string_lossy().into_owned();
+            p.clips.scan_folder(&dir, "audio_clip_");
         }
+        p
     }
+}
+
+/// `AUDIT_SEED=1` (the UI audit): a recorded call in the history, a call on
+/// the air with its talkgroup held, and a saved clip, so the hold, mute,
+/// release and clip buttons have something to act on. Made-up IDs.
+#[cfg(test)]
+fn seed(m: &Monitor) -> std::path::PathBuf {
+    use rusty_air_sdr_voice::CallInfo;
+    let dir = user_dir().join("Voice");
+    m.set_settings(MonitorSettings { record: true, record_dir: dir.to_string_lossy().into_owned(), hold_sec: 3600.0, hang_sec: 3600.0, ..m.settings() });
+    let done = CallInfo { src: 1001, dst: 10, slot: 1, ..Default::default() };
+    m.offer(&done);
+    m.audio(&done, &[0.1; 8000], 1, 8000);
+    m.end_call(&done);
+    let live = CallInfo { src: 1002, dst: 20, slot: 2, ..Default::default() };
+    m.offer(&live);
+    m.audio(&live, &[0.1; 800], 1, 8000);
+    m.hold_current();
+    let clips = user_dir().join("Clips");
+    let _ = std::fs::create_dir_all(&clips);
+    if let Ok(mut w) = rusty_air_sdr_audio::wav::WavWriter::create(clips.join("audio_clip_seed.wav"), 8000, 1) {
+        let _ = w.write_i16(&[1000; 8000]);
+        let _ = w.finish();
+    }
+    clips
 }
 
 impl VoicePanel {
@@ -69,12 +104,17 @@ impl VoicePanel {
         match m.now_talking() {
             Some(c) => {
                 ui.heading(format!("{}  from {}", c.label, c.src_label));
+                let tok = c.info.target_token();
+                let s = m.settings();
+                let held = !tok.is_empty() && s.hold.trim().eq_ignore_ascii_case(tok.trim());
+                let muted = s.mute.split(',').any(|t| t.trim().eq_ignore_ascii_case(tok.trim()));
                 ui.horizontal(|ui| {
-                    if ui.button("Hold this talkgroup").clicked() {
+                    if crate::widgets::act_button(ui, "Hold this talkgroup", !held, "This talkgroup is held").clicked() {
                         m.hold_current();
                     }
-                    if ui.button("Mute this talkgroup").clicked() {
-                        m.mute_token(&c.info.target_token());
+                    let mute = if muted { "Muted" } else { "Mute this talkgroup" };
+                    if crate::widgets::act_button(ui, mute, !muted, "Monitor settings lists the muted talkgroups").clicked() {
+                        m.mute_token(&tok);
                     }
                 });
             }
@@ -82,15 +122,17 @@ impl VoicePanel {
                 ui.label("No call now.");
             }
         }
-        if ui.button("Release hold").clicked() {
+        let held = m.settings().hold;
+        let text = if held.is_empty() { "Release hold".to_owned() } else { format!("Release hold ({held})") };
+        if crate::widgets::act_button(ui, &text, !held.is_empty(), "No talkgroup is held").clicked() {
             m.release_hold();
         }
         let (n, lost) = self.link.stats();
         ui.label(format!("{n} call updates, {lost} lost"));
         ui.horizontal(|ui| {
-            ui.label("Find:");
-            ui.text_edit_singleline(&mut self.query);
-            if ui.button("Clear history").clicked() {
+            let name_lbl = ui.label("Find:");
+            ui.text_edit_singleline(&mut self.query).labelled_by(name_lbl.id);
+            if crate::widgets::act_button(ui, "Clear history", !m.history("", 1).is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 m.clear_history();
             }
         });

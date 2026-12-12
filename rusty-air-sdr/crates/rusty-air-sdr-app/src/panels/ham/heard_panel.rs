@@ -76,9 +76,9 @@ impl Panel for HeardPanel {
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("{} stations heard by your own decoders in the last hour", self.list.rows().len()));
             ui.checkbox(&mut self.cq_only, "CQ only");
-            ui.label("Band");
-            ui.add(egui::TextEdit::singleline(&mut self.band).hint_text("all").desired_width(50.0));
-            if ui.button("Clear").clicked() {
+            let name_lbl = ui.label("Band");
+            ui.add(egui::TextEdit::singleline(&mut self.band).hint_text("all").desired_width(50.0)).labelled_by(name_lbl.id);
+            if crate::widgets::act_button(ui, "Clear", !self.list.rows().is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 self.list.clear();
             }
         });

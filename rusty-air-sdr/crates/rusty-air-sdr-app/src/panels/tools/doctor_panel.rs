@@ -209,8 +209,8 @@ impl Panel for SelfCalPanel {
                     }
                 });
             if self.group == "AM" {
-                ui.label("kHz:");
-                ui.add(egui::DragValue::new(&mut self.am_khz).range(100.0..=30_000.0));
+                let name_lbl = ui.label("kHz:");
+                ui.add(egui::DragValue::new(&mut self.am_khz).range(100.0..=30_000.0)).labelled_by(name_lbl.id);
             } else {
                 let list: Vec<String> = self
                     .refs
@@ -236,8 +236,8 @@ impl Panel for SelfCalPanel {
             }
         }
         ui.horizontal(|ui| {
-            ui.label("Radio serial:");
-            ui.text_edit_singleline(&mut self.serial);
+            let name_lbl = ui.label("Radio serial:");
+            ui.text_edit_singleline(&mut self.serial).labelled_by(name_lbl.id);
             egui::ComboBox::from_id_salt("sc_tcxo")
                 .selected_text(match self.tcxo {
                     Tcxo::Unknown => "TCXO: unknown",
@@ -274,6 +274,7 @@ impl Panel for SelfCalPanel {
             }
             if ui.button("Reset the mean").clicked() {
                 self.avg.reset();
+                crate::notice::show(ui.ctx(), "The mean starts again from the next measurement");
             }
         });
         if !self.msg.is_empty() {

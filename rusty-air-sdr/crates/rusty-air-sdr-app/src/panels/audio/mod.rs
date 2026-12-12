@@ -118,8 +118,8 @@ fn ready_dir_or(dir: &mut String, def: String) -> Result<Option<String>, String>
 
 fn folder_row(ui: &mut Ui, label: &str, dir: &mut String) {
     ui.horizontal(|ui| {
-        ui.label(label);
-        ui.text_edit_singleline(dir);
+        let name_lbl = ui.label(label);
+        ui.text_edit_singleline(dir).labelled_by(name_lbl.id);
         if ui.button("Select...").clicked()
             && let Some(p) = crate::filedlg::FileDialog::new().set_directory(&*dir).pick_folder()
         {

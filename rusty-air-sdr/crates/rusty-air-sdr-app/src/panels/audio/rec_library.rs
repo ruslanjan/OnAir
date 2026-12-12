@@ -129,6 +129,7 @@ impl Panel for LibraryPanel {
         ui.horizontal(|ui| {
             if ui.button("Refresh").clicked() {
                 self.reload();
+                crate::notice::show(ui.ctx(), format!("{} recordings in the folder", self.rows.len()));
             }
             ui.weak(&self.shown_dir);
         });

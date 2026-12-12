@@ -39,7 +39,7 @@ impl SsbPanel {
             }
             ui.checkbox(&mut self.auto.enabled, "Auto-listen to the best active conversation");
             ui.checkbox(&mut self.auto.hold, "Hold");
-            if ui.button("Skip").clicked()
+            if ui.add_enabled(self.listening.is_some(), egui::Button::new("Skip")).on_disabled_hover_text("Not listening to a conversation").clicked()
                 && let Some(id) = self.listening
             {
                 self.auto.skip(id);
@@ -254,7 +254,8 @@ impl SsbPanel {
                     self.note = self.export(ext);
                 }
             }
-            if ui.button("Clear the list").clicked() {
+            let any = !lock(&self.core).book.is_empty();
+            if ui.add_enabled(any, egui::Button::new("Clear the list")).on_disabled_hover_text("Nothing here yet").clicked() {
                 lock(&self.core).clear();
                 self.listening = None;
             }

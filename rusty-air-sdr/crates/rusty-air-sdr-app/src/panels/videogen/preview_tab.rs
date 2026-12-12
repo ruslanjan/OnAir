@@ -328,8 +328,8 @@ impl VideoGenPanel {
             }
             BlockKind::Param => {
                 ui.horizontal(|ui| {
-                    ui.label("Label");
-                    ui.add(egui::TextEdit::singleline(&mut b.text).desired_width(150.0));
+                    let name_lbl = ui.label("Label");
+                    ui.add(egui::TextEdit::singleline(&mut b.text).desired_width(150.0)).labelled_by(name_lbl.id);
                 });
             }
             BlockKind::Text => {

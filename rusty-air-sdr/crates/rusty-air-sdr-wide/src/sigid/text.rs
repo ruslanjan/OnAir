@@ -46,6 +46,12 @@ pub(super) fn summary(f: &Features) -> String {
     } else if f.fsk_levels == 2 {
         s += &format!(", +-{:.0} Hz", f.dev_hz[1]);
     }
+    if f.gsm_frame > 0.0 {
+        s += &format!(
+            ", repeats every GSM frame (4.615 ms, {:.2}) and slot (0.577 ms, {:.2})",
+            f.gsm_frame, f.gsm_slot
+        );
+    }
     if f.ofdm_tu_sec > 0.0 {
         s += &format!(", Tu {:.4} us", f.ofdm_tu_sec * 1e6);
     }

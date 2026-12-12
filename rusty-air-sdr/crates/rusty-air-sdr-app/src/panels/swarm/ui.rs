@@ -69,14 +69,14 @@ impl SwarmPanel {
 
     fn draw_off(&mut self, ui: &mut Ui, cx: &mut PanelCtx<'_>) {
         egui::Grid::new("swarm-me").num_columns(2).show(ui, |ui| {
-            ui.label("Name of this node");
-            ui.add(egui::TextEdit::singleline(&mut self.s.name).hint_text("automatic").char_limit(32).desired_width(180.0));
+            let name_lbl = ui.label("Name of this node");
+            ui.add(egui::TextEdit::singleline(&mut self.s.name).hint_text("automatic").char_limit(32).desired_width(180.0)).labelled_by(name_lbl.id);
             ui.end_row();
             ui.label("Range of the radio (MHz)");
             ui.horizontal(|ui| {
                 ui.add(egui::DragValue::new(&mut self.s.lo_mhz).range(0.0..=100_000.0).speed(1.0));
-                ui.label("to");
-                ui.add(egui::DragValue::new(&mut self.s.hi_mhz).range(0.0..=100_000.0).speed(1.0));
+                let name_lbl = ui.label("to");
+                ui.add(egui::DragValue::new(&mut self.s.hi_mhz).range(0.0..=100_000.0).speed(1.0)).labelled_by(name_lbl.id);
             });
             ui.end_row();
         });
@@ -177,8 +177,8 @@ impl SwarmPanel {
             return;
         };
         ui.group(|ui| {
-            ui.label(format!("Type the pairing code that {} shows (32 letters and digits):", node.info.name));
-            ui.add(egui::TextEdit::singleline(&mut self.code_in).desired_width(420.0).font(egui::TextStyle::Monospace));
+            let name_lbl = ui.label(format!("Type the pairing code that {} shows (32 letters and digits):", node.info.name));
+            ui.add(egui::TextEdit::singleline(&mut self.code_in).desired_width(420.0).font(egui::TextStyle::Monospace)).labelled_by(name_lbl.id);
             ui.horizontal(|ui| {
                 if ui.add_enabled(!self.link.busy.load(Ordering::SeqCst), egui::Button::new("Pair")).clicked()
                     && let Some((ip, port)) = self.link.address(&id)

@@ -319,8 +319,8 @@ impl Panel for ScannerPanel {
         });
         egui::CollapsingHeader::new(format!("Hits ({})", self.hits.len())).default_open(true).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Hit log file (empty: off):");
-                ui.text_edit_singleline(&mut self.saved.hit_log);
+                let name_lbl = ui.label("Hit log file (empty: off):");
+                ui.text_edit_singleline(&mut self.saved.hit_log).labelled_by(name_lbl.id);
             });
             if let Some((_, w)) = &self.writer {
                 if let Some(e) = w.error() {
@@ -331,11 +331,11 @@ impl Panel for ScannerPanel {
                 }
             }
             ui.horizontal(|ui| {
-                if ui.button("Copy as CSV").clicked() {
+                if crate::widgets::act_button(ui, "Copy as CSV", !self.hits.is_empty(), crate::widgets::NOTHING_YET).clicked() {
                     let v: Vec<HitRecord> = self.hits.iter().cloned().collect();
                     ui.ctx().copy_text(rusty_air_sdr_scan::hitlog::to_csv(&v));
                 }
-                if ui.button("Clear").clicked() {
+                if crate::widgets::act_button(ui, "Clear", !self.hits.is_empty(), crate::widgets::NOTHING_YET).clicked() {
                     self.hits.clear();
                 }
             });

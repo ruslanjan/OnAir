@@ -23,6 +23,10 @@ impl DvbtDemod {
     }
 
     pub(super) fn integer_search(&mut self) {
+        if self.narrow {
+            self.narrow_integer_search();
+            return;
+        }
         let n = self.n as i64;
         let cp = continual_pilots(self.mode);
         if self.int_syms > 0 && self.prev_raw.len() == self.n {
@@ -130,7 +134,9 @@ impl DvbtDemod {
         }
         let sym = ((self.abs_sym - self.frame_start) % 68) as usize;
         let frame = (self.frame_ref_idx + ((self.abs_sym - self.frame_ref_abs) / 68) as usize) % 4;
-        self.equalise_and_decode(sym, frame, collapsed);
+        if !self.narrow {
+            self.equalise_and_decode(sym, frame, collapsed);
+        }
         if sym == 67 {
             self.verify_frame();
         }
@@ -169,6 +175,7 @@ impl DvbtDemod {
                 self.frame_ref_idx = t.frame;
                 self.tps_ok = true;
                 self.tps_fail = 0;
+                self.tps_ok_frames += 1;
                 self.note_cell(&t);
                 self.fec.configure(&self.prm);
                 return;
@@ -200,6 +207,7 @@ impl DvbtDemod {
         match tps_decode(&blk, 2) {
             Some(t) if t.params.mode == self.mode && t.params.guard == self.gi => {
                 self.tps_fail = 0;
+                self.tps_ok_frames += 1;
                 self.frame_ref_abs = self.abs_sym + 1 - 68;
                 self.frame_ref_idx = t.frame;
                 self.note_cell(&t);
@@ -212,6 +220,7 @@ impl DvbtDemod {
             }
             _ => {
                 self.tps_fail += 1;
+                self.tps_bad_frames += 1;
                 if self.tps_fail >= 4 {
                     self.tps_ok = false;
                     self.state = 0;

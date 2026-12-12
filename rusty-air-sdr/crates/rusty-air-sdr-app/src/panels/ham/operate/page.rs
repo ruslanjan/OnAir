@@ -146,7 +146,7 @@ impl OperatePanel {
             {
                 self.answer_best(now);
             }
-            if ui.button("Clear DX").on_hover_text("Ends the QSO without sending anything more (F4)").clicked() {
+            if crate::widgets::act_button(ui, "Clear DX", self.eng.active() || !self.chosen.is_empty(), "No QSO is in progress").on_hover_text("Ends the QSO without sending anything more (F4)").clicked() {
                 self.eng.halt();
                 self.chosen.clear();
             }
@@ -169,8 +169,10 @@ impl OperatePanel {
             }
             if self.s.qso.contest != 0 {
                 let hint = if self.s.qso.contest == 1 { "2B EMA" } else { "579 MA" };
-                ui.add(egui::TextEdit::singleline(&mut self.s.qso.my_exch).hint_text(hint).desired_width(90.0))
+                let r = ui
+                    .add(egui::TextEdit::singleline(&mut self.s.qso.my_exch).hint_text(hint).desired_width(90.0))
                     .on_hover_text("Your exchange: the sequence sends it instead of the grid and the report.");
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "My exchange"));
             }
         });
     }

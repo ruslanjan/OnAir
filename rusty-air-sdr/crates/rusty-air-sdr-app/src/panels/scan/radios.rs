@@ -45,6 +45,8 @@ pub(super) struct RadiosPanel {
     sh: Sh,
     saved: Saved,
     pending: Option<Receiver<Found>>,
+    /// "Find radios" was pressed: say what was found when it is in.
+    announce: bool,
     looked: bool,
     /// The catch this receiver works on: the board's seq, since.
     task: Option<(u64, Instant)>,
@@ -52,7 +54,7 @@ pub(super) struct RadiosPanel {
 
 impl RadiosPanel {
     pub(super) fn new(sh: Sh) -> Self {
-        RadiosPanel { sh, saved: Saved::default(), pending: None, looked: false, task: None }
+        RadiosPanel { sh, saved: Saved::default(), pending: None, looked: false, announce: false, task: None }
     }
 
     /// Look for radios on USB (a background thread: USB can be slow).
@@ -222,6 +224,7 @@ impl Panel for RadiosPanel {
             ui.label("listen time");
             if ui.button("Find radios").on_hover_text("Look for radios on USB again").clicked() {
                 self.find();
+                self.announce = true;
             }
             if self.pending.is_some() {
                 ui.spinner();
@@ -229,6 +232,10 @@ impl Panel for RadiosPanel {
         });
         let mine = cx.source.and_then(inventory::key_of);
         let rows = board().rows.clone();
+        if self.announce && self.pending.is_none() {
+            self.announce = false;
+            crate::notice::show(ui.ctx(), format!("Looked on USB again: {} radios", rows.len()));
+        }
         if rows.is_empty() {
             match cx.source {
                 Some(k) if inventory::key_of(k).is_none() => {

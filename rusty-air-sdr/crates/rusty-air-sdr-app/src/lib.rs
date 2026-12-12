@@ -21,6 +21,11 @@ mod engine_slot;
 pub mod codec_import;
 mod filedlg;
 mod logo;
+#[cfg(test)]
+mod hw_guard;
+#[cfg(test)]
+mod test_dirs;
+mod notice;
 pub mod picker;
 mod format;
 mod panels;
@@ -30,6 +35,7 @@ mod settings;
 mod settings_load;
 mod shot;
 mod tour;
+mod update_check;
 mod weblink;
 mod widgets;
 mod workspaces;

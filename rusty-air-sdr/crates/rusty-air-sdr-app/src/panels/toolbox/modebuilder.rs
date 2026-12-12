@@ -280,8 +280,8 @@ impl ModeBuilderPanel {
             });
         });
         ui.horizontal_wrapped(|ui| {
-            ui.label("Recording");
-            ui.add(egui::TextEdit::singleline(&mut self.s.rec_path).desired_width(260.0).hint_text("IQ file: raw, WAV or SigMF"));
+            let name_lbl = ui.label("Recording");
+            ui.add(egui::TextEdit::singleline(&mut self.s.rec_path).desired_width(260.0).hint_text("IQ file: raw, WAV or SigMF")).labelled_by(name_lbl.id);
             if ui.button("Browse...").clicked()
                 && let Some(p) = crate::filedlg::FileDialog::new().pick_file()
             {
@@ -377,6 +377,7 @@ impl Panel for ModeBuilderPanel {
             ui.selectable_value(&mut self.s.form, false, "JSON");
             if ui.button("Tidy").on_hover_text("Write the JSON text again in the standard layout.").clicked() {
                 self.tidy();
+                crate::notice::show(ui.ctx(), "The JSON text is in the standard layout");
             }
         });
         if !self.note.is_empty() {

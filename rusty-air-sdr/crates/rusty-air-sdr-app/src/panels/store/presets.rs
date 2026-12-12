@@ -191,7 +191,7 @@ impl Panel for PresetsPanel {
                 .add_filter("RustyAirSDR preset", &["onairpreset"])
                 .save_file()
         {
-            let _ = write_later(path, preset::export_text(&p, false).into_bytes());
+            self.status = super::write_now(&path, preset::export_text(&p, false).as_bytes());
         }
         ui.separator();
         ui.horizontal(|ui| {

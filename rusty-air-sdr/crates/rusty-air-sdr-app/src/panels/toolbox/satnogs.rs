@@ -233,10 +233,10 @@ impl Panel for SatnogsPanel {
             ui.checkbox(&mut self.f.alive_only, "Alive only");
             ui.add(egui::DragValue::new(&mut self.f.min_mhz).range(0.0..=100_000.0).prefix("from ").suffix(" MHz"));
             ui.add(egui::DragValue::new(&mut self.f.max_mhz).range(0.0..=100_000.0).prefix("to ").suffix(" MHz"));
-            ui.label("Mode");
-            ui.add(egui::TextEdit::singleline(&mut self.f.mode_text).desired_width(80.0));
-            ui.label("Satellite");
-            ui.add(egui::TextEdit::singleline(&mut self.f.text).desired_width(120.0));
+            let name_lbl = ui.label("Mode");
+            ui.add(egui::TextEdit::singleline(&mut self.f.mode_text).desired_width(80.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Satellite");
+            ui.add(egui::TextEdit::singleline(&mut self.f.text).desired_width(120.0)).labelled_by(name_lbl.id);
         });
         let shown: Vec<usize> = (0..self.all.len()).filter(|&i| self.all[i].down_hz > 0.0 && self.f.matches(&self.all[i])).collect();
         ui.weak(format!("{} / {}", shown.len(), self.all.len()));

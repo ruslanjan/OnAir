@@ -81,6 +81,15 @@ fn chosen_rate_and_decimation_reopen_the_radio() {
     assert!(e.send(Command::SetSampleRate(None)));
     wait_for(&e, 5.0, |s| s.sample_rate == 3.2e6 && s.running);
     assert_eq!(*rates.lock().unwrap(), [2.4e6, 1.024e6, 2.048e6, 3.2e6]);
+    // a wideband mode on an RTL-SDR: the fastest steady rate and a note, no error
+    assert!(e.send(Command::SetRadioSettings(RadioSettings::default())));
+    assert!(e.send(Command::SetMode(ModeId("atsc"))));
+    let s = wait_for(&e, 5.0, |s| {
+        s.mode == Some(ModeId("atsc")) && s.running && s.sample_rate == 2.4e6
+    });
+    assert_eq!(s.asked_rate, 2.4e6);
+    let note = s.rate_note.clone().unwrap_or_default();
+    assert!(note.contains("wants 10.76 Msps"), "{note}");
 }
 
 #[test]
@@ -156,16 +165,36 @@ fn listening_channels_run_together() {
     let (f, _) = factories(tone_src(10_000.0), 1, None);
     let e = Engine::spawn_with(cfg(ModeId("ais"), 0.0, false), true, f);
     wait_for(&e, 5.0, |s| s.status.text == "10000");
-    let spec = |id, freq| crate::ListenSpec { id, mode: ModeId("ais"), freq, play: false, audio_out: None };
+    let spec = |id, freq| crate::ListenSpec {
+        id,
+        mode: ModeId("ais"),
+        freq,
+        play: false,
+        audio_out: None,
+    };
     let (tx, rx) = crossbeam_channel::bounded(4);
     let mut one = spec(1, 100.01e6);
     one.audio_out = Some(tx);
-    assert!(e.send(Command::SetListen(vec![one, spec(2, 99.94e6), spec(3, 300e6)])));
-    let s = wait_for(&e, 5.0, |s| s.listen.len() == 3 && s.listen[0].active && s.listen[1].active && s.listen[0].decodes > 0);
+    assert!(e.send(Command::SetListen(vec![
+        one,
+        spec(2, 99.94e6),
+        spec(3, 300e6)
+    ])));
+    let s = wait_for(&e, 5.0, |s| {
+        s.listen.len() == 3 && s.listen[0].active && s.listen[1].active && s.listen[0].decodes > 0
+    });
     assert_eq!(s.listen[0].status.text, "0");
-    assert!(s.listen[0].level_db > s.listen[1].level_db + 10.0, "{} {}", s.listen[0].level_db, s.listen[1].level_db);
+    assert!(
+        s.listen[0].level_db > s.listen[1].level_db + 10.0,
+        "{} {}",
+        s.listen[0].level_db,
+        s.listen[1].level_db
+    );
     assert!(!s.listen[2].active);
-    assert_eq!(s.listen[2].note.as_deref(), Some("does not fit in the captured band"));
+    assert_eq!(
+        s.listen[2].note.as_deref(),
+        Some("does not fit in the captured band")
+    );
     assert_eq!(s.status.text, "10000");
     // the fake receiver gives no sound: nothing in the recording queue
     assert!(rx.try_recv().is_err());

@@ -327,19 +327,19 @@ impl RadarPanel {
                 }
             }
             ui.horizontal(|ui| {
-                ui.label("Carrier MHz");
-                ui.add(egui::DragValue::new(&mut self.s.carrier_mhz).range(1.0..=6000.0).speed(0.1));
+                let name_lbl = ui.label("Carrier MHz");
+                ui.add(egui::DragValue::new(&mut self.s.carrier_mhz).range(1.0..=6000.0).speed(0.1)).labelled_by(name_lbl.id);
                 if self.s.source != SourceKind::Simulator {
-                    ui.label("Sample rate Hz");
-                    ui.add(egui::DragValue::new(&mut self.s.rate_hz).range(10e3..=20e6).speed(1000.0));
+                    let name_lbl = ui.label("Sample rate Hz");
+                    ui.add(egui::DragValue::new(&mut self.s.rate_hz).range(10e3..=20e6).speed(1000.0)).labelled_by(name_lbl.id);
                 }
             });
             ui.horizontal(|ui| {
-                ui.label("Cancel taps");
-                ui.add(egui::DragValue::new(&mut self.s.taps).range(1..=64));
+                let name_lbl = ui.label("Cancel taps");
+                ui.add(egui::DragValue::new(&mut self.s.taps).range(1..=64)).labelled_by(name_lbl.id);
                 ui.checkbox(&mut self.s.nlms, "NLMS (not ECA)");
-                ui.label("False alarm 1e");
-                ui.add(egui::DragValue::new(&mut self.s.pfa_exp).range(-12..=-2));
+                let name_lbl = ui.label("False alarm 1e");
+                ui.add(egui::DragValue::new(&mut self.s.pfa_exp).range(-12..=-2)).labelled_by(name_lbl.id);
             });
         });
         ui.horizontal(|ui| {
@@ -417,10 +417,10 @@ impl RadarPanel {
     /// of each confirmed track, on a local plane.
     fn local_map(&mut self, ui: &mut Ui, cx: &PanelCtx<'_>) {
         ui.horizontal(|ui| {
-            ui.label("Illuminator lat");
-            ui.add(egui::DragValue::new(&mut self.s.tx_lat).range(-90.0..=90.0).speed(0.01));
-            ui.label("lon");
-            ui.add(egui::DragValue::new(&mut self.s.tx_lon).range(-180.0..=180.0).speed(0.01));
+            let name_lbl = ui.label("Illuminator lat");
+            ui.add(egui::DragValue::new(&mut self.s.tx_lat).range(-90.0..=90.0).speed(0.01)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("lon");
+            ui.add(egui::DragValue::new(&mut self.s.tx_lon).range(-180.0..=180.0).speed(0.01)).labelled_by(name_lbl.id);
         });
         let Some((lat, lon)) = cx.station.position else {
             ui.weak("Set the station position (Settings) to see the range ellipses.");

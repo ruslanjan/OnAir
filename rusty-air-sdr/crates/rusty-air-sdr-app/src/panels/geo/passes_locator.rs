@@ -312,7 +312,7 @@ impl Panel for PassesPanel {
                             let fresh = passes::tle_freshness(*age);
                             ui.label(format!("{age:.1} d ({fresh:?})"));
                             let mut on = self.s.on_map.contains(norad);
-                            if ui.checkbox(&mut on, "").changed() {
+                            if crate::widgets::named_checkbox(ui, &mut on, &format!("Show {norad} on the map")).changed() {
                                 self.s.on_map.retain(|n| n != norad);
                                 if on {
                                     self.s.on_map.push(*norad);

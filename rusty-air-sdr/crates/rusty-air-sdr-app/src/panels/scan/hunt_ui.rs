@@ -317,7 +317,7 @@ impl ScannerPanel {
                     ui.selectable_value(&mut h.sort, s, s.name());
                 }
             });
-            if ui.small_button("Clear").clicked() {
+            if crate::widgets::act_small_button(ui, "Clear", !h.book.rows().is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 h.book.clear();
             }
         });

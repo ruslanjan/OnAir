@@ -26,8 +26,16 @@ impl DmrReceiver {
         // the hard decision decoder first; the soft one reads what it cannot. A block of a kind that has no check of
         // its own is taken from the soft decoder only with few bits changed (it finds a word in noise too).
         // (the blocks of a message are under its CRC-32)
-        let checked = matches!(dt, DT_VLC | DT_TLC | DT_CSBK | DT_PI | DT_DATA_HEADER)
-            || (dt == DT_RATE12 && self.slots[slot].msg.is_some());
+        let checked = matches!(
+            dt,
+            DT_VLC
+                | DT_TLC
+                | DT_CSBK
+                | DT_PI
+                | DT_DATA_HEADER
+                | mbc::DT_MBC_HEADER
+                | mbc::DT_MBC_CONTINUATION
+        ) || (dt == DT_RATE12 && self.slots[slot].msg.is_some());
         let bptc = |pay: &[u8; 196]| -> Option<([u8; 96], i32)> {
             let mut info = [0u8; 96];
             let r = bptc196_decode(pay, &mut info);
@@ -97,83 +105,17 @@ impl DmrReceiver {
                 if c.opcode == 0x3D && c.fid == 0 {
                     return; // preamble: the data follows
                 }
-                let mut key = [0u8; 10];
-                key[0] = c.opcode as u8;
-                key[1] = c.fid as u8;
-                key[2..].copy_from_slice(&c.data);
-                let now = self.ring.n;
-                if let Some((k, t)) = self.slots[slot].last_csbk
-                    && k == key
-                    && now - t < 3 * 48_000
-                {
-                    return;
-                }
-                self.slots[slot].last_csbk = Some((key, now));
-                let name = vendor_csbk_name(c.fid, c.opcode)
-                    .unwrap_or_else(|| cstr(csbk_name(c.opcode, c.fid)));
-                let slot_name = Self::slot_name(slot);
-                // a manufacturer's CSBK has its own layout: its octets are not the two addresses of the standard
-                let rest = (c.fid == 0x10 && c.opcode == 0x3E).then_some(c.data[0] & 0x0F);
-                let (dst, src) = (be24(&c.data[2..]), be24(&c.data[5..]));
-                let addresses = c.fid == 0 && csbk::has_addresses(c.opcode);
-                let grant = (c.fid == 0)
-                    .then(|| csbk::grant(c.opcode, &c.data))
-                    .flatten();
-                let to = match grant {
-                    Some(g) if g.group => format!("TG {}", id_text(dst)),
-                    _ => id_text(dst),
+                self.csbk_out(slot, cc, &c, None);
+            }
+            mbc::DT_MBC_HEADER | mbc::DT_MBC_CONTINUATION => {
+                let Some((info, fixed)) = bptc(&pay) else {
+                    return self.bad();
                 };
-                let summary = match (addresses, grant, rest) {
-                    (true, Some(g), _) => format!(
-                        "{slot_name}: CSBK {name} {src} -> {to} on channel {} slot {}{}",
-                        g.lpcn,
-                        g.slot,
-                        if g.emergency { ", EMERGENCY" } else { "" }
-                    ),
-                    (true, None, _) => format!("{slot_name}: CSBK {name} {src} -> {to}"),
-                    (false, _, Some(r)) => format!("{slot_name}: CSBK {name}, rest channel {r}"),
-                    _ => format!("{slot_name}: CSBK {name}"),
-                };
-                let mut d = Decode::new(super::super::ID, summary)
-                    .field("slot", slot + 1)
-                    .field("cc", cc)
-                    .field("opcode", format!("0x{:02X}", c.opcode))
-                    .field("fid", c.fid);
-                if addresses {
-                    d = d.field("source", src).field("destination", id_text(dst));
+                if dt == mbc::DT_MBC_HEADER {
+                    self.mbc_header(slot, &info, fixed);
+                } else {
+                    self.mbc_continuation(slot, cc, &info, fixed);
                 }
-                match grant {
-                    // a voice grant is the set-up of a call on the channel it names (trunk follower, Calls tab)
-                    Some(g) if g.voice => {
-                        d = d
-                            .field("type", "grant")
-                            .field("kind", if g.group { "group" } else { "unit to unit" })
-                            .field("group", g.group)
-                            .field("channel", g.lpcn)
-                            .field("channel_slot", g.slot)
-                            .field("late_entry", g.late_entry)
-                            .field("emergency", if g.emergency { "yes" } else { "no" });
-                    }
-                    Some(g) => {
-                        d = d
-                            .field("kind", "data")
-                            .field("channel", g.lpcn)
-                            .field("channel_slot", g.slot);
-                    }
-                    // signalling, not a call: the Calls tab leaves it out
-                    None => d = d.field("kind", "control"),
-                }
-                if let Some(r) = rest {
-                    d = d.field("rest_channel", r);
-                }
-                let d = d.field(
-                    "data",
-                    c.data
-                        .iter()
-                        .map(|b| format!("{b:02X}"))
-                        .collect::<String>(),
-                );
-                self.emit(d);
             }
             DT_PI => {
                 let Some((info, fixed)) = bptc(&pay) else {

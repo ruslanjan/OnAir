@@ -81,20 +81,25 @@ impl Panel for RepeaterPanel {
             ui.label(&self.status);
         });
         ui.horizontal(|ui| {
-            ui.label("Mode");
+            let name_lbl = ui.label("Mode");
             ui.add(
                 egui::TextEdit::singleline(&mut self.s.mode)
                     .hint_text("FM, DMR, D-STAR...")
                     .desired_width(80.0),
-            );
-            ui.label("Within km");
-            ui.add(egui::DragValue::new(&mut self.s.max_km).range(1.0..=5000.0));
-            ui.label("Locator");
+            )
+            .labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Within km");
+            ui.add(egui::DragValue::new(&mut self.s.max_km).range(1.0..=5000.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Locator");
             ui.add(
                 egui::TextEdit::singleline(&mut self.grid)
                     .hint_text("or the station position")
                     .desired_width(70.0),
-            );
+            )
+            .labelled_by(name_lbl.id);
+            if !self.grid.trim().is_empty() && from_maidenhead(self.grid.trim()).is_none() {
+                ui.colored_label(egui::Color32::from_rgb(180, 60, 0), "Not a locator, using the station position");
+            }
         });
         let pos = from_maidenhead(self.grid.trim()).or(cx.station.position);
         let Some((lat, lon)) = pos else {
@@ -204,14 +209,17 @@ impl Panel for WinlinkPanel {
         }
         egui::CollapsingHeader::new("Settings").show(ui, |ui| {
             egui::Grid::new("ham_wl_set").show(ui, |ui| {
-                ui.label("Call sign");
-                ui.text_edit_singleline(&mut self.s.wl.mycall);
+                let name_lbl = ui.label("Call sign");
+                ui.text_edit_singleline(&mut self.s.wl.mycall).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Winlink password");
-                ui.add(egui::TextEdit::singleline(&mut self.s.wl.password).password(true));
+                let name_lbl = ui.label("Winlink password");
+                ui.add(egui::TextEdit::singleline(&mut self.s.wl.password).password(true)).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Locator");
-                ui.text_edit_singleline(&mut self.s.wl.locator);
+                let name_lbl = ui.label("Locator");
+                ui.horizontal(|ui| {
+                    ui.text_edit_singleline(&mut self.s.wl.locator).labelled_by(name_lbl.id);
+                    crate::widgets::locator_note(ui, &self.s.wl.locator);
+                });
                 ui.end_row();
                 ui.label("Mailbox folder");
                 ui.horizontal(|ui| {

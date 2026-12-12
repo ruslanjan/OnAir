@@ -89,11 +89,15 @@ impl Panel for RigPanel {
                 st.dropped
             ));
         }
+        // a command to a rig that does not answer would be lost without a word
+        let up = st.state == State::Up;
+        let why = "The rig does not answer yet";
         ui.horizontal(|ui| {
             ui.checkbox(&mut self.s.follow, "The receiver follows the rig");
             let here = cx.center + cx.offset;
             if ui
-                .button(format!("Tune the rig to {:.3} kHz", here / 1e3))
+                .add_enabled(up, egui::Button::new(format!("Tune the rig to {:.3} kHz", here / 1e3)))
+                .on_disabled_hover_text(why)
                 .on_hover_text("The receiver's centre plus its offset")
                 .clicked()
             {
@@ -104,7 +108,8 @@ impl Panel for RigPanel {
             ui.label("Mode:");
             for m in rusty_air_sdr_rig::mode::ALL {
                 if ui
-                    .selectable_label(st.mode == Some(m), m.hamlib())
+                    .add_enabled(up, egui::Button::selectable(st.mode == Some(m), m.hamlib()))
+                    .on_disabled_hover_text(why)
                     .clicked()
                 {
                     w.send(RigCmd::SetMode(m));

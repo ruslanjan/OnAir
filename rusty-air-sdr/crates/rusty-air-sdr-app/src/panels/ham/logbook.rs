@@ -32,6 +32,8 @@ pub(super) struct LogPanel {
     loaded: bool,
     load_job: Job<Result<Logbook, String>>,
     save_job: Job<Result<(), String>>,
+    /// An export (ADIF, Cabrillo): its own job, so neither it nor the autosave loses its note.
+    export_job: Job<Result<String, String>>,
     dirty: bool,
     status: String,
     tab: LogTab,
@@ -62,6 +64,7 @@ impl LogPanel {
             loaded: false,
             load_job: Job::none(),
             save_job: Job::none(),
+            export_job: Job::none(),
             dirty: false,
             status: String::new(),
             tab: LogTab::Log,
@@ -111,22 +114,23 @@ impl LogPanel {
         ui.horizontal_wrapped(|ui| {
             ui.label("Call");
             let r = ui.add(egui::TextEdit::singleline(&mut self.entry.call).desired_width(90.0));
-            ui.label("Mode");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.mode).desired_width(50.0));
-            ui.label("Sent");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.rst_sent).desired_width(40.0));
-            ui.label("Rcvd");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.rst_rcvd).desired_width(40.0));
-            ui.label("Grid");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.grid).desired_width(60.0));
-            ui.label("Comment");
-            ui.add(egui::TextEdit::singleline(&mut self.entry.comment).desired_width(120.0));
+            let name_lbl = ui.label("Mode");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.mode).desired_width(50.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Sent");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.rst_sent).desired_width(40.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Rcvd");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.rst_rcvd).desired_width(40.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Grid");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.grid).desired_width(60.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("Comment");
+            ui.add(egui::TextEdit::singleline(&mut self.entry.comment).desired_width(120.0)).labelled_by(name_lbl.id);
             let freq = cx.center + cx.offset;
             let band = band_name_for(freq);
             ui.label(format!("{:.3} MHz {band}", freq / 1e6));
             let call = self.entry.call.trim().to_ascii_uppercase();
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("Log").clicked() || enter) && !call.is_empty() {
+            let log = ui.add_enabled(!call.is_empty(), egui::Button::new("Log")).on_disabled_hover_text("Type a callsign first");
+            if (log.clicked() || enter) && !call.is_empty() {
                 let mut q = self.entry.clone();
                 q.call = call;
                 q.freq_hz = freq;
@@ -355,6 +359,9 @@ impl Panel for LogPanel {
             self.status = format!("Cannot save the log: {e}");
             self.dirty = true;
         }
+        if let Some(r) = self.export_job.poll() {
+            self.status = r.unwrap_or_else(|e| format!("Cannot export: {e}"));
+        }
         self.take_inbox();
         if self.dirty && !self.load_job.running() {
             self.save_now();
@@ -403,10 +410,10 @@ impl Panel for LogPanel {
                 && let Some(p) = save_file("Export ADIF", "rusty-air-sdr-export.adi")
             {
                 let text = self.book.export_some(&self.hits);
-                self.save_job = Job::start(move || write_atomic(p, text));
+                self.export_job = Job::start(move || saved(p, text));
             }
-            ui.label("My grid");
-            ui.add(egui::TextEdit::singleline(&mut self.s.my_grid).desired_width(60.0));
+            let name_lbl = ui.label("My grid");
+            ui.add(egui::TextEdit::singleline(&mut self.s.my_grid).desired_width(60.0)).labelled_by(name_lbl.id);
         });
         self.tools_ui(ui);
         if !self.status.is_empty() {

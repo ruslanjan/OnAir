@@ -195,7 +195,7 @@ impl Panel for BandPlansPanel {
                 } else {
                     bandplan::to_csv(&plan)
                 };
-                let _ = write_later(path, text.into_bytes());
+                self.status = super::write_now(&path, text.as_bytes());
             }
         });
         ui.label(&self.status);

@@ -12,6 +12,7 @@
 //! spectrum and waterfall in the middle, and the status bar (`status`).
 
 mod central;
+mod no_signal;
 mod docking;
 mod docking_menu;
 mod lessons;
@@ -163,6 +164,8 @@ pub struct RustyAirSdrApp {
     tables: TablesPanel,
     toolbar_text: ToolbarText,
     about_open: bool,
+    /// The "Check for updates" button of the menu bar.
+    update_check: crate::update_check::UpdateCheck,
     theme_applied: Option<(Theme, bool, crate::prefs::Accent)>,
     shot: Option<Shot>,
     /// The platform panels (`panels::all`).
@@ -200,8 +203,11 @@ pub struct RustyAirSdrApp {
     menu_freq: Option<Hz>,
     /// A region to identify (Hz from the centre), for the identifier panel.
     identify: Option<(Hz, Hz)>,
-    /// The user asked to identify all the signals of the span (the search panel takes it).
-    identify_all: bool,
+    /// The user asked to identify all the signals of the span (`Some(true)`) or to stop that
+    /// (`Some(false)`, the switch above the spectrum); the search panel takes it.
+    identify_all: Option<bool>,
+    /// The search panel's last report: it finds, identifies and decodes every carrier of the span.
+    search_on: bool,
     /// The user's speech codec plug-ins (installed for the voice modes at start) and Help > Voice codecs.
     codecs: Arc<rusty_air_sdr_codecs::Codecs>,
     codecs_window: crate::widgets::codecs::CodecsWindow,
@@ -254,6 +260,8 @@ impl RustyAirSdrApp {
     /// Receiver `rx_id`; the receivers after the first keep their settings
     /// under their own keys (`rx_key`).
     pub fn with_id(ctx: &egui::Context, storage: Option<&dyn eframe::Storage>, opts: Options, rx_id: u8) -> Self {
+        #[cfg(test)]
+        crate::test_dirs::isolate();
         let shot = opts.screenshot.clone().map(|p| Shot::new(p, opts.screenshot_frames));
         // a screenshot uses the defaults, so it looks the same on every machine
         let saved = match (&shot, storage) {
@@ -289,6 +297,7 @@ impl RustyAirSdrApp {
             tables: TablesPanel::default(),
             toolbar_text: ToolbarText::default(),
             about_open: false,
+            update_check: Default::default(),
             theme_applied: None,
             shot,
             panels: crate::panels::all(),
@@ -310,7 +319,8 @@ impl RustyAirSdrApp {
             repaint_tap: false,
             menu_freq: None,
             identify: None,
-            identify_all: false,
+            identify_all: None,
+            search_on: false,
             codecs,
             codecs_window: Default::default(),
             waterfall_center: None,
@@ -443,6 +453,8 @@ impl eframe::App for RustyAirSdrApp {
             self.lessons_ui(&ctx);
         }
         self.tour_ui(&ctx);
+        // a copy or a save that shows nothing else gets a note above the bottom bars
+        crate::notice::ui(&ctx, if self.mobile.on { 84.0 } else { 60.0 });
 
         self.sync();
 
@@ -475,13 +487,23 @@ impl eframe::App for RustyAirSdrApp {
 
 
 #[cfg(test)]
+mod act_button_tests;
+#[cfg(test)]
+mod audit_tests;
+#[cfg(test)]
 mod dock_tests;
+#[cfg(test)]
+mod flow_tests;
+#[cfg(test)]
+mod notice_tests;
 #[cfg(test)]
 mod gain_tests;
 #[cfg(test)]
 mod mobile_tests;
 #[cfg(test)]
 mod mouse_tests;
+#[cfg(test)]
+mod off_state_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]

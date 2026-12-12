@@ -127,6 +127,8 @@ pub(super) fn open_sink(s: &Saved, center: f64, label: &str) -> Result<Box<dyn S
             if !radio::can_transmit(&s.radio_driver) {
                 return Err(format!("the radio driver \"{}\" cannot transmit: choose a radio with a transmitter", s.radio_driver));
             }
+            #[cfg(test)]
+            crate::hw_guard::refuse("a radio for transmit");
             let mut k = rusty_air_sdr_sdr::open_sink(&s.radio_driver, &s.radio_args, s.rate).map_err(|e| e.to_string())?;
             k.set_center_frequency(center).map_err(|e| e.to_string())?;
             k

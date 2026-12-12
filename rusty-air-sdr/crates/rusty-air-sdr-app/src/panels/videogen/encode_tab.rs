@@ -118,8 +118,8 @@ impl VideoGenPanel {
                 });
                 if self.advanced {
                     ui.add(DragValue::new(&mut e.width).range(16..=1920));
-                    ui.label("x");
-                    ui.add(DragValue::new(&mut e.height).range(16..=1152));
+                    let name_lbl = ui.label("x");
+                    ui.add(DragValue::new(&mut e.height).range(16..=1152)).labelled_by(name_lbl.id);
                     (e.width, e.height) = (e.width & !1, e.height & !1);
                 }
             });
@@ -156,8 +156,8 @@ impl VideoGenPanel {
             } else {
                 row(ui, "Address", "The receiving computer (for example 192.168.1.20), a multicast group (239.0.0.0 to 239.255.255.255) or 127.0.0.1 for this computer.", |ui| {
                     ui.add(egui::TextEdit::singleline(&mut c.host).desired_width(160.0));
-                    ui.label("port");
-                    ui.add(DragValue::new(&mut c.port).range(1..=65535));
+                    let name_lbl = ui.label("port");
+                    ui.add(DragValue::new(&mut c.port).range(1..=65535)).labelled_by(name_lbl.id);
                 });
                 if is_multicast(&c.host) {
                     row(ui, "TTL", "How many routers the multicast stream may cross; 1 keeps it on this network.", |ui| {
@@ -250,8 +250,8 @@ impl VideoGenPanel {
                 ui.checkbox(&mut e.auto_pids, "Automatic");
                 if !e.auto_pids {
                     for (name, pid, max) in [("PMT", &mut e.pmt_pid, 0x1FFE), ("video", &mut e.video_pid, 0x1FFE), ("audio", &mut e.audio_pid, 0x1FFA)] {
-                        ui.label(name);
-                        ui.add(DragValue::new(pid).range(0x20..=max).hexadecimal(4, false, true));
+                        let name_lbl = ui.label(name);
+                        ui.add(DragValue::new(pid).range(0x20..=max).hexadecimal(4, false, true)).labelled_by(name_lbl.id);
                     }
                 }
             });

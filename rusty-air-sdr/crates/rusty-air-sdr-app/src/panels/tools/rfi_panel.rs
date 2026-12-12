@@ -116,9 +116,11 @@ impl Panel for RfiPanel {
             ui.horizontal(|ui| {
                 if ui.button("Learn again").clicked() {
                     self.monitor.relearn();
+                    crate::notice::show(ui.ctx(), "Learning the normal band again");
                 }
                 if ui.button("Accept what is there now").clicked() {
                     self.monitor.accept();
+                    crate::notice::show(ui.ctx(), "What is on the band now is the new normal");
                 }
                 if ui.button("Save log CSV...").clicked() {
                     self.msg = save_text("rfi_log", "csv", &self.monitor.log_csv());
@@ -167,14 +169,17 @@ impl Panel for RfiPanel {
                     r.kind.name()
                 ));
             }
+            // the walk acts on its readings: none yet, nothing to act on
+            let any = !self.walk.readings().is_empty();
+            let why = "No reading yet: start the walk";
             ui.horizontal(|ui| {
-                if ui.button("Here is quiet").clicked() {
+                if ui.add_enabled(any, egui::Button::new("Here is quiet")).on_disabled_hover_text(why).clicked() {
                     self.walk.set_reference_now();
                 }
-                if ui.button("Ignore the signals now").clicked() {
+                if ui.add_enabled(any, egui::Button::new("Ignore the signals now")).on_disabled_hover_text(why).clicked() {
                     self.walk.ignore_now();
                 }
-                if ui.button("Clear").clicked() {
+                if ui.add_enabled(any, egui::Button::new("Clear")).on_disabled_hover_text(why).clicked() {
                     self.walk.clear();
                 }
                 if ui.button("Save CSV...").clicked() {
@@ -301,10 +306,10 @@ impl Panel for BearingPanel {
                     fix_position(&self.lines, m)
                 });
             }
-            ui.label("One line: range km");
-            ui.add(egui::DragValue::new(&mut self.range_km).range(0.1..=5000.0));
-            ui.label("+-");
-            ui.add(egui::DragValue::new(&mut self.range_sigma_km).range(0.01..=5000.0));
+            let name_lbl = ui.label("One line: range km");
+            ui.add(egui::DragValue::new(&mut self.range_km).range(0.1..=5000.0)).labelled_by(name_lbl.id);
+            let name_lbl = ui.label("+-");
+            ui.add(egui::DragValue::new(&mut self.range_sigma_km).range(0.01..=5000.0)).labelled_by(name_lbl.id);
         });
         if let Some(f) = &self.fix {
             if f.ok {

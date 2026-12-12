@@ -20,7 +20,7 @@ pub fn rows() -> Vec<Row> {
             keys: "autostart launch",
             differs: |s, d| s.start_on_launch != d.start_on_launch,
             ui: |ui, s| {
-                ui.checkbox(&mut s.start_on_launch, "");
+                crate::widgets::named_checkbox(ui, &mut s.start_on_launch, "Start the receiver when RustyAirSDR starts");
             },
         },
         Row {
@@ -78,7 +78,7 @@ pub fn rows() -> Vec<Row> {
             keys: "sidebar source record gain tuner",
             differs: |s, d| s.show_left != d.show_left,
             ui: |ui, s| {
-                ui.checkbox(&mut s.show_left, "");
+                crate::widgets::named_checkbox(ui, &mut s.show_left, "Left panel");
             },
         },
         Row {
@@ -87,7 +87,7 @@ pub fn rows() -> Vec<Row> {
             keys: "decodes outputs",
             differs: |s, d| s.show_decodes != d.show_decodes,
             ui: |ui, s| {
-                ui.checkbox(&mut s.show_decodes, "");
+                crate::widgets::named_checkbox(ui, &mut s.show_decodes, "Right panel (the mode)");
             },
         },
         Row {
@@ -120,7 +120,7 @@ pub fn rows() -> Vec<Row> {
             keys: "auto range noise floor",
             differs: |s, d| s.auto_range != d.auto_range,
             ui: |ui, s| {
-                ui.checkbox(&mut s.auto_range, "");
+                crate::widgets::named_checkbox(ui, &mut s.auto_range, "Automatic levels");
             },
         },
         Row {
@@ -173,7 +173,7 @@ pub fn rows() -> Vec<Row> {
             keys: "max hold trace",
             differs: |s, d| s.peak_hold != d.peak_hold,
             ui: |ui, s| {
-                ui.checkbox(&mut s.peak_hold, "");
+                crate::widgets::named_checkbox(ui, &mut s.peak_hold, "Peak hold");
             },
         },
         Row {
@@ -182,7 +182,7 @@ pub fn rows() -> Vec<Row> {
             keys: "channel label",
             differs: |s, d| s.show_labels != d.show_labels,
             ui: |ui, s| {
-                ui.checkbox(&mut s.show_labels, "");
+                crate::widgets::named_checkbox(ui, &mut s.show_labels, "Labels on the spectrum");
             },
         },
         Row {
@@ -191,7 +191,7 @@ pub fn rows() -> Vec<Row> {
             keys: "agc gain",
             differs: |s, d| s.gain_auto != d.gain_auto,
             ui: |ui, s| {
-                ui.checkbox(&mut s.gain_auto, "");
+                crate::widgets::named_checkbox(ui, &mut s.gain_auto, "Automatic gain");
             },
         },
         Row {
@@ -221,7 +221,7 @@ pub fn rows() -> Vec<Row> {
             keys: "iq imbalance image mirror",
             differs: |s, d| s.iq_correction != d.iq_correction,
             ui: |ui, s| {
-                ui.checkbox(&mut s.iq_correction, "");
+                crate::widgets::named_checkbox(ui, &mut s.iq_correction, "Correct IQ imbalance");
             },
         },
         Row {
@@ -243,7 +243,7 @@ pub fn rows() -> Vec<Row> {
             keys: "bias tee lna active antenna",
             differs: |s, d| s.bias_tee != d.bias_tee,
             ui: |ui, s| {
-                ui.checkbox(&mut s.bias_tee, "");
+                crate::widgets::named_checkbox(ui, &mut s.bias_tee, "Antenna power (bias-tee)");
             },
         },
         Row {
@@ -261,7 +261,7 @@ pub fn rows() -> Vec<Row> {
             keys: "sound off silent",
             differs: |s, d| s.muted != d.muted,
             ui: |ui, s| {
-                ui.checkbox(&mut s.muted, "");
+                crate::widgets::named_checkbox(ui, &mut s.muted, "Mute");
             },
         },
         Row {
@@ -339,7 +339,7 @@ pub fn rows() -> Vec<Row> {
             ui: |ui, s| {
                 ui.horizontal(|ui| {
                     ui.weak(format!("{} modes", s.params.len()));
-                    if ui.button("Forget all").clicked() {
+                    if ui.add_enabled(!s.params.is_empty(), egui::Button::new("Forget all")).on_disabled_hover_text("No mode has saved settings").clicked() {
                         s.params.clear();
                     }
                 });

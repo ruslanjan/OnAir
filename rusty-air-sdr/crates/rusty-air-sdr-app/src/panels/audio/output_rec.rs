@@ -73,6 +73,7 @@ impl Panel for OutputPanel {
                 });
             if ui.button("Find devices").clicked() {
                 self.devices = output_devices();
+                crate::notice::show(ui.ctx(), format!("{} sound outputs found", self.devices.len()));
             }
         });
         ui.horizontal(|ui| {
@@ -94,11 +95,9 @@ impl Panel for OutputPanel {
             {
                 self.listen.ctl().set_volume(self.saved.volume);
             }
-            if ui.button("Mute the main audio").clicked() {
-                cx.send(Command::SetMute(true));
-            }
-            if ui.button("Unmute the main audio").clicked() {
-                cx.send(Command::SetMute(false));
+            let label = if cx.muted { "Unmute the main audio" } else { "Mute the main audio" };
+            if ui.button(label).clicked() {
+                cx.send(Command::SetMute(!cx.muted));
             }
         });
         let st = self.listen.stats();

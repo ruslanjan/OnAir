@@ -82,6 +82,10 @@ impl FastPanel {
         let a = Args::parse(&args);
         let gain = RxConfig::from_args(&a, 20e6).ok().and_then(|c| c.gain).unwrap_or_else(|| rusty_air_sdr_sdr::gain::gain_for_total(40, false));
         let cfg = SweepConfig::linear(plan.lo_mhz, plan.hi_mhz, gain);
+        #[cfg(test)]
+        if cfg.gain.amp || crate::hw_guard::unsafe_args(&args) {
+            crate::hw_guard::refuse("a firmware sweep with the amp or the bias-tee on");
+        }
         let (mut tap, handle) = FastScanTap::new();
         handle.start(f);
         let before = rusty_air_sdr_engine::Tuning {

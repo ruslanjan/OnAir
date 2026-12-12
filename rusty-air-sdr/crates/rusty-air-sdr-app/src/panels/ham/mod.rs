@@ -153,6 +153,11 @@ fn write_atomic(path: PathBuf, text: String) -> Result<(), String> {
     rusty_air_sdr_store::util::write_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())
 }
 
+/// Write an export and say where it went.
+fn saved(path: PathBuf, text: String) -> Result<String, String> {
+    write_atomic(path.clone(), text).map(|()| format!("Saved {}", path.display()))
+}
+
 fn new_logbook() -> Logbook {
     let mut lb = Logbook::new();
     lb.enrich = Some(Box::new(|q: &mut LogQso| DxccDb::builtin().enrich(q)));
