@@ -44,7 +44,7 @@ pub(super) fn probe(s: &Surface, k: &Key, input: bool, a11y: bool) -> Probe {
     let keys0: BTreeSet<Key> = controls(&h, clickable).into_iter().map(|(k, _)| k).collect();
     if input {
         if a11y {
-            n.click_accesskit();
+            n.focus();
         } else {
             n.click();
         }
