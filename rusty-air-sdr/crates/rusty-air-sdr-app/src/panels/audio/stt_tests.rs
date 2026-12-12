@@ -31,6 +31,7 @@ fn with_cx<R>(mode: &'static str, running: bool, f: impl FnOnce(&mut PanelCtx<'_
         identify_all: false,
         whole_span: false,
         follow_calls: false,
+        muted: false,
         source: None,
         new_memories: &[],
         requests: &mut r,

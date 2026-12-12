@@ -59,6 +59,7 @@ fn radio_frame(p: &mut TrunkingPanel, snap: &Snapshot, decodes: &[Decode], cente
         identify_all: false,
         whole_span: false,
         follow_calls: false,
+        muted: false,
         source: Some(&src),
         new_memories: &[],
         requests: &mut r,

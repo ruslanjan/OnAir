@@ -43,6 +43,7 @@ pub(super) fn with_snap<R>(
             identify_all: false,
             whole_span: false,
             follow_calls: false,
+            muted: false,
             source: None,
             new_memories: &[],
             requests: &mut r,
