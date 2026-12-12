@@ -32,6 +32,8 @@ const P1_THRESHOLD: f64 = 0.30;
 const PEAK_HALF: i64 = 700;
 const P1_MIN_CONF: f64 = 0.40;
 const MAX_BUF: usize = 6_000_000;
+/// Partial band: P1 decodes a second at most (a T2 frame lasts 50 to 250 ms).
+const NARROW_P1_TRIES: f64 = 15.0;
 
 /// What the T2 receiver has found.
 #[derive(Clone, Debug, Default)]
@@ -144,6 +146,8 @@ pub struct T2Demod {
     p1_count: u32,
     p1_spacing: Option<f64>,
     last_p1_pos: Option<i64>,
+    /// Partial band: P1 decodes still allowed (refilled at `NARROW_P1_TRIES` a second).
+    p1_budget: f64,
     cp_frames: u32,
     gi_seen: Option<u8>,
     /// The P1 whose guard interval was checked last (partial band: every frame is checked).

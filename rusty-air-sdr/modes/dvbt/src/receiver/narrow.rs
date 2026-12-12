@@ -13,8 +13,8 @@ use super::*;
 const PROBE_SECONDS: f64 = 0.1;
 /// A bin this far (power ratio) below the strongest bins holds nothing: the radio's band ends there.
 const EMPTY_RATIO: f64 = 1e-5;
-/// Bins within this ratio (-25 dB) of the strongest are in the band the radio passes.
-const PASS_RATIO: f64 = 3.162_277_7e-3;
+/// Bins within this ratio (-15 dB) of the band's median level are in the band the radio passes.
+const PASS_RATIO: f64 = 3.162_277_7e-2;
 /// Fewest empty bins (part of all) for a partial band.
 const EMPTY_PART: f64 = 0.12;
 /// Occupied width of a DVB-T / T2 channel with normal carriers (8 MHz channel).
@@ -24,7 +24,7 @@ impl BandMeter {
     /// The band the input carries (Hz relative to the centre, low and high) when the spectrum is empty (more than
     /// 50 dB down) over a good part of the band: the radio runs slower than the mode and the input was resampled up.
     /// None when the whole band holds something, or too little has been seen.
-    /// The third value is the width (Hz) within 6 dB of the strongest bins: what the radio really passes.
+    /// The third value is the width (Hz) within 6 dB of the band's median level: what the radio really passes.
     pub fn passband(&self, fs: f64) -> Option<(f64, f64, f64)> {
         if self.count < 16 {
             return None;
@@ -43,10 +43,19 @@ impl BandMeter {
         if (empty as f64) < EMPTY_PART * n as f64 {
             return None;
         }
+        // the level of the band passed: the median of the bins that hold something (spurs and the DC spike stand
+        // far above it and would set the level too high)
+        let mut held: Vec<f64> = p
+            .iter()
+            .copied()
+            .filter(|&v| v >= top * EMPTY_RATIO)
+            .collect();
+        let mid = held.len() / 2;
+        let level = *held.select_nth_unstable_by(mid, |a, b| a.total_cmp(b)).1;
         // the longest run of passed bins
         let (mut best, mut run_start) = ((0usize, 0usize), None);
         for i in 0..=n {
-            let pass = i < n && p[i] >= top * PASS_RATIO;
+            let pass = i < n && p[i] >= level * PASS_RATIO;
             match (pass, run_start) {
                 (true, None) => run_start = Some(i),
                 (false, Some(a)) => {
@@ -64,7 +73,7 @@ impl BandMeter {
         let bin = fs / n as f64;
         let flat = p[best.0..best.1]
             .iter()
-            .filter(|&&v| v >= top * 0.25)
+            .filter(|&&v| v >= level * 0.25)
             .count();
         Some((
             (best.0 as f64 - (n / 2) as f64) * bin,
@@ -120,6 +129,26 @@ impl DvbCore {
             self.narrow = pb;
             self.t2.set_narrow(pb);
         }
+    }
+
+    /// Partial band: take the radio's DC spike out (a running mean over about 10 ms, a notch a few tens of Hz
+    /// wide). Against the few MHz a slow radio passes the spike is strong; it lowers the P1 correlation and biases
+    /// the guard interval search.
+    pub(super) fn block_dc(&mut self) {
+        if self.narrow.is_none() {
+            return;
+        }
+        let a = 1e-5f32;
+        let mut m = self.dc;
+        for v in self.clean.iter_mut() {
+            m += (*v - m) * a;
+            *v -= m;
+        }
+        self.dc = if m.re.is_finite() && m.im.is_finite() {
+            m
+        } else {
+            Complex32::new(0.0, 0.0)
+        };
     }
 
     /// The width (MHz, within 6 dB) of the band the radio passes on a partial band; 0 otherwise.

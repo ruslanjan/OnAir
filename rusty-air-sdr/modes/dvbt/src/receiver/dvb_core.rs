@@ -30,6 +30,7 @@ impl DvbCore {
             probe_since: 0.0,
             narrow_seen: 0.0,
             band_known: false,
+            dc: Complex32::new(0.0, 0.0),
         }
     }
 
@@ -100,6 +101,7 @@ impl DvbCore {
             self.level + 0.1 * (db - self.level)
         };
         self.watch_band();
+        self.block_dc();
         let mut x = std::mem::take(&mut self.clean);
         if let Some(rs) = self.rs.as_mut() {
             rs.process(&x, &mut self.rbuf);

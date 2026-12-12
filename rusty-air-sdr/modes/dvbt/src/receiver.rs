@@ -76,6 +76,8 @@ pub struct DvbCore {
     narrow_seen: f64,
     /// The first passband measurement is in: whole channel or partial band is known.
     band_known: bool,
+    /// Partial band: the running mean taken out of the input (the radio's DC spike).
+    dc: Complex32,
 }
 
 impl T2Demod {

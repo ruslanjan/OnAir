@@ -116,7 +116,11 @@ fn main() {
             println!("{t:6.2} s  {}  {:?}", d.summary, d.fields);
         }
         if t >= next_print {
-            println!("{t:6.2} s  status: {}", rx.status().text);
+            let st = rx.status();
+            println!(
+                "{t:6.2} s  status: {} (SNR {:?}, level {:.1} dB)",
+                st.text, st.snr_db, st.level_db
+            );
             next_print += 1.0;
         }
     }

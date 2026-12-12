@@ -46,6 +46,7 @@ impl T2Demod {
             p1_count: 0,
             p1_spacing: None,
             last_p1_pos: None,
+            p1_budget: NARROW_P1_TRIES,
             cp_frames: 0,
             gi_seen: None,
             gi_checked: None,
@@ -136,6 +137,8 @@ impl T2Demod {
     /// Samples in; packets and loss marks out.
     pub fn feed(&mut self, x: &[Complex32], out: &mut Vec<FecOut>) {
         self.buf.extend_from_slice(x);
+        self.p1_budget =
+            (self.p1_budget + NARROW_P1_TRIES * x.len() as f64 / self.fs).min(NARROW_P1_TRIES);
         let mut guard = 0;
         while self.step() {
             guard += 1;
@@ -320,6 +323,14 @@ impl T2Demod {
         }
         cands.sort_by(|&a, &b| m[b].total_cmp(&m[a]));
         for j in cands {
+            if self.narrow.is_some() && full {
+                // a partial-band P1 decode tries hundreds of carrier offsets: a budget per second of signal for the
+                // blind search (not for the window where the next P1 is expected)
+                if self.p1_budget < 1.0 {
+                    break;
+                }
+                self.p1_budget -= 1.0;
+            }
             let d = lo + j as i64;
             let doff = off + j;
             let sc = (

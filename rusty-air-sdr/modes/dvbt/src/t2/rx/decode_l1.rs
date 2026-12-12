@@ -18,6 +18,15 @@ impl T2Demod {
         if self.end() < need {
             return None;
         }
+        // the radio's DC spike correlates at every lag and favours the longest guard: take the mean out (on a
+        // partial band the spike is inside the few MHz seen, and stronger against them)
+        let dc = if self.narrow.is_some() {
+            let len = 3 * (n + n / 4) + n;
+            let sum: Complex32 = (0..len as i64).map(|i| self.at(first + i)).sum();
+            sum / len as f32
+        } else {
+            Complex32::new(0.0, 0.0)
+        };
         let mut best = (0f64, 0u8);
         let mut second = 0f64;
         for gi in 0..NUM_GI as u8 {
@@ -27,8 +36,8 @@ impl T2Demod {
                 let s = first + (k * (n + g)) as i64;
                 let (mut cr, mut ci, mut e) = (0f64, 0f64, 0f64);
                 for i in 0..g as i64 {
-                    let a = self.at(s + i);
-                    let b = self.at(s + i + n as i64);
+                    let a = self.at(s + i) - dc;
+                    let b = self.at(s + i + n as i64) - dc;
                     cr += (a.re * b.re + a.im * b.im) as f64;
                     ci += (a.im * b.re - a.re * b.im) as f64;
                     e += 0.5 * (a.norm_sqr() + b.norm_sqr()) as f64;
