@@ -121,7 +121,14 @@ pub fn identify_all(
 /// below it.
 fn explain_carrier(r: &mut IdResult, fs: f64) {
     let f = &r.f;
-    if !f.valid || f.module != Mod::Carrier || f.obw_hz > 2000.0 {
+    // a spur with some phase noise on it is not always measured as a plain
+    // carrier (a HackRF's 410, 430, 450, 470 MHz read "GMSK / MSK, 469 Hz
+    // wide", its 150 MHz pi/4-DQPSK): narrow, steady and decoded by
+    // nothing counts too, but on a clock harmonic only within 1 ppm
+    let plain = f.module == Mod::Carrier;
+    let decoded = r.cands.iter().any(|c| c.decodes.is_some_and(|n| n > 0));
+    let steady = f.obw_hz <= 1000.0 && f.duty >= 0.97 && !decoded;
+    if !f.valid || f.obw_hz > 2000.0 || !(plain || steady) {
         return;
     }
     let (name, evidence) = if f.centre_hz.abs() <= (fs / 4096.0).max(50.0) {
@@ -136,7 +143,9 @@ fn explain_carrier(r: &mut IdResult, fs: f64) {
                     .into(),
             ],
         )
-    } else if let Some((n, clock, who, ppm)) = clock_harmonic(f.rf_hz) {
+    } else if let Some((n, clock, who, ppm)) =
+        clock_harmonic(f.rf_hz).filter(|h| plain || h.3.abs() <= 1.0)
+    {
         (
             format!("Radio clock spur ({n} x {} MHz)", clock / 1e6),
             vec![
@@ -267,5 +276,35 @@ mod tests {
         let regs = find_regions(&x, fs, 12, 8.0);
         assert!(regs.len() >= 4, "{regs:?}");
         assert!(regs.iter().all(|r| r.bw_hz < 50e3), "{regs:?}");
+    }
+
+    #[test]
+    fn hackrf_spurs_in_a_10_msps_span_are_named_as_the_radio() {
+        // a 2 s capture at 10 MS/s: the centre spike (blank before: the
+        // capture was cut to 0.4 s) and a 13 x 10 MHz spur with phase
+        // noise on it (read "GMSK / MSK" before)
+        let fs = 10e6;
+        let mut x = noise(20_000_000, 0.02, 7);
+        tone(&mut x, fs, 0.0, 0.3);
+        let mut ph = 0.0f64;
+        let mut seed = 99u64;
+        for (i, v) in x.iter_mut().enumerate() {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            ph += ((seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5) * 0.004;
+            let a = 2.0 * PI * -1e6 * i as f64 / fs + ph;
+            *v += Complex32::new(0.04 * a.cos() as f32, 0.04 * a.sin() as f32);
+        }
+        let rf = 131e6;
+        let all = identify_all(&x, fs, rf, 12, |_| true);
+        let name = |hz: f64| {
+            all.iter()
+                .find(|(r, _)| (r.centre_hz - hz).abs() < 5e3)
+                .and_then(|(_, r)| r.cands.first().map(|c| c.name.clone()))
+                .unwrap_or_default()
+        };
+        assert!(name(0.0).contains("DC offset"), "{}", name(0.0));
+        assert!(name(-1e6).contains("13 x 10 MHz"), "{}", name(-1e6));
     }
 }
