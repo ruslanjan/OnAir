@@ -129,6 +129,9 @@ impl Panel for ListsPanel {
             }
             if ui.button("Reload").on_hover_text("Read the memories and the band plans again").clicked() {
                 self.load_data();
+                if let Some((m, p, _)) = &self.data {
+                    crate::notice::show(ui.ctx(), format!("Read again: {} memories, {} band plans", m.len(), p.len()));
+                }
             }
             if !note.is_empty() {
                 ui.label(RichText::new(&note).weak());

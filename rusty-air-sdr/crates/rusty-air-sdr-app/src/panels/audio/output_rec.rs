@@ -73,6 +73,7 @@ impl Panel for OutputPanel {
                 });
             if ui.button("Find devices").clicked() {
                 self.devices = output_devices();
+                crate::notice::show(ui.ctx(), format!("{} sound outputs found", self.devices.len()));
             }
         });
         ui.horizontal(|ui| {

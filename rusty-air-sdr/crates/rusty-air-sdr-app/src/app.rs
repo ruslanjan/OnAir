@@ -445,6 +445,8 @@ impl eframe::App for RustyAirSdrApp {
             self.lessons_ui(&ctx);
         }
         self.tour_ui(&ctx);
+        // a copy or a save that shows nothing else gets a note above the bottom bars
+        crate::notice::ui(&ctx, if self.mobile.on { 84.0 } else { 60.0 });
 
         self.sync();
 
@@ -484,6 +486,8 @@ mod audit_tests;
 mod dock_tests;
 #[cfg(test)]
 mod flow_tests;
+#[cfg(test)]
+mod notice_tests;
 #[cfg(test)]
 mod gain_tests;
 #[cfg(test)]

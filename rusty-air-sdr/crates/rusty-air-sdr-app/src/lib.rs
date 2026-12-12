@@ -25,6 +25,7 @@ mod logo;
 mod hw_guard;
 #[cfg(test)]
 mod test_dirs;
+mod notice;
 pub mod picker;
 mod format;
 mod panels;

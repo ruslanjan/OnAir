@@ -32,6 +32,8 @@ pub(super) struct LogPanel {
     loaded: bool,
     load_job: Job<Result<Logbook, String>>,
     save_job: Job<Result<(), String>>,
+    /// An export (ADIF, Cabrillo): its own job, so neither it nor the autosave loses its note.
+    export_job: Job<Result<String, String>>,
     dirty: bool,
     status: String,
     tab: LogTab,
@@ -62,6 +64,7 @@ impl LogPanel {
             loaded: false,
             load_job: Job::none(),
             save_job: Job::none(),
+            export_job: Job::none(),
             dirty: false,
             status: String::new(),
             tab: LogTab::Log,
@@ -355,6 +358,9 @@ impl Panel for LogPanel {
             self.status = format!("Cannot save the log: {e}");
             self.dirty = true;
         }
+        if let Some(r) = self.export_job.poll() {
+            self.status = r.unwrap_or_else(|e| format!("Cannot export: {e}"));
+        }
         self.take_inbox();
         if self.dirty && !self.load_job.running() {
             self.save_now();
@@ -403,7 +409,7 @@ impl Panel for LogPanel {
                 && let Some(p) = save_file("Export ADIF", "rusty-air-sdr-export.adi")
             {
                 let text = self.book.export_some(&self.hits);
-                self.save_job = Job::start(move || write_atomic(p, text));
+                self.export_job = Job::start(move || saved(p, text));
             }
             let name_lbl = ui.label("My grid");
             ui.add(egui::TextEdit::singleline(&mut self.s.my_grid).desired_width(60.0)).labelled_by(name_lbl.id);

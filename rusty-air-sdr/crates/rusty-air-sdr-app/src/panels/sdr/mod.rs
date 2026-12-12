@@ -45,13 +45,15 @@ type Found = (Vec<rusty_air_sdr_sdr::DeviceInfo>, Vec<String>, Vec<String>, Vec<
 struct Radios {
     found: Option<Found>,
     pending: Option<Receiver<Found>>,
+    /// "Look again" was pressed: say what was found when it is in.
+    announce: bool,
     /// This receiver's id in the list of radios in use.
     me: u64,
 }
 
 impl Default for Radios {
     fn default() -> Self {
-        Radios { found: None, pending: None, me: inventory::new_reporter() }
+        Radios { found: None, pending: None, announce: false, me: inventory::new_reporter() }
     }
 }
 
@@ -108,6 +110,7 @@ impl Panel for Radios {
         ui.horizontal(|ui| {
             if ui.button("Look again").clicked() {
                 self.refresh();
+                self.announce = true;
             }
             if self.pending.is_some() {
                 ui.spinner();
@@ -122,6 +125,10 @@ impl Panel for Radios {
         ui.separator();
         ui.label(RichText::new("Radios on USB and in use").strong());
         let rows = inventory::rows(rtl, devs, &inventory::in_use());
+        if self.announce && self.pending.is_none() {
+            self.announce = false;
+            crate::notice::show(ui.ctx(), format!("Looked again: {} radios, {} serial ports, {} sound cards", rows.len(), ports.len(), cards.len()));
+        }
         if rows.is_empty() {
             ui.weak("None found.");
         }

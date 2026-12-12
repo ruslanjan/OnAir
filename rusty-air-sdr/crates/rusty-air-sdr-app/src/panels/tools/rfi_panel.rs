@@ -116,9 +116,11 @@ impl Panel for RfiPanel {
             ui.horizontal(|ui| {
                 if ui.button("Learn again").clicked() {
                     self.monitor.relearn();
+                    crate::notice::show(ui.ctx(), "Learning the normal band again");
                 }
                 if ui.button("Accept what is there now").clicked() {
                     self.monitor.accept();
+                    crate::notice::show(ui.ctx(), "What is on the band now is the new normal");
                 }
                 if ui.button("Save log CSV...").clicked() {
                     self.msg = save_text("rfi_log", "csv", &self.monitor.log_csv());

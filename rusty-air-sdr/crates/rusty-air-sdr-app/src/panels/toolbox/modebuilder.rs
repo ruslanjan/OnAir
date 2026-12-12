@@ -377,6 +377,7 @@ impl Panel for ModeBuilderPanel {
             ui.selectable_value(&mut self.s.form, false, "JSON");
             if ui.button("Tidy").on_hover_text("Write the JSON text again in the standard layout.").clicked() {
                 self.tidy();
+                crate::notice::show(ui.ctx(), "The JSON text is in the standard layout");
             }
         });
         if !self.note.is_empty() {

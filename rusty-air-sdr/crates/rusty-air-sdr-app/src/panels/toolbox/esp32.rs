@@ -318,6 +318,7 @@ impl Esp32Panel {
             });
             if ui.button("Rescan").clicked() {
                 self.ports = rusty_air_sdr_rig::link::serial_ports();
+                crate::notice::show(ui.ctx(), format!("{} serial ports found", self.ports.len()));
             }
             if ui.button("Connect").clicked() {
                 self.connect();

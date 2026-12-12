@@ -144,11 +144,12 @@ impl CodecsWindow {
                 *t = p.display().to_string();
             }
             let apply = ui.button("Use").clicked() || (r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-            if apply && *t != *extra {
+            if apply {
+                let changed = t.trim() != extra.as_str();
                 *extra = t.trim().to_owned();
                 let d = (!extra.is_empty()).then(|| PathBuf::from(&*extra));
                 codecs.set_extra_dir(d);
-                self.message = Some("Searched again with the new folder.".into());
+                self.message = Some(if changed { "Searched again with the new folder." } else { "Searched again." }.into());
             }
         });
         ui.horizontal(|ui| {
