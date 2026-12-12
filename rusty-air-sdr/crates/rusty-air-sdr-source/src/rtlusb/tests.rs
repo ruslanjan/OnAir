@@ -266,7 +266,7 @@ fn transfers_hold_about_10_ms_at_any_rate() {
     // 240 kS/s (MPT1327 and other narrow modes): 5 632 bytes are 11.7 ms, not 102 ms
     let (n, size) = plan(240_000);
     assert_eq!(size, 5632);
-    assert!(n >= 13 && n <= 64, "{n}");
+    assert!((13..=64).contains(&n), "{n}");
     // the queue keeps about the same time as at 2.4 MS/s
     assert!(n as f64 * size as f64 / 480_000.0 >= 0.15, "{n}");
     for rate in [225_001, 300_000, 900_001, 1_024_000, 2_048_000] {

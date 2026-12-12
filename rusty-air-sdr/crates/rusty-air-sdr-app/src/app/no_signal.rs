@@ -17,7 +17,7 @@ use rusty_air_sdr_core::Hz;
 /// ("Tune beside" of the DC spike): the engine draws them flat. At most one
 /// part; empty when the radio is at the centre.
 pub(super) fn no_signal_parts(data: Band, dc_shift: Hz) -> Vec<(Hz, Hz)> {
-    if dc_shift == 0.0 || !(data.rate > 0.0) {
+    if dc_shift == 0.0 || data.rate.is_nan() || data.rate <= 0.0 {
         return Vec::new();
     }
     let (lo, hi) = rusty_air_sdr_engine::valid_span(data.rate, dc_shift);
@@ -35,7 +35,7 @@ pub(super) fn no_signal_parts(data: Band, dc_shift: Hz) -> Vec<(Hz, Hz)> {
 /// with the bins that hold no signal at the shift `dc_shift` set to -inf
 /// (no data). Borrowed as it is when the radio is at the centre.
 pub(super) fn no_signal_blank(db: &[f32], span: (f64, f64), rate: f64, dc_shift: Hz) -> std::borrow::Cow<'_, [f32]> {
-    if dc_shift == 0.0 || !(rate > 0.0) || db.is_empty() {
+    if dc_shift == 0.0 || rate.is_nan() || rate <= 0.0 || db.is_empty() {
         return std::borrow::Cow::Borrowed(db);
     }
     let (lo, hi) = rusty_air_sdr_engine::valid_span(rate, dc_shift);
