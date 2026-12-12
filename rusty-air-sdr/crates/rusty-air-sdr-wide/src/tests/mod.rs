@@ -142,6 +142,7 @@ fn tuning(rate: f64) -> Tuning {
 
 /// The automatic search on a bank: the carriers of a span get channels.
 fn auto_run(auto: &mut crate::auto::Auto, b: &mut Bank, x: &[Complex32], rate: f64) {
+    auto.wait_for_identification(true);
     for blk in x.chunks(16_384) {
         auto.process(blk, CENTER, rate, b);
         b.process(blk, CENTER, rate);

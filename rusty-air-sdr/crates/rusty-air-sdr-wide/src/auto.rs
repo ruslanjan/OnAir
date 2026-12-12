@@ -24,6 +24,7 @@ use crate::carrierfind::{CarrierCfg, CarrierFinder};
 use crate::channel::{ChannelPath, Source};
 use crate::sigid;
 use rusty_air_sdr_core::{Complex32, Hz, ModeId};
+use std::sync::mpsc;
 
 mod pick;
 
@@ -136,6 +137,9 @@ struct Entry {
     tries: u32,
     path: Option<ChannelPath>,
     buf: Vec<Complex32>,
+    /// The identification of `buf`, running on a thread of its own: its
+    /// decoders take ~0.1 s, too long for the wide worker's block.
+    job: Option<mpsc::Receiver<sigid::IdResult>>,
 }
 
 /// The automatic search (see the module text).
@@ -151,6 +155,9 @@ pub struct Auto {
     /// that comes back there gets its receiver at once (a trunked system
     /// keys a carrier only for the call, and the call must not wait).
     learned: Vec<(Hz, ModeId)>,
+    /// Wait for each identification in `process` (tests that feed samples
+    /// faster than real time).
+    wait_ident: bool,
 }
 
 /// Entries of the learned list at most.
@@ -174,7 +181,14 @@ impl Auto {
             next_chan: 0,
             mix: Vec::new(),
             learned: Vec::new(),
+            wait_ident: false,
         }
+    }
+
+    /// Wait in [`Auto::process`] for each identification to finish, for a
+    /// caller that feeds samples faster than real time (tests, files).
+    pub fn wait_for_identification(&mut self, on: bool) {
+        self.wait_ident = on;
     }
 
     pub fn config(&self) -> &AutoConfig {
@@ -352,11 +366,16 @@ impl Auto {
                     tries: 0,
                     path: None,
                     buf: Vec::new(),
+                    job: None,
                 });
             }
         }
         // identification and the channels
-        let mut busy = self.entries.iter().filter(|e| e.path.is_some()).count();
+        let mut busy = self
+            .entries
+            .iter()
+            .filter(|e| e.path.is_some() || e.job.is_some())
+            .count();
         let mut regs = BlockRegions::default();
         for &(id, hz, width) in &cars {
             let abs = self.center + hz;
@@ -389,7 +408,7 @@ impl Auto {
             }
             if e.mode.is_none() {
                 // collect the carrier at baseband
-                if e.path.is_none() {
+                if e.path.is_none() && e.job.is_none() {
                     if let Some(t) = wide_identity(regs.get(x, rate), self.center, hz) {
                         e.identity = t;
                         e.state = AutoState::NoDecoder;
@@ -403,28 +422,63 @@ impl Auto {
                     e.path = Some(ChannelPath::new(Source::Direct, rate, hz, out));
                     e.buf.clear();
                 }
-                let Some(p) = e.path.as_mut() else {
-                    continue;
+                let r = match e.job.as_ref().map(|j| j.try_recv()) {
+                    Some(Ok(r)) => {
+                        e.job = None;
+                        r
+                    }
+                    Some(Err(mpsc::TryRecvError::Empty)) => continue,
+                    Some(Err(mpsc::TryRecvError::Disconnected)) => {
+                        // the thread died: try again
+                        e.job = None;
+                        continue;
+                    }
+                    None => {
+                        let Some(p) = e.path.as_mut() else {
+                            continue;
+                        };
+                        p.retune(hz);
+                        self.mix.clear();
+                        p.process(x, &mut self.mix);
+                        e.buf.extend_from_slice(&self.mix);
+                        let out = p.out_rate();
+                        if (e.buf.len() as f64) < self.cfg.ident_sec * out {
+                            continue;
+                        }
+                        // named as "Tuned channel" names it: the decoders of the
+                        // best candidates prove it (DMR and P25 have the same
+                        // 4FSK; without them DMR came out "P25 Phase 1")
+                        let buf = std::mem::take(&mut e.buf);
+                        e.path = None;
+                        let (tx, rx) = mpsc::channel();
+                        let spawned = std::thread::Builder::new()
+                            .name("rusty-air-sdr-wide-id".into())
+                            .spawn(move || {
+                                let o = sigid::Options {
+                                    rf_hz: abs,
+                                    lo_hz: 0.0,
+                                    hi_hz: 0.0,
+                                };
+                                let _ = tx.send(sigid::identify_verified(
+                                    &buf,
+                                    out,
+                                    &o,
+                                    sigid::MAX_TRIES,
+                                ));
+                            });
+                        if spawned.is_err() {
+                            continue;
+                        }
+                        if !self.wait_ident {
+                            e.job = Some(rx);
+                            continue;
+                        }
+                        match rx.recv() {
+                            Ok(r) => r,
+                            Err(_) => continue,
+                        }
+                    }
                 };
-                p.retune(hz);
-                self.mix.clear();
-                p.process(x, &mut self.mix);
-                e.buf.extend_from_slice(&self.mix);
-                let out = p.out_rate();
-                if (e.buf.len() as f64) < self.cfg.ident_sec * out {
-                    continue;
-                }
-                let r = sigid::identify(
-                    &e.buf,
-                    out,
-                    &sigid::Options {
-                        rf_hz: abs,
-                        lo_hz: 0.0,
-                        hi_hz: 0.0,
-                    },
-                );
-                e.path = None;
-                e.buf = Vec::new();
                 e.tries += 1;
                 let (mode, identity) = choose(&r, abs, width, &self.cfg);
                 e.identity = identity;

@@ -22,7 +22,8 @@ use std::time::{Duration, Instant};
 fn centres(s: &str) -> Vec<f64> {
     if let Some((a, rest)) = s.split_once(':') {
         let (b, st) = rest.split_once(':').expect("start:stop:step");
-        let (a, b, st): (f64, f64, f64) = (a.parse().unwrap(), b.parse().unwrap(), st.parse().unwrap());
+        let (a, b, st): (f64, f64, f64) =
+            (a.parse().unwrap(), b.parse().unwrap(), st.parse().unwrap());
         let mut v = Vec::new();
         let mut f = a;
         while f <= b + 1e-9 {
@@ -139,7 +140,9 @@ fn main() {
                 c.map(|c| c.name.as_str()).unwrap_or("-"),
                 c.and_then(|c| c.mode).map(|m| m.0).unwrap_or("-"),
                 c.map(|c| c.confidence).unwrap_or(0.0),
-                c.and_then(|c| c.decodes).map(|d| d.to_string()).unwrap_or("-".into()),
+                c.and_then(|c| c.decodes)
+                    .map(|d| d.to_string())
+                    .unwrap_or("-".into()),
                 r.summary
             );
             println!("{line}");
