@@ -47,11 +47,15 @@ fn main() {
             );
             if std::env::var("ID_DEBUG").is_ok() {
                 println!(
-                    "\t\t\t  valid {} why {:?} mod {:?} obw {:.0} headline {:?} cands {}",
+                    "\t\t\t  valid {} why {:?} mod {:?} obw {:.0} bw20 {:.0} carrier {:.1} kurt {:.2} lines {:?} headline {:?} cands {}",
                     r.f.valid,
                     r.f.why,
                     r.f.module,
                     r.f.obw_hz,
+                    r.f.bw20_hz,
+                    r.f.carrier_db,
+                    r.f.env_kurt,
+                    r.f.line_db,
                     r.headline,
                     r.cands.len()
                 );

@@ -20,10 +20,12 @@ use super::*;
 /// The reference clocks of common radios, Hz, and who uses them.
 const CLOCKS: &[(f64, &str)] = &[
     (28.8e6, "RTL-SDR"),
+    // before 24/25/26 MHz: a HackRF showed spurs at 130, 140, 150, 390,
+    // 420, 870 MHz ... (130 is also 5 x 26 MHz)
+    (10e6, "HackRF"),
     (24e6, "SDRplay"),
     (25e6, "Airspy"),
     (26e6, "a 26 MHz TCXO"),
-    (10e6, "HackRF"),
 ];
 
 /// How far a clock harmonic may lie from n x the clock (the radio's own
@@ -31,10 +33,36 @@ const CLOCKS: &[(f64, &str)] = &[
 /// frequency correction set in the app moves it a little).
 const CLOCK_PPM: f64 = 3.0;
 
+/// The lowest rate a region is brought to (the narrow receivers that its
+/// decoders need take up to 4x the rate they are fed).
+const NARROW_RATE: f64 = 96e3;
+
 /// Name the signal between `lo_hz` and `hi_hz` (from the samples' centre,
 /// `rf_hz`; lo == hi: the strongest), with the decoders of the best
 /// candidates as proof.
 pub fn identify_region(x: &[Complex32], fs: f64, rf_hz: f64, lo_hz: f64, hi_hz: f64) -> IdResult {
+    // a narrow region of a wide span: brought to baseband first. The
+    // identifier and its decoders keep 4 Mi samples, 0.4 s at the 10 MS/s
+    // of a HackRF: a 2 s capture was cut to that, narrow carriers came out
+    // "too short a capture" and the decoders read nothing
+    let c = 0.5 * (lo_hz + hi_hz);
+    let out = (3.0 * (hi_hz - lo_hz)).max(NARROW_RATE);
+    if hi_hz > lo_hz && out <= 0.5 * fs {
+        let mut m = Vec::new();
+        rusty_air_sdr_dsp::Mixer::new(fs, -c).process(x, &mut m);
+        let mut y = Vec::new();
+        rusty_air_sdr_dsp::Resampler::new(fs, out).process(&m, &mut y);
+        let o = Options {
+            rf_hz: rf_hz + c,
+            lo_hz: lo_hz - c,
+            hi_hz: hi_hz - c,
+        };
+        let mut r = identify_verified(&y, out, &o, MAX_TRIES);
+        // from the span's centre again (the centre spike is found there)
+        r.f.centre_hz += c;
+        explain_carrier(&mut r, fs);
+        return r;
+    }
     let o = Options {
         rf_hz,
         lo_hz,
