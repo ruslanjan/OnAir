@@ -19,6 +19,8 @@ pub(super) struct Stats {
     pub nid_errs: u64,
     /// Calls that ended.
     pub calls: u64,
+    /// Voice grants that the control channel sent (a grant repeated within 3 s counted once).
+    pub grants: u64,
     /// The outer deviation (the +3 level) and the carrier offset from the last sync, Hz.
     pub dev_hz: f32,
     pub offset_hz: f32,
@@ -86,6 +88,11 @@ impl P25Receiver {
             let units: Vec<String> = UNIT_NAMES.iter().enumerate().map(|(i, u)| format!("{} {}", u.0, s.units[i])).collect();
             rows.push(("data units", units.join(", ")));
             rows.push(("TSBK", format!("{} good, {} failed CRC", s.tsbk_ok, s.tsbk_bad)));
+            if s.tsbk_ok > 0 {
+                // a control channel: say whether it sent any call, so that an empty Calls tab has a reason
+                let g = if s.grants == 0 { "none yet: no calls on this site so far".into() } else { s.grants.to_string() };
+                rows.push(("voice grants", g));
+            }
         }
         rows.push(("level", format!("{:.1} dBFS", self.level_db)));
         rows.push((

@@ -133,6 +133,9 @@ impl P25Receiver {
         if self.recent_tsbk.len() > 256 {
             self.recent_tsbk.remove(0);
         }
+        if !grants.is_empty() {
+            self.stats.grants += 1;
+        }
         let a = t.args;
         let name = match cstr(opcode_name(t.opcode)) {
             "TSBK" => other_name(t.opcode),
@@ -156,11 +159,15 @@ impl P25Receiver {
             self.emit(d);
             return;
         }
+        if t.mfid == 0x90 {
+            // Motorola's own messages: named, and in words where the layout is known (the payload stays in `raw`)
+            let chan = |c: i64| self.chan(c);
+            let d = base(tsbk_text::motorola_text(t.opcode, a, &chan)).field("raw", format!("{a:016X}"));
+            self.emit(d);
+            return;
+        }
         if t.mfid != 0 && t.mfid != 1 {
-            let d = base(format!(
-                "TSBK manufacturer 0x{:02X} opcode 0x{:02X}: {:016X}",
-                t.mfid, t.opcode, a
-            ));
+            let d = base(format!("TSBK of manufacturer 0x{:02X}, opcode 0x{:02X}", t.mfid, t.opcode)).field("raw", format!("{a:016X}"));
             self.emit(d);
             return;
         }
@@ -279,6 +286,11 @@ impl P25Receiver {
                     s.push_str(&format!(", {}", self.chan(c2 as i64)));
                 }
                 base(s)
+            }
+            0x30 => base(format!("{name}: {}", tsbk_text::sync_text(a))),
+            0x16 => {
+                let chan = |c: i64| self.chan(c);
+                base(format!("{name}: {}", tsbk_text::sndcp_text(a, &chan)))
             }
             _ if name != "TSBK" => base(format!("{name}: {a:016X}")),
             _ => base(format!("TSBK opcode 0x{:02X}: {:016X}", t.opcode, a)),
@@ -436,6 +448,20 @@ mod tests {
         let d = rx.out.pop().unwrap();
         assert_eq!(d.summary, "MOT_GRG_CN_GRANT 4321 -> TG 500 on channel 1-114");
         assert!(d.fields.iter().any(|(k, v)| k == "talkgroup" && v == "500"), "{:?}", d.fields);
+    }
+
+    #[test]
+    fn motorola_status_is_named_not_dumped() {
+        let mut rx = P25Receiver::new();
+        let t = Tsbk { last: true, prot: false, opcode: 0x09, mfid: 0x90, args: 0x1180_0000_0000_0000 };
+        rx.tsbk(&t, 0x123);
+        let d = rx.out.pop().unwrap();
+        assert!(d.summary.starts_with("MOT_SYS_LOADING"), "{}", d.summary);
+        assert!(d.fields.iter().any(|(k, v)| k == "raw" && v == "1180000000000000"), "{:?}", d.fields);
+        assert_eq!(rx.stats.grants, 0);
+        // a grant counts
+        tsbk(&mut rx, 0, 0x00, (0x1072u64 << 40) | (500 << 24) | 4321);
+        assert_eq!(rx.stats.grants, 1);
     }
 
     #[test]
