@@ -163,4 +163,55 @@ fn follow_calls_above_the_spectrum_follows_grants_and_retunes() {
     let r = frame(&mut p, &[grant(410, 2)], 20.0, true);
     assert_eq!(r.center, Some(430.5e6), "{:?}", r.commands);
     draw(&mut p, &Station::default());
+    // grants of a channel with no frequency are listed as waiting
+    frame(&mut p, &[grant(4000, 1)], 21.0, true);
+    assert_eq!(p.f.waiting.get(&4000), Some(&1));
+}
+
+/// The main receiver belongs on the control channel: when it is elsewhere in the capture (another follower moved
+/// it) and a whole-span receiver hears the control channel's aloha, it is tuned back there.
+#[test]
+fn follow_calls_puts_the_main_receiver_back_on_the_control_channel() {
+    let mut p = TrunkingPanel::new(temp_dir("trunking-home"));
+    let centre = 425.013e6;
+    let snap = Snapshot { running: true, center: centre, sample_rate: 2.4e6, ..Default::default() };
+    let frame = |p: &mut TrunkingPanel, decodes: &[Decode], offset: f64, now: f64| {
+        let mut r = crate::panels::Requests::default();
+        let station = Station::default();
+        let mut cx = crate::panels::PanelCtx {
+            snapshot: &snap,
+            new_decodes: decodes,
+            new_text: &[],
+            mode: ModeId("dmr"),
+            center: centre,
+            offset,
+            station: &station,
+            identify: None,
+            identify_all: false,
+            whole_span: true,
+            follow_calls: true,
+            source: None,
+            new_memories: &[],
+            requests: &mut r,
+        };
+        p.step(&mut cx, now);
+        r
+    };
+    let aloha = Decode::new(ModeId("dmr"), "aloha")
+        .field("slot", 1)
+        .field("opcode", "0x19")
+        .field("fid", "0")
+        .field("kind", "control")
+        .field("wide_freq_hz", "425975500");
+    // the main receiver sits on another network's carrier 1.7 MHz away from the control channel
+    let r = frame(&mut p, &[aloha], -713_000.0, 1.0);
+    assert_eq!(r.offset, Some(425.9755e6 - centre));
+    assert_eq!(p.f.pool.control_channel_hz(), 425.9755e6);
+    // on it: no tune; the main receiver's own aloha (no whole-span field) keeps it
+    let own = Decode::new(ModeId("dmr"), "aloha").field("slot", 1).field("opcode", "0x19").field("fid", "0");
+    let r = frame(&mut p, &[own], 962_500.0, 2.0);
+    assert_eq!(r.offset, None);
+    // nothing heard for longer than 30 s: the follower takes the tuned frequency again
+    let r = frame(&mut p, &[], -713_000.0, 40.0);
+    assert_eq!(r.offset, None);
 }

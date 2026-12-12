@@ -45,7 +45,7 @@ pub(super) struct Search {
     started: Instant,
     /// The last tune of the follower, for the panel.
     followed: String,
-    /// When the main receiver last gave a grant (it is on a control channel), on the clock of `started`.
+    /// When a receiver last heard a control channel that grants calls, on the clock of `started`.
     grants_at: Option<f64>,
     /// The settings differ from what the worker has.
     changed: bool,
@@ -134,9 +134,11 @@ impl Search {
             })
             .collect();
         let now = self.started.elapsed().as_secs_f64();
-        // a grant of the main receiver (not of a whole-span receiver): it sits on a control channel
+        // a control channel that grants the calls (a DMR Tier III aloha or grant, of any receiver): the Trunking
+        // follower keeps the main receiver on it and goes to each call
         let grant = |d: &&rusty_air_sdr_core::Decode| {
-            d.fields.iter().any(|(k, v)| k == "type" && v == "grant") && !d.fields.iter().any(|(k, _)| k == rusty_air_sdr_wide::FIELD_FREQ)
+            let f = |k: &str| d.fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+            f("type") == Some("grant") || (d.mode.0 == "dmr" && f("fid") == Some("0") && f("opcode") == Some("0x19"))
         };
         if cx.new_decodes.iter().any(|d| grant(&d)) {
             self.grants_at = Some(now);
@@ -153,13 +155,13 @@ impl Search {
 }
 
 impl Search {
-    /// The main receiver gave grants lately: it is on the control channel of a network that grants its calls.
+    /// A control channel that grants the calls was heard lately: the Trunking follower takes them.
     fn on_control_channel(&self, now: f64) -> bool {
         self.grants_at.is_some_and(|t| now - t < CONTROL_HOLD_S)
     }
 }
 
-/// After the last grant of the main receiver, the follower leaves it on the control channel this long, s.
+/// After the last control channel decode, this follower leaves the main receiver alone this long, s.
 const CONTROL_HOLD_S: f64 = 30.0;
 
 impl Panel for Search {
@@ -190,7 +192,7 @@ impl Panel for Search {
                 }
             ));
             if cx.follow_calls && self.on_control_channel(self.started.elapsed().as_secs_f64()) {
-                ui.weak("The tuned carrier is a control channel: each call is followed from its grant (Scan > Trunking follower).");
+                ui.weak("A control channel grants the calls here: the receiver stays on it and each call is followed from its grant (Scan > Trunking follower).");
             } else if cx.follow_calls && !self.followed.is_empty() {
                 ui.weak(&self.followed);
             }

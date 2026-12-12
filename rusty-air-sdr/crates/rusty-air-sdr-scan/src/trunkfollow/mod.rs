@@ -48,7 +48,28 @@ pub struct Follower {
     pub learner: ChannelLearner,
     /// The last channel learnt, for the panel.
     pub last_learnt: Option<(i64, f64)>,
+    /// Grants whose channel has no frequency yet, by channel: how many came.
+    pub waiting: std::collections::BTreeMap<i64, u64>,
+    /// Where a DMR Tier III control channel was last heard (an aloha or a grant), and when; `None` for the main
+    /// receiver's own carrier.
+    control_seen: Option<(Option<f64>, f64)>,
 }
+
+/// The decode is from a DMR Tier III control channel: an aloha or a grant of the standard feature set.
+fn tier3_control(d: &Decode) -> bool {
+    let f = |k: &str| {
+        d.fields
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.as_str())
+    };
+    d.mode.0 == "dmr"
+        && f("fid") == Some("0")
+        && (f("opcode") == Some("0x19") || f("type") == Some("grant"))
+}
+
+/// A control channel heard this long ago still counts, s.
+const CONTROL_SEEN_S: f64 = 30.0;
 
 impl Follower {
     pub fn new(cfg: PoolConfig) -> Self {
@@ -61,6 +82,8 @@ impl Follower {
             grants_seen: 0,
             learner: ChannelLearner::default(),
             last_learnt: None,
+            waiting: Default::default(),
+            control_seen: None,
         }
     }
 
@@ -79,6 +102,13 @@ impl Follower {
             drop(v);
             self.pool.set_control_channel(hz);
         }
+    }
+
+    /// The carrier of the DMR Tier III control channel heard lately: the main receiver's own (its tuned frequency
+    /// `here_hz`) when it hears one, else the one a whole-span receiver hears. None when none was heard for 30 s.
+    pub fn control_carrier(&self, now: f64, here_hz: f64) -> Option<f64> {
+        let (hz, t) = self.control_seen?;
+        (now - t <= CONTROL_SEEN_S).then_some(hz.unwrap_or(here_hz))
     }
 
     /// The source can retune (a radio; not a recording).
@@ -116,6 +146,21 @@ impl Follower {
             };
             if let Some(l) = self.learner.note_decode(now, d, here) {
                 self.last_learnt = Some(l);
+                self.waiting.remove(&l.0);
+            }
+            if tier3_control(d) {
+                let wide = d
+                    .fields
+                    .iter()
+                    .find(|(k, _)| k == "wide_freq_hz")
+                    .and_then(|(_, v)| v.parse::<f64>().ok());
+                // the main receiver's own control channel wins over one a whole-span receiver hears
+                let main_lately = self
+                    .control_seen
+                    .is_some_and(|(h, t)| h.is_none() && now - t <= 2.0);
+                if wide.is_none() || !main_lately {
+                    self.control_seen = Some((wide, now));
+                }
             }
             for mut g in grants_from_decode(d, &self.pool.plan) {
                 self.grants_seen += 1;
@@ -123,7 +168,10 @@ impl Follower {
                 if g.freq_hz <= 0.0 && g.proto == Proto::DmrTier3 && g.channel >= 0 {
                     match self.learner.freq(g.channel) {
                         Some((hz, _)) => g.freq_hz = hz,
-                        None => self.learner.note_grant(now, &g),
+                        None => {
+                            self.learner.note_grant(now, &g);
+                            *self.waiting.entry(g.channel).or_default() += 1;
+                        }
                     }
                 }
                 self.pool.on_grant(&g, now);
