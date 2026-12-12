@@ -80,6 +80,8 @@ impl RustyAirSdrApp {
     }
 
     pub(super) fn send(&mut self, cmd: Command) -> bool {
+        #[cfg(test)]
+        crate::hw_guard::check(&cmd);
         self.poke();
         let gain = match cmd {
             Command::SetGain(g) => Some(g),

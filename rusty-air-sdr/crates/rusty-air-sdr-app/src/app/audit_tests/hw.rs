@@ -10,6 +10,14 @@ pub(super) fn device() -> Option<String> {
     std::env::var("AUDIT_DEVICE").ok().filter(|d| !d.is_empty())
 }
 
+/// After each probe of a hardware run: the amp and the bias-tee are off,
+/// or the run stops.
+pub(super) fn assert_safe(s: &crate::settings::Settings) {
+    if device().is_some() && (s.rf_amp || s.bias_tee) {
+        crate::hw_guard::refuse("a probe that left the amp or the bias-tee on");
+    }
+}
+
 /// Pages a hardware run never opens (they can transmit or drive a rig).
 const PAGES: &[&str] = &[
     "ws:TX",
@@ -76,6 +84,7 @@ fn unsafe_control(label: &str) -> bool {
 fn the_word_list_catches_the_dangerous_controls() {
     for l in [
         "RF amplifier (amp / preamp)",
+        "Antenna power (bias-tee)",
         "RF amp (+14 dB)",
         "Arm TX",
         "ARMED: click to disarm",

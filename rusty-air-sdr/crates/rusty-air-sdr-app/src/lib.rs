@@ -22,6 +22,8 @@ pub mod codec_import;
 mod filedlg;
 mod logo;
 #[cfg(test)]
+mod hw_guard;
+#[cfg(test)]
 mod test_dirs;
 pub mod picker;
 mod format;

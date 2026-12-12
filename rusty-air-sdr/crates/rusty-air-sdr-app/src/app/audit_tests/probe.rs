@@ -73,6 +73,7 @@ pub(super) fn probe(s: &Surface, k: &Key, input: bool, a11y: bool) -> Probe {
     let b = lines(&h);
     let revealed: Vec<Key> = controls(&h, clickable).into_iter().map(|(k, _)| k).filter(|k| !keys0.contains(k)).collect();
     let set1 = settings_json(&h);
+    super::hw::assert_safe(&h.state().0.s);
     let home = std::env::var("HOME").unwrap_or_default();
     for (f, len) in files() {
         if files0.get(&f) != Some(&len) {

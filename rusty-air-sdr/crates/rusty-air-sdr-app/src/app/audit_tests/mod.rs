@@ -61,6 +61,9 @@ fn new_app() -> RustyAirSdrApp {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx);
     let engine = engine_on();
+    if hw::device().is_some() {
+        crate::hw_guard::arm();
+    }
     RustyAirSdrApp::new(&cc, Options { no_engine: !engine, autostart: engine, device: hw::device(), ..Options::default() })
 }
 

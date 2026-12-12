@@ -48,3 +48,12 @@ pub fn act_small_button(ui: &mut egui::Ui, text: &str, can: bool, why_not: &str)
 
 /// The hover text of a list button while the list is empty.
 pub const NOTHING_YET: &str = "Nothing here yet";
+
+/// A check box without visible text (the text is beside it, in a grid or a
+/// row), named for screen readers and tests.
+pub fn named_checkbox(ui: &mut egui::Ui, on: &mut bool, name: &str) -> egui::Response {
+    let r = ui.checkbox(on, "");
+    let (enabled, value) = (r.enabled(), *on);
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, value, name));
+    r
+}

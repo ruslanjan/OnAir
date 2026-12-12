@@ -71,7 +71,7 @@ pub fn rows() -> Vec<Row> {
             keys: "confirm quit exit close",
             differs: |s, d| s.prefs.confirm_quit != d.prefs.confirm_quit,
             ui: |ui, s| {
-                ui.checkbox(&mut s.prefs.confirm_quit, "");
+                crate::widgets::named_checkbox(ui, &mut s.prefs.confirm_quit, "Ask before RustyAirSDR closes");
             },
         },
         Row {
