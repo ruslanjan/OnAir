@@ -23,12 +23,13 @@
 pub mod known;
 
 use known::{Known, Signature, Sync, signatures};
-use rusty_air_sdr_core::{Complex32, ModeId};
 use rustfft::FftPlanner;
+use rusty_air_sdr_core::{Complex32, ModeId};
 use std::f64::consts::PI;
 
 mod afsk;
 mod features;
+mod gsm;
 mod identify;
 mod psd;
 mod score;
@@ -41,6 +42,7 @@ use features::{
     count_word, fsk_test, gate, ofdm_test, pi4_test, power_lines, related, smooth, snap,
 };
 pub use features::{find_regions, identify, region_at};
+use gsm::{GSM_RATE, gsm_test};
 use identify::identify_impl;
 pub use psd::capture_seconds;
 use psd::{find_line, kmeans, lin, median, power_spec, psd, quantile, rate_line};
@@ -118,6 +120,10 @@ pub struct Features {
     pub fm_pilot: bool,
     /// Audio FSK: the two tones on the FM carrier, Hz (0: none).
     pub afsk_hz: [f64; 2],
+    /// GSM: the signal's correlation with itself one TDMA frame (4.615 ms)
+    /// and one slot later (0 ..= 1; 0: it does not repeat like GSM).
+    pub gsm_frame: f64,
+    pub gsm_slot: f64,
 }
 
 /// One candidate.

@@ -187,7 +187,40 @@ pub(super) fn score(
                 ),
             );
         }
-        if !k.bw.is_empty() && f.obw_hz > 0.0 {
+        let gsm_row = k.mode_id == "gsmr";
+        if f.gsm_frame > 0.0 {
+            let fr = f.gsm_frame;
+            if gsm_row {
+                rule(
+                    &mut c,
+                    30.0,
+                    30.0,
+                    format!("repeats every GSM frame of 4.615 ms (correlation {fr:.2})"),
+                );
+            } else {
+                rule(
+                    &mut c,
+                    -15.0,
+                    30.0,
+                    format!(
+                        "repeats every GSM frame of 4.615 ms (correlation {fr:.2}), not its own"
+                    ),
+                );
+            }
+        }
+        let carriers = (f.obw_hz / 200e3).round();
+        if gsm_row && f.gsm_frame > 0.0 && carriers >= 2.0 {
+            // the carriers of a cell side by side read as one signal
+            rule(
+                &mut c,
+                8.0,
+                15.0,
+                format!(
+                    "width {:.0} Hz is about {carriers:.0} carriers of 200 kHz",
+                    f.obw_hz
+                ),
+            );
+        } else if !k.bw.is_empty() && f.obw_hz > 0.0 {
             let analog = k.rates.is_empty() && matches!(k.module, Mod::Am | Mod::Fm | Mod::Carrier);
             let lr =
                 k.bw.iter()

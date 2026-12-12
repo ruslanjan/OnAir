@@ -234,7 +234,13 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
     let mut syms: Vec<f64> = Vec::new();
     let mut mid = 0.0;
     let const_env = f.env_kurt < 1.12;
-    if let Some((rs, db)) = pi4_test(&w, f, sig_w, le) {
+    if let Some((frame, slot)) = gsm_test(&w, sig_w) {
+        // repeats every GSM frame: GMSK of GSM whatever the shape reads as
+        f.module = Mod::Gmsk;
+        f.sym_rate = GSM_RATE;
+        f.gsm_frame = frame;
+        f.gsm_slot = slot;
+    } else if let Some((rs, db)) = pi4_test(&w, f, sig_w, le) {
         f.module = Mod::Pi4Dqpsk;
         f.sym_rate = snap(sigs, rs);
         f.sym_line_db = db;
