@@ -18,6 +18,7 @@ use crate::format::{format_rate, snap_offset};
 use crate::settings::{MAX_ZOOM, SourceType};
 use crate::widgets::spectrum::{Band, CENTER_COLOR, SpectrumOut, SpectrumParams, Trace, TunePlan, paint_center_arrow, tune_plan};
 use crate::widgets::waterfall::DetailRow;
+use super::no_signal::{no_signal_blank, shade_no_signal};
 use crate::widgets::waterfall_scale::paint_scales;
 use crate::widgets::view::{FreqView, bin_range, max_zoom_for};
 use egui::{Align2, Color32, CursorIcon, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
@@ -396,6 +397,7 @@ impl RustyAirSdrApp {
                     self.geom.x = out.x_range;
                     self.geom.spectrum = Some(out.response.rect);
                 }
+                shade_no_signal(ui.painter(), out.response.rect, axis, data, snap.dc_shift, true);
                 self.scale_drag(ui, &out, axis);
                 self.plot_mouse(ui, &out.response, band, axis, max_zoom);
                 self.divider(ui, plot_w, full_h);
@@ -438,8 +440,12 @@ impl RustyAirSdrApp {
         let rect = Rect::from_min_max(pos2(axis.x0.max(avail.left()), avail.top()), pos2(axis.x1.min(avail.right()), avail.bottom()));
         ui.allocate_rect(avail, Sense::hover());
         self.follow_waterfall(data);
-        let detail = snap.detail.as_deref().map(|d| DetailRow { db: &d.spectrum, span: d.span, fft: d.fft_size, fresh: d.seq == snap.spectrum_seq });
-        self.waterfall.feed(&snap.spectrum, snap.spectrum_seq, detail);
+        // the edge without signal (tune beside) goes into the history as no
+        // data: a row keeps it when the radio later goes to the other side
+        let spectrum = no_signal_blank(&snap.spectrum, (0.0, 1.0), data.rate, snap.dc_shift);
+        let detail_db = snap.detail.as_deref().map(|d| no_signal_blank(&d.spectrum, d.span, data.rate, snap.dc_shift));
+        let detail = snap.detail.as_deref().zip(detail_db.as_deref()).map(|(d, db)| DetailRow { db, span: d.span, fft: d.fft_size, fresh: d.seq == snap.spectrum_seq });
+        self.waterfall.feed(&spectrum, snap.spectrum_seq, detail);
         let part = |f: Hz| if data.rate > 0.0 { (f - data.lo()) / data.rate } else { 0.0 };
         let view = (part(axis.view.lo()), part(axis.view.hi()));
         self.waterfall.paint(ui, rect, view, self.s.colormap, out.wf_range.0, out.wf_range.1);
@@ -487,3 +493,4 @@ impl RustyAirSdrApp {
         self.identify_region(self.band(), axis.0, freq)
     }
 }
+

@@ -439,12 +439,25 @@ fn open_device(index: u32, cfg: &RtlUsbConfig) -> Result<(Dev, NusbStream, Strin
         let ep = iface
             .endpoint::<nusb::transfer::Bulk, nusb::transfer::In>(BULK_ENDPOINT)
             .map_err(|e| open_error(&name, "cannot open the sample endpoint 0x81", &e.into()))?;
-        let size = (cfg.transfer_size.max(512) / 512) * 512;
-        let stream = NusbStream {
-            ep,
-            transfers: cfg.transfers.clamp(1, 64),
-            size,
-        };
+        let (transfers, size) = transfer_plan(cfg);
+        let stream = NusbStream { ep, transfers, size };
         return Ok((dev, stream, name));
     }
+}
+
+/// Bytes per bulk transfer and transfers kept queued for `cfg`. A transfer
+/// is at most `cfg.transfer_size` and at most about 11 ms of samples: at a
+/// low rate a full-size transfer would hold 100 ms or more (49 152 bytes
+/// are 102 ms at 240 kS/s), so the samples came in lumps and the spectrum,
+/// the waterfall and the sound jerked. The queue holds at least as much
+/// time as `cfg.transfers` full-size transfers at 2.4 MS/s (150 ms).
+pub(super) fn transfer_plan(cfg: &RtlUsbConfig) -> (usize, usize) {
+    let most = (cfg.transfer_size.max(512) / 512) * 512;
+    let rate = f64::from(cfg.sample_rate.max(1));
+    // two bytes (I and Q) per sample, rounded up to whole USB packets
+    let short = ((rate * 2.0 * 0.011 / 512.0).ceil() as usize).max(1) * 512;
+    let size = most.min(short);
+    let queued_s = cfg.transfers.clamp(1, 64) as f64 * most as f64 / (2.0 * 2_400_000.0);
+    let need = (queued_s * rate * 2.0 / size as f64).ceil() as usize;
+    (need.max(cfg.transfers).clamp(1, 64), size)
 }
