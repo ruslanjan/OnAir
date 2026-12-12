@@ -50,6 +50,16 @@ const WORDS: &[&str] = &[
     "tune the rig",
     "dummy load",
     "on air",
+    // sources that reach out over the network from ruslan's PC
+    "kiwisdr",
+    "openwebrx",
+    "spyserver",
+    "tcp",
+    "sdrpp",
+    "tci",
+    "hpsdr",
+    "hermes",
+    "iqstream",
 ];
 
 /// The page is off limits on a real radio.
@@ -92,6 +102,8 @@ fn the_word_list_catches_the_dangerous_controls() {
         "Bias-tee (antenna power)",
         "Play to the dummy load",
         "PTT",
+        "kiwisdr",
+        "rtl_tcp",
     ] {
         assert!(unsafe_control(l), "{l}");
     }
