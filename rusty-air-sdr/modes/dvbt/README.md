@@ -99,7 +99,18 @@ Off air (indoor HackRF capture of a DVB-T2 multiplex, about 3.5 dB SNR, cut to 2
 same 32K GI 1/128 with 40 P1s in a row (frame 216.9 ms) tuned to the centre, 36 at +1.5 MHz and 4 at -2.5 MHz;
 L1-pre does not decode at that SNR. CPU: partial-band search on non-DVB input runs at 0.4 to 1.3x real time on one
 core, below main's full-band search on the same files; the full band is unchanged (5.28 s against 5.31 s on main for
-4 s of signal). Most of the time is the existing P1 lag search.
+4 s of signal). Most of the time is the existing P1 lag search, which main runs the same way on a full-band input;
+on a slower machine it can fall behind real time (a reviewer measured 1.5 to 2.1x on the P25 and DMR files), as the
+full-band DVB modes on main already do. The frame length is shown only when the P1 spacing is a possible T2 frame
+(250 ms or less): a longer gap means a P1 was missed. `locked` stays false on a partial band: it means the stream
+(pictures and sound) decodes; the "Signal" decode and the status line say what was found.
+
+Not tested yet: DVB-T partial band on an off-air signal (only gr-dtv signals; no DVB-T transmitter is in reach of the
+test radio), and a live run through the app on an RTL-SDR (the slices above are digital cuts of HackRF captures, so
+the RTL's own DC spike, filter slope and spurs are not covered).
+
+Reproduce the gr-dtv results: `tools/gr-dtv/run.sh` (needs GNU Radio 3.10 with gr-dtv; it writes the signals to
+`$OUT`, default /tmp/grdtv, and runs `examples/dvb_file.rs` on them at three tuning offsets).
 
 ## Not ported
 

@@ -9,6 +9,8 @@
 //! when the slice reaches a channel edge). The data carriers of a slice cannot be decoded: no pictures, no sound.
 use super::*;
 
+/// The longest DVB-T2 frame (seconds). A wider P1 spacing means a P1 was missed, so it is not shown as the frame.
+const MAX_FRAME_S: f64 = 0.2505;
 /// Seconds between passband measurements.
 const PROBE_SECONDS: f64 = 0.1;
 /// A bin this far (power ratio) below the strongest bins holds nothing: the radio's band ends there.
@@ -209,7 +211,7 @@ impl DvbCore {
             dec = dec
                 .field("p1_count", s.p1_count)
                 .field("cp_frames", s.cp_frames);
-            if let Some(f) = s.p1_spacing_s {
+            if let Some(f) = s.p1_spacing_s.filter(|&f| f <= MAX_FRAME_S) {
                 dec = dec.field("frame_ms", (f * 1e4).round() / 10.0);
             }
             dec = dec
@@ -256,9 +258,10 @@ impl DvbCore {
             let s = self.t2.status();
             let frame = s
                 .p1_spacing_s
+                .filter(|&f| f <= MAX_FRAME_S)
                 .map_or(String::new(), |f| format!(", frame {:.1} ms", f * 1e3));
             return format!(
-                "{} | P1 {} in a row{frame}, L1-pre not decoded ({} frames tried){off} | {head}",
+                "{} | {} matching P1s (gaps under 2 s){frame}, L1-pre not decoded ({} frames tried){off} | {head}",
                 self.describe_p1(),
                 s.p1_count,
                 s.l1_failed
