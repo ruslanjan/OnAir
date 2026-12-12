@@ -5,7 +5,8 @@
 //! panel and window on a fresh app, and say what the user saw change.
 //!
 //! `AUDIT_OUT=/tmp/audit.tsv cargo test -p rusty-air-sdr-app --lib audit -- --ignored --nocapture`
-//! (`AUDIT_ONLY=<surface prefixes, comma separated>` for some parts). One row per control:
+//! (`AUDIT_ONLY=<surface prefixes, comma separated>` for some parts; `AUDIT_DEVICE=hackrf`
+//! on a real radio, receive only, see `hw.rs`). One row per control:
 //! `surface, role, label, nth, result, what changed`. Results:
 //! * `silent`: nothing in the accessibility tree and no setting changed;
 //! * `self`: only the control's own state (a toggle, a selection) changed;
@@ -27,6 +28,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 mod probe;
 use probe::{Probe, probe};
+mod hw;
 
 type State = (RustyAirSdrApp, eframe::Frame);
 
@@ -59,13 +61,13 @@ fn new_app() -> RustyAirSdrApp {
     let ctx = egui::Context::default();
     let cc = eframe::CreationContext::_new_kittest(ctx);
     let engine = engine_on();
-    RustyAirSdrApp::new(&cc, Options { no_engine: !engine, autostart: engine, ..Options::default() })
+    RustyAirSdrApp::new(&cc, Options { no_engine: !engine, autostart: engine, device: hw::device(), ..Options::default() })
 }
 
 /// `AUDIT_ENGINE=1`: the engine runs (the test signal), and each step waits
 /// a little real time for it.
 fn engine_on() -> bool {
-    std::env::var("AUDIT_ENGINE").is_ok()
+    std::env::var("AUDIT_ENGINE").is_ok() || hw::device().is_some()
 }
 
 /// Frames, with real time between them when the engine runs.
@@ -374,6 +376,10 @@ fn audit() {
         {
             continue;
         }
+        if hw::page_skipped(&s.name) {
+            w.rows.push(format!("{}\t-\t-\t0\tskipped-hw\t", s.name));
+            continue;
+        }
         let known = if s.name == "rx" { BTreeSet::new() } else { base.clone() };
         w.surface(&s, &known, 0);
         w.save();
@@ -413,6 +419,10 @@ impl Walk {
         seen.extend(all.iter().cloned());
         for (k, disabled) in list {
             if known.contains(&k) {
+                continue;
+            }
+            if hw::control_skipped(&k.label) {
+                self.rows.push(format!("{}\t{}\t{}\t{}\tskipped-hw\t", s.name, k.role, k.label, k.nth));
                 continue;
             }
             if disabled {
