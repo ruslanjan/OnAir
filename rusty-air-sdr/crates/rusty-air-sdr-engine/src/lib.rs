@@ -298,7 +298,8 @@ pub struct Snapshot {
     pub radio_center: Hz,
     /// The rate chosen (`Command::SetSampleRate`); None = Auto.
     pub rate_request: Option<f64>,
-    /// The rate Auto asks for the current mode ("Auto (2.4 Msps)").
+    /// The rate Auto asks of this radio for the current mode ("Auto (2.4 Msps)"):
+    /// the mode's rate, fitted to what an RTL-SDR takes.
     pub auto_rate: f64,
     /// The rate asked of the radio (with the decimation in RustyAirSDR).
     pub asked_rate: f64,

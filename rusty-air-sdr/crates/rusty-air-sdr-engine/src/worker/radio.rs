@@ -101,6 +101,9 @@ impl Worker {
             return None;
         }
         let got = s.sample_rate();
+        if let Some(n) = self.narrow_note(got) {
+            return Some(n);
+        }
         ((got - self.asked_rate).abs() > 0.5).then(|| {
             let rates = s.sample_rates();
             let offer = if rates.is_empty() {
@@ -113,6 +116,24 @@ impl Worker {
                 "this radio runs at {:.3} Msps; {:.3} Msps were asked for{offer}",
                 got / 1e6,
                 self.asked_rate / 1e6
+            )
+        })
+    }
+
+    /// A note when the mode wants more band than the radio gives (a wideband
+    /// mode on an RTL-SDR): the radio runs at the rate it can, and the mode
+    /// sees only the middle of its band.
+    fn narrow_note(&self, got: f64) -> Option<String> {
+        let want = deps::source_rate(self.mode);
+        let decim = f64::from(self.radio.decimation().max(1));
+        (self.rate_request.is_none() && want > got / decim * 1.05).then(|| {
+            format!(
+                "{} wants {:.2} Msps; this radio gives {:.2} Msps, so only the middle {:.2} MHz \
+                 of its band is received (a wider radio such as a HackRF or Airspy gets all of it)",
+                registry::name(self.mode),
+                want / 1e6,
+                got / 1e6,
+                got / decim / 1e6
             )
         })
     }
@@ -163,7 +184,7 @@ impl Worker {
             .unwrap_or_default();
         snap.radio_center = self.radio_center();
         snap.rate_request = self.rate_request;
-        snap.auto_rate = deps::source_rate(self.mode);
+        snap.auto_rate = deps::wanted_rate(&self.kind, self.mode, None, 1);
         snap.asked_rate = if self.source.is_some() {
             self.asked_rate
         } else {
