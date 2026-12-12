@@ -85,6 +85,8 @@ pub struct Call {
     pub setup: bool,
     /// The channel a grant gave the call (the network's channel number), when one came.
     pub channel: String,
+    /// The frequency of that channel, when the grant said it (Hz).
+    pub channel_hz: Option<f64>,
     /// True when an event other than a grant came: the voice of the call is heard here.
     pub heard: bool,
     pub events: u32,
@@ -225,10 +227,17 @@ impl CallsPanel {
             _ => false,
         };
         if !same {
+            let mode_kept = matches!((self.tuned, now), (Some(a), Some(b)) if a.0 == b.0);
             self.tuned = now;
             self.session += 1;
             for c in self.calls.iter_mut() {
-                c.active = false;
+                // a call that was granted another channel goes on when the receiver went there (Follow calls):
+                // its voice, heard now, belongs to its row
+                if mode_kept && c.active && c.elsewhere() {
+                    c.session = self.session;
+                } else {
+                    c.active = false;
+                }
             }
         }
     }
@@ -312,6 +321,7 @@ impl CallsPanel {
                     end: End::Open,
                     setup: false,
                     channel: String::new(),
+                    channel_hz: None,
                     heard: false,
                     events: 0,
                     active: true,
@@ -343,6 +353,7 @@ impl CallsPanel {
         c.heard |= !grant;
         if grant && let Some(ch) = get(d, "channel").filter(|v| known(v)) {
             c.channel = ch.to_owned();
+            c.channel_hz = get(d, "freq_hz").and_then(|v| v.parse::<f64>().ok()).filter(|f| f.is_finite() && *f > 0.0);
         }
         if d.time > c.last {
             c.last = d.time;

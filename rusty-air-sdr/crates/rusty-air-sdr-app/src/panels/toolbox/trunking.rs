@@ -59,7 +59,8 @@ impl TrunkingPanel {
 
     /// One frame with this time (tests give their own clock).
     pub(super) fn step(&mut self, cx: &mut PanelCtx<'_>, now: f64) {
-        if !self.s.on {
+        let top = by_top(cx);
+        if !self.s.on && !top {
             if self.active {
                 self.active = false;
                 for c in self.f.stop(now) {
@@ -69,13 +70,40 @@ impl TrunkingPanel {
             return;
         }
         self.active = true;
+        // Follow calls above the spectrum: the user wants every call they can get, so a call outside the
+        // capture is followed by a retune (a radio only; a recording never moves)
+        let mut cfg = self.s.cfg.clone();
+        cfg.leave_control |= top;
+        if *self.f.pool.config() != cfg {
+            self.f.pool.set_config(cfg);
+        }
         // A recording cannot retune; a radio can (the top bar tunes it).
         self.f.set_can_retune(matches!(cx.source, Some(k) if !matches!(k, SourceKind::File { .. })));
-        self.f.set_control_channel(cx.center + cx.offset);
+        self.keep_on_control_channel(cx, top, now);
         for c in self.f.step(cx.snapshot, cx.new_decodes, now) {
             send(cx, c);
         }
+        // the control channel the decodes of this frame showed
+        if top {
+            self.keep_on_control_channel(cx, top, now);
+        }
         let _ = self.f.pool.take_events();
+    }
+
+    /// The control channel for the follower: the tuned frequency, or with Follow calls above the spectrum the
+    /// DMR Tier III control channel heard lately. The main receiver belongs on it: when another follower (or a
+    /// click) moved it, it goes back, when the control channel is in the capture and no call is on.
+    fn keep_on_control_channel(&mut self, cx: &mut PanelCtx<'_>, top: bool, now: f64) {
+        let tuned = cx.requests.offset.map_or(cx.center + cx.offset, |o| cx.center + o);
+        let mut control = tuned;
+        if top && let Some(cc) = self.f.control_carrier(now, tuned) {
+            let inside = (cc - cx.center).abs() < cx.snapshot.sample_rate * 0.45;
+            if inside && self.f.away().is_none() && !cx.snapshot.second.active && (cc - tuned).abs() > 2000.0 {
+                cx.tune(None, Some(cc - cx.center));
+            }
+            control = cc;
+        }
+        self.f.set_control_channel(control);
     }
 
     fn import(&mut self, access: bool) {
@@ -121,6 +149,12 @@ impl TrunkingPanel {
     }
 }
 
+/// "Follow calls" above the spectrum is on and the mode has a control channel (DMR Tier III): the follower runs
+/// without its own switch.
+pub(crate) fn by_top(cx: &PanelCtx<'_>) -> bool {
+    cx.follow_calls && is_trunk_mode(cx.mode.0)
+}
+
 /// A follower command to the engine. A move of the capture goes through the
 /// top bar's tuning (the frequency shown follows), never a gain or the amp.
 fn send(cx: &mut PanelCtx<'_>, c: Command) {
@@ -129,6 +163,26 @@ fn send(cx: &mut PanelCtx<'_>, c: Command) {
         c => {
             cx.send(c);
         }
+    }
+}
+
+/// The DMR channels learnt while listening (the plan above wins over them).
+fn learnt_channels(ui: &mut Ui, f: &Follower) {
+    let known = f.learner.known();
+    if known.is_empty() {
+        ui.weak(
+            "DMR channels learnt: none yet. A Tier III grant names a channel number only; its frequency is learnt \
+             when the network announces it or when a call on it is heard (Whole span hears the whole capture). \
+             Two channels known give the others.",
+        );
+        return;
+    }
+    let line = f.learner.line().map_or(String::new(), |(base, spacing)| {
+        format!(", the others estimated as {:.5} MHz + number x {:.2} kHz", base / 1e6, spacing / 1e3)
+    });
+    ui.label(format!("DMR channels learnt: {}{line}", known.len()));
+    for (ch, hz, how) in known {
+        ui.weak(format!("channel {ch}: {:.5} MHz ({})", hz / 1e6, how.name()));
     }
 }
 
@@ -178,6 +232,9 @@ impl Panel for TrunkingPanel {
                 ui.weak("Select a control channel mode (P25, DMR, NXDN, TETRA, MPT 1327, EDACS, LTR) and tune to the control channel.");
             }
         });
+        if by_top(cx) && !self.s.on {
+            ui.label("Following calls because Follow calls above the spectrum is on (it also retunes for calls outside the capture).");
+        }
         ui.label(RichText::new(self.f.pool.status_line(now)).strong());
         let st = self.f.pool.stats();
         ui.label(format!(
@@ -194,7 +251,11 @@ impl Panel for TrunkingPanel {
         ));
         ui.horizontal(|ui| {
             let mut c = self.s.cfg.clone();
-            ui.checkbox(&mut c.leave_control, "Retune for calls outside the capture").on_hover_text(
+            let forced = by_top(cx);
+            let mut shown = c.leave_control || forced;
+            ui.add_enabled(!forced, egui::Checkbox::new(if forced { &mut shown } else { &mut c.leave_control }, "Retune for calls outside the capture"))
+                .on_disabled_hover_text("On while Follow calls above the spectrum is on")
+                .on_hover_text(
                 "One radio alone: for a call outside the capture the radio retunes to the voice channel and \
                  comes back to the control channel when the call ends. No grant is heard meanwhile, so other \
                  calls are missed. Gains and the RF amp are not touched. Not for recordings.",
@@ -204,7 +265,7 @@ impl Panel for TrunkingPanel {
                 self.s.cfg = c;
             }
         });
-        ui.weak(if self.s.cfg.leave_control {
+        ui.weak(if self.f.pool.config().leave_control {
             "This radio follows one call at a time: inside its capture, or by retuning to it and back. Encrypted calls are logged only."
         } else {
             "This radio follows one call at a time, inside its capture. Encrypted calls are logged only."
@@ -279,6 +340,11 @@ impl Panel for TrunkingPanel {
                 self.f.pool.plan.channel_count(),
                 self.f.pool.access.rules.len()
             ));
+            learnt_channels(ui, &self.f);
+            if !self.f.waiting.is_empty() {
+                let w: Vec<String> = self.f.waiting.iter().map(|(c, n)| format!("{c} ({n})")).collect();
+                ui.label(format!("Grants waiting for a channel's frequency (not followed yet): {}", w.join(", ")));
+            }
             ui.horizontal(|ui| {
                 if ui.button("Import channel plan (CSV)").clicked() {
                     self.import(false);

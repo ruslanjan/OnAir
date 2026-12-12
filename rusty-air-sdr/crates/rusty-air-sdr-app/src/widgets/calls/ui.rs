@@ -155,14 +155,13 @@ impl CallsPanel {
                 ui.label(format!("Slot: {}", c.slot));
             }
             if !c.channel.is_empty() {
-                ui.label(format!("Channel (from the grant): {}", c.channel));
+                match c.channel_hz {
+                    Some(f) => ui.label(format!("Channel (from the grant): {} ({:.5} MHz)", c.channel, f / 1e6)),
+                    None => ui.label(format!("Channel (from the grant): {}", c.channel)),
+                };
             }
             if c.elsewhere() {
-                ui.weak(
-                    "The control channel gave this call another channel, and its voice was not heard here. \
-                     To listen, tune to that channel; the Trunking follower (Scan) goes there by itself \
-                     when its channel plan has the channel's frequency.",
-                );
+                ui.weak(elsewhere_text(&c.channel, c.channel_hz));
             }
             if let Some(e) = c.errors_pct {
                 ui.label(format!("Errors {e:.1} %")).on_hover_text("Bit errors that the receiver found in the frames of this call");
@@ -183,5 +182,24 @@ impl CallsPanel {
                 });
             }
         });
+    }
+}
+
+/// Why a granted call was not played, and what makes the program go there by itself.
+pub(super) fn elsewhere_text(channel: &str, hz: Option<f64>) -> String {
+    let follow = "Follow calls (above the spectrum) goes to calls like this by itself, and with a radio it also \
+                  retunes for a call outside the capture.";
+    match hz {
+        Some(f) => format!(
+            "The network put this call on channel {channel} ({:.5} MHz), not on the frequency you were listening to, \
+             so it was not played. {follow}",
+            f / 1e6
+        ),
+        None => format!(
+            "The network put this call on channel {channel}, not on the frequency you were listening to, so it was not \
+             played, and it did not say which frequency channel {channel} is. {follow} It learns where a channel is \
+             when a call on it is heard in the span (Whole span), and works out the others once two are known \
+             (Scan > Trunking follower lists them)."
+        ),
     }
 }

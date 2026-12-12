@@ -72,8 +72,9 @@ impl TrunkPool {
                 return;
             }
             self.note(format!(
-                "Grant for channel {} has no frequency: add it to the channel plan",
-                g.channel
+                "Grant for channel {}: its frequency is not known yet. It is learnt when a call on it is heard \
+                 (turn on Whole span) or the network announces it; or add \"chan,{},<MHz>\" to the channel plan",
+                g.channel, g.channel
             ));
             return;
         }

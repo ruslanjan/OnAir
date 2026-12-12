@@ -34,7 +34,10 @@ impl RustyAirSdrApp {
                     .toggle_value(&mut self.s.follow_calls, text)
                     .on_hover_text(
                         "Go to the carrier that has a voice call, and stay until the call stops. \
-                         For trunked systems (DMR Capacity Plus) that put each call on another carrier.",
+                         For trunked systems (DMR Capacity Plus) that put each call on another carrier. \
+                         On a control channel that grants the calls (DMR Tier III) the receiver stays on it and \
+                         each call is followed from its grant, with a retune for a call outside the capture \
+                         (a radio, not a recording). Channel frequencies are learnt while listening.",
                     )
                     .on_disabled_hover_text(off_text)
                     .clicked()

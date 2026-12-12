@@ -11,7 +11,9 @@
 //! * "Follow calls" (`PanelCtx::follow_calls`, the C++ `wideFollow`): the
 //!   main receiver goes to the carrier whose receiver decodes a voice call
 //!   (`rusty_air_sdr_wide::follow`). A trunked system such as DMR Capacity Plus puts
-//!   each call on another carrier.
+//!   each call on another carrier. A control channel that grants the calls
+//!   (DMR Tier III) keeps the main receiver: the Trunking follower goes to
+//!   each call from its grant (`toolbox::trunking`), so this follower waits.
 
 use super::*;
 use rusty_air_sdr_wide::follow::{Carrier, Follower};
@@ -47,6 +49,8 @@ pub(super) struct Search {
     started: Instant,
     /// The last tune of the follower, for the panel.
     followed: String,
+    /// When a receiver last heard a control channel that grants calls, on the clock of `started`.
+    grants_at: Option<f64>,
     /// The settings differ from what the worker has.
     changed: bool,
     known_mode: ModeId,
@@ -68,6 +72,7 @@ impl Search {
             follower: Follower::default(),
             started: Instant::now(),
             followed: String::new(),
+            grants_at: None,
             changed: false,
             known_mode: ModeId("pocsag"),
             known_mhz: 0.0,
@@ -134,12 +139,35 @@ impl Search {
             })
             .collect();
         let now = self.started.elapsed().as_secs_f64();
+        // a control channel that grants the calls (a DMR Tier III aloha or grant, of any receiver): the Trunking
+        // follower keeps the main receiver on it and goes to each call
+        let grant = |d: &&rusty_air_sdr_core::Decode| {
+            let f = |k: &str| d.fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+            f("type") == Some("grant") || (d.mode.0 == "dmr" && f("fid") == Some("0") && f("opcode") == Some("0x19"))
+        };
+        if cx.new_decodes.iter().any(|d| grant(&d)) {
+            self.grants_at = Some(now);
+        }
+        if self.on_control_channel(now) || cx.snapshot.second.active {
+            self.follower.reset();
+            return;
+        }
         if let Some(hz) = self.follower.pick(now, cx.center + cx.offset, &carriers) {
             cx.tune(None, Some(hz - cx.center));
             self.followed = format!("Followed a call to {} MHz", mhz(hz));
         }
     }
 }
+
+impl Search {
+    /// A control channel that grants the calls was heard lately: the Trunking follower takes them.
+    fn on_control_channel(&self, now: f64) -> bool {
+        self.grants_at.is_some_and(|t| now - t < CONTROL_HOLD_S)
+    }
+}
+
+/// After the last control channel decode, this follower leaves the main receiver alone this long, s.
+const CONTROL_HOLD_S: f64 = 30.0;
 
 impl Panel for Search {
     fn id(&self) -> &'static str {
@@ -168,7 +196,9 @@ impl Panel for Search {
                     ""
                 }
             ));
-            if cx.follow_calls && !self.followed.is_empty() {
+            if cx.follow_calls && self.on_control_channel(self.started.elapsed().as_secs_f64()) {
+                ui.weak("A control channel grants the calls here: the receiver stays on it and each call is followed from its grant (Scan > Trunking follower).");
+            } else if cx.follow_calls && !self.followed.is_empty() {
                 ui.weak(&self.followed);
             }
         }

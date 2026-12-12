@@ -25,6 +25,43 @@ pub(super) struct Grant {
     pub group: bool,
 }
 
+/// The logical channel number of a grant whose channel is given by absolute parameters in an MBC continuation.
+pub(super) const LPCN_ABSOLUTE: u16 = 0xFFF;
+/// C_BCAST announcement types (TS 102 361-4 7.2.19): the control channels of the network, and the frequency of a
+/// channel of its plan.
+pub(super) const ANN_TSCC: u8 = 0;
+pub(super) const ANN_CHAN_FREQ: u8 = 5;
+
+/// The absolute parameters of a channel (the continuation block of an MBC).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Absolute {
+    /// The logical channel number these frequencies belong to.
+    pub lcn: u16,
+    /// The base station's transmit frequency (what a receiver tunes to), Hz.
+    pub rx_hz: f64,
+}
+
+/// The announcement type of a C_BCAST (opcode 0x28).
+pub(super) fn announcement(opcode: i32, data: &[u8; 8]) -> Option<u8> {
+    (opcode == 0x28).then_some(data[0] >> 3)
+}
+
+fn bits(d: &[u8; 10], start: usize, len: usize) -> u32 {
+    (start..start + len).fold(0, |a, i| a << 1 | u32::from((d[i / 8] >> (7 - i % 8)) & 1))
+}
+
+/// The absolute parameters of an MBC continuation block (the 80 bits before its CRC): CDEF type 0, the channel
+/// number in bits 22..34, the uplink frequency in bits 34..57 and the downlink frequency in bits 57..80, each as
+/// MHz (10 bits) and 125 Hz steps (13 bits).
+pub(super) fn absolute(d: &[u8; 10]) -> Option<Absolute> {
+    if bits(d, 16, 4) != 0 {
+        return None;
+    }
+    let lcn = bits(d, 22, 12) as u16;
+    let rx_hz = f64::from(bits(d, 57, 10)) * 1e6 + f64::from(bits(d, 67, 13)) * 125.0;
+    (lcn != 0 && rx_hz > 0.0).then_some(Absolute { lcn, rx_hz })
+}
+
 /// True when octets 2..4 of the CSBK are the target address and octets 5..7 the source address.
 pub(super) fn has_addresses(opcode: i32) -> bool {
     matches!(
@@ -72,6 +109,34 @@ mod tests {
         assert!(!grant(0x30, &[0; 8]).unwrap().group);
         assert!(!grant(0x34, &[0; 8]).unwrap().voice);
         assert!(grant(0x19, &[0; 8]).is_none());
+    }
+
+    #[test]
+    fn absolute_parameters_give_the_channel_and_its_frequency() {
+        // channel 291, uplink 415.125 MHz, downlink 425.975 MHz
+        let mut d = [0u8; 10];
+        let mut put = |start: usize, len: usize, v: u32| {
+            for i in 0..len {
+                let b = (v >> (len - 1 - i)) & 1;
+                d[(start + i) / 8] |= (b as u8) << (7 - (start + i) % 8);
+            }
+        };
+        put(0, 1, 1);
+        put(22, 12, 291);
+        put(34, 10, 415);
+        put(44, 13, 1000);
+        put(57, 10, 425);
+        put(67, 13, 7800);
+        let a = absolute(&d).unwrap();
+        assert_eq!((a.lcn, a.rx_hz), (291, 425_975_000.0));
+        // another CDEF type is not read
+        d[2] |= 0x10;
+        assert!(absolute(&d).is_none());
+        assert_eq!(
+            announcement(0x28, &[ANN_CHAN_FREQ << 3, 0, 0, 0, 0, 0, 0, 0]),
+            Some(ANN_CHAN_FREQ)
+        );
+        assert_eq!(announcement(0x31, &[0; 8]), None);
     }
 
     #[test]
