@@ -293,6 +293,8 @@ impl RustyAirSdrApp {
         if again {
             let dir = dir.clone();
             self.open_file_list(dir);
+            let n = self.mobile.files.as_ref().map_or(0, |f| f.1.len());
+            crate::notice::show(&self.egui_ctx, format!("{n} recordings in the folder"));
         }
         if let Some(p) = picked {
             self.mobile.files = None;
