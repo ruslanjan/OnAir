@@ -3754,6 +3754,7 @@ dependencies = [
  "png",
  "rfd",
  "ron",
+ "rustls",
  "rusty-air-sdr-audio",
  "rusty-air-sdr-codecs",
  "rusty-air-sdr-core",
@@ -3780,6 +3781,7 @@ dependencies = [
  "rusty-air-sdr-wide",
  "serde",
  "serde_json",
+ "ureq",
  "winresource",
 ]
 

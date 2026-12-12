@@ -163,6 +163,8 @@ pub struct RustyAirSdrApp {
     tables: TablesPanel,
     toolbar_text: ToolbarText,
     about_open: bool,
+    /// The "Check for updates" button of the menu bar.
+    update_check: crate::update_check::UpdateCheck,
     theme_applied: Option<(Theme, bool, crate::prefs::Accent)>,
     shot: Option<Shot>,
     /// The platform panels (`panels::all`).
@@ -291,6 +293,7 @@ impl RustyAirSdrApp {
             tables: TablesPanel::default(),
             toolbar_text: ToolbarText::default(),
             about_open: false,
+            update_check: Default::default(),
             theme_applied: None,
             shot,
             panels: crate::panels::all(),

@@ -35,7 +35,7 @@ impl RustyAirSdrApp {
     pub(super) fn diagnostics(&self) -> String {
         let snap = &self.snap;
         let mut t = String::new();
-        t.push_str(&format!("{} {}\n", rusty_air_sdr_core::FORK_NAME, env!("CARGO_PKG_VERSION")));
+        t.push_str(&format!("{} {}\n", rusty_air_sdr_core::FORK_NAME, crate::update_check::running_version()));
         t.push_str(&format!("{}\n", rusty_air_sdr_core::ATTRIBUTION));
         t.push_str(&format!("os: {} {}\n", std::env::consts::OS, std::env::consts::ARCH));
         t.push_str(&format!("source: {}\n", if snap.source.is_empty() { "(none)" } else { &snap.source }));

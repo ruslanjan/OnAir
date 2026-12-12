@@ -35,6 +35,7 @@ mod settings;
 mod settings_load;
 mod shot;
 mod tour;
+mod update_check;
 mod weblink;
 mod widgets;
 mod workspaces;

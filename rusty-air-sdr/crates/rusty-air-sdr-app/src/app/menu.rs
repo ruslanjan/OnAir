@@ -149,11 +149,11 @@ impl RustyAirSdrApp {
                 }
             });
             tour::mark(ui.ctx(), tour::Anchor::Help, help.response.rect);
-            // the phone layout shows the credit line on its More page
-            if !self.mobile.on {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(rusty_air_sdr_core::ATTRIBUTION);
-                });
+            // the attribution line is in About (and on the phone's More page)
+            if self.mobile.on {
+                self.update_check.button(ui);
+            } else {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.update_check.button(ui));
             }
         });
     }
