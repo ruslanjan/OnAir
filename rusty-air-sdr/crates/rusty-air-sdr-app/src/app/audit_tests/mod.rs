@@ -5,7 +5,7 @@
 //! panel and window on a fresh app, and say what the user saw change.
 //!
 //! `AUDIT_OUT=/tmp/audit.tsv cargo test -p rusty-air-sdr-app --lib audit -- --ignored --nocapture`
-//! (`AUDIT_ONLY=<surface prefixes, comma separated>` for some parts; `AUDIT_DEVICE=hackrf`
+//! (`AUDIT_ONLY=<surface prefixes, comma separated>` for some parts, `AUDIT_SKIP` to leave some out; `AUDIT_DEVICE=hackrf`
 //! on a real radio, receive only, see `hw.rs`; `AUDIT_FILE=<IQ file> AUDIT_MODE=dmr` on a
 //! recording; `AUDIT_SEED=1` with made-up rows in the output tabs). One row per control:
 //! `surface, role, label, nth, result, what changed`. Results:
@@ -68,10 +68,11 @@ fn new_app() -> RustyAirSdrApp {
     }
     let mut app = RustyAirSdrApp::new(&cc, Options { no_engine: !engine, autostart: engine, device: hw::device(), ..Options::default() });
     // AUDIT_FILE=<IQ recording> (AUDIT_MODE=<mode id>): data for the rows of Calls, Decodes, Text...
+    // AUDIT_MODE=<mode id>: that mode instead of FM (its settings on the Receiver tab)
+    if let Ok(m) = std::env::var("AUDIT_MODE") {
+        app.s.mode = ModeId(Box::leak(m.into_boxed_str()));
+    }
     if let Ok(f) = std::env::var("AUDIT_FILE") {
-        if let Ok(m) = std::env::var("AUDIT_MODE") {
-            app.s.mode = ModeId(Box::leak(m.into_boxed_str()));
-        }
         app.use_file(std::path::Path::new(&f));
     }
     if seed::on() {
@@ -343,6 +344,7 @@ fn surfaces() -> Vec<Surface> {
         v.push(Surface { name: format!("ham:{}", t.0), steps: vec![Step::Ham(t.0)] });
     }
     for (n, t) in [
+        ("Settings", Tab::Params),
         ("Calls", Tab::Calls),
         ("Receiver", Tab::Receiver),
         ("Decodes", Tab::Decodes),
@@ -397,6 +399,10 @@ fn audit() {
         if let Some(o) = &only
             && !o.split(',').any(|p| s.name.starts_with(p))
         {
+            continue;
+        }
+        // AUDIT_SKIP: prefixes of surfaces to leave out (a run picked up again)
+        if std::env::var("AUDIT_SKIP").is_ok_and(|k| k.split(',').any(|p| !p.is_empty() && s.name.starts_with(p))) {
             continue;
         }
         if hw::page_skipped(&s.name) {
