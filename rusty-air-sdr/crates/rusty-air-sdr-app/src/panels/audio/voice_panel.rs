@@ -90,8 +90,8 @@ impl VoicePanel {
         let (n, lost) = self.link.stats();
         ui.label(format!("{n} call updates, {lost} lost"));
         ui.horizontal(|ui| {
-            ui.label("Find:");
-            ui.text_edit_singleline(&mut self.query);
+            let name_lbl = ui.label("Find:");
+            ui.text_edit_singleline(&mut self.query).labelled_by(name_lbl.id);
             if crate::widgets::act_button(ui, "Clear history", !m.history("", 1).is_empty(), crate::widgets::NOTHING_YET).clicked() {
                 m.clear_history();
             }

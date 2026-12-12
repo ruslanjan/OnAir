@@ -455,8 +455,9 @@ impl Walk {
             let r = catch_unwind(AssertUnwindSafe(|| probe(s, &k, self.inputs, false)));
             let mut p = r.unwrap_or_else(|_| Probe::panic());
             // a click that hit something else (a clipped or covered control): try it by accessibility
-            if !self.inputs && (p.res == "silent" || p.res == "offscreen") {
-                let r = catch_unwind(AssertUnwindSafe(|| probe(s, &k, false, true)));
+            if p.res == "silent" || p.res == "offscreen" {
+                let inputs = self.inputs;
+                let r = catch_unwind(AssertUnwindSafe(|| probe(s, &k, inputs, true)));
                 let p2 = r.unwrap_or_else(|_| Probe::panic());
                 if p2.res != "silent" {
                     p = Probe { res: format!("{}-mouse/{}-a11y", p.res, p2.res), ..p2 };
@@ -466,13 +467,31 @@ impl Walk {
             self.rows.push(format!("{}\t{}\t{}\t{}\t{}\t{}", s.name, k.role, label, k.nth, p.res, p.what));
             let revealed: Vec<Key> = p.revealed.into_iter().filter(|r| !seen.contains(r)).collect();
             if !self.inputs && level < self.depth && !revealed.is_empty() && !p.moved {
-                let mut steps = s.steps.clone();
-                steps.push(Step::Key(k.clone()));
-                let child = Surface { name: format!("{} > {}", s.name, label.chars().take(30).collect::<String>()), steps };
-                self.surface(&child, &seen, level + 1);
-                // what a level showed is not probed again by its siblings
-                seen.extend(revealed);
+                self.child(s, &k, &label, &mut seen, revealed, level);
             }
         }
+        // inputs: the fields that a tab, a section or a drop-down shows (the clicks are not rows)
+        if self.inputs && level < self.depth {
+            for k in &all {
+                if known.contains(k) || hw::control_skipped(&k.label) {
+                    continue;
+                }
+                let Ok(p) = catch_unwind(AssertUnwindSafe(|| probe(s, k, false, false))) else { continue };
+                let revealed: Vec<Key> = p.revealed.into_iter().filter(|r| !seen.contains(r)).collect();
+                if !revealed.is_empty() && !p.moved {
+                    let label = k.label.replace(['\t', '\n'], " ");
+                    self.child(s, k, &label, &mut seen, revealed, level);
+                }
+            }
+        }
+    }
+
+    fn child(&mut self, s: &Surface, k: &Key, label: &str, seen: &mut BTreeSet<Key>, revealed: Vec<Key>, level: usize) {
+        let mut steps = s.steps.clone();
+        steps.push(Step::Key(k.clone()));
+        let child = Surface { name: format!("{} > {}", s.name, label.chars().take(30).collect::<String>()), steps };
+        self.surface(&child, seen, level + 1);
+        // what a level showed is not probed again by its siblings
+        seen.extend(revealed);
     }
 }

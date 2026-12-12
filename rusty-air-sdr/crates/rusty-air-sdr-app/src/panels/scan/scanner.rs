@@ -319,8 +319,8 @@ impl Panel for ScannerPanel {
         });
         egui::CollapsingHeader::new(format!("Hits ({})", self.hits.len())).default_open(true).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Hit log file (empty: off):");
-                ui.text_edit_singleline(&mut self.saved.hit_log);
+                let name_lbl = ui.label("Hit log file (empty: off):");
+                ui.text_edit_singleline(&mut self.saved.hit_log).labelled_by(name_lbl.id);
             });
             if let Some((_, w)) = &self.writer {
                 if let Some(e) = w.error() {

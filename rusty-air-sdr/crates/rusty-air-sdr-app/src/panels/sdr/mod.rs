@@ -248,8 +248,8 @@ impl LinkSettings {
                 ui.end_row();
             }
             if self.network() || self.device.trim().is_empty() {
-                ui.label("Host");
-                ui.text_edit_singleline(&mut self.host);
+                let name_lbl = ui.label("Host");
+                ui.text_edit_singleline(&mut self.host).labelled_by(name_lbl.id);
                 ui.end_row();
                 let name_lbl = ui.label("Port");
                 ui.add(egui::DragValue::new(&mut self.port).range(1..=65_535)).labelled_by(name_lbl.id);

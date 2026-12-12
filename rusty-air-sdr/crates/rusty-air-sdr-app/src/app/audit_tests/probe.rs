@@ -43,7 +43,11 @@ pub(super) fn probe(s: &Surface, k: &Key, input: bool, a11y: bool) -> Probe {
     let files0 = files();
     let keys0: BTreeSet<Key> = controls(&h, clickable).into_iter().map(|(k, _)| k).collect();
     if input {
-        n.click();
+        if a11y {
+            n.click_accesskit();
+        } else {
+            n.click();
+        }
         frames(&mut h, 1);
         let n = find(&h, k);
         if let Some(n) = n {

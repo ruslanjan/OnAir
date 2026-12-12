@@ -256,11 +256,11 @@ impl TranscriptsPanel {
             section(ui, "Speech program");
             ui.weak("Any speech program that reads a 16 kHz WAV file and prints the text. In the arguments, {wav} is the file, {lang} the language, {threads} the thread count, {prompt} the prompt and {task} \"transcribe\" or \"translate\".");
             egui::Grid::new("stt_custom").num_columns(2).show(ui, |ui| {
-                ui.label("Program");
-                ui.text_edit_singleline(&mut self.s.custom_program);
+                let name_lbl = ui.label("Program");
+                ui.text_edit_singleline(&mut self.s.custom_program).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Arguments");
-                ui.text_edit_singleline(&mut self.s.custom_args);
+                let name_lbl = ui.label("Arguments");
+                ui.text_edit_singleline(&mut self.s.custom_args).labelled_by(name_lbl.id);
                 ui.end_row();
             });
             section(ui, "Processing");
@@ -270,8 +270,8 @@ impl TranscriptsPanel {
         let dir = models_dir();
         section(ui, "Speech program");
         ui.horizontal(|ui| {
-            ui.label("Program");
-            ui.text_edit_singleline(&mut self.s.whisper_program).on_hover_text(TIP_PROGRAM);
+            let name_lbl = ui.label("Program");
+            ui.text_edit_singleline(&mut self.s.whisper_program).on_hover_text(TIP_PROGRAM).labelled_by(name_lbl.id);
             if ui.button("Select...").clicked()
                 && let Some(p) = crate::filedlg::FileDialog::new().pick_file()
             {

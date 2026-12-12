@@ -27,8 +27,8 @@ pub(super) fn settings(ui: &mut Ui, s: &mut Saved) {
                     }
                 });
                 ui.end_row();
-                ui.label("Address (hex, first byte first)");
-                ui.text_edit_singleline(&mut s.nrf_addr);
+                let name_lbl = ui.label("Address (hex, first byte first)");
+                ui.text_edit_singleline(&mut s.nrf_addr).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("CRC");
                 ui.horizontal(|ui| {

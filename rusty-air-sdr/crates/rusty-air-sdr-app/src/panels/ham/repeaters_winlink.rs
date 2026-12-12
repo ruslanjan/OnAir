@@ -204,14 +204,14 @@ impl Panel for WinlinkPanel {
         }
         egui::CollapsingHeader::new("Settings").show(ui, |ui| {
             egui::Grid::new("ham_wl_set").show(ui, |ui| {
-                ui.label("Call sign");
-                ui.text_edit_singleline(&mut self.s.wl.mycall);
+                let name_lbl = ui.label("Call sign");
+                ui.text_edit_singleline(&mut self.s.wl.mycall).labelled_by(name_lbl.id);
                 ui.end_row();
                 let name_lbl = ui.label("Winlink password");
                 ui.add(egui::TextEdit::singleline(&mut self.s.wl.password).password(true)).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Locator");
-                ui.text_edit_singleline(&mut self.s.wl.locator);
+                let name_lbl = ui.label("Locator");
+                ui.text_edit_singleline(&mut self.s.wl.locator).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Mailbox folder");
                 ui.horizontal(|ui| {

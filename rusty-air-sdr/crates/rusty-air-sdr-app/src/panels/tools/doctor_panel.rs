@@ -236,8 +236,8 @@ impl Panel for SelfCalPanel {
             }
         }
         ui.horizontal(|ui| {
-            ui.label("Radio serial:");
-            ui.text_edit_singleline(&mut self.serial);
+            let name_lbl = ui.label("Radio serial:");
+            ui.text_edit_singleline(&mut self.serial).labelled_by(name_lbl.id);
             egui::ComboBox::from_id_salt("sc_tcxo")
                 .selected_text(match self.tcxo {
                     Tcxo::Unknown => "TCXO: unknown",

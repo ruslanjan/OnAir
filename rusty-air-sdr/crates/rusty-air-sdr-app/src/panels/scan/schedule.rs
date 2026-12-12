@@ -102,14 +102,14 @@ impl Panel for SchedulerPanel {
         }
         egui::CollapsingHeader::new("Add a daily job").show(ui, |ui| {
             egui::Grid::new("sched_add").num_columns(2).show(ui, |ui| {
-                ui.label("Name");
-                ui.text_edit_singleline(&mut self.name);
+                let name_lbl = ui.label("Name");
+                ui.text_edit_singleline(&mut self.name).labelled_by(name_lbl.id);
                 ui.end_row();
                 let name_lbl = ui.label("Frequency (0: leave)");
                 ui.add(egui::DragValue::new(&mut self.freq_mhz).range(0.0..=10_000.0).speed(0.01).suffix(" MHz")).labelled_by(name_lbl.id);
                 ui.end_row();
-                ui.label("Mode (empty: leave)");
-                ui.text_edit_singleline(&mut self.mode);
+                let name_lbl = ui.label("Mode (empty: leave)");
+                ui.text_edit_singleline(&mut self.mode).labelled_by(name_lbl.id);
                 ui.end_row();
                 ui.label("Time");
                 ui.horizontal(|ui| {
@@ -118,8 +118,8 @@ impl Panel for SchedulerPanel {
                     ui.add(egui::DragValue::new(&mut self.minute).range(0..=59)).labelled_by(name_lbl.id);
                 });
                 ui.end_row();
-                ui.label("Or a cron line");
-                ui.text_edit_singleline(&mut self.cron);
+                let name_lbl = ui.label("Or a cron line");
+                ui.text_edit_singleline(&mut self.cron).labelled_by(name_lbl.id);
                 ui.end_row();
                 let name_lbl = ui.label("Duration");
                 ui.add(egui::DragValue::new(&mut self.duration_min).range(1..=1440).suffix(" min")).labelled_by(name_lbl.id);

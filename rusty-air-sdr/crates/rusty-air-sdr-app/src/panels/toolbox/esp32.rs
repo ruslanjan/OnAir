@@ -341,8 +341,8 @@ impl Esp32Panel {
                 ui.checkbox(&mut self.tx_no_ack, "No acknowledge");
             });
             ui.horizontal(|ui| {
-                ui.label("Type");
-                ui.text_edit_singleline(&mut self.tx_text);
+                let name_lbl = ui.label("Type");
+                ui.text_edit_singleline(&mut self.tx_text).labelled_by(name_lbl.id);
                 if ui.add_enabled(self.armed, egui::Button::new("Send")).clicked() {
                     self.send();
                 }

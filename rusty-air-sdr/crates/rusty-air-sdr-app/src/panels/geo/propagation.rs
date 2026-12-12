@@ -111,8 +111,8 @@ impl PropPanel {
         egui::Grid::new("geo-prop-hf")
             .num_columns(2)
             .show(ui, |ui| {
-                ui.label("Far end (locator or position)");
-                ui.text_edit_singleline(&mut self.s.target);
+                let name_lbl = ui.label("Far end (locator or position)");
+                ui.text_edit_singleline(&mut self.s.target).labelled_by(name_lbl.id);
                 ui.end_row();
                 let name_lbl = ui.label("Month (0: this month)");
                 ui.add(egui::DragValue::new(&mut self.s.month).range(0..=12)).labelled_by(name_lbl.id);

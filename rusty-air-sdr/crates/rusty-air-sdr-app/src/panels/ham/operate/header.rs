@@ -185,15 +185,15 @@ impl OperatePanel {
                     0 => {
                         ui.label("Your callsign and your grid locator go into every message and every log entry.");
                         ui.horizontal(|ui| {
-                            ui.label("Callsign");
-                            if ui.text_edit_singleline(&mut self.call_edit).changed() {
+                            let name_lbl = ui.label("Callsign");
+                            if ui.text_edit_singleline(&mut self.call_edit).labelled_by(name_lbl.id).changed() {
                                 self.call_edit = self.call_edit.trim().to_ascii_uppercase();
                                 cx.set_station(Station { callsign: self.call_edit.clone(), ..cx.station.clone() });
                             }
                         });
                         ui.horizontal(|ui| {
-                            ui.label("Grid");
-                            ui.text_edit_singleline(&mut self.s.grid);
+                            let name_lbl = ui.label("Grid");
+                            ui.text_edit_singleline(&mut self.s.grid).labelled_by(name_lbl.id);
                             if let Some(g) = cx.station.locator().filter(|g| !g.eq_ignore_ascii_case(&self.s.grid))
                                 && ui.small_button(format!("From my position: {g}")).clicked()
                             {
