@@ -62,6 +62,56 @@ correct (`--ignored` sweeps `dvbt_snr_sweep`, `t2_snr_sweep`):
 Speed (release, loaded 4-core machine): DVB-T 8K 64-QAM 1.2x real time on 2 threads (0.7x on one), DVB-T2 8K 64-QAM
 1.4x on 2 threads (`--ignored` benches in `tests/bench.rs`).
 
+## Partial band (a radio slower than the channel)
+
+A DVB-T / T2 channel is 5.7 to 7.6 MHz wide; an RTL-SDR gives 2.4 (at most 3.2) Msps. The engine still resamples the
+radio's samples up to 64/7 Msps, so the input has signal in the middle and nothing at the edges. `DvbCore` sees that in
+the averaged spectrum (more than 12 % of the band over 50 dB down, and the band passed narrower than the channel) and
+switches both demodulators to reading the signalling only (`src/receiver/narrow.rs`):
+
+* DVB-T: the integer carrier offset is searched over every shift (the tuned frequency may be anywhere in the
+  channel); the 8K / 4K continual pilots repeat every 1704 carriers, so close pilot pairs times their known values
+  pick the right copy (`src/dvbt/rx/narrow.rs`). Then TPS as usual (every TPS carrier carries the same bit, BCH
+  checked every frame): FFT size, guard, constellation, hierarchy, code rates, cell id. No equalisation, no Viterbi.
+* DVB-T2: P1 decoded on the carriers inside the band (carrier offset over the whole band; S1 only when the slice
+  reaches a channel edge, else read as SISO), believed after 3 P1s in a row whose frames start with OFDM symbols at
+  the FFT size P1 gives (a narrow carrier also correlates at the P1 lags; it is also refused when its energy sits in a
+  few bins). The guard interval from the cyclic prefix; L1-pre (and L1-post when it decodes) with the cells outside
+  the band as erasures. The data PLP is not decoded. Strong narrow spurs (over 10x the 80th percentile of the visible
+  bins) are notched before the P1 is read, the radio's DC spike is removed by a slow running mean, and the guard
+  search subtracts the mean, because on a real HackRF capture they made the P1 fail and the guard read 1/8 for 1/128.
+  P1 candidates in partial band are limited to 15 decodes a second, so noise does not cost more CPU than a lock.
+
+Decodes: "Signal: ..." with `partial_band`, `seen_mhz`, `channel_offset_hz` (channel centre from the tuned frequency),
+`tps_frames_ok` or `p1_count` / `cp_frames` / `frame_ms` / `l1_pre_decoded`. The status line says how much of the
+channel the radio passes and that there are no pictures or sound. `tv_auto` tries 8, 7 and 6 MHz for 2 s each and its
+"Not recognised" says that the radio passes only part of a channel. Pictures and sound need a radio that covers the
+channel (64/7 Msps for 8 MHz: HackRF, SDRplay, Airspy R2, USRP...).
+
+Measured (`tests/narrow.rs`; `examples/dvb_file.rs` on GNU Radio gr-dtv signals cut to 2.4 Msps, SNR over the radio's
+band): DVB-T 8K 64-QAM 2/3 TPS and cell id at every offset tried (0, +-1.5, -2.9 MHz) down to 0 dB SNR (-3 dB: 2 of 45
+TPS blocks fail); DVB-T2 32K GI 1/128 PP7 extended: P1 and guard down to -3 dB, L1-pre in 14 of 15 frames at 10 dB,
+none at 6 dB; L1-post not decoded from a slice. 3.2 Msps works the same; 1.024 Msps finds nothing. None of the off-air
+narrowband recordings tried (DMR, P25, MPT 1327, NFM, ham DRM, a DVB-S slice) gives a DVB decode.
+
+Off air (indoor HackRF capture of a DVB-T2 multiplex, about 3.5 dB SNR, cut to 2.4 Msps): the full band reads
+"DVB-T2 32K GI 1/128 PP7 ext" from L1-pre (CRC ok) but is too weak for L1-post or data. The 2.4 Msps slice finds the
+same 32K GI 1/128 with 40 P1s in a row (frame 216.9 ms) tuned to the centre, 36 at +1.5 MHz and 4 at -2.5 MHz;
+L1-pre does not decode at that SNR. CPU: partial-band search on non-DVB input runs at 0.4 to 1.3x real time on one
+core, below main's full-band search on the same files; the full band is unchanged (5.28 s against 5.31 s on main for
+4 s of signal). Most of the time is the existing P1 lag search, which main runs the same way on a full-band input;
+on a slower machine it can fall behind real time (a reviewer measured 1.5 to 2.1x on the P25 and DMR files), as the
+full-band DVB modes on main already do. The frame length is shown only when the P1 spacing is a possible T2 frame
+(250 ms or less): a longer gap means a P1 was missed. `locked` stays false on a partial band: it means the stream
+(pictures and sound) decodes; the "Signal" decode and the status line say what was found.
+
+Not tested yet: DVB-T partial band on an off-air signal (only gr-dtv signals; no DVB-T transmitter is in reach of the
+test radio), and a live run through the app on an RTL-SDR (the slices above are digital cuts of HackRF captures, so
+the RTL's own DC spike, filter slope and spurs are not covered).
+
+Reproduce the gr-dtv results: `tools/gr-dtv/run.sh` (needs GNU Radio 3.10 with gr-dtv; it writes the signals to
+`$OUT`, default /tmp/grdtv, and runs `examples/dvb_file.rs` on them at three tuning offsets).
+
 ## Not ported
 
 * DVB-T2: type-2 (sub-sliced) PLPs, common PLPs (not merged with the data PLP), time interleaving over several frames

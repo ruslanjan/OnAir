@@ -18,6 +18,15 @@ impl T2Demod {
         if self.end() < need {
             return None;
         }
+        // the radio's DC spike correlates at every lag and favours the longest guard: take the mean out (on a
+        // partial band the spike is inside the few MHz seen, and stronger against them)
+        let dc = if self.narrow.is_some() {
+            let len = 3 * (n + n / 4) + n;
+            let sum: Complex32 = (0..len as i64).map(|i| self.at(first + i)).sum();
+            sum / len as f32
+        } else {
+            Complex32::new(0.0, 0.0)
+        };
         let mut best = (0f64, 0u8);
         let mut second = 0f64;
         for gi in 0..NUM_GI as u8 {
@@ -27,8 +36,8 @@ impl T2Demod {
                 let s = first + (k * (n + g)) as i64;
                 let (mut cr, mut ci, mut e) = (0f64, 0f64, 0f64);
                 for i in 0..g as i64 {
-                    let a = self.at(s + i);
-                    let b = self.at(s + i + n as i64);
+                    let a = self.at(s + i) - dc;
+                    let b = self.at(s + i + n as i64) - dc;
                     cr += (a.re * b.re + a.im * b.im) as f64;
                     ci += (a.im * b.re - a.re * b.im) as f64;
                     e += 0.5 * (a.norm_sqr() + b.norm_sqr()) as f64;
@@ -57,15 +66,27 @@ impl T2Demod {
 
     /// Process the frame of the P1 at `anchor` once its samples are in. Returns false when more samples are needed.
     pub(super) fn frame(&mut self, anchor: f64) -> bool {
+        if self.narrow.is_some() && self.gi_checked != Some(anchor) {
+            // partial band: every frame must show OFDM symbols after its P1
+            self.gi = None;
+        }
         if self.gi.is_none() {
             match self.detect_gi(anchor) {
                 None => return false,
                 Some(false) => {
                     self.note = "no guard interval found".into();
+                    self.cp_frames = 0;
+                    self.gi_checked = Some(anchor);
                     self.phase = Phase::Search;
                     return true;
                 }
-                Some(true) => {}
+                Some(true) => {
+                    if self.narrow.is_some() {
+                        self.cp_frames += 1;
+                        self.gi_seen = self.gi;
+                        self.gi_checked = Some(anchor);
+                    }
+                }
             }
         }
         let n = self.n;
@@ -86,6 +107,11 @@ impl T2Demod {
             None => return false,
             Some(v) => v,
         };
+        if ok {
+            self.l1_ok += 1;
+        } else {
+            self.l1_failed += 1;
+        }
         if !ok {
             self.l1_fails += 1;
             if self.l1_fails >= 4 {
@@ -258,6 +284,27 @@ impl T2Demod {
         };
         self.post = Some(post.clone());
         self.frames += 1;
+        if self.narrow.is_some() {
+            // a slice of the channel: the data cells are mostly outside it, the decoders would only burn time. The
+            // PLP's settings come from L1-post.
+            self.pm = Some(pm);
+            let want = self.want_plp;
+            let c = post
+                .plps
+                .iter()
+                .find(|p| want.is_none_or(|w| w == p.id) && (p.kind == 1 || p.kind == 2))
+                .or_else(|| post.plps.iter().find(|p| p.kind == 1 || p.kind == 2));
+            if let Some(c) = c {
+                self.plp = Some(PlpFec {
+                    short: c.fec_type == 0,
+                    rate: c.cod as u8,
+                    modulation: c.modulation as u8,
+                    rotation: c.rotation != 0,
+                });
+                self.plp_id = Some(c.id);
+            }
+            return Some(true);
+        }
         let data = self.data_symbols(anchor, &pm, syms, shift);
         self.pm = Some(pm);
         let Some((cells, n0)) = data else {
@@ -332,8 +379,19 @@ impl T2Demod {
                 grid.push(y[kk] / pm.pilot(s, kk, CELL_P2_PILOT));
                 kk += step;
             }
-            // noise: the pilots against the mean of their neighbours
+            // noise: the pilots against the mean of their neighbours (on a partial band only where the radio
+            // passes the signal: elsewhere the pilots are nothing and so is their residual)
+            let floor = if self.narrow.is_some() {
+                let m = grid.iter().map(|v| v.norm_sqr() as f64).sum::<f64>()
+                    / grid.len().max(1) as f64;
+                0.1 * m
+            } else {
+                -1.0
+            };
             for i in 1..grid.len().saturating_sub(1) {
+                if (grid[i].norm_sqr() as f64) < floor {
+                    continue;
+                }
                 let r = grid[i] - (grid[i - 1] + grid[i + 1]) * 0.5;
                 noise_acc.0 += r.norm_sqr() as f64;
                 noise_acc.1 += 1;
@@ -378,9 +436,22 @@ impl T2Demod {
             1.0
         };
         let snr = 10.0 * (sp / s2p.max(1e-12)).log10();
+        // on a partial band the cells outside (and on the slope of) the radio's band are erasures
+        let erase_below = if self.narrow.is_some() {
+            let mut all: Vec<f32> = p2n0.iter().flatten().copied().collect();
+            let top = (all.len() - all.len() / 20).min(all.len().saturating_sub(1));
+            let (_, v, _) = all.select_nth_unstable_by(top, |a, b| a.total_cmp(b));
+            *v * 0.25
+        } else {
+            0.0
+        };
         for v in p2n0.iter_mut() {
             for g in v.iter_mut() {
-                *g = (sigma2 / 2.0 / *g as f64) as f32;
+                *g = if *g < erase_below {
+                    1e9
+                } else {
+                    (sigma2 / 2.0 / *g as f64) as f32
+                };
             }
         }
         let c_p2 = pm.c_p2;

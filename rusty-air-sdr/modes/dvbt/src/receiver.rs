@@ -65,6 +65,19 @@ pub struct DvbCore {
     pub unlocked_for: f64,
     /// Decodes made here (not by the front end).
     pub own_decodes: u64,
+    /// The input's spectrum, to see whether the radio passes the whole channel.
+    probe: BandMeter,
+    /// The band the radio passes (Hz, low and high) when it is narrower than the channel.
+    narrow: Option<(f64, f64)>,
+    /// The last passband measurement and how many in a row agreed with it.
+    narrow_vote: (Option<(f64, f64)>, u8),
+    probe_since: f64,
+    /// Width within 6 dB of the band the radio passes (Hz).
+    narrow_seen: f64,
+    /// The first passband measurement is in: whole channel or partial band is known.
+    band_known: bool,
+    /// Partial band: the running mean taken out of the input (the radio's DC spike).
+    dc: Complex32,
 }
 
 impl T2Demod {
@@ -252,6 +265,8 @@ pub struct TvAutoReceiver {
     plan: Option<Vec<usize>>,
     reported: bool,
     since: f64,
+    /// On a partial band the other channel widths were put in the plan.
+    narrow_plan: bool,
 }
 
 /// Seconds of spectrum before the first guess of the channel bandwidth.
@@ -268,6 +283,7 @@ impl TvAutoReceiver {
             plan: None,
             reported: false,
             since: 0.0,
+            narrow_plan: false,
         }
     }
 
@@ -291,11 +307,17 @@ impl TvAutoReceiver {
         }
         self.reported = true;
         self.core.own_decodes += 1;
-        let bw = self
+        let mut bw = self
             .measured
             .map_or("no signal above the noise".to_owned(), |b| {
                 format!("occupied bandwidth {:.2} MHz", b / 1e6)
             });
+        if self.core.narrow().is_some() {
+            bw += &format!(
+                " (the radio passes only {:.1} MHz: a TV channel is 6 to 8 MHz wide)",
+                self.core.seen_mhz()
+            );
+        }
         out.decodes.push(
             Decode::new(TV_AUTO, format!("Not recognised as DVB-T or DVB-T2: {bw}"))
                 .field("recognised", false)
@@ -390,3 +412,4 @@ pub fn tv_auto_generator() -> Box<dyn Generator> {
 }
 
 mod dvb_core;
+mod narrow;
