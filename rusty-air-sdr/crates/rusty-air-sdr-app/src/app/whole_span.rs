@@ -44,6 +44,21 @@ impl RustyAirSdrApp {
                 }
             }
         });
+        // the search of the Wide search window runs in the background, whatever the mode is
+        if self.search_on {
+            let mut on = true;
+            if ui
+                .toggle_value(&mut on, "Identify all: on")
+                .on_hover_text(
+                    "Every carrier of the span is found, identified and decoded in the background, \
+                     whatever the mode is (its decodes are in the list). Click to stop. \
+                     The Wide search window shows the carriers.",
+                )
+                .clicked()
+            {
+                self.identify_all = Some(false);
+            }
+        }
     }
 
     /// The receivers of the mode say when they decode a voice call (`Receiver::voice_active`): DMR at this time.

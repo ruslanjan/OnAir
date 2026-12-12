@@ -164,7 +164,7 @@ impl RustyAirSdrApp {
             .on_hover_text("Find the carriers of the span, identify each one and decode it (the Wide search window)")
             .clicked()
         {
-            self.identify_all = true;
+            self.identify_all = Some(true);
             self.open_panel(SEARCH_PANEL);
             ui.close();
         }

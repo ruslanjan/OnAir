@@ -25,7 +25,7 @@ fn tick_at(p: &mut PassesPanel, now: f64) -> Requests {
         offset: 0.0,
         station: &st,
         identify: None,
-        identify_all: false,
+        identify_all: None,
         whole_span: false,
         follow_calls: false,
         muted: false,

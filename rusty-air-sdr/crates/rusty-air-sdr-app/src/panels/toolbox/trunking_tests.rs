@@ -56,7 +56,7 @@ fn radio_frame(p: &mut TrunkingPanel, snap: &Snapshot, decodes: &[Decode], cente
         offset: 0.0,
         station: &station,
         identify: None,
-        identify_all: false,
+        identify_all: None,
         whole_span: false,
         follow_calls: false,
         muted: false,

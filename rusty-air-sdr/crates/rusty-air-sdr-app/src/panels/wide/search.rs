@@ -17,6 +17,10 @@ use super::*;
 use rusty_air_sdr_wide::follow::{Carrier, Follower};
 use std::time::Instant;
 
+#[cfg(test)]
+#[path = "search_tests.rs"]
+mod tests;
+
 /// Whole span works for a mode with a narrow channel: the bank gives each
 /// carrier a receiver, and a wide mode fills the span with one channel.
 pub fn mode_supports_whole_span(mode: ModeId) -> bool {
@@ -89,9 +93,10 @@ impl Search {
 
     /// Whole span and Follow calls, each frame.
     fn sync(&mut self, cx: &mut PanelCtx<'_>) {
-        if cx.identify_all && !self.on {
-            self.on = true;
+        if let Some(on) = cx.identify_all {
+            self.on = on;
         }
+        cx.requests.search_on = Some(self.on);
         let forced = (cx.whole_span || cx.follow_calls) && mode_supports_whole_span(cx.mode);
         self.force = if forced {
             cx.mode.0.to_owned()
@@ -376,7 +381,7 @@ impl Panel for Search {
 
     fn save(&self) -> Option<String> {
         serde_json::to_string(&SearchSaved {
-            on: self.on,
+            on: false,
             cfg: self.cfg.clone(),
         })
         .ok()
@@ -384,7 +389,10 @@ impl Panel for Search {
 
     fn load(&mut self, saved: &str) {
         if let Ok(v) = serde_json::from_str::<SearchSaved>(saved) {
-            self.on = v.on;
+            // the search is not started again at launch: it decodes every
+            // carrier of the span in the background, which the user forgets
+            // (it came on with "Identify all signals" of the spectrum menu)
+            self.on = false;
             self.cfg = AutoConfig {
                 force: String::new(),
                 ..v.cfg

@@ -124,7 +124,7 @@ fn the_window_shows_the_announce_before_it_is_on() {
         offset: 0.0,
         station: &st,
         identify: None,
-        identify_all: false,
+        identify_all: None,
         whole_span: false,
         follow_calls: false,
         muted: false,
