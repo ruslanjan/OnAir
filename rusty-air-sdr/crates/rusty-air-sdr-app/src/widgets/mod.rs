@@ -51,6 +51,14 @@ pub const NOTHING_YET: &str = "Nothing here yet";
 
 /// A check box without visible text (the text is beside it, in a grid or a
 /// row), named for screen readers and tests.
+/// Says beside a locator field when its text is not a Maidenhead locator, so a typo is
+/// not dropped without a word. Empty text is fine (the field is optional).
+pub fn locator_note(ui: &mut egui::Ui, text: &str) {
+    if !text.trim().is_empty() && rusty_air_sdr_geo::locator::from_locator(text.trim()).is_none() {
+        ui.colored_label(egui::Color32::from_rgb(180, 60, 0), "Not a locator (like LO71ab)");
+    }
+}
+
 pub fn named_checkbox(ui: &mut egui::Ui, on: &mut bool, name: &str) -> egui::Response {
     let r = ui.checkbox(on, "");
     let (enabled, value) = (r.enabled(), *on);

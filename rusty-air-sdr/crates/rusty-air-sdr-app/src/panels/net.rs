@@ -241,6 +241,7 @@ impl Panel for NetPanel {
                 ui.add(egui::TextEdit::singleline(&mut k.call).desired_width(90.0)).labelled_by(name_lbl.id);
                 let name_lbl = ui.label("Locator");
                 ui.add(egui::TextEdit::singleline(&mut k.locator).desired_width(70.0)).labelled_by(name_lbl.id);
+                crate::widgets::locator_note(ui, &k.locator);
                 let name_lbl = ui.label("Antenna");
                 ui.add(egui::TextEdit::singleline(&mut k.antenna).desired_width(90.0)).labelled_by(name_lbl.id);
             });

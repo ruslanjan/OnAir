@@ -169,8 +169,10 @@ impl OperatePanel {
             }
             if self.s.qso.contest != 0 {
                 let hint = if self.s.qso.contest == 1 { "2B EMA" } else { "579 MA" };
-                ui.add(egui::TextEdit::singleline(&mut self.s.qso.my_exch).hint_text(hint).desired_width(90.0))
+                let r = ui
+                    .add(egui::TextEdit::singleline(&mut self.s.qso.my_exch).hint_text(hint).desired_width(90.0))
                     .on_hover_text("Your exchange: the sequence sends it instead of the grid and the report.");
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "My exchange"));
             }
         });
     }

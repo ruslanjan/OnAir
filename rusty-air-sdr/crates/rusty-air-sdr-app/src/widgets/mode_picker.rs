@@ -41,6 +41,7 @@ pub fn mode_picker(ui: &mut Ui, salt: &str, mode: &mut ModeId, search: &mut Stri
             ui.set_min_width(300.0);
             let r =
                 ui.add(egui::TextEdit::singleline(search).id_salt((salt, "search")).hint_text("Search modes").desired_width(f32::INFINITY));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search modes"));
             if search.is_empty() && !r.has_focus() {
                 r.request_focus();
             }
@@ -99,7 +100,8 @@ pub fn mode_tree(ui: &mut Ui, mode: &mut ModeId, search: &mut String) -> bool {
             .id_salt("mode-tree-search")
             .hint_text("search modes (FT8, LoRa, APRS, TETRA...)")
             .desired_width(f32::INFINITY),
-    );
+    )
+    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search modes"));
     let groups = matching(search, false);
     if groups.is_empty() {
         ui.weak("No mode matches");

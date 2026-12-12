@@ -73,7 +73,18 @@ fn unsafe_page(surface: &str) -> bool {
 
 /// The control is off limits on a real radio (whole words, any case).
 pub(super) fn control_skipped(label: &str) -> bool {
-    device().is_some() && unsafe_control(label)
+    device().is_some() && unsafe_control(label) && !is_mode_name(label)
+}
+
+/// A row of the mode list. Picking a mode only receives (TX pages are skipped
+/// whole, and the interlock in `hw_guard` stops any transmit or amp command
+/// below the UI), so a mode whose name holds "beacon", "PTT" or "key" is
+/// still clicked.
+fn is_mode_name(label: &str) -> bool {
+    rusty_air_sdr_modes::registry::by_group()
+        .into_iter()
+        .flat_map(|(_, v)| v)
+        .any(|d| d.info.name == label)
 }
 
 fn unsafe_control(label: &str) -> bool {
@@ -111,4 +122,12 @@ fn the_word_list_catches_the_dangerous_controls() {
         assert!(!unsafe_control(l), "{l}");
     }
     assert!(unsafe_page("panel:tx_studio") && !unsafe_page("panel:audio_output"));
+    // receive-only modes whose names hold a listed word stay clickable
+    let beacons = rusty_air_sdr_modes::registry::by_group()
+        .into_iter()
+        .flat_map(|(_, v)| v)
+        .filter(|d| unsafe_control(d.info.name))
+        .count();
+    assert!(beacons > 0, "the mode names no longer hold a listed word; drop this check");
+    assert!(!is_mode_name("RF amplifier (amp / preamp)") && !is_mode_name("Arm TX"));
 }

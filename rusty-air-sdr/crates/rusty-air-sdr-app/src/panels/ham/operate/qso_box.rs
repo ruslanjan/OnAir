@@ -115,7 +115,8 @@ impl OperatePanel {
         };
         let ft = tx_text(&expand_macro(&self.free_text, &vars));
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.free_text).hint_text("free text or a macro").desired_width(150.0));
+            ui.add(egui::TextEdit::singleline(&mut self.free_text).hint_text("free text or a macro").desired_width(150.0))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Free text"));
             let r = ui.add_enabled(can && !ft.is_empty(), egui::Button::new("Send next"));
             if r.clicked() {
                 self.choose(ft.clone(), now);

@@ -49,7 +49,8 @@ impl CallsPanel {
     pub fn ui(&mut self, ui: &mut Ui) {
         self.tick(SystemTime::now());
         ui.horizontal_wrapped(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.search).id_salt("calls-search").hint_text("Search").desired_width(160.0));
+            ui.add(egui::TextEdit::singleline(&mut self.search).id_salt("calls-search").hint_text("Search").desired_width(160.0))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search calls"));
             ui.checkbox(&mut self.only_active, "Active").on_hover_text("Show only the calls that are on the air now");
             ui.checkbox(&mut self.only_kept, "Kept").on_hover_text("Show only the calls marked Keep");
             let name = |s: Sort| match s {
@@ -57,11 +58,13 @@ impl CallsPanel {
                 Sort::Newest => "Newest",
                 Sort::Longest => "Longest",
             };
-            egui::ComboBox::from_id_salt("calls-sort").selected_text(name(self.sort)).show_ui(ui, |ui| {
+            let sort = egui::ComboBox::from_id_salt("calls-sort").selected_text(name(self.sort)).show_ui(ui, |ui| {
                 for s in [Sort::ActiveNewest, Sort::Newest, Sort::Longest] {
                     ui.selectable_value(&mut self.sort, s, name(s));
                 }
             });
+            // the box has no label of its own: name it for screen readers
+            sort.response.on_hover_text("Order of the calls").widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Sort"));
             if ui.add_enabled(!self.is_empty(), egui::Button::new("Export…")).on_hover_text("Save the shown calls as CSV").clicked() {
                 self.export();
             }

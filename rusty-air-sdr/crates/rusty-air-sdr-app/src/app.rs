@@ -483,6 +483,8 @@ mod audit_tests;
 #[cfg(test)]
 mod dock_tests;
 #[cfg(test)]
+mod flow_tests;
+#[cfg(test)]
 mod gain_tests;
 #[cfg(test)]
 mod mobile_tests;
