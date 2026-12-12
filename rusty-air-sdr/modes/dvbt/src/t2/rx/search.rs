@@ -42,18 +42,45 @@ impl T2Demod {
             plp_id: None,
             note: String::new(),
             l1_fails: 0,
+            narrow: None,
+            p1_count: 0,
+            p1_spacing: None,
+            last_p1_pos: None,
+            cp_frames: 0,
+            gi_seen: None,
+            gi_checked: None,
+            l1_ok: 0,
+            l1_failed: 0,
         }
     }
 
     pub fn reset(&mut self) {
-        let (fs, want) = (self.fs, self.want_plp);
+        let (fs, want, narrow) = (self.fs, self.want_plp, self.narrow);
         *self = T2Demod::new(fs);
         self.want_plp = want;
+        self.narrow = narrow;
+    }
+
+    /// The band the radio passes (Hz relative to the tuned frequency, low and high) when it is narrower than the
+    /// channel; None for the whole channel. A change between whole and partial starts the search again.
+    pub fn set_narrow(&mut self, vis: Option<(f64, f64)>) {
+        let was = self.narrow.is_some();
+        self.narrow = vis;
+        if was != vis.is_some() {
+            self.reset();
+        }
     }
 
     /// The data PLP to decode (None: the first).
     pub fn set_plp(&mut self, id: Option<u32>) {
         self.want_plp = id;
+    }
+
+    /// Partial band: a DVB-T2 signal is there. Three P1s in a row with the same fields, and the symbols after the
+    /// last two had a cyclic prefix at the FFT size the P1 gave (a narrow carrier can look like a P1; it has no
+    /// OFDM symbols after it).
+    pub fn narrow_found(&self) -> bool {
+        self.narrow.is_some() && self.p1_count >= 3 && self.cp_frames >= 2
     }
 
     /// True once an L1-pre was decoded (the signal is DVB-T2).
@@ -83,6 +110,13 @@ impl T2Demod {
             blocks_failed: self.blocks_failed,
             packets: self.packets,
             note: self.note.clone(),
+            p1_count: self.p1_count,
+            p1_spacing_s: self.p1_spacing.map(|v| v / self.fs),
+            s1_seen: self.p1.is_some_and(|p| p.s1_seen),
+            cp_frames: self.cp_frames,
+            gi_seen: self.gi_seen,
+            l1_ok: self.l1_ok,
+            l1_failed: self.l1_failed,
         }
     }
 
@@ -304,6 +338,9 @@ impl T2Demod {
     }
 
     pub(super) fn decode_p1(&mut self, d: i64, cfo_c: f64) -> Option<P1Info> {
+        if let Some(vis) = self.narrow {
+            return self.decode_p1_narrow(d, cfo_c, vis);
+        }
         let step = self.fs / P1_C as f64;
         let rnd = p1_randomiser();
         let bit = |bytes: &[u8], i: usize| ((bytes[i >> 3] >> (7 - (i & 7))) & 1) as f64;
@@ -366,6 +403,7 @@ impl T2Demod {
         (conf >= P1_MIN_CONF && s1 < 5).then_some(P1Info {
             pos: d,
             s1,
+            s1_seen: true,
             s2,
             cfo,
         })
@@ -373,6 +411,21 @@ impl T2Demod {
 
     pub(super) fn found_p1(&mut self, p: P1Info, tracked: bool) {
         self.scan_pos = p.pos + P1_LEN as i64;
+        // P1s in a row with the same fields, at most 2 s apart (a T2 frame is at most 250 ms)
+        let same = self.p1.is_some_and(|q| q.s1 == p.s1 && q.s2 == p.s2);
+        match self.last_p1_pos {
+            Some(l) if same && p.pos > l && ((p.pos - l) as f64) < 2.0 * self.fs => {
+                self.p1_count += 1;
+                let gap = (p.pos - l) as f64;
+                self.p1_spacing = Some(self.p1_spacing.map_or(gap, |s: f64| s.min(gap)));
+            }
+            _ => {
+                self.p1_count = 1;
+                self.p1_spacing = None;
+                self.cp_frames = 0;
+            }
+        }
+        self.last_p1_pos = Some(p.pos);
         let code = match p.s2 >> 1 {
             6 => 1,
             7 => 5,

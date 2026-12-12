@@ -68,15 +68,30 @@ impl DvbtDemod {
             n0: Vec::new(),
             fec: FecDecoder::new(),
             lp: false,
+            narrow: false,
+            pair_score: Vec::new(),
+            tps_ok_frames: 0,
+            tps_bad_frames: 0,
         }
     }
 
     pub fn reset(&mut self) {
         let fs = self.fs;
         let lp = self.lp;
+        let narrow = self.narrow;
         *self = DvbtDemod::new(fs);
         self.lp = lp;
+        self.narrow = narrow;
         self.fec.set_low_priority(lp);
+    }
+
+    /// Partial band: the radio passes only part of the channel. The channel centre is then searched over the whole
+    /// band and only the TPS is read. A change starts the search again.
+    pub fn set_narrow(&mut self, on: bool) {
+        if self.narrow != on {
+            self.narrow = on;
+            self.reset();
+        }
     }
 
     /// Hierarchical: decode the low-priority stream.
@@ -115,6 +130,8 @@ impl DvbtDemod {
             rs_failed: st.rs_failed,
             rs_corrected: st.rs_corrected,
             cell_id: self.cell_id,
+            tps_ok_frames: self.tps_ok_frames,
+            tps_bad_frames: self.tps_bad_frames,
         }
     }
 
@@ -286,8 +303,14 @@ impl DvbtDemod {
         self.back = (self.g / 4).min(24);
         self.fft = Some(Fft::new(self.n));
         self.fbuf = vec![Complex32::new(0.0, 0.0); self.n];
-        self.int_range = 20.max((55e3 / (self.fs / self.n as f64)).ceil() as i64);
+        self.int_range = if self.narrow {
+            // the tuned frequency may be anywhere in the channel: every distinct shift
+            (self.n / 2 - 1) as i64
+        } else {
+            20.max((55e3 / (self.fs / self.n as f64)).ceil() as i64)
+        };
         self.int_score = vec![0.0; (2 * self.int_range + 1) as usize];
+        self.pair_score = vec![0.0; (2 * self.int_range + 1) as usize];
         self.int_syms = 0;
         self.int_locked = false;
         self.int_shift = 0;

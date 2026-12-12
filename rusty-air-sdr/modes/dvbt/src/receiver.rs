@@ -65,6 +65,17 @@ pub struct DvbCore {
     pub unlocked_for: f64,
     /// Decodes made here (not by the front end).
     pub own_decodes: u64,
+    /// The input's spectrum, to see whether the radio passes the whole channel.
+    probe: BandMeter,
+    /// The band the radio passes (Hz, low and high) when it is narrower than the channel.
+    narrow: Option<(f64, f64)>,
+    /// The last passband measurement and how many in a row agreed with it.
+    narrow_vote: (Option<(f64, f64)>, u8),
+    probe_since: f64,
+    /// Width within 6 dB of the band the radio passes (Hz).
+    narrow_seen: f64,
+    /// The first passband measurement is in: whole channel or partial band is known.
+    band_known: bool,
 }
 
 impl T2Demod {
@@ -390,3 +401,4 @@ pub fn tv_auto_generator() -> Box<dyn Generator> {
 }
 
 mod dvb_core;
+mod narrow;

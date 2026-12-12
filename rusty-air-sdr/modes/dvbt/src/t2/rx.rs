@@ -53,6 +53,17 @@ pub struct T2Status {
     pub blocks_failed: u64,
     pub packets: u64,
     pub note: String,
+    /// Partial band: the P1s decoded in a row with the same S1 / S2, and their spacing (seconds, the frame length).
+    pub p1_count: u32,
+    pub p1_spacing_s: Option<f64>,
+    /// False when the S1 field was not in the band the radio passes.
+    pub s1_seen: bool,
+    /// Partial band: frames in a row whose P1 was followed by symbols with a cyclic prefix at the FFT size P1 gives;
+    /// the guard interval last measured from them; L1-pre decoded and failed (frames).
+    pub cp_frames: u32,
+    pub gi_seen: Option<u8>,
+    pub l1_ok: u64,
+    pub l1_failed: u64,
 }
 
 struct Collect<'a>(&'a mut Vec<FecOut>, &'a mut u64);
@@ -71,6 +82,8 @@ impl TsSink for Collect<'_> {
 struct P1Info {
     pos: i64,
     s1: u8,
+    /// False when no S1 carrier was in the band the radio passes (S1 read as SISO).
+    s1_seen: bool,
     s2: u8,
     cfo: f64,
 }
@@ -126,6 +139,17 @@ pub struct T2Demod {
     plp_id: Option<u32>,
     note: String,
     l1_fails: usize,
+    /// The band the radio passes (Hz relative to the tuned frequency) when it is narrower than the channel.
+    narrow: Option<(f64, f64)>,
+    p1_count: u32,
+    p1_spacing: Option<f64>,
+    last_p1_pos: Option<i64>,
+    cp_frames: u32,
+    gi_seen: Option<u8>,
+    /// The P1 whose guard interval was checked last (partial band: every frame is checked).
+    gi_checked: Option<f64>,
+    l1_ok: u64,
+    l1_failed: u64,
 }
 
 fn wrap_pi(v: f64) -> f64 {
@@ -197,4 +221,5 @@ fn local_linear(o: &[(usize, Complex32)], s: usize, half: usize) -> Complex32 {
 
 mod data_symbols;
 mod decode_l1;
+mod narrow;
 mod search;
