@@ -24,8 +24,8 @@ use crate::carrierfind::{CarrierCfg, CarrierFinder};
 use crate::channel::{ChannelPath, Source};
 use crate::sigid;
 use rusty_air_sdr_core::{Complex32, Hz, ModeId};
-use std::sync::mpsc;
 
+mod ident;
 mod pick;
 
 use pick::{BlockRegions, choose, wide_identity};
@@ -139,7 +139,7 @@ struct Entry {
     buf: Vec<Complex32>,
     /// The identification of `buf`, running on a thread of its own: its
     /// decoders take ~0.1 s, too long for the wide worker's block.
-    job: Option<mpsc::Receiver<sigid::IdResult>>,
+    job: Option<ident::Job>,
 }
 
 /// The automatic search (see the module text).
@@ -155,8 +155,7 @@ pub struct Auto {
     /// that comes back there gets its receiver at once (a trunked system
     /// keys a carrier only for the call, and the call must not wait).
     learned: Vec<(Hz, ModeId)>,
-    /// Wait for each identification in `process` (tests that feed samples
-    /// faster than real time).
+    /// Wait for each identification ([`Auto::wait_for_identification`]).
     wait_ident: bool,
 }
 
@@ -422,18 +421,10 @@ impl Auto {
                     e.path = Some(ChannelPath::new(Source::Direct, rate, hz, out));
                     e.buf.clear();
                 }
-                let r = match e.job.as_ref().map(|j| j.try_recv()) {
-                    Some(Ok(r)) => {
-                        e.job = None;
-                        r
-                    }
-                    Some(Err(mpsc::TryRecvError::Empty)) => continue,
-                    Some(Err(mpsc::TryRecvError::Disconnected)) => {
-                        // the thread died: try again
-                        e.job = None;
-                        continue;
-                    }
-                    None => {
+                let r = match ident::poll(&mut e.job) {
+                    ident::Poll::Ready(r) => r,
+                    ident::Poll::Busy => continue,
+                    ident::Poll::Idle => {
                         let Some(p) = e.path.as_mut() else {
                             continue;
                         };
@@ -445,37 +436,14 @@ impl Auto {
                         if (e.buf.len() as f64) < self.cfg.ident_sec * out {
                             continue;
                         }
-                        // named as "Tuned channel" names it: the decoders of the
-                        // best candidates prove it (DMR and P25 have the same
-                        // 4FSK; without them DMR came out "P25 Phase 1")
-                        let buf = std::mem::take(&mut e.buf);
                         e.path = None;
-                        let (tx, rx) = mpsc::channel();
-                        let spawned = std::thread::Builder::new()
-                            .name("rusty-air-sdr-wide-id".into())
-                            .spawn(move || {
-                                let o = sigid::Options {
-                                    rf_hz: abs,
-                                    lo_hz: 0.0,
-                                    hi_hz: 0.0,
-                                };
-                                let _ = tx.send(sigid::identify_verified(
-                                    &buf,
-                                    out,
-                                    &o,
-                                    sigid::MAX_TRIES,
-                                ));
-                            });
-                        if spawned.is_err() {
-                            continue;
-                        }
-                        if !self.wait_ident {
-                            e.job = Some(rx);
-                            continue;
-                        }
-                        match rx.recv() {
+                        let buf = std::mem::take(&mut e.buf);
+                        match ident::start(buf, out, abs, self.wait_ident) {
                             Ok(r) => r,
-                            Err(_) => continue,
+                            Err(job) => {
+                                e.job = job;
+                                continue;
+                            }
                         }
                     }
                 };
