@@ -263,6 +263,8 @@ pub struct TvAutoReceiver {
     plan: Option<Vec<usize>>,
     reported: bool,
     since: f64,
+    /// On a partial band the other channel widths were put in the plan.
+    narrow_plan: bool,
 }
 
 /// Seconds of spectrum before the first guess of the channel bandwidth.
@@ -279,6 +281,7 @@ impl TvAutoReceiver {
             plan: None,
             reported: false,
             since: 0.0,
+            narrow_plan: false,
         }
     }
 
@@ -302,11 +305,17 @@ impl TvAutoReceiver {
         }
         self.reported = true;
         self.core.own_decodes += 1;
-        let bw = self
+        let mut bw = self
             .measured
             .map_or("no signal above the noise".to_owned(), |b| {
                 format!("occupied bandwidth {:.2} MHz", b / 1e6)
             });
+        if self.core.narrow().is_some() {
+            bw += &format!(
+                " (the radio passes only {:.1} MHz: a TV channel is 6 to 8 MHz wide)",
+                self.core.seen_mhz()
+            );
+        }
         out.decodes.push(
             Decode::new(TV_AUTO, format!("Not recognised as DVB-T or DVB-T2: {bw}"))
                 .field("recognised", false)

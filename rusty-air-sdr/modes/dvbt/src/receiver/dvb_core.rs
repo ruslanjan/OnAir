@@ -138,7 +138,7 @@ impl DvbCore {
             }
         }
         let d = self.describe();
-        if self.band_known && !d.is_empty() && d != self.announced {
+        if self.band_known && self.ready_to_announce() && !d.is_empty() && d != self.announced {
             self.announced = d.clone();
             out.decodes.push(self.signal_decode(&d));
             self.own_decodes += 1;
@@ -178,7 +178,11 @@ impl DvbCore {
         if self.which == Some(false) || self.t.locked() {
             let s = self.t.status();
             if let Some(p) = s.params {
-                return dvbt_name(&p);
+                // on a partial band the cell id is one of the few things there is to tell
+                return match s.cell_id.filter(|_| self.narrow.is_some()) {
+                    Some(c) => format!("{}, cell id {c}", dvbt_name(&p)),
+                    None => dvbt_name(&p),
+                };
             }
         }
         String::new()
@@ -389,12 +393,24 @@ impl Receiver for TvAutoReceiver {
             self.plan = Some(plan);
             return;
         }
-        if self.since < TRY_SECONDS {
+        // a partial band needs longer: the band is measured first, and a P1 is believed after three frames
+        let try_for = if self.core.narrow().is_some() { 2.0 * TRY_SECONDS } else { TRY_SECONDS };
+        if self.since < try_for {
             return;
         }
         self.since = MEASURE_SECONDS;
+        let narrow = self.core.narrow().is_some();
+        let cur = self.core.bandwidth();
         let next = match (&mut self.plan, guess) {
             (Some(p), Some(_)) if !p.is_empty() => Some(p.remove(0)),
+            (Some(p), None) if narrow => {
+                // a partial band tells nothing of the channel width: try the others once
+                if !self.narrow_plan {
+                    self.narrow_plan = true;
+                    *p = [0, 1, 2].into_iter().filter(|&b| b != cur).collect();
+                }
+                (!p.is_empty()).then(|| p.remove(0))
+            }
             _ => None,
         };
         match next {
@@ -428,6 +444,7 @@ impl Receiver for TvAutoReceiver {
         self.measured = None;
         self.plan = None;
         self.reported = false;
+        self.narrow_plan = false;
         self.since = 0.0;
     }
 

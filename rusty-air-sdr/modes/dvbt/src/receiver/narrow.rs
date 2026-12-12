@@ -10,7 +10,7 @@
 use super::*;
 
 /// Seconds between passband measurements.
-const PROBE_SECONDS: f64 = 0.25;
+const PROBE_SECONDS: f64 = 0.1;
 /// A bin this far (power ratio) below the strongest bins holds nothing: the radio's band ends there.
 const EMPTY_RATIO: f64 = 1e-5;
 /// Bins within this ratio (-25 dB) of the strongest are in the band the radio passes.
@@ -112,7 +112,8 @@ impl DvbCore {
         }
     }
 
-    fn seen_mhz(&self) -> f64 {
+    /// The width (MHz, within 6 dB) of the band the radio passes on a partial band; 0 otherwise.
+    pub fn seen_mhz(&self) -> f64 {
         if self.narrow.is_some() { self.narrow_seen / 1e6 } else { 0.0 }
     }
 
@@ -129,6 +130,12 @@ impl DvbCore {
         } else {
             None
         }
+    }
+
+    /// On a partial band a DVB-T signal is announced after three good TPS blocks, so that its cell id (half of it in
+    /// each of two frames) is in the first decode.
+    pub(super) fn ready_to_announce(&self) -> bool {
+        self.narrow.is_none() || !self.t.locked() || self.t.status().tps_ok_frames >= 3
     }
 
     /// Partial-band DVB-T2 with P1 only: what P1 and the cyclic prefix say.
@@ -152,7 +159,7 @@ impl DvbCore {
             .field("partial_band", true)
             .field("seen_mhz", (self.seen_mhz() * 100.0).round() / 100.0);
         if let Some(o) = self.channel_offset() {
-            dec = dec.field("channel_offset_hz", o.round());
+            dec = dec.field("channel_offset_hz", o.round() + 0.0);
         }
         if self.which == Some(true) {
             let s = self.t2.status();
@@ -207,14 +214,14 @@ impl DvbCore {
         }
         if self.t.locked() {
             let s = self.t.status();
-            let cell = s.cell_id.map_or(String::new(), |c| format!(", cell id {c}"));
             return format!(
-                "{}{cell} | TPS {} ok, {} failed{off} | {head}",
+                "{} | TPS {} ok, {} failed{off} | {head}",
                 self.describe(),
                 s.tps_ok_frames,
                 s.tps_bad_frames
             );
         }
-        format!("{base}{off} | {head}")
+        let _ = base;
+        format!("searching for DVB-T2 / DVB-T | {head}")
     }
 }
