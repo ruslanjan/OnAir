@@ -45,17 +45,48 @@ impl OpenRequest {
 /// Highest rate asked of an RTL-SDR (USB or rtl_tcp).
 pub const RTL_MAX_RATE: f64 = 3_200_000.0;
 
+/// Highest rate an RTL-SDR is set to for a mode that wants more: 2.4 MS/s is
+/// the fastest rate the dongles give without dropping samples on USB.
+pub const RTL_WIDE_RATE: f64 = 2_400_000.0;
+
 /// The rate to ask of a radio: the rate chosen ("Auto": the mode's
-/// `source_rate`) times the decimation in RustyAirSDR, at most what an RTL-SDR
-/// gives.
+/// `source_rate`) times the decimation in RustyAirSDR. An RTL-SDR only takes
+/// 225 001..300 000 and 900 001..3 200 000 S/s, so its rate is moved into
+/// those ranges ([`fit_rtl_rate`]); the engine resamples to the mode's rate.
 pub fn wanted_rate(kind: &SourceKind, mode: ModeId, chosen: Option<f64>, decim: u32) -> f64 {
     let base = chosen
         .filter(|r| r.is_finite() && *r > 0.0)
         .unwrap_or_else(|| source_rate(mode));
     let r = base * f64::from(decim.max(1));
     match kind {
-        SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. } if decim > 1 => r.min(RTL_MAX_RATE),
+        SourceKind::RtlTcp { .. } | SourceKind::RtlUsb { .. } => fit_rtl_rate(
+            r,
+            if decim > 1 {
+                RTL_MAX_RATE
+            } else {
+                RTL_WIDE_RATE
+            },
+        ),
         _ => r,
+    }
+}
+
+/// The nearest rate to `r` that an RTL-SDR takes, at most `max`: below the
+/// low band 240 kS/s, in the gap between the bands 960 kS/s, above `max`
+/// `max`. A rate it takes is kept.
+pub fn fit_rtl_rate(r: f64, max: f64) -> f64 {
+    if !(r.is_finite() && r > 0.0) {
+        RTL_WIDE_RATE
+    } else if r <= 225_000.0 {
+        240_000.0
+    } else if r <= 300_000.0 {
+        r
+    } else if r <= 900_000.0 {
+        960_000.0
+    } else if r > max.min(RTL_MAX_RATE) {
+        max.min(RTL_MAX_RATE)
+    } else {
+        r
     }
 }
 
@@ -121,7 +152,9 @@ pub struct AudioResampler {
 impl AudioResampler {
     pub fn new(out_rate: u32) -> AudioResampler {
         let out_rate = out_rate.max(1);
-        let r = || rusty_air_sdr_dsp::AudioResampler::adjustable(f64::from(out_rate), f64::from(out_rate));
+        let r = || {
+            rusty_air_sdr_dsp::AudioResampler::adjustable(f64::from(out_rate), f64::from(out_rate))
+        };
         AudioResampler {
             out_rate,
             in_rate: 0,
@@ -245,7 +278,8 @@ mod tests {
 
     #[test]
     fn files_open_through_rusty_air_sdr_source() {
-        let dir = std::env::temp_dir().join(format!("rusty-air-sdr-engine-src-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("rusty-air-sdr-engine-src-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("t.cu8");
         std::fs::write(&p, [255u8, 0, 128, 128, 0, 255]).unwrap();
@@ -288,6 +322,46 @@ mod tests {
         assert_eq!(wanted_rate(&usb, ModeId("adsb"), None, 1), 2e6);
         assert_eq!(wanted_rate(&usb, ModeId("adsb"), Some(1.024e6), 2), 2.048e6);
         assert_eq!(wanted_rate(&usb, ModeId("adsb"), None, 4), RTL_MAX_RATE);
+    }
+
+    #[test]
+    fn an_rtl_sdr_is_never_asked_a_rate_it_refuses() {
+        let usable =
+            |r: f64| (225_001.0..=300_000.0).contains(&r) || (900_001.0..=3_200_000.0).contains(&r);
+        let tcp = SourceKind::RtlTcp {
+            host: "x".into(),
+            port: 1,
+        };
+        for kind in [SourceKind::RtlUsb { index: 0 }, tcp] {
+            for d in registry::all() {
+                for decim in [1, 2, 8] {
+                    let r = wanted_rate(&kind, d.info.id, None, decim);
+                    assert!(usable(r), "{} x{decim}: {r}", d.info.id);
+                }
+            }
+            for chosen in [48e3, 250e3, 500e3, 1.024e6, 9e6] {
+                assert!(usable(wanted_rate(&kind, ModeId("adsb"), Some(chosen), 1)));
+            }
+        }
+        let usb = SourceKind::RtlUsb { index: 0 };
+        // the ATSC rate of the report, DVB, a sound-card meter, eLoran
+        assert_eq!(wanted_rate(&usb, ModeId("atsc"), None, 1), RTL_WIDE_RATE);
+        assert_eq!(wanted_rate(&usb, ModeId("dvb"), None, 1), RTL_WIDE_RATE);
+        assert_eq!(wanted_rate(&usb, ModeId("sinad"), None, 1), 240_000.0);
+        assert_eq!(wanted_rate(&usb, ModeId("eloran"), None, 1), 960_000.0);
+        assert_eq!(
+            wanted_rate(&usb, ModeId("mpt1327_trunking"), None, 1),
+            240_000.0
+        );
+        // other radios get the mode's rate
+        let dev = SourceKind::Device {
+            driver: "hackrf".into(),
+            args: String::new(),
+        };
+        assert_eq!(
+            wanted_rate(&dev, ModeId("atsc"), None, 1),
+            source_rate(ModeId("atsc"))
+        );
     }
 
     #[test]
