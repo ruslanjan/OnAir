@@ -12,6 +12,7 @@
 //! spectrum and waterfall in the middle, and the status bar (`status`).
 
 mod central;
+mod no_signal;
 mod docking;
 mod docking_menu;
 mod lessons;

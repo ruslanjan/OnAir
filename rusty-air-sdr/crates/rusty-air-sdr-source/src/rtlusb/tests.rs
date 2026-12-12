@@ -255,3 +255,24 @@ fn android_filter_has_every_dongle() {
         assert!(xml.contains(&entry), "{name} ({vid:04x}:{pid:04x}) is not in android/res/xml/usb_device_filter.xml");
     }
 }
+
+#[test]
+fn transfers_hold_about_10_ms_at_any_rate() {
+    let plan = |rate: u32| source::transfer_plan(&RtlUsbConfig { sample_rate: rate, ..RtlUsbConfig::default() });
+    // 2.4 MS/s: the default (49 152 bytes, 10 ms; 15 queued)
+    assert_eq!(plan(2_400_000), (15, 3 * 32 * 512));
+    // 3.2 MS/s: more transfers, so the queue holds the same time
+    assert_eq!(plan(3_200_000), (20, 3 * 32 * 512));
+    // 240 kS/s (MPT1327 and other narrow modes): 5 632 bytes are 11.7 ms, not 102 ms
+    let (n, size) = plan(240_000);
+    assert_eq!(size, 5632);
+    assert!(n >= 13 && n <= 64, "{n}");
+    // the queue keeps about the same time as at 2.4 MS/s
+    assert!(n as f64 * size as f64 / 480_000.0 >= 0.15, "{n}");
+    for rate in [225_001, 300_000, 900_001, 1_024_000, 2_048_000] {
+        let (n, size) = plan(rate);
+        assert!(size % 512 == 0 && size > 0 && size <= 49_152, "{rate}");
+        assert!(size as f64 / (2.0 * rate as f64) <= 0.0125, "{rate}: {size}");
+        assert!((1..=64).contains(&n), "{rate}: {n}");
+    }
+}

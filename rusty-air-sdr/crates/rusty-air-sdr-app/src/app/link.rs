@@ -265,6 +265,7 @@ impl RustyAirSdrApp {
                 self.sent.offset = Some(snap.offset);
             }
             self.snap = snap;
+            self.keep_channel_in_band();
             let d = self.engine.take_decodes(DECODES_PER_FRAME);
             let t = self.engine.take_text(TEXT_PER_FRAME);
             self.frame_decodes.clear();
@@ -284,5 +285,48 @@ impl RustyAirSdrApp {
             // the engine failed just now: show it as stopped
             self.snap = Arc::new(Snapshot::default());
         }
+    }
+
+    /// The radio changed its rate (a mode with another `source_rate`: 2.4
+    /// MS/s to the 240 kS/s of MPT1327 or TETRA DMO) and the channel is now
+    /// outside the band: the radio goes to the channel, so the channel, the
+    /// signal and the view stay where they were.
+    fn keep_channel_in_band(&mut self) {
+        let rate = self.snap.sample_rate;
+        if !(rate > 0.0 && rate.is_finite()) || rate == self.extras.seen_rate {
+            return;
+        }
+        let first = self.extras.seen_rate == 0.0;
+        self.extras.seen_rate = rate;
+        if first || !self.snap.running || !self.can_retune() {
+            return;
+        }
+        if let Some((center, offset)) = recenter_for_rate(self.s.center, self.s.offset, rate) {
+            (self.s.center, self.s.offset) = (center, offset);
+            self.followed_offset = None;
+        }
+    }
+}
+
+/// The centre and offset that keep the channel `center + offset` inside a
+/// band of `rate` (inside [`INSIDE_FRAC`] of it, as a click on the
+/// spectrum), or None when it is inside already.
+pub(super) fn recenter_for_rate(center: f64, offset: f64, rate: f64) -> Option<(f64, f64)> {
+    use crate::widgets::spectrum::INSIDE_FRAC;
+    (offset.abs() >= rate * INSIDE_FRAC && center + offset > 0.0).then_some((center + offset, 0.0))
+}
+
+#[cfg(test)]
+mod rate_tests {
+    use super::recenter_for_rate;
+
+    #[test]
+    fn a_narrower_band_keeps_the_channel() {
+        // 2.4 MS/s at 427.75 MHz, channel at 428.85; MPT1327 asks 240 kS/s
+        assert_eq!(recenter_for_rate(427.75e6, 1.1e6, 240e3), Some((428.85e6, 0.0)));
+        // a channel that still fits stays where it is
+        assert_eq!(recenter_for_rate(428.829e6, 21e3, 240e3), None);
+        assert_eq!(recenter_for_rate(427.75e6, -100e3, 2.4e6), None);
+        assert_eq!(recenter_for_rate(427.75e6, -110e3, 240e3), Some((427.64e6, 0.0)));
     }
 }

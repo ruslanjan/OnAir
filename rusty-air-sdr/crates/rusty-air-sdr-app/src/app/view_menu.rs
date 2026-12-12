@@ -29,6 +29,8 @@ pub(super) struct Extras {
     pub quit_ok: bool,
     pub lessons: super::lessons::LessonsUi,
     pub touch_applied: Option<(bool, bool)>,
+    /// The sample rate of the last snapshot (`RustyAirSdrApp::keep_channel_in_band`).
+    pub seen_rate: f64,
 }
 
 /// A command that a menu, a key or the command palette can run.
