@@ -21,6 +21,9 @@ log.workspace = true
 [dev-dependencies]
 # The tests use modes of all groups.
 rusty-air-sdr-modes = { workspace = true, features = ["all"] }
+# examples/sweep_id.rs: a live test on a real radio
+rusty-air-sdr-sdr.workspace = true
+rusty-air-sdr-source.workspace = true
 
 [lints]
 workspace = true

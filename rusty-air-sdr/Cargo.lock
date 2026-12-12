@@ -5013,6 +5013,8 @@ dependencies = [
  "rusty-air-sdr-dsp",
  "rusty-air-sdr-engine",
  "rusty-air-sdr-modes",
+ "rusty-air-sdr-sdr",
+ "rusty-air-sdr-source",
  "serde",
  "serde_json",
 ]

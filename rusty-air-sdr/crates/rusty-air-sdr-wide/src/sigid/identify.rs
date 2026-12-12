@@ -231,6 +231,10 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
         }
     }
     // ---- classification
+    // a plain carrier is narrower than 400 Hz, or than the few bins that
+    // sig_w is at least (a 30 kHz region has 94 Hz bins: a pure tone read
+    // "GMSK / MSK, 469 Hz wide")
+    let carrier_w = 400.0f64.max(6.0 * sp.bin_hz);
     let mut syms: Vec<f64> = Vec::new();
     let mut mid = 0.0;
     let const_env = f.env_kurt < 1.12;
@@ -244,7 +248,7 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
         f.module = Mod::Pi4Dqpsk;
         f.sym_rate = snap(sigs, rs);
         f.sym_line_db = db;
-    } else if sig_w < 400.0 && f.carrier_db > 15.0 {
+    } else if sig_w < carrier_w && f.carrier_db > 15.0 {
         f.module = Mod::Carrier;
     } else if f.env_kurt > 1.6 {
         if f.env_kurt < 3.5 && ofdm_test(&w, f) {
@@ -370,7 +374,7 @@ pub(super) fn identify_impl(x: &[Complex32], fs: f64, o: &Options) -> IdResult {
                 }
             }
             if f.module == Mod::Unknown && !(f.line_db[1] > 14.0) {
-                f.module = if f.carrier_db > 25.0 && sig_w < 400.0 {
+                f.module = if f.carrier_db > 25.0 && sig_w < carrier_w {
                     Mod::Carrier
                 } else {
                     Mod::Fm

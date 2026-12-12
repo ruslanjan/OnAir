@@ -20,10 +20,12 @@ use super::*;
 /// The reference clocks of common radios, Hz, and who uses them.
 const CLOCKS: &[(f64, &str)] = &[
     (28.8e6, "RTL-SDR"),
+    // before 24/25/26 MHz: a HackRF showed spurs at 130, 140, 150, 390,
+    // 420, 870 MHz ... (130 is also 5 x 26 MHz)
+    (10e6, "HackRF"),
     (24e6, "SDRplay"),
     (25e6, "Airspy"),
     (26e6, "a 26 MHz TCXO"),
-    (10e6, "HackRF"),
 ];
 
 /// How far a clock harmonic may lie from n x the clock (the radio's own
@@ -31,10 +33,36 @@ const CLOCKS: &[(f64, &str)] = &[
 /// frequency correction set in the app moves it a little).
 const CLOCK_PPM: f64 = 3.0;
 
+/// The lowest rate a region is brought to (the narrow receivers that its
+/// decoders need take up to 4x the rate they are fed).
+const NARROW_RATE: f64 = 96e3;
+
 /// Name the signal between `lo_hz` and `hi_hz` (from the samples' centre,
 /// `rf_hz`; lo == hi: the strongest), with the decoders of the best
 /// candidates as proof.
 pub fn identify_region(x: &[Complex32], fs: f64, rf_hz: f64, lo_hz: f64, hi_hz: f64) -> IdResult {
+    // a narrow region of a wide span: brought to baseband first. The
+    // identifier and its decoders keep 4 Mi samples, 0.4 s at the 10 MS/s
+    // of a HackRF: a 2 s capture was cut to that, narrow carriers came out
+    // "too short a capture" and the decoders read nothing
+    let c = 0.5 * (lo_hz + hi_hz);
+    let out = (3.0 * (hi_hz - lo_hz)).max(NARROW_RATE);
+    if hi_hz > lo_hz && out <= 0.5 * fs {
+        let mut m = Vec::new();
+        rusty_air_sdr_dsp::Mixer::new(fs, -c).process(x, &mut m);
+        let mut y = Vec::new();
+        rusty_air_sdr_dsp::Resampler::new(fs, out).process(&m, &mut y);
+        let o = Options {
+            rf_hz: rf_hz + c,
+            lo_hz: lo_hz - c,
+            hi_hz: hi_hz - c,
+        };
+        let mut r = identify_verified(&y, out, &o, MAX_TRIES);
+        // from the span's centre again (the centre spike is found there)
+        r.f.centre_hz += c;
+        explain_carrier(&mut r, fs);
+        return r;
+    }
     let o = Options {
         rf_hz,
         lo_hz,
@@ -93,7 +121,14 @@ pub fn identify_all(
 /// below it.
 fn explain_carrier(r: &mut IdResult, fs: f64) {
     let f = &r.f;
-    if !f.valid || f.module != Mod::Carrier || f.obw_hz > 2000.0 {
+    // a spur with some phase noise on it is not always measured as a plain
+    // carrier (a HackRF's 410, 430, 450, 470 MHz read "GMSK / MSK, 469 Hz
+    // wide", its 150 MHz pi/4-DQPSK): narrow, steady and decoded by
+    // nothing counts too, but on a clock harmonic only within 1 ppm
+    let plain = f.module == Mod::Carrier;
+    let decoded = r.cands.iter().any(|c| c.decodes.is_some_and(|n| n > 0));
+    let steady = f.obw_hz <= 1000.0 && f.duty >= 0.97 && !decoded;
+    if !f.valid || f.obw_hz > 2000.0 || !(plain || steady) {
         return;
     }
     let (name, evidence) = if f.centre_hz.abs() <= (fs / 4096.0).max(50.0) {
@@ -108,7 +143,9 @@ fn explain_carrier(r: &mut IdResult, fs: f64) {
                     .into(),
             ],
         )
-    } else if let Some((n, clock, who, ppm)) = clock_harmonic(f.rf_hz) {
+    } else if let Some((n, clock, who, ppm)) =
+        clock_harmonic(f.rf_hz).filter(|h| plain || h.3.abs() <= 1.0)
+    {
         (
             format!("Radio clock spur ({n} x {} MHz)", clock / 1e6),
             vec![
@@ -239,5 +276,35 @@ mod tests {
         let regs = find_regions(&x, fs, 12, 8.0);
         assert!(regs.len() >= 4, "{regs:?}");
         assert!(regs.iter().all(|r| r.bw_hz < 50e3), "{regs:?}");
+    }
+
+    #[test]
+    fn hackrf_spurs_in_a_10_msps_span_are_named_as_the_radio() {
+        // a 2 s capture at 10 MS/s: the centre spike (blank before: the
+        // capture was cut to 0.4 s) and a 13 x 10 MHz spur with phase
+        // noise on it (read "GMSK / MSK" before)
+        let fs = 10e6;
+        let mut x = noise(20_000_000, 0.02, 7);
+        tone(&mut x, fs, 0.0, 0.3);
+        let mut ph = 0.0f64;
+        let mut seed = 99u64;
+        for (i, v) in x.iter_mut().enumerate() {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            ph += ((seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5) * 0.004;
+            let a = 2.0 * PI * -1e6 * i as f64 / fs + ph;
+            *v += Complex32::new(0.04 * a.cos() as f32, 0.04 * a.sin() as f32);
+        }
+        let rf = 131e6;
+        let all = identify_all(&x, fs, rf, 12, |_| true);
+        let name = |hz: f64| {
+            all.iter()
+                .find(|(r, _)| (r.centre_hz - hz).abs() < 5e3)
+                .and_then(|(_, r)| r.cands.first().map(|c| c.name.clone()))
+                .unwrap_or_default()
+        };
+        assert!(name(0.0).contains("DC offset"), "{}", name(0.0));
+        assert!(name(-1e6).contains("13 x 10 MHz"), "{}", name(-1e6));
     }
 }
