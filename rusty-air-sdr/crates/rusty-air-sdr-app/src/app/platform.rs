@@ -108,7 +108,7 @@ impl RustyAirSdrApp {
                 offset: self.s.offset,
                 station: &self.s.station,
                 identify: None,
-                identify_all: false,
+                identify_all: None,
                 whole_span: self.s.whole_span,
                 follow_calls: self.s.follow_calls,
                 source: self.sent.source.as_ref(),
@@ -145,7 +145,7 @@ impl RustyAirSdrApp {
                 identify: None,
                 source: self.sent.source.as_ref(),
                 new_memories: &[],
-                identify_all: false,
+                identify_all: None,
                 whole_span: self.s.whole_span,
                 follow_calls: self.s.follow_calls,
                 requests: &mut req,
@@ -201,6 +201,9 @@ impl RustyAirSdrApp {
     /// Do what the panels asked for.
     pub(super) fn apply_requests(&mut self, req: Requests) {
         crate::panels::iq_request::post(req.record_iq);
+        if let Some(on) = req.search_on {
+            self.search_on = on;
+        }
         for id in req.open {
             self.open_panel(id);
         }

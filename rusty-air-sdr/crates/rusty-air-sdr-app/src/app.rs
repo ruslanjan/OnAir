@@ -200,8 +200,11 @@ pub struct RustyAirSdrApp {
     menu_freq: Option<Hz>,
     /// A region to identify (Hz from the centre), for the identifier panel.
     identify: Option<(Hz, Hz)>,
-    /// The user asked to identify all the signals of the span (the search panel takes it).
-    identify_all: bool,
+    /// The user asked to identify all the signals of the span (`Some(true)`) or to stop that
+    /// (`Some(false)`, the switch above the spectrum); the search panel takes it.
+    identify_all: Option<bool>,
+    /// The search panel's last report: it finds, identifies and decodes every carrier of the span.
+    search_on: bool,
     /// The user's speech codec plug-ins (installed for the voice modes at start) and Help > Voice codecs.
     codecs: Arc<rusty_air_sdr_codecs::Codecs>,
     codecs_window: crate::widgets::codecs::CodecsWindow,
@@ -310,7 +313,8 @@ impl RustyAirSdrApp {
             repaint_tap: false,
             menu_freq: None,
             identify: None,
-            identify_all: false,
+            identify_all: None,
+            search_on: false,
             codecs,
             codecs_window: Default::default(),
             waterfall_center: None,

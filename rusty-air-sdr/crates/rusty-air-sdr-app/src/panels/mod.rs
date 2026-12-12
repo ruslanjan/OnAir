@@ -194,6 +194,9 @@ pub struct Requests {
     /// Start (`Some(true)`) or stop (`Some(false)`) the IQ recording of the
     /// recorder (Recorder panel, its format and folder). See `iq_request`.
     pub record_iq: Option<bool>,
+    /// The search panel says each frame if it finds, identifies and decodes
+    /// the carriers of the span (the switch above the spectrum shows it).
+    pub search_on: Option<bool>,
 }
 
 /// A frequency that a panel asks to keep in the memories.
@@ -230,8 +233,9 @@ pub struct PanelCtx<'a> {
     /// (low and high edge, Hz from the centre). The identifier panel takes it.
     pub identify: Option<(Hz, Hz)>,
     /// The user asked on the spectrum to identify all the signals of the
-    /// span. The search panel takes it.
-    pub identify_all: bool,
+    /// span (`Some(true)`), or to stop that (`Some(false)`, the switch above
+    /// the spectrum). The search panel takes it.
+    pub identify_all: Option<bool>,
     /// The "Whole span" and "Follow calls" switches above the spectrum.
     pub whole_span: bool,
     pub follow_calls: bool,
@@ -397,7 +401,7 @@ mod tests {
             offset: 0.0,
             station: &st,
             identify: None,
-            identify_all: false,
+            identify_all: None,
             whole_span: false,
             follow_calls: false,
             source: None,

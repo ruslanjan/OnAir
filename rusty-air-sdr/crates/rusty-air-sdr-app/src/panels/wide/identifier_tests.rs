@@ -72,7 +72,7 @@ fn harness(job: Job, center: f64) -> Harness<'static, State> {
                     offset: 0.0,
                     station: &st,
                     identify: None,
-                    identify_all: false,
+                    identify_all: None,
                     whole_span: false,
                     follow_calls: false,
                     source: None,
