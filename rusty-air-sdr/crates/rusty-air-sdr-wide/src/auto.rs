@@ -422,7 +422,7 @@ impl Auto {
                     e.buf.clear();
                 }
                 let r = match ident::poll(&mut e.job) {
-                    ident::Poll::Ready(r) => r,
+                    ident::Poll::Ready(r) => *r,
                     ident::Poll::Busy => continue,
                     ident::Poll::Idle => {
                         let Some(p) = e.path.as_mut() else {

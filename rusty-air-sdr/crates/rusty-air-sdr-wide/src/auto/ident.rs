@@ -16,7 +16,7 @@ pub(super) type Job = mpsc::Receiver<sigid::IdResult>;
 /// Where an identification is.
 pub(super) enum Poll {
     /// Done: its result.
-    Ready(sigid::IdResult),
+    Ready(Box<sigid::IdResult>),
     /// Still running.
     Busy,
     /// None running (or its thread died): collect samples.
@@ -31,7 +31,7 @@ pub(super) fn poll(job: &mut Option<Job>) -> Poll {
     match j.try_recv() {
         Ok(r) => {
             *job = None;
-            Poll::Ready(r)
+            Poll::Ready(Box::new(r))
         }
         Err(mpsc::TryRecvError::Empty) => Poll::Busy,
         Err(mpsc::TryRecvError::Disconnected) => {
