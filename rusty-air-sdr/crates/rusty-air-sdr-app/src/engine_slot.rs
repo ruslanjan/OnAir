@@ -69,6 +69,8 @@ impl EngineSlot {
 
     /// Send a command. False when there is no engine or its queue is full.
     pub fn send(&mut self, cmd: Command) -> bool {
+        #[cfg(test)]
+        crate::hw_guard::check(&cmd);
         self.guard("send", |e| e.send(cmd)).unwrap_or(false)
     }
 

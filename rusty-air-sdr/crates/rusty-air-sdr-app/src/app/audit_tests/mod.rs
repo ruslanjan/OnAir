@@ -6,7 +6,8 @@
 //!
 //! `AUDIT_OUT=/tmp/audit.tsv cargo test -p rusty-air-sdr-app --lib audit -- --ignored --nocapture`
 //! (`AUDIT_ONLY=<surface prefixes, comma separated>` for some parts; `AUDIT_DEVICE=hackrf`
-//! on a real radio, receive only, see `hw.rs`). One row per control:
+//! on a real radio, receive only, see `hw.rs`; `AUDIT_FILE=<IQ file> AUDIT_MODE=dmr` on a
+//! recording, for the controls of rows that need data). One row per control:
 //! `surface, role, label, nth, result, what changed`. Results:
 //! * `silent`: nothing in the accessibility tree and no setting changed;
 //! * `self`: only the control's own state (a toggle, a selection) changed;
@@ -64,13 +65,21 @@ fn new_app() -> RustyAirSdrApp {
     if hw::device().is_some() {
         crate::hw_guard::arm();
     }
-    RustyAirSdrApp::new(&cc, Options { no_engine: !engine, autostart: engine, device: hw::device(), ..Options::default() })
+    let mut app = RustyAirSdrApp::new(&cc, Options { no_engine: !engine, autostart: engine, device: hw::device(), ..Options::default() });
+    // AUDIT_FILE=<IQ recording> (AUDIT_MODE=<mode id>): data for the rows of Calls, Decodes, Text...
+    if let Ok(f) = std::env::var("AUDIT_FILE") {
+        if let Ok(m) = std::env::var("AUDIT_MODE") {
+            app.s.mode = ModeId(Box::leak(m.into_boxed_str()));
+        }
+        app.use_file(std::path::Path::new(&f));
+    }
+    app
 }
 
 /// `AUDIT_ENGINE=1`: the engine runs (the test signal), and each step waits
 /// a little real time for it.
 fn engine_on() -> bool {
-    std::env::var("AUDIT_ENGINE").is_ok() || hw::device().is_some()
+    std::env::var("AUDIT_ENGINE").is_ok() || hw::device().is_some() || std::env::var("AUDIT_FILE").is_ok()
 }
 
 /// Frames, with real time between them when the engine runs.

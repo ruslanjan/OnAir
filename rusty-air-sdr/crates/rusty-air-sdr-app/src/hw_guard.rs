@@ -29,6 +29,12 @@ pub fn check(cmd: &rusty_air_sdr_engine::Command) {
     match cmd {
         Command::SetAmp(true) => refuse("the RF amp"),
         Command::SetBiasTee(true) => refuse("the bias-tee"),
+        // no driver names the amp as a stage today (hackrf.lna/vga, airspy.lna/mixer/vga,
+        // mirics.lna/mixer/if); refuse one that would
+        Command::SetGainStage {
+            key,
+            value: Some(_),
+        } if key.to_ascii_lowercase().contains("amp") => refuse("an amp gain stage"),
         Command::SetSource(rusty_air_sdr_core::SourceKind::Device { args, .. })
             if unsafe_args(args) =>
         {
