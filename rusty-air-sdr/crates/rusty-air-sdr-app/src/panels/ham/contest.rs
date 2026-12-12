@@ -152,7 +152,8 @@ impl Panel for ContestPanel {
             let names: Vec<&str> = def.fields.iter().map(|f| f.name()).collect();
             let r = ui.add(egui::TextEdit::singleline(&mut self.rcvd).hint_text(names.join(" ")).desired_width(120.0));
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui.button("Log").clicked() || enter {
+            let log = ui.add_enabled(!self.call.trim().is_empty(), egui::Button::new("Log")).on_disabled_hover_text("Type a callsign first");
+            if log.clicked() || enter {
                 self.log_entry(cx);
             }
             let dupe = self.dupes.dupe(&self.hub.borrow(), self.call.trim(), band, cx.mode.as_str());

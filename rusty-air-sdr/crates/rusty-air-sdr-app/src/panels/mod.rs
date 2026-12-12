@@ -235,6 +235,8 @@ pub struct PanelCtx<'a> {
     /// The "Whole span" and "Follow calls" switches above the spectrum.
     pub whole_span: bool,
     pub follow_calls: bool,
+    /// The main audio is muted (the top bar's mute).
+    pub muted: bool,
     /// The source the engine was told to open (None: not yet).
     pub source: Option<&'a SourceKind>,
     /// Frequencies that panels asked to keep in the last frame (the
@@ -400,6 +402,7 @@ mod tests {
             identify_all: false,
             whole_span: false,
             follow_calls: false,
+            muted: false,
             source: None,
             new_memories: &[],
             requests: &mut r,

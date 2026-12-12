@@ -44,6 +44,7 @@ impl Rig {
                 identify_all: false,
                 whole_span: false,
                 follow_calls: false,
+                muted: false,
                 source: self.source.as_ref(),
                 new_memories: &[],
                 requests: &mut req,

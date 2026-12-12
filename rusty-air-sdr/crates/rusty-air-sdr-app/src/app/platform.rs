@@ -48,6 +48,7 @@ impl RustyAirSdrApp {
                 identify_all,
                 whole_span: self.s.whole_span,
                 follow_calls: self.s.follow_calls,
+                muted: self.s.muted,
                 source: self.sent.source.as_ref(),
                 new_memories: &self.memories_in,
                 requests: &mut req,
@@ -111,6 +112,7 @@ impl RustyAirSdrApp {
                 identify_all: false,
                 whole_span: self.s.whole_span,
                 follow_calls: self.s.follow_calls,
+                muted: self.s.muted,
                 source: self.sent.source.as_ref(),
                 new_memories: &[],
                 requests: &mut req,
@@ -148,6 +150,7 @@ impl RustyAirSdrApp {
                 identify_all: false,
                 whole_span: self.s.whole_span,
                 follow_calls: self.s.follow_calls,
+                muted: self.s.muted,
                 requests: &mut req,
             };
             ui.push_id(("page-panel", id, section), |ui| {

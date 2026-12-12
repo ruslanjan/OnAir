@@ -127,6 +127,7 @@ fn the_window_shows_the_announce_before_it_is_on() {
         identify_all: false,
         whole_span: false,
         follow_calls: false,
+        muted: false,
         source: Some(&src),
         new_memories: &[],
         requests: &mut r,

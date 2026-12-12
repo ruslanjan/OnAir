@@ -28,6 +28,7 @@ fn tick_at(p: &mut PassesPanel, now: f64) -> Requests {
         identify_all: false,
         whole_span: false,
         follow_calls: false,
+        muted: false,
         source: None,
         new_memories: &[],
         requests: &mut r,

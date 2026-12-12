@@ -129,7 +129,8 @@ impl LogPanel {
             ui.label(format!("{:.3} MHz {band}", freq / 1e6));
             let call = self.entry.call.trim().to_ascii_uppercase();
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("Log").clicked() || enter) && !call.is_empty() {
+            let log = ui.add_enabled(!call.is_empty(), egui::Button::new("Log")).on_disabled_hover_text("Type a callsign first");
+            if (log.clicked() || enter) && !call.is_empty() {
                 let mut q = self.entry.clone();
                 q.call = call;
                 q.freq_hz = freq;

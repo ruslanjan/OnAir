@@ -75,6 +75,7 @@ fn harness(job: Job, center: f64) -> Harness<'static, State> {
                     identify_all: false,
                     whole_span: false,
                     follow_calls: false,
+                    muted: false,
                     source: None,
                     new_memories: &[],
                     requests: &mut s.req,

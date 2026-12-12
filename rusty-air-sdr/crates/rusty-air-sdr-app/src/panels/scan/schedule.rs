@@ -185,7 +185,7 @@ impl Panel for SchedulerPanel {
             }
         });
         egui::CollapsingHeader::new(format!("History ({})", view.history.len())).show(ui, |ui| {
-            if ui.button("Clear").clicked() {
+            if ui.add_enabled(!view.history.is_empty(), egui::Button::new("Clear")).on_disabled_hover_text("Nothing here yet").clicked() {
                 self.runner().send(SchedCmd::ClearHistory);
             }
             egui::ScrollArea::vertical().id_salt("sched_hist").max_height(180.0).show(ui, |ui| {

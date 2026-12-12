@@ -341,7 +341,7 @@ impl Panel for InsightsPanel {
                      overdue broadcasts, aircraft manoeuvres, thermals, HFDL propagation, AIS ducting, NAVTEX warnings, \
                      mesh and LoRaWAN health, water meter leaks. All of it stays on this computer.",
                 );
-                if ui.button("Clear findings").clicked() {
+                if ui.add_enabled(!self.rows.is_empty(), egui::Button::new("Clear findings")).on_disabled_hover_text("Nothing here yet").clicked() {
                     self.rows.clear();
                     self.hub.clear_recent();
                 }

@@ -72,7 +72,8 @@ impl TxPanel {
         }
         if let Some(v) = self.s.values(id.0) {
             form_ui(ui, form, v, "tx_form");
-            if ui.small_button("Defaults").clicked() {
+            let dflt = form.defaults();
+            if ui.add_enabled(*v != dflt, egui::Button::new("Defaults").small()).on_disabled_hover_text("The form has its defaults").clicked() {
                 *v = form.defaults();
             }
         }
