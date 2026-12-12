@@ -17,19 +17,26 @@
 //! Receive only. Encrypted calls go into the log; they are never followed.
 
 mod grant;
+mod learn;
 mod radio;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_learn;
+#[cfg(test)]
 mod tests_retune;
 
 pub use grant::{grant_from_decode, grants_from_decode, is_trunk_mode, proto_of_mode, voice_mode};
+pub use learn::{ChannelLearner, Learnt};
 pub use radio::{Away, SliceRadio, SliceView};
 
-use crate::trunkpool::{PoolConfig, TrunkPool};
+use crate::trunkpool::{PoolConfig, Proto, TrunkPool};
 use rusty_air_sdr_core::Decode;
 use rusty_air_sdr_engine::{Command, Snapshot};
 use std::sync::{Arc, Mutex};
+
+/// The learnt channels belong to the control channel within this distance; farther away is another network, Hz.
+const LEARNT_FOR_HZ: f64 = 2e6;
 
 /// The pool with the radio of this program in it.
 pub struct Follower {
@@ -37,6 +44,10 @@ pub struct Follower {
     view: Arc<Mutex<SliceView>>,
     /// Grants read from the decodes since the start.
     pub grants_seen: u64,
+    /// The channels of a DMR Tier III network learnt while listening (learn.rs).
+    pub learner: ChannelLearner,
+    /// The last channel learnt, for the panel.
+    pub last_learnt: Option<(i64, f64)>,
 }
 
 impl Follower {
@@ -48,6 +59,8 @@ impl Follower {
             pool,
             view,
             grants_seen: 0,
+            learner: ChannelLearner::default(),
+            last_learnt: None,
         }
     }
 
@@ -57,6 +70,11 @@ impl Follower {
     pub fn set_control_channel(&mut self, hz: f64) {
         let mut v = self.view.lock().unwrap_or_else(|e| e.into_inner());
         if v.away.is_none() {
+            // far away: another network, whose channel numbers mean other frequencies
+            if v.control_hz > 0.0 && (v.control_hz - hz).abs() > LEARNT_FOR_HZ {
+                self.learner.clear();
+                self.last_learnt = None;
+            }
             v.control_hz = hz;
             drop(v);
             self.pool.set_control_channel(hz);
@@ -65,7 +83,10 @@ impl Follower {
 
     /// The source can retune (a radio; not a recording).
     pub fn set_can_retune(&mut self, on: bool) {
-        self.view.lock().unwrap_or_else(|e| e.into_inner()).can_retune = on;
+        self.view
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .can_retune = on;
     }
 
     /// The radio left the control channel for a call (where it is).
@@ -87,8 +108,24 @@ impl Follower {
                 continue;
             }
             self.pool.on_control_seen(now);
-            for g in grants_from_decode(d, &self.pool.plan) {
+            // the main receiver's carrier: not while it is away on a call, nor while the second mode decodes
+            // another carrier in the same mode (its decodes look the same)
+            let here = {
+                let v = self.view.lock().unwrap_or_else(|e| e.into_inner());
+                (v.away.is_none() && !v.second_active && v.control_hz > 0.0).then_some(v.control_hz)
+            };
+            if let Some(l) = self.learner.note_decode(now, d, here) {
+                self.last_learnt = Some(l);
+            }
+            for mut g in grants_from_decode(d, &self.pool.plan) {
                 self.grants_seen += 1;
+                // a channel the plan does not have: learnt from the network, or waiting for its voice to be heard
+                if g.freq_hz <= 0.0 && g.proto == Proto::DmrTier3 && g.channel >= 0 {
+                    match self.learner.freq(g.channel) {
+                        Some((hz, _)) => g.freq_hz = hz,
+                        None => self.learner.note_grant(now, &g),
+                    }
+                }
                 self.pool.on_grant(&g, now);
             }
         }

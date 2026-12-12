@@ -95,3 +95,72 @@ fn retunes_through_the_top_bar_for_a_call_outside_and_back() {
     let (_, r) = with_snap(&snap, &[g], &Station::default(), home, |cx| q.step(cx, 1.0));
     assert!(r.center.is_none() && r.commands.is_empty(), "{:?}", r.commands);
 }
+
+/// Follow calls above the spectrum runs the follower on a DMR control channel without its own switch, and retunes
+/// for a call outside the capture; the channel is learnt from a call heard on the control carrier.
+#[test]
+fn follow_calls_above_the_spectrum_follows_grants_and_retunes() {
+    let mut p = TrunkingPanel::new(temp_dir("trunking-top"));
+    assert!(!p.s.on && !p.s.cfg.leave_control);
+    let home = 425.0e6;
+    let snap = Snapshot { running: true, center: home, sample_rate: 2.4e6, ..Default::default() };
+    let frame = |p: &mut TrunkingPanel, decodes: &[Decode], now: f64, top: bool| {
+        let mut r = crate::panels::Requests::default();
+        let src = rusty_air_sdr_core::SourceKind::RtlUsb { index: 0 };
+        let station = Station::default();
+        let mut cx = crate::panels::PanelCtx {
+            snapshot: &snap,
+            new_decodes: decodes,
+            new_text: &[],
+            mode: ModeId("dmr"),
+            center: home,
+            offset: 0.0,
+            station: &station,
+            identify: None,
+            identify_all: false,
+            whole_span: top,
+            follow_calls: top,
+            source: Some(&src),
+            new_memories: &[],
+            requests: &mut r,
+        };
+        p.step(&mut cx, now);
+        r
+    };
+    let grant = |ch: u32, tg: u32| {
+        Decode::new(ModeId("dmr"), "grant")
+            .field("slot", 1)
+            .field("opcode", "0x31")
+            .field("source", 7)
+            .field("destination", tg)
+            .field("type", "grant")
+            .field("kind", "group")
+            .field("channel", ch)
+            .field("channel_slot", 1)
+    };
+    // off: nothing
+    frame(&mut p, &[grant(10, 1)], 0.0, false);
+    assert!(!p.active);
+    // on above the spectrum: a grant for an unknown channel waits; its voice on a whole-span carrier teaches it
+    frame(&mut p, &[], 0.5, true);
+    assert!(p.active && p.f.pool.config().leave_control && !p.s.cfg.leave_control);
+    frame(&mut p, &[grant(10, 1)], 1.0, true);
+    let voice = Decode::new(ModeId("dmr"), "group call")
+        .field("slot", 1)
+        .field("kind", "group")
+        .field("source", 7)
+        .field("destination", 1)
+        .field("wide_freq_hz", "425500000");
+    frame(&mut p, &[voice], 1.5, true);
+    assert_eq!(p.f.learner.freq(10).map(|x| x.0), Some(425.5e6));
+    // a second channel known gives the line: channel 410 is 5 MHz up (12.5 kHz raster), outside the capture: retune
+    let ann = Decode::new(ModeId("dmr"), "channel")
+        .field("type", "channel_freq")
+        .field("kind", "control")
+        .field("channel", 20)
+        .field("freq_hz", "425625000");
+    frame(&mut p, &[ann], 2.0, true);
+    let r = frame(&mut p, &[grant(410, 2)], 20.0, true);
+    assert_eq!(r.center, Some(430.5e6), "{:?}", r.commands);
+    draw(&mut p, &Station::default());
+}
